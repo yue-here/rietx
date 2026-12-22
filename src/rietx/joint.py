@@ -2531,6 +2531,74 @@ class JointRefinement:
             "joint.fitted_structures[h], joint.fitted_instruments[h]) to "
             "data[h] and call its geometry(); its esds are that pattern's alone.")
 
+    # -- the single fit's steering verbs a joint fit declines (WP-2103) ------
+    def run_stage(self, data: list[PatternData] | None = None, stage=None, **kw):
+        """Refused: :meth:`Refinement.run_stage <rietx.refine.Refinement.run_stage>`
+        has no joint form.
+
+        A plan of one stage is the nearest, since :meth:`fit` starts from the
+        values the object holds.  It frees that stage's rows alone, where the
+        single verb also keeps free what the last fit freed, and it carries
+        over neither mode nor limits.  :meth:`refit` is the restart.  Raises
+        ``NotImplementedError`` before any work, naming both.
+        """
+        raise NotImplementedError(
+            "JointRefinement has no run_stage: a joint fit runs a plan. One "
+            "stage is a plan of one, fit(data, plan=rx.RefinementPlan(stages="
+            "[stage])), and it starts from the values the object holds. It "
+            "frees that stage's globs alone: add the earlier stages' globs to "
+            "turn_on to keep refining those rows, and pass mode, "
+            "two_theta_limits and weights again if the last fit set them. To "
+            "solve again from the last fit's answer, freeing what that fit "
+            "refined, call refit(data).")
+
+    def profile_interval(self, data: list[PatternData] | None = None,
+                         path: str = "", **kw):
+        """Refused: :meth:`Refinement.profile_interval
+        <rietx.refine.Refinement.profile_interval>` has no joint form.
+
+        Each of its points would refit every pattern, and that search is not
+        built on the joint solve.  Raises ``NotImplementedError`` before any
+        work, whatever dot-path ``path`` names, giving the scan by hand.
+        """
+        raise NotImplementedError(
+            "JointRefinement has no profile_interval: its search is not built "
+            "on the joint solve. Scan the row by hand: one joint fit per grid "
+            "value, each from a structure carrying that value, under a plan "
+            "whose stages do not free the row, and read each "
+            "result.statistics. The manual's joint refinement page has the "
+            "recipe (Profile scan).")
+
+    def remove_variable(self, name: str | None = None):
+        """Refused: :meth:`Refinement.remove_variable
+        <rietx.refine.Refinement.remove_variable>` has no joint form.
+
+        Every pattern's table holds the variable, and a joint fit never
+        rebuilds its tables, so none can drop the row.  Raises
+        ``NotImplementedError``, naming the rebuild.
+        """
+        raise NotImplementedError(
+            "JointRefinement has no remove_variable: every pattern's table "
+            "holds the variable, and a joint fit cannot drop a row from them. "
+            "Construct the JointRefinement again without it.")
+
+    def checkout(self, node_id: str | None = None):
+        """Refused: :meth:`Refinement.checkout <rietx.refine.Refinement.checkout>`
+        has no joint form.
+
+        A joint fit keeps no history, so there is no node to return to.
+        Raises ``NotImplementedError``, naming the restart from a kept result.
+        That restart needs an object built from the same inputs: on this one,
+        a row the kept fit did not refine stays where a later fit moved it.
+        """
+        raise NotImplementedError(
+            "JointRefinement has no checkout: a joint fit keeps no history, so "
+            "there is no node to return to. Keep each result you may want back, "
+            "construct the JointRefinement again from the same inputs, with the "
+            "same ties and variables, and restart from it with "
+            "refit(data, result=kept). On this object a row the kept fit did "
+            "not refine would stay where a later fit moved it.")
+
     def report(self, pattern: int, *, plan: RefinementPlan | PlanSpec | str | None = None,
                **kw):
         """The :class:`~rietx.report.FitReport` for one pattern of the last fit.

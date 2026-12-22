@@ -82,6 +82,19 @@ in it meant WP-1316, the reader's owner until then.
   or per-pixel detector data without a focused `NXdata`), which only h5py can
   read, so the distinction lives here once h5py is present.
 
+- **2026-12-22, PR #2439's third question is settled: a square block declared with the
+  legacy `@axis=N` attribute is refused, and the error names the `@axes` fix.** Settled by
+  Claude under Yue's ruling of that day ("settle the ones you can and narrow the ruling";
+  WP-2006 § Inherited, `docs/rulings.md` § Triggers). Main reads no file declared this way,
+  so the refusal is a PR's to settle. The alternatives were to read N by the NeXus manual's
+  count, or by the 1-based count other writers use, each with a warning. Either can return a
+  transposed set of patterns. A blind check picked the same: Rule 1 leaves an open choice to
+  the caller, and `io/formats/hdf5.py` already refuses a short `@axes` list for this reason.
+  **PR #2439 checks two things before it merges.** The refusal fires only where neither the
+  group nor the signal has a usable `@axes`, since such a file reads today. The message
+  gives both dimensions and says `@axes` lists the slowest first. The PR's first two
+  questions, a keyword and a metadata key, are names and stay Yue's.
+
 ## Non-goals
 
 - WP-1316's fences stand: not detector-image HDF, not general HDF5 ingestion, not Q → 2θ

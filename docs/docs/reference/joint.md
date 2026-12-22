@@ -48,6 +48,7 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `JointRefinement.result_` | after a fit, the result; `None` again once a verb edits the table, as on `Refinement`, while `refit` still restarts from that fit |
 | `JointRefinement.report` | the `FitReport` for one pattern ([Report per pattern](#report-per-pattern)) |
 | `JointRefinement.check_rigid_bodies`, `JointRefinement.geometry` | the single fit's rigid-body check and bonding table, which a joint fit does not have: each raises `NotImplementedError` naming the single-pattern route ([Rigid bodies](#rigid-bodies)) |
+| `JointRefinement.run_stage`, `JointRefinement.profile_interval`, `JointRefinement.remove_variable`, `JointRefinement.checkout` | four more of a single fit's verbs that a joint fit does not have: each raises `NotImplementedError` naming what to do instead |
 
 ## Modes
 
@@ -296,7 +297,7 @@ On a single `Refinement` the scan composes verbs that exist:
 `set_values` and `hold` commit history nodes, so the whole scan is recoverable.
 Branching per grid point keeps one point from seeding the next.
 
-`JointRefinement` keeps no history and has no `set_values` or `hold` verb.
+`JointRefinement` keeps no history, so a joint scan records no nodes.
 Scan a joint fit with one fit per grid point, each from a structure carrying the grid value, under a plan whose stages do not free the scanned path, and read each result's `RefinementResult.statistics`.
 Set the value on the shared model.
 `Declaration` decides whether the scanned path is shared, and scanning a per-pattern path pins it in one pattern only, a different experiment.

@@ -96,6 +96,21 @@ bounds, or a report only.
 ### Inherited
 
 - Decided 2026-10-26 (maintainer, #1068): stand-alone single-crystal refinement stays "not at any version"; an intensity list joined to a powder pattern is fenced to v2+ (ROADMAP § v2+). So `Cry ≠ 0` stays a refusal here.
+- **2026-12-22, PR #2401's call B is settled: the fields a later FullProf writes are read at
+  their off value and refused by name at any other.** Settled by Claude under Yue's ruling
+  of that day ("settle the ones you can and narrow the ruling"; WP-2006 § Inherited,
+  `docs/rulings.md` § Triggers). Main reads no `NPATT` file, so the refusal is a PR's to
+  settle where its error names the fix. The alternatives were to ignore the fields at any
+  value, or to refuse every file that writes them. A blind check picked the same, and
+  corrected the premise. FullProf's own release notes (`fp2k.inf`, shipped with the
+  program) define the fields, so their off values are documented and not a guess. An
+  `NPATT` flag is 1 for refined and 0 for excluded. `Anm` 0 is an ordinary pattern. `Int` 1
+  means integrated intensities. `Nsp_Ref` counts the special-reflection lines that follow.
+  `Ph_Shift` 1 adds phase-shift lines. The last three change which lines come next, so
+  ignoring them would misread the file.
+  **PR #2401 owes, before it merges:** cite `fp2k.inf` and drop "not defined" and "not
+  evidenced" from the messages, the docstring and the WP; and make each refusal name the fix
+  beside the field, which the narrowed ruling requires.
 
 ## Non-goals
 
