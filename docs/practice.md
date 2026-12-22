@@ -3461,9 +3461,12 @@ Measured on rietx, 2026-12-17 to 12-22:
   latest `main` and a fresh CI run. Before that, `/pr-review` step 9 runs the whole `-m slow`
   suite on the merged tree, 27-53 min a run on a MacBook Air under shift load (176 min on a
   4-vCPU GitHub runner). A main that moves under that run voids it.
-- **What the slow gate caught.** In the November and December shift logs, every slow-suite
-  failure found by keyword was a test timing out under load that passed alone, or a red already
-  on `main`. This is a keyword sample (WP-2413 measures it properly).
+- **What the slow gate caught** (WP-2413, shift logs 2026-10-31 to 12-22). About 70 reviewer
+  slow gates are logged, and none caught a defect the change brought in. Their failures were
+  reds already on `main` (about 25), environment (about 13) and timeouts under load (8 or 9).
+  The slow tier does catch such defects elsewhere. Authors' own full runs caught three before
+  their PRs opened. At least four reached `main` from PRs that skipped the slow tier, and the
+  nightly or a later gate found them.
 - **Checking agents.** In one shift (2026-12-19, $330), blind decision checks, code reviews
   and generality judges were 29 % of the agents' spend. Work-package runners were 48 %.
 

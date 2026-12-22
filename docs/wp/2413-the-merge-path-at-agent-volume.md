@@ -23,8 +23,8 @@ merging, merge in batches, and treat a flaky test as a defect.
 about 100 runner-minutes and 20 min of wall time, and a branch is tested 3 times at the
 median. A shift merges one PR per CI run. Before each code merge `/pr-review` step 9 runs the
 whole `-m slow` suite on the merged tree, 27-53 min a run on the Mac under load, and a moved
-`main` voids it. In the shift logs, every slow-suite failure found by keyword was a timeout
-under load or a red already on `main`.
+`main` voids it. Task 2's first pass: no reviewer slow gate caught a defect, and the slow
+tier did catch defects in authors' own runs and, after merging, in the nightly.
 
 **The ideas, in the order tested.**
 
@@ -43,9 +43,12 @@ under load or a red already on `main`.
 - [x] Record the practice (`docs/practice.md` § Merging and testing at agent volume)
 - [ ] Measure the slow gate: every slow-suite run in the shift logs and handover entries since
       2026-11-01, each failure classed as a defect the fast suite and CI missed, a timeout
-      under load, or a red already on `main`; and how often a moved `main` voided a gate
-- [ ] Batch merges as the default when two or more PRs are ready, with bisection on a red
-      (`/pr-review` step 9; the ghostshift skill's merge section, as paste text)
+      under load, or a red already on `main`; and how often a moved `main` voided a gate.
+      Done but for part C, the nightly reds' causes (see the 2026-12-22 entry)
+- [ ] Batch merges as the default when two or more PRs are ready, with bisection on a red.
+      `/pr-review` step 9 already stacks; the gap is the ghostshift skill, which merges one
+      PR at a time. A trial "stack path" for that skill was sent to a claude-config session
+      on 2026-12-22 (see the entry); then judge the trial on the next shifts' numbers
 - [ ] The tests that fail under load: each one, its count, and its cause fixed or its timing
       taken out of the assertion
 - [ ] Ideas 3 to 5 to the maintainer, with task 2's numbers
@@ -62,5 +65,45 @@ Cutting the CI matrix: CI is free on a public repository and its jobs run in par
 
 ## Handover log
 
-- **2026-12-22** — Filed with the practice recorded. Next: task 2, which decides how much of
-  the slow gate ideas 3 and 4 may move.
+- **2026-12-22** — Filed with the practice recorded (`edab12bb0`). Paused at the maintainer's
+  request for a handover, with tasks 2 and 3 in flight. Working files are kept in
+  `~/.cache/ghostshift/rietx/wp2413/` (outside the repo, this machine only).
+  - **Task 2, the slow gate** (an Opus agent over every shift log and `git grep -i slow --
+    docs/wp`; full tables in `wp2413-slow/report.md` there). About 70 reviewer slow gates are
+    logged. Failures by class: a defect the change brought in, 0; a red already on `main`,
+    about 25 (most the Mac two-site row of #1424); environment, about 13 (Windows
+    covariance[16], a stale Jupyter kernel spec); a timeout under load, 8 or 9. Authors' own
+    full runs did catch change-caused slow failures before their PRs opened: #1881 (WP-2317
+    R7, two rows fast missed), WP-2219's W hold (13 failures, reverted), #1108 (a slow pin).
+    At least four slow-tier reds reached `main` from PRs that skipped the slow tier (#1046,
+    #1391, #1707, WP-2350's summary PR), found by the nightly or a later gate. A moved `main`
+    voided at least 19 gates (25-53 min each on the Mac, 42-49 on Windows); #2264 with #2372
+    took 6 runs for one valid gate. Part C is unfinished: the failed nightlies' job logs from
+    11-22 to 12-21 are fetched to `wp2413-slow/logs/` and unread, and 11-01 to 11-21 were
+    never fetched (`nightly_jobs.py` there resumes it).
+  - **What it means for idea 4.** The slow tier earns its place, and the per-PR reviewer gate
+    is not where it has earned it. The catches were authors' runs before a PR opened, and
+    the misses were PRs that never ran it. The case to bring is "the author's slow run before
+    opening, the nightly after merging, and the reviewer gate dropped or selected". Finish
+    part C first, since it says how much the nightly catches alone.
+  - **Load-sensitive tests, for task 4.** `test_site_classes.py::test_an_unplaceable_species_does_not_enumerate_the_others`
+    (fast; 15 s budget read 18-24 s, 6 trips); `test_events_aggregator.py::test_a_rerun_into_one_path_is_two_runs_with_their_own_durations`
+    (fast; wall-clock, 5 or more trips, in CI too); the indexing budget rows
+    (`test_truth_rank_on_main[a-0]`, `test_1374_cases_monoclinic…`, the acceptance budget guard);
+    `test_structure3d_browser`'s blank WebGL readback (10 or more); the manual build's 300 s
+    fixture timeout. `test_watch_app`'s boot timeout was fixed by #1565 and has not tripped since.
+  - **Task 3, stacks.** `/pr-review` step 9 already defines the stack. The gap is
+    `claude-config/skills/ghostshift/SKILL.md` § 4, whose contributor runners each run the slow
+    gate and whose lead merges one PR per CI run. A headless claude-config session was
+    started on the brief kept at `~/.cache/ghostshift/rietx/wp2413/cc-brief-2.md`: a trial
+    stack path (one slow gate and one CI run on the stacked tree, pushed as `stack/<date>-<n>`
+    and dispatched with `gh workflow run ci.yml`, then `claim.py merge-pr N1 N2 ...` under one
+    merge turn) and a multi-PR `merge-pr` with tests. It landed as claude-config `3f44751`
+    (ghostshift tests 49 passed, 3 skipped; 5 new). No stack has run yet. Two gaps it
+    reported: `grant.py` allows `gh workflow run` only in release shifts, so auto mode may
+    refuse a stack's CI start (a permission rule, which only the maintainer can change), and
+    nothing deletes `stack/*` branches after a merge. It also settled that a stack's gate
+    completes each PR's verdict when `main` moved between review and stack, where § 4 said
+    review again; that reading goes to the maintainer with the trial.
+  - Next: finish part C; check the stack trial landed and arm it on the next shift; task 4
+    starting with the two fast-tier wall-clock tests; then the brief for ideas 3 to 5.
