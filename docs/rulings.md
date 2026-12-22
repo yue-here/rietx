@@ -252,8 +252,8 @@ These files carry his rulings and are the authority.
   for expert users on rietx's own terms, never TOPAS parity).
 - Agent access: [agent-access.md](milestones/agent-access.md#the-rules).
 - Outside PRs: [/pr-review](../.claude/skills/pr-review/SKILL.md) (a contributor's WP
-  bookkeeping, reviews posted without the batch, titles the reviewer fixes, his
-  priority order in triage).
+  bookkeeping, unbatched reviews, titles the reviewer fixes, triage
+  order, the slow suite after merging).
 - The magnetic and distortion-mode paths: Mike's rulings, marked "Ruled by Mike" on issue
   #1075 and in each WP.
 
