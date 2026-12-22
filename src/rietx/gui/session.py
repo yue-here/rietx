@@ -7514,7 +7514,8 @@ def _named_structure(ref, atoms: dict) -> Structure:
                         code="UNKNOWN_SPECIES", where=where) from None
             elif label_segment_fault(text) is not None:
                 raise GuiError(
-                    "A label needs a letter, and may not hold . * ? [ or ]."
+                    "A label uses only the letters A-Z and a-z, the digits 0-9 "
+                    "and _, and needs one that is not a digit."
                     if text else "An atom needs a label.", where=where)
             elif text != stored[j].label:
                 if any(a.label == text for a in stored) \
