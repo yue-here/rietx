@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-22 — Yue approved sending Mike the nine indexing questions on #1059; tiers and demotions wait on the answers; three questions stay with Yue
+Milestone: generality · Status: 🔄 2026-12-22 — the nine indexing questions went to Mike on #1059; tiers and demotions wait on the answers; three questions stay with Yue
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -209,9 +209,11 @@ ranking over one population and is the regression gate, not a family.
 
 ## Handover log
 
-- **2026-12-22** — Yue approved the post of the nine indexing questions to Mike on #1059
-  ("5. go", his answer to a brief naming the draft; a ghostshift runner, docs only, PR
-  #2461). `collate_inventory.py` was rerun at `0a8093768` first. Every item has a judgement and
+- **2026-12-22** — the nine indexing questions went to Mike, as
+  [one comment on #1059](https://github.com/yue-here/rietx/issues/1059#issuecomment-7932029115).
+  Yue approved the post ("5. go", his answer to a brief naming the draft; a ghostshift
+  runner, docs only, PR #2461). One thing in the draft was stale and is corrected:
+  `PEAK_SIGMA_ASSUMED` fires through `peak_diagnostics`, not `assess_peak_list`. `collate_inventory.py` was rerun at `0a8093768` first. Every item has a judgement and
   `inventory.json` is unchanged, so the README's counts stand. Yue keeps the three questions
   the 2026-12-20 entry lists.
   Next: Mike's answers. Then task 5 enters each on its `_audit.py` row, and tasks 6 and 7
