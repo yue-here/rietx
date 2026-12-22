@@ -824,7 +824,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "polynomial on top cannot correct this, because it is additive and the "
             "error is multiplicative. Free the scale only against a low-order "
             "polynomial. Expect `HIGH_CORRELATION` against c0 and read it as an "
-            "expected report. A curve another program computed for one phase, such as "
+            "expected report. The refined scale therefore depends on the polynomial "
+            "order beside it, so quote that order with it. A curve another program computed for one phase, such as "
             "a DIFFaX faulted-minus-ideal term, scales with that phase. Store "
             "it as c*·D, with c* converting the program's units to counts at phase "
             "scale 1, and tie this scale to the phase scale with `Refinement.tie`. The "
@@ -1466,11 +1467,15 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "isotropic limit with `Stage.strain_seed`, because at S = 0 the square root "
             "in the width has unbounded slope. Positivity of σ²(M) couples all fifteen "
             "coefficients as a cone, so it cannot be a bound on each coefficient. The "
-            "default Levenberg-Marquardt solver holds it as a linear inequality, in a "
-            "joint fit too. It holds a block only from a start inside the cone. Under "
-            "`solver=\"trf\"`, or for a block that starts a stage outside the cone, "
-            "`STEPHENS_STRAIN_NOT_POSITIVE` reports it instead. Read that flag as 'these coefficients are not quotable, and the "
-            "fit leaned on the clamp'. It is no evidence of anisotropy."
+            "default Levenberg-Marquardt solver holds it as a linear inequality, one row "
+            "per fitted reflection, in a joint fit too. It holds a block only from a start "
+            "inside the cone. Under `solver=\"trf\"`, or for a block that starts a stage "
+            "outside the cone, `STEPHENS_STRAIN_NOT_POSITIVE` reports it instead. Read "
+            "that flag as 'these coefficients are not quotable, and the fit leaned on the "
+            "clamp'. It is no evidence of anisotropy. The solver and the flag both read "
+            "the fitted reflections only: between them σ² can still go negative, so the "
+            "coefficients carried to other hkl, as a strain-surface render does, can "
+            "leave the cone with no warning."
         ),
         unit=None, default=None,
         typical="the isotropic seed is ε²·[M²] for a strain ε of 1e-4 to 1e-3",
@@ -3636,6 +3641,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "skipped tree's lines are still in the file."
         ),
     ),
+    "HISTORY_LAST_LINE_SKIPPED": HelpEntry(
+        title="Half-written last step in a history file skipped",
+        description=(
+            "A history file gains one line per step. This one ends in half a line, "
+            "because the program writing it was stopped, or the file was not copied "
+            "whole. Every line before it was read. Look at the last step, and run "
+            "again what is missing after it. The next "
+            "write moves the half line to a file beside the log, whose name ends in "
+            ".torn. A damaged line anywhere else is an error, because nobody can say "
+            "what was lost there."
+        ),
+    ),
     "HOLD_BLOCKED_PLAN": HelpEntry(
         title="A hold overrode part of the plan",
         description=(
@@ -5267,7 +5284,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "displacement parameters at the values you supplied. The weight fraction is "
             "therefore conditional on those values, and its esd carries none of their "
             "uncertainty. Supply the values from elsewhere, or widen the range to a "
-            "second d-spacing."
+            "second d-spacing. On a capillary, absorption is exactly a constant times a "
+            "displacement factor, so an absorption you did not "
+            "declare in `geometry.mu_r` would shift B. With B held, it lands on this "
+            "phase's weight fraction instead."
         ),
     ),
     "SEQUENTIAL_CANCELLED": HelpEntry(
@@ -5299,7 +5319,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "result is a bracket between two patterns, set by their spacing. It is no "
             "fitted critical point. When `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` names "
             "the same site, do not quote the bracket. Otherwise run both directions "
-            "and compare before you quote a transition value."
+            "and compare before you quote it. Quote it as where the moment loses "
+            "support: for a continuous transition the moment drops below detection "
+            "before it vanishes, so the last supported pattern bounds the ordering "
+            "temperature and does not locate it."
         ),
     ),
     "SEQUENTIAL_MOMENT_ONSET_UNRESOLVED": HelpEntry(

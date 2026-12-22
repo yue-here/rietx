@@ -70,6 +70,25 @@ def plan_mode(structure: Structure, mode: str) -> Mode:
     return "rietveld" if method == "mixed" else method  # type: ignore[return-value]
 
 
+def methods(structure: Structure, mode: str) -> list[str] | None:
+    """Each phase's method in a fit of ``mode``, or ``None`` where the two do
+    not go together."""
+    try:
+        return list(phase_modes(structure, mode))  # type: ignore[arg-type]
+    except ValueError:
+        return None
+
+
+def changed(before: Structure, mode_before: str, after: Structure,
+            mode_after: str) -> dict[str, str]:
+    """Phase name -> its method after, for each phase of both that changes it."""
+    was = methods(before, mode_before) or [None] * len(before.phases)
+    now = methods(after, mode_after) or []
+    then = {ph.name: m for ph, m in zip(before.phases, was)}
+    return {ph.name: m for ph, m in zip(after.phases, now)
+            if ph.name in then and then[ph.name] != m}
+
+
 def needs_atoms(phase: Phase) -> bool:
     """Whether ``phase`` is a cell with no structure behind it.  One holding
     extracted intensities carries the same placeholder atom and needs none."""
