@@ -1070,7 +1070,8 @@ class FreedComparison(Base):
     because the data could not move them.  ``n_added`` is the solver's count,
     fuller minus restricted, and differs only where a stage held something.  A
     parameter the restricted fit held and the fuller one refined is in
-    ``freed`` and is not charged.
+    ``freed`` and is not charged.  A held moment component is not charged and
+    not listed: a powder pattern determines no azimuth of a uniaxial moment.
     """
 
     freed: list[FreedParameter]
@@ -1104,10 +1105,12 @@ class DistortionBlockTest(Base):
     profile at A_B = 0 (Kerman et al. 2012, *Acta Cryst.* A**68**, 222, p. 231).
     ``m`` is the number of free amplitudes held.
 
-    ``delta_bic`` is :func:`~rietx.report.compare_freed`'s figure,
+    ``delta_bic`` is :func:`~rietx.report.compare_freed`'s form,
     N_eff·ln(χ²_r/χ²_f) − m·ln N_eff at N_eff = N/f², with f the **restricted**
     fit's ``esd_inflation`` (Schwarz 1978; Kass & Raftery 1995); positive
-    favours the blocks.  ``lambda_`` is Δχ²/(χ²_red·f²) with χ²_red and f both
+    favours the blocks.  ``m`` is the solver's count, so where a stage held a
+    column this differs from ``compare_freed``, which charges it (WP-2018).
+    ``lambda_`` is Δχ²/(χ²_red·f²) with χ²_red and f both
     of the **full** fit, Hamilton's (1965) F form on rietx's esd scale, and
     ``lambda_p`` its upper tail against χ²_m.  ``chi2_restricted`` and
     ``chi2_full`` are the unreduced Σw·Δ², as :class:`FreedComparison` carries
@@ -1475,9 +1478,8 @@ class VerificationOutcome(Base):
     ``accepted`` is the fractional χ² rule and nothing else.  ``comparison``
     rides beside it (WP-1417): the trial's ΔBIC at N_eff and each newly freed
     parameter's t-ratio, written by :func:`~rietx.report.predict_then_verify`
-    alone.  ``None`` when there was no trial fit, when the action freed
-    nothing that was not already free, or when a stage hold made the two fits
-    stop being nested.
+    alone.  ``None`` when there was no trial fit, or when every parameter the
+    action freed was already free or held in the caller's fit.
 
     **``accepted`` is ``None`` where the trial was not judged** (WP-2220,
     issue #1685).  A trial that stopped on its budget (``status``

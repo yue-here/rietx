@@ -296,7 +296,8 @@ def compare_freed(restricted, full) -> FreedComparison:
     finds a freed column flat holds it (``StageResult.held``) and drops it from
     the solver's count, so charging the count would favour whichever fit held
     a column by ln N_eff (WP-2018, pair C22).  A freed column ``full`` held is
-    listed in ``freed`` with no t-ratio.
+    listed in ``freed`` with no t-ratio.  A held moment component is the
+    exception, neither charged nor listed (:func:`_stage_held`).
 
     Issue #270 is why the pair travels together.  On four ~49 500-channel
     fits of one occupancy, raw-N ΔBIC read +36 to +211 while each fit's own
@@ -304,10 +305,10 @@ def compare_freed(restricted, full) -> FreedComparison:
     run-sum factor, which #674 replaced).
 
     Raises :class:`ValueError` when the two fits are not nested: different
-    channel counts, intensities or modes, a path ``restricted`` frees that
-    ``full`` neither frees nor held, nothing added, or a free count that moved
-    by other than the free paths (a Pawley intensity block whose reflection
-    list changed).
+    channel counts, intensities or modes, a path ``restricted`` frees or held
+    that ``full`` neither frees nor held, nothing added, or a free count that
+    moved by other than the free paths (a Pawley intensity block whose
+    reflection list changed).
     """
     for name, ref in (("restricted", restricted), ("full", full)):
         if ref.result_ is None:
@@ -322,13 +323,19 @@ def _stage_held(result: RefinementResult) -> list[str]:
     ``StageResult.held``, and the runaway cell ``StageResult.cell_reset`` put
     back and held for the second solve.  A cell put back after that solve
     stayed free, so it is in the solver's count already and not here.
+
+    A held moment component is left out, so it is not charged.  Most are
+    directions no powder pattern determines, such as a uniaxial moment's
+    azimuth, and ``solve_magnetic`` does not charge those (WP-2018, Q14 as
+    amended on #2273).  It does charge the moment of a phase too weak to see,
+    which telling apart here needs that function's rank count.
     """
     if not result.stages:
         return []
     last = result.stages[-1]
     free = {p.path for p in result.parameters if p.vary}
     return [p for p in dict.fromkeys((*last.held, *(last.cell_reset or ())))
-            if p not in free]
+            if p not in free and ".moment." not in p]
 
 
 def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
@@ -361,11 +368,15 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
     held_f = _stage_held(fr)
     held_added = [p for p in held_f if p not in stated_r]
     n_charged = len(free_f - stated_r) + len(held_added)
-    dropped = sorted(free_r - free_f.union(held_f))
+    # a column the restricted fit held is one it states, so a fuller fit that
+    # never freed it is no superset: charging the added paths alone would
+    # favour the fit that held by ln N_eff
+    dropped = sorted(stated_r - free_f.union(held_f))
     if dropped:
         raise ValueError(
             f"not nested: the restricted fit frees {dropped[0]!r}"
             + (f" and {len(dropped) - 1} more" if len(dropped) > 1 else "")
+            + ("" if dropped[0] in free_r else " (its last stage held it)")
             + " and the fuller one does not")
     # the solver's own count, as compare_rivals takes it: ``parameters`` also
     # carries tied rows, which are not free columns
@@ -1439,7 +1450,7 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     passes = observed > min_improvement * abs(before)
     try:
         comparison = _freed_comparison(restricted, held, trial)
-    except ValueError:      # nothing newly freed, or a stage hold moved
+    except ValueError:      # nothing added: each path was already free or held
         comparison = None
     ordered = _chi2_ordered(restricted, result)
     accepted, short = _judged(passes, restricted.status, result.status, ordered,

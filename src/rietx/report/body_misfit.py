@@ -111,7 +111,8 @@ class BodyMisfitRow:
     Both tests charge ``n_charged``, the parameters the released arm states
     beyond the body arm: each arm's free ones and those its stage held.
     ``n_added`` is the solver's count alone, as
-    :class:`~rietx.report.FreedComparison` has the pair.
+    :class:`~rietx.report.FreedComparison` has the pair.  A held parameter
+    moved nothing, so charging it makes the F-test the more conservative.
     """
 
     phase_index: int
@@ -557,15 +558,16 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             k_a = int(sa.n_free_parameters)
             added = int(sb.n_free_parameters) - k_a
             # what a stage held is still a parameter of its arm (WP-2018, C22)
-            charged = added + len(_stage_held(res_b)) - len(_stage_held(res_a))
-            test = _hamilton_f(chi_a, chi_b, n, k_a, charged, n_effective=n_eff)
+            stated_a = k_a + len(_stage_held(res_a))
+            charged = k_a + added + len(_stage_held(res_b)) - stated_a
+            test = _hamilton_f(chi_a, chi_b, n, stated_a, charged, n_effective=n_eff)
             if test is None:
                 f_stat, p = 0.0, 1.0
             else:
                 f_stat, dof = test
                 p = float(f_dist.sf(f_stat, charged, dof))
             dbic = delta_bic(chi_a, chi_b, n, charged, n_effective=n_eff)
-            passes = (hamilton_justified(chi_a, chi_b, n, k_a, charged, alpha=alpha,
+            passes = (hamilton_justified(chi_a, chi_b, n, stated_a, charged, alpha=alpha,
                                          n_effective=n_eff)
                       and dbic > bic_threshold)
             # the test is between two optima: an arm short of its own can flip

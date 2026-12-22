@@ -16,7 +16,7 @@ FLOOR = 1e-10            # LEBAIL_INTENSITY_FLOOR
 
 
 def shift(a, b):
-    """The largest move of any value both arms give an esd, in the larger esd."""
+    """The largest move of any value both arms give an esd, in the larger plain esd."""
     best = (0.0, None, None)
     for fa, fb in zip(a, b, strict=True):
         for p, (v, e) in fa["values"].items():

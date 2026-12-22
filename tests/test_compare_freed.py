@@ -433,3 +433,19 @@ def test_a_column_the_restricted_fit_held_is_not_charged_to_the_fuller():
     same.run_stage(data, rx.Stage("again", ["phases.0.cell.a"]), telemetry=False)
     with pytest.raises(ValueError, match="freed and held"):
         compare_freed(ref, same)
+
+
+def test_a_column_only_the_restricted_fit_stated_is_not_nested():
+    """The restricted fit held the cell it freed and the other fit never freed
+    it, so neither model contains the other."""
+    structure, ins, data = _truth()
+    held = rx.Refinement(structure, ins)
+    held.fit(data, plan=rx.RefinementPlan(
+        stages=[rx.Stage("all", [*BASE[:2], "phases.*.cell.*"])],
+        phase_support_sigma=1e9))
+    assert held.result_.stages[-1].held == ["phases.0.cell.a"]
+    other = rx.Refinement(structure, ins)
+    other.fit(data, plan=rx.RefinementPlan(
+        stages=[rx.Stage("all", [*BASE[:2], "phases.0.atoms.0.biso"])]))
+    with pytest.raises(ValueError, match=r"not nested.*cell\.a.*held it"):
+        compare_freed(held, other)

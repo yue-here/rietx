@@ -24,7 +24,7 @@ C35, a carried ``ReflectionState`` against the equal-start seed and the floors
   lebail_floor[_back]     the positive arm: every second carried intensity is
                           put on ``LEBAIL_INTENSITY_FLOOR`` first
 
-Per frame: Rwp, the cells and scales with esds, what the last stage held, what
+Per frame: Rwp, the cells and scales with plain esds (``stderr_uncorrected``), what the last stage held, what
 any stage held, released, collapsed or reset, and every code; for C35 the
 intensities too.  The intensities go to ``$WP2018_OUT``, not into the results
 file, which carries none; ``ramp_report.py`` reads both and prints the summary.
@@ -127,7 +127,7 @@ def fit(arm: str):
 
 
 def frame_record(name, temp, st, entry, result):
-    esd = {p.path: p.stderr for p in result.parameters}
+    esd = {p.path: p.stderr_uncorrected for p in result.parameters}
     cells = {}
     for ip, ph in enumerate(st.phases):
         for q in ("a", "b", "c", "beta"):
