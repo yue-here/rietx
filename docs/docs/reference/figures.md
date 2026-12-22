@@ -100,7 +100,7 @@ The call returns a `StructureFigure`.
 | `origin` | the view-plane position of pixel (0, 0), the top-left corner, in Å |
 | `atoms` | one entry per atom drawn: its index into the geometry, its site, label and species, whether it is an image outside the cell, its x and y in pixels from the top-left corner, and its depth |
 | `letters` | the a, b and c on the cell's edges, each with its x and y in pixels |
-| `path` | the PNG written, or `None` |
+| `path` | the file written, or `None` |
 | `palette` | each site label drawn and its colour as `#rrggbb`, for a legend beside the figure |
 | `polyhedron_palette` | each polyhedron formula drawn, such as `"CuO₅"`, and its centre's colour as `#rrggbb` |
 | `report` | the numbers a look at the picture would give ([What the figure reports](#what-the-figure-reports)) |
@@ -140,7 +140,8 @@ Line widths and letters grow with it, as they do in the GUI's export, so a large
 A 17 cm figure at 300 dpi is `size=2008, dpi=300`.
 `supersample=` sets how many samples are taken along each side of a pixel, from 1 to 4, and 2 by default.
 More samples draw smoother edges.
-`path=` writes a PNG or, for a `.svg` suffix, an SVG (see Vector output below), and refuses any other suffix.
+`path=` writes the file its suffix names: `.png` the picture, `.svg` the same picture as vector shapes (see Vector output below), or `.pov` and `.glb` the scene for a ray tracer ([A scene for a ray tracer](#a-scene-for-a-ray-tracer)).
+It refuses any other suffix.
 `pad=` is the share of the frame's width and height left empty on each side, 0.05 by default as in ChimeraX's `view`.
 `pad=0` crops the picture to its ink, keeping only the room a line's half-width, the a, b and c, and any atom labels need.
 YBa₂Cu₃O₇ without its cell, at 1000 px, keeps 35 to 53 px of margin at the default and 3 px at `pad=0`, and fluorapatite with its cell keeps 15 px.
@@ -213,6 +214,35 @@ A site's `color` is `#rrggbb`, `"white"` or `"black"`.
 
 On an Apple M4 in October 2026, a render of the NAC cell took 35-41 ms at 1000 px and 89-117 ms at 3000 px.
 
+### How bonds and polyhedra are chosen
+
+The GUI's viewer and `render_structure` choose bonds and polyhedra by one rule.
+
+A centre is a metal, or a non-metal bonded to a more electronegative one, as P
+is in PO₄. A ligand is any other non-metal except hydrogen. A non-metal bonded
+to a metal and to one more electronegative atom is a ligand too, as the C of a
+cyanide or a carbonyl is. The ligands are searched out to three times the
+nearest one's distance. An atom bonded to one of the centre's own ligands, and
+lying behind it, is part of that ligand and is left out, as a cyanide's N is.
+The shell ends at the largest jump in the sorted distances. It is drawn only
+when that jump is at least 1.15 times, every ligand is a corner, and the centre
+is inside. On 21 test phases, from spinel to gypsum, this draws the picture a
+chemist would, and Prussian blue's C-bonded iron draws FeC₆. It does not cover
+three cases:
+
+- An intermetallic has no anions, so it draws no polyhedra.
+- A split site draws none. That is a shell holding two partly occupied ligands
+  closer to each other than to the centre.
+- A split pair can still get a stick. Two non-metals closer than 0.7 times
+  their radius sum are read as one atom over two positions: no stick joins
+  them, and neither makes the other a cation. With a metal in the pair, the
+  bound is 0.5, since uranyl's U=O sits at 0.67. Two partly occupied non-metals
+  further apart lose their stick when they sit closer to each other than to an
+  atom both are bonded to, as a disordered nitrate's O do round Na. A pair that
+  meets no test keeps its stick, as Prussian blue's C and a vacancy's water O
+  do, and Ag β-alumina's Ag and O4 do at 0.6 to 0.7 of their radius sum. A
+  file's disorder groups settle those, where it has them.
+
 ### Vector output
 
 A `path` ending `.svg` writes the same picture as vector shapes.
@@ -228,9 +258,49 @@ Shading is a gradient per atom and per stick, so a depth-cued picture fades each
 ### Limits
 
 There is no PDF writer: the SVG is the vector form, and a vector editor converts it.
-Perspective, shadows and ambient occlusion are not drawn either.
+Perspective, shadows and ambient occlusion are not drawn either; a ray tracer draws the last two from the scene `render_structure` writes for it.
 The function follows the GUI's viewer, and the viewer is still changing, so its look and its keywords are {ref}`provisional <provisional-by-declaration>`.
 For a picture in another program's style, `Structure.to_cif` writes each phase with its anisotropic displacement loop, which VESTA and Jmol both read.
+
+### A scene for a ray tracer
+
+`path="figure.pov"` writes a POV-Ray 3.7 scene and `path="figure.glb"` a glTF 2.0 binary, in place of the PNG.
+Both carry the figure's atoms, sticks, rings, polyhedra, cell, letters, camera and key light, so the file opens framed as the picture is.
+The returned figure is the same `StructureFigure`, and its `path` names the file written.
+`outline=`, `depth_cue=`, `supersample=` and `dpi=` set how the picture is drawn, which a scene does not carry, so either scene suffix refuses them away from their defaults.
+A scene with nothing in it, every species hidden and `cell=False`, is refused too: as a `.glb` it would not be valid glTF.
+
+<!-- api-doc: no-exec — it takes the reader's own structure and writes two scene files into the working directory -->
+
+```python
+from rietx.viz import render_structure
+
+fig = render_structure(structure, mode="ellipsoid", path="nac.pov")
+render_structure(structure, mode="ellipsoid", path="nac.glb")
+```
+
+The POV-Ray scene is drawn at the figure's size, which its second line gives:
+
+```sh
+povray +W1000 +H963 +A nac.pov
+```
+
+Add `+UA` for a transparent background.
+The light, the finish and `RIETX_RADIOSITY`, POV-Ray's global illumination, are `#declare` lines at the top of the file, so turning global illumination on is one edit.
+The atoms are in Cartesian ångström and drawn through `RIETX_VIEW`, the figure's rotation followed by a mirror.
+POV-Ray's frame is left-handed and rietx's is right-handed, and without the mirror the picture would show the mirror image of a chiral structure.
+
+Blender reads the `.glb` through File > Import > glTF 2.0.
+The import brings an orthographic camera with the figure's framing, one sun lamp pointed as the figure's light is, and a material for each colour.
+Set the render engine to Cycles, make the imported camera the scene's camera, and set the output size to the figure's pixels.
+One glTF unit is one ångström: glTF's unit is the metre, so the cell arrives a few metres wide, which changes nothing in an orthographic view.
+glTF has no background, so the world colour in Blender is the background.
+The key light's intensity is written in lux, `diffuse·π·683`, for Blender's default "Standard" import, which divides by 683 and gets the intended 0.6·π W/m².
+A viewer that takes the lux at face value, such as three.js's `GLTFLoader`, the `Khronos` sample viewer or Blender's `Unitless` mode, draws the scene about 400 times too bright and mostly white.
+The PNG's ambient term has no counterpart in the `.glb`, so the world colour stands in for it, and unlit sides are darker than in the PNG under Blender's default world.
+
+The PNG shades its sRGB colours directly, as the GUI does, and a ray tracer shades in linear light.
+POV-Ray is given the sRGB values and glTF their linear equivalents, so a line or a letter keeps the PNG's colour exactly and the shading of a lit surface differs.
 
 ## Legend, axis triad and scale bar
 

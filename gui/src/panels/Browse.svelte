@@ -10,6 +10,7 @@
    * the process's cwd, never the whole machine.
    */
   import { ApiError, api } from "../api";
+  import { tip } from "../lib/keys";
 
   let {
     mode = "open",
@@ -80,21 +81,23 @@
        onclick={(event) => event.stopPropagation()}>
     <header>
       <h2>{heading || (mode === "pick" ? "Choose a project directory" : "Open a project")}</h2>
-      <button class="ghost" onclick={onclose}>Close</button>
+      <button class="ghost" onclick={onclose} title={tip("Close", "close")}>Close</button>
     </header>
 
     <div class="nav">
       <button class="ghost" disabled={busy || !parent} onclick={() => go(parent!)}
         title="up one level">↑</button>
       {#each roots as root, i (root)}
-        <button class="ghost" disabled={busy} onclick={() => go(root)}>
+        <button class="ghost" disabled={busy} onclick={() => go(root)}
+          title={i === 0 ? "Go to your home directory" : "Go to the directory rietx was started in"}>
           {i === 0 ? "Home" : "Current directory"}
         </button>
       {/each}
-      <input class="mono wide" bind:value={typed}
+      <input class="textfield mono wide" bind:value={typed}
         onkeydown={(e) => { if (e.key === "Enter") go(typed); }}
-        placeholder="/path/to/a/directory" />
-      <button class="ghost" disabled={busy} onclick={() => go(typed)}>Go</button>
+        placeholder="/path/to/a/directory" title={tip("Type a directory to go to", "enter")} />
+      <button class="ghost" disabled={busy} onclick={() => go(typed)}
+        title={tip("Go to the typed directory", "enter")}>Go</button>
     </div>
 
     {#if error}<p class="bad">{error}</p>{/if}
@@ -103,13 +106,13 @@
       {#each entries as e (e.path)}
         <li>
           {#if mode === "open" && e.is_project}
-            <button class="pick" disabled={busy} onclick={() => openHere(e.path)}
+            <button class="pick row" disabled={busy} onclick={() => openHere(e.path)}
               title="open this project">
               <strong>{e.name}</strong>
               <span class="muted">project</span>
             </button>
           {:else}
-            <button class="ghost nav-into" disabled={busy} onclick={() => go(e.path)}>
+            <button class="pick row" disabled={busy} onclick={() => go(e.path)} title={`Open ${e.name}`}>
               {e.name}/
             </button>
           {/if}
@@ -122,7 +125,8 @@
 
     {#if mode === "pick"}
       <div class="pick-here">
-        <button disabled={busy || !path} onclick={() => path && onpick(path)}>
+        <button disabled={busy || !path} onclick={() => path && onpick(path)}
+          title="Choose the directory listed here">
           Use this directory
         </button>
         <span class="muted mono">{path ?? ""}</span>
@@ -192,20 +196,23 @@
     flex: 1 1 auto;
   }
 
-  /* the `.pick` register (app.css) — a whole row is the target, same as the
-     example list beside it (Model.svelte) */
-  li .pick {
+  /* a folder or a project is a row, drawn as the start screen's Recent list
+     draws one (next/Start.svelte): the `.pick` register gives up its box, so
+     the row carries its own hover ground and no rule round it (Yue,
+     2026-12-18: "does every existing folder get a edge-connected rounded
+     rectangle? this feels inconsistent with our aesthetics") */
+  .row {
     display: flex;
     align-items: baseline;
     gap: var(--s3);
     width: 100%;
-    border-radius: var(--r-control);
-    padding: var(--s2) var(--s3);
+    padding: 7px 10px;
+    border-radius: 8px;
+    cursor: pointer;
   }
 
-  .nav-into {
-    width: 100%;
-    justify-content: flex-start;
+  .row:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--fg) 5%, var(--panel));
   }
 
   .none {
@@ -218,5 +225,16 @@
     gap: var(--s3);
     padding: var(--s3);
     border-top: 1px solid var(--line);
+  }
+
+  /* the button keeps its words on one line, and a long path wraps beside it */
+  .pick-here button {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .pick-here span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 </style>

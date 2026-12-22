@@ -7,7 +7,7 @@ instrument and protocol as ``test_acceptance_qpa_roundrobin`` (provenance in
 * **brucite**, Mg(OH)₂, P-3m1 — a layered platy hydroxide, the round robin's
   own preferred-orientation specimen, and the obvious candidate for
   directional broadening;
-* **corundum**, α-Al₂O₃, R-3c — the SRM 676a specimen, a well-crystallised
+* **corundum**, α-Al₂O₃, R-3c — the round-robin specimen, a well-crystallised
   isotropic control.
 
 **What the data actually says** (measured 2026-07-27; do not read the brucite
@@ -380,7 +380,7 @@ def test_corundum_block_is_inert_and_hamilton_blesses_it_only_at_raw_n(
         cell = r.fitted_structure.phases[0].cell
         return cell.c.value / cell.a.value
 
-    # the certificate-grade quantity does not move
+    # c/a, the ratio the corundum cell row bars, does not move
     assert c_over_a(block_ref) == pytest.approx(c_over_a(plain_ref), rel=1e-4)
     assert block.statistics.rwp == pytest.approx(plain.statistics.rwp, abs=2e-3)
 

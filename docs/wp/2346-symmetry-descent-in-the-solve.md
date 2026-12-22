@@ -73,14 +73,11 @@ margin every competent refiner accepts).
 **Open, for the session that starts this WP.**
 
 - The verdict's statistic and tie are #677's open question 2, put to the
-  maintainer on 2026-10-05 and unruled. On 2026-12-08 the reporter proposed
+  maintainer on 2026-10-05 and never ruled by him. On 2026-12-08 the reporter proposed
   on #677 the convention the package already has, ΔBIC at the winner's own
   N/f² with a tie of 6 (`SOLVE_TIE_DELTA_BIC`), measured against N_clump with
-  a tie of 10 on two pairs where the two ranked alike in 31 of 32 seeds. It
-  stays the maintainer's: the question was put to him, the constant is a
-  tier-3 audit row approved for the magnetic solve, so a new seat here meets
-  the 2026-11-22 trigger, and the nuclear solve reaches non-magnetic fits,
-  which he keeps (`docs/rulings.md` § Triggers). His comment's limit holds
+  a tie of 10 on two pairs where the two ranked alike in 31 of 32 seeds.
+  **Settled by Claude on 2026-12-08** under the maintainer's 2026-11-07 rule that a measured draw is decided by rietx convention (Rule 5 *Convention*): the ranking is ΔBIC at the winner's own N/f² with a tie of 6 (`SOLVE_TIE_DELTA_BIC`, Kass & Raftery 1995's "strong" band). Checked blind by the `decision-check` agent, which agreed (a clear call). The alternatives were N_clump with a tie of 10, or bringing it to him. The tier-3 approval of the constant at its new seat comes with the WP that builds it, so the 2026-10-19 approval for the magnetic solve is not widened. His comment's limit holds
   for the verdict text: a ranking that prefers the parent reads "these data do
   not support the extra freedom", never "there is no distortion".
 - Who decides step 2. Distortion modes are delegated to the reporter

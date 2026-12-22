@@ -1,9 +1,8 @@
 # WP-2232 — A size near no broadening is quoted as a bound
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — probe and real data measured; the rule waits on the maintainer (brief in the 2026-12-08 entry)
+Milestone: unscheduled · Status: ✅ 2026-12-09 — a size or strain the data cannot tell from no broadening prints as a one-sided 95 % bound, read off the esd with no refit (PR #2114)
 Track: What fires, and what stays silent
 Depends on: 2060 soft (the profile interval and its one-sided cut)
-Priority: P3 2026-11-21 — a well-crystallised sample is common; its size reads as a symmetric ± esd where the data give only a lower bound, and nothing says so
 
 ## Goal
 
@@ -52,7 +51,8 @@ Stram & Lee 1994).
 ## Non-goals
 
 - Changing the parametrisation. The coefficients stay (#1743's survey).
-- A coefficient on its floor. It already reads `at_zero`.
+- ~~A coefficient on its floor. It already reads `at_zero`.~~ Superseded 2026-12-08 by the
+  ruling: a floored coefficient with an esd carries the bound too, and still reads `at_zero`.
 - The moment and aperture cases. WP-2060 and WP-1955 own them.
 
 ## Tasks
@@ -65,13 +65,16 @@ Stram & Lee 1994).
       that day's entry.*
 - [x] Measure on real data: SRM 660c and 11-BM NAC with size and strain freed, printing each
       derived size, its esd and the profile interval. — *2026-12-08, same entry.*
-- [ ] Choose the rule by its kind (DESIGN.md § Rules 1 and 4) from the probe. The maintainer
+- [x] Choose the rule by its kind (DESIGN.md § Rules 1 and 4) from the probe. The maintainer
       approves any new default and the reader-output change. — *2026-12-08: the brief is in that
-      day's entry; waiting on the maintainer.*
-- [ ] Implement the chosen rule in `microstructure.py`. A size whose interval reaches no
-      broadening carries its lower bound and no ± esd. A strain likewise carries its upper bound.
-- [ ] `help.py`, the manual's microstructure page, the skill's reference row, an `_audit` row for
-      any threshold, and the reader-output diff (`python -m tests.reader_output`).
+      day's entry. Ruled the same day: option (d), no refits (second 2026-12-08 entry).*
+- [x] Implement the chosen rule in `microstructure.py`. Where the width coefficient
+      c < 1.645 σ_c, a size prints as size ≥ Kλ/(c + 1.645 σ_c) and a strain as its matching
+      upper bound, in place of value ± esd. The value and esd stay in their fields. No refit.
+      — *2026-12-08 (third): `MicrostructureTerm.lower`/`.upper`, `BOUND_QUANTILE`.*
+- [x] `help.py`, the manual's microstructure page, the skill's reference row, an `_audit` row for
+      any threshold, and the reader-output diff (`python -m tests.reader_output`). — *2026-12-08
+      (third); the standard fit's printout is unchanged, so the diff is the WP's own fits.*
 
 ## Acceptance
 
@@ -94,6 +97,110 @@ coefficient interval reaches 0 prints as a lower bound.
 - WP-2060 (the profile interval's coverage table and its width caution).
 
 ## Handover log
+
+- **2026-12-09 (second)** — Yue asked why SRM 660c reads so large: "That doesn't seem right."
+  It is not 660c's size. NIST's certificate (29 October 2015, p. 1, an information value)
+  gives a volume-weighted domain size of about 0.8 µm and no strain. Variant B below fits the
+  instrument to this LaB₆ pattern with no size term, so X takes the LaB₆'s own broadening.
+  The size freed after it measures what is left, which is nothing: ≥ 42352 Å.
+  *Measured* (darwin arm64, `[dev]`, this branch, `nist_srm660c_100a.cif`): with the size held
+  at 0.8 µm while the instrument is calibrated, X falls from 0.0280° to 0.0183°, Rwp goes from
+  8.692 % to 8.682 %, and the size freed afterwards reads 8110(920) Å. That last number returns
+  the value that was put in, so it checks the arithmetic and is no measurement of 660c. The fit
+  cannot tell the two splits apart, because X and `lor_size` have one shape in angle.
+  *Changed:* the Theory page gains this case beside the calibration caveat. The calibration
+  guide said 660c has no broadening of its own, which the certificate contradicts; it now
+  gives the size and what it costs a sample (1/L_read = 1/L − 1/0.8 µm: 4 % at 300 Å, 14 %
+  at 1000 Å). Whether a calibration preset should hold the standard's certified size is
+  WP-2358's choice 3, which assumed that the SRM 660 series has none.
+- **2026-12-09** — PR #2114 merged with main, and the WP closes. The one conflict was two
+  paragraphs added at the same place in `docs/contracts/schema.md`; both stay. Every task is
+  done. The Gaussian pair's bound has not been probed for coverage, as the entry below says.
+
+- **2026-12-08 (third)** — (PR #2114) the ruling is built. A size or strain whose width the data
+  cannot tell from zero now prints as a one-sided bound in place of value ± esd. On SRM 660c with
+  the sample widths freed over the instrument fit, LaB6's size read `0(1600000000) Å` and now
+  reads `≥ 42352 Å`. The bound is read off the esd, so a fit costs exactly what it did: a test
+  counts the solves and forward evaluations with the rule on and off and finds them equal. A
+  well-measured width prints exactly as before, and the standard fit `tests.reader_output` runs
+  is unchanged, since it frees no sample width. Nothing a caller already reads moved except the
+  Gaussian/Lorentzian agreement ratio, which is now `None` beside a bound.
+  - *Done.* `MicrostructureTerm.lower` (a size's bound, Å) and `.upper` (a strain's), `None` where
+    no bound applies; `model.microstructure.BOUND_QUANTILE` = Φ⁻¹(`PARAMETER_INTERVAL_LEVEL`)
+    = 1.6449, used as the cut and as the limit. The Gaussian pair is tested and bounded on the
+    stored variance, the bound's FWHM being √(v + zσ_v). A floored coefficient keeps `at_zero`
+    and gains the bound at c = 0 where it has an esd; with no esd it reads as before. The
+    display prints `≥`/`≤` and the bound (`_display.microstructure_sections`). Manual: theory
+    § A width the data cannot tell from zero (eq `ms-width-bound`, Self & Liang 1987), derived.md
+    rows and a section, schema contract note (0.63), help text, the skill's judging row, the
+    feature map. Audit: `BOUND_QUANTILE` tier 2 (it inherits the 95 % level), and
+    `RefinementResult.microstructure` moved from `OTHER_RECORD_FIELDS` to an action row, tier 3,
+    ambiguity 1, approved 2026-12-08 by the maintainer's ruling.
+  - *Measured* (macOS arm64, `[dev]`, this branch merged with `origin/main` at e71629648). Printout
+    before and after, same fits (`~/.cache/ghostshift/rietx/wp-2232/impl/reader_diff.txt`):
+
+    | fit | term | before | after |
+    |---|---|---|---|
+    | synthetic LaB6, no size broadening (the new test's fixture) | lor_size | 190000(160000) Å | ≥ 81689 Å |
+    | SRM 660c, widths freed over the instrument fit | lor_size | 0(1600000000) Å | ≥ 42352 Å |
+    | same | lor_strain | `at_zero` | ≤ 2.26e-05, `at_zero` |
+    | NAC, same, NAC phase | lor_size | `at_zero` | ≥ 141884 Å, `at_zero` |
+    | NAC, same, CaF2 | lor_size | 10400(6300) Å | ≥ 5187 Å |
+
+    The esd bound is looser than the first entry's profile bound wherever both exist (SRM 660c
+    size ≥ 4.2 µm against ≥ 12.9 µm; strain ≤ 2.3e-5 against ≤ 6.1e-6). NAC's CaF2 size, at
+    c/σ_c = 1.64, reads as a bound where the profile excluded no broadening (0.75-13.9 µm). Fast
+    selection and added-test costs: see the PR body (one run, this machine).
+  - *Settled* (blind decision check agreed on A-D, and differed on E, whose pick was adopted):
+    A, the field names `lower`/`upper` on `MicrostructureTerm`: rietx's interval-end convention
+    (`ParameterInterval.lower/.upper`) and the head word of the literature's "lower/upper
+    confidence bound"; `bound` and `limit` already mean a box limit here. B, the Gaussian pair on
+    the stored variance: that is the refined column, and a FWHM esd diverges at v = 0. C, the level
+    reused from `PARAMETER_INTERVAL_LEVEL` (the `FORM_TEST_LEVEL` precedent), so one 95 % is spelled
+    once. D, a floored coefficient read at c = 0, so the driver cannot change the reading. E, the
+    agreement ratio `None` beside a bound, as beside `at_zero` (checker's pick; the tree first left
+    it).
+  - *Generality* (judge's verdicts, abridged to their headlines; the author's answer follows each).
+    `BOUND_QUANTILE`: "**weak.** … Tier 1 contradicts the rule's inheritance clause: the parent
+    constant is tier 2 … Evidence that would change the verdict: retier to 2, on the inherited level
+    plus the Self & Liang citation, with the maintainer's 2026-12-08 approval carried by an action
+    row." *Answer:* retiered to 2, and the action row added. The bound rule: "**weak.** … the table
+    … keeps `RefinementResult.microstructure` in `OTHER_RECORD_FIELDS`, which is the claim that this
+    field reports no automatic action … move [it] to an action row … tier 3, ambiguity 1, with
+    grounds naming option (d), approved "2026-12-08", maintainer. Its evidence should state the
+    0.910 size coverage, the NAC B CaF2 case and the unprobed Gaussian pair." *Answer:* done as
+    written. The judge also noted the dissent: no diffraction program prints a bound, and 3σ is
+    rietx's own other significance convention; both are in the row's evidence or here.
+  - *Review.* `/code-review high --fix` found five: three applied (a floored row bounded at c = 0,
+    the schema note, 1.645 and 2.71 as manual substitutions), two declined: the agreement ratio
+    (later adopted from the decision check) and a seed-pinned value check in the end-to-end test,
+    kept because it covers the unfloored case the rule exists for.
+  - *Not generalised.* The Gaussian pair's bound is unprobed (coverage unknown). The probe's size
+    coverage, 0.910, sits under its band; the maintainer ruled knowing it.
+  - *Gotchas.* `from rietx import refine` is the function; the module for a monkeypatch is
+    `importlib.import_module("rietx.refine")`. Build a test pattern before patching
+    `CompiledModel.evaluate`, or its evaluation is counted.
+
+  Next: the maintainer's merge of PR #2114. Then close the WP (its tasks are ticked), or probe the
+  Gaussian pair's coverage first if he wants it measured.
+
+- **2026-12-08 (second)** — the maintainer ruled the brief: option (d). His words on the
+  options: "The one thing we don't want to do is spend more time in a fit on this." So
+  options (b) and (c), whose bound comes from a pinned refit and a profile scan, are out.
+  Then, on the decision list: "Accept both". Recorded by the rulings PR (ghostshift runner);
+  another runner builds it, so no code changed here.
+
+  *The rule to build.* Where the width coefficient c < 1.645 σ_c, print a one-sided bound read
+  off the esd alone, in place of value ± esd: size ≥ Kλ/(c + 1.645 σ_c), with K = 0.9, and
+  strain ≤ (π/360)·(c + 1.645 σ_c). The value and its esd stay in their fields, and the bound
+  rides beside them. No refit runs. Measured coverage on the registered probe (first
+  2026-12-08 entry): 95.0 % for the strain and 91.0 % for the size, against a target of 95 %
+  and a binomial band of 92-98 %. So the size bound sits just under the band. With the
+  instrument's width 30 % too large, every rule misses, and (d) reads the floored coefficient
+  as a bound.
+
+  Next: task 4, then task 5 (help, the manual's microstructure page, the skill's row, an
+  `_audit` row for the 1.645 one-sided cut, and the reader-output diff).
 
 - **2026-12-08** — (PR #2094) the probe and the real-data measurement ran, and the rule now waits
   on the maintainer. On a correct model, today's value ± esd already covers the truth about as often

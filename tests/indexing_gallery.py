@@ -75,10 +75,10 @@ SPECIMENS: dict[str, dict[str, str]] = {
                "cell everywhere else.",
     },
     "corundum": {
-        "title": "Corundum (Al\u2082O\u2083) — NIST SRM 676a",
+        "title": "Corundum (Al\u2082O\u2083) — IUCr CPD round robin",
         "space_group": "R -3 c (trigonal, rhombohedral centring)",
         "cell": "a = 4.759355, c = 12.99231 \u00c5",
-        "tier": "certificate",
+        "tier": "consistency",
         "provenance": "IUCr CPD QPA round robin, qarr/corundum.prn; Cu K\u03b1 "
                       "doublet, graphite diffracted-beam monochromator.",
         "why": "The row the indexing milestone was blocked on, twice. Its c-glide "
@@ -633,7 +633,7 @@ def _verdict(card: dict[str, Any]) -> str:
 
 def _write(stem: str, card: dict[str, Any]) -> None:
     (OUTPUT / f"indexing_{stem}.gallery.json").write_text(
-        json.dumps(card, indent=2), encoding="utf-8")
+        json.dumps(card, indent=2), encoding="utf-8", newline="\n")
 
 
 def add_figure(stem: str, filename: str) -> None:
@@ -1362,7 +1362,7 @@ def write_summary(path: pathlib.Path | None = None, *,
     out = path or (OUTPUT / ("indexing_gallery_standalone.html" if inline
                              else "indexing_gallery.html"))
     out.parent.mkdir(exist_ok=True)
-    out.write_text(summary_html(inline=inline), encoding="utf-8")
+    out.write_text(summary_html(inline=inline), encoding="utf-8", newline="\n")
     return out
 
 

@@ -92,12 +92,14 @@ import numpy as np
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import AxisKind, IntensityBasis, PatternData
 from .base import (
+    NAMED_RUNS,
     PatternFormat,
     ascending,
     check_axis,
     head,
     looks_binary,
     pattern_data,
+    stated_temperature,
 )
 
 #: A comment line that **states the x-axis unit**.  Mantid's own spelling is
@@ -503,15 +505,16 @@ def read_xy(path: str | Path, *, axis: str | None = None,
     dropped = [(n, parts) for n, parts, _ in rows if len(parts) != arity]
     if dropped and diagnostics is not None:
         shown = "; ".join(f"line {n}: {' '.join(parts)!r}"
-                          for n, parts in dropped[:3])
-        more = f", and {len(dropped) - 3} more" if len(dropped) > 3 else ""
+                          for n, parts in dropped[:NAMED_RUNS])
+        more = (f", and {len(dropped) - NAMED_RUNS} more"
+                if len(dropped) > NAMED_RUNS else "")
         diagnostics.append(Diagnostic(
             level="warning", code="PATTERN_ROWS_DROPPED",
             message=(
                 f"{p.name}: {len(dropped)} numeric row(s) have a column count "
                 f"other than the file's {arity} and were not read as data "
                 f"({shown}{more})."),
-            where=[f"line {n}" for n, _ in dropped],
+            where=[f"line {n}" for n, _ in dropped[:NAMED_RUNS]],
             suggestion=(
                 "Re-export the file with one column count on every row if a "
                 "dropped row is a measured point."),
@@ -522,17 +525,19 @@ def read_xy(path: str | Path, *, axis: str | None = None,
         # normal and is skipped without a word.  A line between them that does
         # not read as a row of numbers is a lost point (``10.2 n/a``) or a note
         # written into the data, and the reader cannot tell which, so it says
-        # where each one is and reads on: refusing would lose every other point
-        # for one line the caller can judge.
-        shown = "; ".join(f"line {n}: {s!r}" for n, s in inside[:3])
-        more = f", and {len(inside) - 3} more" if len(inside) > 3 else ""
+        # where they are (the first NAMED_RUNS by line, the rest counted) and
+        # reads on: refusing would lose every other point for one line the
+        # caller can judge.
+        shown = "; ".join(f"line {n}: {s!r}" for n, s in inside[:NAMED_RUNS])
+        more = (f", and {len(inside) - NAMED_RUNS} more"
+                if len(inside) > NAMED_RUNS else "")
         diagnostics.append(Diagnostic(
             level="warning", code="PATTERN_ROWS_DROPPED",
             message=(
                 f"{p.name}: {len(inside)} line(s) inside the data (lines "
                 f"{first}-{last}) do not read as a row of numbers and were not "
                 f"read as data ({shown}{more})."),
-            where=[f"line {n}" for n, _ in inside],
+            where=[f"line {n}" for n, _ in inside[:NAMED_RUNS]],
             suggestion=(
                 "If a skipped line was a measured point, correct it in the file "
                 "and read the file again."),
@@ -608,7 +613,9 @@ def read_xy(path: str | Path, *, axis: str | None = None,
                             format="xy",
                             intensity_basis=_stated_basis(comments),
                             x_label=stated,
-                            temperature_k=temperature, declared_axis=declared)
+                            temperature_k=(temperature if heading
+                                           else stated_temperature(comments)),
+                            declared_axis=declared)
     except ValueError as err:
         if not not_angle:
             raise

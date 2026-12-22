@@ -173,7 +173,7 @@ from ...crystallography.symmetry import (
     setting_diagnostics,
     site_orbit,
 )
-from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_repeats
+from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_labels
 from ...schemas.common import Diagnostic, Parameter
 from ...schemas.structure import BISO_SEED
 from ..formats.base import decode
@@ -4087,11 +4087,11 @@ def _magnetic_build_diagnostics(model: TopasModel, phases_in, specs,
       reading is the TOPAS Technical Reference's own formula, and it is
       **measured** against TOPAS's own calculated intensities, so the
       diagnostic says both.
-    * ``TOPAS_MOMENT_ION_UNCHARGED`` — the magnetic form factor is keyed by
-      oxidation state and the site's own species is what supplies it. TOPAS
-      files usually write ``occ Cr+3``, which normalises to ``Cr3+`` and
-      resolves; a site written ``occ Cr`` gets the *neutral* atom's ⟨j₀⟩, which
-      is a different curve, so the substitution is reported.
+
+    A site written ``occ Cr`` (no charge) keeps that species as its moment's
+    ion; the form-factor table reads a bare label as the element's most common
+    ICSD oxidation state, and the fit reports that as ``MAGNETIC_ION_ASSUMED``
+    (the #1806 ruling), so the reader adds no code of its own.
     """
     out: list[Diagnostic] = []
     path = model.path or "<model>"
@@ -4150,18 +4150,6 @@ def _magnetic_build_diagnostics(model: TopasModel, phases_in, specs,
                          + ". It is read as held at that value."),
                 suggestion="Set Atom.moment.g on the built structure to try "
                            "another value."))
-        bare =[s for s in moment_sites if re.fullmatch(r"[A-Za-z]{1,2}",
-                                                        s.species)]
-        if bare:
-            out.append(Diagnostic(
-                level="info", code="TOPAS_MOMENT_ION_UNCHARGED",
-                where=[f"phases.{ip}.atoms.{j}.moment.ion"
-                       for j, s in enumerate(ph.sites) if s in bare],
-                message=(f"{path}: phase {ph.name!r}: "
-                         f"{', '.join(repr(s.label) for s in bare)} state a "
-                         f"moment and an uncharged species."),
-                suggestion="Write the site's occ with its charge (occ Cr+3) "
-                           "so the ion resolves."))
     return out
 
 
@@ -4530,9 +4518,10 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
             # A mixed site is written as two `site` lines sharing a name, or
             # as one line with several `occ` tokens, each built as its own
             # atom here.  Nothing this reader reads names a site afterwards,
-            # so the repeats are renamed and said; a phase refuses a repeated
-            # label (WP-2140).
-            renames = renamed_repeats([a.label for a in atoms])
+            # so the repeats are renamed and said, as is a name that cannot
+            # be a path segment; a phase refuses either (WP-2140).
+            renames = renamed_labels([a.label for a in atoms],
+                                     [a.species for a in atoms])
             for k, _, new in renames:
                 atoms[k].label = new
             if renames and diagnostics is not None:
@@ -4758,11 +4747,16 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
       no group back for it (:func:`_magnetic_specs`), so the write would lose
       it — and a group with no moment constrains nothing;
     * a **propagation vector** in either of its two forms: the parent k a
-      supercell records (``MagneticSymmetry.propagation_vector_parent``) and
+      supercell records (``MagneticSymmetry.parent.propagation_vectors``,
+      any that is not Γ) and
       a phase's own k hypothesis (``Phase.propagation_vector``).  A ``str``
       states neither, and the file would read back as k = 0 in its cell.
     """
-    from ...crystallography.magcif import MagCifError, resolve_nuclear_symmetry
+    from ...crystallography.magcif import (
+        MagCifError,
+        is_commensurate_zero,
+        resolve_nuclear_symmetry,
+    )
     from ...crystallography.magnetic.operators import identification
     from ...crystallography.symmetry import resolve_group
     from ...schemas.structure import MagneticSymmetry
@@ -4786,10 +4780,12 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
             f"state no mlx/mly/mlz, so the group would be lost on the way "
             f"back. A group with no moment constrains nothing; drop "
             f"magnetic_symmetry, or give the magnetic sites their moments")
-    if mag.propagation_vector_parent is not None:
+    stated_k = mag.parent.propagation_vectors if mag.parent is not None else None
+    parent_k = next((k for k in stated_k or () if not is_commensurate_zero(k)), None)
+    if parent_k is not None:
         raise _GroupIdentityRefusal(
             f"{where}: it is a magnetic supercell built from the parent "
-            f"propagation vector k = ({', '.join(mag.propagation_vector_parent)}"
+            f"propagation vector k = ({', '.join(parent_k)}"
             f"), and a TOPAS `str` has no keyword for the parent k, so the file "
             f"would read back as a k = 0 structure in this cell. A magCIF "
             f"(Structure.to_cif) states it the same way, as k = 0 in this "
@@ -5378,6 +5374,16 @@ _PHASE_TERMS_NOT_WRITTEN = (
 )
 
 
+#: A term's words in the export dialog's list (WP-2378).
+_TERM_WORDS = {
+    "the magnetic Lorentzian size width": "Magnetic size broadening",
+    "the magnetic Lorentzian strain width": "Magnetic strain broadening",
+    "the extinction coefficient": "Extinction",
+    "the March-Dollase preferred orientation": "Preferred orientation",
+    "the spherical-harmonics texture": "Spherical-harmonics texture",
+}
+
+
 def _not_written_diagnostics(structure: Structure, *,
                              whole: bool = False) -> list[Diagnostic]:
     """``TOPAS_FIELD_NOT_WRITTEN``: each phase term away from its identity that
@@ -5393,6 +5399,8 @@ def _not_written_diagnostics(structure: Structure, *,
     per file; ``where`` names each term by its parameter-table path
     (``…preferred_orientation.r``, not the block).
     """
+    from .export_loss import record
+
     where, named = [], []
     for i, phase in enumerate(structure.phases):
         here = []
@@ -5410,6 +5418,10 @@ def _not_written_diagnostics(structure: Structure, *,
                      if c.value != 0.0]
         if here:
             where += [f"phases.{i}.{name}" for name, _ in here]
+            # the export dialog's lines (WP-2378), one per term
+            for what in dict.fromkeys(w for _, w in here):
+                record([f"phases.{i}.{n}" for n, w in here if w == what],
+                       _TERM_WORDS[what])
             # one texture names several paths and one term
             named.append(f"{phase.name!r}: "
                          + ", ".join(dict.fromkeys(w for _, w in here)))
@@ -5488,12 +5500,27 @@ def _moment_tail(moment, cell, allowed=(True, True, True)) -> str:
 def write_topas_inp(structure: Structure, path: str | Path, *,
                     diagnostics: list[Diagnostic] | None = None,
                     p1_expand: bool | Literal["auto"] = False, free=None, scale=None,
-                    instrument=None, pattern=None) -> None:
+                    instrument=None, pattern=None, strict: bool = True) -> None:
     """Write. See
     :func:`from_structure` for exactly what carries and what does not, and
     for ``p1_expand``, ``free``, ``scale``, ``instrument`` and ``pattern``.
     With ``pattern=`` the data are written beside it as ``<stem>.xye`` (2θ,
-    intensity and the σ rietx fits with), which the ``xdd`` line names."""
+    intensity and the σ rietx fits with), which the ``xdd`` line names.
+
+    ``strict=False`` writes a model the file cannot state in full rather than
+    refusing it: each setting is written as its closest equivalent or left
+    out, and named in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it
+    then requires (:mod:`.export_loss`; provisional name, WP-2378)."""
+    from .export_loss import policy
+
+    with policy(strict, diagnostics):
+        _write_topas_inp(structure, path, diagnostics=diagnostics,
+                         p1_expand=p1_expand, free=free, scale=scale,
+                         instrument=instrument, pattern=pattern)
+
+
+def _write_topas_inp(structure, path, *, diagnostics, p1_expand, free, scale,
+                     instrument, pattern) -> None:
     from ...schemas.pattern import require_two_theta
 
     if instrument is not None or pattern is not None:

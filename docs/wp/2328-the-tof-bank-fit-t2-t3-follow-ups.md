@@ -1,9 +1,9 @@
 # WP-2328 — the time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — #2073 fixed and three small follow-ups done (PR #2107); the bank hump's stored unit waits on Yue; the reflection table, the TOFSource refusals, the ESD basis and Layer 0 remain
+Milestone: unscheduled · Status: 🔄 2026-12-22 — a bank mixture's weight fractions are pinned (PR #2107); the post-fit verbs are PR #2135; the hump's stored unit waits on Yue; Layer 0 is Mike's PR #2253; the TOFSource refusals remain
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank fit these come from)
-Priority: P3 2026-12-08 — was P2 for #2073, which PR #2107 fixes; each item left (a stored label, the post-fit verbs, views a bank fit lacks) has a workaround
+Priority: P3 2026-12-22 — was P2 for #2073, which PR #2018 fixed on `main`; each item left (a stored label, the post-fit verbs, views a bank fit lacks) has a workaround
 
 ## Goal
 
@@ -59,6 +59,97 @@ pull `alpha1` down.
 
 ### Inherited
 
+- **2026-12-20, from the issue triage (#193, #1982): Mike's 2026-12-07 order
+  for the bank's structure-free route is recorded nowhere.** On #1982 Mike
+  ruled that Pawley on a bank goes after T-5 and before T-6; ROADMAP § v2+
+  says only "a rung after T-5". His #193 comment of the same day orders the
+  route: (1) the bank model's derivative bases, (2)
+  `structure_intensity_partition` on a bank, (3) Pawley, then Le Bail, (4) a
+  `SolveCost` from a bank. Step 1 overlaps R1 of draft PR #2141; no WP owns
+  steps 2 and 3; step 4 meets WP-2345 (#2075, a bank read as X-ray). On
+  `main` a bank still refuses Le Bail and Pawley (`model/forward_tof.py:1244-1250`)
+  and `structure_intensity_partition` raises (`:1125-1140`). Not a task here,
+  as this WP's #1982 line says; recorded so the rung's WP starts from the
+  order. Checked at `286820c77`.
+
+- **2026-12-14, from WP-1955 task 11 (PR #2221): a traced γ column at γ = 0
+  is the Gaussian's.** On a bank with γ freed at 0, jax's γ column is 0 and
+  numpy's difference is not (rel-L2 1.0, `tests/test_tof_refine.py`'s
+  synthetic Si bank at σ² = 0; other σ not measured). The traced path
+  selects the Gaussian shape where γ = 0, so its derivative there is the
+  Gaussian's, and `back_to_back_pseudovoigt_derivs` refuses a γ derivative
+  at 0 for the same reason. Whether a freed γ starting on 0 needs a seed, as
+  σ's floor does, is this WP's call. The same PR fixed jax's NaN at σ² = 0
+  (`forward_tof.py`, a clamp before a √), with no value changed.
+
+- **2026-12-11, from the issue triage: #2173, the hkl-grid refusal names only input errors,
+  and on a bank it prints a wavelength nobody set.** `generate_reflections`
+  (`crystallography/symmetry.py`) refuses before allocating when the hkl grid would pass
+  `MAX_HKL_GRID_POINTS` (3 × 10⁷). Its message gives two causes, a collapsed or mis-scaled
+  cell and a wavelength or 2θ range implying an unphysical resolution. Both say the input is
+  wrong. A genuinely large cell fitted to a high resolution is refused too, and the way on
+  is a narrower range (`PatternData.crop` or `excluded_regions`), which raises d_min. On a
+  bank, `compile_tof_model` calls the generator with a stand-in `lam_gen = 2.0 * d_lo` and
+  `two_theta_max=180.0` (`model/forward_tof.py`), so the message prints a λ and a 2θ_max the
+  bank does not have. Only its d_min is real. Reproduced at `1306c65ac` (macOS arm64,
+  `[dev]`): a 30 Å cubic `P m -3 m` cell is accepted at d_min 0.20 Å and refused at 0.19 Å
+  (3.19e7 points), and the refusal prints "λ=0.38 Å, 2θ_max=180°". The issue's fix is
+  message-only: add the third cause and name the lever, print λ and 2θ_max only for a
+  constant-wavelength caller and the d range otherwise, and keep the prefix
+  "refusing to enumerate reflections for cell" that `tests/test_cell_runaway_safety.py` and
+  `tests/test_series_error_policy.py` match. Its tests: a large legitimate cell asserting
+  the new clause, a refused bank asserting no "λ=", each made to fail once against today's
+  text. **A sibling on the same class:** `crystallography/satellites.py` raises the same
+  refusal for the satellite reciprocal lattice, naming no cause and no lever; the session
+  reads it beside the first. *Settled by Claude* (checked blind), the issue's two questions
+  for Yue. (1) Wording, not a diagnostic code: the refusal raises before any work, and
+  DESIGN-RULES Rule 4 (*A new API*) asks such a raise to name the argument and the fix;
+  there is no result for a code to ride on. The alternative was a code with a
+  `suggestion=` row. (2) The limit stays at 3 × 10⁷: WP-2006 kept the row at tier 3
+  `checked`, and the generality judge found it holds on 2026-12-07. The alternative was to
+  re-measure the memory at the limit. One part of that row is stale: its evidence says "No
+  dataset family reaches it" and names only a 200 Å cell at d_min 1 Å
+  (`_audit.py`), while the issue's case is a 30 Å cell at d_min 0.19 Å, which a
+  backscattering bank reaches. The session adds that case to the row's competent-caller
+  line, and the edit goes to the `generality-review` agent. Folded here because the bank half is this WP's
+  surface and one session writes both halves of one message. A task, so the item is ticked
+  or declined at handover.
+- **2026-12-11, from the issue triage: #2140, analytic Jacobian columns on a bank, in Mike's
+  draft PR #2141.** The proposal answers the 2026-12-08 WP-2347 line below (a bank's Jacobian
+  is a whole-model finite difference per column). It gives a bank the constant-wavelength
+  arm's derivative form: per-reflection unit profiles and their partials from one
+  expansion, then chained columns, then compiled kernels. Rungs R0 (`scaled_exp1` evaluates
+  each branch only on its own elements, bit-identical), R1 (a bank's derivative bases with
+  named peak-tuple slots), R1b (a σ² face at the profile's floor), R2 (analytic columns,
+  numpy), R2b (atom columns) and R3 (kernels on the compiled tier). Draft PR #2141 files them
+  as WP-2359 to WP-2364; R4 onward stays with #1067's pulse-kind registry. **Checked against
+  the tree at `1306c65ac`:** `CompiledTOFModel.analytic_jacobian` is `False` and its
+  `derivative_bases` raises (`model/forward_tof.py`); `back_to_back_gaussian_derivs`,
+  `_lorentz_derivs` and `back_to_back_pseudovoigt_derivs` (`model/profiles/tof.py`) are
+  called only by `tests/test_profile_tof.py`. The timings (67-104 s per five-bank FD
+  Jacobian, 4.5-7.3 s chained on numpy planes) are the reporter's, on his fork's prototype
+  branch, not re-run. No open WP on `main` owns the work, so nothing is filed here: the WP
+  numbers are #2141's. The issue's eight decisions are time-of-flight calls, Mike's since
+  2026-12-09 (`docs/rulings.md` § Triggers). Two reach past that by Claude's reading, and
+  are in the 2026-12-11 triage batch: R3's new `rietx-kernels` minor release (a release, so
+  Yue's), and decision 7, which asks to open R0 beside #2018 as an exception to Yue's
+  2026-11-11 one-TOF-PR-at-a-time order (ROADMAP § v2+).
+- **2026-12-09, from WP-2331: a GSAS-II `.instprm` with a non-zero `beta-q` or `sig-q` is still
+  refused.** #1979 stays open for these two. WP-2331 measured both laws against GSAS-II 5.8.4's own
+  output: `beta-q` adds beta-q/d² to β, and `sig-q` adds sig-q·d to σ². `ProfileTOF` has no term for
+  either. Whether and how to add them is Mike's call. Yue, 2026-12-09: "Send future time of flight
+  calls to Mike." The diff of any new stored field goes to Yue (`docs/rulings.md` § Triggers). The
+  issue says the real POWGEN and NOMAD files seen set at least one of the five keys, without saying
+  which. *Settled by Claude* (the fold-first rule, `docs/wp/TEMPLATE.md`), checked
+  blind: a clear call. The alternative was to close the issue with WP-2331.
+- **2026-12-08, from WP-2347: a bank fit's Jacobian is a whole-model finite
+  difference per column.** WP-2347's scaling audit (inventory row B9, read off
+  the code and not timed) notes that `model/forward_tof.py` sets
+  `analytic_jacobian = False` and that `phase_peaks` keeps no memo, so one
+  Jacobian costs p structure-factor and window evaluations. The
+  constant-wavelength arm's `_memo` is the first step. Nothing is filed for
+  it.
+- **2026-12-08, from WP-2331: the bank's function-3 shape and GSAS-II's differ by up to 3.3e-3 of peak height once γ is a large share of the width.** Every width (position, σ², α, β, γ) agrees with GSAS-II 5.8.4's own reflection list exactly; the gap is the shape, worst at 0.27 Γ on the rising edge, and it grows with η. `back_to_back_pseudovoigt` agrees with a numerical pulse ⊗ TCH pseudo-Voigt convolution to 3.6e-8, so rietx computes its combined-Γ reading exactly. A cross-code check of a Lorentzian-rich bank against GSAS-II should expect this gap rather than read it as a defect (`docs/wp/2331-measure/README.md`).
 - **2026-12-02, from WP-2132: `reference/instrument.md` has 16 characters to spare.** Its built Markdown twin measured 49 984 characters on 2026-12-02, against the page contract's 50 000 (`tests/test_manual.py`, `PAGE_CHAR_CAP`). The task that adds text there fails that test unless it trims the page or splits it. The cap counts the built twin, rendered equations included, so measure it after a build.
 - **2026-12-03, from the issue triage: #1985, three post-fit verbs raise on a
   bank fit.** `Refinement.reflection_table()`, `write_reflection_table()` and
@@ -87,20 +178,6 @@ pull `alpha1` down.
   for the maintainer (the 2026-12-03 triage batch). It sits beside this WP's
   `summary()` task, which removes the line pointing at regions a bank does
   not have. *Ruled 2026-12-04:* "go" on option (a). The task below builds it.
-- **2026-12-03, from the issue triage: #1980, the basis a GSAS `ESD` record
-  implies.** `io/formats/gsas.py`, `_intensity_basis`, reads every `ESD` bank
-  as `counts` because "every obtainable `ESD` file is a data-acquisition
-  histogram". That is a reading chosen by what most files mean, which Rule 1
-  (DESIGN-RULES.md, last paragraph) refuses. The `STD` arm differs: its
-  layout cannot hold a density, so it stays. The two forms Rule 1 allows are
-  `None` (the caller declares the basis, as a bare `RALF` FXYE bank does
-  today) and `counts` kept with a warning naming both readings. A
-  non-magnetic reader's new case goes to the maintainer (`docs/rulings.md`
-  § Triggers, 2026-11-28), so the form is held for him in the 2026-12-03
-  triage batch. Only a flight-time bank changes a number. *Ruled 2026-12-04:*
-  the reader is a time-of-flight one, so Yue sent the call to Mike: "send this
-  to mike if it's ToF". His answer was posted on #1980 that day. The form is
-  Mike's, recorded there as "Ruled by Mike".
 - **2026-12-03, from the issue triage: #1982, Pawley and Le Bail on a bank.**
   A bank refuses both by name, so a bank user has no structure-free route.
   Where Pawley on a bank enters the rung order ruled 2026-11-11 (T-2/T-3,
@@ -186,9 +263,9 @@ pull `alpha1` down.
       measured phase carries an `intensity_factor` equation. The second
       branch needs no new decision: `compile_tof_model` already refuses any
       peak equation on a bank phase by name (WP-2107's refusal), so no bank
-      phase reaches the read. A test fits two phases on the synthetic bank,
-      checks the fractions against the generating scales, and makes the
-      refused call. *(2026-12-08, this WP's PR #2107.)*
+      phase reaches the read. *(The fix landed in PR #2018, `e1d312834`. PR
+      #2107 checks the fractions against the generating scales, for one bank
+      and for a joint fit of two.)*
 - [x] **The size unit, before the 1.14.0 cut.** A scan's degrees are refused on
       a bank, by name, before any work. The stored-format change goes to the
       maintainer with its own diff. Help entry, audit row and the skill's
@@ -209,10 +286,16 @@ pull `alpha1` down.
       *(PR #2016, merged 2026-12-07 as `71a3bcbb7`.)*
 - [ ] A bank hump's stored unit. On a bank a `HumpComponent`'s `position` and
       `fwhm` are µs, but the stored `Parameter.unit` still reads `"deg"` on
-      both (Mike's flag in PR #2016's description). PR #1942 wrote the bank
-      unit back for a phase's `lor_size` and `gauss_size` and left the hump.
-      Write `µs` back on a bank hump the same way. The round-1 review of
-      #2016 (follow-up 4) promised this item an owner here.
+      both (Mike's flag in PR #2016's description). PR #1942's write-back for
+      the sizes does not transfer: it relabels only a zero, and a hump's
+      position and width are never zero. *Ruled 2026-12-10 (Mike), on PR
+      #2107:* the unit is `us` on both, the spelling `tzero` uses. He names
+      three parts. A bank hump saved before the version bump is relabelled
+      from `deg` to `us` at read, since every one holds µs. A hump that meets a
+      `neutron_tof` source takes `us`. After the bump a `deg` hump on a bank is
+      refused, telling the caller to give it in µs. **The stored-format half
+      waits on Yue**, whose trigger it is. Mike will later propose `1/A`, a
+      hump in Q, as a second legal unit; nothing here waits for it.
 - [x] `summary()` on a bank: no "to draw these regions" line, since a bank has
       none (round 5 item 2).
       *(Superseded 2026-12-08: already done by PR #1940, merged 2026-12-01,
@@ -242,8 +325,9 @@ pull `alpha1` down.
       2026-12-03): one row per reflection in the bank's own terms, and
       `result.plot()`'s default axis follows the result's abscissa. A test
       runs each post-fit verb on a fitted bank.
-- [ ] The `ESD` basis (#1980, Inherited 2026-12-03), in the form Mike picks
+- [x] The `ESD` basis (#1980, Inherited 2026-12-03), in the form Mike picks
       (Yue's ruling of 2026-12-04). Reader output (`tests.reader_output`).
+      *(PR #2079, Mike's: an `ESD` record states no basis.)*
 - [x] The design record's three TOF-fence sentences point at ROADMAP § v2+'s
       amendments (#1981, Inherited 2026-12-03).
       *(2026-12-08: DESIGN.md § Scope discipline and its magnetic-fence entry,
@@ -276,6 +360,38 @@ unit, and each other task is ticked or declined with its reason.
 
 ## Handover log
 
+- **2026-12-22** — PR #2107 taken over from a closed shift (ghostshift runner) and brought up
+  to date with `main`. A fit of a time-of-flight bank with two or more phases already returns
+  its weight fractions on `main`: PR #2018 met the same failure and fixed it. This PR now adds
+  the tests that the fractions are right, for one bank and for a joint fit of two banks. It
+  also shortens one TOPAS import warning and updates the design record's sentences about time
+  of flight. The unit a bank hump is stored in has Mike's ruling, and the change to saved
+  files waits on Yue.
+  *#2073 on `main`.* It does not reproduce at `bd170509d`. PR #2018's `e1d312834` made the same
+  change to `_qpa_intensity_factor_diagnostics`, so `refine.py` is `main`'s and this PR no
+  longer touches it. `main`'s test asked only that two fractions exist.
+  `test_a_two_phase_bank_builds_its_result` now checks them against the generating scales, and
+  this PR's own copy of that test is dropped.
+  *The joint fit.* `joint.py` builds each bank's fractions through `refine._quantify_phases`,
+  so the one fix covers it. `test_a_two_phase_joint_fit_returns_each_banks_weight_fractions`
+  pins it: two banks of one mixture, with absolute scales a factor of 2 apart, each return the
+  generating fractions within 5e-3. Reading the 2θ range early again fails both tests with
+  the issue's `ValueError`.
+  *Mike's rulings* (PR #2107, 2026-12-10). (1) `TOPAS_TOF_FLAG_HELD` naming each argument once:
+  "as built". (2) A bank hump's unit: "`us` on both `position` and `fwhm`", held at 10:58 and
+  confirmed at 12:51, "`us` stands for every bank hump already saved". The task above carries his
+  three migration points. He left the stored-format half with the maintainer. It is not built.
+  *Also ticked.* The `ESD` basis (#1980) landed as Mike's PR #2079.
+  *Measured.* GATES
+  *Next.* Yue's word on the hump's stored unit (the task above). Then PR #2135, the post-fit
+  verbs. Layer 0 on a bank is Mike's open PR #2253.
+
+- **2026-12-11** — a ruling recorded, docs only, by a cloud session. **Ruled by Yue,
+  2026-12-11: "mike approves"**, asked whether the twelve tier-3 audit rows of PR #2018 (the
+  joint fit over time-of-flight banks: the four `BANK_*` codes and the constants in
+  `report/tof_banks.py`) take Yue's dated approval or Mike's. So the dated `approved` on a
+  time-of-flight row of `rietx._audit` is Mike's, as on a distortion-mode row, even on a row his
+  own PR adds. `docs/rulings.md` carries it beside the 2026-12-09 ruling.
 - **2026-12-08** — A Rietveld fit of a time-of-flight bank with two or more
   phases now returns its result with the weight fractions filled; before, every
   such fit converged and then raised while its result was built (#2073). Three
