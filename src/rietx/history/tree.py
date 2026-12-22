@@ -58,6 +58,8 @@ HEAD = "head"
 #: ``run_stage`` call made: the id of the call's first step (WP-2398).  Nothing
 #: else in a step says it.
 CALL_NOTE = "call"
+#: The mark on a step whose structure was read from a file, holding its name.
+STRUCTURE_FILE_NOTE = "structure_file"
 
 def _utcnow() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -570,6 +572,34 @@ class RefinementTree:
         self.order.append(node.id)
         self.refs[HEAD] = node.id  # committing advances HEAD, as in git
         return node
+
+    def read_from(self, read: tuple[str, list] | None) -> dict[str, Any]:
+        """:meth:`add`'s arguments for a step whose structure a file gave.
+
+        ``read`` is the file's name and what its reader repaired or assumed.
+        The name goes in the step's notes and the list in its diagnostics, two
+        fields every node already has, so nothing stored changes shape.
+        """
+        if read is None:
+            return {}
+        name, diagnostics = read
+        return {"diagnostics": diagnostics,
+                "notes": {**self._marks, STRUCTURE_FILE_NOTE: name}}
+
+    def structure_diagnostics(self) -> list:
+        """What the reader said of the file the working structure came from.
+
+        The nearest step at or above the head that read a structure file, along
+        first parents: a later file replaces an earlier one's list, and a step
+        back past the file takes its list away.
+        """
+        at = self.head
+        while at is not None:
+            node = self.nodes[at]
+            if STRUCTURE_FILE_NOTE in node.notes:
+                return list(node.diagnostics)
+            at = node.parents[0] if node.parents else None
+        return []
 
     def annotate(self, node_id: str, *, label: str | None = None,
                  scores: dict[str, float] | None = None,

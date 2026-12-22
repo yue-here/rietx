@@ -150,7 +150,8 @@ class Project:
                excluded_regions: list[tuple[float, float]] | None = None,
                reader_options: dict[str, Any] | None = None,
                ui: dict[str, Any] | None = None,
-               backend: str = "numpy", solver: str = DEFAULT_SOLVER) -> "Project":
+               backend: str = "numpy", solver: str = DEFAULT_SOLVER,
+               _read: "tuple[str, list[Diagnostic]] | None" = None) -> "Project":
         """Create a project directory around a pattern file and a model.
 
         ``pattern`` is a **path**, not a :class:`PatternData`: a project's
@@ -251,7 +252,8 @@ class Project:
         # target from the first click.  Built from ``snapshot()`` rather than
         # hand-assembled: that is what a plain ``Refinement.fit`` records, µR
         # resolution included, and a project must not record something else.
-        tree.add(parents=[], action=NodeAction(kind="root"), state=ref.snapshot())
+        tree.add(parents=[], action=NodeAction(kind="root"), state=ref.snapshot(),
+                 **tree.read_from(_read))
         ref.checkout("head")  # point the working tree at it (and persist the ref)
 
         (root / LIVE_DIR).mkdir(exist_ok=True)

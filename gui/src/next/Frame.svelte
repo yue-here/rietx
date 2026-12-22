@@ -2730,7 +2730,7 @@
 {/if}
 
 {#if newOpen}
-  <NewProject {capabilities} {busy} say={sayShared} onclose={() => (newOpen = false)} onopened={opened} />
+  <NewProject {capabilities} {corpus} {busy} say={sayShared} onclose={() => (newOpen = false)} onopened={opened} />
 {/if}
 
 {#if paletteOpen}

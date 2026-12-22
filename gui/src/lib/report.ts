@@ -15,6 +15,8 @@
 
 import { num } from "./table";
 
+import { notesAt } from "./readnotes";
+
 export interface Region {
   two_theta_lo: number;
   two_theta_hi: number;
@@ -285,6 +287,7 @@ export function readDiagnostics(project: any,
                                 ): FitDiagnostic[] {
   const said = new Set((fit ?? []).map(noteKey));
   return orderDiagnostics([...(project?.data_diagnostics ?? []),
+                           ...(notesAt().inReport ? project?.structure_diagnostics ?? [] : []),
                            ...(project?.history_diagnostics ?? [])]
     .filter((d: FitDiagnostic) => !said.has(noteKey(d))));
 }

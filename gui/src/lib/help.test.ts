@@ -252,6 +252,7 @@ describe("every key the app writes down names something", () => {
       // parameters the setting leaves free, so its loop runs over names
       "panels/NewProject.svelte: parameters:phases.*.cell.{name}",
       "panels/NewProject.svelte: reader_options:{opt.name}",
+      "panels/ReadNotes.svelte: diagnostics:{line.code}",
     ]);
   });
 });
