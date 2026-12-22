@@ -148,7 +148,7 @@ B3 as XPASS, and `pytest -m today` still passes.
 
 - **2026-12-22 (2nd entry)** — The names are settled and the WP closes. A user writes
   `rx.Table1D` for the table, puts it in `tables` on the instrument or phase, and calls it by
-  their own name, as in `G(two_theta)`. Nothing changes for a saved project (docs only, PR #TBD).
+  their own name, as in `G(two_theta)`. Nothing changes for a saved project (docs only, PR #2521).
   - **Ruled by Yue, 2026-12-22:** "Go with your leans", his answer to a brief whose lean was to
     keep all three. Decided 2026-12-22: the type `rx.Table1D`, the owner `tables`, the call
     `G(two_theta)`. Passed over: renaming the type (`rx.LookupTable`) and the call

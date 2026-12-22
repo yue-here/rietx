@@ -89,7 +89,7 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
 ## Handover log
 
 - **2026-12-22** — The landing page no longer says that rietx was checked on a certified
-  corundum it never measured, so the WP closes (docs and page copy only, PR #TBD).
+  corundum it never measured, so the WP closes (docs and page copy only, PR #2521).
   - *Done,* as the 2026-12-20 entry settled: the c/a row is dropped from
     `docs/landing/src/index.html`. The indexing row is now "Round-robin corundum", and its
     reference says the ppm are against SRM 676a's cell, certified for another specimen.

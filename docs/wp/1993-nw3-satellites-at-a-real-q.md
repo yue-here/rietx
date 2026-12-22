@@ -144,7 +144,7 @@ branch merges clean.
 ## Handover log
 
 - **2026-12-22 (2nd entry)** — Fitting an incommensurate structure's cell and repeat vector is
-  now approved work. A full modulated structure is not (docs only, PR #TBD).
+  now approved work. A full modulated structure is not (docs only, PR #2521).
   - **Ruled by Yue, 2026-12-22:** "Go with your leans", his answer to a brief on issue #678
     whose lean was the first step only. The step is N-W4a in the issue's table of 2026-12-17:
     a profile-only `Phase.modulation`, the cell and the modulation vector refined with esds,

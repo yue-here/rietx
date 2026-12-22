@@ -358,7 +358,7 @@ npm --prefix gui test   # the GUI mentions the plan
 
 Nothing is built yet. The check on LaB6 will report how far the calibrated wavelength lands
 from the beamline's, without a pass mark. The two questions for Yue are held, because the work
-on refine flags may answer one of them more simply (docs only, PR #TBD).
+on refine flags may answer one of them more simply (docs only, PR #2521).
 
 - **The LaB6 gate. Settled by Claude under DESIGN-RULES Rule 2** (a validation result reports
   the mismatch, "never only a pass"), with a blind `decision-check` whose pick this is. The row
