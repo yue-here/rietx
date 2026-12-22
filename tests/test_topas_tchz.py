@@ -260,6 +260,36 @@ def test_a_profile_this_package_cannot_hold_is_refused(tmp_path, call, match):
     assert "case.inp" in str(info.value)
 
 
+@pytest.mark.parametrize("call, measured", [
+    # W below zero, and a variance that goes negative through V
+    ("TCHZ_Peak_Type(!a, 0.004, !b, -0.002, !c, 0.003, !d, -0.01, !e, 0.008, "
+     "!f, 0.0015)", True),
+    ("TCHZ_Peak_Type(!a, 0.0, !b, -0.05, !c, 0.001, !d, 0.0, !e, 0.008, "
+     "!f, 0.001)", True),
+    # X below zero is still not measured
+    ("TCHZ_Peak_Type(!a, 0.004, !b, -0.002, !c, 0.003, !d, 0.0, !e, 0.008, "
+     "!f, -0.001)", False),
+])
+def test_the_refusal_says_what_was_measured_about_a_negative_variance(
+        tmp_path, call, measured):
+    """TOPAS 6 takes the absolute value of a negative Gaussian variance
+    (three zero-cycle runs, issue #1650) and `ProfileTCHZ` has no such term,
+    so the widths would be wrong: that is the reason, and the refusal stays.
+    A negative X is a different term and keeps "not measured"."""
+    model = _with_call(tmp_path, call)
+    ref, _ = case_nacl_xray()
+    with pytest.raises(ValueError) as info:
+        topas.to_instrument(model, ref.fitted_instrument)
+    message = str(info.value)
+    if measured:
+        assert "takes the absolute value of a negative Gaussian variance" in message
+        assert "ProfileTCHZ has no such term" in message
+        assert "not measured" not in message
+    else:
+        assert "negative X is not measured" in message
+        assert "absolute value" not in message
+
+
 def test_a_gaussian_variance_that_is_negative_only_to_rounding_is_read(tmp_path):
     """The positive arm of the V and U check: a coefficient a part in 1e9 of
     the largest is rounding, so slots that cancel to it do not refuse a file,

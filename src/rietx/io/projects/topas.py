@@ -4915,6 +4915,15 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
     return structure
 
 
+#: What was measured about a negative Gaussian variance (issue #1650): the
+#: reason the refusal stands, in both messages that give it.
+_TOPAS_ABSOLUTE_VARIANCE = (
+    "TOPAS 6 takes the absolute value of a negative Gaussian variance "
+    "(measured in three zero-cycle runs, issue #1650), and ProfileTCHZ has no "
+    "such term, so the widths would be wrong; the profile is refused. "
+)
+
+
 def to_instrument(model: TopasModel, instrument, *,
                   phase: str | None = None, dataset: int | None = None,
                   radius_mm: float | None = None,
@@ -4963,8 +4972,10 @@ def to_instrument(model: TopasModel, instrument, *,
       states the instrument that would come back, so the refusal names what
       does and which keyword chooses;
     - a negative W (= v3 + v4) or X, which ``TCHZ_BOUNDS`` holds at or
-      above zero — what TOPAS does with a negative Gaussian variance is not
-      measured, and a width this package cannot hold is not a shape;
+      above zero — TOPAS 6 takes the absolute value of a negative Gaussian
+      variance (three zero-cycle runs, issue #1650) and ``ProfileTCHZ`` has no
+      such term, so the widths would be wrong; for a negative X what TOPAS does
+      is not measured;
     - a Gaussian FWHM² U·tan²θ + V·tanθ + W that goes negative below
       2θ = 180° (a W or V that is zero to rounding does not), and a
       Lorentzian FWHM X/cosθ + Y·tanθ that does;
@@ -5090,18 +5101,20 @@ def to_instrument(model: TopasModel, instrument, *,
             f"{where}: TCHZ_Peak_Type{tuple(values)} gives {what} = "
             f"{widths[name]:g}, and this package's "
             f"{'Gaussian FWHM²' if name == 'w' else 'Lorentzian FWHM'} constant is "
-            f"bounded below at zero. What TOPAS does with a negative width is not "
-            f"measured here, so the profile is refused rather than clamped. Refine "
-            f"the instrument profile from this package's own start instead")
+            f"bounded below at zero. "
+            + (_TOPAS_ABSOLUTE_VARIANCE if name == "w" else
+               "What TOPAS does with a negative X is not measured here, so the "
+               "profile is refused rather than clamped. ")
+            + "Refine the instrument profile from this package's own start "
+            "instead")
     gauss_edge = _gaussian_negative_above(widths["u"], widths["v"], widths["w"])
     if gauss_edge < 180.0:
         raise ValueError(
             f"{where}: TCHZ_Peak_Type{tuple(values)} gives U = {widths['u']:g}, "
             f"V = {widths['v']:g} and W = {widths['w']:g}, whose Gaussian FWHM² "
             f"U·tan²θ + V·tanθ + W is negative above 2θ = {gauss_edge:.3f}°. "
-            f"What TOPAS does with a negative Gaussian variance is not measured "
-            f"here (issue #1650), so the profile is refused rather than clamped. "
-            f"Refine the instrument profile from this package's own start instead")
+            f"{_TOPAS_ABSOLUTE_VARIANCE}Refine the instrument profile from this "
+            f"package's own start instead")
     edge = lorentzian_negative_above(widths["x"], widths["y"])
     if edge < 180.0:
         raise ValueError(
