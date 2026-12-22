@@ -19,6 +19,8 @@ let result: any = RESULT;
 let kept: any = { draft: null };
 // an idle answer, so a second Refine is not refused as a run in flight
 const runFit = vi.fn(async (_body: unknown) => ({ state: "idle", run: {} }));
+const patchProject = vi.fn(async (body: any): Promise<any> =>
+  ({ ...PROJECT, doc: { ...PROJECT.doc, ui: body.ui ?? {} } }));
 const putRecovery = vi.fn(async () => ({}));
 const TEXT = 'rxt 1\nproject "fap"\n';
 const putTextdoc = vi.fn(async (text: string, _rev: string, validateOnly: boolean) =>
@@ -31,6 +33,7 @@ vi.mock("../api", () => ({
     patchSettings: async () => ({}),
     version: async () => ({ package_version: "9.9.9" }),
     project: async () => PROJECT,
+    patchProject: (body: unknown) => patchProject(body),
     runState: async () => ({ state: "idle", run: {} }),
     capabilities: async () => ({}),
     help: async () => ({ docs_url: null }),
@@ -88,7 +91,7 @@ afterEach(() => {
 describe("the status bar's right half", () => {
   it("counts the result's errors and warnings at rest", async () => {
     await boot();
-    expect(document.querySelector("footer .right")!.textContent!.trim()).toBe("2 findings");
+    expect(document.querySelector("footer .right button")!.getAttribute("aria-label")).toBe("1 error, 1 warning");
   });
 
   it("is empty with no fit", async () => {
@@ -152,13 +155,31 @@ describe("the action bar", () => {
     expect(tab("Parameters").getAttribute("aria-selected")).toBe("true");
   });
 
-  it("runs one stage on what is ticked when As ticked is chosen", async () => {
+  it("runs one stage on what is ticked when Together is chosen", async () => {
     await boot();
-    button("As ticked")!.click();
+    button("Together")!.click();
     flushSync();
     button("Refine")!.click();
     for (let i = 0; i < 4; i++) await tick();
     expect(runFit).toHaveBeenLastCalledWith({ kind: "stage", stage: { name: "cycle", turn_on: [] } });
+  });
+
+  it("keeps the last choice pressed, though the first is still being kept", async () => {
+    await boot();
+    patchProject.mockClear();
+    const real = patchProject.getMockImplementation()!;
+    let answer = () => {};
+    patchProject.mockImplementationOnce(async (body) => {
+      await new Promise<void>((done) => (answer = done));
+      return real(body);
+    });
+    button("Together")!.click();
+    flushSync();
+    button("Staged (this project's plan)")!.click();
+    flushSync();
+    answer();
+    for (let i = 0; i < 24; i++) await tick();
+    expect(patchProject.mock.calls.map(([body]) => body.ui.refine)).toEqual(["ticked", "staged"]);
   });
 
   it("carries Rwp and GoF only while the graphs are hidden", async () => {

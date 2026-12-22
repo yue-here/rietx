@@ -22,6 +22,7 @@
            lostState,
            projectStem, projectTip, shortcut } from "../lib/filemenu";
   import Browse from "./Browse.svelte";
+  import { tip } from "../lib/keys";
 
   let {
     project = null,
@@ -89,7 +90,7 @@
   const name = $derived(path ? projectStem(path) : "");
   const items = $derived(fileMenu({
     hasProject: !!project, busy, hasResult, hasSeries, nPhases: project?.n_phases ?? 0,
-    mode: project?.doc?.mode ?? "", recent, current: path, mac, windows, scriptable: !!script,
+    method: project?.method ?? "", hasAtoms: project?.has_atoms ?? true, recent, current: path, mac, windows, scriptable: !!script,
     pictures, scratchOf: project?.scratch_of ?? null,
   }));
   const subItems = $derived<Entry[]>(
@@ -414,7 +415,8 @@
   <button class="pick fm-name" bind:this={trigger} aria-haspopup="menu"
     aria-expanded={!!menuAt} title={projectTip(project)} onclick={openMenu}
     class:muted={!project} class:hidden={renaming}
-    >{project ? name : "No project"}<span class="caret" aria-hidden="true">▾</span></button>
+    >{project ? name : "No project"}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
+      ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg></button>
   {#if renaming}
     <input class="fm-rename mono" bind:this={renameEl} bind:value={renameText}
       aria-label="Project name"
@@ -422,7 +424,7 @@
         if (e.key === "Enter") { e.preventDefault(); endRename(true); }
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); endRename(false); }
       }}
-      onblur={() => endRename(true)} />
+      onblur={() => endRename(true)} title={tip("Rename the project", "enter")} />
   {/if}
 </span>
 
@@ -432,7 +434,8 @@
     {@render list(items, true)}
   </div>
   {#if sub}
-    <div class="fm-menu fm-sub" role="menu" style="left: {sub.left}px; top: {sub.top}px">
+    <div class="fm-menu fm-sub" role="menu"
+      style="left: {sub.left}px; top: {sub.top}px; max-height: calc(100vh - {sub.top}px)">
       {@render list(subItems, false)}
     </div>
   {/if}
@@ -475,7 +478,8 @@
           <div class="segmented" role="radiogroup" aria-label="Program">
             {#each PROGRAMS as k (k.kind)}
               <button type="button" role="radio" aria-checked={chosen === k.kind}
-                class:on={chosen === k.kind} onclick={() => pickProgram(k.kind)}>{k.program}</button>
+                class:on={chosen === k.kind} onclick={() => pickProgram(k.kind)}
+                title={`Write files for ${k.program}`}>{k.program}</button>
             {/each}
           </div>
         </div>
@@ -485,7 +489,8 @@
         <span class="pjn">
           <!-- svelte-ignore a11y_autofocus -->
           <input class="textfield" bind:value={dialog.name} autofocus
-            oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }} />
+            oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }}
+            title="Name the file" />
           {#if dialog.kind === "copy"}<span class="muted">.rex</span>{/if}
         </span>
       </label>
@@ -493,8 +498,10 @@
         <span class="muted">Where</span>
         <span class="pjn">
           <input class="textfield" bind:value={dialog.where}
-            oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }} />
-          <button type="button" class="ghost" onclick={() => (browse = "where")}>Browse…</button>
+            oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }}
+            title="Type the directory to write to" />
+          <button type="button" class="ghost" onclick={() => (browse = "where")}
+            title="Choose the directory from a list">Browse…</button>
         </span>
       </label>
       {#if dialog.foreign && dialog.kind !== "copy" && "also" in dialog.kind}
@@ -528,9 +535,11 @@
       {/if}
       {#if dialog.error}<p class="bad">{dialog.error}</p>{/if}
       <footer>
-        <button type="button" class="ghost" onclick={() => (dialog = null)}>Cancel</button>
+        <button type="button" class="ghost" onclick={() => (dialog = null)}
+          title={tip("Write nothing", "close")}>Cancel</button>
         <button type="submit"
-          disabled={dialog.working || !dialog.name.trim() || dialog.lost === null}>
+          disabled={dialog.working || !dialog.name.trim() || dialog.lost === null}
+          title={tip(dialog.replace ? "Replace the file that is there" : "Write the file", "enter")}>
           {dialog.kind === "copy" ? "Save" : dialog.replace ? "Replace" : "Export"}</button>
       </footer>
     </form>
@@ -577,11 +586,6 @@
     visibility: hidden;
   }
 
-  .caret {
-    margin-left: 4px;
-    color: var(--muted);
-  }
-
   /* laid over the name, so typing in it moves nothing beside it */
   .fm-rename {
     position: absolute;
@@ -604,6 +608,12 @@
     border-radius: 8px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
     font-family: var(--font, inherit);
+  }
+
+  /* a full Open recent scrolls in a window too short for it (WP-2386) */
+  .fm-sub {
+    box-sizing: border-box;
+    overflow-y: auto;
   }
 
   .item {
@@ -635,6 +645,7 @@
   }
 
   .sep {
+    flex: none;
     height: 1px;
     margin: 4px 6px;
     background: var(--line);

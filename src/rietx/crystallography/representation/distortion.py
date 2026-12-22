@@ -1537,9 +1537,9 @@ def _parent_cell_of(parent, child, big, small):
     parent point group, ``reference="average"``'s metric), with the parent
     group's ties and fixed angles imposed; the strains are what is left,
     G′ = Pᵀ·(G_parent + 2·L·E·L)·P (``crystallography.metric``), read off in the
-    orthonormal strain basis and held.  A child stated at its parent's metric
-    (a candidate's child, a ``magnetic_supercell`` child) has every strain at
-    exactly zero; a strained child keeps its own cell, now as strains.  The
+    orthonormal strain basis by ``metric.strain_amplitudes`` and held.  A child
+    stated at its parent's metric (a candidate's child, a ``magnetic_supercell``
+    child) has every strain at exactly zero; a strained child keeps its own cell, now as strains.  The
     child cell returned is the derived one, which the parameter table then
     reproduces to the bit.  The child's cell is read with its own group's ties
     and fixed angles imposed, as the parameter table reads it: a tied edge
@@ -1561,7 +1561,6 @@ def _parent_cell_of(parent, child, big, small):
     from ...schemas.common import Parameter
     from ...schemas.structure import Cell, ParentCell
     from .. import metric
-    from ..lattice import direct_metric_tensor
     from ..symmetry import cell_constraints, get_spacegroup
 
     names = ("a", "b", "c", "alpha", "beta", "gamma")
@@ -1580,19 +1579,13 @@ def _parent_cell_of(parent, child, big, small):
         metric.rotations_of(parent_sg),
         metric.in_parent_basis(exact, metric.rotations_of(_group(child))),
         cons.fixed_angles)
-    inv = np.linalg.inv(big)
-    g_parent = np.asarray(direct_metric_tensor(*(values[n] for n in names)), dtype=np.float64)
-    lengths = np.sqrt(np.diag(g_parent))
-    strain = (inv.T @ _cell_metric(tied) @ inv - g_parent) / (2.0 * np.outer(lengths, lengths))
-    frame = np.linalg.inv(metric._normalised_frame(cons.fixed_angles))
-    amps = np.array([metric._inner(frame, strain, e) for e in basis])
-    left = strain - (np.tensordot(amps, basis, axes=1) if len(basis) else 0.0)
-    if float(np.abs(left).max()) > _RANK_TOL:
+    amps, residual = metric.strain_amplitudes(
+        [values[n] for n in names], big, _cell_metric(tied), basis, cons.fixed_angles)
+    if residual > _RANK_TOL:
         raise ValueError(
             f"the child's cell, carried into the parent's basis, is not the parent's "
             f"metric plus a strain its group {child.space_group!r} allows (residual "
-            f"{float(np.abs(left).max()):.3g}): the cell does not have the symmetry its "
-            "group states")
+            f"{residual:.3g}): the cell does not have the symmetry its group states")
     amps[np.abs(amps) < _RANK_TOL] = 0.0
     for n in names:
         bound = getattr(parent.cell, n)

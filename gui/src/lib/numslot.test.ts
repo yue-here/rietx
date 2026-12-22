@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
-import { editText, expWidth, numParts, numText, plainFigures, slotWidth, slotsFor,
+import { drawnU, editText, expWidth, numParts, numText, plainFigures, slotWidth, slotsFor,
          wantsSci } from "./numslot";
 import { numberFormat } from "./prefs.svelte";
 import { fixFormat, formatParts, rangeText } from "./interactive";
@@ -67,6 +67,23 @@ describe("number slots (WP-2126)", () => {
       expect(Number(editText(v))).toBe(v);
     }
     expect(editText(Infinity)).toBe("");
+  });
+});
+
+describe("a U^ij in the atom table (WP-2388)", () => {
+  it("takes at most a coordinate's width, its round-off written as 0", () => {
+    // U₁₃ of an isotropic start on a hexagonal cell is −7.1e-19, not 0
+    expect(drawnU(-7.11964e-19, null)).toBe(0);
+    expect(Object.is(drawnU(-7.11964e-19, null), 0)).toBe(true);
+    expect(drawnU(0.00761926123, null)).toBe(0.007619);
+    // plain, as the atom table draws a U: sign and six decimals, no exponent
+    const p = numParts(drawnU(-0.00761926123, null), null, false);
+    expect([p.int, p.frac, p.exp]).toEqual(["−0", "007619", null]);
+  });
+
+  it("keeps a fitted value whole, since its esd sets the last place", () => {
+    expect(drawnU(0.00761926123, 0.00031)).toBe(0.00761926123);
+    expect(drawnU(0.00761926123, 0)).toBe(0.007619);   // an esd of 0 measures nothing
   });
 });
 
@@ -170,6 +187,7 @@ const OWN_FORMAT: Record<string, [number, string]> = {
   "lib/structure3d.ts": [13, "drawing scales and the 3D readout's atom coordinates, always plain"],
   "lib/wizard.ts": [7, "a pattern file's range and step, and an SVG path"],
   "next/ActionBar.svelte": [2, "Rwp and GoF"],
+  "next/agent.ts": [2, "the ends of a 2θ range"],
   "next/Candidates.svelte": [10, "indexing figures of merit and a candidate's cell volume"],
   "next/formula.ts": [1, "a tie's constant and factors in formula text the server reads back"],
   "next/Frame.svelte": [1, "Rwp in the console"],
@@ -180,6 +198,7 @@ const OWN_FORMAT: Record<string, [number, string]> = {
   "next/Pattern.svelte": [5, "Rwp, GoF and a region's 2θ ends"],
   "next/PeakFits.svelte": [7, "2θ ticks and a group's χ²"],
   "next/Peaks.svelte": [4, "Rwp and 2θ ticks"],
+  "next/lastrun.ts": [4, "the last run's Rwp, its time and its largest shift in esd"],
   "next/plan.ts": [1, "Rwp"],
   "next/readout.ts": [1, "the hover readout's places"],
   "next/Report.svelte": [25, "the report's statistics and template coefficients"],

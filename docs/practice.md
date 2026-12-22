@@ -227,7 +227,7 @@ A test the field applies to the final cycle, separate from what stops a program.
 | IUCr checkCIF, test SHFSU01 | `_refine_ls_shift/su_max` above 0.05 raises alert C, above 0.10 alert B, above 0.20 alert A; a missing value raises a test-not-performed alert | search excerpt of `journals.iucr.org/services/cif/checking/SHFSU_01.html` only; the page itself 403s |
 | RIETAN-FP manual §17.8.3, citing Pecharsky & Zavalij | the IUCr asks \|Δx\|/σ ≤ 0.05 for single-crystal refinements; < 0.1 is satisfactory for powder data | checked (manual) |
 | CIF core dictionary | `_refine_ls.shift_over_su_max`: "the largest ratio of the final least-squares parameter shift to the final standard uncertainty"; `_max_lt` for a ratio too small to measure | checked (manual) |
-| rietx | reports `Statistics.max_shift_over_esd`, writes `_refine_ls_shift/su_max`, and words one report sentence against `MAX_SHIFT_CONVERGED` = 0.1; since 1.13.0 its last declared stage also stops on that test (row above) | checked (source) |
+| rietx | reports `Statistics.max_shift_over_esd`, writes `_refine_ls_shift/su_max`, and quotes `MAX_SHIFT_CONVERGED` = 0.1 without comparing against it in the source (WP-2004, 2026-12-20); since 1.13.0 its last declared stage stops on that test (row above) | checked (source) |
 
 ### How far one iteration may move a parameter
 
@@ -655,6 +655,43 @@ GSAS-II's three free parameters are the precedent for a coordinate that is not t
 with a voltage among its defaults, and its x-axis chooser makes the sequence number the
 fallback. rietx departs in one way: the name is free text rather than one of a fixed set, since
 a series has one coordinate and the person names it.
+
+## What a joint fit shares across patterns
+
+Surveyed 2026-12-19 for WP-2003 (the tier of `SharingMap.is_shared`), one session, by a
+subagent whose pointers were spot-checked. GSAS-II 5.8.4 is read in its source
+(`GSASIIstrIO.py`, `GSASIImath.py` `SetDefaultDData`, `GSASIIddataGUI.py`,
+`GSASIIconstrGUI.py`, `GSASIIstrMath.py`). FullProf rests on its 8.20 manual (the
+multi-pattern PCR: `NPATT`, lines 4n, 14-17, 19, 25-38). TOPAS rests on the Technical
+Reference, version 9 (the same-name rule, `local` and `$`, `for xdds`, the `CS_L` macro).
+MAUD 3.07 is read in its source (the field lists of `Phase`, `Sample`, `DataFileSet` and
+`Instrument`; `SizeStrainPopa`). EasyDiffraction 0.21.1 is read in its source (the experiment
+and structure categories, the joint fit). RIETAN-FP 3.12's manual and BGMN's 2005 manual were
+searched for a joint mode. No program was run.
+
+| Program | One value for every pattern by default | One value per pattern by default | How a user shares or splits | A size across wavelengths |
+|---|---|---|---|---|
+| rietx | everything outside the two per-pattern families: cell, coordinates, occupancies, ADPs, size and strain, extinction, preferred orientation (`params.multi.SharingMap.is_shared`, checked (source)) | every `instrument.*` path and every `.scale` (checked (source)) | `Declaration.per_pattern` and `.shared` globs, checked in that order before the default (checked (source)) | one size; the width coefficient scales by λ_h/λ_0 (`SIZE_LAMBDA_POWER`, checked (source)) |
+| GSAS-II | cell, coordinates, occupancies, Uiso and Uij, keyed by phase alone (`GSASIIstrIO.py:1005-1019`, checked (source)) | instrument, wavelength, background, sample displacement and absorption, keyed by histogram; phase fraction, size, microstrain, preferred orientation, extinction, hydrostatic strain Dij, keyed by phase and histogram (HAP), each pair independent, new-link defaults at `GSASIImath.py:6294-6299` (checked (source)) | a constraint ties two values; the Copy menus copy values or flags between histograms and tie nothing (`GSASIIddataGUI.py:1253-1300`, checked (source)) | size in µm, the width built with each histogram's own wavelength (`GSASIIstrMath.py:3238`, checked (source)) |
+| FullProf | the atom block, once per phase (checked (manual)) | for each pattern a phase contributes to: profile, cell (Line 29), preferred orientation and asymmetry, size, strain and scale; zero, wavelength and background per pattern (checked (manual)) | two parameters given the same codeword number refine as one (checked (manual)) | `GausSiz` and `LorSiz` are width coefficients, not scaled by wavelength (inferred from the manual) |
+| TOPAS | nothing: a `str` is written inside each `xdd`, and a parameter is shared only when two places give it the same name (checked (manual)) | every parameter of every `xdd` and `str`, unless named alike (checked (manual)) | the same name shares; `$name` or `local` splits (checked (manual)) | `CS_L` in nm, the width built with the `xdd`'s own `Lam` (checked (manual)) |
+| RIETAN-FP | no joint refinement: one intensity file a job, and several blocks in it are summed (inferred from a search of the manual) | | | |
+| BGMN | no joint refinement in the 2005 manual: a second measurement is only a reference peak accumulated into the device function (inferred from a search of the manual) | | | |
+| MAUD | the phase: cell, atoms, phase scale, size-strain, strain, texture, extinction, seen by every dataset (`Phase.java` field list, checked (source)) | the dataset: its instrument (intensity, 2θ offset, broadening, radiation), background and weight (`DataFileSet.java`, `Instrument.java`, checked (source)) | a parameter tied by `ratio` or `expression`; per-dataset switches turn texture or strain off (checked (source)) | the Popa model's breadth is in d-space, so one size is one size (checked (source)) |
+| EasyDiffraction | the structure: cell and atom sites, linked by id from every experiment (checked (source)) | the experiment: instrument, peak profile, background, preferred orientation, linked scale and weight (checked (source)) | constraint equations over aliased parameters, across experiments (inferred) | the constant-wavelength peak model has no size or strain (checked (source)) |
+
+### Practice adds up to
+
+Every program that fits several patterns at once keeps the instrument per pattern, and so
+does rietx. Every one shares the atoms. The phase scale is per pattern everywhere except
+MAUD, which keeps one phase scale and an intensity per dataset. The programs split on the
+cell and on the specimen terms. GSAS-II, MAUD and EasyDiffraction share the cell; FullProf
+and TOPAS do not. GSAS-II, FullProf and TOPAS keep size, microstrain and preferred
+orientation per pattern by default. MAUD shares them, as rietx does. GSAS-II gives a reason
+only for its per-histogram Dij: the cell can differ slightly between histograms. Its help
+and code give none for size, microstrain and preferred orientation. rietx's default is
+MAUD's, inside the range of practice. Where it shares a size across wavelengths it shares
+the size and never the width coefficient, as GSAS-II, TOPAS and MAUD do once a user ties it.
 
 ## A pdCIF weight column with bad entries
 
@@ -2034,6 +2071,49 @@ silently, and GSAS-II makes the person pick from a list. rietx assumes the first
 and tags the line `assumed`. Claude settled that call in the round-9 design of 2026-11-08, and it
 is reversible.
 
+## The start screen's recent list and its examples
+
+Surveyed 2026-12-19 for WP-2386. The question is how a start screen holds a long recent list
+beside its samples. Checked (source) means read that day on the project's main branch. Checked
+(manual) means read in the vendor's documentation.
+
+| Program | Shown at the start | Kept | The rest | Pin, remove | A missing project | No recents yet | Samples |
+|---|---|---|---|---|---|---|---|
+| VS Code | 5, or 10 with no walkthroughs (checked (source), `gettingStarted.ts`) | 500 (checked (source), `workspacesHistoryMainService.ts`) | `More...` under the list opens a searchable picker (checked (source)) | remove on each row, no pin there (checked (source)) | an error when opened (recall) | "You have no recent folders" with a button to open one (checked (source)) | walkthroughs, in a column beside the recents (checked (source)) |
+| Word | a number the person sets, 0 hiding the list (checked (manual), "Customize the list of recently used files in Office apps"); 50 by default (recall) | the same | the Open page (recall) | both; Microsoft 365 replaces pins with a separate Favorites list (checked (manual)) | an error when opened (recall) | not checked | templates across the top, above the recents (checked (manual)) |
+| JetBrains IDEs | all, in a list that scrolls (recall) | 50 (checked (source), `ide.max.recent.projects`) | a search box (checked (manual), "Open, close, and move projects") | remove, and named groups in place of pins (checked (manual)) | named "(unavailable)" (checked (source), `IdeBundle.properties`) | not checked | a Learn page (recall) |
+| Blender | 5 (checked (source), `bl_operators/wm.py`) | 200 (checked (source), `DNA_userdef_types.h`) | `More...` under the list searches the File menu's Open Recent (checked (source)) | no pin there (checked (source)) | "File not found" in the tooltip (checked (source), `interface_template_recent_files.cc`) | links take the list's place (checked (source)) | templates under New File, in a column beside the recents (checked (source)) |
+| QGIS | all it keeps, in a list that scrolls (checked (source), `WelcomeScreen.qml`) | 20, pinned ones besides (checked (source), `qgisapp.cpp`) | — | pin, remove and clear (checked (source), `qgswelcomescreen.cpp`) | greyed (checked (source), `qgsrecentprojectsitemsmodel.cpp`) | the Recent tab is hidden, which leaves Templates (checked (source)) | a Templates tab beside Recent (checked (source)) |
+| JupyterLab | none on its launcher (checked (source)) | 10, in the File menu (checked (source), `docmanager/src/recents.ts`) | — | clear (checked (source)) | dropped without a word (checked (source)) | — | none on the launcher (checked (source)) |
+| 3D Slicer | none (checked (source), `qSlicerWelcomeModuleWidget.ui`) | — | — | — | — | — | a Download Sample Data button among the first four (checked (source)) |
+
+The practice these add up to: show about five, keep more than that, and put one control under the
+list for the rest. No program read puts its samples under an uncapped list. A missing project is usually shown as
+missing. Pinning is split, and the two programs that show five have none on that screen.
+
+rietx shows five and opens the rest in place. It keeps 20, which its File menu can list without
+scrolling. Its examples stay under the recents and lead the screen on a first run.
+
+## A bottom panel that fills the window, and a status bar's buttons
+
+Surveyed 2026-12-19 for WP-2387, over two programs. Checked (source) means read that day on the
+project's main branch. Checked (manual) means read in the vendor's documentation.
+
+| | VS Code | JetBrains IDEs |
+|---|---|---|
+| The control | one button at the right of the panel's title, before Hide, that maximises and restores (checked (source), `panelActions.ts`) | Maximize Tool Window, in the Window menu (checked (manual), "Manipulating the tool windows") |
+| A double click on the header | no handler found (checked (source), `panelPart.ts`) | maximises and restores (checked (source), `ToolWindowHeader.kt`) |
+| A default key | none (checked (source)) | Ctrl+Shift+Quote (checked (manual)) |
+| Kept | per workspace; a panel hidden while maximised comes back so (checked (source), `layout.ts`) | not checked |
+| Asking for what it covers | opening an editor restores the panel (checked (source)) | not checked |
+| The status bar | 22 px, each item the bar's whole height (checked (source)) | not checked |
+
+WCAG 2.2 asks for a target of at least 24 by 24 CSS px, with an exception for spacing (2.5.8).
+
+rietx takes VS Code's button and JetBrains' double click, and adds no key. It does not keep the
+state with the project, since it keeps no other hidden or shown panel. Its status bar is at least
+24 px at every density.
+
 ## A pattern recalculated while a control moves
 
 Surveyed 2026-11-09 for WP-2125, lightly: a minor decision, so one search and recall. The
@@ -3074,6 +3154,18 @@ Measured on rietx at `8627f7915`:
   plus `args`, whose placeholders Claude Code substitutes itself. Whether the app's runner
   honours it is not documented. So the two worktree hooks name their script by a path relative
   to the root.
+- *Superseded in part 2026-12-20 (WP-2385):* the two worktree hooks start in different places.
+  The app runs both from the main checkout, through `cmd.exe /d /s /c`, and substitutes
+  `${CLAUDE_PROJECT_DIR}` in an exec form's `command` and `args` (its code, app 19.39161.4.0).
+  Its remove payload carries `worktree_path`, with `cwd` the main checkout. The CLI (2.1.353,
+  measured on Windows) runs `WorktreeCreate` from the project root even after the session's
+  directory has moved, but `WorktreeRemove` in the session's directory: the tree, or a folder
+  inside it once the PowerShell tool has moved there. From that folder a relative script path
+  was not found and the tree stayed. A hook process sitting in the tree, or its Git Bash parent,
+  kept Windows from deleting the tree's folder. So both worktree hooks take the exec form, with
+  `${CLAUDE_PROJECT_DIR}` in `args`: the create hook because the reference promises no start
+  directory, the remove hook because a relative path failed. The remove hook also moves out of
+  the tree before it deletes anything.
 - That subagent made one tool call and used 99 916 tokens over two requests, about 50 000 a
   request. The root file and the design rules are about 22 700 of those, at four bytes a token.
 - The readers' and the GUI's nested rulebooks are 48 932 and 44 900 characters, above the
@@ -3213,6 +3305,133 @@ expected value from the code, 51 of 51 values derived blind from the references 
 no transcripts". rietx adds no check against gaming or enshrining and no fault-injection
 step at handover.
 
+## A script or an agent beside an open window
+
+Surveyed 2026-12-19 for WP-2390. How a program lets a script, or a person's agent, work in the
+session the person has open. ChimeraX was read in its user documentation and mailing list only.
+
+| Program | How the script finds the window | What it works on | What authorises it | How the person sees and undoes it |
+|---|---|---|---|---|
+| marimo pair 0.26 | a private record per server, file mode 0600, holding the address, a token and the process id (checked (source), [record.py](https://github.com/marimo-team/marimo/blob/main/marimo/_server/host/record.py)) | the live notebook; an edit to a cell that changed since the agent read it is refused (checked (source), [_context.py](https://github.com/marimo-team/marimo/blob/main/marimo/_code_mode/_context.py)) | token, loopback peer and Host header | no way to see or revert what the agent did, an open request ([#10620](https://github.com/marimo-team/marimo/issues/10620)) |
+| Jupyter Server | `jpserver-<pid>.json`, holding the address and token (checked (source), [serverapp.py](https://github.com/jupyter-server/jupyter_server/blob/main/jupyter_server/serverapp.py)) | the live document or the file on disk | token, on by default since 4.3 ([changelog](https://jupyter-notebook.readthedocs.io/en/v6.5.2/changelog.html)) | version control |
+| Claude Code in VS Code | a lock file holding a port and a token | a proposed diff | the token, added after CVE-2025-52882: any web page could connect | accept or reject each change |
+| ParaView | a second client joins one server ([manual](https://docs.paraview.org/en/latest/ReferenceManual/parallelDataVisualization.html)) | the live pipeline | nothing, by its manual | the shared view; deprecated since 5.8 as rarely used and costly ([thread](https://discourse.paraview.org/t/deprecating-multi-client-support/1439)) |
+| ChimeraX | a command the person types opens a port ([mcp](https://www.cgl.ucsf.edu/chimerax/docs/user/commands/mcp.html)) | the live window | loopback; no key on the pages read | the log of each command; ten undo steps |
+| GSAS-II | no attaching; window and script open one `.gpx` ([scripting](https://gsas-ii.readthedocs.io/en/latest/GSASIIscriptable.html)) | each holds the whole file, and the window saves over it at every Refine, with no lock (checked (source), not run) | file permissions | "Load new result?" after the person's own fit; numbered backups |
+| TOPAS | the editor writes a path to `launch_file.txt` ([forum](https://topas.awh.durham.ac.uk/flarum/public/d/968-after-following-tutorials-youtube-topas-5-still-not-connecting-with-jedit)) | the `.inp` text | file permissions | a prompt to update the `.inp`; "yes has no undo" ([forum](https://topas.awh.durham.ac.uk/flarum/public/d/798-input-file-not-updating)) |
+| MATERIA | its assistant lives in the page, and its MCP server does not attach to it ([repository](https://github.com/drthyang/materia-platform), documents only) | the live project, refused during a fit | a card approved per change | each change a history step naming its author |
+| Bluesky queue server | clients talk to one manager | the manager's queue | API keys, and a lock that names its holder | not searched |
+
+FullProf, Profex and MAUD: not found, in their documentation, for anything that attaches to an
+open window.
+
+### Practice adds up to
+
+- **One process owns the session.** Where two hold it, one overwrites the other. marimo removed
+  its merging of simultaneous edits in 2026, as complexity "with little benefit"
+  ([#11625](https://github.com/marimo-team/marimo/pull/11625)). Jupyter AI made its own optional
+  after reports of data loss
+  ([roadmap](https://github.com/jupyterlab/jupyter-ai/blob/main/docs/source/roadmap/completed/decouple-rtc.md)).
+- **A private file per server tells a script where the window is.** marimo, Jupyter and Claude
+  Code agree on it. Asking a person for a port is the older way.
+- **A local address is no protection by itself.** Web pages, other users of the machine and a
+  forgotten route each have an advisory. One check in front of every route is the repair.
+- **Few general tools beat many fixed ones.** marimo stopped adding tools because "each tool
+  exposed a fixed view" ([blog](https://marimo.io/blog/notebooks-as-a-tool-for-agents)).
+- **Review of each small edit tires people.** Anthropic's own figures have users rejecting 3 %
+  of single permission requests and 39 % of whole plans
+  ([blog](https://claude.com/blog/auto-mode-default-in-claude-code), one vendor, arguing for its
+  own feature). So a person reviews a whole piece of work, with its reason.
+- No source compares live edits with offers on the same task (searched, none found).
+
+### Approving an agent's changes, or letting them through
+
+Surveyed 2026-12-19 for WP-2392, from each product's own pages. All of it was read; none is
+recall, and none was run. Cursor's pages had moved to Grok Build's site that week.
+
+| Product | The modes | Where the choice sits, and how long it lasts | An applied change, and its undo | When auto asks |
+|---|---|---|---|---|
+| Claude Code ([modes](https://code.claude.com/docs/en/permission-modes), [desktop](https://code.claude.com/docs/en/desktop), [checkpoints](https://code.claude.com/docs/en/checkpointing)) | Manual, Accept edits, Plan, Auto, Bypass permissions; the terminal starts in Auto | always shown: the terminal's status bar, or the row under the prompt. A session in the terminal, per folder in the desktop app | one card for all changes, opening a diff; `/rewind` | after 3 blocks in a row or 20 in all; the agent is told the reason |
+| VS Code Copilot ([approvals](https://code.visualstudio.com/docs/agents/run/approvals), [review](https://code.visualstudio.com/docs/agents/run/review-code-edits)) | Manual permissions (default), Assisted permissions, Allow all | a picker in the chat input, per session | on disk and marked pending: Keep or Undo, for one, a file or all | when its model judges a look is needed |
+| Codex ([modes](https://learn.chatgpt.com/docs/permission-modes), [auto-review](https://learn.chatgpt.com/docs/sandboxing/auto-review), [review](https://learn.chatgpt.com/docs/code-review)) | Ask for approval, Approve for me (the desktop's default), Full access | below the message box, for the current chat | a review pane with Revert, and a view of the last turn | a refusal reaches the agent with its reason; 3 in a row stop the turn |
+| Cursor, now Grok Build ([run modes](https://docs.grok.com/build/agents-window/agent/security/run-modes), [overview](https://docs.grok.com/build/agents-window/agent/overview)) | Auto-review (default), Allowlist, Run Everything | in Settings | edits save at once; Restore Checkpoint | on a block |
+
+- **The choice is the person's, sits where the agent's work appears, and can change at any
+  moment.** Three of the four show it there.
+- **An applied change is undone as one piece**, and shown as one summary.
+- **An agent that is refused is told why.**
+- They differ on how long a choice lasts and on what a first session starts in.
+
+## A second writer
+
+Read 2026-12-20 for WP-2397 by one agent, through a page fetcher, so no wording is quoted. How a
+program treats a file or project somebody else is writing, and a lock left by a crash.
+
+| Program | What it does at a second writer | After a crash |
+|---|---|---|
+| JupyterLab | compares the file at save; offers Cancel, Reload or Overwrite. Its collaboration add-on merges live (checked (source), checked (manual)) | nothing is locked |
+| marimo | one editor per session; a second tab reads, with a Take over button, and both tabs are told (checked (source)) | nothing is locked |
+| VS Code | compares the file at save; offers Compare or Overwrite. Opening a folder again brings its window to the front (checked (source)) | nothing is locked |
+| Word, Excel | an owner file with the user's name; read-only, a copy, or notify (checked (manual)) | the owner file is deleted by hand |
+| LibreOffice | a lock file beside the document; read-only, notify or open anyway (checked (source)) | the same user, host and profile is taken as its own leftover; anyone else's is asked about |
+| Emacs | a lock naming user, host, process and boot, taken at the first change; steal, go on or quit (checked (source)) | a dead process on this host is cleared without asking; another host is always taken as live |
+| Vim | a swap file naming user, host and process; read-only, edit anyway, recover or quit (checked (manual)) | delete is offered only where the process seems dead |
+| SQLite | an OS lock for the length of a transaction; the second writer gets an error, and one that read an older state must start again (checked (manual)) | the next opener rolls the half-done write back; advises against network disks |
+| git | a lock file; the command fails and names the file (checked (source)) | removed by hand |
+| HDF5 | an OS lock, shared to read and exclusive to write; opening fails, for a reader too while a writer has the file, unless the writer opened it for single-writer/multiple-reader access (checked (manual)) | the kernel drops the lock; a flag left in the file is cleared by a tool |
+| GSAS-II | not found; a save replaces the project file, with numbered backups (source, read in part) | nothing is locked |
+| TOPAS | no lock documented; its editor reloads a changed file (manual) | not found |
+| FullProf | not found | not found |
+
+A log cut short by a crash: Redis drops a torn last record with a warning, and refuses to start on
+damage in the middle. SQLite's WAL is read up to its first bad record, and LevelDB skips a torn
+tail, both without a word. RocksDB lets the caller choose between the two. journald keeps the
+damaged file under another name.
+
+On Windows a file that a reader holds open cannot be replaced. The rename fails with "access
+denied", because Python's `open` does not let another process delete or rename the file. With a
+reader polling as fast as it could, 153 of 244 renames tried once failed, and none failed when each
+was tried 20 times 10 ms apart (measured 2026-12-20, Windows 11, Python 3.12). Git for Windows
+retries a failed rename or delete after a short wait (recall). rietx tries again for a fraction of a
+second wherever another process may be reading the file: the claim, the theme setting, and a run's status, snapshot
+and stop request (`_writer._once_closed`; WP-2397). A venv's `python.exe` on Windows is a launcher
+that starts the interpreter as a second process, so a parent's `Popen.pid` is not the
+`os.getpid()` a claim records. Killing the launcher kills the interpreter too (measured the same
+day).
+
+### Practice adds up to
+
+- A file names the holder and an OS lock dies with it. Neither alone is enough.
+- A reader is never refused by an editor. The libraries differ: SQLite and git refuse at the
+  write, and HDF5 refuses at the open, a reader included. None of them warns at the open.
+- Interactive programs offer a way past the lock and name the holder. None clears another
+  computer's lock unasked.
+- Nothing solves a synced folder. The programs that cope compare the file before they write.
+- A torn last record is dropped. Whether damage in the middle is an error varies, and the one that
+  says what it dropped, Redis, makes it one.
+
+rietx follows all five (WP-2397).
+
+## Watching a refinement another process runs
+
+Surveyed 2026-12-19 for WP-2391: a window that shows a live view of work another process does.
+The questions were who may write, when the view stops following, and how the mode is shown.
+
+| Program | Following | Coming back to live | Who may write | Status |
+|---|---|---|---|---|
+| Grafana Explore, live tail | scrolling up or Pause stops the view | Resume | the view never writes | checked (manual) |
+| VS Code Live Share | a guest follows the host on joining; editing, moving the cursor or opening another file stops it | a click on the participant | depends on the session's access | checked (manual) |
+| Figma, observation mode | follows the presenter | leave with "Stop following", at the top of the canvas | both | checked (manual); what a canvas click does was not confirmed |
+| HDF5, single writer and multiple readers | a reader calls `refresh` | — | one writer; readers open with `swmr=True` in mode `r` | checked (manual) |
+| COMSOL | plots while solving; Stop returns the current approximation | — | one process | checked (manual) |
+| `less +F`, `tail --follow`, `kubectl --watch`, `gh run watch` | to the end of the file or the run | `F` again in `less` | the view never writes | recall |
+
+What they agree on. A view follows until the person looks elsewhere, and one control follows again.
+New lines keep arriving in the meantime. One process writes and every other one opens for reading.
+
+No refinement program was found that shows a run another process is doing. The search covered this
+file's entries on TOPAS, GSAS-II and FullProf and no new reading of their manuals.
+
 ## Sources
 
 Line numbers are at the versions above. RIETAN-FP's and FullProf's manuals are cited by
@@ -3332,3 +3551,14 @@ Tests an agent writes for its own code (WP-2374, read 2026-12-16):
 - Read through a page fetcher cut at about 40 000 characters, by three agents: https://arxiv.org/html/2510.20270v1 ; https://metr.org/blog/2025-06-05-recent-reward-hacking ; https://arxiv.org/html/2607.01213v1 ; https://arxiv.org/html/2410.21136v1 ; https://arxiv.org/html/2412.14137v1 ; https://arxiv.org/html/2409.09464 (v3) ; https://arxiv.org/html/2610.11835 ; https://arxiv.org/html/2612.22284 ; https://arxiv.org/html/2611.23334 ; https://arxiv.org/html/2606.20158 ; https://code.claude.com/docs/en/best-practices
 - Abstract only: https://arxiv.org/abs/2610.35297 (its HTML page returned 404)
 - Search excerpts only, none read: arXiv:2607.05031; arXiv:2312.13010; arXiv:2501.12862; arXiv:2402.13521; Knight & Leveson (1986), doi 10.1109/TSE.1986.6312924; Kanewala & Bieman (2014), arXiv:1804.01954; the Claude Opus 4 and Sonnet 4 system card; Beck's newsletter; dev.to/chrisships
+
+Watching a refinement another process runs (WP-2391, read 2026-12-19):
+
+- https://docs.aws.amazon.com/grafana/latest/userguide/v9-explore-logs.html ; https://grafana.com/docs/grafana/v9.4/explore/logs-integration ; https://learn.microsoft.com/en-us/visualstudio/liveshare/use/coedit-follow-focus-visual-studio ; https://help.figma.com/hc/en-us/articles/360040322673 ; https://docs.h5py.org/en/3.9.0/swmr.html ; https://doc.comsol.com/6.4/doc/com.comsol.help.comsol/comsol_ref_solver.36.111.html
+A second writer (WP-2397, read 2026-12-20, through a page fetcher):
+
+- `jupyterlab/jupyterlab` `packages/docregistry/src/context.ts`; https://jupyterlab-realtime-collaboration.readthedocs.io ; `marimo-team/marimo` pull request 9746; `microsoft/vscode` `src/vs/platform/files/common/fileService.ts`, `windowsFinder.ts`, `textFileSaveErrorHandler.ts`, issue 47926
+- Microsoft KB 313472 and the support team's "definitive locked file" post; LibreOffice `svl/source/misc/documentlockfile.cxx`, `lockfilecommon.cxx`, `sfx2/source/doc/docfile.cxx`, `uui/inc/strings.hrc`
+- Emacs `src/filelock.c`, `lisp/userlock.el`; https://vimhelp.org/usr_11.txt.html ; https://sqlite.org/rescode.html , `lockingv3.html`, `wal.html`, `walformat.html`; git `lockfile.c`, `config/core.adoc`; HDF5's file-locking page, support.hdfgroup.org/documentation/hdf5/latest/_file_lock.html
+- GSAS-II `GSASIImiscGUI.py`, `GSASIIscriptable.py` (parts); topas.webspace.durham.ac.uk/tutorial_running_examples; FullProf by two searches and the EdPCR page
+- Redis persistence docs; LevelDB `db/log_reader.cc`; RocksDB wiki, WAL recovery modes; systemd `JOURNAL_FILE_FORMAT` and `journal-file.c` at v245

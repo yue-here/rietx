@@ -88,6 +88,8 @@
   let {
     head = null,
     busy = false,
+    watching = false,
+    step = null,
     theme = "light",
     protocol = "",
     holds = new Map(),
@@ -95,9 +97,14 @@
     onhold = (_path: string, _held: boolean, _serverHeld: boolean) => {},
     ondropped = (_gone: (path: string) => boolean) => {},
     onmoved = () => {},
+    onscreen = true,
   }: {
     head?: string | null;
     busy?: boolean;
+    /** another process refines: `busy` for good, and every finished step reads */
+    watching?: boolean;
+    /** the older step a watching window shows, or null for the newest */
+    step?: string | null;
     theme?: string;
     /** the document's mode, fit range and excluded regions: settings that
      *  change the answer's channels and free set without moving the head */
@@ -112,6 +119,9 @@
     ondropped?: (gone: (path: string) => boolean) => void;
     /** an instrument edit landed: the head moved under the shell */
     onmoved?: () => void;
+    /** false while a maximised bottom panel covers the graph, as on the
+     *  Pattern graph: the window keys wait (WP-2387) */
+    onscreen?: boolean;
   } = $props();
 
   type Answer = { header: BackgroundHeader; arrays: Record<string, Float64Array> };
@@ -165,7 +175,7 @@
   // the pending holds the band is drawn for. A run in flight answers 409, so
   // wait for idle.
   $effect(() => {
-    if (busy || !head) return;
+    if ((busy && !watching) || !head) return;
     const hold = sentHolds;
     const key = JSON.stringify([head, protocol, hold]);
     if (key === loadedKey) return;
@@ -450,7 +460,7 @@
 
   function keydown(ev: KeyboardEvent) {
     if (ev.key === "Alt") altHeld = true;
-    if (kind !== "manual" || !isShortcutTarget(ev)) return;
+    if (!onscreen || kind !== "manual" || !isShortcutTarget(ev)) return;
     if (ev.key === "Escape" && drag) {
       // a drag backs out: the point goes back where it was (rule 2)
       plotEl?.releasePointerCapture?.(drag.pointer);
@@ -512,11 +522,15 @@
       `instrument.background.lambda_smooth = ${next}`);
   }
 
+  /** A watching window holds nothing: its chips say which terms are held. */
+  const holdsLabel = $derived(watching ? "Held terms" : "Hold at last fit");
+
   /** The title line carries no title: the tab names the graph (Yue,
    *  2026-12-18: "drop the title completely, since it's aleady in the tab").
    *  What is left is the state, a preview, a refusal or a wait, and its
    *  tooltip says it whole. */
   const titleTip = $derived([
+    step ? `Background at step ${step}` : "",
     previewing ? `Preview: the band once ${drawnHolds.length} pending hold`
       + `${drawnHolds.length === 1 ? "" : "s"} apply` : "",
     error ? `Edit refused: ${error}` : "",
@@ -673,10 +687,11 @@
     <!-- the state alone, its whole text as the tooltip, since this is what
          gives way (B1) -->
     <div class="gtitle" title={titleTip}>
+      {#if step}<b>Step {step}</b>{/if}
       {#if previewing}<b class="pv">Preview</b>{/if}
       {#if loadError}<span class="bad">Band refused</span>
       {:else if error}<span class="bad">Edit refused</span>
-      {:else if busy}<span>waiting for the run</span>{/if}
+      {:else if busy && !watching}<span>waiting for the run</span>{/if}
     </div>
     <div class="gctl">
       {#if kind === "chebyshev" || kind === "pspline" || kind === "manual"}
@@ -703,7 +718,7 @@
           {#each BAND_MULTIPLIERS as m (m)}
             <button class:on={multiplier === m} aria-pressed={multiplier === m} disabled={!esd}
               aria-label={`±${BAND_LEVEL * m} esd`}
-              onclick={() => (multiplier = m)}>{BAND_LEVEL * m}</button>
+              onclick={() => (multiplier = m)} title={`Draw the band at ±${BAND_LEVEL * m} esd`}>{BAND_LEVEL * m}</button>
           {/each}
         </span>
         esd
@@ -751,14 +766,15 @@
           <input type="range" min={TERMS_MIN} max={TERMS_MAX} step="1" aria-label="Terms"
             value={termCount} disabled={busy || pending}
             oninput={(e) => (termsDrag = Number((e.currentTarget as HTMLInputElement).value))}
-            onchange={(e) => commitTerms(Number((e.currentTarget as HTMLInputElement).value))} />
+            onchange={(e) => commitTerms(Number((e.currentTarget as HTMLInputElement).value))}
+            title="Drag to set how many terms the background has" />
           <span class="num">{String(termCount).padStart(2, " ")}</span>
         </div>
       {/if}
       {#if holdsApply(kind)}
         <div class="bgctl">
-          <span class="lab">Hold at last fit</span>
-          <span class="chips" role="group" aria-label="Hold at last fit">
+          <span class="lab">{holdsLabel}</span>
+          <span class="chips" role="group" aria-label={holdsLabel}>
             {#each terms as term (term.path)}
               {@const k = termIndex(term.path)}
               {@const on = isHeld(term.path, term.held)}
@@ -789,7 +805,7 @@
                stiffness by orders of magnitude, so the slider is shown, not offered -->
           <input type="range" min="0" max={LAMBDA_STOPS.length - 1} step="1" aria-label="Stiffness"
             value={stop} disabled={busy || pending || intensityUnits}
-            title={intensityUnits ? "λ is in intensity units here, and the stops are dimensionless" : undefined}
+            title={intensityUnits ? "λ is in intensity units here, and the stops are dimensionless" : "Drag to set how stiff the background is"}
             oninput={(e) => (stopDrag = Number((e.currentTarget as HTMLInputElement).value))}
             onchange={(e) => commitStop(Number((e.currentTarget as HTMLInputElement).value))} />
           <span class="num">λ {lambdaShown}{#if intensityUnits} intensity⁻²{/if}</span>
@@ -819,6 +835,12 @@
   /* no title before it, so a state word starts the line */
   .gtitle > :first-child {
     margin-left: 0;
+  }
+
+  /* and the line keeps no room for a title, so beside a model panel as wide
+     as the atom table needs its controls stay inside the graph (WP-2388) */
+  .gtitle {
+    min-width: 0;
   }
 
   .view {

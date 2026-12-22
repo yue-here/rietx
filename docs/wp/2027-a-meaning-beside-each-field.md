@@ -85,5 +85,14 @@ measured.
 
 ## Handover log
 
+- **2026-12-22** — the types page is split by first letter, ahead of this WP (a ghostshift
+  runner, PR #2462). It stood at 49 992 characters on `main` (`d62432353`) against
+  `PAGE_CHAR_CAP`'s 50 000, and the merged trees of #2018 and #1475 went over. It is now two
+  pages. `api-types.md` holds A to L at 20 165 characters, and `api-types-m-z.md` holds M to Z
+  at 30 409. All 132 entries are byte-identical and in the same order. The code and the
+  second page's name are Mike's, from PR #2271.
+  Task 2's rendering decision is still open. A meaning beside each field can now spend about
+  19 500 characters on the longer page before it must split again.
+  *Next:* task 1, where the field text lives.
 - **2026-10-23** — created with 2024, 2025 and 2026, one split of one ask; no open WP owns
   field descriptions (WP-2022 fenced them out; WP-2024's creation entry says why).

@@ -22,7 +22,7 @@
      2026-12-03, WP-2246 § Rulings) */
   --text-band: 17px;
   --frame-h: 36px;
-  --status-h: 24px;
+  --status-h: 28px;
   --tab-h: 36px;
   /* a graph's title bar and the action bar under the model (the
      prototype's --barh, a step of 4 px a stop, from the page's own 40 and
@@ -51,7 +51,7 @@
   --text-sm: 14px;
   --text-band: 18px;
   --frame-h: 40px;
-  --status-h: 28px;
+  --status-h: 32px;
   --tab-h: 42px;
   --bar-h: 44px;
   --actions-h: 48px;
@@ -63,7 +63,7 @@
   --text-sm: 12px;
   --text-band: 16px;
   --frame-h: 32px;
-  --status-h: 22px;
+  --status-h: 24px;
   --tab-h: 32px;
   --bar-h: 36px;
   --actions-h: 40px;
@@ -127,8 +127,18 @@ textarea::placeholder {
    export dialogs' fields took the browser's own box until Yue asked whether
    they matched (2026-12-18: "are the text fields for project consistent
    with our other text field formats?"). */
-input.textfield {
+textarea.textfield {
+  height: auto;
+  padding: 5px 10px;
+  font: inherit;
+}
+
+input.textfield,
+select.textfield {
   height: 30px;
+}
+
+.textfield {
   box-sizing: border-box;
   padding: 0 10px;
   border: 1px solid var(--line-strong);
@@ -176,9 +186,24 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   font-weight: 400;
 }
 
-.statusbar .ib {
+.statusbar .ib,
+.statusbar button.ghost {
+  position: relative;
   height: calc(var(--status-h) - 4px);
   color: var(--fg);
+}
+
+/* a button in the status bar takes a click over the bar's whole height, as
+   VS Code's does: 2 px past the button's border each way (WP-2387) */
+.statusbar button::after {
+  content: "";
+  position: absolute;
+  inset: -3px -1px;
+}
+
+/* and the Console's from the window's corner, past the bar's 8 px */
+.statusbar button.console::after {
+  left: -9px;
 }
 
 @media (hover: hover) {
@@ -310,7 +335,9 @@ input[type="checkbox"]:disabled {
   border-color: var(--line-strong);
 }
 
-.mbtn .chev {
+.mbtn .chev,
+.topbar .proj .fm-name .chev {
+  flex: none;
   width: 12px;
   height: 12px;
   fill: none;
@@ -319,14 +346,18 @@ input[type="checkbox"]:disabled {
 }
 
 /* Tabs: a word over a rule, the current word ink over the accent underline
-   and at the same weight (`gui/STYLE.md` § Components and § Type). */
+   and at the same weight (`gui/STYLE.md` § Components and § Type).
+
+   A strip with a 1 px rule under it takes a pixel of padding above it. Its
+   contents are then centred on a whole pixel, where an icon and a word round
+   the same way (WP-2387). */
 .tabs {
   flex: none;
   display: flex;
   align-items: stretch;
   gap: 4px;
   height: var(--tab-h);
-  padding: 0 8px;
+  padding: 1px 8px 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -339,6 +370,30 @@ input[type="checkbox"]:disabled {
   border-bottom-width: 2px;
 }
 
+/* a tab's icon, there only while the strip has room for all of them
+   (`lib/tabstrip.ts`); the padding gives back part of what it takes */
+.tabs:not(.iconed) .icon {
+  display: none;
+}
+
+.tabs.iconed .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+}
+
+/* one pixel up at Compact, onto the middle of the words' capitals: chromium
+   puts an icon on a whole pixel, so half a one does nothing */
+:root[data-density="compact"] .tabs.iconed .icon {
+  margin-bottom: 2px;
+}
+
+/* what stands beside the tabs is centred over the underline, as their words are */
+.tabs > :not(.tab) {
+  margin-bottom: 2px;
+}
+
 .tabs .tab[aria-selected="true"],
 .tabs .tab[aria-current="step"] {
   color: var(--fg);
@@ -349,6 +404,22 @@ input[type="checkbox"]:disabled {
   cursor: default;
 }
 
+/* In a window too narrow for the History tab's strip, the bottom panel's
+   words close up, so its maximise button stays inside the window (WP-2387). */
+@media (max-width: 480px) {
+  .bottom > .tabs {
+    gap: 0;
+  }
+
+  .bottom > .tabs > .tab {
+    padding: 0 4px;
+  }
+
+  .bottom > .tabs .segmented > button {
+    padding: 0 4px;
+  }
+}
+
 /* A workflow's step strip, across the model panel (the prototype's, round 4
    and round 11): each step a borderless button holding its number in a ring
    and its name, the current one raised on the hover ground in the text ink,
@@ -357,10 +428,12 @@ input[type="checkbox"]:disabled {
 .steps {
   flex: none;
   display: flex;
+  /* a second row where the panel is too narrow for one (WP-2410) */
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  height: var(--tab-h);
-  padding: 0 10px;
+  min-height: var(--tab-h);
+  padding: 1px 10px 0;
   border-bottom: 1px solid var(--line);
 }
 

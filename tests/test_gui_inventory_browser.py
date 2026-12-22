@@ -36,6 +36,7 @@ from pathlib import Path
 import pytest
 
 from rietx.gui import GuiSession
+from rietx.gui.textdoc import TICKED_WORD
 from tests.test_gui_server import Client, _project, _start, _wait_idle
 
 playwright = pytest.importorskip("playwright")
@@ -96,7 +97,7 @@ PALETTE = ["Refine", "Run the stage", "Undo", "Redo",
            "Filter the parameters", "Workflow: Peaks and indexing", "Run indexing",
            "Workflow: Series", "Show the report", "Show the history", "Show the Text tab",
            "Edit the instrument…", "Change space group", "Hide the graphs",
-           "Hide the model", "Refine as ticked", "File: Open…", "Theme: Dark",
+           "Hide the model", "Refine together", "File: Open…", "Theme: Dark",
            "File: Save a copy…", "Pattern graph: Show only the data",
            "Pattern graph: Copy image"]
 
@@ -397,14 +398,24 @@ def _judge(section: str, got: dict[int, str], errors: list[str]) -> None:
 
 # -- the probes, section by section -----------------------------------------------
 
+def _wait_refining(page) -> None:
+    """Until the page says a refinement is in flight.  The status bar's words
+    cannot say so: they carry the last run's line when none is (WP-2389).  The
+    button says so from the click, before the server has the run, so this waits
+    for Stop too: a ⌘. pressed earlier stops nothing."""
+    page.wait_for_function(
+        "document.querySelector('.actions button.refine')?.textContent.trim() === 'Refining…'"
+        " && document.querySelector('footer .stopslot button')?.matches(':enabled')",
+        timeout=10_000)
+
+
 def _run_and_stop(page):
     """Rows 11, 12, 254: a run says its state in the status bar, takes the
     controls, and ⌘. stops it."""
     _btn(page, "Refine").click()
-    page.wait_for_function(
-        "(document.querySelector('footer.statusbar .run')?.textContent ?? '').trim() !== ''",
-        timeout=10_000)
-    assert _btn(page, "Refine").is_disabled() or _btn(page, "Apply and refine").count()
+    _wait_refining(page)
+    assert page.locator("footer.statusbar .run").inner_text().strip()
+    assert page.locator(".actions button.refine").is_disabled()
     assert page.locator("footer .stopslot button").first.is_enabled()
     page.keyboard.press("ControlOrMeta+Period")
     page.wait_for_function("!document.querySelector('footer .stopslot button')?.matches(':enabled')"
@@ -435,13 +446,13 @@ def frame_probes(state):
     def r1(p):
         _btn(p, "Hide the graphs").click()
         _see(_btn(p, "Show the graphs"))
-        p.keyboard.press("ControlOrMeta+1")
+        p.keyboard.press("ControlOrMeta+b")
         _see(_btn(p, "Hide the graphs"))
 
     def r2(p):
         _btn(p, "Hide the model").click()
         _see(_btn(p, "Show the model"))
-        p.keyboard.press("ControlOrMeta+2")
+        p.keyboard.press("ControlOrMeta+Alt+b")
         _see(_btn(p, "Hide the model"))
 
     def r4(p):
@@ -501,8 +512,8 @@ def frame_probes(state):
 
     def r18(p):
         group = p.get_by_role("group", name="Refine")
-        _see(_btn(group, "As ticked"))
-        _see(group.get_by_role("button", name=re.compile(r"^Staged plan")))
+        _see(_btn(group, TICKED_WORD))
+        _see(group.get_by_role("button", name=re.compile(r"^Staged")))
 
     def r19_21(p):
         _edit_a_value(p)
@@ -903,7 +914,7 @@ def params_probes(state):
         _see(p.locator("section.model .band[data-section] button.bt[aria-expanded]"))
         open_band(p, "LaB6")
         # a group's box shows as ticked; the staged plan puts its badge there (row 97)
-        p.get_by_role("group", name="Refine").get_by_role("button", name="As ticked").click()
+        p.get_by_role("group", name="Refine").get_by_role("button", name=TICKED_WORD).click()
         _see(p.get_by_role("checkbox", name=re.compile(r"^refine the .* group$")))
         _see(p.locator("section.model .row[data-row] .label"))
 
@@ -1156,7 +1167,7 @@ def params_probes(state):
 
     def r97(p):
         p.get_by_role("group", name="Refine").get_by_role(
-            "button", name=re.compile(r"^Staged plan")).click()
+            "button", name=re.compile(r"^Staged")).click()
         open_band(p, "LaB6")
         badge = p.locator("section.model button.badge[data-stage-badge]").first
         _see(badge, timeout=5000)
@@ -1167,7 +1178,7 @@ def params_probes(state):
         _see(p.locator(f"section[aria-label=plan] .stg.selected[data-stage='{n - 1}']"))
         # as ticked, the group's box is back
         _model(p, "Parameters")
-        p.get_by_role("group", name="Refine").get_by_role("button", name="As ticked").click()
+        p.get_by_role("group", name="Refine").get_by_role("button", name=TICKED_WORD).click()
         _see(p.get_by_role("checkbox", name=re.compile(r"^refine the .* group$")))
         assert not p.locator("section.model [data-stage-badge]").count()
 
@@ -1190,7 +1201,8 @@ def params_probes(state):
         _see(p.locator('form[aria-label="Rename the phase"]'))
 
     def r125(p):
-        phase_menu(p, "Change space group")
+        band(p, "LaB6").locator("button.sgb").click()
+        _frames(p)
         dialog = p.get_by_role("dialog", name=re.compile(r"^Change the space group"))
         _see(dialog)
         # the list's columns are headed (round 3, 2026-12-18), and the heads
@@ -1226,6 +1238,18 @@ def params_probes(state):
           return l.querySelector('[role=option][aria-selected=true]').getBoundingClientRect().top
             - edge; }""")
         assert hidden >= -0.5, hidden
+        # the filters and a typed crystal system narrow the list (WP-2399)
+        options = listing.locator("[role=option]")
+        field.fill("")
+        dialog.get_by_label("Centring").select_option("R")
+        assert options.count() == 14
+        dialog.get_by_label("Crystal system").select_option("cubic")
+        dialog.get_by_label("Centring").select_option("F")
+        assert options.count() == 14
+        dialog.get_by_label("Crystal system").select_option("")
+        dialog.get_by_label("Centring").select_option("")
+        field.fill("cubic F")
+        assert options.count() == 14
 
     def atom_menu(p):
         open_band(p, "LaB6")
@@ -1233,9 +1257,15 @@ def params_probes(state):
         _see(p.locator('[role=menu][aria-label="Atom"]'))
 
     def r128(p):
-        atom_menu(p)
-        _see(_item(p, "Rename"))
-        _see(_item(p, "Change species"))
+        # typed in the row since WP-2388, where the menu held both
+        open_band(p, "LaB6")
+        for field, text in (("label", "La"), ("species", "La")):
+            p.locator(f'.atomtab [data-path="phases.0.atoms.0.{field}"]').click()
+            editor = p.locator("input.editor")
+            _see(editor)
+            assert editor.get_attribute("aria-label") == field
+            assert editor.input_value().startswith(text)
+            p.keyboard.press("Escape")
 
     def r130(p):
         atom_menu(p)
@@ -1269,10 +1299,8 @@ def params_probes(state):
         assert matrix.first.locator('[data-u="U₁₁"] .ul').inner_text() == "U₁₁"
         assert matrix.nth(2).locator('[data-u="U₃₃"] .ul').inner_text() == "U₃₃"
         # one box, the whole tensor: La's one ADP DOF goes free in one Apply.
-        # A fresh page refines by the staged plan, where the matrix shows its
-        # stage as every group does; as ticked, the box is back
-        _see(matrix.first.locator("td.lk [data-stage-badge]"))
-        p.get_by_role("group", name="Refine").get_by_role("button", name="As ticked").click()
+        # A fresh page refines by the staged plan, and the box is there too,
+        # as an atom's other boxes are (WP-2388)
         tensor = p.get_by_role("checkbox", name="refine La's whole Uij", exact=True)
         tensor.click()
         _btn(p.locator(".actions"), "Apply").click()
@@ -1300,11 +1328,8 @@ def params_probes(state):
         row.hover()
         dots = _btn(row, "La actions")
         box, rbox = dots.bounding_box(), row.bounding_box()
-        # the name is the cell's text: its ink, read off a range
-        name = row.locator("td.aname").evaluate("""(td) => {
-          const t = [...td.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
-          const r = document.createRange(); r.selectNodeContents(t);
-          const b = r.getBoundingClientRect(); return { x: b.x, width: b.width }; }""")
+        # the name's whole box, which is the click target beside the ⋯
+        name = row.locator("td.aname .ink.name").bounding_box()
         panel = p.locator("section.model").bounding_box()
         assert box["x"] >= panel["x"] + 4 and box["height"] <= rbox["height"], (box, rbox, panel)
         assert box["x"] + box["width"] <= name["x"], (box, name)
@@ -1327,7 +1352,8 @@ def params_probes(state):
         assert status == 200, before
         atoms = p.locator("table.atomtab tr[data-atom]")
         n = atoms.count()
-        atoms.first.locator("td.aname").click()
+        # the Wyckoff letter: the label and species cells open their editors
+        atoms.first.locator("td:nth-child(3)").click()
         _see(p.locator("table.atomtab tr[data-atom].sel"), timeout=1500)
         p.keyboard.press("Delete")
         try:
@@ -1557,9 +1583,7 @@ def plan_probes(state):
         p.locator("section[aria-label=plan] .stg[data-stage]").first.click()
         p.mouse.click(5, 450)
         p.keyboard.press(".")
-        p.wait_for_function(
-            "(document.querySelector('footer.statusbar .run')?.textContent ?? '').trim() !== ''",
-            timeout=10_000)
+        _wait_refining(p)
         p.keyboard.press("ControlOrMeta+Period")
         _frames(p)
 
@@ -1599,14 +1623,14 @@ def text_probes(state):
         # ⌘⏎ in the editor is its Apply, never a Refine (WP-2231 settled call 14)
         enter(p)
         p.locator("section[aria-label=text] .cm-content").click()
+        said = p.locator("footer.statusbar .run").inner_text()
         p.keyboard.press("ControlOrMeta+Enter")
         _frames(p)
-        assert (p.locator("footer.statusbar .run").inner_text() or "").strip() == ""
+        assert p.locator("footer.statusbar .run").inner_text() == said
+        assert p.locator(".actions button.refine").inner_text().strip() != "Refining…"
         p.mouse.click(5, 450)
         p.keyboard.press("ControlOrMeta+Enter")
-        p.wait_for_function(
-            "(document.querySelector('footer.statusbar .run')?.textContent ?? '').trim() !== ''",
-            timeout=10_000)
+        _wait_refining(p)
         p.keyboard.press("ControlOrMeta+Period")
 
     return url, [(139, r139_140), (140, r139_140), (143, r139_140), (141, r141_145),
@@ -1631,9 +1655,10 @@ def bottom_probes(state):
         history(p)
         _see(p.locator("section.bottom .tabs [role=tab]", has_text=re.compile(r"^History\s*\d")))
         row = p.locator("table.hist tbody tr[data-node]").nth(1)
+        # read before the pointer is on it: the window's tooltip then holds the words
+        assert row.get_attribute("title"), "a row carries no API call in its tooltip"
         row.click()
         _see(p.locator('aside[aria-label="Node details"]'))
-        assert row.get_attribute("title"), "a row carries no API call in its tooltip"
         _see(row.get_by_role("button", name="Compare"))
         row.click(button="right")
         for item in ("Compare values", "Make current", "Branch from here", "Name", "Note"):
@@ -1789,9 +1814,7 @@ def keys_probes(state):
     def r231(p):
         p.mouse.click(5, 450)
         p.keyboard.press("r")
-        p.wait_for_function(
-            "(document.querySelector('footer.statusbar .run')?.textContent ?? '').trim() !== ''",
-            timeout=10_000)
+        _wait_refining(p)
         p.keyboard.press("ControlOrMeta+Period")
 
     def r235(p):
@@ -1820,7 +1843,7 @@ def keys_probes(state):
         _see(dialog)
         text = dialog.inner_text()
         mod = _mod(p)  # the list writes Ctrl+ off a Mac (WP-2385)
-        for k in ("1", "2", "J", ",", "K", "."):
+        for k in ("B", "J", ",", "K", "."):
             assert mod + k in text, f"{mod}{k} is not in the list of keys"
 
     def r239(p):
@@ -1837,12 +1860,16 @@ def keys_probes(state):
         _model(p, "Parameters")
         held = p.locator("section.model .params .mark [role=button]").first
         _see(held)
+        # a scroll closes an explanation, and under load the click's own scroll
+        # was reported after the click
+        held.scroll_into_view_if_needed()
+        _frames(p)
         held.click()
         _see(p.get_by_role("dialog"))
 
     def r245(p):
         tip = _btn(p, "Hide the graphs").get_attribute("title") or ""
-        assert "\n" in tip and f"{_mod(p)}1" in tip, tip  # Ctrl+1 off a Mac (WP-2385)
+        assert "\n" in tip and f"{_mod(p)}B" in tip, tip  # Ctrl+B off a Mac (WP-2385)
 
     def r246(p):
         for tab, label in (("Pattern", "About the Pattern graph"), ("Peaks", "About the Peaks graph"),
