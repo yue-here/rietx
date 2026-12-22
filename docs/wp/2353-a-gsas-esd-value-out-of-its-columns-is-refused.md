@@ -85,7 +85,11 @@ refusal. No `_audit` row: the rule is the format's arithmetic, with no threshold
     for by dropping what the five refused bintypes hold, which `_NON_ANGLE_BINTYPES` states.
   - *Siblings.* No fixed-width pattern reader has landed since. `STD` and the GSAS project
     records stay with WP-2367.
-  - *Measured.* GATES
+  - *Measured.* Fast suite on `732724c9e` (this branch merged with `main` `bd170509d`), `[dev]` venv,
+    darwin arm64, Python 3.12.10: 19623 passed, 590 skipped, 31 xfailed. `test_readers.py`,
+    `test_readers_robust.py` and `test_tof_axis.py`, slow rows included: 695 passed, 1 skipped.
+    Both new tests fail on `main`. `tests.reader_output` exits 0. CI's lint steps are clean.
+    `/code-review` was not run again: the merge changed two import blocks and a rulebook line.
   - Next: WP-2367's measurement.
 
 - **2026-12-10** — PR #2165 (ghostshift runner). A GSAS `ESD` record holding a value written
