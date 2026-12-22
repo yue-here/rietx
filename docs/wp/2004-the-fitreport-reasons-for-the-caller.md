@@ -66,6 +66,40 @@ open under the same track; neither tiers a gate.
 
 ### Inherited
 
+- **2026-12-22, from the issue triage (#2456, a bug): the wrong-cell suggestion prints a fitted
+  offset as a lower bound, and it is not one.** `reindex_or_recheck_cell` (`layer2.py`,
+  `reindex_action`) counts the misfitting regions that fail `outside_validity_radius` and prints
+  "the worst measures ≥N×FWHM — a lower bound". On the reporter's held neutron pattern, whose cell
+  was right, N was 57032587. It came from two regions at 156-162° that fail `gram_condition` as
+  well, with a position coefficient of 6.9e7 ± 3e8.
+  *Checked against the tree at cd0d18090* (Windows, `[dev]`) with planted errors on
+  the LaB₆ fixture of `tests/test_fitreport_layers.py`:
+
+  | planted | misfitting | far | far and ill-conditioned | fitted above the true offset, well- / ill-conditioned |
+  |---|---|---|---|---|
+  | cell × 1.004 | 15 | 8 | 6 | 0 of 2 / 0 of 6 |
+  | cell × 1.002 | 15 | 12 | 8 | not read |
+  | cell × 1.001 | 15 | 10 | 7 | 3 of 3 / 7 of 7 |
+  | zero 0.05° | 15 | 10 | 6 | 3 of 4 / 6 of 6 |
+  | zero 0.1° | 15 | 13 | 8 | 3 of 5 / 6 of 8 |
+
+  The issue offers two fixes. Leaving the ill-conditioned regions out of the count would silence
+  the suggestion in all five rows, where the planted error is real. Counting them and quoting the
+  well-conditioned regions alone still prints a false bound: at cell × 1.001 those three read 0.98,
+  1.99 and 3.73 FWHM where the truth is 0.65, 0.73 and 0.80. The docstring's saturation (0.03°
+  fitted for 0.18°) holds on the × 1.004 row only.
+  **Settled by Claude 2026-12-22** under the 2026-11-22 delegation on report text, checked blind
+  (the picks agreed): the count stays as it is and the sentence prints no offset. It says how many
+  regions have a *fitted* offset beyond 0.4·FWHM. Each region's coefficient, esd and gate failures
+  are already on `report.attribution`. The alternatives were the issue's two. The same change
+  corrects the claim in `reindex_action`'s docstring and in the skill row
+  `references/abstention.md` § `outside_validity_radius` ("the offset is a lower bound"), with its
+  two copies. `abstention_flavour` (`layer1.py`) prints no number and shares the count, so it stays.
+  **Not fixed by this:** the reporter's right-cell fit still gets the suggestion. That is a false
+  firing of the count rule, and it is evidence for class G of this WP's batch
+  (`REINDEX_MIN_FAR_FRACTION`, `REINDEX_MIN_FAR_REGIONS`), which goes to the maintainer. PR #2455
+  (open) edits the same function's `alternatives`, so build on it.
+
 - **2026-12-19, from [2392](2392-approval-and-auto-modes.md) (an agent trial): three places the
   report slowed an agent.** The summary says "81 observed peak(s) match no reflection", and most
   of those rows are points on one broad hump near 5° 2θ. The lines that named the missing phase
@@ -229,6 +263,9 @@ open under the same track; neither tiers a gate.
 - [ ] The batch summary's half of task 8: `diagnostics_summary` counts a refused word as
       "set by levels=" and says nothing of the refusal. It needs a new public field on
       `DiagnosticsSummary`, whose name is the maintainer's (question in the 2026-12-20 entry).
+- [ ] #2456: `reindex_or_recheck_cell` prints no fitted offset; the "lower bound" claim goes from
+      the docstring and the skill row (Inherited, 2026-12-22). A test plants one ill-conditioned
+      far region and reads the sentence.
 - [ ] Skill: none here. List each `references/judging.md` (5 546 words) and
       `diagnostics-reading.md` row that names a demoted gate, for 2008 (DESIGN.md § Rules,
       3; the record § Decisions, the skill's role).
