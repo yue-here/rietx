@@ -6675,11 +6675,11 @@ ROWS: tuple[Row, ...] = (
         grounds=("A numerical setting whose domain test fails over part of the domain it claims; "
                  "tier 3 under B10 option 2 (ruled 2026-10-19) until it is ruled on."),
         approved="2026-10-19"),
-    Row("rietx.model.profiles.caglioti._ON_GAUSSIAN_FLOOR", "constant", tier=1, value=1e-06,
-        evidence=("numerical floor: the rounding of Gamma_G^2 on the floor, as a fraction of it; "
-                  "LaB6 at its certified cell leaves the reflection LM holds there within 1.7e-10 "
-                  "of it (WP-1955, 2026-12-22), and an evaluation whose cancelling terms reach "
-                  "1 deg^2 rounds at 2e-8; the clamped width moves 5e-11 deg across it "
+    Row("rietx.model.profiles.caglioti._ON_GAUSSIAN_FLOOR", "constant", tier=1, value=0.0001,
+        evidence=("numerical floor: the most a step LM accepts may cross a Gamma_G^2 row by "
+                  "(lm._ROW_ROUNDING) at cancelling terms of 1 deg^2, as a fraction of the "
+                  "floor; LaB6 at its certified cell leaves the reflection LM holds there within "
+                  "1.7e-10 of it (WP-1955, 2026-12-22); the clamped width moves 5e-9 deg across it "
                   "(tests/test_cross_backend.py, "
                   "test_a_width_column_meets_the_clamped_model_on_each_side_of_the_floor)")),
     Row("rietx.model.profiles.faddeeva.WEIDEMAN_N", "constant", tier=1, value=32,

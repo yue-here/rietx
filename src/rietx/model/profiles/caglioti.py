@@ -88,14 +88,14 @@ from ...backend import get_backend
 _MIN_GAMMA_G2 = 1e-8  # deg²; keeps Γ_G real when U,V,W make the quadratic dip
 
 #: how far under the floor, as a fraction of it, a Γ_G² still counts as on it:
-#: the rounding of its evaluation.  LM's row leaves a reflection on the floor
-#: to rounding, a coin toss between the feasible side's slope and none.  With
-#: LaB₆'s cell held at its certificate the reflections it held read −1.5e-10
-#: to 1.7e-10 of the floor off it (WP-1955, 2026-12-22).  Those rounding
-#: errors go as the terms that cancel, 1e-3 to 1e-2 deg² there, and
-#: ``lm._ROW_ROUNDING`` lets a step cross a row by 1e-12 of them, 1e-6 of the
-#: floor at 1e-2 deg².  At this fraction Γ_G moves 5e-11° on leaving the floor.
-_ON_GAUSSIAN_FLOOR = 1e-6
+#: the rounding LM leaves a reflection with when it holds one there.  A strict
+#: test would turn the reflection's slope on and off with that rounding's sign.
+#: ``lm._ROW_ROUNDING`` accepts a step that crosses a row by 1e-12 of the terms
+#: that cancel in it, so this is that crossing at terms of 1 deg², past any
+#: fitted resolution.  With LaB₆'s cell held at its certificate the reflections
+#: LM held read −1.5e-10 to 1.7e-10 of the floor off it (WP-1955, 2026-12-22).
+#: At this fraction Γ_G moves by 5e-9° on leaving the floor.
+_ON_GAUSSIAN_FLOOR = 1e-4
 
 #: Scherrer constant for a **FWHM** and roughly isotropic crystallites
 #: (Scherrer, 1918, Nachr. Ges. Wiss. Göttingen, Math.-Phys. Kl. 1918, 98-100 —

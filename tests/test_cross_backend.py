@@ -2559,9 +2559,11 @@ def test_a_width_on_its_floor_takes_the_feasible_side(name):
 
 
 #: fractions of ε below the Γ_G² floor at which the width columns are asked:
-#: above it, on it, a rounding under it, under it by less than the package's
-#: step on U, and far under it
+#: above it, on it, under it by an evaluation's rounding and by the most a step
+#: LM accepts may cross its row, under it where LM still keeps the row
+#: (``lm._ON_FACE``), by less than the package's step on U, and far under it
 _FLOOR_OFFSETS = {"above": -2.0, "on": 0.0, "a rounding under": 1e-9,
+                  "a crossing under": 5e-5, "under with its row kept": 0.05,
                   "under": 0.3, "far under": 1e3}
 
 
@@ -2606,6 +2608,17 @@ def test_a_width_column_meets_the_clamped_model_on_each_side_of_the_floor(name, 
         up = (-3.0 * r0 + 4.0 * residual(t1) - residual(t2)) / (2.0 * h)
         _assert_columns(up[:, None], jac[:, [c]], [path], rel_max=REL_L2_MAX,
                         cos_min=COSINE_MIN, what=f"{name}, {where} the floor: ")
+
+
+def test_the_floors_tolerance_covers_a_step_lm_accepts():
+    """A step may end below a Γ_G² row by ``lm._ROW_ROUNDING`` of the row's
+    terms and be accepted, and the reflection is then still on the floor."""
+    from rietx.model.profiles import caglioti
+    from rietx.optimize import lm
+
+    terms = 1.0                                      # deg², |U|tan²θ + |V|tanθ + |W|
+    assert (caglioti._ON_GAUSSIAN_FLOOR * caglioti._MIN_GAMMA_G2
+            >= lm._ROW_ROUNDING * terms * (1.0 - 1e-9))
 
 
 def test_a_joint_fits_width_columns_have_no_slope_under_the_floor():
