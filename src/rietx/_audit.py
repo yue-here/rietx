@@ -3635,12 +3635,11 @@ ROWS: tuple[Row, ...] = (
                   "four digits printed; it says so on the silent-read side the "
                   "_D_SAMPLE_RANGE row names (#1548 review round 3, follow-up 2); a number, "
                   "or a macro's law (a sum of powers of d), reads the same over any range "
-                  "and does not fire it, and an end the file does not state is not judged; "
+                  "and does not fire it, and an end the file does not state, or states by "
+                  "an equation the reader cannot evaluate, is not judged; "
                   "info, gates nothing.  On the TOPAS time-of-flight files held (GEM, HRPD, "
                   "NOMAD, POWGEN, WISH) it fires on none: each bank with a stated end "
-                  "outside is refused for another construct.  Written with those "
-                  "instruments' calibrations and read back, a bank fires exactly when an "
-                  "end lies outside "
+                  "outside is refused for another construct "
                   "(tests/test_projects_topas_tof.py::test_a_bank_outside_the_range_an_equation_was_judged_over_is_named)"),
         response="info",
         responds=("evaluate an equation holding an Exp or Ln of D_spacing at the d the "
@@ -6033,7 +6032,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("the d range (A) over which a file's law is judged against rietx's, read or "
                   "refused; it decides only for a law that is not a sum of powers of d (an Exp "
                   "or Ln of D_spacing), which agreement at _D_SAMPLE_COUNT points settles "
-                  "anywhere; chosen to cover every bank in the archive the reader was built "
+                  "anywhere, and it is the range TOPAS_TOF_LAW_RANGE compares a bank's "
+                  "stated ends with; chosen to cover every bank in the archive the reader was built "
                   "on, whose reflections lie inside it; measured on that archive only, "
                   "untested beyond it"),
         grounds=("A domain bound of rietx's choosing: no physics fixes where a time-of-flight "
@@ -6043,7 +6043,8 @@ ROWS: tuple[Row, ...] = (
                  "the bank's own d range, from start_X/finish_X and the calibration.  That "
                  "refiner differs from rietx in two ways: a law that departs from rietx's only "
                  "outside 0.25 to 8 A is read here, with TOPAS_TOF_LAW_RANGE's info line "
-                 "where the file states an end outside it, and judged there, and a law "
+                 "(asked for with diagnostics=) where the file states an end outside it, "
+                 "and judged there, and a law "
                  "exact on the bank's range but not on 0.25 to 8 A is refused here and read "
                  "there.  Both need a term that is not a power of d, below 1e-9 relative on "
                  "one interval and above it on the other; no test law has one.  Judging over "
@@ -10906,8 +10907,9 @@ ROWS: tuple[Row, ...] = (
     Row("TOPAS_TOF_LAW_RANGE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read io/projects/topas_tof.py _law_range: names the check a reader can "
                   "run (the file's equation against the built law, over the d the bank "
-                  "reaches beyond the judged range) and the case where it is moot (no term "
-                  "that is not a power of d); moves nothing")),
+                  "reaches beyond the judged range) and the case where it is moot (an "
+                  "equation made only of powers of d, their roots and quotients); moves "
+                  "nothing")),
     Row("VARIABLE_NOT_FREED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
         evidence=("arithmetic: names the stage turn_on that frees the variable, the only "
                   "route a plan has, and picks nothing: holding it may be the caller's "

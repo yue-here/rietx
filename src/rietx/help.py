@@ -5955,13 +5955,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The file states a time-of-flight law as an equation in `D_spacing` "
             "(`pk_xo`, `pv_fwhm`, `pv_lor` or `exp_conv_const`), and the reader read "
             "it as rietx's law because the two agree over d = 0.25 to 8 Å. The "
-            "`start_X` or `finish_X` the file states lies outside that range. A term "
-            "that is not a power of d, such as an `Exp` or `Ln` of `D_spacing`, could "
-            "matter only out there and not have been seen. If the equation holds such "
-            "a term, evaluate it over the d the suggestion names and compare it with "
-            "the built bank's law. An equation with no such term, as in a file rietx "
-            "wrote, needs no check. An end the file does not state comes from the "
-            "data file, and nothing is said about it."
+            "`start_X` or `finish_X` the file states lies outside that range. An "
+            "`Exp`, `Ln` or similar function of `D_spacing` could matter only out "
+            "there and not have been seen. If the equation holds one, evaluate it "
+            "over the d the suggestion names and compare it with the built bank's "
+            "law. An equation made only of powers of `D_spacing`, their roots and "
+            "quotients included, needs no check. An end the file does not state comes "
+            "from the data file, and is not judged."
         ),
     ),
     "VARIABLE_NOT_FREED": HelpEntry(

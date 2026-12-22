@@ -952,12 +952,14 @@ def _law_range(model, dataset: int, bank: TopasTOFBank, source) -> list:
     lo, hi = _D_SAMPLE_RANGE
     if not bank.evaluated or all(lo <= d <= hi for d in ends.values()):
         return []
-    if len(ends) == 2:
-        reach = (f"start_X to finish_X reaches d = {min(ends.values()):g} to "
-                 f"{max(ends.values()):g} Å")
-    else:
-        ((name, d),) = ends.items()
-        reach = f"{name} is at d = {d:g} Å"
+    # each end on its own, so a bank partly inside is not called outside, and an
+    # end the file leaves to the data file is not taken for one that was judged
+    reach = " and ".join(f"{name} is at d = {d:g} Å" if d > 0.0 else
+                         f"{name} comes before any reflection"
+                         for name, d in ends.items())
+    unstated = {"start_X", "finish_X"} - ends.keys()
+    if unstated:
+        reach += f" (the file states no {unstated.pop()} this reader can read)"
     beyond = []
     if min(ends.values()) < lo:
         d = min(ends.values())
@@ -970,16 +972,16 @@ def _law_range(model, dataset: int, bank: TopasTOFBank, source) -> list:
                                  for p in paths)),
         message=(f"{model.path or '<model>'}: dataset {dataset} states "
                  f"{', '.join(f'`{c}`' for c in bank.evaluated)} as an equation "
-                 f"in D_spacing, read as rietx's law by agreeing with it over "
-                 f"d = {lo:g} to {hi:g} Å. This bank's {reach}, outside that "
-                 f"range. A term that is not a power of d (an Exp or Ln of "
-                 f"D_spacing) and matters only outside {lo:g} to {hi:g} Å would "
-                 f"not have been seen."),
-        suggestion=(f"if an equation holds such a term, evaluate it at d "
+                 f"in D_spacing. rietx took its own law for it after checking "
+                 f"that the two agree from d = {lo:g} to {hi:g} Å. This bank "
+                 f"reaches past that: {reach}. An Exp, Ln or similar function "
+                 f"of D_spacing that matters only outside {lo:g} to {hi:g} Å "
+                 f"would not have been seen."),
+        suggestion=(f"if an equation holds such a function of D_spacing (Ln of "
+                    f"a constant is not one), evaluate it at d "
                     f"{' and '.join(beyond)} and compare with the built bank's "
-                    f"law there. An equation with no such term, as in a file "
-                    f"rietx wrote, reads the same over any range and needs no "
-                    f"check."))]
+                    f"law there. An equation made only of powers of D_spacing, "
+                    f"their roots and quotients included, needs no check."))]
 
 
 def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
@@ -1001,7 +1003,8 @@ def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
     range the file states (``start_X``, ``finish_X``) lies outside it at the
     file's calibration (:attr:`TopasTOFBank.evaluated`; #1548 review round 3,
     follow-up 2).  An end the file does not state comes from the data file,
-    which this reader does not open, so nothing is said about it.
+    which this reader does not open, so it is not judged; nor is one stated by
+    an equation this reader cannot evaluate.
     """
     from ...schemas.common import Diagnostic
     from ...schemas.instrument import BackgroundChebyshev, Instrument, ProfileTOF
