@@ -1272,6 +1272,7 @@ def test_a_unit_and_a_distribution_flag_that_disagree_leave_the_basis_unknown(
     assert f"which says {flag_says!r}" in message.split("@distribution")[1]
     assert "pattern.intensity_basis" in found[0].suggestion
     assert "set pattern.sigma too" in found[0].suggestion
+    assert "correct the statement that is wrong in the file" in found[0].suggestion
     assert pat.metadata["intensity_unit"] == units
 
 
@@ -1335,6 +1336,7 @@ def test_a_flag_beside_no_usable_unit_is_quoted_and_settles_nothing(
     assert f"@distribution = {flag}, which says {says}" in found[0].message
     assert "uses that flag only to check a unit" in found[0].message
     assert "contradicts" not in found[0].message
+    assert "state the signal's @units in the file" in found[0].suggestion
 
 
 def test_a_distribution_flag_has_no_effect_on_a_2theta_pattern(tmp_path):

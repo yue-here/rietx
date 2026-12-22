@@ -808,6 +808,8 @@ def _refuse_unnamed_time(f: Any, reel: _Reel, *, path: Path) -> None:
                          "reads one pattern per step of the µs axis.")
         elif a not in unnamed:
             beside = f" The signal's other axis, {_stated(f, a)!r}, is {said[a]}."
+    if len(unnamed) == 2:
+        fixes.append("The other then numbers the patterns under its own name.")
     raise ValueError(
         f"{path.name}: {reel.group} declares the "
         f"{'axis' if len(unnamed) == 1 else 'axes'} {shown}, and a µs unit does "
@@ -1306,8 +1308,12 @@ def _no_basis_diagnostic(p: Path, reel: _Reel, units: str | None,
                     "the channel width; until then Refinement.fit, run_stage, predict and "
                     "suggest raise a ValueError naming the argument rather "
                     "than guess" + ("" if flag is None else
-                    ". Or correct the statement that is wrong in the file and "
-                    "read it again. If you set 'density' and pattern.sigma is "
+                    ". Or "
+                    + ("correct the statement that is wrong in the file"
+                       if contradicted is not None else
+                       "state the signal's @units in the file ('counts' with a "
+                       "flag of 0, 'counts/us' with 1)")
+                    + " and read it again. If you set 'density' and pattern.sigma is "
                     "None, set pattern.sigma too, or a fit takes √max(y, 1), "
                     "the error of a count: with W = numpy.gradient(pattern.tof) "
                     "and nothing else divided out, it is √max(y·W, 1)/W"))))
