@@ -644,6 +644,53 @@ def test_an_engines_first_cell_is_reported_or_named_when_the_cap_fills(
     assert f"{len(found)} distinct lattices" in truncated[0].message
 
 
+def test_the_inlier_retrys_first_cell_is_named_too(cubic_peaks, monkeypatch):
+    """The inlier retry puts the first pass's cells ahead of its own, so a unit
+    then has two first cells, one per pass, and the second sat mid-list where
+    the clause did not look.  Here svd's first pass returns a cell the retry
+    corroborates, which is reported, and its retry ranks the truth first and
+    alone, which the cap cuts.
+    """
+    from dataclasses import replace
+
+    from rietx.indexing import engines
+    from rietx.indexing.dichotomy import search_dichotomy
+
+    peaks = cubic_peaks.model_copy(deep=True)
+    # a list of one intensity has no anchor lines, and then no retry runs
+    for i, peak in enumerate(peaks.peaks):
+        peak.intensity = 1000.0 if i % 3 == 0 else 150.0
+    spec = SearchSpec(systems=("cubic",), min_d_axis=2.0, max_d_axis=16.0,
+                      max_volume=4000.0, shift_allowance_deg=1e-9,
+                      budget_seconds=120.0)
+    found = search_dichotomy(cubic_peaks, spec=spec).candidates
+    truth = [c for c in found if c.centring == "P"
+             and abs(c.cell[0] - TRUE_A) < 1e-3]
+    others = [c for c in found if c is not truth[0]]
+
+    def stub(name, first, retry):
+        def search(_peaks, *, spec, **_kw):
+            cands = first if spec.n_unindexed is None else retry
+            return EngineResult(
+                engine=name, systems_searched=("cubic",),
+                search_complete={"cubic": True},
+                candidates=[replace(c, engine=name, fom=[], found_by=[])
+                            for c in cands])
+        monkeypatch.setitem(engines._REGISTRY, name, search)
+
+    stub("dichotomy", [], others)
+    stub("trial_error", [], others)
+    stub("svd", others[:1], truth)
+    result = index_pattern(peaks, spec=spec, validate=False,
+                           engines=("dichotomy", "trial_error", "svd"))
+    assert any(d.code == "INDEX_INLIER_RETRY" for d in result.diagnostics)
+    assert not any(c.found_by == ["svd"] for c in result.candidates)
+    truncated = [d for d in result.diagnostics
+                 if d.code == "INDEX_CANDIDATES_TRUNCATED"]
+    assert [d.where for d in truncated] == [["svd:cubic"]]
+    assert "found by that engine alone" in truncated[0].message
+
+
 def test_the_expensive_checks_cover_every_promotable_candidate():
     """The cap on cost must not become a cap on the answer.
 

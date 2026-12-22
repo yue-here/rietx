@@ -632,6 +632,10 @@ class EngineResult:
     search_complete: dict[str, bool] = field(default_factory=dict)
     stats: dict[str, float] = field(default_factory=dict)
     diagnostics: list[Diagnostic] = field(default_factory=list)
+    #: how many leading ``candidates`` an earlier pass over the same systems
+    #: returned: the inlier retry puts the first pass's list ahead of its own,
+    #: and each pass ranked its own
+    n_first_pass: int = 0
 
     @property
     def complete(self) -> bool:
@@ -2371,8 +2375,9 @@ def candidates_truncated_diagnostic(n_merged: int, n_reported: int,
 
     The **first-cell** clause (WP-2112) names each ``engine:system`` unit whose
     own rank 1 is not in the reported list, as ``unreported_firsts`` pairs of
-    label and "found by that engine alone".  ``where`` holds the union of
-    both clauses' labels, pool-capped units first, each unit once.  The count
+    label and "found by that engine alone", one pair a unit.  ``where`` holds
+    the union of both clauses' labels, pool-capped units first, each unit once.
+    The count
     cannot say this,
     because corroboration sorts every cell one engine found below every cell
     two found (:func:`corroborated`): a list filled by corroborated cells cuts

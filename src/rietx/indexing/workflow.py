@@ -1109,6 +1109,7 @@ def index_pattern(peaks: PeakList | None = None, *,
                     continue
                 if prev is not None:
                     now.candidates[:0] = prev.candidates
+                    now.n_first_pass = len(prev.candidates)
                     now.systems_searched += tuple(
                         s for s in prev.systems_searched
                         if s not in now.systems_searched)
