@@ -16,7 +16,7 @@ The types are {ref}`provisional by declaration <provisional-by-declaration>`.
 
 | name | what it holds |
 |---|---|
-| `Modulation.vectors` | a list of one `ModulationVector`. More than one is refused for now, [`MODULATION_MORE_THAN_ONE_VECTOR`](diagnostics-structures.md#modulation_more_than_one_vector) |
+| `Modulation.vectors` | a list of one `ModulationVector`. More than one is refused for now, [`MODULATION_MORE_THAN_ONE_VECTOR`](diagnostics-refinement.md#modulation_more_than_one_vector) |
 | `Modulation.vector` | that one vector |
 | `Modulation.satellite_orders` | the orders \|m\| whose satellites are reflections of the phase, such as `(1,)` or `(1, 2)`. It chooses reflections and is not a term of a wave. There is no default |
 | `ModulationVector.line` | the line q lies on, with a letter for each free component: `(0,0,γ)`, or `(1/2,0,γ)` where one component is exactly ½ |
@@ -28,7 +28,7 @@ The types are {ref}`provisional by declaration <provisional-by-declaration>`.
 Each free component is a parameter, `phases.0.modulation.vectors.0.lambdas.0` for the first, and the cell stage of every preset plan refines it.
 Theory: {ref}`sec-refined-modulation`.
 
-A phase declares either a modulation or a `Phase.propagation_vector`, [never both](diagnostics-structures.md#modulation_with_propagation_vector).
+A phase declares either a modulation or a `Phase.propagation_vector`, [never both](diagnostics-refinement.md#modulation_with_propagation_vector).
 Keep the propagation vector for a commensurate k.
 
 ## Where a modulation is refused
@@ -45,7 +45,16 @@ A time-of-flight bank, a phase with moments, a peak equation, a change of settin
 Two limits apply to every esd of q, and the fit reports neither.
 
 **The esd holds for the minimum the fit found.**
-MEASURED_MINIMA
+χ² can have several minima along the line, some at the same Rwp, and the esd says nothing about the others.
+On a laboratory pattern of LaTaO<sub>4</sub> at 483 K (Mo Kα, satellites to third order), starts from 0.4550 to 0.4565 all ended at α = 0.45676(18).
+A start at 0.4570 ended at 0.45905(19), 13 esd away.
+Rwp was 0.0787 for both.
+The published value, from neutron data, is 0.456 (Howieson et al. 2020, [10.1002/adfm.202004667](https://doi.org/10.1002/adfm.202004667)).
+So refit from starts either side of the answer, at least as far as the uncertainty of the value you began with, and compare where they end.
 
 **The satellites take the phase's own peak width.**
-MEASURED_WIDTH
+They are drawn with the width law of the main reflections, and no width of their own is built.
+A modulation or a magnetic order that is coherent over a shorter distance than the crystal makes them broader.
+On the neutron pattern of Ca<sub>2</sub>CoN<sub>2</sub> at 5 K (Werhahn et al. 2026, [10.1038/s41467-026-78995-8](https://doi.org/10.1038/s41467-026-78995-8)), the isolated satellites were 1.70 times as wide as the fit drew them, and the main reflections 1.05 times.
+There the esd of q does not account for the misfit of the satellites' shape.
+Look at the residual under an isolated satellite before you quote it.

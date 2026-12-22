@@ -69,8 +69,12 @@ fixture without a modulation staying bit-identical. The topic ships not yet vali
 
 **Two limits a user has to know**, stated in the manual and in `rietx.help` on the parameter:
 
-1. The esd holds for the minimum the fit found. MEASURED_MINIMA
-2. Satellites take the phase's own peak width, the main reflections' law. MEASURED_WIDTH
+1. The esd holds for the minimum the fit found. On the
+   laboratory pattern of LaTaO₄ at 483 K (Mo Kα, orders 1 to 3), starts from 0.4550 to 0.4565
+   ended at α = 0.45676(18) and a start at 0.4570 at 0.45905(19), 13 esd away, both at Rwp 0.0787.
+2. Satellites take the phase's own peak width, the main reflections' law. On the D20
+   pattern of Ca₂CoN₂ at 5 K the isolated satellites were 1.70 times as wide as the fit drew them
+   and the main reflections 1.05 times, so the q esd there leaves the shape misfit out.
 
 ## Non-goals
 
@@ -107,7 +111,7 @@ with the cell, and every fixture that declares no modulation is bit-identical.
 ## References
 
 - Dušek, M., Petříček, V., Wunschel, M., Dinnebier, R. E. & van Smaalen, S. (2001).
-  *J. Appl. Cryst.* **34**, 398.
+  *J. Appl. Cryst.* **34**, 398 (p. 399, the cut in |m|).
 - de Wolff, P. M., Janssen, T. & Janner, A. (1981). *Acta Cryst.* A**37**, 625.
 - Howieson et al. (2020), *Adv. Funct. Mater.* **30**, 2004667 (LaTaO₄, the q at 483 K).
 - Werhahn et al. (2026), *Nat. Commun.* **17**, 11331 (Ca₂CoN₂, the q at 5 K).

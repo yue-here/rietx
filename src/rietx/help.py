@@ -1024,8 +1024,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "of the line, such as the zeros of (0,0,γ), stay exact. Two limits on its "
             "esd: it holds for the minimum the fit found, and another start can end "
             "in another minimum at an equal Rwp, so refit from starts either side; "
-            "and the satellites take the phase's own peak width, so if they are "
-            "broader than the main lines the esd is too small."
+            "and the satellites take the phase's own peak width, so where they are "
+            "broader than the main reflections the esd leaves that misfit out."
         ),
         unit=None, default=None,
         typical="between 0 and 1",
