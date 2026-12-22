@@ -7888,11 +7888,14 @@ class Refinement:
         #: the last stage's ``_StageHold.curves`` (WP-2354, C2)
         answer_curves = None
         #: per moment path, the first stage that refined it with no magnetic
-        #: width free: (stage index and name, |m|, esd, every path freed by then) (WP-1343)
+        #: width moving: (stage index and name, |m|, esd, driver) (WP-1343)
         moment_held: dict[str, tuple] = {}
         #: per moment path, the last stage that refined it with a magnetic width
-        #: free: (stage index and name, |m|, esd, width values, every path freed by then)
+        #: moving: (stage index and name, |m|, esd, driver, width values)
         moment_released: dict[str, tuple] = {}
+        #: per stage, the columns it left free, less those that move magnetic
+        #: widths alone: what else could have moved a moment in that stage
+        stage_free: list[set[str]] = []
         #: (stage name, origin restraint) per stage (WP-1912)
         origins: list[tuple[str, CompiledOrigin | None]] = []
         #: every other per-stage finding, keyed by what it is about: a later
@@ -7923,35 +7926,36 @@ class Refinement:
                     later_stages=tuple(stages[k:]))
             refined_before.update(table.free_paths)
             # WP-1343: each moment's rung at this boundary, kept for
-            # ``RefinementResult.magnetic_width_rungs``.  Read off what is free
+            # ``RefinementResult.magnetic_width_rungs``.  Read off what moves
             # in the table, not off what this stage named: staging is
-            # cumulative, so a width freed two stages ago still moves here.
-            # An ordinary fit frees no moment and never pays for the
-            # physical-esd build ``_moment_rung`` needs.
-            free_now = set(table.free_paths)
-            moving = {q for q in free_now
-                      if _MOMENT_DOF.match(q) and q.endswith(".dof0")}
-            width_paths = sorted(q for q in free_now if _MAGNETIC_WIDTH_PATH.match(q))
-            if moving and (width_paths or not moving <= moment_held.keys()):
-                rung = {q: v for q, v in _moment_rung(table, outcome).items()
-                        if q in moving}
-                by_now = frozenset(refined_before)
+            # cumulative, so a width freed two stages ago still moves here,
+            # and a width or a moment tied to a free row moves without being a
+            # column.  An ordinary fit moves no moment and never pays for the
+            # physical-esd build ``_moment_rungs`` needs.
+            moving_now = table.moving_paths
+            width_paths = sorted(q for q in moving_now
+                                 if _MAGNETIC_WIDTH_PATH.match(q))
+            moments = {q for q in moving_now if _is_modulus_path(q)}
+            stage_free.append(set(table.free_paths) - _width_only_columns(
+                table, width_paths))
+            if moments and (width_paths or not moments <= moment_held.keys()):
+                vals = table.decode(outcome.theta)
+                esds = (table.stderr_physical(
+                    outcome.theta, outcome.stderr_internal,
+                    outcome.correlation)
+                    if outcome.stderr_internal is not None else {})
+                rungs = _moment_rungs(table, outcome.theta, moments, vals, esds)
                 if width_paths:
-                    esds = (table.stderr_physical(
-                        outcome.theta, outcome.stderr_internal,
-                        outcome.correlation)
-                        if outcome.stderr_internal is not None else {})
-                    vals = table.decode(outcome.theta)
                     widths = {q: (float(vals[q]), esds.get(q)) for q in width_paths}
                     # the *last* such stage is kept, so there is one row per
-                    # moment path in the result, not one per (path, stage)
-                    for q, (m, e) in rung.items():
-                        moment_released[q] = (k, stage.name, m, e, widths, by_now)
+                    # moment in the result, not one per (moment, stage)
+                    for q, rung in rungs.items():
+                        moment_released[q] = (k, stage.name, *rung, widths)
                 else:
                     # the *first* such stage is kept, the number a reader who
                     # stopped at the prescribed step 1 would have quoted
-                    for q, (m, e) in rung.items():
-                        moment_held.setdefault(q, (k, stage.name, m, e, by_now))
+                    for q, rung in rungs.items():
+                        moment_held.setdefault(q, (k, stage.name, *rung))
             stage_diagnostics = _guard_diagnostics(guard) + _covariance_diagnostics(
                 stage.name, outcome, answer=k == len(stages))
             for d in stage_diagnostics:
@@ -8068,7 +8072,8 @@ class Refinement:
             diagnostics.extend(d for d in _guard_diagnostics(guard)
                                if d.code in _REVISABLE_CODES)
         diagnostics.extend(_dedup_high_correlations(correlation_hits))
-        width_rungs = _magnetic_width_rungs(moment_held, moment_released)
+        width_rungs = _magnetic_width_rungs(moment_held, moment_released,
+                                            stage_free)
         return (model, outcome, guard, stage_results, diagnostics,
                 answer_runaway, answer_significance, origins, answer_curves,
                 width_rungs or None)
@@ -10266,43 +10271,64 @@ def _held_moment_diagnostics(plan, table, structure: Structure,
     return out
 
 
-def _moment_rung(table, outcome) -> dict[str, tuple[float, float | None]]:
-    """Every moment **modulus** at this stage boundary: path → (|m|, esd).
+def _is_modulus_path(path: str) -> bool:
+    """A moment's modulus row, the one moment quantity with an esd: the
+    crystal-axis components are derived and carry none (WP-1327)."""
+    return _MOMENT_DOF.match(path) is not None and path.endswith(".dof0")
 
-    WP-1343.  The trajectory is where a released width's evidence
-    lives (WP-1058, and WP-1073's rule that a correction's evidence is a rung
-    rather than the endpoint), and the modulus is the only moment quantity
-    with an esd — the crystal-axis components are derived and carry none
-    (WP-1327).  ``abs`` because the modulus DOF is signed and its sign is a
-    domain choice the powder cannot see.
 
-    ``stderr_physical`` is asked for **only** on a stage that touched a moment
-    or a magnetic width, which is why this costs an ordinary fit nothing: with
-    a correlation matrix that call builds a dense n x n, and a Pawley table
-    would make it large.
+def _width_only_columns(table, width_paths: list[str]) -> set[str]:
+    """The free columns that move magnetic widths and nothing else.
+
+    A width itself, and a variable that drives only widths.  A column that
+    drives a width **and** another parameter is not one: the other parameter
+    could have moved the moment by itself.  Variables are dropped from the
+    reach first, since the forward model never reads one.
     """
-    values = table.decode(outcome.theta)
-    # **Tied followers are excluded.**  The child asymmetric unit of a k != 0
-    # supercell lists each orbit twice (the anti-translation pair), and a
-    # caller tying two orbits equal (a published constraint is often exactly
-    # that) makes three of four modulus rows followers of one master.  All four
-    # carry the same value and the same esd, so keeping them would repeat one
-    # measurement four times in the diagnostics list; the untied row *is* the
-    # measurement, which is the same reading ``stderr_physical`` takes when it
-    # reports a tie's esd as its source's.
-    paths = [e.path for e in table.entries
-             if _MOMENT_DOF.match(e.path) and e.path.endswith(".dof0")
-             and e.tie is None]
-    if not paths:
-        return {}
-    esds: dict[str, float] = {}
-    if outcome.stderr_internal is not None:
-        esds = table.stderr_physical(outcome.theta, outcome.stderr_internal,
-                                     outcome.correlation)
-    return {q: (abs(float(values[q])), esds.get(q)) for q in paths}
+    if not width_paths:
+        return set()
+    out = set()
+    for column, reached in table.column_reach().items():
+        rows = [q for q in reached if not is_variable_path(q)]
+        if rows and all(_MAGNETIC_WIDTH_PATH.match(q) for q in rows):
+            out.add(column)
+    return out
+
+
+def _moment_rungs(table, theta, moments: set[str], values: dict,
+                  esds: dict) -> dict[str, tuple]:
+    """Every moving moment modulus at this stage boundary: path →
+    (|m|, esd, driver).
+
+    WP-1343.  The trajectory is where a released width's evidence lives
+    (WP-1058, and WP-1073's rule that a correction's evidence is a rung rather
+    than the endpoint).  ``abs`` because the modulus DOF is signed and its sign
+    is a domain choice the powder cannot see.
+
+    The **driver** is the modulus' row over the free columns, scaled to a
+    leading 1: ``((column, coefficient), ...)``.  Two moduli with one driver
+    are one measurement, which :func:`_magnetic_width_rungs` reports once.  It
+    is read for tied moduli as for free ones, because a moment following a
+    variable is no column of its own and still refines.
+    """
+    columns = table.free_paths
+    jac = table.local_jacobian(theta).tocsr()
+    out: dict[str, tuple] = {}
+    for i, e in enumerate(table.entries):
+        if e.path not in moments:
+            continue
+        row = jac[i]
+        terms = sorted((columns[j], float(c)) for j, c in
+                       zip(row.indices, row.data, strict=True) if c != 0.0)
+        # a row flat at this θ says nothing about its source: its own driver
+        driver = tuple((c, round(x / terms[0][1], 9)) for c, x in terms) or (
+            (e.path, 1.0),)
+        out[e.path] = (abs(float(values[e.path])), esds.get(e.path), driver)
+    return out
 
 
 def _magnetic_width_rungs(held: dict[str, tuple], released: dict[str, tuple],
+                          stage_free: list[set[str]],
                           ) -> list[MagneticWidthRungs]:
     """Both rungs of a plan that fitted each moment with the magnetic widths
     held, then free (WP-1343), for ``RefinementResult.magnetic_width_rungs``.
@@ -10313,18 +10339,36 @@ def _magnetic_width_rungs(held: dict[str, tuple], released: dict[str, tuple],
     correlation with the moment and not whether the width is real.  Both fits
     are kept and the reader decides which to quote.
 
-    ``held`` is each moment's first stage with no magnetic width free,
-    ``released`` its last with one free, both keyed by path and holding only
-    stages that refined **that** moment.  One row per path in both, where the
-    released stage is the later one: a plan that freed the widths first has no
-    held fit to set beside it unless a stage held them again.
+    ``held`` is each moment's first stage with no magnetic width moving,
+    ``released`` its last with one moving, both keyed by path and holding only
+    stages that refined **that** moment.  A row needs both, the released stage
+    the later one: a plan that freed the widths first has no held fit to set
+    beside it unless a stage held them again.
+
+    **One row per measurement.**  The child asymmetric unit of a k != 0
+    supercell lists each orbit twice (the anti-translation pair), and a caller
+    tying orbits equal, or driving them from one variable, makes several
+    moduli one column.  They carry one measurement, so the first is the row, a
+    modulus that is its own column before one that follows it.
+
+    ``stage_free`` is each stage's free set.  A path in the held stage's own
+    set moved in both fits, and one fixed in every stage after it has one value
+    in both, so ``freed_between`` leaves out both.
     """
+    def follows(path: str) -> bool:
+        return all(column != path for column, _c in released[path][4])
+
     out: list[MagneticWidthRungs] = []
-    for path in sorted(held.keys() & released.keys()):
-        k1, held_stage, m1, e1, free_then = held[path]
-        k3, free_stage, m3, e3, widths, free_by = released[path]
-        if k3 < k1:
+    seen: set[tuple] = set()
+    for path in sorted(held.keys() & released.keys(),
+                       key=lambda q: (follows(q), q)):
+        k1, held_stage, m1, e1, d1 = held[path]
+        k3, free_stage, m3, e3, d3, widths = released[path]
+        if k3 < k1 or (k1, d1, k3, d3) in seen:
             continue
+        seen.add((k1, d1, k3, d3))
+        # stages count from 1, so ``stage_free[k1]`` is the one after the held
+        freed_since = set().union(*stage_free[k1:k3])
         out.append(MagneticWidthRungs(
             path=path, held_stage=held_stage, held_moment=float(m1),
             held_esd=None if e1 is None else float(e1),
@@ -10334,8 +10378,8 @@ def _magnetic_width_rungs(held: dict[str, tuple], released: dict[str, tuple],
             widths={q: float(v) for q, (v, _e) in sorted(widths.items())},
             width_esds={q: None if e is None else float(e)
                         for q, (_v, e) in sorted(widths.items())},
-            freed_between=sorted(free_by - free_then - widths.keys())))
-    return out
+            freed_between=sorted(freed_since - stage_free[k1 - 1])))
+    return sorted(out, key=lambda r: r.path)
 
 
 def _dedup_high_correlations(
@@ -12553,7 +12597,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # observed-width measurement (there is none in this package).  Silent on
     # a stage that freed the term — there the trajectory is the evidence.
     diagnostics = diagnostics + magnetic_width_findings(
-        model, values, esds=stderr_phys, free=table.free_paths)
+        model, values, esds=stderr_phys, free=table.moving_paths)
 
     # WP-2056: the lowest lines the data sees are magnetic-only, so no
     # nuclear line in this sample checks the low-angle asymmetry; reports

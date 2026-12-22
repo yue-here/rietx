@@ -1029,9 +1029,12 @@ def _rung_instrument():
     return ins
 
 
-def _rungs_of(phases, data, *stages):
-    res = rx.Refinement(rx.Structure(phases=phases), _rung_instrument(),
-                        history=False).fit(
+def _rungs_of(phases, data, *stages, setup=None):
+    ref = rx.Refinement(rx.Structure(phases=phases), _rung_instrument(),
+                        history=False)
+    if setup is not None:
+        setup(ref)
+    res = ref.fit(
         data, telemetry=False, plan=rx.RefinementPlan(stages=[
             rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
             *stages]))
@@ -1113,6 +1116,157 @@ def test_a_moment_first_refined_with_a_width_free_has_no_held_rung():
                            rx.Stage("both", moment + _WIDTHS),
                            rx.Stage("held", moment, turn_off=_WIDTHS))
     assert res.magnetic_width_rungs is None
+
+
+_MOMENT = ["phases.*.atoms.*.moment.dof*"]
+_BISO = ["phases.*.atoms.*.biso"]
+_SIZE_PATH = "phases.0.magnetic_lor_size"
+_STRAIN_PATH = "phases.0.magnetic_lor_strain"
+_MODULUS = "phases.0.atoms.0.moment.dof0"
+
+
+def _broad_mnf2(*stages, setup=None):
+    """The 0.22° pattern, refined from zero widths under ``stages``."""
+    start = _mnf2()
+    start.scale.value = 0.02
+    return _rungs_of([start], _width_preset_pattern(0.22, _rung_instrument()),
+                     *stages, setup=setup)
+
+
+def _drive(*paths, start=0.05):
+    """A setup that ties every path in ``paths`` to one variable, ``vars.w``."""
+    def setup(ref):
+        ref.add_variable("w", start, min=0.0)
+        for path in paths:
+            ref.tie(path, "vars.w")
+    return setup
+
+
+def test_a_width_a_variable_drives_is_not_a_held_width():
+    """A width tied to ``vars.w`` is no column of its own and still refines, so
+    a stage freeing the moment with ``vars.w`` held no width.  The row said it
+    did, and gave that stage's 4.61 as the moment with the widths held, where
+    holding them gives 3.33."""
+    res, _rows = _broad_mnf2(rx.Stage("moment", [*_MOMENT, "vars.w"]),
+                             rx.Stage("strain", [_STRAIN_PATH]),
+                             setup=_drive(_SIZE_PATH))
+    assert res.magnetic_width_rungs is None
+
+
+def test_a_width_freed_through_its_variable_is_the_free_rung():
+    """The moment first, the size width's variable next: the plan fitted the
+    moment both ways, and the field was ``None``.  The variable drives nothing
+    but the width, so ``freed_between`` leaves it out with the width."""
+    _res, rows = _broad_mnf2(rx.Stage("moment", _MOMENT),
+                             rx.Stage("widths", ["vars.w"]),
+                             setup=_drive(_SIZE_PATH))
+    row = rows[_MODULUS]
+    assert (row.held_stage, row.free_stage) == ("moment", "widths")
+    assert row.held_moment < 4.0 < row.free_moment
+    assert set(row.widths) == {_SIZE_PATH}
+    assert row.widths[_SIZE_PATH] == pytest.approx(0.22, abs=0.05)
+    assert row.width_esds[_SIZE_PATH] is not None
+    assert row.freed_between == []
+
+
+@pytest.mark.parametrize("source", ["vars.w", _SIZE_PATH])
+def test_a_column_that_moves_a_width_and_something_else_is_listed(source):
+    """One column drives the size width and the instrument's Lorentzian width.
+    The second broadens the nuclear lines too, so it could have moved the moment
+    by itself: the column stays in ``freed_between``, whether it is a variable
+    or the width with the other tied to it."""
+    other = "instrument.profile.x"
+    setup = (_drive(_SIZE_PATH, other) if source == "vars.w"
+             else lambda ref: ref.tie(other, _SIZE_PATH))
+    _res, rows = _broad_mnf2(rx.Stage("moment", _MOMENT),
+                             rx.Stage("widths", [source]), setup=setup)
+    row = rows[_MODULUS]
+    assert set(row.widths) == {_SIZE_PATH}
+    assert row.freed_between == [source]
+
+
+def test_a_moment_a_variable_drives_has_its_row():
+    """A moment tied to ``vars.m`` is no column either; the plan holds and then
+    frees the widths under it, and the field was ``None``."""
+    def setup(ref):
+        ref.add_variable("m", 4.0)
+        ref.tie(_MODULUS, "vars.m")
+
+    _res, rows = _broad_mnf2(rx.Stage("moment", ["vars.m"]),
+                             rx.Stage("widths", _WIDTHS), setup=setup)
+    row = rows[_MODULUS]
+    assert (row.held_stage, row.free_stage) == ("moment", "widths")
+    assert row.held_esd is not None and row.free_esd is not None
+    assert row.held_moment < 4.0 < row.free_moment
+    assert row.freed_between == []
+
+
+@pytest.mark.parametrize("ties, stage, expected", [
+    # one column, two moments: one measurement, so one row
+    ({0: {"vars.a": 1.0}, 1: {"vars.a": 0.8}}, ["vars.a"], {0}),
+    # the free modulus is the row even where its follower comes first
+    ({0: {"phases.1.atoms.0.moment.dof0": 1.2}},
+     ["phases.1.atoms.0.moment.dof0"], {1}),
+    # two columns, two moments: a sum and a difference are two measurements
+    ({0: {"vars.a": 1.0, "vars.b": 1.0}, 1: {"vars.a": 1.0, "vars.b": -1.0}},
+     ["vars.a", "vars.b"], {0, 1}),
+])
+def test_moments_on_one_column_share_a_row(ties, stage, expected):
+    """One row per column that drives a moment, so a follower does not repeat
+    its source's measurement; moments the same columns drive differently are
+    measured separately and keep a row each."""
+    ins = _rung_instrument()
+    tt = np.arange(8.0, 140.0, 0.05)
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=np.asarray(
+        rx.Refinement(rx.Structure(phases=_two_magnetic_phases(0.22, (4.6, 3.8))),
+                      ins).predict(rx.PatternData(
+            two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist()))).tolist())
+
+    def setup(ref):
+        ref.add_variable("a", 4.0)
+        ref.add_variable("b", 0.3)
+        for k, terms in ties.items():
+            ref.tie(f"phases.{k}.atoms.0.moment.dof0", terms)
+
+    _res, rows = _rungs_of(_two_magnetic_phases(0.0, (4.0, 3.5)), data,
+                           rx.Stage("moment", stage), rx.Stage("widths", _WIDTHS),
+                           setup=setup)
+    assert set(rows) == {f"phases.{k}.atoms.0.moment.dof0" for k in expected}
+    assert all(r.freed_between == [] for r in rows.values())
+
+
+def test_freed_between_reads_what_each_stage_left_free():
+    """``freed_between`` is what was free in a stage after the held one and not
+    in the held one.  Read off everything freed by then, it missed a path
+    refined, fixed in the held stage and freed again; taking only the held
+    stage's own set from that would list a path fixed ever since."""
+    biso = ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
+    first = rx.Stage("biso", _BISO)
+    held = rx.Stage("moment", _MOMENT, turn_off=_BISO)
+    # refined, fixed in the held stage, free again beside the widths
+    _res, rows = _broad_mnf2(first, held, rx.Stage("widths", _WIDTHS + _BISO))
+    assert rows[_MODULUS].held_stage == "moment"
+    assert rows[_MODULUS].freed_between == biso
+    # refined before the held stage and fixed ever since: both fits share it
+    _res, rows = _broad_mnf2(first, held, rx.Stage("widths", _WIDTHS))
+    assert rows[_MODULUS].freed_between == []
+    # freed after the held stage and fixed again before the free one: it moved
+    _res, rows = _broad_mnf2(rx.Stage("moment", _MOMENT), first,
+                             rx.Stage("widths", _WIDTHS, turn_off=_BISO))
+    assert rows[_MODULUS].freed_between == biso
+
+
+def test_an_unmeasured_width_is_named_when_a_variable_drives_it():
+    """The strain width the 0.22° pattern does not measure is named under the
+    preset's stages; tied to ``vars.w``, it refined the same way in silence."""
+    for setup, stage in ((None, [_STRAIN_PATH]),
+                         (_drive(_STRAIN_PATH, start=0.01), ["vars.w"])):
+        res, _rows = _broad_mnf2(rx.Stage("moment", _MOMENT),
+                                 rx.Stage("size", [_SIZE_PATH]),
+                                 rx.Stage("strain", stage), setup=setup)
+        named = [d.where for d in res.diagnostics
+                 if d.code == "MAGNETIC_WIDTH_UNMEASURED"]
+        assert named == [[_STRAIN_PATH]], stage
 
 
 def test_the_removed_width_codes_are_named_nowhere_a_reader_looks():
