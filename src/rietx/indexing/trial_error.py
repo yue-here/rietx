@@ -48,7 +48,7 @@ from .engines import (
     SearchSpec,
     TrialIndex,
     assign_lines,
-    dedup_candidates,
+    dedup_harvest,
     effective_shift_allowance,
     incomplete_diagnostic,
     indexes_the_search_lines,
@@ -356,12 +356,15 @@ def search_trial_error(peaks: PeakList, *, spec: SearchSpec | None = None,
                          provisional=provisional_payload(found))
 
     # the hand-off pool, not the reported cap — see ``SearchSpec.engine_pool``
+    # A unit its own clock cut hands over a harvest its loop never deduped, so
+    # the ranking's dedup takes the stop too, which moves no ranked cell (WP-2383)
     result.candidates = rank_candidates(raw, peaks, k_sigma=spec.k_sigma,
                                         n_unindexed=search_acceptance(
                                             peaks, search_line_order(peaks, spec),
                                             spec)[0],
                                         max_candidates=spec.engine_pool(),
-                                        q_match=sigma, cancel=cancel)
+                                        q_match=sigma,
+                                        cancel=True if incomplete else cancel)
     result.stats["candidates.raw"] = float(len(raw))
     if len(result.candidates) >= spec.engine_pool():
         for system in result.systems_searched:
@@ -478,7 +481,10 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
                 if cand is not None:
                     found.append(cand)
             if len(found) > 2000:
-                found = dedup_candidates(found)
+                found = dedup_harvest(found, spec, budget)
+                # read here and not left to the next base: the last base has none
+                if budget.expired():
+                    return found, stats(), False
     return found, stats(), complete
 
 

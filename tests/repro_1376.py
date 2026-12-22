@@ -99,7 +99,7 @@ class Counters:
     def install(self) -> None:
         from rietx.indexing import trial_error as te
 
-        combos, score, dedup = te._combos, te._score, te.dedup_candidates
+        combos, score, dedup = te._combos, te._score, te.dedup_harvest
 
         def _combos(per_line):
             out = combos(per_line)
@@ -114,13 +114,13 @@ class Counters:
                 self.held += 1
             return cand
 
-        def dedup_candidates(cands, *args, **kwargs):
+        def dedup_harvest(cands, *args, **kwargs):
             out = dedup(cands, *args, **kwargs)
             self.dedups.append((len(cands), len(out)))
             self.held = len(out)
             return out
 
-        te._combos, te._score, te.dedup_candidates = _combos, _score, dedup_candidates
+        te._combos, te._score, te.dedup_harvest = _combos, _score, dedup_harvest
 
 
 def _print_counters(counters: Counters, cpu0: float) -> None:

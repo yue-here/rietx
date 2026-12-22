@@ -168,7 +168,7 @@ from .engines import (
     EngineResult,
     SearchSpec,
     assign_lines,
-    dedup_candidates,
+    dedup_harvest,
     effective_shift_allowance,
     incomplete_diagnostic,
     indexes_the_search_lines,
@@ -728,11 +728,14 @@ def search_svd(peaks: PeakList, *, spec: SearchSpec | None = None,
                          provisional=provisional_payload(found))
 
     # the hand-off pool, not the reported cap — see ``SearchSpec.engine_pool``
+    # A unit its own clock cut hands over a harvest its loop never deduped, so
+    # the ranking's dedup takes the stop too, which moves no ranked cell (WP-2383)
     result.candidates = rank_candidates(raw, peaks, k_sigma=spec.k_sigma,
                                         n_unindexed=search_acceptance(
                                             peaks, search_lines, spec)[0],
                                         max_candidates=spec.engine_pool(),
-                                        q_match=sigma, cancel=cancel)
+                                        q_match=sigma,
+                                        cancel=True if incomplete else cancel)
     result.stats["candidates.raw"] = float(len(raw))
     if len(result.candidates) >= spec.engine_pool():
         for system in result.systems_searched:
@@ -841,8 +844,12 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
                 if score > best_score:
                     best_af, best_score = out.af, score
             for _ in range(n2 - 1):
-                if best_af is None or budget.expired():
+                if best_af is None:
                     break
+                # returned, not broken out of: on the last rung nothing after
+                # it reads the budget, and the unit would claim a whole ladder
+                if budget.expired():
+                    return found, _stats(calls, budget, zes), False
                 theta = np.linalg.lstsq(basis.T, best_af, rcond=None)[0]
                 for k in range(n1):
                     # Coelho Table 2 step (ii): R uniform on
@@ -865,7 +872,10 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
                         zes.append(out.ze)
             v1 *= VOLUME_LADDER_RATIO
         if len(found) > 2000:
-            found = dedup_candidates(found)
+            found = dedup_harvest(found, spec, budget)
+            # read here and not left to the next centring: the last has none
+            if budget.expired():
+                return found, _stats(calls, budget, zes), False
     return found, _stats(calls, budget, zes), complete
 
 
