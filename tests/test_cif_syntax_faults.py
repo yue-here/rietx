@@ -224,6 +224,8 @@ def test_an_impossible_cell_number_is_refused_by_name(tmp_path, tag, value,
     ((20, 20, 170), False),       # one angle wider than the other two together
     ((60, 60, 120), False),       # exactly as wide: the three axes lie in a plane
     ((120, 120, 120), False),     # a full turn: flat again
+    # flat as printed, where a float sum lands a rounding off 2 x 44.9
+    ((10.7, 34.2, 44.9), False),
     ((60, 60, 119.9), True),
     ((119.9, 120, 120), True),
 ])

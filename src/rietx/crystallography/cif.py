@@ -481,7 +481,9 @@ def _impossible_cell(path: str, block, tags) -> None:
     Read off the tokens, before gemmi builds anything: gemmi raises on a zero
     angle, and that error said the file does not read as a CIF.  An item that
     is absent, null or malformed is passed over here, since
-    :func:`_incomplete_cell` and :func:`_number_fault` name those.
+    :func:`_incomplete_cell` and :func:`_number_fault` name those.  The three
+    angles are compared as the decimals the file prints: a binary float sum put
+    10.7 + 34.2 a rounding above 44.9 on one Python and not on another.
     """
     angles = []
     for tag in tags:
@@ -490,17 +492,17 @@ def _impossible_cell(path: str, block, tags) -> None:
         if math.isnan(value):
             continue
         length = tag.startswith("_cell_length_")
-        if not length:
-            angles.append(value)
+        if not length and (said := _printed_decimal(gemmi.cif.as_string(raw))) is not None:
+            angles.append(said)
         if value > 0.0 and (length or value < 180.0):
             continue
         allowed = ("a cell length is above 0 Å" if length else
                    "a cell angle lies between 0° and 180°, both excluded")
         raise ValueError(f"{path}: {tag} is {raw}, and {allowed}. Correct the "
                          f"number in the file")
-    if len(angles) == 3 and (sum(angles) >= 360.0
-                             or 2.0 * max(angles) >= sum(angles)):
-        shown = ", ".join(f"{value:g}°" for value in angles)
+    if len(angles) == 3 and (sum(angles) >= 360
+                             or 2 * max(angles) >= sum(angles)):
+        shown = ", ".join(f"{said}°" for said in angles)
         raise ValueError(f"{path}: the cell angles {shown} form no cell: the "
                          f"three add up to less than 360°, and each is less "
                          f"than the other two together. Correct the angle that "

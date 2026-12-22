@@ -364,9 +364,11 @@ named in the 2026-11-29 entry's Next, item 1. Its note is
 
 *Measured*, `[dev]` venv, macOS arm64, on `156d1d46a` with #2240 merged in. With the reader as #2240
 leaves it, the 18 new tests for a missing or split item fail, and so do #2240's three, which now also check the
-advice. With the reader as those left it, 17 of the 19 for an impossible number fail, and the other
+advice. With the reader as those left it, 18 of the 20 for an impossible number fail, and the other
 two are the cells that must read. FASTRESULT `tests.reader_output` is unchanged and no audit row moved.
-`/code-review medium` found nothing. Skill: no row, since no code or verb is new.
+`/code-review medium` found nothing on the missing item. On the impossible numbers it found one fault,
+fixed: flat angles compared as floats passed on Python 3.11, whose `sum` is not compensated, so
+the printed decimals are compared. Skill: no row, since no code or verb is new.
 
 *Gotchas.* A merge with #2323 is clean. A merge with #2474 conflicts in one place, the call to
 `_number_fault` for the cell, and that conflict is #2240's own. Resolved by keeping this side
