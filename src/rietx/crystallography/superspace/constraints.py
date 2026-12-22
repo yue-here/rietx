@@ -113,6 +113,15 @@ WAVE_KINDS = ("magnetic", "displacive", "occupational")
 #: ``tests/test_superspace_constraints.py::test_the_projector_rank_cut_sits_in_a_gap``.
 PROJECTOR_RANK_CUT = 0.5
 
+#: Zero test of the row reduction that puts the allowed basis in reduced
+#: row-echelon form (:func:`_canonical`): an entry of the working matrix at or
+#: below it is not a pivot.  It changes no subspace and no count, only which
+#: basis of the subspace is returned; its job is that symmetry's exact zeros
+#: (rounding, under 1e-15) are never pivots and its exact nonzero entries
+#: always can be, on every platform.  The measured gap is in ``_audit.py``'s
+#: row, asserted by the same test as :data:`PROJECTOR_RANK_CUT`.
+BASIS_ZERO_TOL = 1e-9
+
 
 @dataclass(frozen=True, eq=False)
 class OrbitMember:
@@ -141,7 +150,9 @@ class AllowedWaves:
     in reduced row-echelon form over the flattened (cos₁..c, sin₁..c)
     coordinates, so a parameter that a single coefficient carries reads as a
     unit entry.  An empty basis (``n_free == 0``) means the group forbids that
-    harmonic on the site.  ``orbit[0]`` is the representative itself.
+    harmonic on the site.  Without a named ``orbit``, ``orbit[0]`` is the
+    representative itself; with one, the members follow the named order and
+    ``basis`` stays the representative's.
     ``group`` is the group used, in the site's setting (transformed when a
     ``transform`` was given).
     """
@@ -213,23 +224,29 @@ def _action(op: SuperspaceOperator, n: int, r_nu: np.ndarray, kind: str) -> np.n
     return np.kron(k, _field_matrix(op, kind))
 
 
-def _canonical(rows: np.ndarray) -> np.ndarray:
+def _canonical(rows: np.ndarray, trace: list | None = None) -> np.ndarray:
     """Reduced row-echelon form of a row basis (same span).
 
-    Pivots go to the first column, in coordinate order, whose largest
-    remaining entry is at least half the largest remaining entry overall:
-    a pivot choice only (any spanning basis is the same answer), kept large
-    for stability and early for a readable basis.
+    Columns are taken in coordinate order; each pivot is the largest remaining
+    entry of the first column with one above :data:`BASIS_ZERO_TOL` (partial
+    pivoting), so the form is unique for the span and a parameter that a single
+    coefficient carries reads as a unit entry.  ``trace``, when given, collects
+    (largest entry of each column tested, whether it pivoted), for the test
+    that measures the zero test's gap.
     """
     b = np.array(rows, dtype=float)
-    k = b.shape[0]
-    used: list[int] = []
-    for r in range(k):
-        sub = np.abs(b[r:, :])
-        sub[:, used] = 0.0
-        col_max = sub.max(axis=0)
-        j = int(np.flatnonzero(col_max >= 0.5 * col_max.max())[0])
-        i = r + int(np.argmax(sub[:, j]))
+    k, m = b.shape
+    r = 0
+    for j in range(m):
+        if r == k:
+            break
+        col = np.abs(b[r:, j])
+        i = r + int(np.argmax(col))
+        pivot = bool(col.max() > BASIS_ZERO_TOL)
+        if trace is not None:
+            trace.append((float(col.max()), pivot))
+        if not pivot:
+            continue
         b[[r, i]] = b[[i, r]]
         b[r] /= b[r, j]
         for other in range(k):
@@ -237,18 +254,28 @@ def _canonical(rows: np.ndarray) -> np.ndarray:
                 b[other] -= b[other, j] * b[r]
         b[:, j] = 0.0
         b[r, j] = 1.0
-        used.append(j)
-    return b[np.argsort(used)]
+        r += 1
+    if r != k:  # pragma: no cover - an orthonormal basis has rank k
+        raise ArithmeticError(f"row reduction found {r} pivots for a basis of {k} rows")
+    return b
 
 
-def _fixed_basis(actions: list[np.ndarray]) -> np.ndarray:
-    """Row basis of the subspace every action fixes, via the Reynolds projector."""
+def _fixed_basis(actions: list[np.ndarray], trace: dict | None = None) -> np.ndarray:
+    """Row basis of the subspace every action fixes, via the Reynolds projector.
+
+    ``trace``, when given, collects the projector's singular values (``"sv"``),
+    its idempotence error and the row reduction's pivot tests (``"pivot"``),
+    for the gap tests."""
     proj = np.mean(actions, axis=0)
     u, s, _ = np.linalg.svd(proj)
+    if trace is not None:
+        trace.setdefault("sv", []).extend(float(x) for x in s)
+        trace.setdefault("idempotence", []).append(float(np.abs(proj @ proj - proj).max()))
     rank = int(np.count_nonzero(s > PROJECTOR_RANK_CUT))
     if rank == 0:
         return np.zeros((0, proj.shape[0]))
-    return _canonical(u[:, :rank].T)
+    return _canonical(u[:, :rank].T,
+                      None if trace is None else trace.setdefault("pivot", []))
 
 
 def _require_group(group) -> SuperspaceGroup:
@@ -406,7 +433,9 @@ def allowed_waves(group, site, *, space_group, harmonic: int, kind: str,
     Petříček & Aroyo (2012), *J. Phys.: Condens. Matter* **24**, 163201,
     eqs (5)-(7), in the lattice basis of :mod:`.operators` (module docstring).
 
-    The likeliest misuse is a site written in another setting of its space
+    The setting check trusts ``space_group`` to be the setting the site's
+    coordinates are written in: no test on a point can see its setting.  The
+    likeliest misuse is a site written in another setting of its space
     group than the group's (Colin et al. 2025, *Acta Cryst.* B**81**, 37,
     print one compound in Cmcm and in Amma); that is refused by name unless ``transform`` is given.
     """
@@ -426,14 +455,15 @@ def allowed_waves(group, site, *, space_group, harmonic: int, kind: str,
 
     centring = np.array(sorted({tuple(float(t) for t in cen.translation)
                                 for cen in g.centerings}))
-    order = list(range(len(images))) if orbit is None else _match_orbit(
-        images, orbit, centring, tol)
+    named = None if orbit is None else [np.asarray(p, dtype=float).reshape(3)
+                                        for p in orbit]
+    order = list(range(len(images))) if named is None else _match_orbit(
+        images, named, centring, tol)
     members = []
     for pos_index, img in enumerate(order):
         op = ops[keep[img]]
         m_basis = (_action(op, n, r_nu, kind) @ basis.T).T
-        position = (images[img] if orbit is None
-                    else np.asarray(orbit[pos_index], dtype=float).reshape(3))
+        position = images[img] if named is None else named[pos_index]
         members.append(OrbitMember(position=np.array(position), operation=op,
                                    basis=m_basis.reshape(-1, 2, c)))
     return AllowedWaves(group=g, site=r_nu, harmonic=n, kind=kind,
@@ -493,9 +523,19 @@ def candidate_groups(space_group, q, *, lambdas, kind: str, sites,
     )
 
     kind = _require_kind(kind)
+    if isinstance(harmonics, (int, np.integer)):
+        raise TypeError(f"harmonics is a sequence of integers n >= 1, such as "
+                        f"({int(harmonics)},), not the bare integer {harmonics!r}")
     ns = [_require_harmonic(h) for h in harmonics]
-    labelled = (dict(sites) if isinstance(sites, Mapping)
-                else {i: s for i, s in enumerate(sites)})
+    if isinstance(sites, Mapping):
+        labelled = dict(sites)
+    else:
+        seq = list(sites)
+        if seq and all(isinstance(x, (int, float, np.integer, np.floating)) for x in seq):
+            raise TypeError(f"sites is a mapping label -> position or a sequence of "
+                            f"positions, not one position {tuple(seq)!r}; pass "
+                            f"[{tuple(seq)!r}]")
+        labelled = dict(enumerate(seq))
     parity = "magnetic" if kind == "magnetic" else "displacive"
     out = []
     for irrep in line_irreps(space_group, q, lambdas):
@@ -506,9 +546,13 @@ def candidate_groups(space_group, q, *, lambdas, kind: str, sites,
             found = [(iso.group, int(iso.dimension))
                      for iso in isotropy_superspace_groups(lop)]
         for group, opd in found:
-            counts = {(label, n): allowed_waves(group, pos, space_group=space_group,
-                                                harmonic=n, kind=kind).n_free
-                      for label, pos in labelled.items() for n in ns}
+            _check_setting(group, space_group)
+            counts = {}
+            for label, pos in labelled.items():
+                ops, r_nu, stab, _, _ = _site_frame(group, pos, SITE_TOL)
+                for n in ns:
+                    counts[(label, n)] = int(_fixed_basis(
+                        [_action(ops[i], n, r_nu, kind) for i in stab]).shape[0])
             out.append(WaveCandidate(group=group,
                                      characters=np.array(irrep.characters),
                                      little=irrep.little,
@@ -519,6 +563,7 @@ def candidate_groups(space_group, q, *, lambdas, kind: str, sites,
 
 
 __all__ = [
+    "BASIS_ZERO_TOL",
     "PROJECTOR_RANK_CUT",
     "WAVE_KINDS",
     "AllowedWaves",

@@ -5182,6 +5182,17 @@ ROWS: tuple[Row, ...] = (
         evidence=('answer-invariant: a memory budget that only partitions the sites into blocks of '
                   'orbit images; tests/test_site_block.py::test_a_one_site_block_changes_no_bit '
                   'holds one-site blocks to the same structure factor and gradients, to the bit')),
+    Row("rietx.crystallography.superspace.constraints.BASIS_ZERO_TOL", "constant", tier=1, value=1e-09,
+        evidence=("numerical floor: the zero test of the row reduction that writes the allowed (cos, sin) "
+                  "basis in reduced row-echelon form (constraints._canonical); it changes no subspace and "
+                  "no count, only which basis of the subspace is returned, and makes that basis a function "
+                  "of the subspace rather than of the SVD's last bits. Measured and asserted in the same "
+                  "sweep as PROJECTOR_RANK_CUT (tests/test_superspace_constraints.py::"
+                  "test_the_projector_rank_cut_sits_in_a_gap, slow, 2640 projectors over seven lines): "
+                  "largest column maximum treated as zero 1.2e-16, smallest pivot 0.354, so any tolerance "
+                  "from 1e-15 to 0.3 gives the same bases there (those lines only); "
+                  "::test_the_basis_does_not_depend_on_which_orthonormal_basis_the_svd_returns is the "
+                  "positive arm (a magnitude-ratio pivot rule returned two bases for one P 63/m m c span)")),
     Row("rietx.crystallography.superspace.constraints.PROJECTOR_RANK_CUT", "constant", tier=1, value=0.5,
         evidence=("arithmetic and measurement: the rank cut on the singular values of the site "
                   "stabiliser's Reynolds projector P = mean of K(a, eps) (x) T over the stabiliser "

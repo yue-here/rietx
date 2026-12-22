@@ -40,6 +40,7 @@ from rietx.crystallography.superspace import (
 )
 from rietx.crystallography.superspace import constraints as cs
 from rietx.crystallography.superspace.constraints import (
+    BASIS_ZERO_TOL,
     PROJECTOR_RANK_CUT,
     WAVE_KINDS,
     allowed_waves,
@@ -534,6 +535,23 @@ def test_a_3d_group_and_q_in_place_of_a_superspace_group_is_refused(not_a_group)
                       kind="magnetic")
 
 
+def test_one_position_as_sites_or_a_bare_harmonic_is_refused_by_name():
+    with pytest.raises(TypeError, match="not one position"):
+        candidate_groups("C m c m", "(0,β,0)", lambdas=[Fraction(696, 1000)],
+                         kind="magnetic", sites=COLIN_HO)
+    with pytest.raises(TypeError, match="harmonics is a sequence"):
+        candidate_groups("C m c m", "(0,β,0)", lambdas=[Fraction(696, 1000)],
+                         kind="magnetic", sites=[COLIN_HO], harmonics=2)
+
+
+def test_a_named_orbit_may_be_any_iterable():
+    g = group("(0,0,γ)", FIG4)
+    named = [(0, 0.21, 0), (0.5, -0.21, 0)]
+    w = allowed_waves(g, named[0], space_group="A 21 2 2", harmonic=1, kind="magnetic",
+                      orbit=(p for p in named))
+    assert [tuple(m.position) for m in w.orbit] == named
+
+
 def test_coefficients_needs_one_value_per_free_parameter():
     w = allowed_waves(group("(0,β,0)", COLIN), COLIN_HO, space_group="C m c m",
                       harmonic=1, kind="magnetic")
@@ -551,23 +569,42 @@ GAP_SITES = [(0.17, 0.31, 0.23), (0, 0, 0), (0.5, 0, 0.29), (1 / 3, 2 / 3, 0.11)
              (0.17, 0.25, 0.23)]
 
 
-def _gap(lines) -> tuple[float, float, float, int]:
-    dropped, kept, worst_idem, cases = 0.0, np.inf, 0.0, 0
+def _gap(lines) -> dict:
+    """Both cuts' margins over every candidate group of ``lines``: the
+    projector's singular values either side of :data:`PROJECTOR_RANK_CUT`, and
+    the row reduction's column maxima either side of :data:`BASIS_ZERO_TOL`."""
+    sv: list[float] = []
+    piv: list[tuple[float, bool]] = []
+    idem: list[float] = []
+    cases = 0
     for sg, q in lines:
         for kind in WAVE_KINDS:
             for c in candidate_groups(sg, q, lambdas=[Fraction(2917, 10000)], kind=kind,
                                       sites=[]):
                 for site, n in itertools.product(GAP_SITES, (1, 2, 3, 4)):
                     ops, r_nu, stab, _, _ = cs._site_frame(c.group, site, cs.SITE_TOL)
-                    p = np.mean([cs._action(ops[i], n, r_nu, kind) for i in stab], axis=0)
-                    s = np.linalg.svd(p, compute_uv=False)
-                    dropped = max(dropped, float(s[s <= PROJECTOR_RANK_CUT].max(initial=0)))
-                    kept = min(kept, float(s[s > PROJECTOR_RANK_CUT].min(initial=np.inf)))
-                    worst_idem = max(worst_idem, float(np.abs(p @ p - p).max()))
+                    trace: dict = {}
+                    cs._fixed_basis([cs._action(ops[i], n, r_nu, kind) for i in stab],
+                                    trace=trace)
+                    sv += trace["sv"]
+                    piv += trace.get("pivot", [])
+                    idem += trace["idempotence"]
                     cases += 1
-    print(f"{cases} projectors: largest dropped {dropped:.1e}, smallest kept {kept:.6f}, "
-          f"|P^2 - P| <= {worst_idem:.1e}")
-    return dropped, kept, worst_idem, cases
+    sv_a = np.array(sv)
+    out = {"cases": cases,
+           "sv_dropped": float(sv_a[sv_a <= PROJECTOR_RANK_CUT].max(initial=0)),
+           "sv_kept": float(sv_a[sv_a > PROJECTOR_RANK_CUT].min(initial=np.inf)),
+           "idempotence": max(idem),
+           "zero_largest": max((v for v, p in piv if not p), default=0.0),
+           "pivot_smallest": min((v for v, p in piv if p), default=np.inf)}
+    print(out)
+    return out
+
+
+def _assert_gaps(g: dict) -> None:
+    assert g["sv_dropped"] < 1e-12 and g["sv_kept"] >= 1 - 1e-12 and g["idempotence"] < 1e-12
+    # three orders of rounding below the zero test and six above it
+    assert g["zero_largest"] < 1e-3 * BASIS_ZERO_TOL < BASIS_ZERO_TOL * 1e6 < g["pivot_smallest"]
 
 
 @pytest.mark.slow
@@ -575,13 +612,49 @@ def test_the_projector_rank_cut_sits_in_a_gap():
     """The singular values of the stabiliser's Reynolds projector over every
     candidate group of seven lines, five sites, n = 1-4 and the three kinds:
     the dropped ones are rounding, the kept ones are >= 1 (an idempotent's
-    nonzero singular values), and the projector is idempotent.  The audit
-    row of :data:`PROJECTOR_RANK_CUT` quotes this run."""
-    dropped, kept, idem, cases = _gap(GAP_LINES)
-    assert cases == 2640
-    assert dropped < 1e-12 and kept >= 1 - 1e-12 and idem < 1e-12
+    nonzero singular values), and the projector is idempotent.  The same run
+    measures the row reduction's zero test: every column maximum it treats as
+    zero is rounding and every one it pivots on is far above
+    :data:`BASIS_ZERO_TOL`.  The audit rows of both constants quote this run."""
+    g = _gap(GAP_LINES)
+    assert g["cases"] == 2640
+    _assert_gaps(g)
 
 
 def test_the_projector_rank_cut_sits_in_a_gap_fast():
-    dropped, kept, idem, _ = _gap([("C m c m", "(0,β,0)"), ("P 31 2 1", "(0,0,γ)")])
-    assert dropped < 1e-12 and kept >= 1 - 1e-12 and idem < 1e-12
+    _assert_gaps(_gap([("C m c m", "(0,β,0)"), ("P 31 2 1", "(0,0,γ)")]))
+
+
+# -- the basis is a function of the subspace -------------------------------------
+
+def _rotations(k: int, seed: int) -> list[np.ndarray]:
+    rng = np.random.default_rng(seed)
+    out = []
+    for _ in range(20):
+        q, _ = np.linalg.qr(rng.normal(size=(k, k)))
+        out.append(q)
+    return out
+
+
+def test_the_basis_does_not_depend_on_which_orthonormal_basis_the_svd_returns():
+    """Reduced row-echelon form is unique for a span, so any orthonormal basis
+    of one span gives the same rows.  A span with entries in the ratio 1:2, as
+    hexagonal crystal axes give, is where a magnitude-ratio pivot rule picked
+    its column by the last bit."""
+    spans = [np.array([[1, 0, 2, 0, 0, 0], [0, 0, 0, 1, 0, 2]], dtype=float)]
+    for c in candidate_groups("P 63/m m c", "(0,0,γ)", lambdas=[Fraction(2917, 10000)],
+                              kind="magnetic", sites=[]):
+        for site in ((0.17, 0.34, 0.25), (0.5, 0, 0), (1 / 3, 2 / 3, 0.25)):
+            w = allowed_waves(c.group, site, space_group="P 63/m m c", harmonic=1,
+                              kind="magnetic")
+            if w.n_free:
+                spans.append(w.basis.reshape(w.n_free, -1))
+    assert len(spans) > 5
+    for span in spans:
+        q, _ = np.linalg.qr(span.T)
+        ortho = q.T
+        ref = cs._canonical(ortho)
+        np.testing.assert_allclose(np.linalg.matrix_rank(np.vstack([ref, span])),
+                                   span.shape[0])
+        for rot in _rotations(span.shape[0], seed=len(span)):
+            np.testing.assert_allclose(cs._canonical(rot @ ortho), ref, atol=1e-12)
