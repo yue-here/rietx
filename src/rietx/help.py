@@ -3631,6 +3631,21 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "such a cell, so the stored value could not otherwise be refined."
         ),
     ),
+    "HISTORY_CLASHING_STEP_SKIPPED": HelpEntry(
+        title="Step in a history file left out for another of the same number",
+        description=(
+            "Before 1.15, two windows or scripts could write one history at the "
+            "same time. Each numbered its next step by its own count, so the file "
+            "can hold two different steps under one number. Loading keeps the "
+            "later line of each number. The file does not record which program "
+            "wrote a line. So the loaded steps can come from both programs, and a "
+            "step can follow one it was not made from. A tag or a note can sit on "
+            "the other program's step. Each step's own values and "
+            "statistics are as they were written. Nothing was deleted, and the "
+            "steps left out are still in the file. A copy made to read them can "
+            "mix the two programs' steps in the same way."
+        ),
+    ),
     "HISTORY_EARLIER_TREE_SKIPPED": HelpEntry(
         title="Earlier tree in a history file skipped",
         description=(
