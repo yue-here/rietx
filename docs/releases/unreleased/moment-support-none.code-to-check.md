@@ -1,5 +1,5 @@
-- **`solve_magnetic` refuses a `plan=` that fits no moment.** Such a plan left every
-  moment at its starting value, and the answer was "nothing to solve", on a pattern
+- **`solve_magnetic` refuses a `plan=` that fits no moment.** Such a plan leaves
+  every moment fixed at its end, and the answer was "nothing to solve", on a pattern
   with a real moment too. It now raises `ValueError` before any fit and names the path
   to free, `phases.*.atoms.*.moment.dof*`. A plan that fits a moment in some candidate
   classes and none in others is refused too, and the message names those classes. A

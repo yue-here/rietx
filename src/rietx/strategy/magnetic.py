@@ -69,12 +69,13 @@ back unsupported (WP-1327 D4: below the floor *or* below
 ``MOMENT_SUPPORT_SIGMA`` of its own esd, because the null does not land at zero
 — 0.0666 μ_B with an esd of 0.878 on a real 150 K pattern) cannot win, whatever
 its ΔBIC.  When no trial has a supported moment the verdict is that there is
-nothing to solve.  A powder-degenerate pair (``MOMENT_PAIR_DEGENERATE``) is tested as the pair: each
+nothing to solve, or an abstention when no moment has an esd to test.  A powder-degenerate pair (``MOMENT_PAIR_DEGENERATE``) is tested as the pair: each
 modulus alone rides a flat direction and fails the ratio however large it is,
 so the gate reads the quadrature sum the powder does measure
 (:attr:`MomentRow.pair_supported`).
 
-**What it refuses.**  An X-ray pattern, by name: the *position* of a magnetic
+**What it refuses.**  A ``plan`` that leaves no moment free at its end in some
+class, before any fit.  An X-ray pattern, by name: the *position* of a magnetic
 satellite and of a superstructure reflection are the same and the inference is
 not, and a moment refined against X-rays has no gradient anywhere
 (:func:`rietx.model.forward.magnetic_wanted`).  A pattern whose report shows
@@ -624,7 +625,8 @@ class MagneticSolution:
         one class is ahead of every other by more than :attr:`tie_width`.
     ``"abstained"``
         the top classes are inside the tie width, or the k step could not
-        choose, or a fit that would have mattered stopped on its budget;
+        choose, or a fit that would have mattered stopped on its budget, or
+        no moment came back with an esd, so nothing was tested;
         ``tied`` names the classes and ``reason`` says which it is, with each
         tied class's R_mag.  A ΔBIC tie lists the fewest moment parameters
         first, the highest-symmetry convention's order.
@@ -1538,8 +1540,8 @@ def _refuse_untestable_plan(fits: dict[tuple, bool],
     """Refuse a caller's ``plan=`` that fits no moment in some class.
 
     ``fits`` is :func:`_plan_fits_a_moment` per class.  A class whose moments
-    stay at their starting values is never tested, so it cannot win, and its
-    ΔBIC compares a guess with the other classes' fits.
+    are all fixed at the plan's end has no esd to test, so it cannot win, and
+    its ΔBIC is not comparable with the classes whose moments are free.
     """
     held = [key for key, free in fits.items() if not free]
     if not held:
@@ -1548,17 +1550,17 @@ def _refuse_untestable_plan(fits: dict[tuple, bool],
     if len(held) == len(fits):
         raise ValueError(
             f"solve_magnetic(): plan= leaves no moment free at its end in any "
-            f"of the {len(fits)} candidate class(es), so no moment would be "
-            f"fitted and nothing could be tested. Name {glob} in a stage's "
-            f"turn_on, with no later turn_off that matches it, or leave plan= "
-            f"out for the built-in stages.")
+            f"of the {len(fits)} candidate class(es), so its last stage would "
+            f"fit no moment and nothing could be tested. Name {glob} in a "
+            f"stage's turn_on, and in no turn_off of that stage or a later "
+            f"one, or leave plan= out for the built-in stages.")
     raise ValueError(
         f"solve_magnetic(): plan= leaves no moment free at its end in "
         f"{len(held)} of the {len(fits)} candidate classes: "
-        f"{', '.join(names[key] for key in held)}. They would be ranked at "
-        f"their starting moments against classes whose moments are fitted. "
-        f"{glob} in a stage's turn_on, with no later turn_off that matches it, "
-        f"frees the moments of every class.")
+        f"{', '.join(names[key] for key in held)}. They would be ranked, "
+        f"untested, against classes whose moments are fitted to the end. "
+        f"{glob} in a stage's turn_on, and in no turn_off of that stage or a "
+        f"later one, frees the moments of every class.")
 
 
 def _fit(structure, instrument, data, plan, ties=None, limits=None, hold=()):
@@ -2825,11 +2827,15 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             except Exception:     # noqa: BLE001 - run_k reports the refusal
                 continue
             found = True
+            try:
+                fits = _plan_fits_a_moment(
+                    child_structure, instrument,
+                    _without_cell(plan) if extra else plan, zero, extra)
+            except Exception:     # noqa: BLE001 - its trial meets it again
+                continue
+            fits_moment[(kk, index)] = fits
             class_names[(kk, index)] = (
                 f"class {index} ({candidate.bns_number} {candidate.label}){at}")
-            fits_moment[(kk, index)] = _plan_fits_a_moment(
-                child_structure, instrument,
-                _without_cell(plan) if extra else plan, zero, extra)
         return found
 
     def run_k(kk, sets, classes):
