@@ -1,6 +1,6 @@
 """Suite-wide hygiene and the fixtures that share an expensive refinement.
 
-Six things live here, in the order they have to happen:
+Seven things live here, in the order they have to happen:
 
 1. **Headless matplotlib.**  Every test refinement writes obs/calc/diff PNGs
    (CLAUDE.md's Tests convention), so ``MPLBACKEND=Agg`` is set before anything
@@ -17,7 +17,10 @@ Six things live here, in the order they have to happen:
    bound, not arithmetic bound; jax keys its on-disk cache by a content hash of
    the computation, so it is safe to share across processes (and across xdist
    workers).  A miss costs exactly what today's run costs.  ``rm -rf
-   tests/.jax_cache`` is a clean reset.
+   tests/.jax_cache`` is a clean reset.  Off on Windows: writing an entry
+   serialises the compiled executable, which overflows the 2 MB stack
+   python.exe reserves there (8 MB is Linux's usual) and kills the process
+   (WP-2385).
 3. **Figure autoclose.**  ``result.plot()`` hands back a live figure; most
    plotting tests never close theirs.  The autouse fixture below closes them
    *only* if pyplot was imported, so the ~700 tests that never plot do not pay
@@ -42,6 +45,15 @@ Six things live here, in the order they have to happen:
    seconds are the record's profile for this process's documentation switch
    (``tests/documentation.py``), since a leg skipping the documentation spends
    less on the files holding it.
+7. **A jax case returns its memory.**  jit embeds the model's arrays in each
+   compiled executable, and those stay referenced until ``jax.clear_caches()``
+   (WP-2319, issue #1847).  So after a case that ``tests/jax_cases.reaches``,
+   the fixture below clears jax's caches, collects, and hands the freed pages
+   back with glibc's ``malloc_trim(0)``.  Either half alone returns almost
+   nothing, so it runs only where ``malloc_trim`` exists: on macOS it moved
+   no measured memory and cost each recompile.  It also stands down in a
+   worker that never imported jax, so the cases that never reach it pay
+   nothing, like note 3's.
 
 Shared expensive results (``sample1_results``, ``srm660c_baseline``,
 ``cr2wo6_nuclear``, ``lamno3_nuclear``) are
@@ -57,6 +69,7 @@ The builders those fixtures call stay in their own modules on purpose:
 their locations field by field, so moving or renaming one breaks that check.
 """
 
+import functools
 import os
 import sys
 from pathlib import Path
@@ -67,6 +80,9 @@ os.environ.setdefault("MPLBACKEND", "Agg")
 os.environ.setdefault("RIETX_TELEMETRY", "0")
 os.environ.setdefault("JAX_COMPILATION_CACHE_DIR",
                       str(Path(__file__).parent / ".jax_cache"))
+if sys.platform == "win32":
+    # item 2 above: writing the cache overflows the stack on Windows
+    os.environ.setdefault("JAX_ENABLE_COMPILATION_CACHE", "false")
 # The compiled kernels split their rows across threads (WP-1115).  Under
 # ``-n auto`` the suite is already parallel one rank up, so a second layer only
 # oversubscribes: N workers × 8 threads on N cores is slower than N × 1, and it
@@ -188,6 +204,15 @@ def pytest_configure(config: pytest.Config) -> None:
             f"they assert. Both are silent. Pass --dist {REQUIRED_DIST} "
             "(CLAUDE.md § Commands), or -n 0 to run serially."
         )
+    # The BLAS numpy and scipy load is the same second layer as the compiled
+    # kernels' threads above: OpenBLAS starts one thread per logical CPU in each
+    # worker.  It reads the setting once, when it loads, and a plugin has loaded
+    # numpy before a worker reads this file, so the controller sets it here and
+    # the workers inherit it when xdist starts them (WP-2385: 24 workers on 24
+    # logical CPUs ran three slow files 2.75x faster at one BLAS thread).
+    if not os.environ.get("PYTEST_XDIST_WORKER"):
+        for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+            os.environ.setdefault(name, "1")
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -366,6 +391,47 @@ def _close_figures():
         import matplotlib.pyplot as plt
 
         plt.close("all")
+
+
+@pytest.fixture(autouse=True)
+def _free_jax_memory(request):
+    yield
+    _release_jax_memory(request.node)
+
+
+def _release_jax_memory(item):
+    """Note 7's cleanup, outside the fixture: rule (b) of ``tests/jax_cases.py``
+    reads the code of every fixture a case requests, so an autouse fixture that
+    named jax itself would make every case reach jax."""
+    if "jax" not in sys.modules:
+        return
+    trim = _malloc_trim()
+    if trim is None:
+        return
+    from tests import jax_cases
+
+    if not jax_cases.reaches(item):
+        return
+    import gc
+
+    import jax
+
+    jax.clear_caches()
+    gc.collect()
+    trim(0)
+
+
+@functools.cache
+def _malloc_trim():
+    """glibc's ``malloc_trim``, or None off Linux or off glibc."""
+    if not sys.platform.startswith("linux"):
+        return None
+    import ctypes
+
+    try:
+        return ctypes.CDLL("libc.so.6").malloc_trim
+    except (OSError, AttributeError):  # musl has no libc.so.6 and no malloc_trim
+        return None
 
 
 @pytest.fixture(scope="session")

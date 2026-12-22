@@ -1723,7 +1723,18 @@ def test_stiff_background_reports_the_misfit_between_the_peaks():
     action = report.action("increase_background_flexibility")
     assert action.active and 0.0 < action.confidence <= 0.6
     assert "amorphous hump" in action.rationale
+    # broadened line tails fill the gaps between clusters too (#1849)
+    assert "line tails broader than the drawn profile" in action.rationale
     assert "add_impurity_phase" in action.alternatives
+    # and how to tell the tails from a hump, with the kinds that act on them:
+    # a Lorentzian width is the sample terms' (refine_profile_widths frees the
+    # Gaussian U, V, W only), so both sample kinds ride beside the impurity
+    # (#1917's review)
+    assert "decays away from each line" in action.rationale
+    assert "ignores where the lines are" in action.rationale
+    assert action.alternatives == ["add_impurity_phase",
+                                   "refine_sample_size_broadening",
+                                   "refine_sample_strain_broadening"]
     assert action.parameter_paths == []
 
     # the rival, both ways: a residual running this high clears the 5σ peak

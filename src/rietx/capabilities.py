@@ -206,6 +206,12 @@ class ReaderCapability(Base):
     #: client reads it to tell "we can open this" from "we know what this is
     #: and it is the wrong kind of file", which are different answers
     refuses: str | None = None
+    #: whether this build can read the format *here* — ``False`` when the
+    #: optional dependency it needs does not import (WP-1316).  The entry is
+    #: still listed, because the file is still recognised and refused by name
+    available: bool = True
+    #: the module the format needs beyond the base install, or ``None``
+    requires: str | None = None
 
 
 class ProjectFormatCapability(Base):
@@ -243,9 +249,6 @@ class ProjectFormatCapability(Base):
     #: against ``rietx.__all__``, which is ``_SURFACE_FLAGS``' rule — a declared
     #: name drifts from its export in silence otherwise
     writes: str | None = None
-    #: set when this entry is a format the build **recognises in order to
-    #: decline**, carrying why — ``ReaderCapability.refuses``' reasoning
-    refuses: str | None = None
 
 
 class ReaderOptionCapability(Base):
@@ -397,15 +400,16 @@ def capabilities() -> Capabilities:
             ReaderCapability(name=f.name, title=f.title,
                              extensions=list(f.extensions), sniff=f.sniff,
                              sigma=f.sigma, options=list(f.options),
-                             refuses=f.refuses)
+                             refuses=f.refuses,
+                             available=_importable(f.requires),
+                             requires=f.requires)
             for f in PATTERN_FORMATS],
         project_formats=[
             ProjectFormatCapability(name=f.name, title=f.title,
                                     extensions=list(f.extensions), sniff=f.sniff,
                                     carries=list(f.carries),
                                     reports_at=f.reports_at,
-                                    writes=None if f.write is None else f.write.__name__,
-                                    refuses=f.refuses)
+                                    writes=None if f.write is None else f.write.__name__)
             for f in PROJECT_FORMATS],
         reader_options=[
             ReaderOptionCapability(name=o.name, kind=o.kind, help=o.help)
@@ -413,6 +417,19 @@ def capabilities() -> Capabilities:
         features=_features(),
         compiled_kernels_unavailable=compiled.unavailable(),
     )
+
+
+def _importable(module: str | None) -> bool:
+    """Whether ``module`` would import here, without importing it.  ``None``
+    needs nothing.  A module set to ``None`` in ``sys.modules`` (how an import
+    is blocked) gets ``None`` back from ``find_spec`` and counts as absent; a
+    spec lookup that raises counts as absent too."""
+    if module is None:
+        return True
+    try:
+        return importlib.util.find_spec(module) is not None
+    except (ImportError, ValueError):
+        return False
 
 
 def _backend(name: str) -> BackendCapability:
@@ -436,7 +453,8 @@ _RADIATION_NOTES: dict[str, tuple[str, str]] = {
     "neutron_cw": ("Constant-wavelength neutron",
                    "the nucleus, a point scatterer, so b is independent of Q"),
     # What a client reads to decide whether to hand the build a bank, so it
-    # may not overstate the answer: one bank refines, several do not yet.
+    # may not overstate the answer: one bank refines, several refine as one
+    # joint residual (T-5), and Le Bail and Pawley on a bank are not written.
     "neutron_tof": ("Neutron time-of-flight",
                     "the nucleus, as for CW neutron — but the bank sees the "
                     "whole moderator spectrum and separates reflections by "
@@ -447,8 +465,9 @@ _RADIATION_NOTES: dict[str, tuple[str, str]] = {
                     "factor, the incident spectrum and the channel width per "
                     "channel. Rietveld refinement of one bank against a "
                     "structure, with the phase's own size and microstrain; "
-                    "several banks as one joint residual, and Le Bail and "
-                    "Pawley extraction on a bank, are not written"),
+                    "JointRefinement fits several banks, or a bank beside a "
+                    "constant-wavelength scan, as one residual. Le Bail and "
+                    "Pawley extraction on a bank are not written"),
 }
 
 
@@ -593,6 +612,10 @@ def _features() -> dict[str, bool]:
         # instrument's and an hkl term the phase's
         "peak_equations": ("peak_equations" in Phase.model_fields
                            and "peak_equations" in Instrument.model_fields),
+        # a table of one variable a peak equation calls by name (WP-2155),
+        # held at both levels like the equations
+        "peak_equation_tables": ("tables" in Phase.model_fields
+                                 and "tables" in Instrument.model_fields),
         # a commensurate propagation vector, hence satellites at G ± k
         # (WP-1326).  Derived from the field, so it flips on its own
         # exactly as the rest of this arm does.

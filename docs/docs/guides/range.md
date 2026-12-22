@@ -85,7 +85,7 @@ Give them to `Project.create`, or change them afterwards with `Project.set_exclu
 
 `save` writes the settings to `project.json`.
 The history needs no save, because it is written as each stage runs.
-In the GUI, the plot panel sets the same two fields.
+In the GUI, the Pattern graph's view menu sets the same two fields ([The fitted range and excluded regions](../reference/gui-guide.md#the-fitted-range-and-excluded-regions)).
 
 The full script is `examples/guides/range.py`.
 

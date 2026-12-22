@@ -86,7 +86,7 @@ from typing import Any
 
 import numpy as np
 
-from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_repeats
+from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_labels
 from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
 from ...schemas.common import Diagnostic
 from .coverage import Stance
@@ -1032,10 +1032,133 @@ SAMPLE_PARAMETERS: tuple[str, ...] = (
 )
 
 
+@dataclass(frozen=True)
+class Gsas2Arrays:
+    """One ``PWDR`` item's stored arrays, as the file holds them.
+
+    GSAS-II stores six arrays per powder histogram (``objvarorg.rst``,
+    § Powder Diffraction Tree Items, ``data[1]``): the abscissa, the observed
+    intensity, the least-squares **weight** w = 1/σ², the calculated pattern,
+    the background and the difference.  The first three are the measurement;
+    the calculated one is GSAS-II's own last answer, which is what makes the
+    weight's scale checkable against the project's stored Rwp before any fit
+    uses it (WP-1943).
+
+    A ``numpy.ma`` mask, where the file carries one, is GSAS-II's record of the
+    points its *protocol* excluded (limits and excluded regions), so it is not
+    kept here: the project's ranges are on :class:`Gsas2Histogram`, and a
+    pattern is the measurement, never a protocol (root ``CLAUDE.md``, Project).
+    """
+
+    x: np.ndarray
+    y: np.ndarray
+    w: np.ndarray
+    calc: np.ndarray | None = None
+
+
+def histogram_arrays(payload: Any) -> Gsas2Arrays | None:
+    """The stored arrays of one ``PWDR`` item's payload, or ``None``.
+
+    **The one histogram read**: :func:`read_gsas2_gpx` takes its point count
+    from here and the ``.gpx`` pattern reader (:mod:`rietx.io.formats.gpx`)
+    its x, y and w, so the two cannot come to disagree about which array is
+    which.  ``None`` means the payload does not hold three non-empty numeric
+    arrays of one size (each read flat), which a caller reports in its own
+    words; the point count then falls back to the stored abscissa's length
+    (:func:`_stored_points`), the same array 0.  ``calc`` is ``None`` where the
+    fourth array is absent, unreadable or of another size, and never refuses
+    the histogram.
+    """
+    arrays = payload[1] if isinstance(payload, (list, tuple)) and len(payload) > 1 else None
+    if not isinstance(arrays, (list, tuple, np.ndarray)) or len(arrays) < 3:
+        return None
+    try:
+        x, y, w = (np.ma.getdata(arrays[i]).astype(np.float64).ravel() for i in range(3))
+    except (TypeError, ValueError):
+        return None
+    if not (x.size == y.size == w.size) or x.size == 0:
+        return None
+    # ``calc`` is GSAS-II's last answer, not the measurement, so it is
+    # converted on its own: an unreadable one costs only itself, never the
+    # histogram (review of #1482)
+    calc = None
+    if len(arrays) > 3:
+        try:
+            calc = np.ma.getdata(arrays[3]).astype(np.float64).ravel()
+        except (TypeError, ValueError):
+            calc = None
+    if calc is not None and calc.size != x.size:
+        calc = None
+    return Gsas2Arrays(x=x, y=y, w=w, calc=calc)
+
+
+def _stored_points(payload: Any) -> int | None:
+    """The length of a ``PWDR`` payload's stored abscissa, read without the
+    other arrays, or ``None`` where it has none.
+
+    :func:`histogram_arrays` refuses a histogram whose y or w differ in size
+    from x, which is right for a pattern read; the project model's point count
+    is the abscissa's own and stays readable then (review of #1482).
+    """
+    arrays = payload[1] if isinstance(payload, (list, tuple)) and len(payload) > 1 else None
+    try:
+        return int(len(arrays[0]))
+    except (TypeError, IndexError, KeyError):
+        return None
+
+
+def powder_items(path: str | Path) -> list[tuple[str, Any, dict[str, Any]]]:
+    """Every ``PWDR`` item of a ``.gpx`` as ``(label, payload, children)``, in
+    file order — the order a pattern reader's ``scan=`` counts in.
+
+    Read through the same allow-listed unpickler as :func:`read_gsas2_gpx`, so
+    opening a ``.gpx`` as a *pattern* crosses the same trust boundary
+    (:data:`ALLOWED_GLOBALS`) and refuses the same names.
+    """
+    out = []
+    for item in _read_tree(Path(path)):
+        headed = _labelled(item)
+        if headed is None or item_kind(headed[0]) != "PWDR":
+            continue
+        children = {str(c[0]): c[1] for c in item[1:]
+                    if isinstance(c, (list, tuple)) and len(c) == 2}
+        out.append((headed[0], headed[1], children))
+    return out
+
+
+#: The tree-item labels a ``.gpx`` head carries, as bytes.  Every corpus file's
+#: first 4 kB holds at least one: 33 of 34 open on ``Notebook`` and the
+#: thirty-fourth on ``Phases``.  They are matched as bytes because the file is
+#: one, and pickled strings carry a length prefix rather than a quote, so a
+#: decoded head would only add a way to lose a byte.
+GPX_LABELS = (b"Notebook", b"Controls", b"Covariance", b"Constraints",
+              b"Restraints", b"Rigid bodies", b"Phases", b"PWDR ")
+
+
+def looks_gpx(raw: bytes) -> bool:
+    """A ``.gpx`` head: a pickle whose first item is a labelled tree item.
+
+    Two tests, because neither alone is safe.  The stream has to **open as a
+    pickle**: either the protocol-2 header byte, or the list opcode that a tree
+    item starts with directly.  And one of GSAS-II's own top-level labels has to
+    appear in the head.  A file passing both is not plausibly anything else; a
+    file passing only the first is any pickle at all, which is exactly what this
+    reader must not open on the strength of a suffix.
+
+    **The header byte is not enough on its own, and that is measured**: 11 of
+    the 34 tutorial projects carry no protocol header at all, so a sniff written
+    to the protocol-2 magic alone would have declined a third of them.
+
+    One test for both registries — the project reader's and the pattern
+    reader's — taking the bounded head each already read.
+    """
+    return raw[:1] in (b"\x80", b"]") and any(k in raw for k in GPX_LABELS)
+
+
 def _histogram(label: str, payload: Any, children: dict[str, Any]) -> Gsas2Histogram:
     """One ``PWDR`` item and its children."""
     data = payload[0] if isinstance(payload, (list, tuple)) and payload else {}
-    arrays = payload[1] if isinstance(payload, (list, tuple)) and len(payload) > 1 else None
+    arrays = histogram_arrays(payload)
     instrument = children.get("Instrument Parameters", [{}])
     values = instrument[0] if isinstance(instrument, (list, tuple)) and instrument else {}
     kind = ""
@@ -1061,12 +1184,7 @@ def _histogram(label: str, payload: Any, children: dict[str, Any]) -> Gsas2Histo
         if entry is not None:
             collected[name] = entry
 
-    n_points = None
-    if arrays is not None:
-        try:
-            n_points = int(len(arrays[0]))
-        except (TypeError, IndexError):
-            n_points = None
+    n_points = _stored_points(payload) if arrays is None else int(arrays.x.size)
 
     return Gsas2Histogram(
         number=int(data.get("hId", -1)) if isinstance(data, dict) else -1,
@@ -1798,9 +1916,11 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
     # because a schema refusal that reached a caller would name a ``Parameter``
     # and never the file — the one thing ``io/CLAUDE.md`` forbids a reader, and
     # a thing WP-1118 has already paid for once in ``read_gsas_prm``.
-    # GSAS-II names an atom by its number, so a repeated label is legal there
-    # and renaming it loses nothing; a phase here refuses one (WP-2140)
-    renames = renamed_repeats([site["label"] for site in sites])
+    # GSAS-II names an atom by its number, so a repeated label, or one that
+    # cannot be a path segment, is legal there and renaming it loses nothing;
+    # a phase here refuses one (WP-2140)
+    renames = renamed_labels([site["label"] for site in sites],
+                             [site["species"] for site in sites])
     for k, _, new in renames:
         sites[k]["label"] = new
     if renames and diagnostics is not None:
@@ -1918,9 +2038,12 @@ def from_structure(structure, *,
       :func:`~rietx.crystallography.symmetry.setting_from_operators` reads them
       the same way one rank over, on a ``.gpx``.
 
-    What does not cross is named in the diagnostics rather than dropped in
-    silence: a CIF states no refine flags, no phase scale and no sample
-    broadening, so a GSAS-II project built from this file starts with its own.
+    **What no phase CIF states**, for any model: the refine flags, the phase
+    scale and the sample broadening, so a GSAS-II project built from this file
+    starts with its own.  What this model carries beyond that and loses (Stephens
+    strain, preferred orientation, texture, extinction, restraints) is named in
+    ``GSAS2_CIF_FIELD_NOT_WRITTEN``, which is silent for a model carrying none
+    (WP-2006 Ruling 9).
     An isotope other than deuterium is refused by name
     (:func:`gsas2_cif_species`), because GSAS-II's import reads it as a
     different element and says so only on stdout (issue #553). Every other
@@ -2158,10 +2281,11 @@ def _report_cif(structure, ambiguous: list[str],
                 f"operations."),
             where=[f"phases.{i}.space_group"
                    for i in range(len(structure.phases))]))
-    clauses = [
-        "the refine flags",
-        "the phase scale and the sample broadening",
-    ]
+    # No phase CIF states the refine flags, the phase scale or the sample
+    # broadening, for any model, so those are written down once in
+    # write_gsas2_phase_cif's docstring and the help entry; the code names only
+    # what this model carries and loses (WP-2006 Ruling 9)
+    clauses = []
     extras = {
         "microstrain": "the Stephens anisotropic strain coefficients",
         "preferred_orientation": "the March-Dollase preferred orientation",
@@ -2172,11 +2296,25 @@ def _report_cif(structure, ambiguous: list[str],
     for name, what in extras.items():
         if any(getattr(p, name, None) for p in structure.phases):
             clauses.append(what)
-    diagnostics.append(Diagnostic(
-        level="warning", code="GSAS2_CIF_FIELD_NOT_WRITTEN",
-        message="The phase CIF does not state " + ", ".join(clauses) + ".",
-        suggestion="Set these in GSAS-II before you compare results.",
-        where=["phases"]))
+    # the export dialog's lines (WP-2378), per phase
+    from .export_loss import record
+    words = {"microstrain": "Anisotropic strain",
+             "preferred_orientation": "Preferred orientation",
+             "texture": "Spherical-harmonics texture",
+             "extinction": "Extinction", "restraints": "Restraints"}
+    for i, phase in enumerate(structure.phases):
+        record(f"phases.{i}", "Refine flags")
+        record(f"phases.{i}.scale", "Phase scale")
+        record(f"phases.{i}", "Sample broadening")
+        for name in extras:
+            if getattr(phase, name, None):
+                record(f"phases.{i}.{name}", words[name])
+    if clauses:
+        diagnostics.append(Diagnostic(
+            level="warning", code="GSAS2_CIF_FIELD_NOT_WRITTEN",
+            message="The phase CIF does not state " + ", ".join(clauses) + ".",
+            suggestion="Set these in GSAS-II before you compare results.",
+            where=["phases"]))
 
 
 def write_gsas2_phase_cif(structure, path: str | Path, *,

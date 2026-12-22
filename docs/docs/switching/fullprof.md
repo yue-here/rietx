@@ -122,10 +122,11 @@ A `.pcr` is positional and has no keyword to find its place again from, so the r
 The reader refuses these by name:
 
 - an anisotropic displacement block, because the conversion needs a convention no file settles, and a wrong factor of 2 is a wrong Debye–Waller factor;
-- an occupancy column that does not reduce;
+- an occupancy column whose sites differ by 0.5 % or more;
 - a refined value whose codeword is missing, because the file does not say whether FullProf refined it;
 - a magnetic phase that does not map onto a nuclear one.
 
+A smaller difference is read as fully occupied. `FULLPROF_OCCUPANCY_UNEQUAL` warns of one that the printed digits do not explain.
 A magnetic phase that does map is read as the moments of its nuclear phase, and reported as `FULLPROF_MAGNETIC_PHASE_READ`.
 `to_structure(nuclear_only=True)` declares that you want the nuclear phases alone.
 `rx.write_fullprof_pcr` writes a nuclear structure back, and refuses an anisotropic site, a magnetic phase and a propagation vector.

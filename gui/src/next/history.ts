@@ -11,6 +11,8 @@
  */
 import { edgeSegments, layout, nodeLabel, type Edge, type HistoryNode } from "../lib/history";
 import type { ParamRow } from "../lib/table";
+import type { Turn } from "./agent";
+import { api } from "../api";
 
 export type { HistoryNode };
 
@@ -18,12 +20,21 @@ export interface HistoryPayload {
   head: string | null;
   n_nodes: number;
   nodes: HistoryNode[];
+  /** the steps folded into the agent panel's rows, oldest first (WP-2398) */
+  turns: Turn[];
 }
 
 /** What the Step column says: "Start" for the root, else what the node did,
  *  with a stage under the name the Plan tab gives it. */
 export function stepName(node: HistoryNode): string {
   return node.kind === "root" ? "Start" : nodeLabel(node);
+}
+
+/** A node named away from its row (the plot's legend, the panes): its number
+ *  first, as the rows show it, so the two match and a cut name keeps it
+ *  (Yue, 2026-12-19, WP-2387). */
+export function nodeName(node: HistoryNode): string {
+  return `${node.id} ${stepName(node)}`;
 }
 
 /** Rwp in per cent at two decimals, or a dash where the node ran no fit. */
@@ -53,26 +64,27 @@ export function utcText(utc: string): string {
   return Number.isNaN(t.getTime()) ? "—" : `${t.toISOString().slice(0, 19).replace("T", " ")} UTC`;
 }
 
-/** The details pane's line of facts about a node (WP-2214 inventory row 155):
- *  what it is, how its stage ended, and its numbers, each only where it has
- *  one. */
-export function nodeFacts(node: HistoryNode): string {
-  const parts: string[] = [node.kind];
-  if (node.status) parts.push(node.status);
-  if (node.n_iterations) parts.push(`${node.n_iterations} iteration${node.n_iterations === 1 ? "" : "s"}`);
-  if (node.n_free != null) parts.push(`${node.n_free} free`);
-  if (node.rwp != null) parts.push(`Rwp ${rwpText(node.rwp)}`);
-  if (node.gof != null) parts.push(`GoF ${gofText(node.gof)}`);
-  parts.push(utcText(node.created_utc));
-  return parts.join(" · ");
+/** The details pane's facts about a node (WP-2214 inventory row 155), each
+ *  with its label: what it is, how its stage ended, and its numbers, each only
+ *  where it has one. */
+export function nodeFacts(node: HistoryNode): [string, string][] {
+  const facts: [string, string][] = [["Node", node.id], ["Kind", node.kind]];
+  if (node.status) facts.push(["Status", node.status]);
+  if (node.n_iterations) facts.push(["Iterations", String(node.n_iterations)]);
+  if (node.n_free != null) facts.push(["Free", String(node.n_free)]);
+  if (node.rwp != null) facts.push(["Rwp", rwpText(node.rwp)]);
+  if (node.gof != null) facts.push(["GoF", gofText(node.gof)]);
+  facts.push(["Made", utcText(node.created_utc)]);
+  return facts;
 }
 
-/** The diff pane's line of metrics: the two Rwp and free counts, and how many
- *  values differ (`shown` past `DIFF_CAP`). */
-export function diffMetrics(a: HistoryNode | null, b: HistoryNode | null, n: number, cap: number): string {
-  const head = `Rwp ${rwpText(a?.rwp)} → ${rwpText(b?.rwp)} · free ${freeText(a?.n_free)} → ${freeText(b?.n_free)}`;
-  const count = `${n} value${n === 1 ? "" : "s"} differ${n === 1 ? "s" : ""}`;
-  return `${head} · ${count}${n > cap ? `, the first ${cap} shown` : ""}`;
+/** The diff pane's metrics: the two Rwp and free counts, and how many values
+ *  differ (and how many are shown, past `DIFF_CAP`). */
+export function diffMetrics(a: HistoryNode | null, b: HistoryNode | null, n: number,
+                            cap: number): [string, string][] {
+  return [["Rwp", `${rwpText(a?.rwp)} → ${rwpText(b?.rwp)}`],
+          ["Free", `${freeText(a?.n_free)} → ${freeText(b?.n_free)}`],
+          ["Values that differ", n > cap ? `${n}, the first ${cap} shown` : String(n)]];
 }
 
 // -- the Graph view's lanes ---------------------------------------------------
@@ -230,4 +242,24 @@ export const DIFF_W = 640;
 export function paneSpot(tab: number, floor: number, diff: boolean): "beside" | "over" | "folded" {
   const fits = tab === 0 || tab >= floor + (diff ? DIFF_W : DETAILS_W);
   return fits ? "beside" : diff ? "over" : "folded";
+}
+
+/** A step's curve over the Pattern graph, as Compare draws it. */
+export interface Overlay {
+  id: string;
+  label: string;
+  tt: Float64Array;
+  y: Float64Array;
+  /** the observed pattern less `y`, in esd */
+  delta: Float64Array;
+}
+
+/** The server replays the step, so this writes nothing. */
+export async function overlay(node: HistoryNode): Promise<Overlay> {
+  const { unpack } = await import("./rxplot.mjs");
+  const packed = unpack(await api.historyCurves(node.id));
+  return { id: node.id, label: nodeName(node),
+           tt: Float64Array.from(packed.arrays.two_theta),
+           y: Float64Array.from(packed.arrays.y_calc),
+           delta: Float64Array.from(packed.arrays.delta) };
 }

@@ -38,8 +38,8 @@ A tick list is a set of positions on the curve beside it, never a second quantit
 `RefinementResult.x` is what axis-blind code wants: plotting, windowing, counting channels.
 Code that does arithmetic on the abscissa branches on `axis` first, so that a path which can only do trigonometry refuses a flight time instead of returning a plausible wrong answer.
 
-A joint fit refuses a bank today, so a joint result's patterns are all on 2θ, and `PatternResult` has only `two_theta` ([Joint result](joint.md#joint-result)).
-The flight-time members arrive on it with the joint bank fit, the first code that would write them.
+`PatternResult` carries the same members per pattern ([Joint result](joint.md#joint-result)): `PatternResult.tof`, `PatternResult.axis`, `PatternResult.axis_unit` and `PatternResult.x`.
+A joint fit over banks writes each bank's flight time there, and each constant-wavelength pattern's angle in `two_theta`.
 
 ## Fit statistics
 
@@ -308,7 +308,7 @@ The deviations are always reported unscaled.
 A row past three σ raises [`RESTRAINT_TENSION`](diagnostics-refinement.md#restraint_tension).
 A plane raises one between its rows, naming the atoms past three σ, worst first.
 The restraint and the data are then pulling against each other, and one of them is wrong.
-A joint fit reports the same object per pattern, on `PatternResult.restraints`.
+A joint fit reports the same object per pattern, on `PatternResult.restraints`, and its `RefinementResult.restraints` mirrors pattern 0's ([Soft restraints](joint.md#soft-restraints)).
 
 ## Absorption correction
 
@@ -338,6 +338,10 @@ The flat-plate correction is not an exact reparameterisation.
 That makes its `AbsorptionCorrection.equivalent_delta_biso` a lower bound.
 The projection behind it is unweighted, while a refinement finds a weighted compromise.
 Measured against synthetic refits, the bias a fit absorbs runs 1.06 to 1.5 times the predicted one, tracking `AbsorptionCorrection.unabsorbed_fraction`.
+
+## Fit range
+
+A result holds only the channels it fitted. `RefinementResult.fit_range` is a `FitRange` record that says what the limits and excluded regions cut, and its fields are on [The fit range record](fit-range.md).
 
 ## Diagnostics
 
@@ -384,7 +388,8 @@ It adds nothing else, and its last diagnostic line names `Refinement.summary`, w
 Both need no compiled model, so they work on a result read back from a project or handed across a process boundary.
 Every `summary()` also takes `levels=`, a map from a code to `"allow"`, `"warn"` or `"deny"`.
 The caller's word replaces the audited level under every purpose, so an expert can quiet a code and a pipeline can print one as an error.
-It never lowers a diagnostic raised as an error, and the diagnostics header counts the rows it set.
+It never lowers a diagnostic raised as an error.
+The diagnostics header counts the rows the map set, and each word it refused, such as "1 allow refused: an error stays an error".
 `RefinementResult.usable_under({"PATTERN_UNDERSAMPLED": "deny"})` is `usable` under the same map, so a pipeline can treat a code as blocking.
 `usable` itself reads nothing but the stored result, so it answers the same on every machine.
 It stays under 80 lines on a five-stage fit.
@@ -392,7 +397,7 @@ It stays under 80 lines on a five-stage fit.
 
 `Refinement.summary()`, called after `Refinement.fit` on the session that ran it, prints more, because a session holds the compiled model.
 It shows the same stage and diagnostic rows, then the report's misfit summary: the worst regions by χ² share, the unmatched-peak count, and the serial correlation as Durbin-Watson with the esd inflation it causes.
-Then come the next parameter to free, and the protocol run: the plan, every held path grouped by why, the excluded ranges, N points against N reflections and the σ source.
+Then come a count of the fixed parameters worth considering, and the protocol run: the plan, every held path grouped by why, the excluded ranges, the fit range against the file's where a limit or an excluded region cut channels (`RefinementResult.fit_range`), N points against N reflections and the σ source.
 The agreement indices come last, with a named visual check:
 
 <!-- api-doc: no-exec — continues the earlier session, needs a completed fit -->
@@ -400,18 +405,19 @@ The agreement indices come last, with a named visual check:
 print(ref.summary())
 ```
 
-The `next:` line is a `Refinement.suggest` probe on the channels the fit ran on.
-It is read as ΔBIC rather than as the Δχ² that ranks the candidates.
+The count comes from a `Refinement.suggest` probe on the channels the fit ran on.
 It costs one Jacobian build and no solve.
-The fluorapatite tutorial fit under `mccusker_structural` prints:
+The fit in the [steering tutorial](../start/tutorials/02b_steering_a_refinement.ipynb) prints:
 
 ```text
-  next: free phases.0.atoms.2.occ, predicted ΔBIC +33.0 at N_eff 1242 (Δχ² 464)
+  fixed parameters to consider: 4 of 17 by predicted ΔBIC, each freed alone; 4 more left out, strongly correlated with the free ones
+    free one only if it means something physically for this specimen; ref.suggest(data) ranks them
 ```
 
-`N_eff` is the count the ΔBIC was charged at, the channel count over the squared Bérar-Lelann factor, and not the raw channel count.
-When ΔBIC refuses the leading candidate, the line says so, as `next: <path> leads on Δχ² … and ΔBIC refuses it`, and names a lower-ranked candidate ΔBIC does admit if there is one.
-When no held parameter clears the noise floor, it reads `next: nothing to free`.
+A parameter counts when its own `ParameterCandidate.delta_bic` is positive, so its predicted gain pays for one more parameter.
+The ΔBIC is charged at the channel count over the squared Bérar-Lelann factor, and not at the raw channel count.
+The summary names no parameter, because the probe cannot judge what one means for the specimen.
+A count of none does not say the model is complete: the probe scores only parameters the model already has.
 [How to choose the next parameter to free](../guides/next.md) works with the full ranking.
 
 `deliverable=` adds the rows one purpose decides on, because the report will not infer your purpose.

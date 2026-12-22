@@ -1,0 +1,23 @@
+decision5_fits.py at d49eaadb9, Linux x86-64 cloud container, [dev], 2026-12-11. Reference: truth (simulated) or rietx Rietveld with Chebyshev 13 (real). End = last 10 % of the range.
+Rietveld Rwp: pbso4 xray 9.60, pbso4 neutron 4.22, ba2fesbse5 4.91, garnet 11.28. Crowding at the end: crowded 13, very crowded 21, few peaks 1, PbSO4 6 and 6, Ba2FeSbSe5 5.5, garnet 1.
+crowded          chebyshev 4    err    -25.2  esd     12.4  esd/obs    11.2  shift  +17.0
+crowded          chebyshev 13   err    -44.7  esd    512.8  esd/obs   470.0  shift  +39.0
+crowded          auto p-spline  err    -87.8  esd    918.4  esd/obs   830.8  shift  +28.4
+very crowded     chebyshev 4    err    -70.6  esd     38.8  esd/obs    33.0  shift  +59.9
+very crowded     chebyshev 13   err  -1157.5  esd   7781.0  esd/obs  6698.2  shift +1151.9
+very crowded     auto p-spline  err    -90.3  esd   3671.9  esd/obs  3122.1  shift  +35.6
+few peaks        chebyshev 4    err     -1.8  esd      0.5  esd/obs     0.5  shift   +0.7
+few peaks        chebyshev 13   err     -0.1  esd      1.7  esd/obs     1.6  shift   +0.7
+few peaks        auto p-spline  err     -8.1  esd      0.8  esd/obs     0.7  shift   +1.2
+pbso4 xray       chebyshev 6    err    -17.4  esd      1.6  esd/obs     1.3  shift   +1.0
+pbso4 xray       chebyshev 13   err    -17.2  esd      2.4  esd/obs     1.9  shift   +0.7
+pbso4 xray       auto p-spline  err    -16.0  esd      7.2  esd/obs     5.7  shift   +0.6
+pbso4 neutron    chebyshev 6    err     -4.3  esd      1.6  esd/obs     1.3  shift   +0.6
+pbso4 neutron    chebyshev 13   err     -5.6  esd      2.6  esd/obs     2.1  shift   +0.7
+pbso4 neutron    auto p-spline  err     -3.5  esd     26.7  esd/obs    20.6  shift   +0.9
+ba2fesbse5 200K  chebyshev 6    err     +0.4  esd      1.4  esd/obs     1.0  shift   +5.4
+ba2fesbse5 200K  chebyshev 13   err     -3.0  esd      4.7  esd/obs     3.4  shift   +1.8
+ba2fesbse5 200K  auto p-spline  err     +2.1  esd     14.5  esd/obs    10.7  shift   +4.6
+garnet neutron   chebyshev 6    err     +2.1  esd      0.7  esd/obs     0.5  shift   +1.3
+garnet neutron   chebyshev 13   err     +2.7  esd      1.2  esd/obs     0.8  shift   +3.1
+garnet neutron   auto p-spline  err     +0.8  esd      1.3  esd/obs     0.9  shift   +1.4

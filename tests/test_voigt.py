@@ -479,3 +479,158 @@ def test_pseudo_voigt_shape_error_is_on_the_flanks_at_the_quoted_size():
         f"pseudo-Voigt shape error {worst:.3%} exceeds the "
         f"{MANUAL_SHAPE_ERROR_PCT} % docs/docs/theory/profiles.md quotes")
     assert 0.2 < worst_at < 0.4, f"worst departure at x/Γ = {worst_at:.3f}, not the flank"
+
+
+# -- what the approximation costs a whole refinement (WP-1926) -------------
+
+#: The pattern-level biases `docs/docs/theory/profiles.md` quotes. A pattern
+#: drawn with the exact Voigt is refined twice under one plan, once with the
+#: TCH pseudo-Voigt and once with the Voigt, and each bias is the TCH answer
+#: minus the Voigt answer. Keyed by (case, counts in the strongest line): per
+#: path, the signed bias as the manual prints it (``pct`` as a percentage of
+#: the true value, ``abs`` in the parameter's own unit) and in the TCH fit's
+#: esd (``esd``), and the paths the manual calls unmoved with the esd they stay
+#: inside (``below``). A bias is held to 5 % of its quoted value, which covers
+#: the manual's two figures; an esd count to 15 %.
+MANUAL_PATTERN_BIAS = {
+    ("sample", 1e4): {
+        "pct": {"phases.0.lor_size": -1.4, "phases.0.scale": 0.54},
+        "esd": {"phases.0.lor_size": -2.1, "phases.0.scale": 1.6},
+        "below": {"phases.0.cell.a": 0.5, "phases.0.atoms.0.biso": 0.5,
+                  "phases.0.atoms.1.biso": 0.5},
+    },
+    ("calib", 1e4): {
+        "pct": {"instrument.profile.x": -5.8, "instrument.profile.w": 5.8},
+        "abs": {"instrument.profile.y": 0.0032, "phases.0.atoms.0.biso": -0.0090},
+        "esd": {"instrument.profile.x": -2.5, "instrument.profile.y": 1.7},
+        "below": {"instrument.profile.w": 1.0, "phases.0.atoms.0.biso": 1.0},
+    },
+    ("sample", 1e6): {
+        "pct": {"phases.0.lor_size": -2.8},
+        "esd": {"phases.0.lor_size": -2.6},
+        "below": {"phases.0.scale": 0.5},
+    },
+    ("calib", 1e6): {
+        "pct": {"instrument.profile.x": -7.9},
+        "esd": {"instrument.profile.x": -2.5},
+    },
+}
+#: The Poisson draw every case is refined against. Fixed, so the numbers are
+#: one realisation's; both shapes see the same noise, which largely cancels in
+#: the difference, and the esds are those of a measured pattern (reduced χ²
+#: near one at 10⁴ counts), never a noise-free fit's.
+PATTERN_BIAS_SEED = 1926
+
+_BIAS_U, _BIAS_V, _BIAS_W, _BIAS_X, _BIAS_LOR = 4e-3, -2e-3, 2e-3, 5e-3, 0.03
+
+
+def _tch_bias_on_a_voigt_pattern(case: str, counts: float):
+    """Refine one Voigt-drawn LaB6 pattern twice, once per shape; both answers.
+
+    The pattern is Cu Kα1/Kα2 LaB6 at 18-140° 2θ with ``counts`` in the
+    strongest line over a flat background of 100, Poisson-drawn with
+    :data:`PATTERN_BIAS_SEED` and weighted by σ = √max(y, 1). Γ_L/Γ_G runs
+    0.64-0.88 across the lines, near where the pseudo-Voigt departs most from
+    the Voigt (issue #790). The pattern is drawn with windows that drop 1e-6 of
+    each peak, so it carries the tails a measured pattern has. Both refinements
+    run at the default cut, whose own bias is common to both and cancels in the
+    difference.
+
+    ``case="sample"`` puts the Lorentzian width on the phase (``lor_size``)
+    and refines it with the instrument held. ``"calib"`` puts it on the
+    instrument (X) and refines U, V, W, X and Y with the cell held, as a
+    standard is calibrated. Returns the truth, ``{shape: {path: (value,
+    esd)}}`` and the TCH result, which the test plots.
+    """
+    from tests.test_lab_instrument import _lab6_phase
+
+    def instrument(shape):
+        ins = rx.Instrument.bragg_brentano(monochromator_two_theta=26.6)
+        ins.source.dispersion = rx.Dispersion()     # declared, not inherited
+        ins.profile.shape = shape
+        ins.profile.u.value, ins.profile.v.value = _BIAS_U, _BIAS_V
+        ins.profile.w.value = _BIAS_W
+        ins.profile.x.value = _BIAS_X + (_BIAS_LOR if case == "calib" else 0.0)
+        return ins
+
+    def phase(scale):
+        ph = _lab6_phase()
+        ph.scale.value = scale
+        if case == "sample":
+            ph.lor_size.value = _BIAS_LOR
+        return ph
+
+    tt = np.arange(18.0, 140.0, 0.02)
+    structure, ins = rx.Structure(phases=[phase(5e-5)]), instrument("voigt")
+    blank = rx.PatternData(two_theta=tt.tolist(), intensity=[0.0] * len(tt))
+    table = ParameterTable(structure, ins)
+    peaks = compile_model(structure, ins, blank, window_area_tol=1e-6).evaluate(
+        table.decode(table.x0()))
+    k = counts / float(peaks.max())
+    y = np.random.default_rng(PATTERN_BIAS_SEED).poisson(peaks * k + 100.0)
+    y = y.astype(np.float64)
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
+                          sigma=np.sqrt(np.maximum(y, 1.0)).tolist())
+
+    truth = {"phases.0.scale": 5e-5 * k, "phases.0.cell.a": 4.1568,
+             "phases.0.atoms.0.biso": 0.36, "phases.0.atoms.1.biso": 0.28}
+    free = ["phases.*.scale", "phases.*.atoms.*.biso", "instrument.background.*"]
+    if case == "sample":
+        truth["phases.0.lor_size"] = _BIAS_LOR
+        free += ["phases.*.cell.*", "phases.*.lor_size"]
+    else:
+        del truth["phases.0.cell.a"]
+        truth.update({"instrument.profile.u": _BIAS_U, "instrument.profile.v": _BIAS_V,
+                      "instrument.profile.w": _BIAS_W,
+                      "instrument.profile.x": _BIAS_X + _BIAS_LOR,
+                      "instrument.profile.y": 0.0})
+        free += [f"instrument.profile.{c}" for c in "uvwxy"]
+
+    answers, tch_result = {}, None
+    for shape in ("voigt", "tchz_pv"):
+        start = instrument(shape)
+        start.background.coefficients[0].value = 100.0
+        ref = rx.Refinement(rx.Structure(phases=[phase(5e-5 * k)]), start)
+        result = ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", free)]))
+        assert result.status == "converged", (shape, result.status)
+        rows = {r.path: r for r in result.parameters}
+        answers[shape] = {p: (rows[p].value, rows[p].stderr) for p in truth}
+        tch_result = result
+    return truth, answers, tch_result
+
+
+@pytest.mark.parametrize(("case", "counts"), list(MANUAL_PATTERN_BIAS))
+def test_tch_pattern_bias_on_a_voigt_pattern_is_the_size_the_manual_quotes(case, counts):
+    """The pseudo-Voigt's 1.3 % shape error, read where a user reads it.
+
+    The manual's point is the esd column: the widths stay about 2.5 esd off
+    from 10⁴ counts to 10⁶, because the bias grows with the counts while the
+    shape misfit, carried into every esd through χ², stops the esd shrinking.
+    The scale's bias falls inside one esd by 10⁶.
+    """
+    from rietx.viz.plots import plot_result
+
+    truth, answers, tch_result = _tch_bias_on_a_voigt_pattern(case, counts)
+    OUT.mkdir(exist_ok=True)
+    stem = f"voigt_pattern_bias_{case}_{counts:.0e}"
+    plot_result(tch_result, path=str(OUT / f"{stem}.png"))
+    plot_result(tch_result, path=str(OUT / f"{stem}_zoom.png"), two_theta_limits=(28.5, 31.0))
+
+    def bias(path):
+        """(TCH - Voigt) for one path, and the same in the TCH fit's esd."""
+        delta = answers["tchz_pv"][path][0] - answers["voigt"][path][0]
+        return delta, delta / answers["tchz_pv"][path][1]
+
+    quoted = MANUAL_PATTERN_BIAS[(case, counts)]
+    measured = {
+        "pct": {p: 100.0 * bias(p)[0] / truth[p] for p in quoted.get("pct", {})},
+        "abs": {p: bias(p)[0] for p in quoted.get("abs", {})},
+        "esd": {p: bias(p)[1] for p in quoted.get("esd", {})},
+    }
+    for kind, tolerance in (("pct", 0.05), ("abs", 0.05), ("esd", 0.15)):
+        for path, value in quoted.get(kind, {}).items():
+            got = measured[kind][path]
+            assert abs(got - value) <= tolerance * abs(value), (
+                f"{path}: measured {got:.4g} ({kind}), the manual quotes {value}")
+    for path, bound in quoted.get("below", {}).items():
+        assert abs(bias(path)[1]) < bound, f"{path}: {bias(path)[1]:.2f} esd, not under {bound}"

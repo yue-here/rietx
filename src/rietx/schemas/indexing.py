@@ -374,7 +374,7 @@ PAIR_REFUTE_K_FRACTION = 0.6
 #: the answer rather than argued.**  A window must span the shift, because
 #: matching happens against uncorrected positions; every degree beyond that is
 #: one more coincidence a wrong lattice is allowed to have.  Swept on the two
-#: certified datasets (WP-1038): corundum keeps the certified trigonal *R*
+#: known-cell datasets (WP-1038): corundum keeps the certified trigonal *R*
 #: lattice at σ_sys = 0, 0.05, 0.0639 (its own amplitude) and 0.070, and flips to
 #: a wrong **hexagonal P** at 0.0767; SRM 660c keeps cubic *P* at 0.0345 and
 #: 0.05, flips to tetragonal *P* at 0.0532, and at 0.060 returns a 35.9 Å³ cell
@@ -644,8 +644,8 @@ PEAK_ASSUMED_ESD_DEG = 0.02
 #: ``weak_line`` — the component's fitted I/σ_I fails the pattern's
 #: false-discovery threshold (:data:`PEAK_FDR_Q`), so the list cannot tell it
 #: from noise at the rate it promises for the rest.  **Reported, not refused**,
-#: like ``axial_tail``: on the certified lab patterns a component under the bar
-#: is often a real weak line — refusing them took the SRM 676a corundum truth
+#: like ``axial_tail``: on the known-cell lab patterns a component under the bar
+#: is often a real weak line — refusing them took the round-robin corundum truth
 #: from 45 indexed lines to 44 and the GSAS-II fluorapatite truth to 115 of 122,
 #: and moved three more indexing-acceptance rows — while on synthetic silicon
 #: the same flag marks the steep-flank and tail junk and no silicon line.  The
@@ -677,6 +677,25 @@ PEAK_ASSUMED_ESD_DEG = 0.02
 #: from :data:`PEAK_UNUSABLE_FLAGS` for that reason, and it does not move
 #: :data:`INDEXING_THRESHOLDS_VERSION`: no ``pick_peaks`` answer changes, and a
 #: list that can carry the flag comes from a call that did not exist at 1.3.
+#: ``tail_shoulder`` — the component carries both ``axial_tail`` and
+#: ``position_at_bound`` (WP-2120).  It is a weak shoulder on the axial-tail side
+#: of a much stronger group-mate, and the fit pushed it from detection's seed to
+#: its position bound.  The flag **reports** the conjunction and the line stays
+#: usable, as ``axial_tail`` and ``position_at_bound`` alone do (``axial_tail``
+#: for WP-1043's reason, ``position_at_bound`` because real lines carry it
+#: alone at I/σ_I up to 29): the maintainer ruled report-only on 2026-11-16
+#: (decision 7, "keep flag, line stays usable").  On the development data every
+#: component carrying both was the strong line's own tail (a census finding, not
+#: a property of the conjunction: a real weak line 0.6-1.0 FWHM below a strong
+#: one can carry both), which is why it is reported and a caller may exclude
+#: it with ``use_for_indexing=False``.  Measured on three
+#: unrelated lab families (the IUCr round robin, SRM 660c and SRM 1976a; the
+#: fluorapatite pattern has none), 11 of 11 sit 0.62-0.95 FWHM below a mate that
+#: is on the lattice line nearest to them.  Ten have no other lattice line there,
+#: and the eleventh (brucite 71.80°) has one with 0.25 % of its mate's
+#: intensity where the component carries 24 %.  It stays in ``peaks``, and in
+#: ``usable()``, for the reason ``not_separable`` stays in ``peaks``: it is shape
+#: that lets the strong line fit.
 PeakFlag = Literal[
     "ghost_kbeta",
     "ghost_tungsten",
@@ -697,6 +716,7 @@ PeakFlag = Literal[
     "weak_line",
     "unresolved_split",
     "width_capped",
+    "tail_shoulder",
 ]
 
 #: FWHM multiple within which a weak component may be read as a stronger
@@ -731,6 +751,8 @@ PEAK_AXIAL_TAIL_MAX_FWHM = 3.5
 #: shows why ``unresolved_shoulder``'s exemption needed a companion: "their σ
 #: already says so" holds while σ is finite and a consumer can act on it, and
 #: stops holding at ±1 961° (WP-1442).
+#: ``tail_shoulder`` is **not** here (WP-2120, ruled report-only on 2026-11-16):
+#: neither flag that defines it is, and the conjunction only reports.
 PEAK_UNUSABLE_FLAGS: frozenset[str] = frozenset(
     {"ghost_kbeta", "ghost_tungsten", "excluded", "fit_failed", "not_separable",
      "no_intensity", "position_unmeasured", "duplicate_line",
@@ -2536,7 +2558,7 @@ class ExtinctionScreen(Base):
     z_from_density: float | None = None
     #: every whole Z within the density's tolerance of :attr:`z_from_density`,
     #: when no ``z`` is declared; more than one is an ambiguity (a measured
-    #: density at Z ≳ 50), none a contradiction
+    #: density at Z ≳ 33), none a contradiction
     z_candidates: list[int] = Field(default_factory=list)
     #: ``"converged"``; ``"failed"`` (no reference fit, nothing ranked);
     #: ``"unreliable"`` (ranked, but the reference fit left more of the net

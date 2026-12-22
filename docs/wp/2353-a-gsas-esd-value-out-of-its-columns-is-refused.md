@@ -22,8 +22,7 @@ numbers, `1234.56` and `78`, and nothing fires.
 The maintainer ruled on 2026-12-08, on WP-2338's three HRPT shapes: "Go with your lean". So
 the HRPT reader keeps its refusal of a value out of its columns, and the brief's follow-up is
 this WP: the `ESD` reader's column read becomes a refusal in the same shape, under Rule 5
-*Convention* (a convention found wrong is changed everywhere). Recorded in `docs/rulings.md`
-§ Names and stored files.
+*Convention* (a convention found wrong is changed everywhere).
 
 The HRPT reader's test (`fullprof_ins8._row` on branch `wp2338-the-psi-hrpt-pattern-reads`):
 a whitespace token that crosses a column boundary must end on one. A token that ends on a

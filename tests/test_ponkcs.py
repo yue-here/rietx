@@ -204,6 +204,53 @@ def test_the_calibration_share_is_present_exactly_where_a_constant_is_measured(c
     assert all(r.weight_fraction_calibration_stderr is None for r in qpa.phases)
 
 
+def test_a_calibrated_phase_withholds_the_molar_bases_for_every_phase(calibration):
+    """A calibrated cell mass has no Z and a scale on an arbitrary table: S·V
+    counts none of its cells, so no phase reports a mole fraction on either
+    basis, the weight fractions stay, and the record names the phase (WP-1340
+    beside WP-2321)."""
+    _p, _h, held, result, cal, _d = calibration
+    values = held._answer["values"]
+    qpa = compute_qpa(Structure(phases=[cal.calibrated_phase, held.structure.phases[1]]),
+                      values)
+    assert all(r.weight_fraction is not None for r in qpa.phases)
+    assert all(r.mole_fraction is None and r.mole_fraction_formula_unit is None
+               for r in qpa.phases)
+    calibrated = qpa.phases[0]
+    assert calibrated.z is None and calibrated.molar_mass is None
+    assert calibrated.z_source is None
+    assert cal.calibrated_phase.name in qpa.formula_unit_withheld
+    assert "calibrated" in qpa.formula_unit_withheld
+    # the uncalibrated mixture keeps its molar bases
+    assert all(r.mole_fraction is not None for r in result.qpa.phases
+               if r.weight_fraction is not None)
+
+
+def test_a_lone_calibrated_phase_is_one_on_either_basis_and_withholds_nothing(calibration):
+    """A lone measured phase is 100 % of the phases seen on either basis, as an
+    ordinary one is (``test_one_phase_seen_is_one_on_either_basis_and_withholds_nothing``),
+    whether it is alone in the model or beside a phase that is out of the sum.
+    The row and ``formula_unit_withheld`` must agree: no 1.0 under a reason
+    that says no mole fraction is reported.  Red where ``calibrated_measured``
+    has no "more than one phase" guard, as ``withheld`` has."""
+    _p, _h, held, _result, cal, _d = calibration
+    values = held._answer["values"]
+    other = held.structure.phases[1]
+    alone = compute_qpa(Structure(phases=[cal.calibrated_phase]), values)
+    beside = compute_qpa(Structure(phases=[cal.calibrated_phase, other]), values,
+                         unmeasured=[1])
+    for qpa in (alone, beside):
+        row = qpa.phases[0]
+        assert row.weight_fraction == 1.0
+        assert row.mole_fraction == 1.0
+        assert row.mole_fraction_formula_unit == 1.0
+        assert qpa.formula_unit_withheld is None
+    # and beside a phase that is measured, the guard still withholds
+    both = compute_qpa(Structure(phases=[cal.calibrated_phase, other]), values)
+    assert all(r.mole_fraction is None for r in both.phases)
+    assert both.formula_unit_withheld is not None
+
+
 def test_two_calibrations_add_in_quadrature():
     # W = (0.2, 0.3, 0.5); phases 0 and 1 calibrated with σ(c)/c 0.02 and 0.05
     w = {0: 0.2, 1: 0.3, 2: 0.5}
