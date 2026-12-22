@@ -1,6 +1,6 @@
 # WP-2003 — The chain actions: what a series decides between patterns
 
-Milestone: generality · Status: 🔄 2026-12-20 — every non-magnetic ruling built; X14 measured and `is_shared` tiered (PR #2395); whether a joint fit shares preferred orientation waits on Yue; the Inherited items, goldens and tests tasks open
+Milestone: generality · Status: 🔄 2026-12-20 — every non-magnetic ruling built; X14 measured and `is_shared` tiered (PR #2395); a joint fit's preferred orientation ruled per pattern 2026-12-22, not built; the Inherited items, goldens and tests tasks open
 Track: The audits
 Depends on: 2002, 2037
 Priority: P2 2026-10-24 — 2037 closed, so its clause 1 and the response column this WP's first demotion takes are in place; the maintainer's next after 2037; the seam the maintainer's own example (a series discontinuity) lives in
@@ -199,6 +199,14 @@ which Yue decided on 2026-11-29.
 
 ### Inherited
 
+- **2026-12-15, from WP-2373: a reader's 2θ span is a `code_counts` path.** `_code_counts`
+  makes one row per (code, `where` entry). `PATTERN_INTENSITY_NOT_COUNTS`,
+  `PATTERN_SIGMA_NONPOSITIVE` and `PATTERN_ROWS_DROPPED` put up to three 2θ spans in `where`
+  (WP-2373 cut it from every run). Spans differ from pattern to pattern, so a series of
+  background-subtracted exports should read as many "1 of N" rows rather than one "N of N".
+  Read from the code, not measured on a series. WP-2373's blind check named one fix: `where`
+  names the column (`intensity`, `sigma`, the axis). Another is to key those codes on no path
+  here.
 - **2026-12-09, from WP-2017's task 5 (PR #1577's review): tell a blank frame with structure
   from a phase whose peaks missed.** WP-2086 holds the instrument on a frame where every phase
   reads unseen only when the residual is noise, Durbin-Watson d ≥ Q (Hill & Flack 1987, the
@@ -386,6 +394,9 @@ which Yue decided on 2026-11-29.
       certified value or a second engine's answer, that reference is measured too and
       the handover says which each number was held to.
 - [x] Width-growth rulings handed to 2004 as an `### Inherited` entry there (2026-10-26).
+- [ ] Preferred orientation is per phase and per pattern in a joint fit unless the caller
+      shares it (Yue, 2026-12-22; the handover log's first entry). `SharingMap.is_shared`,
+      its audit row, help entry and docstring, and any joint golden it moves.
 - [ ] Tests + PNGs; the fast count moved by exactly the tests added.
 - [x] Skill: none here. List each `references/series.md` row (5 308 words) that names a
       demoted verdict, for 2008 (DESIGN.md § Rules, 3; the record § Decisions, the
@@ -415,6 +426,61 @@ summary).
 - Root CLAUDE.md § Series.
 
 ## Handover log
+
+### 2026-12-22 — Yue ruled preferred orientation per pattern in a joint fit; not built
+
+The question is in the 2026-12-20 (eighth session) entry. **Ruled by Yue 2026-12-22:**
+option (b). "I still agree with b, as different sample holder can cause different
+orientation." He gave the reason as a standing one: "thinking about the experimental reality
+is a heuristic you should continue to use for decisions like this". He asked that it join
+the decision funnel, as a general idea and not a list of places to look: "the agent should use
+its judgement, including reading/searching when needed, to resolve questions like this". It is
+in `docs/rulings.md` § Process and first in the `decision-check` agent's question sequence.
+
+He also answered the brief's crux, whether joint fits are more often two mounts: "joint fits
+are commonly between neutron and xray", which always use different mounts. The joint guide is
+titled "How to fit an X-ray and a neutron pattern together", and the brief had not cited it.
+
+*Measured*, on a source snapshot of `ad06b85a2` (Windows, `[dev]` venv): calcite, March axis
+(104), a Cu flat plate and a 0.8 Å capillary, Poisson noise, three seeds, `refine_joint`.
+Means, with r and scale error given plate / capillary:
+
+| True r | Default | Refined r | Scale error, % |
+|---|---|---|---|
+| 0.80 / 1.05 | shared | 0.873 | +2.6 / -1.7 |
+| 0.80 / 1.05 | per pattern | 0.798 / 1.047 | -0.01 / +0.05 |
+| 0.60 / 1.15 | shared | 0.722 | +11.5 / -11.3 |
+| 0.60 / 1.15 | per pattern | 0.600 / 1.138 | -0.15 / +0.11 |
+
+The scales take the error. Biso moved by 0.06 Å² at most, so the brief's claim that the ADPs
+absorb it did not hold here. With two plates at r = 0.80, splitting raised r's esd from 0.0029
+to 0.0038 and left Biso's esd unchanged. Not tested: a weak phase or a short pattern, and the
+spherical-harmonics form.
+
+*Next.* The new task, then the 2026-12-20 (eighth session) entry's list from item 2.
+
+### 2026-12-20 (later) — PR #2223 merged as `8146f527b`
+
+Mike's PR #2223 merged on 2026-12-20 as `8146f527b`, after this shift's review and one
+full-suite gate on the five PRs merged together that day. It is #1410's follow-up PR. Its own
+2026-12-14 entry below records what it landed, and nothing is added to it here. In short:
+`SEQUENTIAL_MOMENT_ONSET`'s message, advice, row and help entry now call the onset bracket a
+support bracket that bounds the transition and does not locate it (#1075 question 3, ruled
+2026-11-25). Review follow-ups 1, 2 and 4 of #1410 are built, and `docs/milestones/series.md`
+records the 2026-11-25 ruling. No fitted number moves. No task here is ticked by it, so the
+Status is unchanged. Post-merge bookkeeping by a ghostshift runner, close-only PR #2440.
+
+*Review.* One round (pullrequestreview-6430070565 at `88448dd3f`, no findings). It checked
+which end of the bracket the message names as supported under each `sense`, and that the five
+changed audit rows move text only. *Gate*: the five PRs stacked as `225853c66` on main
+`e2dbf130e` (macOS arm64, `[dev]` venv): lint clean; fast selection 19110 passed, 589 skipped,
+31 xfailed; slow selection 1036 passed, 34 skipped, 19 xfailed, 1 xpassed. This entry's PR ran
+only the docs checks.
+
+*Still open from it.* The 2026-12-14 entry's note on the bracket row: it is expected to become
+a field and one summary line when #1411 item 9 is ruled, and that stored format is Yue's.
+
+*Next.* The 2026-12-20 (eighth session) entry's list, unchanged.
 
 ### 2026-12-20 (eighth session, a ghostshift runner, from 2026-12-19, PR #2395) — X14 measured; `is_shared` tiered on a seven-program survey; one question for Yue
 

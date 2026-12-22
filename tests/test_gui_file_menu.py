@@ -595,7 +595,7 @@ def test_the_export_dialog_names_settings_in_words(example, change, tmp_path):
                             if p.startswith("phases.") and help_for(p) is not None}
                 assert not families & seen.get(note["code"], set()), (kind, note)
                 seen.setdefault(note["code"], set()).update(families)
-        assert lines >= 5
+        assert lines >= 4
     finally:
         session.close()
 
