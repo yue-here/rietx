@@ -412,7 +412,7 @@ The group's symbol rides as a comment and is not read back.
 Whatever the `str` cannot state is refused by name:
 
 - a group in a setting other than its number's standard one, since TOPAS generates the standard operators;
-- one of the [nine numbers that name two settings](#writing-a-magcif), in either setting, since TOPAS 6 builds the published setting from the number (measured for 27.80 and 16.3, the other seven not measured) and rietx's own number route returns the database's (the message prints both operator lists);
+- one of the [nine numbers that name two settings](#writing-a-magcif), in either setting, since TOPAS 6 builds the published setting from the number for 27.80 and 16.3 (measured; the other seven are not measured) and rietx's own number route returns the database's (the message prints both operator lists);
 - a group with no tabulated number;
 - a nuclear group larger than the magnetic group's own family group, since TOPAS would generate only part of each parent orbit;
 - a magnetic group on a phase with no moment;

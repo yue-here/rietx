@@ -4765,11 +4765,11 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
     different group than the one they refined under.  One of the nine
     numbers that name two settings (BNS 16.3, 27.80, 32.137, 34.158, 35.167,
     37.182, 42.221, 43.226 and 44.231) is refused in either setting.  TOPAS 6
-    builds the published setting from the number (measured for 27.80 and
-    16.3, rietx #2322; the other seven are not measured), and the number
-    route here returns spglib's database setting, so the number states one
-    setting to TOPAS and the other to rietx; the text quotes both operator
-    lists.  Three more things
+    builds the published setting from the number for 27.80 and 16.3
+    (measured, rietx #2322; the other seven are not measured), and the number
+    route here returns spglib's database setting, so for those two the number
+    states one setting to TOPAS and the other to rietx; the text quotes both
+    operator lists.  Three more things
     TOPAS's ``str`` cannot state are refused rather than dropped:
 
     * a phase whose **nuclear** group is not the magnetic group's family group
@@ -4855,11 +4855,11 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
             f"setting: {'; '.join(published)}; spglib's database setting, the "
             f"published one with {pair} exchanged: {'; '.join(database)}; the "
             f"centring translations are the same in both). TOPAS 6 builds the "
-            f"published setting from `mag_space_group {number}` (measured for "
-            f"27.80 and 16.3, rietx #2322; the other seven numbers are not "
+            f"published setting from `mag_space_group` for 27.80 and 16.3 "
+            f"(measured, rietx #2322; the other seven numbers are not "
             f"measured), and this package's number route returns the "
-            f"database's, so the number would state one setting to TOPAS and "
-            f"the other to rietx. A moment on the crystal axes is a different "
+            f"database's, so for those two the number would state one setting "
+            f"to TOPAS and the other to rietx. A moment on the crystal axes is a different "
             f"magnetic structure in the two. Export a magCIF "
             f"(Structure.to_cif), which keeps the operator list, or pass "
             f"p1_expand='auto', which writes the phase in P 1 "

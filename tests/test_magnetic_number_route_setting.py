@@ -699,7 +699,7 @@ def test_the_topas_writer_refuses_the_nine_in_either_setting(bns, transform, tmp
     # what rietx #2322 measured, not a claim that nothing is known: TOPAS 6
     # builds the published setting, for two of the nine
     assert "TOPAS 6 builds the published setting" in message
-    assert "27.80 and 16.3" in message and "not established" not in message
+    assert "for 27.80 and 16.3" in message and "other seven" in message and "not established" not in message
     _assert_the_two_quoted_lists_are_the_two_settings(bns, message)
     number_route = re.findall(r"(?:operations|exchanged:) " + _QUOTED_LIST,
                               _refusal(bns))
