@@ -1,6 +1,6 @@
 # WP-2003 — The chain actions: what a series decides between patterns
 
-Milestone: generality · Status: 🔄 2026-11-30 — every non-magnetic ruling built (the 2026-11-21/22 settlements in the table, the σ-consistent ranking, #1590's pair count); C8 and C11 in Mike's PR #1410; the rows waiting on X14 and `is_shared`'s survey open
+Milestone: generality · Status: 🔄 2026-12-20 — every non-magnetic ruling built; X14 measured and `is_shared` tiered (PR #2395); whether a joint fit shares preferred orientation waits on Yue; the Inherited items, goldens and tests tasks open
 Track: The audits
 Depends on: 2002, 2037
 Priority: P2 2026-10-24 — 2037 closed, so its clause 1 and the response column this WP's first demotion takes are in place; the maintainer's next after 2037; the seam the maintainer's own example (a series discontinuity) lives in
@@ -199,6 +199,14 @@ which Yue decided on 2026-11-29.
 
 ### Inherited
 
+- **2026-12-15, from WP-2373: a reader's 2θ span is a `code_counts` path.** `_code_counts`
+  makes one row per (code, `where` entry). `PATTERN_INTENSITY_NOT_COUNTS`,
+  `PATTERN_SIGMA_NONPOSITIVE` and `PATTERN_ROWS_DROPPED` put up to three 2θ spans in `where`
+  (WP-2373 cut it from every run). Spans differ from pattern to pattern, so a series of
+  background-subtracted exports should read as many "1 of N" rows rather than one "N of N".
+  Read from the code, not measured on a series. WP-2373's blind check named one fix: `where`
+  names the column (`intensity`, `sigma`, the axis). Another is to key those codes on no path
+  here.
 - **2026-12-09, from WP-2017's task 5 (PR #1577's review): tell a blank frame with structure
   from a phase whose peaks missed.** WP-2086 holds the instrument on a frame where every phase
   reads unseen only when the residual is noise, Durbin-Watson d ≥ Q (Hill & Flack 1987, the
@@ -303,7 +311,7 @@ which Yue decided on 2026-11-29.
       dates stand until each is approved or reversed. Ruled by the maintainer 2026-11-03,
       five briefs one at a time and a consent list (`batch.md`, the 2026-11-03 paragraphs;
       every entry's `ruling` in `rows.json`).
-- [ ] Approved demotions, each its own commit; `SEQUENTIAL_DISCONTINUITY` replaced by the
+- [x] Approved demotions, each its own commit; `SEQUENTIAL_DISCONTINUITY` replaced by the
       `SeriesResult.steps` field and its help entry (no diagnostic), if the batch agrees; the
       release notes staged. C4 landed 2026-10-26 (fourth session, a lane): the code, its
       suggestion and three constants gone, `SeriesResult.steps` (every step in esds of the
@@ -319,12 +327,27 @@ which Yue decided on 2026-11-29.
       (`SeriesResult.direction_gaps`, the path check split into `…_NOT_RUN` and
       `…_INCOMPLETE`), C2 q2-q3 (the ranking), C9 q1-q2 approved with the carry invariance
       test, C10 q2 (the joint hold on `_answer_significance`), and the GUI series panel on
-      the new fields (`steps` plotted). Owed: C8 (split the onset code), C11's three
-      invariant arms, the tiers of `SeriesEntry.rungs_tried`/`.rungs_raised` and
-      `fit:refit` (C2), C10 q1's hand rows, and the rows waiting on X14.
+      the new fields (`steps` plotted). Landed 2026-11-04 (seventh session): C8's split,
+      `SEQUENTIAL_MOMENT_ONSET` always `info` (the bracket, tier 1) and
+      `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` at `warning` (every reason not to quote it,
+      tier 1 argued against the batch's tier 3, for the maintainer to rule);
+      `SEQUENTIAL_MOMENT_HOLD` names every floored pattern. C11: `fit:x`, `fit:x_label`
+      and `fit:labels` `invariant`, their arms in `test_answer_invariant_defaults.py`
+      (`labels` compared blind to the names). Built in 2026-11-18 as ruled on #1411 (items 1, 8,
+      10): `SEQUENTIAL_MOMENT_HOLD` tier 1 on unsupported patterns only,
+      `SEQUENTIAL_MOMENT_ONSET_UNCHECKED` at `info`, four labels a list. Owed: the tiers
+      of `SeriesEntry.rungs_tried`/`.rungs_raised` and `fit:refit` (C2), C10 q1's hand
+      rows, and the rows waiting on X14.
       Superseded in part 2026-11-29: C8 and C11 are built in Mike's PR #1410. The rung
       fields, `fit:refit` and C10 q1 are the next task. The rows waiting on X14 are the
       four `PARAMETRIC_FORM_REJECTED`/`PARAMETRIC_TARGET_UNSEEN` rows.
+      Superseded in part 2026-12-20: WP-2350 tiered those four rows on 2026-12-08
+      (`2c2784ab9`; the form test tier 2 on Rao 1948, the rest tier 1), and both codes stay
+      on `RESPONSE_BASELINE`. X14 is measured (`2003-batch/clashes.md` § X14): above and
+      below `BVLS_MAX_COLUMNS` the form test held the same columns and gave the same verdict,
+      so the tier-2 row stands and its evidence names the measurement.
+      Done 2026-12-20: the last owed items, C10 q1's hand rows (`is_shared` at tier 2 on
+      the joint-sharing survey) and X14, are in.
 - [x] The 2026-11-21/22 settlements written into the table (`../milestones/generality.md`
       § Decisions, its WP-2003 entries). `SequentialRefinement.fit:refit` at tier 2, value
       `"single"`. `SeriesEntry.rungs_tried` and `.rungs_raised` at tier 3, approved
@@ -372,9 +395,13 @@ which Yue decided on 2026-11-29.
       the handover says which each number was held to.
 - [x] Width-growth rulings handed to 2004 as an `### Inherited` entry there (2026-10-26).
 - [ ] Tests + PNGs; the fast count moved by exactly the tests added.
-- [ ] Skill: none here. List each `references/series.md` row (5 308 words) that names a
+- [x] Skill: none here. List each `references/series.md` row (5 308 words) that names a
       demoted verdict, for 2008 (DESIGN.md § Rules, 3; the record § Decisions, the
-      skill's role).
+      skill's role). Checked 2026-12-20: none. Every `SEQUENTIAL_*`, `SERIES_*`,
+      `PARAMETRIC_*` and `JOINT_*` name in `docs/skill/rietx/` is a live code row of
+      `rietx._audit` (the one non-match is the `SEQUENTIAL_MOMENT_*` family pointer at
+      `series.md:256`), and no skill line names the removed fence, discontinuity or
+      first-rung numbers. Nothing goes to WP-2008.
 
 ## Acceptance
 
@@ -396,6 +423,224 @@ summary).
 - Root CLAUDE.md § Series.
 
 ## Handover log
+
+### 2026-12-20 (later) — PR #2223 merged as `8146f527b`
+
+Mike's PR #2223 merged on 2026-12-20 as `8146f527b`, after this shift's review and one
+full-suite gate on the five PRs merged together that day. It is #1410's follow-up PR. Its own
+2026-12-14 entry below records what it landed, and nothing is added to it here. In short:
+`SEQUENTIAL_MOMENT_ONSET`'s message, advice, row and help entry now call the onset bracket a
+support bracket that bounds the transition and does not locate it (#1075 question 3, ruled
+2026-11-25). Review follow-ups 1, 2 and 4 of #1410 are built, and `docs/milestones/series.md`
+records the 2026-11-25 ruling. No fitted number moves. No task here is ticked by it, so the
+Status is unchanged. Post-merge bookkeeping by a ghostshift runner, close-only PR #2440.
+
+*Review.* One round (pullrequestreview-6430070565 at `88448dd3f`, no findings). It checked
+which end of the bracket the message names as supported under each `sense`, and that the five
+changed audit rows move text only. *Gate*: the five PRs stacked as `225853c66` on main
+`e2dbf130e` (macOS arm64, `[dev]` venv): lint clean; fast selection 19110 passed, 589 skipped,
+31 xfailed; slow selection 1036 passed, 34 skipped, 19 xfailed, 1 xpassed. This entry's PR ran
+only the docs checks.
+
+*Still open from it.* The 2026-12-14 entry's note on the bracket row: it is expected to become
+a field and one summary line when #1411 item 9 is ruled, and that stored format is Yue's.
+
+*Next.* The 2026-12-20 (eighth session) entry's list, unchanged.
+
+### 2026-12-20 (eighth session, a ghostshift runner, from 2026-12-19, PR #2395) — X14 measured; `is_shared` tiered on a seven-program survey; one question for Yue
+
+A joint fit that reports whether a declared equation fits its data now has evidence that the
+verdict does not depend on how many parameters the fit has. Above 128 free parameters the
+solver stops reporting exactly which parameters sit on a bound, and rietx falls back to an
+approximate test. On a synthetic ramp at 48 and 136 parameters, with a bound planted on
+every pattern, the two tests named the same parameters and the verdicts were identical. The
+second result is a survey of what seven Rietveld programs share between patterns in a joint
+fit. rietx shares everything but the instrument and the scale, which is MAUD's default.
+GSAS-II, FullProf and TOPAS keep crystallite size, strain and preferred orientation per
+pattern. That puts rietx's default inside established practice. It also exposes one case
+where sharing gives a wrong number: preferred orientation across two specimen mounts. That
+case is a question for Yue, below.
+
+*Done.*
+- **Premise checked.** The four audit rows the 2026-11-30 entry listed as waiting on X14
+  (`PARAMETRIC_FORM_REJECTED`, `PARAMETRIC_TARGET_UNSEEN` and their suggestions) had been
+  tiered by WP-2350 on 2026-12-08 (`2c2784ab9`), without X14. What was still owed was the
+  measurement. Both codes stay on `RESPONSE_BASELINE`, where WP-2350 left them.
+- **X14 measured** (`5d31d0e4d`): `2003-batch/clashes.md` § X14 holds the table, and
+  `2003-batch/measure-2026-12-20/` the script and both JSONL grids. The row's evidence names it.
+- **The joint-sharing survey** (`f501e3a81`): `docs/practice.md` § What a joint fit shares
+  across patterns. A Sonnet subagent read GSAS-II and MAUD and EasyDiffraction in source,
+  FullProf's manual, TOPAS's Technical Reference, and searched RIETAN-FP's and BGMN's manuals.
+  Two pointers were spot-checked here (GSAS-II's new-link defaults, FullProf's per-pattern
+  phase lines); both held.
+- **`SharingMap.is_shared` tiered** (`4f18c6fb4`, revised `551559125`): the hand row in `2003-batch/rows.json` at
+  tier 2, ambiguity 3, dissenters named, and `generality.md` § Decisions marks it settled by
+  Claude. Von Dreele (1997) is the spherical-harmonics texture paper; it stays the source for
+  stacking patterns and is no longer the sharing split's evidence.
+- **Skill rows for WP-2008** (`6d37a827a`): none name a demoted series verdict. Task ticked.
+- **The approved-demotions task** ticked: its last owed items (C10 q1's hand rows, the X14
+  rows) are done.
+
+*Measured* (macOS arm64, worktree venv `[dev]`, compiled tier on). X14, the LaB6 ramp of
+`tests/test_parametric_series.py`. Each problem solved with the BVLS cut raised past its
+column count and lowered under it. Unplanted: 0 columns at a bound either way; form
+statistics 8.649823 (10 patterns, line), 4348.418 (bowed), 39.44364 (32, line), 10974.07
+(bowed), identical on both paths. Every pattern's scale capped 1 % under truth: 10 of 10 and
+32 of 32 scales at their bound on both paths; statistics 6.172218, 3207.2818, 28.293441,
+8082.4983, agreeing to 4e-8 of their value or better, slopes to 3e-12; verdicts kept, rejected, kept, rejected on
+both. A cap on the shared Lorentzian Y was planted too and Y moved away from it, so no shared
+column was tested at a bound. Joint fits took 0.7-3.7 s unplanted and 2.4-14.5 s planted.
+Fast selection (`-m "not slow"`) on `5ded5c4c7`, the branch at the merge-base `eb8824b9a`:
+18885 passed, 582 skipped, 31 xfailed, 16 min, through the serial gate. No test was added, and
+the junit reports none. The full selection was not run: nothing here moves a measured number.
+`tests.audit_delta`: 0 added, 1 changed, 0 new at `unaudited`. `tests.reader_output`:
+unchanged.
+
+*Review.* `/code-review high --fix` found three faults in § X14's record, all fixed
+(`551559125`): the summary row's columns, one statistic's fifth figure, and an agreement
+overstated as 1e-9 (it is 4e-8 of a statistic, 3e-12 of a slope).
+
+*Generality.* The judge's report, unedited with the author's answers, is
+`2003-batch/generality-2026-12-20.md`. `PARAMETRIC_FORM_REJECTED` holds; its one gap (a bound
+that barely carries load is untested) is now named in § X14. `is_shared` read weak: tier 2
+holds by the letter, but the row named no ground for picking MAUD's side and used the refused
+name `per_histogram`. Fixed: the row names Rule 5's *Convention* and the joint fit's intent,
+and argues why Rule 1's input clause is not stretched here. The judge's remaining weight is
+the preferred-orientation case, which goes to Yue as the question below. Not done: a record
+field saying which shared rows were declared, since the declaration is the caller's own input.
+
+*Settled by Claude* (`docs/rulings.md`'s blind `decision-check` picked the same).
+`SharingMap.is_shared` at tier 2 under `generality.md` § The rule's tier-2 clause (ruled
+2026-10-21: a dissenter does not move a default off tier 2; rietx's split is MAUD's).
+Alternatives weighed: tier 3 with approval; GSAS-II's per-pattern specimen terms; refusing a
+joint fit until the caller declares each term (TOPAS's shape); nothing.
+
+*Question for Yue: should a joint fit share preferred orientation between patterns by default?*
+
+1. **Source.** Raised in this session (a ghostshift runner on WP-2003), by the blind check of
+   the `is_shared` tier above, from the seven-program survey in `docs/practice.md`.
+2. **The decision.** Whether preferred orientation stays one value for every pattern of a
+   joint fit, or becomes one value per pattern unless the caller shares it. The trigger: it
+   changes what a default does for every joint-fit user, and it rests on how people combine
+   patterns, which nobody has observed.
+3. **Why it matters.** A joint fit refines one structure against several patterns at once.
+   By default it shares everything except the instrument and each pattern's scale, on the
+   reasoning "one specimen, one crystal". Preferred orientation (the March-Dollase r, or the
+   spherical-harmonics coefficients) describes the specimen as it sits in its holder, not the
+   crystal. The same powder packed in a flat plate and loaded in a capillary orients
+   differently. In rietx's own convention r < 1 means platy on a plate and needle-like in a
+   capillary. So a joint fit of a lab plate and a synchrotron capillary is forced to one r
+   that suits neither. The fit would compensate through scales and ADPs, and the reported r
+   would describe no real mount. Only callers who declare preferred orientation and combine
+   two mounts are affected. Nobody gets an error message: the fit converges. Moderate.
+4. **Aim.** Correct numbers by default for a user combining instruments, which is the
+   commonest reason to fit jointly at all. Neither choice costs the one-mount user anything
+   in accuracy, only in what they must declare.
+5. **Options.**
+   - (a) Keep it shared (today). Nothing changes. A two-mount user must write
+     `Declaration(per_pattern=["phases.*.preferred_orientation.*"])`. Undoable.
+   - (b) Per pattern by default. A one-mount user fitting several wavelengths or temperatures
+     gets one r per pattern. Each is less precise, and the user must write
+     `Declaration(shared=["phases.*.preferred_orientation.*"])` to pool them. A two-mount user gets the
+     right model unasked. Cost: a few lines in `SharingMap.is_shared` and its docstring, the
+     help entry, and any joint golden that declares preferred orientation re-pinned (not yet
+     counted). Undoable.
+   - (c) Keep it shared, and warn when a joint fit shares a declared preferred orientation
+     across patterns whose geometries differ (plate against capillary). It fires exactly on
+     the case with a known wrong number and costs the one-mount user nothing. It misses two
+     plates mounted twice. A new warning, so its text and its trigger are also yours.
+   - Dropped: refusing a joint fit that declares preferred orientation until the caller
+     chooses. It widens the input-ambiguity ruling of 2026-11-21 beyond file readings.
+   - Measured: nothing. The wrong-number claim rests on the physics of the mount and rietx's
+     own docstring (`model/preferred_orientation.py`), not on a run.
+6. **Practice.** From this session's survey (sources and pointers in `docs/practice.md`):
+   GSAS-II keeps preferred orientation per histogram-phase pair by default, as do FullProf
+   (per pattern in the PCR) and EasyDiffraction (per experiment). TOPAS shares nothing unless
+   two places use one name. MAUD alone shares texture across datasets. It applies each
+   dataset's sample orientation to one orientation distribution (inferred from its field
+   lists, not run). rietx's single-r March model has no such per-mount transform. So (b) is
+   what four of five joint-fitting programs do. None states a reason.
+7. **Recommendation.** (b), a lean. The crux: is a joint fit more often two mounts, or one
+   mount seen several ways? rietx's own joint-fit docstring names "different wavelengths,
+   geometries or temperatures". Two of those three usually mean two mounts. A one-mount user
+   who keeps the per-pattern default gets a correct but less precise answer, while a two-mount
+   user who keeps today's default gets a wrong one. That asymmetry decides it against (a). (c) loses to (b) only on the two-plates case it
+   cannot see. A count of real
+   joint fits mostly on one mount (a resonant series on one beamline, say) would flip it to (a).
+
+*Gotchas.*
+- `SharingMap` lives in `params/multi.py`, the joint runner in `joint.py`; the WP's Context
+  still says `multi.py` for the runner.
+- `lm.BVLS_MAX_COLUMNS` is read as a module global at call time, so a probe can move it
+  (`measure-2026-12-20/x14_measure.py` does).
+- `mccusker_default` frees no Biso on the ramp, so a bound planted on Biso tests nothing.
+
+*Next*, in order:
+1. Yue's answer on preferred orientation across mounts. If (b), a small change to
+   `SharingMap.is_shared` plus a joint golden re-pinned, and the row's evidence updated.
+2. Inherited #1556 § 3: size a step over the combined esd. It changes what `steps` reports,
+   so its reader diff goes through `tests.reader_output`.
+3. Inherited, the blank-frame reading: needs a design and more than WP-2017's fixtures.
+4. The goldens and tests-and-PNGs tasks, at close.
+
+### 2026-12-14 — #1410's follow-ups: the onset bracket's wording, review follow-ups 1, 2 and 4
+
+Mike's follow-up PR to #1410, as promised on #1410 (2026-11-19) and on #1075 (2026-11-25).
+Off `main` `bb88db734`; one commit per item.
+
+- **The bracket bounds the transition and never locates it** (#1075 question 3, ruled
+  2026-11-25). `SEQUENTIAL_MOMENT_ONSET`'s message said "so the onset is x ± x_esd", the
+  agreeing fold "the onset is the data's", and the advice "Quote the bracket". The message
+  now calls it a support bracket and names the last supported pattern as the bound; the fold
+  says both chains place the loss of support in the same place; the advice, the row's
+  `responds`, the suggestion row and the help entry say to quote it as where the moment
+  loses support, not as the ordering temperature. Test:
+  `test_the_bracket_row_bounds_the_transition_and_never_locates_it` (both senses).
+- **Follow-up 2:** a bracket the backward chain could not check keeps its message; the
+  `…_UNCHECKED` row and the amended advice carry the fact. The row's dated grep now reads
+  `gui/series.py:74` (round 3, follow-up 3).
+- **Follow-up 4:** `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED`'s `responds` says the switches'
+  envelope is a range, not an onset.
+- **Follow-up 1:** `fit:x`'s invariant row reaches the magnetic onset: a six-pattern magnetic
+  ramp with and without `x` (`test_a_magnetic_series_on_an_axis_is_the_series_on_its_index`).
+- **Follow-up 3** is a note only, and nothing is built for it: an unquotable forward bracket
+  that also disagrees keeps "raise max_iter" as its only advice, as on main.
+- **Round 3, follow-up 2:** the task entry's owed list drops the rung tiers and `fit:refit`,
+  settled 2026-11-21/22 and landed 2026-11-29. The 2026-12-12 entry below still lists them.
+- `docs/milestones/series.md`: the 2026-11-22 open decision records the 2026-11-25 ruling, and
+  the acceptance row names the three codes left on `MOMENT_SUPPORT_SIGMA`.
+
+**Rule 5's departure** (DESIGN-RULES § Convention). Series findings are fields since C5;
+`SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` stays a `warning` code because a field would let one wrong
+number through quietly. A moment carried past the transition by a warm start, or left supported
+by a fit that hit its cap, gets no row anywhere else: `direction_gaps` cannot size it, because
+the held chain's modulus has an esd of order 10⁴ μ_B, and `STAGE_MAX_ITER` also fires on
+healthy patterns above the transition. The bracket row itself is expected to become a field
+and one summary line when #1411 item 9 is ruled; the stored format is the maintainer's.
+
+**Checks** (macOS arm64, Python 3.12, the worktree's `[dev]` venv, serial): `test_magnetic_series`,
+`test_answer_invariant_defaults`, `test_audit_table`, `test_help`, `test_docs_consistency`,
+`test_manual` and `test_manual_api` give 313 passed, 1 skipped. `ruff check src tests examples` is
+clean, `tests.release_notes --check` passes, `tests.audit_delta` gives 0 added, 5 changed (text
+only), 0 new at `unaudited`, and `tests.reader_output` is unchanged (its corpus has no magnetic
+series). The two behaviour tests fail on `main`'s `sequential.py` and pass here. No fast suite: no
+fitted number moves.
+
+*Next*: steps 2 to 4 of the 2026-11-30 entry, in its order, as the 2026-12-12 entry says.
+
+### 2026-12-12 — PR #1410 merged as `5be8fbe31`
+
+Mike's PR #1410 merged on 2026-12-12 as `5be8fbe31`. C8's onset split, C11's three invariant
+defaults and #1411's items 1, 8 and 10 are now on `main`. The 2026-11-18 and 2026-11-04
+entries below record what it landed, and nothing is added to them here. The first next step
+of the 2026-11-30 entry is done: #1410 merged main in before it landed.
+
+The WP stays open. The approved-demotions task still owes the tiers of the rung fields and
+`fit:refit` (C2), C10 q1's hand rows and the four rows waiting on X14. The goldens, tests and
+skill tasks are open, and so is issue #1411 for its remaining items.
+Post-merge bookkeeping by a ghostshift runner, PR #2193.
+
+*Next*: steps 2 to 4 of the 2026-11-30 entry, in its order.
 
 ### 2026-11-30 (seventh session, from 2026-11-29) — the rulings of 2026-11-21 to 11-29 built; the Le Bail chain measured; the flat-pair defect filed
 
@@ -480,6 +725,182 @@ a word when the σ fallback cannot match channels, since no chain reaches either
    by default; `docs/practice.md` has none.
 4. Goldens re-pinned if the demotions moved one, tests and PNGs, and the list of skill rows
    citing a removed code for WP-2008.
+
+### 2026-11-18 — #1411 item 8 amended: no advice asks for the run that just ran
+
+Michael amended item 8 on 2026-11-18 (option b): under `direction="both"`, a quotable forward
+bracket whose backward chain gave no verdict kept the advice "Run the series with
+direction='both'", which an agent reading that row first would follow and repeat a
+deterministic run. That bracket's advice now names `SEQUENTIAL_MOMENT_ONSET_UNCHECKED` and says
+to quote the bracket as the forward pass's alone (`_SEE_UNCHECKED`). The same advice sat on the
+backward chain's own bracket row (`series.backward.diagnostics`), written as if that chain stood
+alone; once the comparison runs it points at the forward rows (`_SEE_FORWARD_ROWS`,
+`_as_reverse_chain`). An unquotable bracket's advice and an interleaved verdict's are unchanged.
+`test_no_advice_under_direction_both_asks_for_direction_both` holds the invariant over six
+chain pairs and fails on `6f8b5799c` in five (the sixth, an unquotable bracket, never asked).
+A cancelled backward chain is untouched: `SEQUENTIAL_PATH_CHECK_NOT_RUN` asks for a run to
+completion, which has not happened. Nothing in the Tasks list is ticked by it.
+
+### 2026-11-18 — #1411's items 1, 8 and 10 built into PR #1410, as ruled
+
+Michael's 2026-11-12 rulings on #1411 (under #1075) are now in this PR, so it lands the final
+design rather than one a follow-up would reverse. The hold fires only where a pattern's moment
+is unsupported. A chain that gave no verdict is a new `info` code rather than a warning, and the
+forward rows keep their level and advice. The hold's three lists name four labels and count the
+rest. Nothing in the Tasks list is ticked by it.
+
+*Done.* `8c6d35c` merges origin/main `3dce54eae`. `5f47c39` builds the three rulings:
+- Item 1: `SEQUENTIAL_MOMENT_HOLD` tier 1, `warning`, firing on unsupported patterns only. Its
+  row names the floor's approved tier-3 row and `MOMENT_SUPPORT_SIGMA`'s cut (it reopens with
+  WP-2004). `test_patterns_with_no_verdict_alone_never_fire_the_hold`; the preset's series test
+  now pins no hold on a plan that frees no moment.
+- Item 8: `SEQUENTIAL_MOMENT_ONSET_UNCHECKED`, `info`, tier `caller`, `direction="both"` only.
+  The name keeps the onset family's prefix and says what the reader holds, a reading nobody
+  checked, beside `_UNRESOLVED`. The bracket gains "was not cross-checked" and keeps its advice.
+  Switching verdicts now give the switches' envelope.
+  `test_a_check_that_could_not_run_leaves_the_forward_rows_as_they_were`,
+  `test_verdicts_that_switch_back_and_forth_give_the_switches_envelope`.
+- Item 10: `_some_labels` caps each list at four, "and N more", and the record that names each.
+  No shared cap helper existed (the series' codes slice by hand), so this is the first. It
+  replaces X7's uncapped list and its test.
+
+*Measured.* Fast selection on pearl (Linux x86_64, venv `rietx-py312`, Python 3.12.14;
+wsrun job `r2003f`, `-n 8 --dist loadgroup`) on `5f47c39`: `14967 passed, 280 skipped,
+32 xfailed` in 453 s, 0 failed. Main `3dce54eae` collects 15 253 fast tests and the branch
+15 269. Gates on the Mac (darwin arm64, `[dev]`, Python 3.12.13): 554 passed;
+`tests.audit_delta` and `tests.reader_output` exit 0. Positive controls: every new test fails against `8c6d35c`'s code, and
+each ruling reverted alone fails only its own tests.
+
+*Next.* The seventh session's *Next*, from item 2.
+
+### 2026-11-18 — PR #1410 finished: main merged, measured on pearl, put up for review
+
+The handover the seventh session paused is finished. The code did not change: main was merged in,
+the fast selection ran on pearl, the seventh session's entry below is now complete, and the PR left
+draft. While the PR waited, Michael ruled three of #1411's items (1, 8 and 10, under #1075). The
+rulings change what comes next, not this PR, and the seventh session's *Next* says how.
+
+*Done.* `0464197` merges origin/main `e252435f9` into the branch, with no conflicts and no
+budget breaks. The seventh-session entry is expanded from the runner's draft, its commits named by
+their current SHAs (the branch was rebased twice since). Status line and index row updated.
+
+*Measured.* In the seventh session's *Measured*: the fast selection on pearl, and the Mac gates.
+
+*Next.* The seventh session's *Next*, all on #1411.
+
+### 2026-11-04 (seventh session) — C8's onset split and C11's invariant arms landed
+
+A magnetic series used to report its onset under one code whose level the package chose at
+run time: `info` when the bracket could be quoted, `warning` when it could not. Those are now two
+codes, each at one fixed level. One states the bracket and is always `info`. The other gives every
+reason not to quote it, at `warning`: the ordered side stopped early, the verdicts switch more than
+once, or the two walk directions disagree or one gave no verdict. A caller filtering on level now
+sees exactly the rows that ask it to hold a number back. The floor message names every floored
+pattern instead of four. Three series defaults (the axis, its name and the pattern names) are
+shown to change no fitted value, so they leave the unaudited list. What is not done: the hold
+code's tier, C2's rung fields, C10 q1's hand rows and the X14 rows, now on issue #1411.
+
+*Done.* A ghostshift runner, alone, no lanes (`lanes: keep C8 ~25`, `lanes: keep C11 ~8`).
+PR #1410. The SHAs are the branch's after its rebases, as of 2026-11-18.
+- **C8** (`b6df1f8`, `60bc575`). `SEQUENTIAL_MOMENT_ONSET` raises only at `info`, tier 1,
+  ambiguity 3. The new `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` raises only at `warning`, tier 1,
+  ambiguity 1, with seven suggestion sites. The `direction="both"` fold (`_with_onset_agreement`,
+  with `_fold_onset`) never changes a level. Agreement goes into the bracket row. Anything else
+  goes into the unresolved row, which the fold writes when the forward pass gave none. The
+  unresolved row's `value` is `None`: a backward-only bracket's midpoint used to ride on the row
+  and is now in the message and on `series.backward`'s own bracket row. `SEQUENTIAL_MOMENT_HOLD`
+  names every pattern on `SeriesEntry.floored` (X7; pinned by
+  `test_the_hold_names_every_floored_pattern_off_the_record`). Help, the skill's magnetic rows
+  (three copies), the series reference page and the release note follow.
+- **C11** (`15cd735`, `5cad857`). `fit:x`, `fit:x_label` and `fit:labels` are `invariant`. `x`
+  and `x_label` join `test_a_series_observed_is_the_series_unobserved`, each checked to have
+  reached the result. `labels` has `test_a_series_named_is_the_series_unnamed`, comparing the
+  chain blind to the names under `direction="forward"` and `"both"`, its direction gaps included.
+  `fit:direction` and `fit:verify_steps` were re-read, as C11 asked: both stay `caller`.
+- **Code review** (`/code-review high --fix origin/main..HEAD`): seven findings, four fixed
+  (`924759c`).
+  - Fixed: a forward-only bracket whose supported side stopped early still told the reader to
+    run `direction='both'`. It now points at the unresolved row.
+  - Fixed: the skill row's "compare the two chains" advice is scoped to the two-chain reasons.
+  - Fixed: the no-op `if agrees: pass` branch is gone.
+  - Fixed: one `_bracket_text` helper replaces four inline copies of the bracket sentence.
+  - Skipped: the hold message's two no-verdict lists still cut at four while the floored list
+    does not, and the floored list has no cap on a long series. Both went to the issue (item 10,
+    now ruled: see below).
+  - Skipped at first, then fixed after the judge: `labels`' arm ran only the forward direction
+    (`5cad857`).
+- **After the pause**, on the branch: `0a4786c` adds a silence pair for
+  `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED`; `4f47685`, `fc35801`, `e1b7fc5` and `c163376` trim the
+  series page and its skill copies back under their caps after main's merges; `a6862a6` moves
+  the release note to `docs/releases/unreleased/1410.code-to-check.md`.
+
+*Measured.*
+- Fast selection on pearl (Linux x86_64, venv `rietx-py312`, Python 3.12.14; wsrun job
+  `o2003f`, `-m "not slow" -n 8 --dist loadgroup`) on the merged tree `0464197` (origin/main
+  `e252435f9`): `14957 passed, 280 skipped, 32 xfailed` in 568 s, 0 failed; 6.6 GB peak,
+  730 % CPU on 8 cores. Collected with `--collect-only -m "not slow"`, on pearl and on the Mac
+  alike, main `e252435f9` has 15 253 fast tests and the branch 15 259 (the junit's 15 269 adds
+  ten module-level skips). The six added are the five the runner
+  expected (the hold test, the `x` and `x_label` arms, `labels` both ways) and the silence row for
+  `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` (`0a4786c`). None removed.
+- Added tests' times on pearl: `tests.added_test_times` on the junit gives 4.16 s over the two
+  new test functions (`labels` forward 0.83 s and both 3.33 s; the hold test 0.00 s). It does not
+  see new cases of an existing function: read off the junit, the `x` and `x_label` arms take
+  0.70 s and 0.97 s and the silence row 0.00 s, so the six together take 5.8 s.
+- Gates on the merged tree (darwin arm64, `.venv-test` `[dev]` with `PYTHONPATH` to the tree,
+  Python 3.12.13): the touched test files with `test_silence`, `test_docs_consistency`,
+  `test_skill*` and `test_audit_table`, 412 passed. `tests.audit_delta` exit 0: five names leave
+  `UNAUDITED_BASELINE` (the onset code, its suggestion, `fit:x`, `fit:x_label`, `fit:labels`).
+  `tests.reader_output` exit 0, unchanged against `e252435f9`: its corpus holds no magnetic
+  series, so it cannot see this change. Vale (`rietx_vale.sh`) 0 errors; ruff clean.
+- On 2026-11-04 (darwin arm64, worktree venv `[dev]`, Python 3.12.13), before the review fixes:
+  `tests/test_magnetic_series.py` with its slow rows, 93 passed together with the magnetic preset
+  and audit-table files.
+- The full suite did not run: the branch changes diagnostic codes and levels and moves no fitted
+  value (tests/CLAUDE.md § Running, rung 3).
+
+*Generality.* The judge (`.claude/agents/generality-review.md`, run on Opus) gave these verdicts:
+- `SEQUENTIAL_MOMENT_ONSET` holds, tier 1, ambiguity 3. It reports a midpoint and half-gap and
+  decides nothing. It would change if WP-2004 demotes `MOMENT_SUPPORT_SIGMA`.
+- `SEQUENTIAL_MOMENT_ONSET.suggestion` holds. Its wording slip ("the pattern spacing" where the ±
+  is half of it) is fixed in `5cad857`.
+- `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` is **weak**. Tier 1 holds for the code's own logic: no
+  free factor, the `MOMENT_UNSUPPORTED` precedent, and the batch gave the bracket tier 1 on the
+  same verdicts. Ambiguity 1 does not hold for two of the four reasons. A chain that gave no
+  verdict leaves the forward bracket unchecked, not contradicted, which is the ruled
+  `SEQUENTIAL_PATH_CHECK_INCOMPLETE` shape at `info`. Verdicts that flicker across 3σ near T_N
+  could be quoted as a wider onset. Both went to the issue (item 8, now ruled). The row's reasons
+  2 and 3 exist only through the 3σ cut; WP-2004's Inherited carries that (issue item 9).
+- `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED.suggestion` holds.
+- `fit:x` is **weak**: the onset is read along `x`, so codes follow a non-monotone axis.
+  *Author's answer:* that is by design, and the row's evidence now says so (`5cad857`).
+- `fit:x_label` and `fit:labels` hold. `labels`' pairing under `both` is now in its arm.
+- The hold message's uncut list holds on the batch ruling. Weak on consistency: its other two
+  lists still cut at four (issue item 10, now ruled).
+
+*In flight.* Nothing uncommitted.
+
+*Gotchas.* The worktree-isolation hook refuses a Bash command that sets a variable or chains a
+`git` call with other verbs. Use plain relative paths, one `git` verb per call.
+
+*Ruled since* (on #1411, 2026-11-12, by Michael, whose magnetic codes these are under #1075):
+- Item 1: `SEQUENTIAL_MOMENT_HOLD` is tier 1, `warning`, and fires only on an unsupported
+  pattern. Its row is still `unaudited` here.
+- Item 8: "a chain gave no verdict" becomes its own code at `info`, tier `caller`. Disagreement
+  and flickering verdicts stay in `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED`, `warning`, tier 1.
+- Item 10: all three hold lists cap at four labels, with "and N more" and a pointer to the
+  record. That re-caps the floored list this PR uncut.
+
+All three were built into this PR on 2026-11-18 (that day's second entry). Still open for the
+maintainer: the split adds a row on a magnetic series where there was one (the `warning` beside
+the `info` bracket). Does it belong?
+
+*Next*, in order (all on issue #1411):
+1. Items 1, 8 and 10: done 2026-11-18, in this PR.
+2. C2's rung fields and the ranking criterion; `relative_paths` and `angle_paths` as tier-1 rows.
+3. C10 q1's hand rows, then the X14 rows.
+4. The flat-pair defect (the sixth session's 4b).
+5. Goldens, the skill-row list for WP-2008, the agent run.
 
 - **2026-11-04** — The sixth session past midnight. CI on Linux x86-64 py3.11 failed the flat
   X-ray plus neutron pin added in `d8f0da7` (background constant 2931.21 against 1.0, twice), so

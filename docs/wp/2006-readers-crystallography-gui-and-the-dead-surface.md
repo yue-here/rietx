@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-09 — part 3 merged (PR #2066) and the picker's look approved; Rulings 7-15 and 18-22 and five constants for Yue remain
+Milestone: generality · Status: 🔄 2026-12-13 — Ruling 14 built (PR #2205); Ruling 18 reversed by Yue; Rulings 7-13, 15 and 19-22 and five constants for Yue remain
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -93,6 +93,40 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
   WP-1448) may point at it only if that record names what was rejected. Settled by Claude
   2026-11-28 under WP-1448's rule: no record of the original choice is reconstructed.
 
+- **2026-12-22, ruled by Yue: two calls that held PR #2192, and the rule for a reader's
+  refusals.** He was shown a brief of five items and answered: "1. Accept all 2 settle the
+  ones you can and narrow the ruling. 3. a 4. c 5. go". Items 2 and 4 are this WP's.
+  - **Item 4, option (c): a file that states no geometry reads as "not stated".** This
+    covers a GSAS `.prm`, which never states one, and a GSAS-II `.instprm` with no
+    `Diff-type`. Both readers return `Geometry.kind = "unstated"`. The fit then applies and
+    frees nothing geometry-specific, and its `GEOMETRY_UNSTATED` warning names the fix. It
+    replaces § Rulings 22 (GSAS-II's rule: one wavelength is a capillary, a doublet a flat
+    plate), which PR #2192 built for the `.prm` and main uses for the `.instprm`. The
+    217.5 mm against 200 mm radius question goes with it. The options he passed over: always
+    a capillary, as main reads a `.prm`; GSAS-II's rule; a refusal until the caller names a
+    geometry. Nothing is built. The task is the last box of § Tasks.
+  - **Item 2, option (b): the 2026-11-28 ruling is narrowed.** As the brief put it: "A PR
+    may settle a refusal itself when main could not read that file before, and when the
+    error names the fix. A blind check is still required." Three things still go to
+    him: a reader that picks a reading, a reader that sets a default, and a refusal of a
+    file main reads today. `docs/rulings.md` § Triggers holds it. It replaces "each new
+    non-magnetic case still goes to Yue" in the 2026-12-02 entry above.
+  - **Item 2's three cases.** Two are settled by Claude under this ruling: the `.pcr`
+    fields (WP-2058) and the square NeXus block (WP-2394). Both are refused, and a blind
+    check on 2026-12-22 picked the same.
+  - **The third case is not settled: a recipe stating a number of background terms, no
+    coefficients and no refine flag.** The brief leaned to a refusal, and the shift lead
+    asked for one. The blind check picked the other way and found a fact the brief left
+    out. Main reads such a recipe today (`io/recipe.py`, `_read_background`), so under the
+    narrowed ruling a refusal of it is still Yue's to give. The checker's pick is to read it
+    with a warning. The message would say the background is held at zero, that the scale and
+    Biso absorb any real background, and that stating the coefficients or setting the refine
+    flag fixes it. Its grounds: GSAS-II holds zero here too, zero is right for a
+    background-subtracted pattern, and a changed level is Claude's to settle. PR #2192 keeps
+    its info note until one of the two is chosen. The checker also found `help.py`'s
+    `RECIPE_BACKGROUND_RESEEDED` entry wrong for this shape: it says the terms "start at
+    zero and refine".
+
 ## Non-goals
 
 - `indexing/`: 2007 (its own rulebook, 48 codes, 76 constants, the benchmark).
@@ -123,7 +157,7 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
       part: § Rulings 16-17's seven codes written at tier 3 as ruled, and of the six
       constants sent to the judge one judge-checked and five back to Yue at unaudited.
       Rulings 7-15 and 18-22 change code or wait on a measurement, and are the
-      successor's.)
+      successor's. 2026-12-13: Ruling 14 built; Ruling 18 reversed by Yue; Ruling 15 not built, see the entry.)
 - [x] `read_pattern` refuses a multi-scan file read with no `scan=`, listing the scans, in
       place of `PATTERN_MULTISCAN_DEFAULTED`'s scan 0 (ruled by Yue 2026-11-21, § Rulings 23).
       (2026-12-07: `base.require_scan` raises `ScanNotChosen` in the six multi-scan readers;
@@ -138,6 +172,13 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
 - [x] Skill: `references/diagnostics-projects.md` and the io rows of `diagnostics.md`
       checked against the table; none expected to move. (2026-11-17: no level, message or
       suggestion changed, so no skill row moves.)
+- [ ] A GSAS `.prm`, and a GSAS-II `.instprm` with no `Diff-type`, read as
+      `Geometry.kind = "unstated"` (ruled by Yue 2026-12-22, § Inherited). The `.prm` half
+      changes PR #2192. The `.instprm` half changes main's reader
+      (`io/instrument_profile.py`). Each reader's own `…_GEOMETRY_ASSUMED` code then has
+      nothing to say beside the fit's `GEOMETRY_UNSTATED`, so its row, help entry and skill
+      row are re-judged. The two writers' readback checks and the GUI's import form follow.
+      Release note: what a caller receives changes.
 
 ## Acceptance
 
@@ -206,10 +247,10 @@ maintainer, who answered "All as recommended".
 13. `gui.imports.WAVELENGTH_RTOL`: match a header to the rounding of its own printed digits,
     so 0.71 Å reads as Mo and 0.56 Å as Ag. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the printed-digit convention (`CIF_PRINTED_ROUNDING`).
 14. `ProjectFormat.refuses`: retire it. No member has set it since WP-2013 (Rule 5). It is a
-    deletion, staged in the release notes. **Ruled by Yue 2026-11-22:** retire it, as proposed. `capabilities()` also exposes it as `ProjectFormatCapability.refuses` (`capabilities.py:248`), so the release note names that output change too.
+    deletion, staged in the release notes. **Ruled by Yue 2026-11-22:** retire it, as proposed. `capabilities()` also exposes it as `ProjectFormatCapability.refuses` (`capabilities.py:248`), so the release note names that output change too. **Built 2026-12-12**: both fields gone, with a release note.
 15. `CIF_STATED_MULTIPLICITY_SNAP_TOL`, `DUPLICATE_U_TOLERANCE`, `OCCUPANCY_TOLERANCE`: take
     `CIF_PRINTED_ROUNDING`'s per-file printed-digit rule and become tier 1 (Rule 5,
-    convention). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the printed-digit convention (`CIF_PRINTED_ROUNDING`).
+    convention). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the printed-digit convention (`CIF_PRINTED_ROUNDING`). **Not built 2026-12-13**: with Ruling 18 reversed, hematite's four-decimal row still reaches its special position only through this snap, so the 2026-12-12 objection stands as it was; the occupancy and U tokens also still need carrying through `_site_statements` (handover entry, 2026-12-13).
 16. Keep at tier 3 as written: `TWIN_DISTANCE`, `CIF_ANGLE_CORRECT_MAX_DEG` (the WP-1028 band
     in the root CLAUDE.md), `SYMMETRY_ANGLE_TOL_DEG`, `MAX_HKL_GRID_POINTS` (the shape of the
     approved memory caps), `LINE_DISPERSION_TOL`, `NEAR_EDGE_EV` (an XAFS citation would move
@@ -220,7 +261,7 @@ generality judge calls it `holds`; any other verdict sends it to the maintainer.
     `RECIPE_ENGINE_DEFAULT_DECLINED`, `RECIPE_PLAN_STAGED`, `TOPAS_PHASE_TERM_READ`. **Ruled by Yue 2026-11-22:** tier 3 approved for the five, dated 2026-11-22 ("All as recommended").
 18. `SITE_TOL`: widen to GSAS-II's reach (2e-4 per coordinate) at tier 2 if the 564-setting
     orbit sweep and the rigid-body tilt case pass at it, else keep it at tier 3 with the
-    four-decimal case named. **Settled by Claude 2026-11-22, checked blind:** proposal as written: the measurement decides. Run the orbit sweep and the tilt case; widen to 2e-4 at tier 2 if they pass, else tier 3 naming the case.
+    four-decimal case named. **Settled by Claude 2026-11-22, checked blind:** proposal as written: the measurement decides. Run the orbit sweep and the tilt case; widen to 2e-4 at tier 2 if they pass, else tier 3 naming the case. **Reversed by Yue, 2026-12-13:** "revert Ruling 18. SITE_TOL stays 1e-4." A runner had built it that day (2e-4 at tier 2, both conditions passed). Grounds he accepted: the widening rested on one synthetic hematite-shaped fixture sitting exactly on the new 2e-4 boundary, and its miss is larger than four-decimal rounding explains; no real site on disk (0 of 550) falls between 1e-4 and 2e-4; practice's fractional reaches are pymatgen 1e-4, GSAS-II 2e-4 and TOPAS exact equality; 1e-4 already covers a coordinate rounded to four decimals; the stated-multiplicity snap reads the hematite fixture correctly either way. The practice table is `docs/practice.md` § How close a site must be to count as on a special position. `SITE_TOL`, `CHILD_SITE_TOL` and `bodies._SNAP_REACH` keep their main values and tiers.
 19. `HEAD_BYTES` and `gsas._GSAS_TIME_MAP_SCAN_BYTES`: one 64 kB sniff window, dropping the
     two escalations it makes redundant. The 2026-11-17 probe found no change in which reader
     claims any of the 210 files in `tests/data`. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the 2026-11-17 probe.
@@ -254,6 +295,50 @@ brief is in the 2026-11-21 handover entry).
 reading defaults.
 
 ## Handover log
+
+- **2026-12-14** — a repair of this log, by a maintainer session. The session-start scan
+  flagged this WP because `d6df923dd` was committed at 00:16 UTC on 14 Dec, after the
+  2026-12-13 entry's date. That commit only added the reverted tree's fast-selection
+  counts to the 2026-12-13 entry below. That entry is complete, so nothing is
+  reconstructed. PR #2205 merged it as `8857a8aeb`, and no other WP-2006 commit is dated
+  14 Dec. This repair touched only this log. PR #2192 (the readers rulings) is still open
+  on its own branch. *Next:* as the 2026-12-13 entry says.
+- **2026-12-13** — the crystallography and project half, by four ghostshift runners in turn. PR #2205.
+  The project-format capability's `refuses` field, which no format had set since WP-2013, is
+  gone. Ruling 18, which widened the special-position reach from 1e-4 to 2e-4 per
+  fractional coordinate, was built and then reverted the same day on Yue's ruling. The
+  reach stays 1e-4, and no reading of any file changes from that half. Ruling 15's build is
+  left for the next session.
+
+  *Done*: Ruling 14 (`17fd03473`): `ProjectFormat.refuses` and
+  `ProjectFormatCapability.refuses` retired, with a release note.
+  Ruling 18 built (`c9058a75a`, `57753156f`, `e5ad6b7b4`), then reverted on Yue's ruling of
+  2026-12-13 (§ Rulings 18 gives his grounds). The revert restores every file those commits
+  touched to `origin/main`: `symmetry.py`, `cif.py`, `twins.py`, `help.py`, `_audit.py`
+  (`SITE_TOL`, `CHILD_SITE_TOL` and `_SNAP_REACH` at their main values and tiers), the
+  manual's structure-files page, the skill's reading rows, and every fixture moved for the
+  wider reach. No fixture move was kept, since each one existed only to clear 2e-4. The
+  branch's hematite test asserted the orbit snap at 2e-4 and is dropped. Main's
+  `test_a_stated_multiplicity_puts_a_rounded_site_on_its_position` already reads hematite's
+  own four-decimal row (x + y = 1.5002) through the stated-multiplicity snap, so that path
+  stays asserted. The release note `wp2006c.numbers-that-move.md` is deleted. The survey
+  behind the ruling is saved in `docs/practice.md` § How close a site must be to count as on
+  a special position.
+  *Ruling 15*: hematite's row still depends on the stated-multiplicity snap, so the
+  2026-12-12 objection to Ruling 15 stands as it was. Not built in this PR: the occupancy and
+  U tokens still need carrying through `_site_statements`, a change of its own.
+  *Measured on the Ruling 18 build* (`.venv [dev]`, darwin/arm64), kept because the ruling
+  rests on it: the orbit sweep over gemmi's 564 settings, 81 216 sites, 0 invariant
+  failures at either reach. 25 CIF blocks (375 sites) and 8 project files (175 sites) under
+  `tests/data`, `~/rietx-local-data` and the bench cases: 0 multiplicity changes between
+  1e-4 and 2e-4.
+  Fast selection on the reverted tree (`9f07393b9`, `origin/main` at `7438fbe6f` merged in; `.venv [dev]`, darwin/arm64, one run): 18 249 passed, 552 skipped, 31 xfailed, 0 failed, 550 s. `tests.reader_output` exits 0 against `7438fbe6f`; `tests.audit_delta` finds no row changed.
+  *For Mike* (WP-1418 and WP-1918's Inherited): the two notes on the wider reach are marked
+  moot. One observation stands, since it predates the widening: `isotropy._silent` is not
+  invariant to an overall moment scale for a site 1.05e-4 to 4e-4 off the `P m -3 m` origin.
+  Next: (1) Ruling 15, then the rest of 7-13 and 19-22. (2) The five constants wait on Yue
+  (`TWIN_DISTANCE`, `CIF_ANGLE_CORRECT_MAX_DEG`, `SYMMETRY_ANGLE_TOL_DEG`,
+  `LINE_DISPERSION_TOL`, `NEAR_EDGE_EV`).
 
 - **2026-12-09** — PR #2066 merged: the maintainer approved the New project dialog's look, once
   its width was shown not to change as a file loads (660 px before and after, both GUIs, six

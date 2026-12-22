@@ -28,7 +28,7 @@ instrument.profile.x, phases.0.lor_size       gain   320370  dBIC   +783  resolv
 instrument.profile.y, phases.0.lor_strain     gain   187880  dBIC   +329  resolved False
 instrument.profile.w                          gain   156360  dBIC   +263  resolved True
 phases.0.gauss_size, instrument.profile.v     gain   128990  dBIC   +200  resolved False
-instrument.profile.u, phases.0.gauss_strain   gain    39380  dBIC    +45  resolved False
+instrument.geometry.axial_sl                  gain    97210  dBIC   +147  resolved True
 ```
 
 Each group's `gain` is the fall in χ² that freeing the group would give, predicted from the derivatives at the current values.
@@ -40,7 +40,7 @@ Read each group in this order:
 2. `resolved`.
    A group of two holds parameters whose effects on the pattern the data cannot tell apart.
    Here each instrument width pairs with the sample width of the same shape, Lorentzian with Lorentzian and Gaussian with Gaussian.
-   `best_or_none()` returns `None` when the top group is such a tie.
+   `best_or_none()` returns `None` when the top group is such a tie, or when its `delta_bic` (the next item) is not positive.
 3. `delta_bic`, the change in the Bayesian information criterion.
    It weighs the gain against one more parameter at this pattern's effective number of observations, and a positive value favours freeing.
    The [theory chapter](../theory/estimation.md#which-parameter-to-free-next) derives it.
@@ -61,15 +61,17 @@ This frees the instrument widths and asks again:
 
 <!-- output of examples/guides/next.py -->
 ```text
+instrument.geometry.axial_sl        gain 1385  dBIC +108.9
+instrument.geometry.axial_hl        gain 1141  dBIC +87.7
 instrument.source.lines.1.weight    gain  475  dBIC +31.5
-phases.0.atoms.2.occ                gain  214  dBIC +10.1
-phases.0.atoms.6.occ                gain  180  dBIC  +7.4
 ```
 
 The gain says how far a parameter can move χ², and nothing about whether it should move.
 Toby makes the same point about ranking by derivatives, with an example where the largest derivative is an instrument width and the broadening belongs to the sample {cite}`toby2024`.
+`axial_sl` and `axial_hl` are the two axial-divergence ratios, held at 0 by this instrument.
+A ratio on 0 is scored from where a stage freeing it would start, 0.02 for S/L and 0.01 for H/L, so its `seeded` is true and `seed_value` says from where.
+The two describe one asymmetry, so free one and ask again before freeing the other.
 `instrument.source.lines.1.weight` is the intensity of the Cu Kα2 line relative to Kα1, held at 0.5.
-The two occupancies are of sites that are full in fluorapatite.
 
 ## Narrow the question
 
@@ -84,17 +86,17 @@ The structure declared extinction at the start, so it is among them: an undeclar
 
 <!-- output of examples/guides/next.py -->
 ```text
-free phases.0.extinction next: predicted Δχ² 106, ΔBIC +1.4 (24 candidate(s) evaluated, 4 non-separable from the free set, 0 without leverage; noise floor 25.31)
+nothing clears the noise floor — the fit is converged for every separable held parameter (24 candidate(s) evaluated, 4 non-separable from the free set, 0 without leverage, 1 held back by a bound; noise floor 25.31)
 ```
 
-Extinction clears the noise floor, with a ΔBIC of +1.4.
-`best_or_none()` returns it, because it checks the floor and the tie and does not check ΔBIC.
-Read `delta_bic` before you free what `best_or_none()` names, since a negative one means the criterion prefers the fit without the parameter.
+Nothing clears the noise floor: the one Biso left falls under it, so the summary says so and `groups` is empty.
+`best_or_none()` returns `None` for the same reason: it names a parameter only when the top group clears the floor, is resolved and has a positive `delta_bic`.
+Where a group does clear the floor, it reads `delta_bic` on the top group only, and a lower group that ΔBIC admits is yours to weigh from `groups`.
 
-A positive `delta_bic` is not enough either.
-Extinction sits on its lower bound of 0, and the data push it below 0, so freeing it moves nothing.
-`suggest` predicts each gain as if the parameter could move both ways.
-Before you free a candidate, check that it is not on a bound, or measure it as the next section does.
+The candidate held back by a bound is extinction.
+It sits on its lower bound of 0 and the data push it below 0, so no value it can take moves χ².
+`suggest` scores each candidate by the gain it can reach inside its bounds, so extinction scores 0 and is listed in `bound_limited`.
+Its `gain_unbounded` of 106.3 is the gain it would have if it could go negative.
 
 The four non-separable candidates are the sample widths, which the free instrument widths already cover.
 
@@ -140,7 +142,8 @@ The raw-N figure counts every channel as an independent observation and overstat
 
 Whether to keep the parameter is still your decision.
 The data ask for a Kα2 line 7 % weaker than the nominal half.
-A line weight can also absorb a peak asymmetry the model lacks, and the two axial-divergence parameters were among the candidates `suggest` could not separate from the free set.
+A line weight can also absorb a peak asymmetry the model lacks, and `suggest` ranked the two axial-divergence ratios above it.
+Free one of them on the same re-solved branch and compare the two `delta_bic` values before keeping either.
 
 ```{warning}
 Compare against the re-solved branch, never against the fit as the stage left it.

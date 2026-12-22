@@ -19,6 +19,7 @@ from ..schemas.structure import (
     Cell,
     Phase,
     Structure,
+    label_segment_fault,
 )
 from . import magcif
 from .magnetic.scattering import check_group_is_structure_symmetry
@@ -787,23 +788,26 @@ _SITE_REFERENCE_TAGS = ("_atom_site_aniso_label", "_atom_site_aniso.label",
                         "_rietx_atom_site_moment.label")
 
 
-def _rename_repeated_labels(block, path: str) -> list[tuple[int, str, str]]:
-    """Give each atom site of ``block`` its own label, or refuse (WP-2140).
+def _rename_labels(block, path: str) -> list[tuple[int, str, str]]:
+    """Give each atom site of ``block`` a label a phase can hold, or refuse (WP-2140).
 
     Returns the renames, ``(row, old, new)``; the caller says them as
     ``ATOM_LABELS_RENAMED`` once the site list is final, since a site merged
     or dropped later moves every index after it.
 
-    The core dictionary makes ``_atom_site_label`` the key of its category, so
-    a label stated twice breaks the file's own rule, and a phase refuses one
-    (``Phase._labels_are_unique``).  Where nothing else in the file names a
+    A phase refuses a repeated label and one that cannot be a dot-path
+    segment (``Phase._labels_are_unique``).  The core dictionary makes
+    ``_atom_site_label`` the key of its category, so a label stated twice
+    breaks the file's own rule.  Where nothing else in the file names a
     repeated label, renaming the repeats loses nothing, so they are renamed in
-    the block itself, before any column is read by label, and said as
-    ``ATOM_LABELS_RENAMED``.  Where a loop this reader reads names one
-    (:data:`_SITE_REFERENCE_TAGS`), the file does not say which site that row
-    belongs to, so the file is refused, naming the labels and the loop.
+    the block itself, before any column is read by label.  Where a loop this
+    reader reads names one (:data:`_SITE_REFERENCE_TAGS`), the file does not
+    say which site that row belongs to, so the file is refused, naming the
+    labels and the loop.  A label stated once that cannot be a segment
+    (``O1.a``, ``3``) names one site wherever it appears, so it is renamed in
+    those loops too.
     """
-    from .twins import renamed_repeats
+    from .twins import renamed_labels
 
     for tag in ("_atom_site_label", "_atom_site.label"):
         column = block.find_values(tag)
@@ -812,10 +816,19 @@ def _rename_repeated_labels(block, path: str) -> list[tuple[int, str, str]]:
     else:
         return []
     labels = [gemmi.cif.as_string(column[k]) for k in range(len(column))]
-    renames = renamed_repeats(labels)
+    species = None
+    for tag in ("_atom_site_type_symbol", "_atom_site.type_symbol"):
+        types = block.find_values(tag)
+        if len(types) == len(column):
+            species = [gemmi.cif.as_string(types[k]) for k in range(len(types))]
+            break
+    renames = renamed_labels(labels, species)
     if not renames:
         return []
-    repeated = sorted({old for _, old, _ in renames})
+    counts: dict[str, int] = {}
+    for label in labels:
+        counts[label] = counts.get(label, 0) + 1
+    repeated = sorted({old for _, old, _ in renames if counts[old] > 1})
     for tag in _SITE_REFERENCE_TAGS:
         named = {gemmi.cif.as_string(v) for v in block.find_values(tag)}
         if named & set(repeated):
@@ -828,6 +841,15 @@ def _rename_repeated_labels(block, path: str) -> list[tuple[int, str, str]]:
     for k, _, new in renames:
         # a column holds raw CIF tokens: quoted where the label needs it
         column[k] = gemmi.cif.quote(new)
+    # a label stated once is the one site's in every loop that names it
+    once = {old: new for _, old, new in renames if counts[old] == 1}
+    if once:
+        for tag in _SITE_REFERENCE_TAGS:
+            refs = block.find_values(tag)
+            for k in range(len(refs)):
+                old = gemmi.cif.as_string(refs[k])
+                if old in once:
+                    refs[k] = gemmi.cif.quote(once[old])
     return renames
 
 
@@ -994,10 +1016,12 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     ``moment_ions`` and ``moment_g`` state, per site label, the two quantities
     no magnetic dictionary carries: the ion whose form factor the moment
     scatters with (``{"Mn1": "Mn3+"}``) and the Landé g a 4f moment needs.
-    Where ``moment_ions`` says nothing the site's own type symbol is used and a
-    ``CIF_MAGNETIC_ION_UNCHARGED`` diagnostic reports it, because MAGNDATA
-    writes a bare ``Mn`` for a site that is chemically Mn³⁺ and the two form
-    factors differ.  A key of either that names no ``_atom_site_moment`` row is
+    Where ``moment_ions`` says nothing the site's own type symbol is used.  A
+    bare one (MAGNDATA writes ``Mn`` for a site that is chemically Mn³⁺) is
+    read as its element's most common ICSD oxidation state and reported as
+    ``MAGNETIC_ION_ASSUMED``, a warning naming the alternatives (the #1806 ruling);
+    one whose common ion carries no moment (``Ti``: Ti⁴⁺) is refused, naming
+    the ions to state.  A key of either that names no ``_atom_site_moment`` row is
     refused (:class:`~rietx.crystallography.magcif.MagCifError`), since a
     misspelled label would leave its site on that default in silence.
 
@@ -1037,7 +1061,18 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     # would name the wrong cause (issue #1063, item 3)
     magcif.refuse_draft_tags(text, path)
     source = _structure_block(doc, path, diagnostics)
-    renames = _rename_repeated_labels(source, path)
+    renames = _rename_labels(source, path)
+    # a caller keys moment_ions and moment_g by the file's own label; a label
+    # stated once and renamed for being no path segment (``Mn(1)`` to
+    # ``Mn_1_``) is the one site under either spelling (WP-2140)
+    spelled = [old for _, old, _ in renames]
+    respelled = {old: new for _, old, new in renames
+                 if spelled.count(old) == 1 and label_segment_fault(old) is not None}
+    if respelled:
+        moment_ions = ({respelled.get(k, k): v for k, v in moment_ions.items()}
+                       if moment_ions else moment_ions)
+        moment_g = ({respelled.get(k, k): v for k, v in moment_g.items()}
+                    if moment_g else moment_g)
     small = _gemmi_or_value_error(
         lambda: gemmi.make_small_structure_from_block(source), path,
         "could not be read as a small-molecule CIF")
@@ -1297,33 +1332,35 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                         suggestion=None))
             # The ion is the one quantity a magCIF cannot state (there is no
             # such item in ``cif_mag.dic``), so it falls back on the site's own
-            # type symbol and ``magnetic_diagnostics`` reports that it did. A
-            # bare element symbol this table cannot resolve *neutrally* -- every
-            # lanthanide/actinide it carries only ionic <j0> curves for -- gets
-            # one further fallback: the element's majority oxidation state that
-            # is magnetic (WP-1327 D1; issue-magnetic-form-factor option (b)),
-            # reported as MAGNETIC_ION_ASSUMED rather than
-            # CIF_MAGNETIC_ION_UNCHARGED, since it is a stronger substitution
-            # than the neutral-atom one.
+            # type symbol. A bare one is read as its element's most common
+            # ICSD oxidation state (the #1806 ruling) and ``magnetic_diagnostics``
+            # reports MAGNETIC_ION_ASSUMED; one whose common ion carries no
+            # moment, or has no row, is refused here, naming the ions to state.
             ion = moment.ion or atom.species
             g = moment.g
-            if not moment.ion and not form_factor.has_ion(ion):
-                assumed = form_factor.resolve_assumed_ion(ion)
-                if assumed is not None:
-                    assumed_ions[label] = assumed
-                    ion = assumed[0]
-                    # g is the second quantity magCIF cannot state, and the
-                    # same reasoning applies one step further: an ion this
-                    # module *assumed* (never one a caller stated) that turns
-                    # out to need an explicit g (every lanthanide/actinide
-                    # here does) gets its free-ion Hund's-rule g_J defaulted
-                    # too, rather than refusing on a quantity the file could
-                    # never have carried either way (WP-1327 D-lande-g).
-                    if g is None and form_factor.needs_explicit_g(ion):
-                        default_g = form_factor.assumed_lande_g(ion)
-                        if default_g is not None:
-                            assumed_g[label] = default_g
-                            g = default_g
+            if not moment.ion and form_factor.is_bare(ion):
+                try:
+                    reading = form_factor.read_bare_label(ion)
+                except (KeyError, ValueError) as exc:
+                    raise magcif.MagCifError(
+                        f"{path}: site {label!r} carries a moment and its "
+                        f"type symbol {ion!r} states no charge. {exc.args[0]} "
+                        f"Pass moment_ions={{{label!r}: '<ion>'}} to "
+                        f"Structure.from_cif.") from exc
+                assumed_ions[label] = (reading.ion, reading.text())
+                ion = reading.ion
+                # g is the second quantity magCIF cannot state, and the
+                # same reasoning applies one step further: an ion this
+                # module *assumed* (never one a caller stated) that turns
+                # out to need an explicit g (every lanthanide/actinide
+                # here does) gets its free-ion Hund's-rule g_J defaulted
+                # too, rather than refusing on a quantity the file could
+                # never have carried either way (WP-1327 D-lande-g).
+                if g is None and form_factor.needs_explicit_g(ion):
+                    default_g = form_factor.assumed_lande_g(ion)
+                    if default_g is not None:
+                        assumed_g[label] = default_g
+                        g = default_g
             atoms[j] = atom.model_copy(update={
                 "moment": moment.model_copy(update={"ion": ion, "g": g})})
         if diagnostics is not None and magnetic_symmetry is not None:

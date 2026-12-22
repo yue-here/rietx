@@ -17,7 +17,7 @@ name = "rietx"
 # shipped.  The value itself is stamped into every RefinementResult's Provenance
 # and every history node, so a stale one mislabels the provenance of real
 # results, and the release workflow refuses a tag that disagrees with it.
-version = "1.14.0.dev0"
+version = "1.15.0.dev0"
 description = "Python-API-first analysis and Rietveld refinement of powder diffraction data"
 readme = "README.md"
 license = "MIT"
@@ -105,6 +105,15 @@ viz = []
 # nothing a base install lacks, and installing it never needs node.
 gui = []
 jax = ["jax>=0.4.30"]
+# NeXus/HDF5 pattern files (WP-1316, issue #135): read_pattern opens a .nxs/.h5
+# reel only with h5py installed.  An extra because it can only *add* a format
+# (the numba precedent in src/rietx/io/CLAUDE.md): there is no pure-python
+# HDF5, so without it the format is recognised, refused by name with this
+# install line, and reported unavailable by capabilities().  Named for the
+# dependency, not a NeXus definition, since attribute-less HDF5 reads too.
+# The floor is not a measured one: the reader uses File, visititems and attrs,
+# unchanged across h5py 3.x; it was written and tested against 3.16.
+hdf5 = ["h5py>=3.8"]
 # EXPERIMENTAL, and deliberately not part of [dev]: torch is a ~500 MB
 # dependency whose CPU Jacobian is ~10x slower than the analytic numpy one and
 # whose Apple-GPU path is slower still (measured — docs/milestones/v0.4.md).
@@ -152,19 +161,24 @@ docs = [
 # which brings its own kernel.
 notebooks = ["ipykernel>=6.29", "nbclient>=0.10", "nbformat>=5.10"]
 dev = [
-    # Two user-facing extras ride along rather than being restated here: docs
+    # Three user-facing extras ride along rather than being restated here: docs
     # so tests/test_manual.py builds the theory manual in the standard suite
-    # instead of importorskip-ing out, and notebooks so the display tests and
-    # the tutorials meet a real kernel.
-    "rietx[docs,notebooks]",
+    # instead of importorskip-ing out, notebooks so the display tests and
+    # the tutorials meet a real kernel, and hdf5 so the NeXus reader's tests
+    # run rather than skip (its no-h5py path is tested by blocking the import).
+    "rietx[docs,notebooks,hdf5]",
     # <9.2 until a pytest-xdist release carries the fix for pytest-xdist#1386:
     # 9.2.0 moved the node id xdist rewrites to group a case, so every
     # xdist_group mark is ignored (tests/conftest.py, `_refuse_ungrouped`)
     "pytest>=8,<9.2",
     # `-n auto --dist loadgroup` is how the suite is meant to be run; the
     # expensive shared fixtures are pinned to a worker by xdist_group marks
-    # (tests/conftest.py), so this is not an optional accelerator
-    "pytest-xdist>=3.6",
+    # (tests/conftest.py), so this is not an optional accelerator.
+    # <3.9 because 3.9.0 sends a case's group beside its node id, never in
+    # it (the #1386 fix): grouping holds, but `_refuse_ungrouped` reads the
+    # "@" xdist no longer writes and refuses every marked case.  Lift it with
+    # the pytest cap above once the guard reads the new channel.
+    "pytest-xdist>=3.6,<3.9",
     "hypothesis>=6",
     "ruff",
     # TEST ORACLE ONLY, for crystallography/representation/irreps.py: an independent
@@ -184,6 +198,13 @@ Documentation = "https://rietx.org/docs/"
 
 [project.scripts]
 rietx = "rietx.cli:main"
+
+# PyInstaller's documented route for a library to ship its own hook (WP-1950,
+# issue #898): an application freezing rietx gets the data files, the browser
+# pages, the kernel wheel and the version metadata without naming any of them.
+# `src/rietx/__pyinstaller/hook-rietx.py` says what each is for.
+[project.entry-points.pyinstaller40]
+hook-dirs = "rietx.__pyinstaller:get_hook_dirs"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/rietx"]
@@ -205,20 +226,20 @@ exclude = ["**/CLAUDE.md"]
 "docs/skill/rietx" = "rietx/data/skill/rietx"
 
 [tool.hatch.build.targets.sdist]
+# What a build reads, named, so a new directory stays out until someone lists
+# it.  It was a list of excludes until WP-2377, and that failed three times: a
+# bare "gui" dropped src/rietx/gui's python modules, .gitignore's `!` negations
+# outrank a directory exclude, and docs/wp's screenshots took 1.14.0 to 131 MB,
+# past PyPI's 100 MB per file.  Hatchling adds pyproject.toml, .gitignore,
+# README.md and the licence files itself.
 # tests/ stays out: the QARR round-robin patterns are not redistributable
-# outside the IUCr distribution, and the data + darwin-only goldens are
-# ~25 MB nobody installs.  gui/ is the TS workspace; the wheel carries the
-# committed build output under src/rietx/gui/static instead.
-# Leading slashes are load-bearing: these are gitignore-style patterns, and a
-# bare "gui" also matched src/rietx/gui — which silently dropped the GUI
-# server's *python* modules from every build while .gitignore's
-# `!src/rietx/gui/static/**` negation kept the static assets, so the wheel
-# imported until capabilities() touched gui.textdoc (caught by the fresh-venv
-# smoke test, 2026-08-16).  /gui/index.html still needs naming beside /gui:
-# its own `!` negation (vite's entry module) outranks the directory exclude.
-# kernels/ is a distribution of its own, rietx-kernels, built from its own tag
-# (WP-1940).
-exclude = ["/tests", "/gui", "/gui/index.html", "/kernels"]
+# outside the IUCr distribution.
+only-include = [
+    "src/rietx",
+    "docs/skill/rietx",  # the wheel's force-include above
+    "ATTRIBUTION.md",
+    "CITATION.cff",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

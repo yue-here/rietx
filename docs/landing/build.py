@@ -253,10 +253,10 @@ if __name__ == "__main__":
         for nb in notebooks(ref):
             (out / "notebooks" / nb.name).write_bytes(nb.data)
         for name in PAGES:
-            (out / name).write_text(assemble(True, name, ref), encoding="utf-8")
+            (out / name).write_text(assemble(True, name, ref), encoding="utf-8", newline="\n")
     else:
         out = HERE / "dist"
         out.mkdir(exist_ok=True)
         for name in PAGES:
-            (out / name).write_text(assemble(False, name, ref), encoding="utf-8")
+            (out / name).write_text(assemble(False, name, ref), encoding="utf-8", newline="\n")
     print("wrote", out)

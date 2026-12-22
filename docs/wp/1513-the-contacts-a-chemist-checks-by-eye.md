@@ -1,9 +1,8 @@
 # WP-1513 — The contacts a chemist checks by eye
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — task 1 merged (PR #1608), tasks 2-6 open
+Milestone: unscheduled · Status: ✅ 2026-12-12 — the census shipped (tasks 1, 4); Yue ruled build nothing more (12-11), so tasks 2 and 3 closed unbuilt and task 5 had nothing left to document
 Track: Data and metadata in, a structure out
 Depends on: —
-Priority: P3 2026-09-28 — a view over what the package already computes, plus the diagnostic that reads it; the person caught the clash by eye
 
 ## Goal
 
@@ -88,17 +87,24 @@ neither pattern.
       without a fit, sharing `_neighbours`, with its limits stated. A test
       puts an image pair across the cell boundary at a coordinate above 0.5
       (the run's defect class) and asserts the pair is found.
-- [ ] A diagnostic on Rietveld results for a non-bonded, fully occupied pair
+- [x] A diagnostic on Rietveld results for a non-bonded, fully occupied pair
       closer than a stated floor (a sum of van der Waals radii less a
       tolerance, the source cited). Code named at review, with its `help.py`
-      entry and a `Diagnostic.suggestion`.
-- [ ] Partial occupancy handled as above, with a test on a split site.
-- [ ] Cost stated for a large cell: the census on a few-hundred-atom P1
+      entry and a `Diagnostic.suggestion`. *Closed unbuilt, 2026-12-11: Yue ruled
+      "build nothing for now" (handover entry of that date).*
+- [x] Partial occupancy handled as above, with a test on a split site. *Closed
+      unbuilt with task 2, 2026-12-11.*
+- [x] Cost stated for a large cell: the census on a few-hundred-atom P1
       supercell, timed as a range.
-- [ ] Manual Part 1 and the api surface partition.
-- [ ] Skill: a reference row for the shape "writing your own search loop":
+- [x] Manual Part 1 and the api surface partition. *Closed with nothing added,
+      2026-12-12: the census is in `reference/derived.md` § Without a fit, and
+      every name it puts on the surface is documented (see that day's entry).*
+- [x] Skill: a reference row for the shape "writing your own search loop":
       `predict()`, `set_values` on DOF deltas, this census. Tagged
-      `(Measured: solution case 1)`.
+      `(Measured: solution case 1)`. *Closed with no new row, 2026-12-11,
+      settled by Claude under the 2026-11-30 and 2026-12-09 skill rulings
+      and WP-1338's cheapest-place rule: each piece already has a place (see
+      the 2026-12-11 entry).*
 
 ## Acceptance
 
@@ -117,6 +123,178 @@ with a planted clash and on none of the bundled acceptance structures.
   candidate for the floor. Read before citing.
 
 ## Handover log
+
+- **2026-12-12** — closed (ghostshift runner, PR #2198). Nothing was left to
+  build or document. The census, rietx's bond and contact table for any
+  coordinates with no fit, was already in the manual with a run example and
+  its measured cost, and every name it adds to the public API is documented.
+  Yue's 12-11 ruling closed the short-contact warning and the occupancy rule
+  unbuilt. This session retired three pointers that still named those tasks
+  as pending, and corrected one docstring sentence the 12-09 entry flagged.
+  - *Done.* Task 5 ticked with no change. `rx.geometry_table` is in
+    `reference/derived.md` § Without a fit (executed example, the 200-atom
+    cap it lifts, the timing). Against the derived API surface, it and every
+    member of `GeometryTable`, `GeometryDistance`, `GeometryAngle`,
+    `GeometryTorsion` and `GeometryRequest` count as documented, and none is
+    in `tests/api_surface_deferred.txt`. Docstrings: `geometry_table`'s
+    split-site sentence and `test_the_census_keeps_a_split_site_and_lists_its_halves_as_bonded`
+    no longer say task 3 may change the listing; `_check_child_cell` no
+    longer says the child's group is never asked for cell ties, since
+    `geometry_table` applies them to the stored cell after the check.
+  - *Settled by Claude.* The child-cell sentence: the docstring now states
+    the divergence from the parameter table instead of the code being
+    changed to match it. Grounds: the 12-09 review called it "one sentence to
+    align" and measured no changed row on 69 children; a code change would
+    add behaviour after a build-nothing ruling. Alternative: skip the child's
+    ties for a `parent_cell` phase, which would make the census equal the
+    table by construction.
+  - *Forward.* WP-1517's `### Inherited` now says row 8 (the ring clash) has
+    a census and no diagnostic, so it counts as raised only if the agent
+    calls the census unprompted.
+  - *Gates* (Apple M4, macOS arm64, `.[dev]` venv, on `a32e09cdc`). Fast
+    selection: 17826 passed, 536 skipped, 31 xfailed, 0 failed, in 724 s.
+    No test was added. `test_manual_api`, `test_manual`,
+    `test_geometry_table` and `test_docs_consistency` together: 192 passed,
+    1 skipped. Sphinx `-W` clean. Ruff and ruff format clean. CI's vale
+    steps: 0 errors, and this branch writes no line under `docs/docs`.
+    `skill_caps`, `skill_surface`, `audit_delta`, `rulebook_limits`,
+    `code_references --delta`: exit 0. `tests.reader_output`: exit 0,
+    unchanged. `/code-review` skipped: the `.py` diff is docstrings only. No
+    audit row or heuristic was added, so no generality review.
+  - *Next.* None for this WP. Reopen the warning only on the observation the
+    12-11 entry names: a user who hits a clash a full-occupancy warning would
+    have caught.
+
+- **2026-12-11** — the short-contact warning, docs only, recorded by a cloud session. **Ruled
+  by Yue, 2026-12-11: option A, build nothing for now** ("build nothing for now"). Contacts stay
+  a listed field and nothing judges them. Tasks 2 and 3 close unbuilt. The 12-11 entry keeps
+  the design and the measurements, so the call can be reopened. What would flip it: a user who
+  hits a clash that a full-occupancy warning would have caught. Task 5 (the manual's Part 1 and
+  the API partition) was listed as waiting on this call. Whether anything is left in it for the
+  census alone is for the next session to check before it closes the WP.
+- **2026-12-11** — tasks 4 and 6 (ghostshift runner, PR #2181). The census's
+  cost is now stated: a few hundred atoms take one to a few seconds, so a
+  search loop runs it on a candidate rather than on every move. The skill
+  task closed with nothing added, because every piece it named already has a
+  place. The short-contact warning (task 2) was designed and measured but not
+  built. Measured on the package's own structures, a warning built on van der
+  Waals radii is either silent only after several exclusions or fires on
+  almost every oxide. The blind check also found that the run which motivated
+  it would not have been caught: its clash sat between two half-occupied
+  sites. Whether to build it is Yue's call, brought below. Tasks 2, 3 and 5
+  wait on it.
+  - *Done.* Task 4: `geometry_table`'s docstring and the manual's
+    `reference/derived.md` § Without a fit give the measured cost. Task 6:
+    closed, no skill row. That a coordinate DOF is a step from where the fit
+    began is in `help.py`'s `phases.*.atoms.*.dof.*` entry. `predict` and
+    `rx.geometry_table` are in the skill's `references/api.md`, and the
+    census's docstring names the search-loop use. Adding a row would restate
+    them, and `rietx.solve`, which replaces a hand-written loop, is not public
+    yet.
+  - *Measured* (Apple M4, macOS arm64, `.[dev]` venv, under load 6-10).
+    `rx.geometry_table` on structures expanded to P 1 supercells, three runs
+    each: quartz ×3³ 243 atoms 1.57-1.68 s; quartz ×4³ 576 atoms
+    5.74-7.72 s; calcite ×2³ 240 atoms 1.02-1.18 s; gypsum ×2³ 384 atoms
+    3.51-3.91 s; forsterite ×2³ 224 atoms 0.92-1.05 s; grossular 160 atoms
+    0.59-0.61 s.
+  - *Measured, for task 2.* Each non-bonded pair's van der Waals overlap
+    (sum of Bondi 1964 radii, Mantina 2009 for main-group elements Bondi
+    lacks, minus the distance), with bonds by the package's rule, over the 21
+    phases of `tests/data/polyhedra_phases.json` and the 16 CIFs in
+    `tests/data`. Pairs two bonds apart overlap by 0.5-1.4 Å on most
+    inorganic phases (corundum Al···Al 2.66 Å, 1.02 Å). Three bonds apart,
+    up to 0.93 Å (andalusite Si···O 2.69 Å). Four or more bonds apart,
+    gypsum's H···O hydrogen bond at 1.82 Å overlaps 0.90 Å. A rule that
+    judges only two non-metals more than three bonds apart, never a pair
+    that can hydrogen-bond, at overlap ≥ 0.4 Å, is silent on all 21 phases
+    and on 15 of the 16 CIFs. It fires on the published glutaric
+    acid–isonicotinamide cocrystal (`cod_1567181.cif`: H···H 1.87 Å, C···H
+    2.48 Å), and on benzoic acid's two half-occupied carboxyl H atoms
+    1.16 Å apart, which an occupancy rule removes. The script is not
+    committed.
+  - *Blind check.* The `decision-check` agent took seven calls without the
+    author's pick. It agreed on six. On the seventh, whether to build the
+    warning, it raised two facts the author had missed and leaned to not
+    building it. Under the funnel's "by reason" rule the author adopts that
+    pick, and the call is brought because its crux is a value judgement.
+    Settled, if the warning is built: Bondi plus Mantina radii, a pair with
+    an element in neither table not judged; 0.4 Å below the radii sum;
+    level "warning"; a pair whose occupancies sum to at most 1 skipped and
+    named; the code `SHORT_CONTACT`, the term checkCIF and the CSD use and
+    the CIF `_geom_contact` category's meaning.
+  - *Question for Yue: should a fit warn about a short non-bonded contact?*
+    1. **The decision.** Whether a Rietveld fit should warn when two atoms
+       that are not bonded sit closer than chemistry allows (task 2), or
+       leave the contacts as numbers the reader judges. It comes to you
+       because its crux is a value judgement nothing written settles, and a
+       built warning is a threshold row your rules send to you.
+    2. **Why it matters.** Every Rietveld result already lists each atom's
+       contacts out to 3.5 Å with their distances, and so does
+       `rx.geometry_table` with no fit. Nothing judges them. The proposed
+       warning would compare each contact with the sum of the two atoms'
+       van der Waals radii. Those radii describe molecules touching, not
+       ions in a framework: in corundum two Al atoms sit 1 Å inside their
+       radii sum, and that is the correct structure. So a usable warning
+       must decide which pairs it judges. Every such exclusion is rietx's own
+       choice, tuned on our own structures. Two kinds of correct contact it
+       would still flag can be named: a hydrochloride's N–H···Cl⁻ contact
+       near 2.2 Å, and a halogen bond such as C–I···N near 2.9 Å (distances
+       from recall, not measured). The run that motivated this WP would not
+       have been caught, because its clash was between two half-occupied
+       sites. A wrong choice either flags correct salts and cocrystals or
+       stays silent. It reaches structure-solution and molecular-crystal
+       users only. Importance: minor.
+    3. **Aim.** Trust in a refinement nobody drove by hand (Design Rule 1),
+       for agents solving molecular structures, against your rule that
+       attention is a cost and a number is a record field.
+    4. **Options.**
+       - *A. Build nothing.* The contacts stay a listed field. Tasks 2 and 3
+         close unbuilt. Task 3 shrinks to one question: a half-occupied atom
+         next to its own image is listed as a bond 0.004 Å long, and the
+         listing's note already gives both readings. Undoable: the design
+         and measurements are in this entry.
+       - *B. Build the warning for two non-metals more than three bonds apart,
+         never a pair that can hydrogen-bond, at 0.4 Å inside the radii
+         sum.* Measured silent on 36 of 37 bundled structures. It fires on
+         one published powder structure, whose H···H contact at 1.87 Å
+         checkCIF would also flag. Cost: about a day, a new diagnostic code,
+         a help entry and a tier-3 threshold row. Undoable by removing the
+         code.
+       - *C. Build it only for pairs in different molecules*, as checkCIF's
+         intermolecular contact test does, with hydrogen-bond and
+         halogen-bond typing. Silent on every framework by construction.
+         Cost: more than B, since rietx has no molecule or bond-type
+         perception yet. Not measured.
+       - Dropped: judging every non-bonded pair, because it fires on almost
+         every oxide.
+    5. **Practice.** From recall and the project survey, partly checked.
+       TOPAS and GSAS-II list distances and do not judge them; TOPAS's
+       anti-bump penalty uses a distance the user declares (not checked in
+       its manual). checkCIF (PLATON) warns about short intermolecular
+       contacts at publication: H···H below 2.4 Å between molecules and
+       2.0 Å within one (checked, WinGX help page). Its general rule for
+       other atoms was not reached. MolProbity counts a "serious clash" at
+       0.4 Å overlap between atoms more than three bonds apart, with
+       hydrogen bonds typed (project survey, `docs/practice.md` § Which
+       pairs inside a molecule a contact term checks). No Rietveld program
+       was found that warns at fit close.
+    6. **Recommendation.** A, a lean. The crux is whether rietx should own a
+       verdict on a radii floor that no caller stated. The motivating case
+       would not have been caught, and B has nameable false alarms, so the
+       warning buys little over the listed distances. B loses there; it
+       would win if a user hit a clash that a full-occupancy warning would
+       have caught. That observation would flip the pick.
+  - *Gates* (Apple M4, macOS arm64, `.[dev]` venv, on `8f0851354`). Fast
+    selection: 17681 passed, 501 skipped, 31 xfailed, 0 failed, in 737 s.
+    No test was added, so no count should move. `test_docs_consistency`:
+    64 passed, 1 skipped. CI's four vale steps: 0 errors, no warning on a
+    line this branch wrote. Ruff clean. `tests.reader_output`: unchanged.
+    `/code-review` skipped: the only `.py` change is four docstring lines.
+    No audit row or heuristic was added, so no generality review.
+  - *Next.* Yue's answer decides the rest. Under A: close tasks 2 and 3 with
+    the reason above, close task 5 (nothing new to document), and close the
+    WP. Under B or C: build task 2 with the settled choices above, then task
+    3's occupancy test, then task 5's manual page.
 
 - **2026-12-09** — PR #1608 merged, so task 1 is on `main`: `rx.geometry_table` gives the fit's
   bond and contact table for any coordinates, with no fit. Tasks 2-6 stay open. One sentence to

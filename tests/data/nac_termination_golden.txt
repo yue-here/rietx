@@ -22,7 +22,8 @@ Refinement.summary: converged (rietveld)
     region ##°: #% of χ², max|Δ|/σ=#
     region ##°: #% of χ², max|Δ|/σ=#
     serial correlation (DW): #, esds inflated ×#
-  next: free phases.#lor_strain, predicted ΔBIC # at N_eff # (Δχ² #e#)
+  fixed parameters to consider: # of # by predicted ΔBIC, each freed alone; # more left out, strongly correlated with the free ones
+    free one only if it means something physically for this specimen; ref.suggest(data) ranks them
   deliverable: qpa
     background.absorption worst: phases.#atoms.#biso R²=#
     #: # ± #
@@ -30,6 +31,7 @@ Refinement.summary: converged (rietveld)
   protocol:
     plan: scale_bkg, zero, cell, profile_w, profile, biso
     held: # symmetry-locked, # user-fixed, # wavelength-blocked
+    fit range: ##° of the file's ##° (# of # points); # % of the file's counts outside, in # spans
     N points=#, N reflections=#, effective obs=#
     σ source: file
   provenance: rietx #, backend=numpy, solver=lm

@@ -406,17 +406,21 @@ def test_the_built_app_is_served_and_plotly_is_not(blank):
     assert client.get("/assets/nope.js")[0] == 404
 
 
-def test_the_rebuilt_page_is_served_beside_todays(blank):
-    """`/next` serves the rebuild's page (WP-2215) and `/` stays today's."""
+def test_one_page_is_served_and_next_is_gone(blank):
+    """Since the swap `/` is the only page, and its old address is gone (WP-2378).
+
+    `/next` served the rebuilt page beside the first one until the swap. It
+    does not redirect: nobody outside the project kept it, and `--new`, which
+    opened it, is gone too.
+    """
+    from rietx.gui.server import main
+
     _, client = blank
     for path in ("/next", "/next/"):
-        status, payload = client.get(path)
-        assert status == 200
-        assert 'src="/assets/next.js"' in payload["raw"]
-        assert "/assets/app.js" not in payload["raw"]
-    assert 'src="/assets/app.js"' in client.get("/")[1]["raw"]
-    assert client.get("/assets/next.js")[0] == 200
-    assert client.get("/assets/next.css")[0] == 200
+        assert client.get(path)[0] == 404, path
+    assert client.get("/index.html")[0] == 200
+    with pytest.raises(SystemExit):
+        main(["--new", "--no-open"])
 
 
 def test_the_placeholder_explains_itself_when_the_dist_is_absent(blank, tmp_path,
@@ -461,6 +465,24 @@ def test_new_open_and_recent_round_trip(blank, tmp_path, pattern_file):
 
     status, payload = client.post("/api/project/open", {"path": str(tmp_path)})
     assert status == 400 and payload["error"]["code"] == "PROJECT_ERROR"
+
+
+def test_the_recent_list_keeps_a_fixed_number(tmp_path, pattern_file):
+    """The oldest entry goes when one more is opened (WP-2386); its project stays."""
+    from rietx.gui.session import _MAX_RECENT
+
+    state = tmp_path / "state"
+    state.mkdir()
+    old = [{"path": str(tmp_path / f"p{i:02d}.rex")} for i in range(_MAX_RECENT)]
+    (state / "recent.json").write_text(json.dumps(old), encoding="utf-8")
+    root = tmp_path / "new.rex"
+    _project(root, pattern_file)
+    session = GuiSession(state_dir=state)
+    session.project_open({"path": str(root)})
+    names = [row["name"] for row in session.recent()]
+    session.close()
+    assert len(names) == _MAX_RECENT
+    assert names[0] == "new.rex" and names[-1] == f"p{_MAX_RECENT - 2:02d}.rex"
 
 
 def test_a_moved_project_stays_on_the_recent_list_until_removed(tmp_path, pattern_file):
@@ -638,7 +660,7 @@ def test_open_says_what_the_readers_repaired(blank, tmp_path, pattern_file):
     """
     from tests.test_project import _BARE, _age_log, _bare_occ
 
-    _, client = blank
+    session, client = blank
     clean = tmp_path / "clean.rex"
     _project(clean, pattern_file)
     status, doc = client.post("/api/project/open", {"path": str(clean)})
@@ -669,6 +691,18 @@ def test_open_says_what_the_readers_repaired(blank, tmp_path, pattern_file):
     assert (left["level"], left["where"], left["value"]) == (
         "warning", ["phases.0.atoms.1.occ"], -2.0)
     assert "-2.0 in n0000" in left["message"]
+
+    # each row says how it prints, from the filter the result's rows go
+    # through (WP-2037), so the panel folds a read row as it folds a fit's
+    from rietx.schemas.results import diagnostic_view
+    read = session.project.data_diagnostics + session.project.history_diagnostics
+    sent = {d["code"]: d for d in doc["data_diagnostics"] + doc["history_diagnostics"]}
+    rows = diagnostic_view(read)
+    assert len(rows) == len(sent) == 3
+    for row in rows:
+        item = sent[row.diagnostic.code]
+        assert (item["full"], item["warning_under"]) == (row.full, list(row.warning_under))
+    assert restored["warning_under"] and not restored["full"]
 
     # the session's own read, so a reload's GET says the same, item for item
     status, again = client.get("/api/project")
@@ -859,6 +893,36 @@ def test_spacegroup_route_names_the_free_cell_parameters(blank):
     assert status == 404, payload
     assert payload["error"]["where"] == ["space_group"]
     assert "unknown space group symbol" in payload["error"]["message"]
+
+
+def test_spacegroups_route_lists_every_setting_from_gemmi(blank):
+    """The space-group dialog's list is gemmi's table, settings and all.
+
+    Project-free like the lookup.  Every row resolves through the same
+    ``get_spacegroup`` the change verb uses, to the ``xhm`` the row carries,
+    so a row the list offers is a symbol the dialog accepts.  A symbol with
+    two origin choices or two choices of axes is two rows, each saying which,
+    so the list never settles the setting for the person (design Rule 1).
+    """
+    import gemmi
+
+    from rietx.crystallography.symmetry import get_spacegroup
+
+    _, client = blank
+    status, payload = client.get("/api/spacegroups")
+    assert status == 200, payload
+    rows = payload["space_groups"]
+    assert len(rows) == len(list(gemmi.spacegroup_table()))
+    assert {r["number"] for r in rows} == set(range(1, 231))
+    for r in rows:
+        assert get_spacegroup(r["xhm"]).xhm() == r["xhm"], r
+    by = {r["xhm"]: r for r in rows}
+    assert by["P 63/m"] == {"number": 176, "xhm": "P 63/m", "short": "P63/m",
+                            "system": "hexagonal", "setting": ""}
+    assert [by[f"F d -3 m:{o}"]["setting"] for o in "12"] == ["origin choice 1", "origin choice 2"]
+    assert [by[f"R -3 m:{a}"]["setting"] for a in "HR"] == ["hexagonal axes", "rhombohedral axes"]
+    assert by["R -3 m:H"]["system"] == "trigonal"
+    assert by["P 1 21/c 1"]["short"] == "P21/c"
 
 
 def test_the_wizard_carries_the_files_optics_into_the_source(blank, tmp_path):
@@ -1070,7 +1134,10 @@ def test_a_typed_cell_refuses_rietveld_rather_than_overriding_it(blank, tmp_path
     # and the default is rietveld, so leaving it out is the same refusal
     assert client.post("/api/project/new", body)[0] == 400
     assert not (tmp_path / "rietveld.rex").exists()
-    assert client.post("/api/project/new", {**body, "mode": "pawley"})[0] == 200
+    status, payload = client.post("/api/project/new", {**body, "mode": "pawley"})
+    assert status == 200, payload
+    # the phase carries the choice and the whole-fit mode stays (WP-2393)
+    assert payload["method"] == "pawley" and payload["doc"]["mode"] == "rietveld"
 
 
 def test_a_file_that_does_not_parse_leaves_nothing_behind(blank, tmp_path):
@@ -2198,6 +2265,36 @@ def test_plan_selection_and_the_preset_it_matches(blank, tmp_path, pattern_file)
     assert client.get("/api/plans")[1]["plans"][0]["when_to_use"]
 
 
+def test_a_plan_with_no_iteration_budget_is_refused_at_input_not_on_read(
+        blank, tmp_path, pattern_file):
+    """New input meets the refusal where it enters (WP-1947, review of #1640).
+
+    ``StageSpec`` takes a stored ``max_iter`` of 0 so that an old project
+    opens, which leaves the plan route as the place a new plan is refused:
+    4xx at the stage's own path, with nothing stored.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "plan.rex", pattern_file)
+    before = client.get("/api/plan")[1]["plan"]
+    edited = {**before, "stages": [
+        {**before["stages"][0], "max_iter": 0}, *before["stages"][1:]]}
+    status, payload = client.put("/api/plan", {"plan": edited})
+    assert status == 400, payload
+    assert payload["error"]["where"] == ["plan.stages.0.max_iter"]
+    assert "max_iter=0" in payload["error"]["message"]
+    assert project.doc.plan.stages[0].max_iter == before["stages"][0]["max_iter"]
+    assert client.get("/api/plan")[1]["plan"] == before
+
+    # an old project holding a budget of 0 still shows its plan, so the editor
+    # can correct it, and a corrected plan is stored
+    project.doc.plan = type(project.doc.plan).model_validate(
+        {**project.doc.plan.model_dump(mode="json"), "stages": edited["stages"]})
+    status, payload = client.get("/api/plan")
+    assert status == 200, payload
+    assert payload["plan"]["stages"][0]["max_iter"] == 0
+    assert client.put("/api/plan", {"plan": before})[0] == 200
+
+
 # ----------------------------------------------------------------------
 # the plan resolved against the live table (WP-1208)
 # ----------------------------------------------------------------------
@@ -2522,7 +2619,7 @@ def test_running_the_same_plan_twice_shows_the_second_run(blank, tmp_path,
     project = _open(session, tmp_path / "twice.rex", pattern_file)
     rwps = []
     for _ in range(2):
-        # in stages, as today's page asks: the default re-fits a converged
+        # in stages, as a caller may ask: the default re-fits a converged
         # model in one stage, whose ladder WP-2227's test below reads
         assert client.post("/api/run", {"kind": "fit", "refit": "stages"})[0] == 200
         _wait_idle(client)
@@ -2731,12 +2828,14 @@ def test_a_bulk_glob_is_one_round_trip_and_one_history_node(blank, tmp_path,
     assert status == 200 and payload["changed"]["vary"]["instrument.profile.*"] == freed
     assert len(project.history) == before + 3
 
-    # a glob nobody matches is not an error: it changed nothing, and says so.
-    # The verb's warning (WP-2303) reaches only the server's stderr until the
-    # GUI's message channel carries it, that WP's open task
-    with pytest.warns(UserWarning, match=r"'nothing\.at\.\*'"):
-        status, payload = client.patch("/api/params", {"vary": {"nothing.at.*": True}})
+    # a glob nobody matches is not an error: it changed nothing, and says so,
+    # in the verb's own sentence beside the answer, since a GUI user never
+    # sees the server's stderr (WP-2303)
+    status, payload = client.patch("/api/params", {"vary": {"nothing.at.*": True}})
     assert status == 200 and payload["changed"]["vary"]["nothing.at.*"] == []
+    [said] = payload["warnings"]
+    assert "set_vary freed nothing for 'nothing.at.*'" in said
+    assert "matches no parameter" in said
     assert len(project.history) == before + 4   # …but it is still a recorded move
 
     # a literal path nobody has is the caller's typo, refused in set_vary's own
@@ -3494,6 +3593,9 @@ def test_report_and_history_read_the_fitted_session(fitted):
     assert got.header["node"] == payload["head"]
     np.testing.assert_array_equal(got.arrays["two_theta"], res.two_theta)
     np.testing.assert_allclose(got.arrays["y_calc"], res.y_calc, rtol=1e-6)
+    np.testing.assert_allclose(
+        got.arrays["delta"],
+        (np.asarray(res.y_obs) - got.arrays["y_calc"]) / res.sig(), rtol=1e-6)
     assert len(project.history) == n_before
     assert client.get("/api/history/curves")[0] == 400
     assert client.get("/api/history/curves?node=nope")[0] == 404
@@ -3609,7 +3711,8 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
                                   {"node_id": head_before, "label": "keeper",
                                    "notes": {"why": "lowest Rwp"}})
     assert status == 200
-    assert project.history[head_before].notes == {"why": "lowest Rwp"}
+    assert project.history[head_before].notes == {
+        "why": "lowest Rwp", "made_by": "person", "call": head_before}
     assert client.post("/api/history/checkout", {"node_id": "n9999"})[0] == 404
 
 
@@ -3814,6 +3917,7 @@ def test_mutating_verbs_refuse_while_a_run_is_in_flight(blocked):
             # deliberately an *invalid* body: the state refusal has to outrank
             # the body complaint, or the user debugs the wrong thing
             ("PATCH", "/api/structure", {"structure": {"phases": []}}),
+            ("POST", "/api/structure/method", {}),
             ("POST", "/api/export/cif", {}),
             ("GET", "/api/report", None),
             # …and the state refusal outranks "there is no result to apply to",
@@ -3941,6 +4045,88 @@ def test_a_single_stage_run_goes_through_the_same_machinery(blank, tmp_path,
     assert project.history[state["run"]["node_id"]].action.kind == "stage"
     assert client.post("/api/run", {"kind": "wander"})[0] == 400
     assert client.post("/api/run", {"kind": "stage"})[0] == 400
+
+
+def test_the_run_record_says_what_the_run_did_to_the_model(blank, tmp_path,
+                                                           pattern_file):
+    """``run.moves`` (WP-2389), and "nothing changed" is equality, so the case
+    that decides the words is a converged model refined again."""
+    session, client = blank
+    project = _open(session, tmp_path / "moves.rex", pattern_file)
+    ticked = {"kind": "stage", "stage": {"name": "cycle", "turn_on": []}}
+
+    def run(body) -> dict:
+        assert client.post("/api/run", body)[0] == 200
+        return _wait_idle(client)["run"]
+
+    first = run({"kind": "fit"})
+    moves = first["moves"]
+    assert moves["rwp_before"] is None
+    assert 0 < moves["n_moved"] <= moves["n_free"]
+    assert moves["cycles"] == sum(max(0, s.n_iterations - 1)
+                                  for s in project.refinement.result_.stages) > 0
+    assert moves["max_shift"]["esd"] > 0
+    assert moves["max_shift"]["path"] in {r.path for r in project.parameters()}
+
+    # refined until it stops moving: equality, with no tolerance
+    for _ in range(5):
+        before = {r.path: r.value for r in project.parameters()}
+        again = run(ticked)
+        still = before == {r.path: r.value for r in project.parameters()}
+        assert (again["moves"]["n_moved"] == 0) is still
+        if still:
+            break
+    assert still, "a repeated run never came to rest"
+    assert again["moves"]["max_shift"] is None and again["moves"]["cycles"] == 0
+
+    # an edit drops the result, and the Rwp before it is still the one to quote
+    assert client.patch("/api/params", {"values": {"phases.0.cell.a": 4.1565}})[0] == 200
+    edited = run(ticked)
+    assert edited["moves"]["rwp_before"] == again["rwp"]
+    assert edited["moves"]["n_moved"] > 0
+
+    # other channels: the two Rwp do not compare
+    assert client.post("/api/project", {"excluded_regions": [[10.0, 10.5]]})[0] == 200
+    assert run(ticked)["moves"]["rwp_before"] is None
+
+    # a checkout leaves the state the run describes
+    root = next(n["id"] for n in client.get("/api/history")[1]["nodes"]
+                if n["kind"] == "root")
+    assert client.post("/api/history/checkout", {"node_id": root})[0] == 200
+    assert client.get("/api/run/state")[1]["run"]["status"] is None
+
+
+def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(
+        blank, tmp_path, pattern_file):
+    """A position's DOF reads zero before and after every run, so a run that
+    moved only atoms must be read off the coordinates; and a Pawley run refines
+    intensities with no parameter free (WP-2389)."""
+    session, client = blank
+    project = _open(session, tmp_path / "atoms.rex", pattern_file)
+    ticked = {"kind": "stage", "stage": {"name": "cycle", "turn_on": []}}
+
+    def run(body) -> dict:
+        assert client.post("/api/run", body)[0] == 200
+        record = _wait_idle(client)["run"]
+        assert record["status"] == "converged", record
+        return record["moves"]
+
+    run({"kind": "fit"})
+    for row in project.parameters():
+        if row.vary:
+            project.refinement.set_vary(row.path, False)
+    project.refinement.set_vary("phases.*.atoms.*.dof.*", True)
+    before = {r.path: r.value for r in project.parameters()}
+    moves = run(ticked)
+    after = {r.path: r.value for r in project.parameters()}
+    assert {p for p in after if after[p] != before[p]}, "the run moved no atom"
+    assert moves["n_moved"] > 0 and not moves["intensities"]
+    assert moves["max_shift"]["path"].rsplit(".", 1)[1] in ("x", "y", "z")
+
+    project.refinement.set_vary("phases.*.atoms.*.dof.*", False)
+    assert client.post("/api/project", {"mode": "pawley"})[0] == 200
+    moves = run(ticked)
+    assert moves["n_free"] == 0 and moves["intensities"]
 
 
 def test_shutdown_stops_the_server(state_dir):
@@ -4118,6 +4304,26 @@ def test_the_refined_groups_are_what_the_plan_frees(blank, tmp_path, pattern_fil
     assert client.get("/api/series")[1]["held_unmatched"] == ["phases.1.cell.*"]
 
 
+def test_a_staged_file_is_read_once(blank, tmp_path, pattern_file, series_files, monkeypatch):
+    """Its bytes never change, so the upload's preview, the list, the checks,
+    the graphs and the run all take one read. At 300 files the list took 19 s
+    to accept and the graph of them all 13 s more (WP-2243)."""
+    from rietx.io import readers
+
+    session, _client = blank
+    _open(session, tmp_path / "once.rex", pattern_file)
+    calls = []
+    real = readers.read_pattern
+    monkeypatch.setattr(readers, "read_pattern",
+                        lambda path, **kw: calls.append(str(path)) or real(path, **kw))
+    staged = [session.upload("pattern", data=f.read_bytes(), filename=f.name) for f in series_files]
+    session.series_put({"patterns": [{"upload": u["upload"]} for u in staged]})
+    for i in range(len(staged)):
+        session.series_pattern_curves(i, "staged")
+    session.series_put({"direction": "both"})
+    assert len(calls) == len(staged)
+
+
 def test_a_series_of_one_pattern_is_refused_as_a_fit(blank, tmp_path,
                                                       pattern_file, state_dir):
     """One pattern is a fit, and every fence a series has needs a neighbour."""
@@ -4159,6 +4365,7 @@ def test_a_first_fit_seeds_the_series_from_its_result(blank, tmp_path,
     # the project's own pattern is the ramp's first, so Refinement fits it
     assert first["at"] == 0 and first["own"] is True and first["fit"] is None
     assert first["phases"] == [ph.name for ph in project.refinement.structure.phases]
+    assert first["intensities"] == ["structure"] * len(first["phases"])
 
     status, run = client.post("/api/run", {"kind": "series_first", "plan": SERIES_PLAN})
     assert status == 200 and run["run"]["kind"] == "series_first", run
@@ -4218,6 +4425,68 @@ def test_a_first_fit_seeds_the_series_from_its_result(blank, tmp_path,
     a = project.refinement.structure.phases[0].cell.a.value
     assert client.patch("/api/params", {"values": {"phases.0.cell.a": a + 1e-3}})[0] == 200
     assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] == "model"
+
+
+def test_a_glob_that_matches_nothing_reaches_the_console_once(blank, tmp_path,
+                                                             pattern_file):
+    """WP-2303's GUI channel: ``PATCH /api/params`` returns what the verbs
+    warned on the real run, never the rehearsal's copy, so a sentence comes
+    back once.  A pattern that matched rows and changed none, such as a hold
+    repeated, stays silent, as the verb does.  The verbs' other sentences
+    reach the answer through the same field, and nothing reaches stderr."""
+    import warnings
+
+    session, client = blank
+    _open(session, tmp_path / "said.rex", pattern_file)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")   # nothing leaks past the answer
+        status, payload = client.patch("/api/params", {
+            "hold": {"phases.0.cel.*": True, "instrument.profile.w": True}})
+        assert status == 200, payload
+        assert payload["changed"]["hold"] == {"phases.0.cel.*": [],
+                                              "instrument.profile.w": ["instrument.profile.w"]}
+        [said] = payload["warnings"]
+        assert said.startswith("hold held nothing for 'phases.0.cel.*'")
+        # the same request again: the glob still matches nothing, and says so
+        # again, which python's once-per-line filter would have swallowed
+        status, payload = client.patch("/api/params", {"hold": {"phases.0.cel.*": True}})
+        assert status == 200 and payload["warnings"] == [said]
+        # matched, changed nothing: silent
+        status, payload = client.patch("/api/params", {"hold": {"instrument.profile.*": True}})
+        assert status == 200 and payload["warnings"] == []
+        status, payload = client.patch("/api/params", {"hold": {"instrument.profile.*": True}})
+        assert status == 200 and payload["changed"]["hold"]["instrument.profile.*"] == []
+        assert payload["warnings"] == []
+        # a pattern with brackets is told why, in the verb's words
+        status, payload = client.patch("/api/params", {"vary": {"phases[0].cell.*": True}})
+        assert status == 200
+        assert "Written with dots, the pattern is 'phases.0.cell.*'." in payload["warnings"][0]
+        # a values-only edit answers an empty list, never an absent key
+        status, payload = client.patch("/api/params", {"values": {}})
+        assert status == 200 and payload["warnings"] == []
+
+
+def test_a_carry_glob_that_matches_nothing_is_said_when_it_is_set(blank, tmp_path,
+                                                                  pattern_file):
+    """WP-2303's GUI channel for a series: ``PUT /api/series`` judges a sent
+    ``carry`` against the working model in the run's own words, since the run
+    warns only on the server's stderr.  The default carries everything and is
+    silent; a PUT that does not send ``carry`` says nothing about it."""
+    session, client = blank
+    _open(session, tmp_path / "carry.rex", pattern_file)
+    status, setup = client.put("/api/series", {"carry": ["phases.0.cel.*", "instrument.*"]})
+    assert status == 200, setup
+    [said] = setup["warnings"]
+    assert said.startswith("carry moved nothing for 'phases.0.cel.*'")
+    # kept as sent, as the call keeps it
+    assert setup["settings"]["carry"] == ["phases.0.cel.*", "instrument.*"]
+    status, setup = client.put("/api/series", {"refit": setup["settings"]["refit"]})
+    assert status == 200 and setup["warnings"] == []
+    status, setup = client.put("/api/series", {"carry": ["*"]})
+    assert status == 200 and setup["warnings"] == []
+    # a literal the model lacks gets the nearest path, as the raising verbs give it
+    status, setup = client.put("/api/series", {"carry": ["phases.0.cell.aa"]})
+    assert status == 200 and "phases.0.cell.a" in setup["warnings"][0]
 
 
 def test_the_series_refuses_a_setting_the_chain_would(blank, tmp_path,
@@ -5105,8 +5374,8 @@ def test_a_file_of_several_scans_previews_as_a_choice_with_none_made(blank):
 
 
 def test_a_series_member_of_several_scans_names_one_or_is_refused(tmp_path):
-    """A series list has no scan control, so a multi-scan member with no
-    ``scan`` option is refused, naming the field, rather than read as scan 0."""
+    """A multi-scan member with no ``scan`` option is refused, naming the
+    field, rather than read as scan 0."""
     from rietx.gui.imports import UploadStore
     from rietx.gui.series import SeriesRefused, members_from
 
@@ -5120,6 +5389,29 @@ def test_a_series_member_of_several_scans_names_one_or_is_refused(tmp_path):
     [member] = members_from([{"upload": staged.token,
                               "reader_options": {"scan": "1"}}], store)
     assert member.two_theta_range == (20.0, 21.0)
+
+
+def test_the_scans_of_one_file_stage_as_members_with_their_own_temperatures(
+        blank, tmp_path, series_files, state_dir):
+    """WP-2243 Q12: the page sends one member a scan, all on one upload token.
+    Each is read with its own ``scan`` and takes its own range's temperature,
+    and a scan left out is not a member."""
+    from tests.writers_xrd import write_raw3
+
+    session, client = blank
+    _open(session, tmp_path / "reel.rex", series_files[0])
+    reel = write_raw3(tmp_path / "reel.raw", [
+        dict(start=10.0, step=0.02, intensity=[100.0 + i] * 60, temperature=t)
+        for i, t in enumerate((318.0, 323.0, 333.0))])
+    _, staged = client.upload("pattern", reel.read_bytes(), filename="reel.raw")
+    assert staged["scan_required"] is True
+    status, setup = client.put("/api/series", {"patterns": [
+        {"upload": staged["upload"], "label": f"reel scan {i + 1}",
+         "reader_options": {"scan": str(i)}} for i in (0, 2)]})
+    assert status == 200, setup
+    assert [(m["label"], m["x"], m["reader_options"]) for m in setup["patterns"]] == [
+        ("reel scan 1", 318.0, {"scan": "0"}), ("reel scan 3", 333.0, {"scan": "2"})]
+    assert setup["settings"]["x_label"] == "Temperature (K)"
 
 
 def test_listing_the_scans_of_a_format_that_has_none_is_refused_by_name(blank):
@@ -5425,9 +5717,7 @@ def test_a_scratch_copy_is_byte_for_byte(tmp_path, pattern_file):
 def test_scratch_opens_a_copy_and_the_named_project_is_never_written_to(
         cli, tmp_path, pattern_file):
     """The flag's whole promise, tested by *doing* the thing it protects
-    against.  Note where the first assertion lands: **opening** a project
-    already appends a head annotation to its log, before any verb is called,
-    so there is no such thing as looking at one without writing to it."""
+    against."""
     main, seen = cli
     root = tmp_path / "under-git.rex"
     _project(root, pattern_file)
@@ -5438,7 +5728,7 @@ def test_scratch_opens_a_copy_and_the_named_project_is_never_written_to(
                  "--state-dir", str(tmp_path / "state")]) == 0
     session = seen["session"]
     copy = session.project.path
-    assert len((copy / "history.jsonl").read_text(encoding="utf-8").splitlines()) > log_lines
+    assert len((copy / "history.jsonl").read_text(encoding="utf-8").splitlines()) == log_lines
 
     session.project_patch({"mode": "lebail"})
 
@@ -5983,3 +6273,441 @@ def test_a_refine_says_how_it_ran_on_the_run_and_result_routes(
     assert status == 200
     assert _wait_idle(client)["run"]["how"] is None
     assert client.get("/api/result")[1]["result"]["how"] is None
+
+
+def test_removing_a_restrained_atom_drops_its_restraint_as_edit_does(
+        blank, tmp_path, pattern_file):
+    """The upload is in the working structure's numbering, so its restraint
+    indices are checked by ``Refinement.edit`` after the carry (WP-2140): the
+    GUI accepts the removal of a restrained atom the python verb accepts, and
+    still refuses a restraint on an atom the structure never had."""
+    from rietx.schemas.structure import TetherRestraint
+
+    session, client = blank
+    _open(session, tmp_path / "restrained.rex", pattern_file)
+    structure = client.get("/api/structure")[1]["structure"]
+    last = len(structure["phases"][0]["atoms"]) - 1
+    structure["phases"][0]["restraints"] = [TetherRestraint(
+        atom_i=0, atom_j=last, max_distance=5.0, sigma=0.01).model_dump(mode="json")]
+    assert client.patch("/api/structure", {"structure": structure})[0] == 200
+    # the front end's removal: the atom goes, the restraint stays as written
+    structure["phases"][0]["atoms"].pop(last)
+    with pytest.warns(UserWarning, match="restraint"):
+        status, payload = client.patch("/api/structure", {"structure": structure})
+    assert status == 200, payload
+    assert session.project.refinement.structure.phases[0].restraints == []
+    # a restraint written past the end is refused, by edit's own check
+    structure["phases"][0]["restraints"] = [TetherRestraint(
+        atom_i=0, atom_j=last + 3, max_distance=5.0, sigma=0.01).model_dump(mode="json")]
+    status, payload = client.patch("/api/structure", {"structure": structure})
+    assert status == 400 and payload["error"]["code"] == "MODEL_REFUSED", payload
+
+
+# ----------------------------------------------------------------------
+# the value popover's `=` (WP-2378 row 94)
+# ----------------------------------------------------------------------
+def test_a_typed_formula_reads_as_a_value_a_linear_tie_or_a_formula_tie(
+        blank, tmp_path, pattern_file):
+    """The three readings of `gui.formula.read`, each through its own verb.
+
+    Names are a user variable, a full path, a path in the only phase and an
+    atom's label with a field; a formula linear in its names is a tie, numbers alone
+    a value, and anything else a formula over user variables.
+    """
+    from rietx.gui import formula
+
+    session, _ = blank
+    project = _open(session, tmp_path / "formula.rex", pattern_file)
+    ref = project.refinement
+    ref.add_variable("B0", 0.7)
+    read = formula.read
+
+    assert read(ref, "phases.0.atoms.1.biso", "= 2*0.25").kind == "value"
+    one = read(ref, "phases.0.atoms.1.biso", "= La.biso")
+    assert (one.kind, one.terms, one.offset) == (
+        "linear", {"phases.0.atoms.0.biso": 1.0}, 0.0)
+    assert read(ref, "phases.0.atoms.1.occ", "1 - phases.0.atoms.0.occ").terms == {
+        "phases.0.atoms.0.occ": -1.0}
+    assert read(ref, "phases.0.atoms.1.biso", "= 2*B0 + 0.1").terms == {"vars.B0": 2.0}
+    assert read(ref, "phases.0.atoms.1.occ", "= scale").terms == {"phases.0.scale": 1.0}
+    curve = read(ref, "phases.0.atoms.1.biso", "= B0 * exp(B0)")
+    assert (curve.kind, curve.expression) == ("expression", "B0 * exp(B0)")
+    assert curve.call() == 'ref.tie("phases.0.atoms.1.biso", expression="B0 * exp(B0)")'
+
+    for text, words in [("= La.biso * La.biso", "may name user variables only"),
+                        ("= nothing", "no user variable called nothing"),
+                        ("= nothing.biso", "no parameter called nothing.biso"),
+                        ("= B0 +", "Can't read the formula at character 7"),
+                        ("= La.occ + )", "Can't read the formula at character 12"),
+                        ("=", "Type a formula"),
+                        ("= B.biso + 1", "can't follow itself")]:
+        with pytest.raises(formula.FormulaRefused, match=words):
+            read(ref, "phases.0.atoms.1.biso", text)
+
+    # a sum of two parameters is a linear tie with two sources (the
+    # maintainer's round-3 question, 2026-12-18); a bare label names no
+    # value, so the refusal names the field it may mean and offers no
+    # variable called after an atom
+    two = read(ref, "phases.0.scale", "= (La.biso + B.biso)/2")
+    assert (two.kind, two.terms) == (
+        "linear", {"phases.0.atoms.0.biso": 0.5, "phases.0.atoms.1.biso": 0.5})
+    for path, field in [("phases.0.atoms.1.occ", "occ"), ("phases.0.atoms.1.biso", "biso"),
+                        ("phases.0.scale", "occ")]:
+        with pytest.raises(formula.FormulaRefused) as refused:
+            read(ref, path, "= 1 - La")
+        assert str(refused.value) == f"La is an atom. Name one of its values, such as La.{field}."
+        assert refused.value.code is None
+    # a name matching a label only with case folded is still a variable to
+    # create, so `b` in LaB6 keeps its Create offer
+    with pytest.raises(formula.FormulaRefused) as refused:
+        read(ref, "phases.0.scale", "= 2*b")
+    assert refused.value.code == "UNKNOWN_VARIABLE" and refused.value.target == "vars.b"
+
+
+def test_the_popover_ties_a_value_to_a_new_variable_and_unties_it(
+        blank, tmp_path, pattern_file):
+    """`PATCH /api/params`'s `variables` and `ties` arms, one Apply each way.
+
+    The variable is declared first, so the tie in the same Apply can read
+    it, and each verb commits its own node.  Untie and remove come back in
+    one Apply too: the tie is released before the variable goes.  A refused
+    formula leaves the model and the history as they were.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "tiearms.rex", pattern_file)
+    nodes = len(project.history.nodes)
+
+    status, payload = client.post("/api/params/formula", {
+        "path": "phases.0.atoms.1.biso", "formula": "= Bm",
+        "variables": {"Bm": {"value": 0.9}}})
+    assert status == 200, payload
+    assert payload["kind"] == "linear" and payload["value"] == pytest.approx(0.9)
+    assert len(project.history.nodes) == nodes   # nothing committed
+
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": {"value": 0.9}},
+        "ties": {"phases.0.atoms.1.biso": "= Bm"},
+        "vary": {"vars.Bm": True}})
+    assert status == 200, payload
+    rows = {r["path"]: r for r in payload["parameters"]}
+    assert rows["vars.Bm"]["vary"]
+    tie = rows["phases.0.atoms.1.biso"]["tie"]
+    assert tie["user"] and tie["terms"] == [["vars.Bm", 1.0]]
+    assert rows["phases.0.atoms.1.biso"]["value"] == pytest.approx(0.9)
+    assert payload["changed"]["ties"]["phases.0.atoms.1.biso"]["call"] == (
+        'ref.tie("phases.0.atoms.1.biso", "vars.Bm")')
+    kinds = [n.action.kind for n in project.history.nodes.values()][nodes:]
+    assert kinds[:2] == ["set_variable", "set_tie"], kinds
+
+    # a formula typed over a user tie replaces it, at the check and at Apply
+    status, payload = client.post("/api/params/formula", {
+        "path": "phases.0.atoms.1.biso", "formula": "= 2*Bm"})
+    assert status == 200 and payload["value"] == pytest.approx(1.8), payload
+    status, payload = client.patch("/api/params", {
+        "ties": {"phases.0.atoms.1.biso": "= 2*Bm"}})
+    assert status == 200, payload
+    assert payload["changed"]["ties"]["phases.0.atoms.1.biso"]["untied"]
+    rows = {r["path"]: r for r in payload["parameters"]}
+    assert rows["phases.0.atoms.1.biso"]["tie"]["terms"] == [["vars.Bm", 2.0]]
+    status, payload = client.post("/api/params/formula", {
+        "path": "phases.0.atoms.2.biso", "formula": "= 10^400"})
+    assert status == 400 and "no finite" in payload["error"]["message"], payload
+
+    head = project.refinement._head_id
+    status, payload = client.patch("/api/params", {
+        "ties": {"phases.0.atoms.0.biso": "= Bm * Bm + phases.0.atoms.0.occ"}})
+    assert status == 400, payload
+    assert "may name user variables only" in payload["error"]["message"]
+    # the parameter it names is the second path at fault, the one the
+    # popover's "Make … a user variable" makes a variable
+    assert payload["error"]["code"] == "PARAMETER_IN_FORMULA"
+    assert payload["error"]["where"] == ["phases.0.atoms.0.biso", "phases.0.atoms.0.occ"]
+    assert project.refinement._head_id == head
+
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": None}, "ties": {"phases.0.atoms.1.biso": None}})
+    assert status == 200, payload
+    rows = {r["path"]: r for r in payload["parameters"]}
+    assert "vars.Bm" not in rows and rows["phases.0.atoms.1.biso"]["tie"] is None
+
+
+def test_a_formula_naming_nothing_offers_the_variable_it_would_create(
+        blank, tmp_path, pattern_file):
+    """The popover's `Create <name>` reads the refusal's code and second path.
+
+    A bare name nothing defines is a user variable not yet made; a dotted
+    one is a parameter that does not exist, and offers nothing.  The name
+    list reads the functions a formula may call off `GET /api/params`.
+    """
+    session, client = blank
+    _open(session, tmp_path / "unknown.rex", pattern_file)
+    status, payload = client.post("/api/params/formula", {
+        "path": "phases.0.atoms.1.biso", "formula": "= 2*Bnew"})
+    assert status == 400, payload
+    assert payload["error"]["code"] == "UNKNOWN_VARIABLE"
+    assert payload["error"]["message"] == "There is no user variable called Bnew."
+    assert payload["error"]["where"] == ["phases.0.atoms.1.biso", "vars.Bnew"]
+    status, payload = client.post("/api/params/formula", {
+        "path": "phases.0.atoms.1.biso", "formula": "= Q.biso"})
+    assert status == 400 and payload["error"]["code"] == "MODEL_REFUSED", payload
+    assert payload["error"]["where"] == ["phases.0.atoms.1.biso"]
+    functions = client.get("/api/params")[1]["functions"]
+    assert {"exp", "sqrt", "debye"} <= set(functions)
+    assert not {"harmonic", "orbit_mean"} & set(functions)   # a peak equation's own
+
+
+def test_make_equal_ties_a_group_to_its_first_path_in_one_node(
+        blank, tmp_path, pattern_file):
+    """`PATCH /api/params`'s `equal` arm is `tie_equal`, after the values.
+
+    One group is one `set_tie` node.  A value that already follows a formula
+    is released first and follows the group after.  A refusal leaves the
+    model and the history as they were.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "equal.rex", pattern_file)
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": {"value": 0.5}},
+        "ties": {"phases.0.atoms.1.biso": "= Bm"}})
+    assert status == 200, payload
+    nodes = len(project.history.nodes)
+    status, payload = client.patch("/api/params", {
+        "values": {"phases.0.atoms.0.biso": 0.4},
+        "equal": [["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]]})
+    assert status == 200, payload
+    rows = {r["path"]: r for r in payload["parameters"]}
+    tie = rows["phases.0.atoms.1.biso"]["tie"]
+    assert tie["user"] and tie["terms"] == [["phases.0.atoms.0.biso", 1.0]], tie
+    assert rows["phases.0.atoms.1.biso"]["value"] == pytest.approx(0.4)
+    assert payload["changed"]["equal"] == [{
+        "source": "phases.0.atoms.0.biso", "followers": ["phases.0.atoms.1.biso"],
+        "untied": ["phases.0.atoms.1.biso"]}]
+    kinds = [n.action.kind for n in project.history.nodes.values()][nodes:]
+    assert kinds == ["set_value", "set_tie", "set_tie"], kinds   # values, untie, the group
+
+    head = project.refinement._head_id
+    # a source that itself follows a tie carries no freedom of its own
+    status, payload = client.patch("/api/params", {
+        "equal": [["phases.0.atoms.1.biso", "phases.0.atoms.0.occ"]]})
+    assert status == 400, payload
+    assert project.refinement._head_id == head
+    status, payload = client.patch("/api/params", {"equal": [["phases.0.atoms.0.biso"]]})
+    assert status == 400 and "source first" in payload["error"]["message"], payload
+
+
+def test_a_variables_limits_change_keeps_what_reads_it(blank, tmp_path, pattern_file):
+    """A declared variable's limits change through `remove_variable` and
+    `add_variable` in one Apply (no verb sets them; a new one is the
+    maintainer's call).  What a person would notice is kept: the linear tie
+    and the formula tie that read it, its free flag, its value, and every
+    other variable.  Only the bounds differ, and each step is a node.  A
+    value outside the new limits is refused, and nothing moves.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "varlimits.rex", pattern_file)
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": {"value": 0.5}, "Bo": {"value": 0.25, "min": 0.0}},
+        "ties": {"phases.0.atoms.1.biso": "= 2*Bm + 0.1",
+                 "phases.0.atoms.0.biso": "= Bm * exp(Bo)"},
+        "vary": {"vars.Bm": True}})
+    assert status == 200, payload
+    ref = project.refinement
+    before = ref.snapshot().model_dump(mode="json")
+    rows_before = {r["path"]: r for r in payload["parameters"]}
+    assert rows_before["vars.Bo"]["lo"] == 0.0
+
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": {"value": 0.5, "min": 0.0, "max": 3.0}}})
+    assert status == 200, payload
+    after = ref.snapshot().model_dump(mode="json")
+    rows = {r["path"]: r for r in payload["parameters"]}
+    assert (rows["vars.Bm"]["lo"], rows["vars.Bm"]["hi"]) == (0.0, 3.0)
+    assert rows["vars.Bm"]["vary"] and rows["vars.Bm"]["value"] == pytest.approx(0.5)
+    assert after["ties"] == before["ties"]
+    for name in ("Bm", "Bo"):
+        b, a = before["variables"][name], after["variables"][name]
+        assert {k: v for k, v in a.items() if k not in ("min", "max")} == \
+               {k: v for k, v in b.items() if k not in ("min", "max")}, name
+    for path in ("phases.0.atoms.0.biso", "phases.0.atoms.1.biso"):
+        assert rows[path]["value"] == pytest.approx(rows_before[path]["value"])
+        assert rows[path]["tie"] == rows_before[path]["tie"]
+    assert set(after["free_paths"]) == set(before["free_paths"])
+    # and nothing else in the working state moved: structure, instrument,
+    # holds, ties, the free set's membership
+    for state in (before, after):
+        state["free_paths"] = sorted(state["free_paths"])
+        for spec in state["variables"].values():
+            spec.pop("min"), spec.pop("max")
+    assert after == before
+    calls = payload["changed"]["variables"]["Bm"]["calls"]
+    assert calls[1:3] == ['ref.remove_variable("Bm")',
+                          'ref.add_variable("Bm", 0.5, min=0.0, max=3.0)'], calls
+
+    head = ref._head_id
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": {"value": 0.5, "min": 1.0, "max": 3.0}}})
+    assert status == 400, payload
+    assert payload["error"]["where"] == ["vars.Bm"]
+    assert ref._head_id == head
+    # a second declaration without limits is no limits change: refused, as
+    # before, never a silent drop of the stored ones
+    status, payload = client.patch("/api/params", {"variables": {"Bo": {"value": 0.3}}})
+    assert status == 400 and "already exists" in payload["error"]["message"], payload
+    assert ref._head_id == head
+
+    # declared free and fixed since: it stays fixed through a limits change
+    ref.add_variable("Bf", 0.2, vary=True)
+    ref.set_vary("vars.Bf", False)
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bf": {"value": 0.2, "min": 0.0}}})
+    assert status == 200, payload
+    assert not {r["path"]: r for r in payload["parameters"]}["vars.Bf"]["vary"]
+
+
+
+def test_typed_names_land_with_the_rest_of_the_apply(blank, tmp_path, pattern_file):
+    """An atom's label and species are one arm of the Parameters Apply (WP-2388).
+
+    Both are typed in the atom's row and wait for Apply beside its numbers, so
+    they land as one ``edit_model`` node after the other arms' nodes.  A tie
+    and a hold on a renamed atom keep it.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "names.rex", pattern_file)
+    biso = "phases.0.atoms.1.biso"
+    assert client.patch("/api/params", {
+        "ties": {biso: "= phases.0.atoms.0.biso"},
+        "hold": {"phases.0.atoms.1.occ": True}})[0] == 200
+    nodes = len(project.history.nodes)
+
+    status, out = client.patch("/api/params", {
+        "values": {"phases.0.atoms.0.biso": 0.41},
+        "atoms": {"phases.0.atoms.1": {"label": " B2 ", "species": "C"}}})
+    assert status == 200, out
+    assert out["changed"]["atoms"] == {
+        "phases.0.atoms.1": {"label": " B2 ", "species": "C"}}
+    assert [n.action.kind for n in project.history.nodes.values()][nodes:] == [
+        "set_value", "edit_model"]
+    atom = project.refinement.structure.phases[0].atoms[1]
+    assert (atom.label, atom.species) == ("B2", "C")
+    rows = {r["path"]: r for r in out["parameters"]}
+    assert rows[biso]["tie"]["user"] and rows[biso]["value"] == pytest.approx(0.41)
+    assert "phases.0.atoms.1.occ" in project.refinement._user_holds
+
+
+@pytest.mark.parametrize("field, text, says", [
+    ("label", "", "An atom needs a label."),
+    ("label", "B.1", "uses only the letters"),
+    ("label", "O(1)", "uses only the letters"),
+    ("label", "Ö1", "uses only the letters"),
+    ("label", "7", "not a digit"),
+    ("label", "La", "is called La"),
+    ("species", "Xx", "No form factor for 'Xx'"),
+    ("species", "", "Type an element or an ion"),
+])
+def test_a_refused_name_is_refused_at_the_check_and_at_apply(
+        blank, tmp_path, pattern_file, field, text, says):
+    """``POST /api/params/atoms`` answers before Apply, in the same words, and
+    each refusal names the field the panel draws red (WP-2388)."""
+    session, client = blank
+    project = _open(session, tmp_path / "refused.rex", pattern_file)
+    before = _untouched(project)
+    assert project.refinement.structure.phases[0].atoms[0].label == "La"
+    atoms = {"phases.0.atoms.1": {field: text}}
+    for status, payload in (client.post("/api/params/atoms", {"atoms": atoms}),
+                            client.patch("/api/params", {"atoms": atoms, "values": {
+                                "phases.0.atoms.0.biso": 0.41}})):
+        assert status == 400, payload
+        assert says in payload["error"]["message"]
+        assert payload["error"]["where"] == [f"phases.0.atoms.1.{field}"]
+        assert payload["error"]["details"][0]["arm"] == "atoms"
+    assert _untouched(project) == before
+
+
+def test_the_name_check_commits_nothing_and_refuses_what_it_cannot_read(
+        blank, tmp_path, pattern_file):
+    session, client = blank
+    project = _open(session, tmp_path / "check.rex", pattern_file)
+    before = _untouched(project)
+    assert client.post("/api/params/atoms", {
+        "atoms": {"phases.0.atoms.1": {"label": "B9", "species": "B3+"}}})[0] == 200
+    assert client.post("/api/params/atoms", {
+        "atoms": {"phases.0.atoms.9": {"label": "B9"}}})[0] == 404
+    for bad in ({"phases.0.atoms.1": {"x": "0.1"}}, {"phases.0.atoms.1": {}},
+                {"phases.0.atoms.1": "B9"}, {"phases.0.atoms.1": {"label": 3}}):
+        assert client.post("/api/params/atoms", {"atoms": bad})[0] == 400
+    # a swap in one edit would carry each atom's holds and ties to the other
+    assert client.post("/api/params/atoms", {"atoms": {
+        "phases.0.atoms.0": {"label": "B"}, "phases.0.atoms.1": {"label": "La"}}})[0] == 400
+    assert _untouched(project) == before
+
+
+def test_a_rename_reaches_the_records_that_name_atoms_by_label():
+    """A rigid body lists its members by label, in five places (WP-2388)."""
+    from types import SimpleNamespace
+
+    from rietx.crystallography.bodies import body_from_atoms
+    from rietx.gui.session import _named_structure
+    from rietx.schemas.structure import BodyTorsion
+
+    structure, instrument = perturbed_models()
+    phase = structure.phases[0]
+    one = phase.atoms[1]
+    phase.atoms = [phase.atoms[0], *(
+        one.model_copy(deep=True, update={
+            "label": f"B{k}", "x": rx.Parameter(value=0.2 + 0.1 * k),
+            "y": rx.Parameter(value=0.3 + 0.05 * k * k), "z": rx.Parameter(value=0.1 * k)})
+        for k in range(1, 5))]
+    body = body_from_atoms(phase, ["B1", "B2", "B3", "B4"], "unit")
+    body.torsions = [BodyTorsion(name="t", axis=("B1", "B2"), moves=["B3"])]
+    phase.rigid_bodies = [body]
+    renamed = _named_structure(SimpleNamespace(structure=structure, instrument=instrument), {
+        "phases.0.atoms.1": {"label": "C1"}, "phases.0.atoms.3": {"label": "C3"}})
+    moved = renamed.phases[0].rigid_bodies[0]
+    assert moved.atoms == ["C1", "B2", "C3", "B4"]
+    assert moved.torsions[0].axis == ("C1", "B2") and moved.torsions[0].moves == ["C3"]
+    assert structure.phases[0].rigid_bodies[0].atoms[0] == "B1"   # a copy
+
+
+@pytest.mark.parametrize("text, xray, neutron", [
+    ("Pu", True, False),      # an X-ray form factor, no natural-abundance b
+    ("Fe+3", False, True),    # the sign-first charge the neutron table reads
+    ("Ca2+", True, True),
+])
+def test_a_species_is_looked_up_for_the_projects_own_radiation(text, xray, neutron):
+    """The fit reads neutron scattering lengths on a neutron source, so the name
+    check does too (WP-2388)."""
+    from types import SimpleNamespace
+
+    from rietx.gui.session import GuiError, _named_structure
+
+    structure, _ = perturbed_models()
+    for kind, takes in (("xray_cw", xray), ("neutron_cw", neutron), ("neutron_tof", neutron)):
+        ref = SimpleNamespace(structure=structure, instrument=SimpleNamespace(
+            source=SimpleNamespace(kind=kind)))
+        typed = {"phases.0.atoms.1": {"species": text}}
+        if takes:
+            assert _named_structure(ref, typed).phases[0].atoms[1].species == text
+        else:
+            with pytest.raises(GuiError, match="form factor" if kind == "xray_cw"
+                               else "scattering length"):
+                _named_structure(ref, typed)
+
+
+def test_an_edit_wakes_the_state_stream(blank, tmp_path, pattern_file):
+    """The window learns the head from the state frame (WP-2393).  Left to the
+    stream's own timeout, ⌘Z within a second of an edit restored the model and
+    left the edit on screen."""
+    session, client = blank
+    _open(session, tmp_path / "wake.rex", pattern_file)
+    _, cursor, _, key = session.follow(0, "", timeout=0)
+    got: list = []
+    # 60 s is a runaway guard: the edit wakes it in milliseconds
+    waiting = threading.Thread(
+        target=lambda: got.append(session.follow(cursor, key, timeout=60)), daemon=True)
+    waiting.start()
+    status, answer = client.post("/api/structure/method", {"phase": 0, "method": "pawley"})
+    assert status == 200, answer
+    waiting.join(20)
+    assert got, "the edit left the stream asleep"
+    assert got[0][2]["head"] == answer["node_id"]

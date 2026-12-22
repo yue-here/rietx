@@ -3,9 +3,10 @@
 // by weight, never by capitals and tracking. A selected tab keeps its weight
 // (`gui/STYLE.md` § Type), since a bolder word is wider and moves what follows.
 import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const DIR = new URL(".", import.meta.url).pathname;
+const DIR = fileURLToPath(new URL(".", import.meta.url));
 
 function sheets(): Array<[string, string]> {
   const out: Array<[string, string]> = [];
@@ -51,12 +52,12 @@ describe("the rebuilt page's stylesheets", () => {
   // may only fall: a file going down lowers its line here, and a file not
   // listed declares none. The sweep behind them is in WP-2211's handover.
   const ROLE_DECLARATIONS: Record<string, number> = {
-    "ActionBar.svelte": 1, "Ask.svelte": 1, "Background.svelte": 2, "Candidates.svelte": 4,
+    "ActionBar.svelte": 1, "Ask.svelte": 1, "Background.svelte": 2, "Candidates.svelte": 2,
     "Console.svelte": 1, "Frame.svelte": 1, "HelpBox.svelte": 1, "Indexing.svelte": 1,
-    "Instrument.svelte": 2, "Interactive.svelte": 2, "Keys.svelte": 1, "Params.svelte": 7,
-    "Pattern.svelte": 2, "PeakFits.svelte": 3, "Peaks.svelte": 2, "Plan.svelte": 7,
+    "Instrument.svelte": 2, "Interactive.svelte": 2, "Keys.svelte": 1, "Params.svelte": 3,
+    "Pattern.svelte": 2, "PeakFits.svelte": 3, "Peaks.svelte": 2, "Plan.svelte": 6,
     "Series.svelte": 1, "SeriesMap.svelte": 1, "SeriesTrends.svelte": 2, "Settings.svelte": 1,
-    "SpaceGroup.svelte": 1, "Start.svelte": 2, "Structure.svelte": 4,
+    "Start.svelte": 2, "Structure.svelte": 4,
   };
 
   const resets = /^(font-weight\s*:\s*(400|normal|inherit)|font-style\s*:\s*(normal|inherit)|font(-family)?\s*:\s*inherit)$/;
@@ -78,11 +79,18 @@ describe("the rebuilt page's stylesheets", () => {
   // words' size. In a file listed here a size names `--text`, or `--text-xs`
   // for a number set in a ring (a stage's badge, a step's number), and never
   // the step below the words. A file joins the list when its pane is done
-  // (WP-2211 History, WP-2252 the rest), and does not leave it.
+  // (WP-2211 History, WP-2252 the rest, WP-2253 the four panes open PRs held
+  // back), and does not leave it.
   const ONE_SIZE = [
-    "ActionBar.svelte", "Console.svelte", "HelpBox.svelte", "History.svelte", "Indexing.svelte",
-    "Interactive.svelte", "Plan.svelte", "Series.svelte", "Text.svelte", "next.css",
+    "ActionBar.svelte", "Candidates.svelte", "Console.svelte", "HelpBox.svelte", "History.svelte",
+    "Indexing.svelte", "Interactive.svelte", "Menu.svelte", "Params.svelte", "Pattern.svelte", "Plan.svelte",
+    "Series.svelte", "SpaceGroup.svelte", "Text.svelte", "next.css",
   ];
+
+  // The one size above the words a listed file may name: a Parameters band's
+  // name at 17 px, the maintainer's reversal of 2026-12-03 ("the smaller name
+  // looks bad", WP-2246 § Rulings).
+  const ALSO: Record<string, string[]> = { "Params.svelte": ["var(--text-band)"] };
 
   function sizesIn(text: string): string[] {
     const out: string[] = [];
@@ -98,7 +106,8 @@ describe("the rebuilt page's stylesheets", () => {
     for (const [name, text] of all) {
       if (!ONE_SIZE.includes(name)) continue;
       for (const size of sizesIn(text))
-        if (size !== "var(--text)" && size !== "var(--text-xs)" && size !== "inherit") off.push(`${name}: ${size}`);
+        if (!["var(--text)", "var(--text-xs)", "inherit", ...(ALSO[name] ?? [])].includes(size))
+          off.push(`${name}: ${size}`);
     }
     expect(ONE_SIZE.filter((n) => !all.some(([s]) => s === n))).toEqual([]);
     expect(off).toEqual([]);
@@ -116,9 +125,58 @@ describe("the rebuilt page's stylesheets", () => {
     expect(resets.test("font-family: var(--mono-family)")).toBe(false);
   });
 
+  // Yue, 2026-12-17: "the placeholder text in the text fields is in monospace
+  // font. Why is that?" A number box sets its value in mono, and a placeholder
+  // inherits its box's face. A placeholder is a word (`gui/STYLE.md` § Numbers
+  // and words on screen), so one rule gives every placeholder the words' face.
+  it("set every placeholder in the words' face, whatever face its box takes", () => {
+    const next = sheets().find(([n]) => n === "next.css")![1];
+    const rule = /input::placeholder,\s*textarea::placeholder\s*\{([^}]*)\}/.exec(next)![1];
+    expect(rule).toMatch(/font-family:\s*var\(--sans-family\)/);
+    expect(next).toMatch(/--sans-family:\s*"Instrument Sans"/);
+  });
+
   it("never change a tab's weight when it is selected", () => {
     const next = sheets().find(([n]) => n === "next.css")![1];
     const selected = /\.tab\[aria-selected="true"\][^{]*\{([^}]*)\}/.exec(next)![1];
     expect(selected).not.toMatch(/font-weight/);
+  });
+
+  // Yue, 2026-12-17: the peak-picking settings' tickboxes differed from the
+  // rest of the interface. They were native, so the platform filled them blue.
+  it("draw every tickbox once, in next.css, and no panel tints its own", () => {
+    const next = sheets().find(([n]) => n === "next.css")![1];
+    expect(next).toMatch(/input\[type="checkbox"\]\s*\{[^}]*appearance:\s*none/);
+    const own: string[] = [];
+    for (const [name, text] of sheets()) {
+      for (const m of text.matchAll(/([^{}]*)\{([^}]*)\}/g))
+        if (/accent-color/.test(m[2]) && !/type="range"|type=range/.test(m[1])) own.push(`${name}: ${m[1].trim()}`);
+    }
+    expect(own).toEqual([]);
+  });
+});
+
+describe("density reaches every bar (WP-2378)", () => {
+  // `gui/STYLE.md` § Spacing and density: the type, the rows and the bars move
+  // together. A bar whose height is a literal stays put at every stop, as the
+  // graph title bar and the action bar did until 2026-12-17.
+  const css = sheets();
+  const next = css.find(([n]) => n === "next.css")![1];
+  const block = (sel: string) => new RegExp(`${sel.replace(/[[\]"=]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(next)?.[1] ?? "";
+  const tokens = (body: string) => [...body.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]).sort();
+
+  it("sets each height token at every stop", () => {
+    const root = tokens(block(":root")).filter((t) => /-h$/.test(t));
+    expect(root).toEqual(expect.arrayContaining(["--actions-h", "--bar-h", "--row-h", "--tab-h"]));
+    for (const stop of ["reading", "compact"]) {
+      const here = tokens(block(`:root[data-density="${stop}"]`)).filter((t) => /-h$/.test(t));
+      expect(here, stop).toEqual(root);
+    }
+  });
+
+  it("sizes the graph title bar and the action bar by those tokens", () => {
+    expect(block(".ghead")).toMatch(/min-height:\s*var\(--bar-h\)/);
+    const bar = css.find(([n]) => n === "ActionBar.svelte")![1];
+    expect(/\.actions\s*\{([^}]*)\}/.exec(bar)?.[1]).toMatch(/min-height:\s*var\(--actions-h\)/);
   });
 });

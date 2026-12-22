@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import codecs
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -107,6 +107,13 @@ class PatternFormat:
     #: stays honest without ``reader_formats`` meaning two things: an entry says
     #: for itself whether it is a reader or a refusal.
     refuses: str | None = None
+    #: the module this format needs beyond the base install, or ``None`` when
+    #: the base install reads it (WP-1316).  The entry stays registered without
+    #: it, so the file is still *recognised* and refused by name with the install
+    #: line, and ``capabilities()`` reports the format unavailable rather than
+    #: dropping it: "we know this format and cannot open it here" is a different
+    #: answer from "we have never heard of it"
+    requires: str | None = None
 
 
 @dataclass(frozen=True)
@@ -213,6 +220,12 @@ METADATA_KEYS: dict[str, str] = {
     "scan": "which scan was read, counting from 0",
     "scan_count": "how many scans the file holds. Carried from the single read "
                   "so a preview never parses a 60 MB file twice",
+    "probe": "the radiation the file states it was measured with, 'xray' or "
+             "'neutron', the package's own spelling (the CIF dictionary's word "
+             "for X-rays in `_diffrn_radiation_probe` is 'x-ray', which the "
+             "exporter writes). Recorded, never used by a fit; the import "
+             "wizard pre-fills no X-ray instrument for a neutron pattern. "
+             "Absent means undeclared",
     "anode": "the X-ray target element the file names",
     "wavelength": "the primary wavelength in Å, as the file states it — "
                   "recorded, never used: the anode presets are the authority",
@@ -468,22 +481,36 @@ def finite_rows(x: np.ndarray, y: np.ndarray, sig: np.ndarray | None, *,
     return x[keep], y[keep], None if sig is None else sig[keep]
 
 
+#: How many runs (or lines) a reader report names, in its message and in its
+#: ``where`` alike; the rest are counted in the message.  Every position is
+#: recoverable without the list (``help.py`` says how for each code), and a
+#: background-subtracted export put 12 814 spans, 191 000 printed characters,
+#: into one ``where`` that every fit on the file carried (WP-2373, issue #2241).
+#: *(Chosen: WP-2373, 2026-12-15 — the three the messages already named, over
+#: a complete where or a cap on the printed line alone)*
+NAMED_RUNS = 3
+
+
 def _point_runs(x: np.ndarray, idx: np.ndarray,
-               unit: str) -> tuple[list[tuple[float, float]], str]:
-    """The runs of consecutive indices in ``idx`` as ``(lo, hi)`` spans of
-    ``x``, and the words naming the first three and counting the rest.
+               unit: str) -> tuple[list[str], str]:
+    """The first :data:`NAMED_RUNS` runs of consecutive indices in ``idx``, as
+    ``where`` entries (``"lo-hi"`` in ``x``), and the words naming them and
+    counting the rest.
 
     One builder for every reader report that says where its points sit
-    (``PATTERN_ROWS_DROPPED``, ``PATTERN_SIGMA_NONPOSITIVE``).  ``x`` may still
-    run backwards, so each span is ordered by value."""
+    (``PATTERN_ROWS_DROPPED``, ``PATTERN_SIGMA_NONPOSITIVE``,
+    ``PATTERN_INTENSITY_NOT_COUNTS``), so the message and ``where`` name the
+    same runs.  ``x`` may still run backwards, so each span is ordered by
+    value."""
     runs = (np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
             if idx.size else [])
     spans = [(float(min(x[r[0]], x[r[-1]])), float(max(x[r[0]], x[r[-1]])))
-             for r in runs]
+             for r in runs[:NAMED_RUNS]]
     shown = ", ".join(f"{lo:g}-{hi:g}{unit}" if lo != hi else f"{lo:g}{unit}"
-                      for lo, hi in spans[:3])
-    more = f", and {len(spans) - 3} more range(s)" if len(spans) > 3 else ""
-    return spans, shown + more
+                      for lo, hi in spans)
+    more = (f", and {len(runs) - NAMED_RUNS} more range(s)"
+            if len(runs) > NAMED_RUNS else "")
+    return [f"{lo:.3f}-{hi:.3f}" for lo, hi in spans], shown + more
 
 
 def _rows_dropped(name: str, x: np.ndarray, y: np.ndarray,
@@ -501,11 +528,11 @@ def _rows_dropped(name: str, x: np.ndarray, y: np.ndarray,
     nan, inf = bool(np.isnan(values).any()), bool(np.isinf(values).any())
     what = ("a NaN or infinite" if nan and inf else
             ("a NaN" if nan else "an infinite"))
-    spans, shown = _point_runs(x, np.flatnonzero(bad & ~bad_x), unit)
+    named, shown = _point_runs(x, np.flatnonzero(bad & ~bad_x), unit)
     # a row with no finite abscissa has no position, so it is only counted
     unplaced = int(bad_x.sum())
-    where_text = (f", at {label} {shown}" if spans else "") + (
-        f", and {unplaced} with no finite {label}" if spans and unplaced else "")
+    where_text = (f", at {label} {shown}" if named else "") + (
+        f", and {unplaced} with no finite {label}" if named and unplaced else "")
     n = int(bad.sum())
     has, was = ("has", "was") if n == 1 else ("have", "were")
     return Diagnostic(
@@ -513,11 +540,33 @@ def _rows_dropped(name: str, x: np.ndarray, y: np.ndarray,
         message=(f"{name}: {n} of {x.size} points {has} {what} "
                  f"{' or '.join(columns)} and {was} not read as data"
                  f"{where_text}."),
-        where=[f"{lo:.3f}-{hi:.3f}" for lo, hi in spans] or [axis],
+        where=named or [axis],
         suggestion=("If these points were measured, check the software that "
                     "wrote the file. A reduction that divides by a zero monitor "
                     "or detector efficiency writes NaN or infinity."),
         value=float(n))
+
+
+def excluded_runs(tt: np.ndarray, mask: np.ndarray) -> list[tuple[float, float]]:
+    """Each run of ``mask`` as a closed 2θ interval holding that run's points
+    and no other: an edge lies halfway to the neighbouring point, so a run of
+    one point is still an interval and a variable step cannot reach a used
+    point.
+
+    The one builder for a reader whose file marks points as contributing
+    nothing (pdCIF's and GSAS-II's zero weight), so both turn them into
+    ``excluded_regions`` the same way."""
+    idx = np.flatnonzero(mask)
+    breaks = np.flatnonzero(np.diff(idx) > 1)
+    starts = np.concatenate(([idx[0]], idx[breaks + 1]))
+    ends = np.concatenate((idx[breaks], [idx[-1]]))
+    last = tt.size - 1
+    out = []
+    for s, e in zip(starts, ends):
+        left = tt[s] - tt[s - 1] if s > 0 else tt[min(s + 1, last)] - tt[s]
+        right = tt[e + 1] - tt[e] if e < last else tt[e] - tt[max(e - 1, 0)]
+        out.append((float(tt[s] - 0.5 * left), float(tt[e] + 0.5 * right)))
+    return out
 
 
 def ascending(x: Any, intensity: Any, sigma: Any = None, *,
@@ -674,6 +723,31 @@ def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
     return stated or None
 
 
+#: The header line of an APS 11-BM file, ``# Temp (K) =              6.778``.
+_TEMP_K_RE = re.compile(r"[\s#]*Temp \(K\)\s*=\s*(\S+)\s*$")
+
+
+def stated_temperature(lines: Iterable[str]) -> float | None:
+    """The specimen temperature an APS 11-BM header states, in kelvin, or None.
+
+    11-BM writes the same comment block into its ``.fxye`` and ``.xye`` files,
+    so the two readers that claim them ask here.  GSAS-II reads the line into
+    the histogram's Temperature (``G2pwd_fxye.py``, 5.8.4).  Only this spelling
+    is read, because it names both the quantity and the unit.  A value of zero
+    or below is no temperature, the rule ``temperature_k`` has for every reader.
+    """
+    for line in lines:
+        found = _TEMP_K_RE.match(line)
+        if found is None:
+            continue
+        try:
+            value = float(found.group(1))
+        except ValueError:
+            return None
+        return value if 0.0 < value < float("inf") else None
+    return None
+
+
 def pattern_data(path: str | Path, x: Any, intensity: Any,
             sigma: Any = None, *, axis: AxisKind = "two_theta",
             intensity_basis: IntensityBasis | None = None,
@@ -790,6 +864,8 @@ def integral(values: Any) -> bool:
 def sigma_by_arithmetic(intensity: Any, count_time_s: float | None,
                         declared: str, *, path: str | Path,
                         diagnostics: list[Diagnostic] | None = None,
+                        no_time: str = ("no counting time could be derived "
+                                        "from the file"),
                         ) -> np.ndarray | None:
     """σ where the file's own word on its intensity unit cannot be trusted.
 
@@ -813,6 +889,10 @@ def sigma_by_arithmetic(intensity: Any, count_time_s: float | None,
     *structurally* — in the token that opens the data block, in an attribute on
     the data element — where it cannot disagree with itself, and are trusted.
 
+    ``no_time`` is the message's reason where ``count_time_s`` is ``None``,
+    in the format's own terms (a Rigaku header states a scan speed, a NeXus
+    file a ``count_time``).
+
     A NaN or infinite count is left out of the vote (:func:`integral`).  A
     finite count on a row :func:`ascending` drops for its 2θ still votes: it is
     evidence about its column's unit whatever its position (WP-2079).
@@ -823,9 +903,8 @@ def sigma_by_arithmetic(intensity: Any, count_time_s: float | None,
     if count_time_s is not None and count_time_s > 0 and integral(y * count_time_s):
         return sigma_from_cps(y, count_time_s)
     if diagnostics is not None:
-        derived = ("the header gives no scan speed with a unit to derive a "
-                   "counting time from" if count_time_s is None else
-                   f"a counting time of {count_time_s:.6g} s per step does not "
+        derived = (no_time if count_time_s is None else
+                   f"a counting time of {count_time_s:.6g} s per point does not "
                    "make them whole numbers either")
         diagnostics.append(Diagnostic(
             level="warning", code="PATTERN_INTENSITY_SCALED",

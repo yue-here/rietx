@@ -393,12 +393,14 @@ def test_the_schema_version_moved_with_the_field():
     γ-polynomial refusal; and an "Also in 0.63" line for the staged
     Lorentzian window tolerance recorded on ``StageResult``/``NodeAction``,
     and another for WP-2329's ``PawleyValidation.predicted_but_absent_hkl``.
+    1.14.0 shipped 0.63, and WP-2382's ``BackgroundManual`` is the 0.63 → 0.64
+    bump after it.
     The number is pinned rather than relaxed on purpose: what this asserts is
     that somebody *noticed*, and a test that accepted any version would assert
     nothing."""
     from rietx.schemas.common import SCHEMA_VERSION
 
-    assert SCHEMA_VERSION == "0.63"
+    assert SCHEMA_VERSION == "0.64"
 
 
 def test_a_result_round_trips_through_json_on_either_axis():
@@ -871,7 +873,7 @@ def test_the_report_abstains_rather_than_attributing_degrees(tof_fit):
     # …and the key really is absent, so the control cannot go inert by a rename
     assert ref._model.geometry_kind not in POSITION_TEMPLATES
     assert set(POSITION_TEMPLATES) == {"bragg_brentano", "debye_scherrer",
-                                       "flat_plate_transmission"}
+                                       "flat_plate_transmission", "unstated"}
 
 
 def test_the_result_plots_on_its_own_axis(tof_fit):
@@ -1057,6 +1059,56 @@ def test_a_bank_refines_on_a_traced_backend(backend):
     a_t = traced.parameter("phases.0.cell.a").value
     a_n = numpy_.parameter("phases.0.cell.a").value
     assert a_t == pytest.approx(a_n, abs=1e-7)
+
+
+@pytest.mark.parametrize("backend", _BACKENDS)
+def test_a_bank_at_zero_gaussian_width_has_finite_traced_columns(backend):
+    """σ² = 0, the schema's default, on a traced backend (WP-1955 task 11).
+
+    σ = √σ² has an infinite slope at 0, and the profile floors σ downstream,
+    so the derivative through a clamp-then-√ was 0·∞.  jax returned NaN in
+    every column on each row a peak reaches (899 of 7401 rows, on the cell
+    and σ columns too); torch was finite.  One column shows it: the scale's,
+    linear in its parameter, so numpy's difference is exact there and the
+    bar is agreement (7e-10 measured).  The Gaussian branch (an empty
+    ``moving_paths``) is the cheaper trace and reaches the same σ.
+    """
+    from rietx.backend.traced import active, make_traced_residual
+    from rietx.model.forward_tof import compile_tof_model
+    from rietx.optimize.least_squares import _jacobian_for
+
+    xp = _backend_or_skip(backend)
+    structure = silicon()
+    instrument = bank(sig1=0.0)
+    instrument.background.coefficients[0].value = 40.0
+    model = compile_tof_model(structure, instrument, _synthetic_pattern(),
+                              moving_paths=set())
+    table = ParameterTable(structure, instrument)
+    table.set_vary(["*"], False)
+    assert table.set_vary(["phases.0.scale"], True)
+    residual = make_traced_residual(model, table, xp)
+    theta0 = table.x0()
+    numpy_cols = np.asarray(_jacobian_for(model, table, "numpy")(theta0))
+    for i, path in enumerate(table.free_paths):
+        tangent = np.zeros_like(theta0)
+        tangent[i] = 1.0
+        if backend == "jax":
+            import jax
+
+            with active(xp):        # fp64 is scoped on jax: lift θ inside it
+                _, col = jax.jvp(residual, (jax.numpy.asarray(theta0),),
+                                 (jax.numpy.asarray(tangent),))
+        else:
+            import torch
+
+            _, col = torch.func.jvp(
+                residual, (torch.tensor(theta0, dtype=torch.float64),),
+                (torch.tensor(tangent, dtype=torch.float64),))
+        col = np.asarray(col)
+        assert np.all(np.isfinite(col)), f"{backend}: the {path} column"
+        ref = numpy_cols[:, i]
+        rel = np.linalg.norm(col - ref) / np.linalg.norm(ref)
+        assert rel < 1e-8, f"{backend}: the {path} column, rel-L2 {rel:.2e}"
 
 
 # ----------------------------------------------------------------------
