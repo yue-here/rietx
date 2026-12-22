@@ -13,6 +13,13 @@ export const CURVE_WORDS: Record<string, string> = {
   diff: "Difference",
 };
 
+/** What the calculated curve is called where no fit gave it: the window is at a
+ *  step whose values were edited, or at the start (WP-2391, WP-2406). */
+export const UNFITTED = "Current values";
+
+/** A curve's word inside a line, where it opens none. */
+export const midline = (word: string) => word.charAt(0).toLowerCase() + word.slice(1);
+
 /**
  * A unit as the prototype writes it: `° 2θ` and `°² 2θ`, never `deg 2θ`.
  *

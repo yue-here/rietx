@@ -154,6 +154,23 @@ describe("the action bar", () => {
     expect(checkout).toHaveBeenLastCalledWith("n0");
   });
 
+  it("takes each ⌘Z pressed during a step in turn, and none from a key held down (WP-2406)", async () => {
+    await boot();
+    const press = async (repeat = false) => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true, repeat }));
+      for (let i = 0; i < 24; i++) await tick();
+    };
+    let land!: (answer: any) => void;
+    checkout.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)));
+    await press();
+    await press();
+    await press(true);
+    expect(checkout).toHaveBeenCalledTimes(1);
+    land({});
+    for (let i = 0; i < 48; i++) await tick();
+    expect(checkout).toHaveBeenCalledTimes(2);
+  });
+
   it("runs the staged plan on `r`, but never from a text field (WP-2214 row 231)", async () => {
     await boot();
     document.querySelector<HTMLInputElement>("#param-filter")!.dispatchEvent(

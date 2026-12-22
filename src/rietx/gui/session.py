@@ -4992,6 +4992,10 @@ class GuiSession:
         diagnostic carries ``full`` and ``warning_under`` for the same reason:
         how a row prints is :func:`~rietx.schemas.results.diagnostic_view`'s
         answer, with no deliverable, as ``str(result)`` prints it (WP-2037).
+
+        ``fitted`` is false where these numbers are no fit's: the window moved
+        to a step whose values were edited, and its curve was calculated at
+        them (WP-2406).
         """
         from ..report.schemas import MATURITY_MAX_RWP
 
@@ -5004,6 +5008,7 @@ class GuiSession:
         # stage run or a checkout since has replaced it
         how = self._how
         payload["how"] = how[1] if how is not None and how[0] is res else None
+        payload["fitted"] = self._is_fit(res)
         # read through x(): a result with no curve, or a bank's, holds None
         # here, and len(None) raised (#1548 review, item 13); the range is a
         # 2θ range, so a bank's flight times are never quoted under it
@@ -5026,6 +5031,11 @@ class GuiSession:
                 if rwp > MATURITY_MAX_RWP else ""),
         }
         return {"result": payload}
+
+    def _is_fit(self, res) -> bool:
+        """Whether ``res`` describes a fit: its node ran one, or still holds one's values."""
+        tree = self._need_project().history
+        return res.node_id is None or tree._fit_behind(res.node_id) is not None
 
     def result_whole(self, query: dict) -> dict:
         """The last result as ``RefinementResult`` dumps it, curves included.
@@ -5070,8 +5080,13 @@ class GuiSession:
         p = self._need_project()
         # read once: the worker swaps the result wholesale (``_need_result``)
         res = p.refinement.result_
-        return curve_arrays(p.data.tt(), p.data.y(), p.fitted_mask(), res,
-                            weighted=p.data_ref.has_sigma)
+        curves = curve_arrays(p.data.tt(), p.data.y(), p.fitted_mask(), res,
+                              weighted=p.data_ref.has_sigma)
+        # a moved-to step's curve is recomputed on today's channels.  A fit that
+        # counted others recorded its Rwp over those, and no node says which
+        if res is not None and res.statistics.n_points != len(res.y_obs):
+            curves.header["stale"] = True
+        return curves
 
     def preview(self, body: dict) -> Packed:
         """The curves at values nobody has applied, writing nothing (WP-2125).
@@ -5256,7 +5271,22 @@ class GuiSession:
                       {"two_theta": tt, "y_calc": y, "delta": delta})
 
     def history_checkout(self, body: dict, *, _by_window: bool = False) -> dict:
-        """Restore a node's state as the working state (``git checkout``).
+        """Restore a node's state as the working state (``git checkout``), its
+        curve on screen (WP-2406).
+
+        A checkout alone leaves no curve, and the person moved here to see this
+        step's.  The lock is held over both: a panel reads the model again when
+        the state frame names the new head, so a frame sent between the two
+        would have it read a step with no fit, and a run could start under the
+        redraw.
+        """
+        with self._cond:
+            out = self._check_out(_need(body, "node_id"), by_window=_by_window)
+            self._draw_head()
+        return {**out, **self.params()}
+
+    def _check_out(self, node_id: str, *, by_window: bool) -> dict:
+        """The head moved to ``node_id``, and what follows a move of it.
 
         The agent hears of it where it takes or leaves a proposal, unless the
         window did it for a reason it tells the agent itself.
@@ -5269,7 +5299,6 @@ class GuiSession:
         """
         self._require_idle()
         p = self._need_project()
-        node_id = _need(body, "node_id")
         stood, was, stored = p.refinement._head_id, self._method_now(p), p.doc.plan
         try:
             p.refinement.checkout(node_id)
@@ -5293,7 +5322,7 @@ class GuiSession:
                      if p.history.nodes[k].notes.get(PROPOSAL_ANSWER_NOTE) != "accepted"]
             self._agent_note(steps, "accepted")
             self._agent_n += bool(steps)
-            if not _by_window:
+            if not by_window:
                 head = p.refinement._head_id
                 for kind, crossed in (("went_back", self._proposals(stood, head)),
                                       ("accepted", self._proposals(head, stood))):
@@ -5302,7 +5331,28 @@ class GuiSession:
             self._run = _idle_run()
             self._last_rwp = None
             self._cond.notify_all()
-        return {"head": p.refinement._head_id, "plan": plan, **self.params()}
+        return {"head": p.refinement._head_id, "plan": plan}
+
+    def _draw_head(self) -> None:
+        """Compute the head's curve again, which no node keeps.
+
+        A step no model compiles from keeps the pattern alone, and so does a
+        Le Bail or Pawley step that records no intensities, as an edit made in
+        a reopened copy does: its curve would be drawn on made-up ones.
+        """
+        from ..schemas.common import phase_modes
+
+        p = self._need_project()
+        state = p.history.nodes[p.refinement._head_id].state
+        drawable = bool(state.reflections) or all(
+            m == "rietveld" for m in phase_modes(state.structure, state.mode))
+        if p.refinement.structure.phases and drawable:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                try:
+                    p.refinement._recompute_answer(p.data)
+                except (ValueError, RuntimeError):
+                    pass
 
     def history_propose(self, body: dict) -> dict:
         """Add steps made in a copy of this project as a branch, head unmoved.
@@ -5585,7 +5635,7 @@ class GuiSession:
             else:
                 self._require_idle()
                 taken, self._agent_taken = self._agent_taken, None
-                self._stand_at(taken["from"])
+                self.history_checkout({"node_id": taken["from"]}, _by_window=True)
                 self._agent_note(self._proposals(node, taken["from"]), "declined")
                 self._desk.send("went_back", len(p.history), node=node, text=reason)
             if reason and answer != "accept":
@@ -5874,7 +5924,7 @@ class GuiSession:
         if accepted or before is None or before["node"] != head or before["accepted"]:
             before = {"from": head, "count": 0}
         waiting = self._proposals(tip, head)
-        self._stand_at(tip)
+        self.history_checkout({"node_id": tip}, _by_window=True)
         self._agent_taken = {"from": before["from"], "node": tip, "accepted": accepted,
                              "count": before["count"] + len(waiting)}
 
@@ -5896,30 +5946,6 @@ class GuiSession:
             if p.history.nodes[k].notes.get(PROPOSAL_ANSWER_NOTE) != answer:
                 p.history.annotate(k, notes={PROPOSAL_ANSWER_NOTE: answer})
             self._agent_held.pop(k, None)
-
-    def _stand_at(self, node_id: str) -> None:
-        """Check ``node_id`` out with its fit on screen.
-
-        A checkout alone leaves no curve, and the person is about to judge
-        this one.  A step no model compiles from keeps the pattern alone, and
-        so does a Le Bail or Pawley step that records no intensities, as an
-        edit made in a reopened copy does: its curve would be drawn on made-up
-        ones.
-        """
-        from ..schemas.common import phase_modes
-
-        self.history_checkout({"node_id": node_id}, _by_window=True)
-        p = self._need_project()
-        state = p.history.nodes[p.refinement._head_id].state
-        drawable = bool(state.reflections) or all(
-            m == "rietveld" for m in phase_modes(state.structure, state.mode))
-        if p.refinement.structure.phases and drawable:
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                try:
-                    p.refinement._recompute_answer(p.data)
-                except (ValueError, RuntimeError):
-                    pass
 
     def _agent_waiting(self, p: Project) -> tuple[list[str], list[str]]:
         """The proposed steps with no answer, and those another does not go on from."""
@@ -6008,7 +6034,7 @@ class GuiSession:
         Idle-only, and not because it writes: ``write_cif`` and the reflection
         table read the *compiled model*, which a running stage owns.
 
-        Three gates.  Everything here describes a fit and needs a result.
+        Three gates.  Everything here describes a fit and needs one.
         ``_EXPORT_MODEL_ONLY`` names the kinds that describe the model instead
         and are answered from the project alone.  ``_EXPORT_SERIES`` names the
         kinds that describe the last series answer and need one (WP-2243 task
@@ -6030,7 +6056,7 @@ class GuiSession:
                            code="NOT_FOUND", status=404)
         series = self._need_series_answer() if kind in _EXPORT_SERIES else None
         res = (None if kind in _EXPORT_MODEL_ONLY or kind in _EXPORT_SERIES
-               else self._need_result())
+               else self._need_fit())
         if kind == "script" and not isinstance(body.get("script"), str):
             raise GuiError("a script export carries the script's text as `script`",
                            where=["script"])
@@ -6271,6 +6297,19 @@ class GuiSession:
             raise GuiError("no fit has been run in this session yet (a reopened "
                            "project resumes at its head, which carries state and "
                            "metrics but no curves — run a stage to get a result)",
+                           code="NO_RESULT", status=409)
+        return result
+
+    def _need_fit(self):
+        """:meth:`_need_result`, refused where the curve on screen is no fit's.
+
+        A file's reader would take a calculated step for a converged fit, and
+        ``write_cif`` would print the last fit's esds beside its edited values.
+        """
+        result = self._need_result()
+        if not self._is_fit(result):
+            raise GuiError(f"step {result.node_id} was never fitted: its curve is "
+                           "calculated at its values. Refine from it first",
                            code="NO_RESULT", status=409)
         return result
 

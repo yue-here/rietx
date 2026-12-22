@@ -491,8 +491,8 @@ def main() -> int:
                 _refine(page, url)
                 _pass(page, "refitted", theme)
 
-                # The curves die with the checkout, so every shot that shows
-                # them is already taken by here.
+                # The checkout moves the window to another step, so every shot
+                # of the whole fit is already taken by here.
                 _fork(page, url)
                 _pass(page, "forked", theme)
 

@@ -90,6 +90,7 @@
   import Start from "./Start.svelte";
   import WatchBar from "./WatchBar.svelte";
   import { WATCHING_WHY, looks, watchWords, wentWrong, type Watch } from "./watch";
+  import { UNFITTED } from "./words";
   import { BOTTOM_TABS, GRAPH_TABS, MODEL_TABS,
            type BottomTab, type GraphTab, type ModelTab } from "./tabs";
 
@@ -606,10 +607,10 @@
    *  a plan or a range, at the same head. */
   /** The older step a watching window shows, or null while it follows. */
   const olderStep = $derived(watch && !watch.following ? head : null);
-  /** What the drawn fit is called where "Last fit" would be untrue: an older
-   *  step by its number, and a model the other process edited since its fit. */
-  const drawnAs = $derived(!watch || !result ? null : !watch.following ? `Step ${result.node_id}`
-    : result.fitted === false ? "Current values" : null);
+  /** What the drawn curve is called where "Last fit" would be untrue: a watched
+   *  older step by its number, and a step whose values no fit gave. */
+  const drawnAs = $derived(!result ? null : watch && !watch.following ? `Step ${result.node_id}`
+    : result.fitted === false ? UNFITTED : null);
   const readAt = $derived((watch?.settings ?? 0) > 1 ? `${head} ${watch?.settings}` : head);
   const noPhases = $derived(project ? (project.n_phases ?? 1) === 0 : false);
   const blocked = $derived(noPhases ? "Add a phase before refining" : null);
@@ -807,8 +808,10 @@
   }
 
   /** One node step in flight: a second ⌘Z waits for it, so two presses
-   *  never check out from a head the first has already moved. */
+   *  never check out from a head the first has already moved. A step draws its
+   *  curve, so presses come faster than steps, and each is taken in turn. */
   let stepping = false;
+  let presses: boolean[] = [];
   /** An Apply in flight (`applyPending`). */
   let applying = false;
 
@@ -821,6 +824,7 @@
       await api.checkout(node);
     } catch (error) {
       headTo.delete(node);
+      presses = []; // the rest would be refused too
       noteUndo((error as Error).message);
       return false;
     }
@@ -858,9 +862,11 @@
         noteUndo("");
       }
     } catch (error) {
+      presses = [];
       noteUndo((error as Error).message);
     } finally {
       stepping = false;
+      while (presses.length && !stepping) undoWindow(presses.shift()!);
     }
   }
 
@@ -891,13 +897,17 @@
   const canRedo = $derived((void undoTick, undoHistory.canRedo((o) => canAct(o, false)) || peaksFallback(false)));
 
   /** ⌘Z and ⇧⌘Z: the latest step any owner of which can act now, put back,
-   *  its tab brought forward so what changed is on screen. */
-  function undoWindow(back: boolean) {
-    // a node step or an Apply in flight: the press is dropped, rather than taking
-    // a step off the list that `nodeStep` would then drop, or checking a node
-    // out between the nodes an Apply is still writing. A run on its way is the
-    // same: its start would move back under it
-    if (stepping || applying || refining || asking) return;
+   *  its tab brought forward so what changed is on screen. A key `held` down
+   *  steps as fast as the steps land, and stops when it is let go. */
+  function undoWindow(back: boolean, held = false) {
+    if (stepping) {
+      if (!held) presses.push(back);
+      return;
+    }
+    // an Apply in flight: the press is dropped, rather than checking a node out
+    // between the nodes it is still writing. A run on its way is the same: its
+    // start would move back under it
+    if (applying || refining || asking) return;
     const turns = back ? undoHistory.undo((o) => canAct(o, true))
       : undoHistory.redo((o) => canAct(o, false));
     undoTick += 1;
@@ -1252,6 +1262,7 @@
     opens += 1;
     // another project's edits are not this one's to take back
     undoHistory = new WindowUndo();
+    presses = [];
     headTo.clear();
     undoTick += 1;
     result = fit;
@@ -2107,7 +2118,7 @@
       if (layered || target?.isContentEditable || typed) return;
       event.preventDefault();
       const back = !event.shiftKey && !again;
-      if (back ? canUndo : canRedo) undoWindow(back);
+      if (back ? canUndo : canRedo) undoWindow(back, event.repeat);
       return;
     }
     // a tab by its place, from a text field too: the chord types nothing
@@ -2286,7 +2297,7 @@
     {workflow(wf).name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
       ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg></button>
   <span class="proj">
-    <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
+    <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result && result.fitted !== false} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
       onnew={() => (newOpen = true)} onopen={open}
       onproject={(doc) => (project = doc)} onclosed={closed}
       {pictures} onpicture={(id) => void savePicture(id)} />

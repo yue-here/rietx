@@ -617,6 +617,12 @@ describe("the File menu's exports", () => {
     expect(cif.disabled).toBe(false);
   });
 
+  it("says a fit is needed at a step no fit gave (WP-2406)", async () => {
+    fit = { statistics: { rwp: 0.1 }, fitted: false };
+    const cif = await exportItem("Refined structure (CIF)…");
+    expect(cif.title).toBe("Run a fit first");
+  });
+
   it("says a fit is needed when there is none", async () => {
     const cif = await exportItem("Refined structure (CIF)…");
     expect(cif.disabled).toBe(true);

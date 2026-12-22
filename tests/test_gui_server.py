@@ -3710,16 +3710,27 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
     status, payload = client.post("/api/history/checkout", {"node_id": root})
     assert status == 200 and payload["head"] == root
     assert project.refinement._head_id == root
-    # …and the fitted curves went with it: they described the values a checkout
-    # just replaced, so a GUI must re-run before it can export or report again
-    assert client.get("/api/result")[1]["error"]["code"] == "NO_RESULT"
-    assert client.get("/api/report")[0] == 409
+    # …with its own curve in place of the fit's, calculated at its values and
+    # called no fit: the root was never fitted, so no file is written of it
+    result = client.get("/api/result")[1]["result"]
+    assert (result["node_id"], result["fitted"]) == (root, False)
+    assert client.post("/api/export/cif", {})[1]["error"]["code"] == "NO_RESULT"
+    assert client.get("/api/report")[0] == 200
 
     status, payload = client.post("/api/history/branch",
                                   {"node_id": head_before, "name": "best-so-far"})
     assert status == 200
     assert payload["head"] == head_before and payload["name"] == "best-so-far"
     assert project.history.refs["best-so-far"] == head_before
+    # a fitted step comes back as its fit: the Rwp and the esds it recorded, and
+    # the curve its own model gives
+    result = client.get("/api/result")[1]["result"]
+    recorded = project.history[head_before].metrics.statistics.rwp
+    assert (result["fitted"], result["statistics"]["rwp"]) == (True, recorded)
+    assert any(r["esd"] for r in payload["parameters"])
+    drawn = _packed(client, "/api/result/curves").arrays["y_calc"]
+    own = _packed(client, f"/api/history/curves?node={head_before}").arrays["y_calc"]
+    np.testing.assert_array_equal(drawn, own)
     tagged = [n for n in client.get("/api/history")[1]["nodes"]
               if "best-so-far" in n["tags"]]
     assert [n["id"] for n in tagged] == [head_before]
@@ -4111,6 +4122,31 @@ def test_the_run_record_says_what_the_run_did_to_the_model(blank, tmp_path,
                 if n["kind"] == "root")
     assert client.post("/api/history/checkout", {"node_id": root})[0] == 200
     assert client.get("/api/run/state")[1]["run"]["status"] is None
+
+
+def test_no_frame_names_a_step_before_its_curve_is_drawn(fitted, monkeypatch):
+    """A panel reads the model again when the state frame names a new head, so
+    one read while the curve is computed would show a step with no fit (WP-2406)."""
+    session, client = fitted[:2]
+    ref = session.project.refinement
+    stood, there = ref._head_id, session.project.history.root.id
+    recompute, begun = type(ref)._recompute_answer, threading.Event()
+
+    def slow(self, data):
+        begun.set()
+        time.sleep(0.4)
+        recompute(self, data)
+
+    monkeypatch.setattr(type(ref), "_recompute_answer", slow)
+    move = threading.Thread(target=client.post, args=("/api/history/checkout", {"node_id": there}))
+    move.start()
+    try:
+        assert begun.wait(30)
+        assert session.run_state()["head"] == there and ref.result_ is not None
+    finally:
+        move.join()
+        monkeypatch.undo()
+        client.post("/api/history/checkout", {"node_id": stood})
 
 
 def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(

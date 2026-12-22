@@ -447,10 +447,7 @@ class WatchSession(GuiSession):
 
     def result(self) -> dict:
         with self._one_read():
-            out, tree = super().result(), self.project.history
-            # whether these are a fit's numbers: an edit moves a value and runs none
-            out["result"]["fitted"] = tree._fit_behind(tree.head) is not None
-            return out
+            return super().result()
 
     def result_whole(self, query: dict) -> dict:
         with self._one_read():
@@ -458,13 +455,7 @@ class WatchSession(GuiSession):
 
     def result_curves(self):
         with self._one_read():
-            curves = super().result_curves()
-            res = self.project.refinement.result_
-            # the curve was recomputed on today's channels.  A fit that counted
-            # others recorded its Rwp over those, and no node says which
-            if res is not None and res.statistics.n_points != len(res.y_obs):
-                curves.header["stale"] = True
-            return curves
+            return super().result_curves()
 
     def report(self, plan: str | None = None) -> dict:
         with self._one_read():
