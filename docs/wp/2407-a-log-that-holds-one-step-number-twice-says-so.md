@@ -100,6 +100,11 @@ history resumes at the last step written.
      is built before a case needs it. A lean; a reported loss would flip it, for a skipped earlier
      tree too.
 
+  Not checked by that agent: which step loads. `docs/rulings.md` (2026-12-22) keeps for the
+  maintainer a new ambiguous-input case where a reader picks a reading. Every release has loaded the
+  later line, so this work adds the report and picks nothing new, under his 2026-11-03 ruling that
+  an old file opens with a diagnostic naming what was skipped. The PR says so, for him to overrule.
+
   *Generality.* Its verdicts, shortened. `HISTORY_CLASHING_STEP_SKIPPED`: holds. It asked for the
   2026-11-03 ruling in the row and a sentence on tags in the help entry, and both are in. The later
   line and the single place in `order`: holds. The new step's number: holds. `.suggestion`: weak,
