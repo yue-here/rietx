@@ -26,6 +26,7 @@ from __future__ import annotations
 import http.server
 import json
 import math
+import select
 import shutil
 import socket
 import sys
@@ -38,12 +39,14 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .._about import SERVER_TOKEN, STATE_DIR_ENV, STATE_DIR_NAME
+from .._http import CLIENT_LEFT, LingeringClose
 from .._writer import WRITER_FILE, ProjectInUseError
 from ..history.store import _locked
 from ..optimize.least_squares import DEFAULT_SOLVER
 from ..project import HISTORY_FILE, Project
 from ..viz.packed import MEDIA_TYPE as PACKED_MEDIA_TYPE
 from ..viz.packed import Packed
+from . import watching
 from .attached import write_record
 from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS
 from .session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError, GuiSession
@@ -220,6 +223,7 @@ def _series_history(s: GuiSession, q: dict, _body: dict) -> dict:
 
 def _report(s: GuiSession, q: dict, _body: dict) -> dict:
     plan = q.get("plan", [None])[0]
+    s.agents_project(q.get("project", [None])[0])
     return s.report(plan=plan or None)
 
 
@@ -320,7 +324,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/result"): lambda s, q, b: s.result(),
     # every channel once, as float64 arrays rather than JSON (WP-1461, D4)
     # the whole result as one document, what `gui.attach().result()` reads
-    ("GET", "/api/result/whole"): lambda s, q, b: s.result_whole(),
+    ("GET", "/api/result/whole"): lambda s, q, b: s.result_whole(q),
     ("GET", "/api/result/curves"): lambda s, q, b: s.result_curves(),
     # the curves at values nobody has applied, writing nothing (WP-2125)
     ("POST", "/api/preview"): lambda s, q, b: s.preview(b),
@@ -380,10 +384,25 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/agent"): lambda s, q, b: s.agent(),
     ("POST", "/api/agent/mode"): lambda s, q, b: s.agent_mode(b),
     ("POST", "/api/agent/answer"): lambda s, q, b: s.agent_answer(b),
+    # what the person and the agent say to each other, and the agent's fit as
+    # it runs in its copy (WP-2398)
+    ("POST", "/api/agent/note"): lambda s, q, b: s.agent_note(b),
+    ("GET", "/api/agent/live"): lambda s, q, b: s.agent_live(q),
+    ("POST", "/api/agent/stop"): lambda s, q, b: s.agent_stop(b),
+    ("GET", "/api/agent/wait_for_reply"): lambda s, q, b: s.agent_wait_for_reply(q),
+    ("POST", "/api/agent/working"): lambda s, q, b: s.agent_working(b),
+    ("POST", "/api/agent/finish_without_proposal"): lambda s, q, b: s.agent_finish_without_proposal(b),
+    ("POST", "/api/agent/copies"): lambda s, q, b: s.agent_copies(b),
     ("POST", "/api/history/checkout"): lambda s, q, b: s.history_checkout(b),
     ("POST", "/api/history/branch"): lambda s, q, b: s.history_branch(b),
     ("POST", "/api/history/tag"): lambda s, q, b: s.history_tag(b),
     ("POST", "/api/history/annotate"): lambda s, q, b: s.history_annotate(b),
+
+    # `rietx gui --watch` (WP-2391): which node the window draws, and an
+    # ordinary window on a copy; an ordinary session refuses both
+    ("GET", "/api/watch/curve"): lambda s, q, b: watching.watching(s).curve(),
+    ("POST", "/api/watch/show"): lambda s, q, b: watching.watching(s).show(b),
+    ("POST", "/api/watch/copy"): lambda s, q, b: watching.watching(s).open_copy(),
 }
 
 # From the session's own table rather than a second list of the kinds: this
@@ -398,7 +417,8 @@ del _kind
 #: A browser says where a POST came from and a script does not, so this stops an
 #: agent that found the route and means no harm.  It is no lock: a program can
 #: send the header, until every route asks for a key (WP-2390 row D).
-PERSON_ROUTES = frozenset({("POST", "/api/agent/mode"), ("POST", "/api/agent/answer")})
+PERSON_ROUTES = frozenset({("POST", "/api/agent/mode"), ("POST", "/api/agent/answer"),
+                           ("POST", "/api/agent/note"), ("POST", "/api/agent/stop")})
 
 #: ``(method, path) → upload kind``.  The **only** routes in this surface whose
 #: body is not JSON: a file goes up as its own bytes, and its name and options
@@ -438,7 +458,7 @@ def _upload_options(query: dict) -> dict:
 # the handler
 # ----------------------------------------------------------------------
 def _handler(session: GuiSession, holder: dict):
-    class Handler(http.server.BaseHTTPRequestHandler):
+    class Handler(LingeringClose, http.server.BaseHTTPRequestHandler):
         server_version = "rietx-gui"
         # HTTP/1.0 semantics: no chunked encoding to arrange and a connection
         # that closes when a handler returns, which is what makes the SSE route
@@ -492,6 +512,15 @@ def _handler(session: GuiSession, holder: dict):
                     "limit", code="UPLOAD_TOO_LARGE", status=413)
             return self.rfile.read(length) if length else b""
 
+        def _gone(self) -> bool:
+            """Whether the other end has closed: a request is read whole by
+            now, so anything to read is the end of the stream."""
+            ready, _, _ = select.select([self.connection], [], [], 0)
+            try:
+                return bool(ready) and not self.connection.recv(1, socket.MSG_PEEK)
+            except OSError:
+                return True
+
         def _origin_ok(self) -> bool:
             """Reject cross-site drivers; a same-origin GET sends no Origin.
 
@@ -542,6 +571,9 @@ def _handler(session: GuiSession, holder: dict):
                 if method == "POST" and path == "/api/shutdown":
                     self._shutdown()
                     return
+                if (isinstance(session, watching.WatchSession)
+                        and watching.refuses(method, path)):
+                    raise watching.refusal(path)
                 if method == "GET" and path == "/api/events":
                     self._events(query)
                     return
@@ -558,8 +590,11 @@ def _handler(session: GuiSession, holder: dict):
                         and not self.headers.get("Origin")):
                     raise GuiError(
                         "the person decides this, in the window. A script reads "
-                        "the mode from attach().proposal_mode and cannot set it "
-                        "or answer a proposal", code="PERSON_ONLY", status=403)
+                        "the mode from attach().proposal_mode and the person's "
+                        "answers from attach().wait_for_reply()", code="PERSON_ONLY", status=403)
+                if path == "/api/agent/wait_for_reply":
+                    self._json(session.agent_wait_for_reply(query, gone=self._gone))
+                    return
                 if handler is not None:
                     body = self._body() if method != "GET" else {}
                     answer = handler(session, query, body)
@@ -588,7 +623,7 @@ def _handler(session: GuiSession, holder: dict):
                 self._error(exc)
             except ProjectInUseError as exc:    # met between the check and the write
                 self._error(GuiError(str(exc), code=exc.code, status=409))
-            except BrokenPipeError:  # pragma: no cover - client went away
+            except CLIENT_LEFT:
                 pass
             except Exception as exc:  # noqa: BLE001 — a 500 body beats a traceback
                 self._json({"error": {
@@ -738,6 +773,8 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
         if scratch_of is not None:
             print(f"  scratch copy — {scratch_of} is not written to",
                   flush=True)
+        if isinstance(session, watching.WatchSession):
+            print(f"  watching — {session.path} is not written to", flush=True)
         if not _page_file("/").is_file():
             print("  frontend: not built — run `npm --prefix gui run build`; "
                   "the HTTP API is live either way", flush=True)
@@ -822,11 +859,28 @@ def main(argv: list[str] | None = None) -> int:
                         help="open a throwaway copy of the project; the "
                              "directory named on the command line is never "
                              "written to")
+    parser.add_argument("--watch", action="store_true",
+                        help="follow a project another process is refining, or "
+                             "the newest run in a folder, and change nothing "
+                             "in it; a project that does not exist yet is "
+                             "waited for")
     parser.add_argument("--state-dir", default=None, metavar="PATH",
                         help="where the recent list and the theme are kept "
                              f"(default: ${STATE_DIR_ENV}, else "
                              f"~/{STATE_DIR_NAME})")
     args = parser.parse_args(argv)
+
+    if args.watch:
+        if args.project is None or args.scratch:
+            print("rietx gui: --watch follows one project or folder, so "
+                  + ("it needs its path" if args.project is None else
+                     "it cannot also open a copy (--scratch)"))
+            return 2
+        session = watching.WatchSession(args.project, backend=args.backend,
+                                        solver=args.solver, state_dir=args.state_dir)
+        serve(session, port=args.port, open_browser=args.open_browser,
+              machine=args.machine)
+        return 0
 
     project = None
     scratch_of = None

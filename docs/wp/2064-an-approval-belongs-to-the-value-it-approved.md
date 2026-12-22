@@ -47,23 +47,6 @@ consistent with practice while answering #1224 (machinery before heuristics, ado
 `CONTRIBUTING.md` the same day). Decided 2026-10-30: the tiers stay as they are; this WP
 closes the one gap the survey found that is cheap to close.
 
-### Inherited
-
-- **2026-12-20, from the issue triage (#2285): two questions to Yue on `CONTRIBUTING.md`'s
-  "Land the machinery first", the paragraph after the section this WP's last task edits.**
-  (a) Its sentence "A pull request that adds a tier-3 row waits on that ruling, so a
-  machinery pull request adds none" was written on 2026-10-30. Since 2026-11-22 a tier-3
-  constant or suggestion row can take the generality judge's `holds` and wait on no one.
-  Mike reads the sentence as "adds no tier-3 row that waits on the maintainer". (b) Where a
-  refusal needs a bound and the strict refusal would refuse valid input, may a dated bound
-  ride in the machinery PR, or does it follow in its own? Both read Yue's rule, so both are
-  his. Checked against the tree at `a9c8dc2bb`: the sentence is unchanged at
-  `CONTRIBUTING.md:116-117`, and the threshold clause at `:103-104` names warnings and
-  automatic actions but not refusals. Mike's 2026-12-17 answer on PR #1636 treats a refusal
-  threshold as an action on the magnetic path. Whatever Yue rules is one sentence in the same
-  file, so it lands with this WP's sentence if this WP runs first. Mike's PR #2335, which
-  dates three refusal-threshold rows, cites #2285 for its breadth.
-
 ## Non-goals
 
 - A sensitivity or consequence column per row. It was considered and not taken
@@ -92,3 +75,18 @@ NASA-STD-7009A (2016), Standard for Models and Simulations, via `docs/practice.m
 ## Handover log
 
 - **2026-10-30** — created, from the 2026-10-30 issue triage (issue #1224). Checked against the tree at 44de0f62a: `Row.approved` is a date with no tie to `Row.value`, and `tests/audit_delta.py` fails only on a new `unaudited` name. No open WP owns it: 2017 measures the tier-3 thresholds and does not touch the guard, and 2014, which built the guard's outside-PR path, is closed.
+
+- **2026-12-22** — a repair (ghostshift runner, close-only PR #2491). Two commits of 2026-12-20
+  had no entry, so the session-start scan flagged this WP. The next entry reconstructs them.
+  Both sit below the 2026-10-30 entry because PR #1601 inserts its own entries above it, and an
+  insertion there would put that PR in conflict. No task is ticked on `main`: the work is in
+  #1601, Mike's open PR, which this repair did not review.
+  *Next:* the maintainer's next look at #1601, reviewed once on 2026-12-20 and pushed to since. Its
+  branch marks this WP closed.
+
+- **2026-12-20** — (reconstructed post hoc, from the commits.) The issue triage first folded
+  issue #2285 into this WP (`6a8ad221e`): two questions to Yue on `CONTRIBUTING.md`'s "Land the
+  machinery first". PR #2437 (`f57972200`) moved them out the same day to WP-2238's
+  `### Inherited`, since #1601 closes this WP and a closed WP holds no inherited item. The
+  commit says Claude settled the move under the fold-first rule, checked blind. This WP's scope
+  did not change.

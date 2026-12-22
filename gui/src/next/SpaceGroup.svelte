@@ -34,6 +34,7 @@
   import SymbolText from "../SpaceGroup.svelte";
   import { filterGroups, latticeLetter, matchGroups, namedRows, readQuery,
     type SpaceGroupRow } from "./spacegroups";
+  import { tip } from "../lib/keys";
 
   let {
     phase,
@@ -209,15 +210,18 @@
         aria-controls="sg-list" aria-autocomplete="list"
         aria-activedescendant={active >= 0 ? `sg-row-${active}` : undefined}
         autocomplete="off" spellcheck="false" disabled={busy}
-        oninput={typing} onkeydown={fieldKey} />
-      <button type="submit" class="ghost" disabled={busy || !typed.trim()}>Preview</button>
+        oninput={typing} onkeydown={fieldKey} title="Type a number, a symbol or a crystal system" />
+      <button type="submit" class="ghost" disabled={busy || !typed.trim()}
+        title={tip("See what the change would do", "enter")}>Preview</button>
     </form>
     <div class="filters">
-      <span class="choice"><select class="textfield" aria-label="Crystal system" bind:value={system} onchange={filtered}>
+      <span class="choice"><select class="textfield" aria-label="Crystal system" bind:value={system} onchange={filtered}
+        title="List only one crystal system">
         <option value="">Any crystal system</option>
         {#each systems as name (name)}<option value={name}>{name}</option>{/each}
       </select>{@render chevron()}</span>
-      <span class="choice"><select class="textfield" aria-label="Centring" bind:value={letter} onchange={filtered}>
+      <span class="choice"><select class="textfield" aria-label="Centring" bind:value={letter} onchange={filtered}
+        title="List only one lattice centring">
         <option value="">Any centring</option>
         {#each letters as name (name)}<option value={name}>{name}</option>{/each}
       </select>{@render chevron()}</span>
@@ -233,7 +237,7 @@
       {#each matches as row, i (row.xhm)}
         <button class="pick sgrow" id="sg-row-{i}" data-index={i} role="option"
           aria-selected={i === active} class:active={i === active} tabindex="-1"
-          disabled={busy} onclick={() => pick(row)}>
+          disabled={busy} onclick={() => pick(row)} title="See what this group would change">
           <span class="num mono">{row.number}</span>
           <span class="sym"><SymbolText symbol={row.xhm.split(":")[0]} />{#if row.setting}<span
             class="muted set">{row.setting}</span>{/if}</span>
@@ -266,9 +270,9 @@
       </div>
     {/if}
     <div class="foot">
-      <button class="ghost" onclick={onclose}>Cancel</button>
+      <button class="ghost" onclick={onclose} title={tip("Close without changing anything", "close")}>Cancel</button>
       <button disabled={!fresh || preview.blocked || !preview.changed || busy || !changed}
-        onclick={change}>Change</button>
+        onclick={change} title="Give the phase this space group">Change</button>
     </div>
   </div>
 </div>

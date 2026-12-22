@@ -1,7 +1,9 @@
 """Starting values that do not change the answer (WP-2002, batch items B3 and B9).
 
-Two tests.  The first, below, is B3's roughness seed.  The second is B9's peak-width
-start, and its record is in its own docstring.
+Four tests.  The first, below, is B3's roughness seed.  The second is B9's peak-width
+start, and its record is in its own docstring.  The third is the same roughness
+seed under Pitschke's c (WP-2018 C20), recorded in its own docstring too.  The
+fourth is the pattern where Pitschke's start does change the answer.
 
 The roughness stage's seed does not change the answer.
 ``strategy.staged._ROUGHNESS_STAGE`` starts Suortti's b at 0.3.  On its floor
@@ -53,11 +55,12 @@ are fits where roughness ends switched off, and the two starts stop at
 different points of the off state (b = 0 with a free, or a = 1).  At a = 1 the
 b column is identically zero, so b leaves the covariance and the neighbours'
 esds are conditional; at b = 0 with a < 1 the floored b row stays in it and
-theirs are marginal (WP-1929).  And Pitschke's ``c`` shares the 0.3 literal but
-is *not* start-invariant: from c = 0 on zincite it lands in its turned-over
-regime (R ≈ 0.5 at every peak, scale ×2.1, χ² 4.8 % lower,
-``ROUGHNESS_OUTSIDE_REGIME``), and on corundum Biso moves by 0.26 of the
-smaller esd.  This file asserts neither.
+theirs are marginal (WP-1929).  Pitschke's ``c`` shares the 0.3 literal, and
+WP-2018 (C20) measured it on the same five patterns: start-invariant on four,
+not on CPD corundum.  ``test_the_pitschke_seed_does_not_change_the_answer``
+asserts the four, and
+``test_the_pitschke_start_picks_between_two_answers_on_corundum`` asserts the
+fifth.
 
 Dispersion is **declined**, inherited from ``build_fap_inputs`` and restated
 below, because the FAP protocol is the cross-code row against GSAS.
@@ -292,3 +295,138 @@ def test_the_peak_width_start_does_not_change_the_answer():
                 f"{tag}: {path}"
         chi2 = (results["default"].statistics.chi2, results[tag].statistics.chi2)
         assert abs(chi2[0] - chi2[1]) <= CHI2_RELATIVE * chi2[0], tag
+
+
+#: WP-2017's bar between two arms, in plain esd (``stderr_uncorrected``).
+PLAIN_ESD_BAR = 0.1
+C_PITSCHKE = "instrument.geometry.surface_roughness.c"
+TAU_PITSCHKE = "instrument.geometry.surface_roughness.tau"
+
+
+def _pitschke_fit(family: str, seed: float | None, tau: float | None = None):
+    """One family under its acceptance protocol, a ``RoughnessPitschke`` block
+    declared and the shipped roughness stage appended last, c seeded as shipped
+    (``seed=None``) or started at ``seed`` (WP-2018 C20's protocol).  τ starts at
+    its shipped 0.05 unless ``tau`` gives another start."""
+    from rietx.schemas.instrument import RoughnessPitschke
+
+    if family == "fap":
+        data, structure, instrument = build_fap_inputs()
+        instrument.source.dispersion = None
+        plan = _gsas_protocol_plan()
+    elif family == "lab6":
+        data, structure, instrument = build_srm_inputs()
+        plan = _nist_calibrated_plan()
+    else:
+        from tests import test_acceptance_qpa_roundrobin as rr
+
+        phase = {"corundum": rr.corundum_phase, "fluorite": rr.fluorite_phase,
+                 "zincite": rr.zincite_phase}[family]()
+        data = rx.read_pattern(rr.DATA / f"{family}.prn")
+        structure = rx.Structure(phases=[phase])
+        instrument = rr.qarr_instrument()
+        rr.seed_scales(structure, instrument, data)
+        plan = rr.qpa_plan()
+    instrument.geometry.surface_roughness = RoughnessPitschke()
+    if tau is not None:
+        instrument.geometry.surface_roughness.tau.value = tau
+    stage = _ROUGHNESS_STAGE[0]
+    if seed is not None:
+        stage = dataclasses.replace(stage, seed=seed)
+    plan.stages.append(stage)
+    plan.closing_window_tol = None
+    return rx.Refinement(structure, instrument, history=False).fit(data, plan=plan)
+
+
+def _moves(one: rx.RefinementResult, other: rx.RefinementResult) -> dict[str, float]:
+    """How far each compared parameter moved between two fits, in the smaller of
+    their two plain esds: every Biso and scale, and c and τ where both carry an
+    esd (they carry none where roughness ends off)."""
+    a = {p.path: p for p in one.parameters}
+    b = {p.path: p for p in other.parameters}
+    compared = [p for p in a if p.endswith((".biso", ".scale"))]
+    assert compared
+    for path in compared:
+        p, q = a[path], b[path]
+        assert p.stderr_uncorrected and q.stderr_uncorrected, f"{path} carries no esd"
+    compared += [path for path in (C_PITSCHKE, TAU_PITSCHKE)
+                 if path in a and path in b
+                 and a[path].stderr_uncorrected and b[path].stderr_uncorrected]
+    return {path: abs(a[path].value - b[path].value)
+            / min(a[path].stderr_uncorrected, b[path].stderr_uncorrected)
+            for path in compared}
+
+
+@pytest.mark.parametrize("family", ["fap", "lab6", "fluorite", "zincite"])
+def test_the_pitschke_seed_does_not_change_the_answer(family):
+    """Pitschke's c, seeded as shipped or started at 0, reaches one answer on four
+    of the five lab patterns (WP-2018 C20, settled under Q11).
+
+    The bar is WP-2017's 0.1 plain esd (``stderr_uncorrected``, the smaller of
+    the two arms'), the one WP-2018 reads its pairs against.  Re-measured
+    2026-12-15 on this test's protocol (macOS arm64, ``[dev]``), the worst move
+    over every Biso, scale, c and τ is 0.019 plain esd on FAP, 0.013 on LaB6,
+    0.039 on fluorite (F Biso) and at most 0.05 on zincite.  WP-2018's own run
+    (2026-11-16, ``docs/wp/2018-measure/roughness_seed.py``) read at most 0.013.
+
+    Multiplying the starting w by 1 + k·1e-14, for 11 values of k, leaves all
+    four under the bar, and so do 80 further draws of k on LaB6 and zincite
+    (2026-12-21, macOS arm64).  Zincite does hold a second answer: started at
+    τ = 0.3 it reaches c = 2.10, τ = 0.177, a scale 2.1 times larger and χ²
+    4.7 % lower, outside the model's regime.  WP-2002 recorded that landing from
+    c = 0, and no run since has reached it from there.  If this row fails on
+    zincite with those numbers, read the corundum test below first.
+    """
+    seeded, zero = _pitschke_fit(family, None), _pitschke_fit(family, 0.0)
+    assert seeded.stages[-1].seeded and not zero.stages[-1].seeded
+    for path, move in _moves(seeded, zero).items():
+        assert move <= PLAIN_ESD_BAR, path
+
+
+def test_the_pitschke_start_picks_between_two_answers_on_corundum():
+    """CPD corundum has two Pitschke answers, and the start picks one (WP-2018 C20).
+
+    *Off*: R ≡ 1, reached from the shipped start (c seeded at 0.3, τ at 0.05).
+    *Ceiling*: τ on its 0.3 bound with c = 0.022, reached from τ = 0.3, past the
+    model's regime and 4e-4 lower in χ² (relative).  Al Biso differs between them
+    by 0.8 plain esd, eight times the bar the other four families meet.
+
+    The start at c = 0 is asserted to reach one of the two, and which one is not
+    asserted, because rounding decides it.  At c = 0 the model does not depend
+    on τ, so τ's Jacobian column is exactly zero.  c's own gradient at τ = 0.05
+    points into its floor, so c stays at 0.  The solver can still move τ
+    (WP-2412).  Another direction of this fit has an eigenvalue at the solver's
+    cut, about 2e-12 of the largest.  When rounding keeps that direction, its
+    eigenvector carries a trace of τ, and the step puts τ on 0 or 0.3.  At τ = 0.3
+    the gradient of c points off the floor, and the fit goes to the ceiling answer.
+
+    Measured 2026-12-21 (macOS arm64, ``[dev]``): over 73 distinct rounding-level
+    changes of the starting w (1 + k·1e-14, |k| ≤ 400) the start at 0 reached the
+    ceiling 37 times and the off answer 36 times.  The shipped start reached the
+    off answer every time.  With the zero column taken out of the step solve, 15
+    of 15 starts at 0 reached the off answer.  The gap between the two seeded
+    answers stayed within 0.806 to 0.816 over 15 changes on each of the compiled
+    and numpy paths.  It has not been measured on Linux.
+
+    Until 2026-12-21 this pattern was a strict xfail of the test above, measured
+    on macOS arm64 alone.  The Linux nightly passed it (run 50813865494), since
+    each platform's own rounding picks its side.  That Linux took the off answer
+    is inferred from the pass, because the job log prints no parameter.
+    """
+    off = _pitschke_fit("corundum", None)
+    ceiling = _pitschke_fit("corundum", None, tau=0.3)
+    a = {p.path: p for p in off.parameters}
+    b = {p.path: p for p in ceiling.parameters}
+    assert a[C_PITSCHKE].value * a[TAU_PITSCHKE].value < 1e-9      # R ≡ 1
+    assert b[TAU_PITSCHKE].at_bound and b[C_PITSCHKE].value > 0.01
+    codes = [{d.code for d in result.diagnostics} for result in (off, ceiling)]
+    assert "ROUGHNESS_OUTSIDE_REGIME" not in codes[0]
+    assert "ROUGHNESS_OUTSIDE_REGIME" in codes[1]
+    # two answers, by the bar the other families meet
+    assert max(_moves(off, ceiling).values()) > PLAIN_ESD_BAR
+
+    zero = _pitschke_fit("corundum", 0.0)
+    assert not zero.stages[-1].seeded
+    worst = {name: max(_moves(zero, result).values())
+             for name, result in (("off", off), ("ceiling", ceiling))}
+    assert min(worst.values()) <= PLAIN_ESD_BAR, worst

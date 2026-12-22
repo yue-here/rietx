@@ -58,6 +58,8 @@ The models differ from each other because the formats do, and each one changes a
 | `FullProfModel.cycles` | the `NCY`/`Eps` line, field by field: the cycle count, the convergence criterion, the relaxation factors and the 2θ range and step |
 | `FullProfModel.refined_parameter_count`, `FullProfModel.parameter_numbers` | the count of refined parameters the file declares, and every parameter number its codewords reference. Compare the two: they disagree in at least one real file |
 | `FullProfModel.output` | the output options the file sets |
+| `FullProfModel.patterns` | a multi-pattern (`NPATT`) file's patterns, each a `FullProfModel` of its own as the single-pattern file it would be: its control line, wavelength, background, zero line and the phases that contribute to it. Empty for a single-pattern file. On a multi-pattern file's own model, `control`, `output` and `cycles` hold the lines common to every pattern, `phases` is empty, and `job` and `lambda1` raise and name `patterns` |
+| `FullProfModel.pattern_weights`, `FullProfModel.pattern_flags` | a multi-pattern file's `W_PAT` weights as written, and the per-pattern flags after the `NPATT` count (1 refined, 0 excluded; a file with a 0 is refused). Each is `None` where the file has no such line |
 
 ## GSAS experiment files
 
@@ -328,8 +330,8 @@ For `U`, `V` and `W` it changes the unit and nothing else.
 The result is still a Gaussian variance in degrees², which is what GSAS-II states, so rietx's `profile.u`, `profile.v` and `profile.w` are 8 ln 2 times it.
 Setting `profile.u = terms["U"].degrees` gives a Gaussian 2.35 times too narrow.
 `instprm_factor` (in `rietx.io.projects.gsas2`) carries the whole factor, and [Instrument files](instrument-files.md#gsas-ii-instprm) gives the `.instprm` conversion.
-`Zero` is already in degrees, which is where the two GSAS generations differ: GSAS writes that field in centidegrees and GSAS-II does not.
-So `Gsas2Term.degrees` is `None` for `Zero`, meaning no conversion was needed.
+`Zero` is already in degrees, so `Gsas2Term.degrees` is `None` for it, meaning no conversion was needed.
+The `ZERO` of an older GSAS `.prm` has no confirmed unit: GSAS-II's importer reads it as centidegrees, and no GSAS run has settled it ([Instrument files](instrument-files.md#reading-a-prm)).
 
 ### Refused phases
 
