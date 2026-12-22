@@ -296,3 +296,4 @@ No code now tests the residual for an undeclared air-scatter term in particular;
 `RefinementResult.air_scatter_chi2_share` is the fraction of χ² a 1/(2θ) column would remove in one step on the final residual, with the Bragg model held; it is `0.0` where that step removes nothing or the bounded term could only take a negative coefficient and `None` for any other background, and nothing compares it with a bar.
 If the rise is air scatter, declare the term and refit; the refined term and the residual at low angle are what to compare.
 A rise that is not air scatter, such as a beam-stop tail, is a reason to raise the lower limit instead, and a background too stiff at the low edge leaves the same residual.
+On the synthetic capillary pattern above with no rise in it, a spline too stiff for the broad hump reads a share of 0.029, and declaring the term does remove that much; with a rise it reads 0.17.
