@@ -283,7 +283,7 @@ Antiphase and domain boundaries, an order parameter not fully grown near T<sub>N
 Both terms default to 0, which is off, and exist only on a phase with `Phase.magnetic_symmetry`.
 
 The moment and the width both lower the calculated magnetic peak's height, so freed together from a cold start they trade against each other.
-The `magnetic_width` preset, `RefinementPlan.magnetic_width`, frees them in order: the moment with the widths at zero, then the widths beside the converged moment, then both together as the last stage.
+The `magnetic_width` preset, `RefinementPlan.magnetic_width`, frees them in order: the moment with the widths held, then the widths beside the converged moment, then both together as the last stage.
 Staging is cumulative, so the moment keeps refining in the middle stage, and enters it at the value the first stage left it.
 The preset continues from a converged nuclear fit and frees no cell, coordinate or instrument width.
 
@@ -308,7 +308,7 @@ A k = 0 collinear structure, whose magnetic and nuclear intensities track each o
 The preset frees both terms, because which one carries an excess is a property of the data, so expect one of them back unmeasured.
 [`MAGNETIC_WIDTH_UNMEASURED`](diagnostics-structures.md#magnetic_width_unmeasured) names a freed width below three of its own esds, or one with no esd.
 
-An unmeasured width can still move the moment, so `RefinementResult.magnetic_width_rungs` keeps the preset's fit with the widths at zero beside the one with them free, one `MagneticWidthRungs` per moment, with no verdict.
+An unmeasured width can still move the moment, so `RefinementResult.magnetic_width_rungs` keeps the preset's fit with the widths held at their start values beside the one with them free, one `MagneticWidthRungs` per moment, with no verdict.
 The shift measures their correlation, not whether the width is real ([theory](../theory/intensities.md)).
 Compare the lowest magnetic line's shape in the two; if that does not decide, quote both moments, with the difference as a systematic.
 The field is `None` when no stage fitted the moment with every width held.
@@ -319,7 +319,7 @@ The field is `None` when no stage fitted the moment with every width held.
 | `MagneticWidthRungs.held_stage`, `MagneticWidthRungs.held_moment`, `MagneticWidthRungs.held_esd` | its first fit with every width held (μ<sub>B</sub>) |
 | `MagneticWidthRungs.free_stage`, `MagneticWidthRungs.free_moment`, `MagneticWidthRungs.free_esd`, `MagneticWidthRungs.delta_moment` | its last with a width free, and free − held |
 | `MagneticWidthRungs.widths`, `MagneticWidthRungs.width_esds` | the free widths by path (°) |
-| `MagneticWidthRungs.freed_between` | other paths freed since |
+| `MagneticWidthRungs.freed_between` | other paths free since, but not in the held fit |
 
 On the Cr<sub>2</sub>WO<sub>6</sub> tutorial pattern at 4 K, which has magnetic-only intensity on the parent's absences, the preset returned a size term of 0.034 ± 0.024°, 1.4 esds and so unmeasured, and a strain term on its floor at 0 ± 0.059°.
 The moment was 2.125 ± 0.031 μ<sub>B</sub> with the widths at zero and 2.171 ± 0.035 μ<sub>B</sub> with them free.

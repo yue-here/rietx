@@ -2753,14 +2753,19 @@ class MagneticWidthRungs(Base):
     correlates with the moment, not whether the width is real.
 
     ``held_stage`` is the first stage that moved the moment while no magnetic
-    width could move; ``free_stage`` the last stage that had a width free.
+    width could move, each width staying at the value it had; ``free_stage``
+    the last stage that moved the moment with a width moving.  A width or a
+    moment tied to a free row, a variable's included, moves with it.  Moments
+    that one column drives are one measurement and have one row.
     ``held_moment`` and ``free_moment`` are |m| in μ_B at the end of each,
     ``held_esd`` and ``free_esd`` their esds (``None`` where that stage
     measured none), and ``delta_moment`` is ``free_moment − held_moment`` in
     μ_B.  ``widths`` and ``width_esds`` are the magnetic widths the free
     stage refined, by path, in degrees.  ``freed_between`` lists every other
-    path a stage freed after the held stage, up to and including the free
-    one: what else could have moved the moment between the two fits.
+    path free in a stage after the held one, up to and including the free
+    one, and not free in the held stage: what else could have moved the moment
+    between the two fits.  A variable that drives only magnetic widths is left
+    out with them; a path that moves a width and something else is listed.
     """
 
     path: str

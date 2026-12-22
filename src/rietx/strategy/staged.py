@@ -946,8 +946,8 @@ class RefinementPlan:
     def magnetic_width(cls) -> "RefinementPlan":
         """The three-step order for a **magnetic** broadening term (WP-1343).
 
-        The moment with the widths held at zero, then the widths freed beside
-        the converged moment (staging is cumulative, so the moment keeps
+        The moment with the widths held, then the widths freed beside the
+        converged moment (staging is cumulative, so the moment keeps
         refining; it is not held), then the same set as the last stage.  The
         stage list itself is :data:`MAGNETIC_WIDTH_STAGE_PATHS`.  The moment
         is fitted twice, with the widths held and with them free, and
@@ -1324,7 +1324,7 @@ PLAN_INFO: dict[str, PlanInfo] = {
         description=(
             "The turn-on order for a phase whose magnetic peaks are broader "
             "than its nuclear peaks. The first stage refines the moment with "
-            "the magnetic width held at zero. The second frees the width "
+            "the magnetic widths held. The second frees the widths "
             "beside the converged moment, and the moment keeps refining "
             "because staging is cumulative. The third frees both together and "
             "runs to the final tolerance. The plan frees nothing else. The "
