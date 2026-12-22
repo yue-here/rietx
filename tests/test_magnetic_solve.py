@@ -35,6 +35,7 @@ so each block below turns on something specific:
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import numpy as np
@@ -2069,9 +2070,67 @@ def test_a_modulus_with_no_esd_keeps_none_on_its_row(monkeypatch):
     assert trial.supported is False
     _o, tied, verdict, reason = _rank([trial], SOLVE_TIE_DELTA_BIC)
     assert verdict == "nothing to solve" and tied == ()
-    assert "(1 modulus had no esd and was not tested)" in reason, reason
+    assert "unmagnetised" not in reason and "at its floor" not in reason, reason
     table = str(_solution((trial,), (), verdict, reason))
     assert "(not tested)" in table and "(unsupported)" not in table, table
+
+
+@pytest.mark.parametrize("m, esd", [(2.83, math.nan), (math.nan, 0.045)])
+def test_a_ratio_that_is_not_a_number_is_untested(m, esd):
+    """Every comparison with NaN is false, so "not below the bar" let a NaN
+    modulus or esd through as supported.  It is no measurement: ``None``."""
+    from rietx.report.magnetic import moment_supported
+
+    assert moment_supported(m, esd) is None
+    trial = _paired_trial(0, delta_bic=500.0, m=0.42, esd=2.0,
+                          pair_m=m, pair_esd=esd)
+    assert all(r.pair_supported is None for r in trial.moments)
+    assert _rank([trial], SOLVE_TIE_DELTA_BIC)[2] == "nothing to solve"
+    # an infinite esd is an answer: the data say nothing about the modulus
+    assert moment_supported(2.83, math.inf) is False
+
+
+def test_nothing_to_solve_says_what_was_tested():
+    """The sentence reads "what an unmagnetised pattern looks like" only where
+    every moment was tested.  A plan that frees no moment leaves each modulus at
+    its seed with no esd, and a pattern with a real moment then read as
+    unmagnetised, "every modulus at its floor" beside 2 μ_B in the table."""
+    from dataclasses import replace
+
+    def reason_of(*rows, n_moment=1):
+        trial = replace(_trial(0, delta_bic=-5.0, r_mag=0.1, free=1),
+                        moments=rows, n_moment_parameters=n_moment)
+        _o, tied, verdict, reason = _rank([trial], SOLVE_TIE_DELTA_BIC)
+        assert verdict == "nothing to solve" and tied == ()
+        return reason
+
+    def row(m, esd, supported):
+        return MomentRow(label="Mn1", ion="Mn3+", magnitude=m, esd=esd,
+                         crystalaxis=(m, 0.0, 0.0), supported=supported)
+
+    untested, failed = row(2.0, None, None), row(0.1, 1.0, False)
+    everything = reason_of(failed)
+    assert "every modulus (and" in everything and "unmagnetised" in everything
+
+    some = reason_of(untested, failed)
+    assert "1 of the 2 moments had no esd" in some, some
+    assert "unmagnetised" not in some, some
+
+    nothing = reason_of(untested, n_moment=0)
+    assert "none was put to the support test" in nothing, nothing
+    assert "not a result about the specimen" in nothing, nothing
+    assert "the plan freed no moment" in nothing, nothing
+    for claim in ("unmagnetised", "at its floor"):
+        assert claim not in nothing, nothing
+    # freed, and still no esd: the plan is not the reason
+    assert "the plan freed no moment" not in reason_of(untested)
+
+    # each modulus of a pair has an esd, the sum the powder measures has none
+    pair = _paired_trial(0, delta_bic=500.0, m=0.42, esd=2.0,
+                         pair_m=2.83, pair_esd=None)
+    reason = _rank([pair], SOLVE_TIE_DELTA_BIC)[3]
+    assert "none was put to the support test" in reason, reason
+    assert "at its floor" not in reason, reason
 
 
 #: Cr₂WO₆ at 150 K on the pre-#527 tree (review of #592, the tree's tutorial
