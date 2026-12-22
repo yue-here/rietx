@@ -571,3 +571,20 @@ def test_a_magnetic_solve_refuses_a_structure_level_row():
         Stage("scale", ["phases.*.scale", "instrument.background.c*"])]))
     with pytest.raises(ValueError, match="holds 1 soft restraint"):
         rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+")
+
+
+@pytest.mark.parametrize("held", ["extracted", "pawley"])
+def test_the_ratio_row_refuses_a_phase_whose_scale_counts_no_cells(held):
+    """A phase held as extracted intensities (PONKCS) has placeholder atoms and
+    an arbitrary intensity scale, and a Pawley phase's scale is held, so
+    neither S·V·n is a number of atoms.  Left out of ``phases``, it is no bar."""
+    from rietx.schemas.structure import ExtractedIntensities
+    s = _pair(SEPARATE)
+    s.phases.append(_fcc("unknown", "Ni", 5.0, 1e-3))
+    s = s.model_copy(deep=True)
+    s.phases[2] = s.phases[2].model_copy(update={
+        "intensities": held, "extracted_intensities": ExtractedIntensities(
+            hkl=[(1, 1, 1)], f_squared=[10.0]) if held == "extracted" else None})
+    with pytest.raises(ValueError, match=r"phase 2 \('unknown'\)"):
+        elemental_ratio_restraint(s, "Cu", "Ni", 1.5, 0.1)
+    assert len(elemental_ratio_restraint(s, "Cu", "Ni", 1.5, 0.1, phases=[0, 1]).terms) == 2

@@ -1503,7 +1503,9 @@ def elemental_ratio_restraint(structure, numerator, denominator, ratio: float,
     holding none of the elements has a zero coefficient and leaves the row;
     an element no spanned phase holds is
     refused by name, since a misspelt symbol would otherwise build a row that
-    drives the other side's scales to zero.  The cell volumes and the
+    drives the other side's scales to zero.  So is a phase holding one of them
+    whose ``intensities`` are not ``"structure"``: a Pawley phase's scale is
+    held, and an extracted table's is arbitrary.  The cell volumes and the
     occupancies are read now and frozen.  The row records each occupancy it
     read (``occupancies``), and a fit whose occupancies have moved from them
     reports ``LINEAR_RESTRAINT_STALE``; a refined cell volume moves a
@@ -1546,6 +1548,13 @@ def elemental_ratio_restraint(structure, numerator, denominator, ratio: float,
         held |= {e for e, n in zmv.element_counts.items() if n > 0.0}
         n_num = sum(zmv.element_counts.get(e, 0.0) for e in num)
         n_den = sum(zmv.element_counts.get(e, 0.0) for e in den)
+        if phase.intensities != "structure" and n_num + n_den > 0.0:
+            raise ValueError(
+                f"phase {ip} ({phase.name!r}) has intensities="
+                f"{phase.intensities!r}: its intensities do not come from its "
+                f"atoms, so its scale does not count its cells and it has no "
+                f"place in an elemental ratio. Name the other phases with "
+                f"phases=")
         d0 += float(phase.scale.value) * zmv.cell_volume * n_den
         rows.append((ip, zmv.cell_volume * (n_num - ratio * n_den)))
         if n_num + n_den > 0.0:
