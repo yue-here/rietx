@@ -1330,15 +1330,16 @@ def _misfit_stub(red: float, *, axis: str, n: int = 1000):
                            sigma=np.ones(n))
 
 
-def _misfit_above(reds_axes):
-    """``misfit_above_others`` on stubs given as (χ²_red, axis) or (χ²_red, axis, N)."""
+def _misfit_above(reds_axes, weights=None):
+    """``misfit_above_others`` on stubs given as (χ²_red, axis) or (χ²_red, axis, N),
+    under the caller's pattern ``weights`` (default 1 each)."""
     from rietx.report.tof_banks import misfit_above_others
 
     models = [_misfit_stub(spec[0], axis=spec[1], n=spec[2] if len(spec) > 2 else 1000)
               for spec in reds_axes]
     return misfit_above_others(models, [np.full(m.n_points, 10.0) for m in models],
                             [np.zeros(m.n_points) for m in models],
-                            [0] * len(models), [1.0] * len(models))
+                            [0] * len(models), weights or [1.0] * len(models))
 
 
 def test_the_misfit_warning_fires_on_the_ratio_and_reports_the_shares():
@@ -1364,6 +1365,28 @@ def test_the_misfit_warning_fires_on_the_ratio_and_reports_the_shares():
     # the ratio still gates: a bank under 2x the others' median stays silent
     assert _misfit_above([(1.0, "tof"), (1.0, "tof"), (1.9, "tof")]) == []
     assert not hasattr(tof_banks, "MISFIT_SHARE")
+
+
+def test_the_misfit_warning_reads_the_misfit_and_not_the_callers_weight(patterns):
+    """A bank's χ²_red says how well it is fitted, whatever ``weights=`` the
+    caller gave it.  Multiplied in, a weight of 4 read a clean bank as a χ²_red
+    of 4 and fired on it, and a weight of 0.2 silenced a bank at 5, the
+    down-weighting the suggestion warns about.  The Bragg weight is the bank's
+    pull on the answer, so there the weight counts."""
+    clean = [(1.0, "tof"), (1.05, "tof")]
+    for weights in ([1.0, 4.0], [1.0, 0.1], [0.25, 1.0]):
+        assert _misfit_above(clean, weights) == [], weights
+    (d,) = _misfit_above([(1.0, "tof"), (5.0, "tof")], [1.0, 0.2])
+    assert d.where == ["pattern.1"] and d.value == pytest.approx(1.0)
+    assert "χ²_red is 5, above" in d.message
+    assert "and 17 % of the Bragg weight" in d.message
+    # through the verb, against the χ²_red the result itself reports
+    ref = rx.JointRefinement(started_structure(),
+                             [started_bank(**BANK_90), started_bank(**BANK_150)])
+    result = ref.fit(patterns[:2], plan=joint_plan(), weights=[1.0, 4.0],
+                     telemetry=False)
+    assert all(h.statistics.gof ** 2 < 1.2 for h in result.patterns)
+    assert "BANK_MISFIT_ABOVE_OTHERS" not in _codes(result)
 
 
 def test_the_misfit_warning_names_the_families_it_was_measured_on():
