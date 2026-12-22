@@ -196,7 +196,7 @@ Positions come from TOF = DIFC·d + DIFA·d² + TZERO + DIFB/d, the profile is a
 The result carries `RefinementResult.tof` in place of `RefinementResult.two_theta`, and `RefinementResult.axis` says which ([The result](result.md)).
 
 The rest of the package is still angle-shaped, and says so.
-`JointRefinement`, `refine_sequential`, `index_pattern`, `pick_peaks`, `determine_extinction_symbol`, `auto_background`, `diagnose`, `PatternData.plot` and the project container raise on a flight-time axis or a `neutron_tof` instrument.
+`refine_sequential`, `index_pattern`, `pick_peaks`, `determine_extinction_symbol`, `auto_background`, `diagnose`, `PatternData.plot` and the project container raise on a flight-time axis or a `neutron_tof` instrument.
 The message names the axis, its unit and the entry point.
 Le Bail and Pawley extraction, soft restraints, a magnetic moment and a propagation vector are refused on a bank by name.
 So are March-Dollase preferred orientation and Stephens anisotropic strain, rather than dropped: both are written in degrees 2θ, and on a bank every reflection shares one angle, so each has a different form there and not a different value.
@@ -510,7 +510,7 @@ It cannot read `wavelength`, since it is also evaluated at angles no emission li
 Each coefficient is a parameter under its equation's path, such as `phases.0.peak_equations.0.w` or `instrument.peak_equations.0.sq`.
 The second index counts the equations in their list, and the last part is the coefficient's name.
 A plan frees it only by naming that path, since no preset does.
-Deleting an equation renumbers the later ones, so a hold on `peak_equations.1.*` then names another equation.
+Deleting an equation renumbers the later ones, and `Refinement.edit` moves each hold, tie and free path on them to the new number.
 
 The constructor refuses five things.
 

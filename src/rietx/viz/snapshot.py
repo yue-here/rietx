@@ -52,6 +52,7 @@ from pathlib import Path
 import numpy as np
 
 from ..crystallography.symmetry import reflection_label_row
+from ..runs import _replace
 from .compare import decimation_index
 
 #: The file a run's viewer reads. Flat in a ``LiveSession`` directory, beside
@@ -270,5 +271,5 @@ def write_snapshot(directory: str | Path, model, table, outcome,
     payload = build_snapshot(model, table, outcome, stage_name, **kwargs)
     tmp = directory / (SNAPSHOT_FILE + ".tmp")
     tmp.write_text(json.dumps(payload), encoding="utf-8")
-    tmp.replace(directory / SNAPSHOT_FILE)
+    _replace(tmp, directory / SNAPSHOT_FILE)
     return payload

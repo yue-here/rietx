@@ -163,11 +163,11 @@
         <Lockup />
         {#if version}<span class="muted">Version <span class="mono">{version}</span></span>{/if}
       </div>
-      <button disabled={busy} onclick={onnew}>New project…</button>
-      <button class="ghost" disabled={busy} onclick={() => (browse = { locate: null })}
+      <button disabled={busy} onclick={onnew} title="Start a project from a pattern">New project…</button>
+      <button class="ghost" disabled={busy} onclick={() => (browse = { locate: null })} title="Open a project on this computer"
         >Open…</button>
       {#if hasProject}
-        <button class="ghost" onclick={onback}>Back to the project</button>
+        <button class="ghost" onclick={onback} title="Go back to the open project">Back to the project</button>
       {/if}
       {#if manual}
         <div class="links">
@@ -198,7 +198,7 @@
               </button>
               <button class="ghost more" aria-label="More for {entry.name}"
                 aria-haspopup="menu" aria-expanded={menu?.key === key}
-                onclick={() => toggle(key, recentItems(entry))}>⋯</button>
+                onclick={() => toggle(key, recentItems(entry))} title={`More for ${entry.name}`}>⋯</button>
               {#if menu?.key === key}
                 {@render menuList(menu.items)}
               {/if}
@@ -206,7 +206,7 @@
           {/each}
           {#if recent.length > SHOWN}
             <li class="rest">
-              <button class="ghost" aria-expanded={all} onclick={toggleAll}
+              <button class="ghost" aria-expanded={all} onclick={toggleAll} title={all ? "List only the newest projects" : "List every recent project"}
                 >{all ? "Show fewer" : `Show all ${recent.length}`}</button>
             </li>
           {/if}
@@ -227,7 +227,7 @@
               </button>
               <button class="ghost more" aria-label="More for the {ex.title} example"
                 aria-haspopup="menu" aria-expanded={menu?.key === key}
-                onclick={() => toggle(key, exampleItems(ex))}>⋯</button>
+                onclick={() => toggle(key, exampleItems(ex))} title={`More for the ${ex.title} example`}>⋯</button>
               {#if menu?.key === key}
                 {@render menuList(menu.items)}
               {/if}

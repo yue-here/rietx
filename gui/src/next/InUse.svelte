@@ -11,6 +11,7 @@
    * stays, or the project stays on screen to read.
    */
   import { inUseText, inUseTitle, type InUseFacts } from "./inuse";
+  import { tip } from "../lib/keys";
 
   let {
     facts,
@@ -77,22 +78,24 @@
     {#if error}<p class="bad" role="alert">{error}</p>{/if}
     <footer>
       {#if stopped}
-        <button class="ghost" disabled={sending} onclick={onleave}>Close project</button>
+        <button class="ghost" disabled={sending} onclick={onleave}
+          title={tip("Close the project in this window", "close")}>Close project</button>
       {:else}
-        <button class="ghost" disabled={sending} onclick={onclose}>Cancel</button>
+        <button class="ghost" disabled={sending} onclick={onclose}
+          title={tip("Leave the project closed here", "close")}>Cancel</button>
       {/if}
       <span class="gap"></span>
       {#if changed}
-        <button disabled={sending} onclick={() => choose({})}>Open again</button>
+        <button disabled={sending} onclick={() => choose({})} title="Open the project as it is on disk now">Open again</button>
       {:else}
         {#if facts.can_take_over}
-          <button class="ghost" disabled={sending} onclick={() => choose({ take_over: true })}
+          <button class="ghost" disabled={sending} onclick={() => choose({ take_over: true })} title="Write to the project from this window. The other can no longer save."
             >Take over</button>
         {/if}
-        <button class:ghost={!!facts.url} disabled={sending} onclick={() => choose({ copy: true })}
+        <button class:ghost={!!facts.url} disabled={sending} onclick={() => choose({ copy: true })} title="Open a copy to work on, and leave the project alone"
           >Open a working copy</button>
         {#if facts.url}
-          <button disabled={sending} onclick={() => window.location.assign(facts.url!)}
+          <button disabled={sending} onclick={() => window.location.assign(facts.url!)} title="Go to the window that has the project open"
             >Go to that window</button>
         {/if}
       {/if}

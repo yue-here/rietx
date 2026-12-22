@@ -7,6 +7,7 @@
  * to the left. In the bar it is a slot that takes the room left between the
  * console toggle and `Cancel`, and the words are written here once.
  */
+import { tip } from "./keys";
 import { TICKED_STAGE } from "./refine";
 import type { RunState } from "./stream";
 
@@ -36,14 +37,9 @@ export function recomputeWords(done: number, of: number): string {
   return `Recomputing fits (${done}/${of})`;
 }
 
-/** The modifier a shortcut is written with on this platform. */
-export function modifier(platform: string): string {
-  return /Mac|iPhone|iPad/.test(platform) ? "⌘" : "Ctrl+";
-}
-
 /** What the console toggle's click does, as a verb phrase (`gui/STYLE.md`
  *  § Components: a tooltip is a verb phrase, its shortcut on a second line). */
-export function toggleTitle(project: boolean, shown: boolean, mod: string): string {
+export function toggleTitle(project: boolean, shown: boolean): string {
   if (!project) return "No project is open";
-  return `${shown ? "Hide" : "Show"} the console and history\n${mod}J`;
+  return tip(`${shown ? "Hide" : "Show"} the console and history`, "console");
 }

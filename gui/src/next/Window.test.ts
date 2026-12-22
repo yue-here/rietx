@@ -19,6 +19,7 @@ let result: any = RESULT;
 let kept: any = { draft: null };
 // an idle answer, so a second Refine is not refused as a run in flight
 const runFit = vi.fn(async (_body: unknown) => ({ state: "idle", run: {} }));
+const checkout = vi.fn(async (_node: string) => ({}));
 const patchProject = vi.fn(async (body: any): Promise<any> =>
   ({ ...PROJECT, doc: { ...PROJECT.doc, ui: body.ui ?? {} } }));
 const putRecovery = vi.fn(async () => ({}));
@@ -47,6 +48,9 @@ vi.mock("../api", () => ({
     params: async () => ({ head: "n1", rows: [] }),
     structure: async () => ({ phases: [] }),
     run: (body: unknown) => runFit(body),
+    history: async () => ({ head: "n1", nodes: [{ id: "n0", kind: "root", parents: [] },
+                                                { id: "n1", kind: "stage", parents: ["n0"] }] }),
+    checkout: (node: string) => checkout(node),
     textdoc: async () => ({ text: TEXT, revision: "r1" }),
     putTextdoc: (t: string, r: string, v: boolean) => putTextdoc(t, r, v),
   },
@@ -78,6 +82,7 @@ beforeEach(() => {
   result = RESULT;
   kept = { draft: null };
   runFit.mockClear();
+  checkout.mockClear();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 });
 
@@ -91,7 +96,7 @@ afterEach(() => {
 describe("the status bar's right half", () => {
   it("counts the result's errors and warnings at rest", async () => {
     await boot();
-    expect(document.querySelector("footer .right")!.textContent!.trim()).toBe("2 findings");
+    expect(document.querySelector("footer .right button")!.getAttribute("aria-label")).toBe("1 error, 1 warning");
   });
 
   it("is empty with no fit", async () => {
@@ -128,6 +133,25 @@ describe("the action bar", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
     for (let i = 0; i < 4; i++) await tick();
     expect(runFit).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps ⌘Z off the model while a run's request is on its way (WP-2378)", async () => {
+    await boot();
+    const undo = async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true }));
+      for (let i = 0; i < 24; i++) await tick();
+    };
+    let answer!: (frame: any) => void;
+    runFit.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    button("Refine")!.click();
+    for (let i = 0; i < 4; i++) await tick();
+    expect(runFit).toHaveBeenCalledTimes(1);
+    await undo();
+    expect(checkout).not.toHaveBeenCalled();
+    answer({ state: "idle", run: {} });
+    for (let i = 0; i < 24; i++) await tick();
+    await undo();
+    expect(checkout).toHaveBeenLastCalledWith("n0");
   });
 
   it("runs the staged plan on `r`, but never from a text field (WP-2214 row 231)", async () => {
