@@ -358,7 +358,14 @@ cancelled run returns what it has.
   - *Other PRs.* #2230 (Mike's follow-ups to #1262) changes `solve/workflow.py` and
     `tests/test_solve_entry.py` too. It merges cleanly with main today and will conflict in
     `workflow.py` once this lands. #2464 merges cleanly with this branch.
-  - *Verified* (macOS arm64, `[dev]`): GATES
+  - *Verified* (macOS arm64, `[dev]`): fast suite (`-m "not slow"`) on main
+    `4b132fb21` merged in: 19653 passed, 590 skipped, 31 xfailed, 0 failed. Every solve test
+    file with its slow rows, plus the time-of-flight, exporter, riding-hydrogen,
+    docs-consistency and audit-table files, one merge earlier (main `02b3beb7c`): 638 passed,
+    9 skipped. The four solve files main's later merges could reach, the time-of-flight file
+    and docs-consistency, slow rows included, again on `4b132fb21`: 288 passed, 9 skipped.
+    The branch's 17 added tests cost 21.0 s in that fast run, 11.4 s of it the
+    mixed-composition solve and its resume, which needs a whole search to have a race to resume.
   - Next: merge #2108, then #2230 on top of it. After that the open tasks above, the grade
     and the defaults first.
 
