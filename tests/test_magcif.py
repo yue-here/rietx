@@ -1071,6 +1071,25 @@ def test_a_parent_record_writes_only_what_it_states(tmp_path):
         assert structure_from_cif(str(out)).phases[0].magnetic_symmetry.parent == parent
 
 
+def test_a_displacive_child_states_no_magnetic_k(tmp_path):
+    """#2466: ``magnetic_supercell`` keeps a distortion's k on the record, and
+    the dictionary's item is a magnetic one.  Written, it also sent files the
+    reader reads to the supercell refusal: every child here reads back."""
+    from rietx.crystallography.magnetic.supercell import magnetic_supercell
+    from tests.test_parent_cell import _candidates, _lamno3
+
+    for group in ("parent", "magnetic"):
+        for cand in _candidates((0.5, 0, 0)):
+            phase = magnetic_supercell(_lamno3(), cand, nuclear_group=group).phase
+            assert phase.magnetic_symmetry.parent.propagation_vectors
+            assert phase.magnetic_symmetry.group().is_grey
+            out = tmp_path / "child.cif"
+            rx.Structure(phases=[phase]).to_cif(str(out))
+            assert "_parent_propagation_vector" not in out.read_text(encoding="utf-8")
+            back = structure_from_cif(str(out)).phases[0]
+            assert len(back.atoms) == len(phase.atoms)
+
+
 def test_a_parent_k_component_that_is_not_a_number_is_refused_unwritten(tmp_path):
     """``kxkykz`` is three reals, and a component with whitespace or a bracket
     in it would change how the row splits, so the writer refuses it by the

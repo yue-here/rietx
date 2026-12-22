@@ -2104,7 +2104,10 @@ def write_magnetic_block(block, phase, *,
       record's order, a loop even for one k (WP-1911 C-f).  A supercell phase
       is so stated as magCIF states one, in its own cell beside the transform
       and k that relate it to its parent, and the nuclear group's own symbol
-      and operation loop stay beside it (``io.cif.blocks``).
+      and operation loop stay beside it (``io.cif.blocks``).  Not for a phase
+      with no moment and a grey group, a displacive child: its k is not
+      magnetic, and stated here it would send a file the reader reads today to
+      :func:`refuse_a_magnetic_supercell` (#2466).
     """
     from ..io.cif.numbers import text
     from .magnetic.operators import moment_magnitude
@@ -2125,9 +2128,12 @@ def write_magnetic_block(block, phase, *,
             ("_space_group_magn.number_OG", magnetic.og_number),
             ("_space_group_magn.transform_BNS_Pp_abc",
              _transform_or_none(magnetic.setting))) if value]
-    parent_pairs, k_rows = _parent_items(magnetic.parent,
-                                         getattr(phase, "name", "?"))
     sites = [a for a in phase.atoms if a.moment is not None]
+    # a phase with no moment and a grey group is a displacive child: its k is a
+    # distortion's, and the dictionary defines the item as a magnetic one
+    displacive = not sites and magnetic.group().is_grey
+    parent_pairs, k_rows = _parent_items(None if displacive else magnetic.parent,
+                                         getattr(phase, "name", "?"))
     cell6 = _printed_cell(block, phase)
     esds = magnitude_esds or {}
     axes = ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z")

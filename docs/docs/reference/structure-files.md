@@ -351,7 +351,8 @@ A `magnetic_supercell` phase has none: the parent-to-child transform it knows is
 Each k is written `[kx ky kz]`, the list form `cif_mag.dic` defines, with its components as stated, so no k is reduced and `1/2` stays a fraction.
 A field the record leaves `None` is left out, and a component that is not a number is refused before anything is written.
 The record is not checked against itself: a k ≠ 0 with no child transform enlarging the cell is written as stated, and reading the file back names that case.
-So a supercell phase goes out in its own cell, with its own operators, beside the transform and k that relate it to its parent, and the nuclear group's own symbol and operation loop stay beside the parent's.
+A phase with no moment and a grey group, such as a displacive child, states no parent here: its k belongs to a distortion, and the dictionary defines the item as a magnetic one.
+So a supercell phase with moments goes out in its own cell, with its own operators, beside the transform and k that relate it to its parent, and the nuclear group's own symbol and operation loop stay beside the parent's.
 
 ## Magnetic phases in a TOPAS input file
 
