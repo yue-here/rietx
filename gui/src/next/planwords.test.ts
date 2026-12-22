@@ -71,6 +71,14 @@ describe("the picker", () => {
     expect(names).not.toContain("Calcite: Biso");
   });
 
+  it("keeps each phase's own groups when two phases share a name (WP-2378)", () => {
+    const two = [...rows, { path: "phases.1.cell.a", help_key: "phases.*.cell.a", refinable: true },
+                 { path: "phases.1.cell.c", help_key: "phases.*.cell.c", refinable: true }];
+    const globs = pickOptions(two, corpus, ["Quartz", "Quartz"]).groups.map((g) => g.glob);
+    expect(globs).toContain("phases.0.cell.*");
+    expect(globs).toContain("phases.1.cell.*");
+  });
+
   it("narrows to a pool, and a search reads words and glob alike", () => {
     const pool = freeBy([stage("one", ["phases.*.cell.*"])], 0);
     const { groups, parameters } = pickOptions(rows, corpus, [], pool);

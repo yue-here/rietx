@@ -9,7 +9,7 @@ Interpretation table, written before the tests were (each arm can fail):
 | the same at 1.2 FWHM (control) | two usable lines per pair, nothing merged | a resolved pair merged: the limit is not Sparrow's |
 | #728's flat-topped silicon (each line three copies 0.012° apart) | one unflagged usable line on ≥ 10 of 11 silicon lines (2–4 each before) | the split survives |
 | #728's steep background | the flank components are ``width_capped``; ≤ 6 off-lattice usable (26 before; ≤ 4 was the bar written first, and 6 is what this rule alone leaves: two re-seeds absorbing a background misfit at I/σ_I 7.4, three tail components at I/σ_I 2.0–3.2 that C1's false-discovery bar flags, one at the extrapolated edge); every silicon line usable | junk survives, or a silicon line is capped |
-| corundum (IUCr CPD, SRM 676a), 61.08° and 61.25°: two real reflections 1.08 FWHM apart at an area ratio of 0.63, the lower's Kα2 on the upper | both usable, neither merged; no ``width_capped`` anywhere on the pattern | the dip judged on fitted areas or with the Kα2 images: real lines merged (measured: both earlier forms merged them) |
+| corundum (IUCr CPD), 61.08° and 61.25°: two real reflections 1.08 FWHM apart at an area ratio of 0.63, the lower's Kα2 on the upper | both usable, neither merged; no ``width_capped`` anywhere on the pattern | the dip judged on fitted areas or with the Kα2 images: real lines merged (measured: both earlier forms merged them) |
 | a merged line's extent in the duplicate screen | another group's copy within the extent is ``duplicate_line`` | a merged line and its copy both offered |
 
 Synthetic data plus one public IUCr round-robin pattern.

@@ -48,8 +48,8 @@ export function curveColors(read: (name: string) => string): {
     diff: pick("--plot-diff", "#6b6259"),
     // the last fit while a preview is drawn over it (WP-2218)
     last: pick("--plot-last", "#849499"),
-    // a node the History tab compares, dashed (WP-2211)
-    compare: pick("--plot-compare", "#403a35"),
+    // another fit than the last one: a compared step, or an agent's (WP-2398)
+    compare: pick("--plot-compare", "#7a3fc9"),
     zero: pick("--plot-zero", "#cfcfcf"),
     // The peak layer's two (WP-1210).  It had none: the markers took `--accent`
     // and the fitted curve `--bad`, which on the light theme *are* `--plot-diff`
@@ -690,7 +690,7 @@ export function readout(
     const pos = row ? formatPosition(row.two_theta, row.two_theta_esd) : null;
     rows.push({ id: "peaks", label: "peak", ink: "peak",
       value: row && pos
-        ? `#${row.index} ${pos.value}${pos.esd}° · I ${
+        ? `#${row.index} ${pos.value}${pos.esd}°, I ${
             formatIntensity(row.intensity, intensityScale(inputs.peaks), row.flags)}`
         : EMPTY });
   }
@@ -712,7 +712,7 @@ export function readout(
     rows.push({ id: "candidate", label: "candidate", ink: "candidate",
       value: near && hkl
         ? [formatHkl(hkl), lineLam == null ? null : `λ ${lineLam.toFixed(4)} Å`]
-            .filter(Boolean).join(" · ")
+            .filter(Boolean).join(", ")
         : EMPTY });
   }
 

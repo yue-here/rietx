@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: 🔄 2026-11-02 — PR #1346 cut a stage report's cost by a third, bit-identically; no further cut (2026-11-02 rulings entry); a joint fit's `stage_reports=` remains
 Track: A long run is not one fit
 Depends on: —
-Priority: P3 2026-09-23 — cost only: a report at 26× the fit it reports on
+Priority: P2 2026-12-08 — was P3 (cost only, no user at the wall): the maintainer met the strain extraction's n_refl² growth on a large cell, where a report reaches minutes and a 4 GB design (WP-2347's Inherited entry)
 
 ## Goal
 
@@ -121,6 +121,66 @@ every fit of a multi-hundred-pattern batch because it seemed the diligent
 choice.
 
 ### Inherited
+
+- **From WP-2347 (2026-12-08): the strain extraction's solves grow as
+  n_refl^2.6, and the report's misfit twin evaluates over windows a third of
+  the pattern wide.** WP-2347's scaling audit found both. The guard row
+  lands here with the fix (*The guard*, below).
+  - *The growth.* Each Gauss-Newton iteration is a `gelsd` on an
+    npts × 2·n_refl design, so its cost is O(npts·n_refl²) and its memory
+    about 3·npts·2·n_refl·8 B. This file records the solve as dense over the
+    whole pattern but never its growth with the reflection count.
+  - *Measured:* `analyse_strain` alone on the bench's bigcell, idle,
+    `OPENBLAS_NUM_THREADS=1` (`docs/wp/2347-probe/strain_scale.py`):
+
+    | 2θ max | reflections | time | each solve |
+    |---|---|---|---|
+    | 50° | 212 | 1.57 s | 0.07 s |
+    | 70° | 482 | 4.35 s | 0.5 s |
+    | 90° | 886 | 14.18 s | 2.3 s |
+    | 120° | 1 568 | 54.53 s | 11 s |
+
+    That is about n_refl^1.8 end to end over the range and n_refl^2.4 over
+    its last step, with the solves near n_refl^2.6. The probe compiles by
+    hand, so at `compile_model`'s own default, `CLOSING_WINDOW_TOL = 1e-3`;
+    at a fit's `WINDOW_AREA_TOL = 2e-2` the solves cost the same (2.0-2.6 s
+    at 90°, rechecked 2026-12-08) and the design is 3-5 % nonzero. At 50 000
+    points and 5 000 reflections the design is 4 GB.
+  - *Under load* (load average about 9, default OpenBLAS threading), the
+    50° solve took 4.9-5.6 s, 70-90× the idle single-threaded one. A report run beside other
+    work can pay that; a `threadpoolctl` limit around these solves is a
+    candidate.
+  - *The windows.* `report()` hands `analyse_strain` the fit's own model
+    (`report/__init__.py`, `report.strain = analyse_strain(model, values)`),
+    not a reading model. After a plan without a closing stage that model is
+    at 2e-2, so the strain design is already sparse there; it is 25-58 %
+    nonzero only at 1e-3 (the probe, or a plan with a closing stage). The
+    report's misfit twin (`report/__init__.py::_reading_models`) does compile
+    at `CLOSING_WINDOW_TOL = 1e-3`. There a pure Lorentzian window spans
+    ±318 FWHM (k = 1/(π·tol)), and the mean window is 38 % of the pattern on
+    bigcell at 120°. That makes Layer 1's misfit evaluation
+    O(n_refl·n_points): one `evaluate` at 57 500 points (a 0.002° step) took
+    5.8 s and 665 MB, against 0.55 s and 54 MB at 2e-2.
+  - *Fix order.* The strain solve's cost is the dense `gelsd`, whatever the
+    windows: split it into overlap clusters, scaling each cluster's rcond to
+    the global largest singular value so it reproduces the global cut. That
+    only regroups arithmetic. Narrowing the misfit twin's windows (an
+    O(FWHM) core plus an analytic or coarse-grid Lorentzian tail) is the
+    second fix, and the one that also makes a 1e-3 strain design sparse. The
+    tail change moves numbers, so it needs a ruling under DESIGN-RULES
+    Rule 5 *Arithmetic accuracy*.
+  - *The guard* (revised 2026-12-08). The fix lands with a count row beside
+    the ones already in `tests/test_report_cost.py`, in WP-2347's form: the
+    widest dense solve in `_strain_errors` is no wider than the largest
+    overlap cluster, read off `_counting_lstsq`'s operand shapes, and the row
+    is shown failing on the unfixed tree. The existing row
+    `test_a_phase_above_the_floor_still_takes_every_gauss_newton_step`
+    selects full-height solves, so the fix rewrites it. The windows have a
+    count too: the total of window points, frozen at compile, bounded by a
+    multiple of the summed FWHM once Rule 5 has given the tail's tolerance.
+    WP-2347's bench ladder (`bench_refinement.py --session --sweep`) is
+    where the report's seconds against the fit's are read at size, before
+    and after.
 
 - **From WP-2152 (2026-11-22): the strain report's θ may lag a refined λ.**
   `report/strain.py::_components` takes each line's Bragg angle off

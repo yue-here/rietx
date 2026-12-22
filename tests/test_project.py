@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -222,6 +223,25 @@ def test_save_never_rewrites_the_pattern_or_the_log(tmp_path, pattern_file):
     assert after["history.jsonl"] == before["history.jsonl"]
     assert after[PROJECT_JSON] != before[PROJECT_JSON]
     assert not list(project.path.glob("*.tmp")), "the atomic write left no debris"
+
+
+def test_a_save_waits_for_a_reader_to_close_the_file(tmp_path, pattern_file, monkeypatch):
+    """On Windows a watcher reading ``project.json`` blocks its replacement
+    (WP-2391). Played here by an ``os.replace`` that refuses twice."""
+    project = _create(tmp_path / "s.rex", pattern_file)
+    real, tries = os.replace, []
+
+    def replace(src, dst):
+        tries.append(dst)
+        if len(tries) <= 2:
+            raise PermissionError(13, "Access is denied", str(dst))
+        return real(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    project.doc.ui["zoom"] = [10.0, 20.0]
+    project.save()
+    assert len(tries) == 3
+    assert rx.Project.open(project.path).doc.ui["zoom"] == [10.0, 20.0]
 
 
 # ------------------------------------------------------------- the bindings
@@ -934,6 +954,27 @@ def test_a_project_reopens_on_the_scan_it_was_created_from(tmp_path):
     assert reopened.doc.patterns[0].fingerprint == ref.fingerprint
 
 
+def test_a_project_recorded_before_the_scan_refusal_still_opens(tmp_path):
+    """Before WP-2006 a multi-scan file read with no ``scan=`` gave scan 0 and
+    the project recorded no scan.  The reader now refuses that read, so the
+    reopen names scan 0 itself, the recorded fingerprint vouches for it, and
+    the choice joins the reference as the bank's does."""
+    import json
+
+    structure, ins = perturbed_models()
+    rx.Project.create(tmp_path / "low.rex", pattern=DATA / "rigaku_multiscan.ras",
+                      structure=structure, instrument=ins,
+                      reader_options={"scan": 0})
+    doc_path = tmp_path / "low.rex" / "project.json"
+    doc = json.loads(doc_path.read_text(encoding="utf-8"))
+    doc["patterns"][0]["options"] = {}          # what an old project holds
+    doc_path.write_text(json.dumps(doc), encoding="utf-8")
+
+    reopened = rx.Project.open(tmp_path / "low.rex")
+    assert reopened.data.two_theta == [10.0, 10.5, 11.0]
+    assert reopened.doc.patterns[0].options == {"scan": "0"}
+
+
 @pytest.mark.parametrize("mode, expected", [
     ("rietveld", "mccusker_default"),
     ("lebail", "profile_only"),
@@ -955,3 +996,52 @@ def test_a_preset_name_is_stored_through_the_projects_mode(tmp_path, pattern_fil
     want = PlanSpec.from_plan(PLAN_PRESETS[expected]())
     assert project.doc.plan == want
     assert rx.Project.open(project.path).doc.plan == want
+
+
+def test_a_stored_plan_holding_max_iter_0_still_opens(tmp_path, pattern_file):
+    """Every old file opens (WP-1947, the review of #1640).
+
+    ``max_iter=0`` was a legal stage budget until WP-1947: the GUI's field had
+    no minimum and the agent skill taught ``run_stage(turn_on=[], max_iter=0)``
+    for an evaluation.  A project whose ``project.json`` plan, or whose history
+    header's plan, holds one must open as it did.  The refusal meets new input
+    where it enters, so running the stored stage says what to call instead.
+    """
+    one = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"],
+                                             max_iter=5)])
+    root = tmp_path / "old.rex"
+    project = _create(root, pattern_file, plan=one)
+    project.fit()
+    project.save()
+    stored = json.loads((project.path / PROJECT_JSON).read_text(encoding="utf-8"))
+    stored["plan"]["stages"][0]["max_iter"] = 0
+    (project.path / PROJECT_JSON).write_text(json.dumps(stored), encoding="utf-8")
+    # the history header carries its own copy of the plan (a PlanSpec too)
+    log = project.path / "history.jsonl"
+    lines = log.read_text(encoding="utf-8").splitlines()
+    first = json.loads(lines[0])
+    assert first["record"] == "header"
+    first["header"]["plan"] = stored["plan"]
+    log.write_text("\n".join([json.dumps(first), *lines[1:]]) + "\n", encoding="utf-8")
+
+    reopened = rx.Project.open(project.path)
+    assert reopened.doc.plan.stages[0].max_iter == 0
+    assert reopened.history.header.plan.stages[0].max_iter == 0
+    # run, the stored stage is refused in rietx's words, before any fit
+    with pytest.raises(ValueError, match=r"max_iter=0.*ref\.evaluate\(data\)"):
+        reopened.fit()
+
+
+@pytest.mark.parametrize("name, value, how", [
+    ("excluded_regions", [(20.0, 22.0)], r"set_excluded_regions\(regions\)"),
+    ("two_theta_limits", (20.0, 60.0), r"project\.doc\.two_theta_limits ="),
+    ("mode", "lebail", r"project\.doc\.mode ="),
+    ("plan", "mccusker_structural", r"project\.doc\.plan =")])
+def test_a_setting_assigned_to_the_project_is_refused_and_names_the_way(
+        tmp_path, pattern_file, name, value, how):
+    """It made an attribute nothing read, and the next fit ignored it (WP-2398)."""
+    project = _create(tmp_path / "s.rex", pattern_file)
+    before = project.doc.model_dump()
+    with pytest.raises(AttributeError, match=how):
+        setattr(project, name, value)
+    assert project.doc.model_dump() == before and not hasattr(project, name)

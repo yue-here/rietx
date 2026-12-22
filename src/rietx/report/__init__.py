@@ -100,6 +100,7 @@ from .schemas import (
     SatelliteEvidence,
     SplitFamily,
     SplitLocalisation,
+    SplitSiteTest,
     StageReport,
     StrainAnalysis,
     SuggestedAction,
@@ -144,6 +145,7 @@ __all__ = [
     "SatelliteEvidence",
     "SplitFamily",
     "SplitLocalisation",
+    "SplitSiteTest",
     "StageReport",
     "StrainAnalysis",
     "SuggestedAction",
@@ -430,7 +432,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         # reached the veto as a string with no stages and vetoed nothing
         from ..strategy.staged import resolve_plan
 
-        plan = resolve_plan(plan, result.mode)
+        plan = resolve_plan(plan, result.mode,
+                            model.geometry_kind if model is not None else None)
     report = build_layer0(result, top_n=top_n, match_tol_deg=match_tol_deg,
                           min_peak_sigma=min_peak_sigma)
     # Soft-restraint deviations are model-free (carried from the result), so they
@@ -600,8 +603,9 @@ def build_report(result: RefinementResult, *, model=None, values=None,
             reason += " " + extra
         report.abstained_reason = reason
         report.abstained_kind = kind
-        actions = layer0_actions(report.unmatched, attributions, ticks=ticks)
-        reindex = reindex_action(attributions)
+        actions = layer0_actions(report.unmatched, attributions, ticks=ticks,
+                                 geometry=model.geometry_kind)
+        reindex = reindex_action(attributions, geometry=model.geometry_kind)
         if reindex is not None:
             actions.append(reindex)
         # the one action whose remedy is the beamline, emitted exactly on the
@@ -616,7 +620,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                                         report.unmatched)
         actions = note_background_crosstalk(actions, report.background)
         if plan is not None or free_paths is not None:
-            actions = apply_strategy_veto(actions, plan, free_paths=free_paths)
+            actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
+                                          geometry=model.geometry_kind)
         report.suggested_actions = _stamped(actions)
         report.summary += f"\nLayer 1 abstained ({kind}). {reason}"
         return report
@@ -646,7 +651,10 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                               rwp=result.statistics.rwp, ticks=ticks,
                               geometry=model.geometry_kind,
                               wavelength=model.wavelength,
-                              axial_off=nominal_axial is not None)
+                              axial_off=nominal_axial is not None,
+                              capillary_offsets_held=(
+                                  model.geometry_kind == "debye_scherrer"
+                                  and not model.radius_mm))
     predicted = estimate_delta_chi2(result, attributions)
     for action in actions:
         action.expected_delta_chi2 = predicted
@@ -659,7 +667,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     actions = cap_texture_crosstalk(actions, report.texture, report.unmatched)
     actions = note_background_crosstalk(actions, report.background)
     if plan is not None or free_paths is not None:
-        actions = apply_strategy_veto(actions, plan, free_paths=free_paths)
+        actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
+                                      geometry=model.geometry_kind)
     report.suggested_actions = _stamped(actions)
 
     n_active = sum(1 for a in actions if a.active)
