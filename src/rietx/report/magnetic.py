@@ -1461,9 +1461,11 @@ def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
     (:func:`_one_line_groups`): the data cannot tell them apart, so their
     summed profile is solved as one line and its intensity-weighted magnetic
     fraction decides whether it anchors (:func:`_merged_line`).  Which of two
-    coinciding lines sorts first then decides nothing (#1493 review,
-    follow-up 6), and every phase drawing magnetic intensity in the merged
-    line is in its row.
+    coinciding lines of alike width sorts first then decides nothing in a
+    Rietveld fit (#1493 review, follow-up 6), and every phase drawing magnetic
+    intensity in the merged line is in its row.  It can still decide where the
+    widths differ, since the radius is the first member's, and in a Le Bail or
+    Pawley fit, whose split of coinciding lines the data do not determine.
     """
     pooled = sorted((ln for ip in range(len(model.phases))
                      for ln in _phase_lines(model, values, ip, sigma)),
