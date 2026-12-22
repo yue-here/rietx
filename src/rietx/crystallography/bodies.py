@@ -514,6 +514,8 @@ def body_line(body: RigidBody) -> np.ndarray | None:
     DOFs (``params.bodies.rotation_axes``): a linear body has two, and a turn
     about its line moves no atom.  The direction is the cross product of the
     two axes that move it, the one ``RigidBodyBlock`` reads its axis from.
+    Arithmetic on the template only; the inertia rank's source is
+    ``fragments.Fragment.body_frame``'s.
     """
     from .fragments import Fragment
 
@@ -539,12 +541,12 @@ def body_rotations(phase: Phase, body: RigidBody, *,
     ``perm`` is the same arrangement of atoms as R: two fits whose
     orientations differ by g found one crystal.  The set is the body's proper
     point group, ±q of the quaternion being one rotation, as the double cover
-    makes it (Altmann 1986, *Rotations, Quaternions, and Double Groups*,
-    ch. 11).  An improper element is not a turn and has no place here.
+    makes it (``crystallography.rotation``).  An improper element is not a
+    turn and has no place here.
 
-    Found by the triad construction: two template points p₁, p₂ not on one
-    line with the origin fix a rotation once their images q₁, q₂ are chosen
-    (Horn 1987, *J. Opt. Soc. Am. A* 4, 629, § 2), so every pair of
+    Found by elementary geometry: two template points p₁, p₂ not on one line
+    with the origin fix a rotation once their images q₁, q₂ are chosen (the
+    orthonormal frames they span), so every pair of
     same-species points at the same distances from the origin and from each
     other is tried and kept where every other point lands on one.  A template
     typed beyond ``tol`` (four-decimal fractional coordinates in a cell of

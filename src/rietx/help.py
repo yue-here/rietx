@@ -7546,10 +7546,11 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Each rigid body's orientation on this pattern: its quaternion with the sign "
             "kept continuous along the chain, the turn in degrees from the chain's first "
-            "accepted pattern with its esd, and each torsion's angle. A body's rotation.k "
-            "and torsion twist rows read 0 on every pattern, because each is the step its "
-            "last stage took and a commit folds it into the orientation; this is where the "
-            "orientation is read. Empty on a structure with no body."
+            "accepted pattern with its esd, and each torsion's angle in degrees "
+            "(bodies[i].torsions). The turn is unsigned and carries no axis. A body's "
+            "rotation.k and torsion twist rows read 0 on every pattern, because each is "
+            "the step its last stage took and a commit folds it into the orientation; "
+            "this is where the orientation is read. Empty on a structure with no body."
         ),
     ),
     "SeriesEntry.diagnostics": HelpEntry(

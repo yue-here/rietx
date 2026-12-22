@@ -147,14 +147,16 @@ class BodyOrientation(Base):
     #: is never one).  ``None`` where the chain accepted none.
     reference: int | None = None
     #: the angle (degrees) of the smallest rotation taking the reference
-    #: pattern's orientation to this one, |Log(R·R_refᵀ)|.  For a linear body
+    #: pattern's orientation to this one, |Log(R·R_refᵀ)|: unsigned, and with
+    #: no axis, so a body that turns out and back reads a rise and a fall.  For a linear body
     #: the angle between the two lines, since a turn about its own line moves
     #: no atom.  0.0 on the reference.  ``None`` where :attr:`reference` is.
     turn: float | None = None
     #: its esd (degrees): √(uᵀΣu + uᵀΣ_ref u), u the turn's unit axis and Σ,
     #: Σ_ref the two patterns' :attr:`covariance` (two fits of two patterns,
-    #: independent).  First order and exact in the chart, since u is fixed by
-    #: both Jacobians of Exp at the turn (Solà et al. 2018, eqs. 143-146).
+    #: independent).  First order and the same in any chart, since u is fixed
+    #: by the left Jacobian of Exp at the turn (Solà et al. 2018, eq. 145) and
+    #: by its transpose, the right one (eq. 147).
     #: ``None`` on the reference, whose turn is 0 by definition, and where
     #: either covariance is ``None``.
     turn_esd: float | None = None
@@ -731,7 +733,9 @@ class DirectionGap(Base):
     #: the body's proper point group (``crystallography.bodies.
     #: body_rotations``) the comparison used, as a body-frame unit quaternion
     #: (w, x, y, z), w ≥ 0: (1, 0, 0, 0) is the identity, else a turn by
-    #: 2·acos(w) about (x, y, z).  The orientation row's :attr:`gap` is the
+    #: 2·acos(w) about (x, y, z).  It is the symmetry operation applied to the
+    #: backward orientation before measuring, never the difference between the
+    #: chains, which is :attr:`gap`.  The orientation row's :attr:`gap` is the
     #: smallest angle (degrees, never negative) between the forward
     #: orientation and the backward one times any element, ``forward`` and
     #: ``backward`` each chain's :attr:`BodyOrientation.turn`, and

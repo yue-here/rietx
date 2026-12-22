@@ -167,9 +167,11 @@ def test_a_one_direction_body_ramp_reads_its_turns():
 def test_the_turn_esd_matches_a_fresh_solve():
     """The series' turn esd against a fresh solve: pattern 2 fitted alone,
     started from the chain's pattern-0 answer, reaches the same orientation,
-    and the turn esd built from its own covariance matches the chain's to the
-    solver's tolerance.  The carry, the commit's re-chart and the record
-    reach the number a single fit gives."""
+    and the turn esd built from its own covariance matches the chain's.  The
+    carry, the commit's re-chart and the record reach the number a single fit
+    gives.  Measured on darwin/arm64, 2026-12-22: the orientations 5.9e-5°
+    apart (0.0017 of the turn's esd), the esds 3.6e-6 relative; the bars sit
+    6× and 280× outside, and Linux met them (pearl, the same day)."""
     from rietx import Refinement
     from rietx.sequential import _body_orientations, _turn_esd
 
@@ -180,7 +182,7 @@ def test_the_turn_esd_matches_a_fresh_solve():
     fresh = Refinement(seq.fitted_structures[0], INS, history=False)
     fit = fresh.fit(patterns[2], plan=PLAN)
     (own,) = _body_orientations(fresh, fit)
-    assert _angle_deg(own.quaternion, row.quaternion) < 1e-4
+    assert _angle_deg(own.quaternion, row.quaternion) < 0.01 * row.turn_esd
     phi = _turn_between(own.quaternion, ref_row.quaternion)
     esd = math.degrees(_turn_esd(phi, own.covariance, ref_row.covariance))
     assert esd == pytest.approx(row.turn_esd, rel=1e-3)

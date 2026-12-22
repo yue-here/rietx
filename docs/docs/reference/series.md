@@ -50,7 +50,7 @@ The runner keeps more after a fit:
 | `SequentialRefinement.forward_` | under `direction="both"`, the forward chain's `SeriesResult`, set before the backward chain starts; `None` on a one-direction run |
 | `SequentialRefinement.backward_` | the backward chain's `SeriesResult`, when one ran |
 | `SequentialRefinement.failures_` | the patterns on which every attempt raised, as `SeriesFailure` rows |
-| `SequentialRefinement.fitted_structures`, `SequentialRefinement.fitted_instruments` | each entry's refined models, a dict keyed by `SeriesEntry.index`; a pattern that failed has no key, and the others keep their own |
+| `SequentialRefinement.fitted_structures`, `SequentialRefinement.fitted_instruments` | each entry's refined models, a dict keyed by `SeriesEntry.index`, never by position: entry `e`'s model is `fitted_structures[e.index]`; a pattern that failed has no key |
 | `SequentialRefinement.backward_fitted_structures`, `SequentialRefinement.backward_fitted_instruments` | the backward chain's models under `direction="both"`, keyed the same way; `None` on a one-direction run |
 | `SequentialRefinement.structure`, `SequentialRefinement.instrument` | deep copies of the models you passed, so a fit leaves your originals as they were |
 
@@ -478,9 +478,9 @@ The orientation is on `SeriesEntry.bodies`, one `BodyOrientation` per body.
 |---|---|
 | `BodyOrientation.quaternion` | the orientation (w, x, y, z), its sign kept continuous: q · q<sub>prev</sub> ≥ 0 against the previous accepted pattern |
 | `BodyOrientation.reference` | the index of the chain's first accepted pattern, which the turn is measured from |
-| `BodyOrientation.turn` | the angle in degrees of the smallest rotation from the reference's orientation to this one; between the two lines for a linear body |
+| `BodyOrientation.turn` | the angle in degrees of the smallest rotation from the reference's orientation to this one, unsigned and with no axis; between the two lines for a linear body |
 | `BodyOrientation.turn_esd` | its esd, from both patterns' rotation covariances; `None` on the reference |
-| `BodyOrientation.covariance` | the 3 × 3 covariance (rad²) of a turn applied on the left, read off the last stage |
+| `BodyOrientation.covariance` | the 3 × 3 covariance of a turn applied on the left, read off the last stage, in rad² unlike the esds in degrees |
 | `BodyOrientation.torsions` | one `TorsionAngle` per declared torsion: `TorsionAngle.name`, `TorsionAngle.angle` in degrees, kept continuous across ±180°, and its esd `TorsionAngle.stderr` |
 | `BodyOrientation.path`, `BodyOrientation.name` | which body |
 
@@ -590,10 +590,10 @@ A fit still rejected after the last attempt is quarantined: it seeds no successo
 No gap is called a verdict, and the summary line names the largest.
 
 A rigid body gets one row per pattern, its path the body's `BodyOrientation.path` followed by `.orientation`.
-Its `DirectionGap.gap` is the smallest angle in degrees between the two chains' orientations over the body's proper point group, and `DirectionGap.element` names the element used, as a body-frame quaternion, `(1, 0, 0, 0)` for the identity.
+Its `DirectionGap.gap` is the smallest angle in degrees between the two chains' orientations over the body's proper point group, and `DirectionGap.element` names the element used, as a body-frame quaternion, `(1, 0, 0, 0)` for the identity: the symmetry operation applied before measuring, never the difference between the chains.
 Its `DirectionGap.forward` and `DirectionGap.backward` are each chain's `BodyOrientation.turn`.
 A ring the two chains found with its atoms relabelled reads no gap there, and the body's atom rows are compared under the same relabelling, `DirectionGap.backward_path` naming the backward chain's atom.
-A real difference survives it, since the atom rows compare positions.
+The relabelling removes only a symmetry-equivalent labelling, and the atom rows still compare positions.
 Each torsion gets a row, the body's path followed by `.torsions.t.angle`, compared modulo 360°.
 
 It is the only check that separates a measured trajectory from an ordering artefact.

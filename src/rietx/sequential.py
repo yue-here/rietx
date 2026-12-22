@@ -1234,8 +1234,8 @@ def _turn_esd(phi: np.ndarray, *covariances) -> float | None:
 
     u = phi/|phi|; ``None`` at phi = 0 (no axis) and where any covariance is
     ``None``.  A left perturbation δ on either orientation moves |phi| by
-    ±uᵀδ to first order, since u is fixed by J_l(phi) and J_r(phi) alike
-    (Solà et al. 2018, eqs. 143-146).
+    ±uᵀδ to first order, since u is fixed by J_l(phi) (Solà et al. 2018,
+    eq. 145) and by J_r(phi) = J_l(phi)ᵀ (eq. 147) alike.
     """
     theta = float(np.linalg.norm(phi))
     if theta == 0.0 or any(c is None for c in covariances):

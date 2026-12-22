@@ -212,6 +212,31 @@ cannot drift apart, and the weight scale of {eq}`par-restraint-weight` is kept
 out of them for the same reason.
 
 (est-background-curve)=
+### A rigid body's turn along a series
+
+A body's turn from a series' reference pattern, and the gap between two chains'
+orientations of one pattern, are geodesic angles on SO(3) {cite}`sola2018`:
+
+```{math}
+:label: par-body-turn
+
+\theta_k = \bigl|\operatorname{Log}(R_k R_{\mathrm{ref}}^{\mathsf T})\bigr|,
+\qquad
+\sigma^2(\theta_k) = \hat{\mathbf u}^{\mathsf T}\Sigma_k\hat{\mathbf u}
+ + \hat{\mathbf u}^{\mathsf T}\Sigma_{\mathrm{ref}}\hat{\mathbf u},
+\qquad
+\Delta_{\mathrm{fb}} = \min_{g \in G^{+}}
+ \bigl|\operatorname{Log}\bigl(R_{\mathrm f}\,(R_{\mathrm b}\,g)^{\mathsf T}\bigr)\bigr|,
+```
+
+{source}`rietx.sequential._turn_esd`
+
+with $\hat{\mathbf u}$ the turn's axis, $\Sigma$ each fit's covariance of a left
+turn, and $G^{+}$ the body's proper point group, $g\,\mathbf T_i = \mathbf T_{\pi(i)}$. The axis is
+fixed by both Jacobians of Exp at the turn, so the variance is first order and
+the same in any chart, and two patterns' fits are independent. $\theta_k$ is
+unsigned; for a linear body it is the angle between the two lines.
+
 ### The background curve of a Pawley fit
 
 The fitted background $y_b(2\theta)$ is a derived quantity too, one per channel.
