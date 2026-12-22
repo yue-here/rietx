@@ -1023,6 +1023,38 @@ def test_a_series_is_stopped_at_the_chain_and_not_one_pattern(
     assert any(d.code == "SEQUENTIAL_CANCELLED" for d in result.diagnostics)
 
 
+@pytest.mark.parametrize("direction", ["forward", "backward", "both"])
+def test_a_series_stopped_between_two_patterns_reads_cancelled(
+        tmp_path, monkeypatch, pattern, recording, direction):
+    """A stop there abandons no fit, so no ``fit_end`` says ``cancelled``.
+
+    The record read ``done`` and ``rietx watch`` showed it. ``both`` is stopped
+    on its way back, where the forward chain is complete.
+    """
+    monkeypatch.chdir(tmp_path)
+    structure, ins = perturbed_models()
+    token = CancelToken()
+    ends = []
+
+    def stop(event):
+        if event["kind"] == "fit_end":
+            data = event["data"]
+            ends.append(data["status"])
+            if (data["series_index"] == 1
+                    and data["series_pass"] == direction.replace("both", "backward")):
+                token.cancel()
+
+    result = rx.SequentialRefinement(structure, ins, history=False).fit(
+        [pattern] * 3, x=[300.0, 400.0, 500.0], x_label="T", plan="profile_only",
+        direction=direction, events=stop, cancel=token)
+
+    assert "cancelled" not in ends, "the stop landed inside a pattern"
+    assert "SEQUENTIAL_CANCELLED" in {d.code for d in result.diagnostics}
+    (run,) = runs.discover(tmp_path)
+    assert (run.status.state, runs.liveness_of(run).state) == ("cancelled", "cancelled")
+    assert run.status.cancelled_by is None
+
+
 def test_a_stopped_series_whose_answer_cannot_be_written_still_reads_cancelled(
         tmp_path, monkeypatch, pattern, recording):
     """The stop is said as the run closes, and a latched recorder closes silently.
