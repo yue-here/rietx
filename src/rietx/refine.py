@@ -6548,11 +6548,13 @@ class Refinement:
         iterations.
 
         An answer that fits no better than the start is not solved from
-        (:func:`_improved_on_fresh_windows`).  Where the first solve ran on
-        sized windows, the stage goes back to its start and solves once on the
+        (:func:`_improved_on_fresh_windows`).  Where a Rietveld fit's first
+        solve ran on sized windows, the stage goes back to its start and solves once on the
         uniform slack instead: a misplaced cell is found by peaks that widen
         until they overlap the real ones, and windows sized for a small move
-        cut that walk off (WP-2317, 2026-12-22).  The history node then reads
+        cut that walk off (WP-2317, 2026-12-22).  A Le Bail or Pawley fit
+        does not start over: neither gained a cell by it, and Le Bail finds
+        fewer on wider windows.  The history node then reads
         ``movement_slack`` False, the windows its answer was solved on, and
         the record's starting cost is the second solve's.
 
@@ -6582,6 +6584,7 @@ class Refinement:
                   later_stages=later_stages)
         # where the stage found the model, for the test below and the restart
         found, found_frames = table.decode(table.x0()), table.moment_frames()
+        found_anchors = table.body_anchors()
         found_model, found_held = model, self._held
         found_reflections = self._pending_reflections
         model, outcome, guard, freed, hold = self._solve_stage(
@@ -6594,12 +6597,21 @@ class Refinement:
                     and first_loss > recorded_window_tol(window_area_tol))
         stale_windows = outgrown and _improved_on_fresh_windows(
             model, found, table.decode(outcome.theta))
-        restart = outgrown and not stale_windows and hold.movement_slack
+        # only where the uniform slack draws other windows: a stage asking for
+        # sized ones gets the uniform slack where a peak equation moves the
+        # peaks, or where broad peaks put every window at the cap, and
+        # starting over there would repeat its solve
+        restart = (outgrown and not stale_windows and mode == "rietveld"
+                   and hold.movement_slack
+                   and any(cp.slack_below_uniform for cp in model.phases))
         regrouped = (_pawley_relayout(model, hold.pawley_layout,
                                       table.decode(outcome.theta))
                      if outcome.non_finite is None else 0)
         if restart:
             first, first_hold = outcome, hold
+            # the solve may have committed twice, past the one commit
+            # ``restore_stage_start`` steps a body's anchor back over
+            table.seat_body_anchors(found_anchors)
             table.restore_stage_start(found, list(found), found_frames)
             table.set_vary(self._held, True)
             self._held, self._pending_reflections = found_held, found_reflections

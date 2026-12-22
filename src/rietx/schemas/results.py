@@ -1617,8 +1617,9 @@ class StageResult(Base):
     #: the ``window_loss`` this stage's first solve ended on, where it passed
     #: ``recorded_window_tol(window_area_tol)`` and the stage was solved once
     #: more (WP-2317 R7): compiled again at that answer and solved from it, or,
-    #: where that answer fitted no better than the stage's start on windows
-    #: sized from what it frees, solved from its start on the uniform slack.
+    #: in a Rietveld fit where that answer fitted no better than the stage's
+    #: start on windows sized from what it frees, solved from its start on the
+    #: uniform slack.
     #: The history node tells the two apart: ``NodeAction.movement_slack`` is
     #: ``False`` after a restart of a stage a later one refits.  The
     #: stage sizes its windows' movement slack from the position parameters it

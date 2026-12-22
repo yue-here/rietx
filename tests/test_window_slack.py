@@ -361,3 +361,73 @@ def test_a_restart_runs_from_the_stages_start_on_the_uniform_slack(tmp_path, mon
     refine_mod.replay(ref.history, node.id, data)
     flag, model = compiled_[-1]
     assert flag is False and model.phases[0].window_slack_shape is None
+
+
+def test_a_restart_puts_a_body_back_where_the_stage_found_it():
+    """A stage that re-solved after a hold committed twice, and a body's turn
+    is composed into its anchor at each commit.  The restart starts from the
+    stage's own pose, not from the one between the two solves."""
+    from tests import test_rigid_body as body
+    table = ParameterTable(body.body_structure(body.Q_TRUE), body.INS)
+    table.set_vary(body.BODY_GLOBS, True)
+    found, frames = table.decode(table.x0()), table.moment_frames()
+    anchors = table.body_anchors()
+    turn = table.free_paths.index("phases.0.rigid_bodies.0.rotation.1")
+    for deg in (3.0, 2.0):
+        theta = table.x0()
+        theta[turn] = np.radians(deg)
+        table.commit(theta)
+    table.seat_body_anchors(anchors)
+    table.restore_stage_start(found, list(found), frames)
+    again = table.decode(table.x0())
+    assert max(abs(again[p] - found[p]) for p in found) < 1e-12
+    assert max(table.body_bond_errors().values()) < 1e-9
+
+
+@pytest.mark.parametrize("w, below", [(1e-4, True), (0.04, False)])
+def test_a_compile_says_whether_its_slack_is_under_the_uniform_one(pattern, w, below):
+    """Peaks 0.2 deg wide put a free zero's 3 FWHM past the cap at every
+    reflection, so the sized windows are the uniform ones and a restart would
+    solve on them again."""
+    structure, ins = perturbed_models()
+    ins.profile.u.value = ins.profile.v.value = 0.0
+    ins.profile.w.value = w
+    moving = {"phases.0.scale", "instrument.zero_shift"}
+    sized, uniform = (fwd.compile_model(
+        structure, ins, pattern, moving_paths=moving,
+        window_area_tol=fwd.WINDOW_AREA_TOL, movement_slack=m) for m in (True, False))
+    assert sized.phases[0].slack_below_uniform is below
+    assert uniform.phases[0].slack_below_uniform is False
+    assert np.array_equal(sized.phases[0].win, uniform.phases[0].win) is not below
+
+
+@pytest.mark.parametrize("mode, equation, solves", [
+    ("rietveld", False, 2), ("rietveld", True, 1), ("lebail", False, 1), ("pawley", False, 1)])
+def test_only_a_rietveld_stage_on_sized_windows_starts_over(
+        pattern, monkeypatch, mode, equation, solves):
+    """A shift equation takes the uniform slack on every stage, so starting
+    over there would repeat the solve to the bit.  A structure-free fit gained
+    no cell by starting over, and Le Bail finds fewer on wider windows."""
+    from rietx.schemas.common import Parameter
+    from rietx.schemas.peak_equation import PeakEquation
+    monkeypatch.setattr(refine_mod, "window_loss", lambda model, values, **kw: 0.5)
+    monkeypatch.setattr(refine_mod, "_improved_on_fresh_windows",
+                        lambda model, found, answer: False)
+    real, ran = refine_mod.run_least_squares, []
+
+    def counting(*a, stage="", **k):
+        ran.append(stage)
+        return real(*a, stage=stage, **k)
+
+    monkeypatch.setattr(refine_mod, "run_least_squares", counting)
+    structure, ins = perturbed_models()
+    if equation:
+        ins.peak_equations = [PeakEquation(
+            target="shift", expression="z1*(two_theta - 50)/100",
+            coefficients={"z1": Parameter(value=0.0)})]
+    ref = rx.Refinement(structure, ins, history=False)
+    res = ref.fit(pattern, plan=rx.RefinementPlan(stages=[
+        rx.Stage("first", ["phases.*.scale", "instrument.background.*"], max_iter=20),
+        rx.Stage("cell", ["phases.*.scale", "phases.*.cell.*"], max_iter=40)]), mode=mode)
+    assert ran.count("first") == solves
+    assert res.stages[0].window_refit_loss == (0.5 if solves == 2 else None)
