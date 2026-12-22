@@ -1,6 +1,6 @@
 # WP-2385 — the development workflow on a Windows desktop
 
-Milestone: unscheduled · Status: 🔄 2026-12-21 — the workflow and both test suites run on Windows, the jax rows included, every script writes LF, and the remove hook takes a tree from inside it whichever parent started it; session liveness there and one slow test's Windows number are open; three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
+Milestone: unscheduled · Status: 🔄 2026-12-22 — the workflow and both test suites run on Windows, the jax rows included, every script writes LF, and the remove hook takes a tree from inside it whichever parent started it; session liveness there and one slow test's Windows number are open; three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
 Track: The repo's own process
 Depends on: —
 
@@ -147,6 +147,23 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
   placeholders, `WorktreeRemove` input.
 
 ## Handover log
+
+### 2026-12-22 — the detached copy stays (PR #2447)
+
+The question the 2026-12-21 entry left for the maintainer is settled, and no code changed. PR #2447 merges as built:
+a hook started inside the tree hands what is left to a detached copy of itself. Main was merged into the branch.
+Next: archive one desktop-app session and check its folder goes, the liveness decision, then Mike on seed 16.
+
+- *Settled by Claude* under the documented contract of Claude Code's `WorktreeRemove` hook
+  (https://code.claude.com/docs/en/hooks.md): "if the worktree's directory is still there, remove it yourself, because
+  Claude Code doesn't fall back to git". The cleanup by the CLI measured on 2026-12-20 is one measurement of
+  undocumented behaviour.
+- *Blind check*: a decision-check agent first leaned to a test-only fix, since no real `python3` was known to hold the
+  folder. One fact moved it to this pick, as a clear call: python.org's install manager ships a `python3` that
+  starts the interpreter with `CreateProcess` and waits (python/pymanager `_msbuild.py:279`, `_launch.cpp:109,133`). That
+  source was read, not run. The 2026-12-21 checker, which preferred the test-only change, was not shown the
+  documented contract.
+- *Alternatives*: a test-only fix with the assertion kept, a test-only fix relying on the CLI, or skipping the two tests.
 
 ### 2026-12-21 — the remove hook outlasts any parent that started it inside the tree
 
