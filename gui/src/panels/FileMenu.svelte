@@ -18,9 +18,11 @@
    */
   import { ApiError, api } from "../api";
   import { EXPORT_KINDS, FOREIGN_LABEL, FOREIGN_ROW, PROGRAMS, type Entry, type ExportKind,
-           type LostGroup, type MenuItem, type Picture, fileMenu, folderOf, lostState,
+           type LostGroup, type MenuItem, type Picture, LOST_HEADING, fileMenu, folderOf, lostFirst,
+           lostState,
            projectStem, projectTip, shortcut } from "../lib/filemenu";
   import Browse from "./Browse.svelte";
+  import { tip } from "../lib/keys";
 
   let {
     project = null,
@@ -88,7 +90,7 @@
   const name = $derived(path ? projectStem(path) : "");
   const items = $derived(fileMenu({
     hasProject: !!project, busy, hasResult, hasSeries, nPhases: project?.n_phases ?? 0,
-    mode: project?.doc?.mode ?? "", recent, current: path, mac, windows, scriptable: !!script,
+    method: project?.method ?? "", hasAtoms: project?.has_atoms ?? true, recent, current: path, mac, windows, scriptable: !!script,
     pictures, scratchOf: project?.scratch_of ?? null,
   }));
   const subItems = $derived<Entry[]>(
@@ -413,7 +415,8 @@
   <button class="pick fm-name" bind:this={trigger} aria-haspopup="menu"
     aria-expanded={!!menuAt} title={projectTip(project)} onclick={openMenu}
     class:muted={!project} class:hidden={renaming}
-    >{project ? name : "No project"}<span class="caret" aria-hidden="true">▾</span></button>
+    >{project ? name : "No project"}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
+      ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg></button>
   {#if renaming}
     <input class="fm-rename mono" bind:this={renameEl} bind:value={renameText}
       aria-label="Project name"
@@ -421,7 +424,7 @@
         if (e.key === "Enter") { e.preventDefault(); endRename(true); }
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); endRename(false); }
       }}
-      onblur={() => endRename(true)} />
+      onblur={() => endRename(true)} title={tip("Rename the project", "enter")} />
   {/if}
 </span>
 
@@ -431,7 +434,8 @@
     {@render list(items, true)}
   </div>
   {#if sub}
-    <div class="fm-menu fm-sub" role="menu" style="left: {sub.left}px; top: {sub.top}px">
+    <div class="fm-menu fm-sub" role="menu"
+      style="left: {sub.left}px; top: {sub.top}px; max-height: calc(100vh - {sub.top}px)">
       {@render list(subItems, false)}
     </div>
   {/if}
@@ -474,7 +478,8 @@
           <div class="segmented" role="radiogroup" aria-label="Program">
             {#each PROGRAMS as k (k.kind)}
               <button type="button" role="radio" aria-checked={chosen === k.kind}
-                class:on={chosen === k.kind} onclick={() => pickProgram(k.kind)}>{k.program}</button>
+                class:on={chosen === k.kind} onclick={() => pickProgram(k.kind)}
+                title={`Write files for ${k.program}`}>{k.program}</button>
             {/each}
           </div>
         </div>
@@ -483,17 +488,20 @@
         <span class="muted">Name</span>
         <span class="pjn">
           <!-- svelte-ignore a11y_autofocus -->
-          <input class="mono" bind:value={dialog.name} autofocus
-            oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }} />
-          {#if dialog.kind === "copy"}<span class="muted mono">.rex</span>{/if}
+          <input class="textfield" bind:value={dialog.name} autofocus
+            oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }}
+            title="Name the file" />
+          {#if dialog.kind === "copy"}<span class="muted">.rex</span>{/if}
         </span>
       </label>
       <label class="fld">
         <span class="muted">Where</span>
         <span class="pjn">
-          <input class="mono" bind:value={dialog.where}
-            oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }} />
-          <button type="button" class="ghost" onclick={() => (browse = "where")}>Browse…</button>
+          <input class="textfield" bind:value={dialog.where}
+            oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }}
+            title="Type the directory to write to" />
+          <button type="button" class="ghost" onclick={() => (browse = "where")}
+            title="Choose the directory from a list">Browse…</button>
         </span>
       </label>
       {#if dialog.foreign && dialog.kind !== "copy" && "also" in dialog.kind}
@@ -501,16 +509,20 @@
         {#if k.also}
           <p class="muted also">Also writes {dialog.name.replace(/\.[^.]*$/, "")}{k.also} beside it.</p>
         {/if}
-        <section class="carry" aria-live="polite" aria-label="Not exported">
+        <section class="carry" aria-live="polite" aria-label="Cannot be exported">
           {#if !dialog.lost}
             <p class="muted">Checking…</p>
           {:else if dialog.lost.length}
-            <h3>Not exported:</h3>
+            <!-- the eye goes to the settings: the heading in the heading
+                 weight, each group's name muted, each setting in the ink with
+                 what the file states instead muted beside it, and a setting
+                 lost wholly first (Yue, 2026-12-18) -->
+            <h3>{LOST_HEADING}</h3>
             <!-- keyed by position: two phases may share a name -->
             {#each dialog.lost as g, gi (gi)}
               <h4>{g.group}</h4>
-              <ul>{#each g.items as it, i (i)}
-                <li><span>{it.setting}</span><span class="muted">{lostState(it)}</span></li>
+              <ul>{#each lostFirst(g.items) as it, i (i)}
+                <li><span>{it.setting}</span>{#if it.instead}<span class="muted">{lostState(it)}</span>{/if}</li>
               {/each}</ul>
             {/each}
           {:else if !dialog.error}
@@ -523,9 +535,11 @@
       {/if}
       {#if dialog.error}<p class="bad">{dialog.error}</p>{/if}
       <footer>
-        <button type="button" class="ghost" onclick={() => (dialog = null)}>Cancel</button>
+        <button type="button" class="ghost" onclick={() => (dialog = null)}
+          title={tip("Write nothing", "close")}>Cancel</button>
         <button type="submit"
-          disabled={dialog.working || !dialog.name.trim() || dialog.lost === null}>
+          disabled={dialog.working || !dialog.name.trim() || dialog.lost === null}
+          title={tip(dialog.replace ? "Replace the file that is there" : "Write the file", "enter")}>
           {dialog.kind === "copy" ? "Save" : dialog.replace ? "Replace" : "Export"}</button>
       </footer>
     </form>
@@ -572,11 +586,6 @@
     visibility: hidden;
   }
 
-  .caret {
-    margin-left: 4px;
-    color: var(--muted);
-  }
-
   /* laid over the name, so typing in it moves nothing beside it */
   .fm-rename {
     position: absolute;
@@ -599,6 +608,12 @@
     border-radius: 8px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
     font-family: var(--font, inherit);
+  }
+
+  /* a full Open recent scrolls in a window too short for it (WP-2386) */
+  .fm-sub {
+    box-sizing: border-box;
+    overflow-y: auto;
   }
 
   .item {
@@ -630,6 +645,7 @@
   }
 
   .sep {
+    flex: none;
     height: 1px;
     margin: 4px 6px;
     background: var(--line);
@@ -690,6 +706,13 @@
     gap: 10px;
   }
 
+  /* the program choice is as wide as its words: `.segmented` is a flex box
+     and would fill its grid cell with empty track (Yue, 2026-12-18: "I don't
+     like how the program selection bar extends far beyond the text") */
+  .fld > .segmented {
+    justify-self: start;
+  }
+
   .pjn {
     display: flex;
     align-items: center;
@@ -719,37 +742,46 @@
     overflow-y: auto;
   }
 
+  /* Three levels, told apart by ink and weight at one size (Yue, 2026-12-18:
+     "It looks like a lot of similar text, and there's not enough to
+     distinguish where the eye should be drawn"): the heading in the heading
+     weight, a group's name in the muted ink, and each setting in the ink,
+     set in under it. What the file states instead follows its setting in the
+     muted ink, beside it rather than at the far edge. */
   .carry h3,
   .carry h4 {
-    margin: 4px 0 2px;
-    font-size: var(--text-sm);
+    margin: 0;
+    font-size: var(--text);
     font-weight: 600;
+    color: var(--fg);
     text-transform: none;
     letter-spacing: normal;
   }
 
+  .carry h3 {
+    margin-bottom: 2px;
+  }
+
   .carry h4 {
+    margin-top: 8px;
     font-weight: normal;
+    color: var(--muted);
   }
 
   /* a flex row draws no bullet, so the group's items are set in by an indent */
   .carry ul {
-    margin: 0;
+    margin: 2px 0 0;
     padding-left: 1em;
     list-style: none;
   }
 
-  /* the setting, then how the file states it, on one line; where the two do
-     not fit, the state wraps under the setting, still at the right */
+  /* the setting, then how the file states it; where the two do not fit, the
+     state wraps under the setting */
   .carry li {
     display: flex;
     flex-wrap: wrap;
-    column-gap: 1.5em;
-  }
-
-  .carry li > :last-child {
-    margin-left: auto;
-    white-space: nowrap;
+    column-gap: 0.75em;
+    line-height: 1.5;
   }
 
   .carry a {

@@ -464,7 +464,8 @@ def _merge_driver(base: str, ours: str, theirs: str) -> int:
         print(f"wp_index: {exc}; resolve the markers by rerunning {COMMAND}",
               file=sys.stderr)
         return 1
-    Path(ours).write_text(merged, encoding="utf-8")
+    # bytes keep LF on Windows; macOS's python3 is 3.9, without write_text(newline=)
+    Path(ours).write_bytes(merged.encode("utf-8"))
     return 0
 
 
@@ -477,14 +478,17 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 2
     text = generate()
     path = ROOT / INDEX
-    current = path.read_text(encoding="utf-8") if path.is_file() else None
+    # read as bytes: a text-mode read folds a CRLF index into the LF one, and a
+    # Windows write left that way would be called fresh (WP-2385)
+    current = path.read_bytes().decode("utf-8") if path.is_file() else None
     if args == ["--check"]:
         if current != text:
             print(f"{INDEX} is stale: run {COMMAND}", file=sys.stderr)
             return 1
         return 0
     if current != text:
-        path.write_text(text, encoding="utf-8")
+        # bytes keep LF on Windows; macOS's python3 is 3.9, without write_text(newline=)
+        path.write_bytes(text.encode("utf-8"))
         print(f"wrote {INDEX}")
     else:
         print(f"{INDEX} unchanged")
@@ -492,4 +496,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
 
 if __name__ == "__main__":
+    # A Windows pipe is cp1252, and these hooks print ⚠ and em dashes (WP-2385).
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     sys.exit(main())

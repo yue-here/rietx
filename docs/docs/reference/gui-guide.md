@@ -5,9 +5,9 @@ workflow is for, and the handful of things about it that the screen cannot say
 about itself.
 
 The [GUI tutorial](../start/gui-quickstart.md) runs one fit and reads it.
-Read this page beside the app. Most controls carry
-their own explanation. A tooltip says what a button does, with its key on a
-second line. A dotted underline means a definition is one click away, and the
+Read this page beside the app. Every control has a
+tooltip, on a short hover or from the keyboard. It says what the control does,
+with its key on a second line. A dotted underline means a definition is one click away, and the
 popover it opens is generated from the same help corpus as the
 [parameter map](parameters.md) and the [diagnostic codes](diagnostics.md). Each
 tab strip ends in a `?`, which opens a short note on the tab that is up. Its
@@ -25,33 +25,39 @@ panel under both, and a status bar along the foot.
 - The graphs have their own tab strip: `Pattern`, `Peaks`, `Background` and
   `Structure`. A workflow may show other graphs: the Series workflow shows
   `Pattern`, `Trends` and `Map`.
-- The model shows four tabs in the Refinement workflow, `Parameters`,
-  `Interactive`, `Plan` and `Text`, with the action bar under them. Another
-  workflow replaces them with its steps.
+- The model shows `Parameters`, `Interactive`, `Plan`, `Text` and
+  [`Agent`](gui-agent.md) in the Refinement workflow, over the action bar.
+  Another workflow replaces them with its steps.
 - The bottom panel holds `Console`, `History` and `Report`. It opens hidden.
-- The status bar's left end is the `Console` button and, while a run is in
-  flight, the run's state and `Stop`. Its right end counts the last fit's
-  findings, and reads values off the plot while the pointer is over one.
+  The button at the right of its tabs maximises it over the graphs and the
+  model, and restores it. `Refine` stays in reach.
+- The status bar starts with `>_`, which opens the bottom panel, then the run in
+  flight with `Stop`, or what the last run did. Its right end
+  counts the last fit's errors and warnings, and reads values off the plot under
+  the pointer.
 
 A filter you typed, an edit you have not applied and a half-typed text buffer
 all survive a look at another tab.
 
-`⌘1` hides or shows the graphs, `⌘2` the model and `⌘J` the bottom panel
-(`Ctrl` off a Mac). One of the graphs and the model always stays, so the toggle
-of the last one showing is disabled. Hiding is a view choice and is not kept.
-The width you drag on the sash between the graphs and the model, and the
-height of the bottom panel, are kept with the project, and double-clicking
-a sash resets it. The model opens wide enough for the project's atom table,
-and at least 785 px wide. An anisotropic atom's displacement matrix counts
-only when the project has one. The graphs keep their floor, so in a narrow
-window the table scrolls sideways. The Peaks and indexing workflow opens the
-model at 952 px for its candidate table. A width you dragged wins over both.
+`⌘B` hides or shows the graphs, `⌥⌘B` the model and `⌘J` the bottom panel.
+One of the graphs and the model always stays, so the toggle
+of the last one showing is disabled. What is hidden or maximised is not kept.
+The width of the model and the height of the bottom panel are kept with the
+project, and double-clicking a sash resets it. The model opens wide enough for
+the project's atom table, and at least 785 px wide. In a wide window it also
+leaves room for refined coordinates, which are longer. The graphs keep their
+floor, so in a narrow window the table scrolls sideways. The Peaks and indexing
+workflow opens the model at 952 px for its candidate table. A width you dragged
+wins over both.
 
 Below an 817 px window the graphs and the model cannot both meet their floors,
 382 px of graph and 435 px of model, so they stack. The graphs go on top and
 the model below, and the sash then drags up and down. The floors follow
 Settings' density: at Reading the window stacks below 856 px, and at Compact
 below 777 px.
+
+A stacked window has the tabs as icons down its left side, the graphs' first. A
+click on the current icon hides its panel. If short too, it shows one panel.
 
 [The GUI's menus and action bar](gui-menus.md) covers the top bar, its
 File menu and Settings, and the action bar under the model.
@@ -61,8 +67,8 @@ File menu and Settings, and the action bar under the model.
 | Job | Where | How |
 |---|---|---|
 | Open data | the start screen, or the File menu | `New project…` takes a data file and any CIFs; `Open…` opens a `.rex` folder; [the tutorial](../start/gui-quickstart.md#then-your-own-data) walks the dialog |
-| Set up the model | [Parameters](#parameters) | a phase band's `⋯` changes the space group or adds an atom; the instrument band's `⋯` opens `Source and geometry…` |
-| Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes for one cycle under `As ticked`; stages under `Staged plan` |
+| Set up the model | [Parameters](#parameters) | a phase band's space group and method change on a click; the instrument band's `⋯` opens `Source and geometry…` |
+| Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes under `Together`; stages under `Staged` |
 | Refine | the action bar | `Refine`, `⌘⏎` or `r`; [How a Refine ran](gui-menus.md#how-a-refine-ran) says what it did |
 | Read the result | [the Pattern graph](#the-pattern) and [Report](#report) | the title line's Rwp and GoF, the difference curve, then the findings count in the status bar |
 | Undo | anywhere outside a text field | `⌘Z`, described below |
@@ -84,12 +90,12 @@ undone. `⌘Z` steps back from the node History moved to.
 The `Pattern` graph draws the measured points, the last fit, the background,
 a row of reflection ticks per phase, and the difference curve underneath.
 
-```{image} ../screenshots/pattern-graph-light.png
+```{image} ../screenshots/pattern-graph-light.webp
 :class: only-light
 :alt: The Pattern graph after a staged run, with its title line, legend, difference strip and ticks
 ```
 
-```{image} ../screenshots/pattern-graph-dark.png
+```{image} ../screenshots/pattern-graph-dark.webp
 :class: only-dark
 :alt: The Pattern graph after a staged run, with its title line, legend, difference strip and ticks
 ```
@@ -123,7 +129,7 @@ The legend sits at the plot's top right: `Observed`, `Last fit`, `Background`
 and `Difference`. Each name is its curve's switch. A curve that cannot be drawn
 keeps its name, greyed, with the reason in its tooltip. While a preview exists,
 a `Preview` entry joins the legend, with `Show` choosing between the preview
-and the last fit. A History node you compare adds an entry named for its step.
+and the last fit. A History node you compare adds an entry with its number and step.
 Each phase's name sits in the left margin beside its row of ticks, and a click
 on it hides or shows those ticks.
 
@@ -204,20 +210,19 @@ Before any fit there is nothing to frame, and the graph says so. In the Peaks
 and indexing workflow the same tab draws the peak fits instead
 ([Fit peaks](gui-workflows.md#fit-peaks)).
 
-```{image} ../screenshots/peaks-graph-light.png
+```{image} ../screenshots/peaks-graph-light.webp
 :class: only-light
 :alt: The Peaks graph: an overview strip, then windows on single reflections
 ```
 
-```{image} ../screenshots/peaks-graph-dark.png
+```{image} ../screenshots/peaks-graph-dark.webp
 :class: only-dark
 :alt: The Peaks graph: an overview strip, then windows on single reflections
 ```
 
 ## The background
 
-The `Background` graph draws the background on its own, under the title
-`Background (±3 esd)`. The number is the band's half-width as drawn, in esd. The observed pattern is
+The `Background` graph draws the background on its own. The observed pattern is
 greyed behind it, and the frame is set by the curve, so the peaks run off the
 top. The curve is drawn at the working values, the ones the next run starts
 from.
@@ -228,20 +233,19 @@ every free parameter: equation {eq}`est-derived` of
 [Esds of derived quantities](../theory/esds.md#esds-of-derived-quantities),
 with the background curve as the derived quantity. `rietx.gui.background`
 computes it. A free scale or Biso that trades against the background
-therefore widens it. The band is drawn at ±3 esd, and `Band drawn` at `×5` or
-`×20` draws it wider still. The title follows it, to ±15 or ±60 esd. A
-multiplier exaggerates the picture and is not a probability. The band is linearised at the current values, so before a fit
+therefore widens it. `Band ± 3 15 60 esd` sets the band's half-width: 3 esd by
+default, or 15 or 60 esd to see a thin band. A
+wider band exaggerates the picture and is not a probability. The band is linearised at the current values, so before a fit
 converges it describes the curvature there and nothing more. With no background
-term free there is no band, the title says `Background` alone, and the tooltip
-on `Band drawn` says why. The route
+term free there is no band, and the tooltip on `Band` says why. The route
 behind it is `GET /api/background`.
 
-```{image} ../screenshots/background-graph-light.png
+```{image} ../screenshots/background-graph-light.webp
 :class: only-light
 :alt: The Background graph with its band, Type, Terms and Hold at last fit
 ```
 
-```{image} ../screenshots/background-graph-dark.png
+```{image} ../screenshots/background-graph-dark.webp
 :class: only-dark
 :alt: The Background graph with its band, Type, Terms and Hold at last fit
 ```
@@ -258,7 +262,7 @@ controls under the plot follow it.
 
 `Type`, `Terms`, `Stiffness` and `Curve` apply at once, each as one history node. A held
 term is a pending edit, so the band redraws at once as the hold would leave it
-(`Background preview` on the title line) and `Apply` writes it. A hold is
+(`Preview` on the title line) and `Apply` writes it. A hold is
 `Refinement.hold`, and a release `Refinement.unhold`. The Parameters tab offers
 no switch per coefficient, since one coefficient alone means little.
 
@@ -297,12 +301,12 @@ so every sphere, ellipsoid and stick is exact at any zoom. The title line reads
 `Structure at the current values`, or `Preview, not refined` while the
 Interactive tab moves a position or the cell.
 
-```{image} ../screenshots/structure-graph-light.png
+```{image} ../screenshots/structure-graph-light.webp
 :class: only-light
 :alt: The Structure graph: fluorapatite in balls with PO4 tetrahedra and the colour key
 ```
 
-```{image} ../screenshots/structure-graph-dark.png
+```{image} ../screenshots/structure-graph-dark.webp
 :class: only-dark
 :alt: The Structure graph: fluorapatite in balls with PO4 tetrahedra and the colour key
 ```
@@ -310,8 +314,9 @@ Interactive tab moves a position or the cell.
 On the title line, `Look down` `a`, `b` or `c` turns the view down that axis,
 and `Balls` or `Ellipsoids` chooses how atoms are drawn. A project with two
 phases or more adds a menu choosing the phase. Under the title line is the
-colour key, one switch per species, then `Polyhedra` and one switch per
-polyhedron formula. The view menu, `⋯`, holds `Reset view`, `Drawing…`,
+colour key: `Atoms` and one switch per species, then `Polyhedra` and one
+switch per polyhedron formula. Clearing `Atoms` hides every atom and keeps the
+bonds and polyhedra. The view menu, `⋯`, holds `Reset view`, `Drawing…`,
 `Save image…` and `Copy image`.
 
 The projection is parallel and there is no axis box, so the cell's own a, b, c
@@ -418,9 +423,10 @@ never move; the rest are separated against whatever else is in that phase.
 ## Parameters
 
 Every parameter the model has, grouped the way a refinement is read. Each phase
-has a band headed by its name, its space group and its crystal system, and a
-count of what is free in it. The instrument follows in a band of its own, and
-the user variables come last. The links under the filter jump to a band.
+has a band with its name, space group and crystal system, and at the right its
+method and a count of what is free. Click the space group or the method to
+change it, or elsewhere to fold the phase. The instrument
+follows in its own band, and the user variables come last. The links under the filter jump to a band.
 
 Inside a phase, single parameters such as `Scale` come first. The groups follow
 in the order a refinement frees them: `Cell`, then `Size and strain`. The atoms
@@ -440,9 +446,10 @@ heading has a box that frees or fixes every member at once; it shows a dash when
 only some are free. The atom table's column headings carry the same kind of box
 for every position, every occupancy and every Biso. An atom's position has one
 box per direction its site allows, beside the coordinate that direction moves.
-An anisotropic atom's displacement matrix has one box, left of its brackets.
-It frees or fixes every element the site symmetry allows. To refine one element
-alone, use the matrix's own `⋯` or its right-click menu. With `Staged plan` chosen in the action bar, a group shows the plan stage that
+An anisotropic atom's displacement matrix stands one step in, under its atom.
+The box beside Uᵢⱼ frees or fixes every element the site symmetry allows, and
+a press on Uᵢⱼ folds the matrix away. To refine one element alone, use the
+matrix's own `⋯` or its right-click menu. With `Staged` chosen in the action bar, a group shows the plan stage that
 frees it in place of its box.
 
 A row that cannot be freed has no box. It carries a mark naming the reason it is
@@ -468,8 +475,8 @@ and shows the value it gives. A formula of numbers alone sets the value. A
 linear formula ties the value to the parameters it names, such as `= 2*La.biso`,
 `= (La.biso + B.biso)/2` or `= 1 - La.occ`. Any other formula may name user variables
 only, such as `= B0 * exp(B0)`. A parameter is named by its atom's label and field
-(`La.biso`), by its path inside the only phase (`cell.a`), or by its full
-path. A tied value opens as its formula, and `Untie` beside the `=` releases
+(`La.biso`), by its path inside the only phase (`cell.a`) or the instrument
+(`geometry.sample_displacement`), or by its full path. A tied value opens as its formula, and `Untie` beside the `=` releases
 it. The value then stays where the tie left it, fixed until you free it.
 
 While you type a formula, a list under it shows the names you can use: the
@@ -515,12 +522,12 @@ matches in one `set_vary` call, which is one history node, and so do `f` and
 Edits wait until `Apply`, or until a refine applies them first. The action bar
 counts them.
 
-```{image} ../screenshots/parameters-light.png
+```{image} ../screenshots/parameters-light.webp
 :class: only-light
 :alt: The Parameters tab: the fluorapatite band, its Cell and Size and strain groups, and the atom table
 ```
 
-```{image} ../screenshots/parameters-dark.png
+```{image} ../screenshots/parameters-dark.webp
 :class: only-dark
 :alt: The Parameters tab: the fluorapatite band, its Cell and Size and strain groups, and the atom table
 ```
@@ -528,20 +535,22 @@ counts them.
 ### Changing the model
 
 A value goes through the parameter table: a lattice parameter, an occupancy, a
-Biso or a profile term. A species, a label, an atom added or removed, the
-geometry or the space group changes what the table contains, so it goes as a
-whole validated model and is offered on a menu.
+Biso or a profile term. An atom's label and species are edited in its row as a
+number is, and wait for Apply. `Tab` moves from the label to the species. A
+label the phase already has, or a species with no form factor (no scattering
+length in a neutron project), is refused where you typed it. An atom added or
+removed, or the geometry, is offered on a menu.
 
 | Where | Item | Does |
 |---|---|---|
+| a phase band | the space group | a dialog that previews what the change would invalidate; a number, part of a symbol or a crystal system (`cubic`, `mono C`) narrows its list, and so do two filters, by crystal system and by centring |
+| | the method, `Rietveld` or `Pawley` | [Switching a phase](gui-workflows.md#switching-a-phase-between-rietveld-and-pawley) |
 | a phase band's `⋯` | `Rename…` | renames the phase |
-| | `Change space group…` | a dialog that previews what the change would invalidate before it commits; typing a number or part of a symbol narrows its list of every setting, each with its crystal system |
 | | `Add atom…` | a label, a species and x, y, z |
 | | `Replace from CIF…` | replaces the whole structure, every phase, with a CIF's |
-| an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Rename…`, `Change species…` | the atom's label and species |
-| | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom, in brackets. Each element is named, from U₁₁ to U₂₃. A free element shows its value, and an element the site ties names what it equals |
-| the displacement matrix's `⋯`, or its right-click menu | `Refine U₁₁` and the like | frees or fixes one element at a time |
+| an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom. A free element shows its value, and an element the site ties names what it equals |
 | | `Delete` | deletes the atom; so does `Delete` on a selected row |
+| the displacement matrix's `⋯`, or its right-click menu | `Refine U₁₁` and the like | frees or fixes one element at a time |
 | the instrument band's `⋯` | `Source and geometry…` | the Instrument dialog |
 
 These items wait while edits are pending, since a model edit would leave them
@@ -619,12 +628,12 @@ and `Esc` leaves it. It reads `1.5×10⁻³` too. A value outside the parameter'
 bounds is refused with the bound it crossed. `↺` puts one slider back at the
 last fit, which the mark on the track shows.
 
-```{image} ../screenshots/interactive-light.png
+```{image} ../screenshots/interactive-light.webp
 :class: only-light
 :alt: The Interactive tab's sliders, each with the last fit marked on its track
 ```
 
-```{image} ../screenshots/interactive-dark.png
+```{image} ../screenshots/interactive-dark.webp
 :class: only-dark
 :alt: The Interactive tab's sliders, each with the last fit marked on its track
 ```
@@ -674,22 +683,22 @@ row stands after the stages, drawn like the closing stage, and carries the Rwp.
 The stage rows keep their counts and leave Rwp blank, since that run did not
 visit them.
 
-```{image} ../screenshots/plan-ladder-light.png
+```{image} ../screenshots/plan-ladder-light.webp
 :class: only-light
 :alt: The Plan tab after a staged run: one row per stage with its count and Rwp
 ```
 
-```{image} ../screenshots/plan-ladder-dark.png
+```{image} ../screenshots/plan-ladder-dark.webp
 :class: only-dark
 :alt: The Plan tab after a staged run: one row per stage with its count and Rwp
 ```
 
-```{image} ../screenshots/refit-plan-light.png
+```{image} ../screenshots/refit-plan-light.webp
 :class: only-light
 :alt: The Plan tab after a one-stage re-fit, with the One stage row carrying the Rwp
 ```
 
-```{image} ../screenshots/refit-plan-dark.png
+```{image} ../screenshots/refit-plan-dark.webp
 :class: only-dark
 :alt: The Plan tab after a one-stage re-fit, with the One stage row carrying the Rwp
 ```
@@ -735,7 +744,8 @@ using it belong here:
   applying it anyway would silently revert them.
 - Comments do not survive a re-render, because a document regenerated from the
   project has one authority and storing your comments would make two. The tab
-  warns when you have added some.
+  warns when you have added some. Under `Together` the plan itself is written
+  as [comments](gui-power.md#the-plan-on-and-off).
 
 ## Console
 
@@ -773,22 +783,22 @@ A step reads `Start` for the root, the stage's name for a fit, or what an edit
 did, such as `free 3 paths` or `set 2 values`. A node's name and note follow it.
 The current node is marked `current`.
 
-```{image} ../screenshots/history-graph-light.png
+```{image} ../screenshots/history-graph-light.webp
 :class: only-light
 :alt: The History tab's Graph view, with two lanes and the selected node's details
 ```
 
-```{image} ../screenshots/history-graph-dark.png
+```{image} ../screenshots/history-graph-dark.webp
 :class: only-dark
 :alt: The History tab's Graph view, with two lanes and the selected node's details
 ```
 
-```{image} ../screenshots/history-table-light.png
+```{image} ../screenshots/history-table-light.webp
 :class: only-light
 :alt: The History tab's Table view of the same tree
 ```
 
-```{image} ../screenshots/history-table-dark.png
+```{image} ../screenshots/history-table-dark.webp
 :class: only-dark
 :alt: The History tab's Table view of the same tree
 ```
@@ -861,17 +871,17 @@ Branching turns that into an experiment you can run twice:
 ## Report
 
 The `FitReport` rendered, in the bottom panel. The count at the right of the
-status bar, such as `2 findings`, is the last fit's errors and warnings plus
+status bar is the last fit's errors and warnings, each beside its symbol, plus
 what reading the project found, and a click on it opens this tab.
 [](../concepts/report.md) is what the statements mean; five things about this
 tab will otherwise be misread.
 
-```{image} ../screenshots/report-light.png
+```{image} ../screenshots/report-light.webp
 :class: only-light
 :alt: The Report tab: the summary, the head line, the diagnostics and the worst regions
 ```
 
-```{image} ../screenshots/report-dark.png
+```{image} ../screenshots/report-dark.webp
 :class: only-dark
 :alt: The Report tab: the summary, the head line, the diagnostics and the worst regions
 ```
