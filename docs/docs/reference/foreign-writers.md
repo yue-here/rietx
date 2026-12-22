@@ -381,7 +381,7 @@ A phase CIF and an `.instprm` beside it.
 
 - Exact: the phases, cells and sites, with B, and an anisotropic site as `Uani`; the setting, stated three ways; the wavelengths and the doublet ratio; the polarisation; the zero shift; the widths `U`, `V`, `W`, `X` and `Y`; the geometry.
 - Approximate: axial divergence, as one `SH/L` where S/L and H/L differ; an `SH/L` below 0.002, which GSAS-II floors there; an exact Voigt, whose widths are written and whose shape is not; an ion rietx's table lacks, as the neutral atom rietx computes; a rhombohedral cell, on hexagonal axes with every value held.
-- Left out: the fitted 2θ range and the excluded regions; the refine flags, the phase scale and the sample broadening, which a CIF cannot state; a Stephens strain block, a preferred orientation, a texture, extinction and restraints; the background, absorption, the displacement and the transparency, which an `.instprm` has no items for; a monochromator box, a peak tail and an extra component.
+- Left out: a geometry the project does not state, which GSAS-II fills in from the number of wavelengths; the fitted 2θ range and the excluded regions; the refine flags, the phase scale and the sample broadening, which a CIF cannot state; a Stephens strain block, a preferred orientation, a texture, extinction and restraints; the background, absorption, the displacement and the transparency, which an `.instprm` has no items for; a monochromator box, a peak tail and an extra component.
 
 ### An export to GSAS
 
