@@ -440,6 +440,8 @@ def test_stops_of_one_assignment_are_not_counted_as_assignments():
                        for k, name in enumerate(order)))
         assert "'a'" in found.message and "'b'" in found.message
         assert "'c'" not in found.message
+        # the table prints the lowest place, so a list without it says so
+        assert ("the lowest among them" in found.message) == (order[0] == "c")
 
 
 def test_a_swap_is_reported_where_a_site_has_no_esd():

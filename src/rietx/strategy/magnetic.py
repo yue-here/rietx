@@ -1835,13 +1835,14 @@ def _minima_tie(minima, stops, owners: Sequence[str], n_points: int,
     Two minima are two *assignments* where the moduli of at least two parent
     sites (``owners``, :func:`_moment_owner`) differ.  A difference on one site
     is two stops of one assignment, or one moment the class leaves open, and is
-    left to the record and the ``n_minima`` caveat.  Every pair of the listed
-    set differs so; the set is the largest one, whichever minimum it is grown
-    from, because noise decides which is lowest.  Sites are the parent's since
-    k ≠ 0 splits one parent site into child atoms whose moduli are tied to one
-    another.  A site differs by its esds (:func:`_site_agrees`, a moment at the
-    floor counting as exact), and one with no esd at either stop where the two
-    sizes print differently.
+    left to the record and the ``n_minima`` caveat. Every pair of the listed
+    set differs so.  A set is grown from each minimum in turn, in χ² order, and
+    the longest is listed (the first of equals), because noise decides which
+    minimum is lowest; a lowest one that is left out is named as such. Sites
+    are the parent's since k ≠ 0 splits one parent site into child atoms whose
+    moduli are tied to one another.  A site differs by its esds
+    (:func:`_site_agrees`, a moment at the floor counting as exact), and one
+    with no esd at either stop where the two sizes print differently.
 
     ``stops`` maps a start's name to its fitted structure and status.  Where
     exactly two parent sites differ, |m_a + m_b| and |m_a − m_b| are computed
@@ -1856,7 +1857,6 @@ def _minima_tie(minima, stops, owners: Sequence[str], n_points: int,
     """
     from ..crystallography.magnetic.operators import moment_magnitude
     from ..report.layer2 import delta_bic
-    from ..schemas.structure import MOMENT_FLOOR_MU_B
 
     within = [(m, delta_bic(m.chi2, minima[0].chi2, n_points, 0,
                             n_effective=n_effective)) for m in minima or ()]
@@ -1970,7 +1970,9 @@ def _minima_tie(minima, stops, owners: Sequence[str], n_points: int,
     if n_stops:
         message += (f"MagneticTrial.minima holds {n_stops} more within the "
                     f"width, not counted because it differs from a listed one "
-                    f"on fewer than two sites. ")
+                    f"on fewer than two sites"
+                    + (", the lowest among them. " if listed[0][0]
+                       is not minima[0] else ". "))
     message += ("The trial's moments are the lowest place's, picked by χ² "
                 "alone. Only places a start reached are known; other "
                 "assignments may fit as well.")
