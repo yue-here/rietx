@@ -666,7 +666,7 @@ def test_a_lambda_that_is_not_a_number_is_refused_as_satellite_positions_refuses
                                    np.array(0.3), [np.array(0.3)], np.array([0.3])])
 @pytest.mark.parametrize("door", sorted(LINE_DOORS))
 def test_a_lambda_that_is_a_number_still_reads_as_its_float(door, value):
-    """The positive arm: every real number type main read is still read."""
+    """The positive arm: ints, Fractions, floats and arrays of them are read."""
     _, call = LINE_DOORS[door]
     out = call("P n m a", "(0,0,γ)", value)
     lg = out if door == "little_group_on_line" else (
@@ -752,6 +752,35 @@ def test_a_zero_dimensional_array_is_the_number_it_holds(call):
             run("(0,0,γ)", value)
 
 
+@pytest.mark.parametrize("value", [np.ma.masked, np.ma.array(0.3, mask=True),
+                                   np.ma.array([0.3], mask=[True])])
+@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
+def test_a_masked_lambda_is_missing_and_is_refused(call, value):
+    """``np.genfromtxt(..., usemask=True)`` masks an empty field.  The masked
+    item converts to 0.0, or to the number behind the mask, so reading it would
+    invent a λ."""
+    name, run = LAMBDA_CALLS[call]
+    with pytest.raises(TypeError, match=rf"(?s)^{name}: lambdas value masked.* is not a real number"):
+        run("(0,0,γ)", value)
+
+
+@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
+def test_a_scalar_that_only_converts_to_an_array_is_read(call):
+    """An h5py scalar dataset has ``ndim == 0`` and no ``.item``, and refuses
+    to be iterated."""
+    class Scalar:
+        ndim = 0
+
+        def __array__(self, dtype=None, copy=None):
+            return np.array(0.3)
+
+        def __iter__(self):
+            raise TypeError("a scalar cannot be iterated")
+
+    _, run = LAMBDA_CALLS[call]
+    assert repr(run("(0,0,γ)", Scalar())) == repr(run("(0,0,γ)", 0.3))
+
+
 @pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
 def test_a_decimal_is_refused_naming_the_types_that_are_read(call):
     """A ``Decimal`` does not say whether 0.5 is the exact commensurate value
@@ -762,7 +791,8 @@ def test_a_decimal_is_refused_naming_the_types_that_are_read(call):
     name, run = LAMBDA_CALLS[call]
     with pytest.raises(TypeError, match=(
             rf"^{name}: lambdas value Decimal\('0\.5'\) is not a real number \(an int, a "
-            r"Fraction or a float\); pass a Fraction for a commensurate value or a float$")):
+            r"Fraction or a float\); pass a Fraction for a commensurate value or a float, "
+            r"one value per free direction in the order of q\.free$")):
         run("(0,0,γ)", Decimal("0.5"))
 
 
@@ -772,7 +802,11 @@ def test_a_decimal_is_refused_naming_the_types_that_are_read(call):
 def test_the_type_is_named_before_the_count_and_the_order(call, value):
     """On a line of two free parameters a mapping of two values was refused as
     "gives 1 value(s)", and a set of two strings for its order, whose advice
-    (pass a tuple) led to a second refusal.  The fault is the type."""
+    (pass a tuple) led to a second refusal.  The fault is the type, and the
+    message also says how to pass two values."""
     name, run = LAMBDA_CALLS[call]
-    with pytest.raises(TypeError, match=rf"^{name}: lambdas value .* is not a real number"):
+    with pytest.raises(TypeError, match=(
+            rf"^{name}: lambdas value .* is not a real number .*one value per free "
+            r"direction in the order of q\.free$")):
         run("(α,β,0)", value)
+    run("(α,β,0)", (0.231, 0.117))

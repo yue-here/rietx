@@ -1065,24 +1065,24 @@ def _declared_lambdas(q, lambdas, where: str) -> tuple:
     name.  Every reader of λ reads it here (:func:`little_group_on_line` and
     ``satellites._declared_values``).
 
-    Each refusal names the first fault, so that following it does not lead to
-    another: the type of a value, then whether it is finite, then the count,
-    then the order.  A 0-d array is the one number it holds.  A string, a bool,
-    a mapping and a ``Decimal`` are refused, not converted; a ``Decimal`` does
-    not say whether its value is commensurate (a ``Fraction``) or generic (a
-    float).  A set of one value is that value; a set of several, as many as q
-    has free directions, has no order to pair them by.
+    The faults are looked for in this order: the type of a value, whether it is
+    finite, the count, the order.  A 0-d array is the one number it holds.  A
+    string, a bool, a mapping, a masked item and a ``Decimal`` are refused, not
+    converted; a ``Decimal`` does not say whether its value is commensurate (a
+    ``Fraction``) or generic (a float).  A set of one value is that value; a set
+    of several, as many as q has free directions, has no order to pair them by.
     """
     n = len(q.free)
     vals = []
     for v in _declared_items(lambdas):
-        x = v.item() if (getattr(v, "ndim", None) == 0
-                         and not isinstance(v, np.generic)) else v
+        # a masked item is missing: it converts to 0.0 or to what the mask hides
+        x = (np.asarray(v)[()] if getattr(v, "ndim", None) == 0
+             and not np.ma.is_masked(v) else v)
         if isinstance(x, bool) or not isinstance(x, numbers.Real):
             raise TypeError(
                 f"{where}: lambdas value {v!r} is not a real number (an int, a "
                 "Fraction or a float); pass a Fraction for a commensurate value "
-                "or a float")
+                "or a float, one value per free direction in the order of q.free")
         if not isinstance(x, numbers.Rational) and not math.isfinite(x):
             raise ValueError(f"{where}: lambdas value {v!r} is not finite")
         vals.append(x)
