@@ -1635,6 +1635,11 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
             return hkl(next(iter(by.values())))
         return " + ".join(f"phase {ip} {hkl(hs)}" for ip, hs in sorted(by.items()))
 
+    def share(ln):
+        # never "100 %" for a line that holds a nuclear reflection
+        pct = f"{100 * ln[3]:.0f}"
+        return "over 99 %" if pct == "100" and ln[3] < 1.0 else f"{pct} %"
+
     one = len(low) == 1
     shown = ", ".join(
         f"{1e3 * ln[4]:+.1f}({1e3 * ln[5]:.1f}) mdeg at {ln[1]:.2f} deg "
@@ -1654,21 +1659,22 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
         f"of the drawn {'profile' if one else 'profiles'} "
         f"{'is' if one else 'are'} {shown}{more} "
         f"(negative: observed at lower angle).")
-    # a listed line may hold another phase's nuclear reflection, which "no
-    # nuclear-only line" above would otherwise seem to deny
-    for ln in low[:4]:
+    # a line below the anchor may hold another phase's nuclear reflection, which
+    # "no nuclear-only line" above would otherwise seem to deny: every such line
+    # says so, the ones past the four quoted too
+    for ln in sorted(low + mixed, key=lambda ln: ln[1]):
         members = sorted({ip for ip, _ in ln[6]})
         if len(members) > 1:
             message += (
                 f" The line at {ln[1]:.2f} deg is lines of phases "
                 f"{', '.join(map(str, members))} too close to tell apart, read as "
-                f"one line, {100 * ln[3]:.0f} % magnetic.")
+                f"one line, {share(ln)} magnetic.")
     if mixed:
         single = len(mixed) == 1
         lead = ("A half-magnetic line also lies" if single
                 else f"{len(mixed)} half-magnetic lines also lie")
         listed = ", ".join(
-            f"{ln[1]:.2f} deg {name(ln)}, {100 * ln[3]:.0f} % magnetic"
+            f"{ln[1]:.2f} deg {name(ln)}, {share(ln)} magnetic"
             for ln in mixed[:4])
         extra = "" if len(mixed) <= 4 else f" and {len(mixed) - 4} more"
         message += (

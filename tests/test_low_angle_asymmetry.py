@@ -397,9 +397,10 @@ def test_an_anti_centring_absence_is_tested_on_every_member_of_the_orbit():
     assert anti_centring_absences(group, hkl, members, seg).tolist() == [True, False]
 
 
-def _stub_findings(monkeypatch, rows):
+def _stub_findings(monkeypatch, rows, merged=()):
     """The finding on a stand-in model whose seen lines are ``rows``, given as
-    ``(position, magnetic fraction, shift, esd)`` in degrees, all of phase 0.
+    ``(position, magnetic fraction, shift, esd)`` in degrees, all of phase 0;
+    the rows numbered in ``merged`` also hold a nuclear line of phase 1.
     Only the wording is under test, so the line reading is replaced."""
     from types import SimpleNamespace
 
@@ -410,7 +411,8 @@ def _stub_findings(monkeypatch, rows):
     tt = np.linspace(5.0, 150.0, 11)
     model = SimpleNamespace(phases=[phase], tt=tt, sigma=np.ones_like(tt),
                             y_obs=np.zeros_like(tt))
-    lines = [((0,), pos, 0.2, frac, shift, esd, [(0, (0, 0, k + 1))])
+    lines = [((0,), pos, 0.2, frac, shift, esd,
+              [(0, (0, 0, k + 1)), *([(1, (0, 0, 1))] if k in merged else [])])
              for k, (pos, frac, shift, esd) in enumerate(rows)]
     monkeypatch.setattr(M, "_line_shifts", lambda *a, **k: lines)
     values = {"instrument.geometry.axial_sl": 0.0,
@@ -652,6 +654,24 @@ def test_the_message_says_which_lines_it_read_as_one_and_whose_each_is():
     assert "read as one line" not in apart.message
     (alone,) = _finding_on([G.child_phase()])[2]
     assert "8.88 deg (0 0 1)" in alone.message, alone.message
+
+
+def test_every_merged_line_below_the_anchor_says_it_is_one(monkeypatch):
+    """Not only the first four magnetic-only ones: a half-magnetic line, and a
+    fifth line that is only counted ("and 1 more"), can hold the nuclear line
+    the opening sentence seems to deny.  A share just under 1 does not print as
+    100 % for a line with a nuclear reflection in it."""
+    rows = [(8.0 + k, 1.0, -0.01, 0.001) for k in range(4)]
+    rows += [(12.0, 0.9964, -0.01, 0.001), (13.0, 0.41, -0.01, 0.001),
+             (17.8, 0.0, -0.002, 0.001)]
+    (d,) = _stub_findings(monkeypatch, rows, merged=(4, 5))
+    one = "is lines of phases 0, 1 too close to tell apart, read as one line,"
+    assert "and 1 more" in d.message
+    assert f"The line at 12.00 deg {one} over 99 % magnetic." in d.message, d.message
+    assert f"The line at 13.00 deg {one} 41 % magnetic." in d.message
+    (plain,) = _stub_findings(monkeypatch, rows)
+    assert "read as one line" not in plain.message
+    assert "over 99 %" not in plain.message
 
 
 def test_lines_of_one_phase_are_not_grouped_twice():
