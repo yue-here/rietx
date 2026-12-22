@@ -144,8 +144,6 @@ Claude, and listed under **Settled for you**.
 
 ### Defaults and bounds
 
-- **2026-12-22, Yue.** The experiment comes first: "different sample holder can cause
-  different orientation". Ask what sets a value and differs between patterns. Source: [WP-2003](wp/2003-the-chain-actions.md).
 - **2026-10-20, Yue.** A default bound that only backstops a degeneracy is removed, and the
   fit reports the degeneracy instead: "Shouldn't we not limit, but loudly report
   degeneracies?" Source: [the 2002 batch rulings](wp/2002-batch/rulings.md).
@@ -213,6 +211,9 @@ Claude, and listed under **Settled for you**.
 
 ### Process
 
+- **2026-12-22, Yue.** "the agent should use its judgement, including reading/searching when
+  needed, to resolve questions like this", thinking through the experiment. Source:
+  [WP-2003](wp/2003-the-chain-actions.md).
 - **2026-12-22, Yue.** Blind checks and code reviews stay as they are: "I lean to a".
   Recount their yield at a model update ([WP-2413](wp/2413-the-merge-path-at-agent-volume.md)).
   A blind pick that differs is settled "by reason" (2026-12-04, step 3,

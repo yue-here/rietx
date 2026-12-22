@@ -40,9 +40,8 @@ outside the repository loads neither.
    - Where does it act? Name the fits and the users it reaches, and say what
      it does on a clean fit where nothing is wrong.
    - The maintainer's question sequence, in order: what happens in the
-     experiment (what sets the quantity, what differs between the
-     measurements, whether an instrument could record the example the call
-     rests on); what the thing is for and how it works; rietx's convention
+     real experiment, reading further where the evidence you were given does
+     not say; what the thing is for and how it works; rietx's convention
      for the same job; what is easiest for an agent; what TOPAS and GSAS-II do;
      practice outside diffraction; the design ethos (the smallest thing,
      nothing built before a case needs it). Then weigh them together, and say

@@ -433,8 +433,9 @@ The question is in the 2026-12-20 (eighth session) entry. **Ruled by Yue 2026-12
 option (b). "I still agree with b, as different sample holder can cause different
 orientation." He gave the reason as a standing one: "thinking about the experimental reality
 is a heuristic you should continue to use for decisions like this". He asked that it join
-the decision funnel, so it is in `docs/rulings.md` § Defaults and bounds and first in the
-`decision-check` agent's question sequence.
+the decision funnel, as a general idea and not a list of places to look: "the agent should use
+its judgement, including reading/searching when needed, to resolve questions like this". It is
+in `docs/rulings.md` § Process and first in the `decision-check` agent's question sequence.
 
 He also answered the brief's crux, whether joint fits are more often two mounts: "joint fits
 are commonly between neutron and xray", which always use different mounts. The joint guide is
