@@ -194,6 +194,8 @@ NOT_WALKED: dict[str, str] = {
     "_about.py": "the distribution's names, format tokens and state directory",
     "_audit.py": "this table",
     "_display.py": "the widths of printed displays, which read fields and compute nothing",
+    "_http.py": ("how long the local servers wait for a client to close: nginx's two defaults, "
+                 "which reach no fit"),
     "_writer.py": ("who is writing a project: a lock file and a process id, with no number "
                    "that reaches a fit"),
     "_nearmiss.py": "difflib's own 0.6 cutoff, ranking the names a 'did you mean' error offers",
@@ -578,6 +580,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.results.StageResult.n_iterations",
     "rietx.schemas.results.StageResult.name",
     "rietx.schemas.results.StageResult.rwp",
+    "rietx.schemas.results.StageResult.shift_over_esd",
     "rietx.schemas.results.StageResult.status",
     "rietx.schemas.results.StageResult.unknown_paths",
     "rietx.schemas.results.StageResult.unreached_patterns",
@@ -661,11 +664,13 @@ ROWS: tuple[Row, ...] = (
                   "in one phase of a format that names atoms by number or reads no later "
                   "reference to the label (gpx, EXP, pcr, inp, a CIF with no aniso or "
                   "moment row naming it), or a label that cannot be a dot-path segment "
-                  "(empty, holding . * ? [ ], or digits only; those readers and a CIF, renamed "
+                  "(empty, holding a character other than an ASCII letter, a digit or _, "
+                  "or digits only; those readers and a CIF, renamed "
                   "in every loop naming it); renaming changes no number, and "
                   "a phase refuses either label otherwise (WP-2140; label paths "
                   "ruled by Yue 2026-12-02, rename at read settled by Claude the same "
-                  "day under that ruling)")),
+                  "day under that ruling; the allow-list and its rename at read ruled "
+                  "by Yue 2026-12-11)")),
     Row("BACKGROUND_ABSORPTION", "code"),
     Row("BACKGROUND_ORDER_AT_CAP", "code", tier=1, ambiguity=1,
         response="info",
@@ -949,7 +954,7 @@ ROWS: tuple[Row, ...] = (
         responds=("note that positions refine under the file's own group and why the parent "
                   'could not carry them; nothing to do')),
     Row("CIF_MAGNETIC_NUMBER_MISMATCH", "code", tier=1, ambiguity=3,
-        evidence=('read the raise site at magcif.py:676-725 (_check_stated_numbers): fires '
+        evidence=('read the raise site at magcif.py:875-937 (_check_stated_numbers): fires '
                   'exactly when a stated _space_group_magn.number_BNS or number_OG differs from '
                   "the numbers spglib identifies for the file's own operator and centring lists; "
                   "the operators' numbers are stored and a stated name_BNS beside a contradicted "
@@ -992,10 +997,10 @@ ROWS: tuple[Row, ...] = (
         grounds=("Arithmetic: two counts of one site's free moment components compared exactly; "
                  "the model always takes the operators' subspace.")),
     Row("CIF_MAGNETIC_UNIDENTIFIED", "code", tier=1, ambiguity=1,
-        evidence=('a record of an absence: read the raise site at magcif.py:2041-2048; fires '
+        evidence=('a record of an absence: read the raise site at magcif.py:2385-2392; fires '
                   'exactly when MagneticSymmetry.uni_number is None, i.e. operators.identify '
                   "could not match the operator list to one of the 1651 groups in spglib's "
-                  'database (three are missing from spglib 2.7.0, magcif.py:619-624); no value '
+                  'database (three are missing from spglib 2.7.0, magcif.py:781-783); no value '
                   'is changed or chosen. No test names the code (grep of tests/, 2026-11-17).'),
         grounds=('Arithmetic: a database lookup that finds nothing leaves the field empty and '
                  'says so.'),
@@ -1901,6 +1906,19 @@ ROWS: tuple[Row, ...] = (
                   "source, so a stored node holding another value is read as the source and "
                   "no number the history produced moves; fires past the table's own "
                   "tolerance only, the size it now refuses (WP-2150)")),
+    Row("HISTORY_CLASHING_STEP_SKIPPED", "code", tier=1, ambiguity=3,
+        response="warning",
+        responds=("check that the loaded step is the one you meant before quoting a cell, a "
+                  "fraction or any other value from a step the message names: the file "
+                  "cannot say which program made it"),
+        scope=("all",),
+        evidence=("a statement about the file: fires exactly when RefinementTree.load meets "
+                  "two unequal node lines under one id in the loaded tree, one note per log "
+                  "naming each step left out and its line. Which step is wanted is not in "
+                  "the file. Load, not raise, is the maintainer's ruling of 2026-11-03 (old "
+                  "files must always open). The later line, because the file's last step is "
+                  "always the later of its number, so the history resumes at the last step "
+                  "written. Nothing is deleted (WP-2407)")),
     Row("HISTORY_EARLIER_TREE_SKIPPED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("check that the loaded tree is the run you meant before quoting a cell, a "
@@ -4006,7 +4024,10 @@ ROWS: tuple[Row, ...] = (
                   "the stage took 43 evaluations against the base's 31 and reached 0.917 "
                   "of its Rwp; over the six contributor fits it cost 1.3-1.7x the base's "
                   "wall clock (1.5x on that fit), and the stand-in's strain error fell in "
-                  "9 of 10 seeds (mean 6.8 % against 9.6 %)"),
+                  "9 of 10 seeds (mean 6.8 % against 9.6 %).  Re-measured 2026-12-10, with "
+                  "the overlap rows off by default since WP-2062 (2026-12-04): the "
+                  "re-solve moved that fit's Rwp by 0.9997x, so the 0.92 and 0.917 are "
+                  "the trees of 2026-11-30 and 2026-12-02"),
         grounds=("Ruled by the maintainer 2026-12-02 (WP-2317 R10, option A): parity with "
                  "the other programs, none of which was found solving under a width-based "
                  "grouping frozen at a stage's start, over the 1.2x cost bar it misses on "
@@ -9146,7 +9167,15 @@ ROWS: tuple[Row, ...] = (
                   "evaluations, worst 0.68 esd (1 wt% CuO cell, last pattern), main phase under "
                   "0.006; cpd-1 chain 453 against 504, worst 0.13 (axial_sl), weight fractions "
                   "under 0.03; neither chain's departure grows from pattern to pattern; "
-                  "single fits under 0.04 esd, 5-14 % of evaluations saved; esd read at "
+                  "eleven single fits re-measured 2026-12-10 save 3-28 % of a fit's "
+                  "iterations, ten within 0.04 esd of the 1e-9 answer; the eleventh, a "
+                  "large-cell Pawley fit, saves 68 % and stops up to 1.08 esd short on its "
+                  "cell lengths and zero shift on an exact undamped step, kept at 0.1 "
+                  "(settled by Claude under Rule 5 Arithmetic accuracy, WP-2317 handover "
+                  "2026-12-10: GSAS-II in its own program reports convergence 5.7-16.8 of "
+                  "its own esds short on the same fit, where its 200-cycle run did not "
+                  "converge and its Pawley holds no intensity positivity; a 0.03 tolerance reaches 0.06 esd "
+                  "at 1.8x the iterations); esd read at "
                   "chi2_red capped at 1, since tutorial 05's warm 2 % jump stopped at chi2_red 632 "
                   "(Rwp 0.966) on the scaled esd")),
     Row("rietx.schemas.plan.PlanSpec:stages", "default", tier=1, ambiguity=1, value=(),
@@ -9253,7 +9282,15 @@ ROWS: tuple[Row, ...] = (
                   "evaluations, worst 0.68 esd (1 wt% CuO cell, last pattern), main phase under "
                   "0.006; cpd-1 chain 453 against 504, worst 0.13 (axial_sl), weight fractions "
                   "under 0.03; neither chain's departure grows from pattern to pattern; "
-                  "single fits under 0.04 esd, 5-14 % of evaluations saved; esd read at "
+                  "eleven single fits re-measured 2026-12-10 save 3-28 % of a fit's "
+                  "iterations, ten within 0.04 esd of the 1e-9 answer; the eleventh, a "
+                  "large-cell Pawley fit, saves 68 % and stops up to 1.08 esd short on its "
+                  "cell lengths and zero shift on an exact undamped step, kept at 0.1 "
+                  "(settled by Claude under Rule 5 Arithmetic accuracy, WP-2317 handover "
+                  "2026-12-10: GSAS-II in its own program reports convergence 5.7-16.8 of "
+                  "its own esds short on the same fit, where its 200-cycle run did not "
+                  "converge and its Pawley holds no intensity positivity; a 0.03 tolerance reaches 0.06 esd "
+                  "at 1.8x the iterations); esd read at "
                   "chi2_red capped at 1, since tutorial 05's warm 2 % jump stopped at chi2_red 632 "
                   "(Rwp 0.966) on the scaled esd"),
         grounds=("Rule 5 Arithmetic accuracy: the accuracy other programs' users publish, read in "
@@ -10303,6 +10340,12 @@ ROWS: tuple[Row, ...] = (
         value=1,
         evidence=("arithmetic: names the two repairs the message's finding admits and "
                   "the verb that refuses until they are made; picks neither")),
+    Row("HISTORY_CLASHING_STEP_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
+        value=1,
+        evidence=("arithmetic: names the kept lines, and a copy of the file without them "
+                  "loads each step left out with its own values; a number held three times "
+                  "is said again on that copy. Which program made a step the copy cannot "
+                  "say either, and the help entry says so")),
     Row("HISTORY_EARLIER_TREE_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the skipped tree's line range, which is the whole of "
