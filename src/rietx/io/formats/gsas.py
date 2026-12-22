@@ -137,7 +137,13 @@ import numpy as np
 
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import AxisKind, IntensityBasis, PatternData
-from .base import PatternFormat, ascending, head, pattern_data
+from .base import (
+    PatternFormat,
+    ascending,
+    head,
+    pattern_data,
+    stated_temperature,
+)
 
 #: The bintypes read: a start angle and a step, both in centidegrees.  The
 #: manual's token is ``CONS`` and real files write both spellings; they are the
@@ -616,6 +622,7 @@ def _read_bank(p: Path, lines: list[str],
         _no_basis_diagnostic(p, bintype, type_flag, diagnostics)
     return pattern_data(p, x, y, sig, axis=axis, intensity_basis=basis,
                    source_file=p.name, format=f"gsas-{type_flag.lower()}",
+                   temperature_k=stated_temperature(lines[:data_start]),
                    **_mantid_bank_header(lines[after:start_line]))
 
 

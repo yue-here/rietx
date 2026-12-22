@@ -43,6 +43,7 @@ from ..params.vector import BANK_SIZE_UNITS
 from ..schemas.instrument import (
     BackgroundChebyshev,
     BackgroundFixedPlusChebyshev,
+    BackgroundManual,
     BackgroundPSpline,
     Instrument,
 )
@@ -284,6 +285,19 @@ def _qpa_caveats(qpa: QuantitativePhaseAnalysis) -> list[str]:
             + "; ".join(f"{n} not measured ({unmeasured_reason(qpa, n)}, so "
                         "no weight_fraction)" for n in qpa.unmeasured_phases)
             + ".")
+    if qpa.esd_basis is not None:
+        lines.append(f"weight_fraction_esd: {qpa.esd_basis}")
+    resting = [q for q in qpa.phases if q.conditional_on]
+    if resting:
+        # WP-2073: what the fraction rests on, from the record (never a
+        # threshold: the number is stated and the reader judges it)
+        lines.append(
+            "Fractions conditional on paths held at a handed-in value or on a "
+            "bound at the answer, so not measured there: "
+            + "; ".join(f"{q.name} ({', '.join(q.conditional_on)}"
+                        + ("" if q.support_sigma is None else
+                           f"; scale at most {q.support_sigma:.2g} sigma from zero")
+                        + ")" for q in resting) + ".")
     if qpa.microabsorption is not None:
         m = qpa.microabsorption
         lines.append(
@@ -455,7 +469,20 @@ def _peak_equation_text(eq) -> str:
                + ", ".join(tables) + " interpolated linearly" if tables else ""))
 
 
-def _background_description(instrument: Instrument) -> str:
+def _manual_refined(instrument: Instrument, result) -> frozenset[str] | None:
+    """A manual background's heights the fit did not hold, read off the one
+    authority that says which it held, ``BACKGROUND_POINTS_HELD``'s ``where``."""
+    bkg = instrument.background
+    if getattr(bkg, "kind", None) != "manual":
+        return None
+    held = {p for d in result.diagnostics if d.code == "BACKGROUND_POINTS_HELD"
+            for p in d.where}
+    return frozenset(f"instrument.background.h{k}" for k in range(len(bkg.heights))
+                     if f"instrument.background.h{k}" not in held)
+
+
+def _background_description(instrument: Instrument,
+                            refined: frozenset[str] | None = None) -> str:
     """The background model as a CIF phrase, **including any explicit peaks**.
 
     A declared background peak is part of the background this fit used, so the
@@ -469,6 +496,10 @@ def _background_description(instrument: Instrument) -> str:
     :class:`~rietx.schemas.instrument.PeakComponent`, which is a declared sharp
     reflection and not background at all; counting it here would deposit a
     sentence saying this fit granted background flexibility it never granted.
+
+    ``refined`` names a manual background's heights the fit did not hold
+    (:func:`_manual_refined`), so the phrase says which it left where the user
+    placed them, since the hold that kept them is not on the schema.
     """
     bkg = instrument.background
     if isinstance(bkg, BackgroundChebyshev):
@@ -490,6 +521,21 @@ def _background_description(instrument: Instrument) -> str:
         # dimensionless one are different stiffnesses (WP-1454)
         base = (f"penalized cubic P-spline, {len(bkg.breakpoints)} knots, "
                 f"lambda_smooth={bkg.lambda_smooth:.4g} ({bkg.lambda_units})")
+    elif isinstance(bkg, BackgroundManual):
+        # A placed point's height is an estimate, never a measurement, so a
+        # held one is called that (WP-2382, the ruling of 2026-12-17); which
+        # heights the fit moved is the result's to say, through ``refined``
+        curve = ("natural cubic spline" if bkg.curve == "cubic"
+                 else "straight lines")
+        n_pt = len(bkg.heights)
+        base = f"manual background: {curve} through {n_pt} user-placed points"
+        if refined is not None:
+            held = sum(1 for k in range(n_pt)
+                       if f"instrument.background.h{k}" not in refined)
+            base += ("; every height refined" if held == 0 else
+                     "; an estimate held at the user-placed heights" if held == n_pt
+                     else f"; {held} of {n_pt} heights an estimate held where "
+                          "the user placed them, the rest refined")
     else:
         base = type(bkg).__name__
     n = sum(1 for c in instrument.extra_components
@@ -662,7 +708,8 @@ def _write_refinement_metadata(block, result: RefinementResult,
                   p.path for p in result.parameters if p.stderr is None)))),
         ("_pd_proc_ls_background_function",
          text("_pd_proc_ls_background_function",
-              _wrapped([_background_description(instrument)]))),
+              _wrapped([_background_description(
+                  instrument, _manual_refined(instrument, result))]))),
     ]
     lines = _wavelengths(instrument)
     for tag, value in pairs:

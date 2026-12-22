@@ -55,8 +55,14 @@ _ZERO_BOUND = 1e-12
 #: (r²cos²α + sin²α/r)^(−3/2) divides by r, so r = 0 is a pole, and any r > 0
 #: is defined.  At this floor the largest factor (α = 0) is r⁻³ = 1e18, its
 #: r-derivative 3r⁻⁴ = 3e24, and the smallest factor (α = 90°) r^1.5 = 1e-9.
-#: Every one is finite in fp64 at every angle, so the model and its column are
-#: defined on the bound itself (root CLAUDE.md § Invariants).  The floor sits
+#: Every one is finite in fp64 at every angle because
+#: :func:`~rietx.model.preferred_orientation.cos2_alpha` clamps cos²α to
+#: [0, 1]: unclamped, an on-axis reflection can round to 1 + 2.2e-16, and below
+#: r ≈ 6e-6 (where 2.2e-16/r equals r²) the bracket is then negative and the
+#: factor NaN (WP-2018 C29).  Below that r the on-axis factor is set by the
+#: rounding of cos²α rather than by r, so the floor guards the pole and makes
+#: the model and its column defined on the bound itself (root CLAUDE.md
+#: § Invariants); it does not make the factor there accurate.  The floor sits
 #: far above :data:`_ZERO_BOUND`, so a stored ``min`` at it is never read as a
 #: bound at zero.
 #:
@@ -184,6 +190,10 @@ def _operation_list_refusal(xyz: tuple[str, ...],
 #: because the scaffold moved: a cell typed into the GUI reaches it without
 #: indexing (WP-1206).  That module re-exports the name.
 DUMMY_SPECIES = "C"
+
+#: The label :func:`lebail_scaffold` gives that atom, which tells it from a
+#: real one-carbon phase (:func:`is_scaffold_phase`).
+SCAFFOLD_LABEL = "X"
 
 
 class Cell(Base):
@@ -1209,6 +1219,59 @@ Restraint = (BondRestraint | AngleRestraint | ValueRestraint | TetherRestraint
              | AntiBumpRestraint | PlanarityRestraint | TorsionRestraint)
 
 
+class MagneticParent(Base):
+    """The parent a magnetic phase is stated against: magCIF's
+    ``_parent_space_group`` and ``_parent_propagation_vector`` categories
+    (``cif_mag.dic``), one record (WP-1918 I-b, decided 2026-11-01).
+
+    Every field is **as stated** and a record of provenance: nothing here
+    builds a group, a cell or a reflection.  ``space_group`` is
+    ``_parent_space_group.name_H-M_alt``.  ``child_transform_Pp_abc`` is
+    ``_parent_space_group.child_transform_Pp_abc``, the (P,p) from the
+    parent's setting to this phase's cell, ``'2a,b,c;0,0,0'`` for a cell
+    doubled along a.  ``propagation_vectors`` is every parent k the file
+    states, in its order, each as three strings as written, in the parent's
+    reciprocal-lattice units: magCIF's ``_parent_propagation_vector`` loop.
+    No k is **reduced** modulo the lattice: an integer k in a centred parent,
+    (1, 0, 0) in an F-centred cell, is a zone-boundary vector and not Γ, so it
+    is kept as the file wrote it.  ``None`` is a file that states no k; an
+    empty tuple is refused, since it would say the same thing a second way.
+
+    A record of what the file states, not a multi-k model: several k are kept
+    so a read and a write keep every one (ruled by Mike, 2026-12-08, in place
+    of the singular field decided on 2026-11-01).  Which k belong to one star
+    or one irrep is the multi-k model's question, not this record's.
+    """
+
+    space_group: str | None = None
+    child_transform_Pp_abc: str | None = None
+    propagation_vectors: tuple[tuple[str, str, str], ...] | None = None
+
+    @field_validator("propagation_vectors")
+    @classmethod
+    def _none_not_empty(cls, value):
+        """Refuse ``()``: a file stating no k is ``None``."""
+        if value is not None and not value:
+            raise ValueError(
+                "parent.propagation_vectors is empty; a parent that states no "
+                "k is propagation_vectors=None")
+        return value
+
+    @field_validator("child_transform_Pp_abc")
+    @classmethod
+    def _a_transform(cls, value: str | None) -> str | None:
+        """Refuse a child transform that is not a (P,p) in magCIF's form."""
+        if value is None:
+            return value
+        from ..crystallography.magnetic.operators import parse_transform
+
+        try:
+            parse_transform(value)
+        except ValueError as exc:
+            raise ValueError(f"parent.child_transform_Pp_abc: {exc}") from exc
+        return value
+
+
 class MagneticSymmetry(Base):
     """A magnetic (Shubnikov) space group as the two magCIF loops that state it.
 
@@ -1230,12 +1293,13 @@ class MagneticSymmetry(Base):
     which fills all four fields.  What is stored is still the operator list.
 
     A commensurate k ≠ 0 structure is stated in its **magnetic supercell**
-    with the parent's k recorded in ``propagation_vector_parent``: that is what
-    magCIF itself does, and it is what lets one reflection list and one scale
-    serve the nuclear and the magnetic contribution.  It is a *record* of
-    provenance, never a propagation vector that generates reflections (that is
-    WP-1326's route, which a moment model refuses:
-    :func:`refuse_moment_model_with_k`).
+    with the parent it came from recorded in ``parent``
+    (:class:`MagneticParent`: the parent's space group, the child transform
+    and k): that is what magCIF itself does, and it is what lets one
+    reflection list and one scale serve the nuclear and the magnetic
+    contribution.  It is a *record* of provenance, never a propagation vector
+    that generates reflections (that is WP-1326's route, which a moment model
+    refuses: :func:`refuse_moment_model_with_k`).
     """
 
     operations: list[str]
@@ -1249,11 +1313,39 @@ class MagneticSymmetry(Base):
     #: as in ``'b,-a,c;0,0,0'``, or ``None`` where it is not known.  Metadata,
     #: never applied; the writer omits a value that is not in that form (#610).
     setting: str | None = None
-    #: k of the parent cell this supercell was built from, as three rational
-    #: strings — a record of provenance for the report, never used to generate
-    #: a reflection (the supercell's own reflections are the satellites).
-    #: Written by ``magnetic.supercell.magnetic_supercell``.
-    propagation_vector_parent: tuple[str, str, str] | None = None
+    #: The parent structure this phase is stated against, magCIF's
+    #: ``_parent_space_group`` and ``_parent_propagation_vector`` as one
+    #: record (WP-1918 I-b, decided 2026-11-01), or ``None`` where nothing
+    #: names one.  Provenance, never used to generate a reflection.  Written
+    #: by the magCIF reader and by ``magnetic.supercell.magnetic_supercell``.
+    parent: MagneticParent | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _fold_parent_k(cls, value):
+        """A document from before schema 0.63 opens: its
+        ``propagation_vector_parent`` is the one k of
+        ``parent.propagation_vectors``.
+
+        The field vanished with no alias (WP-1918 I-b): the maintainer's
+        standing ruling is that old files always open and old code need not.
+        An explicit ``parent.propagation_vectors`` wins, as in every renamed
+        field's migration.
+        """
+        if not isinstance(value, dict) or "propagation_vector_parent" not in value:
+            return value
+        out = dict(value)
+        k = out.pop("propagation_vector_parent")
+        if k is None:
+            return out
+        parent = out.get("parent")
+        if isinstance(parent, MagneticParent):
+            parent = parent.model_dump()
+        if parent is None:
+            out["parent"] = {"propagation_vectors": [k]}
+        elif isinstance(parent, dict) and parent.get("propagation_vectors") is None:
+            out["parent"] = {**parent, "propagation_vectors": [k]}
+        return out
 
     @model_validator(mode="before")
     @classmethod
@@ -1797,6 +1889,14 @@ class Phase(_InheritsDeclaredDefaults):
     # a particle-size analysis; leave None (the default) for no correction.
     # Not a Parameter on purpose: it must never enter the least-squares fit.
     particle_radius_um: float | None = Field(default=None, gt=0.0)
+    # Formula units per cell, declared by the caller (WP-1340), read only by
+    # QPA's per-formula-unit mole fraction and the molar mass it reports.  QPA
+    # finds Z itself wherever the occupancy-weighted counts reduce to integers;
+    # a solid solution such as La0.6Sr0.4FeO3 (Z = 4, counts La 2.4, Sr 1.6)
+    # never does, and its formula unit is a choice the occupancies cannot
+    # express, so it is yours to state.  None (the default): QPA's own answer.
+    # Not a Parameter: it never enters the least-squares fit.
+    formula_units: int | None = Field(default=None, ge=1)
     # Commensurate propagation vector k, in fractional coordinates of the
     # *conventional* reciprocal cell — the basis a CIF, a Bilbao page and
     # ``_parent_propagation_vector`` all speak.  Declaring one adds satellite
@@ -2227,10 +2327,11 @@ class Phase(_InheritsDeclaredDefaults):
                     f"the origin and the parameter cannot move — seed a "
                     f"physical estimate (1-5 μ_B for a 3d ion) instead")
             try:
-                # existence only; j0 searches both stored forms, coefficients
-                # only Brown's (Pr3+ is Lisher & Forsyth's)
+                # existence only; j0 searches both stored forms.  A bare
+                # label is read as its census ion here too, and one whose
+                # census ion has no moment or no row is refused (#1806 ruling)
                 j0(atom.moment.ion, 0.0)
-            except KeyError as exc:
+            except (KeyError, ValueError) as exc:
                 # pydantic wraps a ValueError into its own report and lets a
                 # KeyError through raw, which would reach a caller as an
                 # unhandled exception with no path in it
@@ -2521,6 +2622,20 @@ def lebail_scaffold(space_group: str, cell: Sequence[float], *,
                   c=Parameter(value=c),
                   alpha=Parameter(value=alpha), beta=Parameter(value=beta),
                   gamma=Parameter(value=gamma)),
-        atoms=[Atom(label="X", species=DUMMY_SPECIES,
+        atoms=[Atom(label=SCAFFOLD_LABEL, species=DUMMY_SPECIES,
                     x=Parameter(value=0.0), y=Parameter(value=0.0),
                     z=Parameter(value=0.0))])])
+
+
+def is_scaffold_phase(phase: Phase) -> bool:
+    """Whether ``phase`` holds :func:`lebail_scaffold`'s placeholder and no atoms
+    of its own (WP-2393).
+
+    The placeholder is one atom with the scaffold's label and species, at the
+    origin.  A one-carbon phase under any other label is a structure.
+    """
+    if len(phase.atoms) != 1:
+        return False
+    atom = phase.atoms[0]
+    return (atom.label == SCAFFOLD_LABEL and atom.species == DUMMY_SPECIES
+            and atom.x.value == atom.y.value == atom.z.value == 0.0)

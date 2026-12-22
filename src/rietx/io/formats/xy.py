@@ -98,6 +98,7 @@ from .base import (
     head,
     looks_binary,
     pattern_data,
+    stated_temperature,
 )
 
 #: A comment line that **states the x-axis unit**.  Mantid's own spelling is
@@ -608,7 +609,9 @@ def read_xy(path: str | Path, *, axis: str | None = None,
                             format="xy",
                             intensity_basis=_stated_basis(comments),
                             x_label=stated,
-                            temperature_k=temperature, declared_axis=declared)
+                            temperature_k=(temperature if heading
+                                           else stated_temperature(comments)),
+                            declared_axis=declared)
     except ValueError as err:
         if not not_angle:
             raise

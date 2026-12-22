@@ -346,8 +346,9 @@ def vocabularies() -> str:
 # ----------------------------------------------------------------------
 # The result fields
 #
-# A page of their own because the four result types' fields put
-# `settings.md` over the page cap (WP-2037).  One section per type, in
+# Pages of their own because the four result types' fields put
+# `settings.md` over the page cap (WP-2037), split in two when the six
+# types met the cap again.  One section per type, in
 # `RESULT_FIELD_TYPES` order, so a field is found under the type a reader
 # is holding; each entry keeps its full `Type.field` key, which is what
 # `rietx.help.explain` takes.
@@ -376,8 +377,18 @@ _RESULT_TYPE_LEADS = {
 }
 
 
-def result_field_page() -> str:
-    """The body of `reference/result-fields.md`: every result field, by type."""
+#: Which page each result type is on.  One page held all six until it met
+#: the page cap; a fit's own types stay together, and a series' go beside
+#: `diagnostics-series.md`'s naming.
+RESULT_FIELD_PAGES = {
+    "result-fields.md": (
+        "RefinementResult", "StageResult", "UnmatchedPeak", "FlankEvidence"),
+    "result-fields-series.md": ("SeriesEntry", "SeriesResult"),
+}
+
+
+def result_field_page(page: str) -> str:
+    """The body of `reference/<page>`: its result types' fields, by type."""
     from rietx.help import RESULT_FIELD_TYPES
 
     unled = sorted(set(RESULT_FIELD_TYPES) ^ set(_RESULT_TYPE_LEADS))
@@ -386,9 +397,16 @@ def result_field_page() -> str:
             f"result types with no lead sentence, or leads for no type: {unled}. "
             "Keep _RESULT_TYPE_LEADS in docs/reference_pages.py equal to "
             "rietx.help.RESULT_FIELD_TYPES")
+    placed = [t for types in RESULT_FIELD_PAGES.values() for t in types]
+    unplaced = sorted(set(RESULT_FIELD_TYPES) ^ set(placed))
+    if unplaced or len(placed) != len(set(placed)):
+        raise RuntimeError(
+            f"result types on no page, on two, or on a page but in no registry: "
+            f"{unplaced or placed}. Put each name in rietx.help.RESULT_FIELD_TYPES "
+            "on exactly one page of RESULT_FIELD_PAGES in docs/reference_pages.py")
     registry = help_registry()["result_fields"]
     out = [_BANNER.format(source="rietx.help.RESULT_FIELD_HELP"), ""]
-    for type_name in RESULT_FIELD_TYPES:
+    for type_name in (t for t in RESULT_FIELD_TYPES if t in RESULT_FIELD_PAGES[page]):
         out += [f"## {type_name}", "", _RESULT_TYPE_LEADS[type_name], ""]
         for key, entry in registry.items():
             if key.startswith(f"{type_name}."):
@@ -638,20 +656,18 @@ def _levels(entry: dict[str, set]) -> str:
 
 
 def diagnostic_page() -> str:
-    """The body of `reference/diagnostics.md`: every code, its name and its page."""
-    from rietx.help import explain
+    """The body of `reference/diagnostics.md`: every code, linked to its section.
 
+    One link a line and nothing else, so the page stays under the page
+    contract's 50 000-character cap as codes are added.  The table it replaced
+    carried each code's title and page too, and reached 48 346 characters at
+    318 codes (ruled 2026-12-15, WP-2371).
+    """
     index = diagnostic_index()
-    titles = {stem: title for stem, title, _areas in DIAGNOSTIC_GROUPS}
     out = [_BANNER.format(source="the source tree under src/rietx/"), "",
-           f"The package raises {len(index)} codes.", "",
-           "| Code | Name | Page |", "| --- | --- | --- |"]
-    for code in sorted(index):
-        stem = diagnostic_group(index[code]["files"], code)
-        entry = explain(code)
-        name = "" if entry is None else entry.title
-        out.append(f"| [`{code}`]({stem}.md#{code.lower()}) "
-                   f"| {name} | {titles[stem]} |")
+           f"The package raises {len(index)} codes.", ""]
+    out += [f"- [`{code}`]({diagnostic_group(index[code]['files'], code)}.md#{code.lower()})"
+            for code in sorted(index)]
     return "\n".join(out + [""])
 
 
@@ -1038,7 +1054,7 @@ def api_everything_else() -> str:
 BODIES = {
     **{name: _functools.partial(parameter_map, name) for name in PARAMETER_PAGES},
     "settings.md": vocabularies,
-    "result-fields.md": result_field_page,
+    **{name: _functools.partial(result_field_page, name) for name in RESULT_FIELD_PAGES},
     "plans.md": plan_ladder,
     "diagnostics.md": diagnostic_page,
     **{f"{stem}.md": _functools.partial(diagnostic_group_page, stem)
@@ -1058,4 +1074,4 @@ def write_bodies(into: _Path = GENERATED_DIR) -> None:
     for name, build in BODIES.items():
         path, text = into / name, build()
         if not path.exists() or path.read_text(encoding="utf-8") != text:
-            path.write_text(text, encoding="utf-8")
+            path.write_text(text, encoding="utf-8", newline="\n")

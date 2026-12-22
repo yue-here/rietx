@@ -13,7 +13,7 @@ description: >-
 license: MIT
 compatibility: Requires the rietx Python package (pip install rietx) and Python 3.11+. Works offline — this file and its references ship in the wheel; the user manual it names is hosted at https://rietx.org.
 metadata:
-  version: "1.14.0.dev0"
+  version: "1.15.0.dev0"
   homepage: "https://rietx.org"
 ---
 
@@ -40,7 +40,7 @@ How to drive `rietx` on real data: the order of work, and the checks before you 
 | §9 a converged fit whose report suggests nothing, or several branches to choose between | [history](references/history.md) |
 | §9b a ramp or a sweep, or several patterns in one joint fit | [series](references/series.md) |
 | §9c a screen, a tray of specimens or a pool of fits, before launch | [batch](references/batch.md), [operating](references/batch-operating.md), [api-batch](references/api-batch.md) |
-| §9d a human watching, or a finished run on disk | [watching](references/watching.md) |
+| §9d a human watching, or with the project open in `rietx gui`, or a finished run on disk | [watching](references/watching.md) |
 
 Read signatures from the package, never from memory: `rx.capabilities()`, `rx.help_for(path)`, `inspect.signature(obj)`.
 
@@ -79,7 +79,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 | `lab_sample_refine` | a specimen after `rx.load_instrument_profile`, the only plan whose size and strain are the sample's |
 | `pawley_default` | `mode="pawley"`: cell, zero and widths; one free intensity per reflection |
 
-**Pawley** (`mode="pawley"`) fits the profile without a structure, so a structure error cannot reach the widths. It also gives a cell, or intensities for structure solution. Where reflections crowd, check its cell against a structure (judging.md §2).
+**Pawley** (`mode="pawley"`) fits the profile without a structure, so a structure error cannot reach the widths. It also gives a cell, or intensities for structure solution. Where reflections crowd, check its cell against a structure (judging.md §2). Prefer it to Le Bail (`mode="lebail"`). On broad Lorentzian lines a Le Bail fit can stop far above the minimum with `usable` True (a lab NIST SRM 660c pattern).
 
 4. **With no instrument profile loaded, fit the profile by Pawley, then hold it for Rietveld**: `ref.fit(data, mode="pawley")`, `ref.hold(["instrument.profile.*", "instrument.zero_shift"])`, then `ref.fit(data)`. The held widths include the specimen's broadening, and no later fit warns. Quote no size or strain.
 

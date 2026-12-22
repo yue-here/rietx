@@ -14,6 +14,7 @@ symmetric-transmission absorption factor).
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from pydantic import Field, ValidationInfo, field_validator, model_validator
@@ -1481,12 +1482,33 @@ class ProfileTCHZ(_InheritsDeclaredDefaults):
     (:meth:`_w_floor_is_reachable`).
     """
 
+    _declared_optional: ClassVar[dict] = {
+        "box_a": lambda: _declared_box("box_a"),
+        "box_b": lambda: _declared_box("box_b")}
+
     shape: Literal["tchz_pv", "voigt"] = "tchz_pv"
     u: Parameter = Field(default_factory=lambda: _tchz_width("u"))
     v: Parameter = Field(default_factory=lambda: _tchz_width("v"))
     w: Parameter = Field(default_factory=lambda: _tchz_width("w"))
     x: Parameter = Field(default_factory=lambda: _tchz_width("x"))
     y: Parameter = Field(default_factory=lambda: _tchz_width("y"))
+    # The monochromator box (WP-2324): the line is the pseudo-Voigt convolved
+    # with a centred box of full width b(θ) = |box_a + box_b·tanθ| in degrees
+    # 2θ (``model/profiles/box.py``, the manual's Theory § Monochromator box).
+    # Opt-in, the surface-roughness idiom: ``None`` registers no parameter, so
+    # a table, a document and every number built without the term are the
+    # ones built before it.  A declared Parameter left without bounds takes
+    # BOX_BOUNDS' box and the unit deg; (a, b) and (−a, −b) are one law,
+    # neither sign is floored (BOX_BOUNDS says why), and a stage that frees
+    # box_a stores the pair with box_a not negative at its commit
+    # (``ParameterTable._canonicalise_box_sign``).  Constant-wavelength
+    # only (a neutron_tof bank does not carry it), and refused with
+    # ``shape="voigt"``, whose cumulative function has no closed form.  At
+    # box_a = box_b = 0 every box column is exactly zero (a centred box is even
+    # in its width), so a stage freeing it from there is refused: seed one of
+    # the two first.
+    box_a: Parameter | None = None
+    box_b: Parameter | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -1508,6 +1530,16 @@ class ProfileTCHZ(_InheritsDeclaredDefaults):
         """
         if not isinstance(data, dict):
             return data
+        box_bare = {name: v for name, v in data.items()
+                    if name in BOX_BOUNDS and isinstance(v, (int, float))
+                    and not isinstance(v, bool)}
+        if box_bare:
+            said = ", ".join(f"{n}={float(v)!r}" for n, v in box_bare.items())
+            raise ValueError(
+                f"ProfileTCHZ: {said} is a bare number, and the monochromator "
+                f"box term is a Parameter. State it as Parameter(value=..., "
+                f"vary=...), which takes the box {BOX_BOUNDS} and the unit "
+                f"deg where it leaves them unset")
         bare = {name: v for name, v in data.items()
                 if name in TCHZ_DEFAULTS and isinstance(v, (int, float))
                 and not isinstance(v, bool)}
@@ -1594,6 +1626,46 @@ TCHZ_BOUNDS: dict[str, tuple[float, float]] = {
     "y": (-_TCHZ_CEILING["y"], _TCHZ_CEILING["y"])}
 
 _TCHZ_UNITS = {"u": "deg^2", "v": "deg^2", "w": "deg^2", "x": "deg", "y": "deg"}
+
+
+#: The refinement box of each monochromator-box coefficient (WP-2324), in
+#: degrees 2θ (box_b per unit tanθ): :data:`TCHZ_CEILING_DEG` either side, for
+#: the reason the widths' ceilings are (finite for ``solver="trf"``'s step
+#: scaling, never reached).  (a, b) and (−a, −b) give one width, and neither
+#: sign is floored: a floor at box_a = 0 picks a representative in principle,
+#: but it cuts the path a fit takes.  On a neutron standard a fit seeded at
+#: (0.1, 0) climbed box_b positive, pinned box_a on the floor and stopped at
+#: a law with no focusing zero, while the same seed with the sign free reached
+#: the mirror of the focusing law, which every other seed reached too (WP-2324
+#: handover, 2026-12-04).
+BOX_BOUNDS: dict[str, tuple[float, float]] = {
+    "box_a": (-TCHZ_CEILING_DEG, TCHZ_CEILING_DEG),
+    "box_b": (-TCHZ_CEILING_DEG, TCHZ_CEILING_DEG)}
+
+
+def box_in_use(profile) -> bool:
+    """Whether a profile's monochromator box draws anything or may (WP-2324):
+    a coefficient declared and either nonzero or free.  What a writer that
+    has no statement for the term asks before writing a profile without it."""
+    return any(p is not None and (p.value != 0.0 or p.vary)
+               for p in (getattr(profile, "box_a", None),
+                         getattr(profile, "box_b", None)))
+
+
+def tail_in_use(instrument) -> bool:
+    """Whether an instrument draws the one-sided exponential tail (WP-2351):
+    a ``tail_extent`` peak equation declared, whatever it evaluates to,
+    since a declared tail is drawn (an extent of 0 is the line itself, but
+    a free coefficient moves it).  What a writer that has no statement for
+    the term asks before writing an instrument without it."""
+    return any(eq.target == "tail_extent"
+               for eq in getattr(instrument, "peak_equations", None) or ())
+
+
+def _declared_box(name: str) -> Parameter:
+    """The range and unit a declared box coefficient takes (WP-2324)."""
+    lo, hi = BOX_BOUNDS[name]
+    return Parameter(value=0.0, min=lo, max=hi, unit="deg")
 
 
 def _tchz_width(name: str, value: float | None = None) -> Parameter:
@@ -1844,7 +1916,91 @@ class BackgroundFixedPlusChebyshev(_InheritsDeclaredDefaults):
         )
 
 
-Background = BackgroundChebyshev | BackgroundFixedPlusChebyshev | BackgroundPSpline
+class BackgroundManual(Base):
+    """A manual background: a curve drawn through points the user places.
+
+    Each point is a 2θ and a height.  The curve passes through every height
+    and is either the natural cubic spline through them (``curve="cubic"``,
+    the default) or straight lines between neighbours (``curve="linear"``).
+    Both are linear in the heights,
+
+        y_bkg(2θ) = Σ_k h_k · L_k(2θ),
+
+    where L_k is the curve drawn through a height of one at point k and zero at
+    every other point (a cardinal spline, or a hat function for straight
+    lines).  So the design rows are exact Jacobian columns, as the Chebyshev's
+    and the P-spline's are.  FullProf's point background is the same two
+    curves (``Nba`` ≥ 2 straight lines, ``Nba`` ≤ −4 a cubic spline;
+    Rodríguez-Carvajal, *FullProf manual*, 2001, p. 46), and the natural
+    cubic spline's end conditions are de Boor's (*A Practical Guide to
+    Splines*, 1978, ch. IV).
+
+    A height is refined or held one point at a time.  A new point is refined
+    (:meth:`from_points`), because a clicked point is an estimate: on broad
+    peaks the troughs still hold peak tails, and a held curve through them
+    lowered the scale 6 % and raised La's Biso 0.6 Å² on a synthetic LaB₆
+    (WP-2382).  Hold one with ``Refinement.hold("instrument.background.h3")``:
+    ``vary=False`` alone does not keep it fixed, since a plan replaces the
+    vary flags.  The report checks each height the fit left where the user
+    put it against the data (``BACKGROUND_POINT_ABOVE_DATA``).
+
+    The points must cover every fitted channel: a channel outside them is
+    refused at compile rather than extrapolated, as a fixed curve's is
+    (:func:`rietx.background.models.interpolate_fixed`).
+    """
+
+    kind: Literal["manual"] = "manual"
+    #: Each point's position in °2θ, strictly increasing.
+    two_theta: list[float]
+    #: Each point's height, in the pattern's intensity units, in the order of
+    #: :attr:`two_theta`.  Paths ``instrument.background.h0``, ``h1``, ….
+    heights: list[Parameter]
+    #: The curve through the heights: ``"cubic"`` the natural cubic spline,
+    #: ``"linear"`` straight lines between neighbouring points.
+    curve: Literal["cubic", "linear"] = "cubic"
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "BackgroundManual":
+        if len(self.two_theta) < 2:
+            raise ValueError(
+                f"a manual background needs at least 2 points to draw a curve; "
+                f"got {len(self.two_theta)}")
+        if len(self.heights) != len(self.two_theta):
+            raise ValueError(
+                f"a manual background has {len(self.two_theta)} positions and "
+                f"{len(self.heights)} heights; give one height per point")
+        if not all(math.isfinite(t) for t in self.two_theta):
+            raise ValueError("a manual background's 2θ positions must be finite")
+        if any(nxt <= prev for prev, nxt in zip(self.two_theta, self.two_theta[1:])):
+            raise ValueError(
+                "a manual background's 2θ positions must be strictly increasing; "
+                "sort the points and merge any two at the same 2θ")
+        return self
+
+    @classmethod
+    def from_points(cls, two_theta: Sequence[float], heights: Sequence[float], *,
+                    curve: Literal["cubic", "linear"] = "cubic"
+                    ) -> "BackgroundManual":
+        """Points at ``two_theta`` (°) with ``heights``, every height refined.
+
+        Sorted by 2θ here, so points may be given in the order they were placed.
+        """
+        from .._nearmiss import check_choice
+
+        check_choice("curve", curve, ("cubic", "linear"))
+        if len(two_theta) != len(heights):
+            raise ValueError(
+                f"{len(two_theta)} positions and {len(heights)} heights; give one "
+                "height per point")
+        order = sorted(range(len(two_theta)), key=lambda k: float(two_theta[k]))
+        return cls(two_theta=[float(two_theta[k]) for k in order],
+                   heights=[Parameter(value=float(heights[k]), vary=True)
+                            for k in order],
+                   curve=curve)
+
+
+Background = (BackgroundChebyshev | BackgroundFixedPlusChebyshev | BackgroundPSpline
+              | BackgroundManual)
 
 
 #: :class:`HumpComponent`'s refinable fields, in path order.  One authority for
@@ -2447,10 +2603,11 @@ class Instrument(_InheritsDeclaredDefaults):
     #: by retightening seven presets.
     extra_components: list[ExtraComponent] = Field(default_factory=list)
     #: Peak equations at the pattern level (WP-2107): a ``shift`` in θ and 2θ
-    #: that moves every phase's peaks, as a 2θ calibration curve does.  The
-    #: list holds at most one equation per target, and the instrument's takes
-    #: ``shift`` alone and reads no reflection (:func:`~rietx.schemas.
-    #: peak_equation.check_level`).  Coefficients are entries at
+    #: that moves every phase's peaks, as a 2θ calibration curve does, and a
+    #: ``tail_extent``, the signed length of a one-sided exponential every
+    #: line is convolved with (WP-2351).  The list holds at most one equation
+    #: per target, and the instrument's takes those two alone and reads no
+    #: reflection (:func:`~rietx.schemas.peak_equation.check_level`).  Coefficients are entries at
     #: ``instrument.peak_equations.<j>.<name>``, a path no preset's glob
     #: reaches, so only a stage the caller writes frees one.  Empty is exactly
     #: off, as ``extra_components`` is.

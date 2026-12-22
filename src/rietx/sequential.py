@@ -128,6 +128,18 @@ escalations moved no value past 7.2e-4 esd, and on the planted series it
 climbed every pattern from T134, where an unmodelled phase appears, for 4.1×
 the evaluations.  Rwp tracks Rexp, so it rose on falling counts under a right
 model as readily as on a wrong one (WP-1469).
+
+**No GoF step retries a pattern** (WP-2080, the maintainer's ruling of
+2026-11-16).  A collapsed warm rung that converged clean can still stop in a
+wrong basin: on issue #1214's two-phase chain it kept a minor phase's ``c``
+0.34 Å off at twice its seed pattern's GoF, under the Rwp fence, while the
+staged plan from the same start found the truth.  Whether to rerun such a
+pattern is the caller's call, because two refiners would act differently on
+the same ratio (DESIGN.md § Rules, 1) and GoF is Rwp over its expected value
+(§ Rules, 4).  So the ratio is a record and no trigger:
+``SeriesEntry.warm_gof_over_seed`` is the first warm attempt's GoF over the GoF
+of the pattern its warm start came from, written on every warm pattern, and
+``refit="stages"`` is the rerun.
 Two candidates were considered and rejected, and the reasons are the rule a new
 trigger has to satisfy.  *Guard findings* (``HIGH_CORRELATION``, at-bounds) fire
 legitimately on perfectly converged patterns: a correlated pair is a property of
@@ -228,6 +240,7 @@ from .schemas.sequential import (
     SeriesFailure,
     SeriesResult,
     SeriesStep,
+    _pattern_name,
     _rejected,
 )
 from .schemas.structure import (
@@ -403,15 +416,21 @@ def unique_labels(names: Sequence[str]) -> list[str]:
     with the same basename from two directories is an ordinary series, and a
     panel whose list disagrees with the result's ``entry.label`` would be showing
     a name that names nothing (WP-1016).
+
+    Every name returned is distinct, a generated one included: in
+    ``["a", "a", "a_1"]`` the second ``a`` becomes ``a_1``, so the third is
+    suffixed in turn (``a_1_2``) rather than left sharing it.  A series
+    diagnostic finds its pattern by this name, and
+    :class:`~rietx.schemas.sequential.SeriesResult` refuses two patterns under
+    one (#1395's review).
     """
     seen: set[str] = set()
     unique = []
     for i, name in enumerate(names):
-        if name in seen:
-            unique.append(f"{name}_{i}")
-        else:
-            seen.add(name)
-            unique.append(name)
+        while name in seen:
+            name = f"{name}_{i}"
+        seen.add(name)
+        unique.append(name)
     return unique
 
 
@@ -423,6 +442,9 @@ def _labels_for(patterns: Sequence[PatternData],
         if len(out) != len(patterns):
             raise ValueError(f"labels has {len(out)} entries for "
                              f"{len(patterns)} patterns")
+        # an empty label is no name: the series diagnostics would fall back
+        # to the index, which another pattern's label may already be
+        out = [v or f"p{i:03d}" for i, v in enumerate(out)]
     else:
         out = []
         for i, d in enumerate(patterns):
@@ -631,6 +653,11 @@ class _SeriesNumbering:
     def __init__(self, structure: Structure) -> None:
         self.phases: list[tuple[str, list[str]]] = [
             (ph.name, [a.label for a in ph.atoms]) for ph in structure.phases]
+
+    def stamp(self) -> dict[str, list]:
+        """The numbering as ``SeriesResult`` carries it."""
+        return {"phase_names": [name for name, _ in self.phases],
+                "atom_labels": [list(labels) for _, labels in self.phases]}
 
     def moves(self, built: Structure) -> dict[str, str | None]:
         """``atom_moves`` from ``built`` into this numbering, first adding what it lacks."""
@@ -1664,6 +1691,16 @@ class SequentialRefinement:
         self.forward_ = None
         _refuse_duplicate_names(self.structure, "the series' structure")
         self._numbering = _SeriesNumbering(self.structure)
+        # what a window in another process draws a series from (WP-2391)
+        record = runs.recorder_of(stream)
+        if record is not None:
+            record.write_series(
+                "header", patterns=patterns, labels=names, xs=xs, x_label=x_label,
+                direction=direction, mode=mode, carry=self.carry,
+                n_stages=len(base_plan.stages), limits=two_theta_limits,
+                relative=_relative_paths(self.structure, self.instrument),
+                angles=_angle_paths(self.structure, self.instrument),
+                **self._numbering.stamp())
         entries, results, trees, models, failures, _ = self._chain(
             order, patterns, names, xs, mode, base_plan, ladder,
             two_theta_limits, reseed, reseed_factor, prepare, constrain,
@@ -1825,12 +1862,14 @@ class SequentialRefinement:
             # is the ``SeriesResult``, and ``str`` of it is the same projection
             # rule ``fit`` follows — never ``summary()``, which builds reports
             recorder.write_summary(series)
+        if record is not None:
+            record.write_series("result", series)
         return series
 
     def _stamp_numbering(self, result: SeriesResult) -> None:
         """Write the series numbering as it stands onto ``result`` (WP-1991)."""
-        result.phase_names = [name for name, _ in self._numbering.phases]
-        result.atom_labels = [list(labels) for _, labels in self._numbering.phases]
+        for field, value in self._numbering.stamp().items():
+            setattr(result, field, value)
 
     # ------------------------------------------------------------------
     def _chain(self, order, patterns, names, xs, mode, base_plan, ladder,
@@ -1890,6 +1929,8 @@ class SequentialRefinement:
         previous: tuple[Structure, Instrument] | None = None
         #: the series index ``previous`` was fitted on: ``SeriesEntry.seeded_from``
         previous_index: int | None = None
+        #: that pattern's GoF, the reference of the GoF step (WP-2080)
+        previous_gof: float | None = None
         previous_hkl: list = []
         #: the last accepted pattern's named-variable values, by bare name.
         #: Beside ``previous_hkl`` and for its reason: a variable lives outside
@@ -1938,6 +1979,9 @@ class SequentialRefinement:
             best_ref = best = None
             best_rung = ""
             best_truncated = False
+            #: the first returned attempt's GoF over the seed's, a record
+            #: that triggers nothing (WP-2080)
+            gof_ratio: float | None = None
             tried: list[str] = []
             rwp_of: dict[str, float] = {}
             #: every rung that raised rather than returned, with ``repr(exc)``
@@ -2006,6 +2050,8 @@ class SequentialRefinement:
                 truncated = (not tried and budget is not None
                              and _cut_by_bound(result, unbounded_plan, rung_plan))
                 bound_hit = bound_hit or truncated
+                if warm and not tried:
+                    gof_ratio = _gof_over_seed(result, previous_gof)
                 tried.append(rung)
                 rwp_of[rung] = result.statistics.rwp
                 rung_peak.append(_stage_peak(result))
@@ -2103,6 +2149,7 @@ class SequentialRefinement:
             # the kept attempt's Rwp over the accepted median it would have
             # been fenced against, a record with no threshold (WP-2003, C1)
             entry.rwp_over_median = _rwp_over_median(best, accepted_rwp)
+            entry.warm_gof_over_seed = gof_ratio
 
             entries[k] = entry
             results[k] = best
@@ -2146,6 +2193,8 @@ class SequentialRefinement:
                 pending_floor = [to_series.get(p, p) for p in floored_own]
                 previous = (carried, models[k][1])
                 previous_index = k
+                previous_gof = (entry.statistics.gof
+                                if entry.statistics is not None else None)
                 previous_hkl = _extract_reflections(best_ref._model)
                 previous_vars = {name: prm.value
                                  for name, prm in best_ref._variables.items()}
@@ -2168,6 +2217,10 @@ class SequentialRefinement:
                         and not best_truncated and best.status == "converged"
                         and all(s.status == "converged" for s in best.stages)):
                     accepted_first.append(rung_peak[0])
+            record = runs.recorder_of(stream) if publish else None
+            if record is not None:
+                record.write_series("member", k, entry, best, data,
+                                    **self._numbering.stamp())
             if on_result is not None:
                 on_result(k, best)
             if cancelled:
@@ -2290,6 +2343,9 @@ class SequentialRefinement:
                              two_theta_limits=two_theta_limits,
                              events=(None if stream is None
                                      else _SeriesStream(stream, **(stamp or {}))),
+                             # the series is the run, recorded on ``stream`` or
+                             # declined for it; a pattern never records its own
+                             telemetry=False,
                              cancel=cancel)
         except RefinementCancelled:
             raise
@@ -2680,6 +2736,28 @@ def _rwp_over_median(result: RefinementResult,
     return float(result.statistics.rwp) / median
 
 
+def _gof_over_seed(result: RefinementResult | None,
+                   seed_gof: float | None) -> float | None:
+    """``result``'s GoF over ``seed_gof``, the GoF of the pattern its warm start
+    came from, or ``None`` (WP-2080).
+
+    The record :attr:`SeriesEntry.warm_gof_over_seed` carries, and no trigger.
+    GoF, not Rwp: GoF divides the misfit by the pattern's own counting noise,
+    so a seed at a different R\\ :sub:`exp` does not move the reference, which
+    is how issue #1214's first rung sat under the Rwp fence at twice its seed's
+    GoF.  The seed, not a median: the ratio is a fact about one warm start.
+    ``None`` where there is no
+    attempt, no seed, or either GoF is not a positive finite number.
+    """
+    if result is None or result.statistics is None or seed_gof is None:
+        return None
+    gof = float(result.statistics.gof)
+    if not (np.isfinite(gof) and gof > 0 and np.isfinite(seed_gof)
+            and seed_gof > 0):
+        return None
+    return gof / float(seed_gof)
+
+
 def _reseed_needed(result: RefinementResult, accepted_rwp: list[float],
                    factor: float | None) -> bool:
     """Whether the ladder climbs past ``result``, the best attempt so far.
@@ -2724,7 +2802,7 @@ def _reseed_diagnostics(entry: SeriesEntry) -> list[Diagnostic]:
                   "point of the series.")
     return [Diagnostic(
         level="warning", code="SEQUENTIAL_RESEED",
-        where=[entry.label or str(entry.index)],
+        where=[_pattern_name(entry.index, entry.label)],
         message=(f"Pattern {entry.index} ({entry.label}) was refitted from the "
                  f"initial model, because warm-starting from its neighbour "
                  f"{how}.{fit}"),
@@ -2761,7 +2839,7 @@ def _unrecovered_diagnostics(entry: SeriesEntry,
              + " the chain tried")
     return [Diagnostic(
         level="warning", code="SEQUENTIAL_UNRECOVERED",
-        where=[entry.label or str(entry.index)],
+        where=[_pattern_name(entry.index, entry.label)],
         message=(f"Pattern {entry.index} ({entry.label}) was still rejected "
                  f"{after} ({rungs}): the attempt kept, the {entry.rung} rung, "
                  f"{_rejection(entry)}. It seeded no successor and its Rwp was "
@@ -2930,7 +3008,7 @@ def _series_pattern_failed_diagnostic(failure: "SeriesFailure", *,
                        "series.")
     return Diagnostic(
         level="warning", code="SERIES_PATTERN_FAILED",
-        where=[failure.label or str(failure.index)], value=None,
+        where=[_pattern_name(failure.index, failure.label)], value=None,
         message=(f"Pattern {failure.index} ({failure.label}) raised "
                  f"{failure.exception} on every rung the chain tried"
                  f"{consequence}"),
@@ -3325,16 +3403,27 @@ def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:
         # ``…_ONSET_UNRESOLVED`` at ``warning``.  The one code used to raise
         # at a level computed between the two.
         if onset.x is not None:
+            # a support bracket, never a located transition (#1075 question 3,
+            # ruled 2026-11-25): for a continuous transition the moment drops
+            # below the support cut before it vanishes, so only the supported
+            # end bounds the transition
+            supported = 0 if onset.sense == "falls" else 1
             message = (
-                f"{name}: the moment stops being supported between "
+                f"{name}: the moment loses support between "
                 f"{onset.bracket_labels[0]} and {onset.bracket_labels[1]} "
                 f"({series.x_label} {onset.bracket[0]:g} → "
-                f"{onset.bracket[1]:g}), so the onset is "
+                f"{onset.bracket[1]:g}), a support bracket at "
                 f"{onset.x:g} ± {onset.x_esd:g}. The bracket is set by the "
                 f"spacing of the patterns.")
             spans = onset.note.partition(". The bracket spans ")[2]
             if spans:
                 message += " The bracket spans " + spans.partition(". ")[0] + "."
+            message += (
+                f" It marks where the moment drops below detection, not a "
+                f"located transition: for a continuous transition the last "
+                f"supported pattern, {onset.bracket_labels[supported]} "
+                f"({onset.bracket[supported]:g}), bounds it, and the "
+                f"transition lies beyond it.")
             unquotable = onset.bracket_verdicts_final is False
             # an unquotable bracket points at the row that says why, as the
             # fold does; running the reverse chain cannot finish this one's fit
@@ -3389,8 +3478,10 @@ _OPEN_THE_SWITCHES = ("Open the patterns either side of each switch, and check "
 _SEE_UNRESOLVED = ("Read the SEQUENTIAL_MOMENT_ONSET_UNRESOLVED row on this "
                    "site before quoting the bracket.")
 
-_QUOTE_THE_BRACKET = ("Quote the bracket, with half the pattern spacing as "
-                      "its uncertainty.")
+_QUOTE_THE_BRACKET = ("Quote the bracket as where the moment loses support, "
+                      "with half the pattern spacing as its uncertainty, not "
+                      "as the ordering temperature: its supported end bounds "
+                      "the transition.")
 
 
 _RAISE_MAX_ITER = "Raise the moment stage's max_iter and re-run."
@@ -3408,9 +3499,6 @@ _SEE_UNCHECKED = ("Read the SEQUENTIAL_MOMENT_ONSET_UNCHECKED row on this "
 
 _SEE_FORWARD_ROWS = ("Read the forward series' onset rows on this site, "
                      "which compare this bracket with the forward chain's.")
-
-_NOT_CROSS_CHECKED = ("The backward chain gave no verdict, so this bracket "
-                      "was not cross-checked against it.")
 
 _COMPARE_CHAINS = (
     "Compare the two chains' magnetic rows pattern by pattern "
@@ -3496,15 +3584,15 @@ def _with_onset_agreement(diagnostics: list[Diagnostic], forward: SeriesResult,
         if _no_verdict(other):
             # A check that could not run leaves the reader no worse off than
             # not asking for it (#1411 item 8): the forward rows keep their
-            # own level, the bracket gains that it went unchecked, and the
-            # reason is an ``info`` row of its own.  Advice never asks for
-            # the run that just ran (amended 2026-11-18), so a quotable
-            # bracket's "run direction='both'" points at that row instead.
+            # own level and message, and the reason is an ``info`` row of its
+            # own.  Advice never asks for the run that just ran (amended
+            # 2026-11-18), so a quotable bracket's "run direction='both'"
+            # points at that row instead, which carries the fact; the message
+            # no longer repeats it (#1410 review, follow-up 2).
             if bracket is not None:
-                update = {"message": f"{bracket.message} {_NOT_CROSS_CHECKED}"}
-                if bracket.suggestion == _RUN_BOTH:
-                    update["suggestion"] = _SEE_UNCHECKED
-                out_site.append(bracket.model_copy(update=update))
+                out_site.append(bracket if bracket.suggestion != _RUN_BOTH else
+                                bracket.model_copy(
+                                    update={"suggestion": _SEE_UNCHECKED}))
             if unresolved is not None:
                 out_site.append(unresolved)
             name = by_site[site].atom or site
@@ -3663,8 +3751,9 @@ def _fold_onset(mine, other) -> tuple[bool, str, str]:
     # is not agreement: the two chains disagree about which side it is
     same_side = mine.sense == other.sense
     if overlap and same_side and not early:
-        return (True, text + ". It overlaps the forward bracket, so the onset "
-                             "is the data's.", _QUOTE_THE_BRACKET)
+        return (True, text + ". It overlaps the forward bracket, so both "
+                             "chains place the loss of support in the same "
+                             "place.", _QUOTE_THE_BRACKET)
     if overlap and not same_side:
         side = {"falls": "below", "rises": "above"}
         return (False, text + (

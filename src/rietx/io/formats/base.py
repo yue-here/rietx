@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import codecs
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -107,6 +107,13 @@ class PatternFormat:
     #: stays honest without ``reader_formats`` meaning two things: an entry says
     #: for itself whether it is a reader or a refusal.
     refuses: str | None = None
+    #: the module this format needs beyond the base install, or ``None`` when
+    #: the base install reads it (WP-1316).  The entry stays registered without
+    #: it, so the file is still *recognised* and refused by name with the install
+    #: line, and ``capabilities()`` reports the format unavailable rather than
+    #: dropping it: "we know this format and cannot open it here" is a different
+    #: answer from "we have never heard of it"
+    requires: str | None = None
 
 
 @dataclass(frozen=True)
@@ -213,6 +220,12 @@ METADATA_KEYS: dict[str, str] = {
     "scan": "which scan was read, counting from 0",
     "scan_count": "how many scans the file holds. Carried from the single read "
                   "so a preview never parses a 60 MB file twice",
+    "probe": "the radiation the file states it was measured with, 'xray' or "
+             "'neutron', the package's own spelling (the CIF dictionary's word "
+             "for X-rays in `_diffrn_radiation_probe` is 'x-ray', which the "
+             "exporter writes). Recorded, never used by a fit; the import "
+             "wizard pre-fills no X-ray instrument for a neutron pattern. "
+             "Absent means undeclared",
     "anode": "the X-ray target element the file names",
     "wavelength": "the primary wavelength in Å, as the file states it, "
                   "digits included (a text file's own token) — recorded, "
@@ -544,6 +557,28 @@ def _rows_dropped(name: str, x: np.ndarray, y: np.ndarray,
         value=float(n))
 
 
+def excluded_runs(tt: np.ndarray, mask: np.ndarray) -> list[tuple[float, float]]:
+    """Each run of ``mask`` as a closed 2θ interval holding that run's points
+    and no other: an edge lies halfway to the neighbouring point, so a run of
+    one point is still an interval and a variable step cannot reach a used
+    point.
+
+    The one builder for a reader whose file marks points as contributing
+    nothing (pdCIF's and GSAS-II's zero weight), so both turn them into
+    ``excluded_regions`` the same way."""
+    idx = np.flatnonzero(mask)
+    breaks = np.flatnonzero(np.diff(idx) > 1)
+    starts = np.concatenate(([idx[0]], idx[breaks + 1]))
+    ends = np.concatenate((idx[breaks], [idx[-1]]))
+    last = tt.size - 1
+    out = []
+    for s, e in zip(starts, ends):
+        left = tt[s] - tt[s - 1] if s > 0 else tt[min(s + 1, last)] - tt[s]
+        right = tt[e + 1] - tt[e] if e < last else tt[e] - tt[max(e - 1, 0)]
+        out.append((float(tt[s] - 0.5 * left), float(tt[e] + 0.5 * right)))
+    return out
+
+
 def ascending(x: Any, intensity: Any, sigma: Any = None, *,
               path: str | Path, fmt: PatternFormat | None = None,
               axis: AxisKind = "two_theta",
@@ -696,6 +731,31 @@ def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
             where=["two_theta"],
             suggestion=(f"Check {field} in the file.")))
     return stated or None
+
+
+#: The header line of an APS 11-BM file, ``# Temp (K) =              6.778``.
+_TEMP_K_RE = re.compile(r"[\s#]*Temp \(K\)\s*=\s*(\S+)\s*$")
+
+
+def stated_temperature(lines: Iterable[str]) -> float | None:
+    """The specimen temperature an APS 11-BM header states, in kelvin, or None.
+
+    11-BM writes the same comment block into its ``.fxye`` and ``.xye`` files,
+    so the two readers that claim them ask here.  GSAS-II reads the line into
+    the histogram's Temperature (``G2pwd_fxye.py``, 5.8.4).  Only this spelling
+    is read, because it names both the quantity and the unit.  A value of zero
+    or below is no temperature, the rule ``temperature_k`` has for every reader.
+    """
+    for line in lines:
+        found = _TEMP_K_RE.match(line)
+        if found is None:
+            continue
+        try:
+            value = float(found.group(1))
+        except ValueError:
+            return None
+        return value if 0.0 < value < float("inf") else None
+    return None
 
 
 def pattern_data(path: str | Path, x: Any, intensity: Any,

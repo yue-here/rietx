@@ -108,7 +108,7 @@ The order is the dispatch order, and the first format whose test passes claims t
 | Format | Recognised by |
 |---|---|
 | GSAS-II `.gpx` | a pickle stream whose head carries one of GSAS-II's own top-level tree labels |
-| FullProf `.pcr` | a `COMM` title line, which the format requires first |
+| FullProf `.pcr` | a title line opening with the word `COMM`, or any title line followed by `NPATT` or the 19-integer control line |
 | GSAS `.EXP` | 80-character records whose first 12 characters are a GSAS record key |
 | TOPAS `.inp` | a TOPAS block opener or top-level directive at the start of a line, in the first 64 kB |
 
@@ -143,7 +143,6 @@ For a format that reports only at build, that tuple is always empty and says not
 | `ProjectFormat.read` | the format's reader, which returns its model |
 | `ProjectFormat.to_structure` | the format's conversion to a `Structure` |
 | `ProjectFormat.write` | the format's writer, or `None` where this build has none |
-| `ProjectFormat.refuses` | why a format is recognised in order to be declined, or `None`. No format in this build sets it |
 
 `ProjectFormatCapability.writes` is the writer's name rather than a flag, so a program learns what to call.
 It is `None` for a `.gpx`, which this build reads and does not write.

@@ -48,7 +48,8 @@ from .model.forward import (
     window_loss,
 )
 from .model.microstructure import floored_paths, microstructure_table
-from .model.origin import check_joint_origin_sharing
+from .model.origin import check_joint_origin_sharing, check_origin_ties
+from .model.restraints import summarise_restraints
 from .optimize.blocked import BlockJacobian
 from .optimize.cancel import RefinementCancelled
 from .optimize.identifiability import soft_modes, top_correlations
@@ -57,6 +58,7 @@ from .optimize.least_squares import (
     SOLVERS,
     _joint_aux_counts,
     _joint_aux_paths,
+    _joint_restraint_shared,
     _longest_line_wavelength,
     _multi_closures,
     covariance_estimates,
@@ -99,12 +101,16 @@ from .refine import (
     _absorption_diagnostics,
     _absorption_record,
     _air_scatter_undeclared_diagnostics,
+    _anti_bump_start_phases,
     _asks_moment_angle,
     _axis_in_crystal_axes,
+    _bare_magnetic_ion_diagnostics,
+    _body_contacts_unchecked_diagnostics,
     _capillary_offset_diagnostics,
     _carry_lebail,
     _cell_runaway_diagnostic,
     _cell_runaway_withheld,
+    _charge_not_stated_diagnostics,
     _check_declaration,
     _column_separation,
     _constraint_diagnostics,
@@ -122,6 +128,7 @@ from .refine import (
     _fitted_scale_theta,
     _fixed_literal_diagnostics,
     _flat_moment_scan,
+    _form_factor_range_diagnostics,
     _frozen_compile_diagnostics,
     _geometry_unstated_diagnostics,
     _guard_diagnostics,
@@ -148,6 +155,7 @@ from .refine import (
     _peak_columns_flat_at_answer,
     _peak_only_instrument_path,
     _phase_agreement,
+    _phase_conditions,
     _phase_support_diagnostics,
     _quantify_phases,
     _radiation,
@@ -160,6 +168,8 @@ from .refine import (
     _restore_phase_cells,
     _restore_user_holds,
     _restrained_scale_phases,
+    _restraint_pairs_stale_diagnostics,
+    _restraint_tension_diagnostics,
     _rigid_body_unsupported,
     _roughness_regime_diagnostics,
     _scale_b_ridge_diagnostics,
@@ -288,6 +298,12 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                       "neutron pattern resolves species through another table"),
     "_harmonic_diagnostics": (
         (PATTERN,), "a λ/n line is declared on one pattern's source"),
+    "_charge_not_stated_diagnostics": (
+        (PATTERN,), "the neutral-atom X-ray scattering factor is asked of an "
+                      "X-ray pattern only"),
+    "_form_factor_range_diagnostics": (
+        (PATTERN,), "the s a magnetic form factor is evaluated at is one "
+                      "pattern's reflection list, set by its λ and range"),
     "_wavelength_calibration_diagnostics": (
         (PATTERN,), "each pattern declares and may free its own λ"),
     # -- per pattern: the pattern's instrument and specimen mount ----------
@@ -335,6 +351,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (PATTERN,), "what one file's reader repaired or noticed (WP-2304)"),
     "_air_scatter_undeclared_diagnostics": (
         (PATTERN,), "one pattern's residual against its own background"),
+    "_background_point_diagnostics": (
+        (ABSENT,), "a joint fit refuses a manual background (WP-2382), so "
+                   "there is no held point to read"),
     "_qpa_esd_unavailable_diagnostics": (
         (PATTERN,), "through _quantify_phases, which partitions one "
                       "pattern's scales"),
@@ -351,6 +370,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                           "hump width per pattern, correlations, bounds and "
                           "ADPs for the joint solve"),
     # -- once: the shared structure ------------------------------------------
+    "_bare_magnetic_ion_diagnostics": (
+        (SPECIMEN,), "a moment's ion is the one structure's, whatever "
+                     "radiation looks at it, so its reading is told once"),
     "_symmetry_silence_diagnostics": (
         (SPECIMEN,), "a snapped site or an assumed setting is a fact about the "
                      "one structure, asked of it as declared, before any stage"),
@@ -365,6 +387,10 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                      "coordinate told once"),
     "_centroid_finding": (
         (SPECIMEN,), "through _origin_diagnostics, as above"),
+    "_centroid_declared_finding": (
+        (SPECIMEN,), "through _origin_diagnostics, as above; it fires only "
+                     "without stage results, which a joint fit always passes, "
+                     "so it answers hold_floating_origin alone (WP-2029)"),
     "_joint_origin_findings": (
         (SPECIMEN,), "joint-only (WP-1912): _origin_diagnostics asked of every "
                      "pattern's table"),
@@ -454,6 +480,24 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (FIT,), "joint-only (WP-1325): one equation sets its target across its "
                 "subset, so the patterns that cannot see it are told once per "
                 "declaration, naming each"),
+    "_restraint_tension_diagnostics": (
+        (PATTERN, SPECIMEN), "a restraint on the shared structure is one row "
+                               "of the joint residual and told once; one reading "
+                               "a per-pattern row is each pattern's own, told "
+                               "in that pattern's list (WP-1995)"),
+    "_restraint_pairs_stale_diagnostics": (
+        (SPECIMEN,), "the anti-bump pair list is the structure's, searched "
+                     "once at the answer on pattern 0's copy, against that "
+                     "copy as the run started; a contact that comes inside "
+                     "r0 only in a pattern h > 0 whose coordinates or cell "
+                     "are per-pattern is not searched (WP-1809, WP-1995)"),
+    "_body_contacts_unchecked_diagnostics": (
+        (SPECIMEN,), "a torsion turned inside a body of the structure, whose "
+                     "own contacts the anti-bump list does not search: read "
+                     "once at the answer on pattern 0's copy, beside the "
+                     "stale-pair check; a body contact inside r0 only in a "
+                     "pattern h > 0 whose coordinates or cell are "
+                     "per-pattern is not searched (WP-2144, WP-1995)"),
     "_parametric_not_freed_diagnostics": (
         (FIT,), "joint-only (WP-2101): the plan's stages run once for every "
                 "pattern, so a coefficient no stage freed is told once per "
@@ -495,17 +539,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_pawley_off_data_diagnostics": (
         (PATTERN,), "a reflection is off one pattern's fitted range, and "
                       "the ridge is that pattern's restraint (WP-2104)"),
-    "_restraint_tension_diagnostics": (
-        (ABSENT,), "soft restraints are refused in a joint fit "
-                   "(run_multi_least_squares), so there is no tension to report"),
-    "_body_contacts_unchecked_diagnostics": (
-        (ABSENT,), "soft restraints are refused in a joint fit "
-                   "(run_multi_least_squares), so there is no anti-bump list "
-                   "whose skip inside a body could matter (WP-2144)"),
-    "_restraint_pairs_stale_diagnostics": (
-        (ABSENT,), "soft restraints are refused in a joint fit "
-                   "(run_multi_least_squares), so there is no anti-bump list "
-                   "to have gone stale (WP-1809)"),
     "_stage_order_diagnostics": (
         (ABSENT,), "not called from joint.py: the magnetic-width ordering rule "
                    "(WP-1343) is checked by Refinement.fit and run_stage, and "
@@ -1620,6 +1653,44 @@ def _vars_driven_cell_escapes_multi(mtable, start_values: list[dict[str, float]]
     return list(merged.items())
 
 
+def _restraint_rows_held(model, values: dict, shared: list[bool], *, once: bool):
+    """The report of the restraints a joint fit holds once (``once``) or per
+    pattern (WP-1995), at ``values``.
+
+    ``shared`` is :func:`~rietx.optimize.least_squares._joint_restraint_shared`'s
+    answer, one flag per compiled item.  The cut is
+    :func:`~rietx.model.restraints.summarise_restraints` over the items kept,
+    so its ``restraint_chi2`` comes from the one place every report's does.
+    """
+    return summarise_restraints(model.restraints, values,
+                                model.restraint_weight_scale,
+                                keep=[flag == once for flag in shared])
+
+
+def _held_restraint_values(model, values: dict, values0: dict,
+                           shared: list[bool]) -> dict:
+    """``values`` with each path a restraint held once reads set to pattern 0's.
+
+    The joint residual holds a shared restraint's row once, from pattern 0
+    (:func:`~rietx.optimize.least_squares._joint_restraint_layout`), so that
+    row, at pattern 0's values, is the one every pattern's report lists.  The
+    two differ only where a shared column decodes differently per pattern: a
+    shared size coefficient is pattern 0's column times (λ_h/λ_0)^p in
+    pattern h (WP-1131, ``params.multi.size_value_scales``), so a
+    ``ValueRestraint`` on it read at pattern h's value would report a
+    deviation from a target in pattern 0's units that nothing held (#1492
+    review).  A restraint each pattern holds of its own keeps its pattern's
+    values.
+    """
+    if not shared or values is values0:
+        return values
+    held = {path: values0[path]
+            for (_, paths), once in zip(model.restraints.item_rows(), shared,
+                                        strict=True)
+            if once for path in paths}
+    return {**values, **held} if held else values
+
+
 #: A keyword the joint call took before v1.14, answered with what replaced it
 #: (WP-2300; "Rename, with refusal", the maintainer, 2026-11-23).
 _RETIRED_KEYWORDS: dict[str, str] = {
@@ -1737,6 +1808,16 @@ class JointRefinement:
         instruments = list(instruments)
         if len(instruments) < 1:
             raise ValueError("joint needs at least one instrument")
+        # A manual background's held-point check reads one pattern's own fit
+        # (WP-2382), and a joint fit builds its report elsewhere, so the kind
+        # is refused here rather than run with its check missing.
+        if manual := [h for h, ins in enumerate(instruments)
+                      if ins.background.kind == "manual"]:
+            raise ValueError(
+                f"pattern {manual[0]}'s instrument has a manual background, which a "
+                "joint fit does not take: its held-point check reads one pattern's "
+                "fit. Fit each pattern alone, or give the joint fit a Chebyshev or "
+                "P-spline background")
         # one structure for every pattern, or one per pattern (WP-1325); each
         # distinct one is a caller's statement and is judged as one
         starts = ([structure] * len(instruments) if isinstance(structure, Structure)
@@ -1788,6 +1869,11 @@ class JointRefinement:
         self._declared_wavelengths: list[list[float]] = [
             _declared_wavelengths(ins) for ins in self.mtable.instruments]
         self.result_: RefinementResult | None = None
+        #: the last fit's result, which :meth:`refit` restarts from and which
+        #: a verb's edit leaves in place when it clears ``result_``
+        #: (:meth:`_invalidate_fit`): the rows it refined and its mode,
+        #: weights and closing stage, none of which a value or a hold changes
+        self._restart_from: RefinementResult | None = None
         #: the 2θ limits ``result_`` was fitted under, per pattern, which
         #: :meth:`refit` restarts it under (WP-2103); a result keeps its
         #: weights but not its limits
@@ -1796,8 +1882,9 @@ class JointRefinement:
         #: what :meth:`report` reads besides the models, per pattern, taken
         #: with the result it reports on (:meth:`_freeze_answer`)
         self._answer: list[dict] | None = None
-        #: (stage name, each pattern's ``model.origin``) per stage of the last
-        #: run, the centroid rows ``ORIGIN_FIXED_ON_POLAR_AXIS`` words
+        #: (stage name, each pattern's ``model.origin``) per solve of the last
+        #: run, a stage that re-solved after a release listing both, the
+        #: centroid rows ``ORIGIN_FIXED_ON_POLAR_AXIS`` words (WP-2029)
         self._origin_stages: list[tuple[str, list]] = []
 
     def _drain_twin_findings(self) -> list[Diagnostic]:
@@ -1868,7 +1955,9 @@ class JointRefinement:
 
         Each row is read off its own pattern's table, by the single fit's
         rules: ``esd`` from the most recent fit's ``result_.parameters`` under
-        the same path; ``mode_fixed`` for ``mode``, else the last fit's mode,
+        the same path, none once a verb has edited the table since (the
+        single fit's rule: an esd describes the values it was measured at);
+        ``mode_fixed`` for ``mode``, else the last fit's mode,
         else ``"rietveld"`` (WP-2104: a Pawley joint fit force-fixes every
         ``.atoms.`` path and each scale); ``needs_held_cell`` from that
         pattern's own cell and wavelength.  A row is edited through
@@ -1878,7 +1967,8 @@ class JointRefinement:
         if mode is not None:
             check_mode(mode)
         if mode is None:
-            mode = self.result_.mode if self.result_ is not None else "rietveld"
+            last = self._restart_from
+            mode = last.mode if last is not None else "rietveld"
         mt = self.mtable
         esd = ({p.path: p.stderr for p in self.result_.parameters}
                if self.result_ is not None else {})
@@ -1940,6 +2030,19 @@ class JointRefinement:
     # rows carry ``held`` and a ``user`` tie, and the result, whose stages
     # carry ``blocked_by_hold``.
 
+    def _invalidate_fit(self) -> None:
+        """Drop what described the values before a verb edited them.
+
+        ``Refinement._invalidate_fit``'s rule: ``result_``, the models and the
+        frozen answer :meth:`report` reads go stale together, so
+        :meth:`parameters` stops pairing a value :meth:`set_values` wrote with
+        the last fit's esd.  The last fit stays
+        as :meth:`refit`'s start (``_restart_from``), and so do its limits.
+        """
+        self.result_ = None
+        self._models = None
+        self._answer = None
+
     def hold(self, path_globs: list[str] | str) -> list[str]:
         """Declare that these rows do not move, whatever a plan asks.
 
@@ -1967,6 +2070,9 @@ class JointRefinement:
         refuse_retired_scope(_globs(path_globs), "JointRefinement.hold")
         new = self.mtable.hold(path_globs)
         self._warn_empty("hold held", path_globs)
+        if new:
+            # an esd measured with the row free no longer describes this state
+            self._invalidate_fit()
         return new
 
     def unhold(self, path_globs: list[str] | str) -> list[str]:
@@ -1981,6 +2087,8 @@ class JointRefinement:
         released = self.mtable.unhold(path_globs)
         self._warn_empty("unhold released", path_globs,
                          also=self.mtable.user_holds)
+        if released:
+            self._invalidate_fit()
         return released
 
     def tie(self, path: str,
@@ -2020,11 +2128,15 @@ class JointRefinement:
             if scale != 1.0 or offset != 0.0:
                 raise ValueError("scale and offset apply to a source; write them "
                                  "into the expression instead")
-            return self.mtable.tie_expression(path, expression)
+            tied = self.mtable.tie_expression(path, expression)
+            self._invalidate_fit()
+            return tied
         if source is None:
             raise TypeError("tie() needs a source path or an expression=")
-        return self.mtable.tie({path: (_tie_terms(source, float(scale)),
+        tied = self.mtable.tie({path: (_tie_terms(source, float(scale)),
                                        float(offset))})[0]
+        self._invalidate_fit()
+        return tied
 
     def tie_equal(self, paths: list[str] | str, *,
                   source: str | None = None) -> list[str]:
@@ -2069,7 +2181,9 @@ class JointRefinement:
             raise ValueError(f"{globs} matches only {src!r}, so there is nothing "
                              "to tie to it; an equality group needs at least two "
                              "parameters")
-        return self.mtable.tie({t: ([(src, 1.0)], 0.0) for t in targets})
+        tied = self.mtable.tie({t: ([(src, 1.0)], 0.0) for t in targets})
+        self._invalidate_fit()
+        return tied
 
     def untie(self, paths: list[str] | str) -> list[str]:
         """Release the caller's linear ties; the rows come back fixed.
@@ -2085,6 +2199,8 @@ class JointRefinement:
         refuse_retired_scope(_globs(paths), "JointRefinement.untie")
         released = self.mtable.untie(paths)
         self._warn_empty("untie released", paths, also=self.mtable.user_ties)
+        if released:
+            self._invalidate_fit()
         return released
 
     def _warn_empty(self, verb: str, path_globs: list[str] | str, *,
@@ -2116,8 +2232,12 @@ class JointRefinement:
         ``vary`` defaults to ``True`` here where ``Refinement.add_variable``'s
         is ``False``: a plan replaces the vary flags either way.
         """
-        return self.mtable.add_variable(
+        path = self.mtable.add_variable(
             name, Parameter(value=value, vary=vary, min=min, max=max, unit=unit))
+        # the parameter count can move, and the last fit's esds and
+        # statistics were computed against the table as it stood
+        self._invalidate_fit()
+        return path
 
     def set_values(self, values: dict[str, float]) -> None:
         """Set values by row name, as :meth:`parameters` prints them.
@@ -2125,10 +2245,14 @@ class JointRefinement:
         :meth:`Refinement.set_values <rietx.refine.Refinement.set_values>`'s
         refusals, made before any write.  A bare per-pattern path is refused
         (which pattern is the caller's to say), and so is a scoped shared one.
-        The next :meth:`fit` starts here.
+        The next :meth:`fit` or :meth:`refit` starts here.  ``result_`` is
+        cleared, as every verb that edits the table clears it, so
+        :meth:`parameters` shows no esd beside the value written; :meth:`refit`
+        still restarts from the fit that came before.
         """
         refuse_retired_scope(list(values), "JointRefinement.set_values")
         self.mtable.set_values(values)
+        self._invalidate_fit()
 
     def refit(self, data: list[PatternData], *,
               result: RefinementResult | None = None,
@@ -2155,19 +2279,29 @@ class JointRefinement:
         pattern the result fitted on fewer channels than this one has raises
         until ``two_theta_limits`` is passed.
 
+        The stage solves as the fit's closing stage did: at its ``ftol``
+        (``StageResult.ftol``) and at the restraint weight c_w the result
+        reports (``RestraintReport.weight_scale``), as a plan's closing stage
+        copies its last stage's.  At c_w = 1 or the default tolerance a
+        restart of a fit that ended elsewhere would move it.
+
         A restart of a converged fit stops in that one stage and moves nothing
         by more than 0.01 esd.  Holds and ties declared since are honoured,
-        so this is the way to rerun after editing one.  A held row tied onto
-        a refined ``vars.<name>`` still moves with the variable, which the
-        restart frees literally (``hold``'s rule: naming a variable frees it).
-        ``mode`` is the
+        so this is the way to rerun after editing one: a row you held since
+        is left out of the stage, so it stays put and no ``HOLD_BLOCKED_PLAN``
+        names the stage ``"restart"``, which you did not write.  A held row
+        tied onto a refined ``vars.<name>`` still moves with the variable,
+        which the restart frees literally (``hold``'s rule: naming a variable
+        frees it).  An edit since the fit (:meth:`set_values`, :meth:`hold`,
+        :meth:`tie`) clears ``result_``, and the restart still starts from
+        that fit.  ``mode`` is the
         result's; ``plan`` is refused, being what this replaces.  Every other
         keyword is :meth:`fit`'s.
         """
         if "plan" in kw:
             raise TypeError("refit() runs one stage freeing what the fit "
                             "refined; for a plan of your own, call fit()")
-        start = self.result_ if result is None else result
+        start = self._restart_from if result is None else result
         if start is None:
             raise ValueError("refit() needs a fit to restart from: fit() "
                              "first, or pass result=")
@@ -2177,9 +2311,17 @@ class JointRefinement:
             self.mtable.write_values(_restart_values(self.mtable, result), record=False)
         else:
             kw.setdefault("two_theta_limits", self._fit_limits)
-        free = [p.path for p in start.parameters if p.vary]
+        # a row the caller holds stays out of the stage the caller did not
+        # write, rather than being freed there and reported as blocked
+        free = [p.path for p in start.parameters
+                if p.vary and self.mtable.held_by(p.path) != "caller"]
         last = start.stages[-1] if start.stages else None
-        plan = _RestartPlan(stages=[Stage("restart", free)],
+        # the closing stage's tolerance and c_w, which it took from the
+        # plan's last stage (``RefinementPlan.closing_stage``)
+        c_w = 1.0 if start.restraints is None else start.restraints.weight_scale
+        stage = Stage("restart", free, ftol=None if last is None else last.ftol,
+                      restraint_weight_scale=c_w)
+        plan = _RestartPlan(stages=[stage],
                             window_tol=None if last is None else last.window_area_tol)
         kw.setdefault("mode", start.mode)
         kw.setdefault("weights", [h.weight for h in start.patterns])
@@ -2326,6 +2468,7 @@ class JointRefinement:
                                                plan.phase_support_sigma,
                                                significance=significance,
                                                curves=curves)
+            self._restart_from = self.result_
             self._answer = self._freeze_answer()
             if stream is not None:
                 stream.emit("fit_end", status=self.result_.status,
@@ -2358,14 +2501,15 @@ class JointRefinement:
         <rietx.refine.Refinement.check_rigid_bodies>` has no joint form.
 
         Its released arm holds each body's atoms near the template with bond
-        and angle restraints, and a joint fit refuses soft restraints.  Raises
+        and angle restraints.  Soft restraints reach a joint fit (WP-1995) but
+        this refit is not built on the joint solve.  Raises
         ``NotImplementedError`` before any work, naming the single-pattern
         route.
         """
         raise NotImplementedError(
             "JointRefinement has no check_rigid_bodies: the check refits each "
             "body against a released arm that bond and angle restraints hold "
-            "near its template, and a joint fit refuses soft restraints. Check "
+            "near its template, and that refit is not built on the joint solve. Check "
             "a body on one pattern: fit rx.Refinement(joint.fitted_structures[h], "
             "joint.fitted_instruments[h]) to data[h], then call its "
             "check_rigid_bodies(data[h]).")
@@ -2539,6 +2683,11 @@ class JointRefinement:
         # the single runner's read of the plan's threshold (WP-2002, B1): a
         # dataclass validates nothing, so it is checked where it is read
         phase_support_sigma = check_phase_support_sigma(plan.phase_support_sigma)
+        # a "centroid" phase a tie couples to another (WP-2029): the tie verbs
+        # here record nothing, so the run refuses it, before any stage writes
+        # a vary flag or a seed into the joint table
+        for table in self.mtable.tables:
+            check_origin_ties(table)
         # staged plan, cumulative like the single-pattern runner: start all
         # fixed, free each stage's globs across every pattern, recompile each
         # pattern (⇒ per-pattern frozen discreteness) and joint-solve.
@@ -2549,8 +2698,12 @@ class JointRefinement:
         opening_diags = (
             self._drain_twin_findings()
             + _symmetry_silence_diagnostics(self.mtable.structures[0], mode)
+            + _bare_magnetic_ion_diagnostics(self.mtable.structures[0])
             + _joint_fixed_literals(plan.stages, self.mtable)
             + _joint_site_globs(plan.stages, self.mtable))
+        # the anti-bump phases as the run starts, which the stale-pair search
+        # at the answer reads against (the single runner's ``stale_since``)
+        stale_since = _anti_bump_start_phases(self.mtable.structures[0], mode)
         self.mtable.set_vary(["*"], False)
         # each pattern's orbit split, decided once from the coordinates the
         # fit starts at and handed to every compile below, the single runner's
@@ -2687,6 +2840,7 @@ class JointRefinement:
                 models = [
                     compile_model(s, ins, d, mode=mode, two_theta_limits=lim,
                                   moving_paths=set(tab.moving_paths),
+                                  restraint_weight_scale=stage.restraint_weight_scale,
                                   window_area_tol=recorded_window_tol(window_tol),
                                   orbit_split=split)
                     for s, ins, d, lim, tab, split in zip(
@@ -2755,7 +2909,7 @@ class JointRefinement:
                 # a "centroid" phase's origin rows, once per structure (WP-2029):
                 # built here, where the holds above have decided the free set,
                 # as the single runner builds them (``_run_stage``)
-                stage_origin = self._attach_joint_origin(models, weights)
+                stage_origins = [self._attach_joint_origin(models, weights)]
                 outcome = run_multi_least_squares(models, self.mtable, weights=weights,
                                                   max_iter=stage.max_iter,
                                                   backend=self._backend,
@@ -2871,7 +3025,9 @@ class JointRefinement:
                                            unreached=unreached)
                     # the origin rows follow the free set the release or the
                     # collapse has just changed (the single runner's rule)
-                    stage_origin = self._attach_joint_origin(models, weights)
+                    # and the first solve's rows stay on the record: the new
+                    # free set may no longer slide a phase it restrained
+                    stage_origins.append(self._attach_joint_origin(models, weights))
                     second = run_multi_least_squares(
                         models, self.mtable, weights=weights,
                         max_iter=stage.max_iter, backend=self._backend,
@@ -2982,7 +3138,7 @@ class JointRefinement:
                 # record's and the ``stage_end`` event's one number (WP-1334)
                 rwp, rows, answer_curves = self._stage_end_rows(
                     models, outcome.theta, braggs=braggs)
-                self._origin_stages.append((stage.name, stage_origin))
+                self._origin_stages.extend((stage.name, o) for o in stage_origins)
                 stage_results.append(StageResult(
                     name=stage.name, status=outcome.status,
                     n_iterations=outcome.n_iterations,
@@ -3020,7 +3176,11 @@ class JointRefinement:
         # returns, never the last stage's start-of-stage one (#272, WP-1421)
         models, recompiled, curves = self._final_compiles(
             models, outcome, data, limits, window_tol, frozen=answer_curves)
-        opening_diags = [*opening_diags, *recompiled]
+        opening_diags = [*opening_diags, *recompiled,
+                         *_restraint_pairs_stale_diagnostics(
+                             self.mtable.structures[0], stale_since),
+                         *_body_contacts_unchecked_diagnostics(
+                             self.mtable.structures[0], stale_since)]
         # an intensity model reads the screen alone (``_joint_answer_significance``
         # returns it unmeasured), so the result does not call it decided, the
         # single fit's rule (``StageResult.significance``)
@@ -3061,6 +3221,7 @@ class JointRefinement:
         fresh = [
             compile_model(s, ins, d, mode="rietveld", two_theta_limits=lim,
                           moving_paths=set(tab.moving_paths),
+                          restraint_weight_scale=old.restraint_weight_scale,
                           window_area_tol=recorded_window_tol(window_tol),
                           orbit_split=orbit_split_of(old))
             for s, ins, d, lim, tab, old in zip(
@@ -3198,6 +3359,9 @@ class JointRefinement:
         absorption_table: dict[str, float] = {}
         peak_table: dict[str, float] = {}
         joint_unmeasured = _joint_unmeasured_phases(models, mt, stage_results)
+        # which restraints the joint residual held once (WP-1995)
+        shared = _joint_restraint_shared(models, mt)
+        restraint_reports = []
         for h in range(n):
             table = mt.tables[h]
             model = models[h]
@@ -3218,7 +3382,7 @@ class JointRefinement:
             s_h, corr_h, esd_h = per_stderr[h], per_corr[h], per_esds[h]
 
             # a Pawley block's intensities are this pattern's free
-            # parameters too, as the single fit counts them (``_pawley_n``)
+            # parameters too, mirroring the single fit's ``count_free_parameters``
             n_free_h = (mt.n_shared + len(mt.per_hist_paths[h])
                         + (0 if model.pawley is None else model.pawley.n))
             stats = compute_statistics(model.y_obs, y_calc, model.sigma,
@@ -3226,13 +3390,32 @@ class JointRefinement:
             # the single fit's builder, blind-scale rule and finding included
             # (WP-1463); rows are addressed as this surface spells them.
             # Rietveld only, as there (``refine._build_result``): a Pawley
-            # fit force-fixes every scale, so a fraction would be the start's
+            # fit force-fixes every scale, so a fraction would be the start's.
+            # What each fraction rests on in this pattern (WP-2073): the
+            # support of the phase's scale **in pattern h**, the reading a
+            # per-pattern hold of h's copy is decided on (``_unseen``), and
+            # the answer stage's holds and the bound test's paths, scoped to h.
+            # It is not the number PHASE_UNCONSTRAINED's joint statement
+            # decides on, which is the largest reading over the patterns
+            # (``per_support.max(axis=0)`` below): a row quotes the scale its
+            # own fraction is formed from, so a phase plain in one pattern and
+            # absent from another reads high in one row and low in the other
+            # while no finding fires.  The finding's number is the largest of
+            # the rows' (pinned by test_qpa's joint test).
+            h_support = (significance[h] if significance is not None
+                         else model.phase_support(values))
             qpa, qpa_diags = (_quantify_phases(
                 table, thetas[h], s_h, corr_h, struct, values, model,
                 unmeasured=joint_unmeasured[h],
                 held=(_held_scale_phases(stage_results[-1], h)
                       if stage_results else None),
-                where_of=lambda p, h=h: mt._canonical(h, p))
+                where_of=lambda p, h=h: mt._canonical(h, p),
+                support_sigma=[float(z) for z in h_support],
+                conditional_on=_phase_conditions(
+                    stage_results, [q for f in at_bounds if f.code == "BOUND_HIT"
+                                    for q in f.paths],
+                    len(struct.phases), hist=h,
+                    where_of=lambda p, h=h: mt._canonical(h, p)))
                 if model.mode == "rietveld" else (None, []))
 
             diags: list[Diagnostic] = []
@@ -3334,8 +3517,9 @@ class JointRefinement:
             # reason the absorption and wavelength rows above do — a caller
             # reads one pattern's diagnostics and must not have to know that
             # this one row lives somewhere else.
-            diags.extend(_strain_flag_diagnostics(model, values, struct))
-            diags.extend(_size_flag_diagnostics(model, values, struct))
+            moving_h = set(table.moving_paths)
+            diags.extend(_strain_flag_diagnostics(model, values, struct, moving_h))
+            diags.extend(_size_flag_diagnostics(model, values, struct, moving_h))
             # The data-side width check (WP-1336), per pattern for the same
             # reason: its comparator is this instrument's fitted widths on this
             # pattern's channels, the one place a too-narrow declared profile
@@ -3351,6 +3535,8 @@ class JointRefinement:
             diags.extend(_dispersion_diagnostics(struct, instrument))
             diags.extend(_resonant_absorber_diagnostics(struct, instrument))
             diags.extend(_species_fallback_diagnostics(struct, instrument))
+            diags.extend(_charge_not_stated_diagnostics(struct, instrument))
+            diags.extend(_form_factor_range_diagnostics(model))
             diags.extend(_harmonic_diagnostics(
                 model, values, set(table.free_paths), esd_h))
             diags.extend(_roughness_regime_diagnostics(model, values))
@@ -3368,6 +3554,20 @@ class JointRefinement:
                                                 ticks, tick_support))
             diags.extend(_air_scatter_undeclared_diagnostics(model, values,
                                                              y_calc, stats))
+            # this pattern's copy of the structure against every restraint
+            # (WP-1995): one it holds of its own at its values, a shared one
+            # at pattern 0's, where the solve held it (``_held_restraint_values``);
+            # a per-pattern restraint's tension is told here, a shared one's
+            # once for the fit below
+            restraints = summarise_restraints(
+                model.restraints,
+                _held_restraint_values(model, values, per_values[0], shared),
+                model.restraint_weight_scale)
+            restraint_reports.append(restraints)
+            if restraints is not None:
+                diags.extend(_restraint_tension_diagnostics(
+                    _restraint_rows_held(model, values, shared, once=False),
+                    struct))
             diags.extend(_reader_diagnostics(model, diags))
 
             per_pattern.append(PatternResult(
@@ -3384,6 +3584,7 @@ class JointRefinement:
                 # has one structure R per pattern, not a pooled one
                 phase_agreement=_phase_agreement(model, values, struct),
                 sigma_rule=model.sigma_rule,
+                restraints=restraints,
                 diagnostics=diags))
 
         # pooled combined statistics (reported, never quoted alone) --------------
@@ -3423,6 +3624,17 @@ class JointRefinement:
         coefficients = self._parametric_rows(esd_hist0, per_esds)
         diagnostics = diagnostics + _parametric_form_diagnostics(
             mt, parametric_form, form_joint, stage_results)
+        # the restraints on the shared structure, one row each in the joint
+        # residual and so told once (WP-1995, SPECIMEN)
+        if restraint_reports[0] is not None:
+            diagnostics = diagnostics + _restraint_tension_diagnostics(
+                _restraint_rows_held(models[0], per_values[0], shared,
+                                     once=True), mt.structures[0])
+        # the compile-time findings about the declared rows (WP-1814 C1), as
+        # the single fit appends them: every pattern compiles the one
+        # declaration and finds the same, so they are told once (SPECIMEN)
+        if models[0].restraints is not None:
+            diagnostics = diagnostics + models[0].restraints.findings
         # each equation a coefficient of which no stage freed (WP-2101)
         diagnostics = diagnostics + _parametric_not_freed_diagnostics(
             mt, coefficients, stage_results)
@@ -3567,6 +3779,10 @@ class JointRefinement:
             # reflections (WP-2028; WP-1986 found them dropped)
             tick_hkl=per_pattern[0].tick_hkl,
             qpa=per_pattern[0].qpa,
+            # pattern 0's, as the arrays above are: every row of a shared
+            # restraint is the joint residual's, and each pattern's own
+            # rows are in its PatternResult (WP-1995)
+            restraints=per_pattern[0].restraints,
             # WP-1131: one block per phase, read off **pattern 0** — the
             # reference wavelength, whose value scale is exactly 1.0, so its
             # coefficients *are* the shared column and the size behind them is
@@ -5076,8 +5292,9 @@ def _joint_origin_findings(stage_results, mtable, origins=()) -> list[Diagnostic
     row; a sharing map that makes coordinates per pattern gets one per
     pattern, its origin being that pattern's.
 
-    ``origins`` is ``(stage name, each pattern's model.origin)`` per stage
-    (``JointRefinement._attach_joint_origin``).  A centroid phase's rows ride on
+    ``origins`` is ``(stage name, each pattern's model.origin)`` per solve
+    (``JointRefinement._attach_joint_origin``), a stage that re-solved after
+    a release listing both.  A centroid phase's rows ride on
     one pattern, the one that carried them, so that pattern's table words
     the finding, with the weights read off every pattern's data.
     """

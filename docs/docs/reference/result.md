@@ -308,7 +308,7 @@ The deviations are always reported unscaled.
 A row past three σ raises [`RESTRAINT_TENSION`](diagnostics-refinement.md#restraint_tension).
 A plane raises one between its rows, naming the atoms past three σ, worst first.
 The restraint and the data are then pulling against each other, and one of them is wrong.
-A joint fit reports the same object per pattern, on `PatternResult.restraints`.
+A joint fit reports the same object per pattern, on `PatternResult.restraints`, and its `RefinementResult.restraints` mirrors pattern 0's ([Soft restraints](joint.md#soft-restraints)).
 
 ## Absorption correction
 
@@ -338,6 +338,10 @@ The flat-plate correction is not an exact reparameterisation.
 That makes its `AbsorptionCorrection.equivalent_delta_biso` a lower bound.
 The projection behind it is unweighted, while a refinement finds a weighted compromise.
 Measured against synthetic refits, the bias a fit absorbs runs 1.06 to 1.5 times the predicted one, tracking `AbsorptionCorrection.unabsorbed_fraction`.
+
+## Fit range
+
+A result holds only the channels it fitted. `RefinementResult.fit_range` is a `FitRange` record that says what the limits and excluded regions cut, and its fields are on [The fit range record](fit-range.md).
 
 ## Diagnostics
 
@@ -384,7 +388,8 @@ It adds nothing else, and its last diagnostic line names `Refinement.summary`, w
 Both need no compiled model, so they work on a result read back from a project or handed across a process boundary.
 Every `summary()` also takes `levels=`, a map from a code to `"allow"`, `"warn"` or `"deny"`.
 The caller's word replaces the audited level under every purpose, so an expert can quiet a code and a pipeline can print one as an error.
-It never lowers a diagnostic raised as an error, and the diagnostics header counts the rows it set.
+It never lowers a diagnostic raised as an error.
+The diagnostics header counts the rows the map set, and each word it refused, such as "1 allow refused: an error stays an error".
 `RefinementResult.usable_under({"PATTERN_UNDERSAMPLED": "deny"})` is `usable` under the same map, so a pipeline can treat a code as blocking.
 `usable` itself reads nothing but the stored result, so it answers the same on every machine.
 It stays under 80 lines on a five-stage fit.
@@ -392,7 +397,7 @@ It stays under 80 lines on a five-stage fit.
 
 `Refinement.summary()`, called after `Refinement.fit` on the session that ran it, prints more, because a session holds the compiled model.
 It shows the same stage and diagnostic rows, then the report's misfit summary: the worst regions by χ² share, the unmatched-peak count, and the serial correlation as Durbin-Watson with the esd inflation it causes.
-Then come a count of the fixed parameters worth considering, and the protocol run: the plan, every held path grouped by why, the excluded ranges, N points against N reflections and the σ source.
+Then come a count of the fixed parameters worth considering, and the protocol run: the plan, every held path grouped by why, the excluded ranges, the fit range against the file's where a limit or an excluded region cut channels (`RefinementResult.fit_range`), N points against N reflections and the σ source.
 The agreement indices come last, with a named visual check:
 
 <!-- api-doc: no-exec — continues the earlier session, needs a completed fit -->

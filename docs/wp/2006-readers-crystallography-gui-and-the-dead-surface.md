@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-12 — readers half built (PR #2192), two calls wait on Yue; left: Ruling 15 (premise failed), Rulings 14 and 18, five constants waiting on Yue
+Milestone: generality · Status: 🔄 2026-12-13 — Ruling 14 built (PR #2205); Ruling 18 reversed by Yue; Rulings 7-13, 15 and 19-22 and five constants for Yue remain
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -123,9 +123,9 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
       part: § Rulings 16-17's seven codes written at tier 3 as ruled, and of the six
       constants sent to the judge one judge-checked and five back to Yue at unaudited.
       Rulings 7-15 and 18-22 change code or wait on a measurement, and are the
-      successor's. 2026-12-12, PR #2192: the readers half built, Rulings 5, 7-13 and
-      19-22; 12 already held. Left: 15, whose snap premise failed (§ Rulings 15), and
-      the crystallography and project half, 14 and 18.)
+      successor's. 2026-12-13: Ruling 14 built; Ruling 18 reversed by Yue (PR #2205).
+      PR #2192: the readers half built, Rulings 5, 7-13 and 19-22; 12 already held.
+      Left: 15, whose snap premise failed (§ Rulings 15).)
 - [x] `read_pattern` refuses a multi-scan file read with no `scan=`, listing the scans, in
       place of `PATTERN_MULTISCAN_DEFAULTED`'s scan 0 (ruled by Yue 2026-11-21, § Rulings 23).
       (2026-12-07: `base.require_scan` raises `ScanNotChosen` in the six multi-scan readers;
@@ -211,10 +211,10 @@ maintainer, who answered "All as recommended".
 13. `gui.imports.WAVELENGTH_RTOL`: match a header to the rounding of its own printed digits,
     so 0.71 Å reads as Mo and 0.56 Å as Ag. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the printed-digit convention (`CIF_PRINTED_ROUNDING`). **Built 2026-12-12**: the band is the wider of the constant and the header's printed rounding; the row is tier 1 with the closing test `tiers.md` named. The text readers hand on the header's own token (`io.formats.base.stated_number`), since a `float` round trip turned `0.70000` into `0.7`.
 14. `ProjectFormat.refuses`: retire it. No member has set it since WP-2013 (Rule 5). It is a
-    deletion, staged in the release notes. **Ruled by Yue 2026-11-22:** retire it, as proposed. `capabilities()` also exposes it as `ProjectFormatCapability.refuses` (`capabilities.py:248`), so the release note names that output change too.
+    deletion, staged in the release notes. **Ruled by Yue 2026-11-22:** retire it, as proposed. `capabilities()` also exposes it as `ProjectFormatCapability.refuses` (`capabilities.py:248`), so the release note names that output change too. **Built 2026-12-12**: both fields gone, with a release note.
 15. `CIF_STATED_MULTIPLICITY_SNAP_TOL`, `DUPLICATE_U_TOLERANCE`, `OCCUPANCY_TOLERANCE`: take
     `CIF_PRINTED_ROUNDING`'s per-file printed-digit rule and become tier 1 (Rule 5,
-    convention). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the printed-digit convention (`CIF_PRINTED_ROUNDING`). **Not built 2026-12-12: the premise fails for the snap.** The motivating case for `CIF_STATED_MULTIPLICITY_SNAP_TOL` is a site printed to four decimals sitting 2e-4 off its position (hematite's 6e on rhombohedral axes, x + y = 1.5002). That is four times the printed half-digit (5e-5), so the literal rule would stop moving that site and report it instead. The other two constants need each occupancy's and each U's printed token carried to the duplicate test, which `_site_statements` does not yet hold. Next session: re-settle the snap (half a printed digit, a stated multiple of it, or tier 3 as written) under the funnel with a blind check, since it changes reader output; then build all three.
+    convention). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the printed-digit convention (`CIF_PRINTED_ROUNDING`). **Not built 2026-12-12: the premise fails for the snap.** The motivating case for `CIF_STATED_MULTIPLICITY_SNAP_TOL` is a site printed to four decimals sitting 2e-4 off its position (hematite's 6e on rhombohedral axes, x + y = 1.5002). That is four times the printed half-digit (5e-5), so the literal rule would stop moving that site and report it instead. The other two constants need each occupancy's and each U's printed token carried to the duplicate test, which `_site_statements` does not yet hold. Next session: re-settle the snap (half a printed digit, a stated multiple of it, or tier 3 as written) under the funnel with a blind check, since it changes reader output; then build all three. **Not built 2026-12-13**: with Ruling 18 reversed, hematite's four-decimal row still reaches its special position only through this snap, so the 2026-12-12 objection stands as it was; the occupancy and U tokens also still need carrying through `_site_statements` (handover entry, 2026-12-13).
 16. Keep at tier 3 as written: `TWIN_DISTANCE`, `CIF_ANGLE_CORRECT_MAX_DEG` (the WP-1028 band
     in the root CLAUDE.md), `SYMMETRY_ANGLE_TOL_DEG`, `MAX_HKL_GRID_POINTS` (the shape of the
     approved memory caps), `LINE_DISPERSION_TOL`, `NEAR_EDGE_EV` (an XAFS citation would move
@@ -225,7 +225,7 @@ generality judge calls it `holds`; any other verdict sends it to the maintainer.
     `RECIPE_ENGINE_DEFAULT_DECLINED`, `RECIPE_PLAN_STAGED`, `TOPAS_PHASE_TERM_READ`. **Ruled by Yue 2026-11-22:** tier 3 approved for the five, dated 2026-11-22 ("All as recommended").
 18. `SITE_TOL`: widen to GSAS-II's reach (2e-4 per coordinate) at tier 2 if the 564-setting
     orbit sweep and the rigid-body tilt case pass at it, else keep it at tier 3 with the
-    four-decimal case named. **Settled by Claude 2026-11-22, checked blind:** proposal as written: the measurement decides. Run the orbit sweep and the tilt case; widen to 2e-4 at tier 2 if they pass, else tier 3 naming the case.
+    four-decimal case named. **Settled by Claude 2026-11-22, checked blind:** proposal as written: the measurement decides. Run the orbit sweep and the tilt case; widen to 2e-4 at tier 2 if they pass, else tier 3 naming the case. **Reversed by Yue, 2026-12-13:** "revert Ruling 18. SITE_TOL stays 1e-4." A runner had built it that day (2e-4 at tier 2, both conditions passed). Grounds he accepted: the widening rested on one synthetic hematite-shaped fixture sitting exactly on the new 2e-4 boundary, and its miss is larger than four-decimal rounding explains; no real site on disk (0 of 550) falls between 1e-4 and 2e-4; practice's fractional reaches are pymatgen 1e-4, GSAS-II 2e-4 and TOPAS exact equality; 1e-4 already covers a coordinate rounded to four decimals; the stated-multiplicity snap reads the hematite fixture correctly either way. The practice table is `docs/practice.md` § How close a site must be to count as on a special position. `SITE_TOL`, `CHILD_SITE_TOL` and `bodies._SNAP_REACH` keep their main values and tiers.
 19. `HEAD_BYTES` and `gsas._GSAS_TIME_MAP_SCAN_BYTES`: one 64 kB sniff window, dropping the
     two escalations it makes redundant. The 2026-11-17 probe found no change in which reader
     claims any of the 210 files in `tests/data`. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the 2026-11-17 probe. **Built 2026-12-12**: `HEAD_BYTES` = 65 536; `_GSAS_TIME_MAP_SCAN_BYTES` and `registry.INP_SNIFF_BYTES` (the `.inp` preamble budget, the second escalation) are gone. Re-probed: the pattern and project reader claiming each of the 230 files under `tests/data` is unchanged. Cost: dispatch on a file reaching the `xy` catch-all went from 1.0 to 8.5 ms (`qarr/corundum.prn`), and 0.36 to 0.98 ms on a GSAS file (`.venv [dev]`, darwin/arm64). `HEAD_BYTES` stays unaudited: the ruling set its value, not its tier.
@@ -260,6 +260,49 @@ reading defaults.
 
 ## Handover log
 
+- **2026-12-14** — a repair of this log, by a maintainer session. The session-start scan
+  flagged this WP because `d6df923dd` was committed at 00:16 UTC on 14 Dec, after the
+  2026-12-13 entry's date. That commit only added the reverted tree's fast-selection
+  counts to the 2026-12-13 entry below. That entry is complete, so nothing is
+  reconstructed. PR #2205 merged it as `8857a8aeb`, and no other WP-2006 commit is dated
+  14 Dec. This repair touched only this log. PR #2192 (the readers rulings) is still open
+  on its own branch. *Next:* as the 2026-12-13 entry says.
+- **2026-12-13** — the crystallography and project half, by four ghostshift runners in turn. PR #2205.
+  The project-format capability's `refuses` field, which no format had set since WP-2013, is
+  gone. Ruling 18, which widened the special-position reach from 1e-4 to 2e-4 per
+  fractional coordinate, was built and then reverted the same day on Yue's ruling. The
+  reach stays 1e-4, and no reading of any file changes from that half. Ruling 15's build is
+  left for the next session.
+
+  *Done*: Ruling 14 (`17fd03473`): `ProjectFormat.refuses` and
+  `ProjectFormatCapability.refuses` retired, with a release note.
+  Ruling 18 built (`c9058a75a`, `57753156f`, `e5ad6b7b4`), then reverted on Yue's ruling of
+  2026-12-13 (§ Rulings 18 gives his grounds). The revert restores every file those commits
+  touched to `origin/main`: `symmetry.py`, `cif.py`, `twins.py`, `help.py`, `_audit.py`
+  (`SITE_TOL`, `CHILD_SITE_TOL` and `_SNAP_REACH` at their main values and tiers), the
+  manual's structure-files page, the skill's reading rows, and every fixture moved for the
+  wider reach. No fixture move was kept, since each one existed only to clear 2e-4. The
+  branch's hematite test asserted the orbit snap at 2e-4 and is dropped. Main's
+  `test_a_stated_multiplicity_puts_a_rounded_site_on_its_position` already reads hematite's
+  own four-decimal row (x + y = 1.5002) through the stated-multiplicity snap, so that path
+  stays asserted. The release note `wp2006c.numbers-that-move.md` is deleted. The survey
+  behind the ruling is saved in `docs/practice.md` § How close a site must be to count as on
+  a special position.
+  *Ruling 15*: hematite's row still depends on the stated-multiplicity snap, so the
+  2026-12-12 objection to Ruling 15 stands as it was. Not built in this PR: the occupancy and
+  U tokens still need carrying through `_site_statements`, a change of its own.
+  *Measured on the Ruling 18 build* (`.venv [dev]`, darwin/arm64), kept because the ruling
+  rests on it: the orbit sweep over gemmi's 564 settings, 81 216 sites, 0 invariant
+  failures at either reach. 25 CIF blocks (375 sites) and 8 project files (175 sites) under
+  `tests/data`, `~/rietx-local-data` and the bench cases: 0 multiplicity changes between
+  1e-4 and 2e-4.
+  Fast selection on the reverted tree (`9f07393b9`, `origin/main` at `7438fbe6f` merged in; `.venv [dev]`, darwin/arm64, one run): 18 249 passed, 552 skipped, 31 xfailed, 0 failed, 550 s. `tests.reader_output` exits 0 against `7438fbe6f`; `tests.audit_delta` finds no row changed.
+  *For Mike* (WP-1418 and WP-1918's Inherited): the two notes on the wider reach are marked
+  moot. One observation stands, since it predates the widening: `isotropy._silent` is not
+  invariant to an overall moment scale for a site 1.05e-4 to 4e-4 off the `P m -3 m` origin.
+  Next: (1) Ruling 15, then the rest of 7-13 and 19-22. (2) The five constants wait on Yue
+  (`TWIN_DISTANCE`, `CIF_ANGLE_CORRECT_MAX_DEG`, `SYMMETRY_ANGLE_TOL_DEG`,
+  `LINE_DISPERSION_TOL`, `NEAR_EDGE_EV`).
 - **2026-12-12 (second)** — PR #2192, by a second ghostshift runner (shift 9db21f), after the
   first filled its context. It took the first runner's review results and closed what they
   found. *Done* (one commit each): the `/code-review --fix` patch to the FullProf occupancy

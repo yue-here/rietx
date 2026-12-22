@@ -1,9 +1,8 @@
 # WP-2015 — The declared geometry picks the plan, and a geometry can be unstated
 
-Milestone: generality · Status: 🔄 2026-11-04 — in review (PR #1405): Bragg-Brentano's default frees the displacement, a hand-built geometry is `unstated` and warns; the maintainer's rulings of 2026-11-16 (displacement in place of the zero) and 2026-12-09 (the default stands, `unstated` stays, `instrument_at_defaults`) are built; no question awaits him, leftovers in #1409
+Milestone: generality · Status: ✅ 2026-12-13 — merged as PR #1405 (2026-12-11): Bragg-Brentano's default frees the displacement in place of the zero, a hand-built geometry is `unstated` and warns, `instrument_at_defaults` lists what a fit held at package defaults; the leftovers went to WP-2369 undecided
 Track: The audits
 Depends on: —
-Priority: P2 2026-10-19 — a generality-audit ruling (WP-2002 B7, B9) waits on it; a Bragg-Brentano pattern on the default plan leaves specimen displacement unrefined and nothing says so, and an instrument built without a geometry is read as a capillary
 
 ## Goal
 
@@ -94,92 +93,6 @@ capillary preset, 0.5 with no preset) and the Kα2/Kα1 ratio of 0.5.
 instrument. Where it is unknown the package acts on nothing geometry-specific and reports
 that it did not.
 
-### Inherited
-
-- **2026-11-15, from the issue triage (issue #1555): evidence on whether an X-ray
-  geometry's plan frees axial asymmetry; the decision is held for the maintainer.** The
-  reporter proposes that the skill's worked default (§10, `mccusker_structural`) add a
-  last stage freeing FCJ S/L and H/L, tied equal and started at 0.02, on X-ray data,
-  Bragg-Brentano and capillary. Today only `lab_bragg_brentano` frees it, and the skill
-  reserves that plan for a fit where something outside pins zero or displacement. The
-  issue's comment asks whether the capillary plan should free it by default. Measured
-  by the reporter at `a23d06e14`, not rerun here, χ²_red without and with the stage:
-  SRM 660c LaB₆ 7.540 → 4.052 (and `RESOLUTION_NOT_POSITIVE` appears, the Caglioti
-  width going negative once FCJ is free), SRM 1976a 5.430 → 4.139, FAP 2.798 → 2.551,
-  11-BM Si 640c 1.532 → 1.336, NAC + CaF₂ 9.402 → 7.884; a synthetic null and HB-2A
-  neutron data do not move, and the neutron axial term sits on its floor. The cell
-  moves on both 11-BM kits: Si 640c 5.430877 → 5.431093 Å (+40 ppm, 5-29× the FCJ fit's
-  esd), NAC +46 ppm. Two rules bear on it. Root CLAUDE.md forbids an Rwp comparison as a
-  new default's evidence, and the χ² table is that kind; the cell shift is not, but
-  nobody has said which cell is nearer a certificate independent of the 11-BM
-  wavelength calibration. And this WP's ruling B7 keeps a *calibrated* instrument's
-  axial terms fixed in the geometry-picked plan. McCusker et al. (1999), *J. Appl.
-  Cryst.* 32, 36-50, p. 41, calls an axial-divergence asymmetry function essential.
-  *Checked against the tree at `98d7ba8e3`:* `mccusker_structural` frees no axial
-  path. `lab_bragg_brentano` frees `axial_sl`, and so does `lab_calibrate`, which the
-  issue does not mention; neither frees `axial_hl`.
-
-- **2026-11-05, from the issue triage (issue #1409): ten leftovers from PR #1405.** The issue
-  holds each in full, by number. Most describe the PR's head, so they were read, not run.
-  Checked at `541f0daf7`:
-  - **Items 1 and 6, joint fits.** Item 1 is stale in part. `multi.py` no longer runs
-    `PLAN_PRESETS[name]()`: WP-2102 (#1413) moved both call sites to `resolve_plan(plan, mode)`,
-    at lines 1667 and 1784, so a joint fit now takes the mode substitution. What stays open is
-    the geometry addition, which is a per-histogram fact, and `instrument_at_defaults`, which
-    `multi.py` still never writes. WP-2103 (the joint fit's verbs) touches the same call sites.
-  - **Items 3, 4 and 5.** These are cases (4), (1) and (2) of the Mike Gaultois entry below.
-    PR #1405 left them open.
-  - **Items 2 and 8 ask for a ruling.** Item 2: whether the importers that assume a geometry
-    read `unstated` instead, which changes what a stored calibration opens as. Item 8: whether
-    an explicitly named preset that frees the zero also gains the displacement on Bragg-Brentano.
-    Both travel with PR #1405's seven provisional choices.
-  - **Items 7, 9 and 10** stand on the PR's code: a stored plan keeps the geometry it was stored
-    under, Le Bail and Pawley fits list a held polarisation they do not rest on, and a texture
-    block on an unstated geometry is refused at compile and not at build.
-
-- **From WP-2002 (2026-10-21, 5th session, PR #1085).** Every preset now ends in a closing stage that frees the union of its globs at 1e-3 windows (`RefinementPlan.closing_stage`); a geometry-picked preset inherits it with nothing to add, and its stage-list tests count it (`plan.run_stages()`).
-- **Renumbered 2026-10-20.** Filed on WP-2002's branch as WP-2013 while main gave 2013 to
-  the stale-text WP; this file is the same WP under its new number.
-- **From the second read of WP-2002's batch (Mike Gaultois, PR #1050, 2026-10-20), agreed
-  by the maintainer the same day.** Four cases the geometry-led plan should answer.
-  (1) A caller who arrives with a calibrated instrument profile (an instrument-parameter
-  file, or `load_instrument_profile`) still gets `instrument.profile.u, v, w, x, y` freed by
-  `mccusker_default` (`strategy/staged.py`, ~line 379), where practice holds the instrument
-  and refines the sample broadening; the instrument/sample split is degenerate within one
-  pattern, so this is caller information like the geometry (B7.1 (a)). (2) A QPA caller
-  holds a minor phase's cell, coordinates and B and refines only its scale, while the
-  default plans free every phase's structure; the absent-phase hold covers only a phase
-  under 3σ (B7.1 (b)). (3) The `debye_scherrer` preset holds polarisation K at 0.99, which
-  matches 11-BM's instrument files and not a lab capillary with a Cu tube; K trades with
-  Biso (a wrong K moved Biso by 12σ in WP-2002's batch). Make it required, or default it to
-  the "not stated" state this WP introduces (B9.13). (4) The preset goniometer radius of
-  217.5 mm scales the reported displacement by R/217.5 on any other goniometer; the preset
-  could refuse a missing radius, as `Geometry(kind="bragg_brentano")` already does (B9.15).
-
-- 2026-10-31, from the issue triage (issue #1233): on the NIST SRM 660c
-  certification pattern (`tests/data/nist_srm660c_100a.cif`, Bragg-Brentano,
-  Cu Kα, R = 217.5 mm, 20.3-150.9°), `pawley_default` and `profile_only` free
-  the zero and leave specimen displacement at 0, and return a = 4.157067 /
-  4.157065 Å, +69 ppm from the certificate cell at the scan's temperature
-  (4.156780 Å). The NIST protocol (zero held at 0, displacement and axial
-  divergence freed) returns +24 ppm in both modes, so the plan accounts for
-  about 45 ppm of cell bias, with the offset and axial terms not separated.
-  The mechanism: below 90° the zero and the −2s·cosθ/R displacement are
-  near-collinear (correlation −0.9999 with the cell, 20-90°), above 90° they
-  separate, and a displacement fitted as a zero leaves a tanθ-shaped remainder
-  the cell absorbs (about 80 ppm on unweighted positions at s = 0.079 mm).
-  Checked against the tree at d87c8cc91: both structure-free presets free
-  `instrument.zero_shift` and no displacement, and `PLAN_PRESETS` remaps
-  `mccusker_default` to them for `mode="lebail"` and `mode="pawley"`, so this
-  WP's geometry-picked default must cover that remap too, not only
-  `mccusker_default`. The numbers were not re-run in triage. The issue's other
-  two suggestions (a report finding when the free offset's angular form does
-  not match the declared geometry; documentation that cell accuracy from a
-  standard needs the instrument's aberration model) fit this WP's notification
-  and manual tasks. SRM 660c is a candidate for the lab Bragg-Brentano family
-  in the measurement task, with the certificate as the reference; issue #1259
-  asks for the Le Bail/Pawley validation row on the same data.
-
 ## Non-goals
 
 - The limits half of B9 (occupancy, March-Dollase r): WP-2002's demotions.
@@ -226,6 +139,26 @@ that it did not.
 - WP-2002 `2002-batch/rulings.md` § B7, § B9 and § Third round.
 
 ## Handover log
+
+- **2026-12-13 (close)** — closed by a bookkeeping PR (#2217) after PR #1405 merged on
+  2026-12-11. The work this WP was for has shipped. A Bragg-Brentano fit on the default plan
+  refines the specimen displacement and holds the zero, a hand-built instrument states no
+  geometry and the fit says so, and the result lists the instrument values it held at package
+  defaults. Nothing was decided at the close. Every leftover moved to a successor, WP-2369, so
+  closing this file loses none of them.
+  *Done*: all ten tasks were already ticked; the Status line read "in review" only because the
+  merge was never recorded (PR #1405 merged at `d49eaadb9`). The `### Inherited` section is
+  consumed and the `Priority:` line deleted, as a close requires; the narrative is in
+  `docs/milestones/v1.14.md`. *Carried to WP-2369, undecided*: issue #1555 (whether an X-ray
+  plan frees axial asymmetry by default); issue #1409 items 1 and 6 (a joint fit's geometry
+  addition and its `instrument_at_defaults`); items 2 and 8 (the importers' stated geometry,
+  and whether a named preset that frees the zero gains the displacement), both waiting on a
+  ruling. Also carried, because the tree at `a38968482` still shows them open: #1409 items 3,
+  4, 5, 7, 9 and 10, Michael Gaultois's K = 0.99 case, and issue #1233's two remaining
+  suggestions. Why a new WP: no open WP owns this seam; WP-2103 owns a joint fit's verbs and
+  shares only the `multi.py` call sites. *Priority* was P2 (2026-10-19), not P1, so no release
+  is owed by this close.
+  Next: WP-2369's first task, the brief on items 2, 8 and #1555.
 
 - **2026-12-09 (review round 2 of PR #1405)** — answers the maintainer's review at `62c28207f`.
   *Ruled by the maintainer, 2026-12-09* (the review's words): "the Bragg-Brentano default stands
