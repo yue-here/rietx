@@ -27,6 +27,9 @@ and every function named below is on main at `d3ee6cddd`. None of the four is me
    fewer parameters reach, and it pays ln N_eff more per pinned member (about 6.9 at N_eff = 1001). Whether
    a freed parameter that stays on its bound counts toward k is a model-selection question. Practice has
    not been read for it, so read it before ruling (`_predicted_delta_bic`, `_bounded_group`).
+   WP-2350 (2026-12-22) made the unbounded form common: a tie now takes in a twin the free parameters
+   absorb, and pays for two where the data see one direction. NAC's CaF₂ occupancies are +4.3 each
+   alone and −1.5 as a pair, and freeing either realised +1.1.
 3. **The group shortcut and the unbounded gain solve slightly different problems.** `_bounded_group` checks
    whether the minimum-norm step lies inside the box, using every member's projected column.
    `one_parameter_gains` computes the unbounded joint gain after dropping columns it finds absorbed. On a

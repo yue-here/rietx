@@ -271,6 +271,38 @@ def test_build_a_twin_the_absorption_gate_took_still_ties():
     assert alone.groups == [] and [p.path for p in alone.non_separable] == ["absorbed"]
 
 
+def test_build_an_absorbed_twin_survives_the_top_n_cut():
+    """``top_n`` cuts the tie, and the absorbed member is still reported."""
+    jac, r = _twins_either_side_of_the_absorption_gate()
+    lead = np.random.default_rng(67).standard_normal(len(r))
+    lead -= jac[:, :2] @ np.linalg.lstsq(jac[:, :2], lead, rcond=None)[0]
+    lead /= np.linalg.norm(lead)
+    jac, r = np.column_stack([jac, lead]), r + 80.0 * lead
+    cands = [("listed", 1, {}), ("absorbed", 2, {}), ("lead", 3, {})]
+    cut = _build(jac, r, [0], cands, top_n=1)
+    assert _member_paths(cut) == ["lead"]
+    assert [pc.path for pc in cut.non_separable] == ["absorbed"]
+    full = _build(jac, r, [0], cands)
+    assert [len(g.members) for g in full.groups] == [1, 2] and full.non_separable == []
+
+
+def test_build_rho2_reads_the_link_between_two_absorbed_members():
+    """One listed candidate and two absorbed ones: the group holds together
+    up to its second-strongest link, wherever that link is."""
+    rng = np.random.default_rng(71)
+    m = 400
+    q, _ = np.linalg.qr(rng.standard_normal((m, 4)))
+    free, own, e1, e2 = q.T
+    dirs = [own, own + 0.20 * e1, own + 0.22 * e1 + 0.03 * e2]
+    jac = np.column_stack([free, dirs[0], dirs[1] + 8.0 * free, dirs[2] + 8.0 * free])
+    r = rng.standard_normal(m) + 60.0 * own
+    [g] = _build(jac, r, [0], [("a", 1, {}), ("b", 2, {}), ("c", 3, {})]).groups
+    r2 = sorted((u @ v) ** 2 / ((u @ u) * (v @ v))
+                for u, v in [(dirs[0], dirs[1]), (dirs[0], dirs[2]), (dirs[1], dirs[2])])
+    assert len(g.members) == 3 and r2[0] < r2[1] - 1e-3
+    assert g.rho2 == pytest.approx(r2[1], rel=1e-9)
+
+
 def test_build_lists_what_the_floor_keeps_out_and_says_when_bic_admits_it():
     """White residuals on 200 points: ln N is under the floor's 9, so a
     planted gain of 7 is below the floor and ΔBIC still admits it (WP-2350)."""

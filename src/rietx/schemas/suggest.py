@@ -174,8 +174,9 @@ class SuggestionResult(Base):
     separable candidates whose leverage clears the floor only with their
     bounds ignored (``gain_unbounded`` above ``noise_floor``, ``gain`` at or
     below it): the data would move them, and their box will not (WP-1998).
-    Every scored candidate is in exactly one of the four lists, unless
-    ``top_n`` cut its group.
+    Every scored candidate is in exactly one of the four lists, except a
+    separable one whose group ``top_n`` cut; an absorbed member of a cut group
+    is in ``non_separable``.
 
     ``noise_floor`` is the applied ``SUGGEST_MIN_GAIN · max(chi2_red, 1)``,
     stored so the serialized result explains its own gate.

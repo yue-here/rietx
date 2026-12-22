@@ -147,13 +147,14 @@ def _holding_r2(comp: Sequence[int], linked: dict[tuple[int, int], float]
 
     Links join from the strongest down, and the one that completes the
     component is returned: above that ρ² the group would split.  For a pair
-    it is their ρ²; ``None`` for a component of one.
+    it is their ρ²; ``None`` for a component of one.  Links that leave
+    ``comp`` are ignored.
     """
     left = {i: {i} for i in comp}
     if len(left) < 2:
         return None
     for (a, b), r2 in sorted(linked.items(), key=lambda kv: -kv[1]):
-        if a in left and left[a] is not left[b]:
+        if a in left and b in left and left[a] is not left[b]:
             merged = left[a] | left[b]
             if len(merged) == len(comp):
                 return r2
@@ -284,7 +285,8 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     figure rides beside it as ``gain_unbounded``.  A candidate whose
     unbounded gain clears the noise floor and whose reachable one does not
     is listed in ``bound_limited``, and every other separable one at or
-    below the floor in ``below_floor``: each scored candidate is in one list.
+    below the floor in ``below_floor``: each scored candidate is in one list,
+    unless ``top_n`` cut the group of a separable one.
 
     ``esd_inflation`` is the Bérar-Lelann factor of the state's data rows;
     ΔBIC is charged at ``effective_sample_size`` of it (#270), and at the raw
@@ -352,7 +354,7 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
                 if pc.absorption > SUGGEST_ABSORPTION_MAX]
     survivors += [(c, pc) for c, pc in absorbed if pc.gain > floor]
     links: dict[tuple[int, int], float] = {}
-    for a in range(n_listed):
+    for a in range(len(survivors)):
         ca = survivors[a][0]
         others = [(survivors[b][0].index, str(b)) for b in range(a + 1, len(survivors))]
         if not others:
@@ -362,11 +364,12 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
                       if r2 > SUGGEST_GROUP_R2})
 
     groups: list[CandidateGroup] = []
-    tied: set[str] = set()
-    for comp in _union_find_groups(len(survivors), list(links)):
+    # only a listed candidate's links form a group; one between two absorbed
+    # candidates only says how strongly a group they are both in holds together
+    joins = [ab for ab in links if ab[0] < n_listed]
+    for comp in _union_find_groups(len(survivors), joins):
         if min(comp) >= n_listed:       # absorbed, and no listed one's twin
             continue
-        tied.update(survivors[i][1].path for i in comp)
         members = sorted((survivors[i][1] for i in comp),
                          key=lambda pc: (-pc.gain, pc.path))
         if len(members) == 1:
@@ -385,6 +388,9 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
                                                  chi2_state, n_rows)))
     groups.sort(key=lambda g: (-g.gain, g.members[0].path))
     groups = groups[:top_n]
+    # read after the cut, so an absorbed twin whose group ``top_n`` dropped is
+    # still reported
+    tied = {pc.path for g in groups for pc in g.members}
     non_separable = [pc for _, pc in absorbed if pc.path not in tied]
 
     return SuggestionResult(

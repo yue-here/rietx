@@ -1,6 +1,6 @@
 # WP-2350 — The audit rows WP-2002 handed to nobody
 
-Milestone: generality · Status: 🔄 2026-12-22 — claimed by @yue-here (ghostshift runner): the three suggestion cut-offs
+Milestone: generality · Status: 🔄 2026-12-22 — of the three suggestion cut-offs, the tie cut is tiered 2 and the noise floor 3 (PR #2492); the overlap cut stays unaudited until Yue answers § Settled: the three cut-offs. All other rows are tiered
 Track: The audits
 Depends on: 2002
 
@@ -409,6 +409,37 @@ independent value.
 ```
 
 ## Handover log
+
+- **2026-12-22** — `suggest` decides which fixed parameters to list by three cut-offs, and each has now
+  been tested on eight standards (PR #2492, a ghostshift runner). Two are settled with their sources. The
+  third leaves out parameters that overlap strongly with the free ones. It keeps its value, because the
+  test decided neither way: the predicted gains were right, and the values that came out were wrong.
+  `suggest` also stops presenting one of a phase's two occupancies as the data's own choice when the other
+  fits equally well. No number the summary prints changed on the eight.
+  *Done.* `CandidateGroup.rho2` and `SuggestionResult.below_floor`. The summary counts candidates on both
+  sides of the floor. An overlapping candidate joins the group of a listed one it is a twin of, so
+  `resolved` is False there. `SuggestionResult.summary` no longer says "converged" where ΔBIC admits a
+  candidate below the floor. `SUGGEST_GROUP_R2` tier 2, `SUGGEST_MIN_GAIN` tier 3; both off
+  `UNAUDITED_BASELINE`.
+  *Measured.* § Measured: the cut-offs on the bounded gain. GATES
+  *Review.* `/code-review high --fix` found two defects, both fixed with a test. An absorbed twin
+  vanished from the result when `top_n` cut its group, on NAC at the default `top_n`. `rho2` read low for
+  a group with two absorbed members.
+  *Generality.* The `generality-review` judge held `SUGGEST_GROUP_R2` at tier 2, for the number and not
+  for the abstention, since GSAS-II lists a pair and withholds nothing. It held `SUGGEST_MIN_GAIN` at
+  tier 3 and found it sets no warning's or action's threshold, so the row reads `approved_by="checked"`.
+  It held `SUGGEST_ABSORPTION_MAX` at `unaudited` and the tie across the cut. Its corrections, all
+  applied: brucite's oxygen z starts at 0.2216 and not at 0, so its fall in χ² is a wrong structure
+  fitting better; ΔBIC can admit a gain under the floor up to about 8100 points, or at any length where
+  χ²_red is under 1; the constant's comment said "calibrated" for a convention; NAC's admitted groups go
+  to 8 with the new tie. Two effects it named: a tie is charged for two parameters where the data see one
+  direction (now in WP-2115), and two listed parameters could join through an absorbed third (no real case).
+  *Settled by Claude, checked blind*: § Settled: the three cut-offs, with the alternatives.
+  *Question for the maintainer*: § Settled, "does an overlapping parameter count as worth freeing".
+  *Gotcha.* A coordinate's logged value is a step from its stored start, so a 0 there is not a
+  coordinate of 0. The first draft of § Measured, and the brief the blind checker read, had this wrong.
+  *Next.* Yue's answer. For option 1, tier `SUGGEST_ABSORPTION_MAX` 3 with his date and close the WP.
+  Options 2 and 3 change the summary line first, and 3 needs a test for exact width twins.
 
 - **2026-12-21** — a repair (ghostshift runner, close-only PR #2448). PR #2204 merged on
   2026-12-19 with no entry here, so the session-start scan flagged this WP. The entry below
