@@ -1059,8 +1059,8 @@ ROWS: tuple[Row, ...] = (
     Row("CIF_SITE_LISTED_TWICE", "code", tier=1, ambiguity=1,
         evidence=('read the raise site at cif.py:465-535 (_drop_listed_twice) and its pair '
                   'finder cif.py:414-440: fires when a listed site of the same species lies '
-                  'within TWIN_DISTANCE (0.02 A) of an image of another, their occupancies sum '
-                  'past 1 + OCCUPANCY_TOLERANCE, and nothing else tells them apart (occupancy to '
+                  'within DUPLICATE_COORD_TOL (0.005 of a cell edge, per axis) of an image of '
+                  'another, their occupancies sum past 1 + OCCUPANCY_TOLERANCE, and nothing else tells them apart (occupancy to '
                   'OCCUPANCY_TOLERANCE, B and U^ij to DUPLICATE_U_TOLERANCE, disorder assembly '
                   'and group exactly, and the image moment where either carries one); the copy '
                   'is dropped; any difference is refused by name '
@@ -5503,21 +5503,29 @@ ROWS: tuple[Row, ...] = (
                   "0.2 A apart enters the reach is 200 A (0.2 / (2 x 5e-4); P m m m, "
                   "c = 200 A, a site at z = 5e-4 gives a pair 0.200 A apart and merges "
                   "8 -> 4)")),
-    Row("rietx.crystallography.symmetry.TWIN_DISTANCE", "constant", value=0.02,
+    Row("rietx.crystallography.symmetry.DUPLICATE_COORD_TOL", "constant", tier=3, value=0.005,
         evidence=("decides whether one listed site is another's image: same species, "
                   "occupancies summing past 1 + OCCUPANCY_TOLERANCE, and an operation "
-                  "carrying one within 0.02 A of the other (cif._sites_listed_twice); "
-                  "CIF_SITE_LISTED_TWICE (#765) then drops or refuses "
-                  "(cif._drop_listed_twice). After #1014's round 4 it no longer decides a "
-                  "site's own twin (TWIN_COORD_TOL does). "
-                  "tests/test_cif_sites_coincide.py::test_an_orbit_listed_twice_is_counted_"
-                  "once. Synthetic files only: the 16 real CIFs on disk (14 under "
-                  "tests/data, 2 bundled examples; probe of 2026-11-17) fire none of the "
-                  "site or cell codes. A fixed Cartesian bar, unlike TWIN_COORD_TOL's "
-                  "fractional one; fails on a duplicate typed to two decimals in a 20 A "
-                  "cell (0.1 A apart, outside: both copies kept, the orbit counted "
-                  "twice). GSAS-II has no duplicate test"
-                  ". The generality judge (2026-12-07) called it weak: a split site never reaches the distance test, since a pair whose occupancies sum to at most 1 + OCCUPANCY_TOLERANCE is skipped first, so the narrow reach protects nothing, while a duplicate typed to two decimals in a large cell is counted twice in silence. It sets the reach of an automatic action, so its tier is the maintainer's")),
+                  "carrying one within 0.005 of the other on every fractional axis "
+                  "(cif._sites_listed_twice); CIF_SITE_LISTED_TWICE (#765) then drops or "
+                  "refuses (cif._drop_listed_twice). Half the last digit of a coordinate "
+                  "typed to two decimals. Measured on 1358 CIFs, 686 distinct structures "
+                  "(WP-2006 handover, 2026-12-22): it catches every planted copy typed to "
+                  "two decimals, where the 0.02 A bar it replaces caught 5.6 %, and reaches "
+                  "no pair of distinct atoms among 2.26 million; 0.01 reaches 245, in 7 "
+                  "structures. Fails on a file whose distinct, fully occupied atoms of one "
+                  "species lie within it: the nearest measured is 0.0057 (0.071 A), "
+                  "unresolved disorder left at full occupancy. A split site never reaches the "
+                  "test, since a pair whose occupancies sum to at most 1 + "
+                  "OCCUPANCY_TOLERANCE is skipped first "
+                  "(tests/test_cif_sites_coincide.py)"),
+        grounds=("Counting one orbit twice doubles its share of every structure factor, and "
+                 "the drop is a warning that names both labels; copies that differ in any "
+                 "property are refused, never chosen between. Approved at its value by the "
+                 "maintainer (WP-2006 § Rulings 16). Practice is unsettled: GSAS-II has no "
+                 "duplicate-row test, and the special-position reaches surveyed run from 1e-4 "
+                 "of an edge (pymatgen) to 0.5 A (cctbx), docs/practice.md."),
+        approved="2026-12-22"),
     Row("rietx.crystallography.symmetry._TWIN_SEARCH_FACTOR", "constant", tier=1, value=3.0,
         evidence=("arithmetic: a rotation of a crystal-axes site group has entries 0 and +-1, so "
                   "its rows sum to at most 2 in absolute value and |(R - I) d|inf <= 3 |d|inf; "
@@ -11378,7 +11386,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.representation.order_parameter.ISOTROPY_ATOL",
     "rietx.crystallography.spherical_harmonics._TOL",
     "rietx.crystallography.symmetry.SITE_TOL",
-    "rietx.crystallography.symmetry.TWIN_DISTANCE",
     "rietx.crystallography.symmetry._SNAP_MESSAGE_SITES",
     "rietx.gui.imports.MAX_UPLOAD_BYTES",
     "rietx.gui.imports.PREVIEW_POINTS",

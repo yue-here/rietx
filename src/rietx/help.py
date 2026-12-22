@@ -2637,7 +2637,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "CIF_SITE_LISTED_TWICE": HelpEntry(
         title="One site listed twice, second dropped",
         description=(
-            "Two sites of the same species lie on one symmetry orbit and share their "
+            "Two sites of the same species lie on one symmetry orbit, to within 0.005 of "
+            "a cell edge on every axis, and share their "
             "occupancy and other properties. The file lists the same atoms twice, and "
             "counting both would double them in the cell. The reader dropped the second. "
             "Nothing needs changing if the two labels are one site. If they are meant as "
