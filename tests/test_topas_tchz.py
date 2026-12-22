@@ -542,7 +542,7 @@ def test_one_phase_with_a_pawley_block_reads_without_a_keyword(tmp_path, tail):
 def test_a_fold_that_cancels_to_rounding_is_not_a_negative_w(tmp_path):
     """Slots 3 and 4 fold into W, and 0.3 + (-0.1 - 0.2) is -5.6e-17: rounding,
     the same part in 1e9 that the Gaussian check forgives."""
-    call = ("TCHZ_Peak_Type(!a, 0.004, !b, 0.002, !c, 0.3, !d, -0.1, !e, 0.008, "
+    call = ("TCHZ_Peak_Type(!a, 0.5, !b, 0.002, !c, 0.3, !d, -0.1, !e, 0.008, "
             "!f, 0.0)").replace("!d, -0.1", "!d, -0.30000000000000004")
     model = _with_call(tmp_path, call)
     ref, _ = case_nacl_xray()
