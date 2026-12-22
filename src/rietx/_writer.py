@@ -182,23 +182,20 @@ def turn(root: str | Path) -> Iterator[None]:
     with _guard:
         mine = _turns.setdefault(_key(root), _Turn())
     with mine.lock:
-        folder = _lock_folder(root) if mine.depth == 0 else None
+        unlock = _lock_folder(root) if mine.depth == 0 else None
         mine.depth += 1
         try:
             yield
         finally:
             mine.depth -= 1
-            if folder is not None:
-                from fcntl import LOCK_UN, flock
-
-                flock(folder, LOCK_UN)   # a forked child may hold a copy of it
-                os.close(folder)
+            if unlock is not None:
+                unlock()
 
 
-def _lock_folder(root: Path) -> int | None:
-    """An open, locked descriptor of ``root``, or ``None`` where there is no lock."""
+def _lock_folder(root: Path) -> Callable[[], None] | None:
+    """Lock ``root`` and return what unlocks it, or ``None`` where there is no lock."""
     try:
-        from fcntl import LOCK_EX, flock
+        from fcntl import LOCK_EX, LOCK_UN, flock
 
         folder = os.open(root, os.O_RDONLY)
     except (ImportError, OSError):   # Windows, a browser's Python, no such folder
@@ -208,7 +205,14 @@ def _lock_folder(root: Path) -> int | None:
     except OSError:                  # a network disk without locks
         os.close(folder)
         return None
-    return folder
+
+    def unlock() -> None:
+        try:
+            flock(folder, LOCK_UN)   # closing is not enough: a forked child may
+        finally:                     # hold a copy of the descriptor
+            os.close(folder)
+
+    return unlock
 
 
 def project_root_of(log: Path) -> Path | None:
