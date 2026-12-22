@@ -1180,6 +1180,33 @@ def _unsupported_silent() -> list:
                 path="phases.0.gauss_size", value=0.0, stderr=1.0, vary=True)]))
 
 
+def _flat_rotation_fit(truth: tuple, *moment: str) -> list:
+    """``result.diagnostics`` of #599's rhombohedral fixture fitted from the
+    start (3, 0.2, 0.2), freeing ``moment`` paths in the moment stage (all of
+    them where none is named), so the stationary-angle round that reads the
+    flat-rotation guard has run."""
+    from tests.test_magnetic import _fit, _rh_stages, _rhombohedral
+
+    _, result = _fit(_rhombohedral(truth), _rhombohedral((3.0, 0.2, 0.2)),
+                     stages=_rh_stages(*moment))
+    return result.diagnostics
+
+
+def _flat_rotation_fires() -> list:
+    """#1576 Q6: the azimuth left out of the stage's plan, so the polar angle
+    slides along a rotation the powder cannot see and stops 27.84 deg from
+    [111]."""
+    base = "phases.0.atoms.0.moment"
+    return _flat_rotation_fit((1.5, 2.0, 3.0), f"{base}.dof0", f"{base}.dof1")
+
+
+def _flat_rotation_silent() -> list:
+    """The shipped plan frees every angle, so the hold turns the moment onto
+    the axis's meridian and the guard reads the rotation as out of the free
+    span, on a moment along [111]."""
+    return _flat_rotation_fit((2.0, 2.0, 2.0))
+
+
 def _minima_tied(gap: float, *, off_one_site: bool = False) -> list:
     """``_minima_tie`` for two minima ``gap`` apart in ΔBIC at N_eff = 250
     (width 6): the swapped assignment, or with ``off_one_site`` two stops of
@@ -1960,6 +1987,8 @@ SILENCE: dict[str, Pair] = {
         _ff_range_fires, _ff_range_silent, "tests/test_magnetic_form_factor_range.py"),
     "MAGNETIC_ION_ASSUMED": Pair(
         _bare_ion_fires, _bare_ion_silent, "tests/test_magnetic_bare_label.py"),
+    "MOMENT_ANGLE_FLAT_ROTATION": Pair(
+        _flat_rotation_fires, _flat_rotation_silent, "tests/test_magnetic.py"),
     "MOMENT_MINIMA_TIED": Pair(
         _minima_tied_fires, _minima_tied_silent,
         "tests/test_pair_diagnostic_class.py"),

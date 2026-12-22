@@ -201,6 +201,7 @@
   "diagnostics:MAGNETIC_WIDTH_UNMODELLED",
   "diagnostics:MICROABSORPTION_SKIPPED",
   "diagnostics:MODEL_FAR_FROM_DATA",
+  "diagnostics:MOMENT_ANGLE_FLAT_ROTATION",
   "diagnostics:MOMENT_ANGLE_STATIONARY",
   "diagnostics:MOMENT_MINIMA_TIED",
   "diagnostics:MOMENT_PAIR_DEGENERATE",
