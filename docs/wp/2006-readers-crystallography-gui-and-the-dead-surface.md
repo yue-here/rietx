@@ -364,7 +364,9 @@ reading defaults.
   *Measured* (rietx 1.15.0.dev0, `.venv [dev]`, darwin/arm64): the reader claiming each of
   the 232 files under `tests/data` is the same on main and here. The full fast suite was not run locally on the final tree, since three runs held the
   shift's suite lock ahead of it; CI's run on PR #2192 is that check, and the PR body has
-  the targeted counts.
+  the targeted counts. That CI run (50950434607) failed on one test in `tests/test_exponential_tail.py`,
+  once per GSAS writer. It wanted a not-written row even with no peak tail declared, and Ruling 9 ended that
+  row for an instrument that loses nothing. The test now wants no row there, and one naming the tail with one.
   `tests.reader_output` exits 0, unchanged against main. `tests/test_series_preset_ramp.py`
   (slow) passes with the capillary declared. The nightly's other slow rows were not run.
   Next: (1) Yue's answer on (a) and (b); (a) as a warning needs a new code and its rows.
