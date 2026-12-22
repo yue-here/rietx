@@ -122,7 +122,10 @@ pattern), unequal lists, a weight that is not positive.
 
 **Measured** (arm64 macOS, `[dev]` venv).
 
-- Fast selection: queued behind other suites when this was written.
+- On current main merged in: the solver's tests and the tree-wide checks, 2082 passed and 2 skipped
+  (`-m "not slow"`); the solver's slow rows, 6 passed. The whole fast selection did not run here,
+  since other suites held this machine for over an hour. CI runs it on the PR. 13 tests are new, 12
+  of them fast.
 - PbSO₄, X-ray Cu Kα and neutron 1.909 Å, Pb and S held, 1000 sweeps: every O within 0.016 Å of the
   single-crystal position in 8 of 8 seeds. χ² over floor is 1.81 for X-ray and 4.85 for neutron.
   Either pattern alone also finds it in 8 of 8, so this row does not show the gain.
