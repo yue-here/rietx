@@ -1,12 +1,12 @@
 - The NeXus/HDF5 reader reads a time-of-flight pattern whose `NXdata` group declares
   an axis named `tof` or `time_of_flight` in microseconds (or one in Mantid's unit word
-  `TOF`), onto `PatternData.tof`; it refused one before. An axis in microseconds under
-  any other name (`delay`, `time`, `x`) is still refused, and the message now says why
-  and how to rename it. A flight-time axis with no unit or another unit, or one the
+  `TOF`), onto `PatternData.tof`; it refused one before. An axis in `us` or
+  `microsecond` under any other name (`delay`, `time`, `x`) is still refused, and the
+  message now says why and how to rename it. A flight-time axis with no unit or another unit, or one the
   reader found by search rather than a declaration, is still refused. A declared 2θ
   axis is still the abscissa whatever the other axis is, so a 2θ reel against a delay in
   µs reads one pattern per delay as before. `list_scans` now refuses a file whose axis
-  is in microseconds where `read_pattern` does; it listed it before.
+  is in microseconds where `read_pattern` does. It listed such a file before, in degrees.
 - The intensity basis of such a pattern comes from the signal's `@units` (a count per µs
   is `'density'`, any other count `'counts'`), as the `.xy` reader takes it from the y
   unit. With no such unit it is `None`, `PATTERN_INTENSITY_BASIS_UNKNOWN` says so, and a

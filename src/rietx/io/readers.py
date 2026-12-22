@@ -291,8 +291,8 @@ def _axis_diagnostics(data: PatternData, fmt: PatternFormat,
     A statement about **an angle**, so it abstains on a time-of-flight axis: a
     flight time in µs violates the [0, 180] bound by construction, and the
     reader that put it on ``pattern.tof`` did so off a declaration (a GSAS
-    bintype, a Mantid unit line, an NXdata axis named a flight time in µs),
-    which is the evidence this range check exists to stand in for when a
+    bintype, a Mantid unit line, an NXdata axis declared a flight time), which
+    is the evidence this range check exists to stand in for when a
     format gives none."""
     if data.axis != "two_theta":
         return []

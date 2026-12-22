@@ -591,7 +591,7 @@ def _silicon_and_bank():
 def test_a_declared_flight_time_axis_is_read_with_the_basis_unknown(tmp_path):
     """A declared µs axis reads onto ``PatternData.tof``, silently as to the
     axis (the policy's second row).  No NXdata field but the signal's unit can
-    state the intensity basis, and this signal states none, so the basis is
+    settle the intensity basis, and this signal states none, so the basis is
     ``None``, the reader says so, and a fit refuses until the caller declares
     it, the shape ``gsas`` and ``xy`` have (``require_intensity_basis``)."""
     _, block = reel(n_scans=1)
@@ -928,19 +928,58 @@ def test_a_flight_time_is_declared_by_name_in_microseconds_or_by_the_unit_word(
 
 @pytest.mark.parametrize("name,units,what", [
     ("tof", None, "no unit stated"), ("tof", "ms", "in 'ms'"),
+    ("tof_ms", "us", "in 'ms' by its name and in 'us' by its unit"),
+    ("d_tof", "us", "rename the dataset 'd_tof' to 'tof'"),
     ("two_theta", "us", "contradicts itself"), ("q", "microsecond",
                                                  "contradicts itself")])
 def test_a_flight_time_without_a_microsecond_unit_is_refused(name, units, what,
                                                              tmp_path):
     """A flight-time name in no unit or another is not read (the container
     holds µs, and the reader does not pick the file's unit), and a µs unit on
-    an axis named for another quantity contradicts itself."""
+    an axis named for another quantity contradicts itself, as a name with one
+    unit of time does in another.  ``list_scans`` refuses each in the same
+    words."""
     _, block = reel(n_scans=1)
     path = write_nexus(tmp_path / "t.nxs", _TOF, block[0], axis_name=name,
                        axis_units=units)
     with pytest.raises(ValueError, match=what) as refusal:
         rx.read_pattern(path)
     assert "t.nxs" in str(refusal.value)
+    with pytest.raises(ValueError) as listing:
+        list_scans(path)
+    assert str(listing.value) == str(refusal.value)
+
+
+@pytest.mark.parametrize("name,units,codes", [
+    ("x", "usec", ["PATTERN_X_AXIS_ASSUMED"]),
+    ("delay", "microsec", ["PATTERN_X_AXIS_ASSUMED"]),
+    ("two_theta", "usec", []), ("two_theta", "TOF", [])])
+def test_a_spelling_of_microseconds_new_to_the_reader_refuses_nothing_it_read(
+        name, units, codes, tmp_path):
+    """Negative arm: ``usec``, ``microsec`` and ``TOF`` were unknown units
+    before flight times were read, so an axis within 180 under a name that is
+    no flight time read as 2θ.  They declare a flight time under its name (or
+    ``TOF`` under one that says nothing) and refuse nothing."""
+    tt, block = reel(n_scans=1)
+    pat, found = _read(write_nexus(tmp_path / "u.nxs", tt, block[0],
+                                   axis_name=name, axis_units=units))
+    assert pat.two_theta == pytest.approx(list(tt))
+    assert [d.code for d in found] == codes
+
+
+@pytest.mark.parametrize("name,units", [("time", "usec"), ("channel", "TOF")])
+def test_a_found_2theta_is_still_read_beside_a_time_of_its_length(name, units,
+                                                                  tmp_path):
+    """Negative arm: the search tier still takes the one axis whose name says
+    2θ over a bystander whose unit it did not know."""
+    tt, block = reel(n_scans=2)
+    path = write_bare_hdf5(tmp_path / "b.h5", tt, block)
+    with h5py.File(path, "a") as f:
+        f["entry1/data/tth"].attrs["units"] = "deg"
+        f[f"entry1/data/{name}"] = tt + 1.0
+        f[f"entry1/data/{name}"].attrs["units"] = units
+    pat, _ = _read(path, scan=0)
+    assert pat.two_theta == pytest.approx(list(tt))
 
 
 def test_a_flight_time_reel_reads_by_scan_against_its_temperatures(tmp_path):
@@ -978,8 +1017,8 @@ _BESIDE = [("q", "1/angstrom", "a momentum transfer Q"),
            ("tof", "ms", "flight time in 'ms'"),
            ("tof", None, "flight time with no unit stated"),
            ("two_theta", "rad", "an angle in radians"),
-           ("angle", "deg", "rename it 'two_theta'"),
-           ("x", "mm", "rename it 'two_theta'")]
+           ("angle", "deg", "rename the dataset 'angle' to 'two_theta'"),
+           ("x", "mm", "rename the dataset 'x' to 'two_theta'")]
 
 
 @pytest.mark.parametrize("beside", [None, *_BESIDE],
@@ -1007,8 +1046,8 @@ def test_an_axis_in_microseconds_not_called_a_flight_time_is_refused(
     assert f"d.nxs: /entry/data declares the axis {name!r} " \
            f"(/entry/data/{name}) in 'us'" in message
     assert "does not say what was timed" in message
-    assert f"If {name!r} is the neutron flight time, rename that dataset 'tof'" \
-        in message
+    assert f"If {name!r} is the neutron flight time, rename the dataset " \
+           f"{name!r} to 'tof', with its entry in @axes." in message
     assert "export the pattern against 2θ" in message
     if beside is not None:
         assert beside[2] in message
@@ -1018,11 +1057,15 @@ def test_an_axis_in_microseconds_not_called_a_flight_time_is_refused(
 
 
 def _rename(path, old, new):
-    """The edit a refusal asks for: the dataset and its ``@axes`` entry."""
+    """The edit a refusal asks for: the dataset, its ``@axes`` entry and its
+    ``@<axis>_indices``."""
     with h5py.File(path, "a") as f:
         data = f["entry/data"]
         data.move(old, new)
         data.attrs["axes"] = [new if n == old else n for n in data.attrs["axes"]]
+        if f"{old}_indices" in data.attrs:
+            data.attrs[f"{new}_indices"] = data.attrs[f"{old}_indices"]
+            del data.attrs[f"{old}_indices"]
 
 
 def test_the_refusals_edits_make_the_file_read(tmp_path):
@@ -1044,6 +1087,35 @@ def test_the_refusals_edits_make_the_file_read(tmp_path):
     assert pat.two_theta == pytest.approx(list(tt)) and found == []
 
 
+def test_the_refusals_edit_names_the_indices_attribute(tmp_path):
+    """Positive arm (the round-1b defect review): on a square reel whose
+    ``@delay_indices`` puts the axis on the first dimension, renaming the
+    dataset and ``@axes`` alone read the other dimension in silence."""
+    n = 50
+    block = np.arange(n * n, dtype=float).reshape(n, n)
+    path = write_nexus(tmp_path / "sq.nxs", 2000.0 + 4.0 * np.arange(n), block,
+                       axis_name="delay", axis_units="us", signal_units="counts")
+    with h5py.File(path, "a") as f:
+        f["entry/data"].attrs["delay_indices"] = 0
+    with pytest.raises(ValueError, match=r"with its entry in @axes and "
+                                         r"@delay_indices \(to @tof_indices\)"):
+        rx.read_pattern(path, scan=1)
+    _rename(path, "delay", "tof")
+    pat, _ = _read(path, scan=1)
+    assert pat.intensity == list(block[:, 1])
+
+
+def test_the_refusal_of_a_legacy_axis_names_no_axes_attribute(tmp_path):
+    _, block = reel(n_scans=1)
+    path = write_legacy_nexus(tmp_path / "l.nxs", _TOF, block[0])
+    with h5py.File(path, "a") as f:
+        f["entry/data"].move("two_theta", "delay")
+        f["entry/data/delay"].attrs["units"] = "us"
+    with pytest.raises(ValueError, match="rename the dataset 'delay' to 'tof'") as r:
+        rx.read_pattern(path)
+    assert "@axes" not in str(r.value)
+
+
 def test_two_axes_in_microseconds_and_neither_a_flight_time_are_both_named(
         tmp_path):
     _, block = reel(n_scans=3)
@@ -1051,7 +1123,7 @@ def test_two_axes_in_microseconds_and_neither_a_flight_time_are_both_named(
                        axis_units="us", series=("delay", [1.0, 2.0, 3.0], "µs"))
     for route in (lambda: rx.read_pattern(path, scan=0),
                   lambda: list_scans(path)):
-        with pytest.raises(ValueError, match="If one of them is the") as refusal:
+        with pytest.raises(ValueError, match="declares the axes 'delay'") as refusal:
             route()
         assert "'delay' (/entry/data/delay) in 'µs'" in str(refusal.value)
         assert "'time' (/entry/data/time) in 'us'" in str(refusal.value)
@@ -1193,14 +1265,39 @@ def test_a_unit_and_a_distribution_flag_that_disagree_leave_the_basis_unknown(
     assert pat.sigma is None
     assert [d.code for d in found] == ["PATTERN_INTENSITY_BASIS_UNKNOWN"]
     message = found[0].message
-    assert "the two disagree" in message
+    assert "contradicts itself on what a channel holds" in message
     assert f"/entry/data/counts has the unit {units!r}, which says {unit_says!r}" \
         in message
     assert f"/entry/data/tof has @distribution = {flag}" in message
-    assert f"({flag_says!r})" in message.split("@distribution")[1]
+    assert f"which says {flag_says!r}" in message.split("@distribution")[1]
     assert "pattern.intensity_basis" in found[0].suggestion
     assert "set pattern.sigma too" in found[0].suggestion
     assert pat.metadata["intensity_unit"] == units
+
+
+def test_a_contradicted_basis_takes_no_sigma_from_a_counting_time(tmp_path):
+    """Positive arm (the round-1b defect review): the contradiction opened the
+    counting-time tier, so ``counts/us`` beside a flag of 0 got √(y·t)/t, a σ
+    the file's own unit rules out, under a message that no σ was derived."""
+    _, block = reel(n_scans=1)
+    path = _flagged(tmp_path / "ct.nxs", "counts/us", np.uint8(0),
+                    y=block[0] / 10.0)
+    add_count_time(path, 10.0, units="s")
+    pat, found = _read(path)
+    assert pat.sigma is None
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED",
+                                       "PATTERN_INTENSITY_BASIS_UNKNOWN"]
+    assert "contradicts itself" in found[0].message
+
+
+def test_a_contradicted_basis_is_not_checked_as_counts(tmp_path):
+    """Neither statement is taken, so no note says the scan was read as
+    counts; with a flag that agrees the check speaks."""
+    _, block = reel(n_scans=1, noise=False)
+    _, found = _read(_flagged(tmp_path / "s.nxs", "counts", 1, y=block[0]))
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_BASIS_UNKNOWN"]
+    _, found = _read(_flagged(tmp_path / "s.nxs", "counts", 0, y=block[0]))
+    assert [d.code for d in found] == ["PATTERN_SUB_POISSON"]
 
 
 def test_a_contradicted_basis_stops_the_fit_until_the_caller_declares_it(tmp_path):
@@ -1229,17 +1326,15 @@ def test_a_flag_that_agrees_or_says_nothing_changes_nothing(units, flag, basis,
 
 
 @pytest.mark.parametrize("units", [None, "arbitrary units", "counts/ms"])
-@pytest.mark.parametrize("flag,says", [(1, "already divided"),
-                                       (0, "not divided")])
+@pytest.mark.parametrize("flag,says", [(1, "'density'"), (0, "'counts'")])
 def test_a_flag_beside_no_usable_unit_is_quoted_and_settles_nothing(
         units, flag, says, tmp_path):
     pat, found = _read(_flagged(tmp_path / "q.nxs", units, np.uint8(flag)))
     assert pat.intensity_basis is None
     assert [d.code for d in found] == ["PATTERN_INTENSITY_BASIS_UNKNOWN"]
-    assert f"@distribution = {flag}, which says the counts were {says}" \
-        in found[0].message
-    assert "read only to check the unit" in found[0].message
-    assert "disagree" not in found[0].message
+    assert f"@distribution = {flag}, which says {says}" in found[0].message
+    assert "uses that flag only to check a unit" in found[0].message
+    assert "contradicts" not in found[0].message
 
 
 def test_a_distribution_flag_has_no_effect_on_a_2theta_pattern(tmp_path):
