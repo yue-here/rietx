@@ -4945,14 +4945,22 @@ def to_instrument(model: TopasModel, instrument, *,
     - calls stating different values, naming what tells them apart: datasets
       (``dataset=``), phases (``phase=``), or a phase's own call against a
       dataset-level one;
+    - with neither ``dataset=`` nor ``phase=``, a file where only some
+      datasets or phases state the call: no dataset or phase of the file
+      states the instrument that would come back, so the refusal names what
+      does and which keyword chooses;
     - a negative W (= v3 + v4) or X, which ``TCHZ_BOUNDS`` holds at or
       above zero — what TOPAS does with a negative Gaussian variance is not
       measured, and a width this package cannot hold is not a shape;
-    - a Lorentzian FWHM X/cosθ + Y·tanθ that goes negative below 2θ = 180°;
+    - a Gaussian FWHM² U·tan²θ + V·tanθ + W that goes negative below
+      2θ = 180° (a W or V that is zero to rounding does not), and a
+      Lorentzian FWHM X/cosθ + Y·tanθ that does;
     - a value that is not finite;
     - with no ``radius_mm``: two different secondary radii (an ``Rs`` and a
-      ``Radius`` disagreeing, or two datasets' radii), a radius that is not
-      positive, or a ``Radius(…)`` call not read as one radius
+      ``Radius`` disagreeing, or two datasets' radii), a radius stated in
+      some datasets and not in others (with neither ``dataset=`` nor
+      ``phase=``), a radius that is not positive, or a ``Radius(…)`` call not
+      read as one radius
       (``TopasModel.radius_unread``: two different values, whose order no run
       has measured, or one that does not resolve).
 
@@ -5015,6 +5023,8 @@ def to_instrument(model: TopasModel, instrument, *,
             f"{where}: states no TCHZ_Peak_Type(…) call"
             + "".join(f" {c}" for c in chosen if c and model.tchz)
             + ", so there is no TCHZ profile to read")
+    if dataset is None and phase is None:
+        _refuse_a_partly_stated_profile(model, calls, where, datasets_named)
     for call in calls:
         if len(call.args) != 12:
             raise ValueError(
@@ -5066,6 +5076,15 @@ def to_instrument(model: TopasModel, instrument, *,
             f"bounded below at zero. What TOPAS does with a negative width is not "
             f"measured here, so the profile is refused rather than clamped. Refine "
             f"the instrument profile from this package's own start instead")
+    gauss_edge = _gaussian_negative_above(widths["u"], widths["v"], widths["w"])
+    if gauss_edge < 180.0:
+        raise ValueError(
+            f"{where}: TCHZ_Peak_Type{tuple(values)} gives U = {widths['u']:g}, "
+            f"V = {widths['v']:g} and W = {widths['w']:g}, whose Gaussian FWHM² "
+            f"U·tan²θ + V·tanθ + W is negative above 2θ = {gauss_edge:.3f}°. "
+            f"What TOPAS does with a negative Gaussian variance is not measured "
+            f"here (issue #1650), so the profile is refused rather than clamped. "
+            f"Refine the instrument profile from this package's own start instead")
     edge = lorentzian_negative_above(widths["x"], widths["y"])
     if edge < 180.0:
         raise ValueError(
@@ -5073,7 +5092,8 @@ def to_instrument(model: TopasModel, instrument, *,
             f"Y = {widths['y']:g}, whose Lorentzian FWHM X/cosθ + Y·tanθ is "
             f"negative above 2θ = {edge:.3f}°, and a negative width is not a shape")
 
-    radius = _the_radius(model, where, radius_mm, in_scope, datasets_named)
+    radius = _the_radius(model, where, radius_mm, in_scope, datasets_named,
+                         chosen=dataset is not None or phase is not None)
     out = instrument.model_copy(deep=True)
     if not isinstance(out.profile, ProfileTCHZ):
         raise ValueError(
@@ -5108,14 +5128,92 @@ def to_instrument(model: TopasModel, instrument, *,
                 where=[f"instrument.profile.{name}"],
                 message=(f"{where}: TCHZ_Peak_Type gives {name.upper()} = "
                          f"{stated:g}, " + "; and ".join(moved) + ". The value "
-                         "is held (vary=False), never clipped.")))
+                         "is held (vary=False).")))
     if radius is not None:
         out.geometry.goniometer_radius_mm = radius
     return out
 
 
+def _refuse_a_partly_stated_profile(model: TopasModel, calls, where: str,
+                                    datasets_named) -> None:
+    """Refuse a file where some datasets or phases state a TCHZ call and
+    others do not, read with neither ``dataset=`` nor ``phase=`` (the review
+    of #1646, Rule 1). Each phase block of each dataset is a place the profile
+    can be stated: by a call of its own or by a dataset-level one (``phase``
+    ``""``), and a call above every dataset (``dataset`` ``None``) covers
+    them all. A dataset with no phase block counts as one place. Where some
+    places are covered and some are not, no place of the file states the
+    instrument that would come back, so the refusal names what does and which
+    keyword chooses."""
+    places: set = set()
+    for name, datasets in model.phase_datasets.items():
+        places.update((d, name) for d in (tuple(datasets) or (None,)))
+    places.update((c.dataset, c.phase) for c in model.tchz if c.phase)
+    for d in range(model.n_datasets):
+        if not any(pd in (d, None) for pd, _ in places):
+            places.add((d, None))
+
+    def covered(place) -> bool:
+        pd, pn = place
+        return any((c.dataset is None or pd is None or c.dataset == pd)
+                   and (c.phase == "" or pn is None or c.phase == pn)
+                   for c in calls)
+
+    stating = {p for p in places if covered(p)}
+    silent = places - stating
+    if not stating or not silent:
+        return
+    stating_ds = {d for d, _ in stating if d is not None}
+    silent_ds = {d for d, _ in silent if d is not None}
+    if silent_ds - stating_ds:
+        raise ValueError(
+            f"{where}: dataset(s) {datasets_named(stating_ds)} state a "
+            f"TCHZ_Peak_Type(…) call and dataset(s) "
+            f"{datasets_named(silent_ds - stating_ds)} state none, and an "
+            f"instrument describes one pattern, so no dataset of the file "
+            f"states the instrument that would come back. Pass dataset= to "
+            f"read one dataset's")
+    named = sorted({n for _, n in stating if n}, key=str)
+    silent_names = sorted({n for _, n in silent if n}, key=str)
+    raise ValueError(
+        f"{where}: phase(s) {', '.join(repr(n) for n in named) or 'none'} "
+        f"state a TCHZ_Peak_Type(…) call and phase(s) "
+        f"{', '.join(repr(n) for n in silent_names)} state none (another "
+        f"peak shape or no call), so no phase of the file states the "
+        f"instrument that would come back. Pass phase= to choose the phase "
+        f"whose call to read")
+
+
+def _gaussian_negative_above(u: float, v: float, w: float) -> float:
+    """The 2θ (degrees) above which the Gaussian FWHM² U·tan²θ + V·tanθ + W
+    is negative, ``inf`` where it stays at or above zero below 2θ = 180°.
+
+    The smaller positive root of the quadratic in t = tanθ. W is not negative
+    here (``to_instrument`` refuses that first). A coefficient below a part
+    in 1e9 of the largest is rounding and counts as zero, so a fold of two
+    slots that cancel does not refuse a file; the comparison is otherwise
+    exact, as :func:`~rietx.model.profiles.caglioti.lorentzian_negative_above`
+    is."""
+    scale = max(abs(u), abs(v), abs(w))
+    if scale == 0.0:
+        return math.inf
+    u, v, w = (0.0 if abs(c) < 1e-9 * scale else c for c in (u, v, w))
+    if v >= 0.0 and u >= 0.0:
+        return math.inf
+    if w == 0.0:
+        # t·(u·t + v): negative at once for v < 0, else past t = -v/u
+        t = 0.0 if v < 0.0 else -v / u
+        return 2.0 * math.degrees(math.atan(t))
+    disc = v * v - 4.0 * u * w
+    if u > 0.0 and disc <= 0.0:
+        return math.inf
+    # the smaller positive root, 2w / (-v + sqrt(disc)), exact for u = 0 too
+    t = 2.0 * w / (-v + math.sqrt(disc))
+    return 2.0 * math.degrees(math.atan(t))
+
+
 def _the_radius(model: TopasModel, where: str, radius_mm, in_scope,
-                datasets_named) -> float | None:
+                datasets_named, *, chosen: bool = True) -> float | None:
     """The secondary radius :func:`to_instrument` sets: ``radius_mm`` where
     the caller states one, else the one radius the datasets read state, else
     ``None`` (the caller's instrument keeps its own). Each refusal names the
@@ -5135,6 +5233,21 @@ def _the_radius(model: TopasModel, where: str, radius_mm, in_scope,
             f"reader does not read as one secondary radius: two different values, "
             f"whose order no TOPAS run has measured, or one that does not "
             f"resolve. {way_out}")
+    if not chosen and model.secondary_radii:
+        # No dataset or phase chosen: every dataset of the file is read, so a
+        # dataset that states no radius beside one that does is a file whose
+        # instrument is stated by none of its datasets.
+        stating = set(model.secondary_radius_datasets)
+        silent = (set() if None in stating
+                  else set(range(model.n_datasets)) - stating)
+        if silent:
+            raise ValueError(
+                f"{where}: states a secondary radius in dataset(s) "
+                f"{datasets_named(stating)} and none in dataset(s) "
+                f"{datasets_named(silent)}, and an instrument has one, so no "
+                f"dataset of the file states the instrument that would come "
+                f"back. Pass dataset= to read one dataset's, or radius_mm= to "
+                f"state the radius yourself")
     stated = [(r, d) for r, d in zip(model.secondary_radii,
                                      model.secondary_radius_datasets, strict=True)
               if in_scope(d)]

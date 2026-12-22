@@ -211,6 +211,10 @@ def test_the_secondary_radius_spellings(tmp_path, cards, radii):
      "!f, -0.001)", "X = slot 6"),
     ("TCHZ_Peak_Type(!a, 0.004, !b, -0.002, !c, 0.003, !d, 0.0, !e, -0.05, "
      "!f, 0.001)", "negative above 2θ"),
+    ("TCHZ_Peak_Type(!a, 0.0, !b, -0.05, !c, 0.001, !d, 0.0, !e, 0.008, "
+     "!f, 0.001)", "Gaussian FWHM².*negative above 2θ = 2\\.292°.*Refine the"),
+    ("TCHZ_Peak_Type(!a, -0.001, !b, 0.0, !c, 0.01, !d, 0.0, !e, 0.008, "
+     "!f, 0.001)", "Gaussian FWHM².*negative above 2θ = 144\\.903°"),
     ("TCHZ_Peak_Type(!a, 0.004, !b, -0.002, !c, 0.003, !d, 0.0, !e, nope, "
      "!f, 0.001)", "slot 5 value 'nope'"),
     ("TCHZ_Peak_Type(!a, 1e999, !b, -0.002, !c, 0.003, !d, 0.0, !e, 0.008, "
@@ -224,6 +228,18 @@ def test_a_profile_this_package_cannot_hold_is_refused(tmp_path, call, match):
     with pytest.raises(ValueError, match=match) as info:
         topas.to_instrument(model, ref.fitted_instrument)
     assert "case.inp" in str(info.value)
+
+
+def test_a_gaussian_variance_that_is_negative_only_to_rounding_is_read(tmp_path):
+    """The positive arm of the V and U check: a coefficient a part in 1e9 of
+    the largest is rounding, so slots that cancel to it do not refuse a file,
+    and run 10's own V < 0 (its discriminant is negative) reads."""
+    ref, _ = case_nacl_xray()
+    model = _with_call(tmp_path, "TCHZ_Peak_Type(!a, -1e-20, !b, 0.0, !c, 0.01, "
+                                 "!d, 0.0, !e, 0.008, !f, 0.001)")
+    assert topas.to_instrument(model, ref.fitted_instrument).profile.w.value == 0.01
+    _, inst = _read(10)
+    assert inst.profile.v.value < 0.0
 
 
 def test_no_call_is_refused(tmp_path):
@@ -434,3 +450,66 @@ def test_radius_mm_reads_the_profile_past_a_radius_refusal(tmp_path, cards):
     assert inst.profile.u.value == pytest.approx(0.034)
     with pytest.raises(ValueError, match="radius_mm=-1 is not a radius"):
         topas.to_instrument(model, ref.fitted_instrument, radius_mm=-1)
+
+
+def _without_calls(text):
+    return TCHZ_LINE.sub("", text)
+
+
+def test_a_call_stated_in_some_datasets_only_is_refused(tmp_path):
+    """Two datasets of which only the second states the call (review of #1646,
+    round 2): the second's profile came back with no word that the first
+    states none. Both refuse, naming the datasets and ``dataset=``; a chosen
+    dataset reads as it did, and so does a file where each states its own."""
+    call = TCHZ_LINE.search(RUN10).group(0)
+    model = _inp(tmp_path, _without_calls(RUN10) + _second_dataset(call=call))
+    assert [(c.phase, c.dataset) for c in model.tchz] == [("", 1)]
+    ref, _ = case_nacl_xray()
+    with pytest.raises(ValueError, match=r"dataset\(s\) 1 state a TCHZ_Peak_Type.*"
+                                         r"dataset\(s\) 0 state none.*dataset="):
+        topas.to_instrument(model, ref.fitted_instrument)
+    inst = topas.to_instrument(model, ref.fitted_instrument, dataset=1)
+    assert inst.geometry.goniometer_radius_mm == 240.0
+
+
+def test_a_profile_and_a_radius_from_two_datasets_are_not_one_instrument(tmp_path):
+    """The first dataset states the only ``Rs`` and the second the only call:
+    no dataset states the instrument that came back."""
+    call = TCHZ_LINE.search(RUN10).group(0)
+    text = (_without_calls(RUN10).replace("Rp 217.5 Rs 217.5", "Rs 180")
+            + _second_dataset(radius="", call=call))
+    model = _inp(tmp_path, text)
+    assert model.secondary_radii == [180.0]
+    ref, _ = case_nacl_xray()
+    with pytest.raises(ValueError, match=r"dataset\(s\) 0 state none"):
+        topas.to_instrument(model, ref.fitted_instrument)
+
+
+def test_a_radius_stated_in_some_datasets_only_is_refused(tmp_path):
+    """One profile in both datasets, and only the first states ``Rs``."""
+    call = TCHZ_LINE.search(RUN10).group(0)
+    model = _inp(tmp_path, _dataset_level(RUN10) + _second_dataset(radius="", call=call))
+    assert model.secondary_radius_datasets == [0]
+    ref, _ = case_nacl_xray()
+    with pytest.raises(ValueError, match=r"radius in dataset\(s\) 0 and none in "
+                                         r"dataset\(s\) 1.*dataset=.*radius_mm="):
+        topas.to_instrument(model, ref.fitted_instrument)
+    assert topas.to_instrument(model, ref.fitted_instrument, dataset=0
+                               ).geometry.goniometer_radius_mm == 217.5
+    assert topas.to_instrument(model, ref.fitted_instrument, radius_mm=200
+                               ).geometry.goniometer_radius_mm == 200.0
+
+
+def test_a_call_stated_in_some_phases_only_is_refused(tmp_path):
+    """One dataset, phase A stating the call and phase B another peak shape:
+    A's profile came back for both. ``phase=`` reads A's, as it did."""
+    second = RUN10[RUN10.index("str\n"):].replace('"NaCl"', '"KCl"')
+    second = TCHZ_LINE.sub("PV_Peak_Type(!pkh, 0.1, !pkm, 0.5)", second)
+    model = _inp(tmp_path, RUN10.replace("Out_X_Ycalc", "' Out_X_Ycalc") + second)
+    assert [c.phase for c in model.tchz] == ["NaCl"]
+    ref, _ = case_nacl_xray()
+    with pytest.raises(ValueError, match=r"phase\(s\) 'NaCl' state a TCHZ_Peak_Type.*"
+                                         r"phase\(s\) 'KCl' state none.*phase="):
+        topas.to_instrument(model, ref.fitted_instrument)
+    inst = topas.to_instrument(model, ref.fitted_instrument, phase="NaCl")
+    assert inst.profile.u.value == pytest.approx(0.004)
