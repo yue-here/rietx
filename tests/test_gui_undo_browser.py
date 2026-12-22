@@ -21,6 +21,7 @@ from tests.test_gui_inventory_browser import (  # noqa: E402
     _edit_a_value,
     _frames,
     _open,
+    _run_answered,
     _serve,
     _wait_idle,
     browser,  # noqa: F401 - the shared fixture
@@ -123,11 +124,8 @@ def test_undo_takes_a_run_made_in_the_page_back_in_one_step(browser, fitted_one)
         # the staged plan: a run of several stages, each its own node
         page.get_by_role("group", name="Refine").get_by_role(
             "button", name=re.compile(r"^Staged")).click()
-        _btn(page, "Refine").click()
-        # the status bar's words say the last run too, so the button is read
-        page.wait_for_function(
-            "document.querySelector('.actions button.refine')?.textContent.trim() === 'Refining…'",
-            timeout=10_000)
+        with _run_answered(page):
+            _btn(page, "Refine").click()
         _wait_idle(client)
         ran = _head(client)
         made = client.get("/api/history")[1]["n_nodes"] - n_nodes
