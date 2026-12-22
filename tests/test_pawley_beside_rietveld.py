@@ -95,6 +95,27 @@ def test_the_pawley_phase_alone_is_force_fixed(mixed_fit):
     assert not rows["phases.0.cell.a"].mode_fixed
 
 
+def test_a_pawley_phases_atoms_can_be_tied_before_and_after_a_fit():
+    """#2484's per-phase case.  A phase fitted by Pawley refused a tie on its
+    atoms before any fit had run, since its mode is the phase's own.  The tie
+    now waits, and constrains the phase once it is fitted from its structure."""
+    paths = ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
+    ref = Refinement(*_models())
+    assert ref.tie_equal(paths) == paths[1:]
+    first = ref.fit(_pattern(), mode="rietveld")
+    assert not set(paths) & {p.path for p in first.parameters}
+    assert ref.untie(paths[1]) == paths[1:]
+    assert ref.tie_equal(paths) == paths[1:]
+    structure = ref.structure.model_copy(deep=True)
+    structure.phases[0].intensities = "structure"
+    ref.edit(structure=structure)
+    ref.set_vary(["phases.0.atoms.*.biso"])
+    second = ref.fit(_pattern(), mode="rietveld", plan="mccusker_structural")
+    _save(second, "pawley_phase_tied_then_structural.png")
+    a, b = (second.parameter(p) for p in paths)
+    assert a.value == b.value and a.stderr == b.stderr > 0
+
+
 def test_the_pawley_phase_has_no_weight_fraction(mixed_fit):
     _, result = mixed_fit
     qpa = result.qpa
