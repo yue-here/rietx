@@ -376,8 +376,8 @@ range sits (WP-1946). A joint fit holds each pattern's cone. The driver keeps a
 feasible start feasible and does not restore an infeasible one, so a block that
 would start a stage outside the cone is first moved onto the isotropic ray, at
 the stage's `strain_seed` or at 1000 ppm where it names none, and
-`StageResult.strain_start_moved` keeps the values it left
-(`rietx.optimize.least_squares.strain_cone_outside`). Under `solver="trf"`, and for
+`StageResult.strain_start_moved` keeps the values it held when the stage
+first moved it (`rietx.optimize.least_squares.strain_cone_outside`). Under `solver="trf"`, and for
 a block no stage frees, the guard is the only check, in a single fit and a joint one. The width law clamps a negative $\sigma^2(M)$ to zero
 width, so a fit outside the cone has leaned on the clamp. The reflections past
 it lost all strain width, and the solver can use that set as a free hinge. Read

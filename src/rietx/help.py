@@ -6168,11 +6168,15 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
     "strain_seed": HelpEntry(
         title="Stephens strain seed",
         description=(
-            "Microstrain in ppm that starts an all-zero Stephens block on the isotropic "
-            "limit. At S = 0 the square root in the width law has unbounded slope, so "
-            "the block needs a starting value of its own. `seed` cannot do this, "
-            "because it reaches only parameters bounded below at 0 and these "
-            "coefficients can go negative."
+            "Microstrain in ppm of the isotropic ray that a freed Stephens block is put "
+            "on before solving. It does two jobs. It starts an all-zero block: at S = 0 "
+            "the square root in the width law has unbounded slope, so the block needs a "
+            "starting value of its own, and `seed` cannot supply it, because it reaches "
+            "only parameters bounded below at 0 and these coefficients can go negative. "
+            "And under the default LM driver it is where a block that starts the stage "
+            "outside the positivity cone is moved, because LM holds the cone only from a "
+            "start inside it. A stage that names none moves such a block to 1000 ppm. "
+            "`StageResult.strain_start_moved` records the move."
         ),
         unit="ppm", default="0.0",
         typical="100-1000 ppm where a stage frees an anisotropic strain block",
@@ -7491,11 +7495,13 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Stephens starts moved inside the cone",
         description=(
             "Each Stephens strain DOF this stage moved onto the isotropic ray before "
-            "solving, with the value your model held before the move. Under the default "
+            "solving, with the value the block held when the stage first moved it. On a "
+            "stage that starts from your model that is your value. On a later stage it "
+            "is the previous stage's answer. Under the default "
             "LM driver a block that starts a stage outside the physical cone would be "
             "fitted with no cone at all, so the stage starts it on the ray, at its "
-            "`strain_seed` or at 1000 ppm, and `seeded` holds the values written. Your "
-            "starting coefficients did not reach the solve. `solver=\"trf\"` moves "
+            "`strain_seed` or at 1000 ppm, and `seeded` holds the values written. The "
+            "coefficients it held before did not reach the solve. `solver=\"trf\"` moves "
             "nothing. An empty mapping moved nothing; `None` means a result stored "
             "before the field."
         ),

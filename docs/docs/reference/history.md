@@ -114,7 +114,7 @@ These are the fields of `Stage`, and [stage settings](settings.md#stage-settings
 | `NodeAction.lebail_cycles` | `3` | the most intensity-partitioning cycles before and after each solve in `lebail` mode |
 | `NodeAction.lebail_tol` | `0.0` | the share of the Bragg counts that ends the partition; `0.0` runs exactly `lebail_cycles` |
 | `NodeAction.seed` | `0.0` | the starting value for a freed parameter sitting on a lower bound of 0 |
-| `NodeAction.strain_seed` | `0.0` | the microstrain in ppm that starts an all-zero Stephens block |
+| `NodeAction.strain_seed` | `0.0` | the microstrain in ppm that starts an all-zero Stephens block, and where a block that starts outside its cone is moved under LM |
 | `NodeAction.restraint_weight_scale` | `1.0` | the weight on the geometric restraints |
 | `NodeAction.ftol` | `None` | the tolerance the stage stopped at; `None` is the solver's 1e-9 |
 | `NodeAction.window_slack_deg` | `None` | the extra 2θ on each side of a reflection's window, in degrees |

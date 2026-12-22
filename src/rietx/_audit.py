@@ -3958,13 +3958,20 @@ ROWS: tuple[Row, ...] = (
                   "before the move and 0 after; TRF's answer refitted under LM, 18 of 43 "
                   "before and 0 after. The block moves onto the isotropic ray at the "
                   "stage's strain_seed, else STRAIN_SEED_PPM's 1000 ppm; seeded carries "
-                  "the values written, this field the caller's."),
+                  "the values written, this field the values the block held when the stage first "
+                  "moved it (the caller's on a stage that starts from the caller's model)."),
         grounds=("Ruled by the maintainer 2026-11-17 on #1576 (Q7b), the ruling of exactly "
                  "this action: the start moves onto "
                  "the isotropic ray, and the move is recorded. On the ray σ²(M) is "
                  "ε²·(hᵀG*h)², above zero at every reflection, so it is a start inside "
                  "every cone (ParameterTable.seed_stephens); solver='trf' holds no cone "
-                 "and moves nothing.")),
+                 "and moves nothing. Of the three families measured, the move changed an "
+                 "answer only on brucite, where the optimum sits on the cone's face: "
+                 "round-robin corundum (64 reflections) and NIST SRM 660c LaB6 (lab, 30 "
+                 "reflections), each from an outside start under LM, ended inside the cone "
+                 "with the same Rwp to six digits on main and with the move, and only the "
+                 "record differs."),
+        approved="2026-12-22"),
     Row("rietx.schemas.results.StageResult.moment_angle_tests", "action", tier=3, ambiguity=1,
         evidence=("WP-1929: two-site Pnma moduli 0.0015/0.0011 mu_B with the angle columns out, "
                   "0.031/0.159 in, 0.0035-0.47 as ftol moved; LaMnO3 BT-1: an angle 5.2 deg off "

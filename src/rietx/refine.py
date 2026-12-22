@@ -571,7 +571,7 @@ class _StageHold:
     seeded: dict[str, float] = dataclasses.field(default_factory=dict)
     #: ``StageResult.strain_start_moved`` (WP-2018 C12), riding here for the
     #: same reason: each DOF of a Stephens block the stage moved onto the
-    #: isotropic ray, at the caller's value before the move
+    #: isotropic ray, at the value the block held when the stage first moved it
     strain_start_moved: dict[str, float] = dataclasses.field(default_factory=dict)
     #: one :class:`CellReset`, ``(path, solved_value, start_value)``, for
     #: every free cell parameter :func:`reset_cell_runaway` put back this

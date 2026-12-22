@@ -1848,7 +1848,10 @@ class StageResult(Base):
     #: all-zero Stephens block on the isotropic ray, and every DOF of that block
     #: is here at the value the seed wrote, a zero coefficient of the ray
     #: included (WP-2002, B14).  Those rows sit at zero rather than on a floor,
-    #: since a Stephens DOF is unbounded below.  The joint fit's runner writes
+    #: since a Stephens DOF is unbounded below.  The same strain seed is where
+    #: a block that started the stage outside its cone is moved under LM: its
+    #: DOFs are here at the value written, and :attr:`strain_start_moved` holds
+    #: what they held before (WP-2018 C12).  The joint fit's runner writes
     #: both seeds through :class:`~rietx.params.multi.MultiParameterTable`'s
     #: twins, keyed by the joint column (WP-2239): a shared block's DOFs under
     #: their bare paths, a per-pattern one's under ``pattern.N.``.
@@ -1860,8 +1863,12 @@ class StageResult(Base):
     #: stored before B14 lacks the Stephens rows of a stage that seeded them.
     seeded: dict[str, float] | None = None
     #: each DOF of a Stephens block this stage **moved onto the isotropic
-    #: ray** before solving, at the value the caller's model held before the
-    #: move (WP-2018 C12, ruled by the maintainer 2026-11-17).  Under the
+    #: ray** before solving, at the value the block held when the stage first
+    #: moved it (WP-2018 C12, ruled by the maintainer 2026-11-17).  That is
+    #: the caller's value on a stage that starts from the caller's model, and a
+    #: fitted one on a later stage, which starts from the previous stage's
+    #: answer, or on a block only the stage's refit pass moves, which starts
+    #: from the first solve's answer.  Under the
     #: default LM driver σ²(M) ≥ 0 is held only from a start inside the cone,
     #: so a freed block that starts outside it on the stage's reflections
     #: (the drop test of

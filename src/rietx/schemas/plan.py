@@ -348,8 +348,10 @@ class StageSpec(Base):
         "exactly on a lower bound of 0 or above (e.g. surface roughness, "
         "whose correction is the identity at 0)"))
     strain_seed: float = Field(0.0, description=(
-        "microstrain (ppm) to seed an all-zero Stephens block onto the "
-        "isotropic ray (exploding-gradient pathology — the opposite fix)"))
+        "microstrain (ppm) of the isotropic ray a freed Stephens block is put "
+        "on before solving: it starts an all-zero block (exploding-gradient "
+        "pathology — the opposite fix) and, under the LM driver, is where a "
+        "block that starts outside its positivity cone is moved"))
     restraint_weight_scale: float = Field(1.0, ge=0.0, description=(
         "c_w of McCusker eq (7), S = S_y + c_w·S_G: this stage's weight on the "
         "geometric restraints against the diffraction data; high early, "

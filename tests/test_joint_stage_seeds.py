@@ -336,3 +336,45 @@ def test_the_move_leaves_a_start_alone_where_the_cone_does_not_drop(solver, bloc
                           solver=solver).fit(data, plan=_seed_plan(1)).stages[0]
     assert stage.strain_start_moved == {}
     assert not any(".microstrain." in p for p in stage.seeded)
+
+
+@pytest.mark.parametrize("start", ["outside", "inside"])
+def test_a_refit_pass_that_moves_the_block_records_the_value_it_first_moved(
+        monkeypatch, start):
+    """``strain_start_moved`` holds the value the block held when the stage
+    first moved it.  A block the first solve moved keeps that entry, the
+    caller's on a first stage, when the refit pass (``_run_stage``'s second
+    solve, from the first solve's answer) moves it again.  A block only the
+    refit pass moves records the fitted value it left the first solve with, and
+    never the caller's (#2269 review, item 2).  The refit is forced
+    (``_pawley_relayout`` reports a regroup) and the second compile is told the
+    block is outside, which the cone the first solve held would not allow on
+    this synthetic."""
+    import sys
+
+    refine_mod = sys.modules["rietx.refine"]    # ``rietx.refine`` is also a function
+    asked: list[list[str]] = []
+    real = refine_mod.strain_cone_outside
+
+    def outside_again(model, table, x0):
+        names = real(model, table, x0)
+        asked.append(names)
+        return names or (["phases.0.microstrain"] if len(asked) == 2 else [])
+
+    relayouts = iter([1, 0])
+    monkeypatch.setattr(refine_mod, "strain_cone_outside", outside_again)
+    monkeypatch.setattr(refine_mod, "_pawley_relayout",
+                        lambda *a, **k: next(relayouts, 0))
+    block = _outside() if start == "outside" else rx.StephensStrain.isotropic(
+        300.0, _cell())
+    data = _pattern(_instrument(1.5406), 15.0, 80.0, _zero())
+    ref = rx.Refinement(_structure(block), _instrument(1.5406), history=False)
+    stage = ref.fit(data, plan=_seed_plan(60)).stages[0]
+    assert len(asked) == 2 and not asked[1]
+    assert bool(asked[0]) == (start == "outside")
+    caller = _dofs(block)
+    if start == "outside":
+        assert stage.strain_start_moved == pytest.approx(caller, rel=1e-12)
+    else:
+        assert set(stage.strain_start_moved) == set(caller)
+        assert stage.strain_start_moved != pytest.approx(caller, rel=1e-6)
