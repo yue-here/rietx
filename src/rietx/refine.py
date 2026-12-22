@@ -470,7 +470,8 @@ def mode_fixed_path(path: str, mode: "Mode | Sequence[Mode]") -> bool:
 def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None,
                    mode: "Mode | Sequence[Mode]",
                    blocked, reach, owned, origin, carried, path: str | None = None,
-                   lo: float | None = None, hi: float | None = None) -> ParameterRow:
+                   lo: float | None = None, hi: float | None = None,
+                   value: float | None = None) -> ParameterRow:
     """The one place an ``Entry`` becomes a :class:`ParameterRow` (WP-2028).
 
     ``Refinement.parameters`` and ``JointRefinement.parameters`` both
@@ -480,12 +481,14 @@ def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None,
     added to ``Entry`` alone fails ``ParameterRow`` (``extra="forbid"``) in the
     first call rather than reading as an empty answer.  The keywords are what a
     joint fit respells: ``path``, ``tie`` (its sources under the joint result's
-    paths), and ``lo``/``hi`` (a shared row's intersected window).
+    paths), ``lo``/``hi`` (a shared row's intersected window) and ``value``
+    (a shared size in the column's unit, D154).
     """
     kw = {f.name: getattr(e, f.name) for f in dataclasses.fields(e)}
     kw.update(
         path=e.path if path is None else path,
         lo=e.lo if lo is None else lo, hi=e.hi if hi is None else hi,
+        value=e.value if value is None else value,
         tie=tie, esd=esd,
         mode_fixed=(mode_fixed_column(reach[e.path], mode)
                     if e.path in reach else mode_fixed_path(e.path, mode)),
@@ -15098,12 +15101,19 @@ def _qpa_intensity_factor_diagnostics(structure: Structure,
                 if ip not in set(unmeasured)]
     if len(measured) < 2:
         return []
+    # only a phase carrying the factor is read, and only then the 2θ range:
+    # a time-of-flight bank builds no ``peq`` (``compile_tof_model`` refuses
+    # a peak equation) and its ``tt`` raises, so a two-phase bank is silent
+    # here rather than failing its result build
+    carriers = [ip for ip in measured
+                if getattr(model.phases[ip], "peq", None) is not None
+                and model.phases[ip].peq.has("intensity_factor")]
+    if not carriers:
+        return []
     lo, hi = float(np.min(model.tt)), float(np.max(model.tt))
     out: list[Diagnostic] = []
-    for ip in measured:
+    for ip in carriers:
         cp = model.phases[ip]
-        if cp.peq is None or not cp.peq.has("intensity_factor"):
-            continue
         cell = model._phase_cell(ip, values)
         d, tt_lines = model._cell_block(cp, cell, model.line_lambdas(values))
         tt = np.asarray(tt_lines[0], dtype=np.float64)
@@ -15448,18 +15458,23 @@ def _instrument_held(stage_results: list[StageResult]
 def _range_text(*models) -> str:
     """The fitted range of one or more compiled models, **in their own unit**.
 
-    Its one consumer is :func:`_phase_support_diagnostics`, whose ``no_lines``
-    message quotes it.  A formatted string rather than a pair of floats,
-    because the unit is a property of the model.  Several models report the
-    span that covers them all: the joint path's patterns, which share an
-    axis because ``JointRefinement`` refuses a bank by name.  The
-    constant-wavelength spelling is byte-identical to the one this replaced.
+    Quoted by :func:`_phase_support_diagnostics`' ``no_lines`` message and by
+    the scale-displacement one.  A formatted string rather than a pair of
+    floats, because the unit is a property of the model.  Several models on
+    one axis report the span that covers them all: the joint path's
+    patterns.  A bank beside a scan (T-5) has two axes, and each gets its own
+    span in its own unit, since one span across degrees and µs means nothing.
+    The constant-wavelength spelling is byte-identical to the one this
+    replaced.
     """
-    lo = min(m.x_min for m in models)
-    hi = max(m.x_max for m in models)
-    if not any(is_tof_model(m) for m in models):
-        return f"{lo:.4g}-{hi:.4g}°"
-    return f"{lo:.4g}-{hi:.4g} µs"
+    def span(group, unit: str) -> str:
+        lo = min(m.x_min for m in group)
+        hi = max(m.x_max for m in group)
+        return f"{lo:.4g}-{hi:.4g}{unit}"
+
+    scans = [m for m in models if not is_tof_model(m)]
+    banks = [m for m in models if is_tof_model(m)]
+    return " and ".join(span(g, u) for g, u in ((scans, "°"), (banks, " µs")) if g)
 
 
 def _phase_support_diagnostics(support_by_phase: np.ndarray,
