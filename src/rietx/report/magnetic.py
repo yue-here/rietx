@@ -1327,7 +1327,9 @@ def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
     its ± :data:`~.schemas.MAGNETIC_WIDTH_TAIL_FWHM` · FWHM window lies inside
     the fitted range: a line centred off the data is read by its tail alone.
     ``mag`` is ``(ip,)`` when the line draws any magnetic intensity and
-    ``()`` otherwise; each ``hkl`` is ``(ip, (h, k, l))``.
+    ``()`` otherwise, round-off not counted: a nuclear line of a magnetic
+    phase sums its |F_⊥|² to 1e-25 or below and rarely to 0.  Each ``hkl``
+    is ``(ip, (h, k, l))``.
     """
     cp = model.phases[ip]
     sl = values["instrument.geometry.axial_sl"]
@@ -1372,7 +1374,9 @@ def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
         up = _line_profile(model, values, cp, comps, g, sl, hl, shift=h)[1]
         dn = _line_profile(model, values, cp, comps, g, sl, hl, shift=-h)[1]
         f = float(np.average(frac[g], weights=inten[g]))
-        lines.append({"phase": ip, "mag": (ip,) if f > 0.0 else (),
+        # above double precision's round-off of the sum the fraction divides by
+        lines.append({"phase": ip,
+                      "mag": (ip,) if f > np.finfo(np.float64).eps else (),
                       "pos": centre, "fwhm": w, "frac": f,
                       "inten": float(np.sum(inten[g])), "i0": i0, "y": y, "dy": (up - dn) / (2.0 * h),
                       "hkl": [(ip, tuple(int(x) for x in cp.reflections.hkl[k]))
@@ -1538,8 +1542,9 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     :data:`~.schemas.VALIDITY_RADIUS_FWHM` · FWHM) are one line, whose
     intensity-weighted fraction decides, so a nuclear impurity line 1e-5°
     either side of a magnetic one gives the same answer.  Such a line names
-    every phase drawing magnetic intensity in it, and the message gives each
-    reflection its phase when the line spans phases.  **What it says is arithmetic**:
+    every phase drawing magnetic intensity in it, and the message says it is
+    read as one line and how magnetic it is.  The message gives each
+    reflection its phase when the lines it names are of several.  **What it says is arithmetic**:
     each such line's position shift with its counting-noise esd
     (:func:`_line_shifts`), the shift at the first line that could check it,
     and what a cot 2θ shape through the magnetic-only lines predicts there
@@ -1614,18 +1619,19 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     # every phase drawing magnetic intensity in a listed line: a merged line
     # names all of them, whichever member sorts first
     phases = sorted({ip for ln in low for ip in ln[0]})
+    # a line's hkl, each with its phase when the lines named are of several (a
+    # nuclear impurity's reflection under a magnetic line is not one of the
+    # magnetic phase's, and two phases can each have a (0 0 1) in the list)
+    several = len({ip for ln in low + mixed for ip, _ in ln[6]}) > 1
 
     def name(ln):
-        # a line's hkl, each with its phase when the line spans phases (a
-        # nuclear impurity's reflection under a magnetic line is not one of
-        # the magnetic phase's)
         by: dict[int, list] = {}
         for ip, h in ln[6]:
             by.setdefault(ip, []).append(h)
 
         def hkl(hs):
             return "/".join(f"({' '.join(str(x) for x in h)})" for h in hs[:2])
-        if len(by) == 1:
+        if not several:
             return hkl(next(iter(by.values())))
         return " + ".join(f"phase {ip} {hkl(hs)}" for ip, hs in sorted(by.items()))
 
@@ -1648,6 +1654,15 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
         f"of the drawn {'profile' if one else 'profiles'} "
         f"{'is' if one else 'are'} {shown}{more} "
         f"(negative: observed at lower angle).")
+    # a listed line may hold another phase's nuclear reflection, which "no
+    # nuclear-only line" above would otherwise seem to deny
+    for ln in low[:4]:
+        members = sorted({ip for ip, _ in ln[6]})
+        if len(members) > 1:
+            message += (
+                f" The line at {ln[1]:.2f} deg is lines of phases "
+                f"{', '.join(map(str, members))} too close to tell apart, read as "
+                f"one line, {100 * ln[3]:.0f} % magnetic.")
     if mixed:
         single = len(mixed) == 1
         lead = ("A half-magnetic line also lies" if single

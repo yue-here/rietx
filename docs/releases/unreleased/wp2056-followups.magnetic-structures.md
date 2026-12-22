@@ -7,4 +7,5 @@
   coinciding lines sorts first no longer decides whether the finding fires, and a
   nuclear line under a magnetic one is no longer dropped without a word. Such a line
   names every phase drawing magnetic intensity in it, with all their moments in
-  `where`, and gives each hkl its phase.
+  `where`, and the message says that it is read as one line and how magnetic it is.
+  Where the lines listed are of several phases, each hkl carries its phase.

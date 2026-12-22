@@ -617,6 +617,43 @@ def test_a_merged_line_of_two_magnetic_phases_names_both_either_side():
     assert "+ phase" not in apart.message
 
 
+def test_a_nuclear_line_of_a_magnetic_phase_adds_no_moment_to_a_merged_line():
+    """The second copy's (0 0 2), a nuclear line whose magnetic structure factor
+    is round-off (a fraction of 1e-29), put under the first's magnetic
+    (0 0 1): only the first phase draws magnetic intensity there.  A fraction
+    tested against zero named both phases, with the moments of both."""
+    import math
+
+    second = G.child_phase()
+    second.name = "second"
+    second.scale.value *= 2.0
+    second.cell.c.value = 2.0 * G.LAMBDA / (
+        2.0 * math.sin(math.radians((_MAGNETIC_001 + 1e-5) / 2.0)))
+    model, values, _ = _finding_on([G.child_phase(), second])
+    lines = M._line_shifts(model, values, np.zeros(len(model.tt)),
+                           np.asarray(model.sigma, dtype=float))
+    (line,) = [ln for ln in lines if abs(ln[1] - _MAGNETIC_001) < 1e-3]
+    assert [h for _, h in line[6]] == [(0, 0, 1), (0, 0, 2)]  # they did merge
+    assert line[0] == (0,)  # what ``where`` and "of phase" are read from
+
+
+def test_the_message_says_which_lines_it_read_as_one_and_whose_each_is():
+    """The finding says no nuclear-only line lies there and then lists one,
+    the impurity's (0 0 1) under the magnetic line, so it says that the two
+    are read as one line and how magnetic that line is.  Where the listed
+    lines are of several phases, each reflection carries its phase, merged
+    or not; one phase's lines print as they did."""
+    (weak,) = _with_impurity(1e-5, 1e-3)
+    assert ("The line at 8.88 deg is lines of phases 0, 1 too close to tell apart, "
+            "read as one line, 97 % magnetic.") in weak.message, weak.message
+    (apart,) = _two_magnetic(1.0)
+    assert "8.88 deg phase 0 (0 0 1)" in apart.message, apart.message
+    assert "9.88 deg phase 1 (0 0 1)" in apart.message
+    assert "read as one line" not in apart.message
+    (alone,) = _finding_on([G.child_phase()])[2]
+    assert "8.88 deg (0 0 1)" in alone.message, alone.message
+
+
 def test_lines_of_one_phase_are_not_grouped_twice():
     """The ruling groups lines of *different* phases.  One phase's lines were
     grouped by its reflections, and two of its line centres (intensity-
