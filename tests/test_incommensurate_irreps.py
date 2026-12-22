@@ -739,7 +739,9 @@ class _OnlyFloat:
 @pytest.mark.parametrize("value", [
     np.array(0.3), [np.array(0.3)], np.array([[0.3]]), np.array(3, "m8[ns]"),
     np.timedelta64(3, "ns"), np.bool_(True), np.ma.masked, np.ma.array([0.3], mask=[True]),
-    Decimal("0.3"), 0.3 + 0j, _OnlyFloat()], ids=repr)
+    Decimal("0.3"), 0.3 + 0j, _OnlyFloat()],
+    ids=["0-d", "0-d-item", "2-d", "0-d-duration", "duration", "numpy-bool", "masked",
+         "masked-item", "decimal", "complex", "only-float"])
 @pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
 def test_any_other_type_is_refused_naming_it_and_what_to_pass(call, value):
     """The types read are a closed list.  What an object holds is not opened: a
@@ -752,7 +754,8 @@ def test_any_other_type_is_refused_naming_it_and_what_to_pass(call, value):
         run("(0,0,γ)", value)
 
 
-@pytest.mark.parametrize("value", [np.array(0.3), Decimal("0.3"), _OnlyFloat()], ids=repr)
+@pytest.mark.parametrize("value", [np.array(0.3), Decimal("0.3"), _OnlyFloat()],
+                         ids=["0-d", "decimal", "only-float"])
 @pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
 def test_following_the_type_refusal_succeeds(call, value):
     _, run = LAMBDA_CALLS[call]
