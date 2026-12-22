@@ -512,6 +512,31 @@ def test_a_whole_branch_held_twice_loads_as_one_line_of_steps(tmp_path, pattern)
         in note.suggestion
 
 
+def test_the_recipe_reads_every_step_left_out_when_one_program_overtakes(tmp_path, pattern):
+    """The copy holds each left-out step with its own values.  It can still
+    mix the programs, which the help entry says (WP-2407)."""
+    path = tmp_path / "fit.jsonl"
+    a, b = _shared_log(path, pattern)
+    for ref, k in [(a, 2), (a, 3), (a, 4), (b, 12), (b, 13), (b, 14), (b, 15), (a, 5), (a, 6)]:
+        _step(ref, k)
+
+    def held(where, notes):
+        tree = rx.RefinementTree.load(where, diagnostics=notes)
+        return [round(_zero(tree[i]) * 1000) for i in tree.order[2:]]
+
+    notes: list = []
+    assert held(path, notes) == [12, 13, 14, 5, 6]
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    named = re.search(r"delete lines ([\d, -]+) from", notes[0].suggestion)[1]
+    drop = {n for part in named.split(", ")
+            for lo, _, hi in [part.partition("-")] for n in range(int(lo), int(hi or lo) + 1)}
+    copied = tmp_path / "copy.jsonl"
+    copied.write_text("".join(row for n, row in enumerate(lines, 1) if n not in drop),
+                      encoding="utf-8", newline="\n")
+    said: list = []
+    assert held(copied, said) == [2, 3, 4, 15, 6] and said == []
+
+
 def test_a_line_written_twice_alike_loses_nothing(tmp_path, pattern):
     """``save`` wrote a loaded clash's kept step twice, and a step added after
     one left a gap in the numbers: neither is a step left out (WP-2407)."""
@@ -531,6 +556,22 @@ def test_a_line_written_twice_alike_loses_nothing(tmp_path, pattern):
     ref.set_values({"instrument.zero_shift": 0.005})
     ref.set_values({"instrument.zero_shift": 0.006})
     assert tree.order[-2:] == ["n0006", "n0007"]
+
+
+def test_a_line_written_twice_alike_that_stores_nan_loses_nothing(tmp_path, pattern):
+    """NaN is not equal to itself, and the two lines still are (WP-2407)."""
+    path = tmp_path / "fit.jsonl"
+    a, _ = _shared_log(path, pattern)
+    _step(a, 1)
+    a.history["n0002"].scores["mine"] = float("nan")
+    a.history.save(path)
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    (row,) = [row for row in lines if '"id":"n0002"' in row]
+    assert '"mine":"NaN"' in row
+    path.write_text("".join([*lines, row]), encoding="utf-8", newline="\n")
+    notes: list = []
+    assert rx.RefinementTree.load(path, diagnostics=notes).order[-1] == "n0002"
+    assert notes == []
 
 
 def test_save_rewrites_an_in_memory_tree(tmp_path, fitted):

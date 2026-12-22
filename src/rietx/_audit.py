@@ -1891,10 +1891,11 @@ ROWS: tuple[Row, ...] = (
         scope=("all",),
         evidence=("a statement about the file: fires exactly when RefinementTree.load meets "
                   "two unequal node lines under one id in the loaded tree, one note per log "
-                  "naming each step left out and its line. Keeping the later line is what "
-                  "every release did, and no fact in the file ranks the two, so the note "
-                  "gives the lines and the way to load the others. Nothing is deleted "
-                  "(WP-2407)")),
+                  "naming each step left out and its line. Which step is wanted is not in "
+                  "the file. Load, not raise, is the maintainer's ruling of 2026-11-03 (old "
+                  "files must always open). The later line, because the file's last step is "
+                  "always the later of its number, so the history resumes at the last step "
+                  "written. Nothing is deleted (WP-2407)")),
     Row("HISTORY_EARLIER_TREE_SKIPPED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("check that the loaded tree is the run you meant before quoting a cell, a "
@@ -10271,7 +10272,9 @@ ROWS: tuple[Row, ...] = (
     Row("HISTORY_CLASHING_STEP_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the kept lines, and a copy of the file without them "
-                  "holds only the others, so the reader loads those")),
+                  "loads each step left out with its own values; a number held three times "
+                  "is said again on that copy. Which program made a step the copy cannot "
+                  "say either, and the help entry says so")),
     Row("HISTORY_EARLIER_TREE_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the skipped tree's line range, which is the whole of "

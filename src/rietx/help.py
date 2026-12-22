@@ -3638,9 +3638,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "can hold two different steps under one number. Loading keeps the "
             "later line of each number. The file does not record which program "
             "wrote a line. So the loaded steps can come from both programs, and a "
-            "step can follow one it was not made from. Each step's own values and "
+            "step can follow one it was not made from. A tag or a note can sit on "
+            "the other program's step. Each step's own values and "
             "statistics are as they were written. Nothing was deleted, and the "
-            "steps left out are still in the file."
+            "steps left out are still in the file. A copy made to read them can "
+            "mix the two programs' steps in the same way."
         ),
     ),
     "HISTORY_EARLIER_TREE_SKIPPED": HelpEntry(

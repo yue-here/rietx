@@ -279,13 +279,20 @@ def _clashing_steps_skipped(path: str | Path,
     """The ``HISTORY_CLASHING_STEP_SKIPPED`` note for ids the log holds twice.
 
     ``held`` is every node line of the loaded tree by id, in file order.  An
-    earlier line equal to the kept one left nothing out, and is not said:
-    ``save`` wrote such lines while a loaded clash stood twice in the order.
+    earlier line equal to the kept one is not said, since this file holds
+    nothing the load left out and the reader has nothing to do.  ``save``
+    wrote such lines while a loaded clash stood twice in the order; the step
+    lost there is in no line a note could name.
     """
     left_out: list[tuple[int, HistoryNode]] = []
     kept: set[int] = set()
     for *earlier, (kept_line, kept_node) in held.values():
-        differ = [(line, node) for line, node in earlier if node != kept_node]
+        if not earlier:
+            continue
+        # as written, since a NaN a step stores is not equal to itself
+        kept_text = kept_node.model_dump_json()
+        differ = [(line, node) for line, node in earlier
+                  if node.model_dump_json() != kept_text]
         if differ:
             left_out.extend(differ)
             kept.add(kept_line)
@@ -448,6 +455,9 @@ class RefinementTree:
         clashing = _clashing_steps_skipped(path, held)
         left_out = {id(node) for rows in held.values() for _, node in rows[:-1]}
         pending = [item for item in pending if id(item) not in left_out]
+        # for the repairs: a kept line can come after its child's, and a step's
+        # action is read in its parent's numbering
+        steps = [rows[-1][1] for rows in held.values()]
 
         # a header that never stamped its schema is older than any inheritance;
         # a node carries its own stamp once one exists, since a log outlives
@@ -456,9 +466,7 @@ class RefinementTree:
                    else UNSTAMPED_SCHEMA)
         found: dict[str, list[tuple[str, dict]]] = {}
         if schema_key(written) < newest_declared_since():
-            for item in pending:
-                if not isinstance(item, HistoryNode):
-                    continue
+            for item in steps:
                 at = item.schema_version or written
                 for model, prefix in ((item.state.structure, ""),
                                       (item.state.instrument, "instrument.")):
@@ -468,9 +476,9 @@ class RefinementTree:
                  for tree in earlier]
         notes.extend(clashing)
         notes.extend(restore_declared_ranges(found, "this history"))
-        notes.extend(_tie_stored_cells(pending))
-        notes.extend(_merge_stored_twins(pending))
-        notes.extend(_stored_atom_references(pending))
+        notes.extend(_tie_stored_cells(steps))
+        notes.extend(_merge_stored_twins(steps))
+        notes.extend(_stored_atom_references(steps))
         if end.torn:
             notes.append(_last_line_skipped(path, last_line + 1, end.torn))
         if diagnostics is not None:
