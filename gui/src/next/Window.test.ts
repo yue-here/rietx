@@ -187,6 +187,31 @@ describe("the action bar", () => {
     expect(runFit).toHaveBeenLastCalledWith({ kind: "fit" });
   });
 
+  it("lists the plans on the arrow beside Run plan, and running is not one of them", async () => {
+    await boot();
+    runFit.mockClear();
+    const arrow = button("Choose a plan")!;
+    expect(arrow.getAttribute("aria-expanded")).toBe("false");
+    arrow.click();
+    flushSync();
+    expect(arrow.getAttribute("aria-expanded")).toBe("true");
+    const menu = document.querySelector('[role="menu"][aria-label="Plan"]')!;
+    expect(menu.textContent).toContain("Built-in plans");
+    const edit = [...menu.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent!.includes("Edit this plan…"))!;
+    edit.click();
+    for (let i = 0; i < 4; i++) await tick();
+    flushSync();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    const tab = [...document.querySelectorAll('section.model [role="tab"]')].find((t) => t.textContent!.trim() === "Plan")!;
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    expect(runFit).not.toHaveBeenCalled();
+  });
+
+  it("has one button for the edits where the row is narrow, idle without any", async () => {
+    await boot();
+    expect(button("No edits")!.disabled).toBe(true);
+  });
+
   it("refines all at once with In stages cleared, and keeps that with the project", async () => {
     await boot();
     patchProject.mockClear();

@@ -625,6 +625,15 @@ def test_a_window_under_the_frames_floor_scrolls_to_its_right_edge(browser, gui)
     page.close()
 
 
+def _press_revert(page) -> None:
+    """Revert, in the bar or in the menu it folds into on a narrow panel."""
+    wide = page.locator(".actions").get_by_role("button", name="Revert", exact=True)
+    if not wide.count():
+        page.locator(".actions button.edits").click()
+        wide = page.get_by_role("menuitem", name="Revert", exact=True)
+    wide.click()
+
+
 #: Each control outside its own panel or bar, and whether the page scrolls
 #: sideways. One inside a scrolled table is reached by scrolling the table.
 SPILLS = """() => { const out = [];
@@ -1112,7 +1121,7 @@ def test_a_pending_edit_moves_nothing_in_the_rebuilt_action_bar(browser, gui):
     assert "pending" in page.locator(".actions .pending").text_content()
     assert "Apply the edits" in page.locator(".actions button.refine").get_attribute("title")
     moved = _moved(before, page.evaluate(SNAP, WINDOW_LANDMARKS))
-    page.locator(".actions button", has_text="Revert").click()
+    _press_revert(page)
     _frames(page)
     assert not page.errors, page.errors
     page.close()
@@ -1148,7 +1157,7 @@ def test_the_structural_menus_and_axis_hints_move_nothing(browser, gui):
         return [i.strip() for i in page.locator(".rx-menu [role^=menuitem]").all_text_contents()]
 
     page.get_by_role("button", name="Free or fix", exact=True).click()
-    assert [i.split()[0] for i in items()] == ["Free", "Fix"], items()
+    assert [i.split()[0] for i in items()] == ["Free", "Stop"], items()
     check("filter menu")
     closes("filter menu")
     page.locator(".band button.ib").first.click()
@@ -1329,7 +1338,7 @@ def test_a_slider_drag_previews_in_the_rebuilt_window_and_moves_nothing(browser,
     failures += [f"end field: {m}" for m in _moved(before, page.evaluate(SNAP, marks))]
 
     redraws = page.evaluate(REDRAWS)
-    page.locator(".actions button", has_text="Revert").click()
+    _press_revert(page)
     page.wait_for_function("document.querySelector('.gtitle b')?.textContent === 'Last fit'")
     assert not page.locator(".legend .gut", has_text="Preview").is_visible()
     assert not page.errors, page.errors
@@ -1383,7 +1392,7 @@ def test_a_clicked_value_opens_on_its_full_value_and_enter_on_it_is_no_edit(brow
     typed.wait_for()
     assert typed.input_value() == "0.0015", typed.input_value()
     page.keyboard.press("Escape")
-    page.locator(".actions button", has_text="Revert").click()
+    _press_revert(page)
     _frames(page)
 
     page.locator("section.model .tabs").get_by_role("tab", name="Parameters", exact=True).click()
@@ -1485,7 +1494,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         failures += [f"Band ±15: {m}" for m in _moved(before, page.evaluate(SNAP, NEXT_GRAPHS))]
         assert page.evaluate(PAINTED)[0] > 0
 
-        page.locator(".actions button", has_text="Revert").click()
+        _press_revert(page)
         # the preview clears, and the band stays as chosen, at ×5
         page.wait_for_function("!document.querySelector('.bggraph .gtitle b')")
         assert page.get_by_role("group", name="Band", exact=True).get_by_role(
@@ -1513,7 +1522,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         back = page.evaluate(PAINTED)
         # the main pane's canvas carries the curves: at least half its paint at rest
         assert len(back) == len(rest) and back[0] > rest[0] / 2, (rest, back)
-        page.locator(".actions button", has_text="Revert").click()
+        _press_revert(page)
         assert not page.errors, page.errors
         page.close()
     finally:
@@ -1755,7 +1764,7 @@ def test_the_rebuilt_structure_graph_draws_a_preview_and_moves_nothing(browser, 
         _drag(page, track, value, min(1.0, value + 0.3))
         page.wait_for_function("document.querySelector('.gtitle b.pv')?.textContent === 'Preview, not refined'")
         assert client.get("/api/project")[1]["head"] == head
-        page.locator(".actions button", has_text="Revert").click()
+        _press_revert(page)
         page.wait_for_function(
             "document.querySelector('.gtitle b')?.textContent === 'Structure at the current values'")
         assert not page.errors, page.errors

@@ -314,9 +314,10 @@
   }
 
   /** Load a saved plan into the project, as a preset pick does: one undo step. */
-  async function pickSaved(name: string) {
+  async function pickSaved(name: string): Promise<boolean> {
     const before = snapshot();
-    if (await put({ saved: name })) {
+    const held = await put({ saved: name });
+    if (held) {
       const plan = { ...extra, stages: $state.snapshot(stages), correlation_guard: guard };
       say("call", `p.doc.plan = rx.PlanSpec(stages=[${stages.length}], correlation_guard=${guard})  # ${JSON.stringify(name)}`,
           `p.doc.plan = rx.PlanSpec.model_validate_json(${JSON.stringify(JSON.stringify(plan))})`);
@@ -325,6 +326,7 @@
       undoTick += 1;
       onedit();
     }
+    return held;
   }
 
   /** Save as new plan…: the name form, beside the menu that opened it. */
@@ -360,9 +362,10 @@
     }
   }
 
-  async function pick(name: string) {
+  async function pick(name: string): Promise<boolean> {
     const before = snapshot();
-    if (await put({ preset: name })) {
+    const held = await put({ preset: name });
+    if (held) {
       say("call", `p.doc.plan = rx.PlanSpec.from_plan(resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(mode)}))`,
           `p.doc.plan = rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(mode)}))`);
       history.record(before);
@@ -370,6 +373,7 @@
       undoTick += 1;
       onedit();
     }
+    return held;
   }
 
   /** The action bar's Apply: store the plan on screen. True when there was
@@ -592,21 +596,48 @@
 
   const runWhy = $derived(busy ? busyWhy : noPhasesReason ?? "");
 
+  /** The plans to choose from: this tab's menu and the action bar's both list them. */
+  const planRows = $derived.by<MenuLine[]>(() => {
+    const mine: MenuLine[] = savedPlans.map((p) => ({
+      id: `saved:${p.name}`, label: p.name, radio: true,
+      checked: !edited && named?.name === p.name, disabled: busy,
+      title: `A plan you saved, with ${p.plan.stages.length} stage${p.plan.stages.length === 1 ? "" : "s"}`,
+    }));
+    // two groups, each under its heading (the maintainer, 2026-12-18); "Saved plans" only
+    // while a saved plan exists
+    return [
+      ...(mine.length ? [{ heading: "Saved plans" }, ...mine] : []),
+      { heading: "Built-in plans" },
+      ...presetItems(presets, { mode, busy, current: edited ? null : preset, held: preset }),
+    ];
+  });
+
+  export function planChoices(): MenuLine[] {
+    return planRows;
+  }
+
+  /** Ask again what the project can use, as each opening of a plan menu does. */
+  export function rereadChoices() {
+    void refreshPresets();
+  }
+
+  /** Hold the plan a row of `planChoices` names. False where it was refused,
+   *  with the reason on this tab. */
+  export async function choosePlan(id: string): Promise<boolean> {
+    if (id.startsWith("saved:")) return pickSaved(id.slice("saved:".length));
+    const name = id.slice("preset:".length);
+    // a greyed plan is refused with the reason its hover gave
+    const why = presetRefusal(presets, name, preset);
+    if (why) error = why;
+    return why ? false : pick(name);
+  }
+
   const menuItems = $derived.by<MenuLine[]>(() => {
     const m = menu;
     if (!m) return [];
     if (m.kind === "plan") {
-      const mine: MenuLine[] = savedPlans.map((p) => ({
-        id: `saved:${p.name}`, label: p.name, radio: true,
-        checked: !edited && named?.name === p.name, disabled: busy,
-        title: `A plan you saved, with ${p.plan.stages.length} stage${p.plan.stages.length === 1 ? "" : "s"}`,
-      }));
-      // two groups, each under its heading (the maintainer, 2026-12-18); "Saved plans" only
-      // while a saved plan exists
       return [
-        ...(mine.length ? [{ heading: "Saved plans" }, ...mine] : []),
-        { heading: "Built-in plans" },
-        ...presetItems(presets, { mode, busy, current: edited ? null : preset, held: preset }),
+        ...planRows,
         "-",
         { id: "save-as", label: "Save as new plan…", disabled: !!savedRefused,
           title: savedRefused ?? "Keep the plan on screen under a name, for every project" },
@@ -632,14 +663,7 @@
     if (!m) return;
     menu = null;
     if (m.kind === "plan") {
-      if (id.startsWith("preset:")) {
-        const name = id.slice("preset:".length);
-        // a greyed plan is refused with the reason its hover gave
-        const why = presetRefusal(presets, name, preset);
-        if (why) error = why;
-        else void pick(name);
-      }
-      else if (id.startsWith("saved:")) void pickSaved(id.slice("saved:".length));
+      if (id.startsWith("preset:") || id.startsWith("saved:")) void choosePlan(id);
       else if (id === "save-as") naming = { at: m.at };
       else if (id === "delete-saved") void deleteSaved();
       else if (id === "revert") revert();

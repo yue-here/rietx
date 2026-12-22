@@ -444,6 +444,10 @@ def _edit_a_value(page, text: str = "2"):
 
 def _revert(page):
     revert = _btn(page.locator(".actions"), "Revert")
+    fold = page.locator(".actions button.edits")
+    if fold.is_visible() and fold.is_enabled():  # a narrow bar's menu
+        fold.click()
+        revert = page.get_by_role("menuitem", name="Revert", exact=True)
     if revert.count() and revert.is_enabled():
         revert.click()
         _frames(page)

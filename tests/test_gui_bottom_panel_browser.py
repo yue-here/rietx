@@ -200,7 +200,7 @@ FLAT = """(row) => {
     range.selectNodeContents(n);
     return box(was.trim(), range.getBoundingClientRect());
   });
-  return [out, [...bar.querySelectorAll('svg')].map((s) => box('icon', s.getBoundingClientRect())),
+  return [out, [...bar.querySelectorAll('svg')].filter((s) => s.checkVisibility()).map((s) => box('icon', s.getBoundingClientRect())),
           (window.__flat = nodes).length];
 }"""
 

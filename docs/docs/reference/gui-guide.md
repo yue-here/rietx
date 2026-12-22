@@ -50,11 +50,11 @@ floor, so in a narrow window the table scrolls sideways. The Peaks and indexing
 workflow opens the model at 952 px for its candidate table. A width you dragged
 wins over both.
 
-Below an 817 px window the graphs and the model cannot both meet their floors,
-382 px of graph and 435 px of model, so they stack. The graphs go on top and
+Below an 852 px window the graphs and the model cannot both meet their floors,
+382 px of graph and 470 px of model, so they stack. The graphs go on top and
 the model below, and the sash then drags up and down. The floors follow
-Settings' density: at Reading the window stacks below 856 px, and at Compact
-below 777 px.
+Settings' density: at Reading the window stacks below 890 px, and at Compact
+below 815 px.
 
 A stacked window has the tabs as icons down its left side, the graphs' first. A
 click on the current icon hides its panel. If short too, it shows one panel.
@@ -708,6 +708,7 @@ the built-in ones, and holds `Save as new plan…` and `Plan settings…`
 the end. `Stage settings…` holds the stage's iteration budget, stopping tolerance, Le
 Bail cycles, seeds, restraint weight and peak-window margins.
 
+The arrow beside `Run plan` lists the same plans, from any tab.
 An edit to the plan waits in the action bar as one pending edit. `Apply` stores
 it, `Revert` drops it, and `Run plan` stores it before running. A row you
 ticked that no stage frees stops `Run plan` before it starts, and the

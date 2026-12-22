@@ -433,6 +433,13 @@
 
   let wfAt = $state<MenuAt | null>(null);
   let wfButton: HTMLButtonElement | undefined = $state();
+  /** the list of plans over the action bar's Run plan (WP-2341) */
+  let planAt = $state<{ at: MenuAt; anchor: HTMLElement } | null>(null);
+  const EDIT_PLAN = "edit";
+  async function choosePlan(id: string) {
+    // a refusal brings the tab that says why forward, as Apply's does
+    if (id === EDIT_PLAN || !(await planPanel.choosePlan(id))) modelTab = "plan";
+  }
   let settingsOpen = $state(false);
   let paletteOpen = $state(false);
   let keysOpen = $state(false);
@@ -2532,7 +2539,12 @@
         {#if !wfSteps && !watching}
           <ActionBar inStages={stagesOn} onstages={(on) => saveUi({ [STAGES_KEY]: on })} {planName} call={planCall(project)} refining={refineRuns} {touched} {invalid}
             {busy} {blocked} stats={barStats} stages={project?.doc?.plan?.stages?.length ?? null} onapply={() => applyPending()}
-            onrevert={revertPending} onrefine={refine} />
+            onrevert={revertPending} onrefine={refine} planMenu={!!planAt}
+            onplanmenu={(at, anchor) => {
+              if (planAt) return (planAt = null);
+              planPanel?.rereadChoices();
+              planAt = { at, anchor };
+            }} />
         {/if}
       </section>
   </div>
@@ -2657,6 +2669,12 @@
   <Menu at={wfAt} label="Workflows" anchor={wfButton}
     items={WORKFLOWS.map((w) => ({ id: w.id, label: menuLabel(w), checked: w.id === wf, radio: true }))}
     onchoose={chooseWorkflow} onclose={() => (wfAt = null)} />
+{/if}
+
+{#if planAt && !busy}
+  <Menu at={planAt.at} label="Plan" anchor={planAt.anchor} onclose={() => (planAt = null)}
+    items={[...(planPanel?.planChoices() ?? []), "-", { id: EDIT_PLAN, label: "Edit this plan…", title: "Show its stages in the Plan tab" }]}
+    onchoose={(id) => void choosePlan(id)} />
 {/if}
 
 {#if stopAt && running}

@@ -72,7 +72,7 @@ def _wait_slot(page, pattern: str, timeout: int = 60_000) -> str:
 def _boxes(page) -> dict:
     """Where the bar's parts stand. Run plan's own width is its name's."""
     return {name: page.locator(sel).bounding_box() for name, sel in (
-        ("revert", ".actions .go button:first-of-type"), ("refine", ".actions .refine"))}
+        ("edits", ".actions .go button:visible >> nth=0"), ("refine", ".actions .refine"))}
 
 
 @pytest.mark.parametrize("width", [1440, 1024])
@@ -289,3 +289,104 @@ def test_a_plan_that_leaves_a_tick_out_says_so_where_the_answer_goes(browser, se
         assert not page.errors, page.errors
     finally:
         page.close()
+
+
+def _plan_name(page) -> str:
+    return page.locator(".actions .plan .name").text_content()
+
+
+def test_the_arrow_beside_run_plan_chooses_a_plan_and_runs_nothing(browser, served):  # noqa: F811
+    """A plan is chosen where it is run, from any tab (the maintainer,
+    2026-12-22), and a slip in the list starts no refinement."""
+    url, client = served
+    page = _open(browser, url, width=1100)
+    before = client.get("/api/history")[1]
+    assert _plan_name(page) == "Standard (profile only)"
+    arrow = _btn(page.locator(".actions"), "Choose a plan")
+    arrow.click()
+    menu = page.get_by_role("menu", name="Plan", exact=True)
+    menu.wait_for()
+    box, bar = menu.bounding_box(), page.locator(".actions .plan").bounding_box()
+    assert box["y"] >= 0 and box["y"] + box["height"] <= bar["y"], (box, bar)
+    assert menu.get_by_role("menuitemradio", checked=True).all_inner_texts() == ["Standard (profile only)"]
+    arrow.click()  # a second press closes it
+    menu.wait_for(state="detached")
+    arrow.click()
+    menu.get_by_role("menuitemradio", name="Standard + structure", exact=True).click()
+    page.wait_for_function(
+        "document.querySelector('.actions .plan .name').textContent === 'Standard + structure'")
+    assert client.get("/api/plan")[1]["preset"] == "mccusker_structural"
+    assert client.get("/api/history")[1] == before, "choosing a plan ran something"
+    assert page.get_by_role("tab", name="Parameters").get_attribute("aria-selected") == "true"
+    # one undo step, which comes back as a pending edit, as the Plan tab's pick does
+    page.keyboard.press("ControlOrMeta+z")
+    page.wait_for_function("document.querySelector('.actions .edits').textContent.trim() === '1 edit'")
+    # a plan this project cannot use: the Plan tab comes forward with the reason
+    arrow.click()
+    menu.get_by_role("menuitemradio", name="Series: refine each specimen", exact=True).click(force=True)
+    page.locator("section[aria-label=plan] p.bad", has_text="Stage two patterns").wait_for()
+    page.get_by_role("tab", name="Parameters").click()
+    arrow.click()
+    menu.get_by_role("menuitem", name="Edit this plan…").click()
+    page.locator("section[aria-label=plan] .stages").wait_for()
+    assert not page.errors, page.errors
+    page.close()
+
+
+#: The real bar laid out at every fourth width from the model's floor: a row
+#: that breaks, a part past the edge, two parts that overlap, or Run plan's two
+#: halves apart
+ROWS = """(floor) => { const a = document.querySelector('.actions'), out = [];
+  a.style.boxSizing = 'border-box'; a.style.position = 'fixed'; a.style.left = a.style.top = '0';
+  const box = e => e.getBoundingClientRect();
+  for (let w = floor; w <= 1300; w += 4) {
+    a.style.width = w + 'px';
+    const seen = [...a.querySelectorAll('button, .stages, .stat, .judge')].filter(e => box(e).width > 0);
+    const past = Math.max(...seen.map(e => box(e).right)) > w - 11.4;
+    const rows = new Set(seen.filter(e => e.tagName === 'BUTTON').map(e => Math.round(box(e).top))).size;
+    const over = box(a.querySelector('.arrow')).right > box(a.querySelector('.go')).left;
+    const cut = box(a.querySelector('.verb')).right > box(a.querySelector('.plan')).right - 8;
+    const apart = box(a.querySelector('.arrow')).left - box(a.querySelector('.plan')).right > 0.1;
+    if (past || rows > 1 || over || cut || apart) out.push([w, past, rows, over, cut, apart]);
+  }
+  a.removeAttribute('style'); return out; }"""
+
+
+@pytest.mark.parametrize("density", ["reading", "default", "compact"])
+def test_the_action_bar_is_one_row_at_every_width(browser, served, density):  # noqa: F811
+    from tests.test_gui_layout_browser import _floors_by_density
+
+    url, client = served
+    status, out = client.post("/api/settings", {"ui": {"density": density}})
+    assert status == 200, out
+    page = _open(browser, url, width=1500)
+    assert page.evaluate("document.documentElement.dataset.density") == density
+    # the panel's border takes one pixel of its floor
+    floor = _floors_by_density()[density]["model"] - 1
+    assert page.evaluate(ROWS, floor) == []
+    _btn(page, "Hide the graphs").click()
+    page.locator(".actions .stat").first.wait_for()
+    assert page.evaluate(ROWS, floor) == []
+    page.close()
+
+
+def test_a_narrow_bar_folds_revert_and_apply_into_one_menu(browser, served):  # noqa: F811
+    url, _client = served
+    page = _open(browser, url, width=1000)
+    bar = page.locator(".actions")
+    fold = bar.locator("button.edits")
+    assert fold.inner_text().strip() == "No edits" and fold.is_disabled()
+    assert not _btn(bar, "Apply").count() and not _btn(bar, "Revert").count()
+    where = fold.bounding_box()
+    _edit_a_value(page)
+    page.wait_for_function("document.querySelector('.actions .edits').textContent.trim() === '1 edit'")
+    assert fold.bounding_box() == where, "the first edit moved the button"
+    fold.click()
+    page.get_by_role("menuitem", name="Revert", exact=True).click()
+    page.wait_for_function("document.querySelector('.actions .edits').textContent.trim() === 'No edits'")
+    _edit_a_value(page)
+    fold.click()
+    page.get_by_role("menuitem", name="Apply", exact=True).click()
+    page.wait_for_function("document.querySelector('.actions .edits').textContent.trim() === 'No edits'")
+    assert not page.errors, page.errors
+    page.close()

@@ -510,6 +510,17 @@ None open. The three entries were folded on 2026-12-21: see that day's handover 
 
 ## Rulings
 
+- **2026-12-22, Yue**, after trying the window, verbatim: "I don't quite like that the plan selection
+  is on a different tab from the run plan. In my mind, the correct UI would be to have the run
+  selector somewhere near the run plan button. Also in the half portrait mode, the buttons seem to
+  shift." Shown mock-ups at three widths: "Build it". So Run plan is a split button whose arrow
+  lists the plans, and picking one runs nothing. The Plan tab keeps its menu. The bar is one row at
+  every width: Revert and Apply fold into one button, then the plan's name leaves the button.
+  *Settled by Claude:* with the graphs hidden, GoF goes next, then Rwp, then "Not a fit yet", which
+  the mock-ups did not cover. A refused pick opens the Plan tab, where the reason is, as a refused
+  Apply does. The model panel's floor went from 435 to 470 px: it had been measured before In
+  stages joined the row. So the two panels stack below 852 px of window, not 817. A stacked window under about 470 px takes
+  two rows, since the narrowest row is wider than the panel.
 - **2026-12-22, Yue**, on four open calls, each put to him with a lean, verbatim: "Go with your
   leans." (1) An empty box in the GUI is undecided: Refine ticked leaves the parameter alone, and
   Run plan may refine it. Its tooltip says "Stop refining", since "Fix" was untrue. (2) The order
@@ -1034,6 +1045,11 @@ box beside the first refines everything at once. In Python the same three are `f
   caused it: a hold had been a register of its own. A cleared box now passes over a fixed row.
 - **Main merged in** (105 commits). Three benchmark scripts still passed `refit=`; fixed.
 - **Ruled at the end of the session**, all in § Rulings: the empty box, the order, the restart and D8.
+- **The plan is chosen beside the button that runs it** (§ Rulings, "Build it"). Run plan is a split
+  button, and its arrow opens the Plan tab's own list. The bar's folding is `@container` rules in
+  `ActionBar.svelte`, in em so they follow Density. A sweep of every width from the panel's floor to
+  1300 px, at three densities, with and without the fit's numbers, found one row throughout.
+  A picture found what the sweep could not: a shared `.vg` gap held the button's halves 8 px apart.
 - **CI on `786696f42` failed two tests**, both stale words: a benchmark test read `Setup.refit`, and
   a `gui/STYLE.md` rule had no marker. Both fixed.
 - **Checked in the window.** A project with nothing ticked: Plan tab, the plan's name, a preset, Run

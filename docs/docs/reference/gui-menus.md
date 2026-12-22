@@ -109,6 +109,7 @@ One row under the model, in the Refinement workflow.
 | Control | Does |
 |---|---|
 | `Run plan: Standard (profile only)` | runs the project's plan, named on the button; the plan chooses the parameters |
+| the arrow beside it | lists the plans; picking one makes it the project's plan and runs nothing |
 | the pending count | how many edits wait, such as `3 pending`, or `invalid edit` with the refusal in its tooltip |
 | `Revert` / `Apply` | drop or apply the pending edits |
 | `In stages` | on, `Refine ticked` frees the ticked parameters step by step; cleared, it refines them all at once |
@@ -151,11 +152,19 @@ Each button is one Python call, and the Console shows it:
 parameters are ticked with no flag set, so the Console then writes the ticked
 parameters out in full, as `p.fit(plan=…)`.
 
+The arrow's list is [the plan menu](#the-plan-menu)'s, so you can choose a plan
+from any tab. `Edit this plan…` at its foot opens the Plan tab. Where a plan is
+refused, the Plan tab opens and says why.
+
 A long plan name is cut inside its button. Point at the button to read the
 whole name and the number of stages.
 
+In a narrow window the row folds. `Revert`, `Apply` and the count become one
+button, such as `2 edits`, whose menu holds both. Narrower still, the plan's name
+leaves the button, and the arrow's list ticks it.
+
 While the graphs are hidden, `Rwp` and `GoF` sit in the action bar, so the
-answer stays in sight.
+answer stays in sight. They leave a row too narrow for them.
 
 ### Edits not yet applied
 
@@ -243,6 +252,7 @@ fitted range, since the one before does not compare with it.
 ## The plan menu
 
 The plan's name at the top of the Plan tab opens the plan menu.
+The arrow beside `Run plan` opens its list of plans.
 `Saved plans` lists the plans you saved, once you have saved one.
 `Built-in plans` lists rietx's presets, the most widely useful first. The
 general-purpose plans come first. The lab plans follow, then the series plan,
