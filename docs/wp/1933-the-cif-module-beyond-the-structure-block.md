@@ -391,14 +391,22 @@ tag, by Yue's ruling, narrowed above. A blind check had given the same answer. I
 issue. It answers the null cell length named in the 2026-11-29 entry's Next, item 1. Its note is
 `docs/releases/unreleased/wp1933.code-to-check.md`.
 
-MEASURED
+*Measured*, `[dev]` venv, macOS arm64, with main `bd170509d` merged in. FASTRESULT
+31 mutations of the fill, applied one at a time, each fail at least one test. One test leaves out all
+that symmetry gives under every setting gemmi tabulates, and each cell comes back. With the cell checks of an
+impossible number removed, 18 of their 20 tests fail, and the other two are the cells that must read. The
+27 CIFs at hand, 23 in the tree and 4 local, read as before: none lacks an item. The slow suite did not run
+here, since no measured number can move. `tests.reader_output` is unchanged. Skill: one row, which
+sends the reader to the explanation.
 
 *Gotchas.* A caller that passes no `diagnostics=` list hears nothing of a fill, as with every
 repair of this reader. [2304](2304-a-readers-repairs-reach-the-fits-diagnostics.md) left a structure's
-repairs out, since a field on `Structure` changes a stored format. A merge with #2474 conflicts in one place, the call to `_number_fault` for the cell, and
-that conflict is #2240's own. Whoever merges second makes
-`test_a_dotted_cell_is_not_called_absent_only` assert the cell read, drops the `dotted` clause of
-`_fill_cell`, and passes `spelled` to `_impossible_cell`, so that its message names the file's own tag.
+repairs out, since a field on `Structure` changes a stored format. The open pull requests on this reader, tried at `24da298fc`: #2323 conflicts in the import list
+alone, where both sides' names stay. #2474 merges with no conflict and two tests fail. Whoever merges
+second makes `test_a_dotted_cell_is_not_called_absent_only` assert the cell read, moves
+`test_a_null_in_a_dotted_cell_is_refused_under_the_files_own_tag` to a length symmetry leaves free,
+drops the `dotted` clause of `_fill_cell`, and gives `_left_out` and `_impossible_cell` #2474's
+`spelled` map, so that a message names the file's own tag.
 
 *Next*, in order: Mike's answer; the GUI import above; the update to #2474 above; then the 2026-11-29 entry's list.
 
