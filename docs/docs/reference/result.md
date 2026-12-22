@@ -229,7 +229,7 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 | `Identifiability.top_correlations` | the pairs with the largest \|ρ\|, each a `CorrelationPair`, worst first | which two refined parameters moved together |
 | `Identifiability.soft_modes` | the softest directions of the scale-normalised normal matrix, each a `SoftMode` | the same problem where it involves three parameters or more, which no pairwise list can show |
 | `Identifiability.exchangeability` | one `ExchangeRow` per held parameter screened | whether a parameter you held could have been absorbed by the ones you refined |
-| `Identifiability.correlation` | the whole correlation matrix (a `CorrelationMatrix`), or `None` | every pair's ρ |
+| `Identifiability.correlation` | the whole correlation matrix (a `CorrelationMatrix`), or `None` | every ρ |
 
 | Field | Is |
 |---|---|
@@ -244,11 +244,10 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 | `ExchangeRow.partners` | dot-path → signed loading of the reconstruction, kept above 0.05: which fitted values absorb the held parameter's signature |
 
 `CorrelationMatrix.matrix` unpacks the triangle into the P × P array (NaN for an undetermined pair), `CorrelationMatrix.rho` reads one pair by dot-path and `CorrelationMatrix.from_square` packs a square array.
-`top_correlations` is cut from it. It stays off history nodes: 45 150 numbers at 300 free parameters.
+`top_correlations` is cut from it, and history nodes do not carry it (45 150 numbers at 300 parameters).
 `Refinement.write_correlation_table` writes it out.
-A joint fit carries the joint solve's matrix, which its `top_correlations` and `soft_modes` use; `exchangeability` is empty.
-`RefinementResult.for_pattern` gives each view the block over its own and the shared rows, spelled as its `parameters` are.
-A pair outside the view, or in a `where` keeping the `pattern.<h>.` spelling, is read from the joint matrix; `rho` raises `KeyError` for a path outside the view.
+A joint fit carries the joint solve's matrix, and `exchangeability` is empty.
+`RefinementResult.for_pattern` gives each view the block over its own and the shared rows; `rho` reads a pair outside the view from the joint matrix, and raises `KeyError` for a path outside it.
 
 The two absorption tables partition the declared extra components by kind.
 A hump is in the background span and a declared sharp peak in its own.
