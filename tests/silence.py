@@ -1967,6 +1967,66 @@ def _point_above_silent() -> list:
     return _held_points(1.0)
 
 
+
+# ------------------------------------------------------- the modulation schema
+
+def _modulation_codes(build) -> list:
+    """The codes a ``Phase.modulation`` refusal names: each is a ``ValueError``
+    whose message opens with its code (``schemas.modulation._refused``)."""
+    import re
+    from types import SimpleNamespace
+
+    try:
+        build()
+    except ValueError as exc:
+        return [SimpleNamespace(code=c)
+                for c in re.findall(r"\b(MODULATION_[A-Z0-9_]+):", str(exc))]
+    return []
+
+
+def _mvec(lam="real", line="(0,0,γ)"):
+    from rietx.schemas.common import Parameter
+    from rietx.schemas.modulation import ModulationVector
+
+    value = Parameter(value=0.31, vary=True) if lam == "real" else lam
+    return ModulationVector(line=line, lambdas=[value])
+
+
+def _mod(lam="real", t0=None, n=1):
+    from rietx.schemas.modulation import Modulation
+
+    return Modulation(vectors=[_mvec(lam)] * n, harmonics=(1,), t0=t0)
+
+
+def _mod_phase(k=None):
+    import rietx as rx
+
+    P = rx.Parameter
+    return rx.Phase(
+        name="M", space_group="P m m m",
+        cell=rx.Cell(a=P(value=4.0), b=P(value=5.0), c=P(value=6.0), alpha=P(value=90.0),
+                     beta=P(value=90.0), gamma=P(value=90.0)),
+        atoms=[rx.Atom(label="Ti", species="Ti", x=P(value=0.0), y=P(value=0.0),
+                       z=P(value=0.0))],
+        propagation_vector=k, modulation=_mod())
+
+
+def _mwave(kind="magnetic", m=1, function="fourier"):
+    from rietx.schemas.common import Parameter
+    from rietx.schemas.modulation import Wave
+
+    zero = tuple(Parameter(value=0.0) for _ in range(3))
+    return Wave(kind=kind, function=function, coeff=(m,), cos=zero, sin=zero)
+
+
+def _grey_parity(m):
+    from rietx.crystallography.superspace.operators import SuperspaceGroup
+    from rietx.schemas.modulation import check_wave_parity
+
+    grey = SuperspaceGroup.from_operations("(0,0,γ)", ["x1,x2,x3,x4+1/2,-1"])
+    return lambda: check_wave_parity(grey, [_mwave(m=m)])
+
+
 SILENCE: dict[str, Pair] = {
     "BACKGROUND_POINT_ABOVE_DATA": Pair(
         _point_above_fires, _point_above_silent, "tests/test_background_manual.py"),
@@ -2029,6 +2089,24 @@ SILENCE: dict[str, Pair] = {
         _ff_range_fires, _ff_range_silent, "tests/test_magnetic_form_factor_range.py"),
     "MAGNETIC_ION_ASSUMED": Pair(
         _bare_ion_fires, _bare_ion_silent, "tests/test_magnetic_bare_label.py"),
+    "MODULATION_EVEN_MOMENT_HARMONIC": Pair(
+        lambda: _modulation_codes(_grey_parity(2)),
+        lambda: _modulation_codes(_grey_parity(1)), "tests/test_modulation_waves.py"),
+    "MODULATION_MORE_THAN_ONE_VECTOR": Pair(
+        lambda: _modulation_codes(lambda: _mod(n=2)),
+        lambda: _modulation_codes(lambda: _mod(n=1)), "tests/test_modulation.py"),
+    "MODULATION_T0_FORBIDDEN": Pair(
+        lambda: _modulation_codes(lambda: _mod(t0="1/8")),
+        lambda: _modulation_codes(lambda: _mod()), "tests/test_modulation.py"),
+    "MODULATION_T0_MISSING": Pair(
+        lambda: _modulation_codes(lambda: _mod("1/3")),
+        lambda: _modulation_codes(lambda: _mod("1/3", t0="0")), "tests/test_modulation.py"),
+    "MODULATION_WAVE_FUNCTION_NOT_BUILT": Pair(
+        lambda: _modulation_codes(lambda: _mwave(function="crenel")),
+        lambda: _modulation_codes(lambda: _mwave()), "tests/test_modulation_waves.py"),
+    "MODULATION_WITH_PROPAGATION_VECTOR": Pair(
+        lambda: _modulation_codes(lambda: _mod_phase(k=(0, 0, "1/2"))),
+        lambda: _modulation_codes(lambda: _mod_phase()), "tests/test_modulation.py"),
     "MOMENT_ANGLE_FLAT_ROTATION": Pair(
         _flat_rotation_fires, _flat_rotation_silent, "tests/test_magnetic.py"),
     "MOMENT_UNSUPPORTED": Pair(
