@@ -23,6 +23,8 @@ A trial_error unit stops within seconds of its budget even when one base's dedup
 
 **What a fix must keep.** A finished search replays to its digests (`python -m tests.unit_replay`, WP-1519's harness, digests per platform). A dedup cut short must return a list the caller can still rank, and the unit must report itself incomplete, as the other cut returns do (`return found, _unit_stats(...), False`). Whether `Budget` can stand in for `cancel` in `dedup_groups`, or the loop reads the budget around the call, is this WP's first question.
 
+*Answered 2026-12-22:* it can, and it should. `Budget` gained the `__bool__` only its subclass `Deadline` had, which every `cancel=` reader asks. A read around the call would only move the cost: the ranking dedups the unit's harvest again, and an uncut list there is the whole pass a second time. With `keep` at the ranking's shortlist, the walk stops only where the rest cannot be ranked, so the list a cut unit returns is short and ranks the same.
+
 **Siblings.** svd's in-loop dedup is the same shape. Check it with the same probe before deciding the fix covers trial_error alone.
 
 ## Non-goals
@@ -33,11 +35,12 @@ A trial_error unit stops within seconds of its budget even when one base's dedup
 
 ## Tasks
 
-- [ ] Reproduce the overrun on a public list: a unit whose `found` passes 2000 within one base, on a budget short enough that the dedup crosses it. Record the longest gap between budget reads, CPU-clocked.
-- [ ] Read the budget inside or around the in-loop dedup; a cut dedup returns a rankable list and the unit reports incomplete. Finished units replay to their digests.
-- [ ] The same check on svd's in-loop dedup; fix it in the same change if it shows the gap.
-- [ ] Tests: a unit cut inside its dedup stops within one dedup step of its budget, with the margin stated (a pass margin under 10× is a load sensor, `tests/CLAUDE.md` § Budgets in tests).
-- [ ] Skill: none expected, since the change only makes a stop arrive sooner.
+- [x] Reproduce the overrun on a public list: a unit whose `found` passes 2000 within one base, on a budget short enough that the dedup crosses it. Record the longest gap between budget reads, CPU-clocked. *(2026-12-22: 24.6 CPU s on bethanechol set F.)*
+- [x] Read the budget inside or around the in-loop dedup; a cut dedup returns a rankable list and the unit reports incomplete. Finished units replay to their digests. *(2026-12-22: inside it, `engines.dedup_harvest`.)*
+- [x] The same check on svd's in-loop dedup; fix it in the same change if it shows the gap. *(2026-12-22: set F's finished svd unit holds 471 candidates, so the pass never ran there; fixed all the same, since the code is the same.)*
+- [x] Tests: a unit cut inside its dedup stops within one dedup step of its budget, with the margin stated (a pass margin under 10× is a load sensor, `tests/CLAUDE.md` § Budgets in tests). *(2026-12-22: counted, not timed, 54 lattices against 2 010.)*
+- [x] The ranking's own dedup, met by a unit cut while scoring, takes the same stop (found here).
+- [x] Skill: none expected, since the change only makes a stop arrive sooner. *(None added.)*
 
 ## Acceptance
 
