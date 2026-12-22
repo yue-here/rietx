@@ -1725,6 +1725,70 @@ def _volume_silent() -> list:
     return _volume_diagnostics(15.0, None) + _volume_diagnostics(59.0, 40.0)
 
 
+# ------------------------------------------------- the joint fit over banks (T-5)
+class _BankStub:
+    """The fields ``report.tof_banks`` reads off a compiled bank, and no more."""
+
+    axis = "tof"
+    phases = ()
+
+    def __init__(self, y_obs, sigma, windows=()):
+        import numpy as np
+
+        self.y_obs = np.asarray(y_obs, dtype=np.float64)
+        self.sigma = np.asarray(sigma, dtype=np.float64)
+        self.n_points = len(self.y_obs)
+        self.flat_windows = list(windows)
+
+
+def _misfit(red0: float, red1: float) -> list:
+    import numpy as np
+
+    from rietx.report.tof_banks import misfit_above_others
+
+    n = 1000
+    models = [_BankStub(np.full(n, np.sqrt(red)), np.ones(n)) for red in (red0, red1)]
+    return misfit_above_others(models, [np.zeros(n), np.zeros(n)], [np.zeros(n), np.zeros(n)],
+                            [5, 5], [1.0, 1.0])
+
+
+def _sigma_scatter(ratio: float) -> list:
+    import numpy as np
+
+    from rietx.report.tof_banks import sigma_suspect
+
+    rng = np.random.default_rng(7)
+    n = 4000
+    model = _BankStub(100.0 + ratio * 10.0 * rng.standard_normal(n), np.full(n, 10.0))
+    return sigma_suspect(0, model, np.full(n, 100.0), measured=True)
+
+
+class _Source:
+    def __init__(self, angle):
+        self.two_theta_bank_deg = angle
+        self.kind = "neutron_tof"
+
+
+class _Ins:
+    def __init__(self, angle):
+        self.source = _Source(angle)
+
+
+class _Table:
+    def __init__(self, free, angles):
+        self.free_paths = free
+        self.instruments = [_Ins(a) for a in angles]
+        self.n_shared = 1
+
+
+def _reference(free_bank: int) -> list:
+    from rietx.report.tof_banks import reference_not_highest
+
+    models = [_BankStub([0.0], [1.0]), _BankStub([0.0], [1.0])]
+    free = ["phases.0.cell.a", f"pattern.{free_bank}.instrument.source.difc"]
+    return reference_not_highest(models, _Table(free, (90.0, 150.0)))
+
+
 def _strain_face(on_face: bool) -> list:
     """Synthetic brucite's Stephens findings at the truth: with its l⁴
     pattern at zero the 00l reflections sit on the cone's face and that
@@ -2029,6 +2093,16 @@ def _point_above_silent() -> list:
 SILENCE: dict[str, Pair] = {
     "BACKGROUND_POINT_ABOVE_DATA": Pair(
         _point_above_fires, _point_above_silent, "tests/test_background_manual.py"),
+    "BANK_MISFIT_ABOVE_OTHERS": Pair(
+        lambda: _misfit(9.0, 1.0),
+        lambda: _misfit(1.0, 1.1) + _misfit(9.0, 8.0),
+        "report/tof_banks.misfit_above_others on stub banks"),
+    "BANK_REFERENCE_NOT_HIGHEST_ANGLE": Pair(
+        lambda: _reference(1), lambda: _reference(0),
+        "report/tof_banks.reference_not_highest on stub banks"),
+    "BANK_SIGMA_SUSPECT": Pair(
+        lambda: _sigma_scatter(2.0), lambda: _sigma_scatter(1.0),
+        "report/tof_banks.sigma_suspect on a stub bank"),
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
     "CIF_SITE_LISTED_TWICE": Pair(
