@@ -2192,6 +2192,30 @@ ROWS: tuple[Row, ...] = (
                   "phase without a radius, or no attenuation entry at this wavelength); the "
                   "fractions are then the uncorrected ones; gates nothing")),
     Row("MODEL_FAR_FROM_DATA", "code"),
+    Row("MOMENT_ANGLE_FLAT_ROTATION", "code", tier=1, ambiguity=1, response="warning",
+        responds=("read the named moment angles as conditional on the rotation left free, "
+                  "not as a symmetry direction; quote each by its profile interval as "
+                  "conditional, or free both angles in one stage so the hold measures the "
+                  "angle to the axis"),
+        evidence=("geometry and physics: a uniaxial powder cannot see a rotation about its "
+                  "unique axis (Shirane 1959, Acta Cryst. 12, 282); where that rotation lies in "
+                  "the span of the free angle tangents (overlap 1 to roundoff) and moves the "
+                  "moment (|u x s| above the floor), a free angle's column vanishes where its "
+                  "path touches the cone about the axis, which no symmetry fixes. #599 fixture "
+                  "(R-3m:R, rh/rh111 and Poisson twins): polar-only plan, Refinement.hold and "
+                  "Stage.turn_off on the azimuth stop at 27.84 deg from [111], sin psi 0.467, "
+                  "overlap 1.0, where MOMENT_ANGLE_STATIONARY claimed a symmetry direction "
+                  "(12 of 12 fire); shipped and on-[111] verdicts silent (sin psi 9.2e-9); "
+                  "24 fits, every value, esd, interval and Rwp bit for bit as without it "
+                  "(measured for the ruling, 2026-11-18, and re-run on this change). "
+                  "tests/test_magnetic.py::"
+                  "test_a_flat_rotation_the_caller_left_free_is_no_symmetry_direction"),
+        grounds=("Drops a claim the geometry proves false and says what left the rotation "
+                 "free; the column stays out of the covariance and the intervals are quoted "
+                 "as before, labelled conditional (kind 1, no dissenter for dropping the "
+                 "claim; ruled by Mike 2026-11-18 on #1576, WP-2018 Q6, posted "
+                 "https://github.com/yue-here/rietx/pull/1576#issuecomment-6992767278). "
+                 "Its floor and overlap cut are their own tier-3 rows.")),
     Row("MOMENT_ANGLE_STATIONARY", "code", tier=3, ambiguity=1,
         evidence=("WP-1929: two-site Pnma moduli 0.0015/0.0011 mu_B with the angle columns out, "
                   "0.031/0.159 in, 0.0035-0.47 as ftol moved; LaMnO3 BT-1: a polar angle 5.2 deg "
@@ -8123,6 +8147,31 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.refine.DISPERSION_NEGLECT_FRAC", "constant", value=0.02),
     Row("rietx.refine.DISPERSION_NEGLECT_SEVERE", "constant", value=0.05),
     Row("rietx.refine.FLAT_PLATE_BIAS_MIN", "constant", value=0.05),
+    Row("rietx.refine.FLAT_ROTATION_MOVE_FLOOR", "constant", tier=3, value=1e-06,
+        evidence=("#599 fixture (R-3m:R, rh/rh111 and Poisson twins): |u x s| 7.0e-9 to 9.2e-9 "
+                  "on every verdict on [111], 0.3 to 0.68 on every wrong one; profile-interval "
+                  "refits 3.3e-5 to 5.9e-4 (their verdicts are discarded); simulated NiO on "
+                  "R-3m:R agrees; set equal to "
+                  "MOMENT_DIRECTION_SUPPORT, the stationary test's own response floor"),
+        grounds=("Ruled by Mike 2026-11-18 on #1576 (WP-2018 Q6, posted "
+                 "https://github.com/yue-here/rietx/pull/1576#issuecomment-6992767278): "
+                 "the |u x s| floor is a named constant with an _audit row; its value is "
+                 "ours. Rare feature: measured on rhombohedral moments only, untested "
+                 "beyond them. Ruled by Mike on PR #2271."),
+        approved="2026-12-15"),
+    Row("rietx.refine.FLAT_ROTATION_SPAN_TOL", "constant", tier=3, value=1e-09,
+        evidence=("overlap is 0-or-1 geometry: every wrong verdict 1 - overlap <= 1.4e-13 (#599 "
+                  "and simulated NiO on R-3m:R), every right one overlap "
+                  "<= 0.594; a 0.5 cut fired on 5 of 12 right verdicts on simulated NiO at 90 "
+                  "deg to the axis (measured for the ruling, 2026-11-18)"),
+        grounds=("Ruled by Mike 2026-11-18 on #1576 (WP-2018 Q6, posted "
+                 "https://github.com/yue-here/rietx/pull/1576#issuecomment-6992767278), "
+                 "amended (c): 'lies in the span' is built as overlap = 1 to roundoff; "
+                 "the tolerance's value is ours. Rare feature: rhombohedral moments only, "
+                 "untested beyond them. Measured on simulation only: the held real data "
+                 "never decides the cut (there overlap 1 coincides with both angles free, "
+                 "where it cannot fail). Ruled by Mike on PR #2271."),
+        approved="2026-12-15"),
     Row("rietx.refine.FROZEN_COMPILE_CHI2_REL", "constant", value=0.01),
     Row("rietx.refine.HARMONIC_ABSENT_FRAC", "constant", value=0.001),
     Row("rietx.refine.HARMONIC_IMPLAUSIBLE_FRAC", "constant", value=0.15),
@@ -10551,6 +10600,21 @@ ROWS: tuple[Row, ...] = (
                   "resonant neutron absorber. WP-2350, settled 2026-12-12 with no reason "
                   "field")),
     Row("MODEL_FAR_FROM_DATA.suggestion", "suggestion", value=1),
+    Row("MOMENT_ANGLE_FLAT_ROTATION.suggestion", "suggestion", tier=3, ambiguity=1, value=1,
+        evidence=("#599 fixture (R-3m:R): with both angles free the hold turns the moment "
+                  "onto the axis's meridian and holds the azimuth, and the polar angle's esd is "
+                  "the esd of the angle to [111] (psi 10.20 deg against the truth's 10.20); "
+                  "with the azimuth held, turned off or left out the angle stops at 27.84 deg "
+                  "whatever the truth; the conditional interval is the caller's own profile "
+                  "(I[1.078, 1.114] on the polar-only arm)"),
+        grounds=("Names the two readings a refiner has: the angle to the axis, by freeing "
+                 "both angles (the hold's turn, StageResult.moment_turned), or the caller's "
+                 "choice kept and the interval quoted as conditional on it (ruled by Mike "
+                 "2026-11-18 on #1576, WP-2018 Q6, posted "
+                 "https://github.com/yue-here/rietx/pull/1576#issuecomment-6992767278; "
+                 "amended action: intervals kept, labelled conditional). Rare feature: one family, "
+                 "simulated R-3m:R, untested beyond it. Ruled by Mike on PR #2271."),
+        approved="2026-12-15"),
     Row("MOMENT_ANGLE_STATIONARY.suggestion", "suggestion", tier=3, ambiguity=1, value=1,
         evidence=("LaMnO3 BT-1 (WP-1929): an angle 5.2 deg off 90 whose interval includes the "
                   "direction, Delta chi2 0.56 against the interval's 3.84; #1075 (two-site "
