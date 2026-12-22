@@ -624,6 +624,17 @@ def test_a_refusal_is_raised_once_and_keeps_its_cause(args, kwargs, kind):
         assert exc.__cause__ is None and exc.__context__ is None
 
 
+@pytest.mark.parametrize("call", ["satellite_positions", "satellite_rows"])
+def test_a_free_direction_too_long_to_code_is_refused_naming_the_call(call):
+    from rietx.crystallography import satellites
+    from rietx.crystallography.superspace import ModulationVector
+
+    line = ModulationVector(rational=(Fraction(0),) * 3, free=((3000001, 1, 0),))
+    with pytest.raises(ValueError, match=rf"^{call}: the free directions .* too long to code"):
+        getattr(satellites, call)("P m m m", (5.0, 6.0, 7.0, 90, 90, 90), 2.4067,
+                                  (5.0, 30.0), line, 1.234e-7)
+
+
 def test_two_lambdas_as_a_set_on_a_one_parameter_line_are_refused_for_the_count():
     """As on ``satellite_positions``: the count is named first, not the set's
     order, and following its advice succeeds."""

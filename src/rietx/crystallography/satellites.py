@@ -641,7 +641,8 @@ def _two_theta_window(two_theta_range, where: str) -> tuple[float, float]:
 
 def _row_orbits(images_op: np.ndarray, cell, parents: np.ndarray, rational,
                 free, lambdas, orders: tuple[int, ...], wavelength: float,
-                two_theta_max: float, two_theta_min: float, keep=None):
+                two_theta_max: float, two_theta_min: float, keep=None, *,
+                caller: str = "satellite_positions"):
     """The orbits of the rows Q = H + m·q in range, merged exactly.
 
     q = q_r + Σ_j λ_j f_j with ``rational`` the exact q_r, ``free`` the
@@ -710,9 +711,9 @@ def _row_orbits(images_op: np.ndarray, cell, parents: np.ndarray, rational,
         imgs = np.einsum("oij,fj->ofi", ops, fdir).reshape(len(ops), -1)
         top = int(np.abs(imgs).max()) * max(abs(o) for o in orders) + 1
         radix_f = 2 * top + 1
-        if radix_f ** imgs.shape[1] >= 2 ** 62:  # pragma: no cover - |f| ~ 1
+        if radix_f ** imgs.shape[1] >= 2 ** 62:
             raise ValueError(
-                f"satellite_positions: the free directions {fdir.tolist()} are "
+                f"{caller}: the free directions {fdir.tolist()} are "
                 "too long to code exactly; give them as the shortest integer "
                 "vectors along each line")
         place = np.array([radix_f ** i for i in range(imgs.shape[1])], dtype=np.int64)
@@ -1238,7 +1239,8 @@ def _engine_rows(images, cell, parents, rational, free, lams, orders, wavelength
     Q that is a main reflection (an exact q only) gains the member (H, 0).
     """
     found = _row_orbits(images, cell, parents, rational, free, lams, orders,
-                        wavelength, two_theta_max, two_theta_min, keep)
+                        wavelength, two_theta_max, two_theta_min, keep,
+                        caller="satellite_rows")
     if found is None:
         return (np.zeros((0, 4), dtype=np.int64), np.zeros(0, dtype=np.int64),
                 np.zeros(0, dtype=np.float64), [])

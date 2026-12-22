@@ -764,21 +764,47 @@ def test_a_masked_lambda_is_missing_and_is_refused(call, value):
         run("(0,0,γ)", value)
 
 
+class _Percent(np.ndarray):
+    """23.1 % as an array subclass with a unit holds it: the bare number is 23.1,
+    and each item of an array keeps the unit."""
+
+    def __iter__(self):
+        return (np.array(x).view(_Percent) for x in self.view(np.ndarray))
+
+    def __float__(self):
+        return float(self.view(np.ndarray)[()]) / 100.0
+
+
+class _Dataset:
+    """A file library's scalar dataset: ``ndim == 0``, no ``.item``, not iterable."""
+
+    ndim = 0
+
+    def __array__(self, dtype=None, copy=None):
+        return np.array(0.3)
+
+    def __iter__(self):
+        raise TypeError("a scalar cannot be iterated")
+
+
+@pytest.mark.parametrize("value", [np.array(23.1).view(_Percent), np.array([23.1]).view(_Percent),
+                                   np.ma.array(0.3), _Dataset()],
+                         ids=["unit", "units", "masked-array", "dataset"])
 @pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
-def test_a_scalar_that_only_converts_to_an_array_is_read(call):
-    """An h5py scalar dataset has ``ndim == 0`` and no ``.item``, and refuses
-    to be iterated."""
-    class Scalar:
-        ndim = 0
+def test_only_a_plain_array_is_opened_for_its_number(call, value):
+    """An array of another type can carry a unit, a mask or a fill value that
+    the bare number drops: 23.1 % would be read as 23.1.  It is refused by
+    name."""
+    name, run = LAMBDA_CALLS[call]
+    with pytest.raises(TypeError, match=rf"(?s)^{name}: lambdas value .* is not a real number"):
+        run("(0,0,γ)", value)
 
-        def __array__(self, dtype=None, copy=None):
-            return np.array(0.3)
 
-        def __iter__(self):
-            raise TypeError("a scalar cannot be iterated")
-
-    _, run = LAMBDA_CALLS[call]
-    assert repr(run("(0,0,γ)", Scalar())) == repr(run("(0,0,γ)", 0.3))
+@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
+def test_every_type_is_checked_before_any_value_is_checked_for_finiteness(call):
+    name, run = LAMBDA_CALLS[call]
+    with pytest.raises(TypeError, match=rf"^{name}: lambdas value '0\.3' is not a real number"):
+        run("(α,β,0)", (float("nan"), "0.3"))
 
 
 @pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))

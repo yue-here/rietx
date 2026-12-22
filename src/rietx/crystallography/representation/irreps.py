@@ -1066,27 +1066,26 @@ def _declared_lambdas(q, lambdas, where: str) -> tuple:
     ``satellites._declared_values``).
 
     The faults are looked for in this order: the type of a value, whether it is
-    finite, the count, the order.  A 0-d array is the one number it holds.  A
-    string, a bool, a mapping, a masked item and a ``Decimal`` are refused, not
-    converted; a ``Decimal`` does not say whether its value is commensurate (a
-    ``Fraction``) or generic (a float).  A set of one value is that value; a set
-    of several, as many as q has free directions, has no order to pair them by.
+    finite, the count, the order.  A plain 0-d numpy array is the one number it
+    holds; an array of any other type is refused, because its bare number can
+    drop a unit or a mask.  A string, a bool, a mapping and a ``Decimal`` are
+    refused, not converted; a ``Decimal`` does not say whether its value is
+    commensurate (a ``Fraction``) or generic (a float).  A set of one value is
+    that value; a set of several, as many as q has free directions, has no order
+    to pair them by.
     """
     n = len(q.free)
-    vals = []
-    for v in _declared_items(lambdas):
-        # a masked item is missing: it converts to 0.0 or to what the mask hides
-        x = (np.asarray(v)[()] if getattr(v, "ndim", None) == 0
-             and not np.ma.is_masked(v) else v)
+    vals = tuple(v[()] if type(v) is np.ndarray and v.ndim == 0 else v
+                 for v in _declared_items(lambdas))
+    for x in vals:
         if isinstance(x, bool) or not isinstance(x, numbers.Real):
             raise TypeError(
-                f"{where}: lambdas value {v!r} is not a real number (an int, a "
+                f"{where}: lambdas value {x!r} is not a real number (an int, a "
                 "Fraction or a float); pass a Fraction for a commensurate value "
                 "or a float, one value per free direction in the order of q.free")
+    for x in vals:
         if not isinstance(x, numbers.Rational) and not math.isfinite(x):
-            raise ValueError(f"{where}: lambdas value {v!r} is not finite")
-        vals.append(x)
-    vals = tuple(vals)
+            raise ValueError(f"{where}: lambdas value {x!r} is not finite")
     if len(vals) != n:
         raise ValueError(
             f"{where}: q={q.label()} has {n} free parameter(s), and "
