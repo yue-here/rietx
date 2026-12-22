@@ -264,6 +264,7 @@ do not apply to a satellite. At a commensurate $\mathbf{q}$ rows of different
 order can share one $\mathbf{Q}$; they are one reflection, and their amplitudes
 add before the square is taken.
 
+(sec-refined-modulation)=
 #### A refined modulation vector
 
 A phase that declares `Phase.modulation` carries the satellites of its declared orders

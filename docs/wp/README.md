@@ -92,6 +92,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-22 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 | [2394](2394-the-hdf5-readers-follow-ups.md) | The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused | 2026-12-20 | P3 | [Unscheduled](#unscheduled-one-file-many-patterns) |
 | [2413](2413-the-merge-path-at-agent-volume.md) | The merge path at agent volume | 2026-12-22 | P2 | [Unscheduled](#unscheduled) |
+| [2416](2416-nw4a-a-real-modulation-vector-refined-by-profile.md) | N-W4a: a real modulation vector refined with the cell, by profile alone | 2026-12-22 | P3 | [Unscheduled](#unscheduled-data-and-metadata-in-a-structure-out) |
 
 ## Next, by priority
 
@@ -942,6 +943,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2345](2345-a-solve-scored-against-several-patterns.md) | A solve scored against several patterns at once, X-ray and neutron | ✅ 2026-12-22 | — | — ([1997](1997-the-direct-space-solver-on-main.md) soft) |
 | [2346](2346-symmetry-descent-in-the-solve.md) | Symmetry descent in the solve, from a parent solution | ⬜ | P4 | [1997](1997-the-direct-space-solver-on-main.md) |
 | [2400](2400-space-group-competition-in-the-solve.md) | Space-group competition in the solve (S9) | ⬜ | P4 | [1997](1997-the-direct-space-solver-on-main.md) ([2346](2346-symmetry-descent-in-the-solve.md) soft) |
+| [2416](2416-nw4a-a-real-modulation-vector-refined-by-profile.md) | N-W4a: a real modulation vector refined with the cell, by profile alone | 🔄 2026-12-22 | P3 | [1993](1993-nw3-satellites-at-a-real-q.md) |
 
 ### <a id="unscheduled-a-large-cell"></a>A large cell
 

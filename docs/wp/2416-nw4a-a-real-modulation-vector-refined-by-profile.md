@@ -1,0 +1,119 @@
+# WP-2416 — N-W4a: a real modulation vector refined with the cell, by profile alone
+
+Milestone: unscheduled · Status: 🔄 2026-12-22 — built with this file, in one draft PR
+Track: Data and metadata in, a structure out
+Depends on: 1993 (the satellite rows); 2380 soft (the forward seam, merged as PR #2337)
+Priority: P3 2026-12-22 — a user with an incommensurate phase has no other way in rietx to refine its vector; ruled in on #678, and built by its contributor
+
+## Goal
+
+A phase declares one modulation vector on its line and the orders of satellite to fit.
+A Pawley fit of a constant-wavelength pattern then refines the cell and the vector's free
+components together, each with its esd. No structural model of the modulation is involved,
+and none is stored.
+
+## Context
+
+**The ruling** ([#678, 2026-12-22](https://github.com/yue-here/rietx/issues/678#issuecomment-7969104042)):
+
+> **Ask 5, the fence: yes for N-W4a only.** The profile-only rung may be built: the cell and
+> the modulation vector refined with esds, Pawley rows at a real q, no structural model.
+> N-W4b, N-W5, N-W6 and N-W10 stay fenced for now.
+>
+> **Ask 3, the stored form: yes for the part N-W4a needs.** It stores a list of modulation
+> vectors, and more than one is refused by name for now. The waves' form is not decided.
+> Your correction shows it still lacks crenels, Legendre terms and the superspace group, so
+> please bring those fields before a PR stores any wave.
+>
+> **Ask 4, library PRs beside the superspace PR: yes,** as long as they touch different
+> files. One superspace PR at a time still holds.
+>
+> N-W4a needs its own WP, cut with its build.
+
+Asks 3 to 5 are in the
+[comment of 2026-12-17](https://github.com/yue-here/rietx/issues/678#issuecomment-7804882629),
+read with the [correction of 2026-12-22](https://github.com/yue-here/rietx/issues/678#issuecomment-7957635388).
+No open WP owned this: WP-1993 owns the rows and no fit, WP-2380 and WP-2381 (PR #2333) own
+the seam and the allowed waves. #1452 asked for this rung.
+
+**The stored form** (`schemas/modulation.py`), provisional by declaration:
+
+- `Phase.modulation` is a `Modulation` or `None`. `None` changes nothing.
+- `Modulation.vectors` is a list of `ModulationVector`. A second is refused by name
+  (`MODULATION_MORE_THAN_ONE_VECTOR`), because nothing computes its mixed satellites q₁ ± q₂.
+- `ModulationVector.line` declares the line, as `(0,0,γ)` or `(1/2,0,γ)`, and
+  `ModulationVector.lambdas` holds one `Parameter` per free component. An exact component
+  goes into the line, so a value is always real and nothing has to say which it is.
+- `Modulation.satellite_orders` declares the orders |m| that get Pawley rows. It is a choice
+  of reflections and not a term of a wave. It comes from the N-W4a row of the 2026-12-17
+  table ("the vectors, the declared harmonics, λ refined"), and has no default because the
+  cut in |m| is chosen per pattern (Dušek et al. 2001).
+
+**Left out on purpose.** Waves, crenels, Legendre terms, a parity rule and the superspace group
+are not decided. Neither is the section t₀ of a commensurate q: positions do not depend on it,
+so a profile fit cannot read it, and the structure factor that can is N-W5's or N-W6's.
+
+**How it works.** `compile_model` merges `satellite_rows`' rows for the declared orders into the
+phase's reflection list, as WP-1326 merges those of a rational k, and the seam labels each by its
+order. `CompiledModulation` then makes each row's index H + m·q follow λ during a run. The set of
+rows is frozen for a stage, as every reflection list is. λ is in the memo key of the d and 2θ
+block, so everything downstream follows. Every preset's cell stage frees λ.
+
+**Tiers.** Both codes are tier 1 (arithmetic) and kind 1: the input is refused, and no competent
+refiner would want the fit it describes.
+
+**Reference.** None exists that verifies or validates a refined q on real data: a published q is
+another program's answer under another protocol. The arithmetic is verified by a planted q
+recovered from both sides, by the positions of a rational k found by a second path, and by every
+fixture without a modulation staying bit-identical. The topic ships not yet validated.
+
+**Two limits a user has to know**, stated in the manual and in `rietx.help` on the parameter:
+
+1. The esd holds for the minimum the fit found. MEASURED_MINIMA
+2. Satellites take the phase's own peak width, the main reflections' law. MEASURED_WIDTH
+
+## Non-goals
+
+- Waves and any structure factor of a modulation (N-W4b, N-W5, N-W6, N-W10): fenced on #678.
+- More than one vector.
+- A width of the satellites' own (N-W8 on #678). The seam has the slot, and nothing fills it here.
+- A scan of χ² over each λ that finds other minima and gives an interval. It is a helper with
+  its own evidence to gather, and a later WP.
+- A time-of-flight bank: `compile_tof_model` refuses a modulated phase by name.
+
+## Tasks
+
+- [x] `schemas/modulation.py`, `Phase.modulation`, the two refusals by name
+- [x] The rows at a real q in `compile_model`, their index following λ, λ in the table and in
+  every preset's cell stage
+- [x] Refused by name: a fit from the structure, a moment model, a propagation vector, the
+  time-of-flight arm, peak equations, held |F|², a setting change, a child cell, the four
+  project writers
+- [x] Tests: the planted q from both sides, the moved rows, the second path at ½, each refusal
+- [x] Manual (`reference/modulation.md`, theory § A refined modulation vector), help, schema note
+- [x] Skill: one row for the two codes (`references/neutron.md`), and the `Phase` fields in
+  the generated API index. The limits on the esd are in the manual and the help, not in the skill.
+
+## Acceptance
+
+A q planted in a synthetic pattern is recovered within 4 esd from more than 100 esd either side,
+with the cell, and every fixture that declares no modulation is bit-identical.
+
+```sh
+.venv/bin/python -m pytest tests/test_modulation.py tests/test_satellite_rows.py tests/test_forward_seam.py
+.venv/bin/python -m ruff check src tests examples
+```
+
+## References
+
+- Dušek, M., Petříček, V., Wunschel, M., Dinnebier, R. E. & van Smaalen, S. (2001).
+  *J. Appl. Cryst.* **34**, 398.
+- de Wolff, P. M., Janssen, T. & Janner, A. (1981). *Acta Cryst.* A**37**, 625.
+- Howieson et al. (2020), *Adv. Funct. Mater.* **30**, 2004667 (LaTaO₄, the q at 483 K).
+- Werhahn et al. (2026), *Nat. Commun.* **17**, 11331 (Ca₂CoN₂, the q at 5 K).
+
+## Handover log
+
+- **2026-12-22** — A phase can now carry a real modulation vector, and a Pawley fit refines it
+  with the cell. Before this, rietx placed satellites only at a rational k that could not move.
+  HANDOVER

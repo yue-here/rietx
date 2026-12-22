@@ -5,8 +5,8 @@ A Pawley fit then puts intensity on the satellites at H ± m·q and refines the 
 The fit is of the profile alone: rietx has no structural model of a modulation yet.
 
 ```python
-phase = phase.model_copy(update={"modulation": rx.schemas.modulation.Modulation(
-    vectors=[rx.schemas.modulation.ModulationVector(
+phase = phase.model_copy(update={"modulation": rx.Modulation(
+    vectors=[rx.ModulationVector(
         line="(0,0,γ)", lambdas=[rx.Parameter(value=0.31, vary=True)])],
     satellite_orders=(1,))})
 result = rx.Refinement(rx.Structure(phases=[phase]), instrument).fit(data, mode="pawley")
