@@ -1,6 +1,6 @@
 # WP-1913 — what the benchmark agents wrote by hand: a mixed site, a special-position retry loop, and `.esd`
 
-Milestone: unscheduled · Status: 🔄 2026-11-18 — part 4's every-site refusal and part 5 landed (PR #1675); part 4's construction half and part 3's verb name wait on the maintainer
+Milestone: unscheduled · Status: 🔄 2026-12-22 — claimed by @yue-here (#2484, a tie after a structure-free fit); parts 3 and 4 wait on the maintainer
 Track: Data and metadata in, a structure out
 Depends on: —
 Priority: P2 2026-12-22 — was P3: #2484, a tie refused after a Pawley fit, is a raise that fires wrongly and can start now; for the rest, a workaround covers each: the by-hand ties are documented, the refusal names its fix, and `.esd` gets a field-list pointer
