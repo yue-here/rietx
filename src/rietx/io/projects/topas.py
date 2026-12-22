@@ -2865,9 +2865,14 @@ def _enclosing_phase(active: str, openers: list, offset: int) -> str:
 
 def _slot_value(raw: str, symbols: dict[str, float]) -> float | None:
     """One macro argument's value: a number as written (with TOPAS's
-    write-back annotation), else an equation over the file's symbols."""
+    write-back annotation), an equation as TOPAS writes one (``=expr;``, read
+    by :func:`_read_tail`, the one grammar, so an evaluated tail counts), else
+    a bare name or expression over the file's symbols."""
     if n := _ARG_NUMBER.fullmatch(raw):
         return float(n.group(1))
+    if raw.startswith("="):
+        read = _read_tail(raw, symbols)
+        return None if read is None else read.value
     return _resolve(raw, symbols)
 
 
@@ -2910,7 +2915,9 @@ def _tchz_calls(unquoted: str, active: str, symbols: dict[str, float],
         if len(args) == 12:
             for name, raw in zip(args[0::2], args[1::2], strict=True):
                 values.append(_slot_value(raw, symbols))
-                named = re.sub(r"[@!,\s`]", "", name) or None
+                # a name flags a value for refinement, never an equation (§2.4)
+                named = (None if raw.startswith("=")
+                         else re.sub(r"[@!,\s`]", "", name) or None)
                 vary.append(_flag(name, "`" if "`" in raw else None,
                                   named=named))
         calls.append(TopasTCHZ(

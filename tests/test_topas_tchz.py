@@ -133,6 +133,35 @@ def test_a_slot_may_name_a_declared_parameter(tmp_path):
     assert model.tchz[0].values[0] == pytest.approx(0.004)
 
 
+@pytest.mark.parametrize("value, vary", [
+    ("=u0;", None), ("= 2*u0 - 0.004;", None), ("=u0; min 0 max 1", None),
+    ("=u0;: 0.004", None), ("=other;: 0.004`_0.0002", True)])
+def test_a_slot_may_be_an_equation_as_topas_writes_one(tmp_path, value, vary):
+    """``=expr;`` is how a ``.inp`` ties a slot to a ``prm`` (Technical
+    Reference v6 §2.4), so its ``;`` belongs to the value. An evaluated tail is
+    TOPAS's own number and is taken before the equation, as everywhere in this
+    reader. An equation is a constraint and not a refined parameter, so the
+    slot's name does not flag it."""
+    text = TCHZ_LINE.sub(f"TCHZ_Peak_Type(pku, {value}, !pkv, -0.002, !pkw, 0.003, "
+                         "!pkx, 0.03, !pky, 0.008, !pkz, 0.0015)", RUN10)
+    text = text.replace("iters 0\n", "iters 0\nprm !u0 0.004_0.0002\n")
+    model = _inp(tmp_path, text)
+    (call,) = model.tchz
+    assert call.values[0] == pytest.approx(0.004)
+    assert call.vary[0] is vary
+    ref, _ = case_nacl_xray()
+    inst = topas.to_instrument(model, ref.fitted_instrument)
+    assert inst.profile.u.value == pytest.approx(0.034)
+
+
+def test_a_slot_equation_that_does_not_resolve_is_refused(tmp_path):
+    model = _with_call(tmp_path, "TCHZ_Peak_Type(pku, =nowhere;, !pkv, -0.002, !pkw, 0.003, "
+                                 "!pkx, 0.03, !pky, 0.008, !pkz, 0.0015)")
+    ref, _ = case_nacl_xray()
+    with pytest.raises(ValueError, match="slot 1 value '=nowhere;' does not resolve"):
+        topas.to_instrument(model, ref.fitted_instrument)
+
+
 def test_the_z_fold_is_exact(tmp_path):
     """Z/cos²θ = Z·tan²θ + Z: Γ_G and Γ_L by TOPAS's TCHZ formula and by
     rietx's Caglioti and Lorentzian laws agree across 5-150° 2θ."""
