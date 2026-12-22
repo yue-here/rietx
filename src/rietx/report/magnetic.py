@@ -1129,8 +1129,12 @@ def _merged_line(members: list[dict]) -> dict:
     Its drawn profile and position derivative are the members' sums; its
     position, FWHM and magnetic fraction are their averages weighted by each
     member's drawn intensity, so the fraction is the magnetic share of what
-    the data sees there.  It is owned by the member drawing the most
-    magnetic intensity (the phase whose moment a magnetic-only line reads).
+    the data sees there.  No member owns it: ``mag`` is every phase drawing
+    nonzero magnetic intensity in it (a shift solved on the summed profile
+    lands on each of their moments), and ``hkl`` keeps each reflection's
+    phase, in phase order, so nothing read off the line depends on which
+    member sorts first.  Nuclear-only members carry no moment and are not
+    in ``mag``.
     """
     if len(members) == 1:
         return members[0]
@@ -1142,13 +1146,13 @@ def _merged_line(members: list[dict]) -> dict:
         a = m["i0"] - i0
         y[a:a + len(m["y"])] += m["y"]
         dy[a:a + len(m["dy"])] += m["dy"]
-    owner = max(members, key=lambda m: (m["inten"] * m["frac"], m["inten"]))
-    return {"phase": owner["phase"],
+    return {"mag": tuple(sorted(p for m in members for p in m["mag"])),
             "pos": float(np.average([m["pos"] for m in members], weights=w)),
             "fwhm": float(np.average([m["fwhm"] for m in members], weights=w)),
             "frac": float(np.average([m["frac"] for m in members], weights=w)),
             "inten": float(np.sum(w)), "i0": i0, "y": y, "dy": dy,
-            "hkl": [h for m in members for h in m["hkl"]]}
+            "hkl": sorted((h for m in members for h in m["hkl"]),
+                          key=lambda h: h[0])}
 
 
 def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
@@ -1165,6 +1169,8 @@ def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
     :data:`~.schemas.MIN_COEF_SIGNIFICANCE`, the standing bar, and only when
     its ± :data:`~.schemas.MAGNETIC_WIDTH_TAIL_FWHM` · FWHM window lies inside
     the fitted range: a line centred off the data is read by its tail alone.
+    ``mag`` is ``(ip,)`` when the line draws any magnetic intensity and
+    ``()`` otherwise; each ``hkl`` is ``(ip, (h, k, l))``.
     """
     cp = model.phases[ip]
     sl = values["instrument.geometry.axial_sl"]
@@ -1208,10 +1214,11 @@ def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
         # the windows are frozen, so both shifted profiles start at i0
         up = _line_profile(model, values, cp, comps, g, sl, hl, shift=h)[1]
         dn = _line_profile(model, values, cp, comps, g, sl, hl, shift=-h)[1]
-        lines.append({"phase": ip, "pos": centre, "fwhm": w,
-                      "frac": float(np.average(frac[g], weights=inten[g])),
+        f = float(np.average(frac[g], weights=inten[g]))
+        lines.append({"phase": ip, "mag": (ip,) if f > 0.0 else (),
+                      "pos": centre, "fwhm": w, "frac": f,
                       "inten": float(np.sum(inten[g])), "i0": i0, "y": y, "dy": (up - dn) / (2.0 * h),
-                      "hkl": [tuple(int(x) for x in cp.reflections.hkl[k])
+                      "hkl": [(ip, tuple(int(x) for x in cp.reflections.hkl[k]))
                               for k in g]})
     return lines
 
@@ -1280,9 +1287,11 @@ def _solve_shifts(tt: np.ndarray, r: np.ndarray, sigma: np.ndarray,
 def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
     """Every seen line of every phase, with its position shift.
 
-    Rows ``(phase, position, fwhm, magnetic fraction, shift, esd, hkl)``,
+    Rows ``(phases, position, fwhm, magnetic fraction, shift, esd, hkl)``,
     sorted by position, shift and esd in degrees; negative means the observed
-    line sits at lower angle than the drawn one.  Lines of all phases are
+    line sits at lower angle than the drawn one.  ``phases`` is every phase
+    drawing nonzero magnetic intensity in the line (empty for a nuclear-only
+    one), and each ``hkl`` is ``(phase, (h, k, l))``.  Lines of all phases are
     pooled, so overlapping lines of two phases are solved together and the
     lowest line that could check the asymmetry is found in any phase
     (:func:`_phase_lines`, :func:`_solve_shifts`).  Lines of different
@@ -1292,7 +1301,8 @@ def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
     summed profile is solved as one line and its intensity-weighted magnetic
     fraction decides whether it anchors (:func:`_merged_line`).  Which of two
     coinciding lines sorts first then decides nothing (#1493 review,
-    follow-up 6).
+    follow-up 6), and every phase drawing magnetic intensity in the merged
+    line is in its row.
     """
     pooled = sorted((ln for ip in range(len(model.phases))
                      for ln in _phase_lines(model, values, ip, sigma)),
@@ -1315,7 +1325,7 @@ def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
                         + MAGNETIC_WIDTH_TAIL_FWHM * lines[j]["fwhm"])
             j += 1
         for ln, shift, esd in _solve_shifts(tt, r, sigma, block, lo, reach):
-            out.append((ln["phase"], ln["pos"], ln["fwhm"], ln["frac"],
+            out.append((ln["mag"], ln["pos"], ln["fwhm"], ln["frac"],
                         shift, esd, ln["hkl"]))
     return sorted(out, key=lambda row: row[1])
 
@@ -1370,7 +1380,9 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     nuclear line lies there.  Lines of different phases that coincide (within
     :data:`~.schemas.VALIDITY_RADIUS_FWHM` · FWHM) are one line, whose
     intensity-weighted fraction decides, so a nuclear impurity line 1e-5°
-    either side of a magnetic one gives the same answer.  **What it says is arithmetic**:
+    either side of a magnetic one gives the same answer.  Such a line names
+    every phase drawing magnetic intensity in it, and the message gives each
+    reflection its phase when the line spans phases.  **What it says is arithmetic**:
     each such line's position shift with its counting-noise esd
     (:func:`_line_shifts`), the shift at the first line that could check it,
     and what a cot 2θ shape through the magnetic-only lines predicts there
@@ -1405,6 +1417,7 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     levels (``tests/test_audit_table.py``; ``docs/milestones/generality.md``
     § The rule, clause 2).  ``where`` names the axial apertures and the
     moment of every site of the phases whose magnetic-only lines are listed,
+    every phase drawing magnetic intensity in a merged line among them,
     since the moment is the number the shift lands on: with the apertures
     alone, :func:`~rietx.schemas.results.level_under` would read it ``info``
     under ``deliverable="magnetic"``, whose result numbers name no aperture.
@@ -1441,10 +1454,23 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
              if MAGNETIC_WIDTH_PURITY < ln[3] < 1.0 - MAGNETIC_WIDTH_PURITY]
     sl = float(values["instrument.geometry.axial_sl"])
     hl = float(values["instrument.geometry.axial_hl"])
-    phases = sorted({ln[0] for ln in low})
+    # every phase drawing magnetic intensity in a listed line: a merged line
+    # names all of them, whichever member sorts first
+    phases = sorted({ip for ln in low for ip in ln[0]})
 
     def name(ln):
-        return "/".join(f"({' '.join(str(x) for x in h)})" for h in ln[6][:2])
+        # a line's hkl, each with its phase when the line spans phases (a
+        # nuclear impurity's reflection under a magnetic line is not one of
+        # the magnetic phase's)
+        by: dict[int, list] = {}
+        for ip, h in ln[6]:
+            by.setdefault(ip, []).append(h)
+
+        def hkl(hs):
+            return "/".join(f"({' '.join(str(x) for x in h)})" for h in hs[:2])
+        if len(by) == 1:
+            return hkl(next(iter(by.values())))
+        return " + ".join(f"phase {ip} {hkl(hs)}" for ip, hs in sorted(by.items()))
 
     one = len(low) == 1
     shown = ", ".join(

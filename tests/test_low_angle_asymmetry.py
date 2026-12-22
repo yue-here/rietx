@@ -410,7 +410,7 @@ def _stub_findings(monkeypatch, rows):
     tt = np.linspace(5.0, 150.0, 11)
     model = SimpleNamespace(phases=[phase], tt=tt, sigma=np.ones_like(tt),
                             y_obs=np.zeros_like(tt))
-    lines = [(0, pos, 0.2, frac, shift, esd, [(0, 0, k + 1)])
+    lines = [((0,), pos, 0.2, frac, shift, esd, [(0, (0, 0, k + 1))])
              for k, (pos, frac, shift, esd) in enumerate(rows)]
     monkeypatch.setattr(M, "_line_shifts", lambda *a, **k: lines)
     values = {"instrument.geometry.axial_sl": 0.0,
@@ -493,19 +493,14 @@ def test_two_near_coincident_lines_are_both_kept_and_solved_singly(gap):
             assert (shift, esd) == (alone, alone_esd)
 
 
-def _with_impurity(gap: float, scale: float):
-    """The finding on the CrSBr child plus a one-atom P4/mmm impurity whose
-    (0 0 1) is put ``gap`` degrees from the magnetic (0 0 1), compiled on
-    Poisson counts drawn from the pair, with nothing fitted."""
-    import math
-
+def _finding_on(phases):
+    """The finding on ``phases``, compiled on Poisson counts drawn from them,
+    with nothing fitted."""
     from rietx.model.forward import compile_model
     from rietx.params.vector import ParameterTable
     from rietx.report.magnetic import low_angle_asymmetry_findings
-    from rietx.schemas.common import Parameter
-    from rietx.schemas.structure import Atom, Cell, Phase
 
-    def compiled(phases, counts):
+    def compiled(counts):
         st, ins = rx.Structure(phases=phases), G.instrument()
         table = ParameterTable(st, ins)
         table.set_vary(["*"], False)
@@ -516,8 +511,26 @@ def _with_impurity(gap: float, scale: float):
                               moving_paths=set(table.moving_paths)),
                 table.decode(table.x0()))
 
-    magnetic = 8.87501  # the child's (0 0 1), read off _phase_lines
-    c = G.LAMBDA / (2.0 * math.sin(math.radians((magnetic + gap) / 2.0)))
+    model, values = compiled(np.ones(len(G.TWO_THETA)))
+    mean = np.asarray(model.evaluate(values), dtype=float)
+    counts = np.random.default_rng(SEED).poisson(mean).astype(float)
+    model, values = compiled(counts)
+    return model, values, low_angle_asymmetry_findings(model, values)
+
+
+_MAGNETIC_001 = 8.87501  # the child's (0 0 1), read off _phase_lines
+
+
+def _with_impurity(gap: float, scale: float):
+    """The finding on the CrSBr child plus a one-atom P4/mmm impurity whose
+    (0 0 1) is put ``gap`` degrees from the magnetic (0 0 1), compiled on
+    Poisson counts drawn from the pair, with nothing fitted."""
+    import math
+
+    from rietx.schemas.common import Parameter
+    from rietx.schemas.structure import Atom, Cell, Phase
+
+    c = G.LAMBDA / (2.0 * math.sin(math.radians((_MAGNETIC_001 + gap) / 2.0)))
     impurity = Phase(
         name="impurity", space_group="P 4/m m m",
         cell=Cell(**{n: Parameter(value=v) for n, v in zip(
@@ -527,15 +540,11 @@ def _with_impurity(gap: float, scale: float):
                     y=Parameter(value=0.0), z=Parameter(value=0.0),
                     biso=Parameter(value=0.5))])
     impurity.scale.value = scale
-    phases = [G.child_phase(), impurity]
-    model, values = compiled(phases, np.ones(len(G.TWO_THETA)))
-    mean = np.asarray(model.evaluate(values), dtype=float)
-    counts = np.random.default_rng(SEED).poisson(mean).astype(float)
-    model, values = compiled(phases, counts)
-    sigma = np.asarray(model.sigma, dtype=float)
-    (first, *_) = M._phase_lines(model, values, 1, sigma)
-    assert first["pos"] - magnetic == pytest.approx(gap, abs=2e-6)
-    return low_angle_asymmetry_findings(model, values)
+    model, values, found = _finding_on([G.child_phase(), impurity])
+    (first, *_) = M._phase_lines(model, values, 1,
+                                 np.asarray(model.sigma, dtype=float))
+    assert first["pos"] - _MAGNETIC_001 == pytest.approx(gap, abs=2e-6)
+    return found
 
 
 @pytest.mark.parametrize(("scale", "fires"), [(1e-3, True), (1.0, False)])
@@ -556,6 +565,56 @@ def test_a_coinciding_line_of_another_phase_decides_the_same_either_side(
         assert above[0].value == pytest.approx(below[0].value, abs=1e-5)
         assert "below 17.80 deg" in above[0].message
         assert "below 17.80 deg" in below[0].message
+        # the same message and moments either side; the impurity's nuclear
+        # (0 0 1) is printed as its own, and its phase carries no moment
+        assert above[0].message == below[0].message
+        assert above[0].where == below[0].where
+        assert "1 magnetic-only line of phase 0 does" in above[0].message
+        assert "phase 0 (0 0 1) + phase 1 (0 0 1)" in above[0].message
+        assert not any(p.startswith("phases.1.") for p in above[0].where)
+
+
+def _two_magnetic(gap: float):
+    """The finding on two copies of the CrSBr child at equal scale, the
+    second's magnetic (0 0 1) put ``gap`` degrees from the first's."""
+    import math
+
+    second = G.child_phase()
+    second.name = "second"
+    d0 = G.LAMBDA / (2.0 * math.sin(math.radians(_MAGNETIC_001 / 2.0)))
+    d1 = G.LAMBDA / (2.0 * math.sin(math.radians((_MAGNETIC_001 + gap) / 2.0)))
+    second.cell.c.value *= d1 / d0
+    return _finding_on([G.child_phase(), second])[2]
+
+
+def test_a_merged_line_of_two_magnetic_phases_names_both_either_side():
+    """A merged line of two magnetic phases names every phase drawing
+    magnetic intensity in it, and ``where`` holds the moments of both: the
+    shift is solved on the summed profile, so it lands on each moment (the
+    reading of the ruling that ``where`` adds the moments of the sites whose
+    magnetic-only lines carry the shift).  Two copies of the child at equal
+    scale, 1e-5 deg apart either way.  Fails on the build before this one,
+    where the member drawing the most magnetic intensity owned the line: one
+    phase was named, and which one turned on the sign of the gap.  The
+    control: 1 deg apart the lines are two, one per phase, and both phases
+    are named there too."""
+    import re
+
+    (above,), (below,) = _two_magnetic(1e-5), _two_magnetic(-1e-5)
+    for f in (above, below):
+        moments = {p.split(".atoms.")[0] for p in f.where if p.endswith(".moment")}
+        assert moments == {"phases.0", "phases.1"}, f.where
+        assert "1 magnetic-only line of phases 0, 1 does" in f.message, f.message
+        assert "phase 0 (0 0 1) + phase 1 (0 0 1)" in f.message, f.message
+    # the two patterns are drawn apart (every line of the second copy moves
+    # 2e-5 deg), so the anchor's shift may differ in its last printed digit;
+    # every word, phase and hkl must not, and the shifts agree to 1e-5 deg
+    assert re.sub(r"\d", "#", above.message) == re.sub(r"\d", "#", below.message)
+    assert above.where == below.where
+    assert above.value == pytest.approx(below.value, abs=1e-5)
+    (apart,) = _two_magnetic(1.0)
+    assert "2 magnetic-only lines of phases 0, 1 do" in apart.message, apart.message
+    assert "+ phase" not in apart.message
 
 
 def test_lines_of_one_phase_are_not_grouped_twice():

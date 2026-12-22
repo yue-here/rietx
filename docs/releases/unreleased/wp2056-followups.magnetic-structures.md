@@ -5,4 +5,6 @@
   each other are one line, as one phase's reflections already were: its
   intensity-weighted magnetic fraction decides whether it anchors, so which of two
   coinciding lines sorts first no longer decides whether the finding fires, and a
-  nuclear line under a magnetic one is no longer dropped without a word.
+  nuclear line under a magnetic one is no longer dropped without a word. Such a line
+  names every phase drawing magnetic intensity in it, with all their moments in
+  `where`, and gives each hkl its phase.
