@@ -110,6 +110,20 @@ def test_a_stopped_series_is_running_until_its_answer_is_written(
     assert "SEQUENTIAL_CANCELLED" in {d["code"] for d in result["diagnostics"]}
 
 
+def test_a_series_stopped_between_two_patterns_is_called_stopped(
+        agent, window, tmp_path):  # noqa: F811
+    """No fit is cancelled there, and the window reads the record's word alone."""
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    session = window(runs)
+    agent.do("t = rx.CancelToken()")
+    agent.do(RAMP.format(where=str(runs), events="lambda e: e['kind'] == 'fit_end' "
+                         "and t.cancel(), cancel=t"))
+    frame = _look(session)
+    assert (frame["state"], frame["watch"]["run"]["state"]) == ("idle", "cancelled")
+    assert frame["watch"]["run"]["landed"] == 1
+
+
 def test_a_series_that_died_keeps_what_landed(agent, window, tmp_path):  # noqa: F811
     runs = tmp_path / "runs"
     runs.mkdir()

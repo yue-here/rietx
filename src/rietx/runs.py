@@ -1389,7 +1389,7 @@ class RunRecorder(EventStream):
         self._lock_fh = None
         self._last_flush = 0.0
         self._closed = False
-        #: A series' member was cancelled, so :meth:`close` says the run was.
+        #: A series' chain was cancelled, so :meth:`close` says the run was.
         self._stopped = False
         #: The stream :func:`attach` chained this onto, the callback it
         #: replaced, and the chain it installed — all three so that
@@ -1545,6 +1545,15 @@ class RunRecorder(EventStream):
         if self._token is None:
             self._token = _WatchedToken(self, inner)
         return self._token
+
+    def stopped(self) -> None:
+        """The series' chain was cancelled; :meth:`close` records it as the state.
+
+        A cancelled member's ``fit_end`` says the same (:meth:`_observe`). A
+        cancel read between two patterns abandons no fit, so no event carries
+        it, and the series has to say so itself.
+        """
+        self._stopped = True
 
     def poll_cancel(self) -> None:
         """Read :data:`CANCEL_FILE` if it is there; honour it or decline it.
@@ -1770,9 +1779,9 @@ class RunRecorder(EventStream):
 
         ``state`` is applied only if nothing has claimed one yet, so a caller's
         ``close("failed")`` in an exception path cannot overwrite the
-        ``cancelled`` a ``fit_end`` already recorded, a series member's
-        included. Idempotence is what lets
-        the exception path and the ``finally`` both call this.
+        ``cancelled`` a ``fit_end`` or :meth:`stopped` already recorded.
+        Idempotence is what lets the exception path and the ``finally`` both
+        call this.
         """
         if self._closed:
             return
