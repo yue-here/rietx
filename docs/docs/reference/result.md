@@ -206,28 +206,12 @@ The raw count cannot see any of that, so it is the wrong denominator for a param
 
 ### Where in d the overlap sets in
 
-`DataSupport.shells` says where the gap between the two counts opens.
-The measured reflections are sorted by d and cut into {{ DATA_SUPPORT_SHELLS }} shells of equal count.
-Each shell is a `DataSupportShell`:
-
-| Field | Is |
-|---|---|
-| `DataSupportShell.d_res_low` | the largest d in the shell, in Å, as the IUCr core dictionary's `_reflns_shell.d_res_low` names it |
-| `DataSupportShell.d_res_high` | the smallest d in the shell, in Å |
-| `DataSupportShell.n_unique_reflections` | the reflections in the shell |
-| `DataSupportShell.n_effective_observations` | the sum of those reflections' Altomare fractions |
-
-The shells' counts add up to the pattern's.
-In a shell where the two counts agree, every reflection stands alone.
-A shell's effective count falls behind as overlap takes its reflections.
-It also falls for a weak reflection beside a much stronger one, since the fraction compares intensities.
-An exact coincidence lowers its shell at any resolution.
-So a sharp LaB6 pattern shows a shell at half its count wherever (300) and (221) fall.
-
-The shells cut no data and name no single d.
-Which shells to trust in a structure solution or an extraction is the reader's decision.
-A `SolveCost` built by `SolveCost.from_pawley` carries the extraction's shells as `SolveCost.shells`.
-They pool every phase of the pattern, the solved one and the rest.
+`DataSupport.shells` cuts the measured reflections, sorted by d, into {{ DATA_SUPPORT_SHELLS }} shells of equal count.
+Each `DataSupportShell` gives its largest and smallest d in Å (`DataSupportShell.d_res_low`, `DataSupportShell.d_res_high`) and both counts (`DataSupportShell.n_unique_reflections`, `DataSupportShell.n_effective_observations`).
+The effective count falls behind as overlap sets in.
+It also falls for a weak reflection beside a much stronger one, and for an exact coincidence such as (300) and (221) in a cubic cell.
+The shells cut no data, so which ones to trust is the reader's decision.
+`SolveCost.from_pawley` copies them, every phase pooled, to `SolveCost.shells`.
 
 The estimate is not a theorem.
 The paper says so, and the IUCr guidelines repeat it: the approach "may not have a rigorous basis".

@@ -110,6 +110,12 @@ The issue's three acceptance arms pass as tests.
   branch before it gives the same values here, to every digit printed. The older values came
   from a Mac, by a run whose script was not kept, so the cause is not known.
 
+  *Gates* (`[dev]` venv, Windows 11, Python 3.12.16). Fast suite: 19 477 passed, 618 skipped,
+  31 xfailed, 2 failed. Both failures were one page: main and this branch together took
+  `reference/result.md` 379 characters over its 50 000 cap. The section on the shells is
+  rewritten in 724 characters, and the manual, reference-page and data-support tests then
+  gave 186 passed.
+
   *Next*: close this file once PR #2116 merges.
 
 - **2026-12-20** — the decision funnel on PR #2116 (a ghostshift runner, docs only, PR #2432).
