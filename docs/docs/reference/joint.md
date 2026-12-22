@@ -83,8 +83,10 @@ Its four fields are lists of globs over the bare parameter paths, written withou
 | `Declaration.held` | held on every pattern at the value the models carry, whatever a plan's stage frees |
 | `Declaration.parametric` | `ParametricEquation`s that compute their targets from each pattern's coordinates ([Parametric refinement](parametric.md)) |
 
-A parameter named by no list follows the default rule, instrument against sample: a path is per-pattern if it starts with `instrument.` or ends with `.scale`, and shared otherwise, on the reading that there is one specimen and one crystal.
-`per_pattern` is read before `shared`, so `shared=["phases.0.*"], per_pattern=["phases.0.preferred_orientation.*"]` gives each pattern its own texture and shares the rest of the phase.
+A parameter named by no list follows the default rule, instrument against sample: a path is per-pattern if it starts with `instrument.`, ends with `.scale` or is a phase's preferred orientation (`phases.N.preferred_orientation.*`, `phases.N.texture.*`), and shared otherwise, on the reading that there is one specimen and one crystal in several mounts.
+Preferred orientation belongs to the mount, because the same powder sits differently in a flat plate and in a capillary.
+`Declaration(shared=["phases.*.preferred_orientation.*", "phases.*.texture.*"])` pools it, for patterns taken on one mount.
+`per_pattern` is read before `shared`, so `shared=["phases.0.*"], per_pattern=["phases.0.scale"]` shares the whole phase but its scale.
 `held` keeps a parameter at its starting value on every pattern.
 `vary=False` on a model does not do this, because a plan replaces the `vary` flags.
 A path that is both held and named by `per_pattern` or `shared` raises `ValueError`, since a parameter is one kind.
@@ -192,7 +194,7 @@ assert xray.source.dispersion is not None and neutron.source.dispersion is None
 
 The split between shared and per-pattern parameters has nothing radiation-specific in it.
 The specimen's parameters are shared: the cell, the coordinates, the occupancies, the displacement parameters and a magnetic moment.
-Each pattern keeps its own scale, background, zero shift, peak width and wavelength.
+Each pattern keeps its own scale, preferred orientation, background, zero shift, peak width and wavelength.
 
 What the second radiation adds is a different weighting of the same structure factor.
 X-rays scatter from electrons, so the heavier atoms dominate the form factor f, while a nucleus's scattering length b follows no such order.
@@ -380,8 +382,8 @@ So a mixed X-ray and neutron fit whose X-ray source declines anomalous dispersio
 The same holds for `SPECIES_FALLBACK_NEUTRAL`, and `NEUTRON_RESONANT_ABSORBER` goes on the neutron pattern only.
 `STAGE_MAX_ITER` and `SPACE_GROUP_SETTING_ASSUMED` appear at the top level, once each.
 
-A structural path can belong to one pattern (`Declaration(per_pattern=...)`, or a parametric target).
-So the structure's guards, `ADP_NOT_POSITIVE_DEFINITE`, `BISO_NEGATIVE`, `BISO_UNUSUALLY_LARGE` and `OCCUPANCY_ABOVE_ONE`, read every pattern's values.
+A structural path can belong to one pattern (preferred orientation by default, `Declaration(per_pattern=...)`, or a parametric target).
+So the structure's guards, `ADP_NOT_POSITIVE_DEFINITE`, `BISO_NEGATIVE`, `BISO_UNUSUALLY_LARGE`, `OCCUPANCY_ABOVE_ONE` and `TEXTURE_NOT_POSITIVE`, read every pattern's values.
 `RIGID_BODY_UNSUPPORTED`, a free body DOF whose column measured nothing, reads every pattern's table the same way.
 A shared path is named once, bare, and a per-pattern one by its `pattern.<h>.` path in each pattern that holds the value.
 `CELL_RUNAWAY` names a cell that a free `vars.` coefficient drives out of its window, with the coefficient, as a single fit does.
