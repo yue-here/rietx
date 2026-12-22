@@ -9,8 +9,9 @@ Priority: P3 2026-12-17 — library code with a contributor ready to build it; N
 
 `crystallography/superspace/` gains the allowed-subspace builder. Given a (3+1)D
 (magnetic) superspace group as an operator list, a site of the average structure, a
-harmonic n ≥ 1 and a kind (axial for a moment, polar for a displacement, scalar for an
-occupation), it returns the real (cos, sin) Fourier coefficients the group allows on
+harmonic n ≥ 1 and a kind (`magnetic` for a moment, an axial vector; `displacive` for a
+displacement, a polar vector; `occupational` for an occupation, a scalar), it returns the
+real (cos, sin) Fourier coefficients the group allows on
 the site's representative. It also returns, for every member of the site's orbit, those
 coefficients as a linear map of the free parameters. Beside it sits the list of
 candidate groups the builder applies to: for a parent, a line of q and a kind, every
@@ -130,15 +131,22 @@ Published cases, each a check that can fail:
 2. **Colin et al. (2025), Table 1**, `Cmcm.1′(0,β,0)s0ss` from the printed operations:
    Ho on 8f has M_x cos and sin zero, and M_y and M_z cos and sin free (4 parameters).
 3. **CaFe₄As₃** (Pnma, k = (0, δ, 0), the irrep the paper's Table 4 uses): 4 free
-   parameters over the four Fe 4c sites, the four modulations in phase, not the 7 a
-   G_k-only model has (Perez-Mato et al. 2012, Table 4 and the text beside it; the
-   in-phase reading also in Gallego et al. 2016, § 4).
+   parameters on M_y over the four Fe 4c sites with the moments along y (Perez-Mato et al.
+   2012, p. 21: "only four parameters", after the experiments' restriction to y), not the 7
+   a G_k-only model has (8 minus 1 global phase). Each site keeps M_x sin, M_y cos and
+   M_z sin by symmetry (eq. (22)), 12 over the four sites before the restriction to y;
+   Table 4's signs (+, +, −, −) are pinned per site. The in-phase reading is also in
+   Gallego et al. 2016, § 4.
 4. **NaFeSi₂O₆** (C2/c, k = (0, 0.78, 0)): 2 parameters under one irrep and 4 under the
    other, not 3 and 7 (Gallego et al. 2016, § 4).
 5. **Odd and even harmonics:** under a group containing {1′|000½}, an axial kind has an
    empty basis at every even n, and a polar or scalar kind at every odd n.
 6. **Candidates:** for Cmcm at (0, β, 0) the list holds the four groups `main` builds
    today, and Colin et al.'s group is `equivalent` to exactly one of them.
+7. **A ¼ internal shift:** Perez-Mato et al. 2012's Cr pair, I4221′(00γ)q00s and its
+   q̄00s partner (Table 6, eqs (32)–(35), Table 7), read on the site at n = 1, 2 and 3 for
+   both hands: (M₁ sin, −M₁ cos) and (M₃ sin, M₃ cos) as printed, n = 2 empty, the q̄
+   group reversed.
 
 Planted arms: an axial kind treated as polar admits Fig. 4's forbidden 4b components; a
 θ dropped from one generator changes a count; a site given in another basic setting is
@@ -176,3 +184,8 @@ refused.
   records the M-11 split, not the build. Checked against `main` at `dce392764`: no
   allowed-subspace function exists under `superspace/` or `representation/`. Next: the
   builder and the Fig. 4 row first.
+- **2026-12-22** — draft PR yue-here/rietx#2470 implements this WP. Measured there:
+  acceptance row 3's "four parameters" holds after the moments are restricted to y (p. 21),
+  so row 3 is amended and a ¼-shift row (7) added, since no printed P4 or P6₃ table was
+  held. `kind` takes `magnetic`, `displacive` and `occupational`, following
+  `ORDER_PARAMETER_KINDS`. Next: Yue's answer to #678 ask 2, then the draft leaves draft.
