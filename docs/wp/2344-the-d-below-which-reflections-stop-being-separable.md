@@ -1,6 +1,6 @@
 # WP-2344 — the d below which reflections stop being separable, reported beside an extraction
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — every task landed in PR #2116; the six new public names wait on Yue
+Milestone: unscheduled · Status: 🔄 2026-12-22 — every task landed in PR #2116, its names ruled; closes when it merges
 Track: Render what the fit already knows
 Depends on: — (1997 soft: the `SolveCost` it would also report on)
 Priority: P3 2026-12-08 — a report over quantities the fit already computes; today a user works the d out by hand from the profile widths
@@ -60,7 +60,7 @@ shows the solve degrades when low-d data are kept (the issue's own fence).
       no overlap in any bin; every fitted number is identical with and without
       the report
 - [x] Skill: a reference row naming the field, for judging a solve or an
-      extraction
+      extraction. *Replaced 2026-12-22* by the help entry `RefinementResult.data_support`
 
 ## Acceptance
 
@@ -80,6 +80,37 @@ The issue's three acceptance arms pass as tests.
 - WP-1071 (the observation count), WP-1997 (the solve cost).
 
 ## Handover log
+
+- **2026-12-22** — Nothing is open on this work any more. The table that splits a fit's
+  observation count by d keeps its row type's name, `DataSupportShell`, and the branch is
+  merged with main.
+
+  **Ruled by Yue 2026-12-22 ("go on all")**: the class name `DataSupportShell` stays.
+
+  *Done.* The merge. Its conflicts were two additions side by side in all but one place. Main's
+  audit row for the Altomare interval (tier 2, WP-2004) replaces the unaudited one this
+  branch carried. The schema note moves from 0.63 to 0.64, and the call of 2026-12-20 is
+  carried out: `_effective_fractions`, `_effective_shells` and `_DATA_SUPPORT_SHELLS` are
+  private.
+
+  Two consequences of the merge needed a choice. Main's monochromator box and exponential
+  tail (WP-2324, WP-2351) give each line of a census entry a fourth element, and this branch
+  gives the entry its d. Git joined the two without a conflict, and the brute-force test and
+  main's tail test then unpacked the wrong count. Both read the joined shape now, so the
+  shells carry a box or a tail as the total does. The paragraph in the skill's
+  `judging.md` is out: the file had 44 bytes left under its budget and the paragraph took
+  569. *Settled by Claude* under WP-1338's placement rule, that guidance goes in the
+  package's own output where that holds it: the help entry `RefinementResult.data_support`
+  says how to read the shells. The alternative was to cut 525 bytes of other sessions' rows.
+
+  *Measured* on the merged tree (`[dev]` venv, Windows 11, Python 3.12.16). On NAC (2-24°,
+  121 reflections) the Le Bail shells' mean fractions run 1.00, 1.00, 1.00, 0.58, 0.79, 0.80,
+  0.79, 0.67, 0.83, 1.00, and the Pawley ones 0.92, 0.67, 0.92, 0.75, 0.91, 0.55, 0.62, 0.83,
+  0.67, 0.67. These differ from the entry of 2026-12-09. The merge did not move them: the
+  branch before it gives the same values here, to every digit printed. The older values came
+  from a Mac, by a run whose script was not kept, so the cause is not known.
+
+  *Next*: close this file once PR #2116 merges.
 
 - **2026-12-20** — the decision funnel on PR #2116 (a ghostshift runner, docs only, PR #2432).
   The three helpers behind `DataSupport.shells` become private:

@@ -331,7 +331,7 @@ def test_no_reflection_measured_gives_none_not_zero():
 #: the NAC protocol's fitted range, as ``test_solve_cost`` fits it
 _NAC_LIMITS = (2.0, 24.0)
 
-#: the ten shells of :data:`rietx.optimize.statistics.DATA_SUPPORT_SHELLS`,
+#: the ten shells of :data:`rietx.optimize.statistics._DATA_SUPPORT_SHELLS`,
 #: stated here so a retune is seen by a test as well as by the audit table
 DATA_SUPPORT_SHELLS_EXPECTED = 10
 
@@ -358,8 +358,9 @@ def _brute_fractions(model, values):
 
     def profile(peaks, x):
         out = np.zeros(x.shape)
-        for pos, widths, intensity in peaks:
-            out = out + intensity * np.asarray(model.profile_at(x - pos, *widths))
+        for pos, widths, intensity, kernel in peaks:
+            out = out + intensity * np.asarray(
+                model.profile_at(x - pos, *widths, **kernel))
         return out
 
     covered = [(lo <= tt) & (tt <= hi) for lo, hi, _p, _d in census]
@@ -396,8 +397,8 @@ def test_the_shells_equal_a_brute_force_count_on_a_public_pattern():
     one, so the comparison is not between two columns of ones.
     """
     from rietx.optimize.statistics import (
-        DATA_SUPPORT_SHELLS,
-        effective_fractions,
+        _DATA_SUPPORT_SHELLS,
+        _effective_fractions,
     )
 
     data, structure, instrument = _nac()
@@ -407,7 +408,7 @@ def test_the_shells_equal_a_brute_force_count_on_a_public_pattern():
     values = table.decode(table.x0())
 
     d, frac = _brute_fractions(model, values)
-    got_d, got_frac = effective_fractions(model, values)
+    got_d, got_frac = _effective_fractions(model, values)
     np.testing.assert_array_equal(got_d, d)
     np.testing.assert_allclose(got_frac, frac, rtol=0, atol=1e-12)
     assert frac.sum() < 0.9 * len(frac)          # real overlap, not all ones
@@ -415,8 +416,8 @@ def test_the_shells_equal_a_brute_force_count_on_a_public_pattern():
     support = data_support(model, values, table)
     assert support.n_effective_observations == effective_observations(model, values)
     order = np.argsort(-d, kind="stable")
-    chunks = np.array_split(order, DATA_SUPPORT_SHELLS)
-    assert len(support.shells) == DATA_SUPPORT_SHELLS
+    chunks = np.array_split(order, _DATA_SUPPORT_SHELLS)
+    assert len(support.shells) == _DATA_SUPPORT_SHELLS
     for shell, idx in zip(support.shells, chunks, strict=True):
         assert shell.d_res_low == d[idx].max()
         assert shell.d_res_high == d[idx].min()
@@ -465,10 +466,10 @@ def test_the_cubic_coincidence_lowers_its_own_shell_and_no_other():
     """
     structure, instrument = _lab6()
     model, values = _compiled(structure, instrument, np.arange(3.0, 26.0, 0.005))
-    from rietx.optimize.statistics import effective_fractions, effective_shells
+    from rietx.optimize.statistics import _effective_fractions, _effective_shells
 
-    d, frac = effective_fractions(model, values)
-    shells = effective_shells(d, frac)
+    d, frac = _effective_fractions(model, values)
+    shells = _effective_shells(d, frac)
     chunks = np.array_split(np.argsort(-d, kind="stable"), len(shells))
     short = []
     for shell, idx in zip(shells, chunks, strict=True):
@@ -480,16 +481,16 @@ def test_the_cubic_coincidence_lowers_its_own_shell_and_no_other():
 
 
 def test_fewer_reflections_than_shells_gives_one_shell_each():
-    from rietx.optimize.statistics import effective_shells
+    from rietx.optimize.statistics import _effective_shells
 
-    shells = effective_shells(np.array([1.0, 3.0, 2.0]), np.array([1.0, 0.5, 0.0]))
+    shells = _effective_shells(np.array([1.0, 3.0, 2.0]), np.array([1.0, 0.5, 0.0]))
     assert [(s.d_res_low, s.n_unique_reflections, s.n_effective_observations)
             for s in shells] == [(3.0, 1, 0.5), (2.0, 1, 0.0), (1.0, 1, 1.0)]
-    assert effective_shells(np.array([]), np.array([])) == []
+    assert _effective_shells(np.array([]), np.array([])) == []
     with pytest.raises(ValueError, match="n_shells"):
-        effective_shells(np.array([1.0]), np.array([1.0]), n_shells=0)
+        _effective_shells(np.array([1.0]), np.array([1.0]), n_shells=0)
     with pytest.raises(ValueError, match="one entry per reflection"):
-        effective_shells(np.array([1.0, 2.0]), np.array([1.0]))
+        _effective_shells(np.array([1.0, 2.0]), np.array([1.0]))
 
 
 @pytest.fixture(scope="module")
@@ -541,7 +542,7 @@ def test_every_fitted_number_is_identical_without_the_shells(monkeypatch):
         return dump, shells
 
     with_shells, shells = fit()
-    monkeypatch.setattr(statistics, "effective_shells", lambda d, f: None)
+    monkeypatch.setattr(statistics, "_effective_shells", lambda d, f: None)
     without, nothing = fit()
     assert shells and nothing is None
     assert with_shells == without

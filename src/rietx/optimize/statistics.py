@@ -1603,10 +1603,11 @@ EFFECTIVE_OBS_ALPHA = 2.0
 def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
     """Per measured reflection: its interval, and the peaks inside it.
 
-    One entry per reflection over every phase — ``(lo, hi, [(pos, w1, w2,
-    intensity), …], d)``, the list running over emission lines and ``d`` the
+    One entry per reflection over every phase — ``(lo, hi, [(pos, widths,
+    intensity, kernel), …], d)``, the list running over emission lines,
+    ``kernel`` the line's box or tail keyword for ``profile_at`` and ``d`` the
     reflection's spacing at the cell in ``values`` (WP-2344, what
-    :func:`effective_fractions` bins by).  A reflection the
+    :func:`_effective_fractions` bins by).  A reflection the
     grid did not measure (:func:`measured_mask`) is left out entirely, so this
     census and :func:`count_unique_reflections` are the same set of
     reflections by construction.
@@ -1781,7 +1782,7 @@ def _sum_in_order(terms) -> float:
     return float(total)
 
 
-def effective_fractions(model: "CompiledModel", values: dict[str, float]
+def _effective_fractions(model: "CompiledModel", values: dict[str, float]
                         ) -> tuple[np.ndarray, np.ndarray] | None:
     """Each measured reflection's term of :func:`effective_observations`,
     with its d-spacing (WP-2344).
@@ -1808,7 +1809,7 @@ def effective_fractions(model: "CompiledModel", values: dict[str, float]
     return np.array([entry[3] for entry in census], dtype=np.float64), fractions
 
 
-#: How many shells :func:`effective_shells` cuts a pattern's measured
+#: How many shells :func:`_effective_shells` cuts a pattern's measured
 #: reflections into, each holding as near an equal share of them as the
 #: count allows.  A report's resolution, never a threshold: nothing reads a
 #: shell to decide anything.  *(Chosen: WP-2344, 2026-12-08 — ten
@@ -1816,13 +1817,13 @@ def effective_fractions(model: "CompiledModel", values: dict[str, float]
 #: resolution shells (docs/practice.md § Where overlap sets in); fine enough
 #: that the shell where the fraction falls brackets the d at which it falls,
 #: coarse enough that each mean is over a tenth of the reflections.)*
-DATA_SUPPORT_SHELLS = 10
+_DATA_SUPPORT_SHELLS = 10
 
 
-def effective_shells(d: np.ndarray, fraction: np.ndarray, *,
-                     n_shells: int = DATA_SUPPORT_SHELLS
+def _effective_shells(d: np.ndarray, fraction: np.ndarray, *,
+                     n_shells: int = _DATA_SUPPORT_SHELLS
                      ) -> list[DataSupportShell]:
-    """:func:`effective_fractions` binned by d, largest d first (WP-2344).
+    """:func:`_effective_fractions` binned by d, largest d first (WP-2344).
 
     The reflections are sorted by d, descending (a stable sort, so equal d
     keep census order), and split into ``min(n_shells, N)`` shells of equal
@@ -1842,7 +1843,7 @@ def effective_shells(d: np.ndarray, fraction: np.ndarray, *,
     if d.shape != fraction.shape:
         raise ValueError(
             f"d and fraction must be one entry per reflection, got shapes "
-            f"{d.shape} and {fraction.shape}: pass effective_fractions' pair")
+            f"{d.shape} and {fraction.shape}: pass _effective_fractions' pair")
     if not len(d):
         return []
     order = np.argsort(-d, kind="stable")
@@ -1972,7 +1973,7 @@ def data_support(model: "CompiledModel", values: dict[str, float],
     m_ind = shells = None
     if fractions is not None:
         m_ind = _sum_in_order(fractions)
-        shells = effective_shells(
+        shells = _effective_shells(
             np.array([entry[3] for entry in census], dtype=np.float64), fractions)
     n_struct = len(structural_free_paths(table))
     return DataSupport(

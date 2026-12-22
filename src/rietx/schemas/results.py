@@ -405,7 +405,7 @@ class DataSupport(Base):
 
     ``shells`` says where in d that gap opens (WP-2344).  The measured
     reflections, sorted by d, are cut into
-    :data:`~rietx.optimize.statistics.DATA_SUPPORT_SHELLS` shells of equal
+    :data:`~rietx.optimize.statistics._DATA_SUPPORT_SHELLS` shells of equal
     count, largest d first, each a :class:`DataSupportShell` carrying both
     counts.  A shell whose two counts agree holds reflections that stand
     alone; the effective count falls behind as overlap sets in.  The fraction
