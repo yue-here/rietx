@@ -63,6 +63,25 @@ def _segment_regions(tt: np.ndarray, positions: np.ndarray, gap_deg: float) -> l
     return regions
 
 
+def _channel_numbers(x: np.ndarray) -> np.ndarray:
+    """Channel number of each point of a bank's ``x``, counting the channels
+    an excluded range leaves out of it (#1978).
+
+    A fitted grid closes over an excluded range, so its two sides are
+    neighbours by index and one region would run across it.  A step is
+    counted as the number of its smaller neighbouring steps it holds, which is
+    1 wherever the grid is whole, since a bank's step changes slowly.
+    """
+    step = np.diff(x)
+    if len(step) == 0:
+        return np.zeros(len(x))
+    near = np.minimum(np.append(step[1:], step[-1]),
+                      np.append(step[0], step[:-1]))
+    held = np.floor(np.divide(step, near, out=np.ones_like(step),
+                              where=near > 0) + 1e-9)
+    return np.append(0.0, np.cumsum(np.maximum(held, 1.0)))
+
+
 def residual_peak_indices(resid_norm: np.ndarray, *,
                           min_peak_sigma: float) -> np.ndarray:
     """Indices of the positive residual peaks — one definition, two readers.
@@ -563,15 +582,15 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
                              for v in result.ticks.values()])
              if result.ticks else np.zeros(0))
 
-    # --- regions: segmented on channel index, so the gap is a channel count
-    # wherever the bank's step is
+    # --- regions: segmented on channel number, so the gap is a channel count
+    # wherever the bank's step is, and an excluded range counts its channels
     peaks_obs = residual_peak_indices(resid_norm, min_peak_sigma=min_peak_sigma)
     all_pos = np.concatenate([ticks, x[peaks_obs]])
     all_pos = all_pos[(all_pos >= x[0]) & (all_pos <= x[-1])]
     # the scan's rule is max(20 * median_step, 0.15°); its channel half is
     # read here on the bank's own grid, whose step grows with the flight time
     # (spaced in Δt/t), so the 20 is counted in channels where they are
-    channel = np.arange(len(x), dtype=np.float64)
+    channel = _channel_numbers(x)
     bounds_ch = _segment_regions(channel, np.interp(all_pos, x, channel),
                                  gap_deg=20.0)
     regions_bounds = [(float(np.interp(lo, channel, x)),

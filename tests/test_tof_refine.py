@@ -1025,6 +1025,41 @@ def test_a_bank_reports_a_phase_left_out_unmatched_at_its_flight_time(
     assert FitReport.model_validate(old).tof_unmatched == []
 
 
+def test_a_banks_regions_stop_at_an_excluded_range(bank_missing_a_phase):
+    """A region is cut 20 channels apart, and the channels an excluded range
+    leaves out count.  The fitted grid closes over the range, so counted by
+    index its two sides were neighbours and one region ran from NaCl 220 to
+    NaCl 200 across 9.8 ms that nobody fitted.
+
+    The positive arm is the pair of regions, one on each side; the arithmetic
+    is checked on a whole grid too, linear and at constant Δt/t, where the
+    numbering is the index.
+    """
+    from rietx.report.layer0 import _channel_numbers
+
+    _ref, full, _t, _w = bank_missing_a_phase
+    lo, hi = 23970.0, 33800.0
+    tof = np.asarray(full.x())
+    ref = rx.Refinement(silicon(), bank(), history=False)
+    ref.fit(PatternData(intensity_basis="density", tof=tof.tolist(),
+                        intensity=list(full.y_obs),
+                        excluded_regions=[(lo, hi)]), plan=_tof_plan())
+    x = ref.result_.x()
+    assert np.diff(x).max() > hi - lo                 # the range is left out
+    regions = ref.report().tof_regions
+    assert not [r for r in regions if r.tof_lo < lo and r.tof_hi > hi]
+    assert [r for r in regions if r.tof_lo < 23935.0 < r.tof_hi]
+    assert [r for r in regions if r.tof_lo < 33840.0 < r.tof_hi]
+    # ends stay on the side they started from
+    assert all(r.tof_hi < hi for r in regions if r.tof_lo < lo)
+
+    for grid in (tof, 8000.0 * 1.0004 ** np.arange(4000)):
+        np.testing.assert_array_equal(_channel_numbers(grid),
+                                      np.arange(len(grid)))
+    holed = np.concatenate([tof[:100], tof[150:]])
+    assert _channel_numbers(holed)[100] == 150
+
+
 def test_a_bank_report_built_from_the_result_alone_abstains_and_says_how(
         bank_missing_a_phase):
     """The bank's matching radius is read off the widths the fit drew, which a
@@ -1761,8 +1796,8 @@ def test_the_hump_width_guard_runs_on_a_bank_in_microseconds():
 def test_a_narrowed_bank_hump_is_not_sent_to_the_scans_layer_0_list():
     """#2016 round 1, item 1: a bank hump with a width under the bar used to get
     the constant-wavelength suggestion, whose "unmatched-peak report in the
-    FitReport's Layer 0" is not there on a bank (``TOF_LAYER0_ABSTENTION``), so a
-    reader who followed it found nothing.  The bank arm has its own text; the
+    FitReport's Layer 0" is empty on a bank (its rows are in ``tof_unmatched``,
+    #1978), so a reader who followed it found nothing.  The bank arm has its own text; the
     constant-wavelength arm still names Layer 0 (the positive control)."""
     from rietx.refine import _guard_diagnostics
     from rietx.strategy.staged import (
