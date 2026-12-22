@@ -245,8 +245,8 @@ off) rather than slightly off — that action has something to call: pick peaks
 and run `index_pattern` on the same data. Since WP-1054 it survives abstention,
 which is where it matters most: the wrong-cell state abstains, and before the
 fix it surfaced only a confident `add_impurity_phase` built from its own
-displaced peaks. The action carries `refine_zero_shift` /
-`refine_sample_displacement` in `alternatives` because the validity-radius
+displaced peaks. The action carries `refine_zero_shift` and the geometry's own
+position errors in `alternatives` because the validity-radius
 signature cannot choose between a wrong cell and a gross calibration error —
 re-indexing is still the safe first move, because `index_pattern` searches
 under its own shift allowance.
