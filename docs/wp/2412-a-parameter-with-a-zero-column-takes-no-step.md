@@ -13,7 +13,7 @@ parameter.
 
 ## Context
 
-**Source.** WP-2018's repair of the 2026-12-21 nightly (handover entry of that date), by a
+**Source.** WP-2018's repair of the 2026-12-21 nightly (handover entry of 2026-12-22), by a
 ghostshift runner. The strict xfail in `tests/test_seed_invariance.py` held on macOS and
 passed on Linux.
 
@@ -60,7 +60,7 @@ Retuning the eigenvalue cut. A verdict or warning on a zero column.
 
 ## Handover log
 
-- **2026-12-21** — Filed from WP-2018's nightly repair (PR #PRNUM), and nothing is built. No open WP
+- **2026-12-22** — Filed from WP-2018's nightly repair (PR #2459), and nothing is built. No open WP
   owns it: WP-1955 has its last task in PR #2397 and leaves the general case to WP-1953, which is
   closed. The `decision-check` agent, asked blind, picked filing over a fix in that repair.
   Next: the first task, because it says whether any default fit's numbers move.
