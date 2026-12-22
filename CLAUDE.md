@@ -142,19 +142,16 @@ build rederives only the symmetry ties); `RefinementState.ties` is why a checkou
 parameter *count*. Symmetry outranks a user tie, enforced in `_apply_ties` and not only in the
 verbs' refusals, since a model edit can symmetry-tie an already-tied path.
 
-**The refine setting** (WP-2341; was WP-1435's hold, #211). `Parameter.vary` is `True`
-(refined in every fit), `False` (fixed) or `None` (the default, undecided), **stored on
-the model**; a derived DOF takes its sources' (`combined_setting`), `set_vary` writes through.
+**The refine setting** (WP-2341). `Parameter.vary` is `True` (refined in every fit), `False`
+(fixed) or `None` (default, undecided), **stored on the model**; a derived DOF takes its sources'.
 `Entry.held` is the fix, read by `ParameterTable.set_vary` beside `locked` — **in the table,
-never at the call sites**. **A single, series or joint fit with no plan refines
-exactly the `True` rows** (`staged.plan_from_flags` orders them, placed by what each row
-*moves*; Yue, 2026-12-21), refusing when there are none, or a scale, the background or a row
-following a flagged one is `None`; `use_preset` writes a preset as flags, never over a `False`. A named
-plan frees only `None` rows; a `True` row no stage frees is **refused before any work** (D1). Locked/`mode_fixed`/package holds outrank the setting, the
-setting outranks a glob, each recorded (`blocked_by_hold`, `kept_by_setting`, `fixed_by_mode`).
-A package trial **pins on a copy** (`Refinement._pin`). For a new caller: `set_vary` **can
-refuse**, so read its return; `ParameterRow.vary` is the setting where `Entry.vary` is the free
-state; and neither is `_held`, WP-1301's per-stage reading of the data.
+never at the call sites**. **A fit with no plan refines exactly the `True` rows** (ordered by
+`staged.plan_from_flags`), refusing when there are none, or on an undecided scale, background or
+driver of a flagged row. A named plan frees only `None` rows; a `True` row no stage frees is
+**refused before any work**. Locked/`mode_fixed`/package holds outrank the setting, the setting
+outranks a glob, each recorded (`blocked_by_hold`, `kept_by_setting`). A package
+trial **pins on a copy**. `set_vary` **can refuse**, so read its return;
+`ParameterRow.vary` is the setting, `Entry.vary` the free state, and neither is `_held`.
 
 **Plans.** Exactly **one** `StageSpec`/`PlanSpec`, in `schemas/plan.py`; import both from
 there. `PLAN_INFO` (`strategy/staged.py`) carries title/description/modes/when-to-use per

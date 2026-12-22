@@ -992,6 +992,19 @@ The order and one restart inside such a fit are still rietx's choice, and Yue ha
   and told the call that runs it; the GUI's default stays Staged with `mccusker_default`. It sent
   two facts to Yue with the merge: the restart is a tier-3 action, and § Rulings' note on Together.
 - WP-2101 is closed; the one line this branch adds there corrects its own record.
+- **The full suite on GitHub, later the same day** (`552e4b2b3`, Linux, `[dev,jax,smiles]`):
+  20646 passed, 355 skipped, 54 xfailed, 1 xpassed, 1 error. The error was
+  `test_holder_cell.py`'s joint fixture, which marked its shared variables `False` and expected the
+  plan to free them; it writes no flag now and passes. Windows: 19320 passed and the 2
+  worktree-hook failures `main`'s own nightly has. The refine-setting paragraph in root CLAUDE.md
+  was 325 B over its budget and is cut to fit.
+- **The paper's order, read 2026-12-22** (McCusker et al. 1999, pp. 7, 8, 10 and 11 of the PDF; text, no
+  numbers). It says "approximate strategy" and gives: scale, then cell and 2-theta correction
+  together, then peak width, then asymmetry, then positions (heavy atoms first), then thermal and
+  occupancy, then everything at once. It gives no order for zero before cell, W before U, V, X, Y,
+  preferred orientation, extinction or roughness: those are rietx's. And freeing S/L before the
+  sample's widths departs from it. No preset frees both, so `ParameterFamily`'s "every preset"
+  and "McCusker" claims overstate that one place.
 - **Gotchas.** `import rietx.refine` gives the function; the module is
   `sys.modules["rietx.refine"]`. A joint fit refines an undecided variable that a flagged row
   follows, so a test of the refusal must leave that row unflagged.
