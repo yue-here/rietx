@@ -286,8 +286,7 @@ The moment and the width both lower the calculated magnetic peak's height, so fr
 The `magnetic_width` preset, `RefinementPlan.magnetic_width`, frees them in order: the moment with the widths at zero, then the widths beside the converged moment, then both together as the last stage.
 Staging is cumulative, so the moment keeps refining in the middle stage, and enters it at the value the first stage left it.
 The preset continues from a converged nuclear fit and frees no cell, coordinate or instrument width.
-It ends with the closing stage, as every fit whose table frees a magnetic width does unless the plan sets `closing_window_tol=None` ([The closing stage](refinement.md#the-closing-stage)), because the middle stage frees the widths from zero on windows sized for a narrower peak.
-Without it the moment depends on staging: on a simulated MnF<sub>2</sub> pattern it was 0.12 esd from the closing answer under the preset and 0.25 under one stage freeing the same parameters; with it both agree.
+It ends with [the closing stage](refinement.md#the-closing-stage).
 
 <!-- api-doc: no-exec — it needs a converged magnetic structure -->
 ```python
