@@ -501,7 +501,7 @@ added. Rules the readers do not need (WP-1118: `.inp`, `.pcr`, `.EXP`, `.prm`).
   the reader refuses *for want of evidence*, § What a reader may repair's rule
   decides the direction — magnitude, not the refine flag, so a value at the
   model's identity is dropped and a non-zero one raises (a `.prm`'s `ICONS
-  ZERO`, whose unit no file here settles). **A species is the exception**
+  ZERO`, whose unit no GSAS run settles). **A species is the exception**
   (WP-1527): written as the atom rietx computed (`scattering.written_species`),
   a neutral substitute reported, a moment's ion kept, and refused only where
   the file has no label (an isotope, `Cval`), never for a charge.

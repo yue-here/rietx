@@ -6674,8 +6674,10 @@ def test_typed_names_land_with_the_rest_of_the_apply(blank, tmp_path, pattern_fi
 
 @pytest.mark.parametrize("field, text, says", [
     ("label", "", "An atom needs a label."),
-    ("label", "B.1", "may not hold"),
-    ("label", "7", "needs a letter"),
+    ("label", "B.1", "uses only the letters"),
+    ("label", "O(1)", "uses only the letters"),
+    ("label", "Ö1", "uses only the letters"),
+    ("label", "7", "not a digit"),
     ("label", "La", "is called La"),
     ("species", "Xx", "No form factor for 'Xx'"),
     ("species", "", "Type an element or an ion"),

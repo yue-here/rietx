@@ -365,6 +365,8 @@ PROJECT_FORMATS: tuple[ProjectFormat, ...] = (
                      "instrument resolution function", "a neutron file's "
                      "LINE-12 user scattering lengths, read as isotopes",
                      "the run's own chi2 and per-phase R_Bragg",
+                     "a constant-wavelength multi-pattern (NPATT) file's "
+                     "patterns, each built alone with dataset=N",
                      "the data file it points at"),
             reports_at="build",
             matches=_matches_fullprof_pcr,

@@ -115,8 +115,8 @@ def test_the_profile_coefficients_are_centidegrees(pbso4):
     The conversion is corroborated across two formats by a file this repo
     already holds: the ``.gpx`` of the same 11-BM instrument states ``U`` =
     1.163 where ``tests/data/11bm_gsas.prm`` states 1.163e-4 deg².  ``Zero`` is
-    deliberately absent from the map — GSAS-I writes it in centidegrees and
-    GSAS-II in degrees, so a shared conversion would be wrong for one of them.
+    deliberately absent from the map — a ``.gpx`` states it in degrees, where
+    GSAS-II's importer reads a GSAS-I ``ZERO`` as centidegrees.
     """
     terms = pbso4.histograms[0].by_name()
     assert terms["U"].refined and terms["V"].refined and terms["W"].refined

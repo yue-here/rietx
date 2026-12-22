@@ -1943,7 +1943,7 @@ def test_the_declared_intensity_unit_is_a_claim_and_does_not_decide_sigma(tmp_pa
     assert data.sigma is None
     assert data.metadata["intensity_unit"] == "counts"          # recorded verbatim
     scaled = [d for d in notes if d.code == "PATTERN_INTENSITY_SCALED"]
-    assert len(scaled) == 1 and "0.12 s per step" in scaled[0].message
+    assert len(scaled) == 1 and "0.12 s per point" in scaled[0].message
 
 
 def test_a_rocking_curve_is_refused_rather_than_refined_as_a_pattern(tmp_path):

@@ -36,6 +36,15 @@ unmerged, item 5 becomes this WP's first task, since the bank reads on it.
 Moved verbatim from WP-1316's `### Inherited` when it closed on 2026-12-19. "This WP"
 in it meant WP-1316, the reader's owner until then.
 
+- **2026-12-20, from [2394](2394-the-hdf5-readers-follow-ups.md): the HDF5 reader's unit
+  normalisation changed under the flight-time vocabulary.** `hdf5._norm` used to drop
+  the µ sign, so a `µs` unit read as `s` and an axis in µs was not recognised as a flight
+  time; it now maps µ (U+00B5) and μ (U+03BC) to `u`, so `µs` matches `_OTHER_UNITS`'
+  `us` entry and the axis is refused as a flight time, and `µrad` joins the radian units.
+  The literal `"µs"` key, which no normalised string could match, is gone. PR #2328 edits
+  the same vocabulary to read a flight-time axis: rebase it over WP-2394's PR and check
+  that a `µs` axis reaches its new branch.
+
 - **2026-12-19, from the issue triage (#2329, a proposal): read one bank of a Mantid
   `SaveNexusProcessed` workspace as a time-of-flight pattern.** This WP owns the reader
   (`io/formats/hdf5.py`). It builds on PR #2328 (open, Mike's), which reads a declared
