@@ -1012,7 +1012,8 @@ what it costs here.
 
 A fit's stage record now carries the number the last stage's stop actually compared with 0.1 esd.
 The reported convergence figure uses a wider esd, so on a fit with χ²_red over 1 it could read
-smaller than the number that stopped the fit. The shift test's two audit rows now give the
+smaller than the number that stopped the fit. PR #2410 also carries #1383, #2270, #2421, #2242 and
+#2232 (2026-12-22), and the result-field page split is as main already had it (#2431). The shift test's two audit rows now give the
 large-cell fit that stops 1.08 esd short, and the settlement that kept 0.1 for it. R10's two loose
 ends change nothing: cross-phase overlap groups carry no restraint, and the ruling allows one
 re-solve. The blind check found that since WP-2062 a phase's own overlap groups carry no restraint
