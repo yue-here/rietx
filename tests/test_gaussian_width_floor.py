@@ -166,6 +166,53 @@ def test_on_the_floor_lm_reaches_trfs_minimum(pattern, trf, monkeypatch, rows):
             getattr(ref_trf.instrument.profile, name).value, rel=1e-4), name
 
 
+#: starts with Γ_G² under the floor, (v, w) at u = 0, and how many of the 19
+#: reflections they put there
+_UNDER = {"half": (-2.4e-4, 4e-5, 9), "all but the lowest": (-2e-4, 1.2e-5, 18),
+          "all, by a rounding": (-1e-16, _MIN_GAMMA_G2, 19)}
+
+
+def _fit_from(pattern, v: float, w: float):
+    structure, ins = _models(true=False)
+    ins.profile.v.value, ins.profile.w.value = v, w
+    ref = Refinement(structure, ins, solver="lm", history=False)
+    result = ref.fit(pattern, plan=PLAN)
+    t = np.tan(np.radians(0.5 * np.asarray(
+        [x for ticks in result.ticks.values() for x in ticks])))
+    return ref, result, int(np.sum(v * t + w < _MIN_GAMMA_G2))
+
+
+@pytest.mark.parametrize("start", list(_UNDER))
+def test_a_stage_started_under_the_floor_comes_back_out(pattern, trf, start):
+    """WP-1955: a reflection under the floor has no slope, so the widths move
+    on the others, and one other reflection is enough.  A start under it by a
+    rounding counts as on it and keeps its slope.  Read strictly, that start
+    ended 6e-5 higher in χ², held on the floor."""
+    v, w, n_under = _UNDER[start]
+    ref, result, under = _fit_from(pattern, v, w)
+    _draw(result, f"gaussian_width_floor_from_under_{start.split()[0].strip(',')}")
+    assert under == n_under
+    ref_trf, result_trf = trf
+    assert result.statistics.chi2 == pytest.approx(result_trf.statistics.chi2, rel=2e-6)
+    for name in "uvwx":
+        assert getattr(ref.instrument.profile, name).value == pytest.approx(
+            getattr(ref_trf.instrument.profile, name).value, rel=1e-3), name
+    assert not any(d.code == "CONSTRAINT_ACTIVE" for d in result.diagnostics)
+
+
+def test_a_start_with_every_reflection_under_the_floor_stays_and_says_so(pattern):
+    """Where every reflection is under the floor the model does not move with
+    U, V or W, so no slope exists to come out on.  The fit reports the widths
+    as not positive and unconstrained.  A forward difference rescued no such
+    start either: from 5 ε under, it gave this answer to every digit
+    (WP-1955, 2026-12-22)."""
+    ref, result, under = _fit_from(pattern, -1e-6, _MIN_GAMMA_G2)
+    assert under == 19
+    assert ref.instrument.profile.v.value == pytest.approx(-1e-6)
+    codes = {d.code for d in result.diagnostics}
+    assert {"RESOLUTION_NOT_POSITIVE", "RESOLUTION_UNCONSTRAINED"} <= codes
+
+
 def test_the_declared_boxes_start_at_the_clamp():
     assert TCHZ_BOUNDS["w"][0] == _MIN_GAMMA_G2
     assert ProfileTCHZ().w.min == _MIN_GAMMA_G2

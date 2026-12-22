@@ -309,6 +309,76 @@ def _state_sharp_widths(*, uv: float = 1e-5, w_floor: float = 0.0):
     return model, table, {}
 
 
+def _state_width_on_the_floor(under: float = 0.3):
+    """LaB6 to 155° 2θ at Cu Kα₁, its (333)/(511) peak's Γ_G² set
+    ``under`` of the floor below it and every other one above (WP-1955).
+
+    Γ_G² = a·(t − t₀)² + (1 − under)·ε, a Caglioti parabola with its least
+    value at the reflection nearest 149.7° 2θ, t = tanθ, the phase's Gaussian
+    size and strain terms carrying 1e-4 deg² of it each.  U at 5e-4 deg² makes
+    the package's step on ``u`` move that reflection by 0.7 ε, so a forward
+    difference from under the floor crosses back over it and reads a slope the
+    clamped model does not have.  It is where LM leaves the Kα₂ peak of LaB6
+    with the Pitschke block: the Γ_G² rows are built at the cell a stage
+    starts from, and the cell then refines.  A negative ``under`` puts the
+    reflection above the floor.
+    """
+    from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
+
+    structure = make_lab6()
+    structure.phases[0].scale.value = 1e-3
+    ins = Instrument.debye_scherrer(wavelength=1.5406)
+    ins.source.dispersion = None
+    ins.profile.x.value, ins.profile.y.value = 1e-2, 3e-2
+    u, term = 5e-4, 1e-4
+    a = u + 2.0 * term
+    structure.phases[0].gauss_size.value = term
+    structure.phases[0].gauss_strain.value = term
+    tt = np.arange(20.0, 155.0, 0.02)
+    rng = np.random.default_rng(3)
+    pattern = PatternData(two_theta=tt.tolist(),
+                          intensity=(200.0 + 40.0 * rng.random(len(tt))).tolist())
+
+    def built(widths):
+        for name, value in widths.items():
+            getattr(ins.profile, name).value = value
+        table = ParameterTable(structure, ins)
+        table.set_vary(["*"], False)
+        for path in ("phases.0.scale", "phases.0.cell.a", "phases.0.atoms.0.biso",
+                     "phases.0.gauss_size", "phases.0.gauss_strain",
+                     "instrument.zero_shift", "instrument.profile.*"):
+            assert table.set_vary([path], True), path
+        return compile_model(structure, ins, pattern, mode="rietveld",
+                             moving_paths=set(table.moving_paths),
+                             window_area_tol=WINDOW_AREA_TOL), table
+
+    model, table = built({"u": u, "v": 0.0, "w": 1e-3})
+    angles = _bragg_two_theta(model, table)
+    t0 = np.tan(np.radians(0.5 * angles[np.argmin(np.abs(angles - 149.7))]))
+    model, table = built({"u": u, "v": -2.0 * a * t0,
+                          "w": a * t0 ** 2 - term + (1.0 - under) * _MIN_GAMMA_G2})
+    g = _gauss_squared(model, table) / _MIN_GAMMA_G2 - 1.0
+    assert g.min() == pytest.approx(-under, abs=1e-6)
+    # (333) and (511) share the angle, and nothing else is near the floor
+    assert np.unique(np.round(_bragg_two_theta(model, table)[g < 1e3], 6)).size == 1
+    return model, table, {"structure": structure, "instrument": ins, "pattern": pattern}
+
+
+def _bragg_two_theta(model, table) -> np.ndarray:
+    """Phase 0's Bragg 2θ (deg) on the first emission line, where drawn."""
+    values = table.decode(table.x0())
+    _d, tt_lines = model._cell_block(model.phases[0], model._phase_cell(0, values),
+                                     model.line_lambdas(values))
+    win = model.phases[0].win[0]
+    return np.asarray(tt_lines[0])[win[:, 1] > win[:, 0]]
+
+
+def _gauss_squared(model, table) -> np.ndarray:
+    """Phase 0's Γ_G² (deg²) before the floor, at :func:`_bragg_two_theta`."""
+    return np.asarray(model._line_gauss_squared(
+        0, table.decode(table.x0()), 0.5 * _bragg_two_theta(model, table), None))
+
+
 def _state_families_tied():
     """``families`` with user constraints declared (WP-1070).
 
@@ -1850,6 +1920,7 @@ CONFIGS = {"families": _state_families,
            "families_tail": _state_families_tail,
            "axial_one_zero": _state_axial_one_zero,
            "sharp_widths": _state_sharp_widths,
+           "width_under_the_floor": _state_width_on_the_floor,
            "families_tied": _state_families_tied,
            "families_variable": _state_families_variable,
            "expression": _state_expression,
@@ -1899,6 +1970,7 @@ CONFIG_PARAMS = [
     _config("peak_equation_tables"),
     _config("axial_one_zero"),
     _config("sharp_widths"),
+    _config("width_under_the_floor"),
     _config("families_tied"),
     _config("families_variable"),
     _config("expression"),
@@ -2001,11 +2073,18 @@ def _analytic_jacobian(config, model, table):
     return _for_backend(config, model, table, "numpy")
 
 
+#: configs whose reference steps less than the package does.  A reflection
+#: 0.3 ε under the Γ_G² floor is within the package's own step of it, so at
+#: that step the reference would cross the clamp too (WP-1955)
+_REFERENCE_STEP = {"width_under_the_floor": 1e-2}
+
+
 def _central_fd_jacobian(config, model, table, scale=1.0):
     """Central differences of the (augmented) numpy residual — the reference
     independent of both the analytic chain and autodiff.  ``scale`` multiplies
     every column's step, for the Richardson oracle of the FD_STEP test."""
     residual = _make_residual(model, table)
+    scale = scale * _REFERENCE_STEP.get(config, 1.0)
     # the package's own typical sizes (WP-1936): at 1 a width on its floor
     # would be differenced across zero, where the Gaussian clamps
     typicals = np.ones(len(_theta(model, table)))
@@ -2477,6 +2556,97 @@ def test_a_width_on_its_floor_takes_the_feasible_side(name):
         up = (-3.0 * r0 + 4.0 * residual(t1) - residual(t2)) / (2.0 * h)
         _assert_columns(up[:, None], jac[:, [c]], [path], rel_max=REL_L2_MAX,
                         cos_min=COSINE_MIN, what=f"{name} on the floor: ")
+
+
+#: fractions of ε below the Γ_G² floor at which the width columns are asked:
+#: above it, on it, a rounding under it, under it by less than the package's
+#: step on U, and far under it
+_FLOOR_OFFSETS = {"above": -2.0, "on": 0.0, "a rounding under": 1e-9,
+                  "under": 0.3, "far under": 1e3}
+
+
+@pytest.mark.parametrize("name, where", [
+    *(("numpy", w) for w in _FLOOR_OFFSETS),
+    *((b, w) for b in ("jax", "torch") for w in ("a rounding under", "under"))])
+def test_a_width_column_meets_the_clamped_model_on_each_side_of_the_floor(name, where):
+    """WP-1955: the five Γ_G² columns are the model's own derivative with the
+    (333)/(511) peak above, on and under the floor, on every backend.
+
+    The reference steps up by a thousandth of ε, so no step crosses the
+    clamp.  Under the floor the model is flat in that peak's Gaussian width.
+    Until 2026-12-22 the numpy columns kept a forward difference there, whose
+    step on U crossed back over the floor: 2.2, 1.1 and 0.12 rel-L2 off on u,
+    v and w at 0.3 ε.  A rounding under the floor counts as on it
+    (``caglioti._ON_GAUSSIAN_FLOOR``), since that is where LM leaves a
+    reflection it holds there.  Read strictly, the peak's slope went with the
+    sign of a rounding, and ``gauss_size``, ``u`` and ``w`` lost 0.92, 0.91
+    and 0.12 of their columns on all three backends.
+    """
+    if name != "numpy":
+        pytest.importorskip(name)
+    from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
+
+    model, table, _extras = _state_width_on_the_floor(_FLOOR_OFFSETS[where])
+    theta = table.x0()
+    labels = list(table.free_paths)
+    residual = _make_residual(model, table)
+    r0 = residual(theta)
+    jac = _jacobian_for(model, table, name)(theta)
+    t0 = np.tan(np.radians(0.5 * _bragg_two_theta(model, table)[
+        np.argmin(_gauss_squared(model, table))]))
+    for path, moves in (("instrument.profile.u", t0 ** 2), ("instrument.profile.v", t0),
+                        ("instrument.profile.w", 1.0),
+                        ("phases.0.gauss_size", 1.0 + t0 ** 2),
+                        ("phases.0.gauss_strain", t0 ** 2)):
+        c = labels.index(path)
+        h = 1e-3 * _MIN_GAMMA_G2 / moves
+        t1, t2 = theta.copy(), theta.copy()
+        t1[c] += h
+        t2[c] += 2.0 * h
+        up = (-3.0 * r0 + 4.0 * residual(t1) - residual(t2)) / (2.0 * h)
+        _assert_columns(up[:, None], jac[:, [c]], [path], rel_max=REL_L2_MAX,
+                        cos_min=COSINE_MIN, what=f"{name}, {where} the floor: ")
+
+
+def test_a_joint_fits_width_columns_have_no_slope_under_the_floor():
+    """The same peak in one pattern of a joint fit (WP-1955): each column a
+    joint fit frees for it, the shared Gaussian size and strain included, is
+    the joint residual's own derivative.  The second pattern is the same
+    specimen at Co Kα₁ with every Γ_G² far above the floor, so the shared
+    size reaches it through λ² (``SIZE_LAMBDA_POWER``)."""
+    from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
+    from rietx.optimize.least_squares import _multi_closures
+    from rietx.params.multi import MultiParameterTable
+
+    single, table, state = _state_width_on_the_floor()
+    second = state["instrument"].model_copy(deep=True)
+    second.source.lines[0].wavelength.value = 1.78901
+    second.profile.v.value, second.profile.w.value = 0.0, 1e-3
+    mt = MultiParameterTable(state["structure"], [state["instrument"], second])
+    widths = ["phases.0.gauss_size", "phases.0.gauss_strain",
+              *(f"instrument.profile.{n}" for n in "uvw")]
+    mt.set_vary(["*"], False)
+    mt.set_vary(widths, True)
+    models = [compile_model(s, i, state["pattern"], mode="rietveld",
+                            moving_paths=set(t.moving_paths))
+              for s, i, t in zip(mt.structures, mt.instruments, mt.tables)]
+    residual, jacobian, _n = _multi_closures(models, mt)
+    x = mt.x0()
+    jac = jacobian(x)
+    t0 = np.tan(np.radians(0.5 * _bragg_two_theta(single, table)[
+        np.argmin(_gauss_squared(single, table))]))
+    r0 = residual(x)
+    first = mt.col_map(0)
+    assert len(first) == 5 and len(mt.free_paths) == 8
+    for c in first:
+        h = 1e-3 * _MIN_GAMMA_G2 / (1.0 + t0 ** 2)
+        t1, t2 = x.copy(), x.copy()
+        t1[c] += h
+        t2[c] += 2.0 * h
+        up = (-3.0 * r0 + 4.0 * residual(t1) - residual(t2)) / (2.0 * h)
+        path = mt.free_paths[c]
+        _assert_columns(up[:, None], jac[:, [c]], [path], rel_max=REL_L2_MAX,
+                        cos_min=COSINE_MIN, what="joint, under the floor: ")
 
 
 def test_a_gaussian_width_column_does_not_depend_on_its_step():

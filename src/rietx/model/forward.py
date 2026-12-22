@@ -178,11 +178,11 @@ from .preferred_orientation import (
 )
 from .profiles.box import box_width, pv_box, pv_box_basis, pv_box_derivs
 from .profiles.caglioti import (
-    _MIN_GAMMA_G2,
     floor_gaussian_fwhm,
     gaussian_fwhm,
     gaussian_fwhm_squared,
     lorentzian_fwhm,
+    under_gaussian_floor,
 )
 from .profiles.fcj import (
     fcj_extent_deg,
@@ -2192,9 +2192,9 @@ class CompiledModel:
 
     def gauss_step_widths(self, ip: int, values: dict[str, float], values_p,
                           *, component: int = 0) -> list[tuple]:
-        """(Δw₁, Δw₂, on or above the floor) of phase ip per emission line:
-        the width scalars' change to first order along a
-        step from ``values`` to ``values_p`` that moves Γ_G² alone (WP-1955).
+        """(Δw₁, Δw₂) of phase ip per emission line: the width scalars'
+        change to first order along a step from ``values`` to ``values_p``
+        that moves Γ_G² alone (WP-1955).
 
         Γ_G² is affine in U, V, W, ``gauss_size`` and ``gauss_strain``, so the
         step moves it by exactly g₁ − g₀, and Γ_G by (g₁ − g₀)/(2Γ_G) to first
@@ -2210,11 +2210,12 @@ class CompiledModel:
 
         On the floor (g₀ = ε) the derivative is the feasible side's, g's own:
         the side LM's rows keep a step on and the select in ``gaussian_fwhm``
-        hands a traced backend.  Under it the third array is False, and the
-        caller keeps its difference there: the derivative is zero, but a
-        difference that crosses up onto the floor keeps a slope, the only one
-        a stage started under the floor has (its rows are dropped as violated,
-        ``least_squares.gaussian_width_inequalities``).
+        hands a traced backend.  Under it the derivative is zero, as the
+        clamped model is flat there and a traced backend says so too.  A
+        difference that crosses up onto the floor reads a slope the model
+        does not have: on LaB₆ with the Pitschke block a Kα₂ peak ended
+        0.1-0.6 ε under the floor, and that slope promised LM a decrease no
+        step gave, so the fit stalled off its minimum (WP-1955, 2026-12-22).
 
         ``component`` 1 is the magnetic component's pair, whose Gaussian is
         the nuclear one and whose Lorentzian is wider (WP-1343).  Numpy;
@@ -2238,16 +2239,16 @@ class CompiledModel:
             gam_g, gam_l = self._line_fwhms(ip, values, tt, aniso,
                                             magnetic=component == 1, d=d)
             gam_g = np.asarray(gam_g, dtype=np.float64)
-            feasible = g0 >= _MIN_GAMMA_G2
-            with np.errstate(divide="ignore", invalid="ignore"):
-                d_g = np.where(feasible, (g1 - g0) / (2.0 * gam_g), 0.0)
+            with np.errstate(invalid="ignore"):
+                d_g = np.where(under_gaussian_floor(g0), 0.0,
+                               (g1 - g0) / (2.0 * gam_g))
             if self.shape == "voigt":
                 d_w1, d_w2 = fwhm_to_voigt_params(d_g, np.zeros_like(d_g))
             else:
                 pg, _pl, eg, _el = tch_gamma_eta_partials(
                     gam_g, np.asarray(gam_l, dtype=np.float64))
                 d_w1, d_w2 = pg * d_g, eg * d_g
-            out.append((d_w1, d_w2, feasible))
+            out.append((d_w1, d_w2))
         return out
 
     def peak_equation_partials(self, ip: int, values: dict[str, float], path: str
@@ -2332,7 +2333,7 @@ class CompiledModel:
                 # select in ``gaussian_fwhm`` gives (WP-1955)
                 g2 = self._line_gauss_squared(
                     ip, values, 0.5 * tt, self._width_terms(ip, values, tt, d)[0])
-                floored = np.asarray(g2) < _MIN_GAMMA_G2
+                floored = under_gaussian_floor(np.asarray(g2))
                 d_g = np.where(floored, 0.0, d_g2 / (2.0 * gam_g))
             if self.shape == "voigt":
                 d_w1, d_w2 = fwhm_to_voigt_params(d_g, d_l)

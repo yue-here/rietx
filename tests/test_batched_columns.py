@@ -186,6 +186,20 @@ def test_each_admitted_correction_keeps_the_bytes(case, monkeypatch):
     _assert_bytes(batched, oracle, table)
 
 
+@pytest.mark.parametrize("under", [0.3, 0.0])
+def test_a_width_under_the_floor_keeps_the_bytes(under, monkeypatch):
+    """The (333)/(511) peak under the Γ_G² floor, and on it: the batch takes
+    the width's first-order change on the same rows as the lone column
+    (WP-1955)."""
+    from tests.test_cross_backend import _state_width_on_the_floor
+
+    model, table, _extras = _state_width_on_the_floor(under)
+    monkeypatch.setattr(sys.modules[__name__], "_theta", lambda t: t.x0())
+    batched, oracle, sizes = _both(model, table, monkeypatch)
+    assert sizes == [_n_admitted(model, table)]
+    _assert_bytes(batched, oracle, table)
+
+
 def test_a_tie_across_phases_is_batched_on_what_it_reaches(monkeypatch):
     """Phase 1's Lorentzian size follows phase 0's, so the column moves both
     phases' widths, and it still lands on the per-column bytes."""

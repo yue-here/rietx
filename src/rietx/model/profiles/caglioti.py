@@ -87,6 +87,16 @@ from ...backend import get_backend
 
 _MIN_GAMMA_G2 = 1e-8  # deg²; keeps Γ_G real when U,V,W make the quadratic dip
 
+#: how far under the floor, as a fraction of it, a Γ_G² still counts as on it:
+#: the rounding of its evaluation.  LM's row leaves a reflection on the floor
+#: to rounding, a coin toss between the feasible side's slope and none.  With
+#: LaB₆'s cell held at its certificate the reflections it held read −1.5e-10
+#: to 1.7e-10 of the floor off it (WP-1955, 2026-12-22).  Those rounding
+#: errors go as the terms that cancel, 1e-3 to 1e-2 deg² there, and
+#: ``lm._ROW_ROUNDING`` lets a step cross a row by 1e-12 of them, 1e-6 of the
+#: floor at 1e-2 deg².  At this fraction Γ_G moves 5e-11° on leaving the floor.
+_ON_GAUSSIAN_FLOOR = 1e-6
+
 #: Scherrer constant for a **FWHM** and roughly isotropic crystallites
 #: (Scherrer, 1918, Nachr. Ges. Wiss. Göttingen, Math.-Phys. Kl. 1918, 98-100 —
 #: the primary record's volume is the year, not the "26" the constant is usually
@@ -385,6 +395,12 @@ def gaussian_fwhm_squared(theta_deg: np.ndarray, u: float, v: float, w: float,
     return g2
 
 
+def under_gaussian_floor(g2):
+    """Whether a peak's Γ_G² is under the floor, where Γ_G is held and so has
+    no slope.  A g2 within ``_ON_GAUSSIAN_FLOOR`` of the floor is on it."""
+    return g2 < _MIN_GAMMA_G2 * (1.0 - _ON_GAUSSIAN_FLOOR)
+
+
 def floor_gaussian_fwhm(g2):
     """Γ_G = √g2 with g2 held at ``_MIN_GAMMA_G2`` from below."""
     xp = get_backend()
@@ -392,8 +408,8 @@ def floor_gaussian_fwhm(g2):
     # on its floor, g2 sits on the floor exactly, and a traced backend's
     # ``maximum`` gives each side of that tie half the derivative.  The
     # feasible side is g2's own (LM holds Γ_G² ≥ the floor), so a tie selects
-    # g2; ``g2 < floor`` also keeps a NaN g2 a NaN, as ``maximum`` did
-    return xp.sqrt(xp.where(g2 < _MIN_GAMMA_G2, _MIN_GAMMA_G2, g2))
+    # g2; the comparison also keeps a NaN g2 a NaN, as ``maximum`` did
+    return xp.sqrt(xp.where(under_gaussian_floor(g2), _MIN_GAMMA_G2, g2))
 
 
 def lorentzian_negative_above(x_size: float, y_strain: float) -> float:
