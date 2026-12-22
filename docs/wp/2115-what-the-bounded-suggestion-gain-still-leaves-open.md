@@ -42,7 +42,8 @@ and every function named below is on main at `d3ee6cddd`. None of the four is me
    `gradient`. That field is reader output, so it goes to the maintainer before merge.
 
 **Also noted, with no behaviour change.** `SuggestionResult.summary` does not name a lower group that ΔBIC
-admits. (`Refinement.summary()`'s `next:` line did; WP-2350 replaced it with a count on 2026-12-09.) `one_parameter_gains` and `block_projection_r2` each
+admits. (`Refinement.summary()`'s `next:` line did. WP-2350 replaced it with a count on 2026-12-09 and
+removed the count on 2026-12-22, by the maintainer's rulings.) `one_parameter_gains` and `block_projection_r2` each
 rebuild the free block's QR. `_scaled` duplicates `statistics._column_in_range` so that it can return the
 scale factor.
 

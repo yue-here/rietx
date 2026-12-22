@@ -240,7 +240,54 @@ corundum,
   That fit also reports `RESOLUTION_NOT_POSITIVE`, so the clamp on the Gaussian width is a likely
   reason the twin is inexact there (not tested).
 
+## Measured: what the overlap cut still decides (2026-12-22)
+
+With the summary's count gone, no default path calls `suggest()`. Inside it the cut decides three
+things: which list a scored candidate goes in, whether `best_or_none()` can return it, and the
+result's own one-sentence `summary`. It no longer decides `resolved`, because an overlapping twin of a
+listed candidate now joins that candidate's group. No candidate is dropped, and each carries its
+`absorption`. `2350-measure/probe_pick.py` ran `suggest()` at each standard's protocol answer with the
+cut at six values, and checked that every scored candidate stayed in one list at each.
+
+| cut | `best_or_none()` against the answer at 0.95 |
+|---|---|
+| 0.80 | SRM 660c, zincite and fluorite go from a parameter to none; the other five are the same |
+| 0.90 to 0.99 | the same on all eight |
+| 0.998, and no cut | the same on seven; brucite goes from none to the oxygen z |
+
+The oxygen z is the coordinate that moved 38 esd from its published place when freed. So any cut from
+0.90 to 0.99 gives the same pick on these eight, and lifting the cut changes one pick, to a parameter
+whose freed value was wrong.
+
+## Ruled: the summary drops the count (2026-12-22)
+
+`Refinement.summary()` no longer says how many fixed parameters look worth freeing, and nothing
+replaces the line. This replaces the ruling of 2026-12-09 below. Yue said he had not really
+understood that one when he gave it. His words:
+
+> A believable value is more important than a better fit. If we're not clear about whether or
+> not we should free other things, then I think we just drop that information. One of our core
+> ideas is that as agents become stronger, they can use the software better. We don't want to
+> cage them.
+
+And "Yes, please remove that.", to the question whether to remove the line and then merge PR #2492.
+
+- *The ground.* All seven freed parameters that have a reference value moved away from it (§ Measured:
+  the cut-offs on the bounded gain, the second table of the overlap cut). A predicted better fit is not
+  evidence of a better value, and only someone who knows the sample can tell which it is.
+- *What stays.* `Refinement.suggest()` lists every parameter it scored, with gain, ΔBIC and overlap,
+  for a caller who asks.
+- *What it saves.* The line cost one Jacobian of every fixed parameter. On the NAC acceptance fit
+  (1.9 s) `summary()` took 5.9 s and takes 1.6 s. With `report=` passed it took 4.4 s and takes
+  0.01 s (medians of 7, macOS arm64, `.venv` cpython 3.12, `[dev]`).
+- *WP-1302's rule*, that the summary alone says "done or not, and why", still holds. It prints two of
+  the skill's three stop conditions: the diagnostics, and the misfit nothing explains. The third asks
+  for a physical reason to free something, which no fit can print. The skill (§10, item 24) never
+  pointed at the removed line.
+
 ## Ruled: the summary counts and names none (2026-12-09)
+
+*Replaced by the 2026-12-22 ruling above. Kept as the record.*
 
 Yue, on the choice between keeping the line, removing it and printing a count: "I think that it's
 good for the summary to say how many parameters look worth freeing." The line now counts the listed
@@ -319,7 +366,7 @@ do nothing yet. He chose (b).
 - **Tie cut: tier 2** on GSAS-II's default listing, and `CandidateGroup.rho2` stores the smallest ρ²
   the group needs to hold together. Alternatives: every pair's ρ, tier 3, unaudited, no grouping.
 - **Floor: tier 3**, sorting candidates between `groups` and the new `below_floor`. The summary
-  counts both sides. Ground: the ruled step, and the 2026-11-22 delegation of result fields.
+  counted both sides until the ruling of the same day removed the count. Ground: the ruled step, and the 2026-11-22 delegation of result fields.
   Alternatives: tier 2, no floor, the maintainer's approval. The checker asked for a case that
   reaches the constant and for a true sentence there; both are in
   `test_build_lists_what_the_floor_keeps_out_and_says_when_bic_admits_it`.
@@ -332,7 +379,9 @@ do nothing yet. He chose (b).
   numbers count by `absorption` and do not move. Ground: the `resolved` contract in
   `schemas/suggest.py`. Alternative: leave it until the cut is ruled on.
 
-**Open, for the maintainer: does an overlapping parameter count as "worth freeing"?** Trigger: it
+**Asked, and answered on 2026-12-22 by a fourth option: the line is removed** (§ Ruled: the summary
+drops the count). The question as it was put: does an overlapping parameter count as "worth
+freeing"? Trigger: it
 changes what `summary()` prints on every fit, and it amends the line carried out under his
 2026-12-09 ruling. Options:
 

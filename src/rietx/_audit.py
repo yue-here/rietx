@@ -8841,9 +8841,10 @@ ROWS: tuple[Row, ...] = (
                   "and 25 times chi2_red, so they do not choose the value. On seven of them a "
                   "parameter moved k plain esds off its answer clears it from k = 2 to 6 "
                   "(WP-2350, 2026-12-22)"),
-        grounds=("sorts a scored candidate into groups or below_floor and drops none; "
-                 "Refinement.summary counts both sides since WP-2350, so no warning or default "
-                 "line reads it. best_or_none, a pick the caller asks for, also needs a positive "
+        grounds=("sorts a scored candidate into groups or below_floor and drops none, inside "
+                 "suggest(), which no default path calls since Refinement.summary lost its count "
+                 "(ruled 2026-12-22), so no warning or default line reads it. "
+                 "best_or_none, a pick the caller asks for, also needs a positive "
                  "Delta-BIC. The dissenter frees at 2 to 3 sigma, and below_floor carries each "
                  "gain and Delta-BIC for him. The case that reaches it is synthetic: Delta-BIC "
                  "admits a gain of 7 under the floor where ln N_eff is under 9 (white residuals, "
