@@ -2,9 +2,14 @@
   /**
    * The model panel's one row of actions in the rebuild (WP-2216, rows 18-24
    * of WP-2214's inventory): Run plan on the left, and on the right the
-   * pending count, Revert, Apply, In stages and the one filled button, Refine
-   * ticked. Two buttons, so what a click refines never depends on a choice
-   * made earlier (WP-2341, the maintainer 2026-12-22).
+   * pending count, Revert, Apply, In stages and Refine ticked. Two buttons, so
+   * what a click refines never depends on a choice made earlier (WP-2341, the
+   * maintainer 2026-12-22).
+   *
+   * Both are orange, since both start a refinement, and one is filled: Run plan
+   * while nothing is ticked, when Refine ticked would refine nothing, and
+   * Refine ticked from the first tick on. Each keeps its weight and its width,
+   * so nothing moves as the fill does.
    *
    * It is today's `panels/ActionBar.svelte` with one addition, which is why
    * it is a copy (WP-2214 § Two front ends: a shared panel is not edited for
@@ -33,6 +38,7 @@
   import { PLAN, TICKED, tickedCall, type RefineChoice } from "../lib/refine";
 
   let {
+    ticked = null,
     touched = 0,
     invalid = "",
     busy = false,
@@ -50,6 +56,9 @@
     planMenu = false,
     onplanmenu = () => {},
   }: {
+    /** how many parameters are ticked, a pending tick among them; null until
+     *  that is known, and then neither run is filled */
+    ticked?: number | null;
     touched?: number;
     invalid?: string;
     busy?: boolean;
@@ -101,9 +110,9 @@
 
 <div class="actions" class:fit={!!stats} role="toolbar" aria-label="Actions">
   <span class="vg" bind:this={split}>
-    <button class="ghost plan" disabled={off} onclick={() => onrefine("plan")}
+    <button class="plan" class:pale={ticked !== 0} disabled={off} onclick={() => onrefine("plan")}
       title={blocked ?? `${said("run the project's plan, which chooses the parameters.")}${planSize}${planName ? `\n${planName}` : ""}\n${call}`}>{#if planName}<span class="verb">{refining === "plan" ? "Running" : PLAN.word}<span class="colon">:&nbsp;</span></span><span class="name">{planName}</span>{:else}{refining === "plan" ? "Running…" : PLAN.word}{/if}</button>
-    <button class="ghost arrow" disabled={busy} aria-label="Choose a plan" title="Choose the plan that Run plan runs"
+    <button class="arrow" class:pale={ticked !== 0} disabled={busy} aria-label="Choose a plan" title="Choose the plan that Run plan runs"
       aria-haspopup="menu" aria-expanded={planMenu}
       onclick={(e) => onplanmenu(over(split!), e.currentTarget)}>{@render caret()}</button>
   </span>
@@ -122,7 +131,7 @@
     <label class="stages" title={`In stages: rietx frees the ticked parameters step by step, scale and background first.\nCleared: all at once.`}>
       <input type="checkbox" checked={inStages} disabled={busy}
         onchange={(e) => onstages((e.currentTarget as HTMLInputElement).checked)} />In stages</label>
-    <button class="refine" disabled={off}
+    <button class="refine" class:pale={!ticked} disabled={off}
       title={blocked ?? tip(`${said("refine every ticked parameter and nothing else")}\n${tickedCall(inStages)}`, "refine", "refineLetter")} onclick={() => onrefine("ticked")}>{refining === "ticked" ? "Refining…" : TICKED.word}</button>
   </span>
 </div>
@@ -160,10 +169,23 @@
     min-width: 0;
   }
 
+  /* the run that is not filled: the ticked box's tint (`next.css`), so it reads
+     as a run and not as Revert's outline */
+  .pale {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--panel));
+    background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+    color: var(--accent-ink);
+  }
+
+  .pale:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+  }
+
   .plan {
     display: inline-flex;
     align-items: center;
     min-width: 0;
+    font-weight: 400;
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
   }
@@ -178,6 +200,10 @@
     padding: 0 7px;
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
+  }
+
+  .arrow:not(.pale) {
+    border-left-color: color-mix(in srgb, var(--panel) 45%, var(--accent-ink));
   }
 
   .caret {

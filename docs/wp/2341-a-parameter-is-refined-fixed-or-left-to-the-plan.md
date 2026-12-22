@@ -510,6 +510,17 @@ None open. The three entries were folded on 2026-12-21: see that day's handover 
 
 ## Rulings
 
+- **2026-12-22, Yue**, on which of the two runs is the filled button, after "This doesn't seem quite
+  right to me": shown four versions on the real bar, with a lean to B, verbatim: "check practice on
+  the button and then go with your lean if it's appropriate." Built as B. Run plan is filled while
+  nothing is ticked, and Refine ticked from the first tick on; the other takes the ticked box's tint.
+  *Practice, read 2026-12-22:* one filled button per view (GNOME, Carbon, Primer, Atlassian;
+  Material "ideally"; Apple one or two). It goes to the likeliest action (Apple) or the next step
+  (GNOME). Material has a tonal button between filled and outlined for a second action. **No page
+  read says the fill should follow the page's state, or that it should not**, so that half rests on
+  the two rules together: one is filled, and it is the next step, which the first tick changes.
+  *Settled by Claude:* a pending tick counts, since Refine ticked applies it first. Until the table
+  has loaded neither is filled, so the wrong one never flashes.
 - **2026-12-22, Yue**, after trying the window, verbatim: "I don't quite like that the plan selection
   is on a different tab from the run plan. In my mind, the correct UI would be to have the run
   selector somewhere near the run plan button. Also in the half portrait mode, the buttons seem to
@@ -1052,8 +1063,7 @@ box beside the first refines everything at once. In Python the same three are `f
   A picture found what the sweep could not: a shared `.vg` gap held the button's halves 8 px apart.
 - **The arrow was 0.5 to 1 px high** (Yue saw it). It had been nudged up to the words' capitals, and
   the row sat on a half pixel. The bar now has the rule's pixel again at its foot, and an arrow alone
-  in its button is centred in it. **Open with him:** which of the two runs is the filled button. In a
-  new project the filled one, Refine ticked, is refused, since nothing is ticked.
+  in its button is centred in it. Which of the two runs is filled is his ruling above.
 - **A second press of Apply was dropped in silence** while the first was still landing, and so was a
   Refine with edits pending. Older than this branch; found by a layout test that failed under load.
   The press now waits, then applies what was edited meanwhile.

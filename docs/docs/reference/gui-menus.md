@@ -115,6 +115,9 @@ One row under the model, in the Refinement workflow.
 | `In stages` | on, `Refine ticked` frees the ticked parameters step by step; cleared, it refines them all at once |
 | `Refine ticked` | refines every ticked parameter and nothing else |
 
+The solid button is the run that has something to do: `Run plan` while nothing
+is ticked, and `Refine ticked` once anything is. The pale one still works.
+
 `⌘⏎` (`Ctrl+Enter` off a Mac) presses `Refine ticked`, and so does `r`. Both
 buttons apply the pending edits first. A refused edit runs nothing. Both are
 disabled with `Add a phase before refining` on a project with no phase.

@@ -172,6 +172,8 @@
    *  Text document apart (`lib/recovery.ts:keptParts`). */
   const counted = $derived(pendingTouched + sliderTouched + (planEdited ? 1 : 0));
   const touched = $derived(counted + (textEdited ? 1 : 0));
+  /** how many parameters are ticked; null until the table loads */
+  let ticked = $state<number | null>(null);
   /** Why Apply and Refine are refused: the Parameters panel's reason first. */
   const invalid = $derived(pendingInvalid || textWhy);
   /** The curves the Pattern graph last fetched: the sliders' ranges are
@@ -2497,6 +2499,7 @@
           <Params bind:this={paramsPanel} head={readAt} {busy} {busyWhy} {corpus} {say} onmoved={structureMoved}
             anodes={capabilities?.anodes ?? []}
             onpending={(n, why) => { pendingTouched = n; pendingInvalid = why; }}
+            onticked={(n) => (ticked = n)}
             onholds={(h) => (pendingHolds = h)} onatomwidth={atomWidth} />
         </div>
         <!-- mounted while hidden too: its slider values are pending edits -->
@@ -2543,7 +2546,7 @@
         {/if}
         {/key}
         {#if !wfSteps && !watching}
-          <ActionBar inStages={stagesOn} onstages={(on) => saveUi({ [STAGES_KEY]: on })} {planName} call={planCall(project)} refining={refineRuns} {touched} {invalid}
+          <ActionBar inStages={stagesOn} onstages={(on) => saveUi({ [STAGES_KEY]: on })} {planName} call={planCall(project)} refining={refineRuns} {ticked} {touched} {invalid}
             {busy} {blocked} stats={barStats} stages={project?.doc?.plan?.stages?.length ?? null} onapply={() => applyPending()}
             onrevert={revertPending} onrefine={refine} planMenu={!!planAt}
             onplanmenu={(at, anchor) => {

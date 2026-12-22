@@ -291,6 +291,39 @@ def test_a_plan_that_leaves_a_tick_out_says_so_where_the_answer_goes(browser, se
         page.close()
 
 
+def test_the_filled_run_is_the_one_with_something_to_do(browser, served):  # noqa: F811
+    """Run plan while nothing is ticked, Refine ticked from the first tick on, a
+    pending tick among them, and nothing moves as the fill does (WP-2341)."""
+    url, client = served
+    rows = client.get("/api/params")[1]["parameters"]
+    assert client.patch("/api/params", {"vary": {
+        r["path"]: False for r in rows if r["refinable"]}})[0] == 200
+    page = _open(browser, url)
+    fill = """() => ['.plan', '.arrow', '.refine'].map((s) =>
+      getComputedStyle(document.querySelector('.actions ' + s)).backgroundColor)"""
+    try:
+        box = page.locator("section.model input.vary").first
+        box.wait_for()
+        plan, arrow, refine = page.evaluate(fill)
+        assert plan == arrow != refine
+        solid, tint, before = plan, refine, _boxes(page)
+        box.click()
+        page.mouse.move(700, 300)
+        assert page.evaluate(fill) == [tint, tint, solid]
+        # the edits button shows on a narrow bar alone, so the widths hold too
+        assert _boxes(page)["refine"] == before["refine"]
+        box.click()
+        page.mouse.move(700, 300)
+        assert page.evaluate(fill) == [solid, solid, tint]
+        # a plan ticks what it freed, so it moves the fill as a hand does
+        page.locator(".actions .plan").click()
+        page.wait_for_function("document.querySelector('.actions .plan').matches('.pale')")
+        assert page.evaluate(fill) == [tint, tint, solid]
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+
+
 def _plan_name(page) -> str:
     return page.locator(".actions .plan .name").text_content()
 

@@ -117,7 +117,7 @@ of icons at the left. Each icon's tooltip names its tab.
 
 ## Run the fit
 
-Press `Run plan` in the action bar. The plan chooses which parameters refine,
+Press `Run plan` in the action bar, the solid button while nothing is ticked. The plan chooses which parameters refine,
 and in what order. Its name stands on the button.
 
 The other button, `Refine ticked`, refines the parameters you have ticked and

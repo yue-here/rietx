@@ -88,6 +88,7 @@
     anodes = [],
     say = () => {},
     onpending = (_touched: number, _invalid: string) => {},
+    onticked = (_n: number | null) => {},
     onholds = (_holds: ReadonlyMap<string, boolean>) => {},
     onmoved = () => {},
     onatomwidth = (_extra: { drawn: number; fitted: number } | null, _head: string | null) => {},
@@ -103,6 +104,9 @@
     /** the pending edits, reported to the shell's action bar (WP-2123): how
      *  many, and the first invalid one's reason or "" */
     onpending?: (touched: number, invalid: string) => void;
+    /** how many parameters are ticked, a pending tick among them, so the action
+     *  bar fills the run that has something to do; null until the table loads */
+    onticked?: (n: number | null) => void;
     /** the pending holds and releases, path or glob → held, reported so the
      *  Background graph's term chips share them (WP-2218) */
     onholds?: (holds: ReadonlyMap<string, boolean>) => void;
@@ -386,6 +390,10 @@
   $effect(() => {
     const first = invalid[0];
     onpending(touched, first ? `${first.path.split(".").pop()}: ${first.why}` : "");
+  });
+
+  $effect(() => {
+    onticked(served.length ? rows.filter((r) => varyOf(r, varyEdits) && !isHeld(r)).length : null);
   });
 
   $effect(() => {
