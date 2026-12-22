@@ -151,7 +151,8 @@ The file is written in latin-1, the encoding the reader decodes.
 
 The refine flags are not written, and the `PRCF` header's flag columns are left blank, as a real calibration file leaves them.
 No `.prm` states the geometry beyond `S/L` and `H/L`, and reading one back gives an unstated geometry.
-[`GSAS_PRM_FIELD_NOT_WRITTEN`](diagnostics-files.md#gsas_prm_field_not_written) names what this instrument loses by that: a geometry value that would read back different, a true-Voigt peak shape, an extra component or a refine flag.
+GSAS-II's importer picks Bragg-Brentano for two wavelengths and Debye-Scherrer for one, and the notice below names the geometry where that pick is wrong for your instrument.
+[`GSAS_PRM_FIELD_NOT_WRITTEN`](diagnostics-files.md#gsas_prm_field_not_written) names what this instrument loses by that: a specimen displacement, transparency, offset or absorption, a true-Voigt peak shape, an extra component or a refine flag.
 [`GSAS_PRM_VALUE_NARROWED`](diagnostics-files.md#gsas_prm_value_narrowed) names values cut to fit their column, since a `.prm` is read by column.
 
 Refused by name:

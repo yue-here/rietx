@@ -3521,8 +3521,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "This instrument carries something a GSAS .prm file cannot state: a geometry "
             "value away from what reading the file back gives (the kind, the specimen "
             "displacement, transparency or absorption), a Voigt peak shape, an extra "
-            "component or a refine flag. The message names each. Reading the file back "
-            "gives an instrument that states no geometry, with every refine flag off. "
+            "component or a refine flag. The message names each. It names the geometry "
+            "only where GSAS-II, which picks one from the number of wavelengths, would "
+            "pick the wrong one. Reading any such file back into rietx gives an "
+            "instrument that states no geometry, with every refine flag off. "
             "Keep your own copy of the full instrument."
         ),
     ),
@@ -4990,15 +4992,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The background is held at zero",
         description=(
             "The recipe states how many Chebyshev terms its background has, gives no "
-            "coefficients and does not refine them, so the fit has no background. If the "
-            "pattern has one, the phase scale and the displacement parameters absorb "
+            "coefficients and does not refine them, so the terms stay at zero. If the "
+            "pattern has a background, the phase scale and the displacement parameters absorb "
             "part of it and come out wrong. State the coefficients, or set the "
             "background's refine flag. Zero is right for a pattern whose background was "
             "already subtracted."
         ),
     ),
     "RECIPE_BACKGROUND_RESEEDED": HelpEntry(
-        title="Background coefficients restart from zero",
+        title="Background coefficients start at zero",
         description=(
             "The recipe states how many Chebyshev terms its background has, refines them "
             "and gives no coefficients, so they start at zero and refine. Where a recipe "
@@ -5051,9 +5053,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The recipe holds a field that this package has no place for, so it was left "
             "out. Examples are a constant Lorentzian width term at zero and a refinement "
-            "cycle count. Each is a value at which the model does nothing, so the fit "
-            "is the one the recipe describes. The record of what the recipe said is "
-            "this message, not the model."
+            "cycle count. None of them moves a converged answer, so the fit is the one the "
+            "recipe describes. Only this message records what the recipe said."
         ),
     ),
     "RECIPE_FIT_RANGE_CHANNELS": HelpEntry(

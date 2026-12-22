@@ -1575,8 +1575,8 @@ ROWS: tuple[Row, ...] = (
     Row("GSAS2_INSTPRM_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
         evidence=('read the site at instrument_profile._instprm_write_reports: since WP-2006 Ruling 9 it '
                   'fires only where the instrument loses something, a geometry field away from '
-                  'what reading back gives (_unwritten_geometry), a non-TCHZ shape, an extra '
-                  'component or a refine flag; what no .instprm states for any instrument '
+                  'its default (_unwritten_geometry), a non-TCHZ shape, a monochromator box, a '
+                  'peak tail, an extra component or a refine flag; what no .instprm states for any instrument '
                   '(background, absorption, displacement, transparency) is in the writer\'s '
                   'docstring and the help entry '
                   '(tests/test_gsas2_instprm.py::test_the_written_file_says_what_it_could_not_state, '
@@ -1836,10 +1836,13 @@ ROWS: tuple[Row, ...] = (
         responds='nothing, unless a named field was meant to change the profile'),
     Row("GSAS_PRM_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
         evidence=('read the site in instrument_profile.from_instrument: since WP-2006 Ruling 9 it fires '
-                  'only where the instrument loses something, a geometry field away from the '
-                  'unstated geometry read_gsas_prm gives back (_unwritten_geometry), a '
-                  'non-TCHZ shape, an extra component or a refine flag; what no .prm states is '
-                  'in the docstring and the help entry '
+                  'only where the instrument loses something: a geometry GSAS-II 5.8.4 would pick '
+                  'wrong by wavelength count (GSASIIfiles.py:252-261), a geometry field away from '
+                  'its default (_unwritten_geometry), a non-TCHZ shape, a monochromator box, a '
+                  'peak tail, an extra component or a refine flag; what no .prm states is in the '
+                  'docstring and the help entry '
+                  '(tests/test_gsas_prm.py::'
+                  'test_the_writer_names_a_geometry_gsas_ii_would_read_wrong) '
                   '(tests/test_gsas_prm.py::test_the_written_file_says_what_it_could_not_state, '
                   'which also writes the silent case)'),
         grounds='The format has no records for them.'),
@@ -2761,8 +2764,9 @@ ROWS: tuple[Row, ...] = (
                   'Chebyshev term count, no coefficients and no refinement '
                   '(tests/test_recipe.py::'
                   'test_a_background_with_a_count_and_nothing_else_is_held_at_zero_and_warns). '
-                  "GSAS-II's scripting setter fills terms stated only by their count with 0.0 "
-                  '(GSASIIscriptable.py:4148-4156, 5.8.4). A real background left out is taken up '
+                  "GSAS-II's scripting setter pads a count with 0.0 terms, onto a first term a new "
+                  'histogram starts at 1.0 (GSASIIscriptable.py:4148-4156 and :712, 5.8.4), so it '
+                  'holds a flat count there. A real background left out is taken up '
                   'by the scale and the ADPs, the coupling WP-1055 measured from the other side. '
                   'The alternative, a refusal, would reject a file main read before 1.15'),
         grounds=("That nothing supplies a background is exact. Whether the pattern's background "
@@ -2781,7 +2785,7 @@ ROWS: tuple[Row, ...] = (
                   '(tests/test_recipe.py::test_a_carried_background_is_gsas_ii_s_own_curve: '
                   '0.0056 counts against GSAS-II\'s y_bkg; '
                   '::test_a_background_stating_only_its_count_starts_at_zero)'),
-        grounds='The recipe states no value, so zero, the linear model\'s identity, is forced.',
+        grounds='An unbounded linear block is solved jointly, so its start cannot move the answer.',
         response='info',
         responds='nothing, the terms refine from zero'),
     Row("RECIPE_BOUND_HONOURED", "code", tier=1, ambiguity=1,
@@ -10260,8 +10264,9 @@ ROWS: tuple[Row, ...] = (
                   'signed group); the DOF-path rule is tested '
                   '(test_a_recoverable_coordinate_tie_restores_on_the_dof_path)')),
     Row("GEOMETRY_UNSTATED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names the field and the three presets that state it, and ranks "
-                  "none of them; which geometry the instrument has is the caller's")),
+        evidence=("arithmetic: names the field, the radius bragg_brentano needs and the three "
+                  "presets that state it, and ranks none of them; which geometry the instrument "
+                  "has is the caller's")),
     Row("GSAS2_CIF_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=('read gsas2.py:2164: tells the caller to set the listed terms in GSAS-II; '
                   'names no value')),

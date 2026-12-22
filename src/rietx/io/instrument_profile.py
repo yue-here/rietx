@@ -210,28 +210,35 @@ def load_instrument_profile(path: str | Path, *,
     return ins
 
 
-def _unwritten_geometry(geometry: Geometry, readback: Geometry) -> list[str]:
-    """The geometry fields a file cannot state that differ from what reading
-    it back gives, each in the GUI's words (WP-2378), ``axial_sl``/``axial_hl``
-    aside (both formats write them, and ``GSAS2_INSTPRM_VALUE_MERGED`` reports a
-    merged pair).  A field at the value the reader would give back loses
-    nothing, so it is not named (WP-2006 Ruling 9)."""
+#: Each stated geometry in the words a message uses.
+_GEOMETRY_WORDS = {"debye_scherrer": "a capillary (Debye-Scherrer)",
+                   "bragg_brentano": "a flat plate in reflection (Bragg-Brentano)",
+                   "flat_plate_transmission": "a flat plate in transmission"}
+
+
+def _unwritten_geometry(geometry: Geometry) -> list[str]:
+    """The geometry fields neither a ``.prm`` nor an ``.instprm`` can state that
+    this instrument has away from their default, each in the GUI's words
+    (WP-2378).  A field at its default loses nothing, so it is not named
+    (WP-2006 Ruling 9).  ``axial_sl``/``axial_hl`` are written by both formats.
+    The kind and the radius are an ``.instprm``'s to state; that no ``.prm``
+    states them holds for every instrument, so its writer's docstring says it.
+    """
     from ..help import INSTRUMENT_FIELD_HELP, _setting_words
 
+    default = Geometry()
     out = []
     for name in type(geometry).model_fields:
-        if name in ("axial_sl", "axial_hl"):
+        if name in ("kind", "goniometer_radius_mm", "axial_sl", "axial_hl"):
             continue
-        a, b = getattr(geometry, name), getattr(readback, name)
+        a, b = getattr(geometry, name), getattr(default, name)
         if isinstance(a, Parameter) and isinstance(b, Parameter):
             differ = a.value != b.value
         else:
             differ = a != b
         if not differ:
             continue
-        if name == "kind":
-            out.append("the geometry itself")
-        elif name in INSTRUMENT_FIELD_HELP:
+        if name in INSTRUMENT_FIELD_HELP:
             title = INSTRUMENT_FIELD_HELP[name].title
             out.append(title if title.startswith("µ")
                        else "the " + title[0].lower() + title[1:])
@@ -1255,11 +1262,14 @@ def from_instrument(instrument: Instrument, *, header: str = "",
     **What no ``.prm`` states**, for every instrument: the geometry beyond
     ``S/L`` and ``H/L`` (the kind, the sample displacement and transparency,
     the capillary offsets, the specimen absorption) and the background.
-    Reading the file back gives ``geometry.kind = "unstated"``.
+    Reading the file back gives ``geometry.kind = "unstated"``, and GSAS-II's
+    importer picks Bragg-Brentano for two wavelengths and Debye-Scherrer for
+    one.
 
     ``diagnostics`` collects one row, ``GSAS_PRM_FIELD_NOT_WRITTEN``, only
     where this instrument loses something by that (WP-2006 Ruling 9): a
-    geometry field away from what reading back gives, a true-Voigt profile
+    geometry GSAS-II's importer would read as the other one, a displacement
+    or another geometry field away from its default, a true-Voigt profile
     (GSAS's type 3 is a pseudo-Voigt and has no Voigt option, the widths are
     the content either way, and what changes is the target's own shape
     model), an extra component, or a refine flag.
@@ -1277,7 +1287,7 @@ def from_instrument(instrument: Instrument, *, header: str = "",
             "spelled only by the one real file this package holds, which is "
             "a reading, not a convention to write by")
 
-    from .projects.export_loss import lost
+    from .projects.export_loss import lost, record
     source = instrument.source
     if len(source.lines) > 2:
         lost(f"this source states {len(source.lines)} emission lines and an "
@@ -1419,12 +1429,22 @@ def from_instrument(instrument: Instrument, *, header: str = "",
         # background either
         _record_not_written(instrument, background=True)
         clauses = []
-        # read_gsas_prm gives back an unstated geometry, whatever this one is
-        unwritten = _unwritten_geometry(instrument.geometry, Geometry())
+        # GSAS-II's importer picks the geometry a .prm cannot state from its
+        # wavelength count (GSASIIfiles.py:252-261, 5.8.4), so the kind is
+        # named only where that pick is wrong for this instrument
+        kind = instrument.geometry.kind
+        picked = "bragg_brentano" if second else "debye_scherrer"
+        if kind not in ("unstated", picked):
+            record("instrument.geometry.kind", "Geometry",
+                   f"GSAS-II reads {_GEOMETRY_WORDS[picked]}")
+            clauses.append(
+                f"The file cannot state the geometry. GSAS-II will read it as "
+                f"{_GEOMETRY_WORDS[picked]}, and this instrument is "
+                f"{_GEOMETRY_WORDS[kind]}. Set it there.")
+        unwritten = _unwritten_geometry(instrument.geometry)
         if unwritten:
             clauses.append(
-                f"The file cannot state {', '.join(unwritten)}. Reading it "
-                f"back gives an instrument that states no geometry.")
+                f"The file cannot state {', '.join(unwritten)}.")
         if profile.shape != "tchz_pv":
             clauses.append(
                 f"The peak shape is {_SHAPE_WORDS[profile.shape]}. PRCF type 3 cannot "
@@ -2130,15 +2150,8 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
             where=["instrument.geometry.axial_sl"],
             value=shl))
     _record_not_written(instrument, background=True)
-    # what read_gsas2_instprm gives back: the kind and the radius are written
-    try:
-        readback = Geometry(kind=geometry.kind,
-                            goniometer_radius_mm=geometry.goniometer_radius_mm)
-    except ValidationError:
-        readback = None
     clauses = []
-    unwritten = ([] if readback is None
-                 else _unwritten_geometry(geometry, readback))
+    unwritten = _unwritten_geometry(geometry)
     if unwritten:
         clauses.append(
             f"The file cannot state {', '.join(unwritten)}. Reading it back "

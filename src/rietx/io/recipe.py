@@ -963,8 +963,8 @@ def _read_background(payload: dict, pattern: PatternData,
                 level="warning", code="RECIPE_BACKGROUND_HELD_AT_ZERO",
                 message=(
                     f"The recipe states {n} Chebyshev background terms, no "
-                    f"coefficients and no refinement, so the background is held "
-                    f"at zero. The phase scale and Biso absorb any real "
+                    f"coefficients and no refinement, so this background is "
+                    f"held at zero. The phase scale and Biso absorb any real "
                     f"background."),
                 suggestion=(
                     "State the coefficients, or set the background's "

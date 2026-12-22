@@ -124,7 +124,9 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
     flag fixes it. Its grounds: GSAS-II holds zero here too, zero is right for a
     background-subtracted pattern, and a changed level is Claude's to settle. The checker also
     found `help.py`'s `RECIPE_BACKGROUND_RESEEDED` entry wrong for this shape: it said the
-    terms "start at zero and refine". The held shape now has its own code and entry.
+    terms "start at zero and refine". The held shape now has its own code and entry. GSAS-II's
+    scripting default is a first term of 1.0 with the rest zero (`GSASIIscriptable.py:712`),
+    so it holds a flat one count and not zero, as the generality judge found.
 
 ## Non-goals
 
@@ -182,6 +184,11 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
       Release note: what a caller receives changes. (2026-12-22, PR #2192: both codes gone.
       The import form reads rietx's own profile file alone, so a test pins that a profile
       saved from a `.prm` imports as unstated, and no GUI code changed.)
+- [ ] The export dialog writes a GSAS-II `.instprm` for an unstated instrument, with no
+      `Diff-type` line and the omission named, where it refuses today. Yue ruled on
+      2026-12-17 (WP-2378) that a person exports "just without those settings", and
+      WP-2378's settled item 6 missed this refusal. `write_gsas2_instprm` takes the
+      `strict=` keyword its siblings have. Found by the blind check of 2026-12-22.
 
 ## Acceptance
 

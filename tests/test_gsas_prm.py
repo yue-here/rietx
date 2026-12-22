@@ -1182,35 +1182,53 @@ def test_a_single_line_source_writes_no_doublet(tmp_path):
     assert back.source.primary_wavelength == pytest.approx(0.4139090, rel=1e-15)
 
 
-def test_the_written_file_says_what_it_could_not_state(tmp_path):
-    """A ``.prm`` states no geometry, so a Debye-Scherrer instrument comes back
-    unstated, and the writer says so before the file is on disk.  An
-    instrument that loses nothing by the format writes in silence (WP-2006
-    Ruling 9)."""
+def _not_written(inst, path) -> list:
+    """The writer's notices for ``inst`` with every refine flag off."""
     from rietx.io.instrument_profile import _iter_parameters
 
-    inst = _calibrated()
+    for param in _iter_parameters(inst):
+        param.vary = False
+    found: list = []
+    rx.write_gsas_prm(inst, path, diagnostics=found)
+    return [d for d in found if d.code == "GSAS_PRM_FIELD_NOT_WRITTEN"]
+
+
+def test_the_written_file_says_what_it_could_not_state(tmp_path):
+    """The notice names what this instrument loses and no more (WP-2006 Ruling
+    9): no ``.prm`` states a geometry or a radius, so those are the docstring's,
+    and an ordinary preset writes in silence."""
+    inst = rx.Instrument.bragg_brentano()
     inst.profile.u.vary = True
     diagnostics: list = []
     rx.write_gsas_prm(inst, tmp_path / "said.prm", diagnostics=diagnostics)
-
     (row,) = [d for d in diagnostics if d.code == "GSAS_PRM_FIELD_NOT_WRITTEN"]
     assert row.level == "warning"
-    assert "the geometry itself" in row.message and "states no geometry" in row.message
-    assert "every refine flag" in row.message
+    assert "every refine flag" in row.message and "geometry" not in row.message
 
+    path = tmp_path / "x.prm"
+    assert _not_written(rx.Instrument.debye_scherrer(wavelength=0.4), path) == []
+    assert _not_written(rx.Instrument.bragg_brentano(), path) == []
     lab = rx.Instrument.bragg_brentano()
-    for param in _iter_parameters(lab):
-        param.vary = False
-    said: list = []
-    rx.write_gsas_prm(lab, tmp_path / "lab.prm", diagnostics=said)
-    (row,) = [d for d in said if d.code == "GSAS_PRM_FIELD_NOT_WRITTEN"]
-    assert "the geometry itself, the goniometer radius" in row.message
+    lab.geometry.sample_displacement.value = 0.05
+    (row,) = _not_written(lab, path)
+    assert "specimen displacement" in row.message
+    assert "GSAS-II" not in row.message
 
-    lab.geometry = rx.Geometry()
-    quiet: list = []
-    rx.write_gsas_prm(lab, tmp_path / "quiet.prm", diagnostics=quiet)
-    assert [d for d in quiet if d.code == "GSAS_PRM_FIELD_NOT_WRITTEN"] == []
+
+def test_the_writer_names_a_geometry_gsas_ii_would_read_wrong(tmp_path):
+    """GSAS-II's importer picks the geometry from the wavelength count
+    (``GSASIIfiles.py:252-261``), so a Kα1-only flat plate, a doublet capillary
+    and a transmission plate each arrive there as something else."""
+    path = tmp_path / "x.prm"
+    alpha1 = rx.Instrument.bragg_brentano()
+    del alpha1.source.lines[1:]
+    doublet = rx.Instrument.bragg_brentano()
+    doublet.geometry = rx.Geometry(kind="debye_scherrer")
+    plate = rx.Instrument.flat_plate_transmission()
+    for inst, read_as in ((alpha1, "Debye-Scherrer"), (doublet, "Bragg-Brentano"),
+                          (plate, "GSAS-II will read it as")):
+        (row,) = _not_written(inst, path)
+        assert read_as in row.message
 
 
 def test_write_gsas_prm_refuses_a_non_zero_zero_shift(tmp_path):
