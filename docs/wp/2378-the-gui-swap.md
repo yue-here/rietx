@@ -129,9 +129,10 @@ No flag, threshold or automatic action. The inventory walk is a test.
 
 ### Inherited
 
-- **From WP-2414 (2026-12-22), seven tests that fail on the Windows desktop, on unchanged `main`.**
-  The eighth, in `test_gui_undo_browser.py`, was a race in the test and is fixed (handover of
-  2026-12-22). None of these seven shares its cause.
+- **From WP-2414 (2026-12-22), five tests that fail on the Windows desktop, on unchanged `main`.**
+  A sixth, in `test_gui_undo_browser.py`, was a race in the test and is fixed (handover of
+  2026-12-22). None of these five shares its cause. Two more
+  polled another process and are fixed too (PR #2482).
   Five browser tests fail every time, run alone (Chromium headless shell 1260, playwright 1.66.1, which CI does not install):
   - `test_gui_in_use_browser.py::test_take_over_and_take_back` at both sizes and
     `::test_a_fit_in_a_script_offers_no_take_over` expect the words for a writer known to be alive.
@@ -144,10 +145,6 @@ No flag, threshold or automatic action. The inventory walk is a test.
     how a row lines up, a visual call. The words' baselines pass in both. An icon's centre is what
     is out, against the 0.75 px allowed: by up to 1 px in the top bar (icon centres 16 and 16.25
     against 15.25 for the words) and by 1 px beside Approval (82.25 against 81.25).
-  Two more fail now and then, because each polls another process and misses a step that ends between
-  two looks: `test_gui_watching.py::test_the_window_follows_each_stage_of_another_process_and_adds_nothing`
-  (1 of 8 runs alone) and `test_gui_watching_series.py::test_the_stage_counted_and_the_stage_drawn_are_each_named`
-  (under load). They miss an end, where the undo test read a start too early.
 - **A click that moves the head, in the same interval as ⌘Z's (2026-12-22, read in the code, not tried).**
   History's Make current, the Report tab's Undo and the agent panel's buttons wait on `busy`,
   which is false until the server answers a run's request (14 to 84 ms here). A click in that
@@ -727,6 +724,55 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-22** (ghostshift runner, PR #2482) — `main` went red on a test that watches another
+  process's fit. The watching window was right, and the test was at fault: it looked every so often,
+  and a stage could begin and end between two looks. Seven tests had that shape, and
+  four more in the browser file. None depends on the machine's speed now. Making them exact showed
+  one real defect. A person who stopped a watched series could read "Finished, 2 of 8 converged", and that is fixed too.
+
+  *Cause.* The writer's own clock on the failing two-stage fit: stage 1 starts at 22 ms, its step
+  lands at 70, stage 2 starts at 78, its step lands at 136. The test held each stage's end for 0.4 s,
+  so the state it missed lasted about 0.5 s, and one slow look on a loaded runner is longer. The
+  window skips no stage in its log: it hands on every event of the run's file. Its drawing shows the
+  newest step at each look, so a short stage may never be drawn, which is what a poll is for.
+
+  *Done.* The test's second process has `held(...)`, an `events=` callback that stops the fit at an
+  event and waits for a line; `Agent.steps` and `Agent.let_go` drive it (`tests/test_gui_watching.py`).
+  Each test looks once at each step. The two in the agent panel's file do the same with a thread
+  (`_fit_standing_at`). `_until`, `_live_until` and the sleeping callbacks are gone. The assertions
+  are exact where they were ranges: the stage test names its four states in order, and the test that
+  follows a fit checks that no step was passed over. Four browser tests hold the fit the same way.
+
+  *The defect.* A series' record said `cancelled` as the stopped pattern's fit ended, about 70 ms
+  before the series wrote its answer. The window then read the answer once, without the stop in it,
+  and the page kept it until a reload. The window looks every 0.5 s, so about one stop in seven would
+  land there. `runs.py:RunRecorder` now says `cancelled` as it closes, after the answer. The state a
+  finished record holds is unchanged.
+  `test_a_stopped_series_is_running_until_its_answer_is_written` holds the series inside that gap,
+  and fails without the fix.
+
+  *Measured* (Windows 11, Ryzen 3900X, Python 3.12, `[dev]` venv with playwright). With every look
+  made 0.6 s late, 5 of the 7 old tests failed; at 2.0 s, 6 did. The 7 pass at both, and so does the new one. Then 20 runs of each passed, in
+  parallel batches: 20 of 20 for those 8, and 20 of 20 for the browser tests changed.
+  The fast suite on
+  this branch, on `d3ee6cddd`, playwright not installed: 19378 passed, 618 skipped, 31 xfailed in 13 min 54 s. Three
+  tests are new, and all three pass.
+
+  *Not generalised.* `test_gui_agent_browser.py`'s Stop test repeats its fit until a click lands, so
+  a slow look costs it time and no answer. The other waits in the GUI's tests are for a state that
+  stays once reached. One more gap is left alone:
+  the recorder removes a request to stop about 10 ms before it writes who asked, so a look between the
+  two reads `running` once more (seen in a probe).
+
+  *Review* (`/code-review high --fix`): three findings, all fixed, each against this session's own
+  change. A series stopped on a full disk was left at `running`. A second request to stop, made
+  while the answer was being written, was recorded as who stopped it. One changed browser test
+  counted steps before the window had read the last. The first two have tests in
+  `tests/test_telemetry.py`.
+
+  *Next:* unchanged. Windows' words in the three `test_gui_in_use_browser.py` cases, then the two
+  icon rows, which need a visual call. The WP itself still waits on Mike's TOPAS run (PR #2347).
 
 - **2026-12-22** (ghostshift runner, PR #2480) — A browser test said a run made in the window left
   no step to undo. The run does leave its steps, and ⌘Z takes them back: the test looked before
