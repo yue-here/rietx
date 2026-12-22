@@ -185,7 +185,7 @@ if __name__ == "__main__":
     payload = build(bundle, k=k)
     text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     check_no_leak(text, bundle)
-    out.write_text(text, encoding="utf-8")
+    out.write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {out} ({len(text)/1e6:.2f} MB): {payload['n']} frames × {payload['npts']} points, "
           f"{payload['n_converged']} converged, Rwp median {payload['rwp_median']} %, "
           f"{payload['duration_s']/3600:.1f} h on the clock, {payload['duration_min']:.0f} min plotted, "

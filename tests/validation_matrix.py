@@ -675,6 +675,58 @@ CLAIMS: tuple[Claim, ...] = (
                  "and 6e-10 A",
         features=("primary_extinction",),
     ),
+    # ---- the Le Bail and Pawley cells on the same counts (WP-2072) ----
+    # The NIST protocol less its Biso stage.  NIST certified the cell from
+    # these counts with an FPA fit, so the rows compare this package's
+    # extraction with that analysis of one dataset, not with an independent
+    # specimen; the wavelengths are held on the Holzer scale and the zero at
+    # 0, so lambda is not calibrated on this pattern.
+    Claim(
+        "test_acceptance_srm660c",
+        "test_srm660c_lebail_pawley_cell_against_the_certificate",
+        "srm660c", ("certificate", "own_result", "ceiling"),
+        "the Le Bail and Pawley cells land in the same interim band as the "
+        "Rietveld anchor, and agree with each other inside either fit's esd",
+        reference="NIST's cell recomputed for this dataset's 20.85 C block, "
+                  "4.156780 A, under the interim +-2e-4 A band (48 ppm).  "
+                  "Systematics-limited, not certificate grade: the "
+                  "certificate's +-8e-5 A (k = 2, 19 ppm) at 22.5 C is not "
+                  "claimed, the remaining offset being the non-FPA profile's, "
+                  "as on the Rietveld row; the 22.5 -> 20.85 C correction is "
+                  "NIST's own and is not yet checked against Sirota et al. "
+                  "(1998).  NIST certified the cell from these same counts, "
+                  "so this compares the extraction with NIST's FPA analysis "
+                  "of one dataset, not with another specimen; lambda is held "
+                  "on the Holzer scale and the zero at 0, so lambda is not "
+                  "calibrated on this pattern.  The two modes are held to "
+                  "each other by the smaller of their two esds",
+        measured="Pawley a = 4.156882(11) A, +1.02e-4 A = +24.6 ppm, Rwp "
+                 "7.90 %; Le Bail 4.156885(11) A, +1.05e-4 A = +25.2 ppm, "
+                 "Rwp 7.96 %; both outside the certificate's 19 ppm by about "
+                 "6 ppm, and 2.4e-6 A apart, 0.21 of either esd.  Zero held "
+                 "at 0.0, displacement -0.0793/-0.0794 mm against the CIF's "
+                 "-0.07877.  [dev] venv, win32 x86-64",
+        features=("lebail_pawley",),
+        domain="one phase (LaB6), one laboratory instrument (Cu Ka doublet, "
+               "graphite analyser), the Le Bail and Pawley cells at the "
+               "certification measurement's 20.85 C, the counts NIST "
+               "certified from; not the certificate's own 22.5 C band",
+    ),
+    Claim(
+        "test_acceptance_srm660c", "test_srm660c_wavelength_arms_leave_the_band",
+        "srm660c", ("identity",),
+        "the band can fail: every emission line scaled by 1 +- 1e-4 moves "
+        "the extracted cell by the same factor, Rwp unchanged, and both arms "
+        "leave the band the true-lambda arm sits in",
+        reference="d = lambda/(2 sin theta) with the zero held: lambda and "
+                  "the cell are one product, so the scaled fit is an exact "
+                  "reparameterisation of the unscaled one.  The bar on the "
+                  "ratio is 1e-9, on Rwp 1e-5 relative, since Le Bail's "
+                  "iterated intensities are path dependent",
+        measured="Pawley +124.6 and -75.4 ppm, the ratio off the scale "
+                 "factor by 4e-14 and Rwp by 1e-12; Le Bail +125.2 and "
+                 "-74.8 ppm, ratio 5e-11, Rwp 4e-7.  [dev] venv, win32 x86-64",
+    ),
     # ---- SRM 676a's cell on another corundum: drift, no accuracy --------
     Claim(
         "test_acceptance_srm676a", "test_srm676a_corundum_cell_anchor",
@@ -3004,6 +3056,75 @@ CLAIMS: tuple[Claim, ...] = (
         reference="existence, not a number -- a ceiling row",
         measured="four PNGs to tests/output/si640c_blank_{held,free}[_halo].png",
     ),
+    # ---- the manual background on the same scan (WP-2382) ----
+    # Points clicked on troughs, a natural cubic spline through them.  The
+    # reference curve is the measured-blank arm above (run 4736 at its refined
+    # scale plus three Chebyshev terms), whose level is itself fitted: these
+    # rows verify the manual background and validate nothing (GAPS).
+    Claim(
+        "test_acceptance_si640c",
+        "test_refined_points_across_the_halo_follow_the_measured_blank",
+        "si640c", ("own_result",),
+        "seventeen refined points, six of them across the container halo, "
+        "draw the curve the measured blank draws, and the structural answer "
+        "and its esds are the blank arm's",
+        reference="this package's measured-blank arm on the same channels "
+                  "(run 4736 at its refined scale 0.84 plus three Chebyshev "
+                  "terms), read in 1 deg bins since the blank's own sigma/I is "
+                  "8-17 % a channel.  That curve's level is fitted, so it is "
+                  "another result of this package and not a measurement",
+        measured="1 deg bins: rms 4.41 % over 2-50 deg, every halo bin "
+                 "(2-7 deg) within 8.64 % (bar 10 %), the largest bin 14.8 % "
+                 "at 7-8 deg; Biso 0.42428(442) against 0.42165(426), 0.6 of "
+                 "its esd; lambda +30.67(110) ppm against +30.55(105); "
+                 "Berar-Lelann 3.13 against 2.98.  [dev] venv, win32 x86-64",
+        features=("manual_background",),
+    ),
+    Claim(
+        "test_acceptance_si640c",
+        "test_evenly_spaced_points_miss_the_halo_and_inflate_the_esds",
+        "si640c", ("characterisation", "own_result"),
+        "the curve follows only what the points sample: twelve even points "
+        "pass under the halo, which leaves Biso where it was and widens its "
+        "esd through the serial correlation of the residual",
+        reference="the seventeen-point arm and the measured-blank arm on the "
+                  "same channels; the mechanism is the Berar-Lelann factor "
+                  "each fit reports (Statistics.esd_inflation)",
+        measured="the click aimed at 6.36 deg lands at 7.81 deg, past the "
+                 "(111), so no point lies in the halo; "
+                 "halo bins 23.3 % under at 5 deg, rms 17.3 % against 4.4 %; "
+                 "Biso 0.42267(1935), within its esd of the blank arm; esd "
+                 "4.4x the seventeen-point arm's, Berar-Lelann 11.61 against "
+                 "3.13.  [dev] venv, win32 x86-64",
+        features=("manual_background",),
+    ),
+    Claim(
+        "test_acceptance_si640c",
+        "test_held_clicked_points_are_read_and_none_is_named",
+        "si640c", ("characterisation", "own_result"),
+        "on a sharp synchrotron pattern, held clicked points are named as "
+        "held, each reading sits near zero, and none is named above the data",
+        reference="the held-point reading's own definition (the mean of "
+                  "(obs - calc)/sigma over 21 channels, in standard errors) "
+                  "recomputed from the result's arrays, against the warning's "
+                  "cut of -15; Biso against the measured-blank arm",
+        measured="17 of 17 heights held; the lowest reading -0.8; no "
+                 "BACKGROUND_POINT_ABOVE_DATA; Biso 0.41633(1321) against "
+                 "0.42165(426), 0.4 of its esd; the held curve passes under "
+                 "the halo's crest, which the difference curve shows and no "
+                 "point reading does.  [dev] venv, win32 x86-64",
+        diagnostics=("BACKGROUND_POINTS_HELD", "!BACKGROUND_POINT_ABOVE_DATA"),
+        features=("manual_background",),
+    ),
+    Claim(
+        "test_acceptance_si640c", "test_the_manual_arms_render",
+        "si640c", ("ceiling",),
+        "the three manual arms render, each with the halo window below the "
+        "(111)",
+        reference="existence, not a number -- a ceiling row",
+        measured="six PNGs to tests/output/si640c_manual_{halo,even,held}"
+                 "[_halo].png",
+    ),
     Claim(
         "test_acceptance_si640c", "test_the_fit_renders",
         "si640c", ("ceiling",),
@@ -3385,6 +3506,20 @@ CLAIMS: tuple[Claim, ...] = (
                   "and the comparison is a characterisation, not a validation",
         measured="lambda_N 1.91252(5) A",
     ),
+    Claim(
+        "test_acceptance_pbso4_round_robin",
+        "test_the_blocked_joint_solve_lands_on_the_dense_answer",
+        "pbso4_rr", ("own_result",),
+        "the same joint neutron + X-ray fit with its Jacobian forced dense and "
+        "forced blocked lands every free parameter within 0.01 esd of the other "
+        "arm, the esds within 1e-3 relative and the same diagnostics, with its "
+        "smallest equilibrated eigenvalue over 1e6 times the pseudo-inverse cut",
+        reference="the dense arm of the same fit (WP-2017 group D): two "
+                  "arithmetic routes of one model, so the bar is a "
+                  "verification of the blocked layout, not of PbSO4",
+        measured="worst 5.0e-8 esd (neutron zero), esds 7e-9 relative, Rwp "
+                 "2.4e-13 relative, 97 evaluations each; eigenvalue margin 5.0e11",
+    ),
 )
 
 
@@ -3716,6 +3851,14 @@ GAPS: tuple[tuple[str, str], ...] = (
      "stops a red push landing on main today.  Every number in this document "
      "was produced by a green tree, but the enforcement that would keep it "
      "that way arrives with the v1.0 release (WP-1003)."),
+    ("The manual background is not yet validated.",
+     "Its real-data rows compare it with the measured-blank arm on SRM 640c "
+     "(WP-2382), and that arm's level is fitted: the blank's scale (0.84) "
+     "and three Chebyshev terms.  So they verify the curve against another "
+     "of this package's backgrounds.  What would close it: a background "
+     "known without a refinement, such as an empty-container scan at the "
+     "specimen scan's own monitor count with the specimen's transmission "
+     "measured, so that its scale is computed rather than fitted."),
 )
 
 
@@ -4090,5 +4233,5 @@ if __name__ == "__main__":  # pragma: no cover - regeneration entry point
     import pathlib
 
     target = pathlib.Path(__file__).resolve().parents[1] / "docs" / "VALIDATION.md"
-    target.write_text(render_markdown(), encoding="utf-8")
+    target.write_text(render_markdown(), encoding="utf-8", newline="\n")
     print(f"wrote {target} ({len(CLAIMS)} claims, {len(TIERS)} tiers)")

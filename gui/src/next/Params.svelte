@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+
   /**
    * The Parameters panel at `/next` (WP-2216): `panels/Params.svelte` (WP-2126),
    * moved into the rebuild because the rebuild changes it (gui/CLAUDE.md, a
@@ -30,8 +32,12 @@
    *
    * Structural edits live in two menus (the maintainer's ruling of
    * 2026-11-11, WP-2214 rows 121-131): a phase band's ⋯ holds Rename…,
-   * Change space group…, Add atom… and Replace from CIF…, and an atom row's
-   * context menu holds Rename…, Change species…, Anisotropic ADPs and Delete.
+   * Add atom… and Replace from CIF…, and an atom row's
+   * context menu holds Anisotropic ADPs and Delete. A phase's space group and
+   * its method are changed on the band, by the word that states each (the
+   * maintainer, 2026-12-20, WP-2393). An atom's label and
+   * species are typed in its row, as its numbers are, and wait for Apply
+   * with them (WP-2388).
    * Each acts at once, one history node through today's verb (interaction
    * rules 11 and 12), and waits while edits are pending, since a deleted atom
    * renumbers the paths a pending edit names. The filter row's ⋯ holds the
@@ -44,6 +50,8 @@
    * number sits in slots sized from the last fit, never from what is typed.
    */
   import { structureScript, type Say } from "./console";
+  import { methodNotes, methodRows, methodWord, type Method,
+           type PhaseMethod } from "../lib/method";
   import { ApiError, api } from "../api";
   import Help from "../Help.svelte";
   import HeldMark from "../HeldMark.svelte";
@@ -52,12 +60,12 @@
   import { py, warned } from "../lib/py";
   import { clone, newAtom } from "../lib/model";
   import { paramKey, resolve, type HelpCorpus } from "../lib/help";
-  import { editText, expText, numParts, slotWidth, slotsFor, type NumParts,
+  import { drawnU, editText, expText, numParts, slotWidth, slotsFor, type NumParts,
            type Slots } from "../lib/numslot";
   import { buildTree, MATRIX, phaseTitle, triState, type AtomRow, type Group, type Line,
            type Section } from "../lib/paramtree";
-  import type { ParamsDraft, VariableSpec } from "../lib/recovery";
-  import { asGlob, editState, matches, normalize, selection,
+  import type { AtomNames, ParamsDraft, VariableSpec } from "../lib/recovery";
+  import { asGlob, editState, matches, panelRows, selection,
            validateEdit, varyEdit, varyOf, type ParamRow } from "../lib/table";
   import Ask, { type AskField } from "./Ask.svelte";
   import Instrument from "./Instrument.svelte";
@@ -70,10 +78,12 @@
   import { formulaExamples, formulaName, hintValue, insertName, isFormula, nameList, namedPaths, renamePath,
            tieFormula, tieSources, variableFor, variableNameProblem, type Candidate,
            type NameContext, type ResolveContext } from "./formula";
+  import { tip } from "../lib/keys";
 
   let {
     head = null,
     busy = false,
+    busyWhy = "A run is in flight",
     corpus = null,
     anodes = [],
     say = () => {},
@@ -83,10 +93,12 @@
     staged = false,
     planResolved = null,
     ongostage = (_index: number) => {},
-    onatomwidth = (_extra: number | null, _head: string | null) => {},
+    onatomwidth = (_extra: { drawn: number; fitted: number } | null, _head: string | null) => {},
   }: {
     head?: string | null;
     busy?: boolean;
+    /** why an edit waits while `busy` */
+    busyWhy?: string;
     corpus?: HelpCorpus | null;
     /** `GET /api/capabilities`'s anodes, for the Instrument dialog */
     anodes?: readonly Anode[];
@@ -110,7 +122,7 @@
      *  its box, which may be negative, and the head it was drawn at; null when
      *  the panel is hidden or holds no atom table. The shell opens the panel
      *  at the width this asks for (WP-2378, "panel width"). */
-    onatomwidth?: (extra: number | null, head: string | null) => void;
+    onatomwidth?: (extra: { drawn: number; fitted: number } | null, head: string | null) => void;
   } = $props();
 
   type Limits = [number | null, number | null];
@@ -125,6 +137,8 @@
   let structureAt = $state<string | null>(null);
   let sites = $state<any[]>([]);
   let symmetry = $state<any[]>([]);
+  /** each phase's method and what it can be switched to (WP-2393) */
+  let methods = $state<PhaseMethod[]>([]);
   let letters = $state<any[]>([]);
   let query = $state("");
   let error = $state("");
@@ -145,6 +159,10 @@
   let restraintEdits = $state(new Map<string, Restraint>());
   /** typed coordinates, per atom path: a position is one verb (WP-1215) */
   let positionEdits = $state(new Map<string, Record<string, string>>());
+  /** an atom's label and species typed in its row, by atom path (WP-2388) */
+  let nameEdits = $state(new Map<string, AtomNames>());
+  /** what the server refuses in `nameEdits`, by the dot-path it names */
+  let nameRefused = $state<{ where: string; why: string } | null>(null);
   /** typed formulas by path, `null` to untie (the value popover's `=`) */
   let tieEdits = $state(new Map<string, string | null>());
   /** user variables declared (`{value, min?, max?}`) or removed (`null`);
@@ -209,10 +227,12 @@
         needs_held_cell: false, refinable: true, held_because: "", help_key: null }));
     return [...kept, ...declared];
   });
-  /** what a formula's names mean here: atom labels and user variables */
+  /** what a formula's names mean here: atom labels, user variables and the
+   *  table's paths, which let an instrument path go by its short name */
   const names = $derived<NameContext>({
     labels: (structure?.phases ?? []).map((p: any) => (p.atoms ?? []).map((a: any) => a.label)),
     variables: new Set(rows.filter((r) => r.path.startsWith("vars.")).map((r) => r.path.slice(5))),
+    known: new Set(rows.map((r) => r.path)),
   });
 
   const glob = $derived(asGlob(query));
@@ -310,7 +330,7 @@
         // atom table's numbers are, each at the element's own scale
         const us = item.atoms.flatMap((a) => a.adp?.cells ?? [])
           .filter((c) => c.dof).map((c) => scaled(c.dof!, c.factor))
-          .map((r) => ({ value: r.value, esd: r.esd }));
+          .map((r) => ({ value: drawnU(r.value, r.esd), esd: r.esd }));
         if (us.length) out.set(`${item.key}:u`, slotsFor(us, false));
       }
     }
@@ -385,10 +405,30 @@
     }
     return bad;
   });
-  const touched = $derived(valueState.touched + varyEdits.size + holdEdits.size
+  const touched = $derived([...nameEdits.values()].reduce((n, f) => n + Object.keys(f).length, 0)
+    + valueState.touched + varyEdits.size + holdEdits.size
     + limitEdits.size + restraintEdits.size + positionEdits.size + tieEdits.size
     + varEdits.size + equalEdits.size);
-  const invalid = $derived([...valueState.invalid, ...positionInvalid, ...limitInvalid]);
+  const nameInvalid = $derived(nameRefused ? [{ path: nameRefused.where, why: nameRefused.why }] : []);
+  const invalid = $derived([...valueState.invalid, ...positionInvalid, ...limitInvalid, ...nameInvalid]);
+
+  // the typed names are asked about as they change, whatever changed them (an
+  // edit left by a click elsewhere, a restored copy, ⌘Z), so a refused one
+  // turns red where it stands and Apply waits on it. They are asked about
+  // again as the model is re-read, since a label another atom held may be free
+  $effect(() => {
+    void structure;
+    const asked = nameEdits;
+    if (!asked.size) {
+      nameRefused = null;
+      return;
+    }
+    let current = true;
+    void askNames(asked).then((answer) => {
+      if (current) nameRefused = answer;
+    });
+    return () => { current = false; };
+  });
 
   $effect(() => {
     const first = invalid[0];
@@ -400,7 +440,10 @@
   });
 
   /** What the atom tables need, measured after each load draws them: each
-   *  table's own width with its columns at their content, against its box.
+   *  table's own width with its columns at their content, against its box, as
+   *  drawn and again with each coordinate a fit can move at the width its
+   *  fitted form takes (`.asfitted`). With that room a refinement widens no
+   *  table past the panel it opened in (WP-2388).
    *  The table is laid out once more at `max-content` and put back in the
    *  same task, so nothing is painted in between. A U^ij matrix counts only
    *  where an atom has one, since it is drawn only there. The report goes as
@@ -415,15 +458,18 @@
       onatomwidth(null, at);
       return;
     }
-    let extra = -Infinity;
+    const extra = { drawn: -Infinity, fitted: -Infinity };
     for (const box of boxes) {
       const table = box.querySelector<HTMLElement>("table.atomtab");
       if (!table) continue;
-      table.style.width = "max-content";
-      extra = Math.max(extra, table.getBoundingClientRect().width - box.clientWidth);
-      table.style.width = "";
+      const over = () => table.getBoundingClientRect().width - box.clientWidth;
+      table.classList.add("atcontent");
+      extra.drawn = Math.max(extra.drawn, over());
+      table.classList.add("asfitted");
+      extra.fitted = Math.max(extra.fitted, over());
+      table.classList.remove("atcontent", "asfitted");
     }
-    onatomwidth(Number.isFinite(extra) ? extra : null, at);
+    onatomwidth(Number.isFinite(extra.drawn) ? extra : null, at);
   });
 
   async function load() {
@@ -431,8 +477,9 @@
     const at = head;
     try {
       const [p, s] = await Promise.all([api.params(), api.structure()]);
-      served = normalize(p.parameters);
+      served = panelRows(p.parameters);
       nFree = p.n_free;
+      live = !!p.live;
       functions = p.functions ?? [];
       // a pending edit on a path the working state no longer has can never
       // apply, and would get every Apply refused (and the Background band, a
@@ -443,6 +490,7 @@
       structureAt = at;
       sites = s.sites ?? [];
       symmetry = s.symmetry ?? [];
+      methods = s.methods ?? [];
       error = "";
       const n = s.structure?.phases?.length ?? 0;
       // the Wyckoff letters are their own route (WP-1035: a miss costs
@@ -464,6 +512,14 @@
     load();
   });
 
+  /** The rows were read while a run held the model. Its last node lands before
+   *  its result does, so they can be the fitted values with no esds (WP-2388). */
+  let live = $state(false);
+  // the head will not move again for that run, so its end reads them once more
+  $effect(() => {
+    if (live && !busy) void untrack(load);
+  });
+
   function clearPending() {
     edits = new Map();
     varyEdits = new Map();
@@ -471,6 +527,7 @@
     limitEdits = new Map();
     restraintEdits = new Map();
     positionEdits = new Map();
+    nameEdits = new Map();
     tieEdits = new Map();
     varEdits = new Map();
     equalEdits = new Map();
@@ -482,7 +539,7 @@
   async function patch(body: Record<string, unknown>): Promise<any | null> {
     try {
       const payload = await api.patchParams(body);
-      served = normalize(payload.parameters);
+      served = panelRows(payload.parameters);
       nFree = payload.n_free;
       functions = payload.functions ?? functions;
       refusal = "";
@@ -523,6 +580,7 @@
     const positions = Object.fromEntries([...positionEdits].map(([atom, fields]) =>
       [atom, ["x", "y", "z"].map((axis) => axis in fields ? Number(fields[axis]) : null)]));
     if (positionEdits.size) body.positions = positions;
+    if (nameEdits.size) body.atoms = Object.fromEntries(nameEdits);
     if (varEdits.size) body.variables = variablesBody();
     if (tieEdits.size) body.ties = Object.fromEntries(tieEdits);
     if (equalEdits.size) body.equal = equalGroups();
@@ -585,12 +643,25 @@
     for (const name of Object.keys(declared).filter((n) => declared[n] === null)) {
       say("call", `ref.remove_variable(${JSON.stringify(name)})`);
     }
+    const renamed = [...nameEdits].flatMap(([atom, fields]) => {
+      const [, phase, , j] = atom.split(".");
+      return Object.entries(fields).map(([field, text]) =>
+        `structure.phases[${phase}].atoms[${j}].${field} = ${JSON.stringify(text)}`);
+    });
     // what the verbs warned, under the calls (WP-2303)
-    for (const line of warned(landed)) say("output", line);
+    const warnings = warned(landed);
     clearPending();
     // a limit, a restraint and a position change the structure as well as the
     // rows, so the whole panel re-reads
     await load();
+    if (renamed.length) {
+      // the last node of the Apply, and a whole-model edit as the menus' are:
+      // the script repeats it with the structure as it now stands
+      const echo = `${renamed.join("; ")}  # ref.edit(structure=…)`;
+      say("call", echo, structureScript(structure));
+      onmoved();
+    }
+    for (const line of warnings) say("output", line);
     return true;
   }
 
@@ -606,9 +677,9 @@
    *  surface removed or redefined those paths (the Background graph's Type
    *  and Terms, WP-2218 review; any instrument edit's `ended`, WP-2229), so
    *  Apply would be refused on them, or land on the new model's path of the
-   *  same name. All six kinds go: values, flags, holds, limits, restraints,
-   *  and positions, which are keyed by atom and asked about by the
-   *  coordinate paths they set. Returns the keys dropped. */
+   *  same name. Every kind goes: values, flags, holds, limits, restraints,
+   *  ties, and positions and names, which are keyed by atom and asked about
+   *  by the atom's coordinate paths. Returns the keys dropped. */
   export function dropPending(gone: (key: string) => boolean): string[] {
     const dropped: string[] = [];
     const keep = <V,>(m: Map<string, V>, ended = (key: string, _v: V) => gone(key)
@@ -625,6 +696,7 @@
     restraintEdits = keep(restraintEdits);
     positionEdits = keep(positionEdits,
                          (atom, fields) => Object.keys(fields).some((axis) => gone(`${atom}.${axis}`)));
+    nameEdits = keep(nameEdits, (atom) => gone(`${atom}.x`));
     tieEdits = keep(tieEdits);
     equalEdits = keep(equalEdits, (follower, source) => gone(follower) || gone(source));
     if (dropped.length) say("comment", `# pending edits dropped: ${[...new Set(dropped)].sort().join(", ")}`);
@@ -656,7 +728,7 @@
    *  the shell's writer follow every change, a retyped value included. */
   export function draft(): ParamsDraft | null {
     const all = [edits, varyEdits, holdEdits, limitEdits, restraintEdits, positionEdits,
-                 tieEdits, varEdits, equalEdits];
+                 nameEdits, tieEdits, varEdits, equalEdits];
     if (all.every((m) => m.size === 0)) return null;
     return {
       edits: Object.fromEntries(edits),
@@ -665,6 +737,7 @@
       limits: Object.fromEntries(limitEdits),
       restraints: Object.fromEntries(restraintEdits),
       positions: Object.fromEntries(positionEdits),
+      atoms: Object.fromEntries(nameEdits),
       ties: Object.fromEntries(tieEdits),
       variables: Object.fromEntries(varEdits),
       equal: Object.fromEntries(equalEdits),
@@ -681,6 +754,7 @@
     limitEdits = new Map(Object.entries(d.limits ?? {})) as Map<string, Limits>;
     restraintEdits = new Map(Object.entries(d.restraints ?? {})) as Map<string, Restraint>;
     positionEdits = new Map(Object.entries(d.positions ?? {}));
+    nameEdits = new Map(Object.entries(d.atoms ?? {}));
     varEdits = new Map(Object.entries(d.variables ?? {}));
     tieEdits = new Map(Object.entries(d.ties ?? {}));
     equalEdits = new Map(Object.entries(d.equal ?? {}));
@@ -751,6 +825,7 @@
     | { kind: "filter"; at: MenuAt; anchor: HTMLElement }
     | { kind: "instrument"; at: MenuAt; anchor: HTMLElement }
     | { kind: "phase"; phase: number; at: MenuAt; anchor: HTMLElement }
+    | { kind: "method"; phase: number; at: MenuAt; anchor: HTMLElement }
     | { kind: "atom"; phase: number; atom: number; at: MenuAt; anchor: HTMLElement | null }
     | { kind: "adp"; phase: number; atom: number; path: string; at: MenuAt;
         anchor: HTMLElement | null };
@@ -763,7 +838,7 @@
   let cifInput: HTMLInputElement | undefined = $state();
 
   /** Why a structural edit waits, or "" when it can go. */
-  const structuralWait = $derived(busy ? "A run is in flight"
+  const structuralWait = $derived(busy ? busyWhy
     : touched ? "Apply or revert the pending edits first" : "");
 
   function below(el: HTMLElement, alignRight = false): MenuAt {
@@ -775,6 +850,12 @@
    *  ignores that click, so this is the one toggle. */
   function toggleMenu(next: Open) {
     menu = menu && menu.anchor === next.anchor ? null : next;
+  }
+
+  /** The space group on a band, clicked: its dialog, or why it waits. */
+  function openSpaceGroup(phase: number) {
+    refusal = structuralWait;
+    changeSpaceGroup(phase);
   }
 
   function phaseOf(section: Section): number {
@@ -848,13 +929,13 @@
     if (m.kind === "phase") {
       return [
         { id: "rename", label: "Rename…", ...gate },
-        { id: "spacegroup", label: "Change space group…", ...gate },
         { id: "add", label: "Add atom…", ...gate },
         "-",
         { id: "cif", label: "Replace from CIF…", disabled: !!wait,
           title: wait || "Replace the whole structure, every phase, with a CIF's" },
       ];
     }
+    if (m.kind === "method") return methodRows(methods[m.phase], wait);
     if (m.kind === "adp") {
       // one row per free element, ticked while it refines; a menu of
       // checkboxes stays open while you tick (`gui/STYLE.md` § Components)
@@ -871,8 +952,6 @@
     }
     const aniso = siteOf(m.phase, m.atom)?.aniso ?? false;
     return [
-      { id: "rename", label: "Rename…", ...gate },
-      { id: "species", label: "Change species…", ...gate },
       { id: "aniso", label: "Anisotropic ADPs", checked: aniso, ...gate },
       "-",
       { id: "delete", label: "Delete", ...gate },
@@ -910,8 +989,6 @@
                   `renamed phase ${phase}`,
                   `structure.phases[${phase}].name = ${JSON.stringify(v.name.trim())}  # ref.edit(structure=…)`,
                   v.name.trim() ? "" : "A phase needs a name.") };
-      } else if (id === "spacegroup") {
-        sgFor = phase;
       } else if (id === "add") {
         ask = { at, label: "Add an atom", submit: "Add",
                 fields: [{ id: "label", label: "Label", value: "", mono: true },
@@ -925,20 +1002,14 @@
       }
       return;
     }
+    if (m.kind === "method") {
+      void switchMethod(m.phase, id.slice("method:".length) as Method);
+      return;
+    }
     const { phase, atom } = m;
     const a = structure?.phases?.[phase]?.atoms?.[atom];
     if (!a) return;
-    if (id === "rename" || id === "species") {
-      const field = id === "rename" ? "label" : "species";
-      ask = { at, label: id === "rename" ? `Rename ${a.label}` : `Change the species of ${a.label}`,
-              submit: id === "rename" ? "Rename" : "Change",
-              fields: [{ id: field, label: id === "rename" ? "Label" : "Species",
-                         value: a[field] ?? "", mono: true }],
-              send: (v) => editStructure((s) => { s.phases[phase].atoms[atom][field] = v[field].trim(); },
-                `${a.label}: ${field}`,
-                `structure.phases[${phase}].atoms[${atom}].${field} = ${JSON.stringify(v[field].trim())}  # ref.edit(structure=…)`,
-                v[field].trim() ? "" : `An atom needs a ${field}.`) };
-    } else if (id === "aniso") {
+    if (id === "aniso") {
       void toggleAniso(`phases.${phase}.atoms.${atom}`, !(siteOf(phase, atom)?.aniso ?? false));
     } else if (id === "delete") {
       void deleteAtom(phase, atom, a.label);
@@ -1024,6 +1095,43 @@
     }
   }
 
+  /** Fit one phase by Rietveld or by Pawley, in one step that ⌘Z takes back.
+   *  A choice the phase cannot take is refused in the words its row gives. */
+  async function switchMethod(phase: number, method: Method) {
+    const now = methods[phase], choice = now?.choices[method];
+    if (!choice || (now.method === method && !choice.restores_from)) return;
+    if (!choice.available) {
+      refusal = choice.reason ?? "";
+      return;
+    }
+    try {
+      const answer = await api.setMethod(phase, method);
+      const value = method === "pawley" ? "pawley" : "structure";
+      say("call", answer.restored_from
+        ? `ref.edit(structure=ref.history[${JSON.stringify(answer.restored_from)}].state.structure)`
+        : `structure.phases[${phase}].intensities = ${JSON.stringify(value)}  # ref.edit(structure=…)`,
+        structureScript(answer.structure));
+      for (const line of methodNotes(answer)) say("output", line);
+      refusal = "";
+      await landed();
+    } catch (exc) {
+      refusal = (exc as Error).message;
+    }
+  }
+
+  /** The switch as palette rows: for each phase, the method it is not on. */
+  export function menuRows(): MenuEntry[] {
+    return methods.flatMap((m, i) => methodRows(m, structuralWait)
+      .filter((r) => !r.checked).map((r) => ({
+        id: `${i}:${r.id}`, disabled: r.disabled || r.dimmed, title: r.title,
+        label: methods.length === 1 ? `Fit by ${r.label}`
+          : `Fit ${structure?.phases?.[i]?.name ?? `phase ${i}`} by ${r.label}` })));
+  }
+  export function runMenuRow(id: string) {
+    const [phase, , method] = id.split(":");
+    void switchMethod(Number(phase), method as Method);
+  }
+
   /** Replace from CIF…: the whole structure, in one node (today's verb). */
   async function replaceFromCif(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
@@ -1050,6 +1158,9 @@
   // ---------------------------------------------------------------- display
 
   const COORD = /^(phases\.\d+\.atoms\.\d+)\.(x|y|z)$/;
+
+  /** a U^ij element, as its component or its DOF */
+  const U_PATH = /^phases\.\d+\.atoms\.\d+\.(u\d\d|adp\.\d+)$/;
 
   function pendingText(key: string): string | undefined {
     const m = COORD.exec(key);
@@ -1084,7 +1195,8 @@
       return { parts: { int: text, frac: "", tail: "", exp: null }, edited: true, bad };
     }
     const shown = scaled(row, factor);
-    return { parts: numParts(shown.value, shown.esd, sci), edited: false, bad: "" };
+    const drawn = U_PATH.test(row.path) ? drawnU(shown.value, shown.esd) : shown.value;
+    return { parts: numParts(drawn, shown.esd, sci), edited: false, bad: "" };
   }
 
   function unitOf(row: ParamRow): string {
@@ -1331,7 +1443,70 @@
     openEditor(event.currentTarget as HTMLElement, keys);
   }
 
+  type NameField = "label" | "species";
+  const NAME = /^(phases\.(\d+)\.atoms\.(\d+))\.(label|species)$/;
+  /** the editor is on an atom's label or species */
+  const nameOpen = $derived(!!editor && NAME.test(editor.keys[0]));
+
+  /** The pending names with `text` typed into `key`; the stored text is no edit. */
+  function withName(key: string, text: string): Map<string, AtomNames> {
+    const [, atom, phase, j, field] = NAME.exec(key)!;
+    const fields: AtomNames = { ...(nameEdits.get(atom) ?? {}) };
+    if (text === structure?.phases?.[+phase]?.atoms?.[+j]?.[field]) delete fields[field as NameField];
+    else fields[field as NameField] = text;
+    const next = new Map(nameEdits);
+    if (Object.keys(fields).length) next.set(atom, fields);
+    else next.delete(atom);
+    return next;
+  }
+
+  /** What the server refuses in these names, on a copy, or null. A run in
+   *  flight answers nothing about them, and Apply waits on it anyway. */
+  async function askNames(asked: Map<string, AtomNames>): Promise<{ where: string; why: string } | null> {
+    if (!asked.size) return null;
+    try {
+      await api.checkAtoms(Object.fromEntries(asked));
+      return null;
+    } catch (exc) {
+      if (exc instanceof ApiError && exc.busy) return null;
+      return { where: (exc instanceof ApiError && exc.where[0]) || "", why: (exc as Error).message };
+    }
+  }
+
+  /** Enter or Tab on a name: ask the server first, so a refusal keeps the
+   *  editor open with the reason, as a formula's does. A refusal of another
+   *  pending name is drawn at that name's cell and keeps no editor open. Tab
+   *  then opens the row's other name, and Enter puts the focus back on the
+   *  cell. */
+  async function enterName(tab: -1 | 0 | 1) {
+    if (!editor) return;
+    const key = editor.keys[0], text = editorText.trim();
+    const answer = text === editor.opened ? null : await askNames(withName(key, text));
+    if (!editor || editor.keys[0] !== key || editorText.trim() !== text) return;
+    if (answer && (answer.where === key || !NAME.test(answer.where))) {
+      editor.error = answer.why;
+      return;
+    }
+    closeEditor(true);
+    const other = tab === 1 ? key.replace(/\.label$/, ".species") : key.replace(/\.species$/, ".label");
+    const cell = (path: string) =>
+      scroller?.querySelector<HTMLElement>(`button.ink[data-path="${CSS.escape(path)}"]`);
+    if (tab && other !== key) openEditor(cell(other)!, [other]);
+    else if (tab) {
+      // past the row's names, Tab goes where it would have from the cell
+      const stops = [...scroller!.querySelectorAll<HTMLElement>("button, input, [tabindex='0']")]
+        .filter((e) => e.tabIndex >= 0 && !(e as HTMLButtonElement).disabled);
+      stops[stops.indexOf(cell(key)!) + tab]?.focus();
+    } else queueMicrotask(() => cell(key)?.focus());
+  }
+
   function currentText(key: string): string {
+    const name = NAME.exec(key);
+    if (name) {
+      const field = name[4] as NameField;
+      return nameEdits.get(name[1])?.[field]
+        ?? structure?.phases?.[+name[2]]?.atoms?.[+name[3]]?.[field] ?? "";
+    }
     const source = equalEdits.get(key);
     if (source !== undefined) return `= ${formulaName(source, names)}`;
     const formula = tieEdits.get(key);
@@ -1364,7 +1539,9 @@
     nameAt = 0;
     namesHidden = false;
     editor = { keys, opened: text, left, top: rect.top, width, height: rect.height,
-               below: rect.bottom + 180 < window.innerHeight, error: "", offer: null };
+               below: rect.bottom + 180 < window.innerHeight,
+               // a name refused earlier opens on its reason
+               error: nameRefused?.where === keys[0] ? nameRefused.why : "", offer: null };
     queueMicrotask(() => {
       editorInput?.focus();
       editorInput?.select();
@@ -1378,6 +1555,10 @@
     if (!editor) return true;
     const text = editorText.trim();
     if (text === editor.opened) return true;                  // untouched
+    if (nameOpen) {
+      nameEdits = withName(editor.keys[0], text);
+      return true;
+    }
     if (editor.keys.length > 1 && text === "") return true;   // "Mixed", untouched
     const tiedKey = (k: string) => !!tieEdits.get(k) || !!byPath.get(k)?.tie?.user
       || equalEdits.has(k);
@@ -1722,6 +1903,11 @@
   }
 
   function editorKey(event: KeyboardEvent) {
+    if (nameOpen && (event.key === "Enter" || event.key === "Tab")) {
+      event.preventDefault();
+      void enterName(event.key === "Enter" ? 0 : event.shiftKey ? -1 : 1);
+      return;
+    }
     // the name list's keys go first, before the editor's own Enter and Escape
     if (nameEntries.length) {
       const typed = (editorText.slice(0, caret).match(/[A-Za-z_][\w.]*$/) ?? [""])[0];
@@ -1810,7 +1996,7 @@
    *  sets, and not a user variable, which a formula reads */
   const canFormula = $derived(!!editRow && !COORD.test(editRow.path)
     && !editRow.path.startsWith("vars.") && (!editRow.tie || !!editRow.tie.user));
-  const formulaOn = $derived(isFormula(editorText));
+  const formulaOn = $derived(isFormula(editorText) && !nameOpen);
   /** the formula editor is wider, the prototype's 32ch (round 10b) at the
    *  editor's own 8 px a character */
   const editorWidth = $derived(editor ? (formulaOn ? Math.max(editor.width, 32 * 8) : editor.width) : 0);
@@ -1819,7 +2005,7 @@
     || (!!editRow.tie?.user && tieEdits.get(editRow.path) !== null)));
 
   /** what a formula's names resolve to here, as the server's reader does */
-  const resolveCtx = $derived<ResolveContext>({ ...names, known: new Set(rows.map((r) => r.path)) });
+  const resolveCtx = $derived<ResolveContext>({ ...names, known: names.known! });
 
   /** The paths `path` follows once the pending edits land: a value made
    *  equal follows its source, a typed formula the paths it names, a
@@ -2026,7 +2212,7 @@
       class:picked={picked.has(row.path)} class:open={editor?.keys.includes(row.path)}
       class:cue-lo={cue === "lo"} class:cue-hi={cue === "hi"} class:ref={refs.has(row.path)}
       data-path={row.path}
-      title={shown.bad || (cue ? (cue === "lo" ? "at or near its lower limit" : "at or near its upper limit") : null)}
+      title={shown.bad || (cue ? (cue === "lo" ? "At or near its lower limit" : "At or near its upper limit") : "Edit this value")}
       onmousedown={(e) => valueDown(e, row, column)}
       onclick={(e) => valueClick(e, row, column)}
       >{@render number(shown.parts, slots.get(column), shown.edited)}</button>
@@ -2040,21 +2226,26 @@
   {#if row.held || holdEdits.has(row.path)}
     <button class="lock" class:on={isHeld(row)} aria-pressed={isHeld(row)}
       disabled={busy}
-      onclick={() => toggleHold(row.path, isHeld(row), row.held)}
+      onclick={() => toggleHold(row.path, isHeld(row), row.held)} title={isHeld(row) ? "Let a plan free this parameter" : "Keep this parameter fixed, whatever a plan frees"}
       ><Padlock on={isHeld(row)} /><span class="sr">{isHeld(row) ? "release" : "hold"}</span></button>
   {:else if row.refinable || row.vary}
     <input type="checkbox" class="vary" checked={varyOf(row, varyEdits)} disabled={busy}
       aria-label="refine"
       onmousedown={(e) => boxDown(e, row, column)}
-      onclick={(e) => boxClick(e, row, column)} />
+      onclick={(e) => boxClick(e, row, column)}
+      title={varyOf(row, varyEdits) ? "Fix this parameter" : "Refine this parameter"} />
   {:else}
     <!-- no checkbox: a control that errors on click is worse than an absent
          one, and the mark says which reason holds it (WP-1214) -->
-    <span class="mark muted">
-      <Help text={row.held_because} title="This row is held"
-        label="why this row is held"><HeldMark {row} /></Help>
-    </span>
+    {@render heldMark(row)}
   {/if}
+{/snippet}
+
+{#snippet heldMark(row: ParamRow)}
+  <span class="mark muted">
+    <Help text={row.held_because} title="This row is held"
+      label="why this row is held"><HeldMark {row} /></Help>
+  </span>
 {/snippet}
 
 {#snippet followedBy(path: string)}
@@ -2070,22 +2261,29 @@
     <div class="addvar">
       <input id="new-var-name" class="vi mono" aria-label="variable name" placeholder="name"
         autocomplete="off" spellcheck="false" bind:value={addVar.name}
-        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }} />
+        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }}
+        title="Name the variable, for use in formulas" />
       <input class="vi mono" aria-label="variable value" placeholder="value" bind:value={addVar.value}
-        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }} />
-      <button class="ghost" onclick={confirmAddVariable}>Add</button>
-      <button class="ghost" onclick={() => (addVar = null)}>Cancel</button>
+        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }}
+        title={tip("Set its starting value", "enter")} />
+      <button class="ghost" onclick={confirmAddVariable} title={tip("Add the variable", "enter")}>Add</button>
+      <button class="ghost" onclick={() => (addVar = null)} title={tip("Add nothing", "close")}>Cancel</button>
       {#if addVar.error}<span class="bad">{addVar.error}</span>{/if}
     </div>
   {:else}
     <div class="addvar">
-      <button class="link" disabled={busy} onclick={openAddVariable}>Add user variable</button>
+      <button class="link" disabled={busy} onclick={openAddVariable}
+        title="Add a variable of your own that parameters can follow">Add user variable</button>
     </div>
   {/if}
 {/snippet}
 
 {#snippet dots()}
   <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></svg>
+{/snippet}
+
+{#snippet down()}
+  <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>
 {/snippet}
 
 {#snippet badge(members: readonly ParamRow[], label: string)}
@@ -2121,7 +2319,7 @@
   {@const state = groupState(g.members)}
   <div class="head" data-group={g.key}>
     <button class="pick ht" aria-expanded={g.lines.length || g.fold ? isOpen(g.key) : undefined}
-      onclick={() => toggleOpen(g.key)}>
+      onclick={() => toggleOpen(g.key)} title={isOpen(g.key) ? "Fold this group" : "Unfold this group"}>
       <span class="chev" class:down={isOpen(g.key)} aria-hidden="true">›</span>{g.title}
     </button>
     <span class="slot">
@@ -2132,7 +2330,8 @@
           aria-label="refine the {g.title.toLowerCase()} group"
           use:indeterminate={state}
           onclick={(e) => setVary(g.members.filter((m) => !isHeld(m)),
-                                  (e.currentTarget as HTMLInputElement).checked)} />
+                                  (e.currentTarget as HTMLInputElement).checked)}
+                                  title={state === true ? "Fix the whole group" : "Refine the whole group"} />
       {/if}
     </span>
     <span class="muted hs">{g.summary ?? (g.members.length ? freeIn(g.members) : "")}</span>
@@ -2140,7 +2339,8 @@
   {#if isOpen(g.key)}
     {#each g.lines as l (l.key)}{@render rowLine(l, false)}{/each}
     {#if g.fold}
-      <button class="pick fold" aria-expanded={unfolded.has(g.key)} onclick={() => toggleFold(g.key)}>
+      <button class="pick fold" aria-expanded={unfolded.has(g.key)} onclick={() => toggleFold(g.key)}
+        title={unfolded.has(g.key) ? "Fold these rows" : "Unfold these rows"}>
         <span class="chev" class:down={unfolded.has(g.key)} aria-hidden="true">›</span>{g.fold.text}
       </button>
       {#if unfolded.has(g.key)}
@@ -2150,17 +2350,36 @@
   {/if}
 {/snippet}
 
+<!-- an atom's label or species: a tinted cell that opens the panel's editor,
+     as its numbers are (the maintainer, 2026-12-19) -->
+{#snippet nameCell(atom: AtomRow, field: NameField)}
+  {@const key = `${atom.path}.${field}`}
+  {@const typed = nameEdits.get(atom.path)?.[field]}
+  {@const bad = nameRefused?.where === key ? nameRefused.why : ""}
+  {#if busy}
+    <span class="ink name fixed" data-path={key}>{typed ?? atom[field]}</span>
+  {:else}
+    <button class="ink name" class:edited={typed !== undefined} class:bad={bad !== ""}
+      class:open={editor?.keys.includes(key)} data-path={key} title={bad || `Change the ${field}`}
+      onclick={(e) => { picked = new Set(); openEditor(e.currentTarget, [key]); }}
+      >{typed ?? atom[field]}</button>
+  {/if}
+{/snippet}
+
 {#snippet cellBox(atom: AtomRow, dof: ParamRow | null, column: string)}
-  {#if dof && !atomHeld(atom)}
+  {#if dof?.mode_fixed && !atomHeld(atom)}
+    {@render heldMark(dof)}
+  {:else if dof && !atomHeld(atom)}
     <input type="checkbox" class="vary" checked={varyOf(dof, varyEdits)} disabled={busy}
       aria-label="refine {atom.label} position"
       onmousedown={(e) => boxDown(e, dof, column)}
-      onclick={(e) => boxClick(e, dof, column)} />
+      onclick={(e) => boxClick(e, dof, column)}
+      title={varyOf(dof, varyEdits) ? "Fix this position" : "Refine this position"} />
   {/if}
 {/snippet}
 
 {#snippet atomTable(item: { key: string; phase: number; atoms: AtomRow[] })}
-  {@const allDofs = item.atoms.filter((a) => !atomHeld(a)).flatMap((a) => a.dofs)}
+  {@const allDofs = item.atoms.filter((a) => !atomHeld(a)).flatMap((a) => a.dofs).filter((d) => !d.mode_fixed)}
   {@const occs = item.atoms.map((a) => a.occ).filter((r): r is ParamRow => !!r && (r.refinable || r.vary))}
   {@const bisos = item.atoms.map((a) => a.biso).filter((r): r is ParamRow => !!r && (r.refinable || r.vary))}
   {@const posState = triState(allDofs.map((d) => varyOf(d, varyEdits)))}
@@ -2182,7 +2401,8 @@
             <span class="slot">{#if allDofs.length && staged}{@render badge(allDofs, "every position")}{:else if allDofs.length}<input type="checkbox" class="vary"
               checked={posState === true} use:indeterminate={posState} disabled={busy}
               aria-label="refine every position"
-              onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Position
+              onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)}
+              title={posState === true ? "Fix every position" : "Refine every position"} />{/if}</span>Position
           </span></th>
           <th></th>
           <th></th>
@@ -2199,13 +2419,15 @@
             <span class="slot">{#if occs.length && staged}{@render badge(occs, "every occupancy")}{:else if occs.length}<input type="checkbox" class="vary"
               checked={occState === true} use:indeterminate={occState} disabled={busy}
               aria-label="refine every occupancy"
-              onclick={(e) => setVary(occs, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Occ
+              onclick={(e) => setVary(occs, (e.currentTarget as HTMLInputElement).checked)}
+              title={occState === true ? "Fix every occupancy" : "Refine every occupancy"} />{/if}</span>Occ
           </span></th>
           <th><span class="thc">
             <span class="slot">{#if bisos.length && staged}{@render badge(bisos, "every Biso")}{:else if bisos.length}<input type="checkbox" class="vary"
               checked={bisoState === true} use:indeterminate={bisoState} disabled={busy}
               aria-label="refine every Biso"
-              onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Biso Å²
+              onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)}
+              title={bisoState === true ? "Fix every Biso" : "Refine every Biso"} />{/if}</span>Biso Å²
           </span></th>
         </tr>
       </thead>
@@ -2224,10 +2446,10 @@
                  question of 2026-12-17) -->
             <td class="aname"><button class="ib more" aria-label="{atom.label} actions" aria-haspopup="menu"
                 aria-expanded={menu?.kind === "atom" && menu.phase === item.phase && menu.atom === atom.index}
-                title="Rename, change the species, anisotropic ADPs, delete"
+                title="Anisotropic ADPs, delete"
                 onclick={(e) => toggleMenu({ kind: "atom", phase: item.phase, atom: atom.index,
-                  at: below(e.currentTarget), anchor: e.currentTarget })}>{@render dots()}</button>{atom.label}</td>
-            <td>{atom.species}</td>
+                  at: below(e.currentTarget), anchor: e.currentTarget })}>{@render dots()}</button>{@render nameCell(atom, "label")}</td>
+            <td>{@render nameCell(atom, "species")}</td>
             <td class="site" title={atom.siteSymmetry ? `site symmetry ${atom.siteSymmetry}` : null}>{atom.wyckoff}</td>
             <td class="lk">
               {#if atom.dofs.length}
@@ -2241,7 +2463,7 @@
             </td>
             {#each AXES as axis (axis)}
               {@const cell = atom[axis]}
-              <td class="v" class:faint={atomHeld(atom)}><span class="cv">
+              <td class="v pos" class:faint={atomHeld(atom)}><span class="cv">
                 <span class="slot">{@render cellBox(atom, cell.dof, `${item.key}:${axis}`)}</span>
                 {#if cell.row}{@render value(cell.row, `${item.key}:${axis}`, false)}{/if}
               </span></td>
@@ -2259,16 +2481,22 @@
             {@const adp = atom.adp}
             {@const tensor = adpRows(atom)}
             {@const tensorState = groupState(tensor)}
-            <!-- the U^ij matrix opens under an anisotropic atom (WP-2214 row
-                 130), its rows and columns under x, y and z. The upper
+            {@const foldKey = `${atom.path}.adp`}
+            {@const shown = isOpen(foldKey)}
+            <!-- an anisotropic atom's U^ij is a child of its atom (the
+                 maintainer, 2026-12-19): its head is a group's head, once
+                 indented, with the chevron in the gutter, the box that
+                 frees every element the site allows, and the free count. The
+                 box stays in plan mode, where a group's gives way to its
+                 stage's badge, since it stands in for the atom's Biso box,
+                 which stays (WP-2388). The matrix opens beside it (WP-2214
+                 row 130), its rows and columns under x, y and z. The upper
                  triangle only, since U is symmetric by definition. Each
                  element is named, a free one carries its number and a tied
                  one names what it equals (the maintainer's rulings of
-                 2026-12-17). Brackets set the six as one matrix, and one box
-                 at its left frees or fixes the whole tensor, as GSAS-II's
-                 per-atom U flag does; one element at a time is the matrix's
-                 own menu -->
-            {#each MATRIX as line, r (r)}
+                 2026-12-17). Brackets set the six as one matrix; one element
+                 at a time is the matrix's own menu -->
+            {#each shown ? MATRIX : MATRIX.slice(0, 1) as line, r (r)}
               <tr class="uij" data-adp={r === 0 ? atom.path : undefined}
                 oncontextmenu={(e) => adpMenu(e, item.phase, atom.index, atom.path)}>
                 <td class="aname">{#if r === 0}<button class="ib more" aria-label="{atom.label} Uij actions"
@@ -2277,30 +2505,37 @@
                     title="Refine one element at a time"
                     onclick={(e) => toggleMenu({ kind: "adp", phase: item.phase, atom: atom.index,
                       path: atom.path, at: below(e.currentTarget), anchor: e.currentTarget })}
-                    >{@render dots()}</button><Help for={paramKey(adp.cells[0].component?.help_key
-                  ?? adp.dofs[0]?.help_key ?? null)}>U<sub>ij</sub></Help>{/if}</td>
-                <td></td>
-                <td></td>
-                <td class="lk">{#if r === 0 && tensor.length && staged}{@render badge(tensor, `${atom.label}'s whole Uij`)}{:else if r === 0 && tensor.length}<input type="checkbox" class="vary"
+                    >{@render dots()}</button><button class="pick ut" aria-expanded={shown}
+                    aria-label="{atom.label} Uij" onclick={() => toggleOpen(foldKey)}
+                    title={shown ? "Fold the six Uij" : "Show the six Uij"}><span class="chev"
+                    class:down={shown} aria-hidden="true">›</span><span>U<sub>ij</sub></span></button>{/if}</td>
+                <td colspan="3">{#if r === 0}<span class="cv">{#if tensor.length}<input type="checkbox" class="vary"
                   checked={tensorState === true} use:indeterminate={tensorState} disabled={busy}
                   aria-label="refine {atom.label}'s whole Uij"
-                  onclick={(e) => setVary(tensor, (e.currentTarget as HTMLInputElement).checked)} />{/if}</td>
-                {#each line as at, j (j)}
-                  <td class="v m" class:top={r === 0} class:end={r === 2} class:open={j === 0}
-                    class:shut={j === 2}>{#if at !== null}
-                    {@const cell = adp.cells[at]}
-                    <span class="cv" data-u={cell.label} data-row={cell.dof?.path}>
-                      <span class="ul">{cell.label}</span>
-                      {#if cell.dof}{@render value(cell.dof, `${item.key}:u`, false)}
-                      {:else if cell.relation}<span class="rel" class:mono={cell.relation === "0"}>{cell.relation}</span>
-                      {:else if cell.component}{@render value(cell.component, `${item.key}:u`, false)}{/if}
-                    </span>
-                  {/if}</td>
-                {/each}
-                <!-- the unit stands beside the whole matrix, centred on its
-                     three rows (the maintainer, round 3, 2026-12-18) -->
-                {#if r === 0}<td class="uunit" rowspan="3"><span class="muted">Å²</span></td>{/if}
-                <td></td>
+                  onclick={(e) => setVary(tensor, (e.currentTarget as HTMLInputElement).checked)}
+                  title={tensorState === true ? "Fix all of this Uij" : "Refine all of this Uij"} />{/if}<span
+                  class="muted">{freeIn(adp.dofs)}</span></span>{/if}</td>
+                {#if shown}
+                  {#each line as at, j (j)}
+                    <td class="v m" class:top={r === 0} class:end={r === 2} class:open={j === 0}
+                      class:shut={j === 2}>{#if at !== null}
+                      {@const cell = adp.cells[at]}
+                      <span class="cv" data-u={cell.label} data-row={cell.dof?.path}>
+                        <span class="ul"><Help for={paramKey(cell.component?.help_key
+                          ?? cell.dof?.help_key ?? null)}>{cell.label}</Help></span>
+                        {#if cell.dof}{@render value(cell.dof, `${item.key}:u`, false)}
+                        {:else if cell.relation}<span class="rel" class:mono={cell.relation === "0"}>{cell.relation}</span>
+                        {:else if cell.component}{@render value(cell.component, `${item.key}:u`, false)}{/if}
+                      </span>
+                    {/if}</td>
+                  {/each}
+                  <!-- the unit stands beside the whole matrix, centred on its
+                       three rows (the maintainer, round 3, 2026-12-18) -->
+                  {#if r === 0}<td class="uunit" rowspan="3"><span class="muted">Å²</span></td>{/if}
+                  <td></td>
+                {:else}
+                  <td colspan="5"></td>
+                {/if}
               </tr>
             {/each}
           {/if}
@@ -2316,7 +2551,8 @@
   <header>
     <div class="qrow">
       <input id="param-filter" placeholder="Filter, for example biso or Ca1"
-        bind:value={query} disabled={!rows.length} />
+        bind:value={query} disabled={!rows.length}
+        title={tip("Show only the parameters whose name matches", "filter")} />
       <span class="muted count">{nFree} free of {rows.length}</span>
       <button class="ib" aria-label="Free or fix" aria-haspopup="menu"
         aria-expanded={menu?.kind === "filter"} disabled={!rows.length}
@@ -2327,12 +2563,12 @@
     <!-- a link per band, as the prototype's: a jump asks to move the view -->
     <nav class="jump" aria-label="Go to">
       {#each tree as section (section.key)}
-        <button class="link" onclick={() => jumpTo(section.key)}>{section.title}</button>
+        <button class="link" onclick={() => jumpTo(section.key)} title={`Go to ${section.title}`}>{section.title}</button>
       {/each}
       <!-- the empty User variables band has a heading, so it has a link too
            (the maintainer, round 3, 2026-12-18) -->
       {#if varsBandShown}
-        <button class="link" onclick={() => jumpTo("vars")}>User variables</button>
+        <button class="link" onclick={() => jumpTo("vars")} title="Go to User variables">User variables</button>
       {/if}
     </nav>
   </header>
@@ -2342,7 +2578,7 @@
   <div class="scroller" bind:this={scroller} onscroll={scrolled} style:--inkw="{inkWidth + 1}ch">
     {#if structure && !(structure.phases ?? []).length && rows.length}
       <p class="muted pad">No phase yet. <button class="link" disabled={!!structuralWait}
-        onclick={() => cifInput?.click()}>Add one from a CIF…</button></p>
+        onclick={() => cifInput?.click()} title="Read a phase from a CIF">Add one from a CIF…</button></p>
     {/if}
     {#if loading && !rows.length}
       <p class="muted pad">Loading the table…</p>
@@ -2354,19 +2590,38 @@
       {#each tree as section, si (section.key)}
         <span class="anc" data-anchor={section.key}></span>
         <div class="band" class:first={si === 0} data-section={section.key}>
-          <button class="pick bt" aria-expanded={isOpen(section.key)} onclick={() => toggleOpen(section.key)}>
-            <span class="chev" class:down={isOpen(section.key)} aria-hidden="true">›</span>
-            <!-- one run of text, so the name, the symbol and the system share a
-                 baseline (the maintainer, 2026-12-02); flex items of their own,
-                 each was centred on its own box and the symbol sat 3 px high -->
-            <span class="run"><span class="title">{section.title}</span>{#if section.spaceGroup}<SymbolText
-              symbol={section.spaceGroup} />{/if}{#if section.system}<span class="muted">{section.system}</span>{/if}</span>
-          </button>
+          <!-- on one baseline (the maintainer, 2026-12-02) -->
+          <div class="lead">
+            <button class="pick bt" aria-expanded={isOpen(section.key)} onclick={() => toggleOpen(section.key)}
+              title="{isOpen(section.key) ? "Fold" : "Unfold"} {section.title}">
+              <span class="chev" class:down={isOpen(section.key)} aria-hidden="true">›</span>
+              <span class="title">{section.title}</span>
+            </button>
+            {#if section.kind === "phase" && section.spaceGroup}
+              <button class="mbtn sgb" aria-haspopup="dialog" aria-expanded={sgFor === phaseOf(section)}
+                aria-label="{section.title} space group, {section.spaceGroup}"
+                title={structuralWait || "Change the space group"}
+                onclick={() => openSpaceGroup(phaseOf(section))}>
+                <span class="run"><SymbolText symbol={section.spaceGroup} />{#if section.system}<span
+                  class="muted">{section.system}</span>{/if}</span>{@render down()}</button>
+            {/if}
+          </div>
+          <span class="sp"></span>
+          {#if section.kind === "phase" && methodWord(methods[phaseOf(section)])}
+            {@const phase = phaseOf(section)}
+            <button class="mbtn method" aria-haspopup="menu"
+              aria-expanded={menu?.kind === "method" && menu.phase === phase}
+              aria-label="{section.title} method, {methodWord(methods[phase])}"
+              title="Fit this phase by Rietveld or Pawley"
+              onclick={(e) => toggleMenu({ kind: "method", phase,
+                at: below(e.currentTarget, true), anchor: e.currentTarget })}>
+              {methodWord(methods[phase])}{@render down()}</button>
+          {/if}
           <span class="muted nfree">{freeCount(section)} free</span>
           {#if section.kind === "phase"}
             <button class="ib" aria-label="{section.title} actions" aria-haspopup="menu"
               aria-expanded={menu?.kind === "phase" && menu.phase === phaseOf(section)}
-              title="Rename, change the space group, add an atom"
+              title="Rename, add an atom, replace from a CIF"
               onclick={(e) => toggleMenu({ kind: "phase", phase: phaseOf(section),
                 at: below(e.currentTarget, true), anchor: e.currentTarget })}>{@render dots()}</button>
           {:else if section.kind === "instrument"}
@@ -2401,6 +2656,7 @@
 
 {#if menu}
   <Menu at={menu.at} label={menu.kind === "filter" ? "Free or fix" : menu.kind === "phase" ? "Phase"
+    : menu.kind === "method" ? "Method"
     : menu.kind === "instrument" ? "Instrument" : "Atom"}
     anchor={menu.anchor} items={menuItems} onchoose={chooseMenu} onclose={() => (menu = null)} />
 {/if}
@@ -2422,17 +2678,21 @@
 {/if}
 
 <input type="file" accept=".cif" class="filepick" bind:this={cifInput} onchange={replaceFromCif}
-  tabindex="-1" aria-hidden="true" />
+  tabindex="-1" aria-hidden="true" title="Replace the phase with one from a CIF" />
 
 {#if editor}
-  <input class="editor mono" class:fx={formulaOn} bind:this={editorInput} bind:value={editorText}
+  <input class="editor" class:mono={!nameOpen} class:fx={formulaOn} bind:this={editorInput} bind:value={editorText}
     placeholder={editor.keys.length > 1 ? "Mixed" : ""}
     style:left="{Math.max(8, Math.min(editor.left, window.innerWidth - editorWidth - 8))}px"
     style:top="{editor.top}px"
     style:width="{editorWidth}px"
     style:height="{editor.height}px"
     onkeydown={editorKey} onblur={editorBlur} oninput={editorInputEvent}
-    onkeyup={editorMoved} onclick={editorMoved} aria-label="value" />
+    onkeyup={editorMoved} onclick={editorMoved} autocomplete="off" spellcheck="false"
+    aria-label={nameOpen ? NAME.exec(editor.keys[0])![4] : "value"}
+    title={tip("Type a value, or = and a formula", "enter")} />
+  <!-- an atom's name has no settings, so its popover holds a refusal alone -->
+  {#if !nameOpen || editor.error}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div id="value-popover" class="popover-panel" class:wide={formulaOn && nameEntries.length > 0}
     role="group" aria-label="value settings"
@@ -2457,7 +2717,8 @@
             onclick={toggleFormula}>=</button>
           {#if userTied}
             <span class="grow"></span>
-            <button class="ghost" onclick={() => untieRow(editRow!.path)}>Untie</button>
+            <button class="ghost" onclick={() => untieRow(editRow!.path)}
+              title="Remove the formula and keep the value">Untie</button>
           {/if}
         </div>
       {/if}
@@ -2489,17 +2750,20 @@
           <div class="pp">
             <span class="pl">Limits</span>
             <input class="vi mono" aria-label="lower limit" placeholder="none" value={pair[0] ?? ""}
-              onchange={(e) => setVariableLimit(0, (e.currentTarget as HTMLInputElement).value)} />
+              onchange={(e) => setVariableLimit(0, (e.currentTarget as HTMLInputElement).value)}
+              title="Never let the value go below this" />
             <span class="muted">to</span>
             <input class="vi mono" aria-label="upper limit" placeholder="none" value={pair[1] ?? ""}
-              onchange={(e) => setVariableLimit(1, (e.currentTarget as HTMLInputElement).value)} />
+              onchange={(e) => setVariableLimit(1, (e.currentTarget as HTMLInputElement).value)}
+              title="Never let the value go above this" />
           </div>
           {@render followedBy(editRow.path)}
         {/if}
         <div class="pp">
           <span class="pl muted">User variable</span>
           <span class="grow"></span>
-          <button class="ghost" onclick={() => removeVariable(editRow!.path)}>Delete variable</button>
+          <button class="ghost" onclick={() => removeVariable(editRow!.path)}
+            title="Delete the variable. What followed it keeps its value.">Delete variable</button>
         </div>
       {:else if formulaOn}
         <!-- the formula's rule in short sentences, with examples built from
@@ -2516,23 +2780,27 @@
         <div class="pp">
           <span class="pl">Limits</span>
           <input class="vi mono" aria-label="lower limit" placeholder="none" value={pair[0] ?? ""}
-            onchange={(e) => setLimit(0, (e.currentTarget as HTMLInputElement).value)} />
+            onchange={(e) => setLimit(0, (e.currentTarget as HTMLInputElement).value)}
+            title="Never let the value go below this" />
           <span class="muted">to</span>
           <input class="vi mono" aria-label="upper limit" placeholder="none" value={pair[1] ?? ""}
-            onchange={(e) => setLimit(1, (e.currentTarget as HTMLInputElement).value)} />
+            onchange={(e) => setLimit(1, (e.currentTarget as HTMLInputElement).value)}
+            title="Never let the value go above this" />
           <span class="unit muted">{unitOf(editRow)}</span>
         </div>
         <div class="pp">
           <label class="pl"><input type="checkbox" class="vary" checked={restraint !== null}
-            onchange={(e) => toggleRestrain(editRow!, (e.currentTarget as HTMLInputElement).checked)}
+            onchange={(e) => toggleRestrain(editRow!, (e.currentTarget as HTMLInputElement).checked)} title={restraint === null ? "Pull the value towards a target as it refines" : "Remove the restraint"}
             />Restrain</label>
           <input class="vi mono" aria-label="restraint target" disabled={restraint === null}
             value={restraint?.target ?? ""}
-            onchange={(e) => editRestraint(editRow!, "target", (e.currentTarget as HTMLInputElement).value)} />
+            onchange={(e) => editRestraint(editRow!, "target", (e.currentTarget as HTMLInputElement).value)}
+            title="Set the value the restraint pulls towards" />
           <span class="muted">±</span>
           <input class="vi mono" aria-label="restraint sigma" disabled={restraint === null}
             value={restraint?.sigma ?? ""}
-            onchange={(e) => editRestraint(editRow!, "sigma", (e.currentTarget as HTMLInputElement).value)} />
+            onchange={(e) => editRestraint(editRow!, "sigma", (e.currentTarget as HTMLInputElement).value)}
+            title="Set how far from the target the value may sit. Smaller pulls harder." />
         </div>
         {@render followedBy(editRow.path)}
       {:else}
@@ -2542,11 +2810,12 @@
     {/if}
     {#if editor.error}<div class="pp bad" role="alert"><span>{editor.error}
       {#if editor.offer?.kind === "create"}{@const name = editor.offer.name}<button class="link"
-        onclick={() => createOffered(name)}>Create {name}</button>{/if}
+        onclick={() => createOffered(name)} title={`Add ${name} to your variables`}>Create {name}</button>{/if}
       {#if editor.offer?.kind === "make"}{@const path = editor.offer.path}<button class="link"
-        onclick={() => makeOffered(path)}>Make {formulaName(path, names)} a user variable</button>{/if}
+        onclick={() => makeOffered(path)} title="Give this parameter a name a formula can use">Make {formulaName(path, names)} a user variable</button>{/if}
     </span></div>{/if}
   </div>
+  {/if}
 {/if}
 
 <style>
@@ -2643,11 +2912,17 @@
     margin-top: 0;
   }
 
+  .lead {
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+  }
+
   .bt {
     display: flex;
     align-items: center;
     gap: 8px;
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-width: 0;
     min-height: 42px;
     padding-left: 8px;
@@ -2659,27 +2934,62 @@
     color: var(--fg);
   }
 
-  .bt .run {
-    min-width: 0;
+  /* the whole band folds the section: the fold button's box covers it, and
+     the band's other buttons stand on top */
+  .bt::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .band button:not(.bt) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .band .mbtn {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .band .mbtn .caret {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.4;
   }
 
   /* the space group and the crystal system after the name, at the words' size,
-     one step of space after the word before (WP-2246 § Rulings) */
-  .bt :global(.sg) {
-    margin-left: var(--s3);
-    font-size: var(--text);
+     one step of space between them (WP-2246 § Rulings) */
+  /* short of room, the crystal system gives way first and the name after it,
+     each cut with an ellipsis: they were drawn one over the other (WP-2410) */
+  .band .sgb {
+    flex: 0 1000 auto;
+    min-width: 9ch;
   }
 
-  .bt .muted {
+  .sgb .run,
+  .bt .title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sgb .muted {
     margin-left: var(--s3);
-    font-size: var(--text);
-    font-weight: 400;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
   }
 
   .nfree {
     white-space: nowrap;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
+  }
+
+  .band .sp {
+    flex: 1 1 0;
   }
 
   .ibslot {
@@ -2801,6 +3111,28 @@
     text-align: left;
     cursor: text;
     user-select: none;
+  }
+
+  /* an atom's label and species, in the words' face, each as wide as its
+     column, so the boxes line up as the numbers' do. The tint reaches into
+     the columns' gap, so the text keeps its column's left edge and the cells
+     cost the table no width. The label's box starts where the row's ⋯ ends */
+  .atomtab .ink.name {
+    display: flex;
+    width: calc(100% + 10px);
+    margin: 0 -5px;
+    padding: 1px 4px;
+    font-family: inherit;
+  }
+
+  .atomtab .aname .ink.name {
+    width: calc(100% + 7px);
+    margin-left: -2px;
+    padding-left: 1px;
+  }
+
+  .ink.name.fixed {
+    color: var(--fg);
   }
 
   .ink:hover {
@@ -2982,6 +3314,18 @@
     white-space: nowrap;
   }
 
+  /* as the panel's opening width measures it (the effect that calls
+     `onatomwidth`): the columns at their content, and a movable coordinate
+     with room for four decimals and a two-figure esd, 0.3395(12), which a
+     powder's esd of 1e-4 to 1e-3 gives. A U^ij, 0.0188(39), is no wider */
+  .atomtab:global(.atcontent) {
+    width: max-content;
+  }
+
+  .atomtab:global(.asfitted) .pos .ink:not(.fixed) .frac {
+    min-width: 8ch;
+  }
+
   /* the prototype's table: 32 px rows, 18 px between columns, the header in
      the muted colour at the words' size and weight (WP-2253) */
   .atomtab th,
@@ -3006,8 +3350,15 @@
     position: sticky;
     left: 0;
     z-index: 1;
+    padding-right: 13px;
     padding-left: 26px;
     background: var(--bg);
+  }
+
+  /* 5 px of the gap is the Species cell's own, so the sticky name cell does
+     not cover the left end of its tint */
+  .atomtab .aname + * {
+    padding-left: 5px;
   }
 
   /* a selected atom row takes the selection tint the other tables' rows do;
@@ -3018,6 +3369,15 @@
 
   .atomtab tr.sel td {
     background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  }
+
+  /* the U^ij head sits once in from its atom, as a group's rows do from
+     their head: the chevron under the atom's name, the name at 44 px */
+  .atomtab .ut {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--row-h);
   }
 
   /* a tied U^ij element names what it equals, greyed as a held value is */
@@ -3083,6 +3443,13 @@
   /* square brackets set the six elements as one matrix (the maintainer asked
      for the tensor to read as one, 2026-12-17). Drawn in the columns'
      padding, so they cost the table no width */
+  /* an element's name is a little wider than the box it stands in for, so
+     its gap is smaller: the matrix then asks no more width than the
+     coordinates above it, and opening one never widens the table */
+  .atomtab td.m .cv {
+    gap: 4px;
+  }
+
   .atomtab td.m {
     position: relative;
   }

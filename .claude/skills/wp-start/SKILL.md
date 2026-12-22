@@ -61,7 +61,9 @@ Run the session-start ritual. The SessionStart hook's report
    **A held WP is taken**: two sessions on one WP duplicate hours of work and
    discover it at handover, so pick another or ask the user. A **dormant** one
    is the opposite and is often what you want — unfinished work with a branch
-   to continue, resumed by giving `EnterWorktree` that tree's name.
+   to continue, resumed by giving `EnterWorktree` that tree's name. A row
+   reading **`unknown`** is a machine whose `ps` cannot list sessions
+   (Windows): ask the user before resuming that tree (WP-2385).
 
    **A row reading `held by ghostshift <owner>` is a runner** of ghostshift,
    the claude-config skill that works WPs unattended. A runner has no session
