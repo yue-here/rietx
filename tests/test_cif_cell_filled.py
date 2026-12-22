@@ -73,6 +73,9 @@ FILLED = [
     # a short symbol leaves its unique axis out; the stated 98.2° says which
     pytest.param("P 21/m", (5.1, 6.2, 7.3, 90, 98.2, 90), ("alpha", "gamma"),
                  id="monoclinic-short-symbol"),
+    # past the 0.1 deg band beta is no reported 90, so b is the unique axis
+    pytest.param("P 21/m", (5.1, 6.2, 7.3, 90, 90.11, 90), ("alpha", "gamma"),
+                 id="monoclinic-short-past-the-band"),
     # a bare R symbol whose stated angles say which axes
     pytest.param("R -3 m", HEXAGONAL, ("b",), id="R-hexagonal-b"),
     pytest.param("R -3 m", RHOMBOHEDRAL, ("b", "c"), id="R-rhombohedral-b-c"),
@@ -101,7 +104,9 @@ def test_a_cell_item_symmetry_gives_is_filled_and_said(tmp_path, symbol, cell,
     for name in without:
         assert f"{cell[NAMES.index(name)]:g}{' Å' if name in 'abc' else '°'}" in (
             diagnostic.message.split("gives ")[1])
-    assert repr(filled.phases[0].space_group) in diagnostic.message
+    group = filled.phases[0].space_group
+    # the value does not depend on the origin, so the message claims none
+    assert repr(group.removesuffix(":2")) in diagnostic.message
 
 
 def test_the_message_says_which_stated_number_a_length_came_from(tmp_path):
@@ -161,6 +166,8 @@ REFUSED = [
     # beta = gamma = 90 leaves which axis is unique open, so alpha is too
     pytest.param("P 21/m", (5.1, 6.2, 7.3, 90, 90, 90), ("alpha",), "",
                  "leaves the value open between", id="monoclinic-short-at-90"),
+    pytest.param("P 21/m", (5.1, 6.2, 7.3, 90, 90.09, 90), ("alpha",), "",
+                 "leaves the value open between", id="monoclinic-short-inside-the-band"),
     pytest.param(None, RUTILE, ("b",), "", "names no space group",
                  id="no-space-group"),
     pytest.param("P4(2)/mnm", RUTILE, ("b",), "", "'P4(2)/mnm' names no setting",
@@ -208,6 +215,20 @@ def test_a_statement_that_names_the_axes_settles_a_bare_symbol(tmp_path, extra):
     structure, said = _read(tmp_path, cif("R -3 m", HEXAGONAL, without=ANGLES,
                                           extra=extra))
     assert _cell(structure) == HEXAGONAL and len(said) == 1
+
+
+def test_a_symbol_the_tables_do_not_name_is_passed_over(tmp_path):
+    """The old SHELX spelling beside a loop that names the group: the reader takes
+    the loop for a whole cell, and for a missing b too.  A number that disagrees
+    with the loop still refuses the file."""
+    loop = "loop_\n_space_group_symop_operation_xyz\n" + "\n".join(
+        op.triplet() for op in gemmi.SpaceGroup("P 42/m n m").operations())
+    structure, [said] = _read(tmp_path, cif("P4(2)/mnm", RUTILE, without=("b",),
+                                            extra=loop))
+    assert _cell(structure) == RUTILE and "'P 42/m n m'" in said.message
+    with pytest.raises(ValueError, match="disagree"):
+        _read(tmp_path, cif("P4(2)/mnm", RUTILE, without=("b",),
+                            extra="_space_group_IT_number 58\n" + loop))
 
 
 def test_filled_angles_that_form_no_cell_are_refused(tmp_path):

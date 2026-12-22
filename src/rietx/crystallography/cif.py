@@ -493,7 +493,9 @@ def _stated_settings(source, small) -> tuple[list[gemmi.SpaceGroup], str]:
     H-M symbol under either tag, and a number.  Each allows a set of tabulated
     settings and the answer is the settings in all of them.  It is empty, with
     the reason, where the block states none, where one names no tabulated
-    setting, and where they disagree.  ``small`` is gemmi's reading of the
+    setting, and where they disagree.  An H-M symbol the tables do not name
+    (``P4(2)/mnm``) is passed over where another statement names one, as the
+    reader does for a whole cell.  ``small`` is gemmi's reading of the
     block, asked for the loop and the Hall symbol; its group is overwritten.
     """
     said: list[tuple[str, dict[str, gemmi.SpaceGroup]]] = []
@@ -515,6 +517,9 @@ def _stated_settings(source, small) -> tuple[list[gemmi.SpaceGroup], str]:
                       if sg.number == small.spacegroup_number}))
     if not said:
         return [], "the file names no space group to take it from"
+    unnamed = [what for what, settings in said if not settings and what.startswith(_HM_TAGS)]
+    if len(unnamed) < len(said):
+        said = [pair for pair in said if pair[0] not in unnamed]
     for what, settings in said:
         if not settings:
             return [], f"{what} names no setting this reader can take it from"
@@ -635,13 +640,16 @@ def _report_filled_cell(path: str, sg, cell: dict[str, float],
                          f"{exc}") from exc
     if diagnostics is None:
         return
+    # no cell value depends on an origin choice, so none is claimed here
+    group = sg.hm if sg.ext in ("1", "2") else sg.xhm()
     diagnostics.append(Diagnostic(
         level="warning", code="CIF_CELL_FILLED_FROM_SYMMETRY",
         where=[f"phases.0.cell.{fill.name}" for fill in filled],
-        message=(f"{path} states no {left_out}. Its space group {sg.xhm()!r} "
+        message=(f"{path} states no {left_out}. Its space group {group!r} "
                  f"gives {given}, and the cell was read with that."),
         suggestion=("Compare the cell with the source of the file. If the source "
-                    "gives another value, the space group in the file is wrong."),
+                    "gives another value, the space group or the stated number "
+                    "is wrong."),
     ))
 
 

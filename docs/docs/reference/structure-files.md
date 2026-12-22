@@ -75,7 +75,7 @@ Where the anisotropic or the moment loop names a repeated label, the file does n
 A cell length or angle that the file leaves out is filled in where the space group gives it, and reported as [`CIF_CELL_FILLED_FROM_SYMMETRY`](diagnostics-structures.md#cif_cell_filled_from_symmetry).
 A rutile file with a = 4.594 Å and c = 2.959 Å under `P 42/m n m` and no b is read with b = 4.594 Å.
 Any stated length of a set that symmetry makes equal supplies the others, and a fixed angle is 90° or 120°.
-Compare the filled cell with the source of the file, because the missing number would have been a check on the space group.
+Compare the filled cell with the source of the file, because the missing number would have been a check on the space group and on the stated numbers.
 
 The read raises, naming the file and each missing item, where the space group does not settle the value:
 

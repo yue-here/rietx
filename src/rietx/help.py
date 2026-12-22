@@ -2507,9 +2507,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "determines, such as b of a tetragonal cell or the 120° angle of a "
             "hexagonal one. The reader worked the value out from the numbers the "
             "file does state. The message names each missing item, its value and "
-            "the space group. The value is right if the space group is. Compare "
-            "the cell with the source of the file, because the missing number "
-            "would have been a check on the space group. A length or angle that "
+            "the space group. The value is right if the space group and the stated "
+            "numbers are. Compare the cell with the source of the file, because the "
+            "missing number would have been a check on both. A length or angle that "
             "symmetry leaves free is never filled in, and such a file is refused."
         ),
     ),
