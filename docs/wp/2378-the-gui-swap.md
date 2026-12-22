@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-20 — every task but one has landed: the swap merged (PR #2369, 2026-12-19; `/` serves the rebuilt page, the old one is deleted, the manual's screenshots are retaken as WebP) after the round-3 review fixes (PRs #2370 and #2371, 2026-12-18); the TOPAS transparency line waits on Mike's run in TOPAS (asked on PR #2347)
+Milestone: gui-overhaul · Status: 🔄 2026-12-22 — every task but one has landed: the swap merged (PR #2369, 2026-12-19; `/` serves the rebuilt page, the old one is deleted, the manual's screenshots are retaken as WebP) after the round-3 review fixes (PRs #2370 and #2371, 2026-12-18); the TOPAS transparency line waits on Mike's run in TOPAS (asked on PR #2347)
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -727,6 +727,44 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-22** (ghostshift runner, PR #2480) — A browser test said a run made in the window left
+  no step to undo. The run does leave its steps, and ⌘Z takes them back: the test looked before
+  the run had begun. A person could meet a gap beside it, on any platform, by pressing ⌘Z within a
+  tenth of a second of Refine. The window then stepped the model back while the run was on its
+  way, and the run started from the older model with nothing said. That press now does nothing,
+  as during a run.
+
+  *Done.* `test_undo_takes_a_run_made_in_the_page_back_in_one_step` waits for the answer to
+  `POST /api/run` (`tests/test_gui_inventory_browser.py:_run_answered`). It waited for the
+  button's "Refining…", which the page draws from the press (`next/Frame.svelte:starting`), and
+  then for an idle server. The siblings of that wait are fixed too: the Console's exported script
+  (an Apply had already moved the head it polled) and "the next run need not wait for the words".
+  `next/Frame.svelte:undoWindow` drops ⌘Z and ⇧⌘Z from the press on (`refining`, and `asking` for
+  the runs that start in `starting` alone, which are the Report tab's Apply and the series').
+
+  *Measured* (Windows 11, Ryzen 3900X, Python 3.12, `[dev]` venv). The failure reproduced alone,
+  1 of 1. A probe of the page then found the cause: in 8 of 8 presses the state route said idle
+  when the button already said "Refining…". In the same 8 the run wrote 5 nodes, ⌘Z reached the
+  start, and ⇧⌘Z the end. The run's request was answered in 14 to 84 ms on models of 2 to 62
+  atoms. With it held for 400 ms, ⌘Z checked out the parent under the run in 3 of 3 tries. After the fix the undo
+  file passed 5 of 5 runs. The fast suite on this branch with main merged (`2b8410c57`): 19368 passed, 624 skipped, 31 xfailed in 14 min 25 s, playwright not installed, so every browser file skips, as in CI. The one pytest added is in such a file and moves neither count. vitest: 1255 passed, one of them new. Browser files run alone, before the merge: inventory and layout 63 passed; Console, Refine, bottom panel, agent and in-use 54 passed, 5 failed, the five in § Inherited.
+
+  *Settled by Claude under STYLE.md interaction rule 10 and the guard an Apply has; the blind
+  check picked the same:* the press is dropped. The alternatives were to leave it, to
+  remember it and undo the run at its end, or to read it as Stop. Also settled, and picked alike:
+  the test waits for the route's answer, where `_wait_refining` needs a Stop button that a short
+  run may never enable.
+
+  *Review.* `/code-review high` returned no finding, but said it could not get the diff itself, so
+  it counts for little. The author read the diff again.
+
+  *Not done.* The seven other Windows failures do not share this cause (§ Inherited says what each
+  shows). A click on Make current in the same interval is recorded there, read in the code only.
+
+  *Next:* Windows' words in the three `test_gui_in_use_browser.py` cases, which need no visual
+  call; then the two icon rows, which do. The WP itself still waits on Mike's TOPAS run
+  (asked on PR #2347).
 
 - **2026-12-20** (ghostshift close-batch, PR #2427) — The Status line caught up with two
   merges. It was dated 2026-12-18 and written on the swap's own branch, so it called the swap
