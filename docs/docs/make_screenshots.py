@@ -283,7 +283,7 @@ def _serve(state_dir: Path):
     threading.Thread(
         target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
     ).start()
-    return httpd, f"http://127.0.0.1:{httpd.server_address[1]}/"
+    return httpd, httpd.url
 
 
 def _set_theme(page, url: str, theme: str) -> None:
@@ -470,7 +470,9 @@ def main() -> int:
                 # The empty state, before any project is opened into this
                 # session: its subject is the absence of a project, so it
                 # cannot be taken after the others.
-                page.goto(url + PAGE)
+                # The key goes in with the first address and the browser keeps
+                # it, so no shot and no later address holds it.
+                page.goto(httpd.link)
                 page.wait_for_selector(".start", timeout=60_000)
                 _set_theme(page, url, theme)
                 page.wait_for_selector(".start", timeout=60_000)

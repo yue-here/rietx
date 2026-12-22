@@ -44,7 +44,7 @@ def fitted_one(tmp_path_factory):
     httpd, client = _serve(tmp_path_factory, "undo-fitted", phases=1, region=False,
                            fit={"kind": "fit"})
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -222,7 +222,7 @@ def edited(tmp_path_factory):
              if r["path"] == "phases.0.cell.a")
     assert client.patch("/api/params", {"values": {"phases.0.cell.a": a * 1.002}})[0] == 200
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client, fit, _head(client)
+        yield httpd.link, client, fit, _head(client)
     finally:
         httpd.shutdown()
 

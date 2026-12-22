@@ -44,7 +44,7 @@ def _model_tab(page, name: str) -> None:
 
 def test_a_checkout_leaves_the_interactive_tab_naming_the_phase(browser, tmp_path_factory):
     httpd, client = _serve(tmp_path_factory, "phase-name")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     status, structure = client.get("/api/structure")
     assert status == 200, structure
     name = structure["structure"]["phases"][0]["name"]

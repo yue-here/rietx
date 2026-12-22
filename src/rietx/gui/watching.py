@@ -624,7 +624,7 @@ class WatchSession(GuiSession):
 
         self._need_project()
         try:
-            answer = _launch_gui(self.path)
+            answer = _launch_gui(self.path, link=True)
         except OSError as exc:
             answer = {"error": str(exc)}
         if answer.get("error"):

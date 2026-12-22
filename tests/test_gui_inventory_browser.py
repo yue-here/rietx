@@ -127,7 +127,7 @@ def _serve(tmp_path_factory, name: str, *, phases: int = 2, fit: dict | None = N
     project = _project(tmp_path_factory.mktemp(name) / "sample.rex", data, structure=structure)
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp(f"{name}-state"))
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     if region:
         status, out = client.post("/api/project", {"excluded_regions": [[10.0, 10.5]]})
         assert status == 200, out
@@ -143,7 +143,7 @@ def fitted(tmp_path_factory):
     """Two phases, an excluded region, the default staged plan run once."""
     httpd, client = _serve(tmp_path_factory, "inv-fitted", fit={"kind": "fit"})
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -153,7 +153,7 @@ def fresh(tmp_path_factory):
     """One phase, never fitted: the empty states."""
     httpd, client = _serve(tmp_path_factory, "inv-fresh", phases=1, region=False)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -169,7 +169,7 @@ def indexing(tmp_path_factory):
         "max_candidates": 4}, "validate_candidates": False}})
     assert status == 200, out
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -184,7 +184,7 @@ def bare(tmp_path_factory):
     project = _project(tmp_path_factory.mktemp("inv-bare") / "sample.rex", data, structure=None)
     httpd = _start(GuiSession(project, state_dir=tmp_path_factory.mktemp("inv-bare-state")))
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", None
+        yield httpd.link, None
     finally:
         httpd.shutdown()
 
@@ -200,14 +200,14 @@ def start(tmp_path_factory):
     state = tmp_path_factory.mktemp("inv-start-state")
     first = _start(GuiSession(state_dir=state))
     try:
-        status, _ = Client(first.server_address[1]).post(
+        status, _ = Client(first.server_address[1], first.key.value).post(
             "/api/project/open", {"path": str(project.path)})
         assert status == 200
     finally:
         first.shutdown()
     httpd = _start(GuiSession(state_dir=state))
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/"
+        yield httpd.link
     finally:
         httpd.shutdown()
 
@@ -225,7 +225,7 @@ def series(tmp_path_factory):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("inv-series-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", files
+        yield httpd.link, files
     finally:
         session.close()
         httpd.shutdown()

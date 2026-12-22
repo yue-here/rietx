@@ -123,16 +123,20 @@ def _start(session: GuiSession):
 
 
 class Client:
-    """A tiny HTTP client: returns ``(status, payload)`` and keeps no state."""
+    """A tiny HTTP client: returns ``(status, payload)`` and keeps no state.
 
-    def __init__(self, port: int) -> None:
+    It carries the window's key as a script does.
+    """
+
+    def __init__(self, port: int, key: str) -> None:
         self.port = port
+        self.head = {"Host": f"127.0.0.1:{port}", "Authorization": f"Bearer {key}"}
 
     def request(self, method: str, path: str, body: dict | None = None,
                 headers: dict | None = None) -> tuple[int, dict]:
         conn = HTTPConnection("127.0.0.1", self.port, timeout=60)
         payload = None if body is None else json.dumps(body).encode()
-        head = {"Host": f"127.0.0.1:{self.port}"}
+        head = dict(self.head)
         if payload is not None:
             head["Content-Type"] = "application/json"
         head.update(headers or {})
@@ -167,7 +171,7 @@ class Client:
         from urllib.parse import urlencode
 
         conn = HTTPConnection("127.0.0.1", self.port, timeout=60)
-        head = {"Host": f"127.0.0.1:{self.port}",
+        head = {**self.head,
                 "Content-Type": "application/octet-stream",
                 "Content-Length": str(len(data or b"") if declared is None
                                       else declared)}
@@ -195,7 +199,7 @@ def blank(state_dir):
     session = GuiSession(state_dir=state_dir)
     httpd = _start(session)
     try:
-        yield session, Client(httpd.server_address[1])
+        yield session, Client(httpd.server_address[1], httpd.key.value)
     finally:
         session.close()
         httpd.shutdown()
@@ -218,7 +222,7 @@ def fitted(tmp_path_factory, pattern_file, state_dir):
     project = _project(tmp_path_factory.mktemp("gui-fit") / "sample.rex", pattern_file)
     session = GuiSession(project, state_dir=state_dir)
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     was = runs.set_enabled(True)
 
     status, run = client.post("/api/run", {"kind": "fit"})
@@ -282,7 +286,7 @@ def app_settings(tmp_path):
     session = GuiSession(state_dir=tmp_path / "state")
     httpd = _start(session)
     try:
-        yield session, Client(httpd.server_address[1])
+        yield session, Client(httpd.server_address[1], httpd.key.value)
     finally:
         session.close()
         httpd.shutdown()
@@ -508,7 +512,7 @@ def test_a_moved_project_stays_on_the_recent_list_until_removed(tmp_path, patter
 
     httpd = _start(other)
     try:
-        status, payload = Client(httpd.server_address[1]).post(
+        status, payload = Client(httpd.server_address[1], httpd.key.value).post(
             "/api/recent/remove", {"path": str(moved)})
     finally:
         httpd.shutdown()
@@ -2763,7 +2767,7 @@ def test_every_response_is_json_a_browser_can_parse(fitted):
                  "/api/capabilities"):
         conn = HTTPConnection("127.0.0.1", client.port, timeout=60)
         try:
-            conn.request("GET", path, headers={"Host": f"127.0.0.1:{client.port}"})
+            conn.request("GET", path, headers=client.head)
             payload = strict(conn.getresponse().read())
         finally:
             conn.close()
@@ -2991,9 +2995,9 @@ def test_a_cursor_held_across_an_open_reads_the_new_projects_events(
     assert [e["seq"] for e in events] == seqs and nxt == seqs[-1]
 
 
-def _first_sse_event(port: int, path: str, headers: dict) -> dict:
-    conn = HTTPConnection("127.0.0.1", port, timeout=10)
-    conn.request("GET", path, headers={"Host": f"127.0.0.1:{port}", **headers})
+def _first_sse_event(client: Client, path: str, headers: dict) -> dict:
+    conn = HTTPConnection("127.0.0.1", client.port, timeout=10)
+    conn.request("GET", path, headers={**client.head, **headers})
     response = conn.getresponse()
     name = ""
     try:
@@ -3025,13 +3029,12 @@ def test_a_reconnecting_stream_resumes_at_its_last_event_id(blank, tmp_path,
     _wait_idle(client)
     n = client.get("/api/events?poll=1&since=0")[1]["next"]
     assert n >= 2
-    port = client.port
-    got = _first_sse_event(port, "/api/events?since=0", {"Last-Event-ID": str(n - 1)})
+    got = _first_sse_event(client, "/api/events?since=0", {"Last-Event-ID": str(n - 1)})
     assert got["seq"] == n
     # an id this process never numbered is another server's, so the URL stands
-    got = _first_sse_event(port, "/api/events?since=0", {"Last-Event-ID": str(n + 50)})
+    got = _first_sse_event(client, "/api/events?since=0", {"Last-Event-ID": str(n + 50)})
     assert got["seq"] == 1
-    assert _first_sse_event(port, "/api/events?since=0", {})["seq"] == 1
+    assert _first_sse_event(client, "/api/events?since=0", {})["seq"] == 1
 
 
 def test_the_watcher_finds_a_gui_project_run_and_tails_it(fitted):
@@ -3143,7 +3146,7 @@ def _packed(client: Client, path: str):
 
     conn = HTTPConnection("127.0.0.1", client.port, timeout=60)
     try:
-        conn.request("GET", path, headers={"Host": f"127.0.0.1:{client.port}"})
+        conn.request("GET", path, headers=client.head)
         response = conn.getresponse()
         body = response.read()
     finally:
@@ -4102,7 +4105,7 @@ def test_sse_delivers_events_then_the_terminal_state(blocked):
     session, client, started, release, _ = blocked
     conn = HTTPConnection("127.0.0.1", client.port, timeout=30)
     conn.request("GET", "/api/events?since=0",
-                 headers={"Host": f"127.0.0.1:{client.port}"})
+                 headers=client.head)
     response = conn.getresponse()
     assert response.status == 200
     assert response.headers["Content-Type"].startswith("text/event-stream")
@@ -4263,7 +4266,7 @@ def test_shutdown_stops_the_server(state_dir):
     thread = threading.Thread(target=httpd.serve_forever,
                               kwargs={"poll_interval": 0.02}, daemon=True)
     thread.start()
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     assert client.post("/api/shutdown")[1]["stopping"] is True
     thread.join(timeout=10)
     assert not thread.is_alive()
@@ -4328,7 +4331,7 @@ def series(tmp_path_factory, series_files, state_dir):
                        series_files[0])
     session = GuiSession(project, state_dir=state_dir)
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     was = runs.set_enabled(True)
 
     tokens = []
@@ -5600,7 +5603,7 @@ def examples(tmp_path):
     session = GuiSession(state_dir=tmp_path / "state")
     httpd = _start(session)
     try:
-        yield session, Client(httpd.server_address[1])
+        yield session, Client(httpd.server_address[1], httpd.key.value)
     finally:
         session.close()
         httpd.shutdown()
@@ -5742,7 +5745,7 @@ def fs_tree(tmp_path, monkeypatch):
     session = GuiSession(state_dir=tmp_path / "state")
     httpd = _start(session)
     try:
-        yield Client(httpd.server_address[1]), home, cwd, outside
+        yield Client(httpd.server_address[1], httpd.key.value), home, cwd, outside
     finally:
         session.close()
         httpd.shutdown()
