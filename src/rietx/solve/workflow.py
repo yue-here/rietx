@@ -52,14 +52,20 @@ candidate, and ``units_not_run`` naming the rest.  With
 ``checkpoint=`` a run writes, atomically (temp file, flush, fsync, rename),
 the finished units' records and the in-flight unit's
 :class:`~rietx.solve.tempering.TemperState` at the engine's boundaries, at most
-every ``checkpoint_every_s`` and always when a unit finishes.  A call with an
-existing checkpoint resumes from it and returns the uninterrupted run's
+every ``checkpoint_every_s`` and always when a unit finishes.  A ``score``
+unit is one evaluation, so it is not written and a resumed run scores it
+again.  A call with an existing checkpoint resumes from it and returns the uninterrupted run's
 candidates and records, byte for byte
 (:meth:`~rietx.solve.solution.SolutionResult.comparable_json`); a checkpoint
 of another cost, another spec or another package version is refused by name
 (:class:`CheckpointMismatch`).  The version is the installed one, which every
 commit between two releases shares, so two trees of one ``.dev0`` are not told
 apart.
+
+**Several patterns** (WP-2345).  ``cost=`` and ``instrument=`` take lists, and
+the run is then one search whose χ²_data is the patterns' weighted sum
+(:mod:`~rietx.solve.patterns`).  Every record keeps each pattern's own χ², so
+a merge and a candidate's ``pattern_chi2_ratio`` need no cost.
 
 **Seeds as processes.**  :func:`merge_seed_results` takes per-seed results
 (``spec.seeds=(k,)``, ``control_seeds=()`` and the reverse) and takes the
@@ -83,13 +89,16 @@ from typing import Literal
 
 import numpy as np
 
+from ..crystallography.metric import cell_from_metric
 from ..crystallography.site_classes import site_assignments, site_classes
 from ..crystallography.symmetry import resolve_group
+from ..schemas.results import Radiation as PatternRadiation
 from . import cluster as cl
 from . import tempering as tp
-from .cost import NAMED_REFLECTIONS
+from .cost import NAMED_REFLECTIONS, SolveCost
 from .engines import SolveSpec, register_engine, unit_seed
 from .moves import Clash, FreeSite, Radiation, Scattering, SearchSpace
+from .patterns import JointCost, JointScattering, disagreement, mispaired
 from .solution import (
     PolishedState,
     RaceRecord,
@@ -97,6 +106,7 @@ from .solution import (
     SearchLayout,
     SolutionResult,
     SolvedAtom,
+    SolvePattern,
     SolveProvenance,
     SolveSpecSpec,
     StructureCandidate,
@@ -105,7 +115,7 @@ from .solution import (
 )
 
 #: The checkpoint's format; a change to what it holds is a new string.
-CHECKPOINT_FORMAT = "rietx-solve-checkpoint/1"
+CHECKPOINT_FORMAT = "rietx-solve-checkpoint/2"
 
 #: The order units take in a result's records.
 _KIND_ORDER = {"race": 0, "seed": 1, "control": 2, "score": 3}
@@ -118,7 +128,7 @@ _RESUMABLE_FIELDS = ("heartbeat_sweeps", "checkpoint_every_s", "total_budget_sec
 class CheckpointMismatch(ValueError):
     """A checkpoint written by another run; ``field`` names what differs:
     ``"version"`` (the format or the package), ``"cost"`` (the data, the
-    reflections or the radiation) or ``"spec"`` (the settings, the phase, the
+    reflections, the radiation or the patterns' weights) or ``"spec"`` (the settings, the phase, the
     units or the priors)."""
 
     def __init__(self, field: Literal["version", "cost", "spec"], message: str):
@@ -146,8 +156,14 @@ def _digest(*parts) -> str:
     return h.hexdigest()
 
 
-def cost_fingerprint(cost, radiation: Radiation) -> str:
-    """The data side of a run: the reflections, the form and the radiation."""
+def cost_fingerprint(cost, radiation: Radiation | Sequence[Radiation]) -> str:
+    """The data side of a run: the reflections, the form and the radiation; for
+    a :class:`~rietx.solve.patterns.JointCost`, with one radiation per pattern,
+    every pattern's own and the weights."""
+    if isinstance(cost, JointCost):
+        return _digest([cost_fingerprint(c, r)
+                        for c, r in zip(cost.costs, radiation, strict=True)],
+                       list(cost.weights))
     m0 = cost.M0.tocsr()
     f_anom = (None if radiation.f_anom is None
               else sorted((k, v.real, v.imag) for k, v in radiation.f_anom.items()))
@@ -226,8 +242,8 @@ def read_checkpoint(path: Path, *, cost_fp: str, spec_fp: str, version: str) -> 
             f"{version!r}. Delete it to start again.")
     if ck.get("cost") != cost_fp:
         raise CheckpointMismatch(
-            "cost", f"checkpoint {path} belongs to another cost (its data, reflections or "
-            "radiation differ). Delete it to start again.")
+            "cost", f"checkpoint {path} belongs to another cost (its data, reflections, "
+            "radiation or pattern weights differ). Delete it to start again.")
     if ck.get("spec") != spec_fp:
         raise CheckpointMismatch(
             "spec", f"checkpoint {path} belongs to another spec (its seeds, sweeps, ladder, "
@@ -264,6 +280,80 @@ class _Search:
                                                            sp.biso, strict=True)])
 
 
+# ----------------------------------------------------------------------
+# one pattern or several
+# ----------------------------------------------------------------------
+def _is_several(x) -> bool:
+    return isinstance(x, (list, tuple))
+
+
+def _patterns(cost, instrument, weights):
+    """(the cost the search reads, the instrument or the tuple of them), with
+    every mismatch between ``cost=``, ``instrument=`` and ``weights=`` refused.
+    One bare cost at weight 1 comes back as itself, so the search it has always
+    run is the search it runs."""
+    if _is_several(cost) != _is_several(instrument):
+        many, one = (("cost", "instrument") if _is_several(cost) else ("instrument", "cost"))
+        raise SolveRefused(f"{many}= is a list and {one}= is not: to score several patterns "
+                           "at once, pass a list of costs and a list of instruments, one "
+                           "instrument per cost in the same order")
+    costs = tuple(cost) if _is_several(cost) else (cost,)
+    instruments = tuple(instrument) if _is_several(instrument) else (instrument,)
+    if not costs or len(costs) != len(instruments):
+        raise SolveRefused(f"{len(costs)} cost(s) and {len(instruments)} instrument(s): pass at "
+                           "least one cost, and one instrument per cost in the same order")
+    try:
+        w = (1.0,) * len(costs) if weights is None else tuple(float(x) for x in weights)
+    except (TypeError, ValueError):
+        w = ()
+    if len(w) != len(costs) or not all(0.0 < x < math.inf for x in w):
+        raise SolveRefused(f"weights must be one positive number per pattern: {len(costs)} "
+                           f"pattern(s), weights={weights!r}")
+    why = mispaired(costs, instruments) or disagreement(costs)
+    if why is not None:
+        raise SolveRefused(why)
+    if not _is_several(cost) and w == (1.0,):
+        return cost, instrument
+    return JointCost(costs, w), instruments
+
+
+def _pattern_rows(cost, instrument) -> list[SolvePattern]:
+    """The answer's row per pattern, in the order given."""
+    if isinstance(cost, JointCost):
+        rows = zip(cost.costs, instrument, cost.weights, strict=True)
+    else:
+        rows = [(cost, instrument, 1.0)]
+    return [SolvePattern(
+        radiation=PatternRadiation(kind=ins.source.kind, wavelengths=[
+            float(line.wavelength.value) for line in getattr(ins.source, "lines", ())]),
+        weight=w, chi2_floor=float(c.chi2_floor), n_reflections=int(len(c.d)),
+        cell=None if c.gstar is None else [
+            float(x) for x in cell_from_metric(np.linalg.inv(c.gstar))])
+        for c, ins, w in rows]
+
+
+def _radiation(cost, instrument, species):
+    """The radiation of a bare cost's instrument, or one per pattern."""
+    if isinstance(cost, JointCost):
+        return [Radiation.from_instrument(ins, species) for ins in instrument]
+    return Radiation.from_instrument(instrument, species)
+
+
+def _scattering(space: SearchSpace, cost, instrument) -> Scattering:
+    rad = _radiation(cost, instrument, space.species)
+    if isinstance(cost, JointCost):
+        return JointScattering(space, cost.costs, rad)
+    return Scattering(space, cost.hkl, cost.d, rad)
+
+
+def _chi2_patterns(problem: tp.SearchProblem, visit: tp.Visit) -> list[float]:
+    """Each pattern's own χ² at ``visit``, its weight not applied."""
+    if not isinstance(problem.cost, JointCost):
+        return [visit.chi2]
+    f2 = problem.scattering.f2(problem.space.xyz(visit.u[None]))
+    return [float(x) for x in problem.cost.chi2_patterns(f2)[:, 0]]
+
+
 def _group_phase(phase, group: str):
     if group == phase.space_group:
         return phase
@@ -271,10 +361,8 @@ def _group_phase(phase, group: str):
                             deep=True)
 
 
-
-
-def _list_misfit(cost, phase, group: str) -> str | None:
-    """Why the cost's reflection list cannot hold candidate ``group``, or
+def _list_misfit(cost: SolveCost, phase, group: str) -> str | None:
+    """Why one pattern's reflection list cannot hold candidate ``group``, or
     ``None`` when it can (#2076).
 
     The list is the extraction's: one representative per orbit of
@@ -339,9 +427,19 @@ def _list_misfit(cost, phase, group: str) -> str | None:
 
 def _refuse_list_misfits(cost, phase, groups: Sequence[str]) -> None:
     """Refuse, before any search, every candidate group the cost's list cannot
-    hold (:func:`_list_misfit`), naming the remedy."""
-    bad = [(g, why) for g in groups if g != phase.space_group
-           for why in [_list_misfit(cost, phase, g)] if why is not None]
+    hold (:func:`_list_misfit`), naming the remedy.  Several patterns have a
+    list each over their own d ranges, so each is read; the first misfit
+    names its pattern."""
+    several = isinstance(cost, JointCost)
+    bad = []
+    for g in groups:
+        if g == phase.space_group:
+            continue
+        for k, c in enumerate(cost.costs if several else (cost,)):
+            why = _list_misfit(c, phase, g)
+            if why is not None:
+                bad.append((g, f"in pattern {k}, {why}" if several else why))
+                break
     if bad:
         detail = "; ".join(f"{g!r}: {why}" for g, why in bad)
         raise SolveRefused(
@@ -386,8 +484,7 @@ def _searches(cost, phase, instrument, priors, groups, composition, units, spec,
                 sets.append((ai, list(a.sites), us))
         for ai, sites, us in sets:
             space = SearchSpace(us, ph)
-            sc = Scattering(space, cost.hkl, cost.d,
-                            Radiation.from_instrument(instrument, space.species))
+            sc = _scattering(space, cost, instrument)
             problem = tp.SearchProblem(space, sc, cost, Clash.build(space, priors))
             control = tp.SearchProblem(space, sc, cost, Clash.build(space, priors.control()))
             fixed = space.n_par == 0
@@ -445,13 +542,11 @@ def _score_uid(search: _Search) -> str:
 
 def _score_unit(run: _Run, search: _Search) -> UnitRecord:
     """The one structure of a search with no free parameter, scored once with
-    the cost and the clash term (#2077), or its record from the checkpoint.
-    It has no ladder, chain or generator, so ``t_top`` and ``rng_seed`` are
-    ``None`` and every per-rung list is empty."""
+    the cost and the clash term (#2077).  It has no ladder, chain or
+    generator, so ``t_top`` and ``rng_seed`` are ``None`` and every per-rung
+    list is empty.  It is not checkpointed: one evaluation costs less than
+    writing it down, and it returns the same record every time."""
     uid = _score_uid(search)
-    if uid in run.finished:
-        run.progress.done += 1
-        return UnitRecord.model_validate(run.finished[uid]["record"])
     run.progress.start(uid, unit_kind="score", space_group=search.group,
                        assignment=search.assignment, seed=None, sweeps_planned=0,
                        resumed_at=None)
@@ -468,9 +563,10 @@ def _score_unit(run: _Run, search: _Search) -> UnitRecord:
         temperatures=[], move_acceptance=[], swap_attempts=[], swap_accepts=[], drift=0.0,
         compiled=bool(compiled), best_j=[float(j[0])],
         polished=[PolishedState(xyz=search.space.xyz(u)[0].tolist(), j=float(j[0]),
-                                chi2=float(chi2[0]), clash=float(e[0]))])
-    run.finished[uid] = {"record": record.model_dump(mode="json"), "end_state": None}
-    run.save(None, force=True)
+                                chi2=float(chi2[0]), clash=float(e[0]),
+                                chi2_patterns=_chi2_patterns(
+                                    search.problem,
+                                    tp.Visit(u[0], float(j[0]), float(chi2[0]), float(e[0]))))])
     run.progress.end(uid, unit_kind="score", space_group=search.group,
                      assignment=search.assignment, seed=None, moves_done=0, moves_planned=0,
                      search_complete=True, best_j=float(j[0]),
@@ -479,7 +575,8 @@ def _score_unit(run: _Run, search: _Search) -> UnitRecord:
     return record
 
 
-def _record(uid, kind, search, idx, rng_seed, run: tp.SeedRun, sweeps, polished, round_):
+def _record(uid, kind, search, problem, idx, rng_seed, run: tp.SeedRun, sweeps, polished,
+            round_):
     return UnitRecord(
         unit=uid, kind=kind, space_group=search.group, assignment=search.assignment,
         seed_index=idx, rng_seed=rng_seed, round=round_, sweeps=run.sweeps,
@@ -491,7 +588,8 @@ def _record(uid, kind, search, idx, rng_seed, run: tp.SeedRun, sweeps, polished,
         stopped=run.stopped, compiled=bool(sum(run.compiled.values())),
         best_j=[float(v.j) for v in run.best],
         polished=[PolishedState(xyz=search.space.xyz(v.u[None])[0].tolist(), j=v.j, chi2=v.chi2,
-                                clash=v.clash) for v in polished])
+                                clash=v.clash, chi2_patterns=_chi2_patterns(problem, v))
+                  for v in polished])
 
 
 def _tag(assignment: int | None) -> str:
@@ -549,7 +647,7 @@ def _run_unit(run: _Run, search: _Search, kind: str, idx: int, sweeps: int, *,
     polished = ([] if kind == "race" else
                 [tp.polish(problem, v, maxiter=run.spec.polish_maxiter) for v in seed_run.best])
     run.timings[uid] = round(time.perf_counter() - t0, 3)
-    record = _record(uid, kind, search, idx, rng_seed, seed_run, sweeps, polished, round_)
+    record = _record(uid, kind, search, problem, idx, rng_seed, seed_run, sweeps, polished, round_)
     done = seed_run.stopped is None
     if done:
         run.finished[uid] = {"record": record.model_dump(mode="json"),
@@ -651,7 +749,8 @@ def _equivalence(phase, group: str):
 def _consensus(phase, group: str, layout: SearchLayout, records: list[UnitRecord],
                floor: float, tol: float) -> list[cl.RankedSolution]:
     def sols(kind):
-        return [cl.Solution(np.array(p.xyz), p.j, p.chi2, p.clash, r.seed_index)
+        return [cl.Solution(np.array(p.xyz), p.j, p.chi2, p.clash, r.seed_index,
+                            None if p.chi2_patterns is None else tuple(p.chi2_patterns))
                 for r in records if r.kind == kind and r.space_group == group
                 and r.assignment == layout.assignment for p in r.polished]
 
@@ -667,8 +766,15 @@ def _consensus(phase, group: str, layout: SearchLayout, records: list[UnitRecord
                    eq=eq)
 
 
+def _pattern_ratios(chi2_patterns, patterns: list[SolvePattern] | None) -> list[float] | None:
+    """Each pattern's χ²/χ²_floor, or ``None`` in records that hold neither."""
+    if chi2_patterns is None or patterns is None:
+        return None
+    return [x / p.chi2_floor for x, p in zip(chi2_patterns, patterns, strict=True)]
+
+
 def _scored(phase, group: str, layout: SearchLayout, record: UnitRecord, floor: float,
-            partial: bool) -> StructureCandidate:
+            patterns: list[SolvePattern] | None, partial: bool) -> StructureCandidate:
     """A ``score`` unit's one structure as a candidate: found by no seed
     (``seeds`` empty, ``n_finders`` 0), one member, no control arm."""
     p = record.polished[0]
@@ -678,10 +784,12 @@ def _scored(phase, group: str, layout: SearchLayout, record: UnitRecord, floor: 
         xyz=p.xyz, structure=_candidate_structure(phase, group, layout, np.array(p.xyz)),
         chi2_data=p.chi2, chi2_ratio=p.chi2 / floor, clash_raw=p.clash, j=p.j, seeds=[],
         n_finders=0, finder_rmsd=0.0, n_members=1, margin_to_next=None,
-        control_rmsd_ang=None, control_chi2_data=None, partial=partial)
+        control_rmsd_ang=None, control_chi2_data=None, partial=partial,
+        pattern_chi2_ratio=_pattern_ratios(p.chi2_patterns, patterns))
 
 
-def _candidates(phase, group, layout, ranked, partial: bool) -> list[StructureCandidate]:
+def _candidates(phase, group, layout, ranked, patterns: list[SolvePattern] | None,
+                partial: bool) -> list[StructureCandidate]:
     return [StructureCandidate(
         rank=r.rank, space_group=group, assignment=layout.assignment, labels=list(r.labels),
         species=list(r.species), xyz=r.xyz.tolist(),
@@ -690,7 +798,7 @@ def _candidates(phase, group, layout, ranked, partial: bool) -> list[StructureCa
         seeds=list(r.seeds), n_finders=len(r.seeds), finder_rmsd=r.spread_ang,
         n_members=r.n_members, margin_to_next=r.margin_to_next,
         control_rmsd_ang=r.control_rmsd_ang, control_chi2_data=r.control_chi2_data,
-        partial=partial) for r in ranked]
+        partial=partial, pattern_chi2_ratio=_pattern_ratios(r.chi2_patterns, patterns)) for r in ranked]
 
 
 def _sort_records(records: list[UnitRecord], groups: list[str]) -> list[UnitRecord]:
@@ -719,7 +827,7 @@ def _assemble(*, phase, spec: SolveSpec, n_reflections: int, floor: float,
               groups: list[str], races: list[RaceRecord], layouts: list[SearchLayout],
               records: list[UnitRecord], status: str, units_not_run: list[str],
               timings: dict, resumed: bool, provenance: SolveProvenance,
-              progress=None) -> SolutionResult:
+              progress=None, patterns: list[SolvePattern] | None = None) -> SolutionResult:
     records = _sort_records(records, groups)
     partial = status != "done"
     winners = {r.space_group: r.winner for r in races}
@@ -731,8 +839,8 @@ def _assemble(*, phase, spec: SolveSpec, n_reflections: int, floor: float,
                and (g not in winners or x.assignment == winners[g])]
         if lay:
             ranked = _consensus(phase, g, lay[0], records, floor, spec.cluster_tol)
-            candidates.extend(_candidates(phase, g, lay[0], ranked, partial))
-        candidates.extend(_scored(phase, g, x, scored[x.assignment], floor, partial)
+            candidates.extend(_candidates(phase, g, lay[0], ranked, patterns, partial))
+        candidates.extend(_scored(phase, g, x, scored[x.assignment], floor, patterns, partial)
                           for x in layouts if x.space_group == g and x.assignment in scored)
         if lay or scored:
             took.append(g)
@@ -755,6 +863,7 @@ def _assemble(*, phase, spec: SolveSpec, n_reflections: int, floor: float,
         units_not_run=units_not_run, status=status, partial=partial, resumed=resumed,
         spec=spec.to_spec_spec(), phase=phase, n_reflections=n_reflections,
         chi2_floor=floor, timings=timings,
+        patterns=patterns,
         provenance=provenance)
 
 
@@ -807,12 +916,23 @@ def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveS
                     units: Sequence | None = None, space_groups: Sequence[str] | None = None,
                     biso: float | None = None, events=None, cancel=None, telemetry=None,
                     label: str | None = None,
-                    checkpoint: str | Path | None = None) -> SolutionResult:
+                    checkpoint: str | Path | None = None,
+                    weights: Sequence[float] | None = None) -> SolutionResult:
     """Solve a structure on a verified cell (module docstring).
 
     ``cost`` is the :class:`~rietx.solve.cost.SolveCost` of ``phase``'s
-    Pawley or Le Bail fit; ``instrument`` decides the radiation.  Declare
-    either ``composition`` (atoms per cell by species, placed on every
+    Pawley or Le Bail fit; ``instrument`` decides the radiation.  To score one
+    search against several patterns, X-ray and neutron among them, pass a list
+    of each, one instrument per cost in the same order, every cost from a fit of
+    ``phase``: χ²_data is then the sum of the patterns' own at ``weights``, one
+    positive number per pattern, all 1 by default
+    (:mod:`~rietx.solve.patterns`).  Every candidate's ``pattern_chi2_ratio``
+    says how each pattern alone stands to its floor, and the result's
+    ``patterns`` the cell each was extracted on.  Costs whose reflection lists
+    or axis order differ, and a cost paired with another's instrument, are
+    refused.  Another choice of cell with the same list, such as β for 180° − β,
+    is not: compare the cells in ``patterns``.
+    Declare either ``composition`` (atoms per cell by species, placed on every
     site-class assignment and raced) or ``units`` (free sites and rigid
     fragments, used as given).  ``priors`` is a
     :class:`~rietx.solve.chemistry.SolvePriors`, with no default: its σ,
@@ -863,12 +983,14 @@ def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveS
     if units is not None and any(_setting(g) != _setting(phase.space_group) for g in groups):
         raise SolveRefused("declared units sit on one group's site classes: search other "
                            "groups through composition=")
+    cost, instrument = _patterns(cost, instrument, weights)
     _refuse_list_misfits(cost, phase, groups)
     searches = _searches(cost, phase, instrument, priors, groups, composition, units, spec,
                          biso)
     floor = float(cost.chi2_floor)
-    cost_fp = cost_fingerprint(cost, Radiation.from_instrument(
-        instrument, sorted({sp for x in searches for sp in x.space.species})))
+    patterns = _pattern_rows(cost, instrument)
+    cost_fp = cost_fingerprint(cost, _radiation(
+        cost, instrument, sorted({sp for x in searches for sp in x.space.species})))
     spec_fp = spec_fingerprint(spec, phase, searches, priors)
     header = {"format": CHECKPOINT_FORMAT, "package_version": _VERSION, "cost": cost_fp,
               "spec": spec_fp}
@@ -904,6 +1026,7 @@ def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveS
                  polish_maxiter=spec.polish_maxiter, heartbeat_sweeps=spec.heartbeat_sweeps,
                  total_budget_seconds=spec.total_budget_seconds,
                  n_reflections=int(len(cost.d)), chi2_floor=floor,
+                 patterns=[p.model_dump(mode="json") for p in patterns],
                  resumed=resumed_from is not None, n_stages=total)
         races: list[RaceRecord] = []
         records: list[UnitRecord] = []
@@ -942,7 +1065,8 @@ def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveS
             status = "cancelled"
         out = _assemble(
             phase=phase, spec=spec, n_reflections=int(len(cost.d)),
-            floor=floor, groups=groups, races=races, layouts=[s.layout() for s in searches],
+            floor=floor, patterns=patterns, groups=groups,
+            races=races, layouts=[s.layout() for s in searches],
             records=records, status=status, units_not_run=run.not_run, timings=run.timings,
             resumed=resumed_from is not None,
             provenance=SolveProvenance(package_version=_VERSION,
@@ -983,7 +1107,9 @@ def merge_seed_results(results: Sequence[SolutionResult | str | Path]) -> Soluti
     def shared(r: SolutionResult) -> str:
         spec = r.spec.model_dump(exclude={"seeds", "control_seeds", *_RESUMABLE_FIELDS})
         return json.dumps([spec, r.phase.model_dump(mode="json"), r.chi2_floor,
-                           r.n_reflections, [x.model_dump(mode="json") for x in r.layouts],
+                           [x.model_dump(mode="json") for x in r.patterns or []],
+                           r.n_reflections,
+                           [x.model_dump(mode="json") for x in r.layouts],
                            [x.model_dump(mode="json") for x in r.races],
                            r.space_groups_searched], sort_keys=True)
 
@@ -1008,7 +1134,8 @@ def merge_seed_results(results: Sequence[SolutionResult | str | Path]) -> Soluti
         timings.update(r.timings)
     return _assemble(
         phase=first.phase, spec=spec, n_reflections=first.n_reflections,
-        floor=first.chi2_floor, groups=list(first.space_groups_searched), races=first.races,
+        floor=first.chi2_floor, patterns=first.patterns,
+        groups=list(first.space_groups_searched), races=first.races,
         layouts=first.layouts, records=list(records.values()), status=status,
         # a race or score unit every process runs counts as run when any did
         units_not_run=sorted({u for r in got for u in r.units_not_run} - set(records)),

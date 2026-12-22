@@ -11,13 +11,24 @@ and this module imports that file by path, so there is exactly one answer to
 "which files decide whether the dist is stale" (the WP sketched a JS hasher plus
 a Python re-implementation; that is two answers to one question, and this repo
 has paid for that shape before).
+
+Whose obligation freshness is depends on ``RIETX_STALE_DIST`` (WP-1313).  Unset
+or ``fail``, a stale dist fails the three freshness tests.  ``skip`` skips them,
+and ci.yml sets it once ``.github/workflows/gui.yml``'s switch makes the dist
+main's: a branch then carries sources only, and main rebuilds after the merge.
+Under ``skip`` the tests of the dist's content skip on a stale dist too, since
+the committed dist is then main's older build and not this branch's; gui.yml's
+``build`` job runs them on the branch's own build.  Every other test reads
+whatever dist is committed, stale or not.
 """
 
 from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -26,7 +37,41 @@ ROOT = Path(__file__).resolve().parent.parent
 GUI_DIR = ROOT / "gui"
 DIST = ROOT / "src" / "rietx" / "gui" / "static"
 
-REBUILD = "run `npm --prefix gui ci && npm --prefix gui run build` and commit the result"
+REBUILD = ("run `npm --prefix gui ci && npm --prefix gui run build`, and commit the result "
+           "unless the repository variable GUI_DIST_PUBLISH is on (gui.yml's header)")
+
+#: What a stale dist does to the freshness tests: ``fail`` or ``skip`` (WP-1313).
+STALE_DIST = os.environ.get("RIETX_STALE_DIST", "fail")
+if STALE_DIST not in ("fail", "skip"):
+    raise ValueError(f"RIETX_STALE_DIST={STALE_DIST!r}: use 'fail' or 'skip'")
+
+
+def _stale(message: str):
+    """Fail on a stale dist, or skip where the dist is main's to rebuild."""
+    if STALE_DIST == "skip":
+        pytest.skip(f"stale dist, left to main's rebuild (RIETX_STALE_DIST=skip): {message}")
+    pytest.fail(message)
+
+
+def _reads_the_branchs_build(build_info) -> None:
+    """Skip a test of the dist's content where the committed dist is main's stale build."""
+    if STALE_DIST != "skip":
+        return
+    recorded = json.loads((DIST / "build-info.json").read_text(encoding="utf-8"))
+    if (recorded["source_hash"], recorded["n_source_files"]) != tuple(build_info.source_hash(GUI_DIR)):
+        pytest.skip("stale dist: this reads main's older build, so gui.yml's `build` "
+                    "job runs it on this branch's own build (RIETX_STALE_DIST=skip)")
+
+
+def test_a_stale_dist_fails_unless_it_is_mains_to_rebuild(monkeypatch):
+    """The switch does what ci.yml relies on, in both positions."""
+    module = sys.modules[__name__]
+    monkeypatch.setattr(module, "STALE_DIST", "fail")
+    with pytest.raises(pytest.fail.Exception, match="stale"):
+        _stale("stale")
+    monkeypatch.setattr(module, "STALE_DIST", "skip")
+    with pytest.raises(pytest.skip.Exception, match="main's rebuild"):
+        _stale("stale")
 
 
 def _script(name: str):
@@ -67,9 +112,8 @@ def test_the_dist_matches_the_sources_it_was_built_from(build_info):
     """The freshness gate.  A mismatch is a stale dist, not a broken test."""
     recorded = json.loads((DIST / "build-info.json").read_text(encoding="utf-8"))
     digest, count = build_info.source_hash(GUI_DIR)
-    assert recorded["source_hash"] == digest, (
-        f"the committed dist was built from different sources — {REBUILD}")
-    assert recorded["n_source_files"] == count
+    if (recorded["source_hash"], recorded["n_source_files"]) != (digest, count):
+        _stale(f"the committed dist was built from different sources — {REBUILD}")
 
 
 def test_build_info_carries_nothing_time_varying(build_info):
@@ -83,10 +127,11 @@ def test_build_info_carries_nothing_time_varying(build_info):
     # …and rebuilding the stamp is idempotent
     again = dict(recorded)
     digest, count = build_info.source_hash(GUI_DIR)
-    assert (again["source_hash"], again["n_source_files"]) == (digest, count)
+    if (again["source_hash"], again["n_source_files"]) != (digest, count):
+        _stale(f"the committed dist was built from different sources — {REBUILD}")
 
 
-def test_the_page_references_no_external_asset():
+def test_the_page_references_no_external_asset(build_info):
     """The offline guarantee, executable.
 
     A strict-CSP or air-gapped machine must need no exception, so the page may
@@ -94,12 +139,11 @@ def test_the_page_references_no_external_asset():
     at runtime from ``/plotly.js`` out of the installed package; since WP-1461
     and WP-1462 no panel draws with it, so the dist asks for it nowhere.
     """
+    _reads_the_branchs_build(build_info)
     html = (DIST / "index.html").read_text(encoding="utf-8")
     # every built script, not just the entry: WP-1013 added chunks, and a
     # vendored library is exactly where a CDN fallback or a sourcemap URL hides
-    built = [("index.html", html),
-             # the rebuild's page (WP-2215) is held to the same guarantee
-             ("next.html", (DIST / "next.html").read_text(encoding="utf-8"))]
+    built = [("index.html", html)]
     built += [(p.name, p.read_text(encoding="utf-8"))
                                       for p in sorted((DIST / "assets").glob("*.js"))]
     # and every stylesheet, since an @font-face is where a font service's URL
@@ -119,14 +163,14 @@ def test_the_page_references_no_external_asset():
     assert 'src="/assets/app.js"' in html
 
 
-def test_the_rebuilds_fonts_are_the_manuals_and_only_the_rebuild_loads_them():
-    """The fonts `/next` sets are files in the dist, with their licences (WP-2215).
+def test_the_pages_fonts_are_the_manuals(build_info):
+    """The fonts the page sets are files in the dist, with their licences (WP-2215).
 
     Instrument Sans and IBM Plex Mono are the manual's own files (WP-2021),
-    byte for byte, so two copies cannot drift. Only the second build pass
-    copies them and only its stylesheet declares them, so today's page loads
-    none of them.
+    byte for byte, so two copies cannot drift. The stylesheet declares each
+    font the build copied, and no other.
     """
+    _reads_the_branchs_build(build_info)
     manual = ROOT / "docs" / "docs" / "_static" / "fonts"
     fonts = DIST / "fonts"
     names = sorted(p.name for p in fonts.iterdir())
@@ -136,13 +180,12 @@ def test_the_rebuilds_fonts_are_the_manuals_and_only_the_rebuild_loads_them():
         assert (fonts / name).read_bytes() == (manual / name).read_bytes(), name
     for family in ("InstrumentSans", "IBMPlexMono", "IBMPlexSans"):
         assert f"OFL-{family}.txt" in names, family
-    css = (DIST / "assets" / "next.css").read_text(encoding="utf-8")
+    css = (DIST / "assets" / "app.css").read_text(encoding="utf-8")
     declared = set(re.findall(r"""url\(["']?/fonts/([^"')]+)""", css))
     assert declared == {n for n in names if n.endswith(".woff2")}
-    assert "@font-face" not in (DIST / "assets" / "app.css").read_text(encoding="utf-8")
 
 
-def test_codemirror_is_split_out_and_off_the_boot_path():
+def test_codemirror_is_split_out_and_off_the_boot_path(build_info):
     """"The editor is fetched when the text pane opens" is a claim, so measure it.
 
     CodeMirror is the app's one real dependency (WP-1013) and it is a *separate*
@@ -154,6 +197,7 @@ def test_codemirror_is_split_out_and_off_the_boot_path():
     import. A stray static import in a panel would inline the whole library and
     neither symptom would show up in a test that only counts bytes.
     """
+    _reads_the_branchs_build(build_info)
     html = (DIST / "index.html").read_text(encoding="utf-8")
     app = (DIST / "assets" / "app.js").read_text(encoding="utf-8")
     vendor = DIST / "assets" / "vendor-cm.js"
@@ -162,14 +206,15 @@ def test_codemirror_is_split_out_and_off_the_boot_path():
     # the library is in the vendor chunk and not in the entry
     assert "@codemirror" not in app or "vendor-cm" in app
     assert "rectangularSelection" not in app, (
-        "CodeMirror was inlined into app.js — check that panels/Text.svelte "
+        "CodeMirror was inlined into app.js — check that next/Text.svelte "
         "still imports lib/editor.ts dynamically")
     # A size proxy for the same fault, with room.  It read `app < vendor`, which
     # had 0.6 % of headroom (326 108 against 328 006 bytes) and failed on the
     # first panel that added ~2 kB of its own.  An inlined library adds the
-    # chunk's whole size, so the entry would pass 2x the chunk; 1.5x leaves the
-    # app a further 160 kB of growth before it says anything.
-    assert len(app.encode()) < 1.5 * len(vendor.read_bytes())
+    # chunk's whole size.  The swap (WP-2378) made the rebuilt page the entry,
+    # 676 713 bytes against the chunk's 328 032, so 2.5x leaves it a further
+    # 143 kB of growth, and an inlined library (about 1 005 kB) still fails.
+    assert len(app.encode()) < 2.5 * len(vendor.read_bytes())
 
     # the page pulls the entry only; the chunk is named by the entry, on demand
     assert "vendor-cm" not in html
@@ -185,12 +230,13 @@ LAZY_CHART_CHUNKS = {
 }
 
 
-def test_the_chart_and_its_libraries_are_off_the_boot_path():
+def test_the_chart_and_its_libraries_are_off_the_boot_path(build_info):
     """The chart module and uPlot are fetched on the first draw, and svgcanvas
     on the first SVG export (WP-1461). A static import of any of the three from
     a panel inlines it into ``app.js`` and nothing else fails: the export row's
     one ``import {download}`` did it once, and 18.7 kB of chart code went onto
     every boot."""
+    _reads_the_branchs_build(build_info)
     html = (DIST / "index.html").read_text(encoding="utf-8")
     app = (DIST / "assets" / "app.js").read_text(encoding="utf-8")
     for chunk, marker in LAZY_CHART_CHUNKS.items():
@@ -210,7 +256,7 @@ def test_the_sources_the_digest_covers_are_the_ones_that_matter(build_info):
     covered = {build_info.relative(p, GUI_DIR)
                for p in build_info.source_files(GUI_DIR)}
     assert {"vite.config.ts", "tsconfig.json", "package.json",
-            "package-lock.json", "index.html", "next.html",
+            "package-lock.json", "index.html",
             "scripts/build_info.py", "scripts/vendor.py"} <= covered
     assert any(name.endswith(".svelte") for name in covered)
     assert any(name.endswith(".test.ts") for name in covered)
@@ -232,14 +278,16 @@ def test_the_vendored_chart_library_is_the_pinned_release(vendor):
     catches a copy that never got committed.
     """
     vendored = ROOT / "src" / "rietx" / "viz" / "static"
-    assert vendor.banner_version(vendored) == vendor.pin(GUI_DIR), (
-        f"the vendored uPlot is not the pinned release — {REBUILD}")
-    assert vendor.recorded(vendored) == {
-        package: vendor.pin(GUI_DIR, package) for package in vendor.PACKAGES}, (
-        f"the vendored copies are not the pinned releases — {REBUILD}")
+    # A pin bump with no build is a stale dist like any other (WP-1313).
+    if vendor.banner_version(vendored) != vendor.pin(GUI_DIR):
+        _stale(f"the vendored uPlot is not the pinned release — {REBUILD}")
+    if vendor.recorded(vendored) != {
+            package: vendor.pin(GUI_DIR, package) for package in vendor.PACKAGES}:
+        _stale(f"the vendored copies are not the pinned releases — {REBUILD}")
     names = {name for files in vendor.PACKAGES.values() for name in files.values()}
     missing = names - {p.name for p in vendored.iterdir()}
-    assert not missing, f"not vendored: {sorted(missing)} — {REBUILD}"
+    if missing:
+        _stale(f"not vendored: {sorted(missing)} — {REBUILD}")
 
 
 def test_nothing_gitignores_the_dist():
@@ -253,8 +301,8 @@ def test_nothing_gitignores_the_dist():
     """
     import subprocess
 
-    files = [DIST / "index.html", DIST / "next.html", DIST / "build-info.json",
-             DIST / "assets" / "app.css", DIST / "assets" / "next.css", *sorted((DIST / "assets").glob("*.js"))]
+    files = [DIST / "index.html", DIST / "build-info.json",
+             DIST / "assets" / "app.css", *sorted((DIST / "assets").glob("*.js"))]
     # --no-index because check-ignore consults the index first, and answers for
     # a *tracked* file without asking the ignore rules at all: every file here
     # is committed, so without it this test was green while asking nothing
@@ -281,7 +329,6 @@ def test_nothing_gitignores_the_dist():
 #: the entry point go missing — so they are enumerated.
 BUILD_INPUTS = (
     "index.html",          # vite's entry module; the one that broke
-    "next.html",           # the rebuild's page, a second entry (WP-2215)
     "vite.config.ts",
     "svelte.config.js",
     "tsconfig.json",
@@ -321,6 +368,9 @@ def test_a_fresh_clone_can_rebuild_the_frontend():
 def wheel_entries(tmp_path_factory):
     """``{name: uncompressed size}`` of the built wheel, built once.
 
+    Built as ``release.yml`` builds it, the sdist first and the wheel from the
+    sdist, so a file the sdist's include list misses is missing here (WP-2377).
+
     Several questions are asked of it (what must be in, what must not, how big
     the package data is), and a wheel build is seconds rather than
     milliseconds, so the module fixture is pinned to one worker by
@@ -335,7 +385,7 @@ def wheel_entries(tmp_path_factory):
         pytest.skip("uv is not installed; wheel packaging is checked in CI")
     out = tmp_path_factory.mktemp("wheel")
     build = subprocess.run(
-        ["uv", "build", "--wheel", "--out-dir", str(out)],
+        ["uv", "build", "--out-dir", str(out)],
         cwd=ROOT, capture_output=True, text=True)
     assert build.returncode == 0, build.stderr[-2000:]
     wheel = glob.glob(str(out / "*.whl"))[0]
@@ -358,13 +408,12 @@ def test_the_dist_is_in_the_wheel(wheel_names):
     """
     inside = wheel_names
     wanted = ["rietx/gui/static/index.html", "rietx/gui/static/assets/app.css",
-              "rietx/gui/static/next.html", "rietx/gui/static/assets/next.css",
               "rietx/gui/static/build-info.json"]
     # every chunk, so a new one cannot ship as a 404 at the moment the pane that
     # needs it is opened
     wanted += [f"rietx/gui/static/assets/{p.name}"
                for p in sorted((DIST / "assets").glob("*.js"))]
-    # the rebuild's fonts, each with its licence beside it as the OFL requires
+    # the page's fonts, each with its licence beside it as the OFL requires
     wanted += [f"rietx/gui/static/fonts/{p.name}" for p in sorted((DIST / "fonts").iterdir())]
     # the agent skill rides the same build (WP-1003, retargeted from the single
     # AGENT_PROTOCOL.md by WP-1304): force-included as package data so a

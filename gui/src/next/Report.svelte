@@ -36,9 +36,11 @@
   let {
     head = null,
     busy = false,
+    watching = false,
     shown = true,
     chi2 = null,
     diagnostics = [],
+    read = [],
     applied = $bindable(null),
     say = (_kind: LineKind, _text: string) => {},
     onapply = async (_kind: string, _paths: string[], _call: string): Promise<any> => null,
@@ -47,12 +49,17 @@
   }: {
     head?: string | null;
     busy?: boolean;
+    /** another process refines: `busy` for good, and every finished step reads */
+    watching?: boolean;
     /** whether the tab is up: the report is read only then */
     shown?: boolean;
     /** the last result's χ², for the observed Δχ² of an applied action */
     chi2?: number | null;
     /** the result's own diagnostics (`/api/result`), which the frame holds */
     diagnostics?: FitDiagnostic[];
+    /** what reading the project repaired or assumed, error first
+     *  (`readDiagnostics`, WP-1522): shown whether or not a fit exists */
+    read?: FitDiagnostic[];
     /** the applied suggestion, until it is undone or dismissed. The frame
      *  holds it and follows the head (`followApplied`), so closing the
      *  bottom panel, which unmounts this tab, keeps the toast and its Undo */
@@ -95,15 +102,21 @@
       ? applied.chi2_before - chi2 : null);
 
   $effect(() => {
-    const at = head, up = shown, running = busy;
+    const at = head, up = shown, running = busy && !watching;
     // idle only: Layers 1-2 read the compiled model a stage would be
     // rewriting, so mid-run the route 409s and the tab keeps what it has
     if (!up || running || at === readAt) return;
+    // a watched fit moves the head every stage, faster than a report is made:
+    // one read at a time, then the newest
+    if (watching && loading) return;
     void load(at);
   });
 
+  let loading = $state(false);
+
   async function load(at: string | null) {
     readAt = at;
+    loading = true;
     const mine = ++loadSeq;
     try {
       const payload = await api.report();
@@ -123,6 +136,8 @@
       } else {
         loadError = (exc as Error).message;
       }
+    } finally {
+      loading = false;
     }
   }
 
@@ -173,6 +188,28 @@
   {#if refusal}<p class="bad line1">{refusal}</p>{/if}
   {#if loadError}<p class="bad line1">{loadError}</p>{/if}
 
+  <!-- what the readers repaired or assumed when the project was opened
+       (WP-1522), before any fit's report: a repair changes how the next fit
+       moves, so it reads here before one runs. A row folds as a fit's does:
+       the server's `full` opens the errors, the rest name what they are a
+       warning under -->
+  {#if read.length}<div class="onopen">
+    <h3>Diagnostics on open</h3>
+    {#each read as d, i (`${i}:${d.code}`)}
+      {@const under = underNote(d)}
+      <details class="fitdiag readdiag" open={d.full === true}>
+        <summary title="Show or hide the details">
+          <span class={diagnosticTone(d.level)}>{d.level}</span>
+          <span><Help for="diagnostics:{d.code}">{d.code}</Help></span>
+          {#if under}<span class="muted">{under}</span>{/if}
+          {#if d.where?.length}<span class="paths mono muted">{d.where.join("  ")}</span>{/if}
+        </summary>
+        <p>{d.message}</p>
+        {#if d.suggestion}<p class="muted">{d.suggestion}</p>{/if}
+      </details>
+    {/each}
+  </div>{/if}
+
   {#if !report}
     <!-- a checkout (Undo among them) clears the fit server-side, so the
          empty state says how to get one back (today's panel's sentence) -->
@@ -212,7 +249,7 @@
       {#each fitDiagnostics as d, i (`${i}:${d.code}`)}
         {@const under = underNote(d)}
         <details class="fitdiag" open={d.full === true}>
-          <summary>
+          <summary title="Show or hide the details">
             <span class={diagnosticTone(d.level)}>{d.level}</span>
             <span><Help for="diagnostics:{d.code}">{d.code}</Help></span>
             {#if under}<span class="muted">{under}</span>{/if}
@@ -243,8 +280,8 @@
           {#if tt}
             <button class="link mono" title="Frame where this was measured" onclick={() => frame(tt[0], tt[1])}>{tt[0].toFixed(2)}°</button>
           {/if}
-          {#if arm?.can_apply}
-            <button class="ghost" disabled={busy} title={arm.api_call ?? ""}
+          {#if arm?.can_apply && !watching}
+            <button class="ghost" disabled={busy} title={`Apply this change${arm.api_call ? `\n${arm.api_call}` : ""}`}
               onclick={() => apply(row.action.kind, row.action.parameter_paths, arm.api_call ?? "")}>Apply</button>
           {/if}
         </div>
@@ -298,7 +335,7 @@
     <!-- Layer 1's per-region coefficients: reading them needs to know what a
          gate is, so they sit behind a disclosure (row 171) -->
     <details class="advanced" bind:open={advanced}>
-      <summary>Advanced</summary>
+      <summary title="Show or hide the detailed evidence">Advanced</summary>
       {#if report.trends?.length}
         <h3>Trends</h3>
         {#each report.trends as trend (trend.observable)}
@@ -332,10 +369,10 @@
         </table>
       {/if}
       {#each (report.texture ?? []).filter((t: any) => t.detected) as t (t.phase_index)}
-        <p>Texture: phase {t.phase_index} along {t.best_axis?.join("")}, <span class="mono">r = {num(t.march_coefficient).toFixed(3)}, R² {num(t.r2).toFixed(2)}</span></p>
+        <p>Texture: phase {t.phase_index + 1} along {t.best_axis?.join("")}, <span class="mono">r = {num(t.march_coefficient).toFixed(3)}, R² {num(t.r2).toFixed(2)}</span></p>
       {/each}
       {#each (report.strain ?? []).filter((s: any) => s.detected) as s (s.phase_index)}
-        <p>Strain: phase {s.phase_index} directional by <span class="mono">{num(s.anisotropy).toFixed(1)}×</span>{s.separable ? "" : ", its patterns unresolved"}</p>
+        <p>Strain: phase {s.phase_index + 1} directional by <span class="mono">{num(s.anisotropy).toFixed(1)}×</span>{s.separable ? "" : ", its patterns unresolved"}</p>
       {/each}
     </details>
   {/if}
@@ -377,6 +414,17 @@
 
   h3 {
     margin: 14px 0 4px;
+  }
+
+  /* the read's diagnostics lead the tab: no gap above their heading, and the
+     gap below that a heading keeps above it, so the fit's report starts as a
+     section does */
+  .onopen {
+    margin-bottom: 14px;
+  }
+
+  .onopen > h3 {
+    margin-top: 0;
   }
 
   .line1 {

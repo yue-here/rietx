@@ -367,7 +367,7 @@ def run(bench: dict | None = None, *, sets: list[str] | None = None,
                 out.parent.mkdir(parents=True, exist_ok=True)
                 out.write_text(json.dumps(_report(bench, records, budget_seconds,
                                                   max_candidates), indent=1),
-                               encoding="utf-8")
+                               encoding="utf-8", newline="\n")
     return _report(bench, records, budget_seconds, max_candidates)
 
 

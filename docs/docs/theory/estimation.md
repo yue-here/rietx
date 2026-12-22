@@ -216,7 +216,13 @@ curvature of $S$: $2.2\times10^{-5}$ against $3.4\times10^{5}$ for a moment
 angle $3\times10^{-8}$ rad from such a direction. So once rejected steps have
 raised λ to 100, the driver measures $\tfrac12\,\partial^2 S/\partial\theta_i^2$
 by a central second difference along the parameter the last rejected step
-moved furthest for its size. Where that curvature is positive and larger than
+moved furthest for its size. Where the central difference would leave the box,
+as for a parameter on its bound, the difference is one-sided into the box, as
+numerical differentiation does at a bound. A parameter on the face of a linear
+inequality, such as the bound of a tied parameter, is measured the same way,
+from the side the inequality allows. The Stephens strain cone is the exception.
+Its face is a square-root kink, where no second difference reads a curvature,
+so a parameter there is not measured. Where that curvature is positive and larger than
 $A_{ii} + \lambda D_{ii}^2$, it replaces $A_{ii}$ for the rest of the stage, and
 λ starts again. Each parameter is measured at most once a stage this way. A
 held curvature is measured again before the stage may stop, and dropped if it
@@ -353,11 +359,10 @@ of $\chi^2_1$, with the same floor-at-one convention as the covariance scale.
 Two gates keep the ranking honest, the Layer-1 discipline one call over. The
 free block absorbs some candidates' columns, and those are reported
 non-separable and carry no score; the same projection caps the $1/(1-R^2)$
-inflation of near-collinear gains. Candidates whose projected columns are
-pairwise indistinguishable come back as one unresolved group carrying a joint
-gain, which is a tie. As with indexing there is no `.best`, and
-`best_or_none()` answers `None` whenever the evidence does not choose one
-parameter.
+inflation of near-collinear gains. Indistinguishable columns form one
+unresolved group with a joint gain, a tie. A bound caps a gain at
+$\alpha(2-\alpha)\,\Delta\chi^2_j$, $\alpha=\min(1,d/|\delta^\ast|)$ for room $d$,
+zero facing out. `best_or_none()` is `None` when evidence or ΔBIC does not choose.
 
 A gain that clears the floor is then read as a model-selection answer, ΔBIC
 {cite}`schwarz1978`, and that needs a premise the gain does not: Schwarz's
@@ -394,3 +399,33 @@ takes the fit without a parameter and the fit with it, and returns
 parameter, so their disagreement is information: a multi-parameter block whose
 joint ΔBIC is positive while no member's $t$ clears 2, or an $f$ that moved
 between the fits.
+
+### A held parameter along a series
+
+A series that holds a calibrated parameter quotes esds that assume the held
+value is right. Each pattern then reports, for every held path, how far its
+data would move that value if it were freed alone beside the fit's free
+parameters. The same projection gives the Gauss-Newton step and the esd the
+freed fit would quote, since $[(J^\top J)^{-1}]_{jj} = 1/\tilde{\jmath}^{\top}\tilde{\jmath}$,
+so the step over its esd is
+
+```{math}
+:label: est-held-shift
+
+\frac{\delta_j}{\sigma_j} \;=\;
+-\,\frac{\tilde{\jmath}^{\top} \tilde{r}}
+        {\sqrt{\bar\chi^2\, \tilde{\jmath}^{\top} \tilde{\jmath}}},
+\qquad \bar\chi^2 = \min(\chi^2_{\mathrm{red}},\, 1),
+```
+
+{source}`rietx.optimize.statistics.one_parameter_shifts`
+
+the signed square root of {eq}`est-suggest` over $\bar\chi^2$. It is the
+shift/esd of the freed fit's first cycle {cite}`mccusker1999`, with the esd
+read as the convergence test reads it: no Bérar-Lelann factor, and
+$\chi^2_{\mathrm{red}}$ at no more than 1, so the misfit a wrong held value
+causes cannot widen the esd and hide it. On a synthetic LaB₆ ramp with the
+zero shift held 2×10⁻⁴° from the truth it read −15 to −19 on all seven
+patterns, and a refit freeing it moved it by the predicted number of esds to
+within 0.03 %. Held at the truth it read between −2.1 and +1.6.
+`SeriesEntry.held_shift_over_esd` carries it with no threshold.

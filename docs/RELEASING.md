@@ -76,19 +76,23 @@ which is the backlog this rule exists to prevent.
    and jax (WP-1506, WP-1547). So a commit on `main` has already passed them,
    and the workflow refuses a tag that is not on `main` for exactly that
    reason.
-4. Check that three nightly jobs are green on that commit
-   (`gh run list --workflow nightly.yml`): `fast suite (Windows)`, and the
-   fast suite on Linux under Python 3.12 and 3.13. This is the pre-upload gate
+4. Check that four nightly jobs are green on that commit: `fast suite
+   (Windows)`, the fast suite on Linux under Python 3.12 and 3.13, and the
+   slow suite, `full`. Start the run with `gh workflow run nightly.yml --ref
+   main`, and read it by job, since a run on `main` titled `nightly (slow)`
+   skips the other three. This is the pre-upload gate
    WP-1003 established for Windows: the classifiers claim it, and the claim
    ships only verified. The middle two Pythons joined it when they left the
-   per-push matrix (WP-1547). No workflow can wait the ~2 h this takes, so it
+   per-push matrix (WP-1547). No workflow can wait the 2-4 h this takes, so it
    is asserted by a person at step 6.
 
-   The `full` job is read here and does not gate. It runs the slow acceptance
-   suites, and it was red on 27 of the 60 nightlies to 2026-10-10. Each red
-   stretch was one acceptance test failing whatever the Python version, for up
-   to 15 days, and v1.2.0 and v1.3.0 shipped during one. A release that
-   should wait for an acceptance test is the maintainer's call at step 6.
+   `full` joined the gate on 2026-12-22 (WP-2413), when a reviewer stopped
+   running the whole slow suite before each merge. So this is where a release
+   is proven on the real data. A red one is read first. For a lost runner or a
+   time limit, re-run the job (`gh run rerun <id> --failed`). Any other red is
+   fixed on `main` before the tag, or the maintainer lets that named test
+   through at step 6. 17 of the job's 22 reds from 2026-11-01 to 12-21 were
+   noise, so expect to read one.
 5. Tag `vX.Y.Z` and publish the GitHub release from the notes file. This reads
    as one command and is three, because `--verify-tag` requires the tag to
    already be on the remote:
@@ -158,7 +162,9 @@ chooses them on every deploy from the releases that carry a manual asset.
 Pruning needs no step: a minor older than the sixth newest is simply not
 fetched. To keep more or fewer, change `KEEP_MINORS` there. To drop one
 release's manual early, delete its asset (`gh release delete-asset vX.Y.Z
-rietx-docs-X.Y.Z.tar.gz`) and re-run `pages.yml`.
+rietx-docs-X.Y.Z.tar.gz`) and re-run `pages.yml`. Either way the minor's
+address keeps a redirect page for each manual page, into the same page under
+`stable/` (WP-2372). An installed release's help links name that address.
 
 ## Trusted publishing
 

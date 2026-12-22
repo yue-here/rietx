@@ -1,0 +1,79 @@
+# Working with your agent in the window
+
+Your coding agent can work on the project you have open. It fits in a copy of its
+own and offers you the result. The `Agent` tab of the right panel holds both sides
+of that work in one list, oldest first. This page is for the person at the window.
+{ref}`gui-attach` has the calls the agent makes.
+
+## Working with your agent
+
+Ask your agent to work in the open window. It reaches the window with
+`rietx.gui.attach()`, and the tab's head then says what it is doing.
+
+| The head says | Meaning |
+|---|---|
+| `No agent yet` | none has reached this window since the project opened |
+| `Agent is waiting for you` | it gets your next note or answer at once |
+| `Agent has read your note` | it has the note and has said nothing since |
+| `Agent has read your answer` | it has your `Accept`, `Decline…`, `Go back…` or `Stop`, and has said nothing since |
+| `Agent is working` | the last row of the list names the work |
+| `Agent is fitting` | a fit runs in its copy |
+| `Agent is not listening` | it gets your note when it next looks |
+
+Each row says who did the work, `You` or `Agent`, and gives Rwp before and after a
+fit. A row with neither name was made outside the window, or by an older version.
+Click a row to see its steps. The step you stand at is tinted.
+
+### Notes
+
+Type in the box at the foot and press `Enter`. The note is marked `sent`, and then
+`read` once the agent has it. If you have zoomed the graph, the note carries that 2θ
+range, and the line under the box says so. At full scale it carries none.
+
+The window shows what the agent changed and the titles it gives its work. The agent's
+own replies stay where you talk to it.
+
+### Proposals
+
+A proposal is a row with a title. The count beside the tab's name is how many wait.
+While another tab is up, the status bar says `Agent proposes:` and the title. Click
+that to open the tab.
+
+| Button | Does |
+|---|---|
+| `Compare` | draws the proposed fit over yours in violet, with its difference below. `Largest difference` then zooms to where the two fits differ most, in esd. |
+| `Accept` | makes it the current step. `Go back…` returns to the step you last chose yourself. |
+| `Decline…` | leaves your fit where it is, and asks for a reason. The reason is optional, and the agent reads it. |
+
+A proposal can change more than parameters. Its row names each 2θ range and excluded
+region it offers, and each hold of yours it releases. Where it changes how a phase is
+fitted, the row says so in the words of the Parameters panel's switch, as in
+`Fits by Pawley`. Accepting applies them with the steps, and going back puts yours back. Where two fits count different
+channels, the row gives one Rwp, because the two do not compare.
+
+Nothing is deleted. A proposal you decline or go back from stays in History, marked
+`declined`. `⌘Z` goes back one step at a time.
+
+### Approval or auto
+
+The menu at the tab's head says what happens to a proposal.
+
+| Mode | A proposal |
+|---|---|
+| `Approval` | waits for `Accept` or `Decline…` |
+| `Auto` | becomes the current step as it arrives, and its row opens with the reason showing |
+
+Every project opens in Approval. Only you can change the mode.
+
+In Auto the window still asks you in five cases, and the row names the one that
+applies. You have edits you have not applied. Your own fit was running. You have
+gone on to another step since the agent took its copy. The proposal builds on one
+you declined or went back from. The agent had not read your last note or answer.
+
+### The agent's fit
+
+While a fit runs in the agent's copy, its calculated curve is drawn under yours,
+dashed, and moves at the end of each stage. The last row gives the stage and the Rwp.
+`Stop` ends that fit and tells the agent. A fit in its last moments can still finish.
+A fit over part of the pattern draws that part, and the row gives its range. A fit
+that ends with no proposal leaves a row marked `not proposed`.

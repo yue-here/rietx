@@ -733,6 +733,25 @@ def test_a_mismatched_checkpoint_is_refused_by_name(acr, tmp_path):
                     checkpoint_every_s=5.0, total_budget_seconds=1e6), checkpoint=ck)
 
 
+def test_a_checkpoint_of_the_old_format_is_refused(acr, tmp_path):
+    """A ``/1`` file of this same package version, which a development install can
+    hold: its records lack each pattern's chi2 (WP-2345)."""
+    spec = _spec(seeds=(0,), control_seeds=(), sweeps=1000)
+    ck = tmp_path / "old.ckpt"
+    acr.solve(spec, checkpoint=ck)
+    payload = json.loads(ck.read_text(encoding="utf-8"))
+    assert payload["format"] == "rietx-solve-checkpoint/2"
+    payload["format"] = "rietx-solve-checkpoint/1"
+    ck.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(wf.CheckpointMismatch) as err:
+        acr.solve(spec, checkpoint=ck)
+    assert err.value.field == "version"
+    message = str(err.value)
+    assert "written by 'rietx-solve-checkpoint/1'" in message
+    assert "this run is 'rietx-solve-checkpoint/2'" in message
+    assert "Delete it to start again" in message
+
+
 def test_a_killed_checkpoint_write_leaves_the_last_one_whole(tmp_path, monkeypatch):
     ck = tmp_path / "a.ckpt"
     wf.write_checkpoint(ck, {"n": 1, "pad": "x" * 5000})
@@ -911,10 +930,13 @@ def test_an_assignment_with_no_free_parameter_is_scored_once_and_listed(cscl):
     assert [c.rank for c in res.candidates] == list(range(1, 13))
 
 
-def test_a_mixed_composition_scores_the_fixed_and_races_the_rest(cscl):
+def test_a_mixed_composition_scores_the_fixed_and_races_the_rest(cscl, tmp_path):
     """SrO₂ in P4/m: 28 assignments, 20 fixed.  The 20 are scored once; the
-    race and the seeds run on the 8 with a free parameter, as before."""
-    res = cscl.solve(composition={"Sr": 1, "O": 2}, biso=1.0)
+    race and the seeds run on the 8 with a free parameter, as before.  A
+    ``score`` unit is one evaluation and is not checkpointed, so the file holds
+    the kinds of unit it held before, and a resume returns the same answer."""
+    ck = tmp_path / "mixed.ckpt"
+    res = cscl.solve(composition={"Sr": 1, "O": 2}, biso=1.0, checkpoint=ck)
     kinds = [r.kind for r in res.records]
     assert res.status == "done" and kinds.count("score") == 20
     assert res.races[0].n_assignments == 8 and len(res.races[0].rounds[0].ran) == 8
@@ -922,6 +944,14 @@ def test_a_mixed_composition_scores_the_fixed_and_races_the_rest(cscl):
     assert res.races[0].winner not in scored
     assert sum(c.n_finders == 0 for c in res.candidates) == 20
     assert {c.assignment for c in res.candidates if c.n_finders > 0} == {res.races[0].winner}
+    payload = json.loads(ck.read_text(encoding="utf-8"))
+    assert {u.split(":")[0] for u in payload["finished"]} == {"race", "seed", "control"}
+    # as if stopped before its control seed
+    payload["finished"] = {u: v for u, v in payload["finished"].items()
+                           if not u.startswith("control")}
+    ck.write_text(json.dumps(payload), encoding="utf-8")
+    again = cscl.solve(composition={"Sr": 1, "O": 2}, biso=1.0, checkpoint=ck)
+    assert again.resumed and again.comparable_json() == res.comparable_json()
 
 
 def test_declared_units_with_no_free_parameter_are_scored_once(cscl):

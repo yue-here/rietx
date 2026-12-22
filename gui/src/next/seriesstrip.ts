@@ -147,9 +147,9 @@ export function laneOf(key: string, a: SeriesAnswer, pts: readonly StripPoint[],
     case "iterations":
       return { key, label: "Iterations", unit: null, kind: "line", values: pts.map((p) => p.iterations) };
     case "model":
-      // the Results table's "Started from" column, where it reads "model"
-      return { key, label: "From model", unit: null, kind: "marks",
-               values: pts.map((p) => (p.rung !== null && startedFromAt(p.rung, fromFirst) === "model"
+      // the Results table's "Started from" column, where it reads "starting model"
+      return { key, label: "Starting model", unit: null, kind: "marks",
+               values: pts.map((p) => (p.rung !== null && startedFromAt(p.rung, fromFirst) === "starting model"
                  ? 1 : 0)) };
     case "warnings":
       return { key, label: "Warnings", unit: null, kind: "count", values: pts.map((p) => p.warnings) };
@@ -278,7 +278,7 @@ export function stripReadout(p: StripPoint, n: number, axis: string,
   const verdicts = p.marks.map((c) => markWord(trace, c)).join(", ");
   return {
     items: [
-      { id: "pattern", label: "Pattern", value: `${p.label} · ${p.index + 1} of ${n}`, slot: 22, left: true },
+      { id: "pattern", label: "Pattern", value: `${p.label} (${p.index + 1} of ${n})`, slot: 22, left: true },
       { id: "x", label: splitAxis(axis).name || "x", value: p.x === null ? "—" : String(p.x), slot: 8 },
       { id: "rwp", label: "Rwp", value: p.rwp === null ? "—" : `${p.rwp.toFixed(2)} %`, slot: 8 },
       { id: "warnings", label: "Warnings", value: String(p.warnings), slot: 3 },

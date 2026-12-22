@@ -340,14 +340,20 @@ def test_the_solve_reads_every_source_kind_as_the_forward_model_does(kind):
     bank, which the forward model scatters off scattering lengths, was scored
     with X-ray form factors.  The oracle is the compile's own choice (its sites
     carry ``b_coh`` exactly when it resolved neutron lengths), for every kind
-    the schema's union holds, so a new kind lands here unclassified."""
+    the schema's union holds, so a new kind lands here unclassified.  The check
+    that a cost was given its own fit's instrument reads the same choice."""
+    from types import SimpleNamespace
+
     from rietx.schemas.instrument import NEUTRON_SOURCE_KINDS
+    from rietx.solve.patterns import mispaired
 
     ins, model = _compiled_for(kind)
     assert ins.source.kind == kind
     forward = model.phases[0].sites.b_coh is not None
     assert Radiation.from_instrument(ins, ["Si"]).neutron == forward
     assert (kind in NEUTRON_SOURCE_KINDS) == forward
+    assert mispaired([SimpleNamespace(neutron=forward, wavelength=None)], [ins]) is None
+    assert mispaired([SimpleNamespace(neutron=not forward, wavelength=None)], [ins])
 
 
 @pytest.mark.skipif(not compiled.available(), reason="the rietx-kernels wheel did not load")

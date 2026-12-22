@@ -497,7 +497,9 @@ def test_an_unplaceable_species_does_not_enumerate_the_others():
 
     The cap is checked on the joint count, so a species with no placement must
     not leave another one's placements to be built unbounded first.  1 000 B
-    took 35 s that way; the 15 s is a runaway guard, not a timer.
+    took 35 s that way; the 15 s is a runaway guard, not a timer.  The count
+    itself was cubic in the atoms and took 4-12 s of it, so load failed the row
+    (WP-2413); with the running sum it takes well under a second.
     """
     import time
 

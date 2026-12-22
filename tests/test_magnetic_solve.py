@@ -43,7 +43,7 @@ import pytest
 import rietx as rx
 import rietx.strategy.magnetic as _magnetic_module
 from rietx.crystallography.magnetic.form_factor import assumed_lande_g
-from rietx.crystallography.magnetic.isotropy import candidates
+from rietx.crystallography.magnetic.isotropy import analyse, candidates
 from rietx.crystallography.magnetic.moments import SEED_TILT, tilted_seed, warm_seed
 from rietx.crystallography.symmetry import (
     resolve_group,
@@ -739,6 +739,298 @@ def test_widening_the_tie_hands_the_decision_to_the_next_key_and_says_so(a_type,
 
 @pytest.mark.slow
 @pytest.mark.xdist_group("magnetic-solve-a-type")
+def test_a_direction_a_stage_held_is_still_charged_by_the_dbic(a_type, monkeypatch):
+    """ΔBIC charges the class's moment dimension, fixed before any fit, and a
+    direction the flat-moment hold froze is charged (ruled on #1576, Q14).
+
+    Positive arm: on this fixture class 62.441's polar angle reaches 0 and the
+    hold freezes its azimuth, so the class has two free moment rows and three
+    amplitudes.  Charging the free rows moved its ΔBIC by ln N_eff at
+    unchanged χ².  Every class here has one site with nothing the powder
+    cannot see, so each is charged its ``determinable_amplitudes``, held row
+    or not, and ``n_moment_parameters`` is that charge.
+    """
+    import rietx.report.layer2 as layer2
+
+    ref, data, _truth = a_type
+    calls = []
+    real = layer2.delta_bic
+
+    def dbic(chi2_r, chi2_f, n_points, n_added, *, n_effective=None):
+        out = real(chi2_r, chi2_f, n_points, n_added, n_effective=n_effective)
+        calls.append((out, n_added))
+        return out
+
+    monkeypatch.setattr(layer2, "delta_bic", dbic)
+    solved = rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+")
+    charged = dict(calls)
+    refined = [t for t in solved.trials if t.status == "refined"]
+    held = [t for t in refined if any(".moment." in p for p in t.held)]
+    assert held, "the positive arm no longer holds a moment row: no class tests it"
+    for t in refined:
+        assert t.determinable_amplitudes == t.free_amplitudes
+        assert t.n_moment_parameters == t.determinable_amplitudes
+        assert charged[t.delta_bic] == t.n_moment_parameters
+    for t in held:
+        free = sum(1 for p in t._result.parameters
+                   if ".moment.dof" in p.path and p.vary)
+        assert free < t.n_moment_parameters, (t.bns_number, free)
+
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("magnetic-solve-a-type")
+def test_a_class_whose_every_modulus_is_at_its_floor_says_its_dbic_is_not_regular(
+        a_type_solution):
+    """Where a class's moduli sit at the floor the model is singular, BIC's
+    regular asymptotics do not hold, and the ranking of such a class carries
+    that caveat (ruled on #1576, Q14).  Positive arm: class 62.446 ends inside
+    the floor on this fixture; the other three are far from it."""
+    from rietx.schemas.structure import MOMENT_FLOOR_MU_B
+
+    solved = a_type_solution
+    floored = {t.class_index for t in solved.trials if t.status == "refined"
+               and t.moments
+               and all(abs(m.magnitude) <= MOMENT_FLOOR_MU_B for m in t.moments)}
+    assert floored, "no class ends at the floor: the positive arm is gone"
+    said = {i for i in {t.class_index for t in solved.trials} for c in solved.caveats
+            if c.startswith(f"class {i}: every moment modulus sits at its floor")}
+    assert said == floored, (said, floored, solved.caveats)
+    assert not any(t.class_index in floored for t in solved.trials
+                   if t in _magnetic_module._eligible_trials(solved.trials))
+
+
+def _trirutile(moment=None, magnetic=None) -> Phase:
+    """One cation on 4e of P4₂/mnm, the Cr₂WO₆ site; round numbers typed here."""
+    return Phase(
+        name="trirutile", space_group="P 42/m n m", cell=_cell(4.58, 4.58, 8.85),
+        atoms=[_atom("Cr1", "Cr", (0.0, 0.0, 0.3315), moment=moment)],
+        magnetic_symmetry=magnetic)
+
+
+#: A flat pattern to d = 1.32 Å at ``LAMBDA_CW``: the free-row rank reads
+#: reflections only, never counts, so no intensity is needed.
+FLAT = rx.PatternData(two_theta=GRID.tolist(), intensity=[1.0] * len(GRID))
+
+
+def _plan(*globs):
+    stages = [rx.Stage("scale", ["phases.*.scale"])]
+    if globs:
+        stages.append(rx.Stage("moment", ["phases.*.scale", *globs]))
+    return rx.RefinementPlan(stages=stages)
+
+
+PACKAGE_MOMENTS = "phases.*.atoms.*.moment.dof*"
+
+
+def _per_site_sum(sets, candidate) -> int:
+    """Each site's ``determinable_amplitudes`` added up, the count the ΔBIC
+    charged before it charged the joint rank: the family whose operator list
+    is the class's, on every named site."""
+    ops, cent = candidate.group.xyz_strings()
+    key = (frozenset(ops), frozenset(cent))
+    total = 0
+    for _label, cs in sets:
+        for i, other in enumerate(cs):
+            o_ops, o_cent = other.group.xyz_strings()
+            if (frozenset(o_ops), frozenset(o_cent)) == key:
+                total += int(cs.determinable[i]) if cs.determinable else 0
+                break
+    return total
+
+
+def _child(parent, candidate, labels, ions):
+    """The trial's statement and Refinement as ``solve_magnetic`` states them
+    (``_supercell``, then ``anti_translation_ties`` in the tie register)."""
+    from rietx.crystallography.magnetic.supercell import anti_translation_ties
+
+    statement, _route = _magnetic_module._supercell(
+        parent, candidate, species=list(labels), ions=ions, magnitude=2.0,
+        nuclear_group="parent")
+    structure = rx.Structure(phases=[statement.phase])
+    ref = rx.Refinement(structure, neutron())
+    ties = anti_translation_ties(structure.phases[0], 0)
+    for target, source, scale, offset in ties:
+        ref.tie(target, source, scale=scale, offset=offset)
+    return structure, ref, ties
+
+
+@pytest.mark.parametrize("parent, site, k, bns, ion, k_charged", [
+    (tetragonal, (0.0, 0.0, 0.0), (0, 0, "1/2"), "124.360", "Mn3+", 1),
+    (_trirutile, (0.0, 0.0, 0.3315), (0, "1/2", "1/2"), "2.7", "Cr3+", 4),
+], ids=["P4/mmm-124.360", "P4_2/mnm-2.7"])
+def test_a_tied_moment_whose_source_a_stage_frees_is_not_caller_fixed(
+        parent, site, k, bns, ion, k_charged):
+    """At k ≠ 0 a trial ties each anti-translated moment to its source
+    (``anti_translation_ties``) in the Refinement's own tie register.  A plan
+    that frees exactly the model's free moment rows, the sources, states the
+    model the package plan states, so it is charged the same and lists no row
+    as caller-fixed.  The never-freed rows were read off a fresh
+    ``ParameterTable``, which does not see that register, so every tied row
+    read as never freed and the charge fell to 0 (d25 census, T1).
+
+    The charge is the joint rank of the free rows, stated before the run: 1
+    on 124.360, and 4 on the Cr₂WO₆ site's 2.7, whose six rows the shell
+    intensities are exactly invariant along two of (ruled on #2273).
+    Positive arm: a plan that frees no moment lists every source row, and no
+    tied one, and is charged 0.
+    """
+    label = parent().atoms[0].label
+    sets = [(label, analyse(candidates(parent().space_group, site, k).verified_only(),
+                            d_min=_magnetic_module.SOLVE_D_MIN))]
+    candidate = next(c for c in sets[0][1].candidates if c.bns_number == bns)
+    structure, ref, ties = _child(parent(), candidate, [label], {label: ion})
+    assert ties, "no anti-translation tie: the case no longer reaches the register"
+    rows = [e for e in ref.parameters()
+            if ".moment.dof" in e.path and not e.locked]
+    sources = sorted(e.path for e in rows if e.tie is None)
+    tied = {e.path for e in rows if e.tie is not None}
+    assert sources and tied, (sources, tied)
+
+    def count(plan):
+        c = _magnetic_module._free_row_rank(structure, neutron(), FLAT, ref, plan)
+        return c.k, c.caller_fixed
+
+    assert count(_plan(PACKAGE_MOMENTS)) == (k_charged, ())
+    assert count(_plan(*sources)) == (k_charged, ())
+    k_none, fixed = count(_plan())
+    assert sorted(fixed) == sources, (fixed, sources)
+    assert not set(fixed) & tied
+    assert k_none == 0
+
+
+#: The smallest census family whose joint rank exceeds the per-site sum: P b a m
+#: 12.64 at k = (½ ½ ½), two sites, 4h (..m) and 4f (..2).  Cell, coordinates
+#: and ions typed here, generic, not a published structure.
+PBAM_SITES = (("M0", "Mn", (0.137, 0.389, 0.5), "Mn3+"),
+              ("M1", "Fe", (0.0, 0.5, 0.263), "Fe3+"))
+
+
+def _pbam() -> Phase:
+    return Phase(name="pbam", space_group="P b a m", cell=_cell(5.53, 7.31, 3.87),
+                 atoms=[_atom(label, sp, xyz) for label, sp, xyz, _i in PBAM_SITES])
+
+
+def test_the_dbic_charges_the_joint_rank_where_the_sites_overlap():
+    """ΔBIC's k is the rank of the rows a trial leaves free, taken jointly over
+    its sites (ruled on #2273): two sites' amplitudes that the pattern can tell
+    apart only together are charged together.  Each site's own
+    ``determinable_amplitudes`` added up misses that: on P b a m 12.64 at
+    k = (½ ½ ½) the sum is one short on all four irreps, S2 (a,b) 3 against 2.
+    The counts were stated before the build, from an independent instrument
+    (each site's own form factor, d ≥ ``SOLVE_D_MIN``).
+    """
+    k = ("1/2", "1/2", "1/2")
+    sets = [(label, analyse(candidates("P b a m", xyz, k).verified_only(),
+                            d_min=_magnetic_module.SOLVE_D_MIN))
+            for label, _sp, xyz, _i in PBAM_SITES]
+    ions = {label: ion for label, _sp, _xyz, ion in PBAM_SITES}
+    stated = {"S1": (5, 4), "S2": (3, 2), "S5": (5, 4), "S6": (7, 6)}
+    found = {}
+    for _members, rep, _site in _magnetic_module._merge_classes(sets):
+        if rep.bns_number != "12.64":
+            continue
+        structure, ref, _ties = _child(_pbam(), rep, ions, ions)
+        count = _magnetic_module._free_row_rank(
+            structure, neutron(), FLAT, ref, _plan(PACKAGE_MOMENTS))
+        found[rep.irrep_label] = (count.k, _per_site_sum(sets, rep))
+        assert count.caller_fixed == ()
+        assert not _magnetic_module._rank_is_marginal(count), count
+    assert found == stated
+
+
+def test_a_class_on_two_sites_is_charged_its_joint_rank_six():
+    """The two-site P n m a fixture at k = 0: every class states three
+    amplitudes on each site and the pattern determines all six, so the joint
+    rank is 6, 62.446 included, stated before the run (ruled on #2273)."""
+    magnetic = [(0, "Mn1", "Mn3+"), (1, "Mn2", "Mn3+")]
+    sets = [(label, analyse(candidates("P n m a", xyz, (0, 0, 0)).verified_only(),
+                            d_min=_magnetic_module.SOLVE_D_MIN))
+            for label, xyz in (("Mn1", (0.0, 0.0, 0.5)), ("Mn2", (0.0, 0.0, 0.0)))]
+    charged = {}
+    for _members, rep, _site in _magnetic_module._merge_classes(sets):
+        child = _magnetic_module._state_k0(two_site(), rep, magnetic, 2.0, {})
+        structure = rx.Structure(phases=[child])
+        ref = rx.Refinement(structure, neutron())
+        charged[rep.bns_number] = _magnetic_module._free_row_rank(
+            structure, neutron(), FLAT, ref, _plan(PACKAGE_MOMENTS)).k
+    assert charged == {"62.448": 6, "62.447": 6, "62.446": 6, "62.441": 6}
+
+
+def test_a_moment_tied_to_a_variable_is_charged_only_when_the_plan_frees_it():
+    """One answer to "can this row move?" (``ParameterTable.moving_paths``,
+    ruled on #2273): a moment row tied to a variable moves when the plan frees
+    the variable, and only then.  A tied row used to be charged whatever the
+    plan freed.  Positive arm: the same model with the variable freed is
+    charged its one row.
+    """
+    sets = [("Mn1", analyse(candidates("P 4/m m m", (0.0, 0.0, 0.0),
+                                       (0, 0, 0)).verified_only(),
+                            d_min=_magnetic_module.SOLVE_D_MIN))]
+    rep = next(c for c in sets[0][1].candidates if c.bns_number == "123.345")
+    child = _magnetic_module._state_k0(tetragonal(), rep, [(0, "Mn1", "Mn3+")],
+                                       2.0, {})
+    structure = rx.Structure(phases=[child])
+    ref = rx.Refinement(structure, neutron())
+    (row,) = [e.path for e in ref.parameters() if ".moment.dof" in e.path]
+    ref.add_variable("m", 2.0)
+    ref.tie(row, "vars.m")
+
+    def count(*globs):
+        return _magnetic_module._free_row_rank(
+            structure, neutron(), FLAT, ref, _plan(*globs))
+
+    assert count("vars.m").k == 1
+    assert count().k == 0
+    assert count().caller_fixed == ()      # a tied row is not a row of the model
+
+
+def test_a_counted_singular_value_near_the_floor_is_said():
+    """Where a counted singular value sits within ``SOLVE_RANK_MARGIN_DECADES``
+    of ``AMPLITUDE_RANK_FLOOR`` the larger count is charged and the caveats
+    say so (ruled on #2273); outside that band they do not."""
+    from rietx.crystallography.magnetic.isotropy import AMPLITUDE_RANK_FLOOR
+
+    def count(smallest):
+        return _magnetic_module._MomentCount(3, (), smallest)
+
+    top = AMPLITUDE_RANK_FLOOR * 10.0 ** _magnetic_module.SOLVE_RANK_MARGIN_DECADES
+    assert _magnetic_module._rank_is_marginal(count(2.0 * AMPLITUDE_RANK_FLOOR))
+    assert _magnetic_module._rank_is_marginal(count(top))
+    assert not _magnetic_module._rank_is_marginal(count(2.0 * top))
+    assert not _magnetic_module._rank_is_marginal(count(None))
+
+
+def test_the_solve_table_prints_the_charged_k():
+    """The ``k`` column is :attr:`MagneticTrial.n_moment_parameters`, the count
+    the ΔBIC charges, beside the per-site ``free`` and ``det``; ``-`` on a
+    refused class."""
+    from dataclasses import replace
+
+    refined = replace(_trial(0, delta_bic=900.0, r_mag=0.1, free=1),
+                      n_moment_parameters=7)
+    refused = MagneticTrial(
+        class_index=1, representative="S1(a)", members=("2.2 S1(a)",),
+        site="Mn1", irrep="S1", direction="(a)", bns_number="2.2",
+        uni_number=None, msg_type=1, free_amplitudes=2,
+        determinable_amplitudes=None, status="refused", refusal="no orbit")
+    s = MagneticSolution(
+        verdict="solved", reason="r", criterion="c", phase="p",
+        space_group="P 1", k=("0", "0", "0"), k_route="given", k_reason="r",
+        k_candidates=(), sites=("Mn1",), n_residual_peaks=0,
+        n_on_nuclear_lines=0, n_on_forbidden_lattice_points=0,
+        n_unexplained=0, trials=(refined, refused), tied=(0,),
+        tie_width=SOLVE_TIE_DELTA_BIC, d_min=1.0, nuclear_rwp=0.2,
+        nuclear_gof=1.0, nuclear_r_magnetic=0.5, n_magnetic_channels=10)
+    lines = str(s).splitlines()
+    head = next(i for i, line in enumerate(lines) if line.startswith("class"))
+    cells = [line.split() for line in lines[head:head + 3]]
+    at = cells[0].index("k")
+    assert cells[0][at - 2:at + 2] == ["free", "det", "k", "Rwp"]
+    assert cells[1][at] == "7" and cells[2][at] == "-", lines[head:head + 3]
+
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("magnetic-solve-a-type")
 def test_a_widened_tie_of_equally_free_classes_is_an_abstention(a_type, a_type_solution):
     """With ΔBIC widened out nothing ranks: the magnetic-only R since WP-2002,
     B12, and the moment-parameter count since 2026-10-20.  Classes with the
@@ -769,7 +1061,7 @@ def test_a_widened_tie_of_equally_free_classes_is_an_abstention(a_type, a_type_s
 # candidate class regardless of what structure_from_cif's own g/ion defaults
 # would have done for it (WP-1327; found on a MAGNDATA sweep, where most
 # 4f/5f entries abstained this way).  These tests are the positive arm (both
-# the direct ion-in-species shape the sweep measured, and the bare-element resolve_assumed_ion fallback
+# the direct ion-in-species shape the sweep measured, and the bare-element read_bare_label fallback
 # the CIF reader already had) and the negative controls: a caller-stated ion
 # still needs an explicit g (issue #257 A5, carried over unchanged), a
 # caller-stated g always wins, and a 3d ion's behaviour never moves.
@@ -813,7 +1105,7 @@ DY_G = assumed_lande_g("Dy3+")  # Hund's rule, 4f9 6H15/2: g_J = 4/3
 def dy_charged_type():
     """A 4f site whose nuclear species already states its charge (``"Dy3+"``)
     — the shape most of the sweep's g-abstentions took: the
-    ion needs no ``resolve_assumed_ion`` fallback at all, only a Landé g."""
+    ion needs no ``read_bare_label`` fallback at all, only a Landé g."""
     instrument = neutron()
     truth = candidate_named("P n m a", MN_SITE, (0, 0, 0), A_TYPE_BNS)
     data = simulate(
@@ -824,7 +1116,7 @@ def dy_charged_type():
 @pytest.fixture(scope="module")
 def dy_bare_element():
     """A 4f site whose nuclear species is the bare element (``"Dy"``, no
-    neutral-atom ⟨j0⟩ row at all) — needs both the ``resolve_assumed_ion``
+    neutral-atom ⟨j0⟩ row at all) — needs both the ``read_bare_label``
     fallback and the Landé g default."""
     instrument = neutron()
     truth = candidate_named("P n m a", MN_SITE, (0, 0, 0), A_TYPE_BNS)
@@ -864,7 +1156,7 @@ def test_a_charged_rare_earth_species_defaults_g_and_recovers_the_moment(
 def test_a_bare_rare_earth_element_resolves_through_the_cif_readers_own_fallback(
         dy_bare_element):
     """The sweep's second shape: a bare 4f element with no neutral-atom row
-    at all resolves through the same ``resolve_assumed_ion`` the CIF reader
+    at all resolves through the same ``read_bare_label`` the CIF reader
     already applies at read, and its Landé g defaults alongside it."""
     ref, data, truth = dy_bare_element
     solution = rx.solve_magnetic(ref, data)
@@ -885,7 +1177,7 @@ def test_a_bare_rare_earth_element_resolves_through_the_cif_readers_own_fallback
 def test_a_caller_stated_ion_still_needs_an_explicit_g_issue_257_a5(dy_charged_type):
     """A caller who names the ion explicitly gets the pre-existing refusal,
     unchanged: the g default is only for an ion this call inferred itself
-    (from the table or from ``resolve_assumed_ion``), never for one the
+    (from the table or from ``read_bare_label``), never for one the
     caller stated — mirroring issue #257 A5's rule for
     ``structure_from_cif``'s ``moment_ions=``.  Every candidate class fails
     to build (the g requirement is a validation error, not a raise from this

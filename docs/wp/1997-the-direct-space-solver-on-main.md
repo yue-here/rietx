@@ -1,6 +1,6 @@
 # WP-1997 — the direct-space solver on main: site classes, kernels, chemistry, engine and entry point
 
-Milestone: structure-solution · Status: 🔄 2026-12-08 — the four solver defects #2081, #2077, #2075, #2076 fixed in PR #2108, one checkpoint-format question with Yue; the site classes (PR #1013), the solve kernels' crate source (PR #1015), the chemistry terms (PR #1016), the engine (PR #1153) and the entry point's machinery (PR #1262) landed from outside; `rietx-kernels` 1.4.0 is published and the floor raised (PR #1419); the grade, the defaults, racing and the engine's attribution rows remain
+Milestone: structure-solution · Status: 🔄 2026-12-22 — the four solver defects #2081, #2077, #2075, #2076 fixed in PR #2108; the site classes (PR #1013), the solve kernels' crate source (PR #1015), the chemistry terms (PR #1016), the engine (PR #1153) and the entry point's machinery (PR #1262) landed from outside; `rietx-kernels` 1.4.0 is published and the floor raised (PR #1419); the grade, the defaults, racing and the engine's attribution rows remain
 Depends on: 1902 (shipped, the cost); 1901 soft (the map, needed only by completion); 1940 (shipped, the kernel crate)
 Priority: P2 2026-10-17 — a feature the open milestone was opened for, and three outside PRs (#1013, #1015, #1016) wait on this number
 
@@ -155,6 +155,19 @@ list and which Ω columns a cost carries), so #2081 goes first.
 
 ### Inherited
 
+- **2026-12-22, from WP-2345 (several patterns in one search, PR #2460).** `solve_structure` takes
+  lists for `cost=` and `instrument=`, with `weights=`. Two things fall here.
+  (1) At export, the solver's skill reference gains a row naming the joint terms: the two lists,
+  `weights=`, `SolutionResult.patterns` and `StructureCandidate.pattern_chi2_ratio`.
+  (2) Before export, weigh a cost that carries its own fitted source, so no instrument list can be
+  given in the wrong order. `SolveCost` already records the probe and the wavelength.
+  No cost is compared with `phase`'s own cell, with one pattern or several.
+- **2026-12-09, from WP-2343 (pore content).** A `FreeSite` on a position with no free
+  coordinate is held by the search (`solve/moves.py:262`), so a pore centre on such a
+  position already enters the solve cost as fixed content, at the occupancy and B declared.
+  A pore centre on a position with a free coordinate has no way to be held, and its
+  occupancy and B never refine during a search. Whether either matters waits on Yue's
+  choice of form in WP-2343. Nothing to do until the ruling.
 - **2026-12-06, from WP-1515's close: notes for the S9 (#677) and S8 WPs when
   they are cut.** Both are this WP's non-goals and neither has a WP yet. (1) From WP-2109's close
   (2026-11-07): `SolveCost.from_model` builds the orbit layout whenever it gets a
@@ -192,6 +205,8 @@ list and which Ω columns a cost carries), so #2081 goes first.
   `-n auto` (macOS arm64, `[dev]`), where it failed once on a branch that does
   not touch site classes. `tests/CLAUDE.md` § Budgets in tests asks for a
   budget several times the serial cost, or a count-based assertion.
+  *Fixed 2026-12-22 by WP-2413*: the cost was a cubic sum in `count_site_assignments`, now
+  0.64 s against the 15 s. Delete this item on arrival.
 
 ## Non-goals
 
@@ -349,7 +364,7 @@ cancelled run returns what it has.
       `solve_structure` (a new signature, S9's work). Grounds: the WP's non-goal and
       Rule 5 Direction. This does not rule on #677 item 3, which stays Mike's proposal
       with its open questions with Yue.
-  - *Question for Yue* (stored-format trigger): the checkpoint and the merged
+  - *Question for Yue* (stored-format trigger; withdrawn 2026-12-22, see that entry): the checkpoint and the merged
     `SolutionResult` JSON now may hold a `"score"` record with `t_top` and `rng_seed`
     null. The format string stays `rietx-solve-checkpoint/1` (option (a)), since no
     release has written the format and no old file can hold a fixed assignment (old code
