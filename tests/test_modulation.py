@@ -299,3 +299,13 @@ def test_a_wave_in_a_rietveld_stage_is_refused():
                       mode="rietveld")
     compile_model(rx.Structure(phases=[phase]), _instrument(), _pattern(),
                   mode="pawley")
+
+
+def test_the_lambda_family_is_the_help_registrys():
+    """The stored form owns the dot-path; ``help.py`` spells it out as a literal
+    (the skill's vocabulary walk reads keys), so the two are held equal here."""
+    from rietx.help import PARAMETER_HELP
+    from rietx.schemas.modulation import LAMBDA_GLOB
+
+    assert LAMBDA_GLOB in PARAMETER_HELP
+

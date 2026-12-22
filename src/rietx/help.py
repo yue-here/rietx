@@ -55,8 +55,6 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from fnmatch import fnmatchcase
 
-from .schemas.modulation import LAMBDA_GLOB
-
 __all__ = [
     "HelpEntry",
     "PARAMETER_HELP",
@@ -1014,7 +1012,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
     "phases.*.cell.alpha": _CELL_ANGLE,
     "phases.*.cell.beta": _CELL_ANGLE,
     "phases.*.cell.gamma": _CELL_ANGLE,
-    LAMBDA_GLOB: HelpEntry(
+    # the stored form's own family (``schemas.modulation.LAMBDA_GLOB``): spelled
+    # out, since the skill's vocabulary walk reads help keys as literals
+    "phases.*.modulation.vectors.*.lambdas.*": HelpEntry(
         title="Modulation vector component",
         description=(
             "One free component λ of the modulation vector q = q_r + Σ λ_j f_j, on "
