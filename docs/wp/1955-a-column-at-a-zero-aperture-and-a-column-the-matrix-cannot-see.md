@@ -423,7 +423,18 @@ Time of flight has its own σ floor and was not touched.
 it no longer says so, and its rates are the table's. The concepts page's single-fit
 rates (92, 85, 37 and 4) were already out of date on main, and are the ones above now.
 
-*Gates.* @@GATES@@
+*Gates.* Full suite, slow rows included, macOS arm64, Python 3.12.10, `[dev,jax,torch]`, on `ee95a40b9`:
+21 092 passed, 102 skipped, 46 xfailed, 2 xpassed, 0 failed, in 3941 s on a loaded machine. Three test
+files changed after it (the blank-frame rows and the rounding start) and ran green alone, 46 passed.
+Two rows marked as non-strict expected failures passed.
+`test_qarr_pure_phases_cannot_constrain_roughness[corundum]` passes on main too.
+`test_the_closing_stage_names_the_flat_width_triple_unresolved[zincite]` fails on main and passes here. Its two causes were not separated: the exact column removes the rounding that filled the flat
+direction of W and the Gaussian terms, which is the likely one, and WP-1460 has the note. The mark stays,
+since one platform is measured. PR CI ran green on `817ba0b27` (run 51107081534). Its first run failed on
+Linux on the two rows above. The lint job's steps all pass, `tests.audit_delta` shows one changed row
+(the evidence of `lm._SHIFT_CHI2_CAP`), and `tests.reader_output` exits 1 with number moves only. One code
+review at high effort gave two findings. The first led to the 1e-4 tolerance, since dropped. The second
+led to the rate test and the tutorial.
 
 *Next.* Yue decides on PR #2397: merge as it stands, add the κ floor first and re-measure, or drop
 it. Scripts and logs: `~/.cache/ghostshift/rietx/pr-2397-fix/` on this Mac (`p3`, `p8`, `r2`, `s2`,

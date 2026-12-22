@@ -213,6 +213,12 @@ choice for `auto_background` is a default, whose kind of ambiguity (DESIGN.md
   (1.0 s; the two calls take 0.05-0.07 s on an arm64 Mac). Its equality row
   `test_correlation_findings_match_the_loop_in_content_and_order` pins
   today's content and order, so the grouping rewrites that row with it.
+- **From WP-1955 (2026-12-22, PR #2397, not merged), zincite's row passes on the exact width column.**
+  `test_the_closing_stage_names_the_flat_width_triple_unresolved[zincite]` fails on main and passes on
+  that branch (macOS arm64, `[dev,jax,torch]`). The likely cause is that the finite-difference column's
+  rounding filled the exact degeneracy 1/cos²θ = 1 + tan²θ. The eigenvalue was not re-read. Its mark is
+  non-strict and stays until a second platform is measured.
+
 - **From WP-2036 (2026-11-23), the cut misses an exact degeneracy on zincite.**
   The comparison standards now run their suites' closing stage. At zincite's
   closing stage the Gaussian-size, Gaussian-strain and W triple, which is exactly
