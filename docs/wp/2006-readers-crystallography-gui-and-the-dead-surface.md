@@ -362,8 +362,9 @@ reading defaults.
   or empty recipe coefficients; one uneven card deep in a `.EXP`; a footer in a `.pks`
   scan), calls 6 and 7 answer two, and (a) and (b) above are the last two.
   *Measured* (rietx 1.15.0.dev0, `.venv [dev]`, darwin/arm64): the reader claiming each of
-  the 232 files under `tests/data` is the same on main and here. The fast suite's counts are in the PR body, since it was still waiting for the shift's
-  suite lock when this entry was pushed.
+  the 232 files under `tests/data` is the same on main and here. The full fast suite was not run locally on the final tree, since three runs held the
+  shift's suite lock ahead of it; CI's run on PR #2192 is that check, and the PR body has
+  the targeted counts.
   `tests.reader_output` exits 0, unchanged against main. `tests/test_series_preset_ramp.py`
   (slow) passes with the capillary declared. The nightly's other slow rows were not run.
   Next: (1) Yue's answer on (a) and (b); (a) as a warning needs a new code and its rows.
