@@ -59,7 +59,7 @@ from ..crystallography.symmetry import lattice_coincidences, resolve_group
 from ..io.exporters import ReflectionRow, reflection_table
 from ..schemas.instrument import Instrument
 from ..schemas.pattern import PatternData
-from ..schemas.structure import Phase, Structure
+from ..schemas.structure import Phase, Structure, is_scaffold_phase
 
 
 @dataclass(frozen=True)
@@ -165,19 +165,15 @@ def calculated_lines(phase: Phase | Structure, instrument: Instrument,
     docstring).
 
     Raises ``ValueError`` before any work on a time-of-flight instrument, a
-    phase with ``intensities="pawley"``, a structure with other than one phase,
-    limits outside (0, 180) or not increasing, or a ``merge_width`` that is not
-    a positive number; and after the compile on a phase whose every line in the
-    limits has zero intensity, which has no strongest line to scale to. A phase
-    with no line in the limits returns an empty list.
+    phase with no intensity of its own (``intensities="pawley"``, or the
+    placeholder atom of a cell-only phase), a structure with other than one
+    phase, limits outside (0, 180) or not increasing, or a ``merge_width`` that
+    is not a positive number; and after the compile on a phase whose every line
+    in the limits has zero intensity, which has no strongest line to scale to.
+    A phase with no line in the limits returns an empty list.
     """
     structure = _one_phase(phase)
-    if structure.phases[0].intensities == "pawley":
-        raise ValueError(
-            f"phase {structure.phases[0].name!r} has intensities='pawley': a "
-            f"fit refines one intensity per reflection, so without a fit there "
-            f"is no intensity to list. If its atoms are the phase's own, pass "
-            f"phase.model_copy(update={{'intensities': 'structure'}}).")
+    _refuse_no_intensity_model(structure.phases[0])
     if instrument.source.kind == "neutron_tof":
         raise ValueError(
             "calculated_lines() takes a constant-wavelength instrument: a "
@@ -230,6 +226,23 @@ def _one_phase(phase: Phase | Structure) -> Structure:
     raise TypeError(
         f"calculated_lines() takes a Phase or a one-phase Structure, not "
         f"{type(phase).__name__}.")
+
+
+def _refuse_no_intensity_model(phase: Phase) -> None:
+    """Refuse a phase whose drawn intensities would be a placeholder's: a cell
+    with the scaffold's dummy atom, or one a Pawley fit gives them to."""
+    if phase.intensities != "extracted" and is_scaffold_phase(phase):
+        raise ValueError(
+            f"phase {phase.name!r} is a cell with a placeholder atom "
+            f"(lebail_scaffold), so it has no intensities to calculate. Pass a "
+            f"phase with its atoms, or read a fitted one's lines off "
+            f"Refinement.reflection_table(data).")
+    if phase.intensities == "pawley":
+        raise ValueError(
+            f"phase {phase.name!r} has intensities='pawley': a fit refines one "
+            f"intensity per reflection, so without a fit there is none to list. "
+            f"To list what its atoms give, set the phase's intensities to "
+            f"'structure'.")
 
 
 def _limits(limits) -> tuple[float, float]:

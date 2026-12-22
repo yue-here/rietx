@@ -258,6 +258,22 @@ def test_a_pawley_phase_is_refused_since_it_calculates_no_intensity():
             == calculated_lines(phase, _cu(), (20.0, 80.0)).lines)
 
 
+@pytest.mark.parametrize("mark", ["structure", "pawley"])
+def test_a_cell_only_phase_is_refused_since_its_atom_is_a_placeholder(mark):
+    """``lebail_scaffold`` puts one carbon at the origin so that a phase can hold
+    a cell alone, and halite's cell listed that carbon's 111/200/220 as
+    100/45/23, where the salt gives 9/100/64.  A real one-atom phase is listed."""
+    from rietx.schemas.structure import lebail_scaffold
+    cell = _halite().phases[0].cell.lengths_angles()
+    phase = lebail_scaffold("F m -3 m", cell).phases[0]
+    phase.intensities = mark
+    with pytest.raises(ValueError, match="placeholder atom"):
+        calculated_lines(phase, _cu(), (20.0, 80.0))
+    phase.intensities = "structure"
+    phase.atoms[0].label = "C1"
+    assert len(calculated_lines(phase, _cu(), (20.0, 80.0))) > 0
+
+
 def test_a_phase_of_no_intensity_is_refused_after_the_compile():
     phase = _halite().phases[0]
     empty = phase.model_copy(update={"atoms": [
