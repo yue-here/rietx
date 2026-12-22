@@ -2724,7 +2724,10 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     freeing none, or a user hold) holds the caller's value, so its screen reads that choice:
     it is read instead at the scale one Gauss-Newton step freeing it would
     reach (:func:`_fitted_scale_theta`, WP-2320), with no screen bound and
-    never below zero, where a solve bounded at zero would stop.  The solve's own
+    never below zero, where a solve bounded at zero would stop.  Beside a
+    Pawley phase that step holds the Pawley intensities, as it holds another
+    phase's scale, so where every line of the phase lies under one of theirs
+    the reading follows the scale handed in (WP-2062).  The solve's own
     Jacobian is reused unless a held column must be freed; ``set_vary`` can
     decline a row, so only what it freed is held again.
 
