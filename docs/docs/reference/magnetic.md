@@ -72,6 +72,8 @@ On an X-ray pattern, intensity at G ± k is a superstructure reflection, at the 
 To test a candidate, declare it as `Phase.propagation_vector` and refine in Le Bail or Pawley mode.
 The satellites become reflections the extraction can put intensity on, and whether it does is the measurement.
 
+A satellite set whose position refines, at a real modulation vector, is a `Phase.modulation`: [Modulated phases](modulation.md).
+
 ### Forbidden lattice points
 
 A peak on a forbidden lattice point is forbidden under the space group the fit assumed, and four causes can put one there:

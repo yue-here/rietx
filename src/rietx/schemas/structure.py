@@ -35,6 +35,7 @@ from .common import (
     reading_stored_document,
     validating_edit_candidate,
 )
+from .modulation import Modulation, Wave, check_phase_modulation
 from .peak_equation import PeakEquation, Table1D, check_level, check_tables
 
 
@@ -609,6 +610,12 @@ class Atom(_InheritsDeclaredDefaults):
     # they tell a picture which atoms can coexist.
     disorder_assembly: str | None = None
     disorder_group: str | None = None
+    # The atom's modulation waves (N-W4b), in T form against its phase's
+    # ``Phase.modulation``: each keyed by its integer coefficient vector, its
+    # kind and its function (``schemas.modulation.Wave``).  Empty, the
+    # default, is an unmodulated site and serializes as before; a wave on a
+    # phase with no modulation is refused on the phase.
+    waves: tuple[Wave, ...] = ()
 
     # A caller's own ``Parameter`` for ``occ``/``biso`` inherits the range and
     # unit these factories declare wherever it left them out (issue #204, PR
@@ -1920,6 +1927,15 @@ class Phase(_InheritsDeclaredDefaults):
     # round-trip is bit-identical.  ``None`` (the default) is exactly off: a
     # phase declaring none compiles to the reflection list it always did.
     propagation_vector: tuple[str, str, str] | None = None
+    # The phase's incommensurate modulation (N-W4): its vector on a declared
+    # line with one refinable λ per free direction, the declared harmonics
+    # whose satellites are reflection rows, and t₀ at an exact q
+    # (``schemas.modulation``, which holds every stored-form decision).
+    # **Beside** ``propagation_vector``, never in its place: that field keeps
+    # its commensurate, non-refinable meaning, and the two together are
+    # refused (``MODULATION_WITH_PROPAGATION_VECTOR``).  ``None``, the
+    # default, is exactly off.
+    modulation: Modulation | None = None
     # The phase's magnetic space group, as the magCIF operator and centring
     # loops (WP-1327).  ``None`` — the default — is exactly off, and it is the
     # only state in which an atom of this phase may carry no ``moment``:
@@ -2254,6 +2270,13 @@ class Phase(_InheritsDeclaredDefaults):
         refuse_moment_model_with_k(
             self.name, [f for f in MOMENT_MODEL_FIELDS
                         if getattr(self, f, None) is not None])
+        return self
+
+    @model_validator(mode="after")
+    def _modulation_is_usable(self) -> "Phase":
+        """A modulation beside k or a moment model, and waves without one,
+        are refused (:func:`~rietx.schemas.modulation.check_phase_modulation`)."""
+        check_phase_modulation(self)
         return self
 
     @model_validator(mode="after")

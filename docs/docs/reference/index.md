@@ -24,6 +24,7 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [Stage tolerances](stopping.md) gives when each stage stops: the tolerance on the fall in cost, and the shift test on the last stage.
 - [The refinement](refinement.md) gives the calls that run a fit and where each setting goes, the fit modes, the plan and stage objects and their stored form, what each stage records, the guard findings, the event stream, cancellation and the provenance record.
 - [Magnetic refinement](magnetic.md) gives the satellite test for unexplained intensity, the moment and magnetic space group fields, what the report says about a moment, the magnetic peak width, and `solve_magnetic` with its answer types.
+- [Modulated phases](modulation.md) gives `Phase.modulation`: the stored form of a modulation vector, its harmonics and its section, the satellite rows it adds, and the waves on an atom.
 - [Peak lists for indexing](peaks.md) gives what `pick_peaks` and `fit_peaks` return and refuse, the fields of a `PeakList` and an `ObservedPeak`, the peak flags, and whether a list can be indexed, with its systematic-shift screen.
 - [The indexing search and its result](indexing.md) gives what `index_pattern` takes and refuses, its engines, presets and search settings, and the fields of an `IndexingResult` and each `CellCandidate`, with the confidence gate and its caveats.
 - [Indexing evidence and the route to a phase](indexing-evidence.md) gives the evidence view of an indexing result, the figures drawn from it, and how a candidate cell becomes a phase to refine.
@@ -84,6 +85,7 @@ plans
 refinement
 stopping
 magnetic
+modulation
 peaks
 indexing
 indexing-evidence

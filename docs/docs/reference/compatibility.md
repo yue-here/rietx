@@ -148,6 +148,13 @@ to move are declared rather than left to be inferred:
   any release. What is stable in the meantime is the reader's side: a directory
   holding an `events.jsonl` is a run, a run that predates a field is read rather
   than refused, and an unknown key in one of the JSON sidecars is ignored.
+- The stored form of an incommensurate modulation is provisional:
+  `Phase.modulation`'s type and the waves on an atom (`rietx.schemas.modulation`:
+  `Modulation`, `ModulationVector`, `Wave`), documented in
+  [Modulated phases](modulation.md), are built ahead of the maintainer's ruling
+  on their shape. The vectors' arity, the form of a λ entry and the key a wave
+  is stored under may change when it is given; a document written now may then
+  need rewriting.
 - Magnetic structure *determination* is provisional as a subsystem.
   `solve_magnetic` and the answer it returns (`rietx.strategy.magnetic`:
   `MagneticSolution`, `MagneticTrial`, `MomentMinimum`, `MomentRow`) are listed in

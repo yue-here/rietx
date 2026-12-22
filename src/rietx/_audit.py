@@ -2259,6 +2259,48 @@ ROWS: tuple[Row, ...] = (
                   "phase without a radius, or no attenuation entry at this wavelength); the "
                   "fractions are then the uncorrected ones; gates nothing")),
     Row("MODEL_FAR_FROM_DATA", "code"),
+    Row("MODULATION_MORE_THAN_ONE_VECTOR", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: no code computes the mixed satellites q1 ± q2 of a "
+                  "second vector, so a (3+2)D phase would be drawn without them; fires "
+                  "on any second vector, by tuple or by a two-bracket line "
+                  "(tests/test_modulation.py)"),
+        response="error",
+        responds=("declare one vector; two arms of one star are one vector, whose "
+                  "star the reflection list generates"),
+        scope=("all",)),
+    Row("MODULATION_T0_FORBIDDEN", "code", tier=1, ambiguity=1,
+        evidence=("physics: at an incommensurate q every section is the same "
+                  "structure, so the global phase is a gauge and never refined (de "
+                  "Wolff, Janssen & Janner 1981, Acta Cryst. A37, 625; F6 row h); fires "
+                  "when t0 is given and any λ is a Parameter"),
+        response="error",
+        responds="drop t0, or give every λ as an exact fraction for a commensurate q",
+        scope=("all",)),
+    Row("MODULATION_T0_MISSING", "code", tier=1, ambiguity=1,
+        evidence=("physics: at a commensurate q different sections are different "
+                  "structures (van Smaalen 1987, Acta Cryst. A43, 202, § 3; F6 row h), "
+                  "so the section is stated, never assumed; fires when every λ is an "
+                  "exact fraction and t0 is absent"),
+        response="error",
+        responds=("state Modulation.t0 as an exact fraction, or give λ as a Parameter "
+                  "for an incommensurate q"),
+        scope=("all",)),
+    Row("MODULATION_WAVE_FUNCTION_NOT_BUILT", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: a crenel or sawtooth function is integrated only by the "
+                  "nuclear structure factor's quadrature (N-W6), which is not built, so "
+                  "no code could read one; fires on those two names"),
+        response="error",
+        responds="describe the modulation by Fourier waves until the quadrature lands",
+        scope=("all",)),
+    Row("MODULATION_WITH_PROPAGATION_VECTOR", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: a propagation vector and a modulation would put two "
+                  "satellite sets on one reflection list with nothing to reconcile "
+                  "them (D23: the real-q path sits beside the rational one, never on "
+                  "the same phase; F6 Q4-46); fires when a phase declares both"),
+        response="error",
+        responds=("keep propagation_vector for a commensurate k with no refinable part, "
+                  "or the modulation for a q that refines"),
+        scope=("all",)),
     Row("MOMENT_ANGLE_FLAT_ROTATION", "code", tier=1, ambiguity=1, response="warning",
         responds=("read the named moment angles as conditional on the rotation left free, "
                   "not as a symmetry direction; quote each by its profile interval as "

@@ -210,6 +210,23 @@ positions that coincide only at a rational value stay distinct.
 
 {source}`rietx.crystallography.satellites`
 
+#### A refined modulation vector
+
+A phase that declares `Phase.modulation` carries those rows for its declared
+$|m|$ beside its main reflections, and each real $\lambda_j$ is a parameter. The
+rows are fixed for a stage, as every reflection list is, while the index
+$\mathbf{H} + m\,\mathbf{q}(\lambda)$ of each, and with it its d-spacing by
+{eq}`pos-dspacing`, follows $\lambda$ through the run; a main row has $m = 0$
+and does not move. The exact components of the line stay exact, so on
+$(0, 0, \gamma)$ nothing can move $q_x$ or $q_y$. Under the phase's
+three-dimensional group the rows are merged over its Laue group, which keeps
+$d$, so one row stands for every arm of the star at any $\lambda$. Profile
+fitting alone reads these rows: a Rietveld stage gives a satellite zero
+intensity, as it does for $\mathbf{k}$ above, until a structure factor for the
+modulation is built.
+
+{source}`rietx.model.forward.CompiledModulation`
+
 Two rules decide which $\mathbf{Q}$ exist, and an implementation can get either wrong.
 First, $\mathbf{k}$ and $-\mathbf{k}$ are one vector exactly when
 

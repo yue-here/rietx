@@ -15090,7 +15090,8 @@ def _qpa_intensity_factor_diagnostics(structure: Structure,
     for ip in carriers:
         cp = model.phases[ip]
         cell = model._phase_cell(ip, values)
-        d, tt_lines = model._cell_block(cp, cell, model.line_lambdas(values))
+        d, tt_lines = model._cell_block(cp, cell, model.line_lambdas(values),
+                                        values=values)
         tt = np.asarray(tt_lines[0], dtype=np.float64)
         on = np.isfinite(tt) & (tt >= lo) & (tt <= hi)
         f = np.broadcast_to(np.asarray(model._intensity_factor(

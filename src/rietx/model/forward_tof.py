@@ -1330,6 +1330,13 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                  f"phases[{ip}].propagation_vector = None; magnetic scattering "
                  f"on a bank is a later rung of the time-of-flight track "
                  f"(yue-here/rietx issue #193).")
+        _require(getattr(phase, "modulation", None) is None,
+                 f"compile_tof_model(): phases.{ip} declares a modulation and "
+                 f"this arm builds no satellite reflections: the time-of-flight "
+                 f"model generates the nuclear list only, so q would be read by "
+                 f"nothing (N-W4a builds the constant-wavelength rows). Set "
+                 f"phases[{ip}].modulation = None, or fit a constant-wavelength "
+                 f"pattern.")
         _require(phase.microstrain is None,
                  f"compile_tof_model(): phases.{ip} declares a Stephens "
                  f"anisotropic-strain block and this arm cannot apply it: "

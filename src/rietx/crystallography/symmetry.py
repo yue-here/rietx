@@ -328,6 +328,13 @@ def refuse_propagation_vector(phase, fmt: str, why: str) -> None:
     with none, measured), so the message points at the ``Structure``'s own
     JSON, which does.
     """
+    mod = getattr(phase, "modulation", None)
+    if mod is not None:
+        raise ValueError(
+            f"phase {phase.name!r} cannot be written to {fmt}: it carries a "
+            f"modulation on {mod.vector.line} (N-W4), and {why}, so the file "
+            f"would read back unmodulated. The Structure's own JSON "
+            f"(Structure.model_dump_json) carries it")
     k = getattr(phase, "propagation_vector", None)
     if k is None:
         return

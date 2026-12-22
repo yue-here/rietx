@@ -1491,6 +1491,20 @@ def child_cell_block(base: str, phase, parent_sg, p_matrix, basis,
     return block
 
 
+
+def _modulation_parameters(base: str, phase):
+    """``(j, path, Parameter)`` for each real λ of the phase's modulation
+    (N-W4a): ``{base}.modulation.vectors.0.lambdas.{j}``, the line's free
+    direction j.  An exact λ (a fraction string) is not a parameter."""
+    from ..schemas.common import Parameter
+
+    mod = getattr(phase, "modulation", None)
+    if mod is None:
+        return []
+    return [(j, f"{base}.modulation.vectors.{iv}.lambdas.{j}", lam)
+            for iv, vec in enumerate(mod.vectors)
+            for j, lam in enumerate(vec.lambdas) if isinstance(lam, Parameter)]
+
 class ParameterTable:
     """The tree-to-flat-θ machinery behind a fit — internal, not the agent surface.
 
@@ -1720,6 +1734,10 @@ class ParameterTable:
                 # than leaving c free (WP-1036, symmetry.CellConstraints).
                 self._collect_cell(f"{base}.cell", sg, phase.cell)
             self._add(f"{base}.scale", phase.scale)
+            # N-W4a: a modulation's real λ, one per free direction of its line
+            # (an exact entry is no parameter); refined like a cell edge
+            for j, path, p in _modulation_parameters(base, phase):
+                self._add(path, p)
             # **A declared extinction is refinable on both arms.**  It was
             # force-fixed on the time-of-flight arm until T-3, because
             # ``compile_tof_model`` refused a declared one; Sabine's variable x carries λ only as
@@ -6294,6 +6312,8 @@ class ParameterTable:
                 for j, p in enumerate(phase.parent_cell.strain):
                     put(p, f"{base}.parent_cell.strain.{j}")
             put(phase.scale, f"{base}.scale")
+            for _j, path, p in _modulation_parameters(base, phase):
+                put(p, path)
             if phase.extinction is not None:
                 put(phase.extinction, f"{base}.extinction")
             if phase.preferred_orientation is not None:

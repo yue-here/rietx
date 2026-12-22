@@ -60,8 +60,12 @@ PARAMETER_GROUPS = (
      "They set where each reflection falls and how strong it is.",
      (("Cell",
        "The space group ties the lattice parameters together. "
-       "A cubic phase refines one length, and an angle the symmetry fixes is locked.",
-       ("phases.*.cell.*", "phases.*.parent_cell.strain.*")),
+       "A cubic phase refines one length, and an angle the symmetry fixes is locked. "
+       "A modulated phase's vector q refines with the cell, one value per free "
+       "direction of its line, and places the satellites as the cell places the "
+       "main reflections.",
+       ("phases.*.cell.*", "phases.*.parent_cell.strain.*",
+        "phases.*.modulation.vectors.*.lambdas.*")),
       ("Atoms",
        "An atom's coordinates x, y and z refine within its site symmetry. "
        "rietx refines the directions the site lets the atom move, the `dof` parameters, "
