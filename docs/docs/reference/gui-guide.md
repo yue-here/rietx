@@ -105,8 +105,9 @@ a row of reflection ticks per phase, and the difference curve underneath.
 
 The title line says what the graph shows. It reads `Observed pattern` before
 any fit, and `Last fit` with `Rwp`, `GoF` and how the run went after one. At a
-History node that no fit gave, it reads `Current values`. While
-the Interactive or Text tab has values waiting, it reads `Preview, not refined`
+History node that no fit gave, it reads `Current values`. Once you apply an edit
+there, the curve on screen is the older node's, and the title gives that node's number.
+While the Interactive or Text tab has values waiting, it reads `Preview, not refined`
 with the preview's Rwp beside the last fit's. Past an Rwp of
 {{ MATURITY_MAX_RWP }} it adds `Not a fit yet`. When the fitted range or an
 excluded region has changed since the curves were fitted, it adds
@@ -852,9 +853,10 @@ only edited a value was never fitted. Its curve is calculated at the node's valu
 and the graph calls it `Current values` in place of `Last fit`. Its Rwp then says how far
 those values are from the data. At either node the exports of a fit wait until you
 refine, because a node does not keep what the esds of volumes, distances and weight
-fractions are computed from. The history is append-only, so exploring it
-cannot lose anything: making an old node current deletes nothing, and the newer
-nodes stay in the tree.
+fractions are computed from.
+
+The history is append-only, so exploring it cannot lose anything: making an old
+node current deletes nothing, and the newer nodes stay in the tree.
 
 ### When to branch
 
