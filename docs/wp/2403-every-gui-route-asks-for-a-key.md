@@ -106,10 +106,10 @@ survey.
       once in front of every route.
 - [x] The page a keyless browser meets, and the cookie that remembers the key (ruled
       2026-12-22, § Context). It is a new screen, so its look is Yue's.
-- [ ] `attach()` reads it. `attach` loses its provisional mark in the manual and the skill.
+- [x] `attach()` reads it. `attach` loses its provisional mark in the manual and the skill.
 - [x] Tests: each route refuses a request without the key, by a walk over the route table, so a
       new route cannot skip it. The page and `attach()` still work.
-- [ ] The manual's Power page, and the skill's paragraph on an open window (§ 9d.11).
+- [x] The manual's Power page, and the skill's paragraph on an open window (§ 9d.11).
 
 ## Acceptance
 

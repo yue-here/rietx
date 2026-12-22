@@ -288,6 +288,8 @@ These routes carry everything the page shows, and any of them can be read direct
 They are provisional by declaration, like the GUI's ({ref}`provisional-by-declaration`).
 A route may be added, renamed or split in any release.
 
+Any other address serves a file inside one of the listed runs, and nothing else in the folder.
+
 The three `POST` routes check `Origin` and `Referer`, as the GUI's writing routes do.
 Without that check any page open in another tab could stop a refinement.
 `curl` sends neither header, so `curl -X POST` against `127.0.0.1` works.
@@ -490,7 +492,7 @@ A project that will not open exits 2 and prints the reason.
 | `--scratch` | open a copy of the project in a temporary directory; the project you named is never written to |
 | `--watch` | follow a project another process is refining, or the newest run in a folder, and change nothing in it; needs the path, and a project's need not exist yet |
 | `--state-dir PATH` | keep the recent list and the theme here; default `$RIETX_STATE_DIR`, else `~/.rietx` |
-| `--machine` | print one JSON boot line (`url`, `port`, `project`, `pid`, `scratch_of`) and nothing else, for a supervising process |
+| `--machine` | print one JSON boot line (`url`, `port`, `project`, `pid`, `scratch_of`) and nothing else, for a supervising process; `url` carries {ref}`the key <gui-key>` |
 | `--backend`, `--solver` | the Jacobian backend and the least-squares driver, by the names `capabilities()` reports |
 
 Every GUI action writes to the project as you click it, and opening a project appends a line to its log.
@@ -498,7 +500,7 @@ Every GUI action writes to the project as you click it, and opening a project ap
 
 ```console
 $ rietx gui my_sample.rex --scratch
-rietx gui — http://127.0.0.1:8731/
+rietx gui — http://127.0.0.1:8731/?key=Zt5Rr0mCq3yKx8uWn1VbLg
   project: /var/folders/8r/qnc8y_5j.../T/rietx-scratch-xe9arpn1/my_sample.rex
   scratch copy — my_sample.rex is not written to
   Ctrl-C to stop
@@ -507,7 +509,7 @@ rietx gui — http://127.0.0.1:8731/
 [How to watch or stop a running fit](../guides/watch.md) is the task `--watch` is for.
 
 The copy is byte for byte, so it opens exactly as the original does, and nothing deletes it.
-`rietx watch`'s `open` button runs this with `--no-open` and `--machine`, and reads the port from the boot line.
+`rietx watch`'s `open` button runs this with `--machine`, and reads the port from the boot line. The copy's window opens its own browser tab, because the watcher does not pass on {ref}`the key <gui-key>`.
 A project under a running fit is safe to open only with `--scratch` or `--watch`.
 
 The GUI needs nothing beyond a base install, because its built front end ships inside the package.

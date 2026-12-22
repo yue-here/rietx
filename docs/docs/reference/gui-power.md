@@ -274,9 +274,30 @@ project in the window, and the agent attaches again. A window started with
 project, but takes your own window on the same project before it, and never one watching a
 folder of runs. It lists each watch window as watching when it names the windows open.
 
+(gui-key)=
+### The key
+
+Every program on the computer can reach `127.0.0.1`, including those of other accounts.
+So each route asks for a key, and `rietx gui` makes a new one at each start.
+
+- A browser gets the key from the link `rietx gui` prints. A cookie keeps it, and the key
+  leaves the address. The plain address then works in that browser until the window closes.
+- A browser without the key meets a page that asks for it. Paste the key, or the whole link.
+- A script calls `attach`, which reads the key from a file in the state directory that only
+  your account can read. A program that calls the routes itself sends the header
+  `Authorization: Bearer <key>`, with the key from the `url` of `rietx gui --machine`.
+
+A request without the key is answered 403 with the code `KEY_REQUIRED`.
+
+Two things the key does not stop. A program you run yourself can read the file, as `attach`
+does. And a browser sends a cookie to every port of a host, so another local server you
+open at `127.0.0.1` receives the key too. The key stops working when the window closes.
+`rietx watch` and `rietx compare` ask for no key.
+
 ## The routes
 
-The server is the Python standard library's `http.server`, bound to `127.0.0.1`. Every response is JSON
+The server is the Python standard library's `http.server`, bound to `127.0.0.1`. Every route
+asks for {ref}`the key <gui-key>`. Every response is JSON
 except the static files and the two `curves` routes, and every request body is
 JSON except the uploads. Mutating routes return 409
 while a run is in flight, and that refusal outranks body validation. The
