@@ -84,6 +84,15 @@ entries at the time):
 
 ### Inherited
 
+- **2026-12-22, from WP-2345 (several patterns in one search, PR #2460).** `solve_structure` takes
+  lists for `cost=` and `instrument=`, with `weights=`. Three things fall here.
+  (1) At export, the solver's skill reference gains a row naming the joint terms: the two lists,
+  `weights=`, `SolutionResult.patterns` and `StructureCandidate.pattern_chi2_ratio`.
+  (2) Before export, weigh a cost that carries its own fitted source, so no instrument list can be
+  given in the wrong order. `SolveCost` already records the probe and the wavelength.
+  (3) PR #2108's check that a cost's list fits its group must run over `JointCost.costs`, and a
+  `PolishedState` it builds must fill `chi2_patterns`. No cost is compared with `phase`'s own cell,
+  with one pattern or several.
 - **2026-12-09, from WP-2343 (pore content).** A `FreeSite` on a position with no free
   coordinate is held by the search (`solve/moves.py:262`), so a pore centre on such a
   position already enters the solve cost as fixed content, at the occupancy and B declared.
@@ -207,6 +216,8 @@ entries at the time):
   `-n auto` (macOS arm64, `[dev]`), where it failed once on a branch that does
   not touch site classes. `tests/CLAUDE.md` § Budgets in tests asks for a
   budget several times the serial cost, or a count-based assertion.
+  *Fixed 2026-12-22 by WP-2413*: the cost was a cubic sum in `count_site_assignments`, now
+  0.64 s against the 15 s. Delete this item on arrival.
 
 ## Non-goals
 

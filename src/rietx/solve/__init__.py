@@ -21,6 +21,9 @@ run as separate processes; :mod:`~rietx.solve.solution`, the answer: ranked
 candidates with their evidence, no structure of its own and no grade; and
 :mod:`~rietx.solve.engines`, the run's settings, every search setting the
 caller's, and the engine registry.
+:mod:`~rietx.solve.patterns` (WP-2345) is the search scored against several
+patterns at once, X-ray and neutron among them: the costs' weighted sum, one
+|F|² list over the patterns' own, and what has to agree between them.
 :mod:`~rietx.solve.fourier` (WP-1901) is the observed and difference Fourier
 maps of a converged Rietveld fit, on the model's phases, with every peak and
 hole listed by its significance and its nearest model atom.
