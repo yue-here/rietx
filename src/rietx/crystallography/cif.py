@@ -389,6 +389,14 @@ def _syntax_fault(path: str, message: str) -> str | None:
     return None
 
 
+#: What a refused cell item asks for.  A length or an angle the space group
+#: ties or fixes is wanted too: the reader takes the cell the file states and
+#: fills in none of it.
+_CELL_REMEDY = ("State all six cell lengths and angles as numbers, also one the "
+                "space group fixes (an angle of 90° or 120°, a length equal to "
+                "another)")
+
+
 def _number_fault(path: str, block, tags, label: str | None = None) -> None:
     """Raise naming a numeric item gemmi read as NaN, which is a malformed number.
 
@@ -417,18 +425,47 @@ def _number_fault(path: str, block, tags, label: str | None = None) -> None:
                     continue
                 where = "" if label is None else f" for site {label!r}"
                 meaning = "unknown" if value == "?" else "inapplicable"
+                remedy = (_CELL_REMEDY if tag.startswith("_cell_") else
+                          "State the number; a file from a source that writes "
+                          "0 as '.' needs that repair before it is read")
                 raise ValueError(
                     f"{path}: {tag}{where} is {value!r}, which CIF reads as "
                     f"{meaning}, not as a number, and this reader has no value "
-                    f"to put in its place. State the number; a file from a "
-                    f"source that writes 0 as '.' needs that repair before it "
-                    f"is read")
+                    f"to put in its place. {remedy}")
             if math.isnan(gemmi.cif.as_number(value)):
                 where = "" if label is None else f" for site {label!r}"
                 raise ValueError(
                     f"{path}: {tag}{where} is {value!r}, which is not a CIF "
                     f"number (digits, an optional exponent and an optional "
                     f"standard uncertainty in parentheses, as in '5.4307(2)')")
+
+
+def _incomplete_cell(path: str, block, tags) -> None:
+    """Raise where gemmi took no cell from the block, naming what is missing.
+
+    gemmi sets a cell only where all six items are stated together.  Otherwise
+    it keeps its default, 1, 1, 1, 90, 90, 90, so a file that leaves out one
+    length or one angle lost all six numbers without a diagnostic (WP-1933).
+    An absent item says what a null one says, so it is refused as a null is
+    (:func:`_number_fault`), an angle included: the core dictionary gives a
+    cell length no default, and COMCIFS withdrew the angles' 90 in 2018
+    (COMCIFS/cif_core issue 57), since a missing item does not show that the
+    default was meant.  What other programs do is in ``docs/practice.md``.
+    """
+    missing = [tag for tag in tags if not block.find_values(tag)]
+    if missing:
+        dotted = [name for name in (tag.replace("_cell_", "_cell.") for tag in missing)
+                  if block.find_values(name)]
+        spelled = (f" (it states {', '.join(dotted)}, a spelling this reader does "
+                   f"not take)" if dotted else "")
+        raise ValueError(f"{path} states no {', '.join(missing)}{spelled}, and "
+                         f"this reader has no value to put in its place. "
+                         f"{_CELL_REMEDY}")
+    if not block.find("_cell_", [tag.removeprefix("_cell_") for tag in tags]):
+        raise ValueError(f"{path} states its six cell items in different places, "
+                         f"some in a loop and some outside it, and this reader "
+                         f"takes them only together. State each as a single "
+                         f"item, outside any loop")
 
 
 def _closed_operations(triplets) -> tuple[np.ndarray, np.ndarray] | None:
@@ -972,7 +1009,8 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     group of another type than the symbol's (a lost centring, a lost
     generator), the file is refused naming both groups (issue #913); another
     setting or origin of the symbol's group reads in the loop's setting, as
-    before.  A coordinate written ``.`` or ``?`` is refused by site and tag.
+    before.  A coordinate written ``.`` or ``?`` is refused by site and tag, and
+    a cell length or angle so written, or left out, by tag.
 
     ``aniso=True`` keeps ``_atom_site_aniso_U_ij`` as an
     :class:`~rietx.schemas.structure.AnisoU` block on each site that has
@@ -1084,6 +1122,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     cell_tags = [f"_cell_{n}" for n in ("length_a", "length_b", "length_c",
                                         "angle_alpha", "angle_beta",
                                         "angle_gamma")]
+    _incomplete_cell(path, source, cell_tags)
     # A null cell *length* reaches gemmi as no cell at all, so it keeps its
     # default (1, 1, 1, 90, 90, 90) and no NaN shows; the tokens are read too,
     # or the file builds a 1 Å cell in silence (#913 item 1's refusal, which a

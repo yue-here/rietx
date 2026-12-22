@@ -72,6 +72,9 @@ A label of digits only takes its element in front: `3` on an iron site becomes `
 The same report names each rename.
 Where the anisotropic or the moment loop names a repeated label, the file does not say which site that row belongs to, and the read raises, naming the labels.
 
+A cell length or angle that the file leaves out, or writes as `?` or `.`, is not repaired.
+The read raises, naming the file and each such item, also where the space group fixes the value.
+
 A cell angle that differs from its space group's fixed value by a small amount is set to that value, and reported as [`CIF_CELL_ANGLE_CORRECTED`](diagnostics-structures.md#cif_cell_angle_corrected).
 A β of 90.002(3) under `P m m m` is an experimenter quoting a refined number.
 Past `rietx.crystallography.cif.CIF_ANGLE_CORRECT_MAX_DEG` the symbol and the angle contradict each other, and one of the two is wrong.

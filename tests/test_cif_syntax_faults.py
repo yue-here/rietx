@@ -131,3 +131,69 @@ def test_a_null_cell_length_is_refused_by_name(tmp_path, old, new, tag,
     assert str(path) in message
     assert f"{tag} is " in message
     assert meaning in message
+    # a length is never the 0 a source writes as '.', so that advice is a
+    # coordinate's alone (PR #2240's review)
+    assert "writes 0" not in message
+    assert "all six cell lengths and angles" in message
+
+
+_CELL_TAGS = ("_cell_length_a", "_cell_length_b", "_cell_length_c",
+              "_cell_angle_alpha", "_cell_angle_beta", "_cell_angle_gamma")
+
+
+def _without(text: bytes, *tags: str) -> bytes:
+    """``text`` with the lines stating ``tags`` left out."""
+    return b"\n".join(line for line in text.split(b"\n")
+                      if line.split(b" ")[0].decode() not in tags)
+
+
+@pytest.mark.parametrize("symbol", ["F m -3 m", "P 1 2/m 1"])
+@pytest.mark.parametrize("missing", [
+    *((tag,) for tag in _CELL_TAGS),
+    ("_cell_length_b", "_cell_angle_gamma"),
+    _CELL_TAGS,
+])
+def test_a_cell_item_left_out_is_refused_by_name(tmp_path, missing, symbol):
+    """A file that leaves out a cell length or angle is refused naming the file
+    and each missing tag, and no tag it states, whether the space group fixes
+    the item or leaves it free (WP-1933).  gemmi drops the whole cell where one
+    item is missing, so the file read as 1, 1, 1, 90, 90, 90 in silence."""
+    path = tmp_path / "short.cif"
+    base = _BASE.replace(b"F m -3 m", symbol.encode())
+    path.write_bytes(_without(base, *missing))
+    with pytest.raises(ValueError, match="states no ") as info:
+        structure_from_cif(path)
+    message = str(info.value)
+    assert str(path) in message
+    assert [tag for tag in _CELL_TAGS if tag in message] == list(missing)
+    # the positive arm: the file with the items written reads its own cell
+    path.write_bytes(base)
+    cell = structure_from_cif(path).phases[0].cell
+    assert (cell.a.value, cell.b.value, cell.gamma.value) == (4.2, 4.2, 90.0)
+
+
+def test_cell_items_apart_are_refused(tmp_path):
+    """Six items of which some sit in a loop and some outside it lost the cell
+    the same way: gemmi takes them only together.  All six in one loop reads."""
+    angles = [t for t in _CELL_TAGS if "angle" in t]
+    path = tmp_path / "apart.cif"
+    path.write_bytes(_without(_BASE, *angles) + (
+        "loop_\n" + "\n".join(angles) + "\n90 90 90\n").encode())
+    with pytest.raises(ValueError, match="in different places") as info:
+        structure_from_cif(path)
+    assert str(path) in str(info.value)
+    path.write_bytes(_without(_BASE, *_CELL_TAGS) + (
+        "loop_\n" + "\n".join(_CELL_TAGS) + "\n4.2 4.2 4.2 90 90 90\n").encode())
+    assert structure_from_cif(path).phases[0].cell.a.value == 4.2
+
+
+def test_a_dotted_cell_is_not_called_absent_only(tmp_path):
+    """A cell stated under the DDLm names is not read (#2324), and the refusal
+    says so rather than sending the reader to look for a missing line.  Once
+    those names are read this test asserts that the cell is."""
+    path = tmp_path / "dotted.cif"
+    path.write_bytes(_BASE.replace(b"_cell_length_", b"_cell.length_")
+                     .replace(b"_cell_angle_", b"_cell.angle_"))
+    with pytest.raises(ValueError, match="states no _cell_length_a") as info:
+        structure_from_cif(path)
+    assert "it states _cell.length_a" in str(info.value)
