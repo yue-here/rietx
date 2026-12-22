@@ -572,31 +572,78 @@ def test_a_pawley_phases_scale_that_follows_a_refined_one_carries_a_row(separate
     """The mode holds a scale at the value it was given only where nothing the
     run refines drives it: a tied scale moves with its source, and so does the
     row on it.  It was refused for being held, which it is not."""
-    row = {"terms": [("phases.0.scale", 1.0)], "target": 3e-4}
-    ref = _beside_a_pawley_phase(**row)
-    ref.structure.phases[0].intensities = "structure"      # tied, then marked
-    ref.tie("phases.0.scale", "phases.1.scale", scale=1.0)
-    marked = ref.structure.model_copy(deep=True)
-    marked.phases[0].intensities = "pawley"
-    ref.edit(structure=marked)
+    ref = _tied_then_pawley(
+        [("phases.0.scale", 1.0)],
+        lambda ref: ref.tie("phases.0.scale", "phases.1.scale", scale=1.0), target=3e-4)
     ref.run_stage(separate_pattern, Stage("s", STAGE))
     assert ref.structure.phases[1].scale.value == pytest.approx(3e-4, rel=0.05)
 
 
-@pytest.mark.parametrize("held, way_out", [
-    ("pawley", r"if its atoms are a known structure, .*intensities='structure'"),
-    ("extracted", r"intensities='structure' and extracted_intensities=None")])
-def test_the_way_out_of_a_held_row_fits_the_phase_it_names(separate_pattern, held, way_out):
-    """``intensities='structure'`` alone raised on a phase that still carries its
-    table, and on a cell-only phase it refined the placeholder atom."""
+@pytest.mark.parametrize("held", ["pawley", "extracted"])
+def test_the_way_out_of_a_held_row_runs_as_printed(separate_pattern, held):
+    """The two fields change together or not at all: ``intensities`` alone raised
+    on a phase that still carried its table, in either order."""
     s = _pair(SEPARATE, (8e-4, 8e-4), [LinearRestraint(
         terms=[("phases.0.atoms.0.occ", 1.0)], target=1.0, sigma=1e-3)])
     s.phases[0] = s.phases[0].model_copy(update={
         "intensities": held, "extracted_intensities": ExtractedIntensities(
             hkl=[(1, 1, 1)], f_squared=[10.0]) if held == "extracted" else None})
-    with pytest.raises(ValueError, match=way_out):
-        Refinement(s, _instrument(), history=False).run_stage(
-            separate_pattern, Stage("s", STAGE))
+    ref = Refinement(s, _instrument(), history=False)
+    with pytest.raises(ValueError, match="this fit holds") as refusal:
+        ref.run_stage(separate_pattern, Stage("s", STAGE))
+    way_out = {"intensities": "structure", "extracted_intensities": None}
+    assert f"phase.model_copy(update={way_out})" in str(refusal.value)
+    fixed = s.model_copy(deep=True)
+    fixed.phases[0] = fixed.phases[0].model_copy(update=way_out)
+    ref.edit(structure=fixed)
+    assert ref.run_stage(separate_pattern, Stage("s", STAGE)).restraints.rows
+
+
+def _tied_then_pawley(terms, tie, **row) -> Refinement:
+    """Both scales tied as ``tie(ref)`` says, then the first phase marked Pawley."""
+    ref = _beside_a_pawley_phase(terms, **row)
+    ref.structure.phases[0].intensities = "structure"
+    tie(ref)
+    marked = ref.structure.model_copy(deep=True)
+    marked.phases[0].intensities = "pawley"
+    ref.edit(structure=marked)
+    return ref
+
+
+def test_a_scale_a_formula_moves_carries_a_row(separate_pattern):
+    """A formula tie is no linear tie, and moves the scale all the same."""
+    def tie(ref):
+        ref.add_variable("s", 8e-4, vary=True, min=0.0)
+        for ip in (0, 1):
+            ref.tie(f"phases.{ip}.scale", expression="1.0*s")
+
+    ref = _tied_then_pawley([("phases.0.scale", 1.0)], tie, target=3e-4)
+    ref.run_stage(separate_pattern, Stage("s", STAGE))
+    assert ref.structure.phases[1].scale.value == pytest.approx(3e-4, rel=0.05)
+
+
+def test_a_scale_that_follows_a_value_nothing_refines_is_as_held(separate_pattern):
+    """The variable is not refined, so the scale stays where it was given and the
+    row pulled the other phase to it, 5.99e-4 to 8.00e-4; also with the row on a
+    variable that follows that one, which raised a bare IndexError."""
+    def fixed(ref):
+        ref.add_variable("s", 8e-4, vary=False, min=0.0)
+        ref.tie("phases.0.scale", "vars.s")
+        ref.tie("phases.1.cell.a", {"vars.s": 1e-9}, offset=SEPARATE[1])
+
+    ref = _tied_then_pawley([("phases.0.scale", 1.0), ("phases.1.scale", -1.0)], fixed)
+    with pytest.raises(ValueError, match="names phases.0.scale, which this fit holds"):
+        ref.run_stage(separate_pattern, Stage("s", STAGE))
+
+    def chain(ref):
+        ref.add_variable("s", 8e-4, vary=True, min=0.0)
+        ref.add_variable("v", 8e-4)
+        ref.tie("vars.v", "vars.s")
+        ref.tie("phases.0.scale", "vars.s")
+
+    ref = _tied_then_pawley([("vars.v", 1.0), ("phases.1.scale", -1.0)], chain)
+    with pytest.raises(ValueError, match=r"names vars.v, .* phase 0 \('Cu'\)"):
+        ref.run_stage(separate_pattern, Stage("s", [*STAGE, "vars.*"]))
 
 
 def test_a_row_beside_a_pawley_phase_that_reads_no_held_value_is_kept(separate_pattern):

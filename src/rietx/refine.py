@@ -534,43 +534,49 @@ def mode_fixed_column(reached: list[str], mode: "Mode | Sequence[Mode]") -> bool
 
 
 def _refuse_rows_on_held_values(structure: Structure, table: ParameterTable,
-                                pmodes: "Sequence[Mode]") -> None:
+                                pmodes: "Sequence[Mode]", stages: "Sequence[Stage]"
+                                ) -> None:
     """Refuse a structure-level restraint (WP-1942) that reads a value this
     Rietveld run force-fixes on a phase drawn from no structure (WP-2321).
 
     A phase with ``intensities="pawley"`` keeps the scale and atoms it was
-    given, so a row on them pulls the other phases toward those numbers.  Read
-    by what the parameter moves (:func:`mode_fixed_column`), so a variable that
-    drives only a held value is caught, and a scale another phase follows is not.
-    A parameter that follows others is held only where all of them are.
+    given, so a row on them pulls the other phases toward those numbers.  What
+    counts is whether the run refines anything the value follows: a scale that
+    another phase shares, or that is tied to one ``stages`` (or ``table``) frees,
+    moves with the data and its row is kept.  A variable that drives only a held
+    value is as held as the value.  Asked of the whole run before it starts, so
+    that a row only a later stage applies stops it with nothing moved.
     """
+    if not (structure.restraints
+            and any(s.restraint_weight_scale > 0.0 for s in stages)):
+        return
     reach = table.entry_reach()
-
-    def _held(path: str) -> bool:
-        entry = table.entries[table._paths[path]] if path in table._paths else None
-        sources = ([s for s, moved in reach.items() if s != path and path in moved]
-                   if entry is not None and entry.tie is not None else [path])
-        return all(mode_fixed_column(reach.get(s, [s]), pmodes) for s in sources)
-
+    freed = set(table.free_paths).union(*(table.would_free(s.turn_on) for s in stages))
     for k, r in enumerate(structure.restraints):
         if not r.weight > 0.0:
             continue
         for path, c in r.terms:
-            if c == 0.0 or not _held(path):
+            if c == 0.0:
                 continue
-            held = [p for p in reach.get(path, [path]) if mode_fixed_path(p, pmodes)]
+            sources = [s for s, moved in reach.items() if s != path and path in moved
+                       ] or [path]
+            fixed = [s for s in sources if mode_fixed_column(reach.get(s, [s]), pmodes)]
+            held = [p for p in (path, *(p for s in fixed for p in reach.get(s, [s])))
+                    if mode_fixed_path(p, pmodes)]
+            if not held or freed.intersection(sources).difference(fixed):
+                continue
             ip = int(_PHASE_PATH.match(held[0]).group(1))
             phase = structure.phases[ip]
-            fit_it = ("intensities='structure'" if phase.extracted_intensities is None
-                      else "intensities='structure' and extracted_intensities=None")
             raise ValueError(
                 f"linear restraint {k} names {path}, which this fit holds where "
                 f"it was given: phase {ip} ({phase.name!r}) has "
                 f"intensities={phase.intensities!r}, so its intensities do not "
                 f"come from its structure, and the row would pull the other "
-                f"phases toward that number. Take the phase out of the row "
-                f"(ref.structure.restraints), or, if its atoms are a known "
-                f"structure, fit it from them with {fit_it}")
+                f"phases toward that number. Remove the row "
+                f"(ref.structure.restraints), or, if the phase's atoms are a "
+                f"known structure, fit it from them: replace the phase with "
+                f"phase.model_copy(update={{'intensities': 'structure', "
+                f"'extracted_intensities': None}})")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -6849,9 +6855,6 @@ class Refinement:
         # rebuilds its frames from the written-back cell, re-seeds the DOFs to
         # the same components, and hands the compile those frames.
         table.reframe_moments(self.structure)
-        if (mode == "rietveld" and self.structure.restraints
-                and stage.restraint_weight_scale > 0.0):
-            _refuse_rows_on_held_values(self.structure, table, pmodes)
         new_model = _compile_for(
             self.structure, self.instrument, data, mode=mode,
             limits=two_theta_limits,
@@ -7882,13 +7885,12 @@ class Refinement:
         require_matched_axis(data, "Refinement.fit()",
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.fit()")
-        # each stage asks this again of its own table (``run_stage`` has no plan);
-        # asked of the whole plan here, a row only a later stage applies stops
-        # the fit before the first one has moved anything
-        if (mode == "rietveld" and self.structure.restraints
-                and any(s.restraint_weight_scale > 0.0 for s in plan.run_stages())):
-            _refuse_rows_on_held_values(self.structure, self._table_for(self.structure),
-                                        phase_modes(self.structure, mode))
+        if mode == "rietveld" and self.structure.restraints:
+            table = self._table_for(self.structure)
+            table.set_vary(["*"], False)      # a fit frees what its stages name
+            _refuse_rows_on_held_values(self.structure, table,
+                                        phase_modes(self.structure, mode),
+                                        plan.run_stages())
         self._mode = mode
         self._two_theta_limits = two_theta_limits
         self._free_paths = []
@@ -8674,6 +8676,9 @@ class Refinement:
             owns_split = self._decide_orbit_split()
             table = self._prepare_table(restore=True)
             check_origin_ties(table)   # before the stage writes (WP-2029)
+            if mode == "rietveld":
+                _refuse_rows_on_held_values(self.structure, table,
+                                            phase_modes(self.structure, mode), [stage])
             stale_since = _anti_bump_start_phases(self.structure, mode)
             # the constructed (or last-edited) λ, not the value the previous stage
             # left behind: a second λ-freeing stage reports cumulatively, matching
