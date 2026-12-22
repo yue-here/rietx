@@ -130,7 +130,10 @@ from .absorption import cylinder_absorption
 from .extinction import sabine_extinction
 from .forward import (
     CompiledPhase,
+    DerivativeBases,
     Mode,
+    PhasePlanes,
+    _batch_layout,
     background_curve,
     background_penalty_rows,
     compile_background,
@@ -893,9 +896,7 @@ class CompiledTOFModel:
         else:
             # ⟨|F|²⟩ **before** the Lorentz factor and before the per-channel
             # spectrum and width factors ``phase_component`` applies.
-            f2 = structure_factors_squared(
-                cp.reflections.hkl, d, cp.sites,
-                *self._site_values(ip, values, cell))
+            f2 = self._nuclear_f2(ip, d, values, cell)
             mult = xp.asarray(cp.reflections.multiplicity, dtype=np.float64)
             intensity = (values[f"phases.{ip}.scale"] * mult * f2
                          * self.lorentz(d))
@@ -920,6 +921,22 @@ class CompiledTOFModel:
                     self.two_theta_bank_deg,
                     values[f"phases.{ip}.extinction"], neutron=True)
         return [(pos, alpha, beta, sigma, gamma, intensity)]
+
+    def _nuclear_f2(self, ip: int, d, values: dict[str, float], cell: tuple):
+        """⟨|F|²⟩ of every reflection of phase ``ip``: the one structure-factor
+        call :meth:`phase_peaks` multiplies into the intensity, and the one the
+        reflection table reads (issue #1985).
+
+        The name and signature are
+        :meth:`rietx.model.forward.CompiledModel._nuclear_f2`'s.  Nothing is
+        masked here, because a bank refuses both reasons the
+        constant-wavelength twin masks: a propagation vector and a magnetic
+        phase (:func:`compile_tof_model`).
+        """
+        cp = self.phases[ip]
+        return structure_factors_squared(
+            cp.reflections.hkl, d, cp.sites,
+            *self._site_values(ip, values, cell))
 
     def _site_values(self, ip: int, values: dict[str, float], cell: tuple):
         """(xyz, occ, biso, U^ij, a*) for the structure-factor call.
@@ -1007,14 +1024,10 @@ class CompiledTOFModel:
         idx, seg = self.flat_windows[ip]
         if len(idx) == 0:
             return np.zeros(self.n_points, dtype=np.float64)
-        (pos, alpha, beta, sigma, gamma, intensity), = self.phase_peaks(
-            ip, values, hkl_intensity)
-        pos = np.asarray(pos, dtype=np.float64)
-        omega = self.profile(self.tof[idx] - pos[seg], np.asarray(alpha)[seg],
-                             np.asarray(beta)[seg], np.asarray(sigma)[seg],
-                             np.asarray(gamma)[seg])
-        return np.bincount(idx, weights=np.asarray(intensity)[seg] * omega,
-                           minlength=self.n_points)
+        peaks, = self.phase_peaks(ip, values, hkl_intensity)
+        return np.bincount(
+            idx, weights=np.asarray(peaks[5])[seg] * self._flat_omega(ip, peaks),
+            minlength=self.n_points)
 
     def _phase_component_scalar(self, ip: int, values: dict[str, float],
                                 hkl_intensity: np.ndarray | None = None
@@ -1112,24 +1125,78 @@ class CompiledTOFModel:
         """No analytic scalar chain on this arm — see :attr:`analytic_jacobian`."""
         return False
 
+    def _flat_omega(self, ip: int, peaks: tuple) -> np.ndarray:
+        """Ω of phase ``ip`` over its flattened windows (:attr:`flat_windows`).
+
+        ``peaks`` is the phase's one :meth:`phase_peaks` tuple.  The numpy
+        forward, the bases and the observed-intensity partition all read this
+        one evaluation, so none of them can draw a different profile.
+        """
+        idx, seg = self.flat_windows[ip]
+        pos, alpha, beta, sigma, gamma, _ = (
+            np.asarray(v, dtype=np.float64) for v in peaks)
+        return np.asarray(self.profile(self.tof[idx] - pos[seg], alpha[seg],
+                                       beta[seg], sigma[seg], gamma[seg]),
+                          dtype=np.float64)
+
+    def channel_factor(self, values: dict[str, float]) -> np.ndarray | None:
+        """W(T)·I_i(T) on this bank's channels, or ``None`` when neither is owed.
+
+        What :meth:`phase_component` multiplies a Bragg sum by, channel by
+        channel: the incident spectrum and the channel width.  A reflection's
+        curve per unit intensity is its Ω times this.
+        """
+        spectrum, width = self.incident_spectrum(values), self.channel_width_factor()
+        if spectrum is None or width is None:
+            return width if spectrum is None else np.asarray(spectrum, dtype=np.float64)
+        return np.asarray(spectrum, dtype=np.float64) * width
+
     def derivative_bases(self, values, intensities=None, *,
                          axial_derivs: bool = True,
-                         profile_derivs: bool = True):
-        """No analytic bases on this arm.
+                         profile_derivs: bool = True) -> DerivativeBases:
+        """Each reflection's unit-area profile Ω on its frozen window.
 
-        Raises rather than returning ``None``: a caller reaching here has
-        already decided to build an analytic column, and a ``None`` would come
-        back as a *short* column — the WP-1070 failure this package names by
-        hand.  The gate is :attr:`analytic_jacobian`, above the call.
+        The constant-wavelength
+        :meth:`~rietx.model.forward.CompiledModel.derivative_bases` with
+        ``profile_derivs=False``, on the same padded layout, so a reader of
+        Ω alone (the Pawley intensity columns) reads one shape on both arms.
+        Ω is the forward's own number (:meth:`_flat_omega`), and it carries
+        neither channel factor: multiply by :meth:`channel_factor` for the
+        curve a unit intensity draws.
+
+        **Ω only.**  The partials against the position and the four shape
+        parameters are not written on a bank, so ``profile_derivs=True`` raises
+        rather than returning planes of ``None`` that a caller could read as a
+        short column (WP-1070's failure).  The planes' ``w1`` and ``w2`` are
+        ``None`` for the same reason: they name a pseudo-Voigt's two widths,
+        and a bank's peak has four shape parameters.
         """
-        raise ValueError(
-            "CompiledTOFModel has no analytic derivative bases: every analytic "
-            "Jacobian column in this package chains through per-emission-line "
-            "planes, a pseudo-Voigt profile basis and an FCJ node set, and a "
-            "time-of-flight bank has none of the three. The finite-difference "
-            "fallback is the path for this arm and is selected by "
-            "model.analytic_jacobian being False; reaching this function means "
-            "that gate was not asked.")
+        if profile_derivs:
+            raise ValueError(
+                "CompiledTOFModel.derivative_bases returns each reflection's "
+                "unit profile only: the partial derivatives against position "
+                "and shape are not written for a time-of-flight bank "
+                "(yue-here/rietx issue #2140). Ask with profile_derivs=False; "
+                "a parameter column on a bank is a finite difference, which "
+                "model.analytic_jacobian being False selects.")
+        planes, peaks_all = [], []
+        for ip, cp in enumerate(self.phases):
+            peaks = self.phase_peaks(
+                ip, values, None if intensities is None else intensities[ip])
+            if cp.batch is None:
+                cp.batch = _batch_layout(cp.win, cp.fcj_n, self.tof)
+            lay = cp.batch
+            omega = np.zeros((len(lay.i0), lay.w_max), dtype=np.float64)
+            # the layout's rows are the non-empty windows in reflection order,
+            # the order ``flat_windows`` runs in
+            omega[lay.mask > 0.0] = self._flat_omega(ip, peaks[0])
+            pos = lay.gather(peaks, 0)
+            planes.append(PhasePlanes(
+                layout=lay, finite=np.isfinite(pos), pos=pos, w1=None, w2=None,
+                inten=lay.gather(peaks, 5), omega=omega, d_pos=None,
+                d_gamma=None, d_eta=None, d_sl=None, d_hl=None))
+            peaks_all.append(peaks)
+        return DerivativeBases(planes=planes, peaks=peaks_all, axial_ok=True)
 
     def structure_intensity_partition(self, values: dict[str, float]) -> list:
         """(I_obs, I_calc) per reflection — not evaluated on this arm.

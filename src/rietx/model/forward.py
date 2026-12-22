@@ -5510,8 +5510,10 @@ class PhasePlanes:
     layout: BatchLayout
     finite: np.ndarray
     pos: np.ndarray
-    w1: np.ndarray
-    w2: np.ndarray
+    #: a pseudo-Voigt's two widths; ``None`` on a time-of-flight bank, whose
+    #: peak has four shape parameters (``CompiledTOFModel.derivative_bases``)
+    w1: np.ndarray | None
+    w2: np.ndarray | None
     inten: np.ndarray
     omega: np.ndarray
     d_pos: np.ndarray | None
