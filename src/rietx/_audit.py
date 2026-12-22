@@ -6112,8 +6112,9 @@ ROWS: tuple[Row, ...] = (
                   "range alone on a side where the file states none the reader can read; "
                   "chosen on the archive the reader was built on.  Of the 695 banks in the "
                   "303 TOPAS time-of-flight files held (2026-12-22; GEM, NOMAD, POWGEN and "
-                  "WISH among them) 29 state an end outside it, to 26 A, and none states a "
-                  "law that bends"),
+                  "WISH among them) 29 state an end outside it, to 26 A, and one, a "
+                  "POWGEN calibration, states a law that bends: the Abs of a sum of "
+                  "powers, in a bank refused for other constructs"),
         grounds=("A domain bound of rietx's choosing: no physics fixes where a time-of-flight "
                  "reflection may fall.  Read-or-refuse on a law is an "
                  "action, and a refiner is named against the fixed range: one who judges over "
@@ -6123,7 +6124,7 @@ ROWS: tuple[Row, ...] = (
                  "cannot read, one that departs from rietx's only outside 0.25 to 8 A is "
                  "read here in silence and judged there; and one "
                  "exact on the bank's range but not on 0.25 to 8 A is refused here and read "
-                 "there.  No law in a file held is one. "
+                 "there.  No held bank that reads has such a law. "
                  "Ruling: #1548, review round 3 of 2026-11-25 (pullrequestreview-6055554267), "
                  "item 2, where the generality judge confirmed tier 3; a refusal threshold's "
                  "approval is the maintainer's, the judge's check its evidence. "
