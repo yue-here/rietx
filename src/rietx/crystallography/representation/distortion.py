@@ -1410,12 +1410,13 @@ def _parent_actions(parent, ref: _Reference, big, small) -> list[tuple[np.ndarra
     96 = |G| × |det P| (192 listed operations × ½), all distinct, although 32
     of the 48 rotations move the child lattice.  The integer vectors are
     distinct modulo the child lattice but not always modulo its image under R,
-    so where a primitive parent's rotation moves the child lattice some cosets
-    go unreached (Pm-3m with P = diag(2, 1, 1): 64 of 96).  The results that
-    read the set are the ``parent_invariant`` flag and the seed's stabiliser
-    order against |H|.  Keeping only the operations whose rotation keeps the
-    child lattice is wrong: it drops actions that no kept one reaches, and on
-    Fm-3m → P2₁/n the S6 k = 0 field is then flagged ``parent_invariant``.
+    so where a rotation moves the child lattice some cosets can go unreached,
+    under a primitive or a centred parent (P = diag(2, 1, 1): 64 of 96 for
+    Pm-3m, 128 of 192 for Im-3m).  The results that read the set are the
+    ``parent_invariant`` flag and the seed's stabiliser order against |H|.
+    Keeping only the operations whose rotation keeps the child lattice is
+    wrong: it drops actions that no kept one reaches, and on Fm-3m → P2₁/n the
+    S6 k = 0 field is then flagged ``parent_invariant``.
     """
     inv = np.linalg.inv(big)
     rot_g, tran_g = _operations(_group(parent))

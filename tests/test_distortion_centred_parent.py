@@ -335,4 +335,3 @@ def test_a_six_decimal_approximation_of_thirds_is_refused_at_once(decimals):
     # the exact matrix passes the gate
     exact = np.asarray(transform[0], dtype=float)
     assert len(D._lost_translations(exact, D._centrings(rot, tran))) >= 1
-
