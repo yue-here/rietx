@@ -361,8 +361,8 @@ and passing `spelled=file_tags`, #2474's tests pass and one here fails:
 `test_a_dotted_cell_is_not_called_absent_only`. Whoever merges second makes it assert the cell read,
 and drops the `dotted` clause of `_incomplete_cell`.
 
-*Next*, in order: the two answers; #2240's merge commit written above, and this PR readied after it;
-#2474 updated as said; then the 2026-11-29 entry's list.
+*Next*, in order: the two answers; #2240's merge commit written above, and this PR readied after it; then
+the update to #2474 above; then the 2026-11-29 entry's list.
 
 - **2026-12-20** — Yue ruled which origin a CIF's bare two-origin symbol names when the
   file has no operator loop and no Hall symbol: origin 1 with a warning, as Rule 1 says for a
