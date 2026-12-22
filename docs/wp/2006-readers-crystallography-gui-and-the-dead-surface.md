@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-22 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; Yue approved the two CIF angle constants and the hkl-grid ceiling (2026-12-22, dates not yet in the table), two constants still wait on him, `TWIN_DISTANCE` is to be measured, Ruling 15 and the export dialog's `.instprm` remain
+Milestone: generality · Status: 🔄 2026-12-22 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; Yue approved the two CIF angle constants and the hkl-grid ceiling (2026-12-22, dates not yet in the table), two constants still wait on him, `TWIN_DISTANCE` is to be measured, Ruling 15 remains; PR #NNNN closed 15 numbers' rows with tests, removed two, and built the export dialog's `.instprm`; four thresholds wait on Yue
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -188,11 +188,17 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
       hkl-grid refusal names its fix, a larger d_min or a smaller cell.
 - [ ] `TWIN_DISTANCE` as a fractional bar, measured (§ Rulings 16). A duplicate site typed to two
       decimals in a 20 Å cell lies 0.1 Å from its twin, so the 0.02 Å bar keeps both.
-- [ ] The export dialog writes a GSAS-II `.instprm` for an unstated instrument, with no
+- [x] The export dialog writes a GSAS-II `.instprm` for an unstated instrument, with no
       `Diff-type` line and the omission named, where it refuses today. Yue ruled on
       2026-12-17 (WP-2378) that a person exports "just without those settings", and
       WP-2378's settled item 6 missed this refusal. `write_gsas2_instprm` takes the
       `strict=` keyword its siblings have. Found by the blind check of 2026-12-22.
+      (2026-12-22, PR #NNNN.)
+- [x] The tests that close the gui, io, fullprof, topas and first crystallography rows of
+      `2006-batch/tiers.md` § Left at `unaudited` (2026-12-22, PR #NNNN).
+- [ ] `fullprof._USER_B_ATOL_FM`: its named test needs a FullProf 8.20 run.
+- [ ] Yue: tier 3 with his date for `gui.imports.MAX_UPLOAD_BYTES`, `dif._MIN_ROWS` and
+      `peaklist._MIN_ROWS`, and `LINE_DISPERSION_TOL` kept, or replaced by one |F|² per line.
 
 ## Acceptance
 
@@ -283,13 +289,15 @@ generality judge calls it `holds`; any other verdict sends it to the maintainer.
     approved as it stands, so its row takes his date in place of `checked`; `TWIN_DISTANCE` not
     approved, and a fractional bar is measured first, as `TWIN_COORD_TOL` is one. Whether a
     refusal threshold needs his date in general was not ruled. `LINE_DISPERSION_TOL` and
-    `NEAR_EDGE_EV` were not asked.
+    `NEAR_EDGE_EV` were not asked. **2026-12-22, checked blind:** `NEAR_EDGE_EV` is removed,
+    since nothing under `src` used it. `LINE_DISPERSION_TOL` has its census, the judge called it
+    weak again (a Cu Kβ line, handover entry of the day), and it waits on Yue.
 17. Keep at tier 3 under the rare-feature clause, each naming its one family:
     `GSAS_BANK_COMMENTED`, `RECIPE_BACKGROUND_PEAK_DEGENERATE`,
     `RECIPE_ENGINE_DEFAULT_DECLINED`, `RECIPE_PLAN_STAGED`, `TOPAS_PHASE_TERM_READ`. **Ruled by Yue 2026-11-22:** tier 3 approved for the five, dated 2026-11-22 ("All as recommended").
 18. `SITE_TOL`: widen to GSAS-II's reach (2e-4 per coordinate) at tier 2 if the 564-setting
     orbit sweep and the rigid-body tilt case pass at it, else keep it at tier 3 with the
-    four-decimal case named. **Settled by Claude 2026-11-22, checked blind:** proposal as written: the measurement decides. Run the orbit sweep and the tilt case; widen to 2e-4 at tier 2 if they pass, else tier 3 naming the case. **Reversed by Yue, 2026-12-13:** "revert Ruling 18. SITE_TOL stays 1e-4." A runner had built it that day (2e-4 at tier 2, both conditions passed). Grounds he accepted: the widening rested on one synthetic hematite-shaped fixture sitting exactly on the new 2e-4 boundary, and its miss is larger than four-decimal rounding explains; no real site on disk (0 of 550) falls between 1e-4 and 2e-4; practice's fractional reaches are pymatgen 1e-4, GSAS-II 2e-4 and TOPAS exact equality; 1e-4 already covers a coordinate rounded to four decimals; the stated-multiplicity snap reads the hematite fixture correctly either way. The practice table is `docs/practice.md` § How close a site must be to count as on a special position. `SITE_TOL`, `CHILD_SITE_TOL` and `bodies._SNAP_REACH` keep their main values and tiers.
+    four-decimal case named. **Settled by Claude 2026-11-22, checked blind:** proposal as written: the measurement decides. Run the orbit sweep and the tilt case; widen to 2e-4 at tier 2 if they pass, else tier 3 naming the case. **Reversed by Yue, 2026-12-13:** "revert Ruling 18. SITE_TOL stays 1e-4." A runner had built it that day (2e-4 at tier 2, both conditions passed). Grounds he accepted: the widening rested on one synthetic hematite-shaped fixture sitting exactly on the new 2e-4 boundary, and its miss is larger than four-decimal rounding explains; no real site on disk (0 of 550) falls between 1e-4 and 2e-4; practice's fractional reaches are pymatgen 1e-4, GSAS-II 2e-4 and TOPAS exact equality; 1e-4 already covers a coordinate rounded to four decimals; the stated-multiplicity snap reads the hematite fixture correctly either way. The practice table is `docs/practice.md` § How close a site must be to count as on a special position. `SITE_TOL`, `CHILD_SITE_TOL` and `bodies._SNAP_REACH` keep their main values and tiers. **Tier settled by Claude 2026-12-22, checked blind:** tier 2 for the three at the ruled value, which lies between TOPAS's and GSAS-II's defaults. Main's `SITE_TOL` row was unaudited, so there was no tier to keep.
 19. `HEAD_BYTES` and `gsas._GSAS_TIME_MAP_SCAN_BYTES`: one 64 kB sniff window, dropping the
     two escalations it makes redundant. The 2026-11-17 probe found no change in which reader
     claims any of the 210 files in `tests/data`. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the 2026-11-17 probe. **Built 2026-12-12**: `HEAD_BYTES` = 65 536; `_GSAS_TIME_MAP_SCAN_BYTES` and `registry.INP_SNIFF_BYTES` (the `.inp` preamble budget, the second escalation) are gone. Re-probed: the pattern and project reader claiming each of the 230 files under `tests/data` is unchanged. Cost: dispatch on a file reaching the `xy` catch-all went from 1.0 to 8.5 ms (`qarr/corundum.prn`), and 0.36 to 0.98 ms on a GSAS file (`.venv [dev]`, darwin/arm64). `HEAD_BYTES` stays unaudited: the ruling set its value, not its tier. **2026-12-22, checked blind:** the opening alone decides three tests that read every line or byte of the window (the NUL test's 4 kB, a `.EXP`'s first 50 cards, a `.pks`'s first 200 rows), since the wider window refused files main reads.
@@ -323,6 +331,69 @@ brief is in the 2026-11-21 handover entry).
 reading defaults.
 
 ## Handover log
+
+- **2026-12-22** — PR #NNNN, by a second ghostshift runner (shift c4aacd). Fifteen small
+  numbers in the file readers, the GUI and the crystallography code now each have a test that
+  says what the number protects, and the audit table says why it is the value it is. Two more
+  numbers turned out to protect nothing and are gone. A project whose instrument has no stated
+  geometry now exports to GSAS-II, with the gap named, where it was refused. The work found two
+  faults. The TOPAS export wrote a specimen displacement for a capillary, against a goniometer
+  radius nobody had given, so TOPAS would have moved peaks rietx does not. That is fixed. The
+  other waits on Yue: a declared Cu Kβ line stops a fit for 67 of the 96 elements, most of them for a
+  small error, because rietx uses one structure factor for all of a tube's lines.
+  *Done*: (1) tests and tiers for `gui.imports.PREVIEW_POINTS`, `gui.symmetry.LETTER_CACHE`,
+  `ORBIT_COLLISION_TOL`, `POSITION_TOL`, `io.formats.base.INTEGRAL_TOL`, `HEAD_BYTES`,
+  `fullprof._DISPERSION_ATOL_E`, `_RHOMBOHEDRAL_*` (two), `topas_input.CALC_POINTS_PER_FWHM`,
+  `DEFAULT_RADIUS_MM`, `spherical_harmonics._TOL`, `symmetry._SNAP_MESSAGE_SITES`, and
+  `SITE_TOL` with `CHILD_SITE_TOL` (`bodies._SNAP_REACH` follows to tier 2). (2) Removed:
+  `fullprof._CELL_TIE_MULTIPLIER_TOL`, since equal codewords decode to equal floats, and
+  `dispersion.NEAR_EDGE_EV`. (3) `write_gsas2_instprm(strict=False)`, which the GUI's export
+  and its echoed call pass. (4) `write_topas_inp` refuses `sample_displacement` off
+  Bragg-Brentano, as it does the transparency. (5) The line refusal of `dispersion.resolve`
+  names an edge only where one lies between the lines. (6) `theory/intensities.md` said rietx
+  refuses within 50 eV of an edge; it refuses only inside the table interval that holds one.
+  *Left at `unaudited`, each with its test and evidence in the row*: `dif._MIN_ROWS`,
+  `peaklist._MIN_ROWS`, `gui.imports.MAX_UPLOAD_BYTES` and `LINE_DISPERSION_TOL`, for Yue
+  (below). `fullprof._USER_B_ATOL_FM` needs a FullProf 8.20 run, and this machine has none.
+  *Seen to fail*: each new test was run with its constant moved to both sides of its claim
+  (`INTEGRAL_TOL` 1e-4 and 5e-2, `dif._MIN_ROWS` 2 and 4, `MAX_UPLOAD_BYTES` 32 MB,
+  `ORBIT_COLLISION_TOL` 4e-4 and 3e-3, `POSITION_TOL` 1e-7 and 1e-5, `_DISPERSION_ATOL_E` 0.004
+  and 0.03, the R-axis pair 4e-4 and 3e-3, 4e-3 and 3e-2, `CALC_POINTS_PER_FWHM` 8 and 1,
+  `spherical_harmonics._TOL` 1e-15 and 0.1, `_SNAP_MESSAGE_SITES` 3 and 5, `LINE_DISPERSION_TOL`
+  0.005 and 0.02), and `PREVIEW_POINTS`' peak test with plain thinning in place of the bucket
+  extremes. `LETTER_CACHE`, `DEFAULT_RADIUS_MM` and `HEAD_BYTES` hold at every value their
+  tests try, which is their claim; the `HEAD_BYTES` test also sees a 1 kB window fail.
+  *Measured* (`.venv [dev]`, win32, Python 3.12): MEASURED
+  Line sharing over Z = 3-98 at six anodes: what passes moves a lone atom's Kα1 + Kα2 intensity
+  by at most 2.4 %. For Cu Kβ (1.39222 Å) beside Kα1, 67 elements are refused and 2 more fall in
+  an edge interval. Six of the 67 have an edge between the lines. The change in |f|² is 0.4 % for
+  Ca, 1.5 % for Cd and U, and 36 % for Ni.
+  *Settled by Claude 2026-12-22*, checked blind (`decision-check`):
+  1. `SITE_TOL` at tier 2: 1e-4 lies between TOPAS's 1e-15 and GSAS-II's 2e-4, and a value
+     between two programs' is inside the range (`generality.md`). Yue ruled the value and not
+     the tier, so the tier is shown to him. Alternative: leave it for him.
+  2. `near_edge`'s window has no default. Nothing under `src` calls it. Alternatives: keep the
+     constant and correct the manual, or delete the function.
+  3. A displacement off Bragg-Brentano is refused by the TOPAS writer. Alternative: write
+     nothing and say nothing.
+  4. `peaklist._MIN_ROWS` keeps 8. Alternatives: drop the count, which opens a five-row peak
+     list as a scan, or 100.
+  *Generality* (`generality-review`, on the tree before the fixes): 19 hold, five weak. Fixed as
+  it asked: `INTEGRAL_TOL` (the 20 s limit of a four-decimal rate, a whole-number factor),
+  `_DISPERSION_ATOL_E` (its bound held to 0.6 Å⁻¹ alone). Left for Yue as it asked:
+  `LINE_DISPERSION_TOL`, whose Kβ case it found; `dif._MIN_ROWS`, assumed and not derived;
+  `MAX_UPLOAD_BYTES`, a memory cap that tier 1's clause on a report's cap does not cover. It also
+  corrected wording in `ORBIT_COLLISION_TOL`, `POSITION_TOL` and `HEAD_BYTES`.
+  *Review* (`/code-review high --fix`): one finding, taken. The GUI's echoed Python call for the
+  GSAS-II export lacked `strict=False`, so it failed on the projects this newly exports. The
+  dist is not rebuilt (`gui/CLAUDE.md`). vitest 1255 passed, svelte-check clean.
+  *Gotchas*: a 4-byte count rate above about 2e4 counts has its σ withheld, since `INTEGRAL_TOL`
+  is absolute. It is said aloud. A relative term for 4-byte storage would keep that σ.
+  Next: (1) Yue's four: tier 3 with his date for `MAX_UPLOAD_BYTES`, `dif._MIN_ROWS` and
+  `peaklist._MIN_ROWS`, and what to do about `LINE_DISPERSION_TOL`. For the last the
+  recommendation is one |F|² per line, which `dispersion.py` calls cheap: it removes the
+  constant and the refusal together. (2) `_USER_B_ATOL_FM` on a machine with FullProf.
+  (3) PRs #2502 and #2519 edit this file and the table; whichever lands second merges.
 
 - **2026-12-22** — PR #2192, by a ghostshift runner (shift c4aacd), carrying the two rulings
   of the day. A GSAS `.prm`, or a GSAS-II `.instprm` with no `Diff-type`, no longer comes
