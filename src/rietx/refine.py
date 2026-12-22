@@ -530,6 +530,36 @@ def mode_fixed_column(reached: list[str], mode: "Mode | Sequence[Mode]") -> bool
     return bool(moved) and all(mode_fixed_path(p, mode) for p in moved)
 
 
+def _refuse_rows_on_held_values(structure: Structure, table: ParameterTable,
+                                pmodes: "Sequence[Mode]") -> None:
+    """Refuse a structure-level restraint (WP-1942) that reads a value this
+    Rietveld run force-fixes on a phase drawn from no structure (WP-2321).
+
+    A phase with ``intensities="pawley"`` keeps the scale and atoms it was
+    given, so a row on them pulls the other phases toward those numbers.  Read
+    by what the parameter moves (:func:`mode_fixed_column`), so a variable that
+    drives only a held value is caught, and a scale another phase follows is not.
+    """
+    reach = table.entry_reach()
+    for k, r in enumerate(structure.restraints):
+        if not r.weight > 0.0:
+            continue
+        for path, c in r.terms:
+            held = [p for p in reach.get(path, [path]) if mode_fixed_path(p, pmodes)]
+            if c == 0.0 or not mode_fixed_column(reach.get(path, [path]), pmodes):
+                continue
+            ip = int(_PHASE_PATH.match(held[0]).group(1))
+            phase = structure.phases[ip]
+            raise ValueError(
+                f"linear restraint {k} names {path}, which this fit holds where "
+                f"it was given: phase {ip} ({phase.name!r}) has "
+                f"intensities={phase.intensities!r}, so its intensities do not "
+                f"come from its structure, and the row would pull the other "
+                f"phases toward that number. Take the phase out of the row "
+                f"(ref.structure.restraints), or give the phase "
+                f"intensities='structure'")
+
+
 @dataclasses.dataclass(frozen=True)
 class _StageHold:
     """What one stage held, and what it let go again (WP-1301).
@@ -6526,6 +6556,9 @@ class Refinement:
         # rebuilds its frames from the written-back cell, re-seeds the DOFs to
         # the same components, and hands the compile those frames.
         table.reframe_moments(self.structure)
+        if (mode == "rietveld" and self.structure.restraints
+                and stage.restraint_weight_scale > 0.0):
+            _refuse_rows_on_held_values(self.structure, table, pmodes)
         new_model = _compile_for(
             self.structure, self.instrument, data, mode=mode,
             limits=two_theta_limits,

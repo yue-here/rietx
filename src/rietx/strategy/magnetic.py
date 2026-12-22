@@ -2428,10 +2428,10 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             f"hypothesis tool — satellites, no moments — and a moment model "
             f"cannot sit beside it. Drop it and pass k= instead, which states "
             f"the same k for this workflow to build a supercell from.")
-    if structure.restraints:
+    if rows := [r for r in structure.restraints if r.weight > 0.0]:
         raise ValueError(
             f"solve_magnetic(): the structure's restraints list holds "
-            f"{len(structure.restraints)} soft restraint(s) across phases. Each "
+            f"{len(rows)} soft restraint(s) across phases. Each "
             f"trial refines a structure of one phase restated in its magnetic "
             f"group, whose atoms are numbered anew, so the rows would not be "
             f"held. Refit the nuclear model without them (restraints = []) "

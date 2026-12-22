@@ -524,28 +524,59 @@ def _held_pair() -> Structure:
         occupancies={"phases.1.atoms.0.occ": 1.0})])
 
 
+def _beside_a_pawley_phase(terms, **row) -> Refinement:
+    s = _pair(SEPARATE, (8e-4, 8e-4), [LinearRestraint(terms=terms, sigma=1e-7, **row)])
+    s.phases[0].intensities = "pawley"
+    return Refinement(s, _instrument(), history=False)
+
+
 def test_a_row_on_the_scale_of_a_pawley_phase_is_refused(separate_pattern):
     """In a Rietveld run a phase with ``intensities="pawley"`` keeps the scale it
-    was given, so a ratio row pulled the other phase toward that number.  A row
-    on its cell restrains something the run refines, and is kept."""
-    s = _held_pair()
-    s.phases[0].intensities = "pawley"
-    with pytest.raises(ValueError, match=r"linear restraint 0 names phases.0.scale, but "
-                                         r"phase 0 \('Cu'\) has its intensities refined by Pawley"):
-        compile_model(s, _instrument(), separate_pattern, mode="rietveld")
-    s.restraints = [LinearRestraint(terms=[("phases.0.cell.a", 1.0), ("phases.1.cell.a", -1.0)],
-                                    target=0.09, sigma=1e-3)]
-    model = compile_model(s, _instrument(), separate_pattern, mode="rietveld")
-    assert len(model.restraints.items) == 1
+    was given, so a ratio row pulled the other phase toward that number, also
+    through a variable that drives nothing else."""
+    rows = [("phases.0.scale", 1.0), ("phases.1.scale", -1.6)]
+    match = r"linear restraint 0 names {}, which this fit holds .* phase 0 \('Cu'\)"
+    with pytest.raises(ValueError, match=match.format("phases.0.scale")):
+        _beside_a_pawley_phase(rows).run_stage(separate_pattern, Stage("s", STAGE))
+    ref = _beside_a_pawley_phase([("vars.s", 1.0), rows[1]])
+    ref.structure.phases[0].intensities = "structure"      # tied, then marked
+    ref.add_variable("s", 8e-4, vary=True, min=0.0)
+    ref.tie("phases.0.scale", "vars.s")
+    marked = ref.structure.model_copy(deep=True)
+    marked.phases[0].intensities = "pawley"
+    ref.edit(structure=marked)
+    with pytest.raises(ValueError, match=match.format("vars.s")):
+        ref.run_stage(separate_pattern, Stage("s", [*STAGE, "vars.*"]))
+
+
+def test_a_row_beside_a_pawley_phase_that_reads_no_held_value_is_kept(separate_pattern):
+    """A row on its cell restrains what the run refines; a row of weight 0, or a
+    stage with the restraints off, holds nothing; and a scale the other phase
+    follows is refined through it."""
+    rows = [("phases.0.scale", 1.0), ("phases.1.scale", -1.6)]
+    stage = Stage("s", STAGE)
+    cell = _beside_a_pawley_phase([("phases.0.cell.a", 1.0), ("phases.1.cell.a", -1.0)],
+                                  target=0.09)
+    assert len(cell.run_stage(separate_pattern, stage).restraints.rows) == 1
+    _beside_a_pawley_phase(rows, weight=0.0).run_stage(separate_pattern, stage)
+    _beside_a_pawley_phase(rows).run_stage(
+        separate_pattern, Stage("s", STAGE, restraint_weight_scale=0.0))
+    tied = _beside_a_pawley_phase([("phases.0.scale", 1.0)], target=3e-4)
+    tied.tie("phases.1.scale", "phases.0.scale", scale=1.0)
+    tied.run_stage(separate_pattern, stage)
+    assert tied.structure.phases[1].scale.value == pytest.approx(3e-4, rel=0.05)
 
 
 def test_a_p1_restatement_refuses_a_structure_level_row():
     """The row names atoms by index, and a P 1 list numbers them anew; a phase's
     own restraints are refused there for the same reason."""
     from rietx.crystallography.magnetic.p1 import restate_in_p1
-    with pytest.raises(ValueError, match="holds 1 soft restraint"):
+    with pytest.raises(ValueError, match=r"linear restraint\(s\) 0 of the structure name"):
         restate_in_p1(_held_pair())
-    assert len(restate_in_p1(_pair(SEPARATE)).phases[0].atoms) == 4
+    s = _held_pair()
+    s.restraints = [s.restraints[0].model_copy(update={"occupancies": {}})]
+    p1 = restate_in_p1(s)                      # scales alone mean the same there
+    assert len(p1.phases[0].atoms) == 4 and p1.restraints == s.restraints
 
 
 def test_a_space_group_preview_reads_past_a_row_across_phases():
@@ -580,7 +611,7 @@ def test_the_ratio_row_refuses_a_phase_whose_scale_counts_no_cells(held):
     neither S·V·n is a number of atoms.  Left out of ``phases``, it is no bar."""
     from rietx.schemas.structure import ExtractedIntensities
     s = _pair(SEPARATE)
-    s.phases.append(_fcc("unknown", "Ni", 5.0, 1e-3))
+    s.phases.append(_fcc("unknown", "C", 5.0, 1e-3))
     s = s.model_copy(deep=True)
     s.phases[2] = s.phases[2].model_copy(update={
         "intensities": held, "extracted_intensities": ExtractedIntensities(
