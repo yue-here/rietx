@@ -372,8 +372,13 @@ def _list_misfit(cost: SolveCost, phase, group: str) -> str | None:
     both are tested on the operations in the one cell, never on symbols:
     every orbit the list merged is inside one of the candidate's orbits (the
     cost's Laue group is contained in the candidate's), and every reflection
-    the candidate allows over the list's d range is a member of some orbit of
-    the list.  A candidate of higher symmetry than the cost passes both."""
+    the candidate allows over the fitted d range (the list's own, for a cost
+    that states none) is a member of some orbit of the list.  Each member of a
+    candidate's orbit is read at its own d: on a cell refined in the lower
+    group the members split (β = 89.98° under P m m m), so one can lie past the
+    edge its representative is inside, and is absent from the list for that.
+    A candidate of higher symmetry than the cost passes both."""
+    from ..crystallography.lattice import reciprocal_metric_tensor
     from ..crystallography.symmetry import generate_reflections, reflection_orbits
 
     def reflection_label(h) -> str:
@@ -394,32 +399,33 @@ def _list_misfit(cost: SolveCost, phase, group: str) -> str | None:
                     "the merged intensity is not one of its reflections")
     held = {tuple(x) for orbit in merged for x in orbit}
     d = np.asarray(cost.d, dtype=np.float64)
-    lo, hi = float(d.min()), float(d.max())
+    # an extinguished reflection can lie past the list's last one and still
+    # inside the pattern, so the range is the fitted points'
+    lo, hi = getattr(cost, "d_range", None) or (float(d.min()), float(d.max()))
     # the candidate's d are read at the cell the cost's d were (its G*), never
     # at phase.cell: a phase whose cell differs from the fit's by 1e-4 moves
     # reflections just past the list's edge into its d range, and they are
     # absent from the list for that reason alone
-    gstar = getattr(cost, "gstar", None)
-    if gstar is not None:
-        from ..crystallography.metric import cell_from_metric
-
-        gstar = np.asarray(gstar, dtype=np.float64)
+    if getattr(cost, "gstar", None) is not None:
+        gstar = np.asarray(cost.gstar, dtype=np.float64)
         cell = cell_from_metric(np.linalg.inv(gstar))
     else:
         cell = tuple(float(getattr(phase.cell, k).value)
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+        gstar = np.asarray(reciprocal_metric_tensor(*cell), dtype=np.float64)
     gen = generate_reflections(cand, cell, 2.0 * lo * (1.0 - 1e-6), 180.0)
-    index = np.asarray(gen.index, dtype=np.int64)
-    gd = (np.asarray(gen.d, dtype=np.float64) if gstar is None else
-          1.0 / np.sqrt(np.einsum("ni,ij,nj->n", index, gstar, index)))
-    keep = np.flatnonzero((gd >= lo * (1.0 - 1e-9)) & (gd <= hi * (1.0 + 1e-9)))
-    index = index[keep]
-    missing = [h for h, orbit in zip(index, reflection_orbits(cand, index), strict=True)
-               if not {tuple(x) for x in orbit} <= held]
+    missing = []
+    for orbit in reflection_orbits(cand, np.asarray(gen.index, dtype=np.int64)):
+        od = 1.0 / np.sqrt(np.einsum("ni,ij,nj->n", orbit, gstar, orbit))
+        inside = orbit[(od >= lo * (1.0 - 1e-9)) & (od <= hi * (1.0 + 1e-9))]
+        # the orbit is sorted, so its last absent member is the usual (h ≥ 0) one
+        absent = [h for h in inside if tuple(h) not in held]
+        if absent:
+            missing.append(absent[-1])
     if missing:
         names = ", ".join(reflection_label(h) for h in missing[:NAMED_REFLECTIONS])
         more = len(missing) - NAMED_REFLECTIONS
-        return (f"it allows {len(missing)} reflection(s) the list lacks over its d range "
+        return (f"it allows {len(missing)} reflection(s) the list lacks over the fitted d range "
                 f"({names}{f' and {more} more' if more > 0 else ''}), which "
                 f"{phase.space_group!r} extinguishes")
     return None

@@ -541,6 +541,45 @@ def _blind_cost(ref, data, structure, nuisance="scale"):
                                        nuisance=nuisance)
 
 
+@pytest.mark.parametrize("nuisance", ["pawley", "scale"])
+@pytest.mark.parametrize("marked", [0, 1])
+def test_a_declared_pawley_phase_is_blinded_like_any_other(two_phase, nuisance, marked):
+    """``intensities="pawley"`` changes nothing in a structure-free fit, but the
+    blind compile is a Rietveld one and honoured it: the truth scored 702 times
+    the floor with the solved phase marked, and the ``"scale"`` floor rose 1400
+    times with the impurity marked."""
+    ref, _ = two_phase
+    plain = ref.fitted_structure
+    st = plain.model_copy(deep=True)
+    st.phases[marked].intensities = "pawley"
+    assert solve_cost.blind_structure(st, 0, nuisance) == \
+        solve_cost.blind_structure(plain, 0, nuisance)
+
+
+def test_an_hkl_phase_impurity_is_blinded_past_its_table(two_phase):
+    """CaF₂ 111 at 28.27° lies just below the range and its tail reaches in, so
+    a table extracted over the range has no row for it and draws it at zero.
+    The refusal names ``blind_structure``, which must then clear it."""
+    ref, data = two_phase
+    limits, ins = (28.35, 119.0), ref.fitted_instrument
+    r = rx.Refinement(ref.fitted_structure, ins, history=False)
+    r.fit(data, mode="pawley", telemetry=False, two_theta_limits=limits,
+          plan=rx.RefinementPlan(stages=[rx.Stage("b", ["instrument.background.*"])]))
+    st = rx.Structure(phases=[ref.fitted_structure.phases[0], r.extracted_phase(1)])
+
+    def built(structure, nuisance="pawley"):
+        model = compile_model(structure, ins, data, mode="rietveld", two_theta_limits=limits)
+        return SolveCost.from_model(model, _values(structure, ins), nuisance=nuisance)
+
+    with pytest.raises(ExtractionRefused, match=r"\(1, 1, 1\).*blind_structure"):
+        built(st)
+    cost = built(solve_cost.blind_structure(st, 0, "pawley"))
+    want = built(solve_cost.blind_structure(ref.fitted_structure, 0, "pawley"))
+    assert cost.chi2_floor == pytest.approx(want.chi2_floor, rel=1e-9)
+    # under "scale" the table is the impurity's profile and stays
+    assert solve_cost.blind_structure(st, 0, "scale").phases[1].intensities == "extracted"
+
+
 def test_chi2_does_not_depend_on_the_impurity_s_stored_scale(two_phase):
     """The stored impurity scale is a free nuisance coefficient, so χ² cannot
     depend on it.  Swept over eight decades (1e-4 is near the fixture's; 1 is

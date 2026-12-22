@@ -322,6 +322,15 @@ def _cell(values: dict, ip: int) -> tuple:
     return tuple(values[f"phases.{ip}.cell.{k}"] for k in _CELL_KEYS)
 
 
+def _fitted_d_range(model, values: dict) -> tuple[float, float]:
+    """(least, greatest) d in Å some emission line brings inside the fitted
+    points, at the zero shift; the compile's list runs a margin past both."""
+    tt = np.asarray(model.tt, dtype=np.float64) - float(values["instrument.zero_shift"])
+    s = np.sin(np.radians(np.clip([tt.max(), tt.min()], 1e-3, 180.0) / 2.0))
+    lams = model.line_wavelengths
+    return float(min(lams) / (2.0 * s[0])), float(max(lams) / (2.0 * s[1]))
+
+
 def omega_lines(model, ip: int, values: dict, *, with_factor: bool = True
                 ) -> list[csr_matrix]:
     """Ω for phase ``ip``, one (points × reflections) matrix per emission line.
@@ -474,10 +483,20 @@ def blind_structure(structure, phase: int, nuisance: str):
     column, and nothing here can tell a real structure from a placeholder
     atom (the one Le Bail needs), whose |F|² is then projected as the
     impurity's profile.
+
+    A phase given a dummy is drawn from it, whatever ``intensities`` it
+    declares (WP-2321): a held table is zero at a reflection only the margin
+    generated, and a Pawley phase's intensities are not |F|² times the factor
+    Ω reads.  Under ``"scale"`` an ``"extracted"`` impurity keeps its table,
+    which is its profile, and a ``"pawley"`` one is drawn from its atoms.
     """
     s = structure.model_copy(deep=True)
     for j, ph in enumerate(s.phases):
-        if j == phase or nuisance == "pawley":
+        blind = j == phase or nuisance == "pawley"
+        if ph.intensities == "pawley" or (blind and ph.intensities == "extracted"):
+            ph = s.phases[j] = ph.model_copy(
+                update={"intensities": "structure", "extracted_intensities": None})
+        if blind:
             ph.restraints = []
             ph.atoms = [_dummy(ph.atoms[0].species)]
         if j == phase or ph.scale.value <= 0:
@@ -520,6 +539,9 @@ class SolveCost:
     # -- what the pattern was measured with, for pairing with an instrument ----
     neutron: bool | None = None            # None: a cost built by hand states neither
     wavelength: float | None = None        # the primary line's, Å
+    # -- the d the fitted points reach on some line, Å: wider than ``d``'s own
+    # ends where the group extinguishes the outermost reflections (#2076) ----
+    d_range: tuple[float, float] | None = None   # None: a cost built by hand
 
     # -- the form -------------------------------------------------------------
     def matvec(self, f: np.ndarray) -> np.ndarray:
@@ -777,4 +799,5 @@ class SolveCost:
                      "rank_V": int(V.shape[1]), "n_reflections": int(len(b))},
             gstar=gstar, po_axis=po_axis, po_r=po_r, po_factors=po_factors,
             po_orbits=orbits, sh_texture=cp.tex_basis is not None,
-            neutron=cp.sites.b_coh is not None, wavelength=float(model.wavelength))
+            neutron=cp.sites.b_coh is not None, wavelength=float(model.wavelength),
+            d_range=_fitted_d_range(model, values))

@@ -189,7 +189,9 @@ class StructureCandidate(Base):
     entry for a single pattern, ``None`` in an answer written before WP-2345.
     ``margin_to_next`` is
     (χ²_next − χ²)/χ² to the next candidate of the answer, whatever its space
-    group, ``None`` for the last.  ``control_rmsd_ang`` is the
+    group, ``None`` for the last.  Assignments scored once are each listed, so
+    one structure at another allowed origin is a candidate of its own with the
+    same χ² and a margin of 0 says nothing against either.  ``control_rmsd_ang`` is the
     leader's RMSD (Å) from the prior-off control arm's best leader and
     ``control_chi2_data`` that leader's χ²_data, both ``None`` when the run
     had no control seeds or the candidate was scored once

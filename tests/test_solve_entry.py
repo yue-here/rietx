@@ -1068,6 +1068,53 @@ def test_a_candidate_is_judged_by_its_operations_and_its_absences(cuka1):
     assert wf._list_misfit(p112, off, "P n a 21") is None
 
 
+def _listed(group, cell, tt_max, tt_min=8.0, lam=1.5406):
+    """(the parts of a cost ``_list_misfit`` reads, the phase) for ``group``'s
+    list over a 2θ range, with the compile's 0.5° margin at each end."""
+    from rietx.crystallography.lattice import reciprocal_metric_tensor
+    from rietx.crystallography.symmetry import generate_reflections
+
+    refl = generate_reflections(group, cell, lam, tt_max + 0.5, tt_min - 0.5)
+    d = [lam / (2.0 * np.sin(np.radians(t / 2.0))) for t in (tt_max, tt_min)]
+    cost = types.SimpleNamespace(hkl=refl.index, d=refl.d, d_range=tuple(d),
+                                 gstar=reciprocal_metric_tensor(*cell))
+    p = lambda v: rx.Parameter(value=float(v))  # noqa: E731
+    phase = rx.Phase(name="t", space_group=group, cell=rx.Cell(**{
+        k: p(v) for k, v in zip(("a", "b", "c", "alpha", "beta", "gamma"), cell, strict=True)}),
+        atoms=[rx.Atom(label="O", species="O", x=p(.1), y=p(.2), z=p(.3), biso=p(1))])
+    return cost, phase
+
+
+@pytest.mark.parametrize("low, high, cell", [
+    ("P 1 2/m 1", "P m m m", (5.1, 7.3, 8.9, 90, 89.98, 90)),
+    ("P m m m", "P 4/m m m", (5.21, 5.2, 8.9, 90, 90, 90)),
+    ("P -1", "P 1 2/m 1", (5.1, 7.3, 8.9, 90.02, 95, 89.99))])
+def test_a_cell_refined_in_the_lower_group_does_not_refuse_the_higher(low, high, cell):
+    """The lowest common list's cell is refined in the lower group, so the
+    higher group's orbits split in d and the range's edge can fall inside one.
+    The member past it is absent for its d alone: 7 to 17 % of these ranges
+    refused the higher group, and P -1 was said to extinguish a reflection."""
+    for tt_max in np.linspace(60.0, 120.0, 60):
+        assert wf._list_misfit(*_listed(low, cell, tt_max), high) is None
+
+
+def test_an_extinguished_first_reflection_is_read_over_the_fitted_range():
+    """P 6₃/m extinguishes (0, 0, 1), here the largest d in the pattern, and
+    (0, 0, 3) lies past the other end, so the list's own d span held neither
+    and P 6/m was accepted."""
+    cost, phase = _listed("P 63/m", (3.0, 3.0, 2.9, 90, 90, 120), 90.0)
+    assert "(0, 0, 1)" in wf._list_misfit(cost, phase, "P 6/m")
+    cost.d_range = (cost.d_range[0], 2.7)        # the pattern starts past it
+    assert wf._list_misfit(cost, phase, "P 6/m") is None
+
+
+def test_a_cost_states_the_d_its_fitted_points_reach(cuka1):
+    cost, _ = _toy_cost("P 4/m", (5.2, 5.2, 4.1), [("Ba", 0, 0, 0)], cuka1)
+    lam = cost.wavelength
+    want = [lam / (2.0 * np.sin(np.radians(t / 2.0))) for t in (100.0, 8.0)]
+    assert cost.d_range == pytest.approx(want, rel=1e-3)
+
+
 # ===================================================================================
 # the assignment race on NAC: the composition alone
 # ===================================================================================

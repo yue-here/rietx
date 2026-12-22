@@ -286,11 +286,11 @@ def test_a_structure_with_nothing_to_search_is_scored_over_every_pattern(pbh):
 
 def test_a_candidate_group_is_checked_against_every_patterns_list(pbh, monkeypatch):
     """P 1 21 1 allows the h0l, h + l odd, reflections P 1 21/n 1 extinguishes.
-    Over the neutron pattern's short range there is none, so only the X-ray
+    Over the neutron pattern's 22-26° there is none, so only the X-ray
     list shows it, and the refusal names that pattern wherever it stands
     (#2076).  On two lists extracted in P 1 21 1 both groups can be raced."""
     x, n = pbh.ins["xray"], pbh.ins["neutron"]
-    pair, both = [_cost(n, 1e4, tt=(20.0, 26.0, 0.05)), pbh.cost["xray"]], [GROUP, "P 1 21 1"]
+    pair, both = [_cost(n, 1e4, tt=(22.0, 26.0, 0.05)), pbh.cost["xray"]], [GROUP, "P 1 21 1"]
     assert wf._list_misfit(pair[0], pbh.phase, "P 1 21 1") is None
     monkeypatch.setattr(wf, "_searches", lambda *a, **k: pytest.fail("a search was built"))
     for costs, ins, at in ((pair, [n, x], 1), (pair[::-1], [x, n], 0)):
