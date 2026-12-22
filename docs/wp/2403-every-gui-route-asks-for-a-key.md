@@ -152,7 +152,11 @@ with the page's own key.
   changed. The second ruling is not in `docs/rulings.md`, whose own rule keeps a ruling on one
   WP's options in that WP. WP-2404 is re-rated, since what it waited on has shipped.
 
-  *Measured*, macOS arm64, Python 3.12, `[dev]`, main merged at `f9ef3fb51`: @@COUNTS@@
+  *Measured*, macOS arm64, Python 3.12, `[dev]` plus playwright, main merged at `f9ef3fb51`: the fast
+  suite gave 19864 passed, 580 skipped, 31 xfailed in 23:57. The GUI server, watcher,
+  comparison, manual, skill and docs tests alone: 839 passed, 2 skipped. The browser files for
+  the key and the watching window: 20 passed. CI's lint steps and the manual's `-W` build exit
+  0. This session added no test.
 
   *Review:* `/code-review` was skipped. Since the last review this branch gained prose and one
   docstring. *Generality:* no row of the audit table changed, and no heuristic was added.
