@@ -1,13 +1,13 @@
-# WP-2074 — The report says where the residual is structured: a coherent-residual scan, the background's bulge, a replica scan on isolated lines
+# WP-2074 — The report says where the residual is structured: a structured-residual scan, the background's bulge, a replica scan on isolated lines
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — three readings landed (#2119); their names wait on Yue; split_lines, the bulge under a line, stack_residuals open
+Milestone: unscheduled · Status: 🔄 2026-12-22 — three readings landed (#2119), under the names Yue ruled; split_lines, the bulge under a line, stack_residuals open
 Track: Render what the fit already knows
 Depends on: — (2004 soft: the report's tiers and thresholds land there first; 2339 soft: the auto P-spline's low-edge error is what every row meets first)
 Priority: P3 2026-11-28 — a view over what the fit already knows: on-demand functions over stored curves, no action, no code; the surface was ruled 2026-11-17 (#1585), the tier-3 choices are still owed
 
 ## Goal
 
-A FitReport states, as numbers in data units, where its residual is coherent and how large
+A FitReport states, as numbers in data units, where its residual is structured and how large
 that is, how far the fitted background bulges above its own lower hull, and which isolated
 lines carry a shifted copy of their own profile. Nothing in the fit changes and no code fires.
 *Since 2026-11-17:* each of these is a function a caller or agent runs on demand, and the
@@ -129,9 +129,9 @@ as rows later.
       for "on peak", a 3.5-FWHM replica window, the analytic null, #1215's edge windows over
       #1568's per-region rows, #1216's nuisance set. Thirteen rows in `rietx._audit`.
 - [x] Null spreads of χ²_red (√(2/(N−P))) and DW (2/√N): fields on the on-demand
-      `CoherentResidual`, printed nowhere (settled by Claude under the 2026-10-23 ruling).
-- [x] Coherent-residual scan + edge windows + Σz/√N with the counts-σ offset, per contiguous
-      fitted run: `rietx.report.coherent_residual`, with the Siegmund tail as its null.
+      `StructuredResidual`, printed nowhere (settled by Claude under the 2026-10-23 ruling).
+- [x] Structured-residual scan + edge windows + Σz/√N with the counts-σ offset, per contiguous
+      fitted run: `rietx.report.structured_residual`, with the Siegmund tail as its null.
 - [x] Bulge: `rietx.report.background_bulge`. The width skip measured on 11-BM Si 640c with
       the Kapton blank held: the blank's noise spikes are skipped, its halo is reported.
 - [x] Replica scan on isolated lines: `rietx.report.replica_scan`; blind spots in the docstring.
@@ -171,6 +171,31 @@ J. Appl. Cryst. 20, 356; Davies 1977, Biometrika 64, 247; Davies 1987, Biometrik
 
 ## Handover log
 
+- **2026-12-22** — The scan that says where a fit's residual has structure is now called
+  `structured_residual`. Its first name used "coherent", which a diffraction reader takes
+  for coherent scattering or a coherent domain size. The branch is merged with main.
+
+  **Ruled by Yue 2026-12-22 ("go on all")**: rename `coherent_residual` to
+  `structured_residual`, because "coherent" already means coherent scattering and coherent
+  domain size to a diffraction reader. Keep `background_bulge` and `replica_scan`. Rename any
+  result class or field that carries the old word. No release has shipped the functions, so
+  no alias stays.
+
+  *Done.* The function, its result class `StructuredResidual` (was `CoherentResidual`), the
+  error texts, the manual's row and this file's header and tasks. No field carried the word.
+  The entries below keep the names they were written with.
+
+  *Measured* on the tree merged with main at 156d1d46a (`[dev]` venv, Windows 11, Python
+  3.12.16). The table of 2026-12-09 was read again on its five standards, and every reading
+  repeats: FAP's 10° window +24.8σ at 43-53°, 29 % of the background and 99 % on peaks; the
+  11-BM capillary's bulge 45.6 % at 29.5°, 18.5 % of its counts; the replica counts 19/24,
+  12/21, 36/66, 11/12 and 43/56. The times did not repeat. On this machine, loaded by other
+  sessions, the replica scan of the 116 001-channel capillary pattern took 13-19 s, and 2.5 s
+  with BLAS held to one thread, against 0.35 s on the Mac. The other four took 0.07-0.24 s.
+  Its 2000-draw null is a matrix product that many BLAS threads contend for.
+
+  *Next*: the bulge under a sharp line. `split_lines` waits for a case that needs the
+  per-family table, and `stack_residuals` for its two measurements.
 - **2026-12-09** — A caller can now ask a finished fit where its residual has structure and how
   large it is, without refitting. Three functions over the stored curves: a scan of the
   weighted residual at four widths, the background's rise above its own lower hull, and a test
