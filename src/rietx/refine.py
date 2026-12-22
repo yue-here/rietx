@@ -9,7 +9,6 @@ import math
 import os
 import re
 import subprocess
-import sys
 import time
 import tomllib
 import warnings
@@ -238,7 +237,6 @@ from .schemas.results import (
 )
 from .schemas.sequential import _rejected
 from .schemas.structure import Phase, Structure
-from .schemas.suggest import SUGGEST_ABSORPTION_MAX
 from .strategy.refit import REFIT_MODES, _collapse
 from .strategy.staged import (
     CLOSING_STAGE_NAME,
@@ -9083,8 +9081,12 @@ class Refinement:
         ``"phase_id"``, ``"qpa"``, ``"structure"``, ``"cell"``,
         ``"microstructure"``, ``"calibration"`` or ``"magnetic"``
         (:data:`rietx.purposes.PURPOSES` is the vocabulary).  The report will
-        not infer your purpose for you: ``None`` (the default) prints the three
-        stop conditions and nothing past them.  ``"series"`` is accepted and
+        not infer your purpose for you: ``None`` (the default) prints what the
+        fit can say about stopping, its diagnostics and its unexplained
+        misfit, and nothing past them.  Whether a fixed parameter should be
+        free is not printed: a predicted better fit is no evidence of a better
+        value (ruled 2026-12-22, WP-2350), and :meth:`suggest` ranks
+        them for a caller who asks.  ``"series"`` is accepted and
         answers with where it is decided: a trajectory's deciding rows are
         the chain's, on
         :meth:`~rietx.schemas.sequential.SeriesResult.summary`, because no
@@ -9130,7 +9132,6 @@ class Refinement:
         lines += _stage_lines(result.stages, result.statistics.max_shift_over_esd)
         lines += _diagnostic_lines(result.diagnostics, deliverable, levels=levels)
         lines += self._report_stop_condition_lines(report)
-        lines += self._held_parameter_lines()
         if deliverable is not None:
             lines += self._deliverable_lines(deliverable, report)
         lines += self._protocol_lines()
@@ -9163,55 +9164,6 @@ class Refinement:
                     f", esds inflated ×{factor:.2f}" if factor is not None else "")
             lines.append(f"    serial correlation (DW): {stats.durbin_watson:.2f}{note}")
         return lines
-
-    def _held_parameter_lines(self) -> list[str]:
-        """Section 2c: the third stop condition — is anything left to free?
-
-        A **count**, never a name (ruled by Yue, 2026-12-09, WP-2350): the
-        probe is arithmetic over parameters the model already has, and whether
-        one means anything for the specimen is the caller's to judge.  On
-        corundum its leader is the two occupancies of a stoichiometric
-        standard.  Each separable parameter is counted on its own ΔBIC,
-        whichever side of the noise floor it falls, and a tie whose joint
-        charge is refused still counts the members that pay alone.
-        One strongly correlated with the free set is left out and reported
-        beside the count: its predicted gain is its own, and freeing it moves
-        the parameters it overlaps.
-
-        The probe runs on the channels the last fit *ran on*, rebuilt from the
-        compiled model — the same σ (a lookup, never a re-derivation), the same
-        limits and exclusions already applied — so this asks about the fit that
-        produced the view above rather than about a pattern the caller happens
-        to still be holding.  One Jacobian build, no solve.
-        """
-        model = self._model
-        # rebuilt on the model's own axis — ``grid`` is ``tt`` on the
-        # constant-wavelength arm and the flight times on a bank
-        # and with the bank's basis, or a counts bank would be probed without
-        # its W(T) and rank the next parameter against another model (#1548
-        # review, item 11)
-        data = PatternData(
-            two_theta=None if _is_tof(model) else model.grid.tolist(),
-            tof=model.grid.tolist() if _is_tof(model) else None,
-            intensity=model.y_obs.tolist(), sigma=model.sigma.tolist(),
-            intensity_basis=(model.intensity_basis if _is_tof(model)
-                             else None))
-        s = self.suggest(data, top_n=sys.maxsize)
-        # by ``absorption`` and not by list: a tie may hold an absorbed member
-        scored = [*(pc for g in s.groups for pc in g.members), *s.non_separable,
-                  *s.bound_limited, *(s.below_floor or ())]
-        separable = [pc for pc in scored if pc.absorption <= SUGGEST_ABSORPTION_MAX]
-        n = sum(pc.delta_bic > 0.0 for pc in separable)
-        n_out = len(scored) - len(separable)
-        tied = (f"; {n_out} more left out, strongly correlated with the free ones"
-                if n_out else "")
-        head = (f"  fixed parameters to consider: {n or 'none'} of "
-                f"{s.n_evaluated} by predicted ΔBIC, each freed alone{tied}")
-        if n == 0:
-            return [head, "    this says nothing about a phase or an effect "
-                          "missing from the model"]
-        return [head, "    free one only if it means something physically for "
-                      "this specimen; ref.suggest(data) ranks them"]
 
     def _deliverable_lines(self, deliverable: str, report) -> list[str]:
         """Section 3: §4b's deciding rows for one declared purpose only."""

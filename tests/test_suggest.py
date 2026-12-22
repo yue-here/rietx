@@ -699,6 +699,28 @@ def test_injected_zero_shift_ranks_top_as_its_honest_tie(truth):
     assert top.gain > 100 * res.noise_floor  # ~4 orders above a converged state
 
 
+def test_every_scored_parameter_is_in_exactly_one_list(truth):
+    """WP-2350: with ``top_n`` out of the way nothing scored is lost, each
+    entry with its gain, ΔBIC and overlap.  The default ``top_n`` cuts groups
+    and leaves their members in no list, which ``n_evaluated`` shows."""
+    r, data = _refinement(truth)
+    r.instrument.zero_shift.value = 0.02
+
+    def listed(res):
+        return [*(pc for g in res.groups for pc in g.members), *res.non_separable,
+                *res.bound_limited, *res.below_floor]
+
+    full = r.suggest(data, top_n=10**6)
+    paths = [pc.path for pc in listed(full)]
+    assert len(paths) == len(set(paths)) == full.n_evaluated
+    assert all(pc.delta_bic is not None and 0.0 <= pc.absorption <= 1.0
+               for pc in listed(full))
+    cut = r.suggest(data, top_n=1)
+    assert cut.n_evaluated == full.n_evaluated and len(cut.groups) == 1
+    missing = set(paths) - {pc.path for pc in listed(cut)}
+    assert missing and missing <= {pc.path for g in full.groups[1:] for pc in g.members}
+
+
 def test_a_pattern_matching_nothing_warns_naming_it(truth):
     """Rule 4 (WP-2303): a misspelt ``include`` scored nothing and a misspelt
     ``exclude`` let its candidates through, each without a word.  A literal
@@ -979,10 +1001,9 @@ def test_pawley_floor_seed_that_changes_the_overlap_groups_still_suggests(monkey
         stages=[Stage(name="background", turn_on=["instrument.background.*"])]))
     assert all(getattr(r.structure.phases[0], n).value == 0.0 for n in widths)
     assert not any(r.structure.phases[0].microstrain.values())
-    assert "free one only if it means something physically" in r.summary()
 
     # a seeded column reaches the result, not only the return: the probe on
-    # the fitted channels (the ones summary() asks about) reports the block's
+    # the fitted channels reports the block's
     # DOFs probed from the seed, and the planted width probed where it sits
     m = r._model
     res = r.suggest(rx.PatternData(two_theta=m.tt.tolist(),
