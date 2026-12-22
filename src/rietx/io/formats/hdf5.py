@@ -86,8 +86,9 @@ unit and every y·t is a whole number (:func:`_count_time`); and otherwise
 (:func:`base.sigma_by_arithmetic`), since a normalised block's scale cannot be
 verified from the file.  A count per µs takes its tier even where the file
 also states a ``count_time``: its normalisation is per µs of flight time, not
-per second of counting.  An ``errors`` dataset with no positive entry states no
-weight, and the tiers after it apply.
+per second of counting.  For a count per µs, an ``errors``
+dataset with no positive entry states no weight and the density tier applies
+as if there were none.
 
 **A scan read as counts is checked for counting noise** (issue #1618), and the
 check only ever reports.  A whole-number block is counts by the arithmetic
@@ -1018,8 +1019,9 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
             x = np.asarray(f[reel.axis][()], dtype=np.float64)
             y = _row(f[reel.block], reel, index)
             units = _attr(f[reel.block], "units")
-            # the signal's unit is the one NXdata field that can state it; the
-            # constant-wavelength arm ignores the field, as it does from ``xy``
+            # the signal's unit is the one NXdata field that can state it; it
+            # sets the basis on any axis, as ``xy``'s y unit does, and only a
+            # flight-time pattern's σ and refusal read it
             basis = basis_from_unit(units or "")
             # a stated count per µs governs σ as it governs the basis, so it
             # never takes the whole-numbers-are-counts tier; its σ needs the

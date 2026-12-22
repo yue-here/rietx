@@ -2463,7 +2463,7 @@ ROWS: tuple[Row, ...] = (
     Row("PATTERN_SIGMA_FROM_DENSITY", "code", tier=1, ambiguity=1,
         evidence=("info; the NeXus/HDF5 reader raises it on a flight-time scan whose "
                   "signal states a count per µs (intensity_basis 'density') and whose "
-                  "NXdata group has no errors dataset (hdf5.py read_hdf5, "
+                  "NXdata group has no errors dataset, or one with no positive entry (hdf5.py read_hdf5, "
                   "base.sigma_from_density). Such a channel holds N/W, so sigma is the "
                   "Poisson sigma of N = y*W divided by W, sqrt(max(y*W, 1))/W, the composition "
                   "base.sigma_from_scaled already makes for a rate (uxd's _2THETACPS). W is "

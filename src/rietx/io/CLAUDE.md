@@ -137,7 +137,9 @@ Which of the two a file holds is decided by **what kind of declaration it
 makes**. In order, the first that applies wins:
 
 1. **The file's own esds** — an `errors` dataset or column with a positive
-   entry. One with no positive entry states no weight and is read as absent.
+   entry. For a count per µs (tier 2), one with no positive entry states no
+   weight and is read as absent; for other signals the reader keeps its
+   earlier reading of it (`read_pattern`'s σ ≤ 0 rule).
 2. **A stated count per µs** (a NeXus TOF signal's `@units`) — structural,
    trusted, whole numbers or not, and even where the file also states a
    `count_time` (its normalisation is per µs of flight time, not per second of
