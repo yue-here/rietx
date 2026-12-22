@@ -232,6 +232,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "intensities § Debye-Waller factors and ADP representations",
             "intensities § How large a $B$ can be",
+            "intensities § A split site or one elongated atom",
         ),
     ),
     "atomic_coordinates": Feature(
@@ -444,6 +445,15 @@ FEATURES: dict[str, Feature] = {
         ),
         theory=(
             "background § A measured background",
+        ),
+    ),
+    "manual_background": Feature(
+        "A manual background through user-placed points",
+        parameters=(
+            "instrument.background.h*",
+        ),
+        theory=(
+            "background § A manual background",
         ),
     ),
     "background_estimation": Feature(

@@ -67,6 +67,9 @@ re-reading its own diff.
    `docs/milestones/process.md` § Lanes within a WP: `grep -n '^| date |
    session'` for the line, then `Read` from there. Run the `baseline` command
    it prints, and quote the selective policy's row in the entry.
+3c. **Calls this session settled** go through `docs/rulings.md`'s funnel,
+   step 3, before the entry records them as settled by Claude. Step 12's
+   report lists them under **Settled for you**.
 4. **Sync the Status line** (`glyph date — free text`, vocabulary in
    `docs/wp/TEMPLATE.md`). The index row follows at the end of step 8.
 5. **Push forward references**: anything learned that changes work in a WP

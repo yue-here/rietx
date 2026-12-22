@@ -99,6 +99,7 @@ from .schemas import (
     SatelliteEvidence,
     SplitFamily,
     SplitLocalisation,
+    SplitSiteTest,
     StageReport,
     StrainAnalysis,
     SuggestedAction,
@@ -143,6 +144,7 @@ __all__ = [
     "SatelliteEvidence",
     "SplitFamily",
     "SplitLocalisation",
+    "SplitSiteTest",
     "StageReport",
     "StrainAnalysis",
     "SuggestedAction",
@@ -626,7 +628,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                                         report.unmatched)
         actions = note_background_crosstalk(actions, report.background)
         if plan is not None or free_paths is not None:
-            actions = apply_strategy_veto(actions, plan, free_paths=free_paths)
+            actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
+                                          geometry=model.geometry_kind)
         report.suggested_actions = _stamped(actions)
         report.summary += f"\nLayer 1 abstained ({kind}). {reason}"
         return report
@@ -669,7 +672,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     actions = cap_texture_crosstalk(actions, report.texture, report.unmatched)
     actions = note_background_crosstalk(actions, report.background)
     if plan is not None or free_paths is not None:
-        actions = apply_strategy_veto(actions, plan, free_paths=free_paths)
+        actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
+                                      geometry=model.geometry_kind)
     report.suggested_actions = _stamped(actions)
 
     n_active = sum(1 for a in actions if a.active)

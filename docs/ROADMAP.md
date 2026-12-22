@@ -101,7 +101,7 @@ placement, link resolution, and the size caps on this file and CLAUDE.md.
 
 **The next release is 1.15** (`pyproject.version` `1.15.0.dev0`), cut from what `main` holds ([record](milestones/v1.15.md), [staged notes](releases/1.15.0.md)). 1.14.0 shipped 2026-12-16 as a wheel only ([notes](releases/1.14.0.md)).
 
-**Five milestones are open and three are queued, by name.** [series](#series--a-series-a-scientist-can-predict-and-drive) opened 2026-11-16; [magnetic](#magnetic--the-magnetic-structure)
+**Six milestones are open and three are queued, by name.** [agent-access](#agent-access--an-agent-works-in-the-project-a-person-has-open) opened 2026-12-19; [series](#series--a-series-a-scientist-can-predict-and-drive) opened 2026-11-16; [magnetic](#magnetic--the-magnetic-structure)
 opened 2026-09-18 as v1.6; [generality](#generality--every-decision-rietx-makes-holds-beyond-the-data-it-was-tuned-on)
 opened 2026-10-18; [parametric](#parametric--a-parametric-refinement-written-by-hand-ports-to-rietx)
 opened 2026-11-04; [gui-overhaul](#gui-overhaul--the-gui-redesigned-around-the-pattern-and-the-model) opened 2026-11-08. rietview, rigid-bodies and structure-solution are queued, once named v1.7, v1.8 and v1.9; threads #286, #426, #561 and #562 quote those
@@ -156,6 +156,7 @@ covers (1119 § Gotchas).
 | parametric | A parametric refinement written by hand ports to rietx: equations as text, shared variables, a joint fit with a single fit's verbs, equations over a reflection, and the documentation an agent ports an input from — [§ parametric](#parametric--a-parametric-refinement-written-by-hand-ports-to-rietx) | 🔄 **opened 2026-11-04** ([record](milestones/parametric.md)) | fourteen rows, the first thirteen written at the open, the record's § Acceptance |
 | gui-overhaul | The GUI redesigned around the pattern and the model, ported into `rietx gui` in five pieces (the layout shell, the Parameters panel, the Plan tab, previews, the Background tab), then rebuilt beside it from 2026-11-11 — [§ gui-overhaul](#gui-overhaul--the-gui-redesigned-around-the-pattern-and-the-model) | 🔄 **opened 2026-11-08** ([record](milestones/gui-overhaul.md)) | ten rows written at the open, the record's § Acceptance |
 | series | A series a scientist can predict and drive: each parameter declared per pattern, common, fixed or by equation, a series call and a joint call each taking the kinds it can honour, strategy left to the caller, problems reported as numbers — [§ series](#series--a-series-a-scientist-can-predict-and-drive) | 🔄 **opened 2026-11-16** ([record](milestones/series.md)) | six rows drafted at the open, the record's § Acceptance |
+| agent-access | An agent works in the project a person has open: watch, offer, take over — [§ agent-access](#agent-access--an-agent-works-in-the-project-a-person-has-open) | 🔄 **opened 2026-12-19** ([record](milestones/agent-access.md)) | five sessions written at the open, the record's § The sessions |
 | v2+ | FPA (with the peaks buffer), the rest of neutron TOF, modulated structures, PDF — [§ v2+](#v2--fenced) | ⬜ fenced | — |
 
 ## Work packages
@@ -441,11 +442,15 @@ Opened 2026-11-04 by the maintainer ([record](milestones/parametric.md)). The re
 
 ### gui-overhaul — the GUI redesigned around the pattern and the model
 
-Opened 2026-11-08 by the maintainer ([record](milestones/gui-overhaul.md)), on twelve rounds of prototypes reviewed on screen between 2026-11-06 and 2026-11-08. It redesigns today's `rietx gui` before agent access, the desktop app and the browser build, in that order. Five pieces port it: the layout shell first (2123), then the Parameters panel (2126), the Plan tab (2127), previews (the route 2125, the sliders and graphs 2128) and the Background tab (2129, whose band is rietx's own covariance of the background curve). Each WP restates the designs it builds with the ruling behind each, and every merge leaves every panel reachable. The block 22xx is claimed for the pieces after the first. 2130 repairs two gaps the design rounds found in today's Peaks panel before its own redesign: the search's coverage said whatever the run found, and Adopt on every row. The palette piece (2200) moves the GUI to the site's palette, light and dark, and carries the peak-mark colour (ruled 2026-11-09). The start screen and the New project dialog (2131) port the round-9 design of 2026-11-08, outside the five pieces. Every piece is judged against the style guide, `gui/STYLE.md` (2142), and the record lists the designed pieces not yet filed. The File menu on the project name (2133) ports the file-and-project I/O ruling of 2026-11-07: autosave with no Save command, and the folder copied, renamed, moved or closed on server routes. On 2026-11-11 the maintainer ruled to rebuild the front end from the prototype beside today's, keeping the server, `gui/src/lib`, the chart module and the tokens, and to swap it in at parity; 2214 holds the plan and an inventory giving every old feature a home, and 2215 builds its first piece, the frame, at `/next`. [The WPs](wp/README.md#gui-overhaul).
+Opened 2026-11-08 by the maintainer ([record](milestones/gui-overhaul.md)), on twelve rounds of prototypes reviewed on screen between 2026-11-06 and 2026-11-08. It redesigns today's `rietx gui` before agent access, the desktop app and the browser build, in that order. Five pieces ported the first designs (2123, 2126 to 2129). On 2026-11-11 the maintainer ruled to rebuild the front end from the prototype beside the old one, keeping the server, `gui/src/lib`, the chart module and the tokens, and to swap it in at parity; 2214 holds the plan and the inventory giving every old feature a home. Every piece is judged against the style guide, `gui/STYLE.md` (2142). The record holds the rulings, the pieces beside the five and what is not yet filed. The block 22xx is claimed. [The WPs](wp/README.md#gui-overhaul).
 
 ### series — a series a scientist can predict and drive
 
 Opened 2026-11-16 by the maintainer ([record](milestones/series.md)), beside parametric and separate from it. The record holds six rules for series work, each accepted by the maintainer, and the decisions still open. The default stays as it is, and a joint fit starting from a series result waits on 2103. The block 23xx is claimed. [The WPs](wp/README.md#series).
+
+### agent-access — an agent works in the project a person has open
+
+Opened 2026-12-19 by the maintainer ([record](milestones/agent-access.md)). A live viewer comes first (2391), then a script that works in a copy and offers it as a branch (2390). The record holds the order and the rules. [The WPs](wp/README.md#agent-access).
 
 ### Unscheduled
 
@@ -579,7 +584,7 @@ scope creep. Each item names what fenced it.
   (#1548), then T-5, then T-6 (magnetic), each after the previous merge** (#1868 is
   T-6's moment term; #1867's absorption factor left it as [2318](wp/2318-a-tof-bank-refines-its-absorption.md)); **amended 2026-12-04: Pawley on a bank (#1982) is a rung after T-5**. Also #442 (a bank's CW
   width rows, decided inside T-1), #618 (Mantid's instrument values: with provenance,
-  never the files), #1067 (TOF pulse shapes as a registry, after T-2/T-3), #2091 (Stephens strain) and #362 (an
+  never the files), #1067 (TOF pulse shapes as a registry, after T-2/T-3), #2091 (Stephens strain), #2284 (the cross-bank cell and scale checks T-5 left out for want of a bar, after T-6; fenced 2026-12-20) and #362 (an
   accessor seam for the CW reads, waiting for the second compiled-model
   class); difference Fourier /
   maximum-entropy maps (McCusker §6; the partition input exists in `lebail_update`, the consumer is
@@ -621,7 +626,8 @@ scope creep. Each item names what fenced it.
   total-scattering analysis, X-ray and neutron (#192); VESTA import/export
   (#195).
 - **Infrastructure.** No MCP server (dropped 2026-10-18, [DESIGN.md](DESIGN.md)
-  § Locked decisions, scope discipline); `vmap`-batched in-situ series — the only accelerator story
+  § Locked decisions, scope discipline) but the Claude Desktop extension
+  allowed 2026-12-19 (agent-access); `vmap`-batched in-situ series — the only accelerator story
   this hardware supports, sized by WP-0408 at break-even ≈50-65 k elements per
   kernel and a ceiling ≈2.5-3× ([v0.4 record](milestones/v0.4.md)); notebook
   widgets.

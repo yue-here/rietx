@@ -244,6 +244,34 @@ def test_change_basis_refuses_by_name():
         S.change_basis(po, ((0, 0, 1), (0, -1, 0), (1, 0, 0)))
 
 
+def _stretched(axis, n):
+    P = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+    P[axis][axis] = n
+    return tuple(tuple(row) for row in P)
+
+
+def test_change_basis_refuses_the_supercells_its_docstring_names():
+    """Both supercell refusals, with the examples the docstring gives, beside supercells that work."""
+    mono = _phase("P 1 21/c 1", MONO, GENERAL)
+    for n in (2, 3, 4, 6, 12):
+        S.change_basis(mono, _stretched(2, n))
+    _assert_f2_invariant(mono, S.change_basis(mono, _stretched(2, 6)), _stretched(2, 6))
+    for n, translation in ((5, "1/5"), (7, "1/7"), (9, "1/9")):
+        with pytest.raises(ValueError, match=f"translation {translation} is not a multiple of 1/24"):
+            S.change_basis(mono, _stretched(0, n))
+    S.change_basis(mono, _stretched(0, 8))                  # 8× a keeps the c glide in 24ths
+    with pytest.raises(ValueError, match="translation 1/16 is not a multiple of 1/24"):
+        S.change_basis(mono, _stretched(2, 8))              # 8× c: the c glide becomes 1/16
+    hexagonal = _phase("P 61 2 2", (5.0, 5.0, 12.0, 90, 90, 120), GENERAL[:1])
+    S.change_basis(hexagonal, _stretched(2, 2))
+    with pytest.raises(ValueError, match="is not a multiple of 1/24"):
+        S.change_basis(hexagonal, _stretched(2, 3))
+    cubic = _phase("P m -3 m", (4.0, 4.0, 4.0, 90, 90, 90), [("Fe", (0, 0, 0))])
+    S.change_basis(cubic, ((2, 0, 0), (0, 2, 0), (0, 0, 2)))     # 2a, 2b, 2c: the rotations keep it
+    with pytest.raises(ValueError, match="does not carry 'P m -3 m' to integer rotations"):
+        S.change_basis(cubic, _stretched(0, 2))
+
+
 def test_change_basis_carries_an_explicit_operation_list_in_order():
     sg = gemmi.find_spacegroup_by_name("P 1 21/c 1")
     listed = [op.triplet() for op in sg.operations()][::-1]
