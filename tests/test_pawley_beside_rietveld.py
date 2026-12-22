@@ -263,6 +263,15 @@ def test_two_pawley_phases_after_a_structural_one_group_as_without_it():
 _PAWLEY_ONLY = ["phases.0.cell.a", "phases.0.lor_size"]
 
 
+def _run(ref: Refinement, pattern: PatternData, paths: list[str]):
+    """One stage refining ``paths`` and nothing else, each said by the flags
+    and by the stage alike."""
+    ref.set_vary(["*"], False)
+    ref.set_vary(paths, True)
+    ref.run_stage(pattern, Stage("w", paths))
+    return ref.result_
+
+
 def _held_or_unseen(result) -> list[str]:
     return [p for s in result.stages for p in s.held] + [
         d.code for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
@@ -277,10 +286,7 @@ def test_a_stage_that_leaves_the_rietveld_scale_alone_reads_it_at_the_data(store
     def run(turn_on, scale):
         s, ins = _models(a_lab6=4.1580)
         s.phases[1].scale.value = scale * SI_SCALE
-        ref = Refinement(s, ins)
-        ref.set_vary(["*"], False)
-        ref.run_stage(_pattern(), Stage("w", turn_on))
-        return ref.result_
+        return _run(Refinement(s, ins), _pattern(), turn_on)
 
     fixed, freed = run(_PAWLEY_ONLY, stored), run([*_PAWLEY_ONLY, "phases.1.scale"], 1.0)
     if stored == 1.0:
@@ -302,10 +308,8 @@ def test_the_scale_is_read_with_the_pawley_intensities_of_the_answer():
     so the reading is right only at the intensities the solve reached.  At the
     flat start the stage began from it is a different number."""
     s, ins = _models(a_lab6=TRUE["Si"])
-    pattern = _overlapped_pattern()
     ref = Refinement(s, ins)
-    ref.set_vary(["*"], False)
-    ref.run_stage(pattern, Stage("w", ["instrument.background.c0"]))
+    result = _run(ref, _overlapped_pattern(), ["instrument.background.c0"])
     model = ref._model
     values = ParameterTable(ref.structure, ref.instrument)
     at = values.decode(values.x0())
@@ -313,7 +317,7 @@ def test_the_scale_is_read_with_the_pawley_intensities_of_the_answer():
     y_si = model.phase_component(1, at) / model.sigma
     r = (model.y_obs - model.evaluate(at)) / model.sigma
     want = np.linalg.norm(y_si) + (y_si @ r) / np.linalg.norm(y_si)
-    got = ref.result_.qpa.phases[1].support_sigma
+    got = result.qpa.phases[1].support_sigma
     assert got == pytest.approx(want, rel=1e-3)
 
 
@@ -324,7 +328,7 @@ def test_a_pawley_phase_is_not_called_unseen_after_a_rietveld_fit():
     in the data was held and ``PHASE_UNCONSTRAINED`` advised taking it out."""
     s, ins = _models(a_lab6=4.1580, a_si=5.4295, pawley=False)
     ref = Refinement(s, ins)
-    ref.fit(_pattern(), mode="rietveld")
+    _run(ref, _pattern(), ["phases.*.scale", "phases.*.cell.a", *_PAWLEY_ONLY[1:]])
     structure = ref.structure.model_copy(deep=True)
     structure.phases[0].intensities = "pawley"
     ref.edit(structure=structure)
@@ -343,11 +347,8 @@ def test_a_phase_that_appears_beside_a_pawley_phase_is_released():
     That Jacobian needs the Pawley intensities too."""
     s, ins = _models(a_lab6=4.1580, a_si=5.4305)
     s.phases[1].scale.value = 1e-9
-    ref = Refinement(s, ins)
-    ref.set_vary(["*"], False)
-    ref.run_stage(_pattern(), Stage("w", [
-        *_PAWLEY_ONLY, "phases.1.scale", "phases.1.cell.a"]))
-    result = ref.result_
+    result = _run(Refinement(s, ins), _pattern(),
+                  [*_PAWLEY_ONLY, "phases.1.scale", "phases.1.cell.a"])
     _save(result, "pawley_beside_released_rietveld.png")
     assert result.stages[-1].released == ["phases.1.cell.a"]
     row = result.parameter("phases.1.cell.a")
