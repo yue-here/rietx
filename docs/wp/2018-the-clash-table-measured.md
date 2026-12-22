@@ -1,6 +1,6 @@
 # WP-2018 — The clash table: actions that read or move the same parameter, measured both ways
 
-Milestone: generality · Status: 🔄 2026-12-20 — follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; groups (1), (2), (3) and the Q6 half of (6) are open PRs #2268-#2271; C35 and the ramp halves of C3 and C18 wait on WP-2003's series harness
+Milestone: generality · Status: 🔄 2026-12-22 — the corundum seed row restated after a red nightly (PR #2459); follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; groups (1), (2), (3) and the Q6 half of (6) are open PRs #2268-#2271; C35 and the ramp halves of C3 and C18 wait on WP-2003's series harness
 Track: The audits
 Depends on: —
 Priority: P3 2026-10-20 — split from WP-2002 by the maintainer; 38 candidate pairs found and none measured, and one past clash (WP-1320) changed a design
@@ -469,6 +469,10 @@ zincite's turned-over landing that WP-2002 recorded from c = 0 does not reproduc
 off). The seed is the one that keeps corundum out of the outside-the-regime answer (FAP's τ is
 outside the regime from both starts, and both agree); both corundum answers converge. Question (11).
 
+*Superseded in part, 2026-12-22.* From c = 0 corundum does not always reach the ceiling.
+Rounding picks between that answer and the off one, and zincite's turned-over answer exists
+too, reached from τ = 0.3. The handover entry of that date has the mechanism and the counts.
+
 **C21, extinction and roughness free together** (`extinction_roughness.py`; macOS arm64,
 `[dev]`). The same five protocols (no closing stage) with neither correction, primary
 extinction alone (`Phase.extinction = 0.0`, the plan's `extinction` stage), Suortti roughness
@@ -804,7 +808,7 @@ built; "follow-up PR" means one of ours, off `main` once this PR merges.
 | C14 | on NAC the rows never bind (smallest Γ_G² 1179 ε); on the touching-truth LaB₆ they hold Γ_G² at ε, recorded only by `CONSTRAINT_ACTIVE` with an empty `where` | U, V, W, X 0.4-0.7 esd, toward the truth | not stated: Q4 answered the report, not the pair | Q4, settled | `CONSTRAINT_ACTIVE` names U, V, W and X in `where`; `bound_findings` takes LM's active constraint rows as it takes box bounds: follow-up PR (absent-phase and bound reports) |
 | C18 | no hold decision changes with the tolerance, with the closing stage or without it. Without it (`closing_window_tol=None`, a caller's opt-out) the absent zircon ends free, its scale 1.8 plain esd from zero, with no `PHASE_UNCONSTRAINED` | ≤ 0.0053 plain esd (0.065 without the closing stage) | independent | Q10, settled | the zircon line is this row (2026-12-09); the CuCr₂O₄ ramp half waits on WP-2003's series harness |
 | C19 | bit-identical at 1e-6, 1e-9 and the positive arms 1e-2 to 5e-1; every stage ends in 2-3 iterations | 0 | does not meet on this dataset; closed (the closing stage repartitions at the answer in every arm, and Pawley is the direction, 2026-11-05) | Q9, settled | none |
-| C20 | Pitschke's c is start-invariant on four lab patterns; on CPD corundum the start at 0 walks τ to its ceiling | Al Biso 0.83 plain esd | ordered (the seed is load-bearing on corundum) | Q11, settled | a Pitschke row in `tests/test_seed_invariance.py` asserting invariance on four patterns and naming CPD corundum as the failing case: follow-up PR (text and one test) |
+| C20 | Pitschke's c is start-invariant on four lab patterns; on CPD corundum the start at 0 reaches τ's ceiling or the off answer, as rounding falls (2026-12-22) | Al Biso 0.83 plain esd where it reaches the ceiling | ordered (the seed is load-bearing on corundum) | Q11, settled | a Pitschke row in `tests/test_seed_invariance.py` asserting invariance on four patterns and naming CPD corundum as the failing case: follow-up PR (text and one test) |
 | C21 | at most one of extinction and roughness leaves its identity; either order gives the same values; an idle partner inflates neighbours' esds up to 2.3× | ≤ 0.0072 plain esd | independent; the inflation is the designed marginal reading (WP-1929) | Q12, settled | none |
 | C22 | on the two-site Pnma fixture the winner, start and ΔBIC are identical with the hold off and with the release at 1e-4; Cr₂WO₆ has one site; the hold raised a rejected class's ΔBIC by 9.99 | 0 | independent; the row's dataset becomes the two-site Pnma fixture | Q14, ruled by Mike (2026-11-18, #1075) | ΔBIC charges the class's moment dimension, the sum of `determinable_amplitudes` over its independent sites, whatever a stage held: follow-up PR (magnetic path) |
 | C25 | the size cap never arms on the joint X-ray and neutron pair of § Datasets; seeded, the closing stage moves the size 1.27× past it | — | independent, reconciled by design; the cap stays a stage-granularity backstop | Q15, settled | none |
@@ -1001,6 +1005,52 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 - `docs/milestones/generality.md`, the plan review's clash-table requirement.
 
 ## Handover log
+
+- **2026-12-22** — The nightly's one failing slow test is repaired, and the reason it differed
+  between machines is known. On one corundum pattern the Pitschke surface-roughness correction
+  has two answers. A fit that starts with the correction switched off reaches one or the other
+  by rounding error alone, so the Mac and the Linux machine disagreed without either being
+  wrong. The start rietx ships always reached the same answer, so no user's default fit is
+  affected by this. The cause is a solver step that moves a parameter the data say nothing
+  about, and that now has a work package of its own. A ghostshift runner's repair, PR #2459.
+  - *Done.* `test_the_pitschke_seed_does_not_change_the_answer` keeps FAP, LaB₆, fluorite and
+    zincite at the 0.1 plain esd bar. Corundum's strict xfail is replaced by
+    `test_the_pitschke_start_picks_between_two_answers_on_corundum`. It asserts that the
+    shipped start reaches the off answer, that τ started at 0.3 reaches the ceiling answer,
+    that the two differ by more than the bar, and that c started at 0 reaches one of the two.
+    The test count is unchanged: one xfail became one pass. Nothing in `src/` changed.
+  - *Mechanism.* At c = 0 the model does not depend on τ, so τ's column is exactly zero, and
+    c's gradient holds c on its floor. The step solve (`optimize/lm.py::_solve_step`) has a
+    second nearly singular direction on corundum, whose eigenvalue (about 2e-12 of the largest)
+    sits at the solver's cut. When rounding keeps it, its eigenvector carries about 1e-6 of τ,
+    and dividing by the small eigenvalue moved τ by 0.25 in one captured step. When rounding
+    cuts it, τ moves by 1e-15. From τ = 0.3, c's gradient points off the floor.
+  - *Measured* (macOS arm64, `[dev]`, 1.15.0.dev0, kernel wheel in). The starting w times
+    1 + k·1e-14, 73 distinct |k| ≤ 400: the start at 0 reached the ceiling 37 times and off 36
+    times. The shipped start reached off every time. The two seeded answers are 0.806-0.816
+    plain esd apart over 15 values of k on each of the compiled and numpy paths, and the new
+    test's assertions passed at all 30. With zero columns taken out of the step solve, 15 of 15
+    starts at 0 reached off. The other four families passed at 11 values of k, and LaB₆ and
+    zincite at 80 more draws. With the ceiling arm's τ started at 0.05 the new test fails, as
+    it should. `pytest tests/test_seed_invariance.py -k pitschke`: 5 passed.
+  - *Zincite.* From τ = 0.3 it reaches c 2.10, τ 0.177, scale ×2.1, Biso(O) 0.56 and χ² 4.7 %
+    lower. That is the landing WP-2002 recorded from c = 0 and this WP could not reproduce. That
+    the same mechanism produced it then is an inference.
+  - *Not known.* No Linux run printed its parameters. That Linux reached the off answer is
+    inferred from its pass, and the gap between the answers is unmeasured there. The next
+    nightly's full job is the first Linux run of the new test, because PR CI skips slow tests.
+  - *Settled by Claude*, the `decision-check` agent agreeing blind on both. (1) A positive test
+    of the two answers, under the task's bar and `tests/CLAUDE.md` § Budgets in tests.
+    Alternatives: `strict=False`, which can never fail; a strict xfail on the τ = 0.3 start,
+    which hides which assertion failed; the solver fix, out of this repair's scope. (2) The
+    solver defect is filed as WP-2412, not fixed here, since its reach on converged fits is
+    unmeasured. WP-1955 is no home: its last task is in PR #2397.
+  - *Review*: `/code-review high --fix` found nothing. No CLAUDE.md, audit row or skill changed.
+    `ROUGHNESS_SEED`'s comment and its two `_audit` rows still quote WP-2002's zincite landing
+    from c = 0. They are dated evidence under an approved row, so they stand, and WP-2412
+    carries the note.
+  - *Next.* (1) Read the new test in the next nightly. (2) WP-2412. (3) The four follow-up PRs
+    #2268-#2271, as the entry below lists them.
 
 - **2026-12-20 (later)** — Three of Mike's PRs merged on 2026-12-20, after this shift's
   reviews and one full-suite gate on the five PRs merged together that day (these three, #2248
