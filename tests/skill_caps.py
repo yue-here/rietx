@@ -110,13 +110,13 @@ SKILL_BUDGET_BYTES = 17_000
 #: rows stood.
 #:
 #: **The magnetic split** (2026-12-07) applied it to ``magnetic.md``, which
-#: stood at 34 599 B, 1 B under its budget, so open pull requests kept losing
-#: rows to it.  The ``## Interchange codes`` section (14 264 B) moved, whole and
+#: stood at 34 596 B, 4 B under its budget, so open pull requests kept losing
+#: rows to it.  The ``## Interchange codes`` section (13 896 B) moved, whole and
 #: byte for byte, to ``references/magnetic-interchange.md``: those codes are
 #: about a magnetic structure read from a file, fire at import and never reach
 #: ``result.diagnostics``, a shape the rest of the page (a fit's or a solve's
-#: magnetic readings) does not have.  ``magnetic.md`` went from 34 599 to
-#: 20 573 B and the new file is 14 780 B; one pointer line stays where the
+#: magnetic readings) does not have.  ``magnetic.md`` went from 34 596 to
+#: 20 969 B and the new file is 14 412 B; one pointer line stays where the
 #: section stood.  ``SKILL.md`` did not grow (it was 3 B under its budget): the
 #: §7j routing row still names ``magnetic.md``, which points on.
 REFERENCE_MAX_BYTES = 36_600
