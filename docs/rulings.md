@@ -144,6 +144,8 @@ Claude, and listed under **Settled for you**.
 
 ### Defaults and bounds
 
+- **2026-12-22, Yue.** The experiment comes first: "different sample holder can cause
+  different orientation". Ask what sets a value and differs between patterns. Source: [WP-2003](wp/2003-the-chain-actions.md).
 - **2026-10-20, Yue.** A default bound that only backstops a degeneracy is removed, and the
   fit reports the degeneracy instead: "Shouldn't we not limit, but loudly report
   degeneracies?" Source: [the 2002 batch rulings](wp/2002-batch/rulings.md).
@@ -197,8 +199,6 @@ Claude, and listed under **Settled for you**.
   `null` it stored, and opening it rewrites nothing. No archive of `.rex` projects exists, so
   the [compatibility chapter](docs/reference/compatibility.md) has not tightened. Source:
   [WP-1343](wp/1343-the-moment-pays-for-the-width.md).
-- **2026-12-08, Yue.** Three malformed shapes of a PSI HRPT file stay refused, as no real
-  file of any shape is known: "Go with your lean". Source: [WP-2353](wp/2353-a-gsas-esd-value-out-of-its-columns-is-refused.md).
 
 ### Data and privacy
 
