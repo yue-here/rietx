@@ -1046,8 +1046,13 @@ def test_an_axis_in_microseconds_not_called_a_flight_time_is_refused(
     assert f"d.nxs: /entry/data declares the axis {name!r} " \
            f"(/entry/data/{name}) in 'us'" in message
     assert "does not say what was timed" in message
-    assert f"If {name!r} is the neutron flight time, rename the dataset " \
-           f"{name!r} to 'tof', with its entry in @axes." in message
+    if beside is not None and beside[0] == "tof":
+        assert "If 'tof' is the neutron flight time, store its values in µs " \
+               "and set its @units to 'us'." in message
+        assert "rename" not in message
+    else:
+        assert f"If {name!r} is the neutron flight time, rename the dataset " \
+               f"{name!r} to 'tof', with its entry in @axes." in message
     assert "export the pattern against 2θ" in message
     if beside is not None:
         assert beside[2] in message
@@ -1103,6 +1108,35 @@ def test_the_refusals_edit_names_the_indices_attribute(tmp_path):
     _rename(path, "delay", "tof")
     pat, _ = _read(path, scan=1)
     assert pat.intensity == list(block[:, 1])
+
+
+def test_the_refusal_gives_no_name_the_group_already_holds(tmp_path):
+    """Positive arm (the round-1b code review): with ``tof`` taken the rename
+    fails in h5py, so a free flight-time name is given, or the way to free
+    one; and with the other axis a ``tof`` in ms, the edit is to its unit."""
+    _, block = reel(n_scans=1)
+    path = write_nexus(tmp_path / "t.nxs", _TOF, block[0], axis_name="time",
+                       axis_units="us", signal_units="counts")
+    with h5py.File(path, "a") as f:
+        f["entry/data/tof"] = 1.0
+    with pytest.raises(ValueError, match="'time' to 'time_of_flight', with its"):
+        rx.read_pattern(path)
+    with h5py.File(path, "a") as f:
+        f["entry/data/time_of_flight"] = 1.0
+    with pytest.raises(ValueError, match="after removing or renaming"):
+        rx.read_pattern(path)
+
+    _, block = reel(n_scans=3)
+    path = write_nexus(tmp_path / "m.nxs", _TOF / 1000.0, block, axis_name="tof",
+                       axis_units="ms", signal_units="counts",
+                       series=("delay", [1.0, 2.0, 3.0], "us"))
+    with pytest.raises(ValueError, match="store its values in µs"):
+        rx.read_pattern(path, scan=0)
+    with h5py.File(path, "a") as f:
+        f["entry/data/tof"][...] = _TOF
+        f["entry/data/tof"].attrs["units"] = "us"
+    pat, _ = _read(path, scan=1)
+    assert pat.tof == list(_TOF)
 
 
 def test_the_refusal_of_a_legacy_axis_names_no_axes_attribute(tmp_path):

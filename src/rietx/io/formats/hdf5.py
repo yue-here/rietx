@@ -768,11 +768,16 @@ def _reel(f: Any, *, path: Path, h5py: Any) -> _Reel:
     return _found_reel(f, path=path, h5py=h5py)
 
 
-def _renaming(f: Any, reel: _Reel, axis: str, new: str) -> str:
-    """The whole edit that renames ``axis``: the dataset and each attribute
-    that names it, since one left behind loses the axis or its dimension."""
+def _renaming(f: Any, reel: _Reel, axis: str, *names: str) -> str:
+    """The whole edit that renames ``axis`` to the first of ``names`` its group
+    does not hold: the dataset and each attribute that names it, since one
+    left behind loses the axis or its dimension."""
     group = f[reel.group]
     old = axis.rsplit("/", 1)[-1]
+    new = next((n for n in names if n not in group), None)
+    if new is None:
+        return (f"rename the dataset {old!r} to {names[0]!r}, after removing "
+                "or renaming the dataset that has that name")
     also = []
     if any(old in (_names(obj.attrs.get("axes")) or [])
            for obj in (group, f[reel.block])):
@@ -798,13 +803,22 @@ def _refuse_unnamed_time(f: Any, reel: _Reel, *, path: Path) -> None:
     unnamed = [a for a in axes if said[a] is _UNNAMED_TIME]
     shown = " and ".join(f"{a.rsplit('/', 1)[-1]!r} ({a}) in "
                          f"{_attr(f[a], 'units')!r}" for a in unnamed)
-    beside, fixes = "", [f"If {a.rsplit('/', 1)[-1]!r} is the neutron flight "
-                         f"time, {_renaming(f, reel, a, 'tof')}."
-                         for a in unnamed]
+    beside, fixes = "", []
+    # an axis already called a flight time is one in another unit or in none,
+    # and the edit is to that unit, not a second flight time beside it
+    called = [a for a in axes
+              if _key(a, _attr(f[a], "units"))[0] in _TOF_NAMES]
+    for a in called:
+        fixes.append(f"If {a.rsplit('/', 1)[-1]!r} is the neutron flight time, "
+                     "store its values in µs and set its @units to 'us'.")
+    if not called:
+        fixes += [f"If {a.rsplit('/', 1)[-1]!r} is the neutron flight time, "
+                  f"{_renaming(f, reel, a, 'tof', 'time_of_flight')}."
+                  for a in unnamed]
     for a in axes:
         if said[a] is None:
             fixes.append(f"If {_stated(f, a)!r} is 2θ in degrees, "
-                         f"{_renaming(f, reel, a, 'two_theta')}; the file then "
+                         f"{_renaming(f, reel, a, 'two_theta', 'tth')}; the file then "
                          "reads one pattern per step of the µs axis.")
         elif a not in unnamed:
             beside = f" The signal's other axis, {_stated(f, a)!r}, is {said[a]}."
@@ -1312,7 +1326,8 @@ def _no_basis_diagnostic(p: Path, reel: _Reel, units: str | None,
                     + ("correct the statement that is wrong in the file"
                        if contradicted is not None else
                        "state the signal's @units in the file ('counts' with a "
-                       "flag of 0, 'counts/us' with 1)")
+                       "flag of 0, 'counts/us' with 1, and anything else it "
+                       "was divided by)")
                     + " and read it again. If you set 'density' and pattern.sigma is "
                     "None, set pattern.sigma too, or a fit takes √max(y, 1), "
                     "the error of a count: with W = numpy.gradient(pattern.tof) "
