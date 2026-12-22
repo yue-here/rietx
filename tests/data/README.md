@@ -678,6 +678,17 @@ column against the column's norm, the largest moves are 4.4e-11
 are finite-difference columns, which divide a rounding-level change in the
 pattern by their step. The rest are under 2e-13.
 
+**WP-1955 re-baseline, the Gaussian width columns (2026-12-22)**: `srm660c`,
+`nac`, `toy_lebail`, `toy_pawley`, `toy_rich` and `toy_capillary`, the six
+states that free U, V or W, on macOS 26.7.2 arm64 (Python 3.12.10, numpy
+2.5.5). Those columns now take the width's exact derivative, where the peak
+chain stepped it by a forward difference (PR #2397). Only the `jacobian` key
+moved, and inside it only those columns. Measured per column against the
+column's norm, the moves are 4.6e-6 (`toy_rich` U), 2.3e-6 (`toy_rich` V)
+and 1.4e-7 to 3.1e-7 for the rest. The other four states reproduced
+bit-for-bit and were not re-captured. Main's code at `0a8093768` reproduces
+all ten old files in the same venv, so the move is the code's.
+
 These are *environment-pinned* bit patterns, not physical reference values: a
 different BLAS/numpy build may legitimately differ in final bits.  **WP-1002
 measured which half of that sentence is true.**  The *numpy* half is not:
