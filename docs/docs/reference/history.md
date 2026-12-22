@@ -513,9 +513,9 @@ A reader branches on the tag, so a new kind of line cannot change how the earlie
 The package only appends to a log.
 Every commit, tag, annotation and checkout adds one line, and a line once written is never rewritten.
 A tag on a node written an hour ago adds an annotation line, and the node's own line stays as it was.
-`Project.open` adds a line as well, moving `head` to the node the session resumes at.
 
 `RefinementTree.save` writes a whole tree to a file and replaces what the file held.
+A step the load left out is not written, so save to another path to keep it.
 Nothing in the package calls it.
 It writes what `RefinementTree.records` returns: the header, every node in commit order with its annotations applied, and one annotation line carrying every ref.
 Later commits append to the saved file.
@@ -570,6 +570,13 @@ A line that does not parse raises `ValueError` naming the file and the line numb
 The exception is a last line with no line break, which a crash in the middle of a write leaves.
 It is skipped and reported as a [`HISTORY_LAST_LINE_SKIPPED`](diagnostics-files.md#history_last_line_skipped) warning.
 The next write moves it to `history.jsonl.torn` beside the log.
+
+A log can also hold one step number on two lines.
+Two programs could write one log at the same time before 1.15, and each numbered its next step by its own count.
+The later line of each number is loaded, and the steps left out are reported in one [`HISTORY_CLASHING_STEP_SKIPPED`](diagnostics-files.md#history_clashing_step_skipped) warning with their lines.
+The file does not record which program wrote a line, so the loaded steps can come from both, and a step's parent, tag or note can be the other program's.
+The steps left out stay in the file.
+To read them, delete the lines the warning's suggestion names from a copy, and load the copy, which can mix the two programs' steps in the same way.
 
 A log has one writer.
 A tree remembers how long the log was when it last read or wrote it.

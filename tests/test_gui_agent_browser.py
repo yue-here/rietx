@@ -441,7 +441,7 @@ def test_the_tabs_words_keep_one_baseline_in_every_row(window, density):
     copy.fit()
     live.propose(copy, "fitted again", title="A try")
     page.wait_for_selector("footer .offered")
-    check("footer.statusbar", "Console", "Agent proposes: A try")
+    check("footer.statusbar", "Agent proposes: A try")
     _tab(page)
     check(".agent .top", "Approval")
     check(".agent .acts", "Compare", "Accept", "Decline…")
@@ -452,3 +452,130 @@ def test_the_tabs_words_keep_one_baseline_in_every_row(window, density):
     live.finish_without_proposal("Nothing better")
     expect(_row(page, "Nothing better")).to_be_visible()
     check(".agent .row[data-row]", "Agent", "Nothing better", "no proposal")
+
+
+#: The list's visible box and the waiting row's Accept button, both on screen.
+LIST_AND_ACCEPT = """() => { const box = (e) => { const r = e.getBoundingClientRect();
+    return {top: r.top, bottom: r.bottom, height: r.height}; };
+  const list = document.querySelector('.agent .list');
+  const row = [...list.querySelectorAll('.row')].find((r) => r.querySelector('.acts'));
+  const accept = [...row.querySelectorAll('.acts button')].find((b) => b.textContent.trim() === 'Accept');
+  return {list: box(list), row: box(row), accept: box(accept)}; }"""
+
+
+def test_a_short_window_keeps_the_waiting_row_in_the_list(window):
+    """At 800 x 800 with the Console open the Agent list was 47 px high, and the
+    waiting row and its Accept button were scrolled out of sight (WP-2409).
+
+    The window is too short for both panes there, so the graphs show and the
+    status bar says the proposal; one click on the model toggle shows the model,
+    and the row's Accept button lies inside the list's visible box. At the
+    narrowest stacked window the model's height floor holds one whole waiting
+    row and the action bar, the floor crossed against the page it was measured on.
+    """
+    session, state, page = window
+    page.set_viewport_size({"width": 800, "height": 800})
+    page.locator("footer.statusbar > button.console").click()
+    _frames(page)
+    copy = attach(state_dir=state).copy_project()
+    _edit(copy, 0.002)
+    attach(state_dir=state).propose(copy, "a zero shift", title="A zero shift")
+    expect(page.locator("footer .offered")).to_have_text("Agent proposes: A zero shift")
+    model = page.locator("section.model")
+    assert model.bounding_box() is None
+    page.get_by_role("button", name="Show the model", exact=True).click()
+    _tab(page)
+    expect(_button(page, "A zero shift", "Accept")).to_be_visible()
+    _frames(page)
+    got = page.evaluate(LIST_AND_ACCEPT)
+    assert got["list"]["top"] <= got["accept"]["top"] and got["accept"]["bottom"] <= got["list"]["bottom"], got
+
+    # the narrowest stacked window, with the Console shut: both panes, and the
+    # model at its floor keeps room for the whole row and its action bar
+    page.locator("footer.statusbar > button.console").click()
+    page.set_viewport_size({"width": 382, "height": 800})
+    _frames(page)
+    got = page.evaluate(LIST_AND_ACCEPT)
+    assert got["list"]["height"] >= got["row"]["height"] - 0.5, got
+    assert page.locator("section.graphs").bounding_box() is not None
+    actions, box = page.locator("section.model .actions").bounding_box(), model.bounding_box()
+    assert actions["y"] + actions["height"] <= box["y"] + box["height"] + 0.5, (actions, box)
+    # a row the list opens with partly below its edge is said on the status bar
+    expect(page.locator("footer .offered")).to_have_count(0 if page.evaluate(ANSWERS)["inside"] else 1)
+
+
+#: How wide an element's words are drawn, and how wide its box is.
+INK_AND_ROOM = """(e) => { const r = document.createRange(); r.selectNodeContents(e);
+  return {ink: r.getBoundingClientRect().width, room: e.getBoundingClientRect().width}; }"""
+
+#: Where the waiting row's answers sit against the list's visible box.
+ANSWERS = """() => { const list = document.querySelector('.agent .list');
+  const acts = list.querySelector('[data-answers]');
+  const [l, a] = [list, acts].map((e) => e.getBoundingClientRect());
+  return {list: [l.top, l.bottom], acts: [a.top, a.bottom], inside: l.top <= a.top + 1 && a.bottom <= l.bottom + 1}; }"""
+
+
+@pytest.mark.parametrize("height", [1135, 800])
+def test_a_waiting_row_scrolled_out_of_view_is_said_on_the_status_bar(window, height):
+    """`gui/STYLE.md` § Layout and panels: a waiting proposal whose row the
+    Agent list has scrolled out of view is said on the status bar, in the words
+    said while the tab is off screen (WP-2409). One click brings the row into
+    view, and the words go."""
+    session, state, page = window
+    page.set_viewport_size({"width": 800, "height": height})
+    _tab(page)
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    _edit(copy, 0.002)
+    live.propose(copy, "a zero shift", title="A zero shift")
+    expect(_button(page, "A zero shift", "Accept")).to_be_attached()
+    for n in range(16):
+        session.agent_note({"text": f"Note {n}, which takes a row of the list"})
+    expect(page.locator(".agent .note")).to_have_count(16)
+    _frames(page)
+    said = page.locator("footer .offered")
+
+    # the list at its end: the row is above the list's top edge
+    page.evaluate("() => { const l = document.querySelector('.agent .list'); l.scrollTop = l.scrollHeight; }")
+    expect(said).to_have_text("Agent proposes: A zero shift")
+    assert not page.evaluate(ANSWERS)["inside"]
+    fit = said.locator("span").evaluate(INK_AND_ROOM)
+    assert fit["ink"] <= fit["room"] + 0.5, fit
+    assert said.get_attribute("title").endswith("Show the proposal")
+
+    # one click brings it into view, its answers whole
+    said.click()
+    expect(said).to_have_count(0)
+    assert page.evaluate(ANSWERS)["inside"]
+
+    # half of its answers cut by the top edge is out of view too
+    page.evaluate("""() => { const l = document.querySelector('.agent .list');
+      const a = l.querySelector('[data-answers]').getBoundingClientRect();
+      l.scrollTop += a.top - l.getBoundingClientRect().top + a.height / 2; }""")
+    expect(said).to_have_text("Agent proposes: A zero shift")
+    # and scrolling it into view by hand takes the words away
+    page.evaluate("() => { document.querySelector('.agent .list').scrollTop = 0; }")
+    expect(said).to_have_count(0)
+    assert page.evaluate(ANSWERS)["inside"]
+
+
+def test_the_head_adds_the_age_of_its_words_after_a_minute(window):
+    """`gui/STYLE.md` § Layout and panels: the Agent tab's head keeps its words
+    and adds their age after a minute without news (WP-2409). The page counts
+    the age from the time the server sends, and a fresh word takes it away."""
+    session, state, page = window
+    _tab(page)
+    doing = page.locator(".agent .doing")
+    live = attach(state_dir=state)
+    live.working("Looking for a second phase")
+    expect(doing).to_have_text("Agent is working")
+    # six and a half minutes of silence; the page's clock may lag five seconds
+    session._desk.since -= 6.5 * 60
+    expect(doing).to_have_text("Agent is working, last heard 6 min ago")
+    for width, height in ((1440, 900), (800, 1135), (800, 800)):
+        page.set_viewport_size({"width": width, "height": height})
+        _frames(page)
+        fit = doing.evaluate(INK_AND_ROOM)
+        assert 0 < fit["ink"] <= fit["room"] + 0.5, (width, height, fit)
+    live.working("Freeing the cell")
+    expect(doing).to_have_text("Agent is working")

@@ -75,6 +75,7 @@
   import { mergedCurves, togetherInk, type TogetherLine } from "./together";
   import { statusReadout, type StatusReadout } from "./readout";
   import { CURVE_WORDS } from "./words";
+  import { tip as withKey } from "../lib/keys";
 
   let {
     result,
@@ -115,12 +116,17 @@
     onrefine = null,
     refineDisabled = false,
     onscreen = true,
+    named = null,
   }: {
     result: any;
     /** false while a maximised bottom panel covers the graph, which stays
      *  mounted: its window keys then wait, so Delete never removes a region
      *  or a line nobody can see (WP-2387) */
     onscreen?: boolean;
+    /** what the fit is called where "Last fit" would be untrue, in the title,
+     *  the key and the readout: a watching window's older step, or a model
+     *  edited since its fit */
+    named?: string | null;
     /** bumped when the curves moved: a run landed or the history moved */
     plotKey: number;
     theme?: Theme;
@@ -188,6 +194,8 @@
     /** the title line for a member of a series: its name, the rest of the
      *  line, and ‹ › stepping the selection (round 12, call 2) */
     nav?: { name: string; sub: string; canPrev: boolean; canNext: boolean;
+      /** one curve with no neighbours, so no ‹ › */
+      alone?: boolean;
             onstep: (delta: number) => void;
             /** several patterns chosen: their observed counts drawn together
              *  in place of the one (the maintainer, 2026-12-16) */
@@ -316,7 +324,7 @@
   /** What the graph shows, in words (`gui/STYLE.md` § Layout: the title says it). */
   const title = $derived.by(() =>
     loadError ? "The pattern could not be drawn"
-    : !held ? "" : held.raw ? "Observed pattern" : "Last fit");
+    : !held ? "" : held.raw ? "Observed pattern" : named ?? CURVE_WORDS.calc);
 
   /** Whether the title line describes the last fit, its Rwp and GoF. */
   const fitShown = $derived(!!held && !(held as Window).raw && !!stats);
@@ -737,7 +745,7 @@
   $effect(() => {
     const reading = statusReadout(held, hoverAt, {
       // several patterns have no one count at a 2θ: the position alone is read
-      kind, wavelengths, hidden: together.length ? [...drawn, "obs"] : drawn,
+      kind, wavelengths, fit: named, hidden: together.length ? [...drawn, "obs"] : drawn,
       chi2Base: untrack(() => chart?.fig.chi2Base() ?? 0),
     });
     untrack(() => onreadout(reading));
@@ -1460,7 +1468,7 @@
     const phases = toggles.filter((t) => t.id.startsWith("ticks:")).length;
     let tick = 0;
     for (const t of toggles) {
-      const label = CURVE_WORDS[t.id] ?? t.label;
+      const label = (t.id === "calc" && named) || (CURVE_WORDS[t.id] ?? t.label);
       if (t.id.startsWith("ticks:")) {
         if (!geom) continue;
         const row = geom.ticks.height / Math.max(phases, 1), height = Math.min(row, LEGEND_ROW);
@@ -1520,12 +1528,12 @@
       {:else if nav}
         <!-- a series member: ‹ › step the one selection every view shares,
              then its name and the prototype's line (round 12, call 2) -->
-        <span class="sstep">
+        {#if !nav.alone}<span class="sstep">
           <button class="ib" aria-label="Previous pattern" title="Previous pattern (↑)"
             disabled={!nav.canPrev} onclick={() => nav.onstep(-1)}>‹</button>
           <button class="ib" aria-label="Next pattern" title="Next pattern (↓)"
             disabled={!nav.canNext} onclick={() => nav.onstep(1)}>›</button>
-        </span>
+        </span>{/if}
         {#if nav.together?.length}
           <b>{nav.together.length} patterns</b><span class="stat">observed, {nav.together.map((m) => m.name).join(", ")}</span>
         {:else}
@@ -1548,7 +1556,7 @@
       <button class="ghost" disabled={!zoomed} onclick={showAll}
         title="Show the whole pattern">Show all</button>
       <button class="ib" bind:this={viewButton} aria-label="View" aria-haspopup="menu"
-        aria-expanded={!!viewAt} disabled={!held} onclick={openView}>
+        aria-expanded={!!viewAt} disabled={!held} onclick={openView} title="Choose what the plot shows">
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></svg>
       </button>
     </div>
@@ -1559,7 +1567,8 @@
       <!-- one line and the action bar's verb (inventory row 54, after VS
            Code's empty views): a series member is no fit to refine -->
       <p class="empty">No pattern to draw.{#if onrefine && !source}
-        <button class="ghost" disabled={refineDisabled || busy} onclick={() => onrefine?.()}>Refine</button>{/if}</p>
+        <button class="ghost" disabled={refineDisabled || busy} onclick={() => onrefine?.()}
+          title={withKey("Refine", "refine")}>Refine</button>{/if}</p>
     {:else if loadError}
       <p class="empty bad">{loadError}</p>
     {/if}
@@ -1728,10 +1737,12 @@
         <div class="selbar" style:left="{barLeft}px" bind:clientWidth={barWidth} role="toolbar"
           aria-label={selection.kind === "range" ? "Fitted range" : "Excluded region"}>
           <input class="num" aria-label="From" bind:value={loText} disabled={busy}
-            onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()} />
+            onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()}
+            title={withKey("Move the lower edge", "enter")} />
           <span>–</span>
           <input class="num" aria-label="To" bind:value={hiText} disabled={busy}
-            onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()} />
+            onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()}
+            title={withKey("Move the upper edge", "enter")} />
           <span class="unit">° 2θ</span>
           <span class="muted num">{counted}</span>
           <button class="ib" aria-label={selection.kind === "range" ? "Fit the whole pattern" : "Delete the region"}
@@ -1750,9 +1761,11 @@
           <span class="num">{formatPosition(chosenPeak.two_theta, null).value}</span><span class="unit">° 2θ</span>
           <span class="segmented" role="group" aria-label="In the search">
             <button class:on={chosenPeak.usable} aria-pressed={chosenPeak.usable} disabled={busy}
-              onclick={() => !chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: true })}>Used</button>
+              onclick={() => !chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: true })}
+              title="Use this line in the search">Used</button>
             <button class:on={!chosenPeak.usable} aria-pressed={!chosenPeak.usable} disabled={busy}
-              onclick={() => chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: false })}>Not used</button>
+              onclick={() => chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: false })}
+              title="Leave this line out of the search">Not used</button>
           </span>
           <button class="ib" aria-label="Delete the line" title="Delete the line" disabled={busy}
             onclick={() => removePeak(chosenPeak!.index)}>
