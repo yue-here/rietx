@@ -1048,31 +1048,45 @@ def _declared_items(values) -> tuple:
     ``np.ndim`` reads a Python set as a 0-d object, so ``tuple(x) if
     np.ndim(x) else (x,)`` wrapped ``{1, 2}`` as one item; a set and a
     frozenset are iterated here like a tuple.  A string, a mapping and a 0-d
-    array stay one item, so the caller's own refusal names them: a dict
+    array stay one item, which the caller reads or refuses by name: a dict
     iterates its keys, and ``{"γ": 0.691}`` read as ``("γ",)`` would name the
     key, not the argument.
     """
     if (isinstance(values, (str, bytes, Mapping))
             or not isinstance(values, Iterable)
-            or (isinstance(values, np.ndarray) and values.ndim == 0)):
+            or getattr(values, "ndim", None) == 0):
         return (values,)
     return tuple(values)
 
 
 def _declared_lambdas(q, lambdas, where: str) -> tuple:
-    """The λ_j as a tuple of real numbers, one per free direction of the line
-    ``q`` in the order of ``q.free``; ``where`` is the call the refusals name.
+    """The λ_j as a tuple of finite real numbers, one per free direction of the
+    line ``q`` in the order of ``q.free``; ``where`` is the call the refusals
+    name.  Every reader of λ reads it here (:func:`little_group_on_line` and
+    ``satellites._declared_values``).
 
-    The count is checked first, so a set of the wrong size is refused for its
-    size.  A set of one value is that value; a set of several (as many as q
-    has free directions) is refused, because a set has no order to pair its
-    values with the free directions.  A value that is not a real number (a
-    string, a bool, a mapping) is refused, not converted: every reader of λ
-    reads it this way (``satellites._declared_values`` and
-    :func:`little_group_on_line`).
+    Each refusal names the first fault, so that following it does not lead to
+    another: the type of a value, then whether it is finite, then the count,
+    then the order.  A 0-d array is the one number it holds.  A string, a bool,
+    a mapping and a ``Decimal`` are refused, not converted; a ``Decimal`` does
+    not say whether its value is commensurate (a ``Fraction``) or generic (a
+    float).  A set of one value is that value; a set of several, as many as q
+    has free directions, has no order to pair them by.
     """
     n = len(q.free)
-    vals = _declared_items(lambdas)
+    vals = []
+    for v in _declared_items(lambdas):
+        x = v.item() if (getattr(v, "ndim", None) == 0
+                         and not isinstance(v, np.generic)) else v
+        if isinstance(x, bool) or not isinstance(x, numbers.Real):
+            raise TypeError(
+                f"{where}: lambdas value {v!r} is not a real number (an int, a "
+                "Fraction or a float); pass a Fraction for a commensurate value "
+                "or a float")
+        if not isinstance(x, numbers.Rational) and not math.isfinite(x):
+            raise ValueError(f"{where}: lambdas value {v!r} is not finite")
+        vals.append(x)
+    vals = tuple(vals)
     if len(vals) != n:
         raise ValueError(
             f"{where}: q={q.label()} has {n} free parameter(s), and "
@@ -1083,11 +1097,6 @@ def _declared_lambdas(q, lambdas, where: str) -> tuple:
             f"{where}: lambdas={lambdas!r} is a set, and a set has no order to "
             "pair its values with the free directions; pass a tuple, one value "
             "per free direction in the order of q.free")
-    for v in vals:
-        if isinstance(v, bool) or not isinstance(v, numbers.Real):
-            raise TypeError(
-                f"{where}: lambdas value {v!r} is not a real number; "
-                "pass a Fraction for a commensurate value or a float")
     return vals
 
 
@@ -1126,8 +1135,8 @@ def little_group_on_line(space_group, q, lambdas=None) -> LittleGroup:
 
     ``q`` is a :class:`~rietx.crystallography.superspace.ModulationVector` or
     its text (``"(0,0,γ)"``, ``"(1/2,0,γ)"``, ``"(α,α,0)"``), r and d in the
-    conventional reciprocal basis; ``lambdas`` the λ_j, one real number per
-    free direction in the order of ``q.free`` (a string such as ``"0.3"`` is
+    conventional reciprocal basis; ``lambdas`` the λ_j, one finite real number
+    per free direction in the order of ``q.free`` (a string such as ``"0.3"`` is
     refused, as :func:`~rietx.crystallography.satellites.satellite_positions`
     refuses it), needed only for the irreps' matrices (G_k itself does not
     depend on them).  An operation is

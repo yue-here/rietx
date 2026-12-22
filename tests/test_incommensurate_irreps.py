@@ -662,7 +662,8 @@ def test_a_lambda_that_is_not_a_number_is_refused_as_satellite_positions_refuses
             == str(on_positions.value).removeprefix("satellite_positions: "))
 
 
-@pytest.mark.parametrize("value", [0.3, np.float64(0.3), F(3, 10), (0.3,), [np.float32(0.5)], 1])
+@pytest.mark.parametrize("value", [0.3, np.float64(0.3), F(3, 10), (0.3,), [np.float32(0.5)], 1,
+                                   np.array(0.3), [np.array(0.3)], np.array([0.3])])
 @pytest.mark.parametrize("door", sorted(LINE_DOORS))
 def test_a_lambda_that_is_a_number_still_reads_as_its_float(door, value):
     """The positive arm: every real number type main read is still read."""
@@ -671,7 +672,7 @@ def test_a_lambda_that_is_a_number_still_reads_as_its_float(door, value):
     lg = out if door == "little_group_on_line" else (
         out[0] if door == "extended_little_group_on_line" else None)
     if lg is not None:
-        (want,) = value if isinstance(value, (tuple, list)) else (value,)
+        (want,) = value if np.ndim(value) else (value,)
         assert lg.lambdas == (float(want),)
     else:
         assert len(out) > 0
@@ -704,3 +705,74 @@ def test_a_set_of_the_wrong_count_on_a_two_parameter_line_is_refused_for_the_cou
     with pytest.raises(ValueError, match=rf"^{name}: .*no order.*q\.free"):
         call("P 6/m m m", "(α,β,0)", {0.231, 0.117})
     call("P 6/m m m", "(α,β,0)", (0.231, 0.117))
+
+
+# every call that reads λ, the satellite calls included, on a line of one and
+# of two free parameters
+def _positions(call):
+    def run(q, lam):
+        from rietx.crystallography import satellites
+
+        sg, cell = (("P n m a", (5.0, 6.0, 7.0, 90, 90, 90)) if q == "(0,0,γ)" else
+                    ("P 6/m m m", (5.0, 5.0, 7.0, 90, 90, 120)))
+        return getattr(satellites, call)(sg, cell, 2.4067, (5.0, 60.0), q, lam)
+    return run
+
+
+def _on_line(door):
+    return lambda q, lam: LINE_DOORS[door][1](
+        "P n m a" if q == "(0,0,γ)" else "P 6/m m m", q, lam)
+
+
+LAMBDA_CALLS = {**{d: (LINE_DOORS[d][0], _on_line(d)) for d in LINE_DOORS},
+                **{c: (c, _positions(c)) for c in ("satellite_positions", "satellite_rows")}}
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), np.float64("-inf"), np.array(np.nan)])
+@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
+def test_a_lambda_that_is_not_finite_is_refused_by_every_call(call, value):
+    """The line-group functions took nan and inf: the group came back with
+    ``lambdas == (nan,)``, and its irreps were a ``LinAlgError`` or, in P 2 2 2,
+    two irreps and no error."""
+    name, run = LAMBDA_CALLS[call]
+    with pytest.raises(ValueError, match=rf"^{name}: lambdas value .* is not finite$"):
+        run("(0,0,γ)", value)
+
+
+@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
+def test_a_zero_dimensional_array_is_the_number_it_holds(call):
+    """``np.loadtxt`` returns ``array(0.3)`` for a file of one number.  It holds
+    one real number, so it is read as that number, and an array that holds a
+    bool or a string is refused as its item is."""
+    name, run = LAMBDA_CALLS[call]
+    for value in (np.array(0.3), [np.array(0.3)]):
+        assert repr(run("(0,0,γ)", value)) == repr(run("(0,0,γ)", 0.3))
+    for value in (np.array(True), np.array("0.3")):
+        with pytest.raises(TypeError, match=rf"^{name}: lambdas value .* is not a real number"):
+            run("(0,0,γ)", value)
+
+
+@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
+def test_a_decimal_is_refused_naming_the_types_that_are_read(call):
+    """A ``Decimal`` does not say whether 0.5 is the exact commensurate value
+    (a ``Fraction``) or a generic one (a float), and the satellite calls answer
+    the two differently.  It is refused with both spellings named."""
+    from decimal import Decimal
+
+    name, run = LAMBDA_CALLS[call]
+    with pytest.raises(TypeError, match=(
+            rf"^{name}: lambdas value Decimal\('0\.5'\) is not a real number \(an int, a "
+            r"Fraction or a float\); pass a Fraction for a commensurate value or a float$")):
+        run("(0,0,γ)", Decimal("0.5"))
+
+
+@pytest.mark.parametrize("value", [{"α": 0.231, "β": 0.117}, "0.231, 0.117",
+                                   {"0.231", "0.117"}, ("0.231",)])
+@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
+def test_the_type_is_named_before_the_count_and_the_order(call, value):
+    """On a line of two free parameters a mapping of two values was refused as
+    "gives 1 value(s)", and a set of two strings for its order, whose advice
+    (pass a tuple) led to a second refusal.  The fault is the type."""
+    name, run = LAMBDA_CALLS[call]
+    with pytest.raises(TypeError, match=rf"^{name}: lambdas value .* is not a real number"):
+        run("(α,β,0)", value)
