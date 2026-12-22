@@ -395,17 +395,16 @@ def test_a_declined_profile_is_refused_naming_its_pattern(patterns):
 
 
 def test_le_bail_and_pawley_are_still_refused(patterns):
-    """Le Bail by the joint fit's own door (WP-2104: no seam for its
-    partition); Pawley, which a joint fit over 2θ scans now runs, by the
-    flight-time compiler, which states that refusal once, the pattern's
-    address added."""
+    """Both by the joint fit's own door, before any work: Le Bail for want of a
+    seam for its partition (WP-2104), Pawley because only one bank at a time
+    has it (#1982).  The bank's own compile refused Pawley until then."""
     ref = rx.JointRefinement(
         started_structure(),
         [started_bank(**BANK_90), started_bank(**BANK_150)])
     with pytest.raises(NotImplementedError, match="Le Bail's partition"):
         ref.fit(patterns[:2], mode="lebail")
-    with pytest.raises(ValueError, match=r"pattern 0 of 2: compile_tof_model\(\): "
-                                         r"mode='pawley' is not implemented"):
+    with pytest.raises(NotImplementedError,
+                       match=r"time-of-flight bank \(pattern 0, 1\).*Refinement\.fit"):
         ref.fit(patterns[:2], mode="pawley", telemetry=False)
 
 

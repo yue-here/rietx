@@ -9606,7 +9606,8 @@ class Refinement:
             raise ValueError(
                 f"{verb}: an hkl phase is not written for a time-of-flight bank, "
                 "which refuses intensities='extracted' (yue-here/rietx issue "
-                "#193).  The refined intensities are on this fit's own model")
+                "#193).  The refined intensities and their esds are on the "
+                "history node: history.nodes[history.head].state.reflections")
         if cp.reflections.satellite_order is not None:
             raise ValueError(f"{verb}: a phase with satellite reflections has no "
                              "hkl phase form")
@@ -13238,6 +13239,9 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
     pb = model.pawley
     if pb is None or not pb.off_data:
         return []
+    # a bank has no emission line to speak of
+    lying = ("lie outside the fitted flight times" if _is_tof(model)
+             else "have no emission line centred on the fitted data")
     by_phase: dict[int, list[str]] = {}
     n_refl: dict[int, int] = {}
     for gi in pb.off_data:
@@ -13248,9 +13252,8 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
         n_refl[ip] = n_refl.get(ip, 0) + len(members)
     return [Diagnostic(
         level="info", code="PAWLEY_OFF_DATA_RIDGED", where=labels,
-        message=(f"{n_refl[ip]} reflection(s) of {structure.phases[ip].name} have "
-                 f"no emission line centred on the fitted data, so their "
-                 f"intensities come from the restraint."),
+        message=(f"{n_refl[ip]} reflection(s) of {structure.phases[ip].name} "
+                 f"{lying}, so their intensities come from the restraint."),
         suggestion="Do not export or use these intensities. Widen the fitted "
                    "range if you need them.",
     ) for ip, labels in by_phase.items()]

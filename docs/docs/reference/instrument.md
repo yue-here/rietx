@@ -245,7 +245,7 @@ The whole moderator spectrum reaches the specimen, and a bank at a fixed angle s
 The source has no wavelength.
 A reflection's position comes from its d-spacing through the bank's calibration, {eq}`pos-tof`: TOF = DIFC·d + DIFA·d² + TZERO + DIFB/d.
 
-`Refinement.fit` refines one bank in Rietveld mode.
+`Refinement.fit` refines one bank, in Rietveld or Pawley mode.
 [Time-of-flight patterns](data.md#time-of-flight-patterns) lists what is still refused on one, each by name.
 
 | Field | Type | Default | Meaning |

@@ -4,7 +4,7 @@ Load it when the pattern is a neutron time-of-flight bank (`pattern.tof` set, `s
 
 *A reference file of the `rietx` skill. The body it belongs to is [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites. The signatures are in [`api-tof.md`](api-tof.md).*
 
-**A bank is one histogram on its own axis.** The abscissa is a flight time in µs; every reflection arrives at the bank's one fixed angle, separated by d. Positions follow T = DIFC·d + DIFA·d² + TZERO + DIFB/d (`instrument.source.difc` …); the peak is a back-to-back exponential pair convoluted with a Gaussian or pseudo-Voigt, widths polynomial in d (`instrument.source.profile_tof.*`); the Lorentz factor is d⁴·sin θ. A one-bank fit is Rietveld; its result carries `tof`, never `two_theta`.
+**A bank is one histogram on its own axis.** The abscissa is a flight time in µs; every reflection arrives at the bank's one fixed angle, separated by d. Positions follow T = DIFC·d + DIFA·d² + TZERO + DIFB/d (`instrument.source.difc` …); the peak is a back-to-back exponential pair convoluted with a Gaussian or pseudo-Voigt, widths polynomial in d (`instrument.source.profile_tof.*`); the Lorentz factor is d⁴·sin θ. A one-bank fit is Rietveld or Pawley; its result carries `tof`, never `two_theta`.
 
 **The calibration is never in the data file** (the readers are in `api-tof.md`; a `Type: PNT` file's `Z`, `X`, `Y` fill `profile_tof.gam0`-`gam2`). It comes back **held**: a standard's DIFC freed beside a free cell reopens the λ-versus-cell flat direction. Free a constant only against a held, certified cell.
 
@@ -16,7 +16,7 @@ Load it when the pattern is a neutron time-of-flight bank (`pattern.tof` set, `s
 
 **Several banks are one joint fit** (`JointRefinement`, `rx.refine_joint`): an instrument and a pattern per bank, plus a scan of the same specimen if wanted. Calibration, profile, scale and background are per bank; structure, extinction and sample widths shared. A bank without an esd column is refused unless `weights=` is given. With the cell free, hold the highest-angle bank's DIFC and its `profile_tof.alpha1` (α₁/d moves peaks ∝ d as DIFC does: `FLAT_DIRECTION`), and free the others' DIFC by scoped path (`pattern.1.instrument.source.difc`); all N free is refused.
 
-**Refused on a bank, by name:** Le Bail and Pawley (in a joint fit too), `refine_sequential`, the project container, peak picking and indexing, March-Dollase and Stephens (written in deg 2θ), a spherical-harmonic texture, soft restraints, a magnetic moment or propagation vector, a scalar `Geometry.mu_r` or `Geometry.mu_t`, an all-zero `ProfileTOF`, a σ²(d) or γ(d) polynomial negative over the fitted range, and a P-spline air term. Absorption and extinction are **not** refused: they apply per reflection at λ_hkl = 2·d·sin θ_bank, from `capillary_radius_mm` and the composition.
+**Refused on a bank, by name:** Le Bail; Pawley in a joint fit, on one phase beside Rietveld ones, or with an incident-spectrum coefficient free; `refine_sequential`, the project container, peak picking and indexing, March-Dollase and Stephens (written in deg 2θ), a spherical-harmonic texture, soft restraints, a magnetic moment or propagation vector, a scalar `Geometry.mu_r` or `Geometry.mu_t`, an all-zero `ProfileTOF`, a σ²(d) or γ(d) polynomial negative over the fitted range, and a P-spline air term. Absorption and extinction are **not** refused: they apply per reflection at λ_hkl = 2·d·sin θ_bank, from `capillary_radius_mm` and the composition.
 
 ## Codes
 

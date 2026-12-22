@@ -191,14 +191,14 @@ fig = data.plot(model=ref, two_theta_limits=(25, 40))
 
 A time-of-flight pattern comes from a spallation neutron source such as ISIS, SNS or LANSCE.
 The whole moderator spectrum reaches the specimen, and the reflections arrive in order of d-spacing.
-`Refinement.fit` refines one bank in Rietveld mode, against a `neutron_tof` instrument carrying the bank's calibration ([Time-of-flight bank](instrument.md#time-of-flight-bank)).
+`Refinement.fit` refines one bank, in Rietveld or Pawley mode, against a `neutron_tof` instrument carrying the bank's calibration ([Time-of-flight bank](instrument.md#time-of-flight-bank)).
 Positions come from TOF = DIFC·d + DIFA·d² + TZERO + DIFB/d, the profile is a back-to-back exponential pair whose widths are polynomials in d, and the Lorentz factor is d⁴·sin θ ([Time-of-flight: the back-to-back exponentials](../theory/profiles.md#time-of-flight-the-back-to-back-exponentials)).
 The result carries `RefinementResult.tof` in place of `RefinementResult.two_theta`, and `RefinementResult.axis` says which ([The result](result.md)).
 
 The rest of the package is still angle-shaped, and says so.
 `refine_sequential`, `index_pattern`, `pick_peaks`, `determine_extinction_symbol`, `auto_background`, `diagnose`, `PatternData.plot` and the project container raise on a flight-time axis or a `neutron_tof` instrument.
 The message names the axis, its unit and the entry point.
-Le Bail and Pawley extraction, soft restraints, a magnetic moment and a propagation vector are refused on a bank by name.
+Le Bail extraction, soft restraints, a magnetic moment and a propagation vector are refused on a bank by name.
 So are March-Dollase preferred orientation and Stephens anisotropic strain, rather than dropped: both are written in degrees 2θ, and on a bank every reflection shares one angle, so each has a different form there and not a different value.
 A spherical-harmonics texture is refused because only the constant-wavelength model computes it.
 Specimen absorption and Sabine extinction are not refused.
@@ -210,6 +210,17 @@ On a bank the width rises with the flight time, so the two answers differ by a s
 The readers set the field where the file says so and leave it `None` where nothing does ([What a channel holds](pattern-files.md#what-a-channel-holds)).
 A bank at `None` is not refined: the fit raises a `ValueError` that names the field, its two values and what tells them apart, because a wrong guess returns a plausible but biased Biso.
 The constant-wavelength arm ignores the field: a 2θ step is constant, or nearly so, and folds into the scale.
+
+### Pawley on a bank
+
+`Refinement.fit(data, mode="pawley")` gives every reflection of one bank a free intensity, refined with the cell, the calibration, the peak shape and the background.
+The structure is not read, as in any Pawley fit.
+An intensity is the area of the peak before the incident spectrum and the channel width multiply it, so it compares with a Rietveld fit's scale·m·|F|²·d⁴·sin θ, absorption and extinction included.
+The intensities, their esds and the merged groups are on the history node, in `RefinementState.reflections`.
+
+An incident-spectrum coefficient freed under Pawley is refused: each intensity takes up the spectrum at its own peak, so the data cannot fix both.
+A Pawley phase beside Rietveld phases (`Phase.intensities = "pawley"`) and `Refinement.extracted_phase` are refused on a bank, and a joint Pawley fit may not hold one.
+`Refinement.suggest` in Pawley mode needs a stage already run, because the partition that starts a cold one is not written on a bank.
 
 ### The Lorentzian window on a bank
 

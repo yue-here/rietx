@@ -1342,8 +1342,13 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     one-rule windows bit for bit.  A staged plan passes a coarse value in every
     declared stage but the last (``RefinementPlan.stage_lorentz_window_tols``).
 
+    ``mode="pawley"`` gives every phase one free intensity per reflection
+    (:class:`~rietx.model.forward.PawleyBlock`), and the structure is not read.
+
     What this refuses, by name
     --------------------------
+    ``mode="lebail"``; a phase whose ``intensities`` is not ``"structure"`` in a
+    Rietveld fit; and an incident-spectrum coefficient freed under Pawley.
     Specimen absorption declared as a scalar µR, preferred orientation, surface
     roughness, anisotropic (Stephens) strain, soft restraints, a peak equation
     on a phase or on the instrument (WP-2107) and a sharp ``PeakComponent`` in
@@ -1469,14 +1474,14 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         # a source it does not name rather than drawing the nuclear part alone
         magnetic_wanted(phase, src)
         # A propagation vector with no moment adds satellites the bank never
-        # builds: Le Bail and Pawley are refused here, and a Rietveld stage puts
-        # exactly zero on a satellite, so nothing would read k and its ticks
-        # would be missing without a word (Rule 4: a literal the call cannot
-        # honour raises before any work).
+        # builds: a Pawley fit would leave out their intensities and a Rietveld
+        # stage puts exactly zero on them, so in either mode nothing would read
+        # k and its ticks would be missing without a word (Rule 4: a literal
+        # the call cannot honour raises before any work).
         _require(phase.propagation_vector is None,
                  f"compile_tof_model(): phases.{ip} declares propagation_vector "
                  f"= {phase.propagation_vector!r} and this arm builds no "
-                 f"satellite reflections, in either mode: the time-of-flight model generates "
+                 f"satellite reflections: the time-of-flight model generates "
                  f"the nuclear list only, so k would be read by nothing. Set "
                  f"phases[{ip}].propagation_vector = None; magnetic scattering "
                  f"on a bank is a later rung of the time-of-flight track "
@@ -1573,6 +1578,18 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     # gets a live column.
     gate_off_states = moving_paths is not None
     moving = set() if moving_paths is None else set(moving_paths)
+    spectrum_free = sorted(q for q in moving if q.startswith(
+        "instrument.source.incident_spectrum.")) if mode == "pawley" else []
+    # Each intensity multiplies the spectrum at its own peak, so only the
+    # spectrum's slope *across* a peak is left to measure it: on a synthetic
+    # bank the other columns reproduce 99.6 % or more of each coefficient's,
+    # and its esd is over its own value, where a Rietveld fit has 1 to 3 %.
+    _require(not spectrum_free,
+             f"compile_tof_model(): mode='pawley' with {', '.join(spectrum_free)} "
+             f"free. A free intensity per reflection takes up the incident "
+             f"spectrum at that reflection, so the data cannot fix both. Hold "
+             f"the spectrum's coefficients, or refine them with "
+             f"mode='rietveld' against a known structure.")
     prof = src.profile_tof
     p = "instrument.source.profile_tof."
     gamma_can_move = (not gate_off_states

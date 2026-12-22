@@ -30,8 +30,8 @@ what they share: a cell, an instrument parameter, a parametric equation's
 coefficients.  With nothing shared it would be N single Pawley fits, and it is
 refused saying so.  Le Bail is not built here: its alternation partitions
 between solves, and the joint solve has no seam for it yet.
-A bank refuses Pawley at its own compile (``compile_tof_model``), naming
-the pattern.
+A joint Pawley fit holding a time-of-flight bank is refused, naming the
+pattern: one bank at a time takes it, through ``Refinement.fit`` (#1982).
 """
 
 from __future__ import annotations
