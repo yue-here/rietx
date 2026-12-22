@@ -1,6 +1,6 @@
 # WP-2413 — the merge path at agent volume
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — paused for a handover; the slow gate measured bar the nightlies, a stacked-merge trial in the ghostshift skill
+Milestone: unscheduled · Status: 🔄 2026-12-22 — claimed by @yue-here; the nightly reds counted, five load-sensitive tests fixed, the brief for ideas 3 to 5 next
 Depends on: —
 Priority: P2 2026-12-22 — the merge path now limits how fast finished work reaches `main`
 
@@ -41,16 +41,16 @@ tier did catch defects in authors' own runs and, after merging, in the nightly.
 ## Tasks
 
 - [x] Record the practice (`docs/practice.md` § Merging and testing at agent volume)
-- [ ] Measure the slow gate: every slow-suite run in the shift logs and handover entries since
+- [x] Measure the slow gate: every slow-suite run in the shift logs and handover entries since
       2026-11-01, each failure classed as a defect the fast suite and CI missed, a timeout
-      under load, or a red already on `main`; and how often a moved `main` voided a gate.
-      Done but for part C, the nightly reds' causes (see the 2026-12-22 entry)
+      under load, or a red already on `main`; how often a moved `main` voided a gate; and the
+      cause of each red nightly. (Done 2026-12-22, both entries)
 - [ ] Batch merges as the default when two or more PRs are ready, with bisection on a red.
       `/pr-review` step 9 already stacks; the gap is the ghostshift skill, which merges one
       PR at a time. A trial "stack path" for that skill was sent to a claude-config session
       on 2026-12-22 (see the entry); then judge the trial on the next shifts' numbers
-- [ ] The tests that fail under load: each one, its count, and its cause fixed or its timing
-      taken out of the assertion
+- [x] The tests that fail under load: each one, its count, and its cause fixed or its timing
+      taken out of the assertion. (Done 2026-12-22, second entry; one cause inferred)
 - [ ] Ideas 3 to 5 to the maintainer, with task 2's numbers
 
 ## Non-goals

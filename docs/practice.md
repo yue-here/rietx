@@ -3467,6 +3467,14 @@ Measured on rietx, 2026-12-17 to 12-22:
   The slow tier does catch such defects elsewhere. Authors' own full runs caught three before
   their PRs opened. At least four reached `main` from PRs that skipped the slow tier, and the
   nightly or a later gate found them.
+- **What the nightly caught** (WP-2413, 2026-11-01 to 12-21, every failed job's log). 34 of 59
+  runs were red. Four were slow-tier failures a change brought in, each red at the first
+  nightly after its merge, 4-21 h later, and repaired 15-22 h after the merge. Six were real failures that nothing before
+  a merge runs, mostly the Windows fast suite. The other 24 were rounding on another platform,
+  a slow or lost runner, or a dependency's release. On 7 nights the slow suite gave no verdict.
+- **A moved main.** 928 merges reached `main` from 2026-11-01 to 12-21. `main` moved within
+  40 min of 66 % of them. Not counting moves in planning files alone, which no slow test file
+  names, it moved after 54 %.
 - **Checking agents.** In one shift (2026-12-19, $330), blind decision checks, code reviews
   and generality judges were 29 % of the agents' spend. Work-package runners were 48 %.
 
