@@ -394,14 +394,19 @@ def test_the_pitschke_start_picks_between_two_answers_on_corundum():
     The start at c = 0 is asserted to reach one of the two, and which one is not
     asserted, because rounding decides it.  At c = 0 the model does not depend
     on τ, so τ's Jacobian column is exactly zero.  c's own gradient at τ = 0.05
-    points into its floor, so c stays at 0.  The solver's bounded step still
-    moves τ, by an amount that is rounding noise: τ stays near 0.05 or lands on 0
-    or 0.3.  At τ = 0.3 the gradient of c points off the floor, and the fit goes
-    to the ceiling answer.  Measured 2026-12-21 (macOS arm64, ``[dev]``): over 73
-    distinct rounding-level changes of the starting w (1 + k·1e-14, |k| ≤ 400)
-    the start at 0 reached the ceiling 37 times and the off answer 36 times.  The
-    shipped start reached the off answer every time.  With the zero column taken
-    out of the step solve, 15 of 15 starts at 0 reached the off answer.
+    points into its floor, so c stays at 0.  The solver can still move τ
+    (WP-2412).  Another direction of this fit has an eigenvalue at the solver's
+    cut, about 2e-12 of the largest.  When rounding keeps that direction, its
+    eigenvector carries a trace of τ, and the step puts τ on 0 or 0.3.  At τ = 0.3
+    the gradient of c points off the floor, and the fit goes to the ceiling answer.
+
+    Measured 2026-12-21 (macOS arm64, ``[dev]``): over 73 distinct rounding-level
+    changes of the starting w (1 + k·1e-14, |k| ≤ 400) the start at 0 reached the
+    ceiling 37 times and the off answer 36 times.  The shipped start reached the
+    off answer every time.  With the zero column taken out of the step solve, 15
+    of 15 starts at 0 reached the off answer.  The gap between the two seeded
+    answers stayed within 0.806 to 0.816 over 15 changes on each of the compiled
+    and numpy paths.  It has not been measured on Linux.
 
     Until 2026-12-21 this pattern was a strict xfail of the test above, measured
     on macOS arm64 alone.  The Linux nightly passed it (run 50813865494), since
