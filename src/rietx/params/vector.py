@@ -5785,10 +5785,13 @@ class ParameterTable:
         * ``RIGID_BODY_INERT_INTERNAL``: an internal that moves no atom: its
           exact tangent on the body's atoms is zero at the anchor.  Either
           every line it reaches is a dummy, or the atoms it reaches take a
-          dummy it moves only as a direction (a dummy's ``r`` along the ray
-          from its ``b``, when later lines use the dummy only as a ``c`` or a
-          ``d`` from that same ``b``; #1665's round 3).  The reach pattern
-          sees the second kind as reached, so the test reads the tangent.
+          dummy it moves only as a direction it does not turn (a dummy's ``r``
+          along the ray from its ``b``, when later lines use the dummy only as
+          a ``c`` or a ``d`` from that same ``b``; #1665's round 3; or, in a
+          flat group, any in-plane move of a dummy used only as a ``d``).  The
+          reach pattern sees the second kind as reached, so the test reads the
+          tangent, of the whole free column: an internal tied to one that
+          moves an atom is not inert.
         """
         moving = set(self.moving_paths)
         for bbase, (body, on_site) in self._zmatrix_bodies.items():
@@ -5800,7 +5803,7 @@ class ParameterTable:
                       for q in self._zmatrix_paths[bbase]}
             pattern = block.reach_pattern()
             tan = self._zmatrix_tangents(bbase, body, values)
-            zcol = {q: c for c, q in enumerate(self._zmatrix_paths[bbase])}
+            columns = self._zmatrix_columns(bbase)
             member = [i for i, z in enumerate(body.zmatrix) if z.atom is not None]
 
             def reach(path):
@@ -5871,15 +5874,38 @@ class ParameterTable:
                         f"RIGID_BODY_INERT_INTERNAL: {who}, and it moves nothing: every line it places is a "
                         f"dummy, so its column is zero; {fix}")
                 # the reach is a pattern: a dummy the atoms take only as a
-                # direction is reached and still moves none of them
-                d = tan[zcol[q]]
+                # direction is reached and still moves none of them.  Judged
+                # per free column, as the drift below is: a stand-in's length
+                # tied to its image's moves the image
+                terms, inside = columns.get(q, ([], False))
+                if not inside:
+                    continue
+                d = sum(v * tan[c] for c, v in terms)
                 scale = max(1.0, float(np.linalg.norm(d)))
                 if float(np.linalg.norm(d[member])) <= 1e-9 * scale:
                     raise ValueError(
                         f"RIGID_BODY_INERT_INTERNAL: {who}, and it moves nothing: the atoms it reaches "
                         f"({', '.join(sorted(reached))}) take the dummy it moves only as a direction, "
-                        f"so its column is zero; {fix}")
+                        f"which it does not turn at this geometry, so its column is zero; {fix}")
             self._refuse_standin_drift(bbase, body, tan, joint=joint)
+
+    def _zmatrix_columns(self, bbase) -> dict[str, tuple[list[tuple[int, float]], bool]]:
+        """Each free column that drives an internal of the body: its path →
+        (the internals it moves as (index in ``_zmatrix_paths``, coefficient of
+        **C**), whether it moves nothing else)."""
+        col = {q: c for c, q in enumerate(self._zmatrix_paths[bbase])}
+        # **C**'s coefficients, not ``_reach``'s 0/1 pattern: a tie of slope 2 moves the
+        # stand-in twice as far as the image, which a pattern reads as the same
+        csc = self._C.tocsc()
+        out = {}
+        for t, path in enumerate(self.free_paths):
+            sl = slice(csc.indptr[t], csc.indptr[t + 1])
+            moved = [(self.entries[i].path, float(v))
+                     for i, v in zip(csc.indices[sl], csc.data[sl], strict=True) if v != 0.0]
+            terms = [(col[p], v) for p, v in moved if p in col]
+            if terms:
+                out[path] = (terms, len(terms) == len(moved))
+        return out
 
     def _zmatrix_tangents(self, bbase, body, values) -> np.ndarray:
         """The body's Z-matrix tangent at the anchor, (m, n, 3) over every line,
@@ -5909,17 +5935,7 @@ class ParameterTable:
         standins = self._zmatrix_standins.get(bbase)
         if not standins:
             return
-        col = {q: c for c, q in enumerate(self._zmatrix_paths[bbase])}
-        # **C**'s coefficients, not ``_reach``'s 0/1 pattern: a tie of slope 2 moves the
-        # stand-in twice as far as the image, which a pattern reads as the same
-        csc = self._C.tocsc()
-        for t, path in enumerate(self.free_paths):
-            sl = slice(csc.indptr[t], csc.indptr[t + 1])
-            terms = [(col[self.entries[i].path], float(v))
-                     for i, v in zip(csc.indices[sl], csc.data[sl], strict=True)
-                     if v != 0.0 and self.entries[i].path in col]
-            if not terms:
-                continue
+        for path, (terms, _) in self._zmatrix_columns(bbase).items():
             d = sum(v * tan[k] for k, v in terms)
             for j, k, m, w in standins:
                 miss = float(np.linalg.norm(d[j] - w @ d[k]))

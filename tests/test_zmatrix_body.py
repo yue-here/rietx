@@ -521,6 +521,17 @@ def test_a_direction_dummys_length_is_refused_though_its_reach_is_not_empty():
                        r"moves nothing: the atoms it reaches \(H9\) take the dummy"):
         _refusal(s, [f"{B0}.zmatrix.8.r"])
     _refusal(s, [f"{B0}.zmatrix.8.angle", f"{B0}.zmatrix.8.dihedral", f"{B0}.zmatrix.9.*"])
+    # in a flat group an in-plane dummy used only as a d turns nothing by its
+    # angle either, until the group leaves the plane
+    for turn, inert in ((180.0, True), (160.0, False)):
+        s = zbody_structure([("C",), ("C", 0, 1.4), ("C", 1, 1.4, 0, 120.0),
+                             ("X", 0, 1.0, 1, 90.0, 2, turn), ("C", 2, 1.4, 1, 120.0, 3, 0.0)],
+                            dummies=(3,))
+        if inert:
+            with pytest.raises(ValueError, match="does not turn at this geometry"):
+                _refusal(s, [f"{B0}.zmatrix.3.angle"])
+        else:
+            _refusal(s, [f"{B0}.zmatrix.3.angle"])
 
 
 def test_a_site_body_may_not_move_an_atom_on_its_site():
@@ -599,6 +610,28 @@ def test_a_free_internal_may_not_part_an_image_standin_from_its_image():
     table = _table(s, [f"{B0}.zmatrix.1.r"])
     table.set_tie(f"{B0}.zmatrix.3.r", AffineTie(terms=((f"{B0}.zmatrix.1.r", 1.0),)))
     table.refuse_free_internals()
+
+
+def test_a_stand_in_taken_only_as_a_direction_may_be_tied_to_its_image():
+    """The stand-in's own length moves no atom when N4 takes it only as ``c``,
+    but the tie the drift refusal asks for makes it one column with C1's, and
+    that column moves C1.  Judged alone the length would be refused as inert,
+    and C1's length could not be refined at all: free alone it parts the
+    stand-in from the image."""
+    from rietx.params.vector import AffineTie
+
+    site = [*SITE[:4], ("N", 0, 1.9, 3, 60.0, 2, 40.0), SITE[5],
+            ("N", 0, 1.9, 1, 60.0, 5, -40.0)]
+    with pytest.warns(UserWarning, match="special position"):
+        s = zbody_structure(site, dummies=(0,), origin=(0.0, 0.0, 0.0))
+    kept, standin = f"{B0}.zmatrix.1.r", f"{B0}.zmatrix.3.r"
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_NOT_INVARIANT: .* tie the internals"):
+        _refusal(s, [kept])
+    table = _table(s, [kept])
+    table.set_tie(standin, AffineTie.identity(kept))
+    table.refuse_free_internals()
+    with pytest.raises(ValueError, match="^RIGID_BODY_INERT_INTERNAL: "):
+        _refusal(s, [standin])                              # untied, it is inert
 
 
 def test_the_joint_runner_refuses_a_free_internal_that_parts_a_stand_in():
