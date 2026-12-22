@@ -389,14 +389,6 @@ def _syntax_fault(path: str, message: str) -> str | None:
     return None
 
 
-#: What a refused cell item asks for.  A length or an angle the space group
-#: ties or fixes is wanted too: the reader takes the cell the file states and
-#: fills in none of it.
-_CELL_REMEDY = ("State all six cell lengths and angles as numbers, also one the "
-                "space group fixes (an angle of 90° or 120°, a length equal to "
-                "another)")
-
-
 def _number_fault(path: str, block, tags, label: str | None = None) -> None:
     """Raise naming a numeric item gemmi read as NaN, which is a malformed number.
 
@@ -438,6 +430,14 @@ def _number_fault(path: str, block, tags, label: str | None = None) -> None:
                     f"{path}: {tag}{where} is {value!r}, which is not a CIF "
                     f"number (digits, an optional exponent and an optional "
                     f"standard uncertainty in parentheses, as in '5.4307(2)')")
+
+
+#: What a refused cell item asks for.  A length or an angle the space group
+#: ties or fixes is wanted too: the reader takes the cell the file states and
+#: fills in none of it.
+_CELL_REMEDY = ("State all six cell lengths and angles as numbers, also one the "
+                "space group fixes (an angle of 90° or 120°, a length equal to "
+                "another)")
 
 
 def _incomplete_cell(path: str, block, tags) -> None:

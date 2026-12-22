@@ -260,6 +260,18 @@ def _read(tmp_path, key, **overrides):
                               moment_ions=_IONS[key])
 
 
+def test_a_magcif_without_a_cell_item_is_refused_by_name(tmp_path):
+    """One rule for both arms: a magCIF states its cell under the same six core
+    items, and one left out lost the cell in silence there too (WP-1933)."""
+    path = _fixture(tmp_path, "LaMnO3")
+    text = path.read_text(encoding="utf-8")
+    path.write_text("\n".join(line for line in text.split("\n")
+                              if not line.startswith("_cell_length_b")),
+                    encoding="utf-8")
+    with pytest.raises(ValueError, match="states no _cell_length_b, and"):
+        structure_from_cif(str(path), moment_ions=_IONS["LaMnO3"])
+
+
 def _without_parent(structure):
     """``structure`` with every phase's ``MagneticSymmetry.parent`` cleared.
 
