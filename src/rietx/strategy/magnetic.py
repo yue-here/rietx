@@ -342,6 +342,10 @@ class MomentRow:
     not determine, held rather than given a small esd.  A non-empty list here
     is a **result**: it is the workflow saying which part of the structure this
     measurement could not see.
+
+    ``supported`` is :attr:`~rietx.report.schemas.MomentEvidence.supported`
+    as the report wrote it: ``None`` where the modulus has no esd, so nothing
+    tested it, and never ``False``, which reads as a measured absence.
     """
 
     label: str
@@ -349,7 +353,7 @@ class MomentRow:
     magnitude: float
     esd: float | None
     crystalaxis: tuple[float, float, float]
-    supported: bool
+    supported: bool | None
     unmeasured_directions: tuple[str, ...] = ()
     #: dot-path(s) of the other site(s) this modulus is powder-degenerate
     #: with (``MOMENT_PAIR_DEGENERATE``, ``MomentEvidence.paired_with``) —
@@ -368,7 +372,7 @@ class MomentRow:
         return abs(self.magnitude) / self.esd
 
     @property
-    def pair_supported(self) -> bool:
+    def pair_supported(self) -> bool | None:
         """Whether this row's degenerate pair survives WP-1327's null test *as a pair*.
 
         A powder-degenerate pair (:attr:`paired_with`) has each modulus
@@ -386,15 +390,18 @@ class MomentRow:
         class whose ΔBIC was 7× lower — see :func:`_moment_correlations`).  The
         same test as the row's (above the floor and more than
         ``MOMENT_SUPPORT_SIGMA`` of its own esd), applied to the number that
-        is measured; False for an ordinary row.
+        is measured, through the row's own authority
+        (:func:`~rietx.report.magnetic.moment_supported`); False for an
+        ordinary row, and ``None`` for a pair whose sum or its esd is absent,
+        since nothing tested it.
         """
-        from ..report.schemas import MOMENT_SUPPORT_SIGMA
-        from ..schemas.structure import MOMENT_FLOOR_MU_B
+        from ..report.magnetic import moment_supported
 
-        m, esd = self.paired_magnitude, self.paired_magnitude_esd
-        if not self.paired_with or m is None or m <= MOMENT_FLOOR_MU_B:
+        if not self.paired_with:
             return False
-        return esd is None or m > MOMENT_SUPPORT_SIGMA * esd
+        if self.paired_magnitude is None:
+            return None
+        return moment_supported(self.paired_magnitude, self.paired_magnitude_esd)
 
 
 @dataclass(frozen=True)
@@ -763,7 +770,9 @@ class MagneticSolution:
             moment = "-" if best is None else (
                 f"{abs(best.magnitude):.3f} ± "
                 + ("-" if best.esd is None else f"{best.esd:.3f}")
-                + ("" if best.supported else " (unsupported)"))
+                + ("" if best.supported else
+                   " (not tested)" if best.supported is None
+                   else " (unsupported)"))
             rows.append("  ".join(str(v).ljust(w) for v, w in zip(
                 (trial.class_index, trial.bns_number,
                  f"{trial.irrep}{trial.direction}", trial.site,
@@ -1847,7 +1856,7 @@ def _moment_rows(ref, result, structure
                   esd=None if e.magnitude_esd is None
                   else float(e.magnitude_esd),
                   crystalaxis=tuple(float(v) for v in e.crystalaxis),
-                  supported=bool(e.supported),
+                  supported=e.supported,
                   unmeasured_directions=tuple(e.unmeasured_directions),
                   paired_with=tuple(e.paired_with),
                   paired_magnitude=e.paired_magnitude,
@@ -2243,11 +2252,25 @@ def _rank(trials: list[MagneticTrial], tie_width: float):
                    f"solver stopped: "
                    + ", ".join(f"class {t.class_index}" for t in short) + ")")
         if refined and not any(t.supported for t in refined):
+            # a row with no esd (and no tested pair) was never put to the
+            # null test, so the sentence counts it apart rather than calling
+            # it below the bar (DESIGN-RULES Rule 4)
+            untested = sum(1 for t in refined for m in t.moments
+                           if m.supported is None
+                           and (not m.paired_with or m.pair_supported is None))
+            tested = ("every modulus" if not untested else
+                      "every modulus with an esd")
+            untested_note = ("" if not untested else
+                             f" ({untested} "
+                             f"{'modulus' if untested == 1 else 'moduli'} had no "
+                             f"esd and {'was' if untested == 1 else 'were'} not "
+                             f"tested)")
             return (tuple(ordered), (), "nothing to solve",
                     f"{len(refined)} candidate(s) refined and not one came "
-                    f"back with a supported moment — every modulus (and "
+                    f"back with a supported moment — {tested} (and "
                     f"every degenerate pair's quadrature sum) is at its "
-                    f"floor or below MOMENT_SUPPORT_SIGMA of its own esd, "
+                    f"floor or below MOMENT_SUPPORT_SIGMA of its own esd"
+                    f"{untested_note}, "
                     f"which is what an unmagnetised pattern looks like under a "
                     f"magnetic model{stopped}")
         n_supported = sum(1 for t in refined if t.supported)
