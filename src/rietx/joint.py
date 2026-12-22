@@ -1434,7 +1434,10 @@ def _flat_moments_multi(models, mtable, candidates: list[str] | None = None
         names = {e.path for e in table.entries}
         asked = (None if candidates is None
                  else [p for p in candidates if p in names])
-        flat, found = _flat_moment_scan(model, table, asked)
+        # by name: the joint turn and records do not yet write through a
+        # caller's variable (#1576 Q6's hold fix is the single path's)
+        flat, found = _flat_moment_scan(model, table, asked,
+                                        through_variables=False)
         flat_sets.append(set(flat))
         carried.append(names)
         for base, axis in found.items():

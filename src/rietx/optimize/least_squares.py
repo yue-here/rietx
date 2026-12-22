@@ -5004,6 +5004,14 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
             probe, res.x, res.jac, model.n_points, table.free_paths,
             _column_entries([table], [np.arange(n_table)], len(res.x)),
             len(res.x), angle_block=_analytic_angle_block(model, table))
+        if stationary:
+            # the test's own flat-rotation guard (#1576 Q6): a record only,
+            # read here because only here are the table and its free columns
+            # the ones the test ran on.  Imported late: refine imports this
+            # module, and the guard is the flat-moment hold's own probe.
+            from ..refine import _flat_rotation_checks
+            moment_angle_tests = _flat_rotation_checks(
+                model, table, res.x, moment_angle_tests)
         (stderr_full, corr_full, esd_inflation, covariance_error,
          discards, subspace) = _guarded_covariance(
             _without_columns(res.jac, stationary), res.fun, len(res.x),
