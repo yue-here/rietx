@@ -109,6 +109,12 @@ pruned. The body sits at 16 981 of its 17 000 B budget, so no row went there;
 
 ## Handover log
 
+- **2026-12-22** — the FullProf writer (PR #1596). `from_structure` quoted the band
+  refusal with its way out, `dispersion = None` or an override, and a strict write
+  refuses both. It drops the way out now, as the reader's pair check does; a
+  `strict=False` write takes both, so it keeps the advice. Test:
+  `test_the_fullprof_writer_does_not_advise_what_it_refuses`.
+
 - **2026-12-13** — round 2 of Yue's review (PR #1596). `diagnostics-projects.md` was
   1 163 B over its WP-2008 budget, so the TOPAS mapping table left the skill for the manual's
   TOPAS table (`83929ac6c`); the skill keeps only the `TOPAS_BLOCK_SKIPPED` clause. Row 5

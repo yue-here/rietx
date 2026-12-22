@@ -565,6 +565,40 @@ def test_the_fullprof_pair_check_drops_the_way_out():
     assert "dispersion = None" not in why
 
 
+def test_the_fullprof_writer_does_not_advise_what_it_refuses():
+    """Above the band a strict write omits the table's way out, which it refuses.
+
+    The controls: ``dispersion = None`` is refused by the same strict call, and
+    is taken by a ``strict=False`` one, whose refusal therefore keeps the
+    advice (WP-1532).
+    """
+    import rietx as rx
+    from rietx.io.projects import fullprof
+
+    def p(value):
+        return rx.Parameter(value=value)
+
+    silicon = rx.Structure(phases=[rx.Phase(
+        name="Si", space_group="F d -3 m:2", cell=rx.Cell(
+            a=p(5.431), b=p(5.431), c=p(5.431),
+            alpha=p(90.0), beta=p(90.0), gamma=p(90.0)),
+        atoms=[rx.Atom(label="Si1", species="Si", x=p(0.125), y=p(0.125),
+                       z=p(0.125), biso=p(0.5))])])
+    ins = rx.Instrument.debye_scherrer(wavelength=0.1665)     # 74.5 keV
+    with pytest.raises(ValueError, match="outside the tabulated") as caught:
+        fullprof.from_structure(silicon, instrument=ins)
+    assert "dispersion = None" not in str(caught.value)
+    assert "overrides" not in str(caught.value)
+    with pytest.raises(ValueError, match="dispersion = None"):
+        fullprof.from_structure(silicon, instrument=ins, strict=False,
+                                diagnostics=[])
+    ins.source.dispersion = None
+    with pytest.raises(ValueError, match="cannot be exported"):
+        fullprof.from_structure(silicon, instrument=ins)
+    assert "Si1" in fullprof.from_structure(silicon, instrument=ins, strict=False,
+                                            diagnostics=[])
+
+
 def test_unknown_element_is_refused():
     with pytest.raises(KeyError, match="Z = 3-98"):
         dispersion("Cf", CU_KA1_LAMBDA)  # Z = 98 is the last; Es is not there
