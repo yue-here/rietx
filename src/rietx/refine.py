@@ -542,25 +542,35 @@ def _refuse_rows_on_held_values(structure: Structure, table: ParameterTable,
     given, so a row on them pulls the other phases toward those numbers.  Read
     by what the parameter moves (:func:`mode_fixed_column`), so a variable that
     drives only a held value is caught, and a scale another phase follows is not.
+    A parameter that follows others is held only where all of them are.
     """
     reach = table.entry_reach()
+
+    def _held(path: str) -> bool:
+        entry = table.entries[table._paths[path]] if path in table._paths else None
+        sources = ([s for s, moved in reach.items() if s != path and path in moved]
+                   if entry is not None and entry.tie is not None else [path])
+        return all(mode_fixed_column(reach.get(s, [s]), pmodes) for s in sources)
+
     for k, r in enumerate(structure.restraints):
         if not r.weight > 0.0:
             continue
         for path, c in r.terms:
-            held = [p for p in reach.get(path, [path]) if mode_fixed_path(p, pmodes)]
-            if c == 0.0 or not mode_fixed_column(reach.get(path, [path]), pmodes):
+            if c == 0.0 or not _held(path):
                 continue
+            held = [p for p in reach.get(path, [path]) if mode_fixed_path(p, pmodes)]
             ip = int(_PHASE_PATH.match(held[0]).group(1))
             phase = structure.phases[ip]
+            fit_it = ("intensities='structure'" if phase.extracted_intensities is None
+                      else "intensities='structure' and extracted_intensities=None")
             raise ValueError(
                 f"linear restraint {k} names {path}, which this fit holds where "
                 f"it was given: phase {ip} ({phase.name!r}) has "
                 f"intensities={phase.intensities!r}, so its intensities do not "
                 f"come from its structure, and the row would pull the other "
                 f"phases toward that number. Take the phase out of the row "
-                f"(ref.structure.restraints), or give the phase "
-                f"intensities='structure'")
+                f"(ref.structure.restraints), or, if its atoms are a known "
+                f"structure, fit it from them with {fit_it}")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -7872,6 +7882,13 @@ class Refinement:
         require_matched_axis(data, "Refinement.fit()",
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.fit()")
+        # each stage asks this again of its own table (``run_stage`` has no plan);
+        # asked of the whole plan here, a row only a later stage applies stops
+        # the fit before the first one has moved anything
+        if (mode == "rietveld" and self.structure.restraints
+                and any(s.restraint_weight_scale > 0.0 for s in plan.run_stages())):
+            _refuse_rows_on_held_values(self.structure, self._table_for(self.structure),
+                                        phase_modes(self.structure, mode))
         self._mode = mode
         self._two_theta_limits = two_theta_limits
         self._free_paths = []

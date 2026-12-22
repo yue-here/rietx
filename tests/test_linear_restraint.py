@@ -33,7 +33,14 @@ from rietx.model.restraints import (
 from rietx.optimize.qpa import phase_zmv
 from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter as P
-from rietx.schemas.structure import Atom, Cell, LinearRestraint, Phase, Structure
+from rietx.schemas.structure import (
+    Atom,
+    Cell,
+    ExtractedIntensities,
+    LinearRestraint,
+    Phase,
+    Structure,
+)
 
 OUT = Path(__file__).parent / "output"
 S_CU, S_NI = 1.0e-3, 0.6e-3
@@ -549,6 +556,49 @@ def test_a_row_on_the_scale_of_a_pawley_phase_is_refused(separate_pattern):
         ref.run_stage(separate_pattern, Stage("s", [*STAGE, "vars.*"]))
 
 
+def test_a_row_only_a_later_stage_applies_is_refused_before_the_first(separate_pattern):
+    """A plan states every stage's restraint weight, so a row its second stage
+    could not hold stops the fit before the first one moves a value."""
+    ref = _beside_a_pawley_phase([("phases.0.scale", 1.0), ("phases.1.scale", -1.6)])
+    before = ref.structure.model_dump(), ref.instrument.model_dump()
+    plan = rx.RefinementPlan(stages=[Stage("off", STAGE, restraint_weight_scale=0.0),
+                                     Stage("on", STAGE)])
+    with pytest.raises(ValueError, match="linear restraint 0 names phases.0.scale"):
+        ref.fit(separate_pattern, plan=plan, telemetry=False)
+    assert (ref.structure.model_dump(), ref.instrument.model_dump()) == before
+
+
+def test_a_pawley_phases_scale_that_follows_a_refined_one_carries_a_row(separate_pattern):
+    """The mode holds a scale at the value it was given only where nothing the
+    run refines drives it: a tied scale moves with its source, and so does the
+    row on it.  It was refused for being held, which it is not."""
+    row = {"terms": [("phases.0.scale", 1.0)], "target": 3e-4}
+    ref = _beside_a_pawley_phase(**row)
+    ref.structure.phases[0].intensities = "structure"      # tied, then marked
+    ref.tie("phases.0.scale", "phases.1.scale", scale=1.0)
+    marked = ref.structure.model_copy(deep=True)
+    marked.phases[0].intensities = "pawley"
+    ref.edit(structure=marked)
+    ref.run_stage(separate_pattern, Stage("s", STAGE))
+    assert ref.structure.phases[1].scale.value == pytest.approx(3e-4, rel=0.05)
+
+
+@pytest.mark.parametrize("held, way_out", [
+    ("pawley", r"if its atoms are a known structure, .*intensities='structure'"),
+    ("extracted", r"intensities='structure' and extracted_intensities=None")])
+def test_the_way_out_of_a_held_row_fits_the_phase_it_names(separate_pattern, held, way_out):
+    """``intensities='structure'`` alone raised on a phase that still carries its
+    table, and on a cell-only phase it refined the placeholder atom."""
+    s = _pair(SEPARATE, (8e-4, 8e-4), [LinearRestraint(
+        terms=[("phases.0.atoms.0.occ", 1.0)], target=1.0, sigma=1e-3)])
+    s.phases[0] = s.phases[0].model_copy(update={
+        "intensities": held, "extracted_intensities": ExtractedIntensities(
+            hkl=[(1, 1, 1)], f_squared=[10.0]) if held == "extracted" else None})
+    with pytest.raises(ValueError, match=way_out):
+        Refinement(s, _instrument(), history=False).run_stage(
+            separate_pattern, Stage("s", STAGE))
+
+
 def test_a_row_beside_a_pawley_phase_that_reads_no_held_value_is_kept(separate_pattern):
     """A row on its cell restrains what the run refines; a row of weight 0, or a
     stage with the restraints off, holds nothing; and a scale the other phase
@@ -609,7 +659,6 @@ def test_the_ratio_row_refuses_a_phase_whose_scale_counts_no_cells(held):
     """A phase held as extracted intensities (PONKCS) has placeholder atoms and
     an arbitrary intensity scale, and a Pawley phase's scale is held, so
     neither S·V·n is a number of atoms.  Left out of ``phases``, it is no bar."""
-    from rietx.schemas.structure import ExtractedIntensities
     s = _pair(SEPARATE)
     s.phases.append(_fcc("unknown", "C", 5.0, 1e-3))
     s = s.model_copy(deep=True)

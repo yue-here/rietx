@@ -134,7 +134,7 @@ two.restraints = [LinearRestraint(
 | `LinearRestraint.occupancies` | each occupancy the coefficients were computed from, with its value then |
 
 A restraint is soft, unlike a tie: a phase that really did change can still pull away from it, and the report says how far.
-A fit that could not hold the row refuses it: a time-of-flight bank, or a row on the scale or an atom of a phase with `intensities="pawley"`, whose scale is held.
+A fit that could not hold the row refuses it: a time-of-flight bank, or a row on the scale or an atom of a phase with `intensities="pawley"`, whose scale is held, or on an atom of one with `intensities="extracted"`.
 To make one parameter an exact function of others, use [a tie](tie.md) instead.
 
 The common case is a conserved elemental ratio.
