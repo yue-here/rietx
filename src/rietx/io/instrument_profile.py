@@ -443,8 +443,9 @@ def read_gsas_prm(path: str | Path, *, profile_set: int | None = None,
     the way through: set the field to 0 and state the offset on
     ``instrument.zero_shift``.  A non-zero ``IPOLA`` (the polarization *type*,
     which says which convention ``POLA`` is stated in) is refused too; every
-    real file in the corpus has it at 0.  The refine flags and ``IDAMP`` are refinement controls, which a
-    frozen calibration has no use for, and are dropped with a diagnostic.
+    real file in the corpus has it at 0.  The refine flags and ``IDAMP`` are
+    refinement controls, which a frozen calibration has no use for, and are
+    dropped with a diagnostic.
     ``IRAD`` and ``ITYP`` (radiation-table code and angular range) are
     deliberately ignored: the wavelength is read directly from ``ICONS``
     rather than looked up from ``IRAD``'s table, and an angular range belongs
@@ -1225,8 +1226,8 @@ def from_instrument(instrument: Instrument, *, header: str = "",
     measured that on real ``CONS`` banks), which would make ``ZERO``
     centidegrees too, and GSAS-II's importer reads it so, but no GSAS run has
     confirmed it and :func:`read_gsas_prm` refuses one on the way in for
-    exactly that reason.  Writing a guess would produce a file this package will not
-    read back, and a ``ZERO`` wrong by 100× puts every peak in the wrong place.
+    exactly that reason.  Writing a guess would produce a file this package
+    will not read back, and a ``ZERO`` wrong by 100× puts every peak in the wrong place.
     ``io/CLAUDE.md``'s own rule settles which way it goes: magnitude decides
     drop against refuse, so a zero crosses silently and a non-zero raises.  A
     zero shift is per-mount anyway — set it to 0 and let the receiving program
