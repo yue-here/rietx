@@ -90,7 +90,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 2026-12-20 | P2 | [gui-overhaul](#gui-overhaul) |
 | [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 2026-12-20 | P3 | [gui-overhaul](#gui-overhaul) |
 | [2384](2384-a-frozen-fit-runs-in-ci-on-linux-and-windows.md) | A frozen one-fit script runs in CI on Linux and Windows | 2026-12-19 | P3 | [Unscheduled](#unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement) |
-| [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-20 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
+| [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-22 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 | [2394](2394-the-hdf5-readers-follow-ups.md) | The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused | 2026-12-20 | P3 | [Unscheduled](#unscheduled-one-file-many-patterns) |
 
 ## Next, by priority
@@ -1040,7 +1040,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2372](2372-a-releases-help-links-outlive-its-hosted-manual.md) | A release's help links outlive its hosted manual | ✅ 2026-12-15 | — | — |
 | [2374](2374-the-agent-written-tests-measured.md) | The agent-written tests, measured: can each fail, and whose number does it hold | ✅ 2026-12-17 | — | — |
 | [2377](2377-no-screenshots-in-the-repository.md) | No more screenshots in the repository, and the source archive is built from a list | ✅ 2026-12-16 | — | — |
-| [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 🔄 2026-12-20 | — | — |
+| [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 🔄 2026-12-22 | — | — |
 
 ### <a id="unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement"></a>Candidates — named on a use case, not yet on a measurement
 
