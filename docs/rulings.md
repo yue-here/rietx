@@ -130,26 +130,23 @@ Claude, and listed under **Settled for you**.
   removed. Findability means documentation, with the skill row "as concise as possible".
   Source:
   [WP-1944](wp/1944-the-structural-plan-frees-extinction-only-where-declared.md).
-- **2026-11-30, Yue.** The agent skill states directions without the evidence behind them:
+- **2026-12-10, Yue.** The agent skill states directions without the evidence behind them:
   "Can't we just put the directions in the skill without loads of unused supporting
-  evidence". Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
-- **2026-12-09, Yue.** The skill gives a few strong general guidelines, and removing beats
-  adding: "as agentic reasoning becomes stronger, we won't have to hold its hand as much". The
-  first guideline is that an agent asks whether a parameter is physically meaningful. Source:
-  [WP-2008](wp/2008-the-skill-read-against-the-table.md).
-- **2026-12-10, Yue.** An agent stops "once the fit is good enough to answer the question the
-  experiment was designed to ask". Neutron guidance goes to its own skill file, because many
-  people never use neutron data. So does series work: "the core refinement concepts are in the
-  main skill", and an agent opens the other files for advanced work. Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
+  evidence" (11-30). It gives a few strong general guidelines, and removing beats adding: "as
+  agentic reasoning becomes stronger, we won't have to hold its hand as much" (12-09). The first
+  is that an agent asks whether a parameter is physically meaningful. An agent stops "once
+  the fit is good enough to answer the question the experiment was designed to ask". Neutron
+  and series rows have their own files: "the core refinement concepts are in
+  the main skill". Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
 
 ### Defaults and bounds
 
-- **2026-10-20, Yue.** A default bound that only backstops a degeneracy is removed, and the
-  fit reports the degeneracy instead: "Shouldn't we not limit, but loudly report
-  degeneracies?" Source: [the 2002 batch rulings](wp/2002-batch/rulings.md).
-- **2026-10-21, Yue.** "No need to bound these values. I would like callers to set the bounds
+- **2026-10-21, Yue.** A default bound that only backstops a degeneracy is removed, and the
+  fit reports the degeneracy: "Shouldn't we not limit, but loudly report degeneracies?"
+  (10-20). "No need to bound these values. I would like callers to set the bounds
   themselves." A default tested on one family belongs in an opt-in set, which waits until a
   demotion needs it (parked 2026-11-22). Source:
+  [the 2002 batch rulings](wp/2002-batch/rulings.md),
   [WP-2020](wp/2020-opt-in-sets-of-bounds-and-defaults-per-scenario.md).
 - **2026-11-19, Yue.** A newly freed parameter is a cold start and runs the staged plan: "yes,
   default to staged if a new parameter is released, it is a cold start". A re-fit of a model
@@ -194,9 +191,13 @@ Claude, and listed under **Settled for you**.
   [WP-1419](wp/1419-a-child-structure-refined-on-its-mode-amplitudes.md).
 - **2026-12-08, Yue.** A project, its history file and an `.rxt` document may store `"auto"`
   for the closing stage's window (PR #1854): "Accept both". A project 1.13 wrote keeps the
-  `null` it stored, and opening it rewrites nothing. No archive of `.rex` projects exists, so
-  the [compatibility chapter](docs/reference/compatibility.md) has not tightened. Source:
+  `null` it stored, and opening it rewrites nothing. Source:
   [WP-1343](wp/1343-the-moment-pays-for-the-width.md).
+- **2026-12-22, Yue.** A CIF without a cell value its symmetry fixes is read with that value,
+  and the reader says so: "Fill it in". A value written `?` or `.` too: "Yes, same way". That
+  narrows the morning's refusal of a null cell length (PR #2240) to one symmetry leaves free.
+  A bare R symbol without its angles does not settle it, so that file stays refused.
+  Source: [WP-1933](wp/1933-the-cif-module-beyond-the-structure-block.md).
 
 ### Data and privacy
 
