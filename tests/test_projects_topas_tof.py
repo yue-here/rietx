@@ -418,6 +418,7 @@ def test_a_bank_outside_the_range_an_equation_was_judged_over_is_named(
 @pytest.mark.parametrize("start, value", [
     ("start_X = If(1, 1000, 2); start_X 1000", 1000.0),   # the one that reads
     ("start_X = (5 - 10)^0.5;", None),                    # not a real number
+    ("start_X = Ln((5 - 10)^0.5);", None),
     ("start_X = 1000 D_spacing;", None),
     ("start_X 1.e3", 1000.0),
 ])
@@ -433,15 +434,26 @@ def test_a_turning_calibration_is_inverted_on_its_rising_branch(tmp_path):
     assert "finish_X is at d = 9 Å" in hits[0].message
 
 
-@pytest.mark.parametrize("define, ends", [
-    ("#define LONG\n", (1000.0, 120000.0)), ("", (5000.0, 30000.0))])
-def test_a_macros_dead_branch_states_nothing(tmp_path, define, ends):
-    hits, bank = _law_range_hits(
-        tmp_path, ends="Window", macros=define + "macro Window {\n#ifdef LONG\n"
-        "start_X 1000 finish_X 120000\n#else\nstart_X 5000 finish_X 30000\n"
-        "#endif\n}\n")
-    assert (bank.start_x, bank.finish_x) == ends
-    assert bool(hits) == (ends[0] == 1000.0)
+@pytest.mark.parametrize("macros", [
+    "macro Window {\n#ifdef LONG\nstart_X 1000 finish_X 120000\n#else\n"
+    "start_X 5000 finish_X 30000\n#endif\n}\n",
+    "#prm n = 2;\nmacro Window {\n#if (n == 1)\nstart_X 1000 finish_X 120000\n"
+    "#else\nstart_X 5000 finish_X 30000\n#endif\n}\n",
+    "#ifdef LONG\nmacro Window { start_X 5000 finish_X 30000 }\n#else\n"
+    "macro Window { start_X 1000 finish_X 120000 }\n#endif\n",
+])
+def test_a_range_behind_a_conditional_is_not_guessed(tmp_path, macros):
+    hits, bank = _law_range_hits(tmp_path, ends="Window", macros=macros)
+    assert (bank.start_x, bank.finish_x) == (None, None) and hits == []
+
+
+def test_a_calibration_behind_an_if_in_a_macro_stays_refused(tmp_path):
+    """Neither branch is taken: the macro's two ``pk_xo`` are two statements."""
+    head = ("#prm n = 2;\nmacro Cal {\n#if (n == 1)\npk_xo = 7.5 + 10000 D_spacing;\n"
+            "#else\npk_xo = 7.5 + 20000 D_spacing;\n#endif\n}\n"
+            + _HEAD.replace(_CAL, "  Cal\n"))
+    _, bank = _bank(tmp_path, head=head, phase=_PHASE + _EQUATION_SHAPE)
+    assert "TOF_x_axis_calibration / pk_xo" in [c for c, _ in bank.refused]
 
 
 def test_a_range_stated_in_a_macro_is_the_banks_range(tmp_path):

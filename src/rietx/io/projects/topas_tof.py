@@ -192,7 +192,10 @@ class _Eq:
         base = self._atom()
         if self._peek() == ("op", "^"):
             self.i += 1
-            return base ** self._unary()        # right-associative, above unary −
+            v = base ** self._unary()           # right-associative, above unary −
+            if isinstance(v, complex):
+                raise _Unreadable(f"`{self.text}` has no real value")
+            return v
         return base
 
     def _atom(self):
@@ -506,8 +509,8 @@ def _stated_end(text: str, keyword: str, names: dict) -> float | None:
     for expr in _keyword_values(text, keyword):
         law, _ = _law(expr, names) if expr is not None else (None, None)
         value = law(1.0) if law is not None else None
-        if isinstance(value, float) and not _reads_d(expr, names):
-            return value
+        if value is not None and not _reads_d(expr, names):
+            return float(value)
     return None
 
 
@@ -515,9 +518,14 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict) -> dict:
     """One :class:`TopasTOFBank` per time-of-flight dataset of ``active``."""
     quoted = re.sub(r'"[^"\n]*"', lambda m: _topas._blank(m.group()), active)
     bodies = {}
+    # macros whose body may not be the one the file runs: defined twice, or
+    # holding a conditional, neither of which is resolved in ``stripped``
+    unsettled = set()
     for m in _topas._MACRO_DEF.finditer(stripped):
         head = re.match(r"macro\s*(\w*)\s*(\([^)]*\))?", m.group())
         if head[1]:
+            if head[1] in bodies or "#" in _topas._brace_body(stripped, m.end() - 1):
+                unsettled.add(head[1])
             bodies[head[1]] = (_topas._brace_body(stripped, m.end() - 1),
                                bool(head[2] and head[2].strip("() \t")))
     file_reads = _topas._symbol_reads(active)
@@ -533,7 +541,7 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict) -> dict:
             continue
         end = starts[k + 1] if k + 1 < len(starts) else len(active)
         banks[k] = _read_bank(k, constructs, quoted[starts[k]:end],
-                              bodies, file_reads)
+                              bodies, file_reads, unsettled)
     return banks
 
 
@@ -557,7 +565,8 @@ def _with_macros(bank, text, bodies) -> str:
     return out
 
 
-def _read_bank(k, constructs, span, bodies, file_reads) -> TopasTOFBank:
+def _read_bank(k, constructs, span, bodies, file_reads,
+               unsettled=frozenset()) -> TopasTOFBank:
     """One dataset, read **phase by phase**: a dataset-level card reaches every
     phase and a phase-level one only its own, so each phase is read as the
     dataset's head plus its own block, and the bank is what they agree on —
@@ -634,7 +643,10 @@ def _read_bank(k, constructs, span, bodies, file_reads) -> TopasTOFBank:
     bank.lorentz_d4 = all(one.lorentz_d4 for one in per_phase)
     _profile_flags(bank, [span_reads, file_reads])
 
-    with_macros = _with_macros(bank, head, bodies)
+    # an end is a note's fact, so one stated by an unsettled macro is left out
+    # rather than taken from a branch the file may not run
+    with_macros = _with_macros(bank, head, {
+        name: body for name, body in bodies.items() if name not in unsettled})
     for attr, keyword in (("start_x", "start_X"), ("finish_x", "finish_X")):
         value = _stated_end(head, keyword, names)
         if value is None:
@@ -1042,7 +1054,8 @@ def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
     file's calibration (:attr:`TopasTOFBank.evaluated`; #1548 review round 3,
     follow-up 2).  An end the file does not state comes from the data file,
     which this reader does not open, so it is not judged; nor is one stated by
-    an equation this reader cannot evaluate.
+    an equation this reader cannot evaluate, or in a macro that holds a
+    conditional or is defined twice.
     """
     from ...schemas.common import Diagnostic
     from ...schemas.instrument import BackgroundChebyshev, Instrument, ProfileTOF
