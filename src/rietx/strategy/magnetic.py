@@ -1838,6 +1838,7 @@ def _moment_rows(ref, result, structure
     evidence = analyse_moments(
         ref._model, _values_of(ref), structure,
         held=list(result.stages[-1].held) if result.stages else [],
+        held_reach=(result.stages[-1].held_reach if result.stages else None),
         esd={p.path: p.stderr for p in result.parameters
              if p.stderr is not None},
         correlations=_moment_correlations(ref, result),

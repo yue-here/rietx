@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-22 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; five constants wait on Yue, Ruling 15 and the export dialog's `.instprm` remain
+Milestone: generality · Status: 🔄 2026-12-22 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; Yue approved the two CIF angle constants and the hkl-grid ceiling (2026-12-22, dates not yet in the table), two constants still wait on him, `TWIN_DISTANCE` is to be measured, Ruling 15 and the export dialog's `.instprm` remain
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -184,6 +184,10 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
       Release note: what a caller receives changes. (2026-12-22, PR #2192: both codes gone.
       The import form reads rietx's own profile file alone, so a test pins that a profile
       saved from a `.prm` imports as unstated, and no GUI code changed.)
+- [ ] Date the three constants Yue approved on 2026-12-22 (§ Rulings 16) in `rietx._audit`. The
+      hkl-grid refusal names its fix, a larger d_min or a smaller cell.
+- [ ] `TWIN_DISTANCE` as a fractional bar, measured (§ Rulings 16). A duplicate site typed to two
+      decimals in a 20 Å cell lies 0.1 Å from its twin, so the 0.02 Å bar keeps both.
 - [ ] The export dialog writes a GSAS-II `.instprm` for an unstated instrument, with no
       `Diff-type` line and the omission named, where it refuses today. Yue ruled on
       2026-12-17 (WP-2378) that a person exports "just without those settings", and
@@ -274,6 +278,12 @@ maintainer, who answered "All as recommended".
     approved memory caps), `LINE_DISPERSION_TOL`, `NEAR_EDGE_EV` (an XAFS citation would move
     it to tier 2), `GSAS_EXP_REFINE_FLAG_MERGED` and `PATTERN_ROWS_DROPPED` sites 2 and 3. **Settled by Claude 2026-11-22, checked blind:** the six constants (`TWIN_DISTANCE`, `CIF_ANGLE_CORRECT_MAX_DEG`, `SYMMETRY_ANGLE_TOL_DEG`, `MAX_HKL_GRID_POINTS`, `LINE_DISPERSION_TOL`, `NEAR_EDGE_EV`) stay at tier 3. Each takes `approved_by="checked"` when its row is written and the
 generality judge calls it `holds`; any other verdict sends it to the maintainer. **Ruled by Yue 2026-11-22:** `GSAS_EXP_REFINE_FLAG_MERGED` and `PATTERN_ROWS_DROPPED` sites 2 and 3: tier 3 approved, dated 2026-11-22 ("All as recommended").
+    **Ruled by Yue 2026-12-22** ("go on all"): `SYMMETRY_ANGLE_TOL_DEG` (0.001°) and
+    `CIF_ANGLE_CORRECT_MAX_DEG` (0.1°) approved at their values; `MAX_HKL_GRID_POINTS` (3×10⁷)
+    approved as it stands, so its row takes his date in place of `checked`; `TWIN_DISTANCE` not
+    approved, and a fractional bar is measured first, as `TWIN_COORD_TOL` is one. Whether a
+    refusal threshold needs his date in general was not ruled. `LINE_DISPERSION_TOL` and
+    `NEAR_EDGE_EV` were not asked.
 17. Keep at tier 3 under the rare-feature clause, each naming its one family:
     `GSAS_BANK_COMMENTED`, `RECIPE_BACKGROUND_PEAK_DEGENERATE`,
     `RECIPE_ENGINE_DEFAULT_DECLINED`, `RECIPE_PLAN_STAGED`, `TOPAS_PHASE_TERM_READ`. **Ruled by Yue 2026-11-22:** tier 3 approved for the five, dated 2026-11-22 ("All as recommended").

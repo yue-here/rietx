@@ -128,6 +128,24 @@ measured).
 (WP-2309). Option 2 adds no threshold. A change to the dead-channel gate changes when an
 audited diagnostic fires, so it takes a `_audit` review.
 
+## Rulings
+
+**Ruled by Yue 2026-12-22** ("your leans"), on PR #2121's two open questions.
+
+1. The dead-channel check, the counting-coverage screen and the cutoffs' precision penalty
+   stay on for a σ a reader derived from a counting time. PR #2121 drops the gate it built,
+   and § Decisions B with it. Its probe planted 2-3 counts under a 2000-count background and
+   called them an honest low count. Counting noise there is about 45 counts, so no live
+   channel reads that, and the warning was right. *Measured* on a source snapshot of
+   `ad06b85a2`: 192 simulated Poisson scans (background 0.3 to 2000 counts a step, σ derived at
+   2 s) gave no warning. A planted dead pair was found in 48 of 48 scans at 300 counts or
+   more, in 8 of 24 at 100, and in none at 30 or fewer. `bruker_absorber.brml` and
+   `panalytical_attenuator.xrdml`, the two bundled files with a derived σ that were read, gave
+   none. The precision penalty was not tested. The NeXus/HDF5 reader needs no change.
+2. A count of zero or below in an `Ins = 0` file carries no weight, at tier 2 (established
+   practice: FullProf and GSAS-II). With a mean of a few counts neither treatment is right: a
+   true 1.0 fits as 1.30 with zeros left out and 0.74 with them in.
+
 ## Non-goals
 
 - The weights. Every option keeps √y on a counted Ins = 0 channel and √(y·t)/t on a
