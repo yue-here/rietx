@@ -1352,7 +1352,7 @@ without failing on it.
 | `BRINDLEY_MU_R_FENCE` | the citation; FullProf prints the same classes as text | not asked of the others |
 | `FULLPROF_ORIGIN_CHOICE` (a bare symbol with two origins read as origin 2) | FullProf 8.20's manual, the note after the `.pcr` space-group line: "By default the program uses the setting with the inversion centre at the origin" | GSAS-II reads a bare symbol as origin 2 too; the others not checked |
 | `GSAS2_INSTPRM_CONVENTION_ASSUMED`, `RECIPE_CONVENTION_ASSUMED` (SH/L split evenly into S/L and H/L) | GSAS-II 5.8.4 evaluates exactly that split (`pypowder.for:146` passes SPH/2 for both; its `.prm` exporter does the same) | the others not checked |
-| `GSAS2_INSTPRM_GEOMETRY_ASSUMED` (no Diff-type: one wavelength is Debye-Scherrer, a doublet Bragg-Brentano) | GSAS-II 5.8.4's own rule (`GSASIIfiles.py:418-420`) | the others not checked; a Kα1-only flat-plate instrument is the case it reads wrong |
+| a `.prm`, or a `.instprm` with no Diff-type, read as an unstated geometry (ruled 2026-12-22, WP-2006) | none: GSAS-II 5.8.4 picks by wavelength count, one Debye-Scherrer and a doublet Bragg-Brentano (`GSASIIfiles.py:252-261`, `:418-420`) | the others not checked; a Kα1-only flat-plate instrument is the case it reads wrong |
 | `GSAS_PRM_PROFILE_SET_DEFAULTED` (set 1 of several) | GSAS-II 5.8.4's `.prm` importer reads set 1 only (`GSASIIfiles.py:274-278`) | the others not checked |
 | `PATTERN_X_AXIS_ASSUMED` (an unlabelled x column read as 2θ) | GSAS-II 5.8.4's xye, Rigaku and PANalytical importers, with no label check | FullProf and TOPAS not checked |
 | `RAS_ATTENUATOR_PRESENT` (the attenuator column read as stored, not applied) | GSAS-II 5.8.4's Rigaku importer | the convention is not measured: every obtainable `.ras` holds the column constant |
@@ -3625,3 +3625,38 @@ A second writer (WP-2397, read 2026-12-20, through a page fetcher):
 - Emacs `src/filelock.c`, `lisp/userlock.el`; https://vimhelp.org/usr_11.txt.html ; https://sqlite.org/rescode.html , `lockingv3.html`, `wal.html`, `walformat.html`; git `lockfile.c`, `config/core.adoc`; HDF5's file-locking page, support.hdfgroup.org/documentation/hdf5/latest/_file_lock.html
 - GSAS-II `GSASIImiscGUI.py`, `GSASIIscriptable.py` (parts); topas.webspace.durham.ac.uk/tutorial_running_examples; FullProf by two searches and the EdPCR page
 - Redis persistence docs; LevelDB `db/log_reader.cc`; RocksDB wiki, WAL recovery modes; systemd `JOURNAL_FILE_FORMAT` and `journal-file.c` at v245
+
+## Several patterns in one structure-solution search
+
+Surveyed 2026-12-22 for WP-2345: what a direct-space search minimises when it is given several
+patterns, how it weighs them, and what it reports. GSAS-II 5.8.4 is read in its source. FOX
+rests on its documentation and its author's 2011 course slides, and its GPL code was not
+opened. TOPAS rests on the TOPAS 5 Technical Reference and Durham's combined-refinement
+tutorial. FullProf rests on one ILL course presentation. The founding FOX paper
+(Favre-Nicolin & Černý 2002, J. Appl. Cryst. 35, 734) is not held here and was not read. DASH,
+EXPO, MAUD, RIETAN-FP, BGMN and EasyDiffraction were not surveyed for this topic.
+
+| Program | Several patterns in one search | How they are weighed | What a user can change | Read |
+|---|---|---|---|---|
+| FOX | yes: every data object is added to one optimisation, each with its own cost function; the PbSO₄ tutorial gives it an X-ray and a neutron pattern | the costs are added. Its author's slides sum the σ-weighted χ² of the data sets and say of synchrotron with neutron that "statistically, no scale should be applied, but for « global optimisation » algorithms rules may be bent". The FAQ prefers the integrated Rwp as each data set's cost, a normalised quantity | the choice of each data set's cost function; a displayed scale on the antibump cost | [tutorial](https://objcryst-fox.readthedocs.io/en/latest/tutorial-pbso4.html), [FAQ](https://objcryst-fox.readthedocs.io/en/latest/faq.html), [slides](https://cdifx.univ-rennes1.fr/RECIPROCS/sept2011/pdf/RECIPROCS_ANGD2011_FOX_VFN.pdf); checked (manual) |
+| TOPAS | yes: simulated annealing (`Auto_T`) runs on whatever `xdd`s the file holds, and Durham's ZrW₂O₈ tutorial finds its oxygens from X-ray and neutron data together | the refinement's own objective, the weighted residuals of every point at 1/Yobs by default (Technical Reference § 9.11.1.1) | the `weighting` equation of each `xdd`. The tutorial reads each pattern's Rwp beside the total, sees the X-ray one dominate, and offers a factor of 10 on the neutron weights "for roughly equal contributions" | [Technical Reference 5](https://xraysrv.wustl.edu/web/xrd/bruker/man/TOPAS%205%20Technical%20Reference.pdf), [tutorial](https://topas.webspace.durham.ac.uk/?p=262); checked (manual) |
+| GSAS-II | no: the Monte Carlo search takes one reflection set, the `Data source` chosen from the Pawley reflections, one powder or one single-crystal histogram (`GSASIIphsGUI.py:2624-2631`, `:12124-12155`) | not applicable | which reflection set | checked (source) |
+| FullProf (GLOpSAnn) | the course's input file names one intensity file and one radiation | a weighted sum over kinds of cost (intensities, bond valence, distances), the weights typed by the user | each kind's weight | [slides](https://workshops.ill.fr/event/504/attachments/578/2325/GLOpSAnn.pdf); checked (manual) |
+
+What it adds up to. The two programs that search against several patterns add one cost per
+pattern, and neither ships a rule that balances them. A σ-weighted sum is the statistical
+answer and TOPAS's default. Practice then lets the user lean on one pattern, and TOPAS's
+tutorial does it by reading each pattern's own agreement beside the total. FOX's preferred
+normalised cost is the other route, option (b) of issue #2085. rietx takes the σ-weighted sum
+with `weights=` at 1, as its joint refinement does, and reports each pattern's χ² over its own
+floor.
+
+Patterns fitted apart come back on slightly different cells, so a program that takes them
+needs a rule for "the same cell". This survey found none stated by the programs above. The Cambridge Structural
+Database's search does: ConQuest's default tolerance is 1.5 % of the longest axis, "selected
+to allow for typical experimental errors, and for the average difference in cell dimensions
+observed between determinations at room and reduced temperatures"
+([User Guide 2020.1](https://www.ccdc.cam.ac.uk/media/Documentation/C82017ED-FAE4-4D93-BA5A-8D841F1E4314/ConQuest-UserGuide_2020_1.pdf),
+§ 12.2.1; checked (manual)). It gives a reason and no test, and a molecular crystal measured
+warm and cold can pass it. So rietx sets no number: it refuses another space group or another
+order of the axes, and reports the cell each pattern was fitted on.
