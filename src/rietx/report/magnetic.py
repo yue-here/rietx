@@ -470,8 +470,8 @@ def _position_note(c: CositedMoment) -> str:
         return f" The moment per position is at the floor of {MOMENT_FLOOR_MU_B:g} μ_B."
     if null is None:
         return (" No zero-moment refit was run for this position (a reopened "
-                "result, or a fit the package ran for itself), so its support "
-                "is not tested.")
+                "result, a joint or cancelled fit, or a fit the package ran for "
+                "itself), so its support is not tested.")
     if null.delta is None:
         return f" Its support is not tested: {null.reason}."
     if null.withheld:

@@ -1,10 +1,10 @@
 """Issue #1692: a mixed-occupancy position is judged by its moment per position.
 
 Ruled by Mike on #1692: where magnetic atoms share one position the powder
-measures only Σ occ_j·f_j·m_j there, so the null test (the same floor, the
-same ``MOMENT_SUPPORT_SIGMA``) reads that combination, with its esd from the
-fit's own covariance, and each atom's modulus is reported as not separately
-determined.  Form factors are taken at Q → 0, so the combination is the linear
+measures only Σ occ_j·f_j·m_j there, so the null test (the same floor, then the
+rise of χ² with that combination held at zero) reads that combination, with its
+esd from the fit's own covariance beside it, and each atom's modulus is reported
+as not separately determined.  Form factors are taken at Q → 0, so the combination is the linear
 sum Σ occ·m — never the quadrature sum a powder-degenerate pair of *distinct*
 sites is read by.
 
@@ -556,6 +556,88 @@ def test_a_position_never_tested_is_said_untested_not_below_the_floor():
     _o, _t, verdict, reason = _rank([trial], 6.0)
     assert verdict == "nothing to solve"
     assert "not tested" in reason
+    # nothing was tested, so nothing is said to look unmagnetised or to fail
+    assert "unmagnetised" not in reason and "MOMENT_SUPPORT_SIGMA" not in reason
+
+
+def _failed_row(**kw):
+    """A position 5.7 of its own esd whose zero-moment refit raises χ² by 2.7:
+    ``test_a_position_with_no_moment_the_esd_ratio_supports_is_not_supported``'s
+    numbers, so no text may say it failed the esd ratio."""
+    from rietx.strategy.magnetic import MomentRow
+
+    return MomentRow(**{**dict(
+        label="Fe1", ion="Fe3+", magnitude=1.2, esd=0.1,
+        crystalaxis=(1.0, 0.0, 0.0), supported=False,
+        unmeasured_directions=(), cosited_with=("b.dof0",),
+        cosited_magnitude=0.57, cosited_magnitude_esd=0.10,
+        cosited_delta_chi2_zero=2.7), **kw})
+
+
+def test_the_ranking_names_the_test_a_position_failed():
+    """``_rank``'s reason says a position failed its zero-moment refit, not the
+    esd ratio it passes; a trial with an atom alone on its position names both
+    tests, each for its own rows."""
+    def reason(*rows):
+        trial = MagneticTrial(
+            class_index=0, representative="S0(a)", members=("1.1 S0(a)",),
+            site="Fe1", irrep="S0", direction="(a)", bns_number="1.1",
+            uni_number=None, msg_type=1, free_amplitudes=2,
+            determinable_amplitudes=1, status="refined", rwp=0.1, gof=1.0,
+            delta_bic=500.0, r_magnetic=0.1, n_moment_parameters=2,
+            n_free_parameters=7, moments=rows)
+        return _rank([trial], 6.0)[3]
+
+    alone = reason(_failed_row())
+    assert "MOMENT_SUPPORT_SIGMA" not in alone
+    assert "no more than 9 × chi2_red × f^2" in alone and "held at zero" in alone
+    single = _failed_row(label="Mn1", cosited_with=(), cosited_magnitude=None,
+                         cosited_magnitude_esd=None, cosited_delta_chi2_zero=None,
+                         esd=1.1)
+    both = reason(_failed_row(), single)
+    assert "alone on its position" in both and "MOMENT_SUPPORT_SIGMA" in both
+    assert "no more than 9 × chi2_red × f^2" in both
+    # no mixed position: the sentence every other solve prints
+    assert ("every modulus (and every degenerate pair's quadrature sum) is at its "
+            "floor or below MOMENT_SUPPORT_SIGMA of its own esd") in reason(single)
+
+
+def test_the_series_hold_names_the_test_a_position_failed():
+    """``SEQUENTIAL_MOMENT_HOLD`` on a mixed position names the zero-moment
+    refit, for the held patterns and for one whose verdict was withheld, whose
+    modulus does have an esd."""
+    from types import SimpleNamespace
+
+    from rietx.report.schemas import MomentEvidence
+    from rietx.schemas.sequential import MagneticTrajectory
+    from rietx.sequential import _moment_diagnostics
+
+    def message(cosited):
+        row = MomentEvidence(
+            path=PAIR[0], phase="mixed", atom="Fe1", ion="Fe3+",
+            approximation="dipole", magnitude=1.2, magnitude_esd=0.1,
+            crystalaxis=(1.0, 0.0, 0.0), supported=False,
+            cosited_with=[PAIR[1]] if cosited else [])
+        entries = [SimpleNamespace(label=f"p{i}", floored=[], diagnostics=[],
+                                   pattern_paths=None, moment=lambda s: row)
+                   for i in range(2)]
+        traj = MagneticTrajectory(
+            path=PAIR[0], x_label="T", x=[1.0, 2.0], value=[1.2, 1.2],
+            stderr=[None, None], supported=[False, False],
+            measured=[True, False], status=["converged"] * 2,
+            labels=["p0", "p1"], positions=[0, 1])
+        series = SimpleNamespace(
+            entries=entries, magnetic_sites=lambda: [PAIR[0]],
+            magnetic_trajectory=lambda site: traj)
+        (hold,) = [d for d in _moment_diagnostics(series)
+                   if d.code == "SEQUENTIAL_MOMENT_HOLD"]
+        return hold.message
+
+    mixed_site = message(True)
+    assert "its own esd" not in mixed_site and "has no esd" not in mixed_site
+    assert "held at zero" in mixed_site
+    assert "zero-moment refit gave no verdict" in mixed_site
+    assert "its own esd" in message(False) and "has no esd" in message(False)
 
 
 # =================== the zero-moment refit and the position's interval (#1692)

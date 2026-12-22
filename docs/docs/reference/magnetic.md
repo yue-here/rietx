@@ -203,13 +203,13 @@ print(row.magnitude, row.magnitude_esd, row.supported, row.unmeasured_directions
 | `MomentEvidence.unmeasured_directions` | those the powder average did not determine | held, so they carry no esd |
 | `MomentEvidence.paired_with` | the paths of other sites this modulus is powder-degenerate with | empty for an ordinary site; [`MOMENT_PAIR_DEGENERATE`](diagnostics-structures.md#moment_pair_degenerate) names the pair |
 | `MomentEvidence.paired_magnitude`, `MomentEvidence.paired_magnitude_esd` | the pair's quadrature sum √(Σm²) and its esd from the fit's covariance | the number the powder measures for a degenerate pair; `None` otherwise |
-| `MomentEvidence.cosited_with` | the other atoms on its mixed-occupancy position | empty for a lone atom; never also `paired_with` |
+| `MomentEvidence.cosited_with` | the other atoms on its position (mixed occupancy) | empty for a lone atom |
 | `MomentEvidence.cosited_magnitude`, `MomentEvidence.cosited_magnitude_esd`, `MomentEvidence.cosited_esd_excludes` | the moment per position \|Σ occ·m\|, μ<sub>B</sub>, its esd, and the stationary angles the esd omits | form factors at Q → 0; esd `None` without the covariance |
-| `MomentEvidence.cosited_delta_chi2_zero` | the data χ²'s rise with the position's moment held at zero, the rest refitted, in χ²<sub>red</sub>·f² | read by a co-sited `supported`; `None` for a lone atom or no refit |
-| `MomentEvidence.supported` | whether the modulus is above 0.001 μ<sub>B</sub> and above three of its own esds; co-sited: whether `cosited_delta_chi2_zero` is above 9 | false: no supported moment here; `None`: untested (no esd or no usable refit) |
+| `MomentEvidence.cosited_delta_chi2_zero` | the rise of χ² with that moment held at zero, the rest refitted, in χ²<sub>red</sub>·f² | `None` for a lone atom or no refit |
+| `MomentEvidence.supported` | whether the modulus is above 0.001 μ<sub>B</sub> and above three of its own esds; co-sited: whether `cosited_delta_chi2_zero` is above 9 | false: no supported moment; `None`: untested |
 | `MomentEvidence.note` | a sentence for whichever case applies | empty when there is nothing to add |
 
-The support test is a ratio, and a likelihood ratio on a mixed-occupancy position; [When the data support a moment](../theory/intensities.md#when-the-data-support-a-moment) gives both. A flagged position's profile interval is on |Σ occ·m|, not on either modulus.
+[When the data support a moment](../theory/intensities.md#when-the-data-support-a-moment) gives both tests.
 
 ### Directions a powder cannot see
 
@@ -494,13 +494,13 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `MomentMinimum.chi2` | the weighted residual sum of squares at the ranking's windows | two entries' ΔBIC is N/f² × ln of their χ² ratio, as the ranking charges it; the raw difference is not a ΔBIC |
 | `MomentMinimum.moduli` | each moment-carrying site's \|m\| in μ<sub>B</sub>, at the best of the starts | a minimum differing only in directions or relative signs is the same entry |
 | `MomentMinimum.esds` | each site's \|m\| esd at the same start, `None` where the fit gave none | the entry's best start's; each entry is more than `SOLVE_MINIMUM_MODULUS_SIGMA` combined esds from every entry above it on some site; the other starts' esds are not kept |
-| `MomentMinimum.start_chi2` | every start's χ², in the order of `starts` | a start joins the first entry whose best start it agrees with, so an entry's starts agree with that best start, not necessarily with each other (wide esds can hold starts that differ) |
+| `MomentMinimum.start_chi2` | every start's χ², in the order of `starts` | a start joins the first entry whose best start it agrees with, so an entry's starts agree with that best start, not necessarily with each other |
 | `MomentRow.label`, `MomentRow.ion` | the site and its form-factor key | |
 | `MomentRow.magnitude`, `MomentRow.esd` | \|m\| in μ<sub>B</sub> and the modulus's esd | the components carry none |
 | `MomentRow.sigma` | \|m\| over its own esd | `None` without an esd |
 | `MomentRow.crystalaxis` | the three components | |
-| `MomentRow.supported` | the support test for this site | on a co-sited row, the test on the moment per position |
-| `MomentRow.cosited_with`, `MomentRow.cosited_magnitude`, `MomentRow.cosited_magnitude_esd`, `MomentRow.cosited_esd_excludes`, `MomentRow.cosited_delta_chi2_zero` | as on `MomentEvidence` | `None` or empty for a lone atom |
+| `MomentRow.supported` | the support test for this site | co-sited: the position's |
+| `MomentRow.cosited_with`, `MomentRow.cosited_magnitude`, `MomentRow.cosited_magnitude_esd`, `MomentRow.cosited_esd_excludes`, `MomentRow.cosited_delta_chi2_zero` | as on `MomentEvidence` | |
 | `MomentRow.unmeasured_directions` | directions the powder average did not determine | a result about the measurement |
 | `MomentRow.paired_with` | the other site this modulus is powder-degenerate with | |
 | `MomentRow.paired_magnitude`, `MomentRow.paired_magnitude_esd` | the pair's quadrature sum and its esd | the number the powder measures for the pair; `None` without a pair |

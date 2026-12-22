@@ -1788,9 +1788,10 @@ class MomentEvidence(Base):
     #: to test against, ``None`` where it does not (stated and held, or left
     #: out of the covariance as unmeasured) — "not tested", which a defaulted
     #: ``True`` used to read as an answer.  On a co-sited row
-    #: (:attr:`cosited_with`) it is the **position's** verdict, the same test
-    #: on :attr:`cosited_magnitude` and its esd (``None`` without one), never
-    #: this atom's own modulus's (issue #1692)
+    #: (:attr:`cosited_with`) it is the **position's** verdict, read on
+    #: :attr:`cosited_delta_chi2_zero` and never on an esd (``None`` where no
+    #: zero-moment refit gave one), never this atom's own modulus's (issue
+    #: #1692, :func:`rietx.report.magnetic.position_supported`)
     supported: bool | None = None
     note: str = ""
 
