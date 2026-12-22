@@ -371,6 +371,8 @@ difference in how the slope is written.
 Two strict xfails gave a wrong cause and are corrected: cpd-1a's in `tests/test_cross_backend.py` and
 LaB6's in `tests/test_window_domain.py`. LaB6's in the first file now names this decision.
 
+*PR.* @@PR@@
+
 *Forwarded.* WP-2084 § Inherited has the closing-stage cause, and the places in `src` that still blame
 the clamp. WP-1460 § Inherited has zincite's row, which passes on the branch and fails on main.
 
@@ -379,7 +381,14 @@ fit finds its cell in 92, 85, 37 and 4 of 100 draws from 2, 2.25, 2.5 and 3 % of
 33 and 3. Tutorial 05 says a warm start reached the cell 99, 81 and 42 times at 2, 2.25 and 2.5 %. Main's
 series reached it 95, 79 and 36 times, restarts included, and 44, 33 and 14 on the first attempt.
 
-*Gates.* @@GATES@@
+*Gates* (macOS arm64, Python 3.12.10, `[dev,jax,torch]`). The fast suite ran once, with main `bc30dd5f6`
+merged in (`a3dabb6f6`): 20 052 passed, 97 skipped, 31 xfailed, 0 failed. No test was added. Main then
+moved by six merges and was merged again (`b29260572`), and the fast suite was not repeated. On that
+tree the three edited slow tests and `tests/test_docs_consistency.py` give 68 passed, 1 skipped and 3
+xfailed, the three being the strict xfails named above. Ruff and the lint job's Python steps pass.
+Vale was not run, since no manual page or tutorial changed. No file under `src/` changed, so no slow suite
+was started. `/code-review high --fix` found two unfilled placeholders in this entry and no code
+defect.
 
 *Next.* Nothing is left in this WP. WP-2084 owns the Γ_G² rows. The two pages' rates need one docs
 commit from whoever next touches them.
