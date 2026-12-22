@@ -3593,6 +3593,9 @@ def test_report_and_history_read_the_fitted_session(fitted):
     assert got.header["node"] == payload["head"]
     np.testing.assert_array_equal(got.arrays["two_theta"], res.two_theta)
     np.testing.assert_allclose(got.arrays["y_calc"], res.y_calc, rtol=1e-6)
+    np.testing.assert_allclose(
+        got.arrays["delta"],
+        (np.asarray(res.y_obs) - got.arrays["y_calc"]) / res.sig(), rtol=1e-6)
     assert len(project.history) == n_before
     assert client.get("/api/history/curves")[0] == 400
     assert client.get("/api/history/curves?node=nope")[0] == 404
@@ -3708,7 +3711,8 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
                                   {"node_id": head_before, "label": "keeper",
                                    "notes": {"why": "lowest Rwp"}})
     assert status == 200
-    assert project.history[head_before].notes == {"why": "lowest Rwp"}
+    assert project.history[head_before].notes == {
+        "why": "lowest Rwp", "made_by": "person", "call": head_before}
     assert client.post("/api/history/checkout", {"node_id": "n9999"})[0] == 404
 
 
@@ -5713,9 +5717,7 @@ def test_a_scratch_copy_is_byte_for_byte(tmp_path, pattern_file):
 def test_scratch_opens_a_copy_and_the_named_project_is_never_written_to(
         cli, tmp_path, pattern_file):
     """The flag's whole promise, tested by *doing* the thing it protects
-    against.  Note where the first assertion lands: **opening** a project
-    already appends a head annotation to its log, before any verb is called,
-    so there is no such thing as looking at one without writing to it."""
+    against."""
     main, seen = cli
     root = tmp_path / "under-git.rex"
     _project(root, pattern_file)
@@ -5726,7 +5728,7 @@ def test_scratch_opens_a_copy_and_the_named_project_is_never_written_to(
                  "--state-dir", str(tmp_path / "state")]) == 0
     session = seen["session"]
     copy = session.project.path
-    assert len((copy / "history.jsonl").read_text(encoding="utf-8").splitlines()) > log_lines
+    assert len((copy / "history.jsonl").read_text(encoding="utf-8").splitlines()) == log_lines
 
     session.project_patch({"mode": "lebail"})
 
@@ -6595,8 +6597,10 @@ def test_typed_names_land_with_the_rest_of_the_apply(blank, tmp_path, pattern_fi
 
 @pytest.mark.parametrize("field, text, says", [
     ("label", "", "An atom needs a label."),
-    ("label", "B.1", "may not hold"),
-    ("label", "7", "needs a letter"),
+    ("label", "B.1", "uses only the letters"),
+    ("label", "O(1)", "uses only the letters"),
+    ("label", "Ö1", "uses only the letters"),
+    ("label", "7", "not a digit"),
     ("label", "La", "is called La"),
     ("species", "Xx", "No form factor for 'Xx'"),
     ("species", "", "Type an element or an ion"),

@@ -258,7 +258,9 @@ describe("every key the app writes down names something", () => {
 
 describe("`title=` is no longer how this app explains a name", () => {
   /**
-   * Every authored `title="…"` that is not on a `<button>`, per file.
+   * Every authored `title="…"` that is not on a control, per file. A control
+   * must carry one, a verb phrase for what it does (WP-2410,
+   * `lib/tooltip.test.ts`); this is about the words beside it.
    *
    * A `title=` may still carry two things, and neither is authored prose: a
    * **value** the layout truncated (`title={row.path}` on a column showing the
@@ -294,7 +296,8 @@ describe("`title=` is no longer how this app explains a name", () => {
     return files.map((rel) => [rel, readFileSync(`${SRC}${rel}`, "utf-8")]);
   }
 
-  /** Authored `title="…"` outside a `<button>` and outside `<Help>` itself. */
+  /** Authored `title="…"` outside a control and outside `<Help>` itself. */
+  const CONTROLS = ["button", "input", "select", "summary", "textarea"];
   function authored(source: string): number {
     let n = 0;
     for (const m of source.matchAll(/\btitle="/g)) {
@@ -302,7 +305,7 @@ describe("`title=` is no longer how this app explains a name", () => {
       const tag = /^<\s*([A-Za-z0-9_.-]+)/.exec(source.slice(open))?.[1];
       // `<Help title=…>` is the popover's own heading for a supplied sentence,
       // not a tooltip — it is rendered *inside* the popover, never hovered
-      if (tag === "button" || tag === "Help") continue;
+      if (tag === "Help" || CONTROLS.includes(tag ?? "")) continue;
       n += 1;
     }
     return n;

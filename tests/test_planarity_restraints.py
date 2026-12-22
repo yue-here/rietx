@@ -347,6 +347,49 @@ def test_the_plan_end_names_a_pair_that_entered_from_outside_the_list(listed_o2)
         assert "Li1–O2" in stale[0].message
 
 
+@pytest.mark.parametrize("listed_o2", [False, True])
+def test_a_joint_fit_names_a_pair_that_entered_from_outside_the_list(listed_o2):
+    """The case above as a joint fit of two patterns of the one specimen, the
+    coordinate shared: the joint path searches the answer once, on pattern 0's
+    copy (``DIAGNOSTIC_SCOPES``: specimen), so the pair is named once at the
+    top level and on no pattern's list; with the pair listed it stays silent
+    (Yue's round-2 review of #1492, follow-up 4)."""
+    from rietx.joint import JointRefinement
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    instruments, patterns = [], []
+    truth = _li_o_o(1.8, listed_o2)
+    tt = np.arange(10.0, 90.0, 0.01)
+    blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
+    for seed in (3, 4):
+        ins = Instrument.debye_scherrer(wavelength=1.5406)
+        ins.profile.w.value = 8e-3
+        model = compile_model(truth, ins, blank, mode="rietveld")
+        table = ParameterTable(truth, ins)
+        y = model.evaluate(table.decode(table.x0())) + 30.0
+        y = np.random.default_rng(seed).poisson(np.maximum(y, 1.0)).astype(float)
+        patterns.append(PatternData(two_theta=model.tt.tolist(), intensity=y.tolist()))
+        instruments.append(ins)
+
+    joint = JointRefinement(_li_o_o(2.3, listed_o2), instruments)
+    result = joint.fit(patterns, telemetry=False, plan=RefinementPlan(stages=[
+        Stage("scale", ["phases.*.scale", "instrument.background.*"], max_iter=50),
+        Stage("xyz", ["phases.*.scale", "instrument.background.*",
+                      "phases.*.atoms.2.dof.0"], max_iter=100)]))
+    li_o2 = abs(joint.fitted_structures[0].phases[0].atoms[2].x.value - 0.20) * 6.0
+    assert li_o2 < 2.0, li_o2                     # the pair did enter r₀
+    stale = [d for d in result.diagnostics if d.code == "RESTRAINT_PAIRS_STALE"]
+    assert all(d.code != "RESTRAINT_PAIRS_STALE"
+               for h in result.patterns for d in h.diagnostics)
+    if listed_o2:
+        assert stale == []
+    else:
+        assert len(stale) == 1
+        assert stale[0].where == ["p Li1", "p O2"]
+        assert stale[0].value == 1.0
+        assert "Li1–O2" in stale[0].message
+
+
 def test_a_symmetry_copy_of_a_listed_contact_is_not_named():
     """P-1 doubles every contact through the centre; the builder lists both
     images of a short Li–O contact and the search must not call either one

@@ -748,6 +748,24 @@ rule above applies to the form factors.
 
 ## Handover log
 
+- **2026-12-20** (ghostshift close-batch, PR #2427) — contributor PR #2158 (Mike) merged on
+  2026-12-12 as `491531f5e`; no work on the moment this session. It adds tests only. #1983
+  made two new kinds of child cell buildable from a fractional `P`: a `C 1` and an `I 1`.
+  A test now checks every parent block that `magnetic_supercell` carries over on those
+  cells: size, strain, extinction, preferred orientation and Stephens microstrain. On each,
+  the child's pattern equals the parent's within 1e-9. The existing fractional case could
+  not show this, because its cell built before #1983 too. No source line changed, nothing a
+  reader receives moved and no task box moves.
+  *Checked in review* (the maintainer's, at `fb66bc94e`, merged with main `03305bdb5`):
+  `tests/test_magnetic_supercell_carrier.py` gave 98 passed against main's 82, so the 16
+  new rows (2 cells × 8 blocks). With #1983's change to `supercell.py` reverted, all 16 fail
+  on the orbit-partition refusal. The fast suite on a five-PR stack (`971c0c28a`, macOS
+  arm64, Python 3.12 `[dev]`) gave 17 894 passed, 548 skipped, 31 xfailed, 0 failed; the
+  slow suite did not run on it. The review named no follow-ups, and the PR closes no issue.
+  Nothing was re-run for this entry.
+  *Next:* unchanged from the 2026-12-07 entry. Closing the WP is the maintainer's, once its
+  open `### Inherited` items have owners.
+
 - **2026-12-09** — contributor PR #1983 (Mike) merged; no work on the moment this session.
   `lattice_cosets` now lists every class of a fractional `P`, and
   `magnetic_supercell(nuclear_group="magnetic")` refuses a child axis that is off the parent

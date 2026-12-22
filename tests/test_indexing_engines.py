@@ -1052,6 +1052,52 @@ def test_a_trial_error_unit_never_holds_more_than_max_seen(monkeypatch, cap):
     assert len(scored) == stats["seen"] == cap
 
 
+def test_a_capped_trial_error_unit_names_the_centrings_it_never_reached(
+        monkeypatch):
+    """The ``MAX_SEEN`` cap is shared across the centring loop, so a unit
+    capped in one centring never searches the later ones (#1586's follow-up).
+    ``reached.<centring>`` in the unit's stats says which it entered: 1.0 for
+    each centring entered, 0.0 for each it stopped before.  The cap is placed
+    inside ``P`` and inside ``C`` from the uncapped unit's own enumeration, so
+    the expected prefix is counted outside the engine."""
+    from rietx.indexing import trial_error
+
+    peaks, _cell = synthetic_peaks("orthorhombic")
+    spec = spec_for("orthorhombic")
+    order = spec.centrings_for("orthorhombic")
+    assert order == ("P", "C", "I", "F")
+    entered: list[str] = []
+    real_score = trial_error._score
+
+    def score(*args, **kwargs):
+        entered.append(args[2])  # the centring
+        return real_score(*args, **kwargs)
+
+    monkeypatch.setattr(trial_error, "_score", score)
+    _full, full_stats, full_complete, _scored = _trial_error_unit(
+        monkeypatch, peaks, spec, "orthorhombic")
+    assert full_complete
+    assert {c: full_stats[f"reached.{c}"] for c in order} == dict.fromkeys(order, 1.0)
+    n_p = entered.count("P")
+    assert 1 <= n_p < len(entered), "the case no longer scores past P"
+
+    for cap, want in ((1, "P"), (n_p + 1, "C")):
+        entered.clear()
+        monkeypatch.setattr(trial_error, "MAX_SEEN", cap)
+        _found, stats, complete, _scored = _trial_error_unit(
+            monkeypatch, peaks, spec, "orthorhombic")
+        assert not complete
+        assert entered[-1] == want
+        cut = order.index(want)
+        assert {c: stats[f"reached.{c}"] for c in order} == {
+            c: 1.0 if i <= cut else 0.0 for i, c in enumerate(order)}
+
+        result = trial_error.search_trial_error(peaks, spec=spec, probe=False)
+        assert not result.search_complete["orthorhombic"]
+        assert [c for c in order
+                if result.stats[f"orthorhombic.reached.{c}"] == 0.0] == list(order[cut + 1:])
+
+
 def test_dichotomy_holds_its_frontier_as_indices_until_a_cell_is_popped(
         monkeypatch):
     """Phase 2 holds the grid's survivor lists as narrow indices and gathers

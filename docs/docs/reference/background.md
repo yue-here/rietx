@@ -134,5 +134,6 @@ assert bkg.curve == "cubic"
 
 To hold a height you trust, hold its path: `ref.hold("instrument.background.h2")`.
 `vary=False` alone does not keep it fixed, because a plan replaces the vary flags.
+Adding or deleting a point renumbers the heights after it, and `Refinement.edit` moves each hold, tie and free path to its point's new number, a point told by its 2θ.
 The report names every held height (`BACKGROUND_POINTS_HELD`), since the background-absorption screen cannot see one.
 It warns where a held point sits above the data (`BACKGROUND_POINT_ABOVE_DATA`).

@@ -58,6 +58,7 @@ from .optimize.least_squares import (
     SOLVERS,
     _joint_aux_counts,
     _joint_aux_paths,
+    _joint_restraint_shared,
     _longest_line_wavelength,
     _multi_closures,
     covariance_estimates,
@@ -133,6 +134,7 @@ from .refine import (
     _harmonic_diagnostics,
     _held_scale_phases,
     _hold_diagnostics,
+    _instrument_at_defaults,
     _instrument_held,
     _instrument_width_held_diagnostics,
     _judge_magnetic_groups,
@@ -1643,6 +1645,30 @@ def _vars_driven_cell_escapes_multi(mtable, start_values: list[dict[str, float]]
     return list(merged.items())
 
 
+def _held_restraint_values(model, values: dict, values0: dict,
+                           shared: list[bool]) -> dict:
+    """``values`` with each path a restraint held once reads set to pattern 0's.
+
+    The joint residual holds a shared restraint's row once, from pattern 0
+    (:func:`~rietx.optimize.least_squares._joint_restraint_layout`), so that
+    row, at pattern 0's values, is the one every pattern's report lists.  The
+    two differ only where a shared column decodes differently per pattern: a
+    shared size coefficient is pattern 0's column times (λ_h/λ_0)^p in
+    pattern h (WP-1131, ``params.multi.size_value_scales``), so a
+    ``ValueRestraint`` on it read at pattern h's value would report a
+    deviation from a target in pattern 0's units that nothing held (#1492
+    review).  A restraint each pattern holds of its own keeps its pattern's
+    values.
+    """
+    if not shared or values is values0:
+        return values
+    held = {path: values0[path]
+            for (_, paths), once in zip(model.restraints.item_rows(), shared,
+                                        strict=True)
+            if once for path in paths}
+    return {**values, **held} if held else values
+
+
 #: A keyword the joint call took before v1.14, answered with what replaced it
 #: (WP-2300; "Rename, with refusal", the maintainer, 2026-11-23).
 _RETIRED_KEYWORDS: dict[str, str] = {
@@ -1821,6 +1847,11 @@ class JointRefinement:
         self._declared_wavelengths: list[list[float]] = [
             _declared_wavelengths(ins) for ins in self.mtable.instruments]
         self.result_: RefinementResult | None = None
+        #: the last fit's result, which :meth:`refit` restarts from and which
+        #: a verb's edit leaves in place when it clears ``result_``
+        #: (:meth:`_invalidate_fit`): the rows it refined and its mode,
+        #: weights and closing stage, none of which a value or a hold changes
+        self._restart_from: RefinementResult | None = None
         #: the 2θ limits ``result_`` was fitted under, per pattern, which
         #: :meth:`refit` restarts it under (WP-2103); a result keeps its
         #: weights but not its limits
@@ -1902,7 +1933,9 @@ class JointRefinement:
 
         Each row is read off its own pattern's table, by the single fit's
         rules: ``esd`` from the most recent fit's ``result_.parameters`` under
-        the same path; ``mode_fixed`` for ``mode``, else the last fit's mode,
+        the same path, none once a verb has edited the table since (the
+        single fit's rule: an esd describes the values it was measured at);
+        ``mode_fixed`` for ``mode``, else the last fit's mode,
         else ``"rietveld"`` (WP-2104: a Pawley joint fit force-fixes every
         ``.atoms.`` path and each scale); ``needs_held_cell`` from that
         pattern's own cell and wavelength.  A row is edited through
@@ -1912,7 +1945,8 @@ class JointRefinement:
         if mode is not None:
             check_mode(mode)
         if mode is None:
-            mode = self.result_.mode if self.result_ is not None else "rietveld"
+            last = self._restart_from
+            mode = last.mode if last is not None else "rietveld"
         mt = self.mtable
         esd = ({p.path: p.stderr for p in self.result_.parameters}
                if self.result_ is not None else {})
@@ -1974,6 +2008,19 @@ class JointRefinement:
     # rows carry ``held`` and a ``user`` tie, and the result, whose stages
     # carry ``blocked_by_hold``.
 
+    def _invalidate_fit(self) -> None:
+        """Drop what described the values before a verb edited them.
+
+        ``Refinement._invalidate_fit``'s rule: ``result_``, the models and the
+        frozen answer :meth:`report` reads go stale together, so
+        :meth:`parameters` stops pairing a value :meth:`set_values` wrote with
+        the last fit's esd.  The last fit stays
+        as :meth:`refit`'s start (``_restart_from``), and so do its limits.
+        """
+        self.result_ = None
+        self._models = None
+        self._answer = None
+
     def hold(self, path_globs: list[str] | str) -> list[str]:
         """Declare that these rows do not move, whatever a plan asks.
 
@@ -2001,6 +2048,9 @@ class JointRefinement:
         refuse_retired_scope(_globs(path_globs), "JointRefinement.hold")
         new = self.mtable.hold(path_globs)
         self._warn_empty("hold held", path_globs)
+        if new:
+            # an esd measured with the row free no longer describes this state
+            self._invalidate_fit()
         return new
 
     def unhold(self, path_globs: list[str] | str) -> list[str]:
@@ -2015,6 +2065,8 @@ class JointRefinement:
         released = self.mtable.unhold(path_globs)
         self._warn_empty("unhold released", path_globs,
                          also=self.mtable.user_holds)
+        if released:
+            self._invalidate_fit()
         return released
 
     def tie(self, path: str,
@@ -2054,11 +2106,15 @@ class JointRefinement:
             if scale != 1.0 or offset != 0.0:
                 raise ValueError("scale and offset apply to a source; write them "
                                  "into the expression instead")
-            return self.mtable.tie_expression(path, expression)
+            tied = self.mtable.tie_expression(path, expression)
+            self._invalidate_fit()
+            return tied
         if source is None:
             raise TypeError("tie() needs a source path or an expression=")
-        return self.mtable.tie({path: (_tie_terms(source, float(scale)),
+        tied = self.mtable.tie({path: (_tie_terms(source, float(scale)),
                                        float(offset))})[0]
+        self._invalidate_fit()
+        return tied
 
     def tie_equal(self, paths: list[str] | str, *,
                   source: str | None = None) -> list[str]:
@@ -2103,7 +2159,9 @@ class JointRefinement:
             raise ValueError(f"{globs} matches only {src!r}, so there is nothing "
                              "to tie to it; an equality group needs at least two "
                              "parameters")
-        return self.mtable.tie({t: ([(src, 1.0)], 0.0) for t in targets})
+        tied = self.mtable.tie({t: ([(src, 1.0)], 0.0) for t in targets})
+        self._invalidate_fit()
+        return tied
 
     def untie(self, paths: list[str] | str) -> list[str]:
         """Release the caller's linear ties; the rows come back fixed.
@@ -2119,6 +2177,8 @@ class JointRefinement:
         refuse_retired_scope(_globs(paths), "JointRefinement.untie")
         released = self.mtable.untie(paths)
         self._warn_empty("untie released", paths, also=self.mtable.user_ties)
+        if released:
+            self._invalidate_fit()
         return released
 
     def _warn_empty(self, verb: str, path_globs: list[str] | str, *,
@@ -2150,8 +2210,12 @@ class JointRefinement:
         ``vary`` defaults to ``True`` here where ``Refinement.add_variable``'s
         is ``False``: a plan replaces the vary flags either way.
         """
-        return self.mtable.add_variable(
+        path = self.mtable.add_variable(
             name, Parameter(value=value, vary=vary, min=min, max=max, unit=unit))
+        # the parameter count can move, and the last fit's esds and
+        # statistics were computed against the table as it stood
+        self._invalidate_fit()
+        return path
 
     def set_values(self, values: dict[str, float]) -> None:
         """Set values by row name, as :meth:`parameters` prints them.
@@ -2159,10 +2223,14 @@ class JointRefinement:
         :meth:`Refinement.set_values <rietx.refine.Refinement.set_values>`'s
         refusals, made before any write.  A bare per-pattern path is refused
         (which pattern is the caller's to say), and so is a scoped shared one.
-        The next :meth:`fit` starts here.
+        The next :meth:`fit` or :meth:`refit` starts here.  ``result_`` is
+        cleared, as every verb that edits the table clears it, so
+        :meth:`parameters` shows no esd beside the value written; :meth:`refit`
+        still restarts from the fit that came before.
         """
         refuse_retired_scope(list(values), "JointRefinement.set_values")
         self.mtable.set_values(values)
+        self._invalidate_fit()
 
     def refit(self, data: list[PatternData], *,
               result: RefinementResult | None = None,
@@ -2189,19 +2257,29 @@ class JointRefinement:
         pattern the result fitted on fewer channels than this one has raises
         until ``two_theta_limits`` is passed.
 
+        The stage solves as the fit's closing stage did: at its ``ftol``
+        (``StageResult.ftol``) and at the restraint weight c_w the result
+        reports (``RestraintReport.weight_scale``), as a plan's closing stage
+        copies its last stage's.  At c_w = 1 or the default tolerance a
+        restart of a fit that ended elsewhere would move it.
+
         A restart of a converged fit stops in that one stage and moves nothing
         by more than 0.01 esd.  Holds and ties declared since are honoured,
-        so this is the way to rerun after editing one.  A held row tied onto
-        a refined ``vars.<name>`` still moves with the variable, which the
-        restart frees literally (``hold``'s rule: naming a variable frees it).
-        ``mode`` is the
+        so this is the way to rerun after editing one: a row you held since
+        is left out of the stage, so it stays put and no ``HOLD_BLOCKED_PLAN``
+        names the stage ``"restart"``, which you did not write.  A held row
+        tied onto a refined ``vars.<name>`` still moves with the variable,
+        which the restart frees literally (``hold``'s rule: naming a variable
+        frees it).  An edit since the fit (:meth:`set_values`, :meth:`hold`,
+        :meth:`tie`) clears ``result_``, and the restart still starts from
+        that fit.  ``mode`` is the
         result's; ``plan`` is refused, being what this replaces.  Every other
         keyword is :meth:`fit`'s.
         """
         if "plan" in kw:
             raise TypeError("refit() runs one stage freeing what the fit "
                             "refined; for a plan of your own, call fit()")
-        start = self.result_ if result is None else result
+        start = self._restart_from if result is None else result
         if start is None:
             raise ValueError("refit() needs a fit to restart from: fit() "
                              "first, or pass result=")
@@ -2211,9 +2289,17 @@ class JointRefinement:
             self.mtable.write_values(_restart_values(self.mtable, result), record=False)
         else:
             kw.setdefault("two_theta_limits", self._fit_limits)
-        free = [p.path for p in start.parameters if p.vary]
+        # a row the caller holds stays out of the stage the caller did not
+        # write, rather than being freed there and reported as blocked
+        free = [p.path for p in start.parameters
+                if p.vary and self.mtable.held_by(p.path) != "caller"]
         last = start.stages[-1] if start.stages else None
-        plan = _RestartPlan(stages=[Stage("restart", free)],
+        # the closing stage's tolerance and c_w, which it took from the
+        # plan's last stage (``RefinementPlan.closing_stage``)
+        c_w = 1.0 if start.restraints is None else start.restraints.weight_scale
+        stage = Stage("restart", free, ftol=None if last is None else last.ftol,
+                      restraint_weight_scale=c_w)
+        plan = _RestartPlan(stages=[stage],
                             window_tol=None if last is None else last.window_area_tol)
         kw.setdefault("mode", start.mode)
         kw.setdefault("weights", [h.weight for h in start.patterns])
@@ -2360,6 +2446,7 @@ class JointRefinement:
                                                plan.phase_support_sigma,
                                                significance=significance,
                                                curves=curves)
+            self._restart_from = self.result_
             self._answer = self._freeze_answer()
             if stream is not None:
                 stream.emit("fit_end", status=self.result_.status,
@@ -2420,6 +2507,74 @@ class JointRefinement:
             "table, which is not built. Fit rx.Refinement("
             "joint.fitted_structures[h], joint.fitted_instruments[h]) to "
             "data[h] and call its geometry(); its esds are that pattern's alone.")
+
+    # -- the single fit's steering verbs a joint fit declines (WP-2103) ------
+    def run_stage(self, data: list[PatternData] | None = None, stage=None, **kw):
+        """Refused: :meth:`Refinement.run_stage <rietx.refine.Refinement.run_stage>`
+        has no joint form.
+
+        A plan of one stage is the nearest, since :meth:`fit` starts from the
+        values the object holds.  It frees that stage's rows alone, where the
+        single verb also keeps free what the last fit freed, and it carries
+        over neither mode nor limits.  :meth:`refit` is the restart.  Raises
+        ``NotImplementedError`` before any work, naming both.
+        """
+        raise NotImplementedError(
+            "JointRefinement has no run_stage: a joint fit runs a plan. One "
+            "stage is a plan of one, fit(data, plan=rx.RefinementPlan(stages="
+            "[stage])), and it starts from the values the object holds. It "
+            "frees that stage's globs alone: add the earlier stages' globs to "
+            "turn_on to keep refining those rows, and pass mode, "
+            "two_theta_limits and weights again if the last fit set them. To "
+            "solve again from the last fit's answer, freeing what that fit "
+            "refined, call refit(data).")
+
+    def profile_interval(self, data: list[PatternData] | None = None,
+                         path: str = "", **kw):
+        """Refused: :meth:`Refinement.profile_interval
+        <rietx.refine.Refinement.profile_interval>` has no joint form.
+
+        Each of its points would refit every pattern, and that search is not
+        built on the joint solve.  Raises ``NotImplementedError`` before any
+        work, whatever dot-path ``path`` names, giving the scan by hand.
+        """
+        raise NotImplementedError(
+            "JointRefinement has no profile_interval: its search is not built "
+            "on the joint solve. Scan the row by hand: one joint fit per grid "
+            "value, each from a structure carrying that value, under a plan "
+            "whose stages do not free the row, and read each "
+            "result.statistics. The manual's joint refinement page has the "
+            "recipe (Profile scan).")
+
+    def remove_variable(self, name: str | None = None):
+        """Refused: :meth:`Refinement.remove_variable
+        <rietx.refine.Refinement.remove_variable>` has no joint form.
+
+        Every pattern's table holds the variable, and a joint fit never
+        rebuilds its tables, so none can drop the row.  Raises
+        ``NotImplementedError``, naming the rebuild.
+        """
+        raise NotImplementedError(
+            "JointRefinement has no remove_variable: every pattern's table "
+            "holds the variable, and a joint fit cannot drop a row from them. "
+            "Construct the JointRefinement again without it.")
+
+    def checkout(self, node_id: str | None = None):
+        """Refused: :meth:`Refinement.checkout <rietx.refine.Refinement.checkout>`
+        has no joint form.
+
+        A joint fit keeps no history, so there is no node to return to.
+        Raises ``NotImplementedError``, naming the restart from a kept result.
+        That restart needs an object built from the same inputs: on this one,
+        a row the kept fit did not refine stays where a later fit moved it.
+        """
+        raise NotImplementedError(
+            "JointRefinement has no checkout: a joint fit keeps no history, so "
+            "there is no node to return to. Keep each result you may want back, "
+            "construct the JointRefinement again from the same inputs, with the "
+            "same ties and variables, and restart from it with "
+            "refit(data, result=kept). On this object a row the kept fit did "
+            "not refine would stay where a later fit moved it.")
 
     def report(self, pattern: int, *, plan: RefinementPlan | PlanSpec | str | None = None,
                **kw):
@@ -3040,6 +3195,7 @@ class JointRefinement:
                     n_lapack_fallbacks=outcome.n_lapack_fallbacks,
                     ftol=ftol, window_area_tol=window_tol,
                     shift_over_esd_tol=shift_tol,
+                    shift_over_esd=outcome.shift_over_esd,
                     held=held, released=released,
                     held_reach={c: v for c, v in held_reach.items() if c in still},
                     scale_b_held=dict(scale_b_held),
@@ -3250,6 +3406,8 @@ class JointRefinement:
         absorption_table: dict[str, float] = {}
         peak_table: dict[str, float] = {}
         joint_unmeasured = _joint_unmeasured_phases(models, mt, stage_results)
+        # which restraints the joint residual held once (WP-1995)
+        shared = _joint_restraint_shared(models, mt)
         restraint_reports = []
         for h in range(n):
             table = mt.tables[h]
@@ -3441,11 +3599,13 @@ class JointRefinement:
             diags.extend(_data_support_diagnostics(None, model))
             diags.extend(_low_angle_diagnostics(model, values, y_calc, stats,
                                                 ticks, tick_support))
-            # this pattern's copy of the structure against every restraint,
-            # as its values give it (WP-1995); a restraint each pattern holds
-            # of its own is told here, a shared one once for the fit below
-            restraints = summarise_restraints(model.restraints, values,
-                                              model.restraint_weight_scale)
+            # this pattern's copy of the structure against every restraint
+            # (WP-1995): one it holds of its own at its values, a shared one
+            # at pattern 0's, where the solve held it (``_held_restraint_values``)
+            restraints = summarise_restraints(
+                model.restraints,
+                _held_restraint_values(model, values, per_values[0], shared),
+                model.restraint_weight_scale)
             restraint_reports.append(restraints)
             diags.extend(_reader_diagnostics(model, diags))
 
@@ -3673,6 +3833,9 @@ class JointRefinement:
             # where nothing was screened, the single fit's empty state
             identifiability=_joint_identifiability(
                 outcome, mt.free_paths, absorption_table, peak_table),
+            # every pattern's held package defaults, keyed as the rows
+            # above: ``pattern.<h>.`` for a pattern's own (WP-2369)
+            instrument_at_defaults=_joint_instrument_at_defaults(models, mt),
             # the declared coefficients in user units at the reference, read
             # off pattern 0's slice of the joint covariance (a coefficient
             # is shared, so its marginal is the joint one), and each equation with
@@ -4138,6 +4301,31 @@ def _specimen_path(mtable, h: int, path: str) -> str:
 
 #: an ADP finding's subject: a site, not an entry
 _ADP_SITE = re.compile(r"phases\.\d+\.atoms\.\d+")
+
+
+def _joint_instrument_at_defaults(models, mtable) -> dict[str, float | str]:
+    """Each pattern's held package defaults, as the joint result spells them.
+
+    :func:`~rietx.refine._instrument_at_defaults` asked of each pattern's own
+    model and table, since each pattern has its own instrument (WP-2369,
+    #1409 item 6).  A per-pattern row is ``pattern.h.``-scoped and a shared
+    one bare, listed once, by the first pattern whose table holds it: a held
+    shared row need not be in pattern 0's table (a Kα2 weight declared shared
+    where pattern 0 has one line), and reading pattern 0 alone dropped it.
+    The geometry is no table entry, so no declaration can share it, and its
+    key is always scoped.  :meth:`RefinementResult.for_pattern` hands
+    pattern ``h`` its own keys, unscoped.
+    """
+    out: dict[str, float | str] = {}
+    for h, (model, table) in enumerate(zip(models, mtable.tables, strict=True)):
+        entries = {e.path: e for e in table.entries}
+        for path, value in _instrument_at_defaults(model, table).items():
+            entry = entries.get(path)
+            if entry is not None and _row_shared(mtable, entry):
+                out.setdefault(path, value)
+            else:
+                out[f"pattern.{h}.{path}"] = value
+    return out
 
 
 def _specimen_once(mtable, models, check) -> list[GuardFinding]:

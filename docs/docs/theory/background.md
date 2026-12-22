@@ -48,7 +48,7 @@ A pure λ fixes the penalty's weight against the data's, so it fixes the
 *relative* bias a too-stiff spline leaves in a broad feature. The χ² that bias
 costs grows with the feature's height in σ, so the same λ is stiffer, in what it
 costs, on a better-counted pattern. Measured on the synthetic NAC capillary
-pattern of `tests/test_air_scatter_undeclared.py` (0.005° steps,
+pattern of `tests/test_air_scatter_chi2_share.py` (0.005° steps,
 `auto_background`'s 3° knots, a hump of FWHM about 8° and 900 counts over a
 300-count level, no air rise), with every count multiplied by k:
 

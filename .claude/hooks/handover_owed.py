@@ -165,7 +165,8 @@ def record_nudge(root: Path, head: str, session_id: str) -> None:
     if path is None:
         return
     try:
-        path.write_text(f"{session_id} {head}\n", encoding="utf-8")
+        # bytes keep LF on Windows; macOS's python3 is 3.9, without write_text(newline=)
+        path.write_bytes(f"{session_id} {head}\n".encode("utf-8"))
     except OSError:  # a read-only git dir is no reason to skip the nudge
         pass
 
