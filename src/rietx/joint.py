@@ -2552,13 +2552,13 @@ class JointRefinement:
             "refined, call refit(data).")
 
     def profile_interval(self, data: list[PatternData] | None = None,
-                         path: str | None = None, **kw):
+                         path: str = "", **kw):
         """Refused: :meth:`Refinement.profile_interval
         <rietx.refine.Refinement.profile_interval>` has no joint form.
 
         Each of its points would refit every pattern, and that search is not
         built on the joint solve.  Raises ``NotImplementedError`` before any
-        work, naming the scan by hand.
+        work, whatever dot-path ``path`` names, giving the scan by hand.
         """
         raise NotImplementedError(
             "JointRefinement has no profile_interval: its search is not built "
