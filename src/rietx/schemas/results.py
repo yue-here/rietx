@@ -2371,6 +2371,14 @@ def _one_line(row: DiagnosticRow, deliverable: str | None) -> str:
     return f"info: {head}"
 
 
+def _refused_text(words: list[str | None]) -> str:
+    """The header's clause counting the ``levels=`` words refused on an error,
+    or nothing.  :class:`rietx.DiagnosticsSummary` prints it too."""
+    counts = [(words.count(w), w) for w in ("allow", "warn")]
+    said = " and ".join(f"{n} {w}" for n, w in counts if n)
+    return f"; {said} refused: an error stays an error" if said else ""
+
+
 def _diagnostic_header(rows: list[DiagnosticRow], deliverable: str | None) -> str:
     n_errors = sum(r.level == "error" for r in rows)
     n_set = sum(r.override is not None for r in rows)
@@ -2379,10 +2387,7 @@ def _diagnostic_header(rows: list[DiagnosticRow], deliverable: str | None) -> st
     by_caller = f"; {n_set} set by levels=" if n_set else ""
     # a word the view refused, so an `allow` on an error is never ignored in
     # silence (ruled 2026-10-24, clause 4)
-    refused = [sum(r.refused == w for r in rows) for w in ("allow", "warn")]
-    if any(refused):
-        words = " and ".join(f"{n} {w}" for n, w in zip(refused, ("allow", "warn")) if n)
-        by_caller += f"; {words} refused: an error stays an error"
+    by_caller += _refused_text([r.refused for r in rows])
     if deliverable is None:
         shown = ("none is printed in full" if not n_errors else
                  "only the error is printed in full" if n_errors == 1 else

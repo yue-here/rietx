@@ -37,6 +37,10 @@ from .lattice import d_spacings, two_theta_deg
 #: below the PiB-scale grids a collapsed cell implies
 MAX_HKL_GRID_POINTS = 30_000_000
 
+#: How a caller gets past that ceiling, closing each refusal that quotes it.
+HKL_GRID_FIX = ("Use a larger d_min (a smaller 2θ_max or a longer wavelength) "
+                "or a smaller cell.")
+
 #: relative slack on the enumerated d range: :func:`generate_reflections`
 #: keeps d ≥ d_min·(1 − D_RANGE_SLACK) and, with a low cutoff,
 #: d ≤ d_max·(1 + D_RANGE_SLACK), so a reflection on the window's edge is
@@ -2031,7 +2035,7 @@ def generate_reflections(sg_symbol: str,
             f"±{lmax} span {n_grid:.2e} grid points "
             f"(limit {MAX_HKL_GRID_POINTS:.0e}). A cell this large relative "
             f"to d_min usually means a collapsed or mis-scaled cell, or a "
-            f"wavelength/2θ range implying an unphysical resolution.")
+            f"wavelength/2θ range implying an unphysical resolution. {HKL_GRID_FIX}")
 
     rng_h = np.arange(-hmax, hmax + 1)
     rng_k = np.arange(-kmax, kmax + 1)
