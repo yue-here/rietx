@@ -211,7 +211,7 @@ ranking over one population and is the regression gate, not a family.
 
 - **2026-12-22** — Yue approved the post of the nine indexing questions to Mike on #1059
   ("5. go", his answer to a brief naming the draft; a ghostshift runner, docs only, PR
-  #TBD). `collate_inventory.py` was rerun at `0a8093768` first. Every item has a judgement and
+  #2461). `collate_inventory.py` was rerun at `0a8093768` first. Every item has a judgement and
   `inventory.json` is unchanged, so the README's counts stand. Yue keeps the three questions
   the 2026-12-20 entry lists.
   Next: Mike's answers. Then task 5 enters each on its `_audit.py` row, and tasks 6 and 7

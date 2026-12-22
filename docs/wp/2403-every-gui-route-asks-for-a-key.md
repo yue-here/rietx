@@ -88,7 +88,7 @@ with the page's own key.
 ## Handover log
 
 - **2026-12-22** — the one call this WP sent to Yue is ruled, so it can be built to the end
-  (a ghostshift runner, docs only, PR #TBD). A person who types the bare address without the key
+  (a ghostshift runner, docs only, PR #2461). A person who types the bare address without the key
   meets a short page that says to use the printed link or paste the key, and a cookie
   remembers it. § Context holds the ruling and the options he passed over; the open-call
   bullet is replaced and a task added. Next: the survey, then the private record's
