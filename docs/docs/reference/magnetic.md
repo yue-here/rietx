@@ -248,6 +248,7 @@ An angle that passes keeps its value, has no esd, and is named by [`MOMENT_ANGLE
 | `MomentAngleTest.zeroed` | whether these angles left the covariance |
 | `MomentAngleTest.stationary_at` | each angle's value at the direction where its column vanishes, the image nearest the fitted value; empty where the direction was not reached |
 | `MomentAngleTest.half_widths` | on a passing round, each angle's distance either side of that direction at which χ², everything else held, rises by χ²<sub>red</sub>·f² |
+| `MomentAngleTest.flat_rotation` | on a passing round, each site's flat-rotation check (theory page above) |
 
 Such an angle carries its profile interval in place of an esd ([How to quote a parameter that ended on its bound](../guides/interval.md)).
 After the last stage, a single-pattern fit runs `Refinement.profile_interval` for each angle the test left out, stepping from its half-width, and stores the answer on the row as `RefinedParameter.interval`.
