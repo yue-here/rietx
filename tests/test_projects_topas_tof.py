@@ -511,6 +511,8 @@ def test_the_held_flag_counts_the_files_refined_names_not_the_coefficients(
     assert "larger space" not in d.suggestion
 
 
+# ------------------------------------ an equation judged over a fixed d range
+
 #: The shape of ``test_exp_conv_const_is_a_rate_by_its_sign``: every law
 #: stated as an equation the reader evaluates.
 _EQUATION_SHAPE = ('    peak_type pv pv_lor 0 pv_fwhm = 3 D_spacing;\n'
