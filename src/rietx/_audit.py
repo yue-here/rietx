@@ -699,6 +699,73 @@ ROWS: tuple[Row, ...] = (
         responds=("note that the baseline's smoothing strength is the grid's end and not "
                   "the scan's choice, before holding that baseline fixed"),
         scope=("all",)),
+    Row("BANK_LEAVE_ONE_OUT", "code", tier="caller", ambiguity=1,
+        evidence=("opt-in: fit(leave_one_out=False) by default; refits the answer's free set "
+                  "without each pattern from the joint answer, each capped at 40 "
+                  "evaluations, its events stamped and cancel honoured, reports the "
+                  "shared shifts in joint esds, applies no threshold (Fujioka et al. "
+                  "2014, 'compromises')"),
+        response="info",
+        responds=("read which pattern the shared answer moves most without"),
+        scope=("all",)),
+    Row("BANK_MISFIT_ABOVE_OTHERS", "code", tier=3, ambiguity=3,
+        evidence=("statistic: excess chi2 E_h = chi2_h - (N_h - p_h) per time-of-flight bank; "
+                  "fires on a bank with excess chi2 whose chi2_red is above 2x the other "
+                  "banks' median, and reports its share of the banks' positive excess and its "
+                  "Bragg-weight share, gating on neither (a share gate, retired 2026-12-11, "
+                  "silenced a bank among three at 4x and low-count banks; #2018, D160) "
+                  "(Toby 2006 p. 69 on why "
+                  "chi2_red alone condemns nothing); a constant-wavelength or X-ray scan in "
+                  "the list is not ranked (the authors' TOPAS fits with five POLARIS banks "
+                  "and an I11 scan put 0.95-0.98 of the excess on the scan, "
+                  "doi:10.1021/acs.chemmater.2c00320); synthetic offset pair 83 vs 37 "
+                  "fires, clean pair 1.03/1.06 silent"),
+        grounds=("A pooled chi2 hides which bank carries a systematic misfit; the code "
+                 "locates it and acts on nothing. Dissenter: a refiner who judges a bank "
+                 "by its weight on the answer rather than its per-point misfit would not "
+                 "chase a 400-point bank (POLARIS bank 1). Ruled by Mike on PR #2018."),
+        approved="2026-12-15",
+        response="warning",
+        responds=("quote no shared cell, adp or scale before reading the named pattern's "
+                  "difference curve: crop, free its profile or background, or drop it")),
+    Row("BANK_REFERENCE_NOT_HIGHEST_ANGLE", "code", tier=2, ambiguity=1,
+        evidence=("McCusker et al. 1999, J. Appl. Cryst. 32, 36, p. 45: free all "
+                  "diffractometer constants except the highest-angle detectors'; the WISH "
+                  "tutorial's 'all but the highest resolution bank'; dt/t = dL/L + cot(theta) "
+                  "dtheta (Attfield 2004, p. 100); fires when a lower-angle bank's DIFC is "
+                  "held and the highest-angle bank's is free"),
+        response="warning",
+        responds=("quote no shared cell until the highest-angle bank's DIFC is the held one "
+                  "and the others' are free")),
+    Row("BANK_SIGMA_SUSPECT", "code", tier=3, ambiguity=3,
+        evidence=("statistic: median over lags 2-3 of std of lag-k differences of y - y_calc "
+                  "over propagated sigma, on channels outside every frozen reflection window; "
+                  "band [0.7, 1.25]; measured 0.92-1.04 on the HRPD Si banks and 1.0-1.28 on "
+                  "LaTaO4 (2026-11-06), 1.00-1.01 on the synthetic Poisson pair; "
+                  "0.78-0.87 on the five public WISH bank pairs (MnNdMnSbO6, DataShare "
+                  "10.7488/ds/1408) and inside the band on ordinarily reduced GEM "
+                  "development banks (2026-11-09); beyond ISIS (2026-12-10): J-PARC "
+                  "SuperHRPD 0.93-1.03 and POLARIS 0.82-0.85 on the authors' fits, SNS "
+                  "POWGEN and LANSCE NPDF development banks inside the band when well "
+                  "fitted, NPDF long-d banks with unmodelled lines firing through the joint "
+                  "fit, rising with lag; the message prints the lag-2 and lag-3 readings, "
+                  "the weight sentence conditional on the scatter being counting noise; "
+                  "measured on ISIS, SNS (POWGEN) and LANSCE (NPDF) banks by rietx fits, and on J-PARC and POLARIS banks from the authors' fit files; development data"),
+        grounds=("A joint fit's inter-bank balance is the sigma column; a sigma that is not "
+                 "the scatter misweights a bank silently. Dissenter: none found (searched: "
+                 "GSAS-II and TOPAS per-histogram weights; a refiner who knows sigma is "
+                 "wrong still wants to be told). Ruled by Mike on PR #2018."),
+        approved="2026-12-11",
+        response="warning",
+        responds=("quote no joint esd of a shared cell, adp or scale until the bank's sigma "
+                  "propagation is checked")),
+    Row("BANK_WEIGHT_SHARES", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: shares of points, chi2, Bragg weight sum((y_calc - y_bkg)/sigma)^2 "
+                  "and, per shared column, diag(J_h^T J_h)/diag(J^T J) off the joint Jacobian; "
+                  "computes, acts on nothing (docs/practice.md, 'Several time-of-flight banks in one fit')"),
+        response="info",
+        responds=("read which pattern determined each shared number"),
+        scope=("all",)),
     Row("BISO_NEGATIVE", "code", tier=1, ambiguity=1,
         evidence=("physics: Biso = 8 pi^2 <u^2> cannot be negative; fires exactly when a "
                   "refined isotropic value is below zero (staged.check_biso_negative, no "
@@ -2192,6 +2259,30 @@ ROWS: tuple[Row, ...] = (
                   "phase without a radius, or no attenuation entry at this wavelength); the "
                   "fractions are then the uncorrected ones; gates nothing")),
     Row("MODEL_FAR_FROM_DATA", "code"),
+    Row("MOMENT_ANGLE_FLAT_ROTATION", "code", tier=1, ambiguity=1, response="warning",
+        responds=("read the named moment angles as conditional on the rotation left free, "
+                  "not as a symmetry direction; quote each by its profile interval as "
+                  "conditional, or free both angles in one stage so the hold measures the "
+                  "angle to the axis"),
+        evidence=("geometry and physics: a uniaxial powder cannot see a rotation about its "
+                  "unique axis (Shirane 1959, Acta Cryst. 12, 282); where that rotation lies in "
+                  "the span of the free angle tangents (overlap 1 to roundoff) and moves the "
+                  "moment (|u x s| above the floor), a free angle's column vanishes where its "
+                  "path touches the cone about the axis, which no symmetry fixes. #599 fixture "
+                  "(R-3m:R, rh/rh111 and Poisson twins): polar-only plan, Refinement.hold and "
+                  "Stage.turn_off on the azimuth stop at 27.84 deg from [111], sin psi 0.467, "
+                  "overlap 1.0, where MOMENT_ANGLE_STATIONARY claimed a symmetry direction "
+                  "(12 of 12 fire); shipped and on-[111] verdicts silent (sin psi 9.2e-9); "
+                  "24 fits, every value, esd, interval and Rwp bit for bit as without it "
+                  "(measured for the ruling, 2026-11-18, and re-run on this change). "
+                  "tests/test_magnetic.py::"
+                  "test_a_flat_rotation_the_caller_left_free_is_no_symmetry_direction"),
+        grounds=("Drops a claim the geometry proves false and says what left the rotation "
+                 "free; the column stays out of the covariance and the intervals are quoted "
+                 "as before, labelled conditional (kind 1, no dissenter for dropping the "
+                 "claim; ruled by Mike 2026-11-18 on #1576, WP-2018 Q6, posted "
+                 "https://github.com/yue-here/rietx/pull/1576#issuecomment-6992767278). "
+                 "Its floor and overlap cut are their own tier-3 rows.")),
     Row("MOMENT_ANGLE_STATIONARY", "code", tier=3, ambiguity=1,
         evidence=("WP-1929: two-site Pnma moduli 0.0015/0.0011 mu_B with the angle columns out, "
                   "0.031/0.159 in, 0.0035-0.47 as ftol moved; LaMnO3 BT-1: a polar angle 5.2 deg "
@@ -8140,6 +8231,31 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.refine.DISPERSION_NEGLECT_FRAC", "constant", value=0.02),
     Row("rietx.refine.DISPERSION_NEGLECT_SEVERE", "constant", value=0.05),
     Row("rietx.refine.FLAT_PLATE_BIAS_MIN", "constant", value=0.05),
+    Row("rietx.refine.FLAT_ROTATION_MOVE_FLOOR", "constant", tier=3, value=1e-06,
+        evidence=("#599 fixture (R-3m:R, rh/rh111 and Poisson twins): |u x s| 7.0e-9 to 9.2e-9 "
+                  "on every verdict on [111], 0.3 to 0.68 on every wrong one; profile-interval "
+                  "refits 3.3e-5 to 5.9e-4 (their verdicts are discarded); simulated NiO on "
+                  "R-3m:R agrees; set equal to "
+                  "MOMENT_DIRECTION_SUPPORT, the stationary test's own response floor"),
+        grounds=("Ruled by Mike 2026-11-18 on #1576 (WP-2018 Q6, posted "
+                 "https://github.com/yue-here/rietx/pull/1576#issuecomment-6992767278): "
+                 "the |u x s| floor is a named constant with an _audit row; its value is "
+                 "ours. Rare feature: measured on rhombohedral moments only, untested "
+                 "beyond them. Ruled by Mike on PR #2271."),
+        approved="2026-12-15"),
+    Row("rietx.refine.FLAT_ROTATION_SPAN_TOL", "constant", tier=3, value=1e-09,
+        evidence=("overlap is 0-or-1 geometry: every wrong verdict 1 - overlap <= 1.4e-13 (#599 "
+                  "and simulated NiO on R-3m:R), every right one overlap "
+                  "<= 0.594; a 0.5 cut fired on 5 of 12 right verdicts on simulated NiO at 90 "
+                  "deg to the axis (measured for the ruling, 2026-11-18)"),
+        grounds=("Ruled by Mike 2026-11-18 on #1576 (WP-2018 Q6, posted "
+                 "https://github.com/yue-here/rietx/pull/1576#issuecomment-6992767278), "
+                 "amended (c): 'lies in the span' is built as overlap = 1 to roundoff; "
+                 "the tolerance's value is ours. Rare feature: rhombohedral moments only, "
+                 "untested beyond them. Measured on simulation only: the held real data "
+                 "never decides the cut (there overlap 1 coincides with both angles free, "
+                 "where it cannot fail). Ruled by Mike on PR #2271."),
+        approved="2026-12-15"),
     Row("rietx.refine.FROZEN_COMPILE_CHI2_REL", "constant", value=0.01),
     Row("rietx.refine.HARMONIC_ABSENT_FRAC", "constant", value=0.001),
     Row("rietx.refine.HARMONIC_IMPLAUSIBLE_FRAC", "constant", value=0.15),
@@ -8372,6 +8488,98 @@ ROWS: tuple[Row, ...] = (
                   "disagree with the width the forward model drew (WP-2004)")),
     Row("rietx.report.strain._GAUSS_NEWTON_ITERATIONS", "constant", value=4),
     Row("rietx.report.strain._QUOTABLE_WEIGHT_FRAC", "constant", value=0.01),
+    Row("rietx.report.tof_banks.LEAVE_ONE_OUT_MAX_ITER", "constant", tier=3, value=10,
+        evidence=("ours, a runaway guard: one stage, no closing stage, 40 residual "
+                  "evaluations (10 x NFEV_PER_ITERATION) per leave-one-out refit. On the "
+                  "synthetic 90/150 deg pair the refits converge in 3 and 4 evaluations; "
+                  "on HRPD LaTaO4 (furnace and room-temperature runs, both DIFCs held) "
+                  "in 6-11, and 7-36 with a bank's rise and decay rates free "
+                  "(2026-12-10). A test sets the cap to 1 iteration and reads max_iter, "
+                  "4 evaluations, no value (tests/test_tof_multibank.py)"),
+        grounds=("A refit that reaches the cap reports max_iter and its row carries no "
+                 "value, so the cap bounds the wait and decides no finding."
+                 " Ruled by Mike on PR #2018."),
+        approved="2026-12-15"),
+    Row("rietx.report.tof_banks.MISFIT_CHI2_RATIO", "constant", tier=3, value=2.0,
+        evidence=("our proposal, set on ISIS development data (HRPD Si chi2_red 1.0-1.3 "
+                  "across banks, and GEM); public readings: WISH 1.38 (MnNdMnSbO6, DataShare "
+                  "10.7488/ds/1408); POLARIS Li7Zn0.5SiS6 1.12 (rietx, the open data of "
+                  "doi:10.1021/acs.chemmater.2c00320), 1.24 and 1.65 (the authors' TOPAS "
+                  "fits); SuperHRPD (J-PARC) 2.65-4.02 on the 172 deg bank of three published "
+                  "GSAS-II fits (doi:10.1107/S1600576723002133), which fire with no known "
+                  "truth. Synthetic WISH, a 90 deg bank's DIFC offset: 3e-3 reads 2.3-4.96 and "
+                  "fires 60/60; 1e-3 reads 1.08-1.48 and fires 0/60; clean <= 1.09, 0/60 "
+                  "false alarms (2026-12-09). The only gate since the share retired (D160): "
+                  "LANSCE NPDF development runs (rietx fits), the two long-d banks of two "
+                  "runs fire and carry unmodelled lines between the reflections; the public "
+                  "WISH fit with one bank's DIFC planted x(1 + 5e-3) reads 1.54 there and is "
+                  "missed; on a GEM development "
+                  "pattern two banks above the ratio with no single-bank cause fire "
+                  "(2026-12-10); the families: ISIS (WISH, POLARIS, HRPD) and LANSCE NPDF "
+                  "as rietx fits, J-PARC SuperHRPD on the authors' fits; untested beyond "
+                  "these"),
+        grounds=("Keeps the ordinary spread of reduced chi2 across banks (Toby 2006 p. 69) "
+                 "out of a warning. Dissenter: a refiner who knows the backscattering bank "
+                 "is the sharpest reads a high chi2_red there as resolution, not misfit "
+                 "(Toby 2006 p. 69). Ruled by Mike on PR #2018."),
+        approved="2026-12-15"),
+    Row("rietx.report.tof_banks.SIGMA_LAGS", "constant", tier=3, value=(2, 3),
+        evidence=("the shortest lags of a 1-20 scan on peak-free stretches after removing a "
+                  "smoothed baseline; here the difference is of y - y_calc, and on the HRPD "
+                  "Si banks (chi2_red 12-13) the ratio is 1.00 at lag 1 and 2.1-2.2 at lag 20, "
+                  "the model's misfit between peaks; lag 1 left out on ordinarily reduced "
+                  "GEM development banks and the public WISH banks (2026-11-09), where it "
+                  "reads the neighbour correlation rebinning leaves: on WISH (DataShare "
+                  "10.7488/ds/1408) 0.66-0.71 at lag 1 against 0.78-0.89 at lags 2-3 "
+                  "(2026-12-09); lag 1 is not depressed on SNS POWGEN, LANSCE NPDF "
+                  "development banks (rietx fits) or J-PARC SuperHRPD "
+                  "(doi:10.1107/S1600576723002133, the authors' fits: 0.90-1.04 against "
+                  "0.92-1.04); it is on POLARIS (doi:10.1021/acs.chemmater.2c00320, 0.48-0.77 "
+                  "against 0.64-0.86), and where it is, lags 2-20 read flat (2026-12-10); "
+                  "ISIS, SNS, LANSCE and J-PARC"),
+        grounds=("Short lags cancel a smooth misfit; lag 1 reads the correlation "
+                 "rebinning puts between neighbouring channels, which is not a sigma "
+                 "error. Ruled by Mike on PR #2018."),
+        approved="2026-12-11"),
+    Row("rietx.report.tof_banks.SIGMA_MIN_PAIRS", "constant", tier=3, value=50,
+        evidence=("our floor, under which a lag is not read; a coverage gap on dense "
+                  "patterns: POLARIS Li7Zn0.5SiS6 448 K with its sample can (four phases, "
+                  "rietx fit, the open data of doi:10.1021/acs.chemmater.2c00320) offers fewer "
+                  "than 10 peak-free pairs per lag in all five banks, so the code is silent "
+                  "there by construction, as on a dense GEM development pattern; honest "
+                  "white noise falls outside the band 10.5 % / 5.1 % / 1.3 % of the time at "
+                  "20 / 30 / 50 pairs (0.1 % at 100); resampled peak-free gaps of public "
+                  "POWGEN, SuperHRPD and POLARIS banks spread wider still at 20-30 pairs; the "
+                  "silent banks measured offer under 40 pairs, a window-width gap a lower "
+                  "floor does not reach (2026-12-10); ISIS, SNS, LANSCE and J-PARC"),
+        grounds=("Fewer pairs give a ratio whose own scatter (~1/sqrt(2n)) exceeds the band. "
+                 "Ruled by Mike on PR #2018."),
+        approved="2026-12-11"),
+    Row("rietx.report.tof_banks.SIGMA_RATIO_BAND", "constant", tier=3, value=(0.7, 1.25),
+        evidence=("HRPD Si 0.92-1.04, LaTaO4 1.0-1.28 (2026-11-06); WISH, five public bank "
+                  "pairs (MnNdMnSbO6, DataShare 10.7488/ds/1408), 0.78-0.87 at lags 2-3, "
+                  "which the earlier 0.8 lower edge flagged; the 0.7 edge was retuned on "
+                  "those WISH banks and on ordinarily reduced GEM development banks "
+                  "(2026-11-09). Poisson synthetic banks 0.88-1.11 in 240 fits. A badly "
+                  "fitted WISH set (CaFeFeNbO6 300 K, chi2_red 26-63, DataShare "
+                  "10.7488/ds/7460) reads 1.17-2.08 and fires on three banks, the ratio "
+                  "rising from lag 1 to 20: the band reads misfit as sigma when the fit is "
+                  "poor (2026-12-09); beyond ISIS (2026-12-10): J-PARC SuperHRPD "
+                  "Sr(Co,Zn)2Fe16O27 (doi:10.1107/S1600576723002133, the authors' fits, "
+                  "curvature mask) 0.93-1.03; POLARIS Li7Zn0.5SiS6 "
+                  "(doi:10.1021/acs.chemmater.2c00320, the authors' fits, curvature mask) "
+                  "0.82-0.85 and bank 5 at 448 K 0.66; SNS POWGEN and LANSCE NPDF "
+                  "development banks inside the band when well fitted; sigma := sqrt(y) on "
+                  "normalised data reads 0.02-0.06 on SuperHRPD and POLARIS and fires on "
+                  "every well-fitted bank but one POWGEN frame; the upper edge is reached by "
+                  "unmodelled signal between reflections on NPDF long-d banks; honest white "
+                  "noise leaves the band 1.3 % of the time at 50 pairs; measured on ISIS, SNS (POWGEN) and LANSCE (NPDF) banks by rietx fits, and on J-PARC and POLARIS banks from the authors' fit files; development data"),
+        grounds=("Outside it, if the scatter is the counting noise, a bank carries more "
+                 "than about 1.5x, or less than about half, the 1/sigma^2 weight its counts "
+                 "justify; above the band a reading that grows from lag 2 to lag 3 is "
+                 "misfit between the reflections, which also crosses the upper edge "
+                 "(LANSCE NPDF development banks). Ruled by Mike on PR #2018."),
+        approved="2026-12-11"),
     Row("rietx.report.texture._BLOCK_ELEMENTS", "constant", tier="invariant",
         evidence="Answer-invariant by construction: a memory bound that only partitions "
                  "the r grid (WP-1335); "
@@ -10236,6 +10444,16 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the argument that overrides the fallback and the "
                   "package's other background forms, and ranks none of them, so no dissenter is "
                   "left (a held SNIP under a broad hump is one, references/abstention.md)")),
+    Row("BANK_MISFIT_ABOVE_OTHERS.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("names crop, profile, background, a phase or term missing from the model "
+                  "(impurity, sample-environment line, magnetic phase) or drop, and says a "
+                  "smaller weight still biases; ranks none, moves nothing")),
+    Row("BANK_REFERENCE_NOT_HIGHEST_ANGLE.suggestion", "suggestion", tier=2, ambiguity=1,
+        value=1,
+        evidence=("McCusker et al. 1999 p. 45's rule, named; moves nothing")),
+    Row("BANK_SIGMA_SUSPECT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("names the reduction steps that change sigma, and modelling the extra "
+                  "lines first when the scatter grows with lag; moves nothing")),
     Row("BISO_NEGATIVE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence="arithmetic: lists the usual causes and holding B with a note; picks none"),
     Row("BISO_UNUSUALLY_LARGE.suggestion", "suggestion", value=1),
@@ -10521,6 +10739,21 @@ ROWS: tuple[Row, ...] = (
                   "resonant neutron absorber. WP-2350, settled 2026-12-12 with no reason "
                   "field")),
     Row("MODEL_FAR_FROM_DATA.suggestion", "suggestion", value=1),
+    Row("MOMENT_ANGLE_FLAT_ROTATION.suggestion", "suggestion", tier=3, ambiguity=1, value=1,
+        evidence=("#599 fixture (R-3m:R): with both angles free the hold turns the moment "
+                  "onto the axis's meridian and holds the azimuth, and the polar angle's esd is "
+                  "the esd of the angle to [111] (psi 10.20 deg against the truth's 10.20); "
+                  "with the azimuth held, turned off or left out the angle stops at 27.84 deg "
+                  "whatever the truth; the conditional interval is the caller's own profile "
+                  "(I[1.078, 1.114] on the polar-only arm)"),
+        grounds=("Names the two readings a refiner has: the angle to the axis, by freeing "
+                 "both angles (the hold's turn, StageResult.moment_turned), or the caller's "
+                 "choice kept and the interval quoted as conditional on it (ruled by Mike "
+                 "2026-11-18 on #1576, WP-2018 Q6, posted "
+                 "https://github.com/yue-here/rietx/pull/1576#issuecomment-6992767278; "
+                 "amended action: intervals kept, labelled conditional). Rare feature: one family, "
+                 "simulated R-3m:R, untested beyond it. Ruled by Mike on PR #2271."),
+        approved="2026-12-15"),
     Row("MOMENT_ANGLE_STATIONARY.suggestion", "suggestion", tier=3, ambiguity=1, value=1,
         evidence=("LaMnO3 BT-1 (WP-1929): an angle 5.2 deg off 90 whose interval includes the "
                   "direction, Delta chi2 0.56 against the interval's 3.84; #1075 (two-site "
@@ -10807,10 +11040,12 @@ ROWS: tuple[Row, ...] = (
                   "TWIN_COORD_TOL from the position, read from the constant) that keeps a "
                   "real displacement")),
     Row("SIZE_NORMALISED_ACROSS_WAVELENGTHS.suggestion", "suggestion", tier=1, ambiguity=1,
-        value=1,
+        value=2,
         evidence=("arithmetic: names the conversion at a pattern's own wavelength "
                   "(caglioti.apparent_size_from_size_coefficient) and the argument that "
-                  "declares a size per pattern instead (joint.py:2293-2298)")),
+                  "declares a size per pattern instead (joint.py:2293-2298); its T-5c "
+                  "twin (_size_unit_diagnostics, a bank beside a scan) names the "
+                  "microstructure block and the same argument")),
     Row("SIZE_UNUSUALLY_SMALL.suggestion", "suggestion", value=1),
     Row("SPACE_GROUP_SETTING_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: names the setting taken and every alternative, as a symbol to '
