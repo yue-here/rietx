@@ -108,7 +108,7 @@ def test_a_joint_fit_names_the_histogram():
     joint = JointRefinement(make_lab6(), [ins, ins.model_copy(deep=True)])
     with pytest.raises(ValueError,
                        match=r"JointRefinement\.fit\(\), pattern 1 of 2"):
-        joint.fit([good, _pattern(np.zeros_like(TT))])
+        joint.fit([good, _pattern(np.zeros_like(TT))], plan="mccusker_default")
 
 
 def test_predict_still_evaluates_on_a_grid_of_zeros():

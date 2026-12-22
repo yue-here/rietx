@@ -1672,6 +1672,9 @@ class ParameterTable:
         #: :attr:`_caller_held`, since the model is the caller's; kept apart
         #: so :meth:`set_held` cannot release one (only the model can).
         self._setting_held: set[str] = set()
+        #: the rows :meth:`set_held` was asked to hold, so a setting taken
+        #: back (:meth:`change_setting`) leaves such a hold standing
+        self._verb_held: set[str] = set()
         #: origin-held path → the ``vary`` its caller last asked for: the value
         #: it had when the fix took it, then whatever a glob reaching it set
         #: (:meth:`set_vary`).  Restored when the fix moves off the entry, so a
@@ -1729,10 +1732,7 @@ class ParameterTable:
         to free, so every plan, verb and package lift gets the same answer and
         no call site has to remember it.  A tied or locked row is left alone:
         a tie or a lock outranks the setting (clause 7), and neither moves.
-        A joint fit's tables are skipped until its own rule lands (task B5).
         """
-        if self._joint:
-            return
         for e in self.entries:
             if (self._settings.get(e.path) is False
                     and e.tie is None and not e.locked):
@@ -1863,6 +1863,37 @@ class ParameterTable:
         for write in writes:
             write()
         return missed
+
+    def change_setting(self, paths: Iterable[str], vary: bool | None) -> None:
+        """Take a setting :meth:`write_setting` wrote onto this table in place.
+
+        For a table a refinement keeps between fits (a joint fit's, whose ties
+        and holds live on it).  ``Refinement`` builds a new table instead.  A
+        derived row's setting is computed again from its sources, and a rigid
+        body's rotation rows change together, as the models hold them.
+        """
+        written: set[str] = set()
+        for path in paths:
+            m = _ROTATION_PATH.match(path)
+            written.update(
+                (q for q in self._settings if q.startswith(path.rsplit(".", 1)[0] + "."))
+                if m else self._setting_sources.get(path) or (path,))
+        self._settings.update(dict.fromkeys(written, vary))
+        for row, sources in self._setting_sources.items():
+            if written.intersection(sources):
+                self._settings[row] = combined_setting(
+                    self._settings.get(q) for q in sources)
+        for e in self.entries:
+            if e.path in self._setting_held and self._settings.get(e.path) is not False:
+                self._setting_held.discard(e.path)
+                if e.path not in self._verb_held:
+                    self._caller_held.discard(e.path)
+                    e.held = False
+        self._hold_fixed_settings()
+        if self._origin:
+            self._fix_origin()
+        else:
+            self._rebuild()
 
     def _collect(self, structure: Structure, instrument: Instrument) -> None:
         # **What a time-of-flight bank cannot use, it does not register, or
@@ -3982,7 +4013,7 @@ class ParameterTable:
         self.entries.append(Entry(path=path, value=value, vary=vary is True,
                                   lo=lo, hi=hi))
         self._settings[path] = vary
-        if vary is False and not self._joint:
+        if vary is False:
             # fixed, as :meth:`_hold_fixed_settings` holds a model row
             self.entries[-1].held = True
             self._caller_held.add(path)
@@ -4215,6 +4246,10 @@ class ParameterTable:
             if i is None:
                 continue
             e = self.entries[i]
+            if held:
+                self._verb_held.add(path)
+            else:
+                self._verb_held.discard(path)
             if not held and path in self._setting_held:
                 # the model fixed it (WP-2341); only the model releases it
                 hits.append(path)

@@ -33,11 +33,17 @@ A chain cannot do it, and a line drawn through a sequential trajectory afterward
 import rietx as rx
 
 series = rx.SequentialRefinement(structure, instrument)
-result = series.fit(patterns, x=temperatures, x_label="T (K)")
+result = series.fit(patterns, plan="mccusker_default", x=temperatures, x_label="T (K)")
 
-result = rx.refine_sequential(patterns, structure, instrument,
+result = rx.refine_sequential(patterns, structure, instrument, plan="mccusker_default",
                               x=temperatures, x_label="T (K)")
 ```
+
+Without `plan`, every pattern refines the parameters set to refine on the models you pass, as a single fit does ([Entry points](refinement.md#entry-points)).
+A `constrain` function can set more on one pattern.
+Where nothing is set to refine, or nobody has set the background or a phase's scale, the series raises a `ValueError`.
+It raises before the first fit, or at the pattern whose `prepare` or `constrain` left the choice open.
+It never quarantines a pattern for this.
 
 Both return a `SeriesResult`.
 The runner keeps more after a fit:
@@ -154,7 +160,8 @@ A series refines every parameter on each pattern, so `per_pattern` changes nothi
 ```python
 instrument.zero_shift.value = 0.00797
 series = rx.SequentialRefinement(structure, instrument)
-result = series.fit(patterns, declare=rx.Declaration(held=["instrument.zero_shift"]))
+result = series.fit(patterns, plan="mccusker_default",
+                    declare=rx.Declaration(held=["instrument.zero_shift"]))
 ```
 
 `shared` and `parametric` raise before any fit and name `rietx.refine_joint`, since one value across the patterns needs one least-squares problem.
@@ -173,7 +180,7 @@ def constrain(index, ref):
                   source="vars.B_site")
     ref.hold("phases.0.cell.*")
 
-result = series.fit(patterns, constrain=constrain)
+result = series.fit(patterns, plan="mccusker_default", constrain=constrain)
 ```
 
 Each pattern has its own parameter table, and `tie_equal` resolves its globs against the live one.
@@ -513,7 +520,7 @@ Each pair's two patterns are refitted cold and independently, with no warm start
 <!-- api-doc: no-exec — it refines a whole series and then refits the largest steps -->
 ```python
 result = rx.refine_sequential(patterns, structure, instrument, x=temperatures,
-                              verify_steps=3)
+                              plan="mccusker_default", verify_steps=3)
 ```
 
 Near 1 the step is in the data.

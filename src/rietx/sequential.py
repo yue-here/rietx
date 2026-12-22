@@ -185,7 +185,7 @@ import numbers
 import re
 import warnings
 from collections.abc import Callable, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -251,7 +251,7 @@ from .schemas.structure import (
 )
 from .strategy.parameter_interval import attach_stationary_intervals
 from .strategy.refit import REFIT_MODES, _collapse, _unseeded
-from .strategy.staged import CLOSING_STAGE_NAME, RefinementPlan, resolve_plan
+from .strategy.staged import CLOSING_STAGE_NAME, RefinementPlan, Stage, resolve_plan
 
 #: Converged first rungs needed before a caller's ``first_rung_factor`` bounds
 #: anything (WP-1127); read only once a factor is passed, the bound being off
@@ -453,8 +453,39 @@ def _labels_for(patterns: Sequence[PatternData],
     return unique_labels(out)
 
 
-def _ladder(base_plan: RefinementPlan, warm_plan: RefinementPlan, *,
-            staged: bool) -> list[tuple[str, RefinementPlan, bool]]:
+@dataclass(frozen=True)
+class _FlagPlan:
+    """A series' plan where the caller named none: each pattern's own flags.
+
+    Built per pattern and not once, because ``prepare`` and ``constrain`` can
+    add a phase, a tie or a variable to one (WP-2341).  ``edits`` are what the
+    ladder does to a named plan, applied in order to the one just built.
+    """
+
+    edits: tuple[Callable[[RefinementPlan], RefinementPlan], ...] = ()
+    #: the stages the series' own models give, ``None`` where a hook decides
+    n_stages: int | None = None
+
+    def then(self, edit: Callable[[RefinementPlan], RefinementPlan]) -> "_FlagPlan":
+        return replace(self, edits=(*self.edits, edit))
+
+    def build(self, ref: Refinement, mode: Mode) -> RefinementPlan:
+        """``ref``'s plan, or the refusal :meth:`Refinement.fit` would raise."""
+        plan = ref._plan_from_flags(mode)
+        ref._refuse_unhonoured_settings(plan, mode)
+        for edit in self.edits:
+            plan = edit(plan)
+        return plan
+
+
+def _edited(plan: "RefinementPlan | _FlagPlan",
+            edit: Callable[[RefinementPlan], RefinementPlan]
+            ) -> "RefinementPlan | _FlagPlan":
+    return plan.then(edit) if isinstance(plan, _FlagPlan) else edit(plan)
+
+
+def _ladder(base_plan: RefinementPlan | _FlagPlan, warm_plan: RefinementPlan | _FlagPlan, *,
+            staged: bool) -> list[tuple[str, RefinementPlan | _FlagPlan, bool]]:
     """``(rung, plan, warm)`` for one warm-startable pattern, in ladder order.
 
     Three rungs under the default ``refit="single"`` — the collapsed warm refit,
@@ -476,9 +507,9 @@ def _ladder(base_plan: RefinementPlan, warm_plan: RefinementPlan, *,
     one, so once any attempt clears the trigger the best one does too.
     """
     first = "warm_staged" if staged else "warm"
-    rungs: list[tuple[str, RefinementPlan, bool]] = [(first, warm_plan, True)]
+    rungs: list[tuple[str, RefinementPlan | _FlagPlan, bool]] = [(first, warm_plan, True)]
     if not staged:
-        rungs.append(("warm_staged", _unseeded(base_plan), True))
+        rungs.append(("warm_staged", _edited(base_plan, _unseeded), True))
     rungs.append(("cold", base_plan, False))
     return rungs
 
@@ -541,7 +572,8 @@ def _stage_peak(result: RefinementResult) -> int:
     return max((s.n_iterations for s in result.stages), default=0)
 
 
-def _bounded_plan(plan: RefinementPlan, budget_nfev: int | None) -> RefinementPlan:
+def _bounded_plan(plan: "RefinementPlan | _FlagPlan", budget_nfev: int | None
+                  ) -> "RefinementPlan | _FlagPlan":
     """``plan`` with each stage's evaluation budget capped at ``budget_nfev``.
 
     ``Stage.max_iter`` is in *iterations* and the solver caps *evaluations* at
@@ -555,6 +587,10 @@ def _bounded_plan(plan: RefinementPlan, budget_nfev: int | None) -> RefinementPl
     if budget_nfev is None:
         return plan
     cap = max(1, -(-budget_nfev // NFEV_PER_ITERATION))
+    if isinstance(plan, _FlagPlan):
+        # every stage it builds carries the default cap
+        return (plan if cap >= Stage("", []).max_iter
+                else plan.then(lambda built: _bounded_plan(built, budget_nfev)))
     stages = [replace(s, max_iter=min(s.max_iter, cap)) for s in plan.stages]
     if all(new.max_iter == old.max_iter
            for new, old in zip(stages, plan.stages, strict=True)):
@@ -562,8 +598,8 @@ def _bounded_plan(plan: RefinementPlan, budget_nfev: int | None) -> RefinementPl
     return replace(plan, stages=stages)
 
 
-def _cut_by_bound(result: RefinementResult, plan: RefinementPlan,
-                  bounded: RefinementPlan) -> bool:
+def _cut_by_bound(result: RefinementResult, plan: "RefinementPlan | _FlagPlan",
+                  bounded: "RefinementPlan | _FlagPlan") -> bool:
     """Did the first-rung bound stop any stage of ``result`` (WP-2003, C3)?
 
     Read off the rung's **own stages**, never ``result.status``: that is the
@@ -578,6 +614,8 @@ def _cut_by_bound(result: RefinementResult, plan: RefinementPlan,
     """
     if bounded is plan:
         return False
+    if isinstance(plan, _FlagPlan):       # the bound lowered every stage's cap
+        return any(s.status == "max_iter" for s in result.stages)
     capped = {new.name for new, old in zip(bounded.stages, plan.stages, strict=True)
               if new.max_iter < old.max_iter}
     if bounded.stages and bounded.stages[-1].name in capped:
@@ -1328,7 +1366,7 @@ class SequentialRefinement:
             x_label: str = "index",
             labels: Sequence[str] | None = None,
             mode: Mode = "rietveld",
-            plan: RefinementPlan | PlanSpec | str = "mccusker_default",
+            plan: RefinementPlan | PlanSpec | str | None = None,
             refit: str = "single",
             two_theta_limits: tuple[float, float] | None = None,
             direction: str = "forward",
@@ -1359,7 +1397,13 @@ class SequentialRefinement:
             The series coordinate (temperature, time, pressure …) and its name.
             Without one the pattern index is the axis, and ``x_label`` says so.
         plan, refit:
-            ``plan`` runs on the first pattern (cold) and on any reseeded one.
+            Without a ``plan``, every pattern refines the parameters set to
+            refine on the models the series was built with, as
+            :meth:`Refinement.fit <rietx.refine.Refinement.fit>` does, and is
+            refused before the first fit when that leaves a choice open.
+            ``prepare`` and ``constrain`` may set more on a pattern.  A named
+            plan is the same for every pattern.
+            The plan runs on the first pattern (cold) and on any reseeded one.
             ``refit="single"`` (default) collapses it into one stage freeing
             the same set for every subsequent pattern; ``refit="stages"``
             re-walks the whole staged plan from the warm state, and so does a
@@ -1622,11 +1666,23 @@ class SequentialRefinement:
         xs = [None] * len(patterns) if x is None else [float(v) for v in x]
         if x is not None and x_label == "index":
             x_label = "x"
-        base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
+        base_plan: RefinementPlan | _FlagPlan
+        if plan is not None:
+            base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
+        else:
+            base_plan = _FlagPlan()
+            if prepare is None and constrain is None:
+                # the models are every pattern's, so what the first would
+                # refuse is refused here, before a run is recorded.  A hook
+                # can settle it, so with one the first pattern is asked.
+                with _refined_state():
+                    built = base_plan.build(
+                        Refinement(self.structure, self.instrument), mode)
+                base_plan = replace(base_plan, n_stages=len(built.stages))
         pawley_any = mode == "pawley" or any(
             ph.intensities == "pawley" for ph in self.structure.phases)
         if (pawley_any and self.carry_hkl_intensities
-                and base_plan.closing_window_tol is None):
+                and getattr(base_plan, "closing_window_tol", None) is None):
             # Ruled 2026-11-19 (WP-2222) on a drift along a carried chain:
             # on the ten-pattern ramp of tests/test_pawley.fap_series, Rwp
             # rose to 0.0407 at pattern 5 against about 0.034 with the
@@ -1641,13 +1697,14 @@ class SequentialRefinement:
             # same chain keeps the solver's 1e-9 stop rather than the shift
             # test, for the same reason (WP-2317 R6): what one pattern leaves
             # in its intensities, the next one inherits.
-            base_plan = replace(base_plan, closing_window_tol=CLOSING_WINDOW_TOL,
-                                shift_over_esd_tol=None)
+            base_plan = _edited(base_plan, lambda p: replace(
+                p, closing_window_tol=CLOSING_WINDOW_TOL, shift_over_esd_tol=None))
         # A plan that fixes is refit stage by stage (WP-2208): one stage cannot
         # replay a fix a later stage undoes, so the collapse would free what
         # the plan left fixed.  The entry's ``rung`` reads "warm_staged".
-        staged = refit == "stages" or any(s.turn_off for s in base_plan.stages)
-        warm_plan = _unseeded(base_plan) if staged else _collapse(base_plan)
+        staged = refit == "stages" or (isinstance(base_plan, RefinementPlan)
+                                       and any(s.turn_off for s in base_plan.stages))
+        warm_plan = _edited(base_plan, _unseeded if staged else _collapse)
         ladder = _ladder(base_plan, warm_plan, staged=staged)
 
         order = list(range(len(patterns)))
@@ -1713,7 +1770,8 @@ class SequentialRefinement:
             record.write_series(
                 "header", patterns=patterns, labels=names, xs=xs, x_label=x_label,
                 direction=direction, mode=mode, carry=self.carry,
-                n_stages=len(base_plan.stages), limits=two_theta_limits,
+                n_stages=(base_plan.n_stages if isinstance(base_plan, _FlagPlan)
+                          else len(base_plan.stages)), limits=two_theta_limits,
                 relative=_relative_paths(self.structure, self.instrument),
                 angles=_angle_paths(self.structure, self.instrument),
                 **self._numbering.stamp())
@@ -2354,6 +2412,13 @@ class SequentialRefinement:
                 _keep_held_values(ref, hold_source, hold_vars or {},
                                   (self.structure, self.instrument), self.carry)
         _carry_variables(ref, previous_vars or {}, self.carry)
+        if isinstance(plan, _FlagPlan):
+            # outside the guard below: a setting nobody made is the caller's
+            # to answer, never a rung that lost
+            try:
+                plan = plan.build(ref, mode)
+            except ValueError as exc:
+                raise ValueError(f"pattern {index} ({label!r}): {exc}") from None
         try:
             result = ref.fit(data, mode=mode, plan=plan,
                              two_theta_limits=two_theta_limits,

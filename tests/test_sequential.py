@@ -175,7 +175,7 @@ def test_tied_cell_edges_travel_with_the_series(thermal_series):
 def test_series_axis_defaults_to_the_pattern_index(thermal_patterns):
     """No coordinate given ⇒ the axis is the index, and x_label says so."""
     structure, ins = _start_models()
-    series = refine_sequential(thermal_patterns[:2], structure, ins)
+    series = refine_sequential(thermal_patterns[:2], structure, ins, plan="mccusker_default")
     assert series.x_label == "index"
     assert series.x == [0.0, 1.0]
     assert series.labels == ["p000", "p001"]
@@ -311,7 +311,7 @@ def test_a_carry_pattern_matching_nothing_warns_before_the_first_fit():
                                          r"nothing for 'phases\.\*\.cel\.\*'"):
         # warned before any fit: the refusal one line later stops this one
         with pytest.raises(ValueError, match="reseed_factor"):
-            series.fit([_simulate(A0, seed=11)], reseed_factor=True)
+            series.fit([_simulate(A0, seed=11)], reseed_factor=True, plan="mccusker_default")
     assert _carry_findings(structure, instrument, ["*"]) == []
 
 
@@ -1162,8 +1162,10 @@ def test_refit_single_agrees_with_refit_stages(thermal_patterns):
     different protocol.  The iteration counts are reported, never asserted:
     which one is cheaper is a measurement (see the WP acceptance)."""
     patterns = thermal_patterns[:4]
-    staged = refine_sequential(*(patterns, *_start_models()), refit="stages")
-    single = refine_sequential(*(patterns, *_start_models()), refit="single")
+    staged = refine_sequential(*(patterns, *_start_models()), refit="stages",
+        plan="mccusker_default")
+    single = refine_sequential(*(patterns, *_start_models()), refit="single",
+        plan="mccusker_default")
 
     a_staged = np.asarray(staged.trajectory("phases.0.cell.a").value)
     a_single = np.asarray(single.trajectory("phases.0.cell.a").value)
@@ -1196,10 +1198,10 @@ def test_a_reseed_factor_is_finite_and_positive_or_refused(factor):
     non-finite or a non-positive factor is refused by name before any fit."""
     with pytest.raises(ValueError, match="reseed_factor"):
         SequentialRefinement(*_start_models()).fit(
-            [_simulate(A0, seed=1)], reseed_factor=factor)
+            [_simulate(A0, seed=1)], reseed_factor=factor, plan="mccusker_default")
     with pytest.raises(TypeError, match="reseed_factor"):
         SequentialRefinement(*_start_models()).fit(
-            [_simulate(A0, seed=1)], reseed_factor="1.25")
+            [_simulate(A0, seed=1)], reseed_factor="1.25", plan="mccusker_default")
 
 
 def test_better_prefers_convergence_then_rwp():
@@ -1216,7 +1218,7 @@ def test_reseed_records_both_fits_and_emits_a_diagnostic(thermal_patterns):
     still reported, and the iterations of both count against the series."""
     structure, ins = _start_models()
     series = SequentialRefinement(structure, ins).fit(
-        thermal_patterns[:3], reseed_factor=1.0)
+        thermal_patterns[:3], reseed_factor=1.0, plan="mccusker_default")
     assert len(series) == 3
     for entry in series:
         if entry.reseeded:
@@ -2431,7 +2433,7 @@ def test_the_step_ranks_first_and_the_value_is_left_alone(jump_patterns):
     and no row is re-measured unless the caller asks: ``cold_ratio`` stays
     ``None`` (WP-1003's absent-for-cause rule)."""
     structure, ins = _start_models()
-    series = refine_sequential(jump_patterns, structure, ins)
+    series = refine_sequential(jump_patterns, structure, ins, plan="mccusker_default")
     assert "SEQUENTIAL_DISCONTINUITY" not in [d.code for d in series.diagnostics]
     cell = [s for s in series.steps if s.path == "phases.0.cell.a"]
     assert len(cell) == 5                       # every consecutive pair
@@ -2451,7 +2453,8 @@ def test_verified_step_reproduces_a_real_step(jump_patterns):
     saw each other.  The fixture's step is injected into the *specimen*, so
     the honest answer is a ratio of 1."""
     structure, ins = _start_models()
-    series = refine_sequential(jump_patterns, structure, ins, verify_steps=3)
+    series = refine_sequential(jump_patterns, structure, ins, verify_steps=3,
+        plan="mccusker_default")
     step = next(s for s in series.steps
                 if s.path == "phases.0.cell.a" and s.indices == (2, 3))
     assert step.cold_ratio == pytest.approx(1.0, abs=0.1)
@@ -2471,7 +2474,7 @@ def test_verified_step_renders_for_inspection(jump_patterns):
     structure, ins = _start_models()
     runner = SequentialRefinement(structure, ins)
     series = runner.fit(jump_patterns, labels=[f"p{k}" for k in range(6)],
-                        verify_steps=1)
+                        verify_steps=1, plan="mccusker_default")
     out = Path(__file__).parent / "output"
     out.mkdir(exist_ok=True)
     plot_trajectory(series, [series.steps[0].path],
@@ -2487,8 +2490,9 @@ def test_verification_moves_no_fitted_value(jump_patterns):
     """The post-walk guarantee: a check that changed the answer would be a
     ladder rung, and the module docstring says why this cannot be one."""
     structure, ins = _start_models()
-    plain = refine_sequential(jump_patterns, structure, ins)
-    checked = refine_sequential(jump_patterns, structure, ins, verify_steps=3)
+    plain = refine_sequential(jump_patterns, structure, ins, plan="mccusker_default")
+    checked = refine_sequential(jump_patterns, structure, ins, verify_steps=3,
+        plan="mccusker_default")
     for a, b in zip(plain.entries, checked.entries, strict=True):
         assert a.rung == b.rung and a.status == b.status
         assert a.n_iterations == b.n_iterations
@@ -3178,7 +3182,7 @@ def test_forward_and_backward_chains_agree_on_a_clean_series(thermal_patterns):
     whichever neighbour it started from, so no parameter is path-dependent."""
     structure, ins = _start_models()
     series = refine_sequential(thermal_patterns[:5], structure, ins,
-                               direction="both")
+                               direction="both", plan="mccusker_default")
     assert series.direction == "both"
     # every gap is recorded, the cell's under the 3 esds the removed code read
     cell = [g for g in series.direction_gaps if g.path == "phases.0.cell.a"]
@@ -3352,7 +3356,7 @@ def test_one_tree_per_pattern_cross_linked(thermal_patterns, tmp_path):
     is N trees; the chain is recorded as notes on each root node."""
     structure, ins = _start_models()
     series = SequentialRefinement(structure, ins, history=tmp_path / "hist")
-    series.fit(thermal_patterns[:3], labels=["t0", "t1", "t2"])
+    series.fit(thermal_patterns[:3], labels=["t0", "t1", "t2"], plan="mccusker_default")
 
     for name in ("t0", "t1", "t2"):
         assert (tmp_path / "hist" / f"{name}.jsonl").exists()
@@ -3380,7 +3384,7 @@ def test_the_backward_pass_writes_its_own_logs(thermal_patterns, tmp_path):
     to ``<label>.backward.jsonl``."""
     structure, ins = _start_models()
     series = SequentialRefinement(structure, ins, history=tmp_path / "h")
-    series.fit(thermal_patterns[:2], labels=["a", "b"], direction="both")
+    series.fit(thermal_patterns[:2], labels=["a", "b"], direction="both", plan="mccusker_default")
 
     for name in ("a", "b"):
         forward = tmp_path / "h" / f"{name}.jsonl"
@@ -3405,7 +3409,7 @@ def test_a_rerun_into_a_used_history_directory_is_refused_before_any_fit(
     (hist / "a.jsonl").write_text("\n", encoding="utf-8")       # empty: holds no tree
     series = SequentialRefinement(structure, ins, history=hist)
     with pytest.raises(FileExistsError, match=r"\(b\.cold\.jsonl\)") as caught:
-        series.fit(thermal_patterns[:2], labels=["a", "b"])
+        series.fit(thermal_patterns[:2], labels=["a", "b"], plan="mccusker_default")
     assert str(hist) in str(caught.value)
     assert sorted(f.name for f in hist.iterdir()) == ["a.jsonl", "b.cold.jsonl", "bb.jsonl"]
 
@@ -3418,7 +3422,7 @@ def test_lebail_series_carries_extracted_intensities(thermal_patterns):
     carry them pattern to pattern rather than re-seeding flat every time."""
     structure, ins = _start_models()
     series = refine_sequential(thermal_patterns[:3], structure, ins,
-                               mode="lebail")
+                               mode="lebail", plan="mccusker_default")
     assert series.mode == "lebail"
     assert all(e.status == "converged" for e in series)
     assert all(e.qpa is None for e in series)      # Le Bail scales are degenerate
@@ -3434,13 +3438,13 @@ def test_argument_validation(thermal_patterns):
     structure, ins = _start_models()
     seq = SequentialRefinement(structure, ins)
     with pytest.raises(ValueError, match="at least one pattern"):
-        seq.fit([])
+        seq.fit([], plan="mccusker_default")
     with pytest.raises(ValueError, match="unknown refit .nope.; refit takes"):
-        seq.fit(thermal_patterns[:1], refit="nope")
+        seq.fit(thermal_patterns[:1], refit="nope", plan="mccusker_default")
     with pytest.raises(ValueError, match="unknown direction .sideways.; direction takes"):
-        seq.fit(thermal_patterns[:1], direction="sideways")
+        seq.fit(thermal_patterns[:1], direction="sideways", plan="mccusker_default")
     with pytest.raises(ValueError, match="x has 2 entries"):
-        seq.fit(thermal_patterns[:1], x=[1.0, 2.0])
+        seq.fit(thermal_patterns[:1], x=[1.0, 2.0], plan="mccusker_default")
     with pytest.raises(ValueError, match="unknown plan preset"):
         seq.fit(thermal_patterns[:1], plan="does_not_exist")
 

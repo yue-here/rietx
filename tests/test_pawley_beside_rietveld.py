@@ -187,7 +187,7 @@ def test_a_joint_fit_refuses_a_pawley_phase_beside_rietveld_ones():
     s, ins = _models()
     joint = JointRefinement(s, [ins, ins.model_copy(deep=True)])
     with pytest.raises(NotImplementedError, match="joint fit"):
-        joint.fit([_pattern(), _pattern(2)], mode="rietveld")
+        joint.fit([_pattern(), _pattern(2)], mode="rietveld", plan="mccusker_default")
 
 
 def test_a_report_reads_a_mixed_fit(mixed_fit):

@@ -1297,7 +1297,7 @@ def test_the_multi_histogram_entry_names_which_histogram(tof_pattern, cw_models)
                      intensity=[10.0] * 200)
     with pytest.raises(ValueError) as exc:
         rx.JointRefinement(structure, [instrument, instrument]).fit(
-            [cw, tof_pattern])
+            [cw, tof_pattern], plan="mccusker_default")
     _assert_authored(exc, "JointRefinement.fit(), pattern 1 of 2")
 
 
@@ -1306,7 +1306,7 @@ def test_the_sequential_entry_names_which_pattern(tof_pattern, cw_models):
     cw = PatternData(two_theta=[10.0 + 0.02 * i for i in range(200)],
                      intensity=[10.0] * 200)
     with pytest.raises(ValueError) as exc:
-        rx.refine_sequential([cw, tof_pattern], structure, instrument)
+        rx.refine_sequential([cw, tof_pattern], structure, instrument, plan="mccusker_default")
     _assert_authored(exc, "refine_sequential(), pattern 1 of 2")
 
 

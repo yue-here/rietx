@@ -3227,6 +3227,8 @@ class Refinement:
         #: starting intervals of their own, and so does every package fit
         #: built without one (``strategy.magnetic._fit``).
         self._auto_intervals = True
+        #: a trial that evaluates and refines nothing (:meth:`_evaluated`)
+        self._evaluating = False
         #: the rows a package trial holds fixed, each on its own (WP-2341,
         #: A9; :meth:`_pin`).  Empty on every tree a caller holds.
         self._pins: tuple[str, ...] = ()
@@ -4379,6 +4381,10 @@ class Refinement:
         matched = [e.path for e in table.entries
                    if any(fnmatch.fnmatchcase(e.path, g) for g in globs)]
         targets = [p for p in matched if table.takes_setting(p, user_ties)]
+        if vary is True:
+            # a wildcard skips the box at zero, as a stage's glob does (WP-2324)
+            targets = [p for p in targets
+                       if not table._box_glob_skip(by_path[p], globs)]
         _refuse_part_of_a_rotation(targets, table)
         before = {e.path: (table.setting(e.path), e.vary) for e in table.entries}
         # all or nothing, so the refusal below leaves the models as it found them
@@ -5363,10 +5369,11 @@ class Refinement:
         (WP-2303); one matching parameters none of which is fixed stays
         silent, so a repeated sweep says nothing.
 
-        A released parameter stays **fixed** at its current value until a
-        stage of the plan frees it.  Withdrawing a fix is not a decision to
-        move the parameter, and the plan, or ``set_vary(path, True)``, is where
-        that decision is spelled.
+        A released parameter stays **fixed** at its current value until
+        ``set_vary(path, True)`` or a stage of a named plan frees it.
+        Withdrawing a fix is not a decision to move the parameter.  Where other
+        parameters are set to refine the call **warns** so, since a fit with no
+        plan refines those and leaves the released one alone.
 
         A DOF the table holds to fix a floating origin (``Phase.floating_origin``,
         WP-1912) is released by setting that field back to ``None``, recorded
@@ -5465,6 +5472,16 @@ class Refinement:
                 changed = [e.path for e in after.entries
                            if table.setting(e.path) != after.setting(e.path)]
         _warn_each(empty)
+        released_now = sorted(set(hits) | set(origin_hits))
+        if table.paths_with_setting(True) and released_now:
+            shown = released_now[:10]
+            warnings.warn(
+                f"unhold released {', '.join(shown)}"
+                + (f" and {len(released_now) - 10} more" if len(released_now) > 10 else "")
+                + ", and nothing sets them to refine: a fit with no plan refines "
+                "the parameters set to refine and leaves these at their values. "
+                f"ref.set_vary({shown!r}, True) refines them.",
+                UserWarning, stacklevel=2)
         return sorted(set(hits) | set(changed) | set(origin_hits))
 
     def _declare_ties(self, spec: "dict[str, tuple[list[tuple[str, float]], float]]"
@@ -7347,57 +7364,14 @@ class Refinement:
     def _plan_from_flags(self, mode: Mode) -> RefinementPlan:
         """The plan of a fit that named none: the rows set ``True``, in order.
 
-        Two refusals, both before any work (WP-2341):
-
-        - Nothing is set to refine.  The package picks no set of its own.
-        - A phase refined by its structure has a scale nobody decided on.  Its
-          intensities would be computed at whatever scale it was built with,
-          and the fit would report ``converged``.  It is how a phase added
-          after the flags were set, or a Rietveld fit after
-          ``use_preset("pawley_default")``, is caught.
+        :func:`_read_flags` says what refines and what nobody decided, and
+        :func:`_refuse_flags` refuses before any work (WP-2341).
         """
         _refuse_without_phases(self.structure, "fit")
         table = self._table_for(self.structure)
-        wanted = table.would_free(table.paths_with_setting(True))
-        pmodes = phase_modes(self.structure, mode)
-        moves = wanted
-        if _force_fixes(pmodes):
-            reach = table.entry_reach()
-            moves = [p for p in wanted
-                     if not mode_fixed_column(reach.get(p, [p]), pmodes)]
-        if not moves:
-            names = [n for n, info in PLAN_INFO.items() if _is_flags_alone(n)
-                     and (mode in info.modes or n == "mccusker_default")]
-            what = (f"every parameter set to refine is fixed by mode={mode!r}"
-                    if wanted else "no parameter is set to refine")
-            raise ValueError(
-                f"{what}, so fit() has nothing to do. Set the parameters to "
-                "refine, ref.set_vary([...], True), or start from a preset, "
-                f"ref.use_preset(preset) with one of {names}. "
-                "ref.parameters() lists every parameter.")
-        undecided = [f"phases.{i}.scale" for i in range(len(self.structure.phases))]
-        by_path = {e.path: e for e in table.entries}
-        undecided = [p for p in undecided
-                     if (e := by_path.get(p)) is not None and e.tie is None
-                     and not e.locked and not e.held and table.setting(p) is None
-                     and not mode_fixed_column([p], pmodes)]
-        if undecided:
-            who = ", ".join(f"{p} ({self.structure.phases[int(p.split('.')[1])].name})"
-                            for p in undecided)
-            raise ValueError(
-                f"nobody has said whether to refine {who}, and a phase's scale "
-                "sets the height of every peak it has. Refine it, "
-                f"ref.set_vary({undecided!r}, True), or keep the value it "
-                f"has, ref.set_vary({undecided!r}, False). A phase added "
-                "after the flags were set has none of its own: check its other "
-                "parameters too, or call ref.use_preset(preset) again.")
-        plan = plan_from_flags(moves)
-        # a flag the mode fixes frees nothing, so it earns no stage of its own;
-        # named in the last one, it is dropped there and recorded
-        # (``StageResult.fixed_by_mode``)
-        kept = set(moves)
-        plan.stages[-1].turn_on += [p for p in wanted if p not in kept]
-        return plan
+        flags = _read_flags(table, self.structure, self.instrument, mode)
+        _refuse_flags([flags], mode)
+        return _flag_plan(flags.moves, flags.mode_fixed, flags.reach)
 
     def _refuse_unhonoured_settings(self, plan: RefinementPlan, mode: Mode) -> None:
         """Refuse, before any work, a refine setting ``plan`` cannot honour (WP-2341).
@@ -7419,7 +7393,7 @@ class Refinement:
         (``StageResult.fixed_by_mode``).  A plan with no stages is refused by
         the runner, in its own words.
         """
-        if not plan.stages:
+        if not plan.stages or self._evaluating:
             return
         # most fits set nothing to refine, and the models' own text says so
         # without the table build the derived rows need
@@ -8878,6 +8852,8 @@ class Refinement:
         mode and the limits are this refinement's own, the last fit's.
         """
         trial = self._trial(record=False)
+        # it frees nothing, so no setting is asked of it
+        trial._evaluating = True
         trial.fit(data, mode=mode or self._mode,
                   two_theta_limits=(two_theta_limits if two_theta_limits is not None
                                     else self._two_theta_limits),
@@ -16670,6 +16646,168 @@ def estimate_mu_r(structure: Structure, instrument: Instrument) -> float | None:
         geom.capillary_radius_mm, geom.packing_fraction,
         source_kind=instrument.source.kind)
     return mu_r
+
+
+#: The row a peak equation's coefficients refine beside, by what the equation
+#: acts on: a flag-driven fit places them with the term they add to.
+_EQUATION_ACTS_AS = {
+    "gauss_fwhm": "instrument.profile.w", "gauss_fwhm_squared": "instrument.profile.w",
+    "lor_fwhm": "instrument.profile.y", "shift": "instrument.zero_shift",
+    "tail_extent": "instrument.geometry.axial_sl",
+    "intensity_factor": "phases.0.preferred_orientation.r"}
+
+
+@dataclasses.dataclass(frozen=True)
+class _Flags:
+    """What the refine settings on one table ask a fit that named no plan for."""
+
+    #: the free rows set ``True`` that this fit's intensity mode lets move
+    moves: list[str]
+    #: the rows set ``True`` that the mode fixes, recorded on the last stage
+    mode_fixed: list[str]
+    #: undecided row → the rows it decides (itself, or what follows it)
+    undecided: dict[str, list[str]]
+    #: every row → the rows it moves, for the order they are freed in
+    reach: dict[str, list[str]]
+    #: the rows set ``False``, which a preset leaves alone
+    fixed: list[str]
+    names: list[str]
+
+
+def _read_flags(table: ParameterTable, structure: Structure,
+                instrument: Instrument, mode: Mode,
+                carriers: Iterable[str] = ()) -> _Flags:
+    """Read a table's refine settings for a fit that named no plan (WP-2341).
+
+    Three kinds of row need an answer from the caller, and one nobody decided
+    is ``undecided``.  Each is asked of what drives the row, so a scale tied to
+    a named variable asks for the variable.
+
+    - The scale of a phase fitted by its structure.  At the value it was built
+      with, every intensity is wrong and the fit still reports ``converged``.
+      It is how a phase added after the flags were set is caught, and a
+      Rietveld fit after ``use_preset("pawley_default")``.
+    - The background, for the same reason.  It is how a background replaced
+      after the flags were set is caught.
+    - A row set to refine that follows another one.  It cannot move by itself,
+      so its setting would be ignored.
+
+    ``carriers`` are undecided rows a joint fit counts as set to refine: what
+    an equation or a tie put a flagged row on.
+    """
+    reach = table.entry_reach()
+    by_path = {e.path: e for e in table.entries}
+    pmodes = phase_modes(structure, mode)
+    forced = _force_fixes(pmodes)
+    flagged = table.paths_with_setting(True)
+    wanted = table.would_free([*flagged, *carriers])
+    fixed_now = [p for p in wanted if forced and mode_fixed_column(reach[p], pmodes)]
+    moves = [p for p in wanted if p not in set(fixed_now)]
+    drivers: dict[str, list[str]] = {}
+    for source, rows in reach.items():
+        for row in rows:
+            if row != source:
+                drivers.setdefault(row, []).append(source)
+    asked = [p for p in by_path
+             if p.startswith("instrument.background.")
+             or (p.startswith("phases.") and p.endswith(".scale")
+                 and p.count(".") == 2)]
+    asked += [p for p in flagged if by_path[p].tie is not None]
+    undecided: dict[str, list[str]] = {}
+    moving = set(moves)
+    for row in dict.fromkeys(asked):
+        if forced and mode_fixed_column([row], pmodes):
+            continue
+        sources = drivers.get(row, []) if by_path[row].tie is not None else [row]
+        sources = [q for q in sources if by_path[q].tie is None]
+        if moving.intersection(sources):
+            continue
+        for q in sources:
+            if (table.setting(q) is None and not by_path[q].locked
+                    and not by_path[q].held):
+                undecided.setdefault(q, []).append(row)
+    acts_as = {f"{at}.peak_equations.{j}.{name}": _EQUATION_ACTS_AS[eq.target]
+               for at, owner in [("instrument", instrument),
+                                 *((f"phases.{i}", ph)
+                                   for i, ph in enumerate(structure.phases))]
+               for j, eq in enumerate(owner.peak_equations)
+               for name in eq.coefficients}
+    if acts_as:
+        reach = {p: [*rows, *(acts_as[r] for r in rows if r in acts_as)]
+                 for p, rows in reach.items()}
+    box = [p for p in moves if p in ParameterTable._BOX_PATHS]
+    if box and all(by_path[p].value == 0.0 for p in ParameterTable._BOX_PATHS
+                   if p in by_path):
+        raise ValueError(
+            f"{', '.join(box)} set to refine with box_a = box_b = 0: a centred "
+            "box is even in its width, so no step can leave zero.  Start one of "
+            "them off zero, e.g. ref.set_values({"
+            f"{box[0]!r}: 0.1}}), or fix it with ref.set_vary({box!r}, False)")
+    return _Flags(moves, fixed_now, undecided, reach,
+                  table.paths_with_setting(False), [ph.name for ph in structure.phases])
+
+
+def _refuse_flags(patterns: "Sequence[_Flags]", mode: Mode, *,
+                  row: "Callable[[int, str], str]" = lambda h, path: path) -> None:
+    """Refuse a fit with no plan whose refine settings leave a choice open.
+
+    ``patterns`` is one table's :class:`_Flags`, or one per pattern of a joint
+    fit, whose ``row`` spells a pattern's row as the joint table does.
+    """
+    if not any(f.moves for f in patterns):
+        names = [n for n, info in PLAN_INFO.items() if _is_flags_alone(n)
+                 and (mode in info.modes or n == "mccusker_default")]
+        what = (f"every parameter set to refine is fixed by mode={mode!r}"
+                if any(f.mode_fixed for f in patterns)
+                else "no parameter is set to refine")
+        fixed = len({row(h, p) for h, f in enumerate(patterns) for p in f.fixed})
+        raise ValueError(
+            f"{what}, so fit() has nothing to do. Set the parameters to "
+            "refine, ref.set_vary([...], True), or start from a preset, "
+            f"ref.use_preset(preset) with one of {names}. "
+            + (f"A preset leaves the {fixed} parameter(s) you fixed as they "
+               'are; ref.set_vary("*", None) clears every setting first. '
+               if fixed else "")
+            + "ref.parameters() lists every parameter.")
+    follows: dict[str, str] = {}
+    paths: list[str] = []
+    for h, f in enumerate(patterns):
+        background = [p for p in f.undecided if p.startswith("instrument.background.")]
+        whole = len(background) > 3 and len(background) == sum(
+            p.startswith("instrument.background.") for p in f.reach)
+        for q, rows in f.undecided.items():
+            name = row(h, q)
+            if whole and q in background:
+                name = row(h, "instrument.background.*")
+            elif q.startswith("phases.") and q.endswith(".scale") and q in rows:
+                follows[name] = f" ({f.names[int(q.split('.')[1])]})"
+            elif q not in rows:
+                follows[name] = f", which {row(h, rows[0])} follows"
+            paths.append(name)
+    paths = list(dict.fromkeys(paths))
+    if not paths:
+        return
+    who = "; ".join(p + follows.get(p, "") for p in paths)
+    raise ValueError(
+        f"nobody has said whether to refine {who}. A fit needs an answer for "
+        "the background, for the scale of each phase, and for whatever a "
+        "parameter set to refine follows. Refine them, "
+        f"ref.set_vary({paths!r}, True), or keep the values they have, "
+        f"ref.set_vary({paths!r}, False). A phase or a background added after "
+        "the flags were set has none of its own: check its other parameters "
+        "too, or call ref.use_preset(\"mccusker_default\") again.")
+
+
+def _flag_plan(moves: list[str], mode_fixed: list[str],
+               reach: "Mapping[str, Sequence[str]]") -> RefinementPlan:
+    """:func:`plan_from_flags`, with the flags the mode fixes on its last stage.
+
+    Such a flag frees nothing, so it earns no stage of its own; named in the
+    last one, it is dropped there and recorded (``StageResult.fixed_by_mode``).
+    """
+    plan = plan_from_flags(moves, reach)
+    plan.stages[-1].turn_on += mode_fixed
+    return plan
 
 
 def _is_flags_alone(name: str) -> bool:

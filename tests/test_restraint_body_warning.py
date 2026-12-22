@@ -263,7 +263,7 @@ def test_a_joint_fit_tells_the_warning_once_at_the_top_level():
     pattern = PatternData(two_theta=tt.tolist(), intensity=(100.0 + 0.0 * tt).tolist())
     joint = JointRefinement(Structure(phases=[_phase([bond])]),
                                      [INS, INS.model_copy(deep=True)])
-    result = joint.fit([pattern, pattern])
+    result = joint.fit([pattern, pattern], plan="mccusker_default")
     found = [d for d in result.diagnostics if d.code == CODE]
     assert len(found) == 1 and found[0].level == "warning"
     assert "Drop the restraint" in found[0].suggestion

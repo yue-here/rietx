@@ -382,7 +382,7 @@ def test_a_series_is_watched_on_the_series_graphs(opened, agent, tmp_path, patte
     page = opened(where)
     expect(page.locator(".waiting")).to_contain_text("Waiting for a run in")
     agent.start("s = rx.refine_sequential([data] * 8, p.refinement.structure,"
-                " p.refinement.instrument, x=range(300, 380, 10), x_label='T (K)',"
+                " p.refinement.instrument, plan='mccusker_default', x=range(300, 380, 10), x_label='T (K)',"
                 f" label='heating ramp', telemetry={str(where)!r},"
                 " events=lambda e: e['kind'] == 'stage_end' and time.sleep(1.5))")
     rows = page.locator(".steppane table.places tbody tr")
@@ -422,7 +422,7 @@ def test_a_fit_with_no_project_shows_its_name_its_state_and_its_last_curve(
              f" data = rx.read_pattern({str(pattern_file)!r})")
     page = opened(where)
     agent.do("r = rx.Refinement(p.refinement.structure, p.refinement.instrument)"
-             f".fit(data, label='candidate 3', telemetry={str(where)!r})")
+             f".fit(data, plan='mccusker_default', label='candidate 3', telemetry={str(where)!r})")
     expect(page.locator(".topbar .name")).to_have_text("candidate 3", timeout=WAIT)
     expect(page.locator(".gtitle")).to_contain_text("Rwp", timeout=WAIT)
     expect(_status(page)).to_contain_text("Last fit finished")
@@ -439,7 +439,8 @@ def test_a_series_whose_process_died_shows_how_far_it_came(opened, agent, tmp_pa
              f" data = rx.read_pattern({str(pattern_file)!r})")
     page = opened(where)
     agent.start("rx.refine_sequential([data] * 4, p.refinement.structure, p.refinement.instrument,"
-                f" telemetry={str(where)!r}, events=lambda e: e['kind'] == 'fit_start'"
+                f" plan='mccusker_default', telemetry={str(where)!r},"
+                " events=lambda e: e['kind'] == 'fit_start'"
                 " and e['data'].get('series_index') == 2 and os._exit(1))")
     agent.proc.wait()
     expect(page.locator(".steppane .status")).to_have_text(

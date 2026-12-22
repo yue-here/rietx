@@ -91,7 +91,7 @@ def test_multi_histogram_entry_point_takes_the_solver(pattern):
     second.background = ins.background.model_copy(deep=True)
 
     multi = JointRefinement(structure, [ins, second], solver="lm")
-    result = multi.fit([pattern, pattern])
+    result = multi.fit([pattern, pattern], plan="mccusker_default")
     assert result.status in ("converged", "max_iter")
     assert result.statistics.rwp < 0.15
     assert result.provenance.solver == "lm"          # WP-0602 provenance

@@ -282,7 +282,7 @@ def test_a_series_names_the_job_and_the_row_still_prefers_the_member(
     structure, ins = perturbed_models()
     series = rx.SequentialRefinement(structure, ins, history=False)
     series.fit([pattern, pattern], x=[300.0, 400.0], x_label="T",
-               labels=["300C", "400C"], label="the ramp of 2026-09-16")
+               labels=["300C", "400C"], label="the ramp of 2026-09-16", plan="mccusker_default")
 
     (run,) = runs.discover(tmp_path)
     assert run.label == "the ramp of 2026-09-16"
@@ -551,7 +551,8 @@ def test_a_series_records_one_run_and_not_one_per_pattern(
     monkeypatch.chdir(tmp_path)
     structure, ins = perturbed_models()
     series = rx.SequentialRefinement(structure, ins, history=False)
-    series.fit([pattern, pattern, pattern], x=[300.0, 400.0, 500.0], x_label="T")
+    series.fit([pattern, pattern, pattern], x=[300.0, 400.0, 500.0], x_label="T",
+        plan="mccusker_default")
 
     found = runs.discover(tmp_path)
     assert len(found) == 1, [str(r.path) for r in found]
@@ -571,7 +572,8 @@ def test_the_status_says_which_pattern_a_series_is_on(
     monkeypatch.chdir(tmp_path)
     structure, ins = perturbed_models()
     series = rx.SequentialRefinement(structure, ins, history=False)
-    series.fit([pattern, pattern, pattern], x=[300.0, 400.0, 500.0], x_label="T")
+    series.fit([pattern, pattern, pattern], x=[300.0, 400.0, 500.0], x_label="T",
+        plan="mccusker_default")
 
     (run,) = runs.discover(tmp_path)
     status = run.status
@@ -657,7 +659,7 @@ def test_a_series_stays_running_until_the_whole_chain_is_done(
     structure, ins = perturbed_models()
     rx.SequentialRefinement(structure, ins, history=False).fit(
         [pattern, pattern, pattern], x=[300.0, 400.0, 500.0], x_label="T",
-        events=watch)
+        events=watch, plan="mccusker_default")
 
     assert len(seen) == 3
     assert seen[:2] == ["running", "running"], seen
@@ -764,7 +766,7 @@ def test_a_series_with_a_callers_events_still_gets_a_picture(
     structure, ins = perturbed_models()
     rx.SequentialRefinement(structure, ins, history=False).fit(
         [pattern, pattern], x=[300.0, 400.0], x_label="T",
-        events=str(tmp_path / "mine.jsonl"))
+        events=str(tmp_path / "mine.jsonl"), plan="mccusker_default")
     (run,) = runs.discover(tmp_path)
     assert run.has_snapshot is True
 

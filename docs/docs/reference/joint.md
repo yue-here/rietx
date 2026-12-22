@@ -15,9 +15,11 @@ A series of patterns of a changing specimen is a chain instead ([Sequential refi
 import rietx as rx
 
 joint = rx.JointRefinement(structure, [instrument_a, instrument_b])
-result = joint.fit([pattern_a, pattern_b], plan="mccusker_default")
+joint.use_preset("mccusker_default")                # or set_vary, row by row
+result = joint.fit([pattern_a, pattern_b])
 
-result = rx.refine_joint([pattern_a, pattern_b], structure, [instrument_a, instrument_b])
+result = rx.refine_joint([pattern_a, pattern_b], structure, [instrument_a, instrument_b],
+                         plan="mccusker_default")
 ```
 
 `refine_joint` is the same run as one call, with the patterns first.
@@ -31,7 +33,7 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `declare` | constructor, `refine_joint` | `None`, the empty `rietx.Declaration` | which parameters each pattern refines on its own, which they share, which are held, and which an equation computes ([Shared parameters](#shared-parameters)) |
 | `coordinates`, `variables` | constructor, `refine_joint` | `None` | the coordinate table and the named quantities an equation reads ([Parametric refinement](parametric.md)); the equations themselves go in `declare=rx.Declaration(parametric=[...])` |
 | `backend`, `solver` | constructor, `refine_joint` | `"numpy"`, `"lm"` | as for a single fit ([Entry points](refinement.md#entry-points)) |
-| `plan` | `fit`, `refine_joint` | `"mccusker_default"` | a preset name, a `RefinementPlan` or its `PlanSpec` |
+| `plan` | `fit`, `refine_joint` | `None`: the parameters set to refine ([What refines](#what-refines)) | a preset name, a `RefinementPlan` or its `PlanSpec` |
 | `mode` | `fit`, `refine_joint` | `"rietveld"` | `"rietveld"` or `"pawley"` ([Modes](#modes)); `"lebail"` raises `NotImplementedError` |
 | `two_theta_limits` | `fit`, `refine_joint` | `None` | one `(low, high)` for every pattern, or one per pattern |
 | `weights` | `fit`, `refine_joint` | `None`, 1.0 each | one positive relative weight per pattern's residual block |
@@ -42,12 +44,24 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `JointRefinement.n_patterns` | how many patterns there are |
 | `JointRefinement.mtable` | the joint parameter table: one ordinary table per pattern, threaded by a column map that folds the shared columns onto one |
 | `JointRefinement.parameters()` | every parameter as `ParameterRow`s, held rows included, under the joint names ([Shared parameters](#shared-parameters)) |
-| `JointRefinement.hold`, `unhold`, `tie`, `tie_equal`, `untie`, `add_variable`, `set_values`, `refit` | the steering verbs ([Steering a joint fit](#steering-a-joint-fit)) |
+| `JointRefinement.set_vary`, `use_preset`, `hold`, `unhold`, `tie`, `tie_equal`, `untie`, `add_variable`, `set_values`, `refit` | the steering verbs ([Steering a joint fit](#steering-a-joint-fit)) |
 | `JointRefinement.parametric` | the parametric declarations as resolved at construction ([Reference and scale](parametric.md#reference-and-scale)) |
 | `JointRefinement.fitted_structures`, `JointRefinement.fitted_instruments` | after a fit, each pattern's refined models; the shared parameters are identical across the structures |
 | `JointRefinement.result_` | after a fit, the result; `None` again once a verb edits the table, as on `Refinement`, while `refit` still restarts from that fit |
 | `JointRefinement.report` | the `FitReport` for one pattern ([Report per pattern](#report-per-pattern)) |
 | `JointRefinement.check_rigid_bodies`, `JointRefinement.geometry` | the single fit's rigid-body check and bonding table, which a joint fit does not have: each raises `NotImplementedError` naming the single-pattern route ([Rigid bodies](#rigid-bodies)) |
+
+## What refines
+
+A joint fit with no `plan` refines the parameters set to refine, as a single fit does ([Entry points](refinement.md#entry-points)).
+Set them with `JointRefinement.set_vary` and `JointRefinement.use_preset`, or on the models before you build the joint fit.
+A parameter each pattern has its own copy of takes that pattern's setting.
+A parameter the patterns share has one setting, so patterns whose models disagree on it are refused with a `ValueError` when the joint fit is built.
+A setting on a parameter that an equation drives refines the equation's coefficients.
+
+`fit` raises a `ValueError` before any work where nothing is set to refine, and where nobody has set the background or the scale of a phase in some pattern.
+The message names each such row.
+With a named plan, a parameter set to refine that no stage frees is refused too.
 
 ## Modes
 
@@ -157,6 +171,8 @@ result = joint.refit(patterns)                      # again from the answer, in 
 | Verb | Does |
 |---|---|
 | `JointRefinement.hold`, `JointRefinement.unhold` | a held row stays fixed whatever a plan frees; a stage whose glob reached one lists it on `StageResult.blocked_by_hold`, and the result says so once in `HOLD_BLOCKED_PLAN`; a bare glob holds every pattern's copy, a scoped one that pattern's; an unknown literal raises, and a pattern that matches no row warns, naming `JointRefinement.parameters()`; `unhold` warns the same way and stays silent where rows match but none is held, so a repeated sweep says nothing; a held row tied onto a variable keeps the variable fixed when a glob reaches the row, and follows it when the variable is freed another way (a glob naming `vars.{name}`, or one reaching another row tied onto it that is not held) |
+| `JointRefinement.set_vary` | `True` refines a row in every fit, `False` fixes it and `None` leaves it to a named plan; a bare glob sets every pattern's copy, a scoped one that pattern's; returns the rows it changed |
+| `JointRefinement.use_preset` | sets to refine every parameter a preset refines, in every pattern; a row already set keeps its setting |
 | `JointRefinement.tie`, `JointRefinement.tie_equal`, `JointRefinement.untie` | `Refinement.tie`'s keywords and refusals, `expression=` included (`tie_equal` also raises on an unknown literal path, whatever else its globs match, and `untie` warns on a pattern that matches no row and stays silent where rows match but none is a user tie); a bare target is tied in every pattern, each to its own source where the source is a per-pattern row; a `pattern.{h}.` target is tied in that pattern alone; `untie` matches as `unhold` does, so `untie("pattern.{h}.…")` releases one pattern's copy of a tie declared bare |
 | `JointRefinement.add_variable` | `vars.{name}`, one shared column (or one per pattern, where `declare=` says so) that a tie can name; a stage frees it through a glob naming it or reaching a row tied onto it, unless declared `vary=False` |
 | `JointRefinement.set_values` | values by row name, refused before any write as `Refinement.set_values` refuses them; the next fit starts there |
@@ -421,7 +437,7 @@ The fit records itself into one run directory however many patterns it holds.
 <!-- api-doc: no-exec — it refines the reader's own patterns -->
 ```python
 joint = rx.JointRefinement(structure, [instrument_a, instrument_b])
-result = joint.fit([pattern_a, pattern_b], events="joint.jsonl")
+result = joint.fit([pattern_a, pattern_b], plan="mccusker_default", events="joint.jsonl")
 ```
 
 The joint solve is one solve, so each event kind is emitted once per fit, stage or evaluation.

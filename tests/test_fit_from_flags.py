@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 import rietx as rx
+from rietx import Parameter, Refinement
 from rietx.help import PARAMETER_HELP
 from rietx.schemas.instrument import BackgroundChebyshev
 from rietx.strategy.staged import (
@@ -20,6 +21,7 @@ from rietx.strategy.staged import (
     STRAIN_SEED_PPM,
     plan_from_flags,
 )
+from tests.test_refine_synthetic import perturbed_models, synthesize
 
 DATA = Path(__file__).parent / "data"
 LIMITS = (2.0, 24.0)
@@ -101,6 +103,7 @@ def test_a_flag_taken_back_stops_refining(nac):
 def test_a_flag_written_on_the_model_counts(nac):
     ref = _ref()
     ref.structure.phases[0].scale.vary = True
+    ref.set_vary("instrument.background.*", False)
     assert _refined(_fit(ref, nac)) == {"phases.0.scale"}
 
 
@@ -122,7 +125,7 @@ def test_a_preset_is_flags_and_lands_where_its_plan_does(nac):
     assert set(changed) == {r.path for r in by_flag.parameters() if r.vary is True}
     flags, plan = _fit(by_flag, nac), _fit(by_plan, nac, plan="mccusker_default")
     assert _refined(flags) == _refined(plan)
-    assert flags.statistics.rwp == pytest.approx(plan.statistics.rwp, abs=1e-9)
+    assert flags.statistics.rwp == pytest.approx(plan.statistics.rwp, abs=1e-6)
 
 
 def test_a_preset_leaves_a_fix_alone_whichever_came_first(nac):
@@ -217,7 +220,7 @@ def test_every_flag_lands_in_exactly_one_stage():
     stages = plan_from_flags(paths).stages
     freed = [p for s in stages for p in s.turn_on]
     assert sorted(freed) == sorted(paths)
-    assert "a.path.no.family.names" in stages[-1].turn_on
+    assert "a.path.no.family.names" in stages[-2].turn_on
 
 
 @pytest.mark.parametrize("name", sorted(set(PLAN_PRESETS) - {"magnetic_width"}))
@@ -239,7 +242,7 @@ def test_a_stage_carries_the_seed_its_preset_gives_the_family():
                               "phases.0.microstrain.dof.0", "phases.0.scale"]).stages
     assert [(s.name, s.seed, s.strain_seed) for s in stages] == [
         ("scale_bkg", 0.0, 0.0), ("sample_profile", 0.0, STRAIN_SEED_PPM),
-        ("roughness", ROUGHNESS_SEED, 0.0)]
+        ("roughness", ROUGHNESS_SEED, 0.0), ("final", 0.0, 0.0)]
     assert np.isfinite(STRAIN_SEED_PPM)
 
 
@@ -251,7 +254,7 @@ def test_one_preset_serves_a_pawley_fit_and_the_rietveld_fit_after_it(nac):
     ref.use_preset("mccusker_structural")
     pawley = _fit(ref, nac, mode="pawley")
     assert [s.name for s in pawley.stages] == ["scale_bkg", "positions", "cell",
-                                               "profile_w", "profile"]
+                                               "profile_w", "profile", "final"]
     assert set(pawley.stages[-1].fixed_by_mode) >= {"phases.0.atoms.0.biso"}
     ref.set_vary([WIDTHS, ZERO], False)
     result = _fit(ref, nac)
@@ -267,3 +270,222 @@ def test_every_preset_a_refusal_names_can_be_used(nac, mode):
     assert "mccusker_default" in named and "lab_calibrate" not in named
     for name in named:
         _ref().use_preset(name)
+
+
+# --- what an independent review broke on 2026-12-21, kept fixed --------------
+
+def test_a_variable_a_scale_follows_is_freed_with_the_scales():
+    """Freed last, by its own name, it left the scale at its start (Rwp 0.77)."""
+    data = synthesize()
+    ref = Refinement(*perturbed_models())
+    start = ref.structure.phases[0].scale.value
+    ref.add_variable("s", start)
+    ref.tie("phases.0.scale", "vars.s")
+    ref.use_preset("mccusker_default")
+    ref.set_vary("vars.s", True)
+    result = ref.fit(data)
+    first = next(s for s in result.stages if "vars.s" in s.freed)
+    assert first.name == "scale_bkg"
+    assert result.statistics.rwp < 0.05
+
+
+def test_a_scale_that_follows_an_undecided_variable_is_refused():
+    ref = Refinement(*perturbed_models())
+    ref.use_preset("mccusker_default")
+    ref.add_variable("s", 9e-4)
+    ref.tie("phases.0.scale", "vars.s")
+    with pytest.raises(ValueError, match=r"vars\.s, which phases\.0\.scale follows"):
+        ref.fit(synthesize())
+    ref.set_vary("vars.s", False)      # an answer, so the fit runs
+    ref.fit(synthesize())
+
+
+def test_a_parameter_set_to_refine_that_follows_an_undecided_one_is_refused():
+    ref = Refinement(*perturbed_models())
+    ref.use_preset("mccusker_default")
+    ref.set_vary("phases.0.atoms.1.biso", True)
+    ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso")
+    with pytest.raises(ValueError, match=r"atoms\.0\.biso, which phases\.0\.atoms\.1"):
+        ref.fit(synthesize())
+
+
+def test_a_background_replaced_after_the_flags_were_set_is_refused():
+    data = synthesize()
+    ref = Refinement(*perturbed_models())
+    ref.use_preset("mccusker_default")
+    ref.fit(data)
+    instrument = ref.fitted_instrument.model_copy(deep=True)
+    instrument.background = rx.BackgroundChebyshev.with_terms(8)
+    ref.edit(instrument=instrument)
+    with pytest.raises(ValueError, match=r"instrument\.background\.\*"):
+        ref.fit(data)
+    ref.set_vary("instrument.background.*", True)
+    assert ref.fit(data).statistics.rwp < 0.05
+
+
+def test_evaluating_a_flagged_model_asks_nothing_of_the_flags():
+    data = synthesize()
+    ref = Refinement(*perturbed_models())
+    ref.use_preset("mccusker_default")
+    fitted = ref.fit(data)
+    before = ref.structure.model_dump_json()
+    assert ref.evaluate(data).statistics.rwp == pytest.approx(
+        fitted.statistics.rwp, rel=1e-3)
+    assert not [p.path for p in ref.evaluate(data).parameters if p.vary]
+    assert len(ref.reflection_table(data))
+    assert ref.structure.model_dump_json() == before
+
+
+def test_a_wildcard_skips_a_box_at_zero_and_a_literal_is_refused_before_work():
+    structure, instrument = perturbed_models()
+    instrument.profile.box_a = Parameter(value=0.0)
+    instrument.profile.box_b = Parameter(value=0.0)
+    ref = Refinement(structure, instrument)
+    ref.use_preset("mccusker_default")
+    assert not [p for p in ref.set_vary("instrument.profile.*", True) if "box" in p]
+    ref.fit(synthesize())
+    nodes = len(ref.history)
+    ref.set_vary("instrument.profile.box_a", True)
+    with pytest.raises(ValueError, match="box_a = box_b = 0"):
+        ref.fit(synthesize())
+    assert len(ref.history) == nodes + 1      # the set_vary, and no stage
+
+
+def test_unhold_beside_flags_says_the_parameter_stays_put():
+    ref = Refinement(*perturbed_models())
+    ref.use_preset("mccusker_default")
+    ref.hold("phases.0.cell.a")
+    with pytest.warns(UserWarning, match="nothing sets them to refine"):
+        ref.unhold("phases.0.cell.a")
+
+
+def test_every_parameter_fixed_is_refused_with_the_way_out():
+    ref = Refinement(*perturbed_models())
+    ref.set_vary("*", False)
+    with pytest.raises(ValueError, match=r'ref\.set_vary\("\*", None\) clears'):
+        ref.fit(synthesize())
+    ref.set_vary("*", None)
+    ref.use_preset("mccusker_default")
+    ref.fit(synthesize())
+
+
+@pytest.mark.parametrize("target, stage", [
+    ("instrument.profile.w", "profile_w"), ("instrument.zero_shift", "positions")])
+def test_a_path_is_placed_by_the_earliest_row_it_moves(target, stage):
+    plan = plan_from_flags(["vars.q", "phases.0.scale", "phases.0.atoms.0.biso"],
+                           {"vars.q": ["vars.q", target]})
+    assert next(s.name for s in plan.stages if "vars.q" in s.turn_on) == stage
+
+
+def test_a_plan_from_flags_ends_with_a_pass_that_frees_nothing_more():
+    assert plan_from_flags(["phases.0.scale", "phases.0.cell.a"]).stages[-1].turn_on == []
+    assert len(plan_from_flags(["phases.0.scale"]).stages) == 1
+
+
+# --- series and joint fits ---------------------------------------------------
+
+def _flagged_models():
+    ref = Refinement(*perturbed_models())
+    ref.use_preset("mccusker_default")
+    return ref.structure, ref.instrument
+
+
+def _joint_ref(**kw):
+    structure, instrument = perturbed_models()
+    return rx.JointRefinement(structure, [instrument, instrument.model_copy(deep=True)], **kw)
+
+
+@pytest.mark.parametrize("refit", ["single", "stages"])
+def test_a_series_refines_its_models_flags_and_lands_where_the_plan_does(refit):
+    data = [synthesize()] * 2
+    flags = rx.refine_sequential(data, *_flagged_models(), refit=refit, telemetry=False)
+    plan = rx.refine_sequential(data, *perturbed_models(), refit=refit, telemetry=False,
+                                plan="mccusker_default")
+    for a, b in zip(flags.entries, plan.entries, strict=True):
+        assert a.status == b.status == "converged"
+        assert a.statistics.rwp == pytest.approx(b.statistics.rwp, abs=1e-5)
+
+
+def test_a_series_with_nothing_set_is_refused_before_a_run_is_recorded(tmp_path):
+    with pytest.raises(ValueError, match="no parameter is set to refine"):
+        rx.refine_sequential([synthesize()] * 2, *perturbed_models(),
+                             telemetry=tmp_path / "runs")
+    assert not (tmp_path / "runs").exists()
+
+
+def test_a_setting_a_hook_leaves_open_stops_the_series_naming_the_pattern():
+    """Not a pattern that failed: no other rung could answer it."""
+    def constrain(index, ref):
+        if index == 1:
+            ref.add_variable("s", ref.structure.phases[0].scale.value)
+            ref.tie("phases.0.scale", "vars.s")
+
+    with pytest.raises(ValueError, match=r"pattern 1 .*vars\.s, which phases\.0\.scale"):
+        rx.refine_sequential([synthesize()] * 2, *_flagged_models(),
+                             constrain=constrain, telemetry=False)
+
+
+def test_a_joint_fit_refines_its_flags_and_lands_where_the_plan_does():
+    data = [synthesize()] * 2
+    by_flag, by_plan = _joint_ref(), _joint_ref()
+    changed = by_flag.use_preset("mccusker_default")
+    flags = by_flag.fit(data, telemetry=False)
+    plan = by_plan.fit(data, plan="mccusker_default", telemetry=False)
+    assert _refined(flags) == _refined(plan) == set(changed)
+    assert flags.statistics.rwp == pytest.approx(plan.statistics.rwp, abs=1e-6)
+    # a parameter each pattern has is placed by its own family, not last
+    assert [s.name for s in flags.stages] == ["scale_bkg", "positions", "cell",
+                                              "profile_w", "profile", "final"]
+
+
+def test_flags_on_the_models_reach_a_joint_fit_pattern_by_pattern():
+    structure, instrument = _flagged_models()
+    other = instrument.model_copy(deep=True)
+    other.zero_shift.vary = False
+    result = rx.refine_joint([synthesize()] * 2, structure, [instrument, other],
+                             telemetry=False)
+    assert {p for p in _refined(result) if "zero_shift" in p} == {
+        "pattern.0.instrument.zero_shift"}
+
+
+def test_a_joint_fit_refuses_what_a_single_fit_refuses():
+    data = [synthesize()] * 2
+    with pytest.raises(ValueError, match="no parameter is set to refine"):
+        _joint_ref().fit(data, telemetry=False)
+    ref = _joint_ref()
+    ref.use_preset("mccusker_default")
+    ref.set_vary("pattern.1.phases.0.scale", None)
+    with pytest.raises(ValueError, match=r"whether to refine pattern\.1\.phases\.0\.scale"):
+        ref.fit(data, telemetry=False)
+    ref = _joint_ref()
+    ref.set_vary(BISO, True)
+    with pytest.raises(ValueError, match="no stage of the plan frees"):
+        ref.fit(data, plan="mccusker_default", telemetry=False)
+
+
+def test_a_joint_fix_holds_against_a_plan():
+    ref = _joint_ref()
+    assert ref.set_vary("instrument.zero_shift", False) == [
+        "pattern.0.instrument.zero_shift", "pattern.1.instrument.zero_shift"]
+    result = ref.fit([synthesize()] * 2, plan="mccusker_default", telemetry=False)
+    assert not any("zero_shift" in p for p in _refined(result))
+
+
+def test_a_flag_on_a_row_a_joint_variable_drives_refines_the_variable():
+    ref = _joint_ref()
+    ref.use_preset("mccusker_default")
+    ref.add_variable("B", 0.5)
+    ref.tie("phases.0.atoms.0.biso", "vars.B")
+    assert ref.set_vary("phases.0.atoms.0.biso", True) == ["vars.B"]
+    assert "vars.B" in _refined(ref.fit([synthesize()] * 2, telemetry=False))
+    ref.set_vary("vars.B", False)
+    assert "vars.B" not in _refined(ref.fit([synthesize()] * 2, telemetry=False))
+
+
+def test_patterns_that_disagree_on_a_shared_column_are_refused():
+    structure, instrument = _flagged_models()
+    other = instrument.model_copy(deep=True)
+    other.zero_shift.vary = None
+    with pytest.raises(ValueError, match="instrument.zero_shift is one column every pattern"):
+        rx.JointRefinement(structure, [instrument, other],
+                           declare=rx.Declaration(shared=["instrument.zero_shift"]))

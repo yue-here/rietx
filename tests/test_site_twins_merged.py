@@ -2054,14 +2054,15 @@ def test_a_series_refuses_an_atom_label_used_twice_in_a_phase(pbso4, where):
     start = doubled if where == "declared" else pbso4
     with pytest.raises(ValueError, match=r"atom label\(s\) \['O5'\] more than once"):
         SequentialRefinement(Structure(phases=[start]), INSTRUMENT).fit(
-            [data], prepare=None if where == "declared" else prepare)
+            [data], prepare=None if where == "declared" else prepare, plan="mccusker_default")
 
 
 def test_a_series_refuses_a_phase_name_used_twice(pbso4):
     from rietx.sequential import SequentialRefinement
     data = _pattern(Structure(phases=[pbso4]))
     with pytest.raises(ValueError, match="phase name"):
-        SequentialRefinement(Structure(phases=[pbso4, pbso4]), INSTRUMENT).fit([data])
+        SequentialRefinement(Structure(phases=[pbso4, pbso4]), INSTRUMENT).fit([data],
+            plan="mccusker_default")
 
 
 def test_a_series_written_before_the_numbering_opens_as_written(pbso4):

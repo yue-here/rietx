@@ -344,7 +344,9 @@ def _target_refusal(table: ParameterTable, e) -> str | None:
         sources = ", ".join(src for src, _ in e.tie.terms)
         return (f"is tied: = {_tie_text(e.tie)}. A target must be a parameter "
                 f"that moves itself; declare the equation on {sources} instead")
-    if e.held:
+    # a refine setting of False is outranked by the caller's own equation
+    # (WP-2341, clause 7), so only the origin fix's hold refuses here
+    if e.held and not table.held_by_setting(e.path):
         return ("is held (Phase.floating_origin fixes it), so no stage frees it; "
                 "declare the equation on another coordinate of the phase")
     if table._body_increment_kind(e.path) is not None:
@@ -615,6 +617,7 @@ class MultiParameterTable:
         if len({id(s) for s in starts}) > 1:
             self._check_starts_agree(starts)
         self._check_moment_frames_shared()
+        self._refuse_clashing_settings()
         self._rebuild_columns()
 
     # -- per-pattern starting values and parametric equations (WP-1325) -----
@@ -823,7 +826,7 @@ class MultiParameterTable:
             if not isinstance(param, Parameter):
                 raise ValueError(
                     f"variable {name!r} is a {type(param).__name__}: declare it as "
-                    f"rx.Parameter(value=…, vary=True)")
+                    f"rx.Parameter(value=…)")
             if not name.isidentifier():
                 raise ValueError(
                     f"variable name {name!r} must be a single identifier, so an "
@@ -998,9 +1001,8 @@ class MultiParameterTable:
                      else sorted(readers.get(path, ())))
             for h in where:
                 table = self.tables[h]
-                table.add_parameter(path, float(param.value), vary=False,
-                                    lo=param.min, hi=param.max, unit=param.unit)
-            if not param.vary:
+                self._add_variable(table, path, param)
+            if param.vary is False:
                 self._fixed_variables.add(path)
         follows: dict[str, None] = {}
         reach_of: dict[int, dict[str, list[str]]] = {}
@@ -1112,7 +1114,7 @@ class MultiParameterTable:
                 unit = self.tables[r.patterns[0]]._units.get(r.target)
             for table in self.tables:
                 for path, c in zip(r.paths, coeffs, strict=True):
-                    table.add_parameter(path, float(c), vary=False, lo=lo, hi=hi,
+                    table.add_parameter(path, float(c), lo=lo, hi=hi,
                                         unit=unit)
             for k, h in enumerate(r.patterns):
                 tie = AffineTie(terms=tuple(
@@ -1229,8 +1231,7 @@ class MultiParameterTable:
         :meth:`set_vary`'s matching rule.  The target is a tied or derived row,
         so the glob alone would free nothing; its coefficients, or the
         variables its expression names, are what carry it.  A variable
-        declared ``vary=False`` is left out: reaching a target never frees it,
-        and only a glob naming ``vars.{name}`` itself does.  Each is named as
+        declared ``vary=False`` is left out: it is fixed.  Each is named as
         :meth:`_canonical` names it, so a per-pattern variable is reached in
         the patterns whose target the glob matched, and nowhere else.
         """
@@ -1246,7 +1247,8 @@ class MultiParameterTable:
         # target is a tied row the glob alone would skip.  A held one frees
         # nothing: the hold is on the row, and the variable is what moves it
         for h, t, variables in self._user_tie_reach(path_globs):
-            if not self._entry(h, t).held:
+            if (not self._entry(h, t).held
+                    or self.tables[h].held_by_setting(t)):
                 out.update(variables)
         return out
 
@@ -1413,7 +1415,8 @@ class MultiParameterTable:
         # variable is freed another way (a glob naming it, or an unheld row
         # tied onto it), since then the held row moves with it
         held_ties = [(h, t, v) for h, t, v in self._user_tie_reach(path_globs)
-                     if self._entry(h, t).held]
+                     if self._entry(h, t).held
+                     and not self.tables[h].held_by_setting(t)]
         if held_ties:
             coupled = self._parametric_reached(path_globs)
 
@@ -1945,12 +1948,126 @@ class MultiParameterTable:
         if any(path in t._paths for t in self.tables):
             raise ValueError(f"variable {name!r} already exists in this joint fit")
         for table in self.tables:
-            table.add_parameter(path, float(param.value), vary=False,
-                                lo=param.min, hi=param.max, unit=param.unit)
-        if not param.vary:
+            self._add_variable(table, path, param)
+        if param.vary is False:
             self._fixed_variables.add(path)
         self._rebuild_columns()
         return path
+
+    @staticmethod
+    def _add_variable(table: ParameterTable, path: str, param: Parameter) -> None:
+        """``param`` as ``path`` in one table, fixed until something frees it.
+
+        Its ``vary`` is the refine setting.  A ``True`` is written after the
+        entry, so no table holds a free column the others lack before a fit.
+        """
+        table.add_parameter(path, float(param.value),
+                            vary=False if param.vary is False else None,
+                            lo=param.min, hi=param.max, unit=param.unit)
+        if param.vary:
+            table.change_setting([path], True)
+
+    # -- the refine settings (WP-2341, the joint rule) ------------------
+    def _refuse_clashing_settings(self) -> None:
+        """Refuse a shared column two patterns give different refine settings.
+
+        A row per pattern takes its own pattern's.  A shared column is one
+        number, so it needs one answer; the structure gives every pattern the
+        same one, and a shared instrument path is where two can meet.
+        """
+        given: dict[str, dict[int, bool | None]] = {}
+        for h, table in enumerate(self.tables):
+            for e in table.entries:
+                if e.tie is None and not e.locked and self.sharing.is_shared(e.path):
+                    given.setdefault(e.path, {})[h] = table.setting(e.path)
+        for path, by_h in given.items():
+            if len(set(by_h.values())) > 1:
+                said = ", ".join(f"pattern {h} {v}" for h, v in by_h.items())
+                raise ValueError(
+                    f"{path} is one column every pattern shares, and the patterns "
+                    f"give it different refine settings ({said}). Give its vary "
+                    "one value on every pattern's model, or make it a row per "
+                    f"pattern with Declaration(per_pattern=[{path!r}])")
+
+    def _setting_rows(self, path_globs: list[str], *, every_variable: bool
+                      ) -> dict[int, list[str]]:
+        """Pattern → the rows a setting given to ``path_globs`` lands on.
+
+        :meth:`set_vary`'s matching rule, and its reach: a glob matching the
+        target of an equation or of a tie onto a variable names the
+        coefficients or variables that carry it.  ``every_variable`` includes
+        the ones declared ``vary=False``, for a caller changing that.
+        """
+        fixed, self._fixed_variables = (
+            self._fixed_variables, set() if every_variable else self._fixed_variables)
+        try:
+            carried = self._parametric_reached(path_globs)
+        finally:
+            self._fixed_variables = fixed
+        rows: dict[int, list[str]] = {}
+        for h, table in enumerate(self.tables):
+            for e in table.entries:
+                canon = self._canonical(h, e.path)
+                if canon in carried or (
+                        any(fnmatch.fnmatchcase(canon, g)
+                            or fnmatch.fnmatchcase(e.path, g) for g in path_globs)
+                        and table.takes_setting(e.path)
+                        and self._user_tie_at(h, e.path) is None):
+                    rows.setdefault(h, []).append(e.path)
+        return rows
+
+    def write_settings(self, path_globs: list[str], vary: bool | None, *,
+                       undecided_only: bool = False) -> list[str]:
+        """Write the refine setting ``vary``; returns the joint rows it changed.
+
+        On each pattern's own models and table.  A variable or an equation's
+        coefficient has no ``Parameter`` on a model, so its setting lives here.
+        """
+        self._refuse_unknown_literals(path_globs)
+        rows = self._setting_rows(path_globs, every_variable=not undecided_only)
+        before = [{e.path: t.setting(e.path) for e in t.entries} for t in self.tables]
+        for h, paths in rows.items():
+            table = self.tables[h]
+            if undecided_only:
+                paths = [p for p in paths if table.setting(p) is None]
+            if vary is True:
+                literal = {q for q in path_globs if is_literal_path(q)}
+                at_zero = [e.path for e in table.entries
+                           if table._box_glob_skip(e, ["*"])]
+                paths = [p for p in paths if p not in at_zero or p in literal
+                         or self._canonical(h, p) in literal]
+            own = table.model_parameters(self.structures[h], self.instruments[h])
+            missed = set(table.write_setting(
+                self.structures[h], self.instruments[h],
+                [p for p in paths if not (p.startswith("vars.") and p not in own)], vary))
+            if missed:
+                raise RuntimeError(f"set_vary found no model field for {sorted(missed)[:5]}")
+            table.change_setting(paths, vary)
+            for p in paths:
+                if is_variable_path(p):
+                    (self._fixed_variables.add if vary is False
+                     else self._fixed_variables.discard)(p)
+        self._rebuild_columns()
+        changed: dict[str, None] = {}
+        for h, table in enumerate(self.tables):
+            for e in table.entries:
+                if (e.tie is None and not e.locked
+                        and before[h].get(e.path) != table.setting(e.path)):
+                    changed[self._canonical(h, e.path)] = None
+        return list(changed)
+
+    def would_free(self, path_globs: list[str]) -> list[str]:
+        """The joint rows :meth:`set_vary` would free, with nothing touched."""
+        coupled = self._parametric_reached(path_globs)
+        out: dict[str, None] = {}
+        for h, table in enumerate(self.tables):
+            hit = [e.path for e in table.entries
+                   if e.tie is None and not e.locked and (
+                       self._canonical(h, e.path) in coupled or any(
+                           fnmatch.fnmatchcase(self._canonical(h, e.path), g)
+                           or fnmatch.fnmatchcase(e.path, g) for g in path_globs))]
+            out.update((self._canonical(h, p), None) for p in table.would_free(hit))
+        return list(out)
 
     def row_path(self, h: int, entry) -> str:
         """The name pattern ``h``'s ``entry`` goes by in the joint result.

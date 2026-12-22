@@ -172,7 +172,8 @@ def _seq():
 def _joint(c, **kw):
     structure, instrument = perturbed_models()
     return rx.refine_joint([c.data, c.data], structure,
-                           [instrument, instrument.model_copy(deep=True)], **kw)
+                           [instrument, instrument.model_copy(deep=True)],
+                           **{"plan": "mccusker_default", **kw})
 
 
 def _joint_ref(c, **kw):
@@ -235,19 +236,22 @@ CASES: dict[tuple[str, str], tuple] = {
         lambda c, v: c.fitted.result_.summary(deliverable=v), None),
     ("diagnostics_summary", "deliverable"): (
         lambda c, v: rx.diagnostics_summary([c.fitted.result_], deliverable=v), None),
-    ("SequentialRefinement.fit", "mode"): (lambda c, v: _seq().fit([c.data], mode=v), MODES),
+    ("SequentialRefinement.fit", "mode"): (
+        lambda c, v: _seq().fit([c.data], mode=v, plan="mccusker_default"), MODES),
     ("SequentialRefinement.fit", "plan"): (lambda c, v: _seq().fit([c.data], plan=v), None),
-    ("SequentialRefinement.fit", "refit"): (lambda c, v: _seq().fit([c.data], refit=v),
-                                            REFIT_MODES),
+    ("SequentialRefinement.fit", "refit"): (
+        lambda c, v: _seq().fit([c.data], refit=v, plan="mccusker_default"), REFIT_MODES),
     ("SequentialRefinement.fit", "direction"): (
-        lambda c, v: _seq().fit([c.data], direction=v), None),
+        lambda c, v: _seq().fit([c.data], direction=v, plan="mccusker_default"), None),
     ("SequentialRefinement.fit", "on_error"): (
-        lambda c, v: _seq().fit([c.data], on_error=v), None),
+        lambda c, v: _seq().fit([c.data], on_error=v, plan="mccusker_default"), None),
     ("refine_sequential", "backend"): (
-        lambda c, v: rx.refine_sequential([c.data], *perturbed_models(), backend=v),
+        lambda c, v: rx.refine_sequential([c.data], *perturbed_models(), backend=v,
+            plan="mccusker_default"),
         BACKEND_NAMES),
     ("refine_sequential", "solver"): (
-        lambda c, v: rx.refine_sequential([c.data], *perturbed_models(), solver=v), SOLVERS),
+        lambda c, v: rx.refine_sequential([c.data], *perturbed_models(), solver=v,
+            plan="mccusker_default"), SOLVERS),
     ("SeriesResult.agreement_trajectory", "metric"): (
         lambda c, v: rx.SeriesResult.model_construct().agreement_trajectory("p", metric=v),
         ("r_bragg", "r_f")),
@@ -258,9 +262,11 @@ CASES: dict[tuple[str, str], tuple] = {
     ("refine_joint", "backend"): (lambda c, v: _joint(c, backend=v), BACKEND_NAMES),
     ("refine_joint", "solver"): (lambda c, v: _joint(c, solver=v), SOLVERS),
     ("JointRefinement.fit", "mode"): (
-        lambda c, v: _joint_ref(c).fit([c.data, c.data], mode=v), None),
+        lambda c, v: _joint_ref(c).fit([c.data, c.data], mode=v, plan="mccusker_default"), None),
     ("JointRefinement.fit", "plan"): (
         lambda c, v: _joint_ref(c).fit([c.data, c.data], plan=v), None),
+    ("JointRefinement.use_preset", "preset"): (
+        lambda c, v: _joint_ref(c).use_preset(v), None),
     ("JointRefinement.parameters", "mode"): (
         lambda c, v: _joint_ref(c).parameters(mode=v), MODES),
     ("JointRefinement.report", "plan"): (

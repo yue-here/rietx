@@ -623,7 +623,7 @@ result = ref.fit(data, progress=sys.stdout)
 
 <!-- api-doc: no-exec — illustrates the stream it writes, not a runnable step -->
 ```python
-series = rx.refine_sequential(patterns, structure, instrument,
+series = rx.refine_sequential(patterns, structure, instrument, plan="mccusker_default",
                               labels=["250C", "300C"], progress="run.log")
 # [series 1/2] 250C stage scale_bkg converged Rwp 0.0812 3s
 # [series 2/2] 300C stage warm_refit converged Rwp 0.0805 1s

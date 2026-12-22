@@ -142,7 +142,7 @@ def constrain(index, ref):
     ref.set_vary("phases.0.cell.*", False)
 
 series = rx.SequentialRefinement(structure, instrument)
-result = series.fit(patterns, constrain=constrain)
+result = series.fit(patterns, plan="mccusker_default", constrain=constrain)
 ```
 
 ## See also

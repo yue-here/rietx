@@ -16,7 +16,7 @@ import fnmatch
 import functools
 import math
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -1515,7 +1515,20 @@ _FLAG_STAGE_NAMES: dict[float, str] = {
     12: "roughness", math.inf: "others"}
 
 
-def plan_from_flags(paths: Iterable[str]) -> RefinementPlan:
+def _flag_place(rows: Iterable[str]) -> float:
+    """The earliest place among ``rows``, last where no family places any."""
+    places = [math.inf]
+    for row in rows:
+        family = next((f for f in PARAMETER_FAMILY_ORDER
+                       if any(fnmatch.fnmatchcase(row, g) for g in f.globs)), None)
+        if family is not None and (place := family.place or family.joins):
+            places.append(place)
+    return min(places)
+
+
+def plan_from_flags(paths: Iterable[str],
+                    reach: Mapping[str, Sequence[str]] | None = None
+                    ) -> RefinementPlan:
     """The stages that free exactly ``paths``, in :data:`PARAMETER_FAMILY_ORDER`.
 
     What ``Refinement.fit`` runs when no plan is named (WP-2341): the caller's
@@ -1524,26 +1537,41 @@ def plan_from_flags(paths: Iterable[str]) -> RefinementPlan:
     dropped; one no family names goes last.  Stages are cumulative, as a
     preset's are (McCusker et al., 1999, J. Appl. Cryst. 32, 36).
 
+    ``reach`` gives the rows each path moves (``ParameterTable.entry_reach``),
+    and a path is placed by the earliest of them.  A named variable a scale
+    follows is a scale: freed last, it left the scale where it started while
+    every other parameter refined, and three standards converged there.
+    Without ``reach`` a path is placed by its own name.
+
+    A plan of two stages or more ends with a ``final`` one that frees nothing
+    more.  The stage before it solved on peak windows cut at the widths it
+    started from, so the answer is solved once more on windows cut at the
+    widths it found, as the presets' own last stage does where the model has
+    nothing for it to free.
+
     A stage carries what the presets give the same family: the surface-roughness
     seed, the Stephens strain seed, and the moment moduli freed before the
     angles (:meth:`RefinementPlan.magnetic_structural`).
     """
     by_place: dict[float, list[str]] = {}
+    moved: dict[str, Sequence[str]] = {}
     for path in paths:
-        family = next((f for f in PARAMETER_FAMILY_ORDER
-                       if any(fnmatch.fnmatchcase(path, g) for g in f.globs)), None)
-        place = None if family is None else family.place or family.joins
-        by_place.setdefault(math.inf if place is None else place, []).append(path)
+        moved[path] = [path] if reach is None else reach.get(path, [path])
+        by_place.setdefault(_flag_place(moved[path]), []).append(path)
     options = {7: {"strain_seed": STRAIN_SEED_PPM}, 12: {"seed": ROUGHNESS_SEED}}
     stages: list[Stage] = []
     for place in sorted(by_place):
         group = by_place[place]
-        if place == 1.5 and (moduli := [p for p in group if p.endswith(".moment.dof0")]):
+        if place == 1.5 and (moduli := [
+                p for p in group
+                if any(r.endswith(".moment.dof0") for r in moved[p])]):
             stages.append(Stage("moment_moduli", moduli))
             group = [p for p in group if p not in moduli]
         if group:
             stages.append(Stage(_FLAG_STAGE_NAMES[place], group,
                                 **options.get(place, {})))
+    if len(stages) > 1:
+        stages.append(Stage("final", []))
     return RefinementPlan(stages=stages)
 
 
