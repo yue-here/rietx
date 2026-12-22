@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import fnmatch
+import io
 import math
 import os
 import re
@@ -693,6 +694,20 @@ def _pawley_relayout(model: CompiledModel,
     A column whose group at the answer differs (joined, left or changed
     partners) or whose peak crossed the data's edge was restrained for a
     peak the model no longer draws there.
+
+    Groups of two phases' columns (``PawleyBlock.cross_groups``) are not
+    read.  They are flagged and never restrained
+    (``CompiledModel.build_pawley_restraint`` takes ``groups`` and
+    ``off_data`` alone), so a change in them cannot move the answer a
+    re-solve is for.  Since WP-2062 the same holds for a phase's own groups
+    at the default overlap weight, ``PAWLEY_OVERLAP_LAMBDA`` = 0, which
+    builds no group rows; only the off-data ridge then binds.  Whether a
+    re-solve on a group change alone still pays there is WP-2317's open
+    measurement.  They reach only the report (``PAWLEY_OVERLAP_UNRESOLVED``
+    and ``PawleyBlock.group_sum_stderr``), which reads them as the stage
+    compiled them.  Nor is the layout read again at the re-solve's own
+    answer: the stage solves once more and never a third time (R10, ruled
+    2026-12-02).
     """
     if start is None:
         return 0
@@ -2869,6 +2884,18 @@ class NoPhasesError(ValueError):
     code = "NO_PHASES"
 
 
+def _refuse_read_only(project: str | None, verb: str) -> None:
+    """Raise what Python raises for a write to a read-only file handle, where
+    ``project`` names one opened with ``Project.open(read_only=True)``."""
+    if project is not None:
+        raise io.UnsupportedOperation(
+            f"{project} was opened with read_only=True, so {verb}() cannot "
+            "record in it. To try something while another process refines it, "
+            "copy the project folder and open the copy. To go on with the "
+            "project itself, open it without read_only once no other process "
+            "is refining it.")
+
+
 def _refuse_without_phases(structure: Structure, verb: str) -> None:
     """Refuse ``verb`` on a phase-free model, naming the ways forward.
 
@@ -3187,6 +3214,15 @@ class Refinement:
         #: trial whose caller reads nothing else sets it, through
         #: :meth:`_trial`; ``fit`` ignores it.
         self._statistics_only = False
+        #: whether a stage leaves the support hold out: no hold at its start
+        #: (:func:`_hold_unsupported_phases`) and no collapse at its answer
+        #: (WP-2018 Q8).  Only the profile interval's refits set it, through
+        #: :meth:`_trial`.  A profile likelihood is over one model, the fit's,
+        #: so its refits hold only what the fit held, which
+        #: ``parameter_interval._walk`` fixes by name; a hold re-decided at a
+        #: pinned value froze a cell the fit refined and put an end on a step
+        #: the hold made.  ``fit`` ignores it.
+        self._fit_holds_only = False
         #: the two plan settings a stage reads, as the last ``fit`` or
         #: ``run_stage`` ran them (WP-2002, B1): the keywords of
         #: :meth:`run_stage`, so a fit the package runs on the caller's behalf
@@ -3211,6 +3247,8 @@ class Refinement:
         self.history: RefinementTree | None = None
         self._history_spec = history
         self._head_id: str | None = None
+        #: the project's name where ``Project.open(read_only=True)`` built this
+        self._read_only: str | None = None
         if isinstance(history, RefinementTree):
             self.history = history
             self._head_id = history.head
@@ -3447,16 +3485,23 @@ class Refinement:
 
         A checkout leaves ``result_`` empty, since a node stores its state and
         its metrics and no curve.  A window that watches another process's
-        project has only nodes, so it recomputes the head's curves, statistics
-        and compiled model by :func:`replay`'s evaluate-only path, and takes
-        each refined value's esd from the node, which recorded the fit's own.
-        :meth:`report` then answers as after the fit, less what needs the
-        covariance, which no node keeps.  Writes nothing, and no node.
+        project has only nodes, so it recomputes the head's curves and compiled
+        model by :func:`replay`'s evaluate-only path.  The statistics and each
+        refined value's esd are the ones the fit recorded, where the node
+        still holds a fit's values: a stage measures itself on the windows it
+        started from, so a replay of it can differ (4.84 % for 4.49 % on one
+        intermediate stage).  :meth:`report` then answers as after the fit,
+        less what needs the covariance, which no node keeps.  Writes nothing,
+        and no node.
         """
-        node = self._require_history()["head"]
-        result, model = _replay_parts(self._require_history(), node.id, data)
-        for row in result.parameters:
-            row.stderr = node.metrics.stderr.get(row.path, row.stderr)
+        tree = self._require_history()
+        node = tree["head"]
+        result, model = _replay_parts(tree, node.id, data)
+        fit = tree._fit_behind(node.id)
+        if fit is not None:
+            result.statistics = fit.metrics.statistics.model_copy()
+            for row in result.parameters:
+                row.stderr = fit.metrics.stderr.get(row.path, row.stderr)
         # an edit in another thread may have moved the head while this compiled,
         # and dropped the result this would put back beside its values
         if self._head_id != node.id:
@@ -3712,7 +3757,8 @@ class Refinement:
         return ref
 
     def _trial(self, *, record: bool = True,
-               statistics_only: bool = False) -> "Refinement":
+               statistics_only: bool = False,
+               fit_holds_only: bool = False) -> "Refinement":
         """A private working tree for a fit the *package* runs, never the caller's.
 
         :meth:`branch` where there is a history to branch, and otherwise a
@@ -3728,7 +3774,9 @@ class Refinement:
         WP-2002): the package discards its result, and the interval's own
         refits are trials.  ``statistics_only=True`` is a profile's: its
         ``run_stage`` returns a :class:`_ProfileRefit`, the statistics, stage
-        record and node alone (WP-2354, C1a).
+        record and node alone (WP-2354, C1a).  ``fit_holds_only=True`` is a
+        profile's too: its stages take no support hold of their own
+        (``_fit_holds_only``, WP-2018 Q8).
         """
         if self.history is not None and record:
             ref = self.branch()
@@ -3740,6 +3788,7 @@ class Refinement:
             self._carry_into(ref)
         ref._auto_intervals = False
         ref._statistics_only = statistics_only
+        ref._fit_holds_only = fit_holds_only
         return ref
 
     def _carry_into(self, ref: "Refinement") -> None:
@@ -5537,7 +5586,10 @@ class Refinement:
         absorption by the free set and grouped by pairwise collinearity, so a
         tie comes back as one unresolved :class:`CandidateGroup`, never a
         confident winner (:meth:`SuggestionResult.best_or_none` returns
-        ``None`` rather than defend one).
+        ``None`` rather than defend one).  Each gain is the one reachable
+        inside the parameter's bounds, so a parameter on its floor whose
+        gradient points through it is not suggested (WP-1998): it is listed
+        in ``bound_limited`` with its unbounded figure beside it.
 
         Read-only means literally: the probe table is applied to **deep
         copies** of the models before compiling, no history node is recorded
@@ -5619,14 +5671,23 @@ class Refinement:
             table.set_vary([p for p in cand_paths if p in lam], True)
             table.set_vary([p for p in cand_paths if p not in lam], True)
 
+        from .optimize.least_squares import (
+            _freeze_cell_windows,
+            _freeze_size_cap,
+            _freeze_strain_cap,
+        )
+
         def probe():
             """Compile the table's state on model copies; return (jac, resid)."""
-            jac, resid, n_data[0], blocks[0] = self._probe_state(
+            jac, resid, n_data[0], blocks[0], model = self._probe_state(
                 table, data, mode, limits)
+            if compiled[0] is None:
+                compiled[0] = model
             return jac, resid
 
         n_data = [0]
         blocks = [()]
+        compiled = [None]
 
         # build 1 — the honest current state: residual, free block, and every
         # candidate column whose physical derivative is quotable there
@@ -5667,9 +5728,23 @@ class Refinement:
         # in Pawley mode the intensity block co-refines with anything, so it
         # belongs to the free block, not to the candidates
         free_idx += list(range(len(fp), jac.shape[1]))
+        # where each column was measured and the box a stage would solve it
+        # in, read after seeding so a seeded row's room starts at its seed:
+        # a gain the bounds cannot reach is not a suggestion (WP-1998).  The
+        # stage's own per-stage bounds are frozen here exactly as
+        # ``run_least_squares`` freezes them, or a sample width already on its
+        # strain/size cap (armed only once reached) scores its full gain
+        # against a box the stage would never give it
+        _freeze_cell_windows(compiled[0], table,
+                             self._plan_settings["phase_support_sigma"])
+        _freeze_strain_cap(compiled[0], table)
+        _freeze_size_cap(compiled[0], table)
+        x_at = table.x0()
+        lo_at, hi_at = table.bounds()
         candidates = [
             Candidate(path=p, index=i, seeded=p in seeded,
-                      seed_value=seeded.get(p))
+                      seed_value=seeded.get(p), value=float(x_at[i]),
+                      lo=float(lo_at[i]), hi=float(hi_at[i]))
             for i, p in enumerate(fp) if p not in free_before]
         chi2_red = float(resid @ resid) / max(len(resid) - len(free_idx), 1)
         actions = () if report is None else getattr(
@@ -5697,9 +5772,10 @@ class Refinement:
                      mode: Mode, limits):
         """``table``'s state compiled on model copies, nothing solved.
 
-        Returns ``(jac, resid, n_data, blocks)``: the solver's weighted rows
-        and their Jacobian over ``table``'s free columns (a Pawley block's
-        appended), the data row count and the row layout.  The one probe
+        Returns ``(jac, resid, n_data, blocks, model)``: the solver's weighted
+        rows and their Jacobian over ``table``'s free columns (a Pawley block's
+        appended), the data row count, the row layout and the compiled model
+        the rows were read on.  The one probe
         :meth:`suggest` and :meth:`_held_shift_over_esd` read, so the two
         cannot disagree about the state they score.
         """
@@ -5748,7 +5824,7 @@ class Refinement:
             x0 = np.concatenate([x0, model.pawley_x0()])
         return (_jacobian_for(model, table, self._backend)(x0),
                 _make_residual(model, table)(x0), model.n_points,
-                row_layout(model))
+                row_layout(model), model)
 
     def _held_shift_over_esd(self, data: PatternData) -> "dict[str, float | None] | None":
         """How far ``data`` would move each held path if it were freed, in esds.
@@ -5797,7 +5873,7 @@ class Refinement:
                      and mode_fixed_column(reach.get(p, [p]), pmodes)]:
             table.set_vary([path], False)
         fp = table.free_paths
-        jac, resid, _, _ = self._probe_state(
+        jac, resid, _, _, _ = self._probe_state(
             table, data, mode, self._two_theta_limits)
         free_idx = [i for i, p in enumerate(fp) if p in free_before]
         # a Pawley intensity block co-refines with anything (suggest's reading)
@@ -6177,7 +6253,10 @@ class Refinement:
         equal-split restraint was grouped by the peaks where it compiled, and
         a stage that reshapes the widths ended under groups for peaks it no
         longer draws: on the user's 41° fit the Stephens stage stopped there
-        while a regrouped solve went on to 0.92 of its Rwp.  A declared
+        while a regrouped solve went on to 0.92 of its Rwp (the tree of
+        2026-12-02).  On the tree of 2026-12-10, whose overlap rows are off
+        by default (WP-2062), the re-solve moved its Rwp by 0.9997× (WP-2317's
+        handover of that date).  A declared
         ``window_slack_deg`` does not exempt it, the slack being about windows.
         ``StageResult.pawley_regrouped`` records the count.
         """
@@ -6556,9 +6635,15 @@ class Refinement:
         # values the stage starts from, and all go into ``StageResult.held``
         # so the report can say which and why.  The phase hold also reads the
         # previous answer's significance where a plan hands one in (WP-1523).
-        held, held_reach, unseen = _hold_unsupported_phases(
-            model, table, prior_significance, seeded_phases,
-            sigma=phase_support_sigma, tried=tried)
+        # A profile's refit takes no phase hold of its own (WP-2018 Q8): the
+        # fit's is fixed by name in its free set, and re-decided at a pinned
+        # value it froze a cell the fit refined (``_fit_holds_only``).  Every
+        # phase then counts as seen, as the fit read the ones it left free.
+        held, held_reach, unseen = (
+            ([], {}, set()) if self._fit_holds_only
+            else _hold_unsupported_phases(
+                model, table, prior_significance, seeded_phases,
+                sigma=phase_support_sigma, tried=tried))
         # kept apart, because the release below judges each hold by its own
         # question: a moment DOF the *phase* hold took (every free structural
         # path of an invisible phase, ``moment.dof0`` included) stays with the
@@ -6743,9 +6828,11 @@ class Refinement:
         # start would join the record as though the stage had found it
         flat_now, collapse_axes = (([], {}) if stopped
                                    else _flat_moment_scan(model, table))
-        collapsed_phase = _unsupported_phase_paths(model, table, support,
-                                                   sigma=phase_support_sigma,
-                                                   at_answer=True)
+        # and no collapse at a profile refit's answer, for the hold's reason
+        collapsed_phase = ([] if self._fit_holds_only
+                           else _unsupported_phase_paths(
+                               model, table, support,
+                               sigma=phase_support_sigma, at_answer=True))
         collapsed = collapsed_phase + flat_now
         # the support hold's columns once the release and the collapse have
         # acted: taken now, because a late scale-B hold below re-holds some of
@@ -6831,7 +6918,8 @@ class Refinement:
             # the twin question asked again of the second solve's free set
             # (code review of WP-2002's 9th session): a phase that collapsed
             # pins nothing now, so a pair it pinned at stage start is flat
-            if phase_support_sigma is not None and support is not None:
+            if (phase_support_sigma is not None and support is not None
+                    and not self._fit_holds_only):
                 late_twin, late_twin_reach, late_twins = _hold_width_twins(
                     table, {ip for ip, z in enumerate(support)
                             if z < phase_support_sigma})
@@ -7121,6 +7209,7 @@ class Refinement:
         McCusker turn-on order *is* the bootstrap ladder — so prepending one
         reproduced stage 1's report to three decimals.)
         """
+        _refuse_read_only(self._read_only, "fit")
         check_mode(mode)
         plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
         check_choice("refit", refit, REFIT_MODES)
@@ -7935,6 +8024,7 @@ class Refinement:
                 ftol=ftol,
                 window_area_tol=_recorded_stage_window_tol(model, window_tol),
                 shift_over_esd_tol=shift_tol,
+                shift_over_esd=outcome.shift_over_esd,
                 held=hold.held, released=hold.released,
                 held_reach=hold.reach,
                 scale_b_held=hold.scale_b_held,
@@ -8226,6 +8316,7 @@ class Refinement:
         (issue #193).  ``StageResult.lorentz_window_tol`` records what it ran
         at.
         """
+        _refuse_read_only(self._read_only, "run_stage")
         if mode is not None:
             check_mode(mode)
         _refuse_without_phases(self.structure, "run_stage")
@@ -8349,6 +8440,7 @@ class Refinement:
                 ftol=stage.ftol,
                 window_area_tol=_recorded_stage_window_tol(model, window_area_tol),
                 shift_over_esd_tol=shift_over_esd_tol,
+                shift_over_esd=outcome.shift_over_esd,
                 held=hold.held, released=hold.released,
                 held_reach=hold.reach,
                 scale_b_held=hold.scale_b_held,
@@ -8938,6 +9030,28 @@ class Refinement:
                             instrument=answer["instrument"],
                             held=list(answer["held"]),
                             free_paths=list(answer["free_paths"]), **kw)
+
+    def split_site_tests(self, data: PatternData, *, sites=None):
+        """Whether ``data`` can tell each split site from one elongated atom (WP-2053).
+
+        For a Rietveld fit on ``data``.  Every site held as a pair of images
+        closer than the pattern's d_min, and every anisotropic atom on a
+        special position whose major axis its site symmetry reverses, gets
+        one :class:`~rietx.report.SplitSiteTest`: the moment-matched other
+        description (Bachmann & Schulz 1984), the Δχ² a refit of it would
+        show, predicted by one linearised step without refitting, and the
+        2√(U∥ − U⊥) bound on a static split.  ``sites`` limits the test to
+        atom labels (fnmatch patterns); one that matches no qualifying atom
+        warns.  No verdict is read, and nothing changes: this refinement, its
+        history and its result are left as they are.  Not run inside
+        :meth:`fit`.  The physics and the pairings:
+        :mod:`rietx.report.split_site`.
+        """
+        from .report.split_site import split_site_tests
+
+        require_two_theta(data, "Refinement.split_site_tests()",
+                          instrument=self.instrument)
+        return split_site_tests(self, data, sites=sites)
 
     def check_rigid_bodies(self, data: PatternData, **kw):
         """Test each rigid body against the data (``RIGID_BODY_MISFIT``).
@@ -12012,9 +12126,11 @@ def _geometry_unstated_diagnostics(model: CompiledModel) -> list[Diagnostic]:
         message=("The instrument states no geometry, so no displacement, "
                  "transparency, capillary offset or absorption correction "
                  "was applied or refined."),
-        suggestion=("Set instrument.geometry.kind, or build the instrument "
-                    "with Instrument.bragg_brentano, "
-                    "Instrument.debye_scherrer or "
+        suggestion=("Set instrument.geometry.kind, which keeps the widths and "
+                    "axial divergence an instrument file gave; "
+                    "\"bragg_brentano\" needs geometry.goniometer_radius_mm set "
+                    "first. Or build the instrument with "
+                    "Instrument.bragg_brentano, Instrument.debye_scherrer or "
                     "Instrument.flat_plate_transmission."))]
 
 
@@ -12033,14 +12149,17 @@ def _instrument_at_defaults(model: CompiledModel,
 
     Read off the table's entries rather than off the instrument, so a value
     the plan refined is not listed (it was measured), and a locked entry (a
-    neutron source's polarisation, force-fixed at 1) is not either.
+    neutron source's polarisation, force-fixed at 1) is not either.  "Refined"
+    is :attr:`~rietx.params.vector.ParameterTable.moving_paths`, not
+    ``free_paths``: a Kα2 weight tied to a free variable is no column of θ yet
+    moves with it, so it is measured too.
     """
     out: dict[str, float | str] = {}
     if model.geometry_kind == "unstated":
         out["instrument.geometry.kind"] = "unstated"
-    free = set(table.free_paths)
+    moving = set(table.moving_paths)
     for e in table.entries:
-        if e.locked or e.path in free:
+        if e.locked or e.path in moving:
             continue
         if (e.path == "instrument.polarization"
                 and e.value in _SUPPLIED_POLARIZATION):
@@ -16267,7 +16386,7 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData,
         warnings.warn(
             f"{len(dropped)} user tie(s) recorded on this node no longer apply "
             f"to its model and were dropped: {'; '.join(dropped)}.",
-            UserWarning, stacklevel=2)
+            UserWarning, stacklevel=3)  # past replay(), at its caller
     table.refresh_ties()
     # one call, as ``Refinement._prepare_table`` restores (WP-2355): a call
     # per path rebuilt the table once per free path

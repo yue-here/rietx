@@ -154,7 +154,7 @@ export const HISTORY_HELP: HelpBoxEntry = {
 /** What the Report tab's `?` box says (WP-2247). */
 export const REPORT_HELP: HelpBoxEntry = {
   title: "Report",
-  lead: "What the last fit leaves unexplained, and what might explain it.",
+  lead: "What the fit leaves unexplained, and what might explain it.",
   items: [
     "The count in the status bar is the fit's errors and warnings. It opens this tab.",
     "Apply runs one stage for a suggestion. Undo puts the project back where it stood.",

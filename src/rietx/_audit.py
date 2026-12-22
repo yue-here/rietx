@@ -193,6 +193,8 @@ NOT_WALKED: dict[str, str] = {
     "_about.py": "the distribution's names, format tokens and state directory",
     "_audit.py": "this table",
     "_display.py": "the widths of printed displays, which read fields and compute nothing",
+    "_http.py": ("how long the local servers wait for a client to close: nginx's two defaults, "
+                 "which reach no fit"),
     "_writer.py": ("who is writing a project: a lock file and a process id, with no number "
                    "that reaches a fit"),
     "_nearmiss.py": "difflib's own 0.6 cutoff, ranking the names a 'did you mean' error offers",
@@ -528,6 +530,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.solve.solution.SolutionResult.phase",
     "rietx.solve.solution.SolutionResult.n_reflections",
     "rietx.solve.solution.SolutionResult.chi2_floor",
+    "rietx.solve.solution.SolutionResult.patterns",
     "rietx.solve.solution.SolutionResult.timings",
     "rietx.solve.solution.SolutionResult.provenance",
     "rietx.solve.solution.RaceRecord.space_group",
@@ -575,6 +578,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.results.StageResult.n_iterations",
     "rietx.schemas.results.StageResult.name",
     "rietx.schemas.results.StageResult.rwp",
+    "rietx.schemas.results.StageResult.shift_over_esd",
     "rietx.schemas.results.StageResult.status",
     "rietx.schemas.results.StageResult.unknown_paths",
     "rietx.schemas.results.StageResult.unreached_patterns",
@@ -643,11 +647,13 @@ ROWS: tuple[Row, ...] = (
                   "in one phase of a format that names atoms by number or reads no later "
                   "reference to the label (gpx, EXP, pcr, inp, a CIF with no aniso or "
                   "moment row naming it), or a label that cannot be a dot-path segment "
-                  "(empty, holding . * ? [ ], or digits only; those readers and a CIF, renamed "
+                  "(empty, holding a character other than an ASCII letter, a digit or _, "
+                  "or digits only; those readers and a CIF, renamed "
                   "in every loop naming it); renaming changes no number, and "
                   "a phase refuses either label otherwise (WP-2140; label paths "
                   "ruled by Yue 2026-12-02, rename at read settled by Claude the same "
-                  "day under that ruling)")),
+                  "day under that ruling; the allow-list and its rename at read ruled "
+                  "by Yue 2026-12-11)")),
     Row("BACKGROUND_ABSORPTION", "code"),
     Row("BACKGROUND_ORDER_AT_CAP", "code", tier=1, ambiguity=1,
         response="info",
@@ -931,7 +937,7 @@ ROWS: tuple[Row, ...] = (
         responds=("note that positions refine under the file's own group and why the parent "
                   'could not carry them; nothing to do')),
     Row("CIF_MAGNETIC_NUMBER_MISMATCH", "code", tier=1, ambiguity=3,
-        evidence=('read the raise site at magcif.py:676-725 (_check_stated_numbers): fires '
+        evidence=('read the raise site at magcif.py:875-937 (_check_stated_numbers): fires '
                   'exactly when a stated _space_group_magn.number_BNS or number_OG differs from '
                   "the numbers spglib identifies for the file's own operator and centring lists; "
                   "the operators' numbers are stored and a stated name_BNS beside a contradicted "
@@ -974,10 +980,10 @@ ROWS: tuple[Row, ...] = (
         grounds=("Arithmetic: two counts of one site's free moment components compared exactly; "
                  "the model always takes the operators' subspace.")),
     Row("CIF_MAGNETIC_UNIDENTIFIED", "code", tier=1, ambiguity=1,
-        evidence=('a record of an absence: read the raise site at magcif.py:2041-2048; fires '
+        evidence=('a record of an absence: read the raise site at magcif.py:2385-2392; fires '
                   'exactly when MagneticSymmetry.uni_number is None, i.e. operators.identify '
                   "could not match the operator list to one of the 1651 groups in spglib's "
-                  'database (three are missing from spglib 2.7.0, magcif.py:619-624); no value '
+                  'database (three are missing from spglib 2.7.0, magcif.py:781-783); no value '
                   'is changed or chosen. No test names the code (grep of tests/, 2026-11-17).'),
         grounds=('Arithmetic: a database lookup that finds nothing leaves the field empty and '
                  'says so.'),
@@ -1224,7 +1230,7 @@ ROWS: tuple[Row, ...] = (
                   "strict=False (io/projects/export_loss.py) where the file states a "
                   "setting exactly in the other program's own terms (FullProf's "
                   "Occ = occ*m/M, manual p. 102; zero f', f'' under ITY = 2) that "
-                  "rietx's reader of that format refuses on the way in; "
+                  "rietx's reader of that format does not read back; "
                   "tests/test_export_loss.py; acts on nothing"),
         grounds=("The maintainer's ruling of 2026-12-17 (WP-2378), and the format's "
                  "own definition of the field."),
@@ -1275,9 +1281,26 @@ ROWS: tuple[Row, ...] = (
                   'since the occupancy-ratio check compares that site with itself (one equation '
                   "in FullProf's one free common Occ factor); a probe (S/probe_single.py) on a "
                   'synthetic single-site .pcr fires it for F m -3 m, P 42/m n m and F d -3 m '
-                  'alike'),
-        grounds=('The arithmetic fact is exact; the code does not ask whether the symbol has a '
-                 'second setting to test.')),
+                  'alike. Since WP-2006 Ruling 8 it fires only where the reader chose an origin '
+                  '(:1 or :2 resolved from a bare symbol), so F m -3 m raises nothing '
+                  '(tests/test_projects_fullprof.py::test_a_single_site_phase_with_one_origin_setting_raises_nothing)'),
+        grounds=('The arithmetic fact is exact, and it is raised only where a chosen origin '
+                 'went untested.')),
+    Row("FULLPROF_OCCUPANCY_UNEQUAL", "code", tier=1, ambiguity=3,
+        evidence=("arithmetic: fires where a site's Occ x M_general/M_site lies below "
+                  "another site's by more than the two half units of the last printed digits "
+                  "(fullprof._occ_rounding, "
+                  "cif.CIF_PRINTED_ROUNDING's rule) and by less than _OCCUPANCY_REFUSED_FROM; "
+                  'the phase is built full, as main built it in silence '
+                  '(tests/test_projects_fullprof.py::'
+                  'test_an_occ_off_by_less_than_half_a_percent_is_read_and_warns and '
+                  '::test_an_occ_off_by_its_own_rounding_warns_of_nothing)'),
+        grounds=('The difference is exact. Whether it is a vacancy or a typed rounding (1/48 as '
+                 '0.0208, off by 0.16 %) is not in the file, so the phase is read and the '
+                 'difference stated (ruled 2026-12-22, WP-2006).'),
+        response='warning',
+        responds=("before quoting an occupancy, an ADP or a fraction of that phase, set a vacant "
+                  "site's occ")),
     Row("FULLPROF_ORIGIN_CHOICE", "code", tier=2, ambiguity=1,
         evidence=('read the site at fullprof.py:3774 and normalize_space_group (:1176-1257): '
                   'FullProf writes no origin suffix, and for a symbol with two origins the '
@@ -1359,13 +1382,16 @@ ROWS: tuple[Row, ...] = (
                  'names the restoring call.')),
     Row("GEOMETRY_UNSTATED", "code", tier=3, ambiguity=3,
         evidence=("warning; fires on every fit whose Geometry.kind is 'unstated', the default "
-                  "of a hand-built Geometry (WP-2015). Under it no displacement, transparency, "
-                  "capillary offset or absorption is applied or freed, and on a Bragg-Brentano "
+                  "of a hand-built Geometry (WP-2015) and what a .prm, or a .instprm with no "
+                  "Diff-type, reads as (ruled 2026-12-22, WP-2006). Under it no displacement, "
+                  "transparency, capillary offset or absorption is applied or freed, and on a "
+                  "Bragg-Brentano "
                   "pattern a displacement fitted as a zero leaves a tan-theta remainder the "
                   "cell absorbs (measured, WP-2015: NIST SRM 660c's cell 70 ppm above its reference "
                   "with the displacement held, 12 ppm below with it freed in place of the zero; issue #1233). TOPAS applies "
                   "no geometry correction unless a macro names it (Technical Reference v9 "
-                  "§ 1.3); GSAS-II 5.8.4 always picks a geometry (GSASIIfiles.py:509-519)"),
+                  "§ 1.3); GSAS-II 5.8.4 always picks a geometry (GSASIIfiles.py:509-519), "
+                  "by wavelength count where a file states none (:252-261, :418-420)"),
         grounds=("The geometry is a fact about the caller's instrument, outside the pattern; "
                  "with none stated nothing geometry-specific is acted on, and the user is "
                  "told to state it as a warning/notification (B9, ruled 2026-10-19)."),
@@ -1384,11 +1410,12 @@ ROWS: tuple[Row, ...] = (
         responds=('note that GSAS-II will scatter these sites at its own b, 0.01 fm above '
                   "rietx's, when comparing intensities")),
     Row("GSAS2_CIF_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
-        evidence=('read the site at gsas2.py:2164: fires on every phase CIF written with '
-                  'diagnostics, listing the refine flags, the phase scale and sample broadening '
-                  'always, and the March-Dollase, texture, extinction, microstrain and restraint '
-                  'terms where the structure carries them; a CIF has no field for any of these. '
-                  'A record of what the format cannot hold'),
+        evidence=('read the site at gsas2._report_cif: since WP-2006 Ruling 9 it fires only where a phase '
+                  'carries a Stephens block, March-Dollase, texture, extinction or restraints, '
+                  'each named; what no CIF states for any model (refine flags, phase scale, '
+                  'sample broadening) is in from_structure\'s docstring and the help entry '
+                  '(tests/test_projects_gsas2.py::test_the_phase_cif_says_what_it_could_not_state, '
+                  'which also writes the silent case)'),
         grounds='The target format has no field for them, so the omission is forced.'),
     Row("GSAS2_CIF_RHOMBOHEDRAL_RESTATED", "code", tier=1, ambiguity=1,
         evidence=("the writer's report from symmetry.rhombohedral_restated_diagnostic (called at "
@@ -1451,7 +1478,16 @@ ROWS: tuple[Row, ...] = (
                   'is chosen at run time). Both record a phase type the reader does not build as '
                   'magnetic'),
         grounds='A capability limit, with the level depending on a project fact.'),
-    Row("GSAS2_GPX_SCALE_NOT_COMPARABLE", "code"),
+    Row("GSAS2_GPX_SCALE_NOT_COMPARABLE", "code", tier="invariant", ambiguity=1,
+        evidence=('the phase scale is seeded at 1e-3 (inline literal) and the file\'s own scale is '
+                  'quoted, never carried, since every code normalises it differently. The start '
+                  'is answer-invariant (WP-2006 Ruling 20, measured 2026-12-12 on FAP, GSAS\'s '
+                  'LabData tutorial read through to_structure): from 1e-6, 1e-3, '
+                  'seed_phase_scales\' 1.5e-3 and 1.0, under the GSAS protocol plan and under '
+                  'the default plan, every answer agrees with the 1e-3 one to 4e-8 esd and Rwp '
+                  'to six figures (scale, a, c, Biso, displacement, lor_size); '
+                  'tests/test_acceptance_fap.py::test_the_readers_scale_start_is_answer_invariant'),
+        grounds='A start every measured start reaches the same answer from.'),
     Row("GSAS2_GPX_SETTING_FROM_OPERATORS", "code", tier=1, ambiguity=1,
         evidence=("read the site at gsas2.py:1374: fires when the project's operators settle a "
                   'two-setting symbol; the setting is read from the operators, and the message '
@@ -1558,25 +1594,15 @@ ROWS: tuple[Row, ...] = (
         response='info',
         responds='nothing, unless a named item was meant to change the profile'),
     Row("GSAS2_INSTPRM_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
-        evidence=('read the site at instrument_profile.py:1874: fires on every .instprm written '
-                  'with diagnostics: the format has no item for background, absorption, '
-                  'displacement or transparency, and no refine flags; the peak shape and extra '
-                  'components are named when the instrument carries them '
-                  '(tests/test_gsas2_instprm.py::test_the_written_file_says_what_it_could_not_state)'),
+        evidence=('read the site at instrument_profile._instprm_write_reports: since WP-2006 Ruling 9 it '
+                  'fires only where the instrument loses something, a geometry field away from '
+                  'its default (_unwritten_geometry), a non-TCHZ shape, a monochromator box, a '
+                  'peak tail, an extra component or a refine flag; what no .instprm states for any instrument '
+                  '(background, absorption, displacement, transparency) is in the writer\'s '
+                  'docstring and the help entry '
+                  '(tests/test_gsas2_instprm.py::test_the_written_file_says_what_it_could_not_state, '
+                  'which also writes the silent case)'),
         grounds='The format has no items for them.'),
-    Row("GSAS2_INSTPRM_GEOMETRY_ASSUMED", "code", tier=2, ambiguity=3,
-        evidence=('read the site at instrument_profile.py:1605 and :1497-1503: with no Diff-type '
-                  'the geometry is Debye-Scherrer for one wavelength and Bragg-Brentano for a '
-                  "doublet, GSAS-II's own rule: 'a single-wavelength file will set "
-                  "Debye-Scherrer mode and dual wavelength will set Bragg-Brentano' "
-                  '(GSASIIfiles.ReadInstprm docstring, GSAS-II 5.8.4); '
-                  'tests/test_gsas2_instprm.py::test_a_stated_geometry_is_read_rather_than_assumed '
-                  'is the other arm'),
-        grounds="The program's documented fallback is the one applied.",
-        response='warning',
-        responds=("set geometry.kind to the instrument's real geometry before quoting a cell, an "
-                  'ADP or a phase fraction, since the geometry decides the displacement and '
-                  'absorption corrections')),
     Row("GSAS2_INSTPRM_VALUE_DEFAULTED", "code", tier=1, ambiguity=1,
         evidence=('read the site at instrument_profile.py:1587: fires when an item the format '
                   "declares (INSTPRM_CW_SINGLE or _DOUBLET, GSAS-II's own key list) is absent "
@@ -1679,7 +1705,16 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-22", response="warning",
         responds=("before running GSAS on the file, hold or free each named group whole, "
                   "since the file frees a cell or coordinate the structure holds")),
-    Row("GSAS_EXP_SCALE_NOT_COMPARABLE", "code"),
+    Row("GSAS_EXP_SCALE_NOT_COMPARABLE", "code", tier="invariant", ambiguity=1,
+        evidence=('the phase scale is seeded at 1e-3 (inline literal) and the file\'s own scale is '
+                  'quoted, never carried, since every code normalises it differently. The start '
+                  'is answer-invariant (WP-2006 Ruling 20, measured 2026-12-12 on FAP, GSAS\'s '
+                  'LabData tutorial read through to_structure): from 1e-6, 1e-3, '
+                  'seed_phase_scales\' 1.5e-3 and 1.0, under the GSAS protocol plan and under '
+                  'the default plan, every answer agrees with the 1e-3 one to 4e-8 esd and Rwp '
+                  'to six figures (scale, a, c, Biso, displacement, lor_size); '
+                  'tests/test_acceptance_fap.py::test_the_readers_scale_start_is_answer_invariant'),
+        grounds='A start every measured start reaches the same answer from.'),
     Row("GSAS_EXP_SPECIES_NORMALISED", "code", tier=1, ambiguity=1,
         evidence=('read the site at gsas.py:1632: a record of a respelling the format fixes: the '
                   "file's species token is one this program spells its own way, and the reader "
@@ -1821,13 +1856,17 @@ ROWS: tuple[Row, ...] = (
         response='info',
         responds='nothing, unless a named field was meant to change the profile'),
     Row("GSAS_PRM_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
-        evidence=('read the site at instrument_profile.py:1245: fires on every .prm written with '
-                  'diagnostics: geometry, displacement, transparency and absorption are not '
-                  'written, the peak shape and extra components named when present, and the PRCF '
-                  'refine flags are blank '
-                  '(tests/test_gsas_prm.py::test_the_channel_reports_what_the_instrument_does_not_carry)'),
+        evidence=('read the site in instrument_profile.from_instrument: since WP-2006 Ruling 9 it fires '
+                  'only where the instrument loses something: a geometry GSAS-II 5.8.4 would pick '
+                  'wrong by wavelength count (GSASIIfiles.py:252-261), a geometry field away from '
+                  'its default (_unwritten_geometry), a non-TCHZ shape, a monochromator box, a '
+                  'peak tail, an extra component or a refine flag; what no .prm states is in the '
+                  'docstring and the help entry '
+                  '(tests/test_gsas_prm.py::'
+                  'test_the_writer_names_a_geometry_gsas_ii_would_read_wrong) '
+                  '(tests/test_gsas_prm.py::test_the_written_file_says_what_it_could_not_state, '
+                  'which also writes the silent case)'),
         grounds='The format has no records for them.'),
-    Row("GSAS_PRM_GEOMETRY_ASSUMED", "code"),
     Row("GSAS_PRM_PROFILE_SET_DEFAULTED", "code", tier=2, ambiguity=1,
         evidence=('read the site at instrument_profile.py:690 and :543: with several type-3 '
                   "profile sets and none named, set 1 is read, 'as GSAS-II's importer reads it' "
@@ -1883,6 +1922,19 @@ ROWS: tuple[Row, ...] = (
                   "source, so a stored node holding another value is read as the source and "
                   "no number the history produced moves; fires past the table's own "
                   "tolerance only, the size it now refuses (WP-2150)")),
+    Row("HISTORY_CLASHING_STEP_SKIPPED", "code", tier=1, ambiguity=3,
+        response="warning",
+        responds=("check that the loaded step is the one you meant before quoting a cell, a "
+                  "fraction or any other value from a step the message names: the file "
+                  "cannot say which program made it"),
+        scope=("all",),
+        evidence=("a statement about the file: fires exactly when RefinementTree.load meets "
+                  "two unequal node lines under one id in the loaded tree, one note per log "
+                  "naming each step left out and its line. Which step is wanted is not in "
+                  "the file. Load, not raise, is the maintainer's ruling of 2026-11-03 (old "
+                  "files must always open). The later line, because the file's last step is "
+                  "always the later of its number, so the history resumes at the last step "
+                  "written. Nothing is deleted (WP-2407)")),
     Row("HISTORY_EARLIER_TREE_SKIPPED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("check that the loaded tree is the run you meant before quoting a cell, a "
@@ -2741,7 +2793,35 @@ ROWS: tuple[Row, ...] = (
         responds=("hold an ADP or scale back as less certain while the background peak is "
                   "as wide as the fitted range; use the peak or extra Chebyshev terms, "
                   "not both")),
-    Row("RECIPE_BACKGROUND_RESEEDED", "code"),
+    Row("RECIPE_BACKGROUND_HELD_AT_ZERO", "code", tier=1, ambiguity=3,
+        evidence=('read the site at io.recipe._read_background: fires only for a recipe stating a '
+                  'Chebyshev term count, no coefficients and no refinement '
+                  '(tests/test_recipe.py::'
+                  'test_a_background_with_a_count_and_nothing_else_is_held_at_zero_and_warns). '
+                  "GSAS-II's scripting setter pads a count with 0.0 terms, onto a first term a new "
+                  'histogram starts at 1.0 (GSASIIscriptable.py:4148-4156 and :712, 5.8.4), so it '
+                  'holds a flat count there. A real background left out is taken up '
+                  'by the scale and the ADPs, the coupling WP-1055 measured from the other side. '
+                  'The alternative, a refusal, would reject a file main read before 1.15'),
+        grounds=("That nothing supplies a background is exact. Whether the pattern's background "
+                 'was already subtracted is a fact outside the file, so the recipe is read as it '
+                 'stands and the cost is stated.'),
+        response='warning',
+        responds=('state the coefficients or refine the background before quoting a fraction, an '
+                  'ADP or an occupancy, unless the background was already subtracted')),
+    Row("RECIPE_BACKGROUND_RESEEDED", "code", tier=1, ambiguity=1,
+        evidence=('read the site at io.recipe._read_background: since WP-2006 Ruling 21 a stated '
+                  'coefficient list is carried, restated on rietx\'s fitted range '
+                  '(_carry_chebyshev; GSAS-II 5.8.4 chebyschev-1 is the same T_n basis, its range '
+                  'ending at x[searchsorted(x, hi)]), and this code fires only for a recipe '
+                  'stating a term count, its refinement and no coefficients, where nothing is '
+                  'there to carry; the held shape is RECIPE_BACKGROUND_HELD_AT_ZERO '
+                  '(tests/test_recipe.py::test_a_carried_background_is_gsas_ii_s_own_curve: '
+                  '0.0056 counts against GSAS-II\'s y_bkg; '
+                  '::test_a_background_stating_only_its_count_starts_at_zero)'),
+        grounds='An unbounded linear block is solved jointly, so its start cannot move the answer.',
+        response='info',
+        responds='nothing, the terms refine from zero'),
     Row("RECIPE_BOUND_HONOURED", "code", tier=1, ambiguity=1,
         evidence=('read the site at recipe.py:266: fires when a recipe states min or max for a '
                   "parameter and the refinement applies them as bounds (scaled to rietx's unit); "
@@ -2800,18 +2880,23 @@ ROWS: tuple[Row, ...] = (
                   "at its own defaults; give the block a start where the two engines "
                   "are being compared")),
     Row("RECIPE_FIELD_DROPPED", "code", tier=1, ambiguity=1,
-        evidence=('read the five sites at recipe.py:547 (Polariz. on PNC: GSAS-II applies it to '
-                  'X-ray types only), :845 (Z = 0 fixed: no constant Lorentzian to state), :954 '
-                  "(a background-peak gamma under one 2-theta step of the recipe's own pattern, "
-                  "a width the data cannot hold), :1336 (refinement_cycles: a Stage's max_iter "
-                  "is a runaway guard), :1346 (refinement_algorithm, at warning: the package's "
-                  'solver runs). Each drops a field with no counterpart or no effect and names '
+        evidence=('read the five sites in recipe.py, all at info: Polariz. on PNC (GSAS-II '
+                  'applies it to X-ray types only), Z = 0 fixed (no constant Lorentzian to state), '
+                  "a background-peak gamma under one 2-theta step of the recipe's own pattern (a "
+                  'width the data cannot hold), refinement_cycles (a Stage\'s max_iter is a '
+                  'runaway guard) and refinement_algorithm (every GSAS-II algorithm minimises the '
+                  'same weighted chi2, so a converged answer does not depend on it; at warning '
+                  'until WP-2006). Each drops a field with no counterpart or no effect and names '
                   'it; a non-zero live value is refused, never dropped '
                   '(tests/test_recipe.py::test_a_non_zero_z_is_refused_and_a_zero_one_is_dropped, '
                   '::test_a_wide_hump_gamma_is_refused_and_a_narrow_one_dropped, '
-                  '::test_refinement_cycles_is_dropped_with_a_reason)'),
+                  '::test_refinement_cycles_is_dropped_with_a_reason, '
+                  '::test_a_named_refinement_algorithm_is_dropped_at_info)'),
         grounds=('Each is a field the model cannot hold or an identity, reported by the '
-                 'reader-repair rule.')),
+                 'reader-repair rule.'),
+        response='info',
+        responds='read the dropped field from this message, since the model no longer holds it',
+        scope=("all",)),
     Row("RECIPE_FIT_RANGE_CHANNELS", "code", tier=1, ambiguity=1,
         evidence=('read the site at recipe.py:464: fires on every recipe with a fit_range; the '
                   'mask is inclusive at both ends and zero-weight channels are left out, and the '
@@ -3009,8 +3094,10 @@ ROWS: tuple[Row, ...] = (
     Row("SEQUENTIAL_MOMENT_ONSET", "code", tier=1, ambiguity=3,
         response="info",
         responds=("read the bracket as where the per-pattern moment verdicts switch, its ± "
-                  "half the pattern spacing and no fitted esd; quote it as the onset only "
-                  "when no SEQUENTIAL_MOMENT_ONSET_UNRESOLVED row names the same site"),
+                  "half the pattern spacing and no fitted esd; quote it as where the moment "
+                  "loses support, never as the ordering temperature (for a continuous "
+                  "transition its supported end bounds it), and only when no "
+                  "SEQUENTIAL_MOMENT_ONSET_UNRESOLVED row names the same site"),
         evidence=("arithmetic on the per-pattern verdicts, never on the |m| column "
                   "(schemas.sequential.locate_onset: the midpoint and half-gap of the two "
                   "patterns where the verdict switches; sequential._moment_diagnostics). It "
@@ -3023,7 +3110,9 @@ ROWS: tuple[Row, ...] = (
     Row("SEQUENTIAL_MOMENT_ONSET_UNRESOLVED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote no onset temperature and no ordered moment at the bracket for the "
-                  "site `where` names; the message says which of the three reasons holds"),
+                  "site `where` names; the message says which of the three reasons holds, "
+                  "and the switches' envelope it gives for interleaved verdicts is the range "
+                  "one onset would lie in, not an onset"),
         evidence=("arithmetic on the verdicts the bracket is read from, with no threshold of "
                   "its own: (1) a supported side of the bracket whose fit did not converge "
                   "(MagneticOnset.bracket_verdicts_final, a solver status), (2) verdicts that "
@@ -3043,11 +3132,12 @@ ROWS: tuple[Row, ...] = (
         responds=("read the other chain's onset reading on the site `where` names as "
                   "unchecked by the forward-backward comparison; its own rows stand"),
         evidence=("opt-in: fires only under direction='both', off by default, which no "
-                  "default path sets (searched 2026-11-19: the GUI series panel "
-                  "defaults to 'forward', gui/series.py:71). It reports that one chain gave no verdict on any "
+                  "default path sets (searched 2026-12-14: the GUI series panel "
+                  "defaults to 'forward', gui/series.py:74). It reports that one chain gave no verdict on any "
                   "pattern, so the requested comparison of the onset could not run, and "
                   "moves no value and no other row's level: the forward bracket keeps its "
-                  "own advice and gains a note (sequential._with_onset_agreement). The "
+                  "message and its advice, bar advice to run the comparison, which points "
+                  "here (sequential._with_onset_agreement). The "
                   "shape SEQUENTIAL_PATH_CHECK_INCOMPLETE was given (C5). Ruled by the "
                   "magnetic-path owner under #1075 (#1411 item 8, 2026-11-12; "
                   "tests/test_magnetic_series.py)")),
@@ -3999,7 +4089,10 @@ ROWS: tuple[Row, ...] = (
                   "the stage took 43 evaluations against the base's 31 and reached 0.917 "
                   "of its Rwp; over the six contributor fits it cost 1.3-1.7x the base's "
                   "wall clock (1.5x on that fit), and the stand-in's strain error fell in "
-                  "9 of 10 seeds (mean 6.8 % against 9.6 %)"),
+                  "9 of 10 seeds (mean 6.8 % against 9.6 %).  Re-measured 2026-12-10, with "
+                  "the overlap rows off by default since WP-2062 (2026-12-04): the "
+                  "re-solve moved that fit's Rwp by 0.9997x, so the 0.92 and 0.917 are "
+                  "the trees of 2026-11-30 and 2026-12-02"),
         grounds=("Ruled by the maintainer 2026-12-02 (WP-2317 R10, option A): parity with "
                  "the other programs, none of which was found solving under a width-based "
                  "grouping frozen at a stage's start, over the 1.2x cost bar it misses on "
@@ -4804,6 +4897,26 @@ ROWS: tuple[Row, ...] = (
                   'asserts exact, ratio >= FARKAS_QUOTE and rounding bound < 1e-13; '
                   '::test_the_quote_target_is_never_below_the_accept_floor holds both arms')),
     Row("rietx.crystallography.magnetic.isotropy.INTENSITY_RTOL", "constant", value=1e-09),
+    Row("rietx.crystallography.magnetic.isotropy.AMPLITUDE_RANK_FLOOR", "constant", tier=3,
+        value=1e-07,
+        evidence=("a relative singular-value floor that decides a rank: solve_magnetic's ΔBIC k, "
+                  "the joint rank of the moment rows a trial leaves free, and "
+                  "determinable_amplitudes' per-site count. Measured gap: on the eight solve "
+                  "fixtures (synthetic P n m a one- and two-site, P 4/m m m at k = 0 and "
+                  "(0 0 1/2), R-3m, and the HB-2A Cr2WO6 4 K and 150 K and BT-1 LaMnO3 50 K "
+                  "patterns) the smallest kept value is 2.4e-2 and the largest dropped 1.3e-15; "
+                  "over a census of MAGNDATA's commensurate classes as rietx builds them (a "
+                  "structure-factor Gram instrument) kept >= 1.8e-5 and dropped <= 5.7e-16; P b a "
+                  "m 12.64 at k = (1/2 1/2 1/2) kept >= 9.0e-2 (tests/test_magnetic_solve.py::"
+                  "test_the_dbic_charges_the_joint_rank_where_the_sites_overlap). It can decide: "
+                  "442 single-site k = 0 split-orbit records sit near it (kept 1.2e-7, dropped "
+                  "1.9e-8) and are refused at compile today. Untested beyond CW neutron to "
+                  "d = 1.5 A"),
+        grounds=("rietx's own floor, no published value to cite; where measured the kept values "
+                 "sit >= 2.2 decades above it and the dropped >= 7.9 decades below. Revisit the "
+                 "date if the split-orbit records refused at compile today become solve trials. "
+                 "Ruled by Mike on PR #2273."),
+        approved="2026-12-15"),
     Row("rietx.crystallography.magnetic.isotropy.ISOMETRY_RESIDUAL", "constant", tier=1, value=1e-12,
         evidence=('numerical setting, one bound for two certificates (isometry and span '
                   'containment): residuals and orthogonality deviations at most 1e-12 accept; '
@@ -5125,7 +5238,7 @@ ROWS: tuple[Row, ...] = (
         evidence=('physics: a phase ordering with propagation vector k scatters at Q = H + m k '
                   'for the reciprocal-lattice H, and a single-k structure has its Fourier '
                   'components at +k and -k, so this rung enumerates m = +1 and -1 '
-                  '(satellites.py:1-12, 375-377; Rodriguez-Carvajal (1993) Physica B 192, 55, '
+                  '(satellites.py:1-12, 381-384; Rodriguez-Carvajal (1993) Physica B 192, 55, '
                   "and the FullProf manual's propagation-vector section, cited in the module "
                   'docstring)')),
     Row("rietx.crystallography.site_classes.GRID", "constant", tier=1,
@@ -5364,7 +5477,20 @@ ROWS: tuple[Row, ...] = (
                   'tests/test_projects_gsas2.py and tests/test_magcif.py use operator_key')),
     Row("rietx.gui.imports.MAX_UPLOAD_BYTES", "constant", value=67108864),
     Row("rietx.gui.imports.PREVIEW_POINTS", "constant", value=900),
-    Row("rietx.gui.imports.WAVELENGTH_RTOL", "constant", value=0.0005),
+    Row("rietx.gui.imports.WAVELENGTH_RTOL", "constant", tier=1, value=0.0005,
+        evidence=('suggest_instrument matches a header wavelength to an anode within the wider '
+                  'of this band and the header\'s own printed rounding (_printed_reach, WP-2006 '
+                  'Ruling 13; a header printing fewer than two decimals gets the band alone). The '
+                  'band covers the measured ~3 ppm spread between vendor headers '
+                  'and the NIST-scale table; the closest two anode lines (Co Ka2, Fe Ka1) differ '
+                  'by 8 %, so any band '
+                  'from 3e-6 to several 1e-2 maps every spelling alike '
+                  '(tests/test_gui_server.py::test_every_common_header_spelling_names_its_anode: '
+                  '1.54, 1.5406, 1.5418, 1.540598, 0.71, 0.7107, 0.56, 1.79). A text reader hands '
+                  'on its own token (io.formats.base.stated_number), so 0.70000 keeps its digits '
+                  '(test_a_header_wavelength_reaches_the_hint_with_its_printed_digits)'),
+        grounds=("The printed-digit convention (crystallography.cif.CIF_PRINTED_ROUNDING) "
+                 'and a margin over a measured spread that no answer depends on.')),
     Row("rietx.gui.symmetry.LETTER_CACHE", "constant", value=64),
     Row("rietx.gui.symmetry.ORBIT_COLLISION_TOL", "constant", value=0.001),
     Row("rietx.gui.symmetry.POSITION_TOL", "constant", value=1e-06),
@@ -5669,8 +5795,17 @@ ROWS: tuple[Row, ...] = (
                  "real subtracted deposits pending. A subtracted pattern windowed onto a peak "
                  "cluster, with no empty baseline in range, misfires."),
         approved="2026-10-24"),
-    Row("rietx.io.formats.base.HEAD_BYTES", "constant", value=4096),
+    Row("rietx.io.formats.base.HEAD_BYTES", "constant", value=65536),
     Row("rietx.io.formats.base.INTEGRAL_TOL", "constant", value=0.001),
+    Row("rietx.io.formats.base.NAMED_RUNS", "constant", tier=1, value=3,
+        evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): how many runs or "
+                  "lines PATTERN_ROWS_DROPPED, PATTERN_SIGMA_NONPOSITIVE and "
+                  "PATTERN_INTENSITY_NOT_COUNTS name, the first in order, in the message and "
+                  "in where alike; where and the series tally (SeriesResult.code_counts) "
+                  "keep only those, the message counts the rest and value counts every point "
+                  "or row (WP-2373). The read pattern and the level do not move. tests/"
+                  "test_readers_robust.py::test_separate_runs_are_named_three_at_a_time and "
+                  "::test_a_long_where_names_what_the_message_names")),
     Row("rietx.io.formats.dif._MIN_ROWS", "constant", value=3),
     Row("rietx.io.formats.fullprof_ins0._MIN_POINTS", "constant", tier=1, value=4,
         evidence=("the format's own rule: FullProf's Ins = 0 code skips a line whose three "
@@ -5706,7 +5841,6 @@ ROWS: tuple[Row, ...] = (
                   'rows), is read with it (tests/test_readers.py:1136-1170 synthetic copy, '
                   'tests/data/README.md vnb5053 section for the real file)'),
         grounds="A format's own field width; stated in the GSAS manual's TIME_MAP record."),
-    Row("rietx.io.formats.gsas._GSAS_TIME_MAP_SCAN_BYTES", "constant", value=65536),
     Row("rietx.io.formats.hdf5.MAX_TWO_THETA_DEG", "constant", tier=1, value=180.0,
         evidence="physics: no scattering angle exceeds 180 degrees, so neither end of a 2θ axis may"),
     Row("rietx.io.formats.hdf5.MAX_Q_PER_ANGSTROM", "constant", tier=3, value=30.0,
@@ -5816,11 +5950,26 @@ ROWS: tuple[Row, ...] = (
                   "five-character GD157 stops FullProf 8.20's parse; the writer refuses longer "
                   'isotope names (tests/test_projects_fullprof.py near :2416, the '
                   'NAM-over-four-characters row)')),
+    Row("rietx.io.projects.fullprof._OCCUPANCY_REFUSED_FROM", "constant", tier=3, value=0.005,
+        evidence=("the maintainer's ruling of 2026-12-22 (WP-2006 Ruling 7): an Occ off by less "
+                  "than 0.5 % is read with a warning, and one off by 0.5 % or more is refused. "
+                  "0.5 % is the band the reader has always read; the error the gate exists to "
+                  "catch, a wrong origin, is a factor of two, and 1/48 typed as 0.0208 is off by "
+                  "0.16 %. No file on disk lies between 0.002 % and 0.5 % "
+                  "(docs/wp/2006-batch/tiers.md), so no real file tests the number; "
+                  "synthetic ones test both sides (tests/test_projects_fullprof.py::"
+                  "test_an_occ_off_by_half_a_percent_or_more_is_refused)"),
+        grounds=("Between a rounding and an origin error the data cannot settle what an unequal "
+                 "Occ means. A wrong value moves a phase between a refusal and "
+                 "FULLPROF_OCCUPANCY_UNEQUAL, and both name the ratios. A caller passing "
+                 "diagnostics= is told of any two sites that differ by more than their two "
+                 "printings allow; a site built in code states no printing and "
+                 "raises nothing (ruled 2026-12-22, WP-2006)."),
+        approved="2026-12-22"),
     Row("rietx.io.projects.fullprof._OCCUPANCY_RTOL", "constant", value=0.005),
     Row("rietx.io.projects.fullprof._RHOMBOHEDRAL_ANGLE_ATOL", "constant", value=0.01),
     Row("rietx.io.projects.fullprof._RHOMBOHEDRAL_LENGTH_RTOL", "constant", value=0.001),
     Row("rietx.io.projects.fullprof._USER_B_ATOL_FM", "constant", value=0.001),
-    Row("rietx.io.projects.registry.INP_SNIFF_BYTES", "constant", value=65536),
     Row("rietx.io.projects.topas_input.CALC_POINTS_PER_FWHM", "constant", value=16),
     Row("rietx.io.projects.topas_input.DEFAULT_RADIUS_MM", "constant", value=217.5),
     Row("rietx.io.projects.topas_input._BESSEL_SWITCH", "constant", tier=1, value=3.75,
@@ -7104,13 +7253,22 @@ ROWS: tuple[Row, ...] = (
                   "against 2 ms); past the cut the step has the exact (shifted) Cholesky factor "
                   "and a projected search, measured on the ill-conditioned case past it: zircon "
                   "and corundum as monoclinic (601, 576 columns, 0.06), 157 and 128 products a "
-                  "solve against 1204 and 1154, readings unchanged; two families; second pass "
-                  "owed (refits of three families on either side)"),
+                  "solve against 1204 and 1154, readings unchanged; two families. WP-2017 took "
+                  "it off its second-pass list on 2026-11-05: the two builds of A agree to "
+                  "2e-15 (tests/test_pawley.py::test_the_sparse_pawley_normal_equations_are_"
+                  "the_dense_ones holds them to 1e-12 of A's largest entry). Since WP-2315 "
+                  "(2026-11-30, PR #1902) both sides solve the step with the free block's "
+                  "complete factor. The cut still chooses how lm._max_shift_over_esd reads A: "
+                  "the Cauchy-Schwarz bound on a sparse A past BVLS_MAX_COLUMNS, the exact "
+                  "ratio on a dense one. The bound is never under the largest exact ratio, so "
+                  "a sparse stage can stop later, never earlier, and both stops meet the 0.1 "
+                  "shift/esd test; the cost is iterations, unmeasured. So it owes no refits"),
         grounds=("A solver-path switch no refiner has a view on: which arithmetic forms JtJ, "
-                 "never which answer.  Confirmed under the maintainer's delegation of "
-                 "2026-10-28 ('use your best judgement'), once its unmeasured case was built "
-                 "(WP-2011, PR #1191)."),
-        approved="2026-10-28"),
+                 "never which answer beyond the stop tolerance.  Confirmed under the "
+                 "maintainer's delegation of 2026-10-28 ('use your best judgement'), once its "
+                 "unmeasured case was built (WP-2011, PR #1191); its evidence re-read by the "
+                 "generality judge in WP-2017 (holds)."),
+        approved="2026-12-20", approved_by="checked"),
     Row("rietx.optimize.least_squares.STATIONARY_ANGLE_LEVEL", "constant", tier=3, value=0.95,
         evidence=("the profile interval's own level, PARAMETER_INTERVAL_LEVEL, held equal by "
                   "test; at one angle its chi-bar-squared cut is the one-sided interval's 2.706 "
@@ -8132,7 +8290,13 @@ ROWS: tuple[Row, ...] = (
                   "relative stop (about 6 cost units there, already 'strong'); ruled by the "
                   "maintainer 2026-11-20 (WP-2220)")),
     Row("rietx.report.layer2.TEXTURE_AXIS_AMBIGUITY", "constant", value=0.8),
-    Row("rietx.report.localisation.SPLIT_TOLERANCE_DEG", "constant", value=1e-06),
+    Row("rietx.report.localisation.SPLIT_TOLERANCE_DEG", "constant", tier=1, value=1e-06,
+        evidence=("numerical floor: two child ticks computed from one cell closer than "
+                  "1e-6 deg 2theta are one position (333 and 511 of a cubic parent), so "
+                  "the parent family is not split; it sits far above the fp64 rounding of "
+                  "two ticks from one cell and far below a splitting any profile resolves "
+                  "(a synchrotron FWHM of ~0.002 deg is 2000 times it); it sets no "
+                  "warning and no action (WP-2004)")),
     Row("rietx.report.magnetic._MAGNETIC_WIDTH_FLOOR_DEG", "constant", value=1e-12),
     Row("rietx.report.magnetic._SHIFT_STEP_FWHM", "constant", tier=1, value=0.0001,
         evidence=("arithmetic: the central-difference step for a line's position derivative "
@@ -8190,9 +8354,21 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.schemas.TEXTURE_MIN_R2", "constant", value=0.5),
     Row("rietx.report.schemas.TEXTURE_MIN_REFLECTIONS", "constant", value=4),
     Row("rietx.report.schemas.TEXTURE_MIN_STRENGTH", "constant", value=0.03),
-    Row("rietx.report.schemas.TRAJECTORY_MAX_ACTIONS", "constant", value=5),
+    Row("rietx.report.schemas.TRAJECTORY_MAX_ACTIONS", "constant", tier=1, value=5,
+        evidence=("cap on what a report lists (generality.md § The rule, tier 1): a "
+                  "trajectory rung keeps the first five active suggestions in the "
+                  "report's own rank order and counts the rest in "
+                  "StageReport.n_actions_omitted, vetoed ones counted apart; "
+                  "tests/test_report_apply.py::test_a_trajectory_rung_keeps_the_ranked_"
+                  "head_and_counts_the_rest asserts both at 0, 4, 5, 6 and 9 active; "
+                  "the full FitReport is never capped by it (WP-2004)")),
     Row("rietx.report.schemas.VALIDITY_RADIUS_FWHM", "constant", value=0.4),
-    Row("rietx.report.strain._C", "constant", value=5.729577951308232e-05),
+    Row("rietx.report.strain._C", "constant", tier=1, value=5.729577951308232e-05,
+        evidence=("arithmetic: (180/pi)*1e-6, the unit factor of "
+                  "crystallography.stephens.strain_width_deg (radians to degrees 2theta, "
+                  "and the 1e-6 of the Stephens (1999) width), which analyse_strain "
+                  "divides back out to recover sigma^2(M); a different value would "
+                  "disagree with the width the forward model drew (WP-2004)")),
     Row("rietx.report.strain._GAUSS_NEWTON_ITERATIONS", "constant", value=4),
     Row("rietx.report.strain._QUOTABLE_WEIGHT_FRAC", "constant", value=0.01),
     Row("rietx.report.texture._BLOCK_ELEMENTS", "constant", tier="invariant",
@@ -8585,7 +8761,8 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.structure.MARCH_R_MIN", "constant", tier=1, value=1e-06,
         evidence=("arithmetic: the March factor (r^2 cos^2 a + sin^2 a / r)^(-3/2) divides by "
                   "r, a pole at 0; at 1e-6 the factor (<= 1e18) and its r-derivative "
-                  "(<= 3e24) are finite at every angle (test_robustness_external.py); "
+                  "(<= 3e24) are finite at every angle, cos^2 a clamped to [0, 1] "
+                  "(test_robustness_external.py, test_preferred_orientation.py); "
                   "lowered from 0.15, an Rwp-chosen floor, by the B9 ruling 2026-10-19")),
     Row("rietx.schemas.structure.MOMENT_FLOOR_MU_B", "constant", tier=3, value=0.001,
         evidence=("WP-1327: 1e-3 muB, three orders under the smallest resolvable ordered moment; "
@@ -8744,6 +8921,20 @@ ROWS: tuple[Row, ...] = (
                   "growing with sweeps, so the cadence never lets J drift past the "
                   "test's bar")),
     Row("rietx.strategy.magnetic.SOLVE_D_MIN", "constant", value=1.5),
+    Row("rietx.strategy.magnetic.SOLVE_RANK_MARGIN_DECADES", "constant", tier=3, value=2.0,
+        evidence=("decides no count: the ΔBIC charges the rank at AMPLITUDE_RANK_FLOOR, the "
+                  "larger count, and a counted singular value within this many decades above "
+                  "the floor adds one caveat saying a higher floor would charge fewer. No "
+                  "measured class reaches it: smallest counted 2.4e-2 on the eight solve "
+                  "fixtures, 1.8e-5 over a census of MAGNDATA's commensurate classes, 0.26 "
+                  "decades outside; tests/test_magnetic_solve.py::"
+                  "test_a_counted_singular_value_near_the_floor_is_said"),
+        grounds=("A reporting margin of rietx's own, the two decades the ruling on PR #2273 "
+                 "names; it decides whether a sentence prints, never a count. Provisional, as "
+                 "the joint-rank charge is: checked again if a ranked class's counted singular "
+                 "value comes within this band, or when the split-orbit records refused at "
+                 "compile today become solve trials. Ruled by Mike on PR #2273."),
+        approved="2026-12-15"),
     Row("rietx.strategy.magnetic.SOLVE_K_OFFSET_MARGIN_DEG", "constant", tier=3, value=0.5,
         evidence=("magnetic.py docstring: the Ba2FeSbSe5 pair sits 0.081 deg apart, inside 0.5 deg "
                   "by 6x; one family"),
@@ -9048,7 +9239,15 @@ ROWS: tuple[Row, ...] = (
                   "evaluations, worst 0.68 esd (1 wt% CuO cell, last pattern), main phase under "
                   "0.006; cpd-1 chain 453 against 504, worst 0.13 (axial_sl), weight fractions "
                   "under 0.03; neither chain's departure grows from pattern to pattern; "
-                  "single fits under 0.04 esd, 5-14 % of evaluations saved; esd read at "
+                  "eleven single fits re-measured 2026-12-10 save 3-28 % of a fit's "
+                  "iterations, ten within 0.04 esd of the 1e-9 answer; the eleventh, a "
+                  "large-cell Pawley fit, saves 68 % and stops up to 1.08 esd short on its "
+                  "cell lengths and zero shift on an exact undamped step, kept at 0.1 "
+                  "(settled by Claude under Rule 5 Arithmetic accuracy, WP-2317 handover "
+                  "2026-12-10: GSAS-II in its own program reports convergence 5.7-16.8 of "
+                  "its own esds short on the same fit, where its 200-cycle run did not "
+                  "converge and its Pawley holds no intensity positivity; a 0.03 tolerance reaches 0.06 esd "
+                  "at 1.8x the iterations); esd read at "
                   "chi2_red capped at 1, since tutorial 05's warm 2 % jump stopped at chi2_red 632 "
                   "(Rwp 0.966) on the scaled esd")),
     Row("rietx.schemas.plan.PlanSpec:stages", "default", tier=1, ambiguity=1, value=(),
@@ -9155,7 +9354,15 @@ ROWS: tuple[Row, ...] = (
                   "evaluations, worst 0.68 esd (1 wt% CuO cell, last pattern), main phase under "
                   "0.006; cpd-1 chain 453 against 504, worst 0.13 (axial_sl), weight fractions "
                   "under 0.03; neither chain's departure grows from pattern to pattern; "
-                  "single fits under 0.04 esd, 5-14 % of evaluations saved; esd read at "
+                  "eleven single fits re-measured 2026-12-10 save 3-28 % of a fit's "
+                  "iterations, ten within 0.04 esd of the 1e-9 answer; the eleventh, a "
+                  "large-cell Pawley fit, saves 68 % and stops up to 1.08 esd short on its "
+                  "cell lengths and zero shift on an exact undamped step, kept at 0.1 "
+                  "(settled by Claude under Rule 5 Arithmetic accuracy, WP-2317 handover "
+                  "2026-12-10: GSAS-II in its own program reports convergence 5.7-16.8 of "
+                  "its own esds short on the same fit, where its 200-cycle run did not "
+                  "converge and its Pawley holds no intensity positivity; a 0.03 tolerance reaches 0.06 esd "
+                  "at 1.8x the iterations); esd read at "
                   "chi2_red capped at 1, since tutorial 05's warm 2 % jump stopped at chi2_red 632 "
                   "(Rwp 0.966) on the scaled esd"),
         grounds=("Rule 5 Arithmetic accuracy: the accuracy other programs' users publish, read in "
@@ -9665,9 +9872,11 @@ ROWS: tuple[Row, ...] = (
                   "every kept value, esd, rung, code and step equal with an axis given, and "
                   "that the axis reached the entries (WP-2003 C11). By design the magnetic "
                   "onset is read along the axis (schemas.sequential.locate_onset sorts the "
-                  "verdicts by x), so where the given x is not monotone in the list order the "
-                  "bracket, and which onset code fires, follow the caller's axis; every "
-                  "fitted value stays invariant")),
+                  "verdicts by x): on a six-pattern magnetic ramp with x monotone, the same "
+                  "file asserts every fitted value, esd, rung, code and step equal, the onset "
+                  "codes and levels equal, and the bracket read on the given axis. Where the "
+                  "given x is not monotone in the list order the bracket, and which onset "
+                  "code fires, follow the caller's axis; every fitted value stays invariant")),
     Row("rietx.sequential.SequentialRefinement.fit:x_label", "default", tier="invariant",
         ambiguity=1, value="index",
         evidence=("answer-invariant: the axis's name; tests/test_answer_invariant_defaults.py "
@@ -9944,6 +10153,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("opt-in: None searches the phase's own space group, the one the caller's Pawley or Le Bail fit was run in; a list names others, and the package picks none; the field that records the choice is SolutionResult.space_groups_searched. Dated grep, 2026-11-24: nothing under src/ calls solve_structure, so no default path reaches this switch")),
     Row("rietx.solve.workflow.solve_structure:biso", "default", tier="caller", ambiguity=1, value=None,
         evidence=("opt-in: required with composition= (solve_structure refuses its absence) and unread with units=, which carry their own; the B of every placed free site is the caller's. Dated grep, 2026-11-24: nothing under src/ calls solve_structure, so no default path reaches this switch")),
+    Row("rietx.solve.workflow.solve_structure:weights", "default", tier=2, ambiguity=3, value=None,
+        evidence=("read only with several costs: None weights each pattern 1, the sigma-weighted sum of independent data sets' chi2, which is TOPAS's default (Technical Reference 5 section 9.11.1.1, checked (manual); docs/practice.md, Several patterns in one structure-solution search) and JointRefinement.fit's own weights=None. GSAS-II's search takes one pattern. FOX adds its patterns' costs too, and its FAQ prefers a cost normalised per data set (the dissenter); on Hill's PbSO4 pair the plain and the normalised sum both placed every O in 8 of 8 seeds (issue #2085), so no measurement argues for either. A competent refiner can want another weight for a systematic error sigma does not state, so the package proposes none and leaves the statistic: each pattern's weight (SolutionResult.patterns) and its chi2 over its own floor (StructureCandidate.pattern_chi2_ratio). Dated grep, 2026-12-22: nothing under src/ calls solve_structure")),
     Row("rietx.solve.workflow.solve_structure:checkpoint", "default", tier="caller", ambiguity=1, value=None,
         evidence=("opt-in: checkpoint=None writes no checkpoint and resumes none; a path is the caller's, and a resume from it is byte-identical to the uninterrupted run (tests/test_solve_entry.py, the resume tests). Dated grep, 2026-11-24: nothing under src/ calls solve_structure, so no default path reaches this switch")),
     Row("rietx.solve.workflow.solve_structure:events", "default", tier="invariant", ambiguity=1, value=None,
@@ -10144,14 +10355,18 @@ ROWS: tuple[Row, ...] = (
     Row("FULLPROF_OCCUPANCY_UNCHECKED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=('read fullprof.py:3792: points the reader to the published structure for the '
                   'setting; no pick is made')),
+    Row("FULLPROF_OCCUPANCY_UNEQUAL.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=('names what each of the two causes asks for, a vacant site its occ and a '
+                  'rounded Occ nothing; ranks neither')),
     Row("FULLPROF_TIE_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=3,
         evidence=('read the three sites (fullprof.py:3801, :3814, :3843): each names the '
                   'restoring call (tie_equal on the column or DOF paths, tie with scale= for a '
                   'signed group); the DOF-path rule is tested '
                   '(test_a_recoverable_coordinate_tie_restores_on_the_dof_path)')),
     Row("GEOMETRY_UNSTATED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names the field and the three presets that state it, and ranks "
-                  "none of them; which geometry the instrument has is the caller's")),
+        evidence=("arithmetic: names the field, the radius bragg_brentano needs and the three "
+                  "presets that state it, and ranks none of them; which geometry the instrument "
+                  "has is the caller's")),
     Row("GSAS2_CIF_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=('read gsas2.py:2164: tells the caller to set the listed terms in GSAS-II; '
                   'names no value')),
@@ -10171,9 +10386,6 @@ ROWS: tuple[Row, ...] = (
     Row("GSAS2_GPX_TEXTURE_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read gsas2.py:1578: for the warning level only, 'declare a texture yourself "
                   "and refine it from zero'; zero is no texture, the neutral start")),
-    Row("GSAS2_INSTPRM_GEOMETRY_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=('read instrument_profile.py:1605: set geometry.kind, carrying axial_sl and '
-                  'axial_hl first because a fresh Geometry starts at 0; a stated call sequence')),
     Row("GSAS_BANK_COMMENTED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=('advises checking that the bank was not commented out on purpose '
                   '(gsas.py:452-455); names no action and ranks no reading, so no dissenter is '
@@ -10188,10 +10400,6 @@ ROWS: tuple[Row, ...] = (
     Row("GSAS_EXP_SCALE_NOT_COMPARABLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read gsas.py:1647: 'Refine the scale before you trust it', the same "
                   'arithmetic fact as the gpx row; independent of the seed value')),
-    Row("GSAS_PRM_GEOMETRY_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=('read instrument_profile.py:707: set the geometry yourself for a flat-plate '
-                  'calibration, carrying geometry.axial_sl and axial_hl over first; ranks no '
-                  'geometry')),
     Row("GSAS_PRM_PROFILE_SET_DEFAULTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read instrument_profile.py:690: 'Name the set with read_gsas_prm(..., "
                   "profile_set=N)', the argument that overrides the default")),
@@ -10203,6 +10411,12 @@ ROWS: tuple[Row, ...] = (
         value=1,
         evidence=("arithmetic: names the two repairs the message's finding admits and "
                   "the verb that refuses until they are made; picks neither")),
+    Row("HISTORY_CLASHING_STEP_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
+        value=1,
+        evidence=("arithmetic: names the kept lines, and a copy of the file without them "
+                  "loads each step left out with its own values; a number held three times "
+                  "is said again on that copy. Which program made a step the copy cannot "
+                  "say either, and the help entry says so")),
     Row("HISTORY_EARLIER_TREE_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the skipped tree's line range, which is the whole of "
@@ -10481,6 +10695,9 @@ ROWS: tuple[Row, ...] = (
         evidence=('says to drop the option or run identify_format to see which reader claimed '
                   'the file; both are the arithmetic remedy for an option the format does not '
                   'take (base.py:289-290)')),
+    Row("RECIPE_BACKGROUND_HELD_AT_ZERO.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("names the recipe's own two fields that supply a background, and the one case "
+                  'where zero is right; ranks neither')),
     Row("RECIPE_BACKGROUND_PEAK_DEGENERATE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read recipe.py:1010: 'Use a background peak or extra Chebyshev terms, not "
                   "both', HumpComponent's own stated rule; it picks neither")),
@@ -10488,10 +10705,6 @@ ROWS: tuple[Row, ...] = (
         evidence=("read recipe.py:1302: only when the recipe flags the magnitude, 'give the "
                   "block a non-zero start', since a refinement cannot start from a zero size or "
                   'strain block')),
-    Row("RECIPE_FIELD_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=('read recipe.py:1346: for refinement_algorithm only, \'Set solver="trf" for '
-                  "scipy's Trust Region Reflective'; names the one argument that selects the "
-                  'other solver')),
     Row("RECIPE_FIT_RANGE_CHANNELS.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read recipe.py:464: 'Check this count against the reference engine's before "
                   "you compare any Rwp', root CLAUDE.md's protocol-adoption rule")),
@@ -10533,7 +10746,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the check that compares the bracket with the reverse "
                   "chain (direction='both'), or the unresolved row when the bracket's "
                   "supported side stopped early; folded, it names the unresolved row or says "
-                  "to quote the bracket with its spacing, and against a chain that gave no "
+                  "to quote the bracket with its spacing as where the moment loses support, "
+                  "not as the ordering temperature, and against a chain that gave no "
                   "verdict it names the unchecked row and says to quote the bracket as one "
                   "pass's; the reverse chain's own bracket names the forward rows, so no "
                   "advice asks for the run that just ran (sequential._moment_diagnostics, "
@@ -10747,9 +10961,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "EXTRA_PEAK_ON_REFLECTION.suggestion",
     "FLOOR_HIT.suggestion",
     "FROZEN_COMPILE_STALE",
-    "GSAS2_GPX_SCALE_NOT_COMPARABLE",
-    "GSAS_EXP_SCALE_NOT_COMPARABLE",
-    "GSAS_PRM_GEOMETRY_ASSUMED",
     "HARMONIC_ABSENT",
     "HARMONIC_ABSENT.suggestion",
     "HARMONIC_FRACTION",
@@ -10860,7 +11071,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PEAK_WIDTH_LAW_MISMATCH.suggestion",
     "PHASE_UNCONSTRAINED",
     "PHASE_UNCONSTRAINED.suggestion",
-    "RECIPE_BACKGROUND_RESEEDED",
     "RESOLUTION_NOT_POSITIVE.suggestion",
     "RESOLUTION_UNCONSTRAINED",
     "RESOLUTION_UNCONSTRAINED.suggestion",
@@ -10943,7 +11153,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.symmetry._SNAP_MESSAGE_SITES",
     "rietx.gui.imports.MAX_UPLOAD_BYTES",
     "rietx.gui.imports.PREVIEW_POINTS",
-    "rietx.gui.imports.WAVELENGTH_RTOL",
     "rietx.gui.symmetry.LETTER_CACHE",
     "rietx.gui.symmetry.ORBIT_COLLISION_TOL",
     "rietx.gui.symmetry.POSITION_TOL",
@@ -11090,7 +11299,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.io.formats.base.HEAD_BYTES",
     "rietx.io.formats.base.INTEGRAL_TOL",
     "rietx.io.formats.dif._MIN_ROWS",
-    "rietx.io.formats.gsas._GSAS_TIME_MAP_SCAN_BYTES",
     "rietx.io.formats.peaklist._MIN_ROWS",
     "rietx.io.projects.fullprof._CELL_TIE_MULTIPLIER_TOL",
     "rietx.io.projects.fullprof._DISPERSION_ATOL_E",
@@ -11099,7 +11307,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.io.projects.fullprof._RHOMBOHEDRAL_ANGLE_ATOL",
     "rietx.io.projects.fullprof._RHOMBOHEDRAL_LENGTH_RTOL",
     "rietx.io.projects.fullprof._USER_B_ATOL_FM",
-    "rietx.io.projects.registry.INP_SNIFF_BYTES",
     "rietx.io.projects.topas_input.CALC_POINTS_PER_FWHM",
     "rietx.io.projects.topas_input.DEFAULT_RADIUS_MM",
     "rietx.optimize.identifiability.EXCHANGE_MIN_LOADING",
@@ -11132,7 +11339,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.layer2.BACKGROUND_INCREASE_CAP",
     "rietx.report.layer2.IMPURITY_SIGMA",
     "rietx.report.layer2.TEXTURE_AXIS_AMBIGUITY",
-    "rietx.report.localisation.SPLIT_TOLERANCE_DEG",
     "rietx.report.magnetic._MAGNETIC_WIDTH_FLOOR_DEG",
     "rietx.report.satellites._FWHM_FALLBACK_DEG",
     "rietx.report.schemas.BACKGROUND_ABSORPTION_NOTABLE",
@@ -11180,9 +11386,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.TEXTURE_MIN_R2",
     "rietx.report.schemas.TEXTURE_MIN_REFLECTIONS",
     "rietx.report.schemas.TEXTURE_MIN_STRENGTH",
-    "rietx.report.schemas.TRAJECTORY_MAX_ACTIONS",
     "rietx.report.schemas.VALIDITY_RADIUS_FWHM",
-    "rietx.report.strain._C",
     "rietx.report.strain._GAUSS_NEWTON_ITERATIONS",
     "rietx.report.strain._QUOTABLE_WEIGHT_FRAC",
     "rietx.report.texture._EQUIV_REF_R",
@@ -11297,7 +11501,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "GSAS_FIELD_OVERFLOW",
     "GSAS_IPARM_PROFILE_DECLINED",
     "GSAS_PRM_FIELD_NOT_WRITTEN",
-    "GSAS_PRM_GEOMETRY_ASSUMED",
     "HARMONIC_ABSENT",
     "HARMONIC_FRACTION",
     "HIGH_CORRELATION",
@@ -11372,8 +11575,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "QPA_FRACTION_RANGE",
     "QPA_UNAVAILABLE",
     "RAS_ATTENUATOR_PRESENT",
-    "RECIPE_BACKGROUND_RESEEDED",
-    "RECIPE_FIELD_DROPPED",
     "RECIPE_FLAG_DROPPED",
     "RECIPE_NOTHING_REFINED",
     "RECIPE_SCHEMA_UNTESTED",

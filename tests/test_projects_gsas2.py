@@ -115,8 +115,8 @@ def test_the_profile_coefficients_are_centidegrees(pbso4):
     The conversion is corroborated across two formats by a file this repo
     already holds: the ``.gpx`` of the same 11-BM instrument states ``U`` =
     1.163 where ``tests/data/11bm_gsas.prm`` states 1.163e-4 deg².  ``Zero`` is
-    deliberately absent from the map — GSAS-I writes it in centidegrees and
-    GSAS-II in degrees, so a shared conversion would be wrong for one of them.
+    deliberately absent from the map — a ``.gpx`` states it in degrees, where
+    GSAS-II's importer reads a GSAS-I ``ZERO`` as centidegrees.
     """
     terms = pbso4.histograms[0].by_name()
     assert terms["U"].refined and terms["V"].refined and terms["W"].refined
@@ -895,11 +895,20 @@ def test_an_unambiguous_symbol_says_nothing_about_its_setting(tmp_path):
 
 def test_the_phase_cif_says_what_it_could_not_state(tmp_path):
     diagnostics: list = []
-    rx.write_gsas2_phase_cif(_spinel(), tmp_path / "said.cif",
+    structure = _spinel()
+    structure.phases[0].extinction = rx.Parameter(value=0.1, min=0.0)
+    rx.write_gsas2_phase_cif(structure, tmp_path / "said.cif",
                              diagnostics=diagnostics)
     (row,) = [d for d in diagnostics if d.code == "GSAS2_CIF_FIELD_NOT_WRITTEN"]
     assert row.level == "warning"
-    assert "the refine flags" in row.message
+    assert "extinction" in row.message
+    assert "refine flags" not in row.message   # no phase CIF states them
+
+    # a model carrying nothing beyond what no CIF states writes in silence
+    # (WP-2006 Ruling 9)
+    quiet: list = []
+    rx.write_gsas2_phase_cif(_spinel(), tmp_path / "quiet.cif", diagnostics=quiet)
+    assert [d for d in quiet if d.code == "GSAS2_CIF_FIELD_NOT_WRITTEN"] == []
 
 
 def test_the_phase_cif_refuses_a_non_finite_value(tmp_path):

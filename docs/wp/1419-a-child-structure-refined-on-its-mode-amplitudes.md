@@ -1,6 +1,6 @@
 # WP-1419 — a child structure refined on its mode amplitudes
 
-Milestone: magnetic · Status: 🔄 2026-12-20 — C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; C3b's candidate route merged from outside as PR #1533 (`2545fdfd2`), 2026-12-03; the block tests' records (pre-restart rows, statuses, untested list, reduced-child retest, collinearity) merged from outside as PR #1916 (`45e87c26a`), 2026-12-05; the stated parent cell as the amplitude reference merged from outside as PR #2024 (`a05d5cad3`), and a centred parent's smaller child stated as PR #2046 (`f7cc67329`, #2026), 2026-12-07; a complex irrep checked against a printed AMPLIMODES table as PR #2008 (`dde20c7f9`), 2026-12-05; one pairing with its margin as PR #1998 (`1dc7d769b`) and `DistortionTotal.driving` renamed `primary` as PR #2058 (`fd9a5f4d9`, #2020), 2026-12-13; the totals read off the fitted structure, with `DISTORTION_LATTICE_SHIFTED`, as PR #2011 (`a8193e957`), 2026-12-14, and its message glossed as PR #2222 (`e16325a43`), 2026-12-20; a test's Howard & Stokes 1998 credit narrowed to the tilt children as PR #2226 (`e2dbf130e`), 2026-12-20; C4b (the verdict) remains
+Milestone: magnetic · Status: 🔄 2026-12-20 — C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; C3b's candidate route merged from outside as PR #1533 (`2545fdfd2`), 2026-12-03; the block tests' records (pre-restart rows, statuses, untested list, reduced-child retest, collinearity) merged from outside as PR #1916 (`45e87c26a`), 2026-12-05; the stated parent cell as the amplitude reference merged from outside as PR #2024 (`a05d5cad3`), and a centred parent's smaller child stated as PR #2046 (`f7cc67329`, #2026), 2026-12-07; a complex irrep checked against a printed AMPLIMODES table as PR #2008 (`dde20c7f9`), 2026-12-05; one pairing with its margin as PR #1998 (`1dc7d769b`) and `DistortionTotal.driving` renamed `primary` as PR #2058 (`fd9a5f4d9`, #2020), 2026-12-13; the totals read off the fitted structure, with `DISTORTION_LATTICE_SHIFTED`, as PR #2011 (`a8193e957`), 2026-12-14, and its message glossed as PR #2222 (`e16325a43`), 2026-12-20; a test's Howard & Stokes 1998 credit narrowed to the tilt children as PR #2226 (`e2dbf130e`), 2026-12-20; #1533's follow-up 4, a public inverse of `metric.child_metric` (`metric.strain_amplitudes`), as PR #2225 (`97de64548`), 2026-12-20; C4b (the verdict) remains
 Depends on: 1418 (the mode vectors: irreps, projection, isotropy subgroups);
 1327 soft (the operator-list phase both would share)
 Priority: P2 2026-12-05 — was P3: 1418's mode vectors landed (C1, PR #950), so this line's own "P2 when they land" applies; and #2026 is a raise that costs every double-perovskite user a workaround (`mode_amplitudes` with the fit's covariance), the rubric's P2 row
@@ -160,6 +160,24 @@ the span* of the derived subspace, never that the dimension is right, since
 the transposed rotation set is a group too and passes any dimension count.
 
 ### Inherited
+
+- **2026-12-22, from [2414](2414-a-refusal-reaches-the-client-that-sent-it.md): seed 16's
+  collinearity differs by rounding, not by platform. What the test then asserts is Mike's
+  call.** `test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]` fails on
+  Windows: S7 reads 0.9906791 against the recorded 0.9835043 ± 0.003
+  ([2385](2385-the-dev-workflow-on-a-windows-desktop.md) holds the task). On that one machine
+  (Windows 11, Python 3.12.16, `[dev]`, one BLAS thread), one start value (the instrument's W,
+  or the phase scale) was multiplied by 1 + k·1e-14, k = ±1, ±3, ±7, 20. S7 ran from 0.98248 to
+  0.99068 over the 15 starts. The macOS (0.98350) and Linux (0.98522) numbers lie inside that
+  range. Only the unnudged start falls outside the test's band. The 15 answers are one minimum:
+  χ²_red spans 1.021435 to 1.021439. S7's three amplitudes differ by under 0.004 of their esds,
+  while the first one's esd runs from 0.90 to 1.12. The fit stops at slightly different points on a nearly
+  flat direction, where 1 − R² is a small difference. The test's first assertion, that the row equals the
+  restarted fit's own covariance exactly, holds on Windows, and it is the one that carries the
+  test's claim. The positive arm is as exposed: the gap to the caller's S7 is 0.0092 at the
+  unnudged start, under its bar of 0.01, and 0.0135 or more at the other 14. Options: drop the
+  recorded S7 number for seed 16 and keep the exact assertion; set its band from this
+  range (about ±0.01) and lower the arm's bar; or do nothing, and the slow tier stays red on Windows.
 
 - **2026-12-20, from the issue triage (#286): Mike's ruling on C4b, the
   per-block verdict, is recorded here.** Ruled by Mike on #286 (2026-11-27),
@@ -833,6 +851,50 @@ every shipped fixture are bit-identical.
   `operator-list-basis`, as a reference implementation only.
 
 ## Handover log
+
+### 2026-12-20 (3rd session) — PR #2225 gives `child_metric` a public inverse
+
+Mike's PR #2225 merged on 2026-12-20 as `97de64548`, after review. A child's cell is
+the parent's cell carried through P plus a strain its group allows. `metric.child_metric`
+builds the child's metric from the strain amplitudes. The new public
+`metric.strain_amplitudes` reads the amplitudes back off a child's metric, and returns
+the residual, the part of the strain its basis cannot span. Before it, `_parent_cell_of`
+did that read-back itself through two private helpers of `metric`. It now calls the
+public function, and its outputs are bit-identical. Nothing changes for a user. This
+pays follow-up 4 of #1533's round 1, item 3 of the 2026-12-03 entry's "Open for Mike".
+C4b, the verdict, remains. Post-merge bookkeeping by a ghostshift runner, close-only
+PR #2442.
+
+- *Done.* #2225 (`fu/owed-1533`, Mike) merged as `97de64548`, merged by Yue. Two
+  commits: `7446c96a4` adds `strain_amplitudes(parent_cell, p_matrix, g_child, basis,
+  fixed_angles=None)` beside `child_metric` and moves `_parent_cell_of`'s read-back into
+  it, and `1493c9c1e` cites Campbell, Stokes, Tanner & Hatch (2006) § 4.5, p. 611 in its
+  docstring. `_parent_cell_of` keeps its own refusal ("the cell does not have the
+  symmetry its group states"), judging the returned residual against `_RANK_TOL`. On `main`
+  no `src/` file calls `metric._inner` or `metric._normalised_frame` from outside
+  `metric`. `tests/test_parent_cell.py` gains
+  `test_strain_amplitudes_inverts_child_metric` (13 strain children, amplitudes back to
+  1e-15) and `test_strain_amplitudes_reports_what_its_basis_cannot_reach`. No release
+  note or manual entry is owed: `tests/api_surface.py` keeps `rietx.crystallography` off
+  the documented surface. No task box moves.
+- *Not touched by #2225.* Items 1 and 2 of the 2026-12-03 entry (the order of
+  `Also in 0.63` notes in `docs/contracts/schema.md`, and `CHILD_VARY_RESET`'s
+  suggestion when no reset row has a carrier) stay open as recorded there.
+- *Open, for Mike* (distortion modes are his to decide; nothing here decides them). The
+  review's one follow-up: `strain_amplitudes` refuses a singular P by an exact
+  `np.linalg.det(p) == 0.0` (`crystallography/metric.py` line 286). That is right for
+  the integer and rational P every caller passes today. A float P that is nearly
+  singular would pass, and `inv` would amplify its rounding. Whether to add a tolerance
+  is his call.
+- *Measured by the review* (Windows 11, Python 3.12, the review bench's `[dev,jax]`
+  venv, the branch merged onto `main` `071899ebd` as `b59bc792d`). Fast suite: 19338
+  passed, 351 skipped, 31 xfailed, 3 failed. Slow suite: 1034 passed, 8 skipped, 18
+  xfailed, 1 xpassed, 1 failed. All four failures also fail on plain `main` on Windows
+  (`test_one_writer.py` twice, one `test_gui_agent_panel.py` case, and
+  `test_distortion_block_machinery.py::...covariance[16]`). `tests.audit_delta`: no row
+  changed. `tests.reader_output`: unchanged. This entry's PR ran only the docs checks.
+- *Next.* C4b, the verdict, per the 2026-12-20 `### Inherited` record of Mike's
+  ruling.
 
 ### 2026-12-20 (2nd session) — PR #2226 narrows a Howard & Stokes 1998 credit to the tilt children
 

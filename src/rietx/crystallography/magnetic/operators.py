@@ -5,9 +5,11 @@ each carry a **time-reversal sign** ε = ±1.  There are 1651 of them; the moder
 statement of what they are and of the two settings they are tabulated in — the
 Belov-Neronova-Smirnova (BNS) and the Opechowski-Guccione (OG) — is
 Perez-Mato, Gallego, Tasci, Elcoro, de la Flor & Aroyo (2015), *Annu. Rev.
-Mater. Res.* **45**, 217.  The sequential numbering this module speaks in is the
-UNI numbering of Campbell, Stokes, Perez-Mato & Rodríguez-Carvajal (2022),
-*Acta Cryst.* A**78**, 99, which is also what spglib's database is keyed by.
+Mater. Res.* **45**, 217.  The sequential number this module speaks in (1 to
+1651, called the UNI number here) is the row order of the published tables, in
+BNS order, which spglib's database is keyed by.  Campbell, Stokes, Perez-Mato &
+Rodríguez-Carvajal (2022), *Acta Cryst.* A**78**, 99, define the unified
+symbol; they define no number and leave the BNS and OG numbering as it was.
 
 **The operator list is the stored form.**  A magnetic structure reaches this
 package as a list of magCIF strings — ``_space_group_symop_magn_operation.xyz``
@@ -350,10 +352,11 @@ def _as_fraction(value) -> Fraction:
 class MagneticSpaceGroupId:
     """What spglib recognised an operator list as.
 
-    ``uni_number`` is the 1-1651 sequential number of Campbell et al. (2022);
-    ``bns_number`` and ``og_number`` the two settings' tabulated numbers;
-    ``msg_type`` is 1-4 in the usual sense (I colourless, II grey, III
-    equi-class, IV black-and-white lattice).
+    ``uni_number`` is the 1-1651 sequential number, the row order of the
+    published tables in BNS order (module docstring); ``bns_number`` and
+    ``og_number`` the two settings' tabulated numbers; ``msg_type`` is 1-4
+    in the usual sense (I colourless, II grey, III equi-class, IV
+    black-and-white lattice).
     """
 
     uni_number: int
@@ -901,7 +904,7 @@ def magnetic_group(spec, *, hall_number: int = 0) -> MagneticGroup:
     """The magnetic space group named by a UNI, BNS or OG number.
 
     ``spec`` is a UNI number as an ``int`` (1-1651), or a number *string*: a
-    BNS number ``"136.499"``, an OG number ``"136.7.1159"``, or a UNI number
+    BNS number ``"136.499"``, an OG number ``"136.5.1156"``, or a UNI number
     ``"1159"``.  A Shubnikov **symbol** is refused by name — spglib publishes
     no symbol table and guessing one is how a fit ends up under the wrong
     group.
@@ -1036,7 +1039,7 @@ def _resolve_uni(spec) -> int:
         raise ValueError(
             f"{text!r} is not a magnetic space-group number. This package takes "
             f"a UNI number (1-{N_MAGNETIC_SPACE_GROUPS}), a BNS number "
-            f"('136.499') or an OG number ('136.7.1159'), never a Shubnikov "
+            f"('136.499') or an OG number ('136.5.1156'), never a Shubnikov "
             f"symbol: spglib publishes no symbol table, so a symbol cannot be "
             f"resolved here. Give the number, or give the operator list")
     bns, og = _number_index()
