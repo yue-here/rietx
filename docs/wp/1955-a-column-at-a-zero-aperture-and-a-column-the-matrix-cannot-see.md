@@ -389,7 +389,8 @@ and 3 on main, and always from 1.25 %.
 *Tests.* New: the five width columns above, on and under the floor on three backends; the joint fit's
 columns; a matrix row with a peak under the floor; batched against lone columns, byte for byte; starts
 with 9, 18 and 19 of 19 reflections under the floor. With 9 or 18 the fit reaches main's minimum. With
-all 19 under by a rounding it comes back within 6e-5 of it in χ² and reports a width on its limit. With
+all 19 under by a rounding it comes back within 1e-4 of it in χ² (6e-5 here), and on Linux it can stop
+there without a diagnostic. With
 all 19 further under nothing has a slope, the widths stay, and the fit says so, as on main. Each fails
 when the old forward difference, a dead column or a half slope is put back.
 
@@ -403,6 +404,12 @@ move. Fluorapatite and Si 640c still start at zero, where none of 21 missed.
 `tests/test_instrument_hold_noise.py`. One slow test now keeps them over
 eight noise draws, five of which must reach their peaks. Over 40 draws both cases do so in 39, here
 and on main.
+
+*A blank frame's row.* CI on Linux with Python 3.11 then failed
+`test_a_blank_frame_past_the_screen_is_judged_by_its_marginal_z`. It needs a noise draw whose screen
+passes 3σ. Seed 107 gives 3.03 on main and 3.02 here on this Mac, and falls under 3 on that runner.
+What the test protects did not change: no run called the phase seen. It and its joint-fit twin now use
+seed 288, whose screen reads 3.76 or more over 42 starts, on main's column and on this one.
 
 *Goldens.* None moved in this step. The PR's earlier re-capture stands: six darwin/arm64 states
 (`srm660c`, `nac`, `toy_lebail`, `toy_pawley`, `toy_rich`, `toy_capillary`), U, V and W Jacobian
