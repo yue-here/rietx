@@ -328,8 +328,6 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
             seed_value=c.seed_value,
             action_kind=_matched_action_kind(c.path, actions))))
 
-    non_separable = [pc for _, pc in scored
-                     if pc.absorption > SUGGEST_ABSORPTION_MAX]
     floor = SUGGEST_MIN_GAIN * max(chi2_red, 1.0)
     survivors = [(c, pc) for c, pc in scored
                  if pc.absorption <= SUGGEST_ABSORPTION_MAX and pc.gain > floor]
@@ -346,8 +344,15 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     # candidate-vs-candidate ties, measured on the free-block-projected
     # columns (one shared projection, then ρ² per pair through the same
     # block_projection_r2 every other collinearity statistic uses)
+    # — against the absorbed candidates too, or a survivor whose twin the
+    # absorption gate took reads as the data's one choice (WP-2350: one of a
+    # phase's two occupancies on three of eight standards)
+    n_listed = len(survivors)
+    absorbed = [(c, pc) for c, pc in scored
+                if pc.absorption > SUGGEST_ABSORPTION_MAX]
+    survivors += [(c, pc) for c, pc in absorbed if pc.gain > floor]
     links: dict[tuple[int, int], float] = {}
-    for a in range(len(survivors)):
+    for a in range(n_listed):
         ca = survivors[a][0]
         others = [(survivors[b][0].index, str(b)) for b in range(a + 1, len(survivors))]
         if not others:
@@ -357,7 +362,11 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
                       if r2 > SUGGEST_GROUP_R2})
 
     groups: list[CandidateGroup] = []
+    tied: set[str] = set()
     for comp in _union_find_groups(len(survivors), list(links)):
+        if min(comp) >= n_listed:       # absorbed, and no listed one's twin
+            continue
+        tied.update(survivors[i][1].path for i in comp)
         members = sorted((survivors[i][1] for i in comp),
                          key=lambda pc: (-pc.gain, pc.path))
         if len(members) == 1:
@@ -376,15 +385,19 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
                                                  chi2_state, n_rows)))
     groups.sort(key=lambda g: (-g.gain, g.members[0].path))
     groups = groups[:top_n]
+    non_separable = [pc for _, pc in absorbed if pc.path not in tied]
 
     return SuggestionResult(
         groups=groups, non_separable=non_separable,
         bound_limited=bound_limited, below_floor=below_floor,
         skipped=skipped, n_evaluated=len(scored), chi2_red=chi2_red,
         noise_floor=floor, n_effective=n_eff,
-        summary=_summary(groups, floor, len(scored), len(non_separable),
+        summary=_summary(groups, floor, len(scored), len(absorbed),
                          len(skipped), n_rows, n_eff,
-                         n_bound_limited=len(bound_limited)))
+                         n_bound_limited=len(bound_limited),
+                         n_admitted_below=sum(
+                             pc.delta_bic > 0.0
+                             for pc in (*bound_limited, *below_floor))))
 
 
 def _predicted_delta_bic(gain: float, n_added: int, chi2_state: float,
@@ -405,7 +418,8 @@ def _predicted_delta_bic(gain: float, n_added: int, chi2_state: float,
 
 def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
              n_non_separable: int, n_skipped: int, n_rows: int,
-             n_eff: float | None = None, *, n_bound_limited: int = 0) -> str:
+             n_eff: float | None = None, *, n_bound_limited: int = 0,
+             n_admitted_below: int = 0) -> str:
     """One deterministic sentence a human or agent can quote.
 
     The sentence carries both numbers because they answer different questions
@@ -431,6 +445,11 @@ def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
             + (f", {n_bound_limited} held back by a bound"
                if n_bound_limited else "")
             + f"; noise floor {floor:.4g}")
+    if not groups and n_admitted_below:
+        # ln N_eff under the floor's 9 (uncorrelated residuals, up to about
+        # 8100 points) or χ²_red under 1: ΔBIC admits what the floor does not
+        return (f"nothing clears the noise floor, and {n_admitted_below} "
+                f"candidate(s) below it have a positive ΔBIC ({tail})")
     if not groups:
         return ("nothing clears the noise floor — the fit is converged for "
                 f"every separable held parameter ({tail})")

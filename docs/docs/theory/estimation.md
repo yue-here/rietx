@@ -358,7 +358,7 @@ a noise floor of {{ SUGGEST_MIN_GAIN }} · max(χ²_red, 1). That is the 3σ poi
 of $\chi^2_1$, with the same floor-at-one convention as the covariance scale.
 Two gates keep the ranking honest, the Layer-1 discipline one call over. The
 free block absorbs some candidates' columns, and those are reported
-non-separable and carry no score; the same projection caps the $1/(1-R^2)$
+non-separable instead of ranked, unless one is a ranked candidate's twin; the same projection caps the $1/(1-R^2)$
 inflation of near-collinear gains. Indistinguishable columns form one
 unresolved group with a joint gain, a tie. A bound caps a gain at
 $\alpha(2-\alpha)\,\Delta\chi^2_j$, $\alpha=\min(1,d/|\delta^\ast|)$ for room $d$,

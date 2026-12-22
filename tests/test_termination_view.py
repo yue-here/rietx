@@ -146,13 +146,18 @@ def test_summary_counts_the_fixed_parameters_and_names_none():
     text = ref.summary()
     line = _next_line(text)
     s = ref.suggest(synthesize(), top_n=10**6)   # the same pattern and channels
-    listed = [pc for g in s.groups for pc in g.members]
+    scored = [pc for g in s.groups for pc in g.members]
+    scored += s.non_separable + s.bound_limited + s.below_floor
+    assert len(scored) == s.n_evaluated == len({pc.path for pc in scored})
+    listed = [pc for pc in scored if pc.absorption <= 0.95]
     n = sum(pc.delta_bic > 0 for pc in listed)
     assert f": {n or 'none'} of {s.n_evaluated} " in line
+    out = len(scored) - len(listed)
+    assert (f"; {out} more left out" in line) == (out > 0)
     after = text.splitlines()[text.splitlines().index(line) + 1]
     assert ("means something physically" in after) == (n > 0)
     assert ("missing from the model" in after) == (n == 0)
-    assert not any(pc.path in line + after for pc in listed + s.non_separable)
+    assert not any(pc.path in line + after for pc in scored)
 
 
 def _probe(gain_over_lnn: float):

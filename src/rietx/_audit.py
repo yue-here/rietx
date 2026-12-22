@@ -8727,8 +8727,36 @@ ROWS: tuple[Row, ...] = (
         evidence=("numerical floor: 1e-12 is the value under which a stored min meant no bound "
                   "before schema 0.46 (docstring)")),
     Row("rietx.schemas.suggest.SUGGEST_ABSORPTION_MAX", "constant", value=0.95),
-    Row("rietx.schemas.suggest.SUGGEST_GROUP_R2", "constant", value=0.95),
-    Row("rietx.schemas.suggest.SUGGEST_MIN_GAIN", "constant", value=9.0),
+    Row("rietx.schemas.suggest.SUGGEST_GROUP_R2", "constant", tier=2, value=0.95,
+        evidence=("the threshold only: the correlation of two projected columns is the one the "
+                  "fit would report were both freed (tests/test_suggest.py::test_build_a_group_"
+                  "keeps_the_rho2_it_was_merged_on), and rho^2 0.95 is |rho| 0.975. GSAS-II 5.8.4 "
+                  "lists by default the pairs above max(0.95, 0.99 x the largest |rho|), or "
+                  "min(0.99, ...) once a singular value was zeroed (GSASIImath.py:143-147; "
+                  "docs/practice.md), so 0.975 is inside its range. FullProf's manual advises "
+                  "refining apart any pair above about 50 % (p. 14) and prints the matrix on "
+                  "request only; TOPAS flags no pair. RIETAN-FP, BGMN, MAUD and EasyDiffraction "
+                  "not checked. The eight compare standards do not exercise the value: every tie "
+                  "there is at 1.000 (WP-2350, 2026-12-22). The group stores its own as rho2")),
+    Row("rietx.schemas.suggest.SUGGEST_MIN_GAIN", "constant", tier=3, value=9.0,
+        evidence=("the statistic is Rao's score gain (1948), chi2_1 x chi2_red under no effect; "
+                  "9 is its 3 sigma point, a convention, and it scales with chi2_red and not "
+                  "with the Berar-Lelann f, so on correlated residuals it is no 3 sigma test. "
+                  "On eight development standards (four CPD lab powders, SRM 660c, GSAS-II FAP, "
+                  "11-BM NAC and SRM 660a) no candidate Delta-BIC admits has a gain between 3.84 "
+                  "and 25 times chi2_red, so they do not choose the value. On seven of them a "
+                  "parameter moved k plain esds off its answer clears it from k = 2 to 6 "
+                  "(WP-2350, 2026-12-22)"),
+        grounds=("sorts a scored candidate into groups or below_floor and drops none; "
+                 "Refinement.summary counts both sides since WP-2350, so no warning or default "
+                 "line reads it. best_or_none, a pick the caller asks for, also needs a positive "
+                 "Delta-BIC. The dissenter frees at 2 to 3 sigma, and below_floor carries each "
+                 "gain and Delta-BIC for him. The case that reaches it is synthetic: Delta-BIC "
+                 "admits a gain of 7 under the floor where ln N_eff is under 9 (white residuals, "
+                 "up to about 8100 points), or at any length where chi2_red is well under 1, since "
+                 "the floor is 9 max(chi2_red, 1) (test_build_lists_what_the_floor_keeps_out_and_says_when_bic_"
+                 "admits_it); there the result's summary says so"),
+        approved="2026-12-22", approved_by="checked"),
     Row("rietx.sequential.FIRST_RUNG_SAMPLES", "constant", tier=3, value=3,
         evidence=("read only once a caller passes first_rung_factor (off by default since "
                   "WP-2003 C3), so a number with a default inside the opt-in, tiered on its "
@@ -11329,8 +11357,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.plan.CORRELATION_GUARD",
     "rietx.schemas.plan.PlanSpec:correlation_guard",
     "rietx.schemas.suggest.SUGGEST_ABSORPTION_MAX",
-    "rietx.schemas.suggest.SUGGEST_GROUP_R2",
-    "rietx.schemas.suggest.SUGGEST_MIN_GAIN",
     "rietx.solve.cost.NAMED_REFLECTIONS",
     "rietx.solve.cost.NUISANCE_RCOND",
     "rietx.strategy.magnetic.SOLVE_D_MIN",

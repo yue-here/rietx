@@ -155,7 +155,7 @@ the bounds allow.
 |---|---|---|---|---|
 | χ²_red, Bérar-Lelann f | 3.56, 2.81 → same | 2.57, 3.11 → same | 2.75, 2.16 → same | 12.4, 7.96 → same |
 | held candidates over the floor | 4 → 4 of 11 | 4 → 4 of 7 | 18 → 14 of 31 | 27 → 23 of 29 |
-| listed groups ΔBIC admits | 1 → 1 | 1 → 1 | 8 → 7 | 9 → 9 |
+| listed groups ΔBIC admits | 1 → 1 | 1 → 1 | 8 → 7 | 9 → 9, then 8 with the tie of § Settled |
 | candidates with absorption 0.93-0.99 | 2 → 2 | 0 → 0 | 2 → 2 | 6 → 4 |
 | candidate pairs with ρ² 0.90-0.99 | 0 → 0 | 0 → 0 | 4 → 4 | 4 → 4 |
 | the summary's count | 1 → 1 of 11 | 2 → 2 of 7 | 9 → 7 of 31 | 9 → 9 of 29 |
@@ -173,7 +173,7 @@ positive ΔBIC, and none that ΔBIC admits has a gain between 3.84 and 25 times 
 from the 95 % point to 5σ gives the same summary count.
 
 **The tie cut (0.95).** Every tie found on the eight standards is a phase's two occupancies, at
-ρ² = 1.000. The correlation of two projected columns is the one the fit would report between the
+ρ² = 1.000, so nothing here tests a value from 0.95 to 0.99. The correlation of two projected columns is the one the fit would report between the
 two if both were freed.
 
 **The overlap cut (0.95).** Each held candidate with absorption above 0.8 was freed alone, in one
@@ -188,10 +188,10 @@ the freed value's step over its esd.
 | FAP transparency | 0.984 | 74 → 72 | −1.2 → −1.4 | 2.4 | 3.7, displacement |
 | SRM 660a La occupancy | 0.986 | 4388 → 4451 | +49.4 → +49.3 | −7.9 | 52, the scale |
 | zincite Zn occupancy | 0.990 | 687 → 672 | +17.3 → +16.8 | −5.5 | 25, the scale |
-| brucite O z | 0.990 | 4.9e4 → 2.6e5 | +13 → +148 | −38 | 1.1, background |
+| brucite O z (a step from 0.2216) | 0.990 | 4.9e4 → 2.6e5 | +13 → +148 | −38 | 1.1, background |
 | zincite transparency | 0.992 | 549 → 346 | +12.5 → +5.4 | 3.4 | 2.8, zero shift |
 | fluorite transparency | 0.995 | 278 → 263 | +3.2 → +2.6 | 3.0 | 2.5, S/L |
-| brucite H z | 0.998 | 4.0e4 → 1.1e5 | +9.9 → +42 | −4.2 | 0.6, a Biso |
+| brucite H z (a step from 0.4303) | 0.998 | 4.0e4 → 1.1e5 | +9.9 → +42 | −4.2 | 0.6, a Biso |
 | SRM 660c zero shift | 0.9988 | 370 → 379 | +6.8 → +7.1 | −3.8 | 35, displacement |
 | FAP axial H/L | 0.9991 | 36 → 2 | −4.2 → −7.0 | 0.0 | 1.0, S/L |
 | FAP zero shift | 1.0000 | 280 → 279 | +15.5 → +15.5 | −4.7 | 193, displacement |
@@ -203,16 +203,42 @@ the freed value's step over its esd.
   sample width whose exact twin is the instrument's.
 - The predicted gain is t², with the overlap's inflation 1/(1 − R²) already in t's esd. So ΔBIC
   already charges a candidate for its overlap: positive ΔBIC means t² > ln N_eff at the inflated esd.
-- **On brucite the cut hides every held parameter.** The protocol leaves the oxygen z at 0, at
-  χ²_red 53. The summary prints "none of 8 by predicted ΔBIC, each freed alone; 8 more left out",
-  and freeing O z lowers χ² by two thirds.
+- **A better fit is not a better value, and the hidden candidates show it.** Where a freed value has
+  something to compare with, it moved away from it:
+
+  | side of the cut | freed value | against |
+  |---|---|---|
+  | above | brucite O z 0.2216 → 0.121 ± 0.003 | 0.2216, Zigan & Rothbauer (1967) |
+  | above | brucite H z 0.430 → −0.12 ± 0.13 | 0.4303, the same; X-rays barely see it |
+  | above | zincite Zn occupancy 0.885 ± 0.021 | 1, stoichiometric |
+  | above | SRM 660a La occupancy 0.943 ± 0.007 | 1, stoichiometric |
+  | above | NAC's CaF₂ Ca occupancy 1.22 ± 0.16 | 1, stoichiometric |
+  | below | corundum Al occupancy 0.945 ± 0.010 | 1, stoichiometric |
+  | below | NAC's CaF₂ F occupancy 0.82 ± 0.11 | 1, stoichiometric |
+
+  Brucite's protocol sits at χ²_red 53 with no texture declared, and the summary prints "none of 8 …;
+  8 more left out". The oxygen coordinate takes up that misfit, which lowers χ² by two thirds and
+  moves the atom 38 esd from its published place. The same happens below the cut, so the overlap is
+  not what separates a good value from a bad one.
 - **On three of the eight a tie loses a member to the cut.** NAC's F, zincite's O and SRM 660a's B
   occupancy are listed with `resolved=True`. Each has a twin at ρ² = 1.000, the phase's other
   occupancy, which the cut sent to `non_separable`.
 - With the cut lifted, the summary's count would be 3, 2, 4, 2, 2, 5, 8 and 10 (SRM 660c, corundum,
-  zincite, fluorite, brucite, SRM 660a, FAP, NAC), against 1, 2, 2, 1, 0, 4, 7 and 9. The added ones
-  are the table's rows with a positive predicted ΔBIC: two zero shifts beside a free displacement,
-  five structural parameters, two transparencies, and one exact width twin.
+corundum,
+  zincite, fluorite, brucite, SRM 660a, FAP, NAC), against 1, 2, 2, 1, 0, 4, 7 and 9. The ten added
+  are two zero shifts beside a free displacement, five structural parameters, two transparencies,
+  and one exact width twin on SRM 660c. The counts are at the protocol's answer. The table's
+  predictions are one stage later, where more width twins score positive.
+- **A width twin's score is rounding.** The part of its column outside the free columns' span is
+  3e-9 to 9e-7 of the column at the protocol's answer (SRM 660c, SRM 660a, FAP), under the
+  Jacobian's finite-difference step of 1e-6. Its gain moves accordingly: SRM 660c's `lor_strain`
+  reads 148 at the answer and 433 one stage later, SRM 660a's `gauss_strain` 12 and 1070. The two
+  zero shifts keep 3.5e-2 and 5.6e-3 of their columns, and their gains hold to 10 %.
+- **A cut at the Jacobian's accuracy does not catch every twin.** One stage later SRM 660c's two
+  Gaussian widths keep 5.6e-3 and 6.7e-3, as much as FAP's zero shift, with gains of 297. Freeing
+  one moves nothing, because the stage holds the instrument's twin width (`INSTRUMENT_WIDTH_HELD`).
+  That fit also reports `RESOLUTION_NOT_POSITIVE`, so the clamp on the Gaussian width is a likely
+  reason the twin is inexact there (not tested).
 
 ## Ruled: the summary counts and names none (2026-12-09)
 
@@ -286,6 +312,47 @@ do nothing yet. He chose (b).
   value is chosen and has a named dissenter (a sharp line on 11-BM or ID22 data).
 - No dead-column warning is built, and the step-derived floor is not pursued.
 
+## Settled: the three cut-offs (2026-12-22)
+
+*Settled by Claude under `docs/rulings.md`, checked blind by `decision-check`.* No value moved.
+
+- **Tie cut: tier 2** on GSAS-II's default listing, and `CandidateGroup.rho2` stores the smallest ρ²
+  the group needs to hold together. Alternatives: every pair's ρ, tier 3, unaudited, no grouping.
+- **Floor: tier 3**, sorting candidates between `groups` and the new `below_floor`. The summary
+  counts both sides. Ground: the ruled step, and the 2026-11-22 delegation of result fields.
+  Alternatives: tier 2, no floor, the maintainer's approval. The checker asked for a case that
+  reaches the constant and for a true sentence there; both are in
+  `test_build_lists_what_the_floor_keeps_out_and_says_when_bic_admits_it`.
+- **Overlap cut: stays `unaudited`**, because the measurement decides neither way. The predicted gains hold
+  to 0.998, and ΔBIC already charges for overlap, so the cut is not needed for either. But no hidden
+  parameter that ΔBIC admits gave a value a refiner would keep. The row sets a default summary line,
+  so its tier is the maintainer's in any case.
+- **A tie reaches across the overlap cut.** A candidate it refused joins the group of a listed one it
+  is a twin of, so `resolved` and `best_or_none` no longer claim a choice there. The summary's two
+  numbers count by `absorption` and do not move. Ground: the `resolved` contract in
+  `schemas/suggest.py`. Alternative: leave it until the cut is ruled on.
+
+**Open, for the maintainer: does an overlapping parameter count as "worth freeing"?** Trigger: it
+changes what `summary()` prints on every fit, and it amends the line carried out under his
+2026-12-09 ruling. Options:
+
+1. *Leave it, and tier the row 3 by his approval.* The count keeps its cut and still says how many it
+   left out. A person who wants them reads `suggest()`'s `non_separable`, with each gain and ΔBIC.
+2. *Say how many of the left-out ones pay.* The line keeps its count and its cut, and adds "…, N of
+   them with a positive ΔBIC". Brucite would read "none of 8; 8 more left out, 2 of them …", and
+   those two are the coordinates above.
+3. *Lift the cut.* Every parameter is ranked and counted, and `absorption` shows the overlap. Ten more
+   are counted on the eight standards. A test for exact width twins is needed as well, and a cut at the
+   Jacobian's accuracy misses SRM 660c's Gaussian pair. It would count a zero shift beside a free
+   displacement, which the skill says not to refine together.
+
+Recommendation: 1, a lean. The blind checker leant to 3, and to 2 if a cut at the Jacobian's accuracy
+failed to separate the twins, which it did. But the brief it read said brucite's oxygen z was held at 0.
+That was wrong: the logged 0 is the step from 0.2216, as the `generality-review` judge found. With the
+fact corrected, every parameter that 2 or 3 would point to and that can be checked goes to a worse
+value. What would flip it: a pattern where a hidden parameter, once freed, moves towards an
+independent value.
+
 ## Non-goals
 
 - Changing any value or default. The width floors' design was a non-goal until 2026-12-09,
@@ -305,9 +372,11 @@ do nothing yet. He chose (b).
 - [x] Group 4: the suggestion gates, measured on four families at their protocols' answers;
       their tier waits on the maintainer (§ Measured, and the handover's question).
 - [x] Group 5: both width floors left at `unaudited`, the step-derived floor recorded open.
-- [ ] The three suggestion cut-offs, by the steps in § Ruled. *Unblocked 2026-12-22: #1383 merged
-      (WP-1998, closed). `gain` is now the gain the bounds allow, so § Measured's 2026-12-08
-      tables, taken on the unbounded gain, need a rerun first.*
+- [x] The three suggestion cut-offs, by the steps in § Ruled: remeasured on the bounded gain, the
+      tie cut tiered 2, the floor tiered 3, the overlap cut left `unaudited` on the evidence
+      (§ Settled: the three cut-offs).
+- [ ] The overlap cut in the summary's count, once the maintainer has answered § Settled's open
+      question; then `SUGGEST_ABSORPTION_MAX` leaves `unaudited`.
 - [x] Lower `EXTRA_PEAK_FWHM_MIN` and `HUMP_FWHM_MIN` to a pole-only value inside practice's
       range (TOPAS 1e-6, MAUD 1e-7, FullProf 1e-10; `docs/practice.md`), rewrite both
       comments, and tier both rows 2 on that practice. A width whose column underflows is

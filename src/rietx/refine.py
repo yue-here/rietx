@@ -238,6 +238,7 @@ from .schemas.results import (
 )
 from .schemas.sequential import _rejected
 from .schemas.structure import Phase, Structure
+from .schemas.suggest import SUGGEST_ABSORPTION_MAX
 from .strategy.refit import REFIT_MODES, _collapse
 from .strategy.staged import (
     CLOSING_STAGE_NAME,
@@ -9171,8 +9172,8 @@ class Refinement:
         whichever side of the noise floor it falls, and a tie whose joint
         charge is refused still counts the members that pay alone.
         One strongly correlated with the free set is left out and reported
-        beside the count: its predicted gain is its own, and its value would be
-        poorly determined.
+        beside the count: its predicted gain is its own, and freeing it moves
+        the parameters it overlaps.
 
         The probe runs on the channels the last fit *ran on*, rebuilt from the
         compiled model — the same σ (a lookup, never a re-derivation), the same
@@ -9193,11 +9194,14 @@ class Refinement:
             intensity_basis=(model.intensity_basis if _is_tof(model)
                              else None))
         s = self.suggest(data, top_n=sys.maxsize)
-        separable = [*(pc for g in s.groups for pc in g.members),
-                     *s.bound_limited, *(s.below_floor or ())]
+        # by ``absorption`` and not by list: a tie may hold an absorbed member
+        scored = [*(pc for g in s.groups for pc in g.members), *s.non_separable,
+                  *s.bound_limited, *(s.below_floor or ())]
+        separable = [pc for pc in scored if pc.absorption <= SUGGEST_ABSORPTION_MAX]
         n = sum(pc.delta_bic > 0.0 for pc in separable)
-        tied = (f"; {len(s.non_separable)} more left out, strongly correlated with the free ones"
-                if s.non_separable else "")
+        n_out = len(scored) - len(separable)
+        tied = (f"; {n_out} more left out, strongly correlated with the free ones"
+                if n_out else "")
         head = (f"  fixed parameters to consider: {n or 'none'} of "
                 f"{s.n_evaluated} by predicted ΔBIC, each freed alone{tied}")
         if n == 0:

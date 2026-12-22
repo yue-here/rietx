@@ -216,6 +216,81 @@ def test_build_collinear_pair_is_one_unresolved_group():
     assert res.groups[0].gain == pytest.approx(max(singles), rel=0.05)
 
 
+def test_build_a_group_keeps_the_rho2_it_was_merged_on():
+    """``rho2`` is the correlation the fit would report were both freed: read
+    here off the covariance of [free | pair], and for a chain of three it is
+    the weakest link the group needs (WP-2350)."""
+    rng = np.random.default_rng(37)
+    m = 400
+    jac = rng.standard_normal((m, 6))
+    jac[:, 4] = jac[:, 3] + 0.10 * rng.standard_normal(m)
+    jac[:, 5] = jac[:, 4] + 0.15 * rng.standard_normal(m)
+    r = rng.standard_normal(m) + 60.0 * jac[:, 4] / np.linalg.norm(jac[:, 4])
+
+    def reported(i, j):
+        a = jac[:, [0, 1, 2, i, j]]
+        cov = np.linalg.inv(a.T @ a)
+        return cov[3, 4] ** 2 / (cov[3, 3] * cov[4, 4])
+
+    pair = _build(jac, r, [0, 1, 2], [("a", 3, {}), ("b", 4, {})])
+    [g] = pair.groups
+    assert g.rho2 == pytest.approx(reported(3, 4), rel=1e-9) and g.rho2 > 0.95
+    chain = _build(jac, r, [0, 1, 2], [("a", 3, {}), ("b", 4, {}), ("c", 5, {})])
+    [g] = chain.groups
+    pairs = sorted([reported(3, 4), reported(4, 5), reported(3, 5)])
+    assert len(g.members) == 3 and g.rho2 == pytest.approx(pairs[1], rel=1e-9)
+    alone = _build(jac, r, [0, 1, 2], [("a", 3, {})])
+    assert alone.groups[0].resolved and alone.groups[0].rho2 is None
+
+
+def _twins_either_side_of_the_absorption_gate():
+    """Two candidates one direction apart once the free block is removed, one
+    of them mostly the free column: NAC's two CaF₂ occupancies in miniature."""
+    rng = np.random.default_rng(59)
+    m = 400
+    q, _ = np.linalg.qr(rng.standard_normal((m, 4)))
+    free, own, _, _ = q.T
+    jac = np.column_stack([free, own + free, own + 6.0 * free])
+    r = rng.standard_normal(m) + 40.0 * own
+    return jac, r
+
+
+def test_build_a_twin_the_absorption_gate_took_still_ties():
+    """A listed candidate whose twin is absorbed by the free block is a tie,
+    never the data's one choice; every scored candidate stays in one list."""
+    jac, r = _twins_either_side_of_the_absorption_gate()
+    res = _build(jac, r, [0], [("listed", 1, {}), ("absorbed", 2, {})])
+    [g] = res.groups
+    assert {pc.path: pc.absorption > 0.95 for pc in g.members} == {
+        "listed": False, "absorbed": True}
+    assert not g.resolved and g.rho2 == pytest.approx(1.0)
+    assert res.non_separable == [] and res.best_or_none() is None
+    assert "1 non-separable from the free set" in res.summary
+    # the absorbed one alone is no group: it does not lead a tie of its own
+    alone = _build(jac, r, [0], [("absorbed", 2, {})])
+    assert alone.groups == [] and [p.path for p in alone.non_separable] == ["absorbed"]
+
+
+def test_build_lists_what_the_floor_keeps_out_and_says_when_bic_admits_it():
+    """White residuals on 200 points: ln N is under the floor's 9, so a
+    planted gain of 7 is below the floor and ΔBIC still admits it (WP-2350)."""
+    rng = np.random.default_rng(61)
+    m = 200
+    q, _ = np.linalg.qr(rng.standard_normal((m, 4)))
+    r = rng.standard_normal(m)
+    r -= q @ (q.T @ r)
+    r *= np.sqrt(m) / np.linalg.norm(r)
+    jac = np.column_stack([q[:, 0], q[:, 1], q[:, 2], np.zeros(m)])
+    r = r + np.sqrt(7.0) * q[:, 1] + 1.0 * q[:, 2]
+    res = _build(jac, r, [0], [("small", 2, {}), ("pays", 1, {}), ("dead", 3, {})])
+    assert res.groups == [] and res.best_or_none() is None
+    assert [pc.path for pc in res.below_floor] == ["pays", "small"]
+    assert res.below_floor[0].gain == pytest.approx(7.0) and res.noise_floor >= 9.0
+    assert res.below_floor[0].delta_bic > 0.0 > res.below_floor[1].delta_bic
+    assert res.skipped == ["dead"] and res.n_evaluated == 2
+    assert "converged" not in res.summary and "1 candidate(s) below it" in res.summary
+
+
 def test_build_absorbed_candidate_never_wins():
     """A candidate the free block can imitate is non-separable, whatever its
     apparent gain — the 1/(1−R²) blow-up must not buy it the top slot."""
@@ -451,6 +526,7 @@ def test_suggestion_result_json_round_trip():
         non_separable=[_candidate("phases.0.scale", 5.0, absorption=0.99)],
         bound_limited=[_candidate("phases.0.extinction", 0.0,
                                   gain_unbounded=96.1)],
+        below_floor=[_candidate("phases.0.atoms.0.occ", 3.0)],
         skipped=["phases.0.biso"], n_evaluated=5)
     back = SuggestionResult.model_validate_json(res.model_dump_json())
     assert back == res

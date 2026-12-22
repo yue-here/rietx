@@ -1211,6 +1211,13 @@ means the gain the candidate's bounds let it reach, so a saved number does
 not compare with 1.14.0's.  An older build refuses a document carrying
 either new key.
 
+Also in 0.64 (WP-2350): ``CandidateGroup.rho2``, how alike a tie's members
+are, and ``SuggestionResult.below_floor``, the separable candidates at or
+below the noise floor.  Both are additive and default to ``None``.  A
+candidate in ``non_separable`` that is a listed one's twin is now a member of
+that group, so ``resolved`` is ``False`` there and ``best_or_none`` abstains.
+An older build refuses a document carrying either new key.
+
 Also in 0.64 (WP-2317, R6's record): ``StageResult.shift_over_esd``, the
 largest shift over its esd in the last undamped step the shift test read,
 the number it compared with ``shift_over_esd_tol``.  Additive and defaulted

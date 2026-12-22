@@ -25,7 +25,7 @@ from .common import Base
 #: is the 3σ point of χ²₁ (P[χ²₁ > 9] ≈ 0.0027).  ``max(·, 1)`` is
 #: ``normal_covariance``'s ``chi2_floor`` convention one module over: an
 #: imperfect model's locally-good χ² must not *deflate* the floor.
-#: Calibrated on the layers suite's truth fixture (``tests/test_suggest.py``,
+#: A convention, not a fit to data; checked on the layers suite's truth fixture (``tests/test_suggest.py``,
 #: WP-1050): at the converged state the largest candidate gain measured is
 #: 5.7 at χ²_red 1.011 — the floor of 9.10 clears it by 1.6× — while the
 #: smallest injected-single-cause *top* gain in the misfit suite is ≈2.5×10³,
@@ -164,9 +164,10 @@ class SuggestionResult(Base):
     ``noise_floor`` — a converged fit therefore has an *empty* list, which is
     the correct suggestion.  ``below_floor`` holds the separable candidates at
     or below it, largest gain first, each with the ``delta_bic`` it was
-    charged: on a short pattern with uncorrelated residuals that can be
-    positive under the floor.  ``non_separable`` holds candidates the absorption gate refused
-    (their ``absorption`` says why), ``skipped`` the paths whose columns have
+    charged.  That can be positive under the floor where ln N_eff is under 9
+    (uncorrelated residuals, up to about 8100 points) or χ²_red under 1.  ``non_separable`` holds candidates the absorption gate refused
+    (their ``absorption`` says why), except one that is a listed candidate's
+    twin, which is a member of that candidate's group (WP-2350), ``skipped`` the paths whose columns have
     zero norm at this state (no leverage either way), and ``n_evaluated`` how
     many candidates were scored in total, so "no suggestion" is
     distinguishable from "nothing was looked at".  ``bound_limited`` holds the

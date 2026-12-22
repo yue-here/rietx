@@ -30,8 +30,9 @@ Its keywords are `top_n` (5 groups by default), `include` and `exclude` (dot-pat
 | Field | Is | Reads as |
 |---|---|---|
 | `SuggestionResult.groups` | the ranked answer, at most `top_n` `CandidateGroup` entries | descending gain, and only candidates above the noise floor; a converged fit has an empty list, which is the right suggestion |
-| `SuggestionResult.non_separable` | the candidates the absorption gate refused | each one's `ParameterCandidate.absorption` says why; reported, not dropped |
+| `SuggestionResult.non_separable` | the candidates the absorption gate refused | each one's `ParameterCandidate.absorption` says why; reported, not dropped; one that is a listed candidate's twin is a member of that group instead |
 | `SuggestionResult.bound_limited` | the separable candidates whose gain clears the floor only with their bounds ignored | a parameter on its bound with the data pushing it through: the data would move it and its box will not; `ParameterCandidate.gain_unbounded` says how far |
+| `SuggestionResult.below_floor` | the other separable candidates, at or below the noise floor, largest gain first | one can still have a positive `delta_bic` where ln N_eff is under 9 or `chi2_red` is under 1; `None` in a result stored before the field |
 | `SuggestionResult.skipped` | dot-paths whose columns are zero at this state | no leverage either way |
 | `SuggestionResult.n_evaluated` | how many candidates were scored | what tells "no suggestion" from "nothing was looked at" |
 | `SuggestionResult.chi2_red` | the current state's reduced χ², seeded candidates excluded | the scale the floor is set from |
@@ -45,6 +46,7 @@ Its keywords are `top_n` (5 groups by default), `include` and `exclude` (dot-pat
 | `CandidateGroup.members` | one or more `ParameterCandidate` | |
 | `CandidateGroup.gain` | the predicted fall in χ² from freeing the whole group | the joint gain the data measures; the members' own gains are near-equal by construction |
 | `CandidateGroup.resolved` | false exactly when the group has more than one member | a tie the data cannot split, merged by pairwise collinearity instead of being reported as a winner |
+| `CandidateGroup.rho2` | how alike the members are: the squared correlation the fit would report for the pair if both were freed | members merge above 0.95; for three or more, the smallest value the group needs to hold together; `None` for one member |
 | `CandidateGroup.delta_bic` | the gain read as a model-selection answer, ΔBIC at `SuggestionResult.n_effective` | Schwarz's ΔBIC {cite}`schwarz1978` at the Gauss-Newton prediction of what freeing the group reaches; positive favours freeing |
 | `CandidateGroup.delta_bic_raw_n` | the same ΔBIC at the raw residual row count | an upper bound on the evidence; where it is positive and `delta_bic` is not, the leverage is real and the serial correlation says it is not independent evidence |
 
@@ -56,7 +58,7 @@ Four synchrotron fits of about 49 500 channels each gave raw-N ΔBIC of +36 to +
 A group can clear the noise floor, the 3σ point of χ²₁ on every pattern, and still be refused by ΔBIC on a long pattern.
 The reading is then "this parameter has leverage, and the leverage does not justify it".
 That is what a pair of nested refits would measure, available before you run them.
-`Refinement.summary` counts the candidates whose own `delta_bic` is positive, and names none.
+`Refinement.summary` counts the candidates whose own `delta_bic` is positive, on either side of the floor, and names none.
 
 | Field | Is | Reads as |
 |---|---|---|
