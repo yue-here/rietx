@@ -2270,8 +2270,8 @@ ROWS: tuple[Row, ...] = (
         scope=("all",)),
     Row("MODULATION_T0_FORBIDDEN", "code", tier=1, ambiguity=1,
         evidence=("physics: at an incommensurate q every section is the same "
-                  "structure, so the global phase is a gauge and never refined (de "
-                  "Wolff, Janssen & Janner 1981, Acta Cryst. A37, 625; F6 row h); fires "
+                  "structure, so the global phase is a gauge and never refined (van "
+                  "Smaalen 1987, Acta Cryst. A43, 202, § 1; F6 row h); fires "
                   "when t0 is given and any λ is a Parameter"),
         response="error",
         responds="drop t0, or give every λ as an exact fraction for a commensurate q",
