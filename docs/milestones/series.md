@@ -12,7 +12,7 @@ are the session's wording. On 2026-11-18 a later session proposed four correctio
 corrections in chat ("Make them"), which ends the draft.
 
 Narrative about the WPs below goes to the record of the release in flight,
-[v1.14](v1.14.md) today, as for every other WP (protocol rule 5).
+[v1.15](v1.15.md) today, as for every other WP (protocol rule 5).
 
 ## Scope
 
@@ -154,9 +154,12 @@ which. "Accepted" records the maintainer's answer in chat on 2026-11-16.
 
 Two were open, and both were the maintainer's. Answered 2026-11-22 under the maintainer's routing rules of that day (WP-2238): each item was settled by Claude and checked by a fresh agent that did not see the pick, or brought to the maintainer, who answered "All as recommended".
 
-- **`SEQUENTIAL_MOMENT_ONSET`** still fires on a tuned threshold, against rule 5. It is
+- **`SEQUENTIAL_MOMENT_ONSET`** was taken to fire on a tuned threshold, against rule 5. It is
   magnetic, so the magnetic path's owner rules on it. **Ruled by Yue 2026-11-22:** sent to Mike: posted as question
   (3) on #1075 (https://github.com/yue-here/rietx/issues/1075#issuecomment-7078724635).
+  **Ruled by Mike 2026-11-25** (https://github.com/yue-here/rietx/issues/1075#issuecomment-7167375799):
+  its levels are set by facts, and #1410 keeps the not-quotable warning. The 3σ under its
+  verdicts, `MOMENT_SUPPORT_SIGMA`, is unaudited, and reopens with #1411 item 9.
 - **The audit label on today's default plan.**
   `SequentialRefinement.fit:plan` is recorded as unanimous (`ambiguity=1`), and the
   traditional calibrate-then-hold route is a named dissent. A named dissent fails the
@@ -235,10 +238,11 @@ corrections on 2026-11-18 (WP-2081's log). Rwp is reported and is no part of any
   shift both close between 111 and 123 K, and a joint fit with one common profile and no
   sample width closes between 123 and 134 K.
 - **No series action or code rests on a tuned threshold over a fit metric** (rules 5 and
-  6). Each remaining thresholded series code carries its owner's ruling. Two are left, and
-  both rest on the same cut, `MOMENT_SUPPORT_SIGMA` (3σ), which the audit table still holds
-  in `UNAUDITED_BASELINE` with both codes: `SEQUENTIAL_MOMENT_ONSET` and
-  `SEQUENTIAL_MOMENT_HOLD`. Their owner is the magnetic path's.
+  6). Each remaining thresholded series code carries its owner's ruling. Three are left:
+  `SEQUENTIAL_MOMENT_ONSET`, `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` and
+  `SEQUENTIAL_MOMENT_HOLD`, each tier 1 on its own facts and ruled by the magnetic path's
+  owner (#1075, #1411). All three rest on one cut, `MOMENT_SUPPORT_SIGMA` (3σ), which the
+  audit table still holds in `UNAUDITED_BASELINE`.
 - **The series call refuses what it cannot honour** (rule 2). A parameter declared common
   or by equation in the series call raises, and the message names the joint call. No series
   result holds a common value by freezing one pattern's.

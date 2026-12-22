@@ -2,10 +2,9 @@
  * § Layout and panels: graphs on the left, the model's modes on the right, Console,
  * History and Report along the foot.
  *
- * They live here, apart from `lib/tabs.ts`, because `lib/tabs.test.ts` writes that
- * file's strips into `tests/data/gui/panels.json`, which holds the manual to the
- * page a person gets by default. The new page's names join it at the swap
- * (WP-2214 § Tests and the manual, piece by piece).
+ * `lib/tabs.test.ts` writes these strips, with the built workflows, into
+ * `tests/data/gui/panels.json`, which holds the manual's GUI chapters to them
+ * (WP-2378: the manual describes this page from the swap on).
  */
 export const GRAPH_TABS = [
   { id: "pattern", label: "Pattern" },
@@ -23,6 +22,7 @@ export const MODEL_TABS = [
   { id: "interactive", label: "Interactive" },
   { id: "plan", label: "Plan" },
   { id: "text", label: "Text" },
+  { id: "agent", label: "Agent" },
 ] as const;
 
 export const BOTTOM_TABS = [

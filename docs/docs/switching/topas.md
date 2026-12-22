@@ -386,6 +386,20 @@ TOPAS integrates whole Lorentzian tails and rietx's windows keep 98 % of a peak'
 | `bkg` | `BackgroundChebyshev` |
 | `th2_offset` | `instrument.zero_shift`, `instrument.geometry.sample_displacement` |
 | `Finger_et_al` | `instrument.geometry.axial_sl`, `axial_hl` |
+| `circles_conv` | `axial_hl` tied to `axial_sl` (below) |
+| `exp_conv_const` | an instrument peak equation with target `tail_extent` ({ref}`sec-prof-tail`) |
 | `scale` | `phases.*.scale` |
 | `beq` | `phases.*.atoms.*.biso` |
 | `r_wp`, `gof` | `RefinementResult.statistics` |
+
+rietx has no `circles_conv` of its own, because the Finger-Cox-Jephcoat model with equal apertures draws the same shape.
+Where the extent is written as −½·(180/π)·(A/R)²/tan 2θ, set S/L = H/L = A/(2R).
+For A = 12 mm and R = 200 mm both are 0.03.
+Start them there, and tie one to the other so that a single width refines:
+
+<!-- api-doc: no-exec — one line on a Refinement the reader already has -->
+```python
+ref.tie("instrument.geometry.axial_hl", "instrument.geometry.axial_sl")
+```
+
+On calculated peaks between 25° and 140° 2θ, with both ratios at 0.036, the two shapes agree to 0.06 % of the peak height.

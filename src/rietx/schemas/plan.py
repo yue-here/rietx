@@ -207,7 +207,9 @@ CLOSING_WINDOW_TOL = 1e-3
 #: walk.  The test stays as it is for that fit (settled by Claude under Rule 5
 #: *Arithmetic accuracy*, WP-2317's handover of 2026-12-10).  GSAS-II, in its
 #: own program on the same fit, reports convergence 5.7-16.8 of its own esds
-#: from where its last step goes when run on.  The 2026-11-19 ruling turning
+#: from where its last step goes when run on, though that 200-cycle run did
+#: not converge and its Pawley holds no intensity positivity, so part of the
+#: walk may lie along a direction rietx's zero floor closes.  The 2026-11-19 ruling turning
 #: the closing stage off accepted 0.9-2.0 esd on three fits (WP-2222).  Two
 #: checks on the realised last step left that fit 1.05 and 1.07 esd short,
 #: and a 0.03 tolerance brought it to 0.06 esd at 1.8× its iterations.
@@ -318,8 +320,14 @@ class StageSpec(Base):
             "dot-path globs this stage fixes after it frees turn_on, e.g. "
             "'instrument.profile.*'; the flag carries to later stages until "
             "a later turn_on frees the path again"))
+    # no ``ge=1`` here: a stored plan that holds 0 (the GUI's field had no
+    # minimum, and the agent skill once taught ``max_iter=0`` for an
+    # evaluation) must still open.  New input is refused where it enters:
+    # ``Stage.__post_init__`` and the GUI's plan route (WP-1947).
     max_iter: int = Field(100, description=(
-        "approximate solver iterations for this stage; both drivers cap "
+        "approximate solver iterations for this stage, at least 1 for a new "
+        "stage (to read the model at its values without a fit, "
+        "Refinement.evaluate); both drivers cap "
         "evaluations rather than iterations, so it is scaled by the "
         "measured worst-case rejection rate (NFEV_PER_ITERATION)"))
     ftol: float | None = Field(None, gt=0.0, description=(
