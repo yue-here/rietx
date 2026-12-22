@@ -582,7 +582,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2389](2389-the-run-controls.md) | The run controls: what Refine runs, the plan in the text, and what a run leaves on screen | ✅ 2026-12-19 | — | — |
 | [2393](2393-the-rietveld-pawley-switch.md) | The Rietveld/Pawley switch, and the structure it brings back | ✅ 2026-12-20 | — | — ([2321](2321-a-structure-free-phase-beside-a-structural-one.md), [2341](2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md) soft) |
 | [2399](2399-the-space-group-dialogs-filters.md) | The space-group dialog filters by crystal system and centring | ✅ 2026-12-20 | — | — |
-| [2406](2406-make-current-and-undo-redraw-the-fit-they-land-on.md) | Make current and ⌘Z redraw the fit they land on | ⬜ | P3 | — |
+| [2406](2406-make-current-and-undo-redraw-the-fit-they-land-on.md) | Make current and ⌘Z redraw the fit they land on | ✅ 2026-12-22 | — | — |
 | [2411](2411-a-series-graphs-get-the-width-they-need.md) | A series' graphs get the width they need, watched or not | ⬜ | P3 | — ([2410](2410-icons-and-one-tooltip-for-the-window.md) soft) |
 
 ## <a id="series"></a>series — a series a scientist can predict and drive
