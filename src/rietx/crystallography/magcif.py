@@ -1010,7 +1010,22 @@ def refuse_other_transform_spellings(block, text: str, path: str) -> None:
                     rf"(?mi)^\s*({re.escape(spelling)})(?![A-Za-z0-9_.\-])"
                     rf"(?!{_NO_VALUE})", plain):
                 found.append(m.group(1))
-    parsed, rows = _transform_statements(block)
+    try:
+        parsed, rows = _transform_statements(block)
+    except UnicodeDecodeError:
+        # gemmi decodes a value as it is asked for, and this walk asks for
+        # every one, so it meets the bytes of a file saved in Latin-1 (an
+        # accented author name) that no reader of the magnetic items does.
+        # Walk the same block of the file with each such byte read as U+FFFD:
+        # no item, row or tag is lost, and a source it stands in names none.
+        # From the bytes, since ``text`` has a lone CR turned into a line end
+        from pathlib import Path
+
+        import gemmi
+
+        decoded = Path(path).read_bytes().decode("utf-8", errors="replace")
+        parsed, rows = _transform_statements(
+            gemmi.cif.read_string(decoded).find_block(block.name))
     found += parsed
     in_loop = [t for t in found
                if t.lower().startswith(_TRANSFORM_LOOP_PREFIXES)]
