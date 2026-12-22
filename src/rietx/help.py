@@ -6741,7 +6741,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The agreement indices of the answer as Toby (2006) defines them: Rwp, Rp, "
             "Rexp, χ² and the goodness of fit, beside the point and parameter counts "
-            "they rest on and the largest shift over esd in the last accepted step."
+            "they rest on and the largest shift over esd in the final step."
         ),
     ),
     "RefinementResult.stages": HelpEntry(
@@ -7198,6 +7198,14 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "convergence test of McCusker et al. (1999). `None` means the stage stopped "
             "on its `ftol` alone: an earlier stage, a stage declaring its own `ftol`, "
             "or a plan that sets the field to `None`."
+        ),
+        anchor="theory/convergence.html#the-stop-on-the-last-stage",
+    ),
+    "StageResult.shift_over_esd": HelpEntry(
+        title="Shift test's reading",
+        description=(
+            "The largest shift over its esd the shift test last read, the number "
+            "it compared with `shift_over_esd_tol`. `None` means no test ran."
         ),
         anchor="theory/convergence.html#the-stop-on-the-last-stage",
     ),
