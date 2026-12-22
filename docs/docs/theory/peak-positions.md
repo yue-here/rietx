@@ -275,9 +275,9 @@ $\mathbf{H} + m\,\mathbf{q}(\lambda)$ of each satellite, and with it its d-spaci
 and does not move. The exact components of the line stay exact, so on
 $(0, 0, \gamma)$ nothing can move $q_x$ or $q_y$. The satellites are merged over the
 Laue group of the phase's space group, which keeps $d$, so one reflection
-stands for every arm of the star at any $\lambda$. Only a structure-free fit puts
-intensity on them: no structure factor of the modulation is built, so a Rietveld stage
-gives a satellite zero intensity, as it does for $\mathbf{k}$ above.
+stands for every arm of the star at any $\lambda$. The positions
+are those of {cite}`dewolff1981`, with $\lambda$ free. Only Pawley intensities fit them:
+no structure factor of the modulation is built.
 
 {source}`rietx.model.forward.CompiledModulation`
 

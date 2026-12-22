@@ -56,8 +56,18 @@ so a profile fit cannot read it, and the structure factor that can is N-W5's or 
 **How it works.** `compile_model` merges `satellite_rows`' rows for the declared orders into the
 phase's reflection list, as WP-1326 merges those of a rational k, and the seam labels each by its
 order. `CompiledModulation` then makes each row's index H + m·q follow λ during a run. The set of
-rows is frozen for a stage, as every reflection list is. λ is in the memo key of the d and 2θ
-block, so everything downstream follows. Every preset's cell stage frees λ.
+rows is frozen for a stage, as every reflection list is. Every reader of a row's position (the
+peaks, the ticks, the tabulated d, the strain report) takes the index at the current λ, and a
+test fails on a new reader of the compiled one. Every preset's cell stage frees λ, which is
+kind 1: λ is a parameter the caller declared to be refined with the cell, it is listed in the
+stage's record like a cell edge, and a caller who wants it fixed holds it. No refiner who
+declares a free vector is known to want it left out.
+
+**Only Pawley.** A fit from the structure would draw every satellite at zero. Le Bail leaves q
+near its start: on the planted pattern (three noise draws, starts from 0.304 to 0.313) it ended
+2 to 11 esd from 0.31, on the side it came from, with nothing fired, and Pawley ended within
+1 esd from every start. Both are refused by name. Lifting the second is additive, if a Le Bail
+that finds q is built.
 
 **Tiers.** Both codes are tier 1 (arithmetic) and kind 1: the input is refused, and no competent
 refiner would want the fit it describes.
@@ -70,8 +80,9 @@ fixture without a modulation staying bit-identical. The topic ships not yet vali
 **Two limits a user has to know**, stated in the manual and in `rietx.help` on the parameter:
 
 1. The esd holds for the minimum the fit found. On the
-   laboratory pattern of LaTaO₄ at 483 K (Mo Kα, orders 1 to 3), starts from 0.4550 to 0.4565
-   ended at α = 0.45676(18) and a start at 0.4570 at 0.45905(19), 13 esd away, both at Rwp 0.0787.
+   laboratory pattern of LaTaO₄ at 483 K (Mo Kα, orders 1 to 3), starts from 0.4540 to 0.4565
+   ended at α = 0.45676(18), and starts at 0.4570 and 0.4580 at 0.45905(19), 13 esd away. Rwp was
+   0.0787 for both.
 2. Satellites take the phase's own peak width, the main reflections' law. On the D20
    pattern of Ca₂CoN₂ at 5 K the isolated satellites were 1.70 times as wide as the fit drew them
    and the main reflections 1.05 times, so the q esd there leaves the shape misfit out.
@@ -90,10 +101,11 @@ fixture without a modulation staying bit-identical. The topic ships not yet vali
 - [x] `schemas/modulation.py`, `Phase.modulation`, the two refusals by name
 - [x] The rows at a real q in `compile_model`, their index following λ, λ in the table and in
   every preset's cell stage
-- [x] Refused by name: a fit from the structure, a moment model, a propagation vector, the
-  time-of-flight arm, peak equations, held |F|², a setting change, a child cell, the four
-  project writers
-- [x] Tests: the planted q from both sides, the moved rows, the second path at ½, each refusal
+- [x] Refused by name: a fit from the structure or by Le Bail, a moment model, a propagation
+  vector, a q on the lattice, the time-of-flight arm, peak equations, held |F|², a setting
+  change, a child cell, `solve_magnetic`, every CIF and project writer
+- [x] Tests: the planted q from both sides (with obs/calc/diff PNGs), the moved rows and ticks,
+  the second path at ½, each refusal
 - [x] Manual (`reference/modulation.md`, theory § A refined modulation vector), help, schema note
 - [x] Skill: one row for the two codes (`references/neutron.md`), and the `Phase` fields in
   the generated API index. The limits on the esd are in the manual and the help, not in the skill.

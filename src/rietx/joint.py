@@ -180,7 +180,7 @@ from .refine import (
     _radiation,
     _range_text,
     _reader_diagnostics,
-    _refuse_modulation_in_rietveld,
+    _refuse_modulation_outside_pawley,
     _refuse_without_phases,
     _reported_support_sigma,
     _resolve_specimen_absorption,
@@ -2603,7 +2603,7 @@ class JointRefinement:
                 "fit does not honour yet. Fit each pattern with Refinement.fit.")
         for s in self.mtable.structures:
             phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
-            _refuse_modulation_in_rietveld(s, mode, "refine_joint")
+            _refuse_modulation_outside_pawley(s, mode, "refine_joint")
         data = list(data)
         n = self.n_patterns
         if len(data) != n:

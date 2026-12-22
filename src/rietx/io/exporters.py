@@ -177,7 +177,7 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
         # H + m·k (WP-1326), which is what the d-spacing and every angle below
         # must be computed from
         order = cp.reflections.satellite_order
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(model._row_index(cp, values), *cell)
         group_of = _merged_group_numbers(model, ip, len(hkl))
 
         def _emit(peaks, f2, component: str) -> None:
@@ -993,6 +993,10 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
                        reflections: list[ReflectionRow] | None = None
                        ) -> gemmi.cif.Document:
     """Build the refinement CIF as a gemmi document (see :func:`write_refinement_cif`)."""
+    from ..crystallography.symmetry import refuse_modulation
+
+    for phase in structure.phases:
+        refuse_modulation(phase, "a refinement CIF")
     if pattern is not None:
         require_matched_axis(pattern, "refinement_cif_doc()", instrument=instrument)
     doc = gemmi.cif.Document()

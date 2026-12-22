@@ -1420,7 +1420,14 @@ class CompiledModulation:
     q = q_r + Σ_j λ_j f_j, read from ``values`` at ``paths``.  So a row's
     index H + m·q, and through it its d, follow λ smoothly, while the set of
     rows does not change (the frozen-per-stage invariant).  A main row has
-    m = 0 and its index is H exactly, whatever λ is.
+    m = 0 and its index is H exactly, whatever λ is.  The satellite position
+    is de Wolff, P. M., Janssen, T. & Janner, A. (1981). *Acta Cryst.*
+    A**37**, 625.
+
+    Every reader of a row's d takes the index from
+    :meth:`CompiledModel._row_index`, never from the reflection list, whose own
+    is the one q had at the compile.  One reader keeps that one for the stage:
+    the monomials of a Stephens width, which are exact at the next compile.
 
     ``paths`` names the λ in the line's order of free directions, ``rational``
     is q_r and ``free`` the f_j as rows, (len(paths), 3); ``hkl`` is (N, 3)
@@ -2177,9 +2184,10 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+        d = d_spacings(self._row_index(cp, values), *cell)
         out = []
         for lam in self.line_lambdas(values):
-            bragg = cp.reflections.two_theta(cell, lam)
+            bragg = two_theta_deg(d, lam)
             out.append((bragg, self.apparent_two_theta(bragg, values, phase=ip)))
         return out
 
@@ -2266,7 +2274,7 @@ class CompiledModel:
         eq = cp.peq.equations[target]
         cell = self._phase_cell(ip, values)
         if d is None:
-            d = d_spacings(cp.reflections.index, *cell)
+            d = d_spacings(self._row_index(cp, values), *cell)
         if drawn is None:
             drawn = self.apparent_two_theta(tt_bragg, values)
         xp = get_backend()
@@ -4260,7 +4268,7 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         xyz, occ, biso, uaniso, astar = self._site_values(ip, values, cell)
         return d_f2_d_sites(cp.reflections.hkl, d, cp.sites, xyz, occ, biso,
                             uaniso, astar, xyz_atoms=xyz_atoms, u_atoms=u_atoms,
@@ -4348,7 +4356,7 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         xyz, occ, biso, _u, _a = self._site_values(ip, values, cell)
         stol = 1.0 / (2.0 * np.asarray(d, dtype=np.float64))
         return d_magnetic_f2_d_dofs(cp.mag_members, cp.mag_seg, cp.mag_counts,
@@ -4382,7 +4390,7 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         xyz, occ, biso, _u, _a = self._site_values(ip, values, cell)
         stol = 1.0 / (2.0 * np.asarray(d, dtype=np.float64))
         return magnetic_f2_angle_block(cp.mag_members, cp.mag_seg, cp.mag_counts,
@@ -4407,7 +4415,7 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         moved = self._f2_derivative_chain(ip, values, cell, d, df2)
         if not self.mag_split(ip):
             return [moved]
@@ -4436,7 +4444,7 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         # a satellite or a parent-forbidden row has no nuclear structure
         # factor, so it has no derivative of one either — the same mask
         # ``_nuclear_f2`` applies to the forward model, applied here so the
@@ -4567,7 +4575,7 @@ class CompiledModel:
             return None
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         # preferred orientation multiplies the whole reflection's intensity, so
         # the derivative carries the magnetic term with it
         f2 = self._total_f2(ip, d, values, cell)
@@ -4596,7 +4604,7 @@ class CompiledModel:
         t = cp.tex_paths.index(path)
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         # texture multiplies the whole reflection's intensity, magnetic term too
         f2 = self._total_f2(ip, d, values, cell)
         dP = self._texture_harmonics(ip, cell)[:, t] * float(cp.tex_weights[t])
@@ -6191,8 +6199,11 @@ def _modulation_satellites(phase, group, cell, lam_gen: float, hi_eff: float,
     WP-1326's.  λ is real by type, so a row that meets another only at a
     rational value stays its own row, whatever value λ has.
     """
+    from ..schemas.modulation import refuse_lattice_vector
+
     mod = phase.modulation
     vec = mod.vector
+    refuse_lattice_vector(phase)
     rows = satellite_rows(group, cell, lam_gen, (gen_min, hi_eff),
                           q=vec.vector(), lambdas=vec.values(),
                           harmonics=mod.satellite_orders)
@@ -7569,10 +7580,15 @@ def _tail_switch(inst_tail, shape: str, box_on: bool) -> None:
 
 def _refuse_extracted(phase, ip: int) -> None:
     """Refuse an hkl phase (``intensities="extracted"``) where its table
-    cannot stand in for |F|²: a moment or a propagation vector, whose
-    intensities the table holds no row for."""
-    if (phase.magnetic_symmetry is not None or phase.propagation_vector is not None
-            or phase.modulation is not None):
+    cannot stand in for |F|²: a moment, a propagation vector or a modulation,
+    whose intensities the table holds no row for."""
+    if phase.modulation is not None:
+        raise ValueError(
+            f"phases.{ip} ({phase.name!r}) holds extracted intensities and declares a "
+            "modulation; a held |F|² table has no row for a satellite. Set the phase's "
+            "intensities='pawley' and extracted_intensities=None to fit the satellites, "
+            "or set its modulation to None to keep the table")
+    if phase.magnetic_symmetry is not None or phase.propagation_vector is not None:
         raise ValueError(
             f"phases.{ip} ({phase.name!r}) holds extracted intensities and "
             "declares a magnetic model; a held |F|² table has no magnetic or "

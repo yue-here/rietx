@@ -2429,6 +2429,13 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             f"hypothesis tool — satellites, no moments — and a moment model "
             f"cannot sit beside it. Drop it and pass k= instead, which states "
             f"the same k for this workflow to build a supercell from.")
+    if parent.modulation is not None:
+        raise ValueError(
+            f"solve_magnetic(): phase {parent.name!r} declares a modulation on "
+            f"{parent.modulation.vector.line}. This workflow tests commensurate "
+            f"models, each in a supercell, and cannot carry a modulation vector "
+            f"into one. Set the phase's modulation to None, and pass k= for a "
+            f"commensurate k near it.")
     caveats: list[str] = []
     magnetic, g_map, ion_assumed, g_assumed = _magnetic_sites(
         parent, sites, species, ion, g)

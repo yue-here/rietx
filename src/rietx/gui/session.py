@@ -6102,8 +6102,9 @@ class GuiSession:
             # a foreign writer refuses what its format cannot state (FullProf's
             # S_L/D_L for rietx's axial divergence, an absorption TOPAS has no
             # measured mapping for), in words naming the field: those words are
-            # the answer, and the dialog shows them
-            if kind not in _EXPORT_FOREIGN:
+            # the answer, and the dialog shows them.  The CIF writer refuses a
+            # modulated phase the same way (WP-2416)
+            if kind not in _EXPORT_FOREIGN and kind != "cif":
                 raise
             raise GuiError(str(exc), code="EXPORT_UNAVAILABLE", status=409) from None
         except OSError as exc:

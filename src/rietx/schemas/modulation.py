@@ -3,8 +3,8 @@
 Profile only.  A phase that declares a modulation gains satellites at H + m·q
 as reflection rows, and the free components of q refine with the cell.  Nothing
 here describes *what* is modulated: no wave, amplitude or superspace group is
-stored, and no structure factor reads this module.  A Pawley (or Le Bail) fit
-puts intensity on the rows.
+stored, and no structure factor reads this module.  A Pawley fit puts intensity
+on the rows.
 
 The stored form (ruled on yue-here/rietx#678, 2026-12-22)
 ---------------------------------------------------------
@@ -47,9 +47,8 @@ def lambda_parameters(base: str, phase) -> list:
     mod = getattr(phase, "modulation", None)
     if mod is None:
         return []
-    return [(j, f"{base}.modulation.vectors.{iv}.lambdas.{j}", lam)
-            for iv, vec in enumerate(mod.vectors)
-            for j, lam in enumerate(vec.lambdas)]
+    return [(j, f"{base}.modulation.vectors.0.lambdas.{j}", lam)
+            for j, lam in enumerate(mod.vector.lambdas)]
 
 
 def _refused(*, code: str, level: str, message: str) -> ValueError:
@@ -157,6 +156,17 @@ class ModulationVector(Base):
         return out
 
 
+def _refuse_a_second(vectors) -> None:
+    if len(vectors) > 1:
+        raise _refused(
+            code="MODULATION_MORE_THAN_ONE_VECTOR", level="error", message=(
+                f"{len(vectors)} modulation vectors, and one is supported. The "
+                "mixed satellites q1 ± q2 that a second vector brings are not "
+                "computed. If a symmetry operation of the phase relates the "
+                "vectors, declare one of them: the reflection list generates "
+                "the satellites of every arm"))
+
+
 class Modulation(Base):
     """A phase's modulation vector, and which of its satellites are reflections.
 
@@ -182,14 +192,7 @@ class Modulation(Base):
         value = list(value)
         if not value:
             raise ValueError("Modulation: vectors is empty; declare one vector")
-        if len(value) > 1:
-            raise _refused(
-                code="MODULATION_MORE_THAN_ONE_VECTOR", level="error", message=(
-                    f"{len(value)} modulation vectors, and one is supported. The "
-                    "mixed satellites q1 ± q2 that a second vector brings are not "
-                    "computed. If a symmetry operation of the phase relates the "
-                    "vectors, declare one of them: the reflection list generates "
-                    "the satellites of every arm"))
+        _refuse_a_second(value)
         return value
 
     @field_validator("satellite_orders", mode="before")
@@ -207,8 +210,36 @@ class Modulation(Base):
 
     @property
     def vector(self) -> ModulationVector:
-        """The one vector."""
+        """The one vector.  Every reader takes it here, so a second one added
+        to the list in place is refused by the same name as a declared one."""
+        _refuse_a_second(self.vectors)
         return self.vectors[0]
+
+
+def refuse_lattice_vector(phase) -> None:
+    """Refuse a q that is a vector of the phase's reciprocal lattice.
+
+    Every satellite would then sit on a main reflection, whatever its order, so
+    no profile separates the two.  Asked where the phase is built and again
+    where its rows are, because a value can be edited in between.  The lattice
+    is the centred one: on a C cell (1, 0, 0) is no lattice vector.
+    """
+    from fractions import Fraction
+
+    from ..crystallography.satellites import equivalent_kvectors
+    from ..crystallography.symmetry import resolve_group
+
+    vec = phase.modulation.vector
+    q = [float(x) for x in vec.q()]
+    if not all(x.is_integer() for x in q):
+        return
+    group = resolve_group(phase.space_group, phase.symmetry_operations)
+    if equivalent_kvectors(group, tuple(Fraction(x) for x in q), (0, 0, 0)):
+        raise ValueError(
+            f"phase {phase.name!r}: the modulation on {vec.line} has "
+            f"q = ({', '.join(f'{x:g}' for x in q)}), a vector of the reciprocal "
+            "lattice, so every satellite would sit on a main reflection. Give the "
+            "free component a value off the lattice, such as 0.31 on (0,0,γ)")
 
 
 def check_phase_modulation(phase) -> None:
@@ -220,6 +251,7 @@ def check_phase_modulation(phase) -> None:
       list with nothing to reconcile them.
     * Beside a moment model (``magnetic_symmetry``): the satellites would need
       a magnetic structure factor for the modulation, which is not built.
+    * A q on the reciprocal lattice (:func:`refuse_lattice_vector`).
     """
     mod = getattr(phase, "modulation", None)
     if mod is None:
@@ -239,3 +271,4 @@ def check_phase_modulation(phase) -> None:
             "with moments. A modulation is fitted by profile only: no magnetic "
             "structure factor reads its satellites. Drop magnetic_symmetry (and the "
             "moments) to fit the profile in Pawley mode")
+    refuse_lattice_vector(phase)

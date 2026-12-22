@@ -3183,24 +3183,30 @@ def _refuse_read_only(project: str | None, verb: str) -> None:
             "is refining it.")
 
 
-def _refuse_modulation_in_rietveld(structure: Structure, mode: Mode, verb: str) -> None:
-    """Refuse a fit that would draw a modulated phase from its structure (WP-2416).
+def _refuse_modulation_outside_pawley(structure: Structure, mode: Mode, verb: str) -> None:
+    """Refuse ``verb`` on a modulated phase whose intensities are not Pawley's (WP-2416).
 
-    No structure factor reads ``Phase.modulation``, so every satellite would be
-    drawn at zero, the λ columns would be zero too, and the fit would converge
-    and list q among its refined parameters at its start value.  A Pawley phase
-    (``intensities="pawley"``) beside Rietveld ones is fitted as it should be.
+    **From the structure**, every satellite is zero, since no structure factor
+    reads ``Phase.modulation``: the fit converged and listed q as refined at its
+    start value.  **By Le Bail**, q stays near its start: on a planted pattern
+    (three noise draws, four starts) it ended 2 to 11 esd from the planted value,
+    always on the side it came from, with nothing fired, where Pawley ended
+    within 1 esd from each.  A Pawley phase (``intensities="pawley"``) beside
+    Rietveld ones is fitted as it should be.
     """
-    named = [ph.name for ph, m in zip(structure.phases, phase_modes(structure, mode),
-                                      strict=True)
-             if ph.modulation is not None and m in ("rietveld", "extracted")]
-    if named:
-        raise ValueError(
-            f"{verb}: phase(s) {named} declare a modulation, and this fit takes "
-            "their intensities from the structure, which gives every satellite zero "
-            "intensity, so nothing would refine q. Fit with mode='pawley', or set "
-            "the phase's intensities='pawley' to fit it beside Rietveld phases. To "
-            "refine the average structure alone, set its modulation to None")
+    modes = phase_modes(structure, mode)
+    named = [ph.name for ph, m in zip(structure.phases, modes, strict=True)
+             if ph.modulation is not None and m != "pawley"]
+    if not named:
+        return
+    why = ("Le Bail leaves q near the value it starts from"
+           if mode == "lebail" else
+           "intensities taken from the structure are zero on every satellite")
+    raise ValueError(
+        f"{verb}: phase(s) {named} declare a modulation, whose satellites only Pawley "
+        f"intensities fit here: {why}. Use mode='pawley', or set the phase's "
+        "intensities='pawley' to fit it beside Rietveld phases. For the average "
+        "phase alone, set its modulation to None")
 
 
 def _refuse_without_phases(structure: Structure, verb: str) -> None:
@@ -7838,7 +7844,7 @@ class Refinement:
         if refit is not None:
             stamp["refit"] = refit
         _refuse_without_phases(self.structure, "fit")
-        _refuse_modulation_in_rietveld(self.structure, mode, "fit")
+        _refuse_modulation_outside_pawley(self.structure, mode, "fit")
         if not plan.stages:
             # Refused here, before a history tree is created or an event is
             # emitted, because the assertion this replaces fired *after* the
@@ -8608,8 +8614,8 @@ class Refinement:
         if mode is not None:
             check_mode(mode)
         _refuse_without_phases(self.structure, "run_stage")
-        _refuse_modulation_in_rietveld(
-            self.structure, self._mode if mode is None else mode, "run_stage")
+        _refuse_modulation_outside_pawley(self.structure, mode or self._mode,
+                                          "run_stage")
         phase_support_sigma = check_phase_support_sigma(phase_support_sigma)
         shift_over_esd_tol = check_shift_over_esd_tol(shift_over_esd_tol)
         # a stage's own ftol replaces the test, and trf has no test to run
@@ -8970,6 +8976,8 @@ class Refinement:
             check_mode(mode)
         require_two_theta(data, "Refinement.evaluate()", instrument=self.instrument)
         _refuse_without_phases(self.structure, "evaluate")
+        _refuse_modulation_outside_pawley(self.structure, mode or self._mode,
+                                          "evaluate")
         return self._evaluated(data, mode, two_theta_limits).result_
 
     def _evaluated(self, data: PatternData, mode: Mode | None,
@@ -9112,6 +9120,7 @@ class Refinement:
             grid, "Refinement.predict() on a bare flight-time array with no "
                   "fitted pattern to take a basis from")
         mode = self._mode
+        _refuse_modulation_outside_pawley(self.structure, mode, "predict")
         structure_free = _frees_intensities(phase_modes(self.structure, mode))
         if structure_free and self._model is None:
             raise RuntimeError(
@@ -9583,6 +9592,7 @@ class Refinement:
             lines += _exchangeability_lines(result)
         elif deliverable == "cell":
             lines += _cell_lines(result)
+            lines += _modulation_lines(result)
             lines += _exchangeability_lines(result, about=".cell.")
         elif deliverable == "microstructure":
             lines += _microstructure_lines(result)
@@ -9799,6 +9809,8 @@ class Refinement:
             require_two_theta(data, "Refinement.reflection_table()",
                               instrument=self.instrument)
             _refuse_without_phases(self.structure, "reflection_table")
+            _refuse_modulation_outside_pawley(self.structure, self._mode,
+                                              "reflection_table")
             return self._evaluated(data, mode, two_theta_limits).reflection_table()
         if mode is not None or two_theta_limits is not None:
             raise ValueError(
@@ -10147,6 +10159,19 @@ def _cell_lines(result: RefinementResult) -> list[str]:
             text += f"; V = {_number(v.volume, v.stderr)} Å³"
         lines.append(f"    phases.{i}.cell: {text.lstrip()}")
     return lines
+
+
+def _modulation_lines(result: RefinementResult) -> list[str]:
+    """``cell``: each free component of a refined modulation vector with its
+    esd, and the limit that esd has (WP-2416)."""
+    from ._display import _number
+
+    rows = [p for p in result.parameters
+            if ".modulation.vectors." in p.path and (p.vary or p.stderr is not None)]
+    if not rows:
+        return []
+    return [*(f"    {p.path}: {_number(p.value, p.stderr)} r.l.u." for p in rows),
+            "      this esd is of the minimum found: another start can end in another"]
 
 
 def _exchangeability_lines(result: RefinementResult, about: str | None = None) -> list[str]:

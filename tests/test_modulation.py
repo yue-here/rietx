@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from fnmatch import fnmatchcase
 from fractions import Fraction
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -29,6 +30,7 @@ CELL = (4.0, 5.0, 6.0, 90.0, 90.0, 90.0)
 LAMBDA = 2.4067
 TT = (10.0, 110.0)
 GAMMA = 0.31
+OUTPUT = Path(__file__).parent / "output"
 LAM_PATH = "phases.0.modulation.vectors.0.lambdas.0"
 
 
@@ -247,14 +249,21 @@ def test_pawley_recovers_a_planted_q_offset(offset):
     """The acceptance's positive arm: from hundreds of esd either side, the fit lands
     on the planted q, with an esd, and on the planted cell."""
     start = GAMMA + offset
-    result = Refinement(rx.Structure(phases=[_phase(_mod(start))]), _instrument(),
-                        history=False).fit(_planted(), mode="pawley")
+    ref = Refinement(rx.Structure(phases=[_phase(_mod(start))]), _instrument(),
+                     history=False)
+    result = ref.fit(_planted(), mode="pawley")
     row = next(r for r in result.parameters if r.path == LAM_PATH)
     assert row.stderr is not None and row.stderr > 0
     assert abs(row.value - GAMMA) < 4.0 * row.stderr, (row.value, row.stderr)
     assert abs(offset) > 100.0 * row.stderr, row.stderr
     c = next(r for r in result.parameters if r.path == "phases.0.cell.c")
     assert abs(c.value - CELL[2]) < 4.0 * c.stderr
+    text = ref.summary(deliverable="cell")
+    assert LAM_PATH in text and "minimum found" in text
+    from rietx.viz.plots import plot_result
+
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    plot_result(result, path=OUTPUT / f"modulation_planted_{offset:+.3f}.png")
 
 
 # ------------------------------------------------------------------ refusals
@@ -266,8 +275,9 @@ def test_pawley_recovers_a_planted_q_offset(offset):
                  id="fullprof"),
     pytest.param(lambda s, p: rx.write_gsas_exp(s, p), id="gsas"),
     pytest.param(lambda s, p: rx.write_gsas2_phase_cif(s, p), id="gsas2"),
+    pytest.param(lambda s, p: s.to_cif(p), id="cif"),
 ])
-def test_every_project_writer_refuses_a_modulated_phase(write, tmp_path):
+def test_every_structure_writer_refuses_a_modulated_phase(write, tmp_path):
     """Written without its modulation, the phase would read back with no satellite."""
     path = tmp_path / "out"
     with pytest.raises(ValueError, match="declares a modulation"):
@@ -302,24 +312,129 @@ def test_peak_equations_on_a_modulated_phase_are_refused():
         _refuse_peak_equations(phase, 0, "pawley")
 
 
-def test_a_structure_fit_of_a_modulated_phase_is_refused_before_any_work():
-    """The likeliest slip: ``fit``'s default mode. Drawn from the structure a satellite
-    is zero, so the fit converged with q listed as refined at its start value."""
+@pytest.mark.parametrize("mode", ["rietveld", "lebail"])
+def test_only_pawley_intensities_fit_a_modulated_phase(mode):
+    """The likeliest slip is ``fit``'s default mode: from the structure a satellite is
+    zero, so the fit converged with q listed as refined at its start value.  Le Bail
+    ended 2 to 11 esd from a planted q, on the side it started from, and said nothing.
+    Each entry point refuses before any work, naming itself."""
     from rietx.strategy.staged import Stage
 
-    ref = Refinement(rx.Structure(phases=[_phase(_mod())]), _instrument(), history=False)
-    with pytest.raises(ValueError, match="mode='pawley'"):
-        ref.fit(_pattern(), mode="rietveld")
-    with pytest.raises(ValueError, match="mode='pawley'"):
-        ref.run_stage(_pattern(), Stage("cell", ["phases.*.cell.*"]), mode="rietveld")
+    def ref():
+        return Refinement(rx.Structure(phases=[_phase(_mod())]), _instrument(),
+                          history=False)
+
+    stage = Stage("cell", ["phases.*.cell.*"])
+    for verb, call in (
+            ("fit", lambda: ref().fit(_pattern(), mode=mode)),
+            ("run_stage", lambda: ref().run_stage(_pattern(), stage, mode=mode)),
+            ("evaluate", lambda: ref().evaluate(_pattern(), mode=mode))):
+        with pytest.raises(ValueError, match=f"^{verb}: .*mode='pawley'"):
+            call()
+    for verb, call in (("predict", lambda: ref().predict(np.arange(10.0, 60.0, 0.05))),
+                       ("reflection_table", lambda: ref().reflection_table(_pattern()))):
+        with pytest.raises(ValueError, match=f"^{verb}: "):
+            call()
 
 
 def test_a_modulated_pawley_phase_fits_beside_a_rietveld_one():
-    from rietx.refine import _refuse_modulation_in_rietveld
+    from rietx.refine import _refuse_modulation_outside_pawley
 
     pawley = _phase(_mod()).model_copy(update={"intensities": "pawley"})
     other = _phase(None).model_copy(update={"name": "N"})
-    _refuse_modulation_in_rietveld(rx.Structure(phases=[pawley, other]), "rietveld", "fit")
+    both = rx.Structure(phases=[pawley, other])
+    _refuse_modulation_outside_pawley(both, "rietveld", "fit")
+    with pytest.raises(ValueError, match="only Pawley"):
+        _refuse_modulation_outside_pawley(
+            rx.Structure(phases=[other, _phase(_mod())]), "rietveld", "fit")
+
+
+def test_a_held_table_on_a_modulated_phase_names_the_modulation():
+    from rietx.model.forward import _refuse_extracted
+
+    with pytest.raises(ValueError, match="declares a modulation") as exc:
+        _refuse_extracted(_phase(_mod()), 0)
+    assert "magnetic" not in str(exc.value)
+
+
+@pytest.mark.parametrize("value", [0.0, 1.0, -2.0])
+def test_a_vector_on_the_lattice_is_refused_where_it_is_declared(value):
+    with pytest.raises(ValidationError, match="sit on a main reflection"):
+        _phase(_mod(value))
+
+
+def test_the_lattice_is_the_centred_one():
+    """(0, 0, 1) is no reciprocal-lattice vector of an I cell, so it is a q."""
+    phase = _phase(_mod(1.0), symbol="I m m m")
+    model = compile_model(rx.Structure(phases=[phase]), _instrument(), _pattern(),
+                          mode="pawley")
+    assert model.phases[0].reflections.is_satellite.any()
+
+
+def test_a_value_edited_onto_the_lattice_is_refused_at_the_compile():
+    phase = _phase(_mod())
+    phase.modulation.vectors[0].lambdas[0].value = 1.0
+    with pytest.raises(ValueError, match="a vector of the reciprocal lattice"):
+        compile_model(rx.Structure.model_construct(phases=[phase]), _instrument(),
+                      _pattern(), mode="pawley")
+
+
+def test_a_second_vector_added_in_place_is_refused_by_name():
+    phase = _phase(_mod())
+    phase.modulation.vectors.append(phase.modulation.vectors[0])
+    with pytest.raises(ValueError, match="MODULATION_MORE_THAN_ONE_VECTOR"):
+        ParameterTable(rx.Structure.model_construct(phases=[phase]), _instrument())
+
+
+def test_solve_magnetic_refuses_a_modulated_parent_at_entry():
+    """It abstained with every candidate refused and the cause cut off mid-message."""
+    ref = Refinement(rx.Structure(phases=[_phase(_mod())]), _instrument(), history=False)
+    data = _planted()
+    ref.fit(data, mode="pawley")
+    with pytest.raises(ValueError, match=r"solve_magnetic\(\): .* declares a modulation"):
+        rx.solve_magnetic(ref, data, k=(0, 0, "1/2"))
+
+
+def test_every_reported_position_follows_the_refined_vector():
+    """The reflection list keeps the index q had at the compile.  A tick, a tabulated
+    d or a strain width read from it stayed there while the peak moved with λ."""
+    instrument = _instrument()
+    structure = rx.Structure(phases=[_phase(_mod())])
+    model = compile_model(structure, instrument, _pattern(), mode="pawley")
+    values = _values(structure, instrument) | {LAM_PATH: GAMMA + 0.004}
+    cp = model.phases[0]
+    sat = cp.reflections.is_satellite
+    peaks = np.asarray(model.phase_peaks(0, values)[0][0])
+    ticks, hklm = model.reflection_positions(0, values)
+    assert np.array_equal(hklm[:, 3] != 0, sat)
+    ok = np.isfinite(ticks) & np.isfinite(peaks)
+    assert np.allclose(ticks[ok], peaks[ok], rtol=0, atol=1e-10)
+    from rietx.io.exporters import reflection_table
+    from rietx.report.strain import _components
+
+    rows = [r for r in reflection_table(model, values, structure) if r.satellite_order]
+    assert rows
+    for r in rows:
+        assert r.d == pytest.approx(
+            r.wavelength / (2 * np.sin(np.radians(r.two_theta / 2))), rel=1e-9)
+    live, _ = model._cell_block(cp, _cell(values), model.line_lambdas(values),
+                                values=values)
+    assert np.array_equal(_components(model, values, 0)[0], live)
+
+
+def test_no_reader_takes_d_from_the_compiled_index():
+    """The guard on the test above: a new reader of ``reflections.index`` in the
+    model or a report has to go through ``_row_index``, or say here why not."""
+    import re
+
+    src = Path(rx.__file__).parent
+    allowed = {"solve/cost.py", "strategy/staged.py", "strategy/magnetic.py"}
+    bad = [f"{p.relative_to(src)}:{n}" for p in sorted(src.rglob("*.py"))
+           if p.relative_to(src).as_posix() not in allowed
+           for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
+           if re.search(r"d_spacings\(\s*cp\.reflections\.index|reflections\.two_theta\(",
+                        line)]
+    assert not bad, bad
 
 
 def test_the_satellites_are_the_phases_own_operations():

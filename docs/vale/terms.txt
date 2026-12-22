@@ -450,3 +450,6 @@ Nagao
 # The ICSD oxidation-state census a bare magnetic label is read through (#1806).
 Kumagai
 Oba
+# The papers whose patterns show the limits on a modulation vector's esd (WP-2416).
+Howieson
+Werhahn
