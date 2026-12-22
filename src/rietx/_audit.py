@@ -575,6 +575,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.results.StageResult.n_iterations",
     "rietx.schemas.results.StageResult.name",
     "rietx.schemas.results.StageResult.rwp",
+    "rietx.schemas.results.StageResult.shift_over_esd",
     "rietx.schemas.results.StageResult.status",
     "rietx.schemas.results.StageResult.unknown_paths",
     "rietx.schemas.results.StageResult.unreached_patterns",
@@ -643,11 +644,13 @@ ROWS: tuple[Row, ...] = (
                   "in one phase of a format that names atoms by number or reads no later "
                   "reference to the label (gpx, EXP, pcr, inp, a CIF with no aniso or "
                   "moment row naming it), or a label that cannot be a dot-path segment "
-                  "(empty, holding . * ? [ ], or digits only; those readers and a CIF, renamed "
+                  "(empty, holding a character other than an ASCII letter, a digit or _, "
+                  "or digits only; those readers and a CIF, renamed "
                   "in every loop naming it); renaming changes no number, and "
                   "a phase refuses either label otherwise (WP-2140; label paths "
                   "ruled by Yue 2026-12-02, rename at read settled by Claude the same "
-                  "day under that ruling)")),
+                  "day under that ruling; the allow-list and its rename at read ruled "
+                  "by Yue 2026-12-11)")),
     Row("BACKGROUND_ABSORPTION", "code"),
     Row("BACKGROUND_ORDER_AT_CAP", "code", tier=1, ambiguity=1,
         response="info",
@@ -4001,7 +4004,10 @@ ROWS: tuple[Row, ...] = (
                   "the stage took 43 evaluations against the base's 31 and reached 0.917 "
                   "of its Rwp; over the six contributor fits it cost 1.3-1.7x the base's "
                   "wall clock (1.5x on that fit), and the stand-in's strain error fell in "
-                  "9 of 10 seeds (mean 6.8 % against 9.6 %)"),
+                  "9 of 10 seeds (mean 6.8 % against 9.6 %).  Re-measured 2026-12-10, with "
+                  "the overlap rows off by default since WP-2062 (2026-12-04): the "
+                  "re-solve moved that fit's Rwp by 0.9997x, so the 0.92 and 0.917 are "
+                  "the trees of 2026-11-30 and 2026-12-02"),
         grounds=("Ruled by the maintainer 2026-12-02 (WP-2317 R10, option A): parity with "
                  "the other programs, none of which was found solving under a width-based "
                  "grouping frozen at a stage's start, over the 1.2x cost bar it misses on "
@@ -5693,6 +5699,15 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-24"),
     Row("rietx.io.formats.base.HEAD_BYTES", "constant", value=4096),
     Row("rietx.io.formats.base.INTEGRAL_TOL", "constant", value=0.001),
+    Row("rietx.io.formats.base.NAMED_RUNS", "constant", tier=1, value=3,
+        evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): how many runs or "
+                  "lines PATTERN_ROWS_DROPPED, PATTERN_SIGMA_NONPOSITIVE and "
+                  "PATTERN_INTENSITY_NOT_COUNTS name, the first in order, in the message and "
+                  "in where alike; where and the series tally (SeriesResult.code_counts) "
+                  "keep only those, the message counts the rest and value counts every point "
+                  "or row (WP-2373). The read pattern and the level do not move. tests/"
+                  "test_readers_robust.py::test_separate_runs_are_named_three_at_a_time and "
+                  "::test_a_long_where_names_what_the_message_names")),
     Row("rietx.io.formats.dif._MIN_ROWS", "constant", value=3),
     Row("rietx.io.formats.fullprof_ins0._MIN_POINTS", "constant", tier=1, value=4,
         evidence=("the format's own rule: FullProf's Ins = 0 code skips a line whose three "
@@ -9112,7 +9127,15 @@ ROWS: tuple[Row, ...] = (
                   "evaluations, worst 0.68 esd (1 wt% CuO cell, last pattern), main phase under "
                   "0.006; cpd-1 chain 453 against 504, worst 0.13 (axial_sl), weight fractions "
                   "under 0.03; neither chain's departure grows from pattern to pattern; "
-                  "single fits under 0.04 esd, 5-14 % of evaluations saved; esd read at "
+                  "eleven single fits re-measured 2026-12-10 save 3-28 % of a fit's "
+                  "iterations, ten within 0.04 esd of the 1e-9 answer; the eleventh, a "
+                  "large-cell Pawley fit, saves 68 % and stops up to 1.08 esd short on its "
+                  "cell lengths and zero shift on an exact undamped step, kept at 0.1 "
+                  "(settled by Claude under Rule 5 Arithmetic accuracy, WP-2317 handover "
+                  "2026-12-10: GSAS-II in its own program reports convergence 5.7-16.8 of "
+                  "its own esds short on the same fit, where its 200-cycle run did not "
+                  "converge and its Pawley holds no intensity positivity; a 0.03 tolerance reaches 0.06 esd "
+                  "at 1.8x the iterations); esd read at "
                   "chi2_red capped at 1, since tutorial 05's warm 2 % jump stopped at chi2_red 632 "
                   "(Rwp 0.966) on the scaled esd")),
     Row("rietx.schemas.plan.PlanSpec:stages", "default", tier=1, ambiguity=1, value=(),
@@ -9219,7 +9242,15 @@ ROWS: tuple[Row, ...] = (
                   "evaluations, worst 0.68 esd (1 wt% CuO cell, last pattern), main phase under "
                   "0.006; cpd-1 chain 453 against 504, worst 0.13 (axial_sl), weight fractions "
                   "under 0.03; neither chain's departure grows from pattern to pattern; "
-                  "single fits under 0.04 esd, 5-14 % of evaluations saved; esd read at "
+                  "eleven single fits re-measured 2026-12-10 save 3-28 % of a fit's "
+                  "iterations, ten within 0.04 esd of the 1e-9 answer; the eleventh, a "
+                  "large-cell Pawley fit, saves 68 % and stops up to 1.08 esd short on its "
+                  "cell lengths and zero shift on an exact undamped step, kept at 0.1 "
+                  "(settled by Claude under Rule 5 Arithmetic accuracy, WP-2317 handover "
+                  "2026-12-10: GSAS-II in its own program reports convergence 5.7-16.8 of "
+                  "its own esds short on the same fit, where its 200-cycle run did not "
+                  "converge and its Pawley holds no intensity positivity; a 0.03 tolerance reaches 0.06 esd "
+                  "at 1.8x the iterations); esd read at "
                   "chi2_red capped at 1, since tutorial 05's warm 2 % jump stopped at chi2_red 632 "
                   "(Rwp 0.966) on the scaled esd"),
         grounds=("Rule 5 Arithmetic accuracy: the accuracy other programs' users publish, read in "
