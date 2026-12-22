@@ -95,6 +95,27 @@ def test_the_pawley_phase_alone_is_force_fixed(mixed_fit):
     assert not rows["phases.0.cell.a"].mode_fixed
 
 
+def test_a_pawley_phases_atoms_can_be_tied_before_and_after_a_fit():
+    """#2484's per-phase case.  A phase fitted by Pawley refused a tie on its
+    atoms before any fit had run, since its mode is the phase's own.  The tie
+    now waits, and constrains the phase once it is fitted from its structure."""
+    paths = ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
+    ref = Refinement(*_models())
+    assert ref.tie_equal(paths) == paths[1:]
+    first = ref.fit(_pattern(), mode="rietveld")
+    assert not set(paths) & {p.path for p in first.parameters}
+    assert ref.untie(paths[1]) == paths[1:]
+    assert ref.tie_equal(paths) == paths[1:]
+    structure = ref.structure.model_copy(deep=True)
+    structure.phases[0].intensities = "structure"
+    ref.edit(structure=structure)
+    ref.set_vary(["phases.0.atoms.*.biso"])
+    second = ref.fit(_pattern(), mode="rietveld", plan="mccusker_structural")
+    _save(second, "pawley_phase_tied_then_structural.png")
+    a, b = (second.parameter(p) for p in paths)
+    assert a.value == b.value and a.stderr == b.stderr > 0
+
+
 def test_the_pawley_phase_has_no_weight_fraction(mixed_fit):
     _, result = mixed_fit
     qpa = result.qpa
@@ -105,6 +126,36 @@ def test_the_pawley_phase_has_no_weight_fraction(mixed_fit):
     assert qpa.unmeasured_held == []
     # R_Bragg is a statement about a structure, so the Pawley phase has none
     assert [a.name for a in result.phase_agreement] == ["Si"]
+
+
+def test_qpa_at_the_values_gives_the_pawley_phase_no_fraction_as_the_fit_does(mixed_fit):
+    """``Refinement.qpa`` (WP-2073) builds its rows with the fit's own rule
+    (review of PR #1477, round 3): the Pawley phase has no Z·M·V, so it has no
+    fraction and Si has all of it.  Before, a scale Pawley mode force-fixes and
+    the cell mass of placeholder atoms gave LaB6 11.9 wt % and Si 88.1.  A
+    scale covariance is the one measured scale's, 1 x 1, not 2 x 2."""
+    ref, result = mixed_fit
+    qpa = ref.qpa(_pattern())
+    assert {q.name: q.weight_fraction for q in qpa.phases} == {"LaB6": None, "Si": 1.0}
+    assert qpa.structure_free_phases == result.qpa.structure_free_phases == ["LaB6"]
+    assert qpa.unmeasured_phases == result.qpa.unmeasured_phases
+    # WP-1340's mole fractions are built over the same measured list: the Pawley
+    # phase has none there either (review of PR #1477, round 5)
+    assert [q.mole_fraction for q in qpa.phases][0] is None
+    assert [q.mole_fraction for q in qpa.phases] == [q.mole_fraction for q in result.qpa.phases]
+    scaled = ref.qpa(_pattern(), scale_cov=np.array([[1e-12]]))
+    assert [q.weight_fraction for q in scaled.phases] == [None, 1.0]
+    with pytest.raises(ValueError, match=r"1 x 1"):
+        ref.qpa(_pattern(), scale_cov=np.eye(2) * 1e-12)
+
+
+def test_qpa_at_the_values_refuses_where_every_phase_in_range_is_pawley():
+    from rietx.schemas.structure import Structure
+
+    s, ins = _models()
+    only = Structure(phases=[s.phases[0]])
+    with pytest.raises(ValueError, match="takes its intensities from a fit|take their intensities"):
+        Refinement(only, ins).qpa(_pattern())
 
 
 def test_the_history_records_the_pawley_phase_alone(mixed_fit):

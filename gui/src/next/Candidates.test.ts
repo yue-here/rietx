@@ -169,7 +169,7 @@ describe("the Index step", () => {
     flushSync();
     expect(sys()[0]).toBe("cubic searched");
     expect(text(document.querySelector("table.found td"))).toBe("a = 4.1000 Å");
-    expect(text(document.querySelector(".foot .why"))).toMatch(/^0:1\d elapsed · about 1:4\d left$/);
+    expect(text(document.querySelector(".foot .why"))).toMatch(/^0:1\d elapsed, about 1:4\d left$/);
     expect(button("Stop").classList.contains("ghost")).toBe(true);
   });
 
@@ -219,6 +219,40 @@ describe("the Index step", () => {
     button("Judge #2 ›").click();
     expect(steps).toEqual([3]);
     expect(button("Index again").classList.contains("ghost")).toBe(true);
+  });
+
+  it("hands up a hovered row's lines, once per row, and none when the pointer leaves (WP-2378)", async () => {
+    doc = { indexing: indexing() };
+    answer = answered;
+    const hovered: any[] = [];
+    await boot({ onhover: (c: any) => hovered.push(c) });
+    const rows = [...document.querySelectorAll<HTMLElement>("table.cands tbody tr")];
+    rows[1].dispatchEvent(new PointerEvent("pointerenter"));
+    await settle();
+    expect(hovered.at(-1)).toMatchObject({ label: "#2", two_theta: [11, 20] });
+    rows[1].dispatchEvent(new PointerEvent("pointerleave"));
+    await settle();
+    expect(hovered.at(-1)).toBeNull();
+    // the click after a hover draws the same lines, asked for once
+    rows[1].dispatchEvent(new PointerEvent("pointerenter"));
+    rows[1].click();
+    await settle();
+    expect(drawn.at(-1)).toMatchObject({ label: "#2" });
+    expect(candidateTicks).toHaveBeenCalledTimes(1);
+    // a failed fetch is not remembered: the next hover asks again
+    candidateTicks.mockRejectedValueOnce(new Error("offline"));
+    rows[0].dispatchEvent(new PointerEvent("pointerenter"));
+    await settle();
+    expect(hovered.at(-1)).toBeNull();
+    rows[0].dispatchEvent(new PointerEvent("pointerleave"));
+    rows[0].dispatchEvent(new PointerEvent("pointerenter"));
+    await settle();
+    expect(hovered.at(-1)).toMatchObject({ label: "#1" });
+    expect(candidateTicks).toHaveBeenCalledTimes(3);
+    // the table going takes its hover with it
+    unmount(app);
+    app = null;
+    expect(hovered.at(-1)).toBeNull();
   });
 
   it("says what the run asked for, whatever the form says after it", async () => {
@@ -354,6 +388,23 @@ describe("the Judge step", () => {
     const row = document.querySelectorAll("table.cands tbody tr")[0];
     expect(text(row)).not.toContain("Infinity");
     expect(text(row)).not.toMatch(/\b0 of 0\b/);
+  });
+
+  it("leads each note on a cell with its own level's word, so an error never says Warning", async () => {
+    // WP-2253: an error was drawn in the error's ink under the word "Warning."
+    doc = { indexing: indexing() };
+    const notes = [
+      { level: "info", code: "CELL_NOTE", message: "Two lines sit at a shoulder." },
+      { level: "warning", code: "CELL_WARN", message: "The cell's volume is large." },
+      { level: "error", code: "CELL_FAIL", message: "The cell leaves a line unindexed." }];
+    answer = { ...answered, result: { ...answered.result, candidates: [
+      cand(9.375, 6.89, { diagnostics: notes }), cand(9.375, 6.89)] } };
+    await boot({ step: 3 });
+    app.judge(0);
+    await settle();
+    const words = [...document.querySelectorAll(".steppane:not(.gone) details.notes .dg .lvl")]
+      .map((el) => [el.getAttribute("data-level"), text(el)]);
+    expect(words).toEqual([["info", "Note."], ["warning", "Warning."], ["error", "Error."]]);
   });
 
   it("drops a pending Adopt when Index chooses another candidate", async () => {

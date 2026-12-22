@@ -457,6 +457,9 @@ class SolveCost:
     po_orbits: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
     #                                        (members, seg, counts); None: no group
     sh_texture: bool = False               # a spherical-harmonics block on the phase
+    # -- what the pattern was measured with, for pairing with an instrument ----
+    neutron: bool | None = None            # None: a cost built by hand states neither
+    wavelength: float | None = None        # the primary line's, Å
     # -- where the extraction's reflections overlap (WP-2344) -------------------
     shells: list[DataSupportShell] | None = None  # the extraction's shells; None
     #                                    from from_model, which holds no extraction
@@ -723,4 +726,5 @@ class SolveCost:
             records={"nnz_omega": int(om.nnz), "nnz_M0": int(M0.nnz),
                      "rank_V": int(V.shape[1]), "n_reflections": int(len(b))},
             gstar=gstar, po_axis=po_axis, po_r=po_r, po_factors=po_factors,
-            po_orbits=orbits, sh_texture=cp.tex_basis is not None)
+            po_orbits=orbits, sh_texture=cp.tex_basis is not None,
+            neutron=cp.sites.b_coh is not None, wavelength=float(model.wavelength))

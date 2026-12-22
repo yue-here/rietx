@@ -81,6 +81,17 @@ The issue's three acceptance arms pass as tests.
 
 ## Handover log
 
+- **2026-12-20** — the decision funnel on PR #2116 (a ghostshift runner, docs only, PR #2432).
+  The three helpers behind `DataSupport.shells` become private:
+  `optimize.statistics.effective_fractions`, `effective_shells` and the constant
+  `DATA_SUPPORT_SHELLS` (which keeps its audit row, as private constants do). *Settled by
+  Claude under DESIGN-RULES Rule 5, Direction* ("nothing is built before a case needs it"): no
+  caller outside the package uses them, and private helpers are the module's shape (for
+  example `_effective_from_census`). A blind `decision-check` agent picked the same, a clear
+  call. Alternatives: keep all three public (each name then needs Yue's ruling, 2026-12-02);
+  keep only the constant public. *Still with Yue:* the class name `DataSupportShell`. On the
+  rebase the schema note moves from 0.63 to 0.64, since 1.14.0 shipped 0.63.
+
 - **2026-12-10** — the decision funnel's pass over the six names (a ghostshift runner, no code).
   Settled by Claude under Rule 5 *Conflicts*: `DataSupport.shells`, `d_res_low`,
   `d_res_high` and `SolveCost.shells` keep their names. "Shell" is the IUCr core

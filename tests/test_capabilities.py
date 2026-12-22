@@ -232,7 +232,8 @@ def test_every_reader_format_appears_in_dispatch_order(caps):
     # every reader that can hold several measurements offers the same keyword,
     # which is what makes ``scan`` a vocabulary rather than one format's quirk
     assert {r.name for r in caps.reader_formats if "scan" in r.options} == {
-        "bruker_raw", "rasx", "brml", "ras", "uxd", "xrdml"}
+        "bruker_raw", "hdf5", "gsas2_gpx", "rasx", "brml", "zip_collection", "ras", "uxd",
+        "xrdml"}
 
 
 def test_the_reader_option_allowlist_is_exactly_what_the_formats_take(caps):
@@ -525,9 +526,12 @@ def test_only_refine_asks_the_metadata_for_this_distribution():
 
     The pattern is the call's shape: ``version(``, ``metadata(`` or
     ``distribution(`` taking this distribution's name, spelled, imported or
-    reached through ``_about``, so a renamed alias still matches.
+    reached through ``_about``, so a renamed alias still matches. A word
+    ending in one of them is another call: the PyInstaller hook's
+    ``copy_metadata(DIST_NAME)`` copies the dist-info into a freeze and reads
+    no version (WP-1950).
     """
-    shape = re.compile(r"(?:version|metadata|distribution)\(\s*(?:(?:_about\.)?DIST_NAME|"
+    shape = re.compile(r"(?<!\w)(?:version|metadata|distribution)\(\s*(?:(?:_about\.)?DIST_NAME|"
                        rf"[\"']{re.escape(DIST_NAME)}[\"'])\s*\)")
     package = Path(_refine.__file__).parent
     readers = {path.relative_to(package).as_posix() for path in package.rglob("*.py")
@@ -604,7 +608,8 @@ def test_the_documented_feature_keys_are_present(caps):
     expected = {
         "anisotropic_adp", "preferred_orientation", "spherical_harmonics_texture",
         "stephens_strain",
-        "primary_extinction", "restraints", "peak_equations", "satellites", "magnetic_moments",
+        "primary_extinction", "restraints", "peak_equations", "peak_equation_tables",
+        "satellites", "magnetic_moments",
         "magnetic_interchange", "surface_roughness",
         "capillary_absorption", "flat_plate_absorption", "anomalous_dispersion",
         "anomalous_dispersion_default_on", "extra_components",

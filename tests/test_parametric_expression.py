@@ -279,6 +279,7 @@ def test_an_einstein_cell_with_theta_held_recovers_its_two_variables():
     # evaluated anywhere through its gradient: at a pattern, the row's value
     # and esd; between two, inside the span; past the last, extrapolating
     (eq,) = result.parametric_equations
+    assert eq.patterns == list(range(len(temps)))      # the subset (WP-2327)
     for h, temp in enumerate(temps):
         v = eq.evaluate(result.parametric, coordinates={"T": temp})
         row = rows[f"pattern.{h}.phases.0.cell.a"]
@@ -840,6 +841,9 @@ def test_a_temperature_calibration_feeding_the_cell_recovers_its_coefficients():
     # (task 10); its own entry reads over its two variables
     by_name = {e.equation.name: e for e in result.parametric_equations}
     assert list(by_name) == ["T_true", "a"]
+    # an intermediate has no subset of its own (WP-2327)
+    assert by_name["T_true"].patterns is None
+    assert by_name["a"].patterns == list(range(len(temps)))
     mine = [c for c in result.parametric if c.equation == "a"]
     for h, temp in enumerate(temps):
         v = by_name["a"].evaluate(mine, coordinates={"T": temp},

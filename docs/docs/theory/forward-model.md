@@ -258,6 +258,7 @@ Pawley fit's do. It has no weight fraction,
 since no structure gives its $Z M V$, so the other fractions are relative
 among the phases in $\mathcal R$ {cite}`hill1987`.
 
+(sec-peak-equations)=
 ## Peak equations
 
 A peak equation adds a term written by the user to reflection $k$ of phase $p$
@@ -287,7 +288,9 @@ built-in terms already follow, and $f$ multiplies the intensity of
 Gaussian sum is floored as the built-in one is, so a negative $q$ is legal while
 the total stays above zero. An instrument-level `shift` reads the angle alone and
 is added to every phase's position before the phase's own `shift`, whose
-`two_theta` is that drawn position. Each coefficient $c$ of an equation is a
+`two_theta` is that drawn position. An instrument-level `tail_extent` sets the
+length of the one-sided tail each line is convolved with, read at the drawn
+position ({ref}`the tail <sec-prof-tail>`). Each coefficient $c$ of an equation is a
 parameter, and its Jacobian column is exact: the chain rule through the
 equation's own derivative $\partial v/\partial c$ and the peak function's
 partials in position, Γ and η, with the TCH partials
@@ -295,6 +298,26 @@ $\partial(\Gamma, \eta)/\partial(\Gamma_G, \Gamma_L)$ differentiated from
 {cite}`thompson1987`. A reflection is one representative of its Laue orbit, so
 an equation must give every image of the orbit one value; the compile refuses
 one that does not.
+
+An equation may read a table $G$ the user supplies, with nodes
+$x_0 < x_1 < \dots < x_{n-1}$ and values $G_i$, as a function of any
+expression $u$. Between two nodes it is the straight line through them, and
+outside the nodes it holds the end value:
+
+```{math}
+:label: fm-peak-equation-table
+
+G(u) = G_{i-1} + \frac{G_i - G_{i-1}}{x_i - x_{i-1}}\,(u - x_{i-1})
+\quad (x_{i-1} \le u < x_i),\qquad
+\frac{\partial G}{\partial c} = \frac{G_i - G_{i-1}}{x_i - x_{i-1}}\,
+\frac{\partial u}{\partial c}.
+```
+
+{source}`rietx.params.expression.table_slope`
+
+The slope is that of the segment $u$ falls in, and zero outside the nodes. It
+jumps at each node, as the derivative of `abs` jumps at zero. No frozen
+quantity depends on the segment, so the segment follows $u$ during a solve.
 
 ## The residual row layout
 

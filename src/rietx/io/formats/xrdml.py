@@ -77,9 +77,10 @@ from .base import (
     ascending,
     check_axis,
     head,
-    multiscan_default,
     pattern_data,
+    require_scan,
     sigma_from_scaled,
+    stated_number,
 )
 
 #: The root element's local name — the format's own required root, and what
@@ -406,7 +407,7 @@ def _read_scan(measurement: ET.Element, scan: ET.Element, *, path: Path,
         scan_axis=axis,
         anode=_text(_kid(measurement, "incidentBeamPath", "xRayTube",
                          "anodeMaterial")),
-        wavelength=_number(_kid(measurement, "usedWavelength", "kAlpha1")),
+        wavelength=stated_number(_text(_kid(measurement, "usedWavelength", "kAlpha1"))),
         wavelength_alpha2=_number(_kid(measurement, "usedWavelength", "kAlpha2")),
         intensity_unit=unit,
         count_time_s=(float(np.asarray(count_time).flat[0])
@@ -426,7 +427,8 @@ def read_xrdml(path: str | Path, *, scan: int | None = None,
     p = Path(path)
     root = _tree(p)
     pairs = _scans(root, p)
-    multiscan_default(len(pairs), scan, path=p, diagnostics=diagnostics)
+    require_scan(len(pairs), scan, path=p,
+                 scans=lambda: list_xrdml_scans(p))
 
     index = 0 if scan is None else scan
     if not 0 <= index < len(pairs):
