@@ -38,8 +38,8 @@ A tick list is a set of positions on the curve beside it, never a second quantit
 `RefinementResult.x` is what axis-blind code wants: plotting, windowing, counting channels.
 Code that does arithmetic on the abscissa branches on `axis` first, so that a path which can only do trigonometry refuses a flight time instead of returning a plausible wrong answer.
 
-A joint fit refuses a bank today, so a joint result's patterns are all on 2θ, and `PatternResult` has only `two_theta` ([Joint result](joint.md#joint-result)).
-The flight-time members arrive on it with the joint bank fit, the first code that would write them.
+`PatternResult` carries the same members per pattern ([Joint result](joint.md#joint-result)): `PatternResult.tof`, `PatternResult.axis`, `PatternResult.axis_unit` and `PatternResult.x`.
+A joint fit over banks writes each bank's flight time there, and each constant-wavelength pattern's angle in `two_theta`.
 
 ## Fit statistics
 
@@ -388,7 +388,8 @@ It adds nothing else, and its last diagnostic line names `Refinement.summary`, w
 Both need no compiled model, so they work on a result read back from a project or handed across a process boundary.
 Every `summary()` also takes `levels=`, a map from a code to `"allow"`, `"warn"` or `"deny"`.
 The caller's word replaces the audited level under every purpose, so an expert can quiet a code and a pipeline can print one as an error.
-It never lowers a diagnostic raised as an error, and the diagnostics header counts the rows it set.
+It never lowers a diagnostic raised as an error.
+The diagnostics header counts the rows the map set, and each word it refused, such as "1 allow refused: an error stays an error".
 `RefinementResult.usable_under({"PATTERN_UNDERSAMPLED": "deny"})` is `usable` under the same map, so a pipeline can treat a code as blocking.
 `usable` itself reads nothing but the stored result, so it answers the same on every machine.
 It stays under 80 lines on a five-stage fit.

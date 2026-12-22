@@ -3,6 +3,8 @@ Abramowitz
 [aA]bsorbers
 [aA]cridine
 [aA]ctinide
+[aA]ctinide
+[aA]ctinides
 [aA]dditively
 ADP
 ADPs
@@ -16,12 +18,15 @@ Altomare
 [aA]ragonite
 Armijo
 [aA]romaticity
+[aA]rXiv
+[aA]spherical
 [aA]symptote
 [aA]ttenuator
 [aA]utodiff
 Avrami
 [bB]ackend
 [bB]ackends
+[bB]ackscattering
 [bB]cc
 [bB]eamline
 [bB]eamstop
@@ -55,6 +60,7 @@ Caglioti
 [cC]entrosymmetric
 [cC]entrosymmetry
 [cC]hangelog
+Cheary
 Chebyshev
 [cC]helate
 [cC]hiral
@@ -82,7 +88,9 @@ Conograph
 [cC]ontravariant
 [cC]onvolved
 [cC]onvolves
+[cC]onvolving
 [cC]oset
+[cC]ovalency
 [cC]ovariances
 Cracknell
 [cC]ryostat
@@ -189,7 +197,9 @@ Kissel
 [kK]lassengleiche
 Kleeberg
 Klyne
+Kobayashi
 Kovalev
+Kumagai
 Landé
 Langford
 LANSCE
@@ -236,6 +246,7 @@ Maxwellian
 [mM]ultimodal
 [mM]ultiplet
 [mM]ultiplets
+Nagao
 [nN]anocrystalline
 Negro
 NiAsS
@@ -248,6 +259,7 @@ Niggli
 [nN]uclides
 [nN]ullspace
 [nN]umpy
+Oba
 [oO]ccupancies
 [oO]ctahedra
 [oO]ctahedral
@@ -260,6 +272,7 @@ Olivero
 [oO]rthorhombic
 [oO]xygens
 P1
+Paddison
 PANalytical
 [pP]arameterisation
 [pP]arameterisations
@@ -288,6 +301,7 @@ Prelog
 PtGeSe
 [pP]x
 [pP]ydantic
+PyInstaller
 [pP]yridine
 [pP]yroelectric
 [pP]ytest
@@ -396,6 +410,7 @@ Ungaretti
 [uU]nrecovered
 [uU]nscaled
 [uU]ntransposed
+[uU]ntruncated
 Uurtio
 Villars
 Voigt

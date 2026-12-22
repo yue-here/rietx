@@ -202,7 +202,7 @@ def looks_udf(p: Path) -> bool:
     the 19-key vocabulary: the vendorable fixture carries five keys and is a
     legal file, so a vocabulary test would reject the only fixture that can
     ship.  A real header is under 700 bytes, so both keys are always inside
-    ``head()``'s 4 kB.
+    ``head()``'s 64 kB.
     """
     h = head(p)
     if looks_binary(h):

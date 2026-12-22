@@ -181,6 +181,41 @@ def test_a_stage_that_frees_the_angle_keeps_the_hold(data, alpha0, extra):
     assert _psi(fitted.atoms[0].moment.values(), _cell6(fitted)) == pytest.approx(71.0, abs=1.0)
 
 
+def test_a_hold_through_variables_is_asked_in_the_answer_s_frame(data):
+    """Review of #2271, item 3: the reframe gate reads columns by their reach.
+
+    Both angles driven by ``vars.theta`` and ``vars.phi``: the hold holds
+    ``vars.phi`` and the free path is ``vars.theta``, so no angle *name* is
+    free or held.  Read by name, the gate skipped the answer's reframe, the
+    release question ran in a frame α had left non-orthonormal, read the
+    flat rotation as visible and let ``vars.phi`` go, and the modulus came
+    back with no esd.  Read through ``entry_reach``, the hold stays.
+    """
+    from rietx.refine import _asks_moment_angle
+
+    ref = rx.Refinement(rx.Structure(phases=[_with_moment(_child(60.002), (3.0, 0.2, 0.2))]),
+                        rx.Instrument.constant_wavelength_neutron(LAM))
+    stated = {r.path: r.value for r in ref.parameters()}
+    for dof, name in (("dof1", "theta"), ("dof2", "phi")):
+        ref.add_variable(name, stated[f"{MOMENT}.{dof}"], vary=True)
+        ref.tie(f"{MOMENT}.{dof}", f"vars.{name}")
+    reach = ref._working_table().entry_reach()
+    moment = BASE + [f"{MOMENT}.dof0", "vars.*"]
+    result = ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("scale", BASE), rx.Stage("moment", moment),
+        rx.Stage("third", moment + [ALPHA])]))
+    stage = result.stages[-1]
+    assert stage.held == ["vars.phi"], stage.held
+    assert stage.released == []
+    assert stage.moment_turned == [SITE]
+    row = _rows(result)[f"{MOMENT}.dof0"]
+    assert row.stderr is not None and row.stderr < 0.02, row.stderr
+    assert not {d.code for d in result.diagnostics} & set(CODES)
+    # the gate itself: by name it asks nothing, by reach it asks
+    assert not _asks_moment_angle(["vars.theta"], ["vars.phi"])
+    assert _asks_moment_angle(["vars.theta"], ["vars.phi"], reach)
+
+
 def test_the_modulus_is_the_moment_at_the_cell_the_stage_hands_on(data):
     """The answer's frame is built at the answer's cell, so the modulus DOF is
     |m| there: on main a 2e-3° move left them 3e-5 of |m| apart (8e-3° left

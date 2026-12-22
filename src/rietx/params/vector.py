@@ -75,6 +75,7 @@ from ..schemas.instrument import (
     COMPONENT_FIELDS,
     TOF_CONSTANTS,
     BackgroundFixedPlusChebyshev,
+    BackgroundManual,
     BackgroundPSpline,
     Instrument,
     ProfileTOF,
@@ -204,10 +205,9 @@ def check_wavelength_freedom(free_wavelengths: list[str], n_wavelengths: int,
     own surface spells them; ``n_wavelengths`` is how many wavelength rows the
     whole problem has and ``n_patterns`` how many patterns it stacks.
 
-    **Scope: constant-wavelength only.**  The same fence generalises verbatim to
-    a time-of-flight multi-bank fit, where each bank carries its own DIFC
-    calibration and exactly one of them must be held to pin the cell; nothing
-    here implements TOF.
+    **Scope: constant-wavelength only.**  Its time-of-flight form, a bank's
+    DIFC against the shared cell, is
+    :func:`rietx.params.multi.check_calibration_freedom` (T-5b).
     """
     if not free_wavelengths:
         return
@@ -257,6 +257,10 @@ def background_parameters(bkg) -> list[tuple[str, Parameter]]:
         out = [(f"c{n}", p) for n, p in enumerate(bkg.chebyshev.coefficients)]
         out.append(("scale", bkg.scale))
         return out
+    if isinstance(bkg, BackgroundManual):
+        # a height per placed point, named for what it is rather than as a
+        # coefficient (WP-2382's ruling on the kind's names)
+        return [(f"h{n}", p) for n, p in enumerate(bkg.heights)]
     return [(f"c{n}", p) for n, p in enumerate(bkg.coefficients)]
 
 
@@ -1622,6 +1626,11 @@ class ParameterTable:
         self._origin_held: dict[str, tuple[int, tuple[int, int, int]]] = {}
         #: phase index → the floating directions no entry could be held for
         self._origin_unfixed: dict[int, list[tuple[int, int, int]]] = {}
+        #: phase index → (direction, the tied phases it slides with, its first
+        #: holdable candidate) for each direction a ``"centroid"`` phase slides
+        #: along only together with another phase (:meth:`_fix_origin`, WP-2029)
+        self._origin_tied: dict[int, list[tuple[tuple[int, int, int],
+                                                tuple[int, ...], str | None]]] = {}
         #: phase index → ``(space_group, symmetry_operations)``, for every
         #: phase: what :meth:`_phase_floats` resolves, lazily, for a phase a
         #: cross-phase tie couples to a declaring one (WP-2029)
@@ -1754,8 +1763,8 @@ class ParameterTable:
             # ``gauss_size`` its square in Å⁻²
             # (``model.forward_tof.sample_broadening_terms``).  A mixed fit
             # sharing the column would convert between the two units the way
-            # WP-1131's map does between two wavelengths; that fit is not
-            # written yet (``JointRefinement`` refuses a bank).
+            # WP-1131's map does between two wavelengths; the joint
+            # fit does it (T-5c, ``params.multi.size_value_scales``).
             # registered in the unit the bank holds, never the schema's deg
             # (#1548 review, item 12): K/L in Å⁻¹ and its square in Å⁻²
             self._add(f"{base}.lor_size", phase.lor_size,
@@ -4041,10 +4050,13 @@ class ParameterTable:
         another phase it is tied to (``phase=`` in :meth:`_origin_floats`,
         WP-2029).  That joint shift is flat too, so a ``"hold"`` phase is held
         for it, and the partner, whose tie now reaches a held DOF, gets no
-        second hold.  A ``"centroid"`` phase is not asked along a direction
+        second hold.  A ``"centroid"`` phase is not held along a direction
         two or more of its sites move along (one site's is held as above): its
-        restraint is one phase's centroid, which cannot fix a shift of two, and what should fix
-        that shift instead is open on WP-2029.
+        restraint is one phase's centroid, which cannot fix a shift of two.
+        Where such a phase slides only together with a tied phase, once
+        every hold is placed, the direction is recorded in
+        :attr:`origin_tied` instead, and ``model.origin.check_origin_ties``
+        refuses it (the maintainer's ruling on WP-2029, 2026-12-15).
         """
         for path in self._origin_held:
             i = self._paths.get(path)
@@ -4075,6 +4087,20 @@ class ParameterTable:
                 e.held = True
                 e.vary = False
                 self._origin_held[path] = (ip, f)
+        # asked after every hold is placed, since a "hold" partner's hold can
+        # fix the joint shift whichever phase comes first
+        self._origin_tied = {}
+        for ip, rec in self._origin.items():
+            if rec.mode != "centroid":
+                continue
+            for f in rec.directions:
+                if len(_candidate_sites(rec, f)) > 1:
+                    partners = self._float_partners(rec, f, rows, phase=ip)
+                    if partners:
+                        hold = next((p for p in rec.candidates[f]
+                                     if self._holdable(p)), None)
+                        self._origin_tied.setdefault(ip, []).append(
+                            (f, partners, hold))
         self._rebuild()
 
     def _holdable(self, path: str) -> bool:
@@ -4130,14 +4156,29 @@ class ParameterTable:
         structure with no cross ties is one small block per atom and a large
         cell costs what its atoms do.
         """
+        return self._float_partners(rec, f, tied, free_only=free_only,
+                                    phase=phase) is not None
+
+    def _float_partners(self, rec: _OriginPhase, f: tuple[int, int, int],
+                        tied: list[tuple[str, list[tuple[int, float]]]], *,
+                        free_only: bool = False, phase: int | None = None
+                        ) -> tuple[int, ...] | None:
+        """:meth:`_origin_floats`' solve, saying which phases the shift needs.
+
+        ``None`` where the phase cannot slide along ``f``; ``()`` where it
+        slides alone; otherwise the indices of the tied phases that must
+        slide with it, which only a ``phase=`` call asks for.
+        """
         cols = [i for i, e in enumerate(self.entries)
                 if e.tie is None and not e.locked and not e.held
                 and (e.vary or not free_only)
                 and (e.path in self._anchored_dofs or is_variable_path(e.path))]
         targets = {c: float(f["xyz".index(c[-1])]) for c in rec.coords}
         ok, coupled = self._shift_solves(cols, targets, tied, {})
-        if ok or phase is None:
-            return ok
+        if ok:
+            return ()
+        if phase is None:
+            return None
         partners: dict[int, tuple[tuple, tuple[str, ...]]] = {}
         asked = {phase}
         # a partner's own shift can reach a third phase through another tie,
@@ -4149,11 +4190,11 @@ class ParameterTable:
                 if directions:
                     partners[q] = (directions, coords)
             if not partners:
-                return False
+                return None
             ok, coupled = self._shift_solves(cols, targets, tied, partners)
             if ok:
-                return True
-        return False
+                return tuple(sorted(partners))
+        return None
 
     def _shift_solves(self, cols: list[int], targets: dict[str, float],
                       tied: list[tuple[str, list[tuple[int, float]]]],
@@ -4281,6 +4322,20 @@ class ParameterTable:
         ``ORIGIN_NOT_FIXED`` says.
         """
         return {ip: list(fs) for ip, fs in self._origin_unfixed.items()}
+
+    @property
+    def origin_tied(self) -> dict[int, list[tuple[tuple[int, int, int],
+                                                  tuple[int, ...], str | None]]]:
+        """Phase index → (direction, tied phases, a DOF a hold could fix it
+        with) for each direction a ``"centroid"`` phase can slide along only
+        together with the phases a tie couples to it.
+
+        Asked of the columns a stage *could* free, so a verb can refuse
+        before any stage runs.  One phase's centroid row cannot fix a shift
+        of two phases, so no row is built for it (:meth:`origin_slides`) and
+        ``model.origin.check_origin_ties`` refuses the table (WP-2029).
+        """
+        return {ip: list(v) for ip, v in self._origin_tied.items()}
 
     @property
     def origin_phases(self) -> dict[int, _OriginPhase]:

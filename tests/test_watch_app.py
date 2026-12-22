@@ -302,6 +302,29 @@ def test_events_tail_is_incremental(tmp_path):
         assert more["events"][0]["data"]["stage"] == "cell"
 
 
+def test_the_log_inode_survives_a_javascript_number(tmp_path, monkeypatch):
+    """An NTFS file id passes 2**53, where a JSON number loses digits in the
+    page; sent as a string it comes back exact and the tail does not reset (WP-2385)."""
+    _make_run(tmp_path / "r", events=_event_line("fit_start"))
+    big = 187180859512616039  # measured on NTFS; float(big) != big
+    asked = []
+
+    def tail(path, offset=0, *, inode=None, **kw):
+        asked.append(inode)
+        return runs.EventTail([], offset, big)
+
+    monkeypatch.setattr(runs, "tail_events", tail)
+    with _served(tmp_path) as base:
+        (row,) = _json(base + "/api/runs")["runs"]
+        stem = f"{base}/api/run/{row['run_id']}/events"
+        # the page echoes what it parsed, as `watch.mjs` does, and a browser
+        # parses a JSON integer into a double
+        first = json.loads(_get(stem + "?offset=0"),
+                           parse_int=lambda s: int(float(s)))
+        _get(f"{stem}?offset=0&inode={first['inode']}")
+    assert asked == [None, big]
+
+
 def test_a_truncated_log_tells_the_client_to_clear_its_pane(tmp_path):
     directory = _make_run(tmp_path / "r",
                           events=_event_line("fit_start") * 4)
@@ -946,13 +969,9 @@ def test_a_real_gui_boots_on_a_scratch_copy_and_the_project_is_untouched(
         assert Path(boot["project"]) != project.path
         assert Path(boot["project"]).name == project.path.name
         assert Path(boot["scratch_of"]) == project.path
-        # The copy carries the source's history and then grows: `Project.open`
-        # appends a head annotation before any verb runs, which is the whole
-        # reason a copy has to exist. That the extra bytes are *here* and not
-        # in the source is the feature, asserted rather than described.
+        # the copy carries the source's history, and opening it adds nothing
         copied = (Path(boot["project"]) / "history.jsonl").read_bytes()
-        assert copied.startswith(log.read_bytes())
-        assert len(copied) > len(log.read_bytes())
+        assert copied == log.read_bytes()
         served = urllib.request.urlopen(boot["url"], timeout=20).read()
         assert served
     finally:

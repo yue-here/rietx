@@ -947,6 +947,13 @@ statuses, ``chi2_ordered``, ``tests_before``, ``jump`` and ``status_after`` are
 required, so a record written before 0.63 does not load into a 0.63 build; the
 record is the answer to one call and is not stored in a project.
 
+Also in 0.63 (#1395's review): ``SeriesResult`` refuses two patterns, across
+``entries`` and ``failures``, under one name, the label or the index where the
+label is empty, which is how every series diagnostic's ``where`` names its
+pattern.  No field moves; a stored series that gives two patterns one name no
+longer loads, and the error names both.  A run never wrote one except through
+the ``unique_labels`` collision fixed in the same change.
+
 Also in 0.63 (WP-1340): ``PhaseQuantity.mole_fraction``,
 ``.mole_fraction_stderr``, ``.mole_fraction_formula_unit``,
 ``.mole_fraction_formula_unit_stderr`` and ``.z_source``;
@@ -1154,3 +1161,77 @@ fitted channel from the data rows alone, on a Pawley result. An element is
 and defaulted to ``None``, the 0.25 → 0.26 rule: ``None`` outside Pawley and in
 a result written before the field. An older build refuses a result carrying the
 key.
+
+Also in 0.63 (WP-2351, the maintainer's ruling of 2026-12-15): ``tail_extent``,
+a sixth ``PeakEquation.target``, the signed extent m (deg 2θ) of a one-sided
+exponential, truncated at 0.001, that every constant-wavelength line is
+convolved with, read at the line's drawn 2θ (m < 0 tails to low angle).  The
+instrument's equation list takes it beside ``shift``; a phase's refuses it.  A
+consumer that switched exhaustively on ``target`` now has a case it has never
+seen.  Nothing existing changes meaning: an instrument declaring no
+``tail_extent`` fits bit for bit as before, and an older build refuses a
+document carrying the new target.
+
+Also in 0.63 (WP-2336): ``SeriesEntry.held_shift_over_esd``, for each path
+held on a pattern, how far a fit freeing that path alone would move it, in
+its own esds.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an
+older build refuses an entry carrying the key.
+
+0.63 → 0.64 (WP-2382, the maintainer's rulings of 2026-12-17 and 2026-12-18):
+``BackgroundManual``, a fourth member of the ``Background`` union,
+``kind: "manual"``: a curve through points the user places, with
+``two_theta`` (°, strictly increasing, at least two), a ``Parameter`` height
+per point (paths ``instrument.background.h0``, ``h1``, …) and
+``curve: "cubic" | "linear"`` (the natural cubic spline by default). A
+consumer that switched exhaustively on the background's ``kind`` now has a
+case it has never seen. Nothing existing changes meaning, and an older build
+refuses a document carrying the new kind.
+
+Also in 0.64 (#1576, WP-2018 question 6, ruled by Mike 2026-11-18):
+``MomentAngleTest.flat_rotation``, on a passing round the flat-rotation check
+of each three-DOF site its angles move that has a flat axis
+(``FlatRotationCheck``: ``site``, ``axis``, ``sin_psi``, ``overlap``,
+``angles``, ``fired``). Additive and defaulted to ``None``, the 0.25 → 0.26
+rule: ``None`` on a round that failed, on a joint fit and in a result written
+before the field. An older build refuses a result carrying the key.
+
+Also in 0.64 (issue #193, T-5, the joint fit over time-of-flight banks):
+``PatternResult.tof`` added (µs), and ``PatternResult.two_theta``
+becomes optional, defaulting to ``None`` rather than to ``[]``, as (a) above
+did for ``RefinementResult``: a joint fit now takes banks, so a pattern's
+abscissa is written on its own axis, and a validator refuses a pattern
+carrying both.  ``PatternResult.axis``/``.axis_unit``/``.x()`` mirror
+``RefinementResult``'s, and ``RefinementResult.for_pattern`` hands each
+slice its own abscissa.  A consumer reading ``pattern.two_theta``
+unconditionally now has a ``None`` case, on a bank.  No
+constant-wavelength number moves.
+
+Also in 0.64 (WP-2140, the maintainer's ruling of 2026-12-11): an
+``Atom.label`` in a ``Phase`` holds only ASCII letters, digits and ``_``, and
+at least one character that is not a digit. The set of legal ``Phase``
+constructions shrank, as in 0.16 → 0.17: a label such as ``O(1)``, ``C1'``,
+``O 1``, ``Fe3+`` or ``Ö1``, accepted before, now raises ``ValidationError``.
+The rule replaces a shorter refuse-list (``.``, ``*``, ``?``, ``[``, ``]``,
+digits only, empty; PR #2183), which with the repeated-label refusal (PR #1956)
+landed without a note here. **An already-written document still opens**: a
+stored history skips the check and says so as
+``HISTORY_ATOM_REFERENCES_KEPT``. Its values, vary flags and fits work as
+before, but ``Refinement.edit`` refuses a structure holding such a label until
+the label is renamed, as the 2026-11-03 ruling has it (only a new write is
+refused). Every structure reader renames such a label
+(each other character becomes ``_``) and reports it as
+``ATOM_LABELS_RENAMED``, so a file from another program still reads.
+
+Also in 0.64 (WP-1998): ``ParameterCandidate.gain_unbounded`` and
+``SuggestionResult.bound_limited``, both additive and defaulted (``None``
+and an empty list).  0.26 → 0.27 recorded the same kind of change on the
+same types (``delta_bic_raw_n``, ``n_effective``).  ``gain`` itself now
+means the gain the candidate's bounds let it reach, so a saved number does
+not compare with 1.14.0's.  An older build refuses a document carrying
+either new key.
+
+Also in 0.64 (WP-2317, R6's record): ``StageResult.shift_over_esd``, the
+largest shift over its esd in the last undamped step the shift test read,
+the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
+to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
+the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.

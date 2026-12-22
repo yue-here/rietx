@@ -19,6 +19,7 @@ from ..schemas.structure import (
     Cell,
     Phase,
     Structure,
+    label_segment_fault,
 )
 from . import magcif
 from .magnetic.scattering import check_group_is_structure_symmetry
@@ -394,7 +395,8 @@ def _number_fault(path: str, block, tags, label: str | None = None) -> None:
     gemmi returns NaN for a number it cannot parse (``5.12(3`` with the
     parenthesis unclosed, ``8.6l(2)`` with a letter for a digit), and the NaN
     then reached the schema as "value nan lies outside bounds" with no file,
-    tag or value in the message.  Called only once a NaN has been found.
+    tag or value in the message.  Called only once a NaN has been found, or,
+    for the cell, a null token that gemmi read as no number at all.
 
     A CIF null is refused the same way, by tag and site (issue #913, item 1).
     ``?`` means the value is unknown and ``.`` that it is inapplicable; neither
@@ -1015,10 +1017,12 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     ``moment_ions`` and ``moment_g`` state, per site label, the two quantities
     no magnetic dictionary carries: the ion whose form factor the moment
     scatters with (``{"Mn1": "Mn3+"}``) and the Landé g a 4f moment needs.
-    Where ``moment_ions`` says nothing the site's own type symbol is used and a
-    ``CIF_MAGNETIC_ION_UNCHARGED`` diagnostic reports it, because MAGNDATA
-    writes a bare ``Mn`` for a site that is chemically Mn³⁺ and the two form
-    factors differ.  A key of either that names no ``_atom_site_moment`` row is
+    Where ``moment_ions`` says nothing the site's own type symbol is used.  A
+    bare one (MAGNDATA writes ``Mn`` for a site that is chemically Mn³⁺) is
+    read as its element's most common ICSD oxidation state and reported as
+    ``MAGNETIC_ION_ASSUMED``, a warning naming the alternatives (the #1806 ruling);
+    one whose common ion carries no moment (``Ti``: Ti⁴⁺) is refused, naming
+    the ions to state.  A key of either that names no ``_atom_site_moment`` row is
     refused (:class:`~rietx.crystallography.magcif.MagCifError`), since a
     misspelled label would leave its site on that default in silence.
 
@@ -1059,6 +1063,17 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     magcif.refuse_draft_tags(text, path)
     source = _structure_block(doc, path, diagnostics)
     renames = _rename_labels(source, path)
+    # a caller keys moment_ions and moment_g by the file's own label; a label
+    # stated once and renamed for being no path segment (``Mn(1)`` to
+    # ``Mn_1_``) is the one site under either spelling (WP-2140)
+    spelled = [old for _, old, _ in renames]
+    respelled = {old: new for _, old, new in renames
+                 if spelled.count(old) == 1 and label_segment_fault(old) is not None}
+    if respelled:
+        moment_ions = ({respelled.get(k, k): v for k, v in moment_ions.items()}
+                       if moment_ions else moment_ions)
+        moment_g = ({respelled.get(k, k): v for k, v in moment_g.items()}
+                    if moment_g else moment_g)
     small = _gemmi_or_value_error(
         lambda: gemmi.make_small_structure_from_block(source), path,
         "could not be read as a small-molecule CIF")
@@ -1066,11 +1081,16 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         raise ValueError(f"no atom sites found in {path}")
     cell_values = (small.cell.a, small.cell.b, small.cell.c,
                    small.cell.alpha, small.cell.beta, small.cell.gamma)
-    if any(math.isnan(v) for v in cell_values):
-        _number_fault(path, source,
-                      [f"_cell_{n}" for n in ("length_a", "length_b",
-                                              "length_c", "angle_alpha",
-                                              "angle_beta", "angle_gamma")])
+    cell_tags = [f"_cell_{n}" for n in ("length_a", "length_b", "length_c",
+                                        "angle_alpha", "angle_beta",
+                                        "angle_gamma")]
+    # A null cell *length* reaches gemmi as no cell at all, so it keeps its
+    # default (1, 1, 1, 90, 90, 90) and no NaN shows; the tokens are read too,
+    # or the file builds a 1 Å cell in silence (#913 item 1's refusal, which a
+    # null angle already met through its NaN).
+    if (any(math.isnan(v) for v in cell_values)
+            or any(source.find_value(t) in ("?", ".") for t in cell_tags)):
+        _number_fault(path, source, cell_tags)
     for site in small.sites:
         if any(math.isnan(v) for v in (site.fract.x, site.fract.y,
                                        site.fract.z, site.occ)):
@@ -1318,33 +1338,35 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                         suggestion=None))
             # The ion is the one quantity a magCIF cannot state (there is no
             # such item in ``cif_mag.dic``), so it falls back on the site's own
-            # type symbol and ``magnetic_diagnostics`` reports that it did. A
-            # bare element symbol this table cannot resolve *neutrally* -- every
-            # lanthanide/actinide it carries only ionic <j0> curves for -- gets
-            # one further fallback: the element's majority oxidation state that
-            # is magnetic (WP-1327 D1; issue-magnetic-form-factor option (b)),
-            # reported as MAGNETIC_ION_ASSUMED rather than
-            # CIF_MAGNETIC_ION_UNCHARGED, since it is a stronger substitution
-            # than the neutral-atom one.
+            # type symbol. A bare one is read as its element's most common
+            # ICSD oxidation state (the #1806 ruling) and ``magnetic_diagnostics``
+            # reports MAGNETIC_ION_ASSUMED; one whose common ion carries no
+            # moment, or has no row, is refused here, naming the ions to state.
             ion = moment.ion or atom.species
             g = moment.g
-            if not moment.ion and not form_factor.has_ion(ion):
-                assumed = form_factor.resolve_assumed_ion(ion)
-                if assumed is not None:
-                    assumed_ions[label] = assumed
-                    ion = assumed[0]
-                    # g is the second quantity magCIF cannot state, and the
-                    # same reasoning applies one step further: an ion this
-                    # module *assumed* (never one a caller stated) that turns
-                    # out to need an explicit g (every lanthanide/actinide
-                    # here does) gets its free-ion Hund's-rule g_J defaulted
-                    # too, rather than refusing on a quantity the file could
-                    # never have carried either way (WP-1327 D-lande-g).
-                    if g is None and form_factor.needs_explicit_g(ion):
-                        default_g = form_factor.assumed_lande_g(ion)
-                        if default_g is not None:
-                            assumed_g[label] = default_g
-                            g = default_g
+            if not moment.ion and form_factor.is_bare(ion):
+                try:
+                    reading = form_factor.read_bare_label(ion)
+                except (KeyError, ValueError) as exc:
+                    raise magcif.MagCifError(
+                        f"{path}: site {label!r} carries a moment and its "
+                        f"type symbol {ion!r} states no charge. {exc.args[0]} "
+                        f"Pass moment_ions={{{label!r}: '<ion>'}} to "
+                        f"Structure.from_cif.") from exc
+                assumed_ions[label] = (reading.ion, reading.text())
+                ion = reading.ion
+                # g is the second quantity magCIF cannot state, and the
+                # same reasoning applies one step further: an ion this
+                # module *assumed* (never one a caller stated) that turns
+                # out to need an explicit g (every lanthanide/actinide
+                # here does) gets its free-ion Hund's-rule g_J defaulted
+                # too, rather than refusing on a quantity the file could
+                # never have carried either way (WP-1327 D-lande-g).
+                if g is None and form_factor.needs_explicit_g(ion):
+                    default_g = form_factor.assumed_lande_g(ion)
+                    if default_g is not None:
+                        assumed_g[label] = default_g
+                        g = default_g
             atoms[j] = atom.model_copy(update={
                 "moment": moment.model_copy(update={"ion": ion, "g": g})})
         if diagnostics is not None and magnetic_symmetry is not None:

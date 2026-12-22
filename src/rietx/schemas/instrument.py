@@ -14,6 +14,7 @@ symmetric-transmission absorption factor).
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from pydantic import Field, ValidationInfo, field_validator, model_validator
@@ -1651,6 +1652,16 @@ def box_in_use(profile) -> bool:
                          getattr(profile, "box_b", None)))
 
 
+def tail_in_use(instrument) -> bool:
+    """Whether an instrument draws the one-sided exponential tail (WP-2351):
+    a ``tail_extent`` peak equation declared, whatever it evaluates to,
+    since a declared tail is drawn (an extent of 0 is the line itself, but
+    a free coefficient moves it).  What a writer that has no statement for
+    the term asks before writing an instrument without it."""
+    return any(eq.target == "tail_extent"
+               for eq in getattr(instrument, "peak_equations", None) or ())
+
+
 def _declared_box(name: str) -> Parameter:
     """The range and unit a declared box coefficient takes (WP-2324)."""
     lo, hi = BOX_BOUNDS[name]
@@ -1905,7 +1916,91 @@ class BackgroundFixedPlusChebyshev(_InheritsDeclaredDefaults):
         )
 
 
-Background = BackgroundChebyshev | BackgroundFixedPlusChebyshev | BackgroundPSpline
+class BackgroundManual(Base):
+    """A manual background: a curve drawn through points the user places.
+
+    Each point is a 2θ and a height.  The curve passes through every height
+    and is either the natural cubic spline through them (``curve="cubic"``,
+    the default) or straight lines between neighbours (``curve="linear"``).
+    Both are linear in the heights,
+
+        y_bkg(2θ) = Σ_k h_k · L_k(2θ),
+
+    where L_k is the curve drawn through a height of one at point k and zero at
+    every other point (a cardinal spline, or a hat function for straight
+    lines).  So the design rows are exact Jacobian columns, as the Chebyshev's
+    and the P-spline's are.  FullProf's point background is the same two
+    curves (``Nba`` ≥ 2 straight lines, ``Nba`` ≤ −4 a cubic spline;
+    Rodríguez-Carvajal, *FullProf manual*, 2001, p. 46), and the natural
+    cubic spline's end conditions are de Boor's (*A Practical Guide to
+    Splines*, 1978, ch. IV).
+
+    A height is refined or held one point at a time.  A new point is refined
+    (:meth:`from_points`), because a clicked point is an estimate: on broad
+    peaks the troughs still hold peak tails, and a held curve through them
+    lowered the scale 6 % and raised La's Biso 0.6 Å² on a synthetic LaB₆
+    (WP-2382).  Hold one with ``Refinement.hold("instrument.background.h3")``:
+    ``vary=False`` alone does not keep it fixed, since a plan replaces the
+    vary flags.  The report checks each height the fit left where the user
+    put it against the data (``BACKGROUND_POINT_ABOVE_DATA``).
+
+    The points must cover every fitted channel: a channel outside them is
+    refused at compile rather than extrapolated, as a fixed curve's is
+    (:func:`rietx.background.models.interpolate_fixed`).
+    """
+
+    kind: Literal["manual"] = "manual"
+    #: Each point's position in °2θ, strictly increasing.
+    two_theta: list[float]
+    #: Each point's height, in the pattern's intensity units, in the order of
+    #: :attr:`two_theta`.  Paths ``instrument.background.h0``, ``h1``, ….
+    heights: list[Parameter]
+    #: The curve through the heights: ``"cubic"`` the natural cubic spline,
+    #: ``"linear"`` straight lines between neighbouring points.
+    curve: Literal["cubic", "linear"] = "cubic"
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "BackgroundManual":
+        if len(self.two_theta) < 2:
+            raise ValueError(
+                f"a manual background needs at least 2 points to draw a curve; "
+                f"got {len(self.two_theta)}")
+        if len(self.heights) != len(self.two_theta):
+            raise ValueError(
+                f"a manual background has {len(self.two_theta)} positions and "
+                f"{len(self.heights)} heights; give one height per point")
+        if not all(math.isfinite(t) for t in self.two_theta):
+            raise ValueError("a manual background's 2θ positions must be finite")
+        if any(nxt <= prev for prev, nxt in zip(self.two_theta, self.two_theta[1:])):
+            raise ValueError(
+                "a manual background's 2θ positions must be strictly increasing; "
+                "sort the points and merge any two at the same 2θ")
+        return self
+
+    @classmethod
+    def from_points(cls, two_theta: Sequence[float], heights: Sequence[float], *,
+                    curve: Literal["cubic", "linear"] = "cubic"
+                    ) -> "BackgroundManual":
+        """Points at ``two_theta`` (°) with ``heights``, every height refined.
+
+        Sorted by 2θ here, so points may be given in the order they were placed.
+        """
+        from .._nearmiss import check_choice
+
+        check_choice("curve", curve, ("cubic", "linear"))
+        if len(two_theta) != len(heights):
+            raise ValueError(
+                f"{len(two_theta)} positions and {len(heights)} heights; give one "
+                "height per point")
+        order = sorted(range(len(two_theta)), key=lambda k: float(two_theta[k]))
+        return cls(two_theta=[float(two_theta[k]) for k in order],
+                   heights=[Parameter(value=float(heights[k]), vary=True)
+                            for k in order],
+                   curve=curve)
+
+
+Background = (BackgroundChebyshev | BackgroundFixedPlusChebyshev | BackgroundPSpline
+              | BackgroundManual)
 
 
 #: :class:`HumpComponent`'s refinable fields, in path order.  One authority for
@@ -2508,10 +2603,11 @@ class Instrument(_InheritsDeclaredDefaults):
     #: by retightening seven presets.
     extra_components: list[ExtraComponent] = Field(default_factory=list)
     #: Peak equations at the pattern level (WP-2107): a ``shift`` in θ and 2θ
-    #: that moves every phase's peaks, as a 2θ calibration curve does.  The
-    #: list holds at most one equation per target, and the instrument's takes
-    #: ``shift`` alone and reads no reflection (:func:`~rietx.schemas.
-    #: peak_equation.check_level`).  Coefficients are entries at
+    #: that moves every phase's peaks, as a 2θ calibration curve does, and a
+    #: ``tail_extent``, the signed length of a one-sided exponential every
+    #: line is convolved with (WP-2351).  The list holds at most one equation
+    #: per target, and the instrument's takes those two alone and reads no
+    #: reflection (:func:`~rietx.schemas.peak_equation.check_level`).  Coefficients are entries at
     #: ``instrument.peak_equations.<j>.<name>``, a path no preset's glob
     #: reaches, so only a stage the caller writes frees one.  Empty is exactly
     #: off, as ``extra_components`` is.
@@ -2702,9 +2798,10 @@ class Instrument(_InheritsDeclaredDefaults):
 
         **A multi-bank experiment is several instruments, not one.**  DIFC,
         DIFA, TZERO and the whole profile differ per bank — that is what a bank
-        *is* — so each bank gets its own ``Instrument``.  A joint fit over
-        several banks, the way several wavelengths meet today
-        (:class:`rietx.joint.JointRefinement`), is not written yet.
+        *is* — so each bank gets its own ``Instrument``, and several banks of
+        one sample meet in a joint fit
+        (:class:`rietx.joint.JointRefinement`, T-5), one instrument
+        per bank.
 
         :meth:`rietx.Refinement.fit` refines one such bank against a
         time-of-flight pattern; see :class:`TOFSource` for what the rest of the
