@@ -31,6 +31,14 @@ from rietx import __version__
 from rietx._about import REPO_URL
 from rietx.crystallography.atomic_volume import VOLUME_RATIO_BOUNDS, VOLUME_SCATTER
 from rietx.crystallography.dispersion import NEAR_EDGE_EV
+from rietx.crystallography.magnetic.form_factor import (
+    S_MAX_BROWN_3D_4D,
+    S_MAX_BROWN_ACTINIDE,
+    S_MAX_BROWN_RARE_EARTH,
+    TABLE_S_MAX,
+    TABLE_STEP,
+    TAIL_BLEND_WIDTH,
+)
 from rietx.crystallography.magnetic.moments import MOMENT_DIRECTION_SUPPORT
 from rietx.crystallography.representation.distortion import DISTORTION_SEED
 from rietx.crystallography.scattering import _itc_handover
@@ -68,7 +76,15 @@ from rietx.model.geometry import (
     ANGLE_LINEARISATION_LIMIT_DEG,
     VARIANCE_CANCELLATION_FLOOR,
 )
+from rietx.model.microstructure import BOUND_QUANTILE
 from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
+from rietx.model.profiles.box import BOX_GL_ORDER, BOX_SERIES_RATIO
+from rietx.model.profiles.tail import (
+    TAIL_GAUSS_ORDER,
+    TAIL_MEAN_FRACTION,
+    TAIL_SERIES_RATIO,
+    TAIL_TRUNCATION,
+)
 from rietx.model.profiles.fcj import (
     CLOSING_NODES_PER_FWHM,
     CLOSING_SKIP_EXTENT_FWHM_RATIO,
@@ -96,7 +112,13 @@ from rietx.params.vector import (
     SIZE_CAP_RANGE_FRACTION,
     STRAIN_CAP_RANGE_FRACTION,
 )
-from rietx.refine import SCALE_B_SEPARATION_FLOOR, SIZE_FLAG_SIZE_A, STRAIN_FLAG_WIDTH
+from rietx.refine import (
+    BACKGROUND_POINT_WINDOW,
+    BACKGROUND_POINT_Z,
+    SCALE_B_SEPARATION_FLOOR,
+    SIZE_FLAG_SIZE_A,
+    STRAIN_FLAG_WIDTH,
+)
 from rietx.report.layer0 import LAYER0_MATCH_TOL_DEG, build_layer0
 from rietx.report.layer2 import IMPURITY_SIGMA
 from rietx.report.schemas import (
@@ -227,6 +249,10 @@ MYST_SUBSTITUTIONS = {
     "CYLINDER_MU_R_MAX": CYLINDER_MU_R_MAX,
     "EFFECTIVE_OBS_ALPHA": EFFECTIVE_OBS_ALPHA,
     "HILL_FLACK_Z": HILL_FLACK_Z,
+    # the one-sided quantile under which a width reads as a bound (WP-2232),
+    # and its square, the boundary mixture's 95 % point
+    "BOUND_QUANTILE": f"{BOUND_QUANTILE:.3f}",
+    "BOUND_QUANTILE_SQ": f"{BOUND_QUANTILE ** 2:.2f}",
     "MAX_SHIFT_CONVERGED": MAX_SHIFT_CONVERGED,
     # the Γ_G² clamp, which is also the Caglioti W's floor and the LM rows' bound
     "MIN_GAMMA_G2": f"{_MIN_GAMMA_G2:.0e}",
@@ -248,9 +274,22 @@ MYST_SUBSTITUTIONS = {
     "MOMENT_DIRECTION_SUPPORT": f"{MOMENT_DIRECTION_SUPPORT:.0e}",
     "DISTORTION_SEED": f"{DISTORTION_SEED:g}",
     "STATIONARY_ANGLE_LEVEL": STATIONARY_ANGLE_LEVEL,
+    # the magnetic form factor's ranges (#1806 review, item 5): where Brown's
+    # fitted ranges end, the blend onto the computed tail, and the computed
+    # tables' end and step, all in s = sinθ/λ, Å⁻¹
+    "S_MAX_BROWN_3D_4D": f"{S_MAX_BROWN_3D_4D:g}",
+    "S_MAX_BROWN_RARE_EARTH": f"{S_MAX_BROWN_RARE_EARTH:g}",
+    "S_MAX_BROWN_ACTINIDE": f"{S_MAX_BROWN_ACTINIDE:g}",
+    "TAIL_BLEND_WIDTH": f"{TAIL_BLEND_WIDTH:g}",
+    "TABLE_S_MAX": f"{TABLE_S_MAX:g}",
+    "TABLE_STEP": f"{TABLE_STEP:g}",
     # the parametric form test's level (WP-1325)
     "PARAMETRIC_FORM_LEVEL": FORM_TEST_LEVEL,
     "SCALE_B_SEPARATION_FLOOR": f"{SCALE_B_SEPARATION_FLOOR:.1e}",
+    # the manual background's held-point check: its window in channels and its
+    # cut in standard errors (WP-2382, ruled 2026-12-18)
+    "BACKGROUND_POINT_WINDOW": BACKGROUND_POINT_WINDOW,
+    "BACKGROUND_POINT_Z": f"{BACKGROUND_POINT_Z:.0f}".replace("-", "−"),
     "DEFAULT_N_UNINDEXED": DEFAULT_N_UNINDEXED,
     "DEFAULT_SEARCH_LINES": DEFAULT_SEARCH_LINES,
     "SEARCH_POOL_MULTIPLE": SEARCH_POOL_MULTIPLE,
@@ -314,6 +353,15 @@ MYST_SUBSTITUTIONS = {
     # computes it from the two curves, so the chapter quotes it.
     "Y3_HANDOVER_STOL": f"{_itc_handover('Y3+'):.3f}",
     "NIGGLI_EPS_RELATIVE": NIGGLI_EPS_RELATIVE,
+    # the monochromator box's small-box quadrature switch and order (WP-2324)
+    "BOX_SERIES_RATIO": f"{BOX_SERIES_RATIO:g}",
+    "BOX_GL_ORDER": BOX_GL_ORDER,
+    # the exponential tail's truncation, centroid fraction and small-extent
+    # rule (WP-2351)
+    "TAIL_TRUNCATION": f"{TAIL_TRUNCATION:g}",
+    "TAIL_MEAN_FRACTION": f"{TAIL_MEAN_FRACTION:.4f}",
+    "TAIL_SERIES_RATIO": f"{TAIL_SERIES_RATIO:g}",
+    "TAIL_GAUSS_ORDER": TAIL_GAUSS_ORDER,
     "NODES_PER_FWHM": NODES_PER_FWHM,
     "CLOSING_NODES_PER_FWHM": CLOSING_NODES_PER_FWHM,
     "CLOSING_SKIP_EXTENT_FWHM_RATIO": CLOSING_SKIP_EXTENT_FWHM_RATIO,

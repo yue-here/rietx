@@ -19,6 +19,10 @@ answer in five of six clean cases. The sessions that made those calls had
 missed it. Their record never held the option that removes the thing, demotes
 it to a field or does nothing, so nobody weighed it.
 
+First read `docs/rulings.md` whole, and the root `CLAUDE.md` and
+`docs/DESIGN-RULES.md` where they are not in your context: an agent started
+outside the repository loads neither.
+
 ## For each call
 
 1. **Complete the options.** If no option removes the thing, demotes it to a
@@ -28,8 +32,8 @@ it to a field or does nothing, so nobody weighed it.
    nothing to say.
    - Is the premise stale? Check each claim the call rests on against the
      tree, and cite `file:line`.
-   - Does a ruling already settle it? Read `docs/rulings.md` whole, the design
-     rules (loaded with `CLAUDE.md`), and the WP's own record of decisions. A
+   - Does a ruling already settle it? Check `docs/rulings.md`, the design
+     rules, the CLAUDE.md files and the WP's own record of decisions. A
      later ruling outranks an earlier one. A settlement by Claude is evidence
      and never a ruling. A ruling covers the case it was given for, and
      widening one is a trigger.

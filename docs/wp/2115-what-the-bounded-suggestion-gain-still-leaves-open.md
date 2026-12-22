@@ -2,8 +2,8 @@
 
 Milestone: unscheduled · Status: ⬜
 Track: What fires, and what stays silent
-Depends on: 1998 (PR #1383 lands the bounded gain these questions are about)
-Priority: P3 2026-11-05 — no wrong suggestion in any case tested; each item is a way the score can differ from what a stage would do
+Depends on: 1998 (closed 2026-12-22; its PR #1383 landed the bounded gain these questions are about)
+Priority: P3 2026-12-22 — WP-1998 closed, so nothing blocks it; no wrong suggestion in any case tested; each item is a way the score can differ from what a stage would do
 
 ## Goal
 
@@ -14,8 +14,8 @@ differ, or each difference is ruled and written down.
 
 **Source.** Issue #1392, from WP-1998's review and generality check. PR #1383 makes `suggest` score each
 held parameter by the gain it can reach inside its bounds, and makes `SuggestionResult.best_or_none`
-return `None` when ΔBIC refuses the top group. `_bounded_group` and `bound_limited` are on that PR's head
-and not on main at `541f0daf7`, so read this file against the merge. None of the four is measured.
+return `None` when ΔBIC refuses the top group. That PR merged on 2026-12-22,
+and every function named below is on main at `d3ee6cddd`. None of the four is measured.
 
 1. **A floored partner is dropped before grouping.** A candidate enters a group only if its own
    one-parameter bounded gain clears the noise floor. A parameter on its floor that cannot help alone, but
@@ -39,7 +39,7 @@ and not on main at `541f0daf7`, so read this file against the merge. None of the
    `gradient`. That field is reader output, so it goes to the maintainer before merge.
 
 **Also noted, with no behaviour change.** `SuggestionResult.summary` does not name a lower group that ΔBIC
-admits, and `Refinement.summary()`'s `next:` line does. `one_parameter_gains` and `block_projection_r2` each
+admits. (`Refinement.summary()`'s `next:` line did; WP-2350 replaced it with a count on 2026-12-09.) `one_parameter_gains` and `block_projection_r2` each
 rebuild the free block's QR. `_scaled` duplicates `statistics._column_in_range` so that it can return the
 scale factor.
 

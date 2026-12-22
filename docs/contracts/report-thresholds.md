@@ -293,15 +293,32 @@ now ``None``, "not judged": ``VerificationOutcome.accepted`` and
 ``BodyMisfitRow.fires`` become ``bool | None``.  No threshold moved, and
 no number on a pair of converged, ordered fits changed.
 
-1.16 → 1.17 (WP-2348, issue #2105): ``StrainAnalysis.anisotropy`` becomes
+1.16 → 1.17 (WP-2004): the calibration errors listed as ``alternatives`` of
+``reindex_or_recheck_cell`` and of a capped ``add_impurity_phase`` are keyed
+by geometry, as the position actions are.  Both named
+``refine_sample_displacement`` on every geometry, a parameter
+``ParameterTable`` force-fixes outside ``bragg_brentano``.  Now
+``bragg_brentano`` also lists ``refine_sample_transparency``,
+``debye_scherrer`` lists the two capillary offsets, and
+``flat_plate_transmission`` and ``unstated`` list ``refine_zero_shift``
+alone.  On a capillary with no ``goniometer_radius_mm`` the rationale of a
+``refine_capillary_offset_*`` action says the offset is held until the
+radius is set.  The bump also carries PR #2248's two sample-broadening
+``alternatives`` on ``increase_background_flexibility``, which no version
+recorded.  No threshold moved.
+
+1.18 → 1.19 (WP-2348, issue #2105): ``StrainAnalysis.anisotropy`` becomes
 ``float | None``, default ``None``.  A fitted width of zero along a quotable
 direction now leaves the ratio and both hkl fields ``None``, where it used
 to quote the 10⁶ cap beside a pair.  ``StrainAnalysis`` gains
 ``instrument_y_included``: where the phase's own widths reach zero and the
 instrument's Y is positive, the arm reads the whole tanθ width, Y included,
-so its ``r2``, ``anisotropy`` and ``detected`` move on such a phase.  The
-extraction's steps now sit in a trust region, after a step shared by the
-phase, which moves the arm's numbers on every phase.  No threshold moved.
+so its ``r2``, ``anisotropy`` and ``detected`` move on such a phase.  It
+also gains ``instrument_y_refined``: whether that Y was refined on this
+pattern, and so holds the specimen's strain, or held at the value the fit
+was given.  The extraction's steps now sit in a trust region, after a step
+shared by the phase, which moves the arm's numbers on every phase.  No
+threshold moved.
 
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a

@@ -251,7 +251,7 @@ def absence_excess(candidates: Sequence[CellCandidate]) -> None:
     WRIP20, Altomare *et al.* 2009, against the best candidate), and the raw
     count is not: magnetite's and PbSO₄'s true cells read 2, as LaB₆'s wrong
     a√2 I cell does on synthetic data.  Measured at ``RESOLUTION_FWHM`` 1.0
-    on the acceptance corpus's real families (SRM 676a corundum with and
+    on the acceptance corpus's real families (the round-robin corundum with and
     without the cos θ shift declared, zincite, zircon, brucite, magnetite,
     fluorite, fluorapatite, 11-BM NAC, SRM 660c LaB₆ as picked and
     calibrated) and both PbSO₄ histograms (neutron and lab X-ray), every true
@@ -371,7 +371,7 @@ def above_supported_parents(candidates: Sequence[CellCandidate]
     ones no extinction could remove, are seen on lines the parent cannot index
     more often than chance allows at ``SUPERCELL_CHANCE_ALPHA``.  So the
     parent is not the whole lattice.  Before this, a supported check moved
-    nothing, so finder count decided.  On SRM 676a, once the duplicate copies
+    nothing, so finder count decided.  On the round-robin corundum, once the duplicate copies
     left the list, only dichotomy found the certified cell while all three
     engines found its c/2 subcell, which leaves 10 of 47 usable lines
     unexplained.  The certified cell's 18 extras over it are seen 8 times, all
