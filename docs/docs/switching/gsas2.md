@@ -181,7 +181,7 @@ On the fluorapatite pattern of the `LabData` tutorial the factor is 2.17, so `st
 
 GSAS-II picks a geometry by wavelength count when the file states none.
 rietx picks none: a `.prm`, and a `.instprm` with no `Diff-type`, comes back with `geometry.kind` at `"unstated"`.
-Set `instrument.geometry.kind` before you fit ([Instrument files](../reference/instrument-files.md#gsas-i-prm)).
+Set `geometry.kind` on the instrument before you fit ([Instrument files](../reference/instrument-files.md#gsas-i-prm)).
 
 ### A phase
 

@@ -132,6 +132,7 @@ So the instrument comes back with `geometry.kind` at `"unstated"`.
 A fit on it applies no displacement, transparency, capillary offset or absorption correction, and warns [`GEOMETRY_UNSTATED`](diagnostics-refinement.md#geometry_unstated).
 State the geometry on the instrument you read:
 
+<!-- api-doc: no-exec — one line on the instrument the example above read -->
 ```python
 instrument.geometry.kind = "debye_scherrer"     # a capillary, as at 11-BM
 ```
