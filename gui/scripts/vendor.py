@@ -111,7 +111,8 @@ def main() -> int:
         for src, name in files.items():
             shutil.copyfile(gui_dir / "node_modules" / package / src, target / name)
         print(f"vendored {package} {versions[package]} into {VENDOR_RELATIVE.as_posix()}")
-    (target / RECORD).write_text(json.dumps(versions, indent=2) + "\n", encoding="utf-8", newline="\n")
+    # bytes keep LF on Windows; macOS's python3 is 3.9, without write_text(newline=)
+    (target / RECORD).write_bytes((json.dumps(versions, indent=2) + "\n").encode("utf-8"))
     return 0
 
 

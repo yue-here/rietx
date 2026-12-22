@@ -180,9 +180,12 @@ Mac:
 | `/` | focus the Parameters filter |
 | `f` / `x` | free / fix every parameter the filter matches |
 | `⌘.` | stop the run |
-| `⌘Z` / `⇧⌘Z` | undo / redo the newest edit in the window; past the pending edits, check out the node before an applied edit or a run |
-| `⌘1` | hide or show the graphs |
-| `⌘2` | hide or show the model |
+| `⌘Z` / `⇧⌘Z` | undo / redo (`Ctrl+Y` too, off a Mac) the newest edit in the window; past the pending edits, check out the node before an applied edit or a run |
+| `⌃1` to `⌃9` | the tab at that place, the graphs' tabs first and then the model's; `Alt+1` to `Alt+9` off a Mac |
+| `⌃⇧1` to `⌃⇧3` | Console, History and Report, and again to close the panel; `Alt+Shift+1` to `Alt+Shift+3` off a Mac |
+| `←` `→` `Home` `End` | the next, previous, first or last tab, on a focused tab; `↑` and `↓` where the tabs are a column |
+| `⌘B` | hide or show the graphs |
+| `⌥⌘B` | hide or show the model |
 | `⌘J` | hide or show the bottom panel |
 | `⌘,` | Settings |
 | `⌘K` | the command palette |
@@ -193,7 +196,11 @@ Mac:
 | `↑` / `↓` | the previous or next pattern, in the Series workflow |
 | `Esc` | back out of the menu, dialog or gesture in progress |
 
-A key with no `⌘` fires only when focus is not in a text field, so typing `r`
+`⌃1` to `⌃9` work from a text field too. The tabs' numbers are their places, as
+in VS Code, so in the Series workflow `⌃2` is Trends. `⌘1` to `⌘9` stay the
+browser's.
+
+A key with no modifier fires only when focus is not in a text field, so typing `r`
 into the filter box does not start a fit. `r`, `/`, `f` and `x` act in the
 Refinement workflow only, and `f` and `x` need a typed filter. `Esc` never stops
 a run. That is `⌘.`, as it is across macOS, so backing out of a popover cannot
@@ -231,6 +238,7 @@ The transition is meant to be gradual. The project the GUI made is an ordinary
 `.rex` directory ([](../concepts/project.md)), so open it from Python and the history the GUI
 wrote is the history `Refinement.history` gives you.
 
+(gui-attach)=
 ### An agent beside the window
 
 A script or a coding agent on the same computer can work with the project you have
@@ -243,14 +251,28 @@ from rietx.gui import attach
 live = attach()
 print(live)                  # the project, its current step, and the mode
 copy = live.copy_project()   # a Project of the agent's own
-copy.fit(plan="mccusker_structural")
-proposal = live.propose(copy, "Atom positions refined too")
+live.working("Refining the atom positions")   # you see it in the window
+copy.fit(plan="mccusker_structural")          # drawn in the window as it runs
+proposal = live.propose(copy, "The positions were still the CIF's",
+                        title="Refine the atom positions")
 print(proposal)              # whether it waits for you, and why
+for reply in live.wait_for_reply():    # your notes, and your answer
+    print(reply)
 ```
 
-What the window then shows is [An agent's proposals](#an-agents-proposals).
+What the window then shows is [Working with your agent](gui-agent.md).
 `live.proposal_mode` reads the mode you chose, and `proposal.status` is `waiting` or
 `current`. `current` says the window took it in Auto, and you may not have looked yet.
+
+An agent that fits with another mode, 2θ range or excluded region names it, as in
+`project_settings=["excluded_regions"]`. Accepting then changes the setting with the fit. A
+difference it does not name is refused. `live.finish_without_proposal("Preferred orientation did not
+help")` ends a try that it offers nothing from. One `wait` lasts at most two minutes, and
+an agent calls it again to go on waiting. A call raises once you have opened another
+project in the window, and the agent attaches again. A window started with
+`rietx gui --watch` writes nothing and takes no proposal. `attach` reads one that watches a
+project, but takes your own window on the same project before it, and never one watching a
+folder of runs. It lists each watch window as watching when it names the windows open.
 
 ## The routes
 
@@ -300,7 +322,7 @@ indices int32, so a browser reads each array without copying it.
 
 | Route | Is |
 |---|---|
-| `POST /api/project/new` · `POST /api/project/open` | create; open, replacing the session's |
+| `POST /api/project/new` · `POST /api/project/open` | create; open, replacing the session's. A project [another program holds](project.md#who-may-write) answers 409 `PROJECT_IN_USE` with who and since when; `copy: true` opens a temporary copy instead, and `take_over: true` takes it from another window |
 | `GET /api/project` · `POST /api/project` | the project document; a merge into its settings. The document carries `data_diagnostics` and `history_diagnostics`, what the pattern reader and the history reader repaired or assumed when this session read the project (a reversed scan, a declared range restored or left off), as diagnostics with `code`, `level`, `message` and `where`; empty for a project that needed nothing |
 | `POST /api/project/save` | write the settings file |
 | `POST /api/project/copy` | copy the `.rex` folder, history included, to a `directory` under a `name`; the session stays on the original |
@@ -329,6 +351,7 @@ indices int32, so a browser reads each array without copying it.
 
 | Route | Is |
 |---|---|
+| `POST /api/watch/show` · `POST /api/watch/copy` | under `rietx gui --watch`: show one history node, or follow the newest with `null`; open a working copy in a window of its own. `GET /api/watch/curve` is the last curve of a run with no view of its own. Every other route that writes answers 403 there |
 | `POST /api/run` · `POST /api/cancel` · `GET /api/run/state` | start the plan; ask it to stop between iterations; where it is |
 | `GET /api/result` | the fit's numbers, without the curves |
 | `GET /api/result/curves` | every channel of the pattern and, after a fit, its curves on the channels it kept |
@@ -360,10 +383,15 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/series/map` | every staged pattern's counts on one 2θ grid, and each fitted one's difference in esd, as float64 arrays |
 | `GET /api/history` | the node graph |
 | `GET /api/history/diff` · `GET /api/history/compare` | one node against its parent; two nodes against each other |
-| `GET /api/history/curves` | one node's calculated curve, recomputed at its own values, for Compare |
+| `GET /api/history/curves` | one node's calculated curve, recomputed at its own values, and its difference from the data in esd, for Compare |
 | `POST /api/history/propose` | add the steps made in a copy of the project as a branch; `copy` is its folder, `node` its step and `why` the sentence shown beside it; `status` in the answer is `current` where the window made it so, or `waiting`, with the reason in `waiting_because`; waits up to a minute for a run in flight |
-| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the proposal the window has a notice about, and in `taken` the one the fit stands at |
-| `POST /api/agent/mode` · `POST /api/agent/answer` | set that mode; `accept`, `decline`, `go_back` or `keep` for the proposal `node_id`; a page's to call, and a script gets 403 `PERSON_ONLY` |
+| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the proposal the window has a notice about, in `taken` the one the fit stands at and the step before it, every one that can be answered (`waiting`, and why in `held`), and the notes and rows of the Agent tab |
+| `POST /api/agent/mode` · `POST /api/agent/answer` | set that mode; `accept`, `decline` or `go_back` for the proposal `node_id`, with a `reason`; a page's to call, and a script gets 403 `PERSON_ONLY` |
+| `POST /api/agent/note` · `POST /api/agent/stop` | the person's note, with the `two_theta` range they look at; stop the fit `run` in the agent's copy; a page's to call too |
+| `GET /api/agent/live` | the fit running in one of the agent's copies, with the curve and difference of its last finished stage, and what the agent is doing |
+| `GET /api/agent/wait_for_reply` | the notes and answers the agent has not read, waiting up to `seconds` for one |
+| `POST /api/agent/working` · `POST /api/agent/finish_without_proposal` | a `title` for what the agent is doing, or for a try it proposes nothing from |
+| `POST /api/agent/copies` | the folder the window follows an agent's copies in |
 | `POST /api/history/checkout` · `POST /api/history/branch` | restore a state; fork from one |
 | `POST /api/history/tag` · `POST /api/history/annotate` | name a node; attach a note |
 

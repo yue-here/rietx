@@ -217,7 +217,8 @@ def write_claim(root: Path, worktree: Path, wp: str, by: str = "session") -> Opt
     # one file and ``os.replace`` that.  Not globbed by ``read_claims``, which
     # takes ``*.json`` only, so a crash between the two lines leaves no claim.
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8", newline="\n")
+    # bytes keep LF on Windows; macOS's python3 is 3.9, without write_text(newline=)
+    tmp.write_bytes((json.dumps(payload, indent=1) + "\n").encode("utf-8"))
     os.replace(tmp, path)
     return path
 

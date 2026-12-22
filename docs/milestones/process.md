@@ -2212,3 +2212,44 @@ only the Edit-family tools, so a fix written through Bash reads 0 (f69c397c's
 note above). And the review
 findings are the only evidence on whether lane code is as good as the main
 session's.
+
+## A subagent with a short tool list
+
+Measured 2026-12-21 on the maintainer's Mac. `.claude/agents/worker.md` lists ten tools: Bash,
+Read, Edit, Write, Skill, Agent, Monitor, TaskStop, WebSearch and WebFetch. Nothing dispatches
+it yet. `/wp-start` step 6c keeps `general-purpose` for lanes (maintainer, 2026-12-21). Its
+description tells a session not to pick it unasked, because it is on trial.
+
+**First-request context**, in tokens. The command-line rows are one run each, from a fresh
+`claude -p` session. The desktop row is the median over the 30 days before.
+
+| agent | where | Haiku 5.5 | Opus 5.5 |
+|---|---|---|---|
+| Bash, Read, Edit, Write | command line | 52.9K | |
+| the same and Skill | command line | 62.7K | |
+| `worker` without its web tools | command line | 67.9K | 67.8K |
+| `worker` | command line | 68.8K | 68.8K |
+| `worker` and SendMessage | command line | 70.7K | 70.7K |
+| general-purpose without connectors (`disallowedTools: mcp__*`) | command line | 79.4K | |
+| general-purpose | command line | 83.7K | 82.9K |
+| general-purpose, 795 agents, all models | desktop app | | 95.1K |
+
+`worker` was not launched from the desktop app. An allowlist leaves connector tools out, so its
+size should carry over: `decision-check` started at 53.4K on the command line against a
+desktop median of 55.5K, dispatch prompt included.
+
+**Who it covers.** Of 795 general-purpose agents in those 30 days, 777 used no tool outside the
+list, leaving out ToolSearch and the app's progress tools. Of 345 runners and lanes, 334 did.
+Ten of the other eleven used SendMessage. The web tools are in because 15 runners and lanes
+searched mid-task, and they add about 1K.
+
+**What it would save, estimated.** 26K tokens a request against the desktop median, over those
+777 agents' 47 380 requests, is about $350 of a $6 290 month at list prices (5.6 %).
+
+**What was tried.** On Opus, one worker wrote and edited files, loaded a skill and used a
+subagent. A second ran a test file in the background and was woken by its notification. On
+Haiku, WebSearch and WebFetch both returned results. On Opus again, one ran in its own
+worktree (`isolation: "worktree"`) and answered a later message with its context intact, as a
+shift's pause and resume need. No WP lane or runner has used it yet, so whether it does their
+work as well is not measured. The cost of a runner spans $1.40 to $16.70 (p10 to p90, 335
+runners), so a trial of one or two can show a missing tool and cannot show a saving.

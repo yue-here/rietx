@@ -91,7 +91,7 @@ afterEach(() => {
 describe("the status bar's right half", () => {
   it("counts the result's errors and warnings at rest", async () => {
     await boot();
-    expect(document.querySelector("footer .right")!.textContent!.trim()).toBe("2 findings");
+    expect(document.querySelector("footer .right button")!.getAttribute("aria-label")).toBe("1 error, 1 warning");
   });
 
   it("is empty with no fit", async () => {
