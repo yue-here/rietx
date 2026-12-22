@@ -1064,22 +1064,47 @@ def histogram_arrays(payload: Any) -> Gsas2Arrays | None:
     its x, y and w, so the two cannot come to disagree about which array is
     which.  ``None`` means the payload does not hold three non-empty numeric
     arrays of one size (each read flat), which a caller reports in its own
-    words.
+    words; the point count then falls back to the stored abscissa's length
+    (:func:`_stored_points`), the same array 0.  ``calc`` is ``None`` where the
+    fourth array is absent, unreadable or of another size, and never refuses
+    the histogram.
     """
     arrays = payload[1] if isinstance(payload, (list, tuple)) and len(payload) > 1 else None
     if not isinstance(arrays, (list, tuple, np.ndarray)) or len(arrays) < 3:
         return None
     try:
         x, y, w = (np.ma.getdata(arrays[i]).astype(np.float64).ravel() for i in range(3))
-        calc = (np.ma.getdata(arrays[3]).astype(np.float64).ravel()
-                if len(arrays) > 3 else None)
     except (TypeError, ValueError):
         return None
     if not (x.size == y.size == w.size) or x.size == 0:
         return None
+    # ``calc`` is GSAS-II's last answer, not the measurement, so it is
+    # converted on its own: an unreadable one costs only itself, never the
+    # histogram (review of #1482)
+    calc = None
+    if len(arrays) > 3:
+        try:
+            calc = np.ma.getdata(arrays[3]).astype(np.float64).ravel()
+        except (TypeError, ValueError):
+            calc = None
     if calc is not None and calc.size != x.size:
         calc = None
     return Gsas2Arrays(x=x, y=y, w=w, calc=calc)
+
+
+def _stored_points(payload: Any) -> int | None:
+    """The length of a ``PWDR`` payload's stored abscissa, read without the
+    other arrays, or ``None`` where it has none.
+
+    :func:`histogram_arrays` refuses a histogram whose y or w differ in size
+    from x, which is right for a pattern read; the project model's point count
+    is the abscissa's own and stays readable then (review of #1482).
+    """
+    arrays = payload[1] if isinstance(payload, (list, tuple)) and len(payload) > 1 else None
+    try:
+        return int(len(arrays[0]))
+    except (TypeError, IndexError, KeyError):
+        return None
 
 
 def powder_items(path: str | Path) -> list[tuple[str, Any, dict[str, Any]]]:
@@ -1159,7 +1184,7 @@ def _histogram(label: str, payload: Any, children: dict[str, Any]) -> Gsas2Histo
         if entry is not None:
             collected[name] = entry
 
-    n_points = None if arrays is None else int(arrays.x.size)
+    n_points = _stored_points(payload) if arrays is None else int(arrays.x.size)
 
     return Gsas2Histogram(
         number=int(data.get("hId", -1)) if isinstance(data, dict) else -1,

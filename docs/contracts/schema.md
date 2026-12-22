@@ -1212,6 +1212,17 @@ of each three-DOF site its angles move that has a flat axis
 rule: ``None`` on a round that failed, on a joint fit and in a result written
 before the field. An older build refuses a result carrying the key.
 
+Also in 0.64 (issue #193, T-5, the joint fit over time-of-flight banks):
+``PatternResult.tof`` added (µs), and ``PatternResult.two_theta``
+becomes optional, defaulting to ``None`` rather than to ``[]``, as (a) above
+did for ``RefinementResult``: a joint fit now takes banks, so a pattern's
+abscissa is written on its own axis, and a validator refuses a pattern
+carrying both.  ``PatternResult.axis``/``.axis_unit``/``.x()`` mirror
+``RefinementResult``'s, and ``RefinementResult.for_pattern`` hands each
+slice its own abscissa.  A consumer reading ``pattern.two_theta``
+unconditionally now has a ``None`` case, on a bank.  No
+constant-wavelength number moves.
+
 Also in 0.64 (WP-2140, the maintainer's ruling of 2026-12-11): an
 ``Atom.label`` in a ``Phase`` holds only ASCII letters, digits and ``_``, and
 at least one character that is not a digit. The set of legal ``Phase``
