@@ -4294,13 +4294,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "cause: the pattern then measures the size of the sum and of the difference "
             "of their moments, not the size on either site. Where every listed place "
             "gives one sum and one difference, the message quotes them: quote those, "
-            "or every place it lists, and no single site's size alone. The trial's "
+            "or else every place it lists, and no single site's size alone. The trial's "
             "moments are the lowest place's, picked by χ² alone. The list holds only "
             "the places the starts reached. When the moments have components along "
             "more than one axis, other arrangements can fit as well, the true one "
             "among them. If the two sites are equivalent in a higher symmetry than "
             "the parent was stated in, the assignments are one structure. Otherwise "
-            "only data that see the two sites apart separate them."
+            "only data that see the two sites apart separate them. Measured on "
+            "synthetic two-site neutron sets only (`Pnma` at k = 0, `P4/mmm` at "
+            "k = (0, 0, 1/2)), and untested beyond them."
         ),
     ),
     "MOMENT_UNSUPPORTED": HelpEntry(

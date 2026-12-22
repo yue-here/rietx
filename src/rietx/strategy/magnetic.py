@@ -1920,14 +1920,15 @@ def _minima_tie(minima, stops, owners: Sequence[str], n_points: int,
         a, b, plus, minus = shared
         message += (f"Each has |m({a}) + m({b})| = {plus:.2f} and "
                     f"|m({a}) − m({b})| = {minus:.2f} μ_B, which is what the "
-                    f"pattern measures in this class; it does not determine "
+                    f"pattern measures in this class: quote these, and not "
                     f"either site's own modulus. ")
     else:
         message += (f"The pattern does not determine the moduli of "
-                    f"{', '.join(names)}. ")
-    message += ("The trial's moments are the first's, picked by χ² alone. "
-                "These are the places the starts reached; others may fit as "
-                "well.")
+                    f"{', '.join(names)}: quote every assignment listed, and "
+                    f"not one. ")
+    message += ("The trial's moments are the first assignment's, picked by χ² "
+                "alone. Only assignments a start reached are listed; others "
+                "may fit as well.")
     paths = {atom.label: f"phases.0.atoms.{j}.moment.dof0" for j, atom in
              enumerate(stops[best.starts[0]][0].phases[0].atoms)}
     return Diagnostic(

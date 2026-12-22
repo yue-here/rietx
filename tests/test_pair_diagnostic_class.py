@@ -444,7 +444,7 @@ def test_the_sum_and_difference_are_quoted_only_where_every_assignment_has_them(
     found = _tie(("flat", 1000.0, _TRUTH),
                  ("b", 1000.2, {"Mn1": 2.524, "Mn2": 2.524}))
     assert "|m(" not in found.message
-    assert "does not determine the moduli of Mn1, Mn2" in found.message
+    assert "does not determine the moduli of Mn1, Mn2: quote every" in found.message
     # two components that swap apart from each other: three assignments of
     # different sizes, one sum and one difference (3, 0, 0) ± (1, 0, 2)
     found = _tie(("a", 1000.0, {"Mn1": (3.0, 0, 2.0), "Mn2": (1.0, 0, 0)}),

@@ -2241,9 +2241,9 @@ ROWS: tuple[Row, ...] = (
                  "and are untested beyond it."),
         approved="2026-11-05"),
     Row("MOMENT_MINIMA_TIED", "code", tier=3, ambiguity=2, response="warning",
-        responds=("quote no single site's moment modulus from the named sites: quote the "
-                  "|m_a + m_b| and |m_a - m_b| the message gives, or every tied assignment "
-                  "it lists"),
+        responds=("in the class the message names, quote no single site's moment modulus "
+                  "from the named sites: quote the |m_a + m_b| and |m_a - m_b| the message "
+                  "gives, or every tied assignment it lists"),
         evidence=("warning; fires when a class's distinct minima (MagneticTrial.minima, "
                   "counted by SOLVE_MINIMUM_MODULUS_SIGMA) lie within the solve's tie width "
                   "(SOLVE_TIE_DELTA_BIC by default) of its lowest, as N_eff ln(chi2_b/chi2_a) "
@@ -2265,12 +2265,14 @@ ROWS: tuple[Row, ...] = (
                  "solve_magnetic's pick; Rare feature inside solve_magnetic, a pick verb "
                  "whose whole ranking travels with the pick; the Kass-Raftery band is cited, "
                  "the N/f^2 count it is applied to is rietx's own, so the row stays tier 3 "
-                 "(B12, ruled 2026-10-19). Ruled by Mike on #1424 under #1075 (2026-11-12): "
-                 "a tie of site assignments is reported as a set with what the pattern "
-                 "measures, tier 3 on SOLVE_TIE_DELTA_BIC; synthetic P n m a sets only, "
-                 "untested beyond them. The tie is minima that differ on two or more "
-                 "sites, as built (fires on 24 of 24 equal-Biso draws, on 0 of 8 with "
-                 "B(Mn2) = 1.2). Ruled by Mike on PR #2231."),
+                 "(B12, ruled 2026-10-19). Two synthetic two-site sets, untested beyond them. "
+                 "Ruled by Mike on #1424 under #1075 (2026-11-12): a tie of site assignments "
+                 "is reported as a set with what the pattern measures, tier 3 on "
+                 "SOLVE_TIE_DELTA_BIC. Ruled by Mike on PR #2231 (2026-12-15): the tie is "
+                 "minima that differ on two or more sites, and a one-site difference stays "
+                 "unreported. Counting parent sites, and testing every pair of listed "
+                 "minima, came after that ruling (2026-12-22); neither ruling names the "
+                 "N/f^2 the gap is read at."),
         approved="2026-12-15"),
     Row("MOMENT_PAIR_DEGENERATE", "code"),
     Row("MOMENT_UNSUPPORTED", "code", tier=1, ambiguity=1, response="warning",
