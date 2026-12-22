@@ -69,8 +69,10 @@ def _channel_numbers(x: np.ndarray) -> np.ndarray:
 
     A fitted grid closes over an excluded range, so its two sides are
     neighbours by index and one region would run across it.  A step is
-    counted as the number of its smaller neighbouring steps it holds, which is
-    1 wherever the grid is whole, since a bank's step changes slowly.
+    counted as the number of its smaller neighbouring steps it holds, from
+    three up; below that it is one channel, because flight times written to a
+    whole µs make neighbouring steps differ by a factor of two on a grid with
+    nothing left out.  A bank's own step changes slowly.
     """
     step = np.diff(x)
     if len(step) == 0:
@@ -79,7 +81,7 @@ def _channel_numbers(x: np.ndarray) -> np.ndarray:
                       np.append(step[0], step[:-1]))
     held = np.floor(np.divide(step, near, out=np.ones_like(step),
                               where=near > 0) + 1e-9)
-    return np.append(0.0, np.cumsum(np.maximum(held, 1.0)))
+    return np.append(0.0, np.cumsum(np.where(held >= 3.0, held, 1.0)))
 
 
 def residual_peak_indices(resid_norm: np.ndarray, *,
@@ -417,6 +419,12 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
     :data:`TOF_LAYER0_ABSTENTION`.  A scan ignores both.
     """
     if result.axis == "tof":
+        if match_tol_deg != LAYER0_MATCH_TOL_DEG:
+            raise ValueError(
+                f"match_tol_deg={match_tol_deg!r} is in degrees 2θ, and this "
+                "result is a time-of-flight bank's: its unmatched peaks are "
+                "matched within a radius read off the drawn peak widths, "
+                "TOFUnmatchedPeak.match_tol_us. Leave match_tol_deg out")
         if model is None or values is None:
             return _layer0_abstained(result)
         return _layer0_tof(result, model, values, top_n=top_n,
@@ -511,40 +519,65 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
 
 def _drawn_lines(model, values: dict[str, float]
                  ) -> tuple[np.ndarray, np.ndarray]:
-    """(flight time, FWHM) of every reflection a bank model draws, in µs.
+    """(apex, FWHM) of every reflection of a bank model, in µs.
 
     The bank twin of :func:`rietx.report.satellites._peak_widths`: read from
     :meth:`~rietx.model.forward_tof.CompiledTOFModel.phase_peaks`, so the
     radius is the width the fit drew there, the specimen's broadening
     included, and :meth:`~rietx.model.forward_tof.CompiledTOFModel.peak_fwhm`
-    of its four shape parameters.  A line whose position or width is not
-    finite is left out.
+    of its four shape parameters.  The place is where the drawn profile is
+    highest, not the reflection's flight time: the back-to-back exponentials
+    put the maximum of the peak late or early by up to a radius, and a
+    residual on top of a drawn line would read as matching none.  A line whose
+    position or width is not finite is left out, and one with no calculated
+    intensity is kept, as a scan's ticks keep it.
     """
-    pos: list[np.ndarray] = []
+    # the maximum lies within one FWHM of the reflection; steps of 0.01 FWHM
+    # are far inside a radius of VALIDITY_RADIUS_FWHM
+    span = np.linspace(-1.0, 1.0, 201)
+    apex: list[np.ndarray] = []
     fwhm: list[np.ndarray] = []
     for ip in range(len(model.phases)):
         for p, alpha, beta, sig, gam, _i in model.phase_peaks(ip, values):
             p = np.asarray(p, dtype=np.float64)
-            f = np.asarray(model.peak_fwhm(alpha, beta, sig, gam),
-                           dtype=np.float64) * np.ones_like(p)
+            one = np.ones_like(p)
+            shape = [np.asarray(v, dtype=np.float64) * one
+                     for v in (alpha, beta, sig, gam)]
+            f = np.asarray(model.peak_fwhm(*shape), dtype=np.float64)
             good = np.isfinite(p) & np.isfinite(f)
-            pos.append(p[good])
-            fwhm.append(f[good])
-    if not pos:
+            if not good.any():
+                continue
+            p, f = p[good], f[good]
+            dt = f[:, None] * span[None, :]
+            drawn = np.asarray(model.profile_at(
+                dt, *(v[good][:, None] for v in shape)), dtype=np.float64)
+            apex.append(p + dt[np.arange(len(p)), np.argmax(drawn, axis=1)])
+            fwhm.append(f)
+    if not apex:
         return np.zeros(0), np.zeros(0)
-    return np.concatenate(pos), np.concatenate(fwhm)
+    return np.concatenate(apex), np.concatenate(fwhm)
 
 
-def _match_radius(x: np.ndarray, pos: np.ndarray, fwhm: np.ndarray
-                  ) -> tuple[np.ndarray, np.ndarray]:
-    """Distance to the nearest drawn line at each ``x``, and that line's
-    radius, :data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM` × its FWHM:
-    the satellite arm's ``_radius`` read on a bank."""
-    if not len(pos):
-        return np.full(len(x), np.inf), np.full(len(x), np.nan)
-    nearest = np.argmin(np.abs(x[:, None] - pos[None, :]), axis=1)
-    return (np.abs(x - pos[nearest]),
-            VALIDITY_RADIUS_FWHM * fwhm[nearest])
+def _match_radius(x: np.ndarray, rows: np.ndarray, apex: np.ndarray,
+                  fwhm: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Distance from each channel of ``rows`` to the nearest drawn line, and
+    the radius it is judged by.
+
+    The radius is :data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM` × that
+    line's FWHM, the satellite arm's ``_radius`` read on a bank, and never
+    under half a channel: a residual peak is placed to the channel, so a line
+    inside its channel is at it.
+    """
+    at = x[rows]
+    if not len(apex) or not len(at):
+        return np.full(len(at), np.inf), np.full(len(at), np.nan)
+    nearest = np.argmin(np.abs(at[:, None] - apex[None, :]), axis=1)
+    step = np.diff(x)
+    half = (0.5 * np.minimum(np.append(step, step[-1]),
+                             np.append(step[0], step))[rows]
+            if len(step) else np.zeros(len(at)))
+    return (np.abs(at - apex[nearest]),
+            np.maximum(VALIDITY_RADIUS_FWHM * fwhm[nearest], half))
 
 
 def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
@@ -556,15 +589,20 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
     statistics and the same summary.  Two thresholds are in degrees on a
     scan and are read here as the bank's own:
 
-    * a residual peak is matched when the nearest drawn reflection lies within
-      :data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM` of that line's drawn
+    * a residual peak is matched when the top of the nearest reflection's
+      drawn profile lies within
+      :data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM` of that line's
       FWHM (:func:`_match_radius`), the radius the satellite arm already
       matches within, rather than ``match_tol_deg``;
     * regions are segmented 20 channels apart, the scan rule's channel half,
       counted on the bank's own grid; its 0.15° floor has no bank reading and
       is not carried.
 
-    The cumulative-χ² breakpoints stay empty: their field holds degrees.
+    The cumulative-χ² breakpoints stay empty: their field holds degrees.  The
+    background evidence keeps its off-region half empty too, as on an
+    abstained report: without a floor in µs a region is 20 channels, narrower
+    than one line on a fine grid, and the flanks left outside would be
+    reported as misfit between the peaks.
     """
     x = result.x()
     y_obs = np.asarray(result.y_obs, dtype=np.float64)
@@ -577,7 +615,7 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
     wd2 = w * delta * delta
     resid_norm = delta / sigma
 
-    pos, fwhm = _drawn_lines(model, values)
+    apex, fwhm = _drawn_lines(model, values)
     ticks = (np.concatenate([np.asarray(v, dtype=np.float64)
                              for v in result.ticks.values()])
              if result.ticks else np.zeros(0))
@@ -614,7 +652,7 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
 
     # --- the census, each row with the radius it was matched within
     unmatched: list[TOFUnmatchedPeak] = []
-    dist, radius = _match_radius(x[peaks_obs], pos, fwhm)
+    dist, radius = _match_radius(x, peaks_obs, apex, fwhm)
     rows = [int(i) for i, d, r in zip(peaks_obs, dist, radius, strict=True)
             if not d <= r]
     tol = dict(zip(peaks_obs.tolist(), radius.tolist(), strict=True))
@@ -627,7 +665,7 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
             match_tol_us=None if np.isnan(tol[i]) else float(tol[i]),
             flank=flank[i]))
     peaks_neg, _ = find_peaks(-resid_norm, height=min_peak_sigma, distance=5)
-    dist, radius = _match_radius(x[peaks_neg], pos, fwhm)
+    dist, radius = _match_radius(x, peaks_neg, apex, fwhm)
     for i, d, r in zip(peaks_neg, dist, radius, strict=True):
         if d <= r:
             unmatched.append(TOFUnmatchedPeak(
@@ -639,7 +677,7 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
     obs = [u for u in unmatched if u.kind == "unmatched_obs"]
     summary = _census_summary(len(regions), kept, rest, obs,
                               flank_field="TOFUnmatchedPeak.flank")
-    background = assess_background(result, regions_bounds)
+    background = assess_background(result, [(float(x[0]), float(x[-1]))])
     if background is not None:
         clause = background_clause(background)
         if clause is not None:

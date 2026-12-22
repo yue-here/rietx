@@ -445,15 +445,16 @@ class TOFUnmatchedPeak(Base):
 
     :class:`UnmatchedPeak` with its position as a flight time in µs; the list
     is ``FitReport.tof_unmatched``.  ``kind`` reads as it does there.  A
-    residual peak is matched when a reflection the fit draws lies within
-    ``match_tol_us`` of it, which is
-    :data:`VALIDITY_RADIUS_FWHM` times that reflection's drawn FWHM, the
-    radius the satellite arm already matches within on a scan.  A fixed
-    window in µs would be too wide at short flight times and too narrow at
-    long ones, since a bank's widths grow with the flight time.
-    ``match_tol_us`` is that radius at the nearest drawn reflection, so a
-    reader can see how near a line had to be; ``None`` where the model draws
-    no reflection at all.
+    residual peak is matched when a reflection of the model lies within
+    ``match_tol_us`` of it, whether or not it has calculated intensity, as on
+    a scan.  The distance is taken from the top of that reflection's drawn
+    profile, and ``match_tol_us`` is :data:`VALIDITY_RADIUS_FWHM` times its
+    FWHM, the radius the satellite arm already matches within on a scan, or
+    half a channel where that is wider.  A fixed window in µs would be too
+    wide at short flight times and too narrow at long ones, since a bank's
+    widths grow with the flight time.  ``match_tol_us`` is the radius at the
+    nearest reflection, so a reader can see how near a line had to be;
+    ``None`` where the model has no reflection at all.
 
     ``flank`` is :class:`FlankEvidence` with the drawn peak in
     ``peak_tof``/``peak_fwhm_us``; ``None`` on the same terms as on

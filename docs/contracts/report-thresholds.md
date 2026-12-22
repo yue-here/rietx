@@ -323,8 +323,9 @@ is ``SeriesResult.steps``.
 a time-of-flight bank in µs.  ``FitReport`` gains ``tof_regions``
 (``TOFRegion``) and ``tof_unmatched`` (``TOFUnmatchedPeak``), and
 ``FlankEvidence`` gains ``peak_tof`` and ``peak_fwhm_us``, on 1.11 → 1.12's
-precedent.  A bank's residual peak is matched within ``VALIDITY_RADIUS_FWHM``
-of the nearest drawn reflection's FWHM, the satellite arm's radius, so no new
-constant enters.  On a bank ``StageReport.n_unmatched_obs`` and
-``n_unmatched_calc`` now count, where they read 0, and ``abstained_reason``
-says that Layer 1 and Layer 2 did not run.  Nothing moved on a scan.
+precedent.  A bank's residual peak is matched to a reflection within
+``VALIDITY_RADIUS_FWHM`` times that reflection's FWHM, the satellite arm's
+radius, so no new constant enters; ``match_tol_deg`` is refused there.
+``StageReport.n_unmatched_obs`` and ``n_unmatched_calc``, always 0 on a bank
+before, now count its rows, and ``abstained_reason`` says that Layer 1 and
+Layer 2 did not run.  Nothing moved on a scan.

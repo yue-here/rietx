@@ -16,7 +16,7 @@ Layer 2 then marks each suggestion the plan already covers.
 The session also passes its free parameters, so a suggestion to free one that is already free is marked too.
 
 `rx.build_report(result)` builds a report from a `RefinementResult` alone.
-Without the model it fills Layer 0 and the sections it reads from the result: `background`, `identifiability`, `restraints`, `geometry` and `microstructure`.
+Without the model it fills Layer 0 (on a time-of-flight bank it does not, see [below](#on-a-time-of-flight-bank)) and the sections it reads from the result: `background`, `identifiability`, `restraints`, `geometry` and `microstructure`.
 `FitReport.layer1_available` then stays false.
 
 Three keywords set Layer 0, through either call:
@@ -24,7 +24,7 @@ Three keywords set Layer 0, through either call:
 | Keyword | Default | Sets |
 |---|---|---|
 | `top_n` | 15 | how many misfit regions the report keeps, worst first |
-| `match_tol_deg` | {{ LAYER0_MATCH_TOL_DEG }} | how near a calculated position, in degrees 2θ, a residual peak must sit to count as matched |
+| `match_tol_deg` | {{ LAYER0_MATCH_TOL_DEG }} | how near a calculated position, in degrees 2θ, a residual peak must sit to count as matched; refused on a time-of-flight bank, whose radius is its own |
 | `min_peak_sigma` | {{ LAYER0_PEAK_SIGMA }} | how many esds a residual peak must stand from the calculated curve to be listed |
 
 Every report stamps `FitReport.thresholds_version`, the version of the gate thresholds it was built under ({{ THRESHOLDS_VERSION }} at this release).
@@ -133,11 +133,16 @@ When any entry sits on a flank, the summary's line for the unmatched peaks says 
 
 On a bank `FitReport.regions` and `FitReport.unmatched` stay empty, because their positions are named in degrees.
 Layer 0 runs in the bank's own abscissa instead, into `FitReport.tof_regions` (`TOFRegion`) and `FitReport.tof_unmatched` (`TOFUnmatchedPeak`).
-The residual peaks, the flank walk and the summary are the scan's.
-A residual peak counts as explained when the nearest reflection the fit draws lies within {{ VALIDITY_RADIUS_FWHM }} of that reflection's drawn FWHM, the radius the satellite search matches within, since a bank's widths grow with the flight time and no fixed window fits it.
-Regions are cut 20 channels apart, counted on the bank's own grid.
-The radius is read off the compiled model, so `Refinement.report()` fills both lists, and `build_report(result)` without `model=` leaves them empty and says so in `FitReport.abstained_reason`.
-`FitReport.cumulative_chi2_breakpoints` stays empty on a bank.
+It finds residual peaks, walks the flanks and writes the summary by the method it uses on a scan.
+A residual peak counts as matched when a reflection of the model lies near it, whether or not that reflection has calculated intensity, as on a scan.
+Near means within {{ VALIDITY_RADIUS_FWHM }} times the reflection's drawn FWHM, measured from the top of its drawn profile, or half a channel where that is wider.
+It is the radius the satellite search matches within: a bank's widths grow with the flight time, so no fixed window in µs fits it.
+Two lines or residual peaks more than 20 channels apart start separate regions, and the channels an excluded range leaves out count.
+A region can be narrower than one line on a fine grid, so `BackgroundEvidence` reports no off-region misfit on a bank: `off_region_points` is 0 there.
+`FitReport.n_regions_total` counts the bank's regions, and `FitReport.cumulative_chi2_breakpoints` stays empty.
+
+The radius is read off the compiled model, so `Refinement.report()` fills both lists, and `build_report(result)` without `model=` leaves them empty.
+`FitReport.abstained_reason` tells the two apart: it is set on every bank, and it names `Refinement.report()` when the lists were not filled, and Layers 1 and 2 alone when they were.
 
 | Field | Is |
 |---|---|
@@ -145,7 +150,7 @@ The radius is read off the compiled model, so `Refinement.report()` fills both l
 | `TOFRegion.local_rwp`, `TOFRegion.chi2_share`, `TOFRegion.max_abs_delta_over_sigma`, `TOFRegion.n_reflections` | as on `Region` |
 | `TOFUnmatchedPeak.tof` | its flight time, in µs |
 | `TOFUnmatchedPeak.height_over_sigma`, `TOFUnmatchedPeak.kind` | as on `UnmatchedPeak` |
-| `TOFUnmatchedPeak.match_tol_us` | the radius it was matched within, in µs; `None` where the model draws no reflection |
+| `TOFUnmatchedPeak.match_tol_us` | the radius it was judged by, in µs; `None` where the model has no reflection |
 | `TOFUnmatchedPeak.flank` | a `FlankEvidence` whose drawn peak is in `FlankEvidence.peak_tof` and `FlankEvidence.peak_fwhm_us`, in µs |
 
 ### Cumulative χ² and the summary
