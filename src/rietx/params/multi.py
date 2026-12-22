@@ -194,6 +194,21 @@ def _metric_held(table: ParameterTable, k: int) -> bool:
     return True
 
 
+def _driving_columns(mtable: "MultiParameterTable", h: int, k: int) -> list[str]:
+    """The free columns of pattern ``h``'s table that move phase ``k``'s d scale,
+    named as :attr:`MultiParameterTable.free_paths` names them.
+
+    A cell length moved through a tie has no column of its own: the column is
+    the one it follows, which may move another phase's cell as well.
+    """
+    prefixes = _metric_paths(k)
+    out = []
+    for col, reached in mtable.tables[h].column_reach().items():
+        if any(q.startswith(prefixes) and _moves_d_scale(q) for q in reached):
+            out.append(col if mtable.sharing.is_shared(col) else f"pattern.{h}.{col}")
+    return out
+
+
 def _present(mtable: "MultiParameterTable", free: set[str], h: int, k: int) -> bool:
     """Whether phase ``k`` contributes to pattern ``h``: a non-zero or a free scale.
 
@@ -242,8 +257,10 @@ def check_calibration_freedom(mtable: "MultiParameterTable",
     fit.  DIFA and DIFB break the flat direction only through the curvature of
     the calibration, which is the near-flat direction this rule exists to keep
     out of an answer, so only DIFC is counted; TZERO is an offset and no scale,
-    and every bank may free one.  A phase whose cell is set by a tie or a
-    derived block is neither a pin nor a link here.
+    and every bank may free one.  A phase whose cell is set by a derived block
+    is neither a pin nor a link here.  One whose cell follows a tie is a link
+    through the free column it follows, and two phases whose cells follow one
+    column are one cell column.
 
     ``moving`` is the set of paths the fit can move, scoped as
     ``combined_paths`` is (:attr:`MultiParameterTable.moving_paths`): the free
@@ -290,6 +307,9 @@ def check_calibration_freedom(mtable: "MultiParameterTable",
         return ("cell", k) if cell_shared else ("cell", h, k)
 
     free_cells: set[tuple] = set()
+    # phases whose d scales one free column moves together (a cell tied to
+    # another phase's, or both to one variable) are one cell column
+    driven: dict[str, list[tuple]] = {}
     for h, kind in enumerate(kinds):
         bank_h = kind == "neutron_tof"
         if bank_h and not difc_free(h):
@@ -300,8 +320,14 @@ def check_calibration_freedom(mtable: "MultiParameterTable",
             if _metric_free(free, h, k):
                 free_cells.add(cell_col(h, k))
                 union(cell_col(h, k), difc_col(h) if bank_h else pinned)
+                for col in _driving_columns(mtable, h, k):
+                    driven.setdefault(col, []).append(cell_col(h, k))
             elif bank_h and _metric_held(mtable.tables[h], k):
                 union(difc_col(h), pinned)
+
+    for nodes in driven.values():
+        for node in nodes[1:]:
+            union(nodes[0], node)
 
     root_pinned = find(pinned)
     flat = [h for h in free_banks if find(difc_col(h)) != root_pinned

@@ -606,6 +606,48 @@ def test_a_cell_moved_only_through_a_tie_counts_as_a_free_cell():
                              f"pattern.1.{_DIFC}"], True)
 
 
+def _two_phases_one_in_each_bank(tie_through_variable: bool):
+    """Phase 0 only in bank 0, phase 1 (a copy) only in bank 1; their cells
+    follow one free column.  Bank 0's DIFC held and bank 1's free is a valid
+    fit: bank 0 measures the cell, so bank 1's DIFC is measurable against it."""
+    def two(a, b):
+        s = silicon()
+        s.phases[0].scale.value = a
+        second = s.phases[0].model_copy(deep=True)
+        second.name = "Si_b"
+        second.scale.value = b
+        s.phases.append(second)
+        return s
+
+    ref = rx.JointRefinement(
+        [two(1.0, 0.0), two(0.0, 1.0)],
+        [started_bank(**BANK_90), started_bank(**BANK_150)])
+    if tie_through_variable:
+        ref.add_variable("h", 1.0)
+        ref.tie("phases.0.cell.a", "vars.h", scale=A_GEN)
+        ref.tie("phases.1.cell.a", "vars.h", scale=A_GEN)
+        free = ["vars.h"]
+    else:
+        ref.tie("phases.1.cell.a", "phases.0.cell.a")
+        free = ["phases.0.cell.a"]
+    return ref, free
+
+
+@pytest.mark.parametrize("through_variable", [False, True])
+def test_two_phases_whose_cells_follow_one_column_are_one_cell(through_variable):
+    """The second phase's cell moves only through its tie, and it follows the
+    column that moves the first's: bank 0 (holding its DIFC) measures that
+    cell, so bank 1's DIFC beside it is a measurement and is admitted, as it
+    is on ``main``.  Counting the tied cell as a cell of its own, unlinked to
+    the column it follows, refused this valid fit.  Negative arm: with bank 0's
+    DIFC free as well the product is flat, and is refused."""
+    ref, free = _two_phases_one_in_each_bank(through_variable)
+    ref.mtable.set_vary([*free, f"pattern.1.{_DIFC}"], True)
+    with pytest.raises(ValueError, match=r"2 of 2 bank DIFCs are free beside a "
+                                         r"free cell; hold one\."):
+        ref.mtable.set_vary([f"pattern.0.{_DIFC}"], True)
+
+
 def test_the_reference_bank_is_the_one_whose_difc_nothing_moves():
     """Bank 0's DIFC is held and bank 1's moves through its tie, beside a free
     cell: the 90° bank is the reference, so the highest-angle bank is free
@@ -815,8 +857,10 @@ def test_a_capped_leave_one_out_refit_settles_nothing(offset_patterns, monkeypat
     platform's libm (``tests/CLAUDE.md``) and the decision under test is what
     the row does with a capped refit.  Positive arm: the test above reads the
     unforced refits, which converge inside the cap and carry a value."""
+    from rietx.report import tof_banks
+
     real = rx.JointRefinement.fit
-    forced = []
+    forced, caps = [], []
 
     def capped(self, data, *args, **kwargs):
         result = real(self, data, *args, **kwargs)
@@ -824,6 +868,7 @@ def test_a_capped_leave_one_out_refit_settles_nothing(offset_patterns, monkeypat
         if plan is not None and [st.name for st in plan.stages] == ["leave_one_out"]:
             result.status = "max_iter"
             forced.append(len(data))
+            caps.append(plan.stages[0].max_iter)
         return result
 
     monkeypatch.setattr(rx.JointRefinement, "fit", capped)
@@ -834,8 +879,10 @@ def test_a_capped_leave_one_out_refit_settles_nothing(offset_patterns, monkeypat
     assert forced == [1, 1], forced
     rows = _codes(result)["BANK_LEAVE_ONE_OUT"]
     assert [d.where for d in rows] == [["pattern.0"], ["pattern.1"]]
-    from rietx.report.tof_banks import refit_cap
+    refit_cap = tof_banks.refit_cap
 
+    # the cap reaches the refit's stage, as built, whatever the solver does
+    assert set(caps) == {tof_banks.LEAVE_ONE_OUT_MAX_ITER}, caps
     for d in rows:
         n = int(d.where[0].split(".")[1])
         assert d.value is None, d
