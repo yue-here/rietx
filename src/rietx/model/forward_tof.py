@@ -1224,6 +1224,11 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              f"pattern is a time of flight in microseconds. The flight time of "
              f"a reflection comes from the bank's DIFC/DIFA/TZERO/DIFB, which "
              f"only a neutron_tof source carries.")
+    _require(instrument.background.kind != "manual",
+             "compile_tof_model(): a manual background's points are placed in "
+             "2θ on a constant-wavelength pattern, and a time-of-flight bank has "
+             "no 2θ axis to place them on. Use a Chebyshev background on a "
+             "time-of-flight bank.")
     require_intensity_basis(pattern, "compile_tof_model()")
     _require(restraint_weight_scale >= 0.0,
              f"restraint_weight_scale must be >= 0 "
@@ -1280,6 +1285,12 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              "monochromator box (box_a, box_b), a constant-wavelength line "
              "shape in degrees 2θ, and a time-of-flight bank has no "
              "monochromator. Set instrument.profile.box_a and box_b to None.")
+    _require(not any(eq.target == "tail_extent" for eq in instrument.peak_equations),
+             "compile_tof_model(): instrument.peak_equations declares a "
+             "tail_extent, a one-sided tail in degrees 2θ on a "
+             "constant-wavelength line (WP-2351), and a time-of-flight bank's "
+             "line carries its own rise and decay exponentials (profile_tof). "
+             "Remove the tail_extent equation.")
     for ip, phase in enumerate(structure.phases):
         _require(phase.preferred_orientation is None,
                  f"compile_tof_model(): phases.{ip} declares preferred "

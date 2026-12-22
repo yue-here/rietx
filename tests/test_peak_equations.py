@@ -99,6 +99,9 @@ def test_a_malformed_equation_is_refused_at_construction(build, fragment):
     ([_eq("shift", "a*l", a=0.1)], "belong to a phase's reflections"),
     ([_eq("shift", "a*wavelength", a=0.1)], "in hkl or wavelength goes on Phase"),
     ([_eq("shift", "a*cos(theta)", a=0.1), _eq("shift", "b", b=0.0)], "two equations"),
+    ([_eq("tail_extent", "a*h", a=0.1)], "belong to a phase's reflections"),
+    ([_eq("tail_extent", "a", a=-0.1), _eq("tail_extent", "b", b=0.0)],
+     "two equations"),
 ])
 def test_the_instrument_level_takes_a_shift_in_the_angle_alone(equations, fragment):
     data = rx.Instrument.bragg_brentano().model_dump(mode="json")
@@ -106,6 +109,20 @@ def test_the_instrument_level_takes_a_shift_in_the_angle_alone(equations, fragme
     with pytest.raises(ValidationError) as err:
         rx.Instrument.model_validate(data)
     assert fragment in str(err.value)
+
+
+def test_the_instrument_takes_a_shift_and_a_tail_and_a_phase_no_tail():
+    """WP-2351: ``tail_extent`` is the instrument's alone, beside its shift;
+    a phase's equation on it is refused, naming where it goes."""
+    data = rx.Instrument.bragg_brentano().model_dump(mode="json")
+    data["peak_equations"] = [_eq("shift", "a*cos(theta)", a=0.01).model_dump(mode="json"),
+                              _eq("tail_extent", "t*sin(2*theta)", t=-0.5)
+                              .model_dump(mode="json")]
+    ins = rx.Instrument.model_validate(data)
+    assert [eq.target for eq in ins.peak_equations] == ["shift", "tail_extent"]
+    with pytest.raises(ValidationError, match="belongs to the instrument") as err:
+        brucite(peak_equations=[_eq("tail_extent", "t", t=-0.1)])
+    assert "Instrument.peak_equations" in str(err.value)
 
 
 def test_a_coefficient_named_after_a_phase_field_is_refused():

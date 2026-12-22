@@ -75,7 +75,7 @@ def _read_cif(text: str) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "s.cif"
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         structure_from_cif(path, diagnostics=found)
     return found
 
@@ -211,7 +211,7 @@ def _read_prm(text: str, **options) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "sets.prm"
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         read_gsas_prm(path, diagnostics=found, **options)
     return found
 
@@ -230,30 +230,6 @@ def _profile_set_silent() -> list:
     return _read_prm(_prm() + _prcf_set(2, 3, _SET3), profile_set=1)
 
 
-def _instprm_geometry_fires() -> list:
-    """The HB2A neutron ``.instprm``, which states no ``Diff-type``."""
-    from rietx.io.instrument_profile import read_gsas2_instprm
-    from tests.test_gsas2_instprm import HB2A
-
-    found: list = []
-    read_gsas2_instprm(HB2A, diagnostics=found)
-    return found
-
-
-def _instprm_geometry_silent() -> list:
-    """A file that states its geometry, ``Diff-type:Bragg-Brentano``."""
-    from rietx.io.instrument_profile import read_gsas2_instprm
-
-    found: list = []
-    with tempfile.TemporaryDirectory() as tmp:
-        path = pathlib.Path(tmp) / "bb.instprm"
-        path.write_text("#GSAS-II instrument parameter file; do not add/delete items!\n"
-                        "Type:PXC\nLam:1.5405\nDiff-type:Bragg-Brentano\n"
-                        "Gonio. radius:217.5\n", encoding="utf-8")
-        read_gsas2_instprm(path, diagnostics=found)
-    return found
-
-
 # ------------------------------------------------------------- the history reader
 
 
@@ -266,7 +242,7 @@ def _load_log(n_trees: int) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "fit.jsonl"
-        path.write_text((line + "\n") * n_trees, encoding="utf-8")
+        path.write_text((line + "\n") * n_trees, encoding="utf-8", newline="\n")
         RefinementTree.load(path, diagnostics=found)
     return found
 
@@ -279,6 +255,67 @@ def _earlier_tree_fires() -> list:
 def _earlier_tree_silent() -> list:
     """The same log holding one tree."""
     return _load_log(1)
+
+
+def _shared_number(labels: tuple[str, ...]) -> list:
+    """The load of a log whose step ``n0000`` stands on one line per label."""
+    from rietx.history.tree import RefinementTree
+    from rietx.schemas.history import (
+        HistoryNode,
+        HistoryRecord,
+        NodeAction,
+        RefinementState,
+        TreeHeader,
+    )
+    from tests.test_refine_synthetic import perturbed_models
+
+    structure, instrument = perturbed_models()
+    state = RefinementState(structure=structure, instrument=instrument)
+    records = [HistoryRecord(record="header", header=TreeHeader(tree_id="t0"))]
+    records += [HistoryRecord(record="node", node=HistoryNode(
+        id="n0000", action=NodeAction(kind="root"), state=state, label=label))
+        for label in labels]
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "fit.jsonl"
+        path.write_text("".join(r.model_dump_json() + "\n" for r in records),
+                        encoding="utf-8", newline="\n")
+        RefinementTree.load(path, diagnostics=found)
+    return found
+
+
+def _clashing_step_fires() -> list:
+    """Two programs' steps under one number, as releases before WP-2397 wrote."""
+    return _shared_number(("one program's", "the other's"))
+
+
+def _clashing_step_silent() -> list:
+    """One line per number, and one line written twice alike, which loses nothing."""
+    return _shared_number(("a",)) + _shared_number(("a", "a"))
+
+
+def _last_line(tail: str) -> list:
+    """The load of a one-line log with ``tail`` after it."""
+    from rietx.history.tree import RefinementTree
+    from rietx.schemas.history import HistoryRecord, TreeHeader
+
+    line = HistoryRecord(record="header", header=TreeHeader(tree_id="t0")).model_dump_json()
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "fit.jsonl"
+        path.write_text(line + tail, encoding="utf-8", newline="\n")
+        RefinementTree.load(path, diagnostics=found)
+    return found
+
+
+def _last_line_fires() -> list:
+    """A log whose last write stopped part-way."""
+    return _last_line('\n{"record":"node","no')
+
+
+def _last_line_silent() -> list:
+    """A whole log that lacks only its last line break, which loses nothing."""
+    return _last_line("")
 
 
 # ------------------------------------------------------- the data-support check
@@ -565,7 +602,7 @@ def _wide_read(width: int) -> list:
         p.write_text("".join(
             "\t".join([f"{10 + 0.1 * i:.2f}", f"{100 + i}", "10.0"]
                       + [f"{i}"] * (width - 3)) + "\n"
-            for i in range(50)), encoding="utf-8")
+            for i in range(50)), encoding="utf-8", newline="\n")
         rx.read_pattern(p, diagnostics=found)
     return found
 
@@ -1035,7 +1072,7 @@ def _read_text_pattern(name: str, text: str) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / name
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         try:
             read_pattern(path, diagnostics=found)
         except TotalScatteringRefused:
@@ -1361,6 +1398,34 @@ def _not_counts_silent() -> list:
             + _not_counts_xy([1.37 * (500.0 + i % 7) for i in range(12)]))
 
 
+def _sub_poisson_reel(noise: bool) -> list:
+    """The NeXus reader's diagnostics for every scan of the test reel, drawn
+    as Poisson counts or left noise-free."""
+    import pytest
+
+    pytest.importorskip("h5py")
+    from rietx.io.readers import read_pattern
+    from tests.writers_hdf5 import reel, write_nexus
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        tt, block = reel(n_scans=2, noise=noise)
+        path = write_nexus(pathlib.Path(tmp) / "reel.nxs", tt, block)
+        for scan in range(len(block)):
+            read_pattern(path, scan=scan, diagnostics=found)
+    return found
+
+
+def _sub_poisson_fires() -> list:
+    """A reel of whole numbers with no counting noise in it."""
+    return _sub_poisson_reel(noise=False)
+
+
+def _sub_poisson_silent() -> list:
+    """The same reel drawn as Poisson counts."""
+    return _sub_poisson_reel(noise=True)
+
+
 def _pcr_limits(*limits: str) -> list:
     """The ``.pcr`` flags fixture with the given LINE-47 limits, built."""
     from rietx.io.projects.fullprof import read_fullprof_pcr, to_structure
@@ -1384,6 +1449,31 @@ def _binding_limit_silent() -> list:
     """The same scale inside its limit (info), and cell a = 5.0 on a limit
     that maps, so it is applied rather than reported."""
     return _pcr_limits((7, 1.0, 10.0), (5, 4.9, 5.0))
+
+
+def _pcr_occ(full: str, printed: str) -> list:
+    """``to_structure``'s diagnostics for the four-site phase with one site's
+    ``full`` columns printed as ``printed``."""
+    from rietx.io.projects.fullprof import read_fullprof_pcr, to_structure
+    from tests.test_projects_fullprof import _PHASE_SITES, _pcr, _phase
+
+    assert full in _PHASE_SITES
+    sites = _PHASE_SITES.replace(full, printed, 1)
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = _pcr(pathlib.Path(tmp), "occ.pcr", _phase(atoms=sites))
+        to_structure(read_fullprof_pcr(path), diagnostics=found)
+    return found
+
+
+def _occ_unequal_fires() -> list:
+    """Cr 0.4 % below the other sites, printed to five decimals."""
+    return _pcr_occ("0.31111  0.21111   0.50000", "0.31111  0.21111   0.49800")
+
+
+def _occ_unequal_silent() -> list:
+    """O2 one unit off in the last printed place, which is rounding."""
+    return _pcr_occ("0.36666  0.17777   1.00000", "0.36666  0.17777   0.99999")
 
 
 # ------------------------------------------------- a flight-time bank's ordinate
@@ -1411,7 +1501,7 @@ def _gsas_bank(header: tuple[str, ...] = (), *, time_map: bool = False) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "bank.gss"
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         rx.read_pattern(str(path), diagnostics=found)
     return found
 
@@ -1444,7 +1534,7 @@ def _topas_tof_flags(flag: str) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "tof.inp"
-        path.write_text(_HEAD + _PHASE + shape, encoding="utf-8")
+        path.write_text(_HEAD + _PHASE + shape, encoding="utf-8", newline="\n")
         topas_tof.to_tof_refinement(read_topas_inp(path), dataset=0,
                                     two_theta_bank_deg=90.0, diagnostics=found)
     return found
@@ -1696,6 +1786,27 @@ def _rows_dropped_silent() -> list:
     return _read_text_pattern("header_row.xy", text)
 
 
+def _recipe_background(drop: tuple[str, ...], refine: bool) -> list:
+    """The LaB6 recipe with ``drop`` taken out of its background block."""
+    import json
+
+    from rietx.io.recipe import read_recipe
+
+    path = ROOT / "tests" / "data" / "powderline" / "example_LaB6" / "input.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    cheb = doc["payload"]["background"]["chebyshev"]
+    cheb["refine_flag"] = refine
+    for key in drop:
+        del cheb[key]
+    return read_recipe(doc).diagnostics
+
+
+def _recipe_background_silent() -> list:
+    """Coefficients stated and held; and none stated, but refined."""
+    return (_recipe_background((), False)
+            + _recipe_background(("coefficients",), True))
+
+
 def _recipe_hump(sigma_centideg: float | None) -> list:
     """The LaB6 recipe's diagnostics, its background peak's Gaussian σ set to
     ``sigma_centideg`` (``None`` leaves the committed 1000, a 23.5° FWHM on a
@@ -1723,7 +1834,83 @@ def _hump_silent() -> list:
     return _recipe_hump(100.0) + list(read_recipe(drx).diagnostics)
 
 
+def _export_changed_fires() -> list:
+    """An exact Voigt, which the .pcr states as the TCH pseudo-Voigt."""
+    from rietx.io.projects.fullprof import from_structure
+    from tests.test_projects_fullprof import _cubic, _xray
+
+    inst = _xray(1.54)
+    inst.profile.shape = "voigt"
+    out: list = []
+    from_structure(_cubic("Mn"), instrument=inst, diagnostics=out, strict=False)
+    return out
+
+
+def _export_changed_silent() -> list:
+    """The same model at a state FullProf states exactly: the TCHZ shape, and a
+    displacement, transparency and polarisation it writes in its own terms."""
+    from rietx.io.projects.fullprof import from_structure
+    from tests.test_projects_fullprof import _cubic, _xray
+
+    inst = _xray(1.54)
+    inst.geometry.sample_displacement.value = 0.1
+    inst.geometry.sample_transparency.value = 0.002
+    inst.source.polarization.value = 0.9
+    out: list = []
+    from_structure(_cubic("Mn"), instrument=inst, diagnostics=out, strict=False)
+    return out
+
+
+# ------------------------------------------------- the manual background (WP-2382)
+
+
+def _held_points(raise_by: float) -> list:
+    """``refine._background_point_diagnostics`` on the synthetic broad-peak
+    LaB6 of ``tests/test_background_manual.py``, every height held on the
+    true background times ``raise_by``, read at the true model."""
+    import numpy as np
+
+    from rietx.model.forward import compile_model
+    from rietx.params.vector import ParameterTable
+    from rietx.refine import _background_point_diagnostics
+    from rietx.schemas.instrument import BackgroundManual
+    from rietx.schemas.structure import Structure
+    from tests.test_background_manual import (
+        BROAD,
+        TT,
+        _instrument,
+        _phase,
+        _simulate,
+        _true_background,
+    )
+
+    data, k = _simulate(BROAD)
+    xs = list(np.linspace(TT[0], TT[-1], 12))
+    hs = list(raise_by * np.interp(xs, TT, _true_background()))
+    structure = Structure(phases=[_phase(BROAD)])
+    structure.phases[0].scale.value = k
+    ins = _instrument(BackgroundManual.from_points(xs, hs))
+    table = ParameterTable(structure, ins)
+    assert len(table.set_held([f"instrument.background.h{i}" for i in range(12)],
+                              True)) == 12
+    model = compile_model(structure, ins, data)
+    y_calc = model.evaluate(table.decode(table.x0()))
+    return _background_point_diagnostics(model, table, y_calc)
+
+
+def _point_above_fires() -> list:
+    """Held 20 % above the true background: the curve sits above the data."""
+    return _held_points(1.2)
+
+
+def _point_above_silent() -> list:
+    """Held on the true background: every reading is noise."""
+    return _held_points(1.0)
+
+
 SILENCE: dict[str, Pair] = {
+    "BACKGROUND_POINT_ABOVE_DATA": Pair(
+        _point_above_fires, _point_above_silent, "tests/test_background_manual.py"),
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
     "CIF_SITE_LISTED_TWICE": Pair(
@@ -1735,6 +1922,8 @@ SILENCE: dict[str, Pair] = {
     "COMPARISON_UNCONVERGED": Pair(
         _comparison_fires, _comparison_silent,
         "tests/test_compare_freed.py (stub fits: the #1685 pair's fits take seconds)"),
+    "EXPORT_SETTING_CHANGED": Pair(
+        _export_changed_fires, _export_changed_silent, "tests/test_export_loss.py"),
     "EXTINCTION_SCREEN_UNRELIABLE": Pair(
         _screen_unreliable_fires, _screen_unreliable_silent,
         "tests/test_extinction_gate.py (stub screens: the gate's fits are 20 s each)"),
@@ -1746,14 +1935,18 @@ SILENCE: dict[str, Pair] = {
     "GEOMETRY_UNSTATED": Pair(
         _geometry_unstated_fires, _geometry_unstated_silent,
         "tests/test_geometry_unstated.py"),
+    "FULLPROF_OCCUPANCY_UNEQUAL": Pair(
+        _occ_unequal_fires, _occ_unequal_silent, "tests/test_projects_fullprof.py"),
     "FULLPROF_BINDING_LIMIT_NOT_APPLIED": Pair(
         _binding_limit_fires, _binding_limit_silent, "tests/test_projects_fullprof_flags.py"),
-    "GSAS2_INSTPRM_GEOMETRY_ASSUMED": Pair(
-        _instprm_geometry_fires, _instprm_geometry_silent, "tests/test_gsas2_instprm.py"),
     "GSAS_PRM_PROFILE_SET_DEFAULTED": Pair(
         _profile_set_fires, _profile_set_silent, "tests/test_gsas_prm.py"),
+    "HISTORY_CLASHING_STEP_SKIPPED": Pair(
+        _clashing_step_fires, _clashing_step_silent, "tests/test_history.py"),
     "HISTORY_EARLIER_TREE_SKIPPED": Pair(
         _earlier_tree_fires, _earlier_tree_silent, "tests/test_history.py"),
+    "HISTORY_LAST_LINE_SKIPPED": Pair(
+        _last_line_fires, _last_line_silent, "tests/test_one_writer.py"),
     "INDEX_VOLUME_TOO_LARGE": Pair(
         _volume_large_fires, _volume_silent, "tests/test_indexing_consensus.py"),
     "INDEX_VOLUME_TOO_SMALL": Pair(
@@ -1776,6 +1969,8 @@ SILENCE: dict[str, Pair] = {
         _parametric_range_fires, _parametric_range_silent, "tests/test_parametric_series.py"),
     "PATTERN_INTENSITY_NOT_COUNTS": Pair(
         _not_counts_fires, _not_counts_silent, "tests/test_readers_robust.py"),
+    "PATTERN_SUB_POISSON": Pair(
+        _sub_poisson_fires, _sub_poisson_silent, "tests/test_reader_hdf5.py"),
     "PATTERN_INTENSITY_BASIS_UNKNOWN": Pair(
         _basis_unknown_fires, _basis_unknown_silent, "tests/test_tof_intensity_basis.py"),
     "VARIABLE_NOT_FREED": Pair(
@@ -1868,6 +2063,10 @@ SILENCE: dict[str, Pair] = {
     "PATTERN_ROWS_DROPPED": Pair(
         _rows_dropped_fires, _rows_dropped_silent,
         "tests/test_readers_robust.py::test_a_numeric_header_row_is_dropped_and_reported_by_line"),
+    "RECIPE_BACKGROUND_HELD_AT_ZERO": Pair(
+        functools.partial(_recipe_background, ("coefficients",), False),
+        _recipe_background_silent,
+        "tests/test_recipe.py::test_a_background_with_a_count_and_nothing_else_is_held_at_zero_and_warns"),
     "RECIPE_BACKGROUND_PEAK_DEGENERATE": Pair(
         functools.partial(_recipe_hump, None), _hump_silent,
         "tests/test_recipe.py::test_the_degenerate_hump_is_warned_about"),

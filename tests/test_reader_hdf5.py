@@ -18,10 +18,14 @@ import pytest
 import rietx as rx
 from rietx._about import DIST_NAME, HDF5_EXTRA
 from rietx.io.formats.base import ScanNotChosen
+from rietx.io.formats.hdf5 import SUB_POISSON_MIN_POINTS
 from rietx.io.readers import identify_format, list_scans
 from tests.writers_hdf5 import (
+    add_count_time,
+    add_monochromator,
     reel,
     write_bare_hdf5,
+    write_legacy_nexus,
     write_nexus,
     write_weights_hdf5,
 )
@@ -96,8 +100,9 @@ def test_no_scan_named_on_a_reel_is_refused_and_lists_the_scans(tmp_path):
 def test_a_scan_past_the_reel_is_refused_naming_the_file(tmp_path):
     tt, block = reel(n_scans=3)
     path = write_nexus(tmp_path / "reel.nxs", tt, block)
-    with pytest.raises(ValueError, match=r"reel\.nxs holds 3 scan"):
+    with pytest.raises(ValueError, match=r"reel\.nxs holds 3 scan") as r:
         rx.read_pattern(path, scan=3)
+    assert "numbered 0 to 2" in str(r.value)        # the last scan, not past it
 
 
 def test_the_declaration_sets_the_orientation_not_the_shape(tmp_path):
@@ -303,6 +308,28 @@ def test_a_bare_q_axis_is_refused_by_name_and_by_span(tmp_path):
                                         axis_name="x"))
 
 
+def test_a_bare_axis_narrower_than_a_2theta_scan_is_refused(tmp_path):
+    """The span test is a width, hi − lo: 10–12° is too narrow for a powder
+    scan and fits a Q axis, so it is refused as either, whatever its sum."""
+    _, block = reel(n_scans=2)
+    narrow = np.linspace(10.0, 12.0, block.shape[1])
+    with pytest.raises(ValueError, match="cannot say which"):
+        rx.read_pattern(write_bare_hdf5(tmp_path / "w.h5", narrow, block,
+                                        axis_name="x"))
+
+
+def test_a_short_line_too_narrow_for_q_is_not_taken_for_an_axis(tmp_path):
+    """A 1-D line of 0.6–1.2 matching the scan dimension spans under 1 Å⁻¹, so
+    it is no Q axis, and the 2θ axis is the one way to read the block."""
+    tt, block = reel(n_scans=4)
+    path = write_bare_hdf5(tmp_path / "aux.h5", tt, block, axis_name="x")
+    with h5py.File(path, "a") as f:
+        f["entry1/data/aux"] = np.linspace(0.6, 1.2, block.shape[0])
+    pat, found = _read(path, scan=2)
+    assert [d.code for d in found] == ["PATTERN_X_AXIS_ASSUMED"]
+    assert pat.intensity == list(block[2])
+
+
 def test_a_file_of_weight_matrices_is_refused(tmp_path):
     """The machine-learning trap: 256×256 blocks with 256-long vectors beside
     them, none monotonic, so no axis and no reel."""
@@ -365,7 +392,8 @@ def test_a_2d_signal_whose_axes_name_one_axis_is_refused(legacy, tmp_path):
     path = _short_axes_reel(tmp_path / "short.nxs", block, tt, legacy=legacy)
     with pytest.raises(ValueError, match="names 1 axis for its 2-D signal") as r:
         rx.read_pattern(path, scan=5)
-    assert "two_theta_indices" in str(r.value) and "short.nxs" in str(r.value)
+    assert "'two_theta_indices' is not given" in str(r.value)
+    assert "short.nxs" in str(r.value)
 
 
 def test_a_short_axes_list_with_its_indices_reads(tmp_path):
@@ -543,3 +571,321 @@ def test_a_found_span_that_fits_both_2theta_and_q_is_read_and_names_q(tmp_path):
                                      axis_name="x"), scan=0)
     assert [d.code for d in found] == ["PATTERN_X_AXIS_ASSUMED"]
     assert "momentum transfer" not in found[0].message
+
+
+# ------------------------------------------------- the Poisson self-check
+def test_a_noise_free_block_of_whole_numbers_is_read_and_reported(tmp_path):
+    """Issue #1618 item 1: whole numbers are read as counts, and a block with
+    no counting noise in it says so.  A report, never a refusal: the pattern
+    and its Poisson σ come back as the counts rule gives them."""
+    tt, block = reel(n_scans=2, noise=False)
+    pat, found = _read(write_nexus(tmp_path / "sim.nxs", tt, block), scan=1)
+    assert pat.intensity == list(block[1]) and pat.sigma is None
+    assert [d.code for d in found] == ["PATTERN_SUB_POISSON"]
+    note = found[0]
+    assert note.level == "warning" and note.where == ["sigma"]
+    assert note.value == pytest.approx(0.0)
+    assert "sim.nxs scan 1" in note.message
+    assert "errors dataset" in note.suggestion
+    # the prototype's form, the adjacent difference's spread against
+    # √(2·mean), reads this block as noisier than counts: its peak flanks
+    # dominate, which is why the check takes the DER_SNR median instead
+    y = block[1]
+    assert np.sqrt(np.sum(np.diff(y) ** 2) / np.sum(y[1:] + y[:-1])) > 1.0
+
+
+@pytest.mark.parametrize("mean", [0.05, 0.5, 2.0, 30.0, 1e4])
+def test_poisson_counts_at_any_level_read_silently(mean, tmp_path):
+    """The null: measured counts sit at a noise ratio near 1, from an
+    almost empty scan to a strong one, so none of them is reported."""
+    rng = np.random.default_rng(7)
+    # an almost empty scan needs more points for the check to speak at all:
+    # a stencil of three zero counts is no evidence and is left out
+    n = SUB_POISSON_MIN_POINTS + 4 if mean >= 2.0 else 1200
+    tt = np.linspace(10.0, 80.0, n)
+    expected = mean * (1.0 + 5.0 * np.exp(-0.5 * ((tt - 40.0) / 0.2) ** 2))
+    block = rng.poisson(expected, size=(50, n)).astype(np.float64)
+    # the null is tested only where the check runs, so most scans must reach it
+    stencil = 4.0 * block[:, 2:-2] + block[:, :-4] + block[:, 4:]
+    assert np.mean((stencil > 0).sum(axis=1) >= SUB_POISSON_MIN_POINTS) > 0.8
+    path = write_nexus(tmp_path / "counts.nxs", tt, block)
+    for scan in range(len(block)):
+        _, found = _read(path, scan=scan)
+        assert found == [], (scan, [d.message for d in found])
+
+
+def test_a_block_with_esds_or_a_rate_is_not_checked(tmp_path):
+    """The check asks whether the Poisson σ fits, so it runs only where that σ
+    is applied: a declared errors dataset is the σ, and a rate's is withheld."""
+    tt, block = reel(n_scans=1, noise=False)
+    _, found = _read(write_nexus(tmp_path / "esd.nxs", tt, block[0],
+                                 errors=np.sqrt(block[0])))
+    assert found == []
+    _, found = _read(write_nexus(tmp_path / "rate.nxs", tt, block[0] / 3.7))
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED"]
+
+
+def test_an_errors_dataset_with_no_positive_entry_is_checked(tmp_path):
+    """An errors dataset of zeros states no weight, so read_pattern drops it
+    and the Poisson σ applies: the self-check runs as it does with none."""
+    tt, block = reel(n_scans=1, noise=False)
+    pat, found = _read(write_nexus(tmp_path / "zero.nxs", tt, block[0],
+                                   errors=np.zeros_like(block[0])))
+    assert pat.sigma is None
+    assert sorted(d.code for d in found) == ["PATTERN_SIGMA_NONPOSITIVE",
+                                             "PATTERN_SUB_POISSON"]
+
+
+def test_a_scan_too_short_to_judge_is_not_checked(tmp_path):
+    tt, block = reel(n_scans=1, n_points=SUB_POISSON_MIN_POINTS + 3,
+                     noise=False)
+    _, found = _read(write_nexus(tmp_path / "short.nxs", tt, block[0]))
+    assert found == []
+    tt, block = reel(n_scans=1, n_points=SUB_POISSON_MIN_POINTS + 4,
+                     noise=False)
+    _, found = _read(write_nexus(tmp_path / "enough.nxs", tt, block[0]))
+    assert [d.code for d in found] == ["PATTERN_SUB_POISSON"]
+
+
+@pytest.mark.parametrize("name", [
+    "srm1976a_corundum_xpert.xy",          # lab X-ray, PANalytical
+    "rigaku_zno_counts.rasx",              # lab X-ray, Rigaku
+    "gsas2_d1b_ba6co6.xye",                # neutrons, D1B: the lowest, 0.46
+    "gsas2_llb3t2_prsrmno_10K.gda",        # neutrons, LLB
+])
+def test_measured_whole_count_patterns_stay_under_the_threshold(name):
+    """The threshold against real counts: whole-count patterns from other
+    readers, put through the same check, never report.  The two neutron
+    patterns read 0.46 and 0.57, below raw counts' 1, which is why the
+    threshold sits at a quarter and not a half."""
+    from pathlib import Path
+
+    from rietx.io.formats import hdf5
+
+    pat = rx.read_pattern(Path(__file__).parent / "data" / name, diagnostics=[])
+    assert pat.sigma is None
+    found = []
+    hdf5._sub_poisson(np.asarray(pat.intensity), path=Path(name), index=0,
+                      diagnostics=found)
+    assert found == []
+
+
+# ---------------------------------------- the legacy @axis attribute (#1618)
+@pytest.mark.parametrize("tt_number,series_number", [(1, 2), (2, 1)])
+def test_a_legacy_axis_declaration_reads_whichever_way_it_counts(
+        tt_number, series_number, tmp_path):
+    """``@axis=N`` marks the axes; the manual counts N from the
+    fastest-varying dimension and other writers from the first, and on a
+    reel whose dimensions differ in length both read the same file."""
+    tt, block = reel(n_scans=3)
+    path = write_legacy_nexus(tmp_path / "old.nxs", tt, block,
+                              axis_number=tt_number,
+                              series=("temperature", [300.0, 350.0, 400.0], "K"),
+                              series_number=series_number)
+    pat, found = _read(path, scan=1)
+    assert found == []                              # a declaration: silent
+    assert pat.intensity == list(block[1])
+    assert pat.metadata["scan_axis"] == "two_theta [degrees]"
+    assert pat.metadata["temperature_k"] == "350.0"
+    assert [s.temperature_k for s in list_scans(path)] == [300.0, 350.0, 400.0]
+
+
+def test_a_legacy_axis_on_a_1d_signal_reads(tmp_path):
+    tt, block = reel(n_scans=1)
+    pat, found = _read(write_legacy_nexus(tmp_path / "one.nxs", tt, block[0]))
+    assert found == [] and pat.intensity == list(block[0])
+
+
+def test_a_legacy_axis_on_a_square_reel_is_refused(tmp_path):
+    """Square, the two ways of counting N put 2θ on different dimensions,
+    and nothing in the file says which the writer meant."""
+    tt, block = reel(n_scans=300, n_points=300)
+    path = write_legacy_nexus(tmp_path / "sq.nxs", tt, block)
+    with pytest.raises(ValueError, match="square signal") as r:
+        rx.read_pattern(path, scan=0)
+    assert "sq.nxs" in str(r.value) and "@axes" in str(r.value)
+    assert "(300, 300)" in str(r.value) and "slowest-varying" in str(r.value)
+
+
+def test_a_square_reel_with_axes_beside_the_legacy_attribute_reads(tmp_path):
+    """The refusal is only for a file with no ``@axes``: where the group
+    declares one, it settles the order and the legacy marks are not read."""
+    h5py = pytest.importorskip("h5py")
+    tt, block = reel(n_scans=300, n_points=300)
+    path = write_legacy_nexus(tmp_path / "both.nxs", tt, block)
+    with h5py.File(path, "r+") as f:
+        marked = []
+        f.visititems(lambda name, obj: marked.append(name)
+                     if "axis" in obj.attrs else None)
+        (axis,) = marked
+        f[axis].parent.attrs["axes"] = [".", axis.rsplit("/", 1)[-1]]
+    pat = rx.read_pattern(path, scan=1)
+    assert pat.intensity == list(block[1])
+
+
+def test_two_scales_on_one_legacy_axis_need_primary(tmp_path):
+    tt, block = reel(n_scans=1)
+    path = write_legacy_nexus(tmp_path / "two.nxs", tt, block[0],
+                              extra=("channel", np.arange(tt.size), 1, None))
+    with pytest.raises(ValueError, match="not exactly one of them carries "
+                                         "@primary=1"):
+        rx.read_pattern(path)
+    with h5py.File(path, "a") as f:                     # the positive arm
+        f["entry/data/two_theta"].attrs["primary"] = 1
+        f["entry/data/channel"].attrs["primary"] = 2
+    pat, found = _read(path)
+    assert found == [] and pat.metadata["scan_axis"] == "two_theta [degrees]"
+
+
+def test_a_legacy_axis_whose_length_fits_no_dimension_is_refused(tmp_path):
+    tt, block = reel(n_scans=1)
+    path = write_legacy_nexus(tmp_path / "bad.nxs", tt[:-5], block[0])
+    with pytest.raises(ValueError, match="no dimension of the signal"):
+        rx.read_pattern(path)
+
+
+# ------------------------------------------- a rate's counting time (#1618)
+def _rate_reel(tmp_path, name="rate.nxs"):
+    tt, counts = reel(n_scans=2)
+    return tt, counts, write_nexus(tmp_path / name, tt, counts / 3.7,
+                                   signal_units="counts/s")
+
+
+@pytest.mark.parametrize("value,units", [(3.7, "s"), (3700.0, "ms"),
+                                         (3.7, "seconds"),
+                                         (3.7e6, "\u00b5s")])
+def test_a_rate_with_its_stated_counting_time_gets_sigma(value, units,
+                                                         tmp_path):
+    """σ of a rate is √(c)/t for the count c = y·t, the time read from an
+    NXdetector's count_time with its unit."""
+    _, counts, path = _rate_reel(tmp_path)
+    add_count_time(path, value, units=units)
+    pat, found = _read(path, scan=1)
+    assert found == []
+    assert pat.sigma == pytest.approx(list(np.sqrt(counts[1]) / 3.7))
+
+
+def test_a_counting_time_per_scan_is_read_for_its_scan(tmp_path):
+    tt, counts = reel(n_scans=2)
+    rates = counts / np.array([[2.0], [5.0]])
+    path = write_nexus(tmp_path / "two.nxs", tt, rates)
+    add_count_time(path, [2.0, 5.0], nx_class="NXmonitor",
+                   group="entry/monitor")
+    for scan, t in ((0, 2.0), (1, 5.0)):
+        pat, found = _read(path, scan=scan)
+        assert found == []
+        assert pat.sigma == pytest.approx(list(np.sqrt(counts[scan]) / t))
+
+
+@pytest.mark.parametrize("units,why", [
+    (None, "states no unit of time"),
+    ("degrees", "states no unit of time"),
+])
+def test_a_counting_time_with_no_time_unit_is_not_used(units, why, tmp_path):
+    _, _, path = _rate_reel(tmp_path)
+    add_count_time(path, 3.7, units=units)
+    pat, found = _read(path, scan=0)
+    assert pat.sigma is None
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED"]
+    assert why in found[0].message
+
+
+def test_counting_times_that_disagree_are_not_chosen_between(tmp_path):
+    _, _, path = _rate_reel(tmp_path)
+    add_count_time(path, 3.7)
+    add_count_time(path, 7.4, nx_class="NXmonitor", group="entry/monitor")
+    pat, found = _read(path, scan=0)
+    assert pat.sigma is None
+    assert "disagree" in found[0].message
+    assert "/entry/monitor/count_time = 7.4 s" in found[0].message
+
+
+def test_a_counting_time_the_rates_contradict_is_not_used(tmp_path):
+    """The arithmetic measures the stated time: 2 s does not make these
+    rates whole numbers, so σ is withheld and the message says so."""
+    _, _, path = _rate_reel(tmp_path)
+    add_count_time(path, 2.0)
+    pat, found = _read(path, scan=0)
+    assert pat.sigma is None
+    assert "a counting time of 2 s per point does not make them whole" \
+        in found[0].message
+
+
+def test_a_rate_with_no_counting_time_says_what_the_file_lacks(tmp_path):
+    _, _, path = _rate_reel(tmp_path)
+    _, found = _read(path, scan=0)
+    assert "NXmonitor or NXdetector count_time" in found[0].message
+
+
+def test_an_axis_in_microseconds_is_refused_as_a_flight_time(tmp_path):
+    """The micro sign normalised away once, so "µs" read as "s" and the
+    axis as an unclassified 2θ."""
+    tt, block = reel(n_scans=1)
+    for units in ("µs", "μs"):
+        path = write_nexus(tmp_path / "t.nxs", tt, block[0], axis_name="x",
+                           axis_units=units)
+        with pytest.raises(ValueError, match="flight time"):
+            rx.read_pattern(path)
+
+
+# ------------------------------------------------- the wavelength (#1618)
+@pytest.mark.parametrize("units", ["angstrom", "Å", "Angstroms"])
+def test_a_monochromator_wavelength_in_angstrom_is_recorded(units, tmp_path):
+    tt, block = reel(n_scans=2)
+    path = add_monochromator(write_nexus(tmp_path / "w.nxs", tt, block),
+                             0.4139, units=units)
+    pat, found = _read(path, scan=0)
+    assert found == [] and pat.metadata["wavelength"] == "0.4139"
+
+
+def test_a_wavelength_per_scan_is_read_for_its_scan(tmp_path):
+    tt, block = reel(n_scans=2)
+    path = add_monochromator(write_nexus(tmp_path / "w.nxs", tt, block),
+                             [0.41, 0.62])
+    assert _read(path, scan=1)[0].metadata["wavelength"] == "0.62"
+
+
+@pytest.mark.parametrize("units", [None, "nm", "keV"])
+def test_a_wavelength_not_stated_in_angstrom_is_left_out(units, tmp_path):
+    """Recorded as the file states it, so a value needing a conversion, or
+    one with no unit, is not recorded at all."""
+    tt, block = reel(n_scans=2)
+    path = add_monochromator(write_nexus(tmp_path / "w.nxs", tt, block),
+                             0.04139, units=units)
+    assert "wavelength" not in _read(path, scan=0)[0].metadata
+
+
+def test_two_monochromators_that_disagree_record_no_wavelength(tmp_path):
+    tt, block = reel(n_scans=2)
+    path = add_monochromator(write_nexus(tmp_path / "w.nxs", tt, block), 0.41)
+    add_monochromator(path, 0.62, group="entry/instrument/analyser")
+    assert "wavelength" not in _read(path, scan=0)[0].metadata
+    add_monochromator(path, 0.41, group="entry/instrument/second")
+    with h5py.File(path, "a") as f:
+        del f["entry/instrument/analyser"]
+    assert _read(path, scan=0)[0].metadata["wavelength"] == "0.41"
+
+
+@pytest.mark.parametrize("stated,recorded", [("neutron", "neutron"),
+                                             ("x-ray", "xray")])
+def test_a_source_probe_is_recorded_beside_the_wavelength(stated, recorded,
+                                                         tmp_path):
+    """A neutron file's wavelength would otherwise pre-fill an X-ray
+    instrument in the import wizard, which reads ``probe`` to decline."""
+    tt, block = reel(n_scans=2)
+    path = add_monochromator(write_nexus(tmp_path / "n.nxs", tt, block), 1.594)
+    with h5py.File(path, "a") as f:
+        g = f.require_group("entry/instrument/source")
+        g.attrs["NX_class"] = "NXsource"
+        g["probe"] = stated
+    meta = _read(path, scan=0)[0].metadata
+    assert meta["probe"] == recorded and meta["wavelength"] == "1.594"
+
+
+def test_an_axis_in_microradians_is_refused_as_radians(tmp_path):
+    tt, block = reel(n_scans=1)
+    for units in ("µrad", "μrad", "urad"):
+        path = write_nexus(tmp_path / "r.nxs", tt, block[0], axis_name="x",
+                           axis_units=units)
+        with pytest.raises(ValueError, match="radians"):
+            rx.read_pattern(path)

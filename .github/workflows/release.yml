@@ -37,9 +37,9 @@ name: Release
 #
 # The `pypi` environment is the human gate.  Add yourself as a required
 # reviewer in Settings -> Environments -> pypi, and the run pauses there: that
-# approval is where the project's pre-upload gate (nightly.yml's Windows and
-# `middle` jobs green on this commit) is asserted by a person, since no
-# workflow can wait 2 h for a nightly.  The tag-on-main check below is the
+# approval is where the project's pre-upload gate (nightly.yml's `full`, Windows
+# and `middle` jobs green on this commit) is asserted by a person, since no
+# workflow can wait 2-4 h for a nightly.  The tag-on-main check below is the
 # other half of it —
 # main is branch-protected, so a commit that is on main has already passed
 # lint and the fast suite on 3.11 and 3.14 plus jax (3.12 and 3.13 run
@@ -96,6 +96,18 @@ jobs:
 
       - name: twine check
         run: uvx twine check dist/*
+
+      - name: Each artifact is well under PyPI's 100 MB per file
+        # PyPI refused 1.14.0's 131 MB sdist after its wheel was already up, so
+        # the size is checked here, before anyone approves.  Both files are
+        # about 7.5 MB.  *(Chosen: WP-2377, 2026-12-16 — 50 MB: the most one
+        # release has added is 42 MB, so a file that passes still uploads after
+        # another release like that one.)*
+        run: |
+          ls -l dist
+          big=$(find dist -type f -size +50M)
+          test -z "$big" \
+            || { echo "::error::over 50 MB: $big. Find what grew (pyproject.toml, the sdist's only-include)"; exit 1; }
 
       - uses: actions/upload-artifact@v7
         with:
