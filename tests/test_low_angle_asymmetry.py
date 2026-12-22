@@ -227,7 +227,9 @@ def test_every_suggestion_names_the_tied_lowest_line_test(arms):
         assert "one tied S/L = H/L" in d.suggestion, (arm, d.suggestion)
         assert "FWHM, pseudo-Voigt eta and position" in d.suggestion, arm
         assert "systematic on the moment" in d.suggestion, arm
-        assert "not by Rwp" in d.suggestion, arm
+        assert "(not Rwp)" in d.suggestion, arm
+        # said once (#1493 round 3, follow-up 1): no closing restatement
+        assert "Judge by the line's shape" not in d.suggestion, arm
 
 
 def _derivative_error(arms, step):

@@ -1442,16 +1442,15 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
                 for name, r, v in zip(("S/L", "H/L"), refined, (sl, hl))]
         message += f" In this fit the axial aperture {said[0]} and {said[1]}."
         suggestion = (
-            "The axial asymmetry was refined in this fit, and the lowest "
-            "lines it was fitted on, where it is largest, are the "
+            "Before quoting the moment, refine the asymmetry as one tied "
+            "S/L = H/L and compare the lowest line's drawn and observed "
+            "FWHM, pseudo-Voigt eta and position (not Rwp), since the "
+            "lowest lines it was fitted on, where it is largest, are the "
             "magnetic-only lines listed, whose shape also carries the "
-            "moment's form factor and any magnetic broadening. Before "
-            "quoting the moment, refine it as one tied S/L = H/L and "
-            "compare the lowest line's drawn and observed FWHM, "
-            "pseudo-Voigt eta and position: adopt the refined value where "
-            "all three agree; otherwise hold the value you started from and "
-            "quote the shift above as a systematic on the moment. Judge by "
-            "the line's shape, not by Rwp.")
+            "moment's form factor and any magnetic broadening: adopt the "
+            "refined value where all three agree; otherwise hold the value "
+            "you started from and quote the shift above as a systematic on "
+            "the moment.")
     elif sl == 0.0 and hl == 0.0:
         # the name says what the geometry denies, not what the reader did:
         # with the apertures held at 0 nothing was set
@@ -1461,24 +1460,21 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
             "instrument at this wavelength, in the same container and fill, "
             "or refine it here as one tied S/L = H/L. Whatever the source, "
             "before quoting the moment compare the lowest line's drawn and "
-            "observed FWHM, pseudo-Voigt eta and position under it: adopt "
-            "the value where all three agree; otherwise keep it out and "
-            "quote the shift above as a systematic on the moment. Judge by "
-            "the line's shape, not by Rwp.")
+            "observed FWHM, pseudo-Voigt eta and position under it (not "
+            "Rwp): adopt the value where all three agree; otherwise keep it "
+            "out and quote the shift above as a systematic on the moment.")
     else:
         # set and held: something was set, and this fit cannot tell from
         # where, so the advice is to check it on the lowest line
         message += f" The axial apertures are held at S/L {sl:.4g}, H/L {hl:.4g}."
         suggestion = (
-            "The axial apertures are held nonzero, so an asymmetry is "
-            "already drawn; this finding cannot tell whether it came from a "
-            "standard, an instrument file or an earlier fit on these "
-            "magnetic lines. Before quoting the moment, refine one tied "
-            "S/L = H/L and compare the lowest line's drawn and observed "
-            "FWHM, pseudo-Voigt eta and position: adopt it where all three "
-            "agree; otherwise keep the held values and quote the shift "
-            "above as a systematic on the moment. Judge by the line's "
-            "shape, not by Rwp.")
+            "Before quoting the moment, refine one tied S/L = H/L and "
+            "compare the lowest line's drawn and observed FWHM, pseudo-Voigt "
+            "eta and position (not Rwp), since this finding cannot tell "
+            "whether the held asymmetry came from a standard, an instrument "
+            "file or an earlier fit on these magnetic lines: adopt it where "
+            "all three agree; otherwise keep the held values and quote the "
+            "shift above as a systematic on the moment.")
     # the moment is the number the shift lands on, so ``where`` names it:
     # every moment-carrying site of the phases whose magnetic-only lines are
     # listed (the apertures alone read ``info`` under the magnetic purpose)
