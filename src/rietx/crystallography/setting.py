@@ -518,40 +518,59 @@ def _niggli(G: np.ndarray):
 
 def _too_oblique(phase, step: str = "setting") -> str:
     """:func:`standard_setting`'s refusal when the phase's basis is too oblique
-    for float64 (#2283), naming the re-set that is the fix.
+    for float64 (#2283), naming the re-set to try and that its answer is to be
+    checked: a cell whose volume is finite but wrong is not caught here.
 
     ``step`` says where the call failed: ``"setting"``, the probe failed in the
-    phase's own axes and on a reduced basis; ``"cell"``, rule 3's Niggli
-    reduction (triclinic groups) refused the cell in the standard setting's
-    axes.  The re-set is read off the phase's own cell, not the metric
+    phase's own axes and on a reduced basis, or its averaged metric is not
+    positive definite; ``"cell"``, rule 3's Niggli reduction (triclinic groups)
+    refused the cell in the standard setting's axes.  The re-set is read off the phase's own cell, not the metric
     averaged over its group: measured on three synthetic re-sets (C 1 2/c 1,
     P m m m, I m m m, largest elements 153, 336 and 128), the cell reduces correctly
     while the averaged metric, written back as six numbers, has a volume of
     NaN.
     """
+    from ..indexing.reduce import reduce_cell
+
     if step == "cell":
-        head = (f"standard_setting: rule 3 cannot reduce the cell of {phase.space_group!r}: "
-                f"the phase's basis is too oblique for the Niggli reduction in float64 "
-                f"(the cell's six numbers in the standard setting's axes have no finite, "
-                f"positive volume, or reduce to a cell that has none). ")
+        head = (f"standard_setting: rule 3 cannot reduce the cell of {phase.space_group!r} in "
+                f"float64, which can happen where the basis is very oblique. ")
     else:
         head = (f"standard_setting: no exact standard setting for {phase.space_group!r}: the "
-                f"phase's basis is too oblique for the setting search in float64 (the "
-                f"probe failed in its axes and on a reduced basis of its lattice). ")
+                f"search failed in float64, in the phase's axes and on a reduced basis, which "
+                f"can happen where the basis is very oblique. ")
     try:
+        reduce_cell(_six_numbers(phase), "P")  # as the caller wrote it, for the reason's text
         P = _niggli(_phase_metric(phase))
-    except _LostLattice:  # reduce_cell refused these six numbers too
-        tail = ("Its own six cell numbers no longer fix a lattice in float64 "
-                "(reduce_cell refused them), so no re-set can be read off them: restate the "
-                "phase from its source in a less oblique basis.")
+    except ValueError as error:
+        tail = (f"The phase's own cell fixes no lattice in float64, so no re-set can be read "
+                f"off it: restate the phase from its source. The reason given: {error}")
     else:
         P = [[int(v) for v in row] for row in P]
         tail = (f"Re-set the phase to its reduced basis first: "
-                f"standard_setting(change_basis(phase, {P})).")
-    if step == "cell":
+                f"standard_setting(change_basis(phase, {P})). Check the cell it returns "
+                f"against the phase's source: the re-set is read off the same rounded "
+                f"numbers, and where they no longer fix the lattice it answers a wrong "
+                f"cell with nothing said.")
+    if step == "cell" and _keeps_its_axes(phase):
         tail += (" Or keep the phase's own axes, with no rule-3 cell: "
                  "standard_setting(phase, reduce_cell=False).")
     return head + tail
+
+
+def _six_numbers(phase) -> tuple[float, ...]:
+    c = phase.cell
+    return tuple(float(getattr(c, k).value) for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+
+
+def _keeps_its_axes(phase) -> bool:
+    """Whether ``standard_setting(phase, reduce_cell=False)`` answers with six finite
+    numbers, asked before :func:`_too_oblique` offers it."""
+    try:
+        kept = standard_setting(phase, reduce_cell=False)
+    except (ValueError, RuntimeError):
+        return False
+    return bool(np.all(np.isfinite(_six_numbers(kept.phase))))
 
 
 def _reset_monoclinic(G: np.ndarray):

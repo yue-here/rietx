@@ -62,6 +62,7 @@ the search needs both.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -254,14 +255,16 @@ def reduce_cell(cell: tuple[float, ...], centring: str = "P", *,
     fail every comparison), or the reduction comes back as a cell whose own
     volume is not (the input's volume can be finite and wrong).  Before this
     the cell came back unreduced, or as a cell thousands of Å long, with
-    nothing said.  The fix is the caller's: give the cell in a less oblique
+    nothing said, and on some oblique cells whose volume gemmi rounds to 0
+    (x86-64) it came back right; the six numbers do not tell which.  The fix is the caller's: give the cell in a less oblique
     basis, for instance reduce it before the change of basis that made it
     oblique.
     """
     import gemmi
 
+    cell = tuple(cell)
+    _refuse_lost_lattice(cell, _volume(cell))
     uc = gemmi.UnitCell(*cell)
-    _refuse_lost_lattice(cell, uc.volume)
     eps = NIGGLI_EPS_RELATIVE * uc.volume ** (1.0 / 3.0)
     gv = gemmi.GruberVector(uc, centring, track_change_of_basis=True)
     already = gv.is_niggli(eps) if kind == "niggli" else gv.is_buerger()
@@ -278,22 +281,40 @@ def reduce_cell(cell: tuple[float, ...], centring: str = "P", *,
     else:
         image = _metric_image(cell, op.triplet())
     reduced = _cell_from_metric(image)
-    _refuse_lost_lattice(cell, uc.volume, gemmi.UnitCell(*reduced).volume, reduced)
+    _refuse_lost_lattice(cell, uc.volume, _volume(reduced), reduced)
     return ReducedCell(
         cell=reduced,
         change_of_basis=op.triplet(), centring=centring, kind=kind,
         already_reduced=already)
 
 
+def _volume(cell) -> float:
+    """gemmi's volume of ``cell``, 0.0 where an angle is straight and NaN where
+    one is not finite.
+
+    An angle whose cosine is ±1 in float64 puts two axes on one line, so the
+    cell spans no volume.  gemmi is not asked there: it reports a volume of
+    1.0 for γ = 0°, and raises its own "Impossible angle" for α or β = 0°.
+    """
+    import gemmi
+
+    if not all(math.isfinite(angle) for angle in cell[3:]):
+        return math.nan
+    if any(abs(math.cos(math.radians(angle))) == 1.0 for angle in cell[3:]):
+        return 0.0
+    return gemmi.UnitCell(*cell).volume
+
+
 def _refuse_lost_lattice(cell, volume: float, reduced_volume: float | None = None,
                          reduced=None) -> None:
     """Raise when a volume is not finite and positive (:func:`reduce_cell`, #2283).
 
-    ``volume`` is gemmi's for the input; ``reduced_volume``, when given, is
-    gemmi's for the cell the reduction returned.  A lattice has a finite,
-    positive volume in every basis, so either failing means the six numbers
-    have lost the lattice to float64 rounding.  No tolerance: this tests only
-    what is already undefined.
+    ``volume`` is :func:`_volume`'s for the input; ``reduced_volume``, when
+    given, is its value for the cell the reduction returned.  A lattice has a
+    finite, positive volume in every basis, so either failing means the six
+    numbers have lost the lattice to float64 rounding.  Only the volume
+    refuses; an edge or angle that is no length or angle changes the words,
+    since no change of basis mends it.  No tolerance: this tests only what is already undefined.
     """
     def six(c):
         return "(" + ", ".join(f"{float(x):.6g}" for x in c) + ")"
@@ -302,6 +323,12 @@ def _refuse_lost_lattice(cell, volume: float, reduced_volume: float | None = Non
            "change of basis that made it oblique, or compute its six numbers from the "
            "exact integer change of basis rather than from rounded ones.")
     if not (np.isfinite(volume) and volume > 0.0):
+        if not (all(math.isfinite(edge) and edge > 0.0 for edge in cell[:3])
+                and all(math.isfinite(angle) for angle in cell[3:])):
+            raise ValueError(
+                f"reduce_cell: cell {six(cell)} has volume {volume:.6g}: it has an edge that is "
+                f"not finite and positive, or an angle that is not finite, so these six numbers "
+                f"describe no lattice. Give the edges in Å and the angles in degrees.")
         raise ValueError(
             f"reduce_cell: cell {six(cell)} has volume {volume:.6g}, so these six numbers "
             f"describe no lattice in float64: either the three angles close no cell, or "
