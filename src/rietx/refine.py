@@ -8990,8 +8990,7 @@ class Refinement:
         elif deliverable == "calibration":
             lines += _calibration_lines(result)
         elif deliverable == "magnetic":
-            lines += _magnetic_lines(result, self._fitted_structure(),
-                                     self._model)
+            lines += _magnetic_lines(result, self._fitted_structure())
         elif deliverable == "series":
             # A series deliverable is decided one rank up and this is the
             # honest thing one pattern can say about it: no single fit carries
@@ -9013,14 +9012,11 @@ class Refinement:
         return lines
 
     def _fitted_structure(self) -> Structure | None:
-        """The structure the last fit ended on, as its own history node
-        records it (``result_.node_id``), or ``None`` when the fit ran with
-        history disabled.  Not ``self.structure``: that is the working state,
-        which an ``edit`` after the fit can have moved on."""
-        node_id = None if self.result_ is None else self.result_.node_id
-        if self.history is None or node_id is None:
-            return None
-        return self.history[node_id].state.structure
+        """The structure the last fit ended on, as :meth:`report` reads it
+        (:meth:`_freeze_answer`, taken with every result, history or not), or
+        ``None`` before a fit.  Not ``self.structure``: that is the working
+        state, which a later cancelled fit can have moved on."""
+        return None if self._answer is None else self._answer["structure"]
 
     def _plan_line(self) -> str | None:
         """The ``plan:`` line of :meth:`summary`: the stages the last run ran,
@@ -9625,7 +9621,7 @@ def _calibration_lines(result: RefinementResult) -> list[str]:
     return lines
 
 
-def _magnetic_group_lines(fitted: Structure | None, model) -> list[str]:
+def _magnetic_group_lines(fitted: Structure | None) -> list[str]:
     """One line per phase that carries a magnetic group, naming it by the BNS,
     OG and serial numbers stored on ``Phase.magnetic_symmetry``.
 
@@ -9636,18 +9632,10 @@ def _magnetic_group_lines(fitted: Structure | None, model) -> list[str]:
     hand, a magCIF spglib did not match) is said to be absent rather than
     looked up here.
 
-    ``fitted`` is the structure at the result's own history node, so the line
-    describes the fit as the rest of the block does, never a later ``edit``.
-    With history disabled there is none; a fit whose compiled model carries a
-    magnetic phase then says the group was not read, rather than printing
-    nothing that would read as "no magnetic group"."""
-    if fitted is None:
-        if model is not None and any(cp.magnetic is not None for cp in model.phases):
-            return ["    magnetic group: not read (history disabled, so the "
-                    "result records no fitted structure)"]
-        return []
+    ``fitted`` is the structure frozen with the result, so the line describes
+    the fit as the rest of the block does, never the working state."""
     lines = []
-    for i, phase in enumerate(fitted.phases):
+    for i, phase in enumerate(fitted.phases if fitted is not None else ()):
         ms = phase.magnetic_symmetry
         if ms is None:
             continue
@@ -9662,12 +9650,12 @@ def _magnetic_group_lines(fitted: Structure | None, model) -> list[str]:
     return lines
 
 
-def _magnetic_lines(result: RefinementResult, fitted: Structure | None,
-                    model) -> list[str]:
+def _magnetic_lines(result: RefinementResult,
+                    fitted: Structure | None) -> list[str]:
     """``magnetic``: the group each magnetic phase was fitted in, each site's
     moment rows (the modulus carries the esd) and what the stages held or
     turned because a powder average cannot see it."""
-    groups = _magnetic_group_lines(fitted, model)
+    groups = _magnetic_group_lines(fitted)
     rows = [p for p in result.parameters
             if fnmatch.fnmatchcase(p.path, "phases.*.atoms.*.moment.*")
             or fnmatch.fnmatchcase(p.path, "phases.*.magnetic_lor_*")]

@@ -5,7 +5,7 @@ serial (``uni_number``, 1 to 1651), so ``136`` is BNS 21.38 and not the 136.499 
 P4₂/mnm.  Before this line no text a fit prints named the group, so a typed
 nuclear number passed unseen wherever the wrong group fitted the sites.  The
 line projects ``Phase.magnetic_symmetry``'s stored numbers, read from the
-structure at the result's own history node, and identifies nothing.
+structure frozen with the result, and identifies nothing.
 
 One fit is shared: MnF₂ (BNS 136.499, 4.6 μ_B along c) on a constant-wavelength
 neutron pattern computed from the model, given as the serial ``1159``.  The
@@ -62,8 +62,8 @@ def _block(ref, report) -> list[str]:
 
 def _with_group(fitted, spec):
     """The fitted refinement with the fitted phase 0's ``magnetic_symmetry``
-    given as ``spec``, validated as a new phase (a copy: the module's fit and
-    its history are kept)."""
+    given as ``spec``, validated as a new phase (a copy: the module's fit is
+    kept)."""
     ref, report = fitted
     phase = ref._fitted_structure().phases[0]
     # the moments come off, so a group that admits none on these sites (136)
@@ -121,7 +121,7 @@ def test_a_phase_with_no_magnetic_group_adds_no_line(fitted):
 
 
 def test_the_line_reads_the_fit_not_a_later_edit(fitted):
-    """The group comes from the structure at the result's history node, as
+    """The group comes from the structure frozen with the result, as
     every other line of the block comes from the result: a working structure
     changed after the fit does not change what the fit's summary says."""
     ref, report = fitted
@@ -130,11 +130,9 @@ def test_the_line_reads_the_fit_not_a_later_edit(fitted):
     assert _block(view, report)[1] == MNF2_LINE
 
 
-def test_with_history_disabled_the_line_says_the_group_was_not_read():
-    """No history node, no fitted structure: the block says so rather than
-    printing nothing, which would read as "no magnetic group"."""
+def test_with_history_disabled_the_line_names_the_group_all_the_same():
+    """The fitted structure is frozen with every result, history or not, so a
+    fit with ``history=False`` names its group as any other does."""
     ref, report = _mnf2_fit(history=False)
     assert ref.result_.node_id is None
-    block = _block(ref, report)
-    assert block[1] == ("    magnetic group: not read (history disabled, so the "
-                        "result records no fitted structure)")
+    assert _block(ref, report)[1] == MNF2_LINE
