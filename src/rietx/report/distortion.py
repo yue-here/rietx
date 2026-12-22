@@ -331,29 +331,37 @@ def _reading_undecided(ip, phase, values, paths, reading) -> Diagnostic:
     why = []
     if opened.tied:
         why.append("equally near images, as lattice translations in child fractions: " + "; ".join(
-            f"{labels[j]} {' or '.join(str(n) for n in images)}"
+            f"{labels[j]} {' or '.join(str(n) for n in images) or 'about another atom of its species'}"
             for j, images in sorted(opened.tied.items())))
     if opened.swapped:
         why.append(f"a second pairing as short for {', '.join(labels[j] for j in opened.swapped)}")
     if not opened.rebuilds:
-        why.append("the shifted reading does not rebuild the crystal")
+        why.append("the nearest images, taken atom by atom, do not rebuild the crystal")
     atoms = set(opened.tied) | set(opened.swapped)
     blocks = ", ".join(
         f"{irrep}@{','.join(k)} {float(np.linalg.norm([values[paths[i]] for i in m])):.4f}"
         for (irrep, k, _), m in distortion_blocks(phase).items())
+    own = float(np.linalg.norm([values[p] for p in paths]))
     if opened.amplitudes is None:
-        suggestion = ("The caller decides. Keep these numbers: no shorter amplitude vector was "
-                      "found that rebuilds this crystal, so none is offered.")
+        suggestion = (f"The caller decides. Keep these amplitudes (|A| {own:.4f} A), or set a "
+                      "vector of your own and rerun. None is offered: only each atom's nearest "
+                      "image was tried, and a shorter vector of this crystal may exist.")
     else:
-        seat = {p: float(v) for p, v in zip(paths, opened.amplitudes, strict=True)}
-        among = " (one of the tied ones)" if atoms else ""
-        suggestion = ("The caller decides. Keep these numbers, or take a shorter vector checked "
-                      f"to rebuild the same crystal{among}, ref.set_values({seat!r}), and rerun.")
+        # to 1e-12 A, so a zero prints as one
+        seat = {p: round(float(v), 12) + 0.0 for p, v in zip(paths, opened.amplitudes, strict=True)}
+        among = (", one of several, which can differ in length, taken by a fixed order and not "
+                 "by merit"
+                 if atoms else "")
+        suggestion = (f"The caller decides. Keep these amplitudes (|A| {own:.4f} A), or take a "
+                      f"shorter vector of the same crystal (|A| "
+                      f"{float(np.linalg.norm(opened.amplitudes)):.4f} A{among}): "
+                      f"ref.set_values({seat!r}), and rerun.")
     return Diagnostic(
         level="warning", code="DISTORTION_READING_UNDECIDED",
         message=(f"phase {ip}'s mode amplitudes carry atoms past their nearest reference images, "
                  f"and which smaller vector describes the structure is not settled "
-                 f"({', and '.join(why)}). The distortion totals are the refined parameters' own, "
+                 f"({', and '.join(why)}). The structure and the pattern are the fit's in either "
+                 "case. The distortion totals are the refined parameters' own, "
                  f"A_tau {blocks} A."),
         where=list(paths), value=float(len(atoms)), suggestion=suggestion)
 

@@ -2740,13 +2740,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "some atoms past their nearest reference images, so a smaller amplitude "
             "vector might describe the structure, but which one is not settled. An atom "
             "may have two images equally near, as on a mirror or halfway along an edge, "
-            "two atoms of one element may trade places at equal cost, or the smaller "
-            "vector may not rebuild the crystal. The distortion totals are then the "
-            "refined parameters' own. The message names the atoms, the lattice "
-            "translations that tie and the refined block norms. The caller decides: keep "
-            "the numbers, or set another vector and rerun. The suggestion gives one only "
-            "where it was checked to rebuild the same crystal, and a vector set that way "
-            "is reported as it stands."
+            "two atoms of one element may trade places at equal cost, or the nearest "
+            "images, taken atom by atom, may not rebuild the crystal. The fit, the "
+            "structure and the pattern are not in doubt, only the size of the distortion "
+            "quoted from it: the totals are then the refined parameters' own. The message "
+            "says which of these it was, naming the atoms and lattice translations that "
+            "tie, and gives the refined block norms. The caller decides: keep the "
+            "amplitudes, or set another vector and rerun. The suggestion gives one only "
+            "where it rebuilds the same crystal, and that vector, once set, does not "
+            "raise this warning or DISTORTION_LATTICE_SHIFTED. Where it gives none, a "
+            "shorter vector may still exist."
         ),
     ),
     "EXTINCTION_CONDITIONS_PARTIAL": HelpEntry(

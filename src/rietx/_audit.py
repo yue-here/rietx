@@ -1114,7 +1114,10 @@ ROWS: tuple[Row, ...] = (
                   "structure and the shorter one is open: a paired atom has a second image equally "
                   "near, a second pairing is as short, or the decomposed amplitudes do not rebuild "
                   "the paired field up to one uniform translation; each is an equality of lengths "
-                  "to _RESIDUAL_TOL, a round-off bound. The totals stay the parameters' own "
+                  "to _RESIDUAL_TOL, a round-off bound. The totals stay the parameters' own, which "
+                  "can be far above the shortest vector of the crystal: on the P 3 m 1 child 36 of "
+                  "70 undecided readings have one that moving whole atoms by symmetric lattice "
+                  "steps finds and nearest images do not, up to 6.9 times shorter "
                   "(distortion.py fitted_reading; report/distortion.py _reading_undecided). "
                   "Verified on synthetic children only (hexagonal P 1 and P 3 m 1, cubic P 1, "
                   "tests/test_mode_pairing.py); no real fit has reached it"),
@@ -1122,13 +1125,16 @@ ROWS: tuple[Row, ...] = (
                  "rebuild the atoms describe another crystal, so nothing is taken and the "
                  "caller decides")),
     Row("DISTORTION_LATTICE_SHIFTED", "code", tier=1, ambiguity=1,
-        evidence=("fires exactly when the fitted structure of a child on mode amplitudes, "
+        evidence=("fires when the fitted structure of a child on mode amplitudes, "
                   "paired with the record's reference images as mode_amplitudes pairs a "
                   "child (same element, nearest image and least total distance in the frozen "
                   "reference metric), puts some image with another image of its species or "
                   "a nonzero lattice vector away from the parameters' own displacement; "
                   "both tests are discrete (a permutation, and components rounded to the "
-                  "integers they equal to round-off), so no tolerance of ours enters; the "
+                  "integers they equal to round-off). The reading is taken only where it is "
+                  "settled, each to _RESIDUAL_TOL: no second image as near, no second pairing "
+                  "as short, and amplitudes that rebuild the paired field; else "
+                  "DISTORTION_READING_UNDECIDED fires in its place. The "
                   "totals then read the decomposed amplitudes, the esd and T2 through their "
                   "linear map (distortion.py fitted_reading; report/distortion.py "
                   "distortion_totals; tests/test_distortion_wrapped_readout.py)"),
@@ -5032,7 +5038,12 @@ ROWS: tuple[Row, ...] = (
                   "where the pairing broke the stated group; above it mode_amplitudes and displacive_statement "
                   "refuse with CHILD_FIELD_UNREACHED (tests/test_mode_pairing.py). fitted_reading "
                   "takes two lengths this close as equal when it looks for tied images and "
-                  "pairings, and checks its rebuilt field to it. Split from "
+                  "pairings (a pairing's total to this much an atom), and checks its rebuilt field "
+                  "to it. Over eight synthetic children on 118 multiples of their amplitudes each, "
+                  "the two nearest images of an atom differ by at most 9e-15 A or by at least "
+                  "0.014 A, and a rebuilt field misses by at most 6.3e-15 A or by at least 0.027 A. "
+                  "It is a round-off bound and not an esd: images 1e-5 A apart are ranked, however "
+                  "large the atom's esd. Split from "
                   "_POSITION_TOL, a fraction, so a retune of one does not move the other")),
     Row("rietx.crystallography.representation.incommensurate.DELTA_GRID", "constant", tier=1, value=24,
         evidence=('a numerical setting measured against a finer grid: the internal translations of a (3+1)D operation are multiples of 1/2, 1/3, 1/4 and 1/6 (the commensurate part of q takes components 0, 1/2, 1/3, 2/3), and the M.v cross terms of centred and screw operations are not derived to stay on the grid; tests/test_incommensurate_irreps.py::test_the_isotropy_search_finds_the_same_groups_on_a_finer_delta_grid runs isotropy_superspace_groups at 24 and at 72 (which holds the cross products 1/3*1/3 and 1/3*1/6) over P n m a (0,0,g) and (0,g,0), P 63/m m c (0,0,g) and (1/3,1/3,g), C m c a, I 41/a m d, R -3 m, F d -3 m and P 31 2 1 (all (0,0,g) unless stated) and asserts the same groups irrep by irrep, with a positive arm (a grid of 4 finds different groups), so the 1/24 search lost no group on those lines (those cases only, at one lambda)')),
@@ -10235,11 +10246,14 @@ ROWS: tuple[Row, ...] = (
                   "(schemas/migrate.py _restored_note)")),
     Row("DISPERSION_NEGLECTED.suggestion", "suggestion", value=1),
     Row("DISTORTION_READING_UNDECIDED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("leaves the choice to the caller: keep the parameters' own totals, or the one "
-                  "call that writes a shorter vector, given only where the decomposition was "
-                  "checked to rebuild the paired field to _RESIDUAL_TOL; it never runs it and "
-                  "says when the vector is one of tied ones (report/distortion.py "
-                  "_reading_undecided)")),
+        evidence=("leaves the choice to the caller: keep the parameters' own amplitudes, or the "
+                  "one call that writes a shorter vector, each with its length. The vector is given "
+                  "only where it was checked to rebuild the crystal to _RESIDUAL_TOL and is read as "
+                  "it stands once set (distortion.py _standing_offer); it is never run. Of tied "
+                  "images it takes the lexicographically first, an order with no physical meaning, "
+                  "and the text says so. With none to give it says that only nearest images were "
+                  "tried and that a shorter vector may exist (report/distortion.py "
+                  "_reading_undecided; tests/test_mode_pairing.py)")),
     Row("DISTORTION_LATTICE_SHIFTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: gives the one call that writes the decomposed amplitudes "
                   "back, each at full precision, so the structure and pattern stay the "

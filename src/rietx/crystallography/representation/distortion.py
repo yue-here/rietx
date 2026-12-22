@@ -959,7 +959,7 @@ def mode_amplitudes(parent, child, transform, *, reference: str = "parent",
     total = math.sqrt(max(inner(disp, disp), 0.0))
     left = disp - reached
     residual = math.sqrt(max(inner(left, left), 0.0))
-    _refuse_unreached(residual)
+    _refuse_unreached(residual, margin)
     big, _ = _transform(transform)
     return ModeDecomposition(
         rows=tuple(rows_out), total=total, residual=residual,
@@ -1179,7 +1179,11 @@ def _pair(positions, species, basis: ModeBasis, tolerance: float
     image in the reference metric (``_nearest_image``), child fractions; same
     element, the least total distance, at most ``tolerance`` Å apart.  The
     minimal image in child fractions is not the nearest in Å on a child cell far
-    from reduced, so the cost is taken over the nearest image itself.  ``margin``
+    from reduced, so the cost is taken over the nearest image itself.  Where two
+    images are equally near nothing in the geometry chooses, and the atom's
+    displacement as the coordinates state it is kept, less its nearest integers.
+    That can be longer than the tied images, and ``margin`` is then negative.
+    ``margin``
     is :attr:`ModeDecomposition.pairing_margin`:
     the nearest other image is searched over every child cell that can hold one
     within the 27-cell window's own nearest distance R (``_nearest_other``), so
@@ -1203,17 +1207,23 @@ def _pair(positions, species, basis: ModeBasis, tolerance: float
         delta, cost = _nearest_image(positions[cols][None, :, :] - ref_pos[rows][:, None, :],
                                      chol)
         r_idx, c_idx = linear_sum_assignment(cost)
-        worst = float(cost[r_idx, c_idx].max())
+        field, length = delta[r_idx, c_idx], cost[r_idx, c_idx]
+        for i, others in enumerate(_images_as_near(field, length, chol)):
+            if others:
+                stated = positions[cols[c_idx[i]]] - ref_pos[rows[r_idx[i]]]
+                field[i] = stated - np.rint(stated)
+                length[i] = float(np.linalg.norm(field[i] @ chol))
+        worst = float(length.max())
         if worst > tolerance:
             raise ValueError(
                 f"CHILD_ATOMS_UNPAIRED: a {element} atom of the child sits {worst:.3f} A from "
                 f"the nearest free parent image, beyond tolerance={tolerance} A; check the "
                 "transform and the origin shift")
-        for r, c in zip(r_idx, c_idx):
-            disp[rows[r]] = delta[r, c]
+        for i, (r, c) in enumerate(zip(r_idx, c_idx)):
+            disp[rows[r]] = field[i]
             partner[cols[c]] = rows[r]
         nearest_other = _nearest_other(delta, chol, r_idx, c_idx)[c_idx]
-        margin = min(margin, float((nearest_other - cost[r_idx, c_idx]).min()))
+        margin = min(margin, float((nearest_other - length).min()))
     return disp, partner, margin
 
 
@@ -1360,13 +1370,20 @@ def _nearest_other(delta, chol, r_idx, c_idx) -> np.ndarray:
     return nearest
 
 
-def _refuse_unreached(residual: float) -> None:
-    """Refuse a paired field the child's own modes do not reach (above round-off)."""
+def _refuse_unreached(residual: float, margin: float) -> None:
+    """Refuse a paired field the child's own modes do not reach (above round-off).
+
+    A tie (``margin`` zero to round-off, or negative) is named: the image taken can break a
+    symmetry the child has.
+    """
     if residual > _RESIDUAL_TOL:
+        why = "its atoms do not have the symmetry its group states"
+        if margin <= _RESIDUAL_TOL:
+            why = ("a child atom is equally near two parent images, and the one taken may have "
+                   "broken the symmetry its group states; if not, its atoms do not have it")
         raise ValueError(
             "CHILD_FIELD_UNREACHED: the child's displacement field is not reached by its own "
-            "modes (residual "
-            f"{residual:.3g} A): its atoms do not have the symmetry its group states")
+            f"modes (residual {residual:.3g} A): {why}")
 
 
 def _whitener(basis: ModeBasis) -> np.ndarray:
@@ -1869,7 +1886,7 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
 
     # the child's own field, paired with the reference
     positions, species, owner, reps = _child_images(child)
-    raw, partner, _ = _pair(positions, species, basis, tolerance)
+    raw, partner, margin = _pair(positions, species, basis, tolerance)
     shift = raw.mean(axis=0)
     disp = raw - shift[None, :]
 
@@ -1880,7 +1897,7 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
     amps[np.abs(amps) < _RANK_TOL] = 0.0
     fields = np.array([v for *_, v in modes]) if modes else np.zeros((0, len(ref.species), 3))
     left = disp - np.tensordot(amps, fields, axes=1)
-    _refuse_unreached(math.sqrt(max(inner(left, left), 0.0)))
+    _refuse_unreached(math.sqrt(max(inner(left, left), 0.0)), margin)
 
     # row D made concrete: the declared group carries each mode onto itself
     rot_h, tran_h = _operations(_group(child))
@@ -2237,12 +2254,14 @@ class UnsettledReading:
 
     ``tied`` maps a listed atom (its index in ``Phase.atoms``) with two or more images equally
     near its reference to the lattice translations that reach them, counted as
-    ``FittedReading.shifted`` counts them (child fractions).  ``swapped`` lists the atoms a
-    second pairing, as short in total, would pair otherwise.  ``rebuilds`` says whether the
-    reading that was not taken puts the atoms back where the parameters do, modulo the child
-    lattice and one uniform translation; ``amplitudes`` is that reading, Å, only where it does
-    and is shorter than the parameters, else ``None``.  Where images or pairings tie it is one
-    of several equivalent vectors.
+    ``FittedReading.shifted`` counts them (child fractions); the tuple is empty where the tie is
+    about another atom's site.  ``swapped`` lists the atoms a second pairing, as short in total,
+    would pair otherwise.  ``rebuilds`` says whether the reading that was not taken puts the
+    atoms back where the parameters do, modulo the child lattice and one uniform translation.
+    ``amplitudes``, Å, is a vector of the same crystal shorter than the parameters that is
+    itself read as it stands, followed from that reading (:func:`_standing_offer`), or ``None``
+    where none was reached.  Only nearest images are tried, so ``None`` does not say that no
+    shorter vector exists.
     """
 
     tied: dict[int, tuple[tuple[int, int, int], ...]]
@@ -2277,6 +2296,23 @@ class FittedReading:
     repaired: tuple[int, ...]
     largest_pair_distance: float
     unsettled: UnsettledReading | None = None
+
+
+def _standing_offer(phase, amps, length: float) -> np.ndarray | None:
+    """``amps``, or the reading it leads to, once :func:`fitted_reading` leaves it as it stands.
+
+    A reading drops the field's uniform translation, which can put an atom past its nearest
+    image again, so the vector is read until nothing changes.  Every step has to be shorter
+    than the one before (``length`` Å to start with), so it ends; ``None`` where one is not.
+    """
+    while float(np.linalg.norm(amps)) < length - _RESIDUAL_TOL:
+        reading = fitted_reading(phase, amps)
+        if reading.unsettled is not None:
+            return reading.unsettled.amplitudes
+        if not reading.shifted:
+            return amps
+        length, amps = float(np.linalg.norm(amps)), reading.amplitudes
+    return None
 
 
 def fitted_reading(phase, amplitudes) -> FittedReading:
@@ -2332,7 +2368,7 @@ def fitted_reading(phase, amplitudes) -> FittedReading:
     partner = np.arange(n)
     worst = 0.0
     stands = True
-    tied: dict[int, tuple[tuple[int, int, int], ...]] = {}
+    tied: set[int] = set()
     swapped: set[int] = set()
     for element in sorted(set(cell.species)):
         rows = np.array([i for i, s in enumerate(cell.species) if s == element], dtype=np.intp)
@@ -2354,12 +2390,8 @@ def fitted_reading(phase, amplitudes) -> FittedReading:
             images = sorted([(0, 0, 0), *others])
             field[rows[r]] = delta[r, c] + np.array(images[0], dtype=np.float64)
             partner[rows[r]] = rows[c]
-            j = int(cell.owner[rows[c]])
-            if others and j not in tied:
-                step = (cell.positions[rows[c]] + as_read[rows[c]] - cell.positions[rows[r]]
-                        - delta[r, c] - np.array(images, dtype=np.float64))
-                back = np.linalg.solve(cell.rotations[rows[c]], step.T).T
-                tied[j] = tuple(sorted(tuple(int(v) for v in np.rint(s)) for s in back))
+            if others:
+                tied.add(int(cell.owner[rows[c]]))
     unchanged = FittedReading(amplitudes=a, linear_map=np.eye(len(a)), shifted={},
                               repaired=(), largest_pair_distance=worst)
     elsewhere = partner != np.arange(n)
@@ -2372,17 +2404,22 @@ def fitted_reading(phase, amplitudes) -> FittedReading:
     left = field - np.tensordot(amps, cell.fields, axes=1)
     left -= left.mean(axis=0)
     rebuilds = float(np.linalg.norm(left @ chol, axis=1).max()) <= _RESIDUAL_TOL
+    disp = moved - np.asarray(record.base, dtype=np.float64)
+    nearest, dist = _nearest_image(disp, chol)
     if tied or swapped or not rebuilds:
-        shorter = float(np.linalg.norm(amps)) < float(np.linalg.norm(a)) - _RESIDUAL_TOL
+        # named from the atom's own displacement, which does not depend on the pairing taken
+        near = _images_as_near(nearest, dist, chol)
+        ways = {j: tuple(sorted(tuple(int(v) for v in np.rint(disp[j] - nearest[j] - n))
+                                for n in [(0, 0, 0), *near[j]])) if near[j] else ()
+                for j in sorted(tied)}
         return replace(unchanged, unsettled=UnsettledReading(
-            tied=tied, swapped=tuple(sorted(swapped)), rebuilds=rebuilds,
-            amplitudes=amps if rebuilds and shorter else None))
+            tied=ways, swapped=tuple(sorted(swapped)), rebuilds=rebuilds,
+            amplitudes=(_standing_offer(phase, amps, float(np.linalg.norm(a)))
+                        if rebuilds else None)))
     # the paired image partner[n] moves with the parameters as its own field does
     linear = np.linalg.solve(gram, np.einsum("mni,ij,knj->mk", cell.fields, metric,
                                              cell.fields[:, partner, :]))
     listed = sorted({int(j) for j in cell.owner[off]})
-    disp = moved - np.asarray(record.base, dtype=np.float64)
-    nearest, _ = _nearest_image(disp, chol)
     shifted: dict[int, tuple[int, int, int]] = {}
     for j in listed:
         # the translation the reading took, off an image paired with its own site and carried

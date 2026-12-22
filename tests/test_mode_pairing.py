@@ -405,8 +405,102 @@ def test_a_shifted_reading_of_a_p3m1_child_is_the_same_crystal(e, settled):
             assert not reading.unsettled.rebuilds and reading.unsettled.amplitudes is None
     assert shifted == settled and undecided > 0
     _, warning, _ = _diagnostics(phase, last)
-    assert "does not rebuild the crystal" in warning.message
+    assert "do not rebuild the crystal" in warning.message
     assert "set_values" not in warning.suggestion
+
+
+def test_no_offer_does_not_claim_that_no_shorter_vector_exists():
+    """At 58.5 times the P 3 m 1 amplitudes nothing is offered, and moving O by (1, -1, 0) and La
+    by one cell along c, which keeps the three-fold and its mirrors, gives the same crystal at
+    2.87 A for 19.73 A."""
+    phase, amps, vectors = _p3m1(0.02)
+    a = 58.5 * amps         # La at z = -0.8775, O at (1.17, -1.17, 0.2925) off their sites
+    reading, warning, _ = _diagnostics(phase, a)
+    assert reading.unsettled.amplitudes is None
+    assert "may exist" in warning.suggestion
+    shorter = _moves(vectors, phase, [[0.0, 0.0, -0.1275], [0.17, -0.17, 0.0425]])
+    assert _mismatch(phase, a, shorter) < 1e-6
+    assert np.linalg.norm(a) == pytest.approx(19.726, abs=1e-3)
+    assert np.linalg.norm(shorter) == pytest.approx(2.866, abs=1e-3)
+
+
+def test_the_tied_images_named_do_not_turn_on_round_off():
+    """O moved (1/2, -1/2, 1/8) on the P 3 m 1 child: (0, -1, 0) and (1, 0, 0) each leave 2.795 A.
+    More than two pairings tie there, and the pairing round-off took decided the names, one of
+    them an image 4.79 A away."""
+    phase, _, vectors = _p3m1(0.02)
+    a = _moves(vectors, phase, [[0.0, 0.0, -0.375], [0.5, -0.5, 0.125]])
+    chol = np.linalg.cholesky(D._cell_metric_from(phase.distortion_modes.reference_cell))
+    for nudged in _nudged(a):
+        tied = D.fitted_reading(phase, nudged).unsettled.tied
+        assert tied == {1: ((0, -1, 0), (1, 0, 0))}
+    lengths = [np.linalg.norm((np.array([0.5, -0.5, 0.125]) - n) @ chol) for n in tied[1]]
+    np.testing.assert_allclose(lengths, 2.795, atol=1e-3)
+
+
+def test_the_offered_vector_is_read_as_it_stands():
+    """Four like atoms along b moved 6, -1.8, -5.7 and 1.5 A: the nearest images less their mean
+    put the last at 2.5 A, past half the 4 A edge, so setting that vector raised a second
+    diagnostic.  The offer is followed until nothing changes."""
+    parent = rx.Phase(name="p", space_group="P m -3 m", cell=rx.Cell.cubic(A),
+                      atoms=[_atom("Fe", "Fe", 0, 0, 0)])
+    child = rx.Phase(name="c", space_group="P 1", cell=_cell(4 * A, A, A),
+                     atoms=[_atom(f"Fe{i + 1}", "Fe", i / 4 + 0.001 * i, 0.002 * i * i, 0.003 * i)
+                            for i in range(4)])
+    phase, _, vectors = _stated(parent, child, (np.diag([4.0, 1.0, 1.0]), (0, 0, 0)))
+    a = _moves(vectors, phase, [[0.0, y / A, 0.0] for y in (6.0, -1.8, -5.7, 1.5)])
+    offer = D.fitted_reading(phase, a).unsettled.amplitudes
+    assert _mismatch(phase, a, offer) < 1e-6
+    again = D.fitted_reading(phase, offer)
+    np.testing.assert_array_equal(again.amplitudes, offer)
+    assert again.shifted == {} and again.unsettled is None
+
+
+@pytest.mark.parametrize(("gap", "open_"), [(1e-7, True), (1e-5, False)])
+def test_two_images_are_a_tie_within_the_residual_bound_only(gap, open_):
+    """The bound is round-off's, not an esd's: images 1e-5 A apart are ranked, 1e-7 A are not."""
+    phase, _, vectors = _p1_hexagonal(0.04, -0.04)
+    # a step t along [110] off the (1, -1, 0) line splits the tie, in proportion to t
+    chol = np.linalg.cholesky(D._cell_metric_from(phase.distortion_modes.reference_cell))
+
+    def split(t):
+        d = np.array([0.4 + t, -0.4 + t, 0.0])
+        return abs(np.linalg.norm((d - [1, 0, 0]) @ chol) - np.linalg.norm((d + [0, 1, 0]) @ chol))
+
+    t = gap * 1e-3 / split(1e-3)
+    assert split(t) == pytest.approx(gap, rel=1e-2)
+    a = _moves(vectors, phase, [[-0.4 - t, 0.4 - t, 0.0], [0.4 + t, -0.4 + t, 0.0]])
+    reading = D.fitted_reading(phase, a)
+    assert (reading.unsettled is not None) == open_ and bool(reading.shifted) != open_
+
+
+def test_a_statement_at_a_tie_does_not_turn_on_the_last_digit():
+    """Fe2 at (0.35, -0.35, 1/2) of a hexagonal child is equally near two images of its site.
+    Nearest image alone recorded either of two vectors on a last-digit change; the statement
+    keeps the move the coordinates state, 0.35 * 4 * sqrt(3) = 2.425 A, 1.715 A in |A|."""
+    stated = [_p1_hexagonal_at(0.35 + k * 1.1e-16) for k in range(-8, 9)]
+    np.testing.assert_allclose(stated, np.broadcast_to(stated[0], np.shape(stated)), atol=1e-9)
+    assert np.linalg.norm(stated[0]) == pytest.approx(0.35 * 4.0 * np.sqrt(1.5), abs=1e-9)
+
+
+def _p1_hexagonal_at(x):
+    parent = rx.Phase(name="h", space_group="P 6/m m m", cell=_hexagonal(4.0, 4.0),
+                      atoms=[_atom("Fe", "Fe", 0, 0, 0)])
+    child = rx.Phase(name="c", space_group="P 1", cell=_hexagonal(4.0, 8.0),
+                     atoms=[_atom("Fe1", "Fe", 0, 0, 0), _atom("Fe2", "Fe", x, -x, 0.5)])
+    return _stated(parent, child, (np.diag([1.0, 1.0, 2.0]), (0, 0, 0)), tolerance=4.0)[1]
+
+
+@pytest.mark.parametrize("call", [D.mode_amplitudes, D.displacive_statement])
+def test_a_refusal_at_a_tie_names_the_tie(call):
+    """O on the mirror site (x, -x, z) of a P 3 m 1 child, x = 0.7: the atoms do have their
+    group, and the two parent images each is equally near are not on the mirror."""
+    parent = rx.Phase(name="k", space_group="P 6/m m m", cell=_hexagonal(5.5, 4.0),
+                      atoms=[_atom("La", "La", 0, 0, 0), _atom("O", "O", 0.5, 0, 0)])
+    child = rx.Phase(name="c", space_group="P 3 m 1", cell=_hexagonal(5.5, 4.0),
+                     atoms=[_atom("La", "La", 0, 0, 0), _atom("O", "O", 0.7, -0.7, 0.02)])
+    with pytest.raises(ValueError, match=UNREACHED + ".*equally near two parent images"):
+        call(parent, child, (np.eye(3), (0, 0, 0)), tolerance=4.0)
 
 
 def test_two_atoms_that_could_trade_places_at_equal_cost_are_left_to_the_caller():
@@ -447,8 +541,9 @@ def test_the_totals_carry_the_warning_and_the_suggestions_vector_settles_it():
     norms; with the suggested vector set, no diagnostic."""
     phase, amps, _ = _p1_hexagonal(0.04, -0.04)
     reading, warning, paths = _diagnostics(phase, 20.0 * amps)
-    seat = dict(zip(paths, reading.unsettled.amplitudes.tolist()))
-    assert repr(seat) in warning.suggestion
+    seat = {p: round(v, 12) + 0.0 for p, v in zip(paths, reading.unsettled.amplitudes.tolist())}
+    assert "one of several" in warning.suggestion
+    assert repr(seat) in warning.suggestion and "e-32" not in warning.suggestion
     for values, codes in ((dict(zip(paths, (20.0 * amps).tolist())),
                            ["DISTORTION_READING_UNDECIDED"]), (seat, [])):
         found: list = []
