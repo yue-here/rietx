@@ -1106,6 +1106,21 @@ def test_a_residual_is_judged_by_every_line_that_could_reach_it():
     assert (dist[0], radius[0]) == (15.0, 8.0)
 
 
+def test_a_line_inside_the_residuals_own_channel_is_matched():
+    """A residual peak is placed to its channel, so the radius is never under
+    half of one: on 60 µs channels a line 10 µs wide has a radius of 4 µs, and
+    25 µs away it is still inside the residual's channel."""
+    from rietx.report.layer0 import _match_radius
+
+    x = np.arange(20000.0, 21200.0, 60.0)
+    row, fwhm = np.asarray([10]), np.asarray([10.0])
+    dist, radius = _match_radius(x, row, x[row] + 25.0, fwhm)
+    assert (dist[0], radius[0]) == (25.0, 30.0)
+    # the control: in the next channel it does not reach
+    dist, radius = _match_radius(x, row, x[row] + 35.0, fwhm)
+    assert dist[0] > radius[0]
+
+
 def _bank_curve(structure, instrument, grid) -> np.ndarray:
     """The curve a bank model draws on ``grid``, noise-free."""
     from rietx.model.forward_tof import compile_tof_model
@@ -1125,8 +1140,8 @@ def test_a_residual_on_top_of_a_drawn_line_is_matched(step):
     place and too weak had its own top listed as matching no reflection.
 
     The scale is held 20 % low, so every residual peak sits on a drawn line;
-    2 µs channels test the apex and 60 µs ones the half channel.  The radius
-    still decides: a line displaced by a whole width is listed.
+    on a fine grid and on a coarse one.  The radius still decides: a line
+    displaced by a whole width is listed.
     """
     from rietx.report.layer0 import _drawn_lines, _match_radius
 
