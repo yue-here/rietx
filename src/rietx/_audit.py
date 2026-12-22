@@ -896,6 +896,24 @@ ROWS: tuple[Row, ...] = (
         grounds=("The act, putting a symmetry-fixed angle on its symmetry value, is GSAS-II's by "
                  "default; the band it acts in is CIF_ANGLE_CORRECT_MAX_DEG's row, and past it "
                  'the reader refuses rather than chooses.')),
+    Row("CIF_CELL_FILLED_FROM_SYMMETRY", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("compare the cell with the source of the file: the values named were "
+                  "worked out from its space group and are right only if that is"),
+        evidence=("arithmetic from the space group: a cell item the file leaves out is "
+                  "written from symmetry.complete_cell, so a tied one equals the stated "
+                  "one and a fixed angle is 90 or 120 deg. Only where every setting that "
+                  "the file's loop, Hall symbol, H-M symbols and number all allow, and "
+                  "its stated angles do not rule out, gives the same value; the finished "
+                  "cell then passes check_cell_angles and check_cell_ties under the "
+                  "group the reader resolved, or the file is refused. A free item, a "
+                  "bare R symbol on open axes, disagreeing statements and a magnetic CIF "
+                  "are refused (WP-1933; tests/test_cif_cell_filled.py). Practice: cctbx "
+                  "07a668314 fills the same items (uctbx.infer_unit_cell_from_symmetry); "
+                  "GSAS-II 5.8.4 does not read the file (imports/G2phase_CIF.py:98-104); "
+                  "TOPAS, FullProf and VESTA not checked."),
+        grounds=("The maintainer's ruling of 2026-12-22, \"Fill it in\" (docs/rulings.md). "
+                 "No refiner would write another number under the same group.")),
     Row("CIF_CELL_TIE_CORRECTED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("check the named cell parameter against the source before quoting it: "
@@ -10468,6 +10486,10 @@ ROWS: tuple[Row, ...] = (
     Row("CIF_CELL_ANGLE_CORRECTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: names the one alternative to the correction, a space group that '
                   'leaves the angle free, for a deviation that is real (cif.py:110-111)')),
+    Row("CIF_CELL_FILLED_FROM_SYMMETRY.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: the value follows from the space group, so a source that "
+                  "gives another value contradicts the group; names the comparison to make "
+                  "and picks no group")),
     Row("CIF_CELL_TIE_CORRECTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the one way a real difference can be kept, a space "
                   "group that leaves the parameter free; picks no group")),

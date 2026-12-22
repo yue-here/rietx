@@ -147,19 +147,19 @@ def _without(text: bytes, *tags: str) -> bytes:
                       if line.split(b" ")[0].decode() not in tags)
 
 
-@pytest.mark.parametrize("symbol", ["F m -3 m", "P 1 2/m 1"])
 @pytest.mark.parametrize("missing", [
     *((tag,) for tag in _CELL_TAGS),
     ("_cell_length_b", "_cell_angle_gamma"),
     _CELL_TAGS,
 ])
-def test_a_cell_item_left_out_is_refused_by_name(tmp_path, missing, symbol):
-    """A file that leaves out a cell length or angle is refused naming the file
-    and each missing tag, and no tag it states, whether the space group fixes
-    the item or leaves it free (WP-1933).  gemmi drops the whole cell where one
-    item is missing, so the file read as 1, 1, 1, 90, 90, 90 in silence."""
+def test_a_cell_item_left_out_is_refused_by_name(tmp_path, missing):
+    """A file that leaves out a cell length or angle its space group leaves free
+    is refused naming the file and each missing tag, and no tag it states
+    (WP-1933).  gemmi drops the whole cell where one item is missing, so the
+    file read as 1, 1, 1, 90, 90, 90 in silence.  An item the space group gives
+    is filled (``test_cif_cell_filled.py``)."""
     path = tmp_path / "short.cif"
-    base = _BASE.replace(b"F m -3 m", symbol.encode())
+    base = _BASE.replace(b"F m -3 m", b"P -1")
     path.write_bytes(_without(base, *missing))
     with pytest.raises(ValueError, match="states no ") as info:
         structure_from_cif(path)

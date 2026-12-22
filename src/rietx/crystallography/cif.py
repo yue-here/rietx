@@ -7,6 +7,7 @@ import os
 import re
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from pathlib import Path
+from typing import NamedTuple
 
 import gemmi
 import numpy as np
@@ -26,6 +27,11 @@ from .magnetic.scattering import check_group_is_structure_symmetry
 from .symmetry import (
     TWIN_DISTANCE,  # noqa: F401  (re-export; the constant and its audit row live in .symmetry)
     OperatorGroup,
+    cell_constraints,
+    check_cell_angles,
+    check_cell_ties,
+    complete_cell,
+    free_cell_names,
     site_orbit,
     snap_diagnostics,
     split_group_label,
@@ -432,36 +438,220 @@ def _number_fault(path: str, block, tags, label: str | None = None) -> None:
                     f"standard uncertainty in parentheses, as in '5.4307(2)')")
 
 
-#: What a refused cell item asks for.  A length or an angle the space group
-#: ties or fixes is wanted too: the reader takes the cell the file states and
-#: fills in none of it.
+#: What a refused null cell item asks for.  An item the space group ties or
+#: fixes is wanted too: only one the file leaves out is filled
+#: (:func:`_fill_cell`).
 _CELL_REMEDY = ("State all six cell lengths and angles as numbers, also one the "
                 "space group fixes (an angle of 90° or 120°, a length equal to "
                 "another)")
 
+#: The six core cell items by cell name, in the order gemmi asks for them.
+_CELL_TAGS = {name: f"_cell_{item}" for name, item in (
+    ("a", "length_a"), ("b", "length_b"), ("c", "length_c"),
+    ("alpha", "angle_alpha"), ("beta", "angle_beta"), ("gamma", "angle_gamma"))}
 
-def _incomplete_cell(path: str, block, tags) -> None:
-    """Raise where gemmi took no cell from the block, naming what is missing.
+#: The two core tags of the Hermann-Mauguin symbol.
+_HM_TAGS = ("_space_group_name_H-M_alt", "_symmetry_space_group_name_H-M")
+
+
+class _CellFill(NamedTuple):
+    """One cell item :func:`_fill_cell` supplied."""
+
+    name: str              #: cell name, ``"b"``
+    value: float           #: Å or degrees
+    equal_to: str | None   #: the stated name it equals, or ``None`` for a fixed angle
+
+
+def _named_settings(symbol: str) -> dict[str, gemmi.SpaceGroup]:
+    """Every tabulated setting an H-M symbol can mean, keyed by extended symbol.
+
+    A bare ``R -3 m`` leaves its axes open and a bare ``P n n n`` its origin, so
+    gemmi is asked with the angles of each axis choice and for each origin.  A
+    monoclinic short symbol (``P 21/m``) leaves out the axes written ``1``, and
+    with them which axis is unique.
+    """
+    found = {sg.xhm(): sg for alpha, gamma in ((90.0, 120.0), (60.0, 60.0))
+             for origin in ("1", "2")
+             if (sg := gemmi.find_spacegroup_by_name(symbol, alpha, gamma,
+                                                     origin)) is not None}
+
+    def short(sg) -> list[str]:
+        return [part for part in sg.hm.split() if part != "1"]
+
+    for sg in list(found.values()):
+        if (sg.crystal_system_str() == "monoclinic"
+                and "".join(symbol.split()).lower() == "".join(short(sg)).lower()):
+            found.update({other.xhm(): other for other in gemmi.spacegroup_table()
+                          if other.number == sg.number and short(other) == short(sg)})
+    return found
+
+
+def _stated_settings(source, small) -> tuple[list[gemmi.SpaceGroup], str]:
+    """The settings every space-group statement of the block allows, and why none.
+
+    A CIF states its group up to four ways: an operator loop, a Hall symbol, an
+    H-M symbol under either tag, and a number.  Each allows a set of tabulated
+    settings and the answer is the settings in all of them.  It is empty, with
+    the reason, where the block states none, where one names no tabulated
+    setting, and where they disagree.  ``small`` is gemmi's reading of the
+    block, asked for the loop and the Hall symbol; its group is overwritten.
+    """
+    said: list[tuple[str, dict[str, gemmi.SpaceGroup]]] = []
+    for present, order, what in ((small.symops, "S", "its operator loop"),
+                                 (small.spacegroup_hall, "H",
+                                  f"its Hall symbol {small.spacegroup_hall!r}")):
+        if present:
+            small.determine_and_set_spacegroup(order)
+            sg = small.spacegroup
+            said.append((what, {} if sg is None else {sg.xhm(): sg}))
+    for tag in _HM_TAGS:
+        raw = source.find_value(tag)
+        if raw is not None and not gemmi.cif.is_null(raw):
+            symbol = gemmi.cif.as_string(raw).strip()
+            said.append((f"{tag} {symbol!r}", _named_settings(symbol)))
+    if small.spacegroup_number:
+        said.append((f"space group number {small.spacegroup_number}",
+                     {sg.xhm(): sg for sg in gemmi.spacegroup_table()
+                      if sg.number == small.spacegroup_number}))
+    if not said:
+        return [], "the file names no space group to take it from"
+    for what, settings in said:
+        if not settings:
+            return [], f"{what} names no setting this reader can take it from"
+    common = [sg for xhm, sg in said[0][1].items()
+              if all(xhm in settings for _, settings in said)]
+    if not common:
+        return [], ("the file's statements of its space group disagree: "
+                    + ", ".join(what for what, _ in said))
+    return common, ""
+
+
+def _angles_contradict(sg, stated: dict[str, float]) -> bool:
+    """Whether the angles a file states rule ``sg`` out, by the band
+    (:data:`CIF_ANGLE_CORRECT_MAX_DEG`) past which the reader calls an angle and
+    a symbol contradictory."""
+    cons = cell_constraints(sg)
+    if any(abs(stated[name] - fixed) > CIF_ANGLE_CORRECT_MAX_DEG
+           for name, fixed in cons.fixed_angles.items() if name in stated):
+        return True
+    # rhombohedral axes tie the three angles to one another
+    equal = [stated[name] for name in ("alpha", "beta", "gamma") if name in stated
+             and cons.ties.get(name, name) == "alpha"]
+    return bool(equal) and max(equal) - min(equal) > CIF_ANGLE_CORRECT_MAX_DEG
+
+
+def _fill_cell(path: str, source, small, *, magnetic: bool) -> list[_CellFill]:
+    """Write into the block each cell item it leaves out and symmetry gives.
 
     gemmi sets a cell only where all six items are stated together.  Otherwise
-    it keeps its default, 1, 1, 1, 90, 90, 90, so a file that leaves out one
-    length or one angle lost all six numbers without a diagnostic (WP-1933).
-    An absent item says what a null one says, so it is refused as a null is
-    (:func:`_number_fault`), an angle included: the core dictionary gives a
-    cell length no default, and COMCIFS withdrew the angles' 90 in 2018
-    (COMCIFS/cif_core issue 57), since a missing item does not show that the
-    default was meant.  What other programs do is in ``docs/practice.md``.
+    it keeps its default, 1, 1, 1, 90, 90, 90, so a rutile file without its b
+    lost all six numbers without a diagnostic (WP-1933).  An item the space
+    group ties or fixes is supplied from ``symmetry.complete_cell`` and
+    returned, so the caller can say so; any stated item of a tied set supplies
+    the others (maintainer's ruling, 2026-12-22, ``docs/rulings.md``).
+
+    Only a certain setting fills.  Where the file's statements of its group
+    allow several settings (a bare R symbol on either axes), the stated angles
+    may rule some out, and the rest have to give the same value.  Everything
+    else is refused naming each missing tag: an item symmetry leaves free, a
+    group that is absent, contradicted or not settled.  No angle defaults to
+    90°: COMCIFS withdrew that default in 2018 (COMCIFS/cif_core issue 57).
+    A magnetic CIF is refused too, until issue #1075 rules on it.
     """
-    missing = [tag for tag in tags if not block.find_values(tag)]
-    if missing:
-        dotted = [name for name in (tag.replace("_cell_", "_cell.") for tag in missing)
-                  if block.find_values(name)]
-        spelled = (f" (it states {', '.join(dotted)}, a spelling this reader does "
-                   f"not take)" if dotted else "")
-        raise ValueError(f"{path} states no {', '.join(missing)}{spelled}, and "
-                         f"this reader has no value to put in its place. "
-                         f"{_CELL_REMEDY}")
-    if not block.find("_cell_", [tag.removeprefix("_cell_") for tag in tags]):
+    missing = [name for name, tag in _CELL_TAGS.items() if not source.find_values(tag)]
+    if not missing:
+        return []
+    # a null or a malformed neighbour is named for what it is
+    _number_fault(path, source, _CELL_TAGS.values())
+    head = f"{path} states no {', '.join(_CELL_TAGS[name] for name in missing)}"
+
+    dotted = [tag for tag in (_CELL_TAGS[name].replace("_cell_", "_cell.")
+                              for name in missing) if source.find_values(tag)]
+    if dotted:
+        raise ValueError(f"{head} (it states {', '.join(dotted)}, a spelling this "
+                         f"reader does not take). {_CELL_REMEDY}")
+    if magnetic:
+        raise ValueError(f"{head}, and this reader fills in no cell item of a "
+                         f"magnetic CIF. {_CELL_REMEDY}")
+    settings, why = _stated_settings(source, small)
+    if not settings:
+        raise ValueError(f"{head}, and {why}. {_CELL_REMEDY}")
+
+    stated = {name: gemmi.cif.as_number(source.find_values(tag)[0])
+              for name, tag in _CELL_TAGS.items() if name not in missing}
+    settings = [sg for sg in settings if not _angles_contradict(sg, stated)] or settings
+    fills: list[list[_CellFill]] = []
+    needs: list[str] = []
+    for sg in settings:
+        ties = cell_constraints(sg).ties
+        supplier = {}
+        for name in free_cell_names(sg):
+            tied = [name, *(other for other, root in ties.items() if root == name)]
+            supplier[name] = next((n for n in tied if n in stated), None)
+            if supplier[name] is None:
+                needs.append(f"{sg.xhm()!r} does not give {' or '.join(tied)}")
+        if None in supplier.values():
+            continue
+        cell = complete_cell(sg, {name: stated[n] for name, n in supplier.items()})
+        fills.append([_CellFill(name, cell[name], supplier.get(ties.get(name, name)))
+                      for name in missing])
+    if len(fills) == len(settings) and all(fill == fills[0] for fill in fills):
+        for name, value, _ in fills[0]:
+            beside = source.find_loop(next(iter(_CELL_TAGS[n] for n in stated)))
+            printed = repr(value).removesuffix(".0")
+            if (loop := beside.get_loop()) is not None:
+                loop.add_columns([_CELL_TAGS[name]], printed)
+            else:
+                source.set_pair(_CELL_TAGS[name], printed)
+        return fills[0]
+    if len(settings) == 1:
+        raise ValueError(f"{head}, and space group {'; '.join(needs)}. State the "
+                         f"number in the file")
+    raise ValueError(f"{head}, and what the file says of its space group leaves "
+                     f"the value open between "
+                     f"{', '.join(repr(sg.xhm()) for sg in settings)}. "
+                     f"{_CELL_REMEDY}")
+
+
+def _report_filled_cell(path: str, sg, cell: dict[str, float],
+                        filled: list[_CellFill],
+                        diagnostics: list[Diagnostic] | None) -> None:
+    """Hold a filled cell to the group the reader resolved, then report the fill.
+
+    :func:`_fill_cell` works before gemmi resolves the group, since gemmi reads
+    a bare R symbol's axes off the cell.  So the finished cell is checked
+    against ``sg`` by the parameter table's own two tests: a stated number that
+    contradicts the symbol is refused here, never used to fill another.
+    """
+    left_out = ", ".join(_CELL_TAGS[fill.name] for fill in filled)
+    given = ", ".join(
+        f"{fill.name} = {'' if fill.equal_to is None else fill.equal_to + ' = '}"
+        f"{cell[fill.name]:.10g}{' Å' if fill.name in ('a', 'b', 'c') else '°'}"
+        for fill in filled)
+    try:
+        check_cell_angles(sg, cell)
+        check_cell_ties(sg, cell)
+    except ValueError as exc:
+        raise ValueError(f"{path} states no {left_out}. Filled in from symmetry "
+                         f"({given}), its cell contradicts its space group: "
+                         f"{exc}") from exc
+    if diagnostics is None:
+        return
+    diagnostics.append(Diagnostic(
+        level="warning", code="CIF_CELL_FILLED_FROM_SYMMETRY",
+        where=[f"phases.0.cell.{fill.name}" for fill in filled],
+        message=(f"{path} states no {left_out}. Its space group {sg.xhm()!r} "
+                 f"gives {given}, and the cell was read with that."),
+        suggestion=("Compare the cell with the source of the file. If the source "
+                    "gives another value, the space group in the file is wrong."),
+    ))
+
+
+def _refuse_cell_items_apart(path: str, block) -> None:
+    """Raise where the six cell items are not together, which gemmi needs: it
+    keeps its default cell for a block with some in a loop and some outside it."""
+    if not block.find("_cell_", [tag.removeprefix("_cell_")
+                                 for tag in _CELL_TAGS.values()]):
         raise ValueError(f"{path} states its six cell items in different places, "
                          f"some in a loop and some outside it, and this reader "
                          f"takes them only together. State each as a single "
@@ -481,7 +671,7 @@ def _impossible_cell(path: str, block, tags) -> None:
     Read off the tokens, before gemmi builds anything: gemmi raises on a zero
     angle, and that error said the file does not read as a CIF.  An item that
     is absent, null or malformed is passed over here, since
-    :func:`_incomplete_cell` and :func:`_number_fault` name those.  The three
+    :func:`_fill_cell` and :func:`_number_fault` name those.  The three
     angles are compared as the decimals the file prints: a binary float sum put
     10.7 + 34.2 a rounding above 44.9 on one Python and not on another.
     """
@@ -1051,8 +1241,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     generator), the file is refused naming both groups (issue #913); another
     setting or origin of the symbol's group reads in the loop's setting, as
     before.  A coordinate written ``.`` or ``?`` is refused by site and tag, and
-    a cell length or angle so written, left out, or impossible (a length of 0),
-    by tag.
+    a cell length or angle so written, or impossible (a length of 0), by tag.  A
+    cell item the file leaves out is filled where its space group ties or fixes
+    it, and reported as ``CIF_CELL_FILLED_FROM_SYMMETRY``; one that symmetry
+    leaves free is refused.
 
     ``aniso=True`` keeps ``_atom_site_aniso_U_ij`` as an
     :class:`~rietx.schemas.structure.AnisoU` block on each site that has
@@ -1154,18 +1346,24 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                        if moment_ions else moment_ions)
         moment_g = ({respelled.get(k, k): v for k, v in moment_g.items()}
                     if moment_g else moment_g)
-    cell_tags = [f"_cell_{n}" for n in ("length_a", "length_b", "length_c",
-                                        "angle_alpha", "angle_beta",
-                                        "angle_gamma")]
+    cell_tags = list(_CELL_TAGS.values())
     _impossible_cell(path, source, cell_tags)
-    small = _gemmi_or_value_error(
-        lambda: gemmi.make_small_structure_from_block(source), path,
-        "could not be read as a small-molecule CIF")
+
+    def build():
+        return _gemmi_or_value_error(
+            lambda: gemmi.make_small_structure_from_block(source), path,
+            "could not be read as a small-molecule CIF")
+
+    small = build()
     if not small.sites:
         raise ValueError(f"no atom sites found in {path}")
+    filled = _fill_cell(path, source, small, magnetic=_magnetic_content(text))
+    if filled:
+        _impossible_cell(path, source, cell_tags)
+        small = build()
+    _refuse_cell_items_apart(path, source)
     cell_values = (small.cell.a, small.cell.b, small.cell.c,
                    small.cell.alpha, small.cell.beta, small.cell.gamma)
-    _incomplete_cell(path, source, cell_tags)
     # A null cell *length* reaches gemmi as no cell at all, so it keeps its
     # default (1, 1, 1, 90, 90, 90) and no NaN shows; the tokens are read too,
     # or the file builds a 1 Å cell in silence (#913 item 1's refusal, which a
@@ -1329,6 +1527,8 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     tied = _correct_cell_ties(
         sg, {"a": cell.a, "b": cell.b, "c": cell.c, **angles},
         _printed_cell_tokens(source), path, diagnostics)
+    if filled:
+        _report_filled_cell(path, sg, tied, filled, diagnostics)
     lengths = {name: tied[name] for name in ("a", "b", "c")}
     angles = {name: tied[name] for name in ("alpha", "beta", "gamma")}
 
