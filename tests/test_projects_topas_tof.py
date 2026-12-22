@@ -439,7 +439,7 @@ def test_a_written_law_reads_back_whatever_its_size_or_sign(
     text = re.sub(r"start_X\s+\S+\s+finish_X\s+\S+", ends, text)
     assert ends in text and "TOF_Exponential" not in text
     path = tmp_path / "back.inp"
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
     bank = read_topas_inp(path).tof_banks[0]
     assert not bank.refused
     for key, v in (values | dict(zip(("gam0", "gam1", "gam2"), gam))).items():
@@ -453,7 +453,7 @@ def test_a_range_a_loop_states_for_every_dataset_is_unknown(tmp_path):
     path = tmp_path / "two.inp"
     for loop in ("for xdds { start_X 1000 finish_X 30000 }\n",
                  "macro Range { start_X 1000 finish_X 30000 }\nfor xdds { Range }\n"):
-        path.write_text(one + bad + one + good + loop)
+        path.write_text(one + bad + one + good + loop, encoding="utf-8")
         banks = read_topas_inp(path).tof_banks
         assert [(b.start_x, b.refused) for b in banks.values()] == [(None, [])] * 2
 
