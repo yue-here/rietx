@@ -95,7 +95,9 @@ P1_CHECK_DMIN_CAP = 0.5
 #: one d, relative to the strongest such sum, that is still agreement.  The two
 #: are the same arithmetic regrouped, so they agree to roundoff: the sweep
 #: measured ≤ 8e-13 on every file once M1 was fixed, and the smallest M1
-#: disagreement was 5e-3.  *(Chosen: WP-1918, 2026-12-08 — #758's 1e-8, four
+#: disagreement was 5e-3.  Moments that cancel are judged against this share
+#: of their in-phase intensity instead (:func:`_in_phase_intensity`), their
+#: strongest line being round-off.  *(Chosen: WP-1918, 2026-12-08 — #758's 1e-8, four
 #: decades above the measured roundoff and five below the smallest fault.)*
 P1_CHECK_REL_TOL = 1e-8
 
@@ -335,6 +337,23 @@ def _lines(d_a: np.ndarray, d_b: np.ndarray):
     return index(d_a), index(d_b), len(heads)
 
 
+def _in_phase_intensity(p1) -> float:
+    """p²·(Σ occ·|m|)² over the P 1 list, in fm²: every moment of the cell
+    scattering in phase, the size round-off in |F_⊥|² is measured from.
+
+    Moments that cancel leave amplitudes of round-off, 1e-16 of this one, and
+    the strongest line is then no scale to judge a difference by: two equal
+    ions of one site at +m and −m differ from their own P 1 list by 100 % of it.
+    """
+    from .operators import moment_magnitude
+    from .scattering import P_MAGNETIC_FM
+
+    cell = p1.cell.lengths_angles()
+    total = sum(a.occ.value * moment_magnitude(a.moment.values(), cell)
+                for a in p1.atoms if a.moment is not None)
+    return (P_MAGNETIC_FM * total) ** 2
+
+
 def _p1_mismatch(phase, snapped, p1, prefix: str, dmin: float) -> Diagnostic | None:
     edges = _shell_edges(p1, dmin)
     d_s, hkl_s, n_s, m_s = _line_intensities(snapped, dmin, edges)
@@ -350,6 +369,8 @@ def _p1_mismatch(phase, snapped, p1, prefix: str, dmin: float) -> Diagnostic | N
                     float(np.max(line_p, initial=0.0)))
         if scale == 0.0:
             continue
+        if ys is m_s:
+            scale = max(scale, P1_CHECK_REL_TOL * _in_phase_intensity(p1))
         gap = np.abs(line_s - line_p) / scale
         k = int(np.argmax(gap))
         if gap[k] > P1_CHECK_REL_TOL:

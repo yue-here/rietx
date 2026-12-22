@@ -326,6 +326,49 @@ Mn1 0 0 4.0
 """
 
 
+def _opposed_on_one_site(rel: float) -> rx.Phase:
+    """Two half Fe³⁺ of one Pnma 4c site at +2 and −2(1 + ``rel``) μ_B along b:
+    a spin-disordered site, whose magnetic amplitude cancels to round-off."""
+    def fe(label, m):
+        return rx.Atom(label=label, species="Fe", x=Parameter(value=0.137),
+                       y=Parameter(value=0.25), z=Parameter(value=0.283),
+                       occ=Parameter(value=0.5),
+                       moment=Moment.from_values((0.0, m, 0.0), "Fe3+"))
+    cell = rx.Cell(a=Parameter(value=5.74), b=Parameter(value=7.70),
+                   c=Parameter(value=5.54), alpha=Parameter(value=90.0),
+                   beta=Parameter(value=90.0), gamma=Parameter(value=90.0))
+    return rx.Phase(
+        name="opposed", space_group="P n m a", cell=cell,
+        atoms=[fe("Fe1", 2.0), fe("Fe2", -2.0 * (1.0 + rel))],
+        magnetic_symmetry=MagneticSymmetry(operations=[
+            "x,y,z,+1", "x+1/2,-y+1/2,-z+1/2,+1", "-x,y+1/2,-z,+1",
+            "-x+1/2,-y,z+1/2,+1", "-x,-y,-z,+1", "x+1/2,y,-z+1/2,+1",
+            "x,-y+1/2,z,+1", "-x+1/2,y+1/2,z+1/2,+1"]))
+
+
+@pytest.mark.parametrize("rel", [0.0, 1e-12, 1e-9])
+def test_moments_that_cancel_on_one_site_are_no_mismatch(rel):
+    """Both statements hold round-off where the moments cancel, and the strongest
+    of those lines is no scale: judged against it the phase differed from its own
+    P 1 list by up to 100 % and ``Refinement``, which has no opt-out, refused it."""
+    phase = _opposed_on_one_site(rel)
+    assert validate_magnetic_phase(phase) == []
+    rx.Refinement(rx.Structure(phases=[phase]), _instrument())
+
+
+def test_a_nuclear_fault_beside_moments_that_cancel_still_fires(monkeypatch):
+    """The floor is the magnetic term's alone: the nuclear one keeps its scale."""
+    phase = _opposed_on_one_site(0.0)
+    lines = validate._line_intensities
+
+    def faulty(ph, dmin, edges=None):
+        d, hkl, nuclear, magnetic = lines(ph, dmin, edges)
+        return d, hkl, nuclear * (1.0 if ph.space_group == "P 1" else 1.01), magnetic
+
+    monkeypatch.setattr(validate, "_line_intensities", faulty)
+    assert _codes(validate_magnetic_phase(phase)) == ["MAGNETIC_P1_MISMATCH"]
+
+
 def test_the_reader_reports_the_mismatch(tmp_path, m1_planted):
     """At read, the check reaches a ``diagnostics=`` list, located on the phase."""
     found: list = []
