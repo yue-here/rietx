@@ -1932,10 +1932,11 @@ class SignPatterns(Sequence):
     nothing is listed or stored.  It can be read any number of times, indexed,
     and sliced (a slice is a ``SignPatterns`` too).  The blocks in ``free`` take
     both signs, the last one changing fastest, and every other block is +1, so
-    there are 2^len(free) patterns.  ``tuple(patterns)`` lists them all, and is
-    what to compare with a tuple or to write as JSON: a ``SignPatterns`` equals
-    only another one, over the same blocks and with the same patterns.  As for ``range``,
-    ``len()`` raises OverflowError at 2^63 patterns and above, where reading,
+    a domain map gives 2^len(free) patterns.  ``tuple(patterns)`` lists them
+    all, and is what to compare with a tuple or to write as JSON: a
+    ``SignPatterns`` equals only another one with the same blocks, the same
+    ``free`` and the same patterns.  As for ``range``, ``len()`` raises
+    OverflowError at 2^63 patterns and above, where reading (either way),
     indexing and slicing still work.
     """
 
@@ -1956,6 +1957,9 @@ class SignPatterns(Sequence):
 
     def __iter__(self):
         return map(self._pattern, self._numbers)
+
+    def __reversed__(self):
+        return map(self._pattern, reversed(self._numbers))
 
     def __getitem__(self, index):
         if isinstance(index, slice):
@@ -2003,9 +2007,9 @@ class DomainMap:
     pattern first, made as it is read (:class:`SignPatterns`): their number
     doubles with each member of ``invariant_products``, so take the first few of
     a low-symmetry child's (``representatives[:10]``) rather than all of them.
-    The representatives partition the sign space, and are not a
-    cover of a fit's minima.  It is ``None`` where some block acts by a
-    rotation, ``representatives_reason`` saying which (Perez-Mato, Orobengoa &
+    The representatives partition the sign space, and are not a cover of a
+    fit's minima.  It is ``None`` where some block acts by a matrix other than
+    ±identity, ``representatives_reason`` saying which (Perez-Mato, Orobengoa &
     Aroyo 2010, *Acta Cryst.* A**66**, 558, § 7, p. 570).
 
     The amplitudes are the whole of what is mapped: the map neglects strain
@@ -2207,7 +2211,7 @@ def _domain_map(blocks, modes, operations, actions, signs) -> DomainMap:
                           f"{blocks[j][2]}, {len(modes[j])} modes" for j in rotating)
         return DomainMap(blocks, modes, operations, actions, signs, tuple(products), None,
                          f"block-sign classes are undefined: an operation acts on {names} "
-                         "by a rotation, not by ±identity")
+                         "by a matrix other than ±identity")
     # the sign patterns are the row space of the bits; one representative per coset,
     # the one zero on every pivot column, both signs on the free ones (all +1 first)
     reps = SignPatterns(len(blocks), [sign_blocks[c] for c in free])

@@ -4,7 +4,7 @@
 returns, for every parent operation whose images of the mode fields stay in their
 span, the action on each irrep block; the block-sign products every such operation
 leaves unchanged; and one representative per inequivalent block-sign class, or
-``None`` where a block acts by a rotation.  Perez-Mato, Orobengoa & Aroyo (2010),
+``None`` where a block acts by a matrix other than ±identity.  Perez-Mato, Orobengoa & Aroyo (2010),
 *Acta Cryst.* A66, 558, § 7, p. 570: a lost operation g that keeps the subgroup
 maps a structure onto an equivalent, domain-related one by multiplying each irrep
 amplitude by τ_j(g) = ±1.  What is pinned, and against what:
@@ -312,7 +312,7 @@ def test_batio3_amm2_inversion_flips_both_polar_irreps(monkeypatch):
 
 
 # --------------------------------------------------------------------------
-# (b″) LaMnO₃ in P2₁/m: rotations, not signs
+# (b″) LaMnO₃ in P2₁/m: matrices, not signs
 # --------------------------------------------------------------------------
 
 @functools.cache
@@ -320,12 +320,12 @@ def _lamno3_p21m():
     return _statement(lamno3_parent(), _p21m(lamno3_child()), LAMNO3_T)
 
 
-def test_where_a_block_rotates_the_classes_are_none_and_the_matrices_a_representation():
+def test_where_a_block_has_no_sign_the_classes_are_none_and_the_matrices_a_representation():
     """(b″): orthogonal block matrices, M(g₁g₂) = M(g₁)·M(g₂), representatives ``None``."""
     dm = D.amplitude_action(_lamno3_p21m().phase).domain_map()
     assert len(dm.operations) == 64
-    rotating = {dm.blocks[j] for row in dm.signs for j, s in enumerate(row) if s is None}
-    assert {(b[1], len(dm.modes[dm.blocks.index(b)])) for b in rotating} == {
+    unsigned = {dm.blocks[j] for row in dm.signs for j, s in enumerate(row) if s is None}
+    assert {(b[1], len(dm.modes[dm.blocks.index(b)])) for b in unsigned} == {
         (X, 4), (R, 4), (R, 2)}
     for mats in dm.actions:
         for mat in mats:
@@ -337,8 +337,8 @@ def test_where_a_block_rotates_the_classes_are_none_and_the_matrices_a_represent
             key = ((r1 @ r2).tobytes(), p1[p2].tobytes())
             assert np.allclose(full[index[key]], m1 @ m2, atol=1e-10)
     assert dm.representatives is None
-    assert "rotation" in dm.representatives_reason
-    for b in rotating:
+    assert "other than ±identity" in dm.representatives_reason
+    for b in unsigned:
         assert b[0] in dm.representatives_reason
     # the sign blocks' products are still returned.  Every block at M takes the same
     # cos(2πk·t) under a parent translation, so an invariant product holds an even
@@ -540,6 +540,7 @@ def test_the_representatives_read_like_a_tuple_and_more_than_once():
     assert len(listed) == 8
     assert tuple(reps) == listed                 # a second read, and two at once
     assert list(zip(reps, reps)) == list(zip(listed, listed))
+    assert tuple(reversed(reps)) == listed[::-1]
     assert [reps[i] for i in range(-8, 8)] == [listed[i] for i in range(-8, 8)]
     for part in (slice(1, None), slice(3), slice(None, None, -3), slice(5, 2)):
         assert tuple(reps[part]) == listed[part]
@@ -595,6 +596,6 @@ def test_past_the_largest_len_the_patterns_still_read():
         len(reps)
     assert reps
     assert next(iter(reps)) == (1,) * 70
-    assert reps[-1] == (-1,) * 70
+    assert reps[-1] == next(reversed(reps)) == (-1,) * 70
     assert len(reps[:3]) == 3
     assert repr(reps) == f"<SignPatterns: {2 ** 70} over 70 blocks>"
