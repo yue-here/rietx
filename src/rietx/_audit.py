@@ -2242,14 +2242,14 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-05"),
     Row("MOMENT_MINIMA_TIED", "code", tier=3, ambiguity=2, response="warning",
         responds=("in the class the message names, quote no single site's moment modulus "
-                  "from the named sites: quote the |m_a + m_b| and |m_a - m_b| the message "
-                  "gives, or every tied assignment it lists"),
+                  "from the named sites: give every tied assignment it lists, with the "
+                  "|m_a + m_b| and |m_a - m_b| they agree on where it gives them (no esd)"),
         evidence=("warning; fires when a class's distinct minima (MagneticTrial.minima, "
                   "counted by SOLVE_MINIMUM_MODULUS_SIGMA) lie within the solve's tie width "
                   "(SOLVE_TIE_DELTA_BIC by default) of its lowest, as N_eff ln(chi2_b/chi2_a) "
                   "at the ranking's N/f^2, and each differs from every other on two or more "
                   "parent sites (an assignment); names each and, for two sites, |m_a +- m_b| "
-                  "where every one has the same two; changes no pick (the lowest chi2 start "
+                  "where every one agrees on both, without an esd; changes no pick (the lowest chi2 start "
                   "still continues). #1424: 24 draws of the synthetic two-site P n m a set "
                   "(Mn1 4b / Mn2 4a, 3.5 / 0.7 muB, c/2 related at equal Biso): the two "
                   "assignments' chi2 at polished minima differ by median -0.11, sd 0.94; the "
@@ -2257,10 +2257,12 @@ ROWS: tuple[Row, ...] = (
                   "End to end (macOS arm64): the equal-Biso set's class 0 fires on 24/24, "
                   "|m1 + m2| 4.20-4.21 and |m1 - m2| 2.80, its truth first on 12/24; the "
                   "B(Mn2) = 1.2 set fires on 0/8 in any class, where counting a one-site "
-                  "difference too fires on 1/8 in class 0 and 8/8 in class 1; a synthetic "
+                  "difference too fires on 1/8 in class 0; a synthetic "
                   "P 4/m m m pair at k = (0, 0, 1/2) fires on 4/4. The nuclear reference's f "
-                  "(4.1) is wider than the class's own (1.5), so a swap 39-145 chi2 worse, at "
-                  "B(Mn2) 0.50-0.55 against 0.40, still counts as tied (6/6)"),
+                  "(4.1) is larger than the class's own (1.5), so a swap 39-145 chi2 worse, at "
+                  "B(Mn2) 0.50-0.55 against 0.40, still counts as tied (6/6); at 1.0 / 0.9 muB the "
+                  "difference reads 0.10-0.16 for a true 0.10 (6 draws), the directions being "
+                  "barely determined"),
         grounds=("Reports only, beside MagneticTrial.minima, the ranking that travels with "
                  "solve_magnetic's pick; Rare feature inside solve_magnetic, a pick verb "
                  "whose whole ranking travels with the pick; the Kass-Raftery band is cited, "

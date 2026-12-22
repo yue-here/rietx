@@ -149,7 +149,7 @@ def test_the_two_site_winner_measures_the_sum_and_difference(monkeypatch):
         if any(entry.starts[0] == start for entry in winner.minima):
             assert repr(start) in tie.message
     plus, minus = (float(x) for x in re.search(
-        r"\|m\(Mn1\) \+ m\(Mn2\)\| = ([0-9.]+) and "
+        r"\|m\(Mn1\) \+ m\(Mn2\)\| = ([0-9.]+)(?: to [0-9.]+)? and "
         r"\|m\(Mn1\) − m\(Mn2\)\| = ([0-9.]+)", tie.message).groups())
     assert (plus, minus) == pytest.approx((4.20, 2.80), abs=0.02)
     # esds and rho matched by size, not by site
@@ -341,7 +341,8 @@ def _tie(*places, esd=0.01, owners=("Mn1", "Mn2", "Mn3"), width=6.0,
          cell=(5.74, 7.70, 5.54, 90.0, 90.0, 90.0), status="converged"):
     """``_minima_tie`` at N_eff = 250 (N = 1000) on constructed places, each
     ``(start, chi2, {label: moment})`` with a moment a component along **a** or
-    three components.  ``esd`` is every site's, or a mapping by label."""
+    three components.  ``esd`` is every site's, a mapping by label, or a
+    function of the modulus."""
     from types import SimpleNamespace as NS
 
     from rietx.crystallography.magnetic.operators import moment_magnitude
@@ -355,8 +356,9 @@ def _tie(*places, esd=0.01, owners=("Mn1", "Mn2", "Mn3"), width=6.0,
             starts=(name,), chi2=chi2,
             moduli=tuple((k, moment_magnitude(v, cell))
                          for k, v in vectors.items()),
-            esds=tuple((k, esd[k] if isinstance(esd, dict) else esd)
-                       for k in vectors), start_chi2=(chi2,)))
+            esds=tuple((k, esd[k] if isinstance(esd, dict) else
+                        esd(moment_magnitude(v, cell)) if callable(esd) else esd)
+                       for k, v in vectors.items()), start_chi2=(chi2,)))
         phase = NS(cell=NS(**{k: NS(value=v) for k, v in zip(
             ("a", "b", "c", "alpha", "beta", "gamma"), cell)}),
             atoms=[NS(label=k, moment=Moment.from_values(v, "Mn3+"))
@@ -384,9 +386,9 @@ def test_minima_within_the_tie_width_are_reported_as_a_set():
     assert found.code == "MOMENT_MINIMA_TIED" and found.level == "warning"
     assert found.value == pytest.approx(0.5)
     assert found.where == _WHERE[:2]
-    assert "Mn1 3.50, Mn2 0.70 μ_B (from 'flat')" in found.message
+    assert "Mn1 3.50, Mn2 0.70 μ_B (from 'flat', the lowest)" in found.message
     assert ("Mn1 0.70, Mn2 3.50 μ_B (from 'Mn1 only, then released', "
-            "ΔBIC 0.50 above the first)") in found.message
+            "ΔBIC 0.50 above the lowest)") in found.message
     assert ("|m(Mn1) + m(Mn2)| = 4.20 and |m(Mn1) − m(Mn2)| = 2.80"
             in found.message)
     # signed: a flipped relative sign exchanges the sum and the difference
@@ -407,18 +409,12 @@ def test_minima_within_the_tie_width_are_reported_as_a_set():
 
 
 def test_stops_of_one_assignment_are_not_counted_as_assignments():
-    """Another assignment differs on two or more sites from every one already
-    listed, so a second stop of a listed one is not a third, and places that
-    each differ from the first on one site only are no tie."""
+    """Every pair of the listed assignments differs on two or more sites, so a
+    second stop of a listed one is not a third."""
     # two stops of one assignment (measured on the B(Mn2) = 1.2 set: Mn2 0.701
     # against 0.714, ΔBIC 0.02, with esds of 0.001)
     assert _tie(("flat", 1000.0, _TRUTH),
                 ("b", 1000.1, {"Mn1": 3.5, "Mn2": 0.71}), esd=0.001) is None
-    # B differs on Mn1 only and C on Mn2 only: neither is a second assignment
-    # of the first
-    assert _tie(("flat", 1000.0, _TRUTH),
-                ("b", 1000.1, {"Mn1": 3.3, "Mn2": 0.7}),
-                ("c", 1000.2, {"Mn1": 3.5, "Mn2": 0.9})) is None
     # a stop split beside a real swap, on either side of it: two assignments,
     # and ``value`` is the swap's gap, not the split's
     for split in ({"Mn1": 3.5, "Mn2": 0.75}, {"Mn1": 0.75, "Mn2": 3.5}):
@@ -429,12 +425,38 @@ def test_stops_of_one_assignment_are_not_counted_as_assignments():
         assert found.message.startswith("2 assignments"), found.message
         assert found.value == pytest.approx(250.0 * math.log(1.001))
         assert "'b'" not in found.message
-    # a modulus with no esd is not shown to differ
+        assert "hold 1 more within the width" in found.message
+    # which place is lowest is noise's choice: A and B differ on two sites and
+    # C from each on one, and A and B are listed whichever is lowest
+    a, b, c = ({"Mn1": 3.5, "Mn2": 0.7}, {"Mn1": 3.0, "Mn2": 1.2},
+               {"Mn1": 3.0, "Mn2": 0.7})
+    for order in ("abc", "bca", "cab"):
+        found = _tie(*((name, 1000.0 + 0.1 * k, dict(a=a, b=b, c=c)[name])
+                       for k, name in enumerate(order)))
+        assert "'a'" in found.message and "'b'" in found.message
+        assert "'c'" not in found.message
+
+
+def test_a_swap_is_reported_where_a_site_has_no_esd():
+    """Without an esd at a stop a site differs where its two sizes print
+    differently: one size is no difference, a swap is.  A moment the fit removed
+    has none to give, and counts as exact."""
     assert _tie(("flat", 1000.0, _TRUTH), ("b", 1000.0, dict(_TRUTH)),
                 esd=None) is None
     assert _tie(("flat", 1000.0, _TRUTH),
                 ("b", 1000.0, {"Mn1": 3.2, "Mn2": 0.7}),
                 esd={"Mn1": 0.01, "Mn2": None}) is None
+    for esd in (None, {"Mn1": 0.01, "Mn2": None}):
+        found = _tie(("flat", 1000.0, _TRUTH), ("b", 1000.0, _SWAP), esd=esd)
+        assert found.message.startswith("2 assignments")
+        # with no esd there is nothing to judge agreement by
+        assert "|m(" not in found.message
+    # one site carries the whole moment, whichever: the other is at the floor
+    found = _tie(("flat", 1000.0, {"Mn1": 3.5, "Mn2": 0.0}),
+                 ("b", 1000.0, {"Mn1": 0.0, "Mn2": 3.5}),
+                 esd=lambda m: 0.01 if m else None)
+    assert found.message.startswith("2 assignments")
+    assert "|m(Mn1) + m(Mn2)| = 3.50" in found.message
 
 
 def test_the_sum_and_difference_are_quoted_only_where_every_assignment_has_them():
@@ -452,10 +474,19 @@ def test_the_sum_and_difference_are_quoted_only_where_every_assignment_has_them(
                  ("c", 1000.2, {"Mn1": (1.0, 0, 0), "Mn2": (3.0, 0, 2.0)}))
     assert found.message.startswith("3 assignments")
     assert "| = 4.47 and " in found.message and "| = 2.83 μ_B" in found.message
+    # sizes that agree only within wide esds are given as the range they span,
+    # and never with an instruction to quote them: they carry no esd
+    found = _tie(("flat", 1000.0, _TRUTH),
+                 ("b", 1000.2, {"Mn1": 1.0, "Mn2": 3.5}), esd=0.2)
+    assert ("They agree on |m(Mn1) + m(Mn2)| = 4.20 to 4.50 and "
+            "|m(Mn1) − m(Mn2)| = 2.50 to 2.80 μ_B" in found.message)
+    assert "no esd here" in found.message
+    # two components that swap apart, as above
+    found = _tie(("a", 1000.0, {"Mn1": (3.0, 0, 2.0), "Mn2": (1.0, 0, 0)}),
+                 ("b", 1000.1, {"Mn1": (1.0, 0, 2.0), "Mn2": (3.0, 0, 0)}))
     # the list is what the starts reached, never said to be complete: the
     # fourth, (3, 0, 0) with (1, 0, 2), fits as well and is not on it
-    assert "others may fit as well" in found.message
-    assert "every assignment" not in found.message
+    assert "other assignments may fit as well" in found.message
     # on oblique axes the components are not lengths: (3, 0, 0) and (0, 1, 0)
     # at γ = 120° give √7 and √13, not √10 twice
     found = _tie(("a", 1000.0, {"Mn1": (3.0, 0, 0), "Mn2": (0, 1.0, 0)}),
@@ -490,8 +521,24 @@ def test_a_tie_counts_parent_sites_not_the_atoms_k_splits_them_into():
     found = _tie(("flat", 1000.0, child(3.5, 0.7)),
                  ("swap", 1000.1, child(0.7, 3.5)), owners=("Mn1", "Mn2"))
     assert found.where == _WHERE
-    assert "Mn1 3.50, Mn2 0.70 μ_B (from 'flat')" in found.message
+    assert "Mn1 3.50, Mn2 0.70 μ_B (from 'flat', the lowest)" in found.message
     assert ("|m(Mn1_1) + m(Mn2_1)| = 4.20 and |m(Mn1_1) − m(Mn2_1)| = 2.80"
             in found.message)
+    # children that are not tied to each other: no child speaks for the parent,
+    # and each is named by itself
+    found = _tie(("flat", 1000.0, child(3.5, 0.7) | {"Mn1_2": -1.0}),
+                 ("swap", 1000.1, child(0.7, 3.5) | {"Mn1_2": -1.0}),
+                 owners=("Mn1", "Mn2"))
+    assert "Mn1_1 3.50, Mn2 0.70" in found.message
+    found = _tie(("flat", 1000.0, child(3.5, 0.7) | {"Mn1_2": -1.0}),
+                 ("swap", 1000.1, child(0.7, 3.5) | {"Mn1_2": -2.0}),
+                 owners=("Mn1", "Mn2"))
+    assert "|m(" not in found.message
+    # an esd missing on one child at one place raises nothing
+    assert _tie(("flat", 1000.0, child(3.5, 0.7)),
+                ("swap", 1000.1, child(0.7, 3.5)),
+                ("c", 1000.2, child(2.0, 2.2)), owners=("Mn1", "Mn2"),
+                esd={"Mn1_1": None, "Mn1_2": 0.01, "Mn2_1": 0.01,
+                     "Mn2_2": 0.01}) is not None
     assert _tie(("flat", 1000.0, child(3.5, 1.0)),
                 ("b", 1000.1, child(3.0, 1.0)), owners=("Mn1", "Mn2")) is None

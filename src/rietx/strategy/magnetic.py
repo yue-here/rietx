@@ -1822,75 +1822,105 @@ def _minima_tie(minima, stops, owners: Sequence[str], n_points: int,
     delta_bic` with nothing added), read against the same tie width the
     ranking's classes are (:data:`SOLVE_TIE_DELTA_BIC` by default).
 
-    A minimum is another *assignment* only where the moduli of at least two
-    parent sites (``owners``, :func:`_moment_owner`) differ from **every**
-    assignment already listed.  A difference on one site is two stops of one
-    assignment, or one moment the class leaves open, and is left to the record
-    and the ``n_minima`` caveat.  Sites are the parent's because k ≠ 0 splits
-    one parent site into child atoms whose moduli are tied to one another.  A
-    modulus without an esd is not shown to differ, so it does not count.
+    Two minima are two *assignments* where the moduli of at least two parent
+    sites (``owners``, :func:`_moment_owner`) differ.  A difference on one site
+    is two stops of one assignment, or one moment the class leaves open, and is
+    left to the record and the ``n_minima`` caveat.  Every pair of the listed
+    set differs so; the set is the largest one, whichever minimum it is grown
+    from, because noise decides which is lowest.  Sites are the parent's since
+    k ≠ 0 splits one parent site into child atoms whose moduli are tied to one
+    another.  A site differs by its esds (:func:`_site_agrees`, a moment at the
+    floor counting as exact), and one with no esd at either stop where the two
+    sizes print differently.
 
     ``stops`` maps a start's name to its fitted structure and status.  Where
     exactly two parent sites differ, |m_a + m_b| and |m_a − m_b| are computed
     at **each** listed assignment from its own signed crystal-axis components
-    under its own cell, and quoted only where all of them agree: two sites
+    under its own cell, and given only where all of them agree: two sites
     related by a translation that leaves |F_m|² invariant at equal Biso do, and
-    two sites that tie for another reason need not.  No claim is made that the
-    list is complete, since only the places a start reached are on it.
+    two sites that tie for another reason need not.  They come without an esd,
+    and the message says so: a direction the pattern barely determines moves
+    them at every stop alike, most where the smaller of the two is near zero.
+    No claim is made that the list is complete, since only the places a start
+    reached are on it.
     """
     from ..crystallography.magnetic.operators import moment_magnitude
     from ..report.layer2 import delta_bic
+    from ..schemas.structure import MOMENT_FLOOR_MU_B
 
-    if not minima or len(minima) < 2:
+    within = [(m, delta_bic(m.chi2, minima[0].chi2, n_points, 0,
+                            n_effective=n_effective)) for m in minima or ()]
+    within = [(m, gap) for m, gap in within if gap <= tie_width]
+    if len(within) < 2:
         return None
 
-    def differing(a, b):
-        """The labels whose |m| is measured to differ, by parent site."""
-        esd_a, esd_b, m_b = dict(a.esds), dict(b.esds), dict(b.moduli)
-        out: dict[str, list[str]] = {}
-        for label, m in a.moduli:
-            esds = (esd_a.get(label), esd_b.get(label))
-            if any(s is None or not math.isfinite(s) for s in esds):
-                continue
-            if not _site_agrees(m, esds[0], m_b[label], esds[1]):
-                out.setdefault(_moment_owner(label, owners) or label,
-                               []).append(label)
+    def esds_of(entry) -> dict[str, float]:
+        """Each measured |m|'s esd, 0 for a moment at the floor."""
+        moduli, out = dict(entry.moduli), {}
+        for label, s in entry.esds:
+            if moduli[label] <= MOMENT_FLOOR_MU_B:
+                out[label] = 0.0
+            elif s is not None and math.isfinite(s):
+                out[label] = s
         return out
 
-    best = minima[0]
-    listed = [(best, 0.0)]
-    for m in minima[1:]:
-        gap = delta_bic(m.chi2, best.chi2, n_points, 0, n_effective=n_effective)
-        if gap <= tie_width and all(len(differing(kept, m)) >= 2
-                                    for kept, _gap in listed):
-            listed.append((m, gap))
+    def differing(a, b) -> set[str]:
+        """The labels whose |m| differs between two minima."""
+        esd_a, esd_b, m_b = esds_of(a), esds_of(b), dict(b.moduli)
+        return {label for label, m in a.moduli if (
+            not _site_agrees(m, esd_a[label], m_b[label], esd_b[label])
+            if label in esd_a and label in esd_b
+            else f"{m:.2f}" != f"{m_b[label]:.2f}")}
+
+    def owner_of(label) -> str:
+        return _moment_owner(label, owners) or label
+
+    listed: list = []
+    for k, seed in enumerate(within):
+        grown = [seed]
+        for entry in within[:k] + within[k + 1:]:
+            if all(len({owner_of(x) for x in differing(kept, entry[0])}) >= 2
+                   for kept, _gap in grown):
+                grown.append(entry)
+        if len(grown) > len(listed):
+            listed = grown
     if len(listed) < 2:
         return None
-    # the sites that differ somewhere in the set, in atom order
-    moved = {label for a, _g in listed for b, _h in listed if a is not b
-             for labels in differing(a, b).values() for label in labels}
-    differ: dict[str, list[str]] = {}
-    for label, _m in best.moduli:
-        if label in moved:
-            differ.setdefault(_moment_owner(label, owners) or label,
-                              []).append(label)
+    listed.sort(key=lambda entry: entry[0].chi2)
 
-    def assignment(entry, gap):
+    # the atoms that differ somewhere in the set, by parent site in atom order
+    moved = {label for a, _g in listed for b, _h in listed
+             for label in differing(a, b)}
+    atoms: dict[str, list[str]] = {}
+    for label, _m in listed[0][0].moduli:
+        atoms.setdefault(owner_of(label), []).append(label)
+    differ = {owner: [x for x in labels if x in moved]
+              for owner, labels in atoms.items() if moved & set(labels)}
+
+    def assignment(entry, gap) -> str:
         moduli = dict(entry.moduli)
         sites = []
         for owner, labels in differ.items():
             sizes = [f"{moduli[label]:.2f}" for label in labels]
-            sites += ([f"{owner} {sizes[0]}"] if len(set(sizes)) == 1 else
+            sites += ([f"{owner} {sizes[0]}"]
+                      if len(set(sizes)) == 1 and labels == atoms[owner] else
                       [f"{label} {m}" for label, m in zip(labels, sizes)])
-        where = f"from {entry.starts[0]!r}"
-        if entry is not best:
-            where += f", ΔBIC {gap:.2f} above the first"
+        where = f"from {entry.starts[0]!r}, " + (
+            "the lowest" if entry is minima[0] else
+            f"ΔBIC {gap:.2f} above the lowest")
         status = stops[entry.starts[0]][1]
         if status != "converged":
             where += f", stopped at {status!r}"
         return f"{', '.join(sites)} μ_B ({where})"
 
-    def sum_and_difference(entry, a, b):
+    def one_modulus(entry) -> bool:
+        """Whether each differing parent site has one measured |m| here."""
+        moduli, esds = dict(entry.moduli), esds_of(entry)
+        return all(label in esds and _site_agrees(
+            moduli[labels[0]], esds.get(labels[0]), moduli[label], esds[label])
+            for labels in differ.values() for label in labels)
+
+    def sum_and_difference(entry, a, b) -> tuple[float, float]:
         phase = stops[entry.starts[0]][0].phases[0]
         cell = tuple(float(getattr(phase.cell, k).value)
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
@@ -1899,38 +1929,42 @@ def _minima_tie(minima, stops, owners: Sequence[str], n_points: int,
         return tuple(moment_magnitude([x + sign * y for x, y in zip(m[a], m[b])],
                                       cell) for sign in (1, -1))
 
-    listing = "; ".join(assignment(m, gap) for m, gap in listed)
     message = (f"{len(listed)} assignments of the moduli fit within the tie "
-               f"width of {tie_width:.1f} BIC of the lowest: {listing}. ")
-    names = list(differ)
-    shared = None
-    if len(names) == 2:
-        a, b = (labels[0] for labels in differ.values())
+               f"width of {tie_width:.1f} BIC of the lowest: "
+               + "; ".join(assignment(m, gap) for m, gap in listed) + ". ")
+    a, b = [labels[0] for labels in differ.values()][:2]
+    pairs = []
+    if len(differ) == 2 and all(one_modulus(m) for m, _gap in listed):
         pairs = [sum_and_difference(m, a, b) for m, _gap in listed]
-        # the two moduli's esds in quadrature stand for each size's esd; their
-        # correlation and the directions' esds are left out
-        esds = [math.hypot(dict(m.esds)[a], dict(m.esds)[b])
-                for m, _gap in listed]
-        if all(abs(x - y) <= SOLVE_MINIMUM_MODULUS_SIGMA
+        esds = [math.hypot(esds_of(m)[a], esds_of(m)[b]) for m, _gap in listed]
+        if any(abs(x - y) > SOLVE_MINIMUM_MODULUS_SIGMA
                * math.hypot(esds[0], esd)
                for pair, esd in zip(pairs[1:], esds[1:])
                for x, y in zip(pairs[0], pair)):
-            shared = (a, b, *pairs[0])
-    if shared is not None:
-        a, b, plus, minus = shared
-        message += (f"Each has |m({a}) + m({b})| = {plus:.2f} and "
-                    f"|m({a}) − m({b})| = {minus:.2f} μ_B, which is what the "
-                    f"pattern measures in this class: quote these, and not "
-                    f"either site's own modulus. ")
+            pairs = []
+    if pairs:
+        plus, minus = (f"{min(x):.2f}" + (
+            "" if f"{min(x):.2f}" == f"{max(x):.2f}" else f" to {max(x):.2f}")
+            for x in zip(*pairs))
+        message += (f"They agree on |m({a}) + m({b})| = {plus} and "
+                    f"|m({a}) − m({b})| = {minus} μ_B, and the pattern does "
+                    f"not determine either site's own modulus. The sum and "
+                    f"difference have no esd here: directions the pattern "
+                    f"barely determines move them. ")
     else:
         message += (f"The pattern does not determine the moduli of "
-                    f"{', '.join(names)}: quote every assignment listed, and "
+                    f"{', '.join(differ)}: quote every assignment listed, and "
                     f"not one. ")
-    message += ("The trial's moments are the first assignment's, picked by χ² "
-                "alone. Only assignments a start reached are listed; others "
-                "may fit as well.")
+    n_stops = len(within) - len(listed)
+    if n_stops:
+        message += (f"The trial's minima hold {n_stops} more within the width, "
+                    f"each differing from one of these on fewer than two "
+                    f"sites. ")
+    message += ("The trial's moments are the lowest place's, picked by χ² "
+                "alone. Only places a start reached are known; other "
+                "assignments may fit as well.")
     paths = {atom.label: f"phases.0.atoms.{j}.moment.dof0" for j, atom in
-             enumerate(stops[best.starts[0]][0].phases[0].atoms)}
+             enumerate(stops[listed[0][0].starts[0]][0].phases[0].atoms)}
     return Diagnostic(
         level="warning", code="MOMENT_MINIMA_TIED", message=message,
         where=[paths[label] for labels in differ.values() for label in labels],
