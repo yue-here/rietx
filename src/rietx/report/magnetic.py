@@ -523,12 +523,13 @@ def moment_supported(modulus: float, sigma: float | None) -> bool | None:
 
     ``False`` at :data:`~rietx.schemas.structure.MOMENT_FLOOR_MU_B` or under
     :data:`~rietx.report.schemas.MOMENT_SUPPORT_SIGMA` times the esd, ``None``
-    without an esd.  The one authority for
+    without an esd or where either number is NaN, which no comparison can
+    test.  The one authority for
     :attr:`~rietx.report.schemas.MomentEvidence.supported` and for
     ``MOMENT_UNSUPPORTED`` (WP-2060), so the report and the result cannot
     disagree about a site.
     """
-    if sigma is None:
+    if sigma is None or math.isnan(sigma) or math.isnan(modulus):
         return None
     return not (modulus <= MOMENT_FLOOR_MU_B or modulus <= MOMENT_SUPPORT_SIGMA * sigma)
 

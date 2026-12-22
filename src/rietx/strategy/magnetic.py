@@ -392,8 +392,8 @@ class MomentRow:
         ``MOMENT_SUPPORT_SIGMA`` of its own esd), applied to the number that
         is measured, through the row's own authority
         (:func:`~rietx.report.magnetic.moment_supported`); False for an
-        ordinary row, and ``None`` for a pair whose sum or its esd is absent,
-        since nothing tested it.
+        ordinary row, and ``None`` for a pair whose sum or its esd is absent
+        or NaN, since nothing tested it.
         """
         from ..report.magnetic import moment_supported
 
@@ -2252,25 +2252,39 @@ def _rank(trials: list[MagneticTrial], tie_width: float):
                    f"solver stopped: "
                    + ", ".join(f"class {t.class_index}" for t in short) + ")")
         if refined and not any(t.supported for t in refined):
-            # a row with no esd (and no tested pair) was never put to the
-            # null test, so the sentence counts it apart rather than calling
-            # it below the bar (DESIGN-RULES Rule 4)
-            untested = sum(1 for t in refined for m in t.moments
-                           if m.supported is None
-                           and (not m.paired_with or m.pair_supported is None))
-            tested = ("every modulus" if not untested else
-                      "every modulus with an esd")
-            untested_note = ("" if not untested else
-                             f" ({untested} "
-                             f"{'modulus' if untested == 1 else 'moduli'} had no "
-                             f"esd and {'was' if untested == 1 else 'were'} not "
-                             f"tested)")
+            # each moment by the number the gate reads: a degenerate pair's
+            # quadrature sum, otherwise the modulus.  One with no esd was
+            # never put to the test, so the sentence claims nothing about it
+            # (DESIGN-RULES Rule 4)
+            verdicts = [m.pair_supported if m.paired_with else m.supported
+                        for t in refined for m in t.moments]
+            untested = verdicts.count(None)
+            if untested and untested == len(verdicts):
+                freed = any(t.n_moment_parameters for t in refined)
+                why = ("" if freed else
+                       ": the plan freed no moment, so each kept its starting "
+                       "value; add a stage that frees "
+                       "phases.*.atoms.*.moment.dof*")
+                return (tuple(ordered), (), "nothing to solve",
+                        f"{len(refined)} candidate(s) refined and none was put "
+                        f"to the support test, because the number it judges "
+                        f"(the modulus, or a degenerate pair's quadrature "
+                        f"sum) has no esd in any of them{why}. This is not a "
+                        f"result about the specimen{stopped}")
+            if untested:
+                return (tuple(ordered), (), "nothing to solve",
+                        f"{len(refined)} candidate(s) refined and not one came "
+                        f"back with a supported moment, but {untested} of the "
+                        f"{len(verdicts)} moments had no esd (on the "
+                        f"quadrature sum, for a degenerate pair) and "
+                        f"{'was' if untested == 1 else 'were'} not tested. "
+                        f"Every other one is at its floor or below "
+                        f"MOMENT_SUPPORT_SIGMA of its own esd{stopped}")
             return (tuple(ordered), (), "nothing to solve",
                     f"{len(refined)} candidate(s) refined and not one came "
-                    f"back with a supported moment — {tested} (and "
+                    f"back with a supported moment — every modulus (and "
                     f"every degenerate pair's quadrature sum) is at its "
-                    f"floor or below MOMENT_SUPPORT_SIGMA of its own esd"
-                    f"{untested_note}, "
+                    f"floor or below MOMENT_SUPPORT_SIGMA of its own esd, "
                     f"which is what an unmagnetised pattern looks like under a "
                     f"magnetic model{stopped}")
         n_supported = sum(1 for t in refined if t.supported)
