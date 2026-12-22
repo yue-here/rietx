@@ -1415,6 +1415,54 @@ class MomentAngleTest(Base):
     #: what the statistic was read across.
     stationary_at: dict[str, float] = Field(default_factory=dict)
     half_widths: dict[str, float] = Field(default_factory=dict)
+    #: on a round that passed, the flat-rotation check of each three-DOF site
+    #: its angles move that has a flat rotation axis (#1576 Q6): ``[]`` where
+    #: none has one, ``None`` where the check did not run (a round that
+    #: failed, a joint fit, a result stored before the field).
+    flat_rotation: list[FlatRotationCheck] | None = None
+
+
+class FlatRotationCheck(Base):
+    """Whether a passing stationary-angle round reached its point along a
+    rotation the pattern cannot see (#1576 Q6).
+
+    A uniaxial powder cannot see a rotation of the moment about its unique
+    axis (Shirane, G., 1959, *Acta Cryst.* **12**, 282).  The flat-moment hold turns the moment onto that
+    axis's meridian and holds the azimuth, so the polar angle then measures
+    the angle to the axis.  Where the caller leaves the rotation free
+    instead (the azimuth held or turned off by the caller, absent from the
+    plan, or driven by a variable), a free angle can slide along it.  Its
+    column then vanishes where the slide is tangent to the cone about the
+    axis, and the test reads that point as a direction the pattern is even
+    about, which it is not.
+
+    Read at the round's stationary point, the other parameters at the fit's
+    values.  ``axis`` is the hold's own probe of the site
+    (``refine._flat_rotation_axis``), in crystal-axis components.
+    ``sin_psi`` is |u × s|, how far that rotation moves the unit direction
+    s.  ``overlap`` is the length of the rotation's unit tangent projected on
+    the span of the free columns' own tangents, each read off the column's
+    coefficients on the site's two angles (``ParameterTable.local_jacobian``),
+    so a variable counts and one driving both angles counts once: 1 when the
+    rotation lies in that span, 0 when the free angles are orthogonal to it,
+    as the hold's turn makes them.  ``fired`` is ``sin_psi`` above
+    ``refine.FLAT_ROTATION_MOVE_FLOOR`` with ``overlap`` within
+    ``refine.FLAT_ROTATION_SPAN_TOL`` of 1.
+
+    ``angles`` maps the site's polar and azimuth paths to the free column
+    that moves each, or ``None`` where none does, so a reader can name what
+    left the rotation free.
+    """
+
+    site: str
+    axis: list[float]
+    sin_psi: float
+    overlap: float
+    angles: dict[str, str | None] = Field(default_factory=dict)
+    fired: bool
+
+
+MomentAngleTest.model_rebuild()
 
 
 def _fold_renamed(value: Any, old: str, new: str) -> Any:
@@ -1504,6 +1552,24 @@ class StageResult(Base):
     #: Recorded for ``ftol``'s reason.  ``termination`` reads
     #: ``shift_over_esd`` where the test, not the ftol, ended the solve.
     shift_over_esd_tol: float | None = None
+    #: the shift test's reading at the last point it read, in esd (WP-2317
+    #: R6): the largest shift over its esd in the undamped Gauss-Newton step,
+    #: the number the stop compared with :attr:`shift_over_esd_tol`.  Its esd
+    #: reads χ²_red at no more than 1 and leaves out the Bérar-Lelann factor
+    #: (``optimize.lm._max_shift_over_esd``).  ``Statistics.max_shift_over_esd``
+    #: reads the same step where the test ended the solve, and the last
+    #: accepted step otherwise, against the reported esd, which carries
+    #: χ²_red above 1 and that factor; so this reading can be the larger.
+    #: Under the test's value where ``termination`` is ``shift_over_esd``.
+    #: Where the ftol or the budget ended the solve it is the last reading,
+    #: usually over the value: a reading under it that a turned curvature
+    #: sent back to the solve stays recorded if the budget ends first.  Past
+    #: ``optimize.lm.BVLS_MAX_COLUMNS`` columns it is the test's upper bound
+    #: on that shift.  ``None`` where no test ran (``shift_over_esd_tol`` is
+    #: ``None``, or the stage took no iteration) and in a result stored
+    #: before the field.  Writers: the three runners that build a
+    #: ``StageResult``, copied from ``LSQOutcome.shift_over_esd``.
+    shift_over_esd: float | None = None
     #: the fraction of each peak's area this stage's windows dropped, or
     #: ``None`` for ``forward.WINDOW_AREA_TOL`` — what every declared stage
     #: takes.  A plan's closing stage runs at ``closing_window_tol`` (WP-2002,
@@ -2868,10 +2934,12 @@ class RefinementResult(Base):
     #: Only the values are checked, not who supplied them: a caller who
     #: typed the same number is listed too.  A refined value is measured
     #: and never listed.  An empty dict is "no held value equals a
-    #: default"; ``None`` is "not recorded": a
-    #: result stored before the field, or a joint fit's, since
-    #: ``JointRefinement`` does not write it yet.  Written by
-    #: ``refine._build_result``.
+    #: default"; ``None`` is "not recorded", a result stored before the
+    #: field.  A joint fit lists every pattern's, a pattern's own value
+    #: keyed ``pattern.<h>.`` as ``parameters`` keys its rows, and
+    #: :meth:`for_pattern` hands pattern ``h`` its own keys unscoped
+    #: (WP-2369).  Written by ``refine._build_result`` and
+    #: ``joint.JointRefinement._build_result``.
     instrument_at_defaults: dict[str, float | str] | None = None
 
     # Soft-restraint summary (bond/angle/value deviations, pooled restraint χ²);
@@ -3167,7 +3235,8 @@ class RefinementResult(Base):
         Paths are spelled as a single fit spells them (WP-1341).  The joint
         result scopes a per-pattern row ``pattern.<h>.``; the view keeps
         pattern ``h``'s rows, unscoped, and drops every other pattern's,
-        in ``parameters`` and in the background screen alike.  A shared row
+        in ``parameters``, ``instrument_at_defaults`` and the background
+        screen alike.  A shared row
         keeps the joint result's value, which for a WP-1131 size term is the
         coefficient at pattern 0's wavelength.  A negative ``h`` counts from
         the end, as list indexing does.
@@ -3222,6 +3291,13 @@ class RefinementResult(Base):
         view.qpa = hr.qpa.model_copy(deep=True) if hr.qpa is not None else None
         view.restraints = (hr.restraints.model_copy(deep=True)
                            if hr.restraints is not None else None)
+        # this pattern's held package defaults, kept and unscoped by the
+        # rule ``parameters`` follows above (WP-2369)
+        if self.instrument_at_defaults is not None:
+            view.instrument_at_defaults = {
+                k[len(prefix):] if k.startswith(prefix) else k: v
+                for k, v in self.instrument_at_defaults.items()
+                if k.startswith(prefix) or not k.startswith("pattern.")}
         # this pattern's own findings, then the fit-level ones a reader of
         # this pattern must see (WP-2028): those naming it, and the FIT ones
         # every pattern shares, each once

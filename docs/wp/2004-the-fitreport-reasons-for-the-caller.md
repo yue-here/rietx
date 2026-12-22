@@ -1,6 +1,6 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: 🔄 2026-12-20 — every unaudited report constant has a proposed tier (`2004-batch/rows.json`), three in the table at tier 1; the batch to the maintainer is next (PR #2436)
+Milestone: generality · Status: 🔄 2026-12-22 — a wrong cell's alternatives are keyed by geometry (PR #2455); every unaudited report constant has a proposed tier (`2004-batch/rows.json`), and the batch to the maintainer is next
 Track: The audits
 Depends on: 2002, 2003
 Priority: P2 2026-12-20 — the inventory is in `2004-batch/`; the tiering and the batch to the maintainer are next, and the version bump waits on this WP's own demotions
@@ -65,6 +65,40 @@ WP-1339 (where the improvement lives) and 1335 (the report costs more than the f
 open under the same track; neither tiers a gate.
 
 ### Inherited
+
+- **2026-12-22, from the issue triage (#2456, a bug): the wrong-cell suggestion prints a fitted
+  offset as a lower bound, and it is not one.** `reindex_or_recheck_cell` (`layer2.py`,
+  `reindex_action`) counts the misfitting regions that fail `outside_validity_radius` and prints
+  "the worst measures ≥N×FWHM — a lower bound". On the reporter's held neutron pattern, whose cell
+  was right, N was 57032587. It came from two regions at 156-162° that fail `gram_condition` as
+  well, with a position coefficient of 6.9e7 ± 3e8.
+  *Checked against the tree at cd0d18090* (Windows, `[dev]`) with planted errors on
+  the LaB₆ fixture of `tests/test_fitreport_layers.py`:
+
+  | planted | misfitting | far | far and ill-conditioned | fitted above the true offset, well- / ill-conditioned |
+  |---|---|---|---|---|
+  | cell × 1.004 | 15 | 8 | 6 | 0 of 2 / 0 of 6 |
+  | cell × 1.002 | 15 | 12 | 8 | not read |
+  | cell × 1.001 | 15 | 10 | 7 | 3 of 3 / 7 of 7 |
+  | zero 0.05° | 15 | 10 | 6 | 3 of 4 / 6 of 6 |
+  | zero 0.1° | 15 | 13 | 8 | 3 of 5 / 6 of 8 |
+
+  The issue offers two fixes. Leaving the ill-conditioned regions out of the count would silence
+  the suggestion in all five rows, where the planted error is real. Counting them and quoting the
+  well-conditioned regions alone still prints a false bound: at cell × 1.001 those three read 0.98,
+  1.99 and 3.73 FWHM where the truth is 0.65, 0.73 and 0.80. The docstring's saturation (0.03°
+  fitted for 0.18°) holds on the × 1.004 row only.
+  **Settled by Claude 2026-12-22** under the 2026-11-22 delegation on report text, checked blind
+  (the picks agreed): the count stays as it is and the sentence prints no offset. It says how many
+  regions have a *fitted* offset beyond 0.4·FWHM. Each region's coefficient, esd and gate failures
+  are already on `report.attribution`. The alternatives were the issue's two. The same change
+  corrects the claim in `reindex_action`'s docstring and in the skill row
+  `references/abstention.md` § `outside_validity_radius` ("the offset is a lower bound"), with its
+  two copies. `abstention_flavour` (`layer1.py`) prints no number and shares the count, so it stays.
+  **Not fixed by this:** the reporter's right-cell fit still gets the suggestion. That is a false
+  firing of the count rule, and it is evidence for class G of this WP's batch
+  (`REINDEX_MIN_FAR_FRACTION`, `REINDEX_MIN_FAR_REGIONS`), which goes to the maintainer. PR #2455
+  (open) edits the same function's `alternatives`, so build on it.
 
 - **2026-12-19, from [2392](2392-approval-and-auto-modes.md) (an agent trial): three places the
   report slowed an agent.** The summary says "81 observed peak(s) match no reflection", and most
@@ -184,6 +218,15 @@ open under the same track; neither tiers a gate.
   background's bulge above its own hull read 2.3 / 9.8 / 41 / 82 %. Not re-run
   here.
 
+- **2026-12-22, from WP-1998 at its close (found by WP-2102, 2026-11-05): Layer 2 can suggest a
+  parameter the intensity mode force-fixes.** `layer2.py` offers `refine_scale`
+  (`phases.*.scale`) and `refine_biso` (`phases.*.atoms.*.biso`) from an intensity trend, and
+  nothing in `report/` reads the mode's holds. In a Le Bail or Pawley fit both paths are held, so
+  freeing either moves nothing. On 2026-11-05 a Le Bail fit of `two_patterns[0]`
+  (`tests/test_multi_histogram.py`, Rwp 0.042) offered both. At `d3ee6cddd` that fit offers
+  neither, and nor did eleven variants of its plan and mode, so a test has to plant the trend. It
+  is the sibling of the displacement task below, which is keyed by geometry.
+
 ## Non-goals
 
 - The holds the rival fits run: 2002.
@@ -222,13 +265,17 @@ open under the same track; neither tiers a gate.
       (Rwp > 0.8 on a well-fitted pattern averaging under about 1.6 counts a channel,
       inferred) is that code's threshold, which WP-2005 owns.
 - [ ] Tests + PNGs; the fast count moved by exactly the tests added.
-- [ ] `layer2.py`'s impurity-cap action (~713) and `reindex_or_recheck_cell` (~1022) name
+- [x] `layer2.py`'s impurity-cap action (~713) and `reindex_or_recheck_cell` (~1022) name
       `refine_sample_displacement` among their alternatives on every geometry, a parameter
       force-fixed outside Bragg-Brentano (found by the inventory, 2026-12-20). Key them by
       geometry as `_POSITION_ACTIONS_BY_GEOMETRY` is, once Mike's PR #2248 (same file) lands.
 - [ ] The batch summary's half of task 8: `diagnostics_summary` counts a refused word as
-      "set by levels=" and says nothing of the refusal. It needs a new public field on
-      `DiagnosticsSummary`, whose name is the maintainer's (question in the 2026-12-20 entry).
+      "set by levels=" and says nothing of the refusal. The new public field is
+      `DiagnosticsSummary.refused: dict[str, str]`, code to refused word (Yue, 2026-12-22,
+      "go on all", on option (a) of the 2026-12-20 entry's question).
+- [ ] #2456: `reindex_or_recheck_cell` prints no fitted offset; the "lower bound" claim goes from
+      the docstring and the skill row (Inherited, 2026-12-22). A test plants one ill-conditioned
+      far region and reads the sentence.
 - [ ] Skill: none here. List each `references/judging.md` (5 546 words) and
       `diagnostics-reading.md` row that names a demoted gate, for 2008 (DESIGN.md § Rules,
       3; the record § Decisions, the skill's role).
@@ -253,6 +300,69 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-22 — a wrong cell's alternatives belong to the geometry measured (ghostshift runner, PR #2455)
+
+When a fit looks like it has the wrong cell, the report also names the calibration errors that
+would look the same. It named a flat-plate one, sample displacement, whatever the instrument,
+and outside Bragg-Brentano that parameter is locked. The report now names the errors the
+declared geometry has. A capillary fit with no goniometer radius could already be told to
+refine an offset that was locked, with no reason given; the suggestion now says which number
+opens it. No fit result and no threshold moved.
+
+**Done.** `report/layer2.py`: `_shift_alternatives(geometry)` reads the non-cell rows of
+`_POSITION_ACTIONS_BY_GEOMETRY`, and `reindex_action` and the capped branch of `layer0_actions`
+use it. Both take `geometry=None` (the Bragg-Brentano map, as `suggest_actions` does), and
+`build_report` passes the model's on the abstained and the mature branch. The lists after the
+zero shift are now: `bragg_brentano`, displacement and transparency; `debye_scherrer`, the two
+capillary offsets; `flat_plate_transmission` and `unstated`, nothing more.
+`suggest_actions(capillary_offsets_held=)` adds the radius clause to a `refine_capillary_offset_*`
+rationale. `THRESHOLDS_VERSION` is 1.17. Its note also records #2248's change to an
+`alternatives` list, which no version carried. The bump this WP owes for its own demotions is
+still owed. The manual's `report.md`, the skill's indexing reference and a release note follow.
+
+**The sibling, measured.** On the displaced-capillary simulation after the scale and zero
+stages, the report's two highest active suggestions are the along-beam (0.30) and across-beam
+(0.14) offsets, the same with and without a radius. Without one, both are locked.
+
+**Settled by Claude, blind-checked** (`decision-check`, 2026-12-21), under the 2026-11-22
+delegation on what a reader receives. The picks agreed on three calls: a capillary with a
+radius lists both offsets; the held offset keeps its action and gains a clause; the rationale's
+"zero/displacement error" stays, since a displaced specimen is a physical cause on any geometry.
+They differed on two, and the checker's were adopted on facts this session had missed:
+- A capillary with no radius still lists the offsets. This session's pick was the zero shift
+  alone. The manual defines `alternatives` as kinds the same evidence supports, not as what is
+  free now, and `CAPILLARY_OFFSET_UNAVAILABLE` already names the radius on the result.
+- Bragg-Brentano also lists transparency. This session's pick was to leave that list as it was.
+  A light-element specimen can shift a line by about 0.13° (the checker's arithmetic, µ = 1 mm⁻¹,
+  R = 217.5 mm), past the 0.4·FWHM radius of a 0.1° peak.
+
+**Left alone.** `held_because` tells a capillary's locked offset it is "structurally fixed by
+symmetry or by the model", which points at no fix; that wording is every held row's, so it is
+not this task's. `indexing.workflow`'s validation fit already falls back to the zero shift
+outside Bragg-Brentano, and `SHIFT_CAUSE`'s messages are indexing's, which is Mike's. The
+exchangeability scan skips locked paths. Not edited, on the shift lead's instruction:
+`predict_then_verify`, `_rival_trial` and `compare_rivals`, which the WP-2341 session (PR #2129)
+owns. A read of them found no sibling.
+
+**Measured.** Fast suite on this branch before the merge of main `d62432353` (`[dev]`, darwin
+arm64, worktree venv, under ghostshift's serial lock): 19 240 passed, 590 skipped, 31 xfailed and
+1 failed, in 27:54. The failure is
+`test_gui_watching.py::test_the_window_follows_each_stage_of_another_process_and_adds_nothing`,
+which polls another process and saw 3 history steps where it wants more than 3. Its file passed
+alone three times afterwards (29 passed each), and this branch edits nothing under `gui/`, so it reads as a poll
+that a loaded machine starved (inferred). Seven cases were added (5 and 2), 4 s in all; the base
+was not run, so the +7 is off the diff. The slow selection was not run: no fit changes. `tests.reader_output` is unchanged, since its standard fit fires neither
+action. `audit_delta` finds no row changed, and no unlisted heuristic was added, so no generality
+judge was dispatched. CI's lint steps, Vale included, pass here.
+
+**Review.** `/code-review high --fix` found one defect, a stale generated API index still at 1.16,
+now regenerated. Of the three open PRs on `layer2.py`, #2267 and #2129 merge with this branch
+cleanly. #1642 conflicts only in the generated `api.md` and its two copies: regenerate them.
+
+Next, unchanged from the 2026-12-20 third session: (1) the stated-bar tests for the three
+numerical settings; (2) the clash table; (3) the batch to the maintainer; (4) the eval round for
+the contested demotions, after the spend is approved.
 
 ### 2026-12-20 (latest) — PR #2248 merged as `3da5828e3` (post-merge bookkeeping, close-only PR #2440)
 

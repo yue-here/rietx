@@ -9,11 +9,11 @@ File menu and Settings. The action bar sits under the model and runs a refine.
 
 | Control | Does |
 |---|---|
-| the left toggle | hides or shows the graphs; `⌘1` |
+| the left toggle | hides or shows the graphs; `⌘B` |
 | the workflow menu | `Refinement`, `Peaks and indexing` or `Series`; it reads the one you are in |
 | the project's name | opens the File menu, below; its tooltip names the data file and its point count; `No project` when none is open |
 | the gear | Settings; `⌘,` |
-| the right toggle | hides or shows the model; `⌘2` |
+| the right toggle | hides or shows the model; `⌥⌘B` |
 
 A workflow keeps the window and the project, and changes what the model shows
 and which graphs are offered. Two more workflows are listed with
