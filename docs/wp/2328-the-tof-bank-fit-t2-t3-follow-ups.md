@@ -59,6 +59,19 @@ pull `alpha1` down.
 
 ### Inherited
 
+- **2026-12-20, from the issue triage (#193, #1982): Mike's 2026-12-07 order
+  for the bank's structure-free route is recorded nowhere.** On #1982 Mike
+  ruled that Pawley on a bank goes after T-5 and before T-6; ROADMAP § v2+
+  says only "a rung after T-5". His #193 comment of the same day orders the
+  route: (1) the bank model's derivative bases, (2)
+  `structure_intensity_partition` on a bank, (3) Pawley, then Le Bail, (4) a
+  `SolveCost` from a bank. Step 1 overlaps R1 of draft PR #2141; no WP owns
+  steps 2 and 3; step 4 meets WP-2345 (#2075, a bank read as X-ray). On
+  `main` a bank still refuses Le Bail and Pawley (`model/forward_tof.py:1244-1250`)
+  and `structure_intensity_partition` raises (`:1125-1140`). Not a task here,
+  as this WP's #1982 line says; recorded so the rung's WP starts from the
+  order. Checked at `286820c77`.
+
 - **2026-12-14, from WP-1955 task 11 (PR #2221): a traced γ column at γ = 0
   is the Gaussian's.** On a bank with γ freed at 0, jax's γ column is 0 and
   numpy's difference is not (rel-L2 1.0, `tests/test_tof_refine.py`'s

@@ -266,7 +266,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.write:
         sys.stdout.write(joined)
         return 0
-    head.write_text(joined, encoding="utf-8")
+    head.write_text(joined, encoding="utf-8", newline="\n")
     for f in frags:
         f.path.unlink()
     print(f"wrote {head.relative_to(ROOT)} from {len(frags)} fragment(s), and deleted them")

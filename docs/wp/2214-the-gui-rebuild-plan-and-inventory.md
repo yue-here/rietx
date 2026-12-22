@@ -292,7 +292,7 @@ or the instrument's settings in a dialog. That split is flagged row 1.
 | 125 | Change the space group, with its preview card | Structure column | the phase band's ⋯ › Change space group…, a dialog holding the preview | interaction rule 11 (offer the candidates) | 1 |
 | 126 | The symmetry summary | Structure column | the space group typeset in the phase band; the folded held line | the maintainer, 2026-11-06 | |
 | 127 | The cell, the scale, size and strain | Structure column | the Parameters tab | prototype | |
-| 128 | An atom's label and species | atom table | shown in its atom row; changed from the row's context menu (Rename…, Change species…) | the maintainer, 2026-11-07 (label and species locked in the row) | 1 |
+| 128 | An atom's label and species | atom table | typed in its atom row, pending until Apply (WP-2388; from 2026-11-11 to 2026-12-19 the row's context menu held Rename… and Change species…) | the maintainer, 2026-12-19: "Would it be better to just make these editable fields?"; his note of 2026-11-07 asked for the padlock and for both columns to show, not for the names to be locked | 1 |
 | 129 | x, y, z solved onto the site, occupancy, Biso | atom table | the Parameters atom table | prototype | |
 | 130 | Anisotropic ADPs and the U^ij expander | atom table | the atom's context menu › Anisotropic ADPs; the U^ij rows open under the atom | interaction rule 12 | 1 |
 | 131 | Remove an atom; add an atom | atom table | the atom's context menu › Delete, or Delete on a selected row; the phase band's ⋯ › Add atom…, a popover | interaction rule 12 | 1 |
@@ -449,7 +449,7 @@ frame as they are.
 | 236 | ⌘Z, ⇧⌘Z in the Plan tab | Plan | every edit in the window | interaction rule 10 | |
 | 237 | Esc cancels an armed drag; Enter and Esc in editors and dialogs; ↑ and ↓ on a stage's handle; the palette's arrows; Enter on a help term | panels | kept | STYLE § Interaction | |
 | 238 | `p`, `?`, `h`, `t`, `m` open a tab | App | `p`, `h`, `t` and `m` dropped, their tabs one click away and in the palette; `?` lists the keys | Gmail and GitHub (`?`) | |
-| 239 | ⌘1, ⌘2, ⌘J, ⌘, | none | added | prototype | |
+| 239 | ⌘1, ⌘2, ⌘J, ⌘, | none | added; ⌘1 and ⌘2 became ⌘B and ⌥⌘B on 2026-12-21 (WP-2410) | prototype | |
 | 240 | A list of the keys | none | `?`, and every command's key beside it in the palette | Gmail, GitHub and VS Code | |
 
 ### Command palette

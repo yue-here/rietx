@@ -355,6 +355,20 @@ def test_the_shared_orbit_sums_are_each_cell_alone(dispersion, blocks, monkeypat
         assert one.tobytes() == rows[k].tobytes(), k
 
 
+def test_a_phase_with_no_sites_has_zero_columns():
+    """A phase with no sites returns K rows of zeros and builds no orbit
+    sum, which would raise on an empty site list (WP-2374, faults 2202-01
+    and -02: inverting the empty-site test passed every other test)."""
+    from rietx.crystallography import structure_factor as SF
+
+    sites = SF.PhaseSites(ops=[], species=[], aniso=[])
+    rows = SF.structure_factors_squared_columns(
+        np.array([[1, 0, 0]]), np.array([[2.0], [2.1]]), sites,
+        np.zeros((0, 3)), np.zeros(0), np.zeros(0))
+    assert rows.shape == (2, 1)
+    assert not rows.any()
+
+
 @pytest.fixture(scope="module")
 def bench():
     """``examples/bench_refinement.py`` imported once, as

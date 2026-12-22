@@ -50,11 +50,11 @@ const svelteIn = (dir: string) =>
     .map((f) => `${dir}/${f}`);
 
 /**
- * `App.svelte`, every panel and every component of the rebuilt page
- * (`next/`, WP-2246) — the files a register can be redeclared in.
+ * Every panel and every component of the page (`next/`, WP-2246) — the files
+ * a register can be redeclared in.
  */
 function styledFiles(): string[] {
-  return ["App.svelte", ...svelteIn("panels"), ...svelteIn("next")];
+  return [...svelteIn("panels"), ...svelteIn("next")];
 }
 
 /** Every file a class name can be *used* in. */
@@ -141,7 +141,7 @@ describe("the control registers are declared once, in app.css", () => {
     // guard's coverage is a silent property of a regex.
     const empty = styledFiles().filter((rel) => styleBlock(read(rel)).trim() === "");
     expect(empty).toEqual([]);
-    expect(styledFiles().filter((rel) => rel.startsWith("panels/")).length).toBeGreaterThanOrEqual(13);
+    expect(styledFiles().filter((rel) => rel.startsWith("panels/")).length).toBeGreaterThanOrEqual(6);
     expect(styledFiles().filter((rel) => rel.startsWith("next/")).length).toBeGreaterThanOrEqual(26);
   });
 
@@ -204,27 +204,6 @@ describe("`.small` and `.tiny` are gone", () => {
   });
 });
 
-
-describe("the title bar gives ground before it overflows", () => {
-  it("wraps its controls, as the header around them already does", () => {
-    // Measured at a 420 px window (WP-1438): the document scrolled to 618 px,
-    // and to 618 at every window under that, because `.controls` was one
-    // unbreakable 604 px flex line inside a header that wraps. `flex: 0 0
-    // auto` on top of that told it never to give ground.
-    //
-    // A regex over the source, like everything else here: what would catch
-    // this properly is a browser measuring the document against the window,
-    // and the GUI has no such harness. This is the declaration whose absence
-    // was the defect.
-    const source = read("App.svelte");
-    const start = source.indexOf("\n  .controls {");
-    expect(start).toBeGreaterThan(-1);
-    const rule = source.slice(start, source.indexOf("}", start));
-    expect(rule).toMatch(/flex-wrap:\s*wrap/);
-    expect(rule).not.toMatch(/flex:\s*0 0 /);
-  });
-});
-
 /**
  * Every `<button …>` opening tag in a file, attributes whole.
  *
@@ -267,16 +246,14 @@ describe("one filled primary per view", () => {
     // dialog is a fourth over the window (WP-2133), one primary for both.
     // The offer of kept edits is a fifth (WP-2209), whose primary is Restore.
     const ALLOWED: Record<string, number> = {
-      "panels/ActionBar.svelte": 1,
       "panels/Browse.svelte": 1,
       "panels/FileMenu.svelte": 1,
       "panels/NewProject.svelte": 1,
       "panels/Recovery.svelte": 1,
-      "panels/Start.svelte": 1,
-      // The rebuild, as it draws today (WP-2246, measured in a browser:
-      // a bare button there is the accent fill, and every classed one this
-      // test lets through draws no fill).  Its action bar's Refine and its
-      // start screen's New project… are the two above, moved.  The rest are
+      // The page's own (WP-2246, measured in a browser: a bare button there
+      // is the accent fill, and every classed one this test lets through
+      // draws no fill).  Its action bar's Refine and its start screen's New
+      // project… are the two the ruling names.  The rest are
       // a step's or a form's own primary, each in a branch of its own:
       // Ask's send, Candidates' Judge ›, Index, Apply and Adopt as a Pawley
       // start, Indexing's Pick peaks twice, Instrument's Apply, Plan's
@@ -288,6 +265,8 @@ describe("one filled primary per view", () => {
       "next/ActionBar.svelte": 1,
       "next/Ask.svelte": 1,
       "next/Candidates.svelte": 4,
+      // a dialog over the window, one in each of its branches (WP-2397)
+      "next/InUse.svelte": 2,
       "next/Indexing.svelte": 2,
       "next/Instrument.svelte": 1,
       "next/Plan.svelte": 1,
@@ -373,12 +352,11 @@ describe("no source draws an emoji", () => {
   it("names no emoji-presentation character in any file", () => {
     const EMOJI = /[\p{Emoji_Presentation}\u{FE0F}]/u;
     // every source a page is built from: the scanned sources, the chart
-    // module beside them and the two pages' shells
+    // module beside them and the page's shell
     const files = [
       ...allSources(),
       ...readdirSync(`${SRC}next`).filter((f) => /\.(mjs|js|html)$/.test(f)).map((f) => `next/${f}`),
       "../index.html",
-      "../next.html",
     ];
     const found: string[] = [];
     for (const rel of files)
@@ -395,7 +373,7 @@ describe("no source draws an emoji", () => {
  * "One cycle" is never the name of the Refine choice that runs every ticked
  * parameter to convergence (the maintainer's ruling of 2026-11-22,
  * `gui/STYLE.md` § Numbers and words on screen). In the field a cycle is one
- * least-squares iteration, so the choice is "As ticked".
+ * least-squares iteration, and `lib/refine.ts` holds the word.
  *
  * Comments are stripped first, and tests are skipped, since their fixtures
  * quote the old label.

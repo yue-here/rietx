@@ -119,9 +119,14 @@ Refused by name, each with its reason:
 - a profile function other than 3, under either type, because each function has its own coefficient layout; the refusal names a type-3 set when the file offers one;
 - a file with no set 1;
 - a `LAM2` with no `KRATIO`, since the conventional 0.5 would be the reader's number and not the file's;
-- a non-zero `ZERO`, whose unit no file available here settles, and a non-zero `IPOLA`, the polarisation type;
+- a non-zero `ZERO`, whose unit GSAS itself has not confirmed; the message gives both readings and the way through below;
+- a non-zero `IPOLA`, the polarisation type;
 - a non-zero `GP` (position 4) or a non-zero coefficient past position 8;
 - a value outside the range `Instrument` holds, such as a negative `GW` or a `POLA` on a 0-100 scale, refused naming the file.
+
+To read a file with a non-zero `ZERO`, set the field to 0 in the file without moving the other columns.
+Then set `Instrument.zero_shift` to the offset in degrees with the same sign, or leave it at 0 and refine it.
+GSAS-II's importer reads the field as centidegrees, so it takes a `ZERO` of 0.04 as 0.0004°. In degrees the same field is 0.04°.
 
 A finite `GU`, `GV`, `GW`, `LX` or `LY` past the default range of its width widens that range, as the `.instprm` reader does.
 A negative `GW` or `LX` is still refused, since zero is the width's own floor.
