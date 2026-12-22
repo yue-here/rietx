@@ -218,6 +218,15 @@ open under the same track; neither tiers a gate.
   background's bulge above its own hull read 2.3 / 9.8 / 41 / 82 %. Not re-run
   here.
 
+- **2026-12-22, from WP-1998 at its close (found by WP-2102, 2026-11-05): Layer 2 can suggest a
+  parameter the intensity mode force-fixes.** `layer2.py` offers `refine_scale`
+  (`phases.*.scale`) and `refine_biso` (`phases.*.atoms.*.biso`) from an intensity trend, and
+  nothing in `report/` reads the mode's holds. In a Le Bail or Pawley fit both paths are held, so
+  freeing either moves nothing. On 2026-11-05 a Le Bail fit of `two_patterns[0]`
+  (`tests/test_multi_histogram.py`, Rwp 0.042) offered both. At `d3ee6cddd` that fit offers
+  neither, and nor did eleven variants of its plan and mode, so a test has to plant the trend. It
+  is the sibling of the displacement task below, which is keyed by geometry.
+
 ## Non-goals
 
 - The holds the rival fits run: 2002.
