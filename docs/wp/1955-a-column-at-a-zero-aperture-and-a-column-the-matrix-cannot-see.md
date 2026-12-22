@@ -1,6 +1,6 @@
 # WP-1955 — a column at a zero aperture, and a column the agreement matrix cannot see
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — every task landed; task 7 in PR #2397 (fitted numbers move ≤0.006 esd), its merge approved by Yue 2026-12-22 and the Mac goldens re-captured; #2397 also carries #1383, #2270, #2410 and #2421
+Milestone: unscheduled · Status: 🔄 2026-12-20 — every task landed; task 7 in PR #2397, held 2026-12-22: two slow tests fail with its exact width column, and a shipped LaB6 fit moves 0.17 esd against the stated 0.006
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-12-14 — was P2 for #1991, which PR #2206 fixes; left is the Gaussian-width floor
@@ -324,27 +324,42 @@ alone.
 
 ## Handover log
 
-### 2026-12-22 — the Mac goldens re-captured; four approved PRs stacked on PR #2397
+### 2026-12-22 — PR #2397 is held: two slow tests fail with the exact width column
 
-Yue approved the merge of five PRs on 2026-12-22, each knowing what it moves: #2397, #1383, #2270, #2410
-and #2421. They land together, through #2397's branch, so one CI run covers them.
-Each PR's head commit is an ancestor of this branch, so GitHub marks all five merged. This entry
-is a ghostshift runner's.
+PR #2397 does not merge yet. Its exact Gaussian width derivative fails two slow tests that pass
+on main. In one of them a shipped default fit moves by 0.17 esd, where the PR stated at most
+0.006. PR CI skips slow tests, so its green did not show this. The other four PRs that were
+stacked here (#1383, #2270, #2410 and #2421) are not the cause. They land through PR #2410 instead,
+though this branch still holds their merges. This entry is a ghostshift runner's.
 
-*Done.* `origin/main` merged in, then each head by a merge commit, then `origin/main` again. Conflicts:
-`docs/contracts/schema.md` keeps every "Also in 0.64" note, and the manual's result-field
-page split stays as main has it (#2431). Six bit-identity goldens are re-captured on
-darwin/arm64 (`tests/data/README.md` § backend_goldens): only the U, V and W columns of the
-Jacobian moved, by at most 4.6e-6 of a column's norm. `y_calc`, the residual and every other
-column are bit-identical. Two size limits bound only on the stack, since main had grown too:
-one skill row (`ATOM_LABELS_RENAMED`) is a few words shorter, and `reference/api-types.md` went
-28 characters over the page cap, which main's own split of it (#2462) then resolved.
+*Cause.* Both tests pass on main (`dee15cd85`). Both pass on this branch with
+`least_squares._moves_gauss_only` returning False, so the width column alone fails them.
 
-*Measured* (`[dev]`, macOS 26.7.2 arm64, cpython 3.12.10). The golden file passes 19 of 19 with
-`-m ""`. The fast suite and the slow rows are running on the pushed tree, and a later commit
-records their counts.
+*Measured* (macOS 26.7.2 arm64, cpython 3.12.10, `[dev]`; column off → on, moves in plain esd).
 
-*Left.* Nothing in this WP once #2397 merges: a close-out can close it.
+| fit | χ²_red off → on | relative | largest moves |
+|---|---|---|---|
+| LaB6 + Pitschke, shipped start, LM | 3.5659526 → 3.56598241 | +8.4e-6 | La Biso 0.167 (0.43770 → 0.43658), scale 0.162 |
+| LaB6 + Pitschke, c from 0, LM | 3.56595232 → 3.56595342 | +3.1e-7 | W 0.015 |
+| cpd-1a, S/L lifted, LM (shipped) | 1.8355494 → 1.8355494 | +3e-11 | under 1e-4 |
+| cpd-1a, no lift, TRF | 1.83555634 → 1.84770382 | +6.6e-3 | V 4.67, S/L 3.64, `phases.1.lor_size` 0.62 |
+
+- `test_the_pitschke_seed_does_not_change_the_answer[lab6]` reads 0.178 esd between its two
+  starts on the scale, against a bar of 0.1. It read 0.013 when the test was written. Both arms
+  end `exhausted_fp64`, column on or off.
+- `test_the_lift_lands_where_trf_from_zero_does[cpd1a]` reads 4.468 esd on V against
+  `ROUTE_BAR` 1.0. It read 0.100 before. TRF ends on `ftol` both ways, at the higher χ² with the
+  column on. On the LM answer W and the six `gauss_*` go from an esd of 256 to none.
+- Local suites on `de8f94089`: fast 19267 passed, 590 skipped, 31 xfailed. Slow 1037 passed,
+  2 failed, 35 skipped, 15 xfailed, 2 xpassed.
+
+*Goldens.* Six bit-identity goldens are re-captured on this branch (`tests/data/README.md`
+§ backend_goldens). Only the Jacobian's U, V and W columns moved, by at most 4.6e-6 of a
+column's norm. They land with this PR or not at all.
+
+*Next.* (1) Find why the exact column moves where these two fits stop. That is not known. (2) Then
+fix it, or put the larger moves to Yue, whose approval was for 0.006 esd. (3) Run the whole slow
+suite before asking for the merge.
 
 ### 2026-12-20 (fourth session) — Task 7 done (PR #2397)
 
