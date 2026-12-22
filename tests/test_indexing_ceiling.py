@@ -133,8 +133,11 @@ def test_the_estimate_s_measured_seconds_move_no_answer(cubic_peaks, monkeypatch
     a search returns."""
     import rietx.indexing.engines as engines
 
-    peaks, _ = cubic_peaks
-    spec = SearchSpec(systems=("cubic",))
+    peaks, cell = cubic_peaks
+    # a small box round the known cell, since the claim is about who reads three
+    # constants and a wider search only costs time
+    spec = SearchSpec(systems=("cubic",), centrings={"cubic": ("P",)},
+                      max_volume=1.2 * cell[0] ** 3)
 
     def answer():
         result = index_pattern(peaks, spec=spec, preset="full")

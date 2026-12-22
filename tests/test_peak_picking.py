@@ -741,7 +741,9 @@ def _contamination(diagnostics):
 
 def _cubic():
     from rietx.indexing import SearchSpec
-    return SearchSpec(systems=("cubic",))
+    # a small box round fluorite (163 Å³): the claims here are about the lines
+    return SearchSpec(systems=("cubic",), centrings={"cubic": ("F",)},
+                      max_volume=200.0)
 
 
 def test_the_left_out_lines_come_with_evidence_and_the_way_back(leaking):
@@ -777,7 +779,8 @@ def test_flag_contamination_false_keeps_every_line_on_every_entry_point(leaking)
         data, instrument, named, flag_contamination=False).diagnostics)
 
     result = rx.index_pattern(data=data, instrument=instrument, spec=_cubic(),
-                              validate=False, flag_contamination=False)
+                              engines=["dichotomy"], validate=False,
+                              flag_contamination=False)
     assert not _contamination(result.diagnostics)
     assert result.candidates[0].n_lines == len(kept.usable())
 
@@ -787,7 +790,7 @@ def test_flag_contamination_false_keeps_every_line_on_every_entry_point(leaking)
     # the declaration reaches a pick and never a list already picked, so the
     # suggestion says to pick again
     stale = rx.index_pattern(flagged, data=data, instrument=mono, spec=_cubic(),
-                             validate=False)
+                             engines=["dichotomy"], validate=False)
     (d,) = _contamination(stale.diagnostics)
     assert "pick the peaks again" in d.suggestion
 

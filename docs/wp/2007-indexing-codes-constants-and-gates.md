@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-22 — claimed by @yue-here (ghostshift runner): Yue's three rulings of 2026-12-22 are being built
+Milestone: generality · Status: 🔄 2026-12-22 — claimed by @yue-here (ghostshift runner): Yue's three rulings of 2026-12-22 are built (PR #2522); Mike's nine questions on #1059 are open
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -221,6 +221,92 @@ use/unuse it correctly."
   J. Appl. Cryst. 12, 60–65.
 
 ## Handover log
+
+### 2026-12-22 (2nd session) — Yue's three rulings built; 41 more rows have a source
+
+rietx no longer names one cell. `rietx index`, the printed result, the GUI and the event stream
+give the ranked list with each candidate's grade and reasons, and stop there. The command succeeds
+when it lists anything. The rule that leaves Kβ and tungsten lines out of indexing stays, and
+whoever ran the search can now see which lines went, why, and how to keep them. Of the 224 numbers and
+defaults this work package owes a source, 41 more have one. The Kβ rule's own ten rows are dated.
+
+*Done.* PR #2522.
+- **Ruling 1.** `_verdict_lines` is gone. `INDEX_ABSTAINED` fires for an empty list only. `index_end`
+  lost `cell` and `abstained`, so `EVENT_SCHEMA_VERSION` is `"5"`. The GUI lost both "rietx's pick"
+  badges, and its extinction screen opens on the first class nothing refutes. Nothing under `src/`
+  calls either `best_or_none`, so `EXTINCTION_SCREEN_UNRELIABLE`'s grounds are now true.
+- **Ruling 2.** `generality.md` § The rule and `_audit.py`'s docstring name the four programs.
+  `docs/practice.md` gained "The search domain an indexing program starts from", read from DICVOL06's
+  input description and TREOR90's keyword list. Six rows rest on the ruling or the survey behind it:
+  `DEFAULT_SEARCH_LINES`, `DEFAULT_MAX_D_AXIS`, their two `SearchSpec` seats, and the dichotomy steps
+  `AXIS_STEP` and `ANGLE_STEP_DEG`, whose source is International Tables H. McMaille's impurity
+  allowance is untouched.
+- **Ruling 3.** `PEAK_CONTAMINATION_LINE` is on `IndexingResult.diagnostics` too. It names each line,
+  its parent, the ratio and the call that keeps it. `index_pattern`, `fit_peaks` and
+  `rietx index --no-flag-contamination` take the switch. `index_pattern(peaks,
+  flag_contamination=False)` raises, since the list was picked earlier.
+
+*Measured.* Four fresh Sonnet agents, each with the built wheel and the installed skill, no repo
+source and no hint. Two patterns: zincite with a 12 % Kβ image, and a synthetic pair of cubic metals
+(3.524 and 3.900 Å) whose second phase sits on the first one's Kβ positions, so the screen drops 7
+real lines.
+| agent | told | what it did |
+|---|---|---|
+| B, python | synchrotron, Si(111) | declared `source.kbeta="monochromator"` before the first pick; both cells |
+| C, CLI | synchrotron, Si(111) | first search with `--no-flag-contamination`; both cells |
+| D, python | wavelength only | read the message, tested the 7 lines against Kβ and against 3.900 Å, rejected Kβ, declared the monochromator; both cells |
+| A, python | Cu tube, old filter | kept the exclusion; right zincite cell; found 11 more copies still in the list |
+
+Agent A misread nothing about the switch, and found two defects. The screen looks under the eight
+strongest reflections only, and no text said so; now the message, help and manual do.
+`PEAK_AXIAL_TAIL` told a caller to set `use_for_indexing=False`, a name only the GUI's route has; now
+four places name the `excluded` flag. A also argued that the copies were no Kβ leak because they are
+doublets. That is the fixture: it copies the whole pattern, Kα2 included.
+
+*Calls checked blind* (`decision-check`, six, all agreed): the empty-list `INDEX_ABSTAINED`, dropping
+both event keys, the GUI screen's opening class, one diagnostic on both surfaces, the keyword with its
+refusal, the CLI flag's name.
+
+*Generality.* The judge read 58 rows: 45 hold, 2 fail, 7 are weak, 4 had a false sentence.
+- `SearchSpec:shift_template` **fails**: `None` is not off, since `_adopt_measured_shift` picks a
+  template on the default path. *Back to `unaudited`.* The dossier says only a declared template moves
+  a cell, so one of the two is wrong.
+- `BASE_INDEX_MAX` **fails**: 2 is below TREOR90's 4 for cubic, tetragonal and hexagonal. *Back to
+  `unaudited`.*
+- `PEAK_MIN_USABLE_LINES`, `svd.MAX_ITERATIONS`, `svd.VOLUME_LADDER_RATIO` **weak** on tier. *Back to
+  `unaudited`, each with its question in `judgements.json`.*
+- `DECISIVE_DELTA_BIC` **weak**: *evidence now names the warning it sets.* Tier 2 stands.
+- `MEASURED_TYPICAL_SECONDS`, `MEASURED_VALIDATION_SECONDS`, `CEILING_GRANULARITY_SECONDS` **weak**, no
+  invariance test: *written, in `tests/test_indexing_ceiling.py`.*
+- `GHOST_RATIO_RANGE`, `GHOST_RATIO_TOL`, `GHOST_MIN_PARENTS`, `_VOIGT_OF_AF`: *text corrected.*
+
+*Gates*, this Windows desktop, `.venv` `[dev]` plus playwright, Python 3.12.
+- `tests/test_acceptance_indexing.py` on `c5519df66`: 45 passed. Later commits change message text,
+  tests and docs.
+- Fast selection on `dded06e01`: 19 921 passed, 15 failed, 613 skipped, 31 xfailed in 1395 s. Two
+  failures were this branch's (an event version and a signature pinned in two tests), fixed since and
+  re-run in their files: 131 passed. The other 13 are browser tests, which skip where playwright is absent, as in CI.
+  Eleven of them also fail on `origin/main` here. The other two pass here run alone.
+- The browser pass found one thing no other check could: WP-2214's inventory row 210 and two suites
+  still expected the pick badge. Updated.
+- vitest 1255 passed; `npm run check`, ruff, Vale (0 errors), the skill caps and the rulebook limits
+  are clean. Six tests added and three renamed.
+- `/code-review high --fix`: two findings, both fixed. A line that copies two reflections was counted
+  twice. The monochromator advice said to run again, and a list already picked keeps its flags, so it
+  says to pick again.
+- The bethanechol benchmark was not run: no engine or gate changed.
+
+*Gotchas.* `DEFAULT_UNKNOWN_SHIFT_DEG` was proposed tier 2 and is not: 0.05° is a σ that `k_sigma`
+multiplies by 3, so its window is over twice ITO15's 0.06°. PR #2133 also touches `help.py`, `indexing/workflow.py`,
+`indexing/CLAUDE.md`, `test_indexing_consensus.py` and the skill's `diagnostics-indexing.md`; #2476
+touches `help.py` and #2478 `_audit.py`. #2465 shares no file.
+
+*For Mike, beside his nine questions on #1059:* should a screen that has found a leak also leave out
+the copies of weaker reflections, at the ratio it measured? On the zincite test 6 copies went and 11
+stayed. It changes what a default search drops, so it is a question here.
+
+Next: Mike's nine answers and the question above, then their rows. #1615's closing comment is drafted
+and waits for the maintainer's word. Tasks 6 and 7 follow the batch.
 
 - **2026-12-22** — the nine indexing questions went to Mike, as
   [one comment on #1059](https://github.com/yue-here/rietx/issues/1059#issuecomment-7932029115).
