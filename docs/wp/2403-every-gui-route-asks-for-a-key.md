@@ -101,13 +101,13 @@ survey.
 ## Tasks
 
 - [x] Survey, into `docs/practice.md`.
-- [ ] Measure who can read the private record on macOS, Linux and Windows.
-- [ ] The key: written to the private record at start, carried by the page's address, checked
+- [x] Measure who can read the private record on macOS, Linux and Windows.
+- [x] The key: written to the private record at start, carried by the page's address, checked
       once in front of every route.
-- [ ] The page a keyless browser meets, and the cookie that remembers the key (ruled
+- [x] The page a keyless browser meets, and the cookie that remembers the key (ruled
       2026-12-22, § Context). It is a new screen, so its look is Yue's.
 - [ ] `attach()` reads it. `attach` loses its provisional mark in the manual and the skill.
-- [ ] Tests: each route refuses a request without the key, by a walk over the route table, so a
+- [x] Tests: each route refuses a request without the key, by a walk over the route table, so a
       new route cannot skip it. The page and `attach()` still work.
 - [ ] The manual's Power page, and the skill's paragraph on an open window (§ 9d.11).
 

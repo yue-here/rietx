@@ -267,10 +267,10 @@ def test_a_path_names_one_folder_wherever_the_window_was_started(
         attach(tmp_path / "b" / here.name, state_dir=state)
     assert attach(here, state_dir=state).path == here
     # two windows on namesakes: the path chooses, the name cannot
-    both = [{"project": str(here), "url": "http://one/"},
-            {"project": version["project"], "url": "http://two/"}]
+    both = [{"project": str(here), "url": "http://one/", "key": None},
+            {"project": version["project"], "url": "http://two/", "key": None}]
     monkeypatch.setattr(attached, "_servers", lambda _: both)
-    monkeypatch.setattr(attached.AttachedGui, "_read", classmethod(lambda _, url: url))
+    monkeypatch.setattr(attached.AttachedGui, "_read", classmethod(lambda _, url, key: url))
     assert attach(version["project"]) == "http://two/"
     monkeypatch.chdir(tmp_path)  # where the name is no folder
     with pytest.raises(AttachError) as err:
@@ -360,7 +360,7 @@ def test_another_machines_record_is_left_alone(tmp_path, monkeypatch):
         (folder / f"{pid}.json").write_text(json.dumps(
             {"url": "http://127.0.0.1:9/", "pid": pid, "host": host}),
             encoding="utf-8")
-    mine = attached.write_record(tmp_path, url="http://127.0.0.1:9/")
+    mine = attached.write_record(tmp_path, url="http://127.0.0.1:9/", key="k")
     assert {f.name for f in folder.iterdir()} == {"1.json", mine.name}
 
 

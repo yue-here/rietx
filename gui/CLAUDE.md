@@ -82,6 +82,12 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   layer a Tauri host would replace. Its route table plus `RESERVED_ROUTES` (settled
   paths whose behaviour a later WP owes, a 404 naming it) are the complete wire surface,
   held disjoint by test.
+- **One check in front of every route asks for the window's key** (WP-2403,
+  `gui/access.py`). It sits in `_dispatch`, so a new route cannot skip it, and a test
+  walks the table. The key goes in the private record, the printed link and the cookie.
+  `session.set_url`, the writer's claim and every message take the bare address, because a
+  project's folder is read by other people. A browser this process starts is given
+  `link_once`. A test's page opens `httpd.link`, and its client sends `httpd.key.value`.
 - **A mutating verb returns 409 while a run is in flight** (WP-1008). The refusal
   outranks body validation. It enforces frozen-per-stage discreteness structurally.
 - **Settings persist on the verb, never on save** (WP-1008), so closing has nothing to

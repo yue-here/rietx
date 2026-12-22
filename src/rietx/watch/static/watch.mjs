@@ -695,11 +695,10 @@ async function openGui(id) {
       payload = {error: String(err)};
     }
     if (ok && payload && payload.url) {
-      // a new tab, and the url stays in the strip: a popup blocker eats this
-      // silently, and a reader with no tab and no url has nothing to go on
-      window.open(payload.url, '_blank', 'noopener');
+      // the GUI opens its own tab, since only it holds the window's key
+      // (WP-2403), and the address says which tab that is
       setNotice({id: id, kind: 'gui',
-                 text: 'a frozen copy is open at ' + payload.url,
+                 text: 'a frozen copy is open in your browser at ' + payload.url,
                  stop: false, expires: Date.now() + 20000});
     } else {
       setNotice({id: id, kind: 'gui',

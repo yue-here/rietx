@@ -60,7 +60,7 @@ def start(browser, rex, tmp_path):
         page = browser.new_page(viewport={"width": size[0], "height": size[1]})
         page.errors = []
         page.on("pageerror", lambda e: page.errors.append(str(e)))
-        page.goto(running[-1].url)
+        page.goto(running[-1].link)
         pages.append(page)
         return running[-1], page
 

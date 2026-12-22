@@ -188,7 +188,9 @@ class _Handler(LingeringClose, http.server.SimpleHTTPRequestHandler):
 
     The fallback is what keeps ``rietx watch live/`` working for anything that
     already links at ``fit.html`` or ``events.jsonl`` by their bare names — a
-    run recorded before WP-1402 included.
+    run recorded before WP-1402 included.  It serves the files of the runs the
+    walk found and nothing beside them (WP-2403): any program on the machine
+    may ask, and the home folder holds the GUI's keys among other things.
     """
 
     def __init__(self, *args, scan_root: Path, index: _RunIndex,
@@ -478,7 +480,22 @@ class _Handler(LingeringClose, http.server.SimpleHTTPRequestHandler):
             self._json({"error": "no such route"}, status=404)
             return
 
-        super().do_GET()
+        if self._in_a_run():
+            super().do_GET()
+        else:
+            self._json({"error": "no such route"}, status=404)
+
+    def do_HEAD(self):  # noqa: N802 - http.server API
+        # the stdlib answers for any file under the scanned directory
+        if self._in_a_run():
+            super().do_HEAD()
+        else:
+            self.send_error(404)
+
+    def _in_a_run(self) -> bool:
+        """Whether the address names something inside a run the walk found."""
+        target = Path(self.translate_path(self.path)).resolve()
+        return any(target.is_relative_to(run.path.resolve()) for run in self._runs())
 
     def do_POST(self):  # noqa: N802 - http.server API
         """The three verbs: ``/api/run/<id>/cancel`` (WP-1405),
@@ -690,15 +707,22 @@ def _gui_argv(project: Path) -> list[str]:
     says why it failed, and a child that never speaks at all.
     """
     return [sys.executable, "-m", f"{__package__.split('.')[0]}.cli", "gui",
-            "--scratch", str(project), "--no-open", "--machine"]
+            "--scratch", str(project), "--machine"]
 
 
-def _launch_gui(project: Path) -> dict:
+def _launch_gui(project: Path, *, link: bool = False) -> dict:
     """Spawn ``rietx gui --scratch`` on ``project`` and read where it landed.
 
     Returns the boot line's fields, or a dict with ``error`` when the GUI said
     why it could not start. Raises :class:`OSError` only when the spawn itself
     failed.
+
+    **Who opens the tab** (WP-2403). The window asks for a key and this server
+    asks for none, so an address with the key in it would reach any program
+    that posted to the route. The GUI opens its own browser tab instead, and
+    ``url`` is the address without the key. ``link=True`` is for a caller
+    behind the key itself, ``rietx gui --watch``: no tab is opened, and ``url``
+    is the link its page sends a tab to.
 
     ``sys.executable -m rietx.cli`` rather than the ``rietx`` console script:
     the watcher is running in *some* interpreter, and that one has the package
@@ -710,7 +734,6 @@ def _launch_gui(project: Path) -> dict:
     ``stderr`` is merged in, so the read below looks for the line carrying a
     ``url`` rather than trusting the one that arrives first.
 
-    ``--no-open`` because the page opens the tab, having asked for the launch.
     No ``--port``: ``gui.server.build_server`` already falls
     back to an ephemeral port when the default is busy, so a second window
     needs nothing from here, and three launches on one project were measured
@@ -721,8 +744,10 @@ def _launch_gui(project: Path) -> dict:
     is the intent, the same way a scratch copy outlives its GUI.
     """
     proc = subprocess.Popen(
-        _gui_argv(project),
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        _gui_argv(project) + (["--no-open"] if link else []),
+        # a text browser is all some machines have, and it would sit on the
+        # watcher's own terminal
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         start_new_session=True)
     _SPAWNED.append(proc)
 
@@ -772,7 +797,8 @@ def _launch_gui(project: Path) -> dict:
     booted.wait(GUI_BOOT_TIMEOUT)
     if boot:
         found = boot[0]
-        return {"url": found.get("url"), "port": found.get("port"),
+        return {"url": found["url"] if link else found["url"].partition("?")[0],
+                "port": found.get("port"),
                 "project": found.get("project"), "pid": found.get("pid"),
                 "scratch_of": found.get("scratch_of")}
 
