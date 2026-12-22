@@ -484,9 +484,15 @@ Humps and declared extra peaks.
 
 Le Bail and Pawley intensity extraction (modes).
 
-**Verified by:** `test_a_pawley_fit_past_the_bvls_cut_converges_every_stage`, `test_nac_lebail_then_rietveld`
+**Verified by:** `test_srm660c_lebail_pawley_cell_against_the_certificate`, `test_a_pawley_fit_past_the_bvls_cut_converges_every_stage`, `test_nac_lebail_then_rietveld`
 
-**State:** not yet validated.
+**Validated by:** `test_srm660c_lebail_pawley_cell_against_the_certificate`, dataset `srm660c` (development data).
+
+- *Reference value:* NIST's cell recomputed for this dataset's 20.85 C block, 4.156780 A, under the interim +-2e-4 A band (48 ppm).  Systematics-limited, not certificate grade: the certificate's +-8e-5 A (k = 2, 19 ppm) at 22.5 C is not claimed, the remaining offset being the non-FPA profile's, as on the Rietveld row; the 22.5 -> 20.85 C correction is NIST's own and is not yet checked against Sirota et al. (1998).  NIST certified the cell from these same counts, so this compares the extraction with NIST's FPA analysis of one dataset, not with another specimen; lambda is held on the Holzer scale and the zero at 0, so lambda is not calibrated on this pattern.  The two modes are held to each other by the smaller of their two esds
+- *Domain:* one phase (LaB6), one laboratory instrument (Cu Ka doublet, graphite analyser), the Le Bail and Pawley cells at the certification measurement's 20.85 C, the counts NIST certified from; not the certificate's own 22.5 C band
+- *Mismatch:* Pawley a = 4.156882(11) A, +1.02e-4 A = +24.6 ppm, Rwp 7.90 %; Le Bail 4.156885(11) A, +1.05e-4 A = +25.2 ppm, Rwp 7.96 %; both outside the certificate's 19 ppm by about 6 ppm, and 2.4e-6 A apart, 0.21 of either esd.  Zero held at 0.0, displacement -0.0793/-0.0794 mm against the CIF's -0.07877.  [dev] venv, win32 x86-64
+
+**State:** validated on development data.
 
 ### `indexing`
 
@@ -826,6 +832,26 @@ The absolute lab anchor. NIST's own SRM 660c certification measurement, refined 
 
 **Measured:** extinction exactly 0.0 from a 1e-3 seed; Rwp 0.0873248, a 4.1568830; the warm-extend path agrees with the whole plan to 1.6e-7 in Rwp and 1.7e-7 A in a, since the whole plan now runs its closing stage after the extinction stage and the warm-extended stage runs none (WP-2002, #1085); 1.9.0 read Rwp 0.0875138, a 4.1568823, and agreement to 9e-11 and 6e-10 A
 
+#### `test_srm660c_lebail_pawley_cell_against_the_certificate`
+
+`certificate` `own_result` `ceiling` · dataset `srm660c`
+
+**Claims:** the Le Bail and Pawley cells land in the same interim band as the Rietveld anchor, and agree with each other inside either fit's esd
+
+**Referenced to:** NIST's cell recomputed for this dataset's 20.85 C block, 4.156780 A, under the interim +-2e-4 A band (48 ppm).  Systematics-limited, not certificate grade: the certificate's +-8e-5 A (k = 2, 19 ppm) at 22.5 C is not claimed, the remaining offset being the non-FPA profile's, as on the Rietveld row; the 22.5 -> 20.85 C correction is NIST's own and is not yet checked against Sirota et al. (1998).  NIST certified the cell from these same counts, so this compares the extraction with NIST's FPA analysis of one dataset, not with another specimen; lambda is held on the Holzer scale and the zero at 0, so lambda is not calibrated on this pattern.  The two modes are held to each other by the smaller of their two esds
+
+**Measured:** Pawley a = 4.156882(11) A, +1.02e-4 A = +24.6 ppm, Rwp 7.90 %; Le Bail 4.156885(11) A, +1.05e-4 A = +25.2 ppm, Rwp 7.96 %; both outside the certificate's 19 ppm by about 6 ppm, and 2.4e-6 A apart, 0.21 of either esd.  Zero held at 0.0, displacement -0.0793/-0.0794 mm against the CIF's -0.07877.  [dev] venv, win32 x86-64
+
+#### `test_srm660c_wavelength_arms_leave_the_band`
+
+`identity` · dataset `srm660c`
+
+**Claims:** the band can fail: every emission line scaled by 1 +- 1e-4 moves the extracted cell by the same factor, Rwp unchanged, and both arms leave the band the true-lambda arm sits in
+
+**Referenced to:** d = lambda/(2 sin theta) with the zero held: lambda and the cell are one product, so the scaled fit is an exact reparameterisation of the unscaled one.  The bar on the ratio is 1e-9, on Rwp 1e-5 relative, since Le Bail's iterated intensities are path dependent
+
+**Measured:** Pawley +124.6 and -75.4 ppm, the ratio off the scale factor by 4e-14 and Rwp by 1e-12; Le Bail +125.2 and -74.8 ppm, ratio 5e-11, Rwp 4e-7.  [dev] venv, win32 x86-64
+
 ### `tests/test_acceptance_srm676a.py`
 
 A lab corundum cell set beside SRM 676a's certified cell, which was certified for another specimen: the drift is recorded and no accuracy is claimed (WP-2308).  What the suite characterises is the offset's shape, the same on both axes, so a lab d-scale systematic rather than a structural error.
@@ -1001,6 +1027,16 @@ The one cross-code comparison. GSAS-II's converged fluorapatite tutorial, with i
 **Referenced to:** this package's own TRF fit on the same channels and plan: Rwp 0.07826556-0.07992336 over five starts 1e-14 apart.  The bar, Rwp < 0.0790, sits under BCCG's capped 0.0804 and above LM's answer; convergence of every stage is the ceiling half (WP-1953)
 
 **Measured:** Rwp 0.0786244 at the shipped start, every stage converged, the closing stage included, 329 columns in the final model (one start, macOS arm64).  1.9.0 read 0.0782443 at that start and 329 columns; on 2026-10-12 it read 0.07824432 on all five starts, 343 columns at the profile stage and 0.8 s idle (macOS arm64)
+
+#### `test_the_readers_scale_start_is_answer_invariant`
+
+`own_result` · dataset `fap`
+
+**Claims:** the phase-scale start the GSAS and GSAS-II readers seed (1e-3, the file's own scale being on another code's normalisation) does not move the answer: three orders of magnitude off either way, the protocol lands on the same parameters
+
+**Referenced to:** this package's own fit from the readers' 1e-3 start, on the same channels and plan.  Bar: every parameter within 1e-3 of its own esd, an answer-invariance bar rather than an accuracy one (WP-2006 Ruling 20)
+
+**Measured:** 4e-8 esd at worst from 1e-6 and from 1.0, and Rwp equal to six figures; the default plan and seed_phase_scales' 1.5e-3 start agree as closely (2026-12-12, macOS arm64)
 
 #### `test_the_file_states_a_wider_free_set_than_this_plan`
 

@@ -398,6 +398,14 @@ def _judge(section: str, got: dict[int, str], errors: list[str]) -> None:
 
 # -- the probes, section by section -----------------------------------------------
 
+def _run_answered(page):
+    """A block that ends once the server has answered the run its press asks for.
+    The page says ``Refining…`` from the press, before the server has the run, so
+    ``_wait_idle`` after the words alone can read the idle state from before it."""
+    return page.expect_response(lambda r: r.url.endswith("/api/run")
+                                and r.request.method == "POST")
+
+
 def _wait_refining(page) -> None:
     """Until the page says a refinement is in flight.  The status bar's words
     cannot say so: they carry the last run's line when none is (WP-2389).  The

@@ -21,6 +21,7 @@ from tests.test_gui_inventory_browser import (  # noqa: E402
     _edit_a_value,
     _frames,
     _open,
+    _run_answered,
     _serve,
     _wait_idle,
     browser,  # noqa: F401 - the shared fixture
@@ -123,11 +124,8 @@ def test_undo_takes_a_run_made_in_the_page_back_in_one_step(browser, fitted_one)
         # the staged plan: a run of several stages, each its own node
         page.get_by_role("group", name="Refine").get_by_role(
             "button", name=re.compile(r"^Staged")).click()
-        _btn(page, "Refine").click()
-        # the status bar's words say the last run too, so the button is read
-        page.wait_for_function(
-            "document.querySelector('.actions button.refine')?.textContent.trim() === 'Refining…'",
-            timeout=10_000)
+        with _run_answered(page):
+            _btn(page, "Refine").click()
         _wait_idle(client)
         ran = _head(client)
         made = client.get("/api/history")[1]["n_nodes"] - n_nodes
@@ -142,6 +140,39 @@ def test_undo_takes_a_run_made_in_the_page_back_in_one_step(browser, fitted_one)
         page.keyboard.press("ControlOrMeta+Shift+z")
         _wait_head(client, ran)
         assert client.get("/api/history")[1]["n_nodes"] == n_nodes + made
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+
+
+def test_undo_leaves_the_model_alone_while_a_run_is_on_its_way(browser, fitted_one):  # noqa: F811
+    """⌘Z between the press on Refine and the server's having the run would move
+    the run's start back under it. The request is held here, so the press is
+    sure to land between the two."""
+    url, client = fitted_one
+    start = _head(client)
+    page = _open(browser, url)
+    try:
+        held = []
+        page.route("**/api/run", held.append)
+        _btn(page, "Refine").click()
+        end = time.monotonic() + 10
+        while not held and time.monotonic() < end:
+            page.wait_for_timeout(50)
+        moves = []
+        page.on("request", lambda r: moves.append(r.url) if "checkout" in r.url else None)
+        page.keyboard.press("ControlOrMeta+z")
+        page.wait_for_timeout(500)
+        assert not moves and _head(client) == start
+        with _run_answered(page):
+            held[0].continue_()
+        _wait_idle(client)
+        ran = _head(client)
+        assert ran != start
+        # the run frame reports the run's end within a second
+        page.wait_for_timeout(2000)
+        page.keyboard.press("ControlOrMeta+z")
+        _wait_head(client, start)
         assert not page.errors, page.errors
     finally:
         page.close()
