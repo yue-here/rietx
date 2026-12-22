@@ -524,6 +524,9 @@ None open. The three entries were folded on 2026-12-21: see that day's handover 
   the default, was shown § Flags against plans' table, and answered: "Staged by default". This
   replaces his 2026-11-22 ruling on Together ("every ticked parameter together"), which the
   all-at-once option now carries. The option's name and the screens are his too.
+  On the names, the same day, verbatim: "Don't be worried about sunk costs, because I think
+  most people are running agents. No one has internalized the staging versus fitting
+  functionalities." So the words Together and Staged, and `refit=`, are open to change.
 - **2026-12-21, Yue**, on a bare `fit()` with flags set and no plan named, verbatim: "I think
   refusing is the right choice here. Can you take a step back though and look at the whole
   API surface? If we've made a misstep with the staged plan, I'd rather fix it early at a

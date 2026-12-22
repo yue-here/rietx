@@ -129,8 +129,8 @@ its own order: scales and background first, then positions, the cell, the peak
 widths and the atoms. History shows each step as a stage. `Staged` runs the
 plan. Where you ticked a parameter that no stage of the plan frees, `Staged`
 does not run. It names the parameter, and you choose `Together`, add it to a
-stage, or untick it. The Plan tab lists those parameters. `Staged` also leaves
-fixed what you unticked.
+stage, or clear its tick box. The Plan tab lists those parameters. `Staged` also leaves
+fixed what you cleared.
 
 A long plan name is cut inside its brackets. Point at the button to read the
 whole name and the number of stages. The choice is kept with the project. The
