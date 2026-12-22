@@ -114,6 +114,16 @@ def own_origin(headers: Mapping) -> bool:
     return not origin or urlparse(origin).netloc.lower() == (headers.get("Host") or "").lower()
 
 
+def from_another_page(headers: Mapping) -> bool:
+    """Whether a browser says that a page of another origin sent this.
+
+    A plain ``GET`` carries no ``Origin``, and every current browser says so in
+    ``Sec-Fetch-Site`` instead.  A link to the window's own address is asked
+    from elsewhere too, so the page's address is not held to this.
+    """
+    return headers.get("Sec-Fetch-Site") in ("same-site", "cross-site")
+
+
 # ----------------------------------------------------------------------
 # the two pages
 # ----------------------------------------------------------------------

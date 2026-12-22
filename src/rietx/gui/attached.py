@@ -178,10 +178,23 @@ def _record_host(path: Path) -> str | None:
         return None
 
 
+def _elsewhere(state_dir: Path) -> set[str]:
+    """The other computers that keep records in this folder.
+
+    Their addresses mean this computer's ports here, and whoever listens there
+    would be handed the key (WP-2403).
+    """
+    return {host for path in (state_dir / SERVERS_DIR_NAME).glob("*.json")
+            if (host := _record_host(path)) not in (None, socket.gethostname())}
+
+
 def _servers(state_dir: Path) -> list[dict]:
-    """``/api/version`` of every recorded server that still answers."""
+    """``/api/version`` of every server recorded here that still answers."""
     found = []
+    others = _elsewhere(state_dir)
     for path in sorted((state_dir / SERVERS_DIR_NAME).glob("*.json")):
+        if _record_host(path) in others:
+            continue
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
             # a window of rietx 1.14 or earlier has no key and asks for none
@@ -264,7 +277,10 @@ def attach(project: str | Path | None = None, *,
                           "<project>.rex`. A window started with `--state-dir DIR` is "
                           "found with attach(state_dir=DIR). A project no window has "
                           "open is worked on in a copy of its folder."
-                          + (f" Watching only:{listing}" if found else ""))
+                          + (f" Watching only:{listing}" if found else "")
+                          + (f" Windows recorded on {', '.join(sorted(others))} are found "
+                             f"from there, and this computer is {socket.gethostname()}."
+                             if (others := _elsewhere(where)) else ""))
     if not named:
         raise AttachError(f"no rietx window has {str(project)!r} open. Open now:"
                           f"{listing}")

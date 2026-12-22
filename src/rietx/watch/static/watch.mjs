@@ -696,9 +696,10 @@ async function openGui(id) {
     }
     if (ok && payload && payload.url) {
       // the GUI opens its own tab, since only it holds the window's key
-      // (WP-2403), and the address says which tab that is
+      // (WP-2403), and prints the link for a reader in another browser
       setNotice({id: id, kind: 'gui',
-                 text: 'a frozen copy is open in your browser at ' + payload.url,
+                 text: 'a frozen copy is open at ' + payload.url +
+                       '. If no tab opened, use the link in the watcher\'s terminal',
                  stop: false, expires: Date.now() + 20000});
     } else {
       setNotice({id: id, kind: 'gui',

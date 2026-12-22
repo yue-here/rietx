@@ -288,7 +288,7 @@ These routes carry everything the page shows, and any of them can be read direct
 They are provisional by declaration, like the GUI's ({ref}`provisional-by-declaration`).
 A route may be added, renamed or split in any release.
 
-Any other address serves a file inside one of the listed runs, and nothing else in the folder.
+Any other address serves a file a listed run holds, and nothing else in the folder.
 
 The three `POST` routes check `Origin` and `Referer`, as the GUI's writing routes do.
 Without that check any page open in another tab could stop a refinement.
@@ -509,7 +509,7 @@ rietx gui — http://127.0.0.1:8731/?key=Zt5Rr0mCq3yKx8uWn1VbLg
 [How to watch or stop a running fit](../guides/watch.md) is the task `--watch` is for.
 
 The copy is byte for byte, so it opens exactly as the original does, and nothing deletes it.
-`rietx watch`'s `open` button runs this with `--machine`, and reads the port from the boot line. The copy's window opens its own browser tab, because the watcher does not pass on {ref}`the key <gui-key>`.
+`rietx watch`'s `open` button runs this with `--machine`, and reads the port from the boot line. The copy's window opens its own browser tab, because the watcher does not pass on {ref}`the key <gui-key>`. The watcher's terminal prints the link, for a browser that did not get the tab.
 A project under a running fit is safe to open only with `--scratch` or `--watch`.
 
 The GUI needs nothing beyond a base install, because its built front end ships inside the package.

@@ -591,7 +591,10 @@ def _handler(session: GuiSession, holder: dict):
             self._dispatch("PUT")
 
         def _dispatch(self, method: str) -> None:
-            if not self._origin_ok():
+            parts = urlparse(self.path)
+            path = parts.path.rstrip("/") or "/"
+            if not self._origin_ok() or (
+                    _page_file(path) is None and access.from_another_page(self.headers)):
                 self._json({"error": {
                     "code": "FORBIDDEN_HOST",
                     "message": "rietx gui answers its own page and this machine only; "
@@ -599,8 +602,6 @@ def _handler(session: GuiSession, holder: dict):
                                f"{self.headers.get('Origin')!r}",
                     "where": []}}, 403)
                 return
-            parts = urlparse(self.path)
-            path = parts.path.rstrip("/") or "/"
             query = parse_qs(parts.query, keep_blank_values=True)
             if not self._admitted(method, path, query):
                 return
@@ -834,7 +835,10 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
     if open_browser:
         import webbrowser
 
-        webbrowser.open(httpd.key.link_once(httpd.url))
+        # on a thread: `webbrowser` waits for some browsers to exit, and one
+        # that wants the page first would wait for the server below (WP-2403)
+        threading.Thread(target=webbrowser.open, args=(httpd.key.link_once(httpd.url),),
+                         daemon=True).start()
     if not block:
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         return httpd

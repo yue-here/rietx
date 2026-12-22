@@ -73,7 +73,10 @@ def test_the_key_is_a_scripts_header_or_a_browsers_cookie(window):
             ({"Authorization": "Bearer "}, 403),
             # a page another local server serves brings the cookie along
             ({"Cookie": f"rietx-key-{port}={key}", "Origin": "http://127.0.0.1:9"}, 403),
-            ({"Cookie": f"rietx-key-{port}={key}", "Origin": f"http://127.0.0.1:{port}"}, 200)):
+            ({"Cookie": f"rietx-key-{port}={key}", "Origin": f"http://127.0.0.1:{port}"}, 200),
+            # ... and a plain GET of its names no origin
+            ({"Cookie": f"rietx-key-{port}={key}", "Sec-Fetch-Site": "same-site"}, 403),
+            ({"Cookie": f"rietx-key-{port}={key}", "Sec-Fetch-Site": "same-origin"}, 200)):
         assert _ask(server, "/api/version", **headers)[0] == status, headers
     # an address is written down in places a header is not, so it opens the page alone
     assert _ask(server, f"/api/version?key={key}")[0] == 403

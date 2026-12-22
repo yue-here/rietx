@@ -188,9 +188,9 @@ class _Handler(LingeringClose, http.server.SimpleHTTPRequestHandler):
 
     The fallback is what keeps ``rietx watch live/`` working for anything that
     already links at ``fit.html`` or ``events.jsonl`` by their bare names — a
-    run recorded before WP-1402 included.  It serves the files of the runs the
-    walk found and nothing beside them (WP-2403): any program on the machine
-    may ask, and the home folder holds the GUI's keys among other things.
+    run recorded before WP-1402 included.  It serves the files a run the walk found
+    holds itself, and nothing beside or below them (WP-2403): any program on the
+    machine may ask, and the home folder holds the GUI's keys among other things.
     """
 
     def __init__(self, *args, scan_root: Path, index: _RunIndex,
@@ -493,9 +493,14 @@ class _Handler(LingeringClose, http.server.SimpleHTTPRequestHandler):
             self.send_error(404)
 
     def _in_a_run(self) -> bool:
-        """Whether the address names something inside a run the walk found."""
+        """Whether the address names a file of a run the walk found.
+
+        A file straight in its folder, since the scanned folder can be a run
+        itself and hold everything else besides.
+        """
         target = Path(self.translate_path(self.path)).resolve()
-        return any(target.is_relative_to(run.path.resolve()) for run in self._runs())
+        return (target.is_file() and not target.name.startswith(".")
+                and any(target.parent == run.path.resolve() for run in self._runs()))
 
     def do_POST(self):  # noqa: N802 - http.server API
         """The three verbs: ``/api/run/<id>/cancel`` (WP-1405),
@@ -719,7 +724,8 @@ def _launch_gui(project: Path, *, link: bool = False) -> dict:
 
     **Who opens the tab** (WP-2403). The window asks for a key and this server
     asks for none, so an address with the key in it would reach any program
-    that posted to the route. The GUI opens its own browser tab instead, and
+    that posted to the route. The GUI opens its own browser tab instead, this
+    process prints the link for a reader whose browser is another one, and
     ``url`` is the address without the key. ``link=True`` is for a caller
     behind the key itself, ``rietx gui --watch``: no tab is opened, and ``url``
     is the link its page sends a tab to.
@@ -797,6 +803,9 @@ def _launch_gui(project: Path, *, link: bool = False) -> dict:
     booted.wait(GUI_BOOT_TIMEOUT)
     if boot:
         found = boot[0]
+        if not link:
+            print(f"rietx gui — {found['url']}\n  a copy of {project.name}, for the "
+                  "browser that did not open it", flush=True)
         return {"url": found["url"] if link else found["url"].partition("?")[0],
                 "port": found.get("port"),
                 "project": found.get("project"), "pid": found.get("pid"),

@@ -943,11 +943,19 @@ def test_the_static_fallback_serves_the_runs_and_nothing_beside_them(tmp_path):
                     urllib.request.urlopen(
                         urllib.request.Request(f"{base}/{path}", method=method), timeout=5)
                 assert refused.value.code == 404, (method, path)
+    # the scanned folder is a run itself, as `LiveSession(".")` leaves it
+    (tmp_path / runs.EVENTS_FILE).write_text(_event_line("fit_start"), encoding="utf-8")
+    (tmp_path / ".secret").write_text("mine", encoding="utf-8")
+    with _served(tmp_path) as base:
+        assert b"fit_start" in _get(f"{base}/{runs.EVENTS_FILE}")
+        for path in (".rietx/servers/1.json", ".secret", f"live/{beside.name}/notes.txt"):
+            with pytest.raises(urllib.error.HTTPError):
+                _get(f"{base}/{path}")
 
 
 @pytest.mark.slow
 def test_a_real_gui_boots_on_a_scratch_copy_and_the_project_is_untouched(
-        tmp_path, monkeypatch):
+        tmp_path, monkeypatch, capsys):
     """The acceptance (WP-1428), with a real project and a real spawn.
 
     Everything above fakes :func:`~rietx.watch._launch_gui`, so nothing above
@@ -975,10 +983,13 @@ def test_a_real_gui_boots_on_a_scratch_copy_and_the_project_is_untouched(
     before = hashlib.sha256(log.read_bytes()).hexdigest()
     _make_run(project.live_dir / "20260917-120000-1234",
               events=_event_line("fit_start"))
-    # the person's browser, which writes down the address it was given
+    # the person's browser: it reads the page before it exits, as a text
+    # browser does, and writes down the address it was given
     browser, opened = tmp_path / "browser.py", tmp_path / "opened"
     browser.write_text(
-        f"import sys; open({str(opened)!r}, 'w', encoding='utf-8').write(sys.argv[1])",
+        "import sys, urllib.request\n"
+        "assert b'<title>' in urllib.request.urlopen(sys.argv[1], timeout=60).read()\n"
+        f"open({str(opened)!r}, 'w', encoding='utf-8').write(sys.argv[1])",
         encoding="utf-8")
     monkeypatch.setenv(
         "BROWSER", f'"{Path(sys.executable).as_posix()}" "{browser.as_posix()}" %s')
@@ -1012,7 +1023,10 @@ def test_a_real_gui_boots_on_a_scratch_copy_and_the_project_is_untouched(
             time.sleep(0.05)
         link = opened.read_text(encoding="utf-8")
         assert link.startswith(boot["url"] + "?key=")
-        assert urllib.request.urlopen(link, timeout=20).read()
+        # and the watcher's terminal has the way in for another browser
+        printed = re.search(r"rietx gui — (\S+)", capsys.readouterr().out)[1]
+        assert printed.startswith(boot["url"] + "?key=") and printed != link
+        assert urllib.request.urlopen(printed, timeout=20).read()
     finally:
         os.kill(boot["pid"], signal.SIGTERM)
 

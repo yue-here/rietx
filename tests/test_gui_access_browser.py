@@ -79,6 +79,7 @@ def test_pasting_the_key_opens_the_window_and_the_browser_remembers(page, start)
     page.get_by_label("Key").fill(server.link)  # a person copies the whole link as often
     page.get_by_role("button", name="Open").click()
     _opened(page, server)
+    page.wait_for_load_state("networkidle")  # leaving mid-request is an error of its own
     assert page.evaluate("document.cookie") == ""  # no script on a page can read it
     page.goto("about:blank")
     page.goto(server.url)

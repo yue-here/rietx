@@ -350,6 +350,35 @@ def test_a_copy_stays_out_of_the_persons_folder(window, tmp_path):
         half.unlink()
 
 
+def test_another_machines_window_is_not_sent_its_key(tmp_path):
+    """A home folder shared by a cluster: that port is somebody else's here (WP-2403)."""
+    asked = []
+
+    class Other(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 - stdlib API
+            asked.append(self.headers.get("Authorization"))
+            self.send_error(404)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Other)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    folder = tmp_path / SERVERS_DIR_NAME
+    folder.mkdir()
+    try:
+        for host in ("node-a", attached.socket.gethostname()):
+            (folder / "1.json").write_text(json.dumps(
+                {"url": f"http://127.0.0.1:{server.server_address[1]}/", "key": "k", "pid": 1,
+                 "host": host}), encoding="utf-8")
+            with pytest.raises(AttachError, match="no rietx window") as none:
+                attach(state_dir=tmp_path)
+            assert ("node-a" in str(none.value)) == (host == "node-a")
+            assert asked == ([] if host == "node-a" else ["Bearer k"])
+    finally:
+        server.shutdown()
+
+
 def test_another_machines_record_is_left_alone(tmp_path, monkeypatch):
     import rietx.runs as runs
 
