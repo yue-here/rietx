@@ -1260,16 +1260,17 @@ def _nearest_image(delta, chol) -> tuple[np.ndarray, np.ndarray]:
     """Each displacement's image nearest in the reference metric: (δ + n, its length in Å).
 
     ``delta`` (…, 3) is in child fractions and ``chol`` the Cholesky factor of the
-    reference metric G = L·Lᵀ.  The minimal image in fractions, δ − rint(δ), is the nearest
-    only on a reduced cell; on a skewed one the nearest can lie further out (on a
+    reference metric G = L·Lᵀ.  The minimal image in fractions, δ − rint(δ), is always the
+    nearest only where the axes are orthogonal.  A reduced hexagonal or monoclinic cell can hold
+    a nearer one for an atom well off its site, and on a skewed cell it can lie far out (on a
     (2a, 7a + b, c) child of a 4 Å cube, an atom 1.2 Å from its site reads 8.089 Å).  The 27
     cells round the minimal image give each displacement a bound, and R, the largest, bounds
     them all.  Every image within R has |nᵢ + δᵢ| ≤ R·|aᵢ*| along child axis i (aᵢ* the
     reciprocal vector, |aᵢ*|² = (G⁻¹)ᵢᵢ), so the integer |nᵢ| ≤ ⌊R·|aᵢ*| + |δᵢ|⌋, and a second
     pass over those cells, keeping a running minimum, finds every nearest image.  The search
     runs on :func:`_short_basis`'s basis, where the bound is small; on a reduced cell that is the
-    child basis and the bound usually 1, the 27 cells already run.  A tie keeps the image found
-    first, the minimal one.
+    child basis and the bound usually 1, the 27 cells already run.  Of two images equally near
+    to round-off either can be returned.
     """
     delta, chol, m = _in_short_basis(np.asarray(delta, dtype=np.float64), chol)
     base = delta - np.rint(delta)
@@ -1910,8 +1911,10 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
         i = reps[j]
         n = int(partner[i])
         xyz = np.array([_value(atom.x), _value(atom.y), _value(atom.z)])
+        # the reference image the paired displacement starts from, so origin + disp[n] is the
+        # stated position; on a skewed cell disp[n] can pass half a cell, so it comes off first
         origin = ref.child_frac[n] + shift
-        origin = origin + np.rint(xyz - origin)
+        origin = origin + np.rint(xyz - disp[n] - origin)
         base_rows.append(tuple(float(c) for c in origin))
         moved = any(np.any(v[n] != 0.0) for *_, v in modes)
         if not moved:
@@ -2216,10 +2219,10 @@ class FittedReading:
     parameters read directly (``shifted`` empty) both are the parameters
     themselves and the identity, as given.  ``shifted`` names, per listed
     atom (its index in ``Phase.atoms``) that some image of moved past its
-    nearest image in the reference metric (past half a cell, on a reduced
-    cell) or onto another image of its species, the lattice translation
-    between its own amplitude displacement and that displacement's nearest
-    image (child fractions);
+    nearest image in the reference metric (past half a cell, on a cell with
+    orthogonal axes) or onto another image of its species, the lattice
+    translation between its own amplitude displacement and that
+    displacement's nearest image, the one the pairing took (child fractions);
     ``repaired`` those of them whose images pair with another image of their
     species.  ``largest_pair_distance`` is the longest paired move, Å in the
     reference metric.
@@ -2293,9 +2296,16 @@ def fitted_reading(phase, amplitudes) -> FittedReading:
     listed = sorted({int(j) for j in cell.owner[off]})
     disp = moved - np.asarray(record.base, dtype=np.float64)
     nearest, _ = _nearest_image(disp, chol)
+    shifted: dict[int, tuple[int, int, int]] = {}
+    for j in listed:
+        # the translation the reading took, off an image paired with its own site and carried
+        # back by its rotation: a second search can take the other of two equally near images
+        own = np.flatnonzero((cell.owner == j) & translated & ~elsewhere)
+        step = (np.linalg.solve(cell.rotations[own[0]], as_read[own[0]] - field[own[0]])
+                if len(own) else disp[j] - nearest[j])
+        shifted[j] = tuple(int(v) for v in np.rint(step))
     return FittedReading(
-        amplitudes=amps, linear_map=linear,
-        shifted={j: tuple(int(v) for v in np.rint(disp[j] - nearest[j])) for j in listed},
+        amplitudes=amps, linear_map=linear, shifted=shifted,
         repaired=tuple(sorted({int(j) for j in cell.owner[elsewhere]})),
         largest_pair_distance=worst)
 

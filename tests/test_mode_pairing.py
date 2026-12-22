@@ -210,3 +210,50 @@ def test_a_fitted_reading_on_a_child_cell_far_from_reduced_reads_the_parameters(
     assert reading.shifted == {} and reading.repaired == ()
     np.testing.assert_allclose(reading.amplitudes, amps, atol=1e-12)
     assert reading.largest_pair_distance == pytest.approx(0.6, abs=1e-9)
+
+
+@pytest.mark.parametrize(("columns", "offset"), [
+    ([[2, 0, 0], [0, 1, 0], [0, 0, 1]], 1.2),
+    ([[2, 7, 0], [0, 1, 0], [0, 0, 1]], 1.2),
+    ([[2, 25, 0], [0, 1, 0], [0, 0, 1]], 1.2)],
+    ids=["reduced", "b+7a", "b+25a"])
+def test_a_statement_lists_the_child_where_it_was_stated(columns, offset):
+    """The nearest image's displacement can pass half a child cell on a component, so the reference
+    origin of a listed atom is the image its displacement starts from, not the one nearest in
+    fractions.  Rounded on the whole difference, the b+7a cell's Fe1 came back at x = 1 for 0 and
+    its Fe2 at -1.55 for -0.55, and the b+25a cell's two cells away."""
+    parent, child, transform = _skewed(columns, offset)
+    atoms = D.displacive_statement(parent, child, transform, tolerance=3.0).phase.atoms
+    np.testing.assert_allclose([[a.x.value, a.y.value, a.z.value] for a in atoms],
+                               [[a.x.value, a.y.value, a.z.value] for a in child.atoms],
+                               atol=1e-12)
+
+
+def test_the_shifted_vectors_are_the_ones_the_reading_used():
+    """On a hexagonal child (a = 4, c = 8 A) an atom moved along (1, -1, 0) past a third of the
+    edge has two images equally near, so the vectors ``shifted`` names must come from the images
+    the pairing took: at 20 times the amplitudes a second search named vectors that give
+    2.993 A beside a reading of 0.980 A.  Which of the two images is taken is not pinned."""
+    def hexagonal(c):
+        return rx.Cell(a=P_(value=4.0), b=P_(value=4.0), c=P_(value=c), alpha=P_(value=90.0),
+                       beta=P_(value=90.0), gamma=P_(value=120.0))
+
+    parent = rx.Phase(name="h", space_group="P 6/m m m", cell=hexagonal(4.0),
+                      atoms=[_atom("Fe", "Fe", 0, 0, 0)])
+    child = rx.Phase(name="c", space_group="P 1", cell=hexagonal(8.0),
+                     atoms=[_atom("Fe1", "Fe", 0, 0, 0), _atom("Fe2", "Fe", 0.04, -0.04, 0.5)])
+    phase = D.displacive_statement(parent, child, (np.diag([1.0, 1.0, 2.0]), (0, 0, 0))).phase
+    modes = phase.distortion_modes.modes
+    amps = np.array([m.amplitude.value for m in modes])
+    vectors = np.array([m.vectors for m in modes])
+    metric = D._cell_metric_from(phase.distortion_modes.reference_cell)
+    gram = np.einsum("mni,ij,knj->mk", vectors, metric, vectors)
+    for scale in (18.0, 20.0, 22.0):
+        for nudge in range(-20, 21):
+            a = scale * amps * (1.0 + nudge * 2.3e-16) + nudge * 1e-16
+            reading = D.fitted_reading(phase, a)
+            assert set(reading.shifted) == {0, 1} and reading.repaired == ()
+            field = np.tensordot(a, vectors, axes=1) - np.array(
+                [reading.shifted[j] for j in range(2)], dtype=float)
+            named = np.linalg.solve(gram, np.einsum("mni,ij,nj->m", vectors, metric, field))
+            np.testing.assert_allclose(reading.amplitudes, named, atol=1e-9)
