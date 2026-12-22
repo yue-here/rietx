@@ -843,8 +843,9 @@ against, and `×` goes back to the details. Only Rwp is coloured for direction:
 a parameter difference has no good direction, and colouring one would be a
 claim. In a narrow window the comparison takes the list's place.
 
-`Make current` draws [the node it moves to](gui-menus.md#a-node-you-move-to). The history is append-only, so exploring it cannot lose anything: making an old
-node current deletes nothing, and the newer nodes stay in the tree.
+`Make current` draws [the node it moves to](gui-menus.md#a-node-you-move-to). The
+history is append-only, so exploring it cannot lose anything: making an old node
+current deletes nothing, and the newer nodes stay in the tree.
 
 ### When to branch
 

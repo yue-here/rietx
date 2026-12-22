@@ -1,6 +1,6 @@
 # WP-2406 — Make current and ⌘Z redraw the fit they land on
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-22 — claimed by @yue-here
+Milestone: gui-overhaul · Status: 🔄 2026-12-22 — built in PR #2500; waits on the maintainer for one name
 Depends on: —
 Priority: P3 2026-12-20 — a view over what the history already holds; a fit or an evaluate redraws it today
 
@@ -48,14 +48,16 @@ is recorded as such.
 
 ## Tasks
 
-- [ ] See what the graph shows today after Make current and after ⌘Z, onto a fitted step and onto
+- [x] See what the graph shows today after Make current and after ⌘Z, onto a fitted step and onto
       a step that only edited a value. Record it with real clicks.
-- [ ] Redraw on both moves through the path Accept uses. Time it on the fluorapatite example and
+- [x] Redraw on both moves through the path Accept uses. Time it on the fluorapatite example and
       on the largest shipped example.
 - [ ] Bring the maintainer the label for a curve that is not a fit, drawn in the real window.
-- [ ] Tests: a browser test for each move, with real clicks, checking the drawn curve against
+      Drawn three ways on [the review page](https://github.com/yue-here/rietx-review/blob/84545c810dc63c1ec8977d76028d29ad42266633/2406/README.md);
+      built with the pick, `Current values`. Waits on the maintainer's answer.
+- [x] Tests: a browser test for each move, with real clicks, checking the drawn curve against
       the step's.
-- [ ] The manual's History section.
+- [x] The manual's History section.
 
 ## Acceptance
 
@@ -67,6 +69,65 @@ npm --prefix gui test
 CI runs no GUI browser tests, so the handover lists the browser files it ran and their counts.
 
 ## Handover log
+
+- **2026-12-22** — built and drawn in draft PR #2500. After `Make current`, `⌘Z` or `⇧⌘Z` the
+  Pattern graph now shows the calculated curve of the step the window lands on, with the Rwp and
+  esds that step's fit recorded. It showed the measured points alone before. A step that only
+  edited a value has a curve too, under a name that claims no fit. What that name should be is the
+  maintainer's to choose, and the build carries a pick meanwhile. Three quick presses of `⌘Z` now
+  always go back three steps.
+  - **Today, before the change** (fluorapatite example, real clicks). After either move, onto a
+    fitted step, an edited one or the root, the title read `Observed pattern`. No curve and no Rwp
+    were drawn. Opening a project draws no curve either. That is not this WP's, and nobody has asked for it.
+  - **Done.** `GuiSession.history_checkout` redraws through `_draw_head`, the half of WP-2392's
+    `_stand_at` that Accept and Go back used, so all four moves are one path. `Branch from here…`
+    and the Report's `Undo` use the same route and redraw too. The lock is held over checkout and
+    redraw: a panel reads the model again when a state frame names a new head, so a frame between
+    the two would have it read a step with no curve.
+  - **Measured** (this Mac, load average 17 on 10 cores). A checkout with its redraw takes 68-72 ms
+    (median) on fluorapatite (5753 points), and 2.4-2.7 ms without. On `nac` (59 498 points, the
+    largest shipped example) it takes 55-61 ms at a fitted step and 169 ms at the root. From the
+    key press to the new title in the page: 320-569 ms and 322-394 ms, at a load near 29. No limit
+    skips the redraw.
+  - **⌘Z pressed in a row.** The page dropped a press that came during a step. With the redraw,
+    three presses 60-150 ms apart moved one step on fluorapatite, where they moved two or three
+    before. Each press is now queued and taken in turn. A held key's repeats are not queued.
+  - **The key grew** from 112 to 132 px. At 112 the longest candidate name was cut to
+    `Current val…`, in the watching window too, which has used that name since WP-2391.
+  - **Settled by Claude, checked blind** by a `decision-check` agent that saw the options and no pick.
+    It chose the same three. (1) An older step that ran a fit keeps the title `Last fit`, as
+    after Accept and Go back; the alternative was `Step n0003`, as in the watching window. (2) The
+    exports that describe a fit are refused at a step no fit gave, as they were after any checkout.
+    The CIF of an edited step otherwise carried the last fit's esd beside the edited cell. The
+    alternative was to export without esds. The checker added that an agent's `live.result()` there
+    would read `converged`, so that is refused too, and `live.report()` with it. (3) Queue the presses; the alternatives were to
+    drop them as before, or to draw only the last. The last wins if a redraw ever takes about a
+    second, since five presses would then take five.
+  - **The review** (`/code-review high --fix`) made six findings, and all six are fixed.
+    - A fit redrawn from its node is refused by the exports as well. A node keeps no covariance, so
+      the CIF wrote the refined cell with no su and said nothing had refined it. Accept and Go back
+      exported such a file until now. After `⌘Z` and `⇧⌘Z` a person refines once before exporting.
+      Exporting there without a new fit needs the node to keep the covariance, a stored-format change.
+    - Once an Apply moves past an unfitted step, the curve still on screen is named by its step,
+      `Step n0007`. This is the watching window's form. It is a visible word, so the maintainer
+      may want to rule on it with the other.
+    - A `⇧⌘Z` pressed during a `⌘Z` was lost. Each queued press is now tested at its turn.
+    - `live.report()` answered at an unfitted step where `live.result()` refused. Both refuse. A
+      watching window still answers both, by WP-2391.
+  - **Gotcha.** A press still queued when a click on another History row lands steps back from that
+    row. It needs a click within the fraction of a second the queue takes to empty.
+  - **Gates** (`[dev]` venv with playwright 1.66, macOS arm64, Python 3.12). The 22
+    `tests/test_gui_*_browser.py` files, run alone: 213 passed, 10 skipped (the tooltip checks in
+    browsers not installed here). vitest: 1260 passed. The fast suite with main at `156d1d46a`: 19 837 passed, 579
+    skipped, 2 failed. Both failures were this branch's and are fixed. The guide was over its
+    50 000-character cap, so the detail moved to the menus page. The inventory walk skipped its
+    refit where a checkout had left a drawn result. The fast suite was not run again. After the fix
+    and a merge of main, every `tests/test_gui_*.py` with the report, telemetry and hook tests gave
+    1149 passed and 11 skipped. Each new test was seen to fail with its fix taken out (17 mutations). The new browser
+    tests cost 10 s in all.
+  - **Next.** The maintainer picks the name on the review page. `UNFITTED` in
+    `gui/src/next/words.ts` is the one line to change, with the key's width in `Pattern.svelte`,
+    the tag in `gui/STYLE.md`, the manual and the browser test's expected title. Then the WP closes.
 
 - **2026-12-20** — created from WP-2390 § Follow-ons row G, by a ghostshift runner closing
   WP-2390. No open WP owns the redraw. Next: the first task.
