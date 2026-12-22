@@ -1,6 +1,6 @@
 # WP-2341 — A parameter is refined, fixed or left to the plan, and the model says which
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — part A ready for review (PR #2129); part F (the flags decide what refines) reviewed by a fresh agent, fixed, and extended to series, joint fits and the GUI's Together, for Yue's review; D8 open; parts B and C open
+Milestone: unscheduled · Status: 🔄 2026-12-22 — part A ready for review (PR #2129); part F (the flags decide what refines, in single, series and joint fits and the GUI) built, reviewed twice and ready for Yue; D8 open; parts B and C open
 Depends on: —
 Priority: P2 2026-12-08 — the scoping WP for a silent wrong number on a shipped path (NAC's cell moves 9 esd, `hold` is the workaround); D1, D2, D3, D4(a), D6 call 2 and D7 ruled 2026-12-07 (D6's other five settled by Claude), so parts A and B can start; D4(b) and D5 wait on Yue and gate part C only
 
@@ -502,6 +502,10 @@ None open. The three entries were folded on 2026-12-21: see that day's handover 
   subagent. If it's robust, extend it." Extending is F5: series, joint fits and the GUI. It
   replaces the series default plan he kept on 2026-11-16 and 11-22
   (`docs/milestones/series.md`), which his go-ahead did not name; the merge is his check on it.
+  *Not named to him either:* on 2026-11-22 he ruled on what is now Together, "every ticked
+  parameter together, to convergence", that its behaviour and its tooltip stay
+  ([WP-2227](2227-the-gui-shows-how-a-refine-ran.md)). It now frees the same rows in stages, and
+  the tooltip is as he left it. His check on that is the merge too.
 - **2026-12-07, Yue**, on D1, D3 and D4, verbatim: "Confirm D1. Advice only. D3, stamp the
   model. D4, A free. B defer." What each confirms, from the brief it answered:
   - D1. Yue's view, verbatim: "if people want different parameters in a plan, they should
@@ -923,6 +927,10 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
 - [ ] F7. A Pawley fit whose every flag is fixed on purpose, to refine the intensities
       alone, is refused. It needs `plan="pawley_default"` with the rows set `False`, which
       the refusal now says (`profile_only` for Le Bail).
+- [ ] F8. A named plan can strand S/L at zero too. Brucite's comparison plan ends at S/L 0,
+      chi-squared 52.8, where the restart reaches 51.6 (`extend/axial_lift.txt`). Decide
+      whether a named plan's last stage asks once more, as the flags' does (WP-1955 is the case
+      against).
 
 ## Acceptance
 
@@ -946,6 +954,177 @@ measured number.
   (the package's per-stage hold).
 
 ## Handover log
+
+### 2026-12-22 — a fit with no plan does what the flags say, everywhere, and it survived two reviews
+
+A caller marks the parameters to refine, calls `fit()`, and exactly those refine. That now holds
+for one pattern, a series, a joint fit and the GUI's Together button. A fresh agent tried to break
+the first version, and a code review read the whole change. Between them they found cases where
+a scale stayed at its starting value while the fit said it had converged, and those now refuse
+or refine. On eight standards and a real 17-pattern ramp the flags give the staged plan's answer.
+The order and one restart inside such a fit are still rietx's choice, and Yue has not approved them.
+
+- **Done.** F5 in `cfd83bc8d` and `63e8f5353`. The code review's fixes in `5a5f62255`, each with a
+  test: a formula's undecided variable is asked about as a tie's is; a joint stage's `turn_off`
+  keeps a row set to refine (`kept_by_setting`); `JointRefinement.unhold` warns that the row stays
+  fixed; a joint `set_vary` refuses one direction of a body's turn; the run route answers with the
+  plan Together ran and the exported script repeats it; the "Not refined" line goes when a run
+  starts or a project opens; a refused series does not offer Together. Two parametric tests, a
+  help entry and two manual lines still held the old rule for a variable set `False`.
+- **Measured.** `[dev]` venv, CPython 3.12, macOS arm64, other sessions' suites running beside.
+  - Numbers in § Flags against plans and § The independent review: 24 of 24 free the plan's set,
+    seven standards within 0.07 esd; brucite reaches a lower minimum; the ramp 0.03 esd at most.
+  - Touched files: `test_fit_from_flags.py` with the audit, docs and manual tests, 166 passed, 1
+    skipped; the parametric and help tests, 99 passed; seven browser files, 42 passed; vitest,
+    1257 passed; svelte-check, 0 errors.
+  - **Neither whole selection ran on this Mac**: six suites of other sessions were queued. The
+    full suite runs on GitHub on `552e4b2b3`
+    ([run 50942981556](https://github.com/yue-here/rietx/actions/runs/50942981556)), and the PR's
+    own run gives the fast counts. The slow selection last passed on `d595eff4e` (1035 passed, 35
+    skipped, 20 xfailed, 1 xpassed), before series and joint fits changed.
+  - `tests.reader_output`: unchanged.
+- **Calls settled by Claude, checked blind** (`decision-check`; it picked the same on all seven):
+  the order stays and the last stage restarts an S/L at zero; Together does not ask about an
+  unticked background or scale, since unticking writes `None`; Staged is refused in the route, in
+  the page's words; a joint variable set `False` stays fixed and is not warned about; patterns that
+  disagree on a shared row's setting are refused at construction (the alternative it added: `False`
+  wins, then `True`, the rule inside one model); a fixed-profile Pawley or Le Bail fit is refused
+  and told the call that runs it; the GUI's default stays Staged with `mccusker_default`. It sent
+  two facts to Yue with the merge: the restart is a tier-3 action, and § Rulings' note on Together.
+- WP-2101 is closed; the one line this branch adds there corrects its own record.
+- **Gotchas.** `import rietx.refine` gives the function; the module is
+  `sys.modules["rietx.refine"]`. A joint fit refines an undecided variable that a flagged row
+  follows, so a test of the refusal must leave that row unflagged.
+- **Next.** 1. Yue rules on the merge, the S/L restart, Together's staged run and the two series
+  rulings this reverses. 2. D8. 3. F8, since it is a silent wrong value on a preset. 4. F6, with
+  Mike's word on the magnetic and time-of-flight places. 5. Parts B and C.
+
+**Generality**
+
+The judge's sections, unedited; it read the tree before `4633c36f7`, which re-ran the standards,
+measured brucite and the ramp, and rewrote the rows and § Tier of each rule.
+
+**rietx.refine.Refinement.fit:plan (default, tier 3 -> caller, `'mccusker_default'` -> `None`)**
+
+**weak.** Taking the choice of parameters away from the package is well supported. `caller` is right for that half only. The row also carries an order and a restart that move the answer, and those are the package's choice.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | Row: "None refines exactly the parameters the caller set to refine, and raises when there are none, so the default chooses no parameter" | True for which parameters refine. The caller must now also choose between zero shift and specimen displacement on a Bragg-Brentano instrument, which the old default did. The package still chooses the order (item 4) and restarts S/L, the axial-divergence ratio (item 5) | half stated |
+| 2. Kind | `ambiguity=3` | Kind 3 fits what to refine. It does not describe the order, which is a route to an answer | partial |
+| 3. Case against acting (against a default plan) | Old row: "no program ships a default plan" | `docs/practice.md` § Fixed parameters: in TOPAS, GSAS-II and FullProf "the user's marks are the only authority" (checked there). The old row named a dissenter on zero against displacement (MAUD's wizard) | strong |
+| 4. Case for acting (for keeping one) | WP § Flags against plans, agent trial: "All 16 fits freed the right set" and "this illustrates and does not measure a rate" | A bare `fit(data)` now costs one more call. Its frequency is not measured. What the old default bought was measured: displacement in place of the zero moved SRM 660c's cell from +70 to -12 ppm of the certificate. A caller gets that now only by calling `use_preset("mccusker_default")` or flagging the displacement. The WP's "Left as it is" says two presets in a row flag both, and SRM 660c's cell esd grows from 1.4e-5 to 7.3e-5 Å. The comment on `staged._GEOMETRY_SWAPS` says the default frees "never both" (Yue, 2026-11-16) | real cost, loud |
+| 5. Tier | `caller` | `docs/milestones/generality.md` § The rule needs "The package chose nothing inside it that moves the answer". The author's `order.txt` shows the order does. One stage against the plan lands more than 1 esd away on 13 of 24 runs. The row counts 5, the runs whose Rwp is visibly worse. A `caller` row also needs no `approved` date, so the tier removes the approval that would cover the order | fails for the order and the restart |
+| 6. Families and reference | Row: "the same answer as the preset's plan in 24 of 24 (0.09 esd at most)" | (a) Six of the eight comparators are the comparison harness's own plans, not presets. Only `nac` and `lab6_capillary` use `mccusker_default`, plus a Biso stage (`viz/compare.py`). (b) `flagstd.txt` looks older than the shipped build: its solver counts match the plan's to within 2 on seven standards, while the shipped build's `final` stage adds more (SRM 660c 67 there, 76 in `axial_lift.txt`). (c) On the shipped build brucite no longer matches its plan: S/L 0.0460 against 0, chi-squared 51.60 against 52.82 (`axial_lift.txt`). It agrees with a plan, so it verifies. All eight are development data | stale evidence |
+| 7. Record | none given | `StageResult` lists each stage and what it freed; the refusal is a raise | adequate |
+
+Also: `docs/releases/unreleased/wp2341.code-to-check.md` still says "`fit(plan=None)` raises `TypeError` before any work", which is now false. It does not mention the new default or `use_preset`.
+
+What would change the verdict: `flagstd.py` re-run on the shipped build with brucite explained and "preset's plan" corrected, and the order and the S/L restart given their own tier and approval.
+
+
+*Author:* agreed. The row now says the tier covers which parameters refine and that the order and the restart are tier 3, awaiting Yue's approval.
+
+**rietx.refine.refine:plan (default, the same change)**
+
+**weak.** Same change, same text, same finding as `Refinement.fit:plan`: the removal is supported, and the row's `caller` tier covers an order that moves the answer.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | as `Refinement.fit:plan`, word for word | The one-call form has no refinement object before the call, so `use_preset` is out of reach. The caller sets `vary=True` on the models or names a plan | cost not stated |
+| 2. Kind | `ambiguity=3` | as above | partial |
+| 3. Case against acting | as above | as above | strong |
+| 4. Case for acting | none given for this entry point | The refusal's advice (`ref.set_vary`, `ref.use_preset`) names an object this caller does not hold, and does not name `plan=` | real, small |
+| 5. Tier | `caller` | as above | fails for the order and the restart |
+| 6. Families and reference | as above | as above | stale evidence |
+| 7. Record | none given | as above | adequate |
+
+What would change the verdict: as `Refinement.fit:plan`, plus a refusal that names `plan=` for this caller.
+
+
+*Author:* agreed. The row now says the tier covers which parameters refine and that the order and the restart are tier 3, awaiting Yue's approval.
+
+**rietx.sequential.SequentialRefinement.fit:plan (default, tier 3 -> caller, `'mccusker_default'` -> `None`)**
+
+**weak.** Practice supports one parameter list per series. The row does not say that the ruling it reverses was not named when the go-ahead was given.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | Row: refines "on every pattern the parameters the caller set to refine on the models or in a constrain hook, and raises before the first fit when there are none" | With a `prepare` or `constrain` hook the check runs per pattern, so an open setting on pattern N stops the series there (`sequential.py`; `test_a_setting_a_hook_leaves_open_stops_the_series_naming_the_pattern`). "Before the first fit" is true only without a hook. What happens to patterns already fitted is not stated, and Rule 1 protects finished work in a long batch | overstated |
+| 2. Kind | `ambiguity=3` | Agrees: whether the setup held still is a fact outside the pattern | agrees |
+| 3. Case against acting | Row: "GSAS-II and EasyDiffraction fit every pattern of a series with one vary list" | Confirmed in `docs/practice.md` § Sequential refinement (checked from source there). The old row's dissent, calibrate the instrument and hold it, is served by flags | strong |
+| 4. Case for acting | The old measurements moved to `docs/wp/2341-measure/2026-12-21/series-default-plan.md` | The old default closed the CuCr2O4 transition between 111 and 123 K, where holding every width put it near 60 K, 230 K or nowhere. A caller who now flags no width gets the second kind of result with no warning. The row links the file and does not state this | real, understated |
+| 5. Tier | `caller`, citing "the single fit's rule, Yue 2026-12-21" | WP § Rulings is franker: it "replaces the series default plan he kept on 2026-11-16 and 11-22, which his go-ahead did not name; the merge is his check on it". The row should say that. The order inside is the package's, as in item 1 | needs his explicit yes |
+| 6. Families and reference | none given in the row | `extend/series_joint.txt`: four standards, each cut into two interleaved halves of one scan. Cells agree with the plan's within 0.3 esd. No ramp was run, so nothing tests a changing specimen. Development data | thin |
+| 7. Record | none given | Per-pattern entries carry their stages | adequate |
+
+What would change the verdict: Yue confirming the reversal of 2026-11-16 and 11-22 by name, and one real ramp run from flags (CuCr2O4 is on disk).
+
+**The order a flag-driven fit frees families in (`PARAMETER_FAMILY_ORDER`, `ParameterFamily.joins`, `_flag_place`, `plan_from_flags`; not a table row)**
+
+**weak.** Having an order is strongly supported. The twelve places taken from the presets are sound. The places in `joins`, for families no preset orders, have no source and no measurement, and they now act.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | `plan_from_flags`: "the caller's flags say *which* parameters refine and this says only *when*" | When moves the answer (item 1, question 5). Of the 13 families with no preset place, ten have a `joins` rank and three go last: occupancy, polarisation and named variables. Peak equations are listed last but are placed by the term they add to | stated, effect understated |
+| 2. Kind | none given for the build | WP § Tier of each rule still says "no rank is invented for it" and "no `_audit` row for a placement". Both were true of part A and are false now. The 2026-12-10 judge passed this list as advice only, and named "any code that places a parameter from this list" as what would change that | stale; must be rewritten |
+| 3. Case against | `joins` docstring: "It is rietx's own grouping and no source states it" | Practice differs on order. FullProf's manual puts positions before profile. RIETAN-FP's automatic mode refines widths before the cell. MAUD's wizard puts B beside the cell. GSAS-II, TOPAS and EasyDiffraction stage nothing (`docs/practice.md`). For moments, `magnetic_structural`'s docstring says "A refiner may dissent on it, refining the structure first" and "a preset a caller chooses and never a default". `joins=1.5` makes that order the default for a flagged moment | dissenters named, one by the package itself |
+| 4. Case for | WP: "freeing everything at once missed in 5 of the same 24, four of them reporting `converged`"; a variable driving a scale, freed last, gave NAC Rwp 0.775 against 0.140 | Strong for having an order, and for placing a row by the earliest thing it moves. Supporting parameter evidence: SRM 660c in one stage lands S/L 50 esd off from the unperturbed cell (`order.txt`) | strong |
+| 5. Tier | none given | The twelve placed families fit tier 2: RIETAN-FP and MAUD order the stages for the user, and BGMN stages automatically, with McCusker et al. (1999) cited for the order. I did not check the paper's order. The `joins` ranks are tier 3 | needs two tiers |
+| 6. Families and reference | F6 (open task): "Measure the order of the families no preset places ... unmeasured" | None of the ten `joins` ranks has a measured case. `test_the_order_never_contradicts_a_preset` holds the placed families, and leaves out `magnetic_width` | none for `joins` |
+| 7. Record | none given | Stage names and `freed` per stage | adequate |
+
+The magnetic (1.5, 7) and time-of-flight (1, 2, 5) ranks are Mike's to rule: `docs/rulings.md`, 2026-11-04 and 2026-12-09.
+
+What would change the verdict: F6's measurement for the `joins` ranks, or those families refused or reported as unplaced until it exists; Mike's yes on the magnetic and time-of-flight ranks; and WP § Tier rewritten.
+
+**The `final` stage: one more solve, and S/L restarted from 0.02 (`plan_from_flags`; not a table row)**
+
+**weak.** The extra solve holds. The restart cures a real failure, but it reverses an earlier decision without saying so, and it skips the guard that decision built.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | Docstring: "It also starts an axial ratio S/L that stands at zero from `AXIAL_SL_START`" | It takes a value the fit had reached, zero, and moves it before the last solve | stated |
+| 2. Kind | none given | Kind 1 is arguable: the column vanishes at zero, so the solver cannot leave it | plausible, not argued |
+| 3. Case against | none given | (a) WP-1955 (the zero-aperture work) treated this as a defect: its review "found the closing stage re-lifting an aperture an earlier stage had walked back to zero", and fixed it with a test. The runner's comment still says a later stage "leaves it where the data put it" (`refine.py`, `_run_stage`). `strategy/refit.py` strips seeds from warm refits for a like reason. (b) The restart goes through `Stage.seed`, which writes 0.02 with no look at H/L. The runner's own lift uses `axial_lift_start`, "never at its partner's value", because a fit started at S/L = H/L with both free can stop 0.005 to 0.017 from the truth. Fluorapatite declares H/L = 0.02, so its restart lands exactly on that line. It worked there with H/L fixed; both free is not tested | real, unaddressed |
+| 4. Case for | WP: fluorapatite's half scan ended at S/L 0 "with the cell 2.5 esd off"; row: chi-squared 2.718 -> 2.694 | `test_axial_divergence_driven_to_zero_is_recovered` holds every non-background parameter within 1 esd of the plan's. Corundum returns to zero after the lift (`axial_lift.txt`). Freeing S/L later instead was tried and was worse on zincite and fluorite (`axial_order.txt`) | strong on one pattern |
+| 5. Tier | none given; the `fit:plan` row mentions it | Tier 3. Two existing rows are now wrong. `StageResult.seeded` says "the one shipped seed of a stage's own is `_ROUGHNESS_STAGE`'s 0.3" and describes the axial lift as only for a ratio "newly" freed. `StageSpec:seed` says "the one shipped seed" is the roughness one. The `seeded` approval (2026-10-21) does not cover this use | rows owed |
+| 6. Families and reference | Row: "no standard worse by more than 1e-4" in chi-squared | Rule 4 bars an Rwp comparison as evidence, and chi-squared is the same comparison. The restart changes the answer on two standards: fluorapatite's half scan, and brucite, where S/L goes 0 -> 0.046 whole and half. Brucite is not mentioned in the WP or the row, and no cell or Biso shift is given for it. One fact in its favour: zincite (0.044) and fluorite (0.038), built on the same round-robin instrument model, sit close to 0.046, though corundum stays at 0 | brucite unreported |
+| 7. Record | none given | `StageResult.seeded` on the `final` stage | recorded |
+
+What would change the verdict: brucite's parameters with and without the lift; the partner check applied, with a case where both ratios are free; and a sentence saying why WP-1955's rule does not apply here.
+
+**The refusals of a fit with no plan (`_read_flags`, `_refuse_flags`; not a table row)**
+
+**weak.** Three of the four parts hold: the undecided background, the undecided scale and the undecided driver. "Nothing is flagged" wrongly refuses a legitimate Pawley or Le Bail job, which the author records and leaves open.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | `_read_flags`: "Three kinds of row need an answer from the caller, and one nobody decided is `undecided`" | It raises and moves nothing. It does decide that an undecided scale or background is a question while an undecided cell or width is silently kept. `set_vary`'s docstring says `None` "keeps it at its value", with no exception for these two | line drawn, not explained to the caller |
+| 2. Kind | none given | Rule 1's "An input that leaves a choice open is surfaced", and Rule 4's raise before any work | fits |
+| 3. Case against | F7: "A Pawley fit whose every flag is fixed on purpose, to refine the intensities alone, is refused" | The dissenter is any refiner extracting intensities on a converged profile, for structure solution. FullProf's manual recipe for `Jbt=2` runs "with zero refined parameters" (`docs/practice.md` § Pawley or Le Bail first). The same code refuses Le Bail, which F7 omits. The message offers presets and clearing every setting, and not the route F7 names (`plan="pawley_default"` with the rows fixed). The GUI's Together allows the same job, so the two surfaces disagree. Rule 5 names Pawley as the structure-free method rietx leads with | strong for this one part |
+| 4. Case for | Tests: an added phase, Rwp 0.135 against 0.096; a Rietveld fit after a Pawley preset, Rwp 37116; WP: a replaced background, 0.233 against 0.042 | These are wrong models that a fit would report on. Rwp is fair here, since it shows a scale left at its built value and does not justify a correction. Cost to the caller: one call, and the message spells it | strong |
+| 5. Tier | none given | A refusal acts on nothing, so no row is needed, as for the D1 refusal | holds |
+| 6. Families and reference | the tests above | NAC and synthetic LaB6; enough for a refusal | adequate |
+| 7. Record | the raise | No history node, and a series records no run (tested) | holds |
+
+What would change the verdict: a Pawley or Le Bail fit with every row set `False` running, or its refusal naming the call that does run.
+
+**The GUI's Together (`GuiSession.run`, `TICKED_RUN`, `_refuse_unfreed`, `Refinement._plan_from_free`; not a table row)**
+
+**weak.** Skipping the refusals is defensible while the page cannot show "undecided". The author does not argue it, and the Python call the page prints is not the run it made.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | `_plan_from_free`: "The rows that stand free now, in a flag-driven fit's order" | It refines what is ticked, in item 4's order, with item 5's restart. It was one stage when Yue approved the screens and the word on 2026-12-19 (WP-2389). `gui-menus.md`'s table still says "every ticked parameter together until it converges", and the Text tab comment still says "in one fit" | changed meaning, wording stale |
+| 2. Kind | none given | The order is item 4's. Not refusing is an open input left unsurfaced (Rule 1) | not argued |
+| 3. Case against refusing | none given | An unticked row is written as `None` until part C draws three states (D5, open). So `None` is the only "no" a person can give by unticking, and refusing it would block an ordinary choice. The box is visible on the page | good, unstated |
+| 4. Case for refusing | none given | The failures behind item 6 are the same here. A phase added after ticking keeps its built scale, and the run reports converged. A second gap: Staged calls `_refuse_unfreed`, which also catches a wavelength ticked beside a cell; Together skips it. I did not trace where that pair is caught. If it is only in the worker, it breaks `gui/CLAUDE.md`'s "A run route refuses in the route, never in the worker" | real |
+| 5. Tier | none given | As item 4. WP § Rulings reads "extend it" as covering the GUI; the merge is Yue's check | his to confirm |
+| 6. Families and reference | WP: "Together equals Staged on synthetic LaB6" | One synthetic pattern, also held by `test_together_refines_the_ticks_in_order_and_reaches_the_plans_answer`. No saved output for `gui_together.py`, and no real data | thin |
+| 7. Record | Each step is a history stage; the run is named `cycle` | The Console's call (`gui/src/lib/refine.ts`, `TICKED_CALL`) is `plan_from_flags([...])` without `reach`. The server passes `reach`. Without it a named variable that drives a scale is freed last, the case that converged wrong at Rwp 0.775 on NAC. So the printed Python can give a different answer from the run it claims to repeat | defect |
+
+What would change the verdict: a printed call that reproduces the run, the wavelength refusal made in the route, and one sentence in the WP saying an unticked box is the GUI's answer until D5 is ruled.
 
 - **2026-12-21 (part A brought up to date with main; a session started from another session)** — Part A
   was three weeks behind main and could not merge. It now holds main as of 2026-12-21, and the
