@@ -1160,8 +1160,9 @@ def _read_atoms(key: str, st: dict, par: dict,
             raise RecipeError(
                 f"payload.phases.{key}.structure.atoms: the site key "
                 f"{atom.label!r} {fault}. A site's key is its atom label, and a "
-                f"label is a segment of a parameter path here, so it may not be "
-                f"empty, hold '.', '*', '?', '[' or ']', or be digits only. "
+                f"label is a segment of a parameter path here, so it holds only "
+                f"ASCII letters, digits and '_', and at least one of them is "
+                f"not a digit. "
                 f"Rename the site, in structure.atoms and parameterization.atoms "
                 f"alike, and read the recipe again")
     return out

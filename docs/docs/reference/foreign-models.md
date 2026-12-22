@@ -58,6 +58,8 @@ The models differ from each other because the formats do, and each one changes a
 | `FullProfModel.cycles` | the `NCY`/`Eps` line, field by field: the cycle count, the convergence criterion, the relaxation factors and the 2θ range and step |
 | `FullProfModel.refined_parameter_count`, `FullProfModel.parameter_numbers` | the count of refined parameters the file declares, and every parameter number its codewords reference. Compare the two: they disagree in at least one real file |
 | `FullProfModel.output` | the output options the file sets |
+| `FullProfModel.patterns` | a multi-pattern (`NPATT`) file's patterns, each a `FullProfModel` of its own as the single-pattern file it would be: its control line, wavelength, background, zero line and the phases that contribute to it. Empty for a single-pattern file. On a multi-pattern file's own model, `control`, `output` and `cycles` hold the lines common to every pattern, `phases` is empty, and `job` and `lambda1` raise and name `patterns` |
+| `FullProfModel.pattern_weights`, `FullProfModel.pattern_flags` | a multi-pattern file's `W_PAT` weights as written, and the per-pattern flags after the `NPATT` count (1 refined, 0 excluded; a file with a 0 is refused). Each is `None` where the file has no such line |
 
 ## GSAS experiment files
 

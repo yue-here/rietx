@@ -1024,6 +1024,9 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
     reflections at a negative variance, 19 before) used the plan's 800 ppm stage seed; the
     1000 ppm fallback is tested on a synthetic case alone.
 
+- **2026-12-22** — #2270 (Q8, the profile interval's refits), approved by Yue, lands in the
+  stack on PR #2410.
+
 - **2026-12-22** — The nightly's one failing slow test is repaired, and the reason it differed
   between machines is known. On one corundum pattern the Pitschke surface-roughness correction
   has two answers. A fit that starts with the correction switched off reaches one or the other
