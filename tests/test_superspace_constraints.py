@@ -49,8 +49,10 @@ from rietx.crystallography.superspace.constraints import (
 # -- the published groups, from their printed operations ---------------------
 
 #: Stokes & Campbell 2022 Fig. 4, 20.1.15.3.m34.2 A2₁′2′2(0,0,γ)000.  The
-#: figure writes the internal coordinate as t; every operation here has M = 0
-#: and q·v = 0, so t and x₄ give the same operation.
+#: figure writes the internal coordinate as t and does not define it.  The
+#: three generators have M = 0 and q·v = 0, so t and x₄ agree on them; the
+#: centring's fourth entry 0 is read as the lattice-basis δ, as a lattice
+#: translation's is (Perez-Mato et al. 2012 p. 6).
 FIG4 = ["x1+1/2,-x2,-x3,-x4,-1", "-x1,x2,-x3,-x4,-1", "-x1+1/2,-x2,x3,x4",
         "x1,x2+1/2,x3+1/2,x4"]
 
@@ -219,8 +221,9 @@ def row_cafe() -> list[str]:
         if signs != [s for _, s in TABLE4]:
             bad.append(f"M_y cos signs over Table 4's orbit {signs}")
     n_full, n_gk = _my_count(g), _my_count(group("(0,β,0)", PNMA_GK_ONLY))
-    # moments along y (p. 21): 4 parameters, against 4 amplitudes + 4 phases
-    # of a little-group model, of which one global phase is free (7)
+    # moments along y (pp. 21-22): "only four parameters", against the seven
+    # of a little-group model, four amplitudes and three phases (4 + 4 here,
+    # less the one global phase)
     if (n_full, n_gk - 1) != (4, 7):
         bad.append(f"M_y parameters over the four sites {n_full}, G_k-only {n_gk} - 1")
     return bad
@@ -245,7 +248,7 @@ def row_nafe() -> list[str]:
 def row_cr() -> list[str]:
     bad = []
     # eq. (34) (M1 sin, -M1 cos) and eq. (35) (M3 sin, M3 cos) under q00s; the
-    # enantiomorphic q̄00s has the other hand at every odd harmonic
+    # enantiomorphic q̄00s has the other hand at every odd harmonic (Table 7, p. 31)
     for quarter, hand in (("1/4", -1.0), ("3/4", +1.0)):
         g = group("(0,0,γ)", cr(quarter))
         for n, sign in ((1, hand), (3, -hand)):

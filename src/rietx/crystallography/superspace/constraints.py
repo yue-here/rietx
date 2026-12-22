@@ -11,10 +11,11 @@ its per-site, per-harmonic counts, and picks none.
 The rule
 --------
 A modulation of atom μ is A_μ(x₄) = Σ_n [A_μ,nc cos 2πn x₄ + A_μ,ns sin 2πn x₄]
-with x₄ = q·(L + r_μ) + t, the *full* basic position of the atom in cell L
+with x₄ = q·(L + r_μ), the *full* basic position of the atom in cell L
 (Perez-Mato, Ribeiro, Petříček & Aroyo 2012, *J. Phys.: Condens. Matter*
 **24**, 163201, eqs (1)-(2); Petříček, Fuksa & Dušek 2010, *Acta Cryst.*
-A**66**, 649, eq. (13), x₄,μ = k·r_μ).  An operation (R, θ | v, δ) of the
+A**66**, 649, eq. (13), x₄,μ = k·r_μ), shifted by a global phase t (de Wolff,
+Janssen & Janner 1981, *Acta Cryst.* A**37**, 625, eqs (3.9)-(3.10)).  An operation (R, θ | v, δ) of the
 group, in the lattice basis of :mod:`.operators` (x₄ ↦ M·x + εx₄ + δ, with
 qR = εq + M), that takes atom ν to atom μ + l imposes
 
@@ -24,7 +25,8 @@ qR = εq + M), that takes atom ν to atom μ + l imposes
 H_R is M; Petříček 2010 eqs (12)-(13)), with T = θ det(R) R for a moment
 (``kind="magnetic"``, an axial, time-odd vector), R for a displacement
 (``"displacive"``, a polar vector) and 1 for an occupation
-(``"occupational"``, a scalar).  R acts on a vector field **untransposed**, in
+(``"occupational"``, a scalar field: Perez-Mato 2012 p. 25 and Table 7; de
+Wolff et al. 1981 eq. (3.13)).  R acts on a vector field **untransposed**, in
 crystal-axis components, as :func:`rietx.crystallography.wyckoff.axial_basis`
 and ``coordinate_basis`` take it; Rᵀ is for hkl only.  A lattice translation
 (l, 0) leaves x₄ alone in this basis, so the coefficients of an orbit member
@@ -36,8 +38,8 @@ coefficients
     (C_μ, S_μ) = K(a, ε) ⊗ T · (C_ν, S_ν),
     K(a, ε) = [[cos a, −ε sin a], [sin a, ε cos a]],
 
-so ε = −1 exchanges the signs of the sine and cosine parts and an internal
-shift c rotates the (cos, sin) pair of harmonic n by 2πnc.
+so ε = −1 reflects the (cos, sin) pair (at a = 0 it reverses the sine part
+alone) and an internal shift c rotates the pair of harmonic n by 2πnc.
 
 The operations that keep the site form its stabiliser H (modulo the
 lattice), and the coefficients the group allows on the site are the fixed
@@ -405,8 +407,8 @@ def allowed_waves(group, site, *, space_group, harmonic: int, kind: str,
     eqs (5)-(7), in the lattice basis of :mod:`.operators` (module docstring).
 
     The likeliest misuse is a site written in another setting of its space
-    group than the group's (published tables print Cmcm and Amma for one
-    structure); that is refused by name unless ``transform`` is given.
+    group than the group's (Colin et al. 2025, *Acta Cryst.* B**81**, 37,
+    print one compound in Cmcm and in Amma); that is refused by name unless ``transform`` is given.
     """
     g = _require_group(group)
     n = _require_harmonic(harmonic)
@@ -445,9 +447,10 @@ class WaveCandidate:
     The irrep is identified by ``characters`` (its characters on the coset
     representatives of ``little``, the little group G_k on the line), never by
     a label.  ``order_parameter_dimension`` is the dimension of the order
-    parameter's fixed subspace for a multidimensional irrep's isotropy group
-    (Gallego et al. 2016, *J. Appl. Cryst.* **49**, 1941, Fig. 6's n), and
-    ``None`` for a one-dimensional irrep's N = 1 group.  ``counts`` maps
+    parameter's subspace a multidimensional irrep's isotropy group fixes (the
+    free real parameters of its modes; Gallego et al. 2016, *J. Appl. Cryst.*
+    **49**, 1941, Fig. 6 prints it as n for one atom carrying each mode
+    once), and ``None`` for a one-dimensional irrep's N = 1 group.  ``counts`` maps
     (site label, harmonic) to the number of free real parameters
     (:attr:`AllowedWaves.n_free`) the group allows there.
     """
