@@ -3432,6 +3432,49 @@ New lines keep arriving in the meantime. One process writes and every other one 
 No refinement program was found that shows a run another process is doing. The search covered this
 file's entries on TOPAS, GSAS-II and FullProf and no new reading of their manuals.
 
+## Merging and testing at agent volume
+
+Surveyed 2026-12-22 for WP-2413, at the maintainer's request to ask what teams merging
+thousands of agent PRs do about merge gates, test runs and review. Rows marked "page summary"
+were read through a page fetcher or a search engine's summary, so a number is re-read at its
+source before it is quoted as evidence. Rows marked "recall" were not searched this session.
+
+| Source | What it says | Read |
+|---|---|---|
+| Stripe, "Minions" ([InfoQ, 2026-03](https://infoq.com/news/2026/03/stripe-autonomous-coding-agents/)) | Over 1 300 agent PRs a week. A run starts in a pre-warmed devbox, ready in about 10 s. A "blueprint" written in code alternates deterministic steps with agent steps. Each PR runs a selected subset of about 3 million tests. A person reviews every PR | page summary |
+| Spotify, Honk ([part 1](https://engineering.atspotify.com/2025/11/spotifys-background-coding-agent-part-1), [part 3](https://engineering.atspotify.com/2025/12/feedback-loops-background-coding-agents-part-3)) | Over 1 500 merged agent PRs. Verifiers start from what the component contains and run before a PR opens, outside the agent's runtime. An LLM judge runs last, after every other verifier passes. A change tests can check fully merges with no person; review then became the slow step | page summary |
+| OpenAI, "Harness engineering" ([2026-02](https://openai.com/index/harness-engineering/)) | About 3.5 PRs per engineer per day. "Minimal blocking merge gates" and short-lived PRs, because "corrections are cheap, and waiting is expensive". Background agents open small cleanup PRs that are reviewed "in under a minute and automerged" | page summary |
+| Anthropic, harness posts ([2025-11](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents), [2026-03](https://www.anthropic.com/engineering/harness-design-long-running-apps)) | Agents grade their own work too kindly, so a separate evaluator checks it. The evaluator is "worth the cost when the task sits beyond what the current model does reliably solo". Steps the newer model no longer needed were removed | page summary |
+| StrongDM, "Software Factory" ([2026-02](https://factory.strongdm.ai/)) | Scenarios kept outside the codebase act as a holdout set, because a stored test "can be lazily rewritten to match the code". No human writes or reviews code | page summary |
+| TianPan, "The merge queue is the new bottleneck" ([2026-07](https://tianpan.co/blog/2026/07/02/the-merge-queue-is-the-new-bottleneck)) | A queue that merges one PR per CI run lands at most one PR per CI duration: two an hour at 30 min. The flaky-test rate sets how often a batching queue breaks | page summary |
+| Google TAP; Memon et al. (2017) ICSE-SEIP | Presubmit runs only the tests that depend on the change. The whole suite runs after submit, in batches, with culprit-finding when a batch fails | recall |
+| Meta; Machalica et al. (2019) ICSE-SEIP, "Predictive test selection" | A model trained on past failures picks the tests to run. It catches most failing changes while running a fraction of the tests | recall |
+| Uber; Ananthanarayanan et al. (2019) EuroSys, "Keeping master green at scale" | SubmitQueue predicts which pending changes will pass and builds them speculatively, so changes merge in parallel and main stays green | recall |
+
+Measured on rietx, 2026-12-17 to 12-22:
+
+- **CI.** 529 PR runs in 3 days: 130 cancelled (25 %), 45 failed. A code PR runs 9 test jobs,
+  about 100 runner-minutes and 20 min of wall time. A PR branch is tested 3 times at the
+  median and 7 at the 90th percentile. Jobs wait a median 0.1 min for a runner. The
+  repository is public, so CI costs time only.
+- **The merge path.** A shift merges one PR at a time. Each merge waits for an update to the
+  latest `main` and a fresh CI run. Before that, `/pr-review` step 9 runs the whole `-m slow`
+  suite on the merged tree, 27-53 min a run on a MacBook Air under shift load (176 min on a
+  4-vCPU GitHub runner). A main that moves under that run voids it.
+- **What the slow gate caught.** In the November and December shift logs, every slow-suite
+  failure found by keyword was a test timing out under load that passed alone, or a red already
+  on `main`. This is a keyword sample (WP-2413 measures it properly).
+- **Checking agents.** In one shift (2026-12-19, $330), blind decision checks, code reviews
+  and generality judges were 29 % of the agents' spend. Work-package runners were 48 %.
+
+### Practice adds up to
+
+The high-volume teams test each change against what it can affect, and run the whole suite
+after merging. They merge in batches, or speculatively, and treat a flaky test as a defect
+because it breaks the batch. They keep person review where code changes behaviour, and let
+fully checked mechanical changes through. rietx departs on two points. It runs its whole slow
+suite before every code merge, and it merges one PR per CI run.
+
 ## Sources
 
 Line numbers are at the versions above. RIETAN-FP's and FullProf's manuals are cited by
