@@ -129,6 +129,19 @@ No flag, threshold or automatic action. The inventory walk is a test.
 
 ### Inherited
 
+- **From WP-2414 (2026-12-22), eight more tests that fail on the Windows desktop, on unchanged `main`.**
+  Six browser tests fail every time, run alone (Chromium headless shell 1260, playwright 1.66.1, which CI does not install):
+  `test_gui_in_use_browser.py::test_take_over_and_take_back` at both sizes and
+  `::test_a_fit_in_a_script_offers_no_take_over` expect the words for a writer known to be alive, where
+  Windows says it cannot tell (WP-2397), so the tests need Windows' words;
+  `test_gui_bottom_panel_browser.py::test_words_controls_and_icons_line_up_in_every_bar[compact]` and
+  `test_gui_agent_browser.py::test_the_tabs_words_keep_one_baseline_in_every_row[compact]` measure
+  baselines, a visual call; in `test_gui_undo_browser.py::test_undo_takes_a_run_made_in_the_page_back_in_one_step`
+  the staged run made no history step, cause not looked for. Look at that one first: it may be a defect.
+  Two more fail now and then, because each polls another process and misses a step that ends between
+  two looks: `test_gui_watching.py::test_the_window_follows_each_stage_of_another_process_and_adds_nothing`
+  (1 of 8 runs alone) and `test_gui_watching_series.py::test_the_stage_counted_and_the_stage_drawn_are_each_named`
+  (under load).
 - **From WP-2385 (2026-12-18), the browser tests on a Windows desktop.** Inventory row 104
   ("This project's plan" in the menu) timed out in 2 of 4 serial runs of the `[plan]` section
   there, and passed alone otherwise. Three of WP-2385's Windows findings sit in today's page,

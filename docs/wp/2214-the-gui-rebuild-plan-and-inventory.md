@@ -449,7 +449,7 @@ frame as they are.
 | 236 | ⌘Z, ⇧⌘Z in the Plan tab | Plan | every edit in the window | interaction rule 10 | |
 | 237 | Esc cancels an armed drag; Enter and Esc in editors and dialogs; ↑ and ↓ on a stage's handle; the palette's arrows; Enter on a help term | panels | kept | STYLE § Interaction | |
 | 238 | `p`, `?`, `h`, `t`, `m` open a tab | App | `p`, `h`, `t` and `m` dropped, their tabs one click away and in the palette; `?` lists the keys | Gmail and GitHub (`?`) | |
-| 239 | ⌘1, ⌘2, ⌘J, ⌘, | none | added | prototype | |
+| 239 | ⌘1, ⌘2, ⌘J, ⌘, | none | added; ⌘1 and ⌘2 became ⌘B and ⌥⌘B on 2026-12-21 (WP-2410) | prototype | |
 | 240 | A list of the keys | none | `?`, and every command's key beside it in the palette | Gmail, GitHub and VS Code | |
 
 ### Command palette
