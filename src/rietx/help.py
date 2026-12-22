@@ -4284,19 +4284,23 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "MOMENT_MINIMA_TIED": HelpEntry(
-        title="Two assignments of the moment sizes fit equally well",
+        title="Several assignments of the moment sizes fit equally well",
         description=(
             "A class with several magnetic sites is refined from several starts, and "
-            "they ended in places with different moment sizes on two or more sites. "
+            "they ended in places whose moment sizes differ on two or more sites. "
             "These places fit the pattern within the gap that counts as a tie, in ΔBIC "
-            "counting N/f² observations. Two sites related by a translation that leaves "
-            "the magnetic intensity unchanged are the usual cause: the pattern then "
-            "measures the size of the sum and of the difference of their moments, not "
-            "which site carries which size. The trial's moments are the lowest place's, "
-            "picked by χ² alone. Quote the sum and difference the message gives, or every "
-            "tied assignment from the trial's `minima`, and no single site's size alone. "
-            "A difference in the sites' displacement parameters, or data that see the "
-            "two sites apart, is what separates them."
+            "counting the N/f² observations of the nuclear reference. Two sites related "
+            "by a translation that leaves the magnetic intensity unchanged are the usual "
+            "cause: the pattern then measures the size of the sum and of the difference "
+            "of their moments, not the size on either site. Where every listed place "
+            "gives one sum and one difference, the message quotes them: quote those, "
+            "or every place it lists, and no single site's size alone. The trial's "
+            "moments are the lowest place's, picked by χ² alone. The list holds only "
+            "the places the starts reached. When the moments have components along "
+            "more than one axis, other arrangements can fit as well, the true one "
+            "among them. If the two sites are equivalent in a higher symmetry than "
+            "the parent was stated in, the assignments are one structure. Otherwise "
+            "only data that see the two sites apart separate them."
         ),
     ),
     "MOMENT_UNSUPPORTED": HelpEntry(

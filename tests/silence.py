@@ -1213,19 +1213,16 @@ def _minima_tied(gap: float, *, off_one_site: bool = False) -> list:
     one assignment (Mn2 0.70 against 0.71)."""
     import math
 
-    from rietx.strategy.magnetic import _minima_tie
-    from tests.test_pair_diagnostic_class import _CELL, _PATHS, _minimum, _row
+    from tests.test_pair_diagnostic_class import _tie
 
     if off_one_site:
-        minima = (_minimum(["flat"], 1000.0, {"Mn1": 3.5, "Mn2": 0.70}, esd=0.001),
-                  _minimum(["swap"], 1000.1, {"Mn1": 3.5, "Mn2": 0.71}, esd=0.001))
+        found = _tie(("flat", 1000.0, {"Mn1": 3.5, "Mn2": 0.70}),
+                     ("swap", 1000.1, {"Mn1": 3.5, "Mn2": 0.71}), esd=0.001)
     else:
-        minima = (_minimum(["flat"], 1000.0, {"Mn1": 3.5, "Mn2": 0.7}),
-                  _minimum(["Mn1 only, then released"],
-                           1000.0 * math.exp(gap / 250.0),
-                           {"Mn1": 0.7, "Mn2": 3.5}))
-    found = _minima_tie(minima, (_row("Mn1", 3.5), _row("Mn2", 0.7)), _PATHS,
-                        _CELL, 1000, 250.0, 6.0)
+        found = _tie(("flat", 1000.0, {"Mn1": 3.5, "Mn2": 0.7}),
+                     ("Mn1 only, then released",
+                      1000.0 * math.exp(gap / 250.0),
+                      {"Mn1": 0.7, "Mn2": 3.5}))
     return [] if found is None else [found]
 
 

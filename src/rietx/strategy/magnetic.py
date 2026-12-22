@@ -502,8 +502,8 @@ class MagneticTrial:
     #: there, its χ², every start's χ² and every site's |m| and esd, so two
     #: assignments of
     #: the moduli the pattern cannot tell apart are both on the record, not
-    #: only the one a start happened to reach first (issue #1424); those within
-    #: the tie width of the first are named by ``MOMENT_MINIMA_TIED`` in
+    #: only the one a start happened to reach first (issue #1424); assignments
+    #: within the tie width of the first are named by ``MOMENT_MINIMA_TIED`` in
     #: :attr:`MagneticSolution.diagnostics`.  ``None`` on a refused trial,
     #: like :attr:`n_minima`
     minima: tuple["MomentMinimum", ...] | None = None
@@ -806,6 +806,10 @@ class MagneticSolution:
                 self.trials, self.tied))
         if self.subgroup_note:
             rows.append(f"  subgroup descent: {self.subgroup_note}")
+        # the table's |m| is one site's, which a tie of assignments leaves open
+        for d in self.diagnostics:
+            if d.code == "MOMENT_MINIMA_TIED":
+                rows.append(f"  ! {d.message}")
         for note in self.caveats:
             rows.append(f"  ! {note}")
         return "\n".join(head + rows)
@@ -1806,98 +1810,130 @@ def _distinct_minima(ranked) -> tuple[MomentMinimum, ...]:
         for names, chi2s, sites in groups)
 
 
-def _moment_paths(structure) -> dict[str, str]:
-    """Each moment-carrying site's modulus path in a one-phase structure, by
-    label, as the report's moment arm names it (``phases.0.atoms.j.moment.dof0``)."""
-    return {a.label: f"phases.0.atoms.{j}.moment.dof0"
-            for j, a in enumerate(structure.phases[0].atoms)
-            if a.moment is not None}
-
-
-def _minima_tie(minima, moments, paths, cell, n_points: int,
+def _minima_tie(minima, stops, owners: Sequence[str], n_points: int,
                 n_effective: float | None,
                 tie_width: float) -> Diagnostic | None:
-    """``MOMENT_MINIMA_TIED``: the minima of one class within ``tie_width``
-    ΔBIC of its lowest, reported as a set and none picked (#1424), or ``None``.
+    """``MOMENT_MINIMA_TIED``: the assignments of one class's moduli within
+    ``tie_width`` ΔBIC of its lowest minimum, reported as a set and none picked
+    (#1424), or ``None``.
 
     Every minimum is the same model with the same free count, so the gap is
     N_eff·ln(χ²_b/χ²_a) at the ranking's N/f² (:func:`rietx.report.layer2.
     delta_bic` with nothing added), read against the same tie width the
-    ranking's classes are (:data:`SOLVE_TIE_DELTA_BIC` by default).  It is a
-    tie of *assignments* only where at least two sites' |m| differ between the
-    tied places (:func:`_site_agrees`); a difference on one site is two stops
-    of one assignment or one moment the class leaves open, and is left to the
-    record and the ``n_minima`` caveat.  The message names each tied
-    assignment by the sites that differ, never one site's modulus alone.  Where exactly
-    two sites differ it quotes |m_a + m_b| and |m_a − m_b| from the trial's
-    signed crystal-axis components (``moments``, the first minimum's): when
-    the two sites are related by a translation that leaves |F_m|² invariant at
-    equal Biso, those are what the pattern measures and swapping the moduli
-    leaves both unchanged.  ``paths`` maps a label to its modulus path, which
-    goes in ``where``; ``cell`` is the six cell constants the components are
-    read in.
+    ranking's classes are (:data:`SOLVE_TIE_DELTA_BIC` by default).
+
+    A minimum is another *assignment* only where the moduli of at least two
+    parent sites (``owners``, :func:`_moment_owner`) differ from **every**
+    assignment already listed.  A difference on one site is two stops of one
+    assignment, or one moment the class leaves open, and is left to the record
+    and the ``n_minima`` caveat.  Sites are the parent's because k ≠ 0 splits
+    one parent site into child atoms whose moduli are tied to one another.  A
+    modulus without an esd is not shown to differ, so it does not count.
+
+    ``stops`` maps a start's name to its fitted structure and status.  Where
+    exactly two parent sites differ, |m_a + m_b| and |m_a − m_b| are computed
+    at **each** listed assignment from its own signed crystal-axis components
+    under its own cell, and quoted only where all of them agree: two sites
+    related by a translation that leaves |F_m|² invariant at equal Biso do, and
+    two sites that tie for another reason need not.  No claim is made that the
+    list is complete, since only the places a start reached are on it.
     """
     from ..crystallography.magnetic.operators import moment_magnitude
     from ..report.layer2 import delta_bic
 
     if not minima or len(minima) < 2:
         return None
+
+    def differing(a, b):
+        """The labels whose |m| is measured to differ, by parent site."""
+        esd_a, esd_b, m_b = dict(a.esds), dict(b.esds), dict(b.moduli)
+        out: dict[str, list[str]] = {}
+        for label, m in a.moduli:
+            esds = (esd_a.get(label), esd_b.get(label))
+            if any(s is None or not math.isfinite(s) for s in esds):
+                continue
+            if not _site_agrees(m, esds[0], m_b[label], esds[1]):
+                out.setdefault(_moment_owner(label, owners) or label,
+                               []).append(label)
+        return out
+
     best = minima[0]
-    tied = [(m, delta_bic(m.chi2, best.chi2, n_points, 0, n_effective=n_effective))
-            for m in minima[1:]]
-    tied = [(m, gap) for m, gap in tied if gap <= tie_width]
-    if not tied:
+    listed = [(best, 0.0)]
+    for m in minima[1:]:
+        gap = delta_bic(m.chi2, best.chi2, n_points, 0, n_effective=n_effective)
+        if gap <= tie_width and all(len(differing(kept, m)) >= 2
+                                    for kept, _gap in listed):
+            listed.append((m, gap))
+    if len(listed) < 2:
         return None
-    best_esds = dict(best.esds)
-    differ = []
-    for label, m_best in best.moduli:
-        for other, _gap in tied:
-            m_other = dict(other.moduli).get(label)
-            if m_other is None or not _site_agrees(
-                    m_best, best_esds.get(label), m_other,
-                    dict(other.esds).get(label)):
-                differ.append(label)
-                break
-    if len(differ) < 2:
-        # one site's modulus at two places is not an assignment of the moduli
-        # to sites: two stops of one assignment, or one site's moment the
-        # class does not pin down, which MagneticTrial.minima and the
-        # n_minima caveat already carry (#1424 measured this on the B(Mn2) =
-        # 1.2 set, where the tie must not fire)
-        return None
+    # the sites that differ somewhere in the set, in atom order
+    moved = {label for a, _g in listed for b, _h in listed if a is not b
+             for labels in differing(a, b).values() for label in labels}
+    differ: dict[str, list[str]] = {}
+    for label, _m in best.moduli:
+        if label in moved:
+            differ.setdefault(_moment_owner(label, owners) or label,
+                              []).append(label)
 
     def assignment(entry, gap):
         moduli = dict(entry.moduli)
-        sites = ", ".join(f"{label} {moduli[label]:.2f}" for label in differ
-                          if label in moduli)
+        sites = []
+        for owner, labels in differ.items():
+            sizes = [f"{moduli[label]:.2f}" for label in labels]
+            sites += ([f"{owner} {sizes[0]}"] if len(set(sizes)) == 1 else
+                      [f"{label} {m}" for label, m in zip(labels, sizes)])
         where = f"from {entry.starts[0]!r}"
-        if gap is not None:
+        if entry is not best:
             where += f", ΔBIC {gap:.2f} above the first"
-        return f"{sites} μ_B ({where})"
+        status = stops[entry.starts[0]][1]
+        if status != "converged":
+            where += f", stopped at {status!r}"
+        return f"{', '.join(sites)} μ_B ({where})"
 
-    listed = "; ".join([assignment(best, None)]
-                       + [assignment(m, gap) for m, gap in tied])
-    message = (f"{1 + len(tied)} assignments of the moduli fit within the tie "
-               f"width of {tie_width:.1f} BIC of one another: {listed}. ")
-    vectors = {row.label: row.crystalaxis for row in moments}
-    if len(differ) == 2 and all(label in vectors for label in differ):
-        a, b = differ
-        plus = moment_magnitude(
-            [x + y for x, y in zip(vectors[a], vectors[b])], cell)
-        minus = moment_magnitude(
-            [x - y for x, y in zip(vectors[a], vectors[b])], cell)
-        message += (f"The pattern measures |m({a}) + m({b})| = {plus:.2f} "
-                    f"and |m({a}) − m({b})| = {minus:.2f} μ_B, not which "
-                    f"site carries which modulus. ")
+    def sum_and_difference(entry, a, b):
+        phase = stops[entry.starts[0]][0].phases[0]
+        cell = tuple(float(getattr(phase.cell, k).value)
+                     for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+        m = {x.label: x.moment.values() for x in phase.atoms
+             if x.moment is not None}
+        return tuple(moment_magnitude([x + sign * y for x, y in zip(m[a], m[b])],
+                                      cell) for sign in (1, -1))
+
+    listing = "; ".join(assignment(m, gap) for m, gap in listed)
+    message = (f"{len(listed)} assignments of the moduli fit within the tie "
+               f"width of {tie_width:.1f} BIC of the lowest: {listing}. ")
+    names = list(differ)
+    shared = None
+    if len(names) == 2:
+        a, b = (labels[0] for labels in differ.values())
+        pairs = [sum_and_difference(m, a, b) for m, _gap in listed]
+        # the two moduli's esds in quadrature stand for each size's esd; their
+        # correlation and the directions' esds are left out
+        esds = [math.hypot(dict(m.esds)[a], dict(m.esds)[b])
+                for m, _gap in listed]
+        if all(abs(x - y) <= SOLVE_MINIMUM_MODULUS_SIGMA
+               * math.hypot(esds[0], esd)
+               for pair, esd in zip(pairs[1:], esds[1:])
+               for x, y in zip(pairs[0], pair)):
+            shared = (a, b, *pairs[0])
+    if shared is not None:
+        a, b, plus, minus = shared
+        message += (f"Each has |m({a}) + m({b})| = {plus:.2f} and "
+                    f"|m({a}) − m({b})| = {minus:.2f} μ_B, which is what the "
+                    f"pattern measures in this class; it does not determine "
+                    f"either site's own modulus. ")
     else:
-        message += (f"The pattern does not say which of {', '.join(differ)} "
-                    f"carries which modulus. ")
-    message += ("The trial's moments are the first assignment's, picked by "
-                "χ² alone; every assignment is in the trial's minima.")
+        message += (f"The pattern does not determine the moduli of "
+                    f"{', '.join(names)}. ")
+    message += ("The trial's moments are the first's, picked by χ² alone. "
+                "These are the places the starts reached; others may fit as "
+                "well.")
+    paths = {atom.label: f"phases.0.atoms.{j}.moment.dof0" for j, atom in
+             enumerate(stops[best.starts[0]][0].phases[0].atoms)}
     return Diagnostic(
         level="warning", code="MOMENT_MINIMA_TIED", message=message,
-        where=[paths[label] for label in differ if label in paths],
-        value=tied[0][1])
+        where=[paths[label] for labels in differ.values() for label in labels],
+        value=listed[1][1])
 
 
 def _dead_globs(plan, result) -> tuple[str, ...]:
@@ -2715,8 +2751,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     # --- the nuclear reference, one per child cell --------------------------
     references: dict[tuple, tuple] = {}
     #: the MOMENT_PAIR_DEGENERATE and MOMENT_MINIMA_TIED rows, across every
-    #: class of every k tried (``run_k`` extends this) — merged into the result's own diagnostics
-    #: below, beside K_VECTOR_UNSEPARATED.
+    #: class of every k tried (``run_k`` extends this) — merged into the
+    #: result's own diagnostics below, beside K_VECTOR_UNSEPARATED.
     pair_diagnostics: list[Diagnostic] = []
     #: the one ``SOLVE_B_TIED_PER_PARENT_SITE`` row, once a trial has been tied
     tied_note: list[Diagnostic] = []
@@ -2813,9 +2849,12 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                           if any(a.moment is not None
                                  and _moment_owner(a.label, [label]) == label
                                  for a in child_structure.phases[0].atoms)]
-                (start, ref, result), n_starts, minima = _best_start(
-                    _starts(child_structure, instrument, data, trial_plan, zero,
-                            owners, limits, extra))
+                starts = _starts(child_structure, instrument, data, trial_plan,
+                                 zero, owners, limits, extra)
+                (start, ref, result), n_starts, minima = _best_start(starts)
+                stops = {name: (r.fitted_structure, res.status)
+                         for name, r, res in starts}
+                del starts
                 moments, n_moment_free, pair_diag = _moment_rows(
                     ref, result, ref.fitted_structure)
                 count = _free_row_rank(child_structure, instrument, data,
@@ -2842,12 +2881,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                         f"the trial's minima with its χ². This count is measured "
                         f"only on synthetic k = 0 neutron P n m a sets of two and "
                         f"four magnetic sites; untested beyond them")
-                    phase = ref.fitted_structure.phases[0]
                     tie = _minima_tie(
-                        minima, moments, _moment_paths(ref.fitted_structure),
-                        tuple(float(getattr(phase.cell, k).value)
-                              for k in ("a", "b", "c", "alpha", "beta", "gamma")),
-                        int(result.statistics.n_points),
+                        minima, stops, owners, int(result.statistics.n_points),
                         reference_of[(kk, index)][6], tie_width)
                     if tie is not None:
                         pair_diagnostics.extend(

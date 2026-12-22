@@ -399,7 +399,8 @@ So every class with more than one magnetic site is refined from each one-site st
 `MagneticTrial.minima` lists every place the starts stopped, with the starts that ended there, its χ², every start's χ², and each site's |m| and esd.
 Places are told apart by their moduli, not their Rwp: two starts count apart when some site's |m| differs by more than three combined esds (`SOLVE_MINIMUM_MODULUS_SIGMA`), measured on synthetic k = 0 neutron P n m a sets only.
 Two sites related by a translation that leaves the magnetic intensity unchanged at equal Biso can swap moduli for about one unit of χ², so the pattern measures their sum and difference but not which site carries which, and both assignments are on the record.
-Places within the tie width of the lowest are such a tie, and [`MOMENT_MINIMA_TIED`](diagnostics-structures.md#moment_minima_tied) names them with what the pattern measures, picking none.
+Places whose moduli differ on two or more sites and that lie within the tie width of the lowest are reported together by [`MOMENT_MINIMA_TIED`](diagnostics-structures.md#moment_minima_tied), with the sum and the difference where every one of them shares both.
+It picks none of them, and it lists only the places a start reached.
 Every start frees the moduli before the directions.
 A small moment's direction barely moves the pattern, and the default driver scales every column to the same size, so with both free it took its largest steps along the direction and stopped far from the minimum.
 

@@ -143,6 +143,8 @@ def test_the_two_site_winner_measures_the_sum_and_difference(monkeypatch):
                          "phases.0.atoms.1.moment.dof0"]
     assert 0.0 <= tie.value <= solution.tie_width
     assert tie.message.count(" μ_B (from ") == 2, tie.message
+    # the printed solution, whose table shows one site's |m|, says so too
+    assert tie.message in str(solution)
     for start in ("flat", "Mn1 only, then released", "Mn2 only, then released"):
         if any(entry.starts[0] == start for entry in winner.minima):
             assert repr(start) in tie.message
@@ -335,56 +337,61 @@ def test_two_sites_apart_in_biso_are_no_tie():
     assert moduli == pytest.approx({"Mn1": 3.5, "Mn2": 0.7}, abs=0.05)
 
 
-def _minimum(starts, chi2, moduli, esd=0.01):
-    from rietx.strategy.magnetic import MomentMinimum
+def _tie(*places, esd=0.01, owners=("Mn1", "Mn2", "Mn3"), width=6.0,
+         cell=(5.74, 7.70, 5.54, 90.0, 90.0, 90.0), status="converged"):
+    """``_minima_tie`` at N_eff = 250 (N = 1000) on constructed places, each
+    ``(start, chi2, {label: moment})`` with a moment a component along **a** or
+    three components.  ``esd`` is every site's, or a mapping by label."""
+    from types import SimpleNamespace as NS
 
-    return MomentMinimum(starts=tuple(starts), chi2=chi2,
-                         moduli=tuple(moduli.items()),
-                         esds=tuple((label, esd) for label in moduli),
-                         start_chi2=(chi2,) * len(starts))
+    from rietx.crystallography.magnetic.operators import moment_magnitude
+    from rietx.strategy.magnetic import MomentMinimum, _minima_tie
+
+    minima, stops = [], {}
+    for name, chi2, moments in places:
+        vectors = {label: m if isinstance(m, tuple) else (m, 0.0, 0.0)
+                   for label, m in moments.items()}
+        minima.append(MomentMinimum(
+            starts=(name,), chi2=chi2,
+            moduli=tuple((k, moment_magnitude(v, cell))
+                         for k, v in vectors.items()),
+            esds=tuple((k, esd[k] if isinstance(esd, dict) else esd)
+                       for k in vectors), start_chi2=(chi2,)))
+        phase = NS(cell=NS(**{k: NS(value=v) for k, v in zip(
+            ("a", "b", "c", "alpha", "beta", "gamma"), cell)}),
+            atoms=[NS(label=k, moment=Moment.from_values(v, "Mn3+"))
+                   for k, v in vectors.items()])
+        stops[name] = (NS(phases=[phase]), status)
+    return _minima_tie(tuple(minima), stops, owners, 1000, 250.0, width)
 
 
-def _row(label, a):
-    from rietx.strategy.magnetic import MomentRow
-
-    return MomentRow(label=label, ion="Mn3+", magnitude=abs(a), esd=0.01,
-                     crystalaxis=(a, 0.0, 0.0), supported=True)
-
-
-_CELL = (5.74, 7.70, 5.54, 90.0, 90.0, 90.0)
-_PATHS = {"Mn1": "phases.0.atoms.0.moment.dof0",
-          "Mn2": "phases.0.atoms.1.moment.dof0",
-          "Mn3": "phases.0.atoms.2.moment.dof0"}
+_TRUTH, _SWAP = {"Mn1": 3.5, "Mn2": 0.7}, {"Mn1": 0.7, "Mn2": 3.5}
+_WHERE = [f"phases.0.atoms.{j}.moment.dof0" for j in range(4)]
 
 
 def test_minima_within_the_tie_width_are_reported_as_a_set():
     """``MOMENT_MINIMA_TIED`` (#1424, ruled 2026-11-12): two places a class's
     starts stopped, within the tie width of each other in ΔBIC at N/f², are
-    a tie named as a set, with |m_a ± m_b| from the trial's signed
-    components; outside the width, or with one place, nothing.  The width is
-    the caller's, and ΔBIC counts N_eff = 250 here, not the 1000 points."""
-    from rietx.strategy.magnetic import _minima_tie
-
-    def tie(gap, *, rows=(("Mn1", 3.5), ("Mn2", 0.7)), width=6.0, extra=()):
-        chi2 = 1000.0
-        minima = (_minimum(["flat"], chi2, {"Mn1": 3.5, "Mn2": 0.7}),
-                  _minimum(["Mn1 only, then released"],
-                           chi2 * math.exp(gap / 250.0),
-                           {"Mn1": 0.7, "Mn2": 3.5}), *extra)
-        return _minima_tie(minima, tuple(_row(*r) for r in rows), _PATHS,
-                           _CELL, 1000, 250.0, width)
+    a tie named as a set, with |m_a ± m_b| from signed components; outside the
+    width, or with one place, nothing.  The width is the caller's, and ΔBIC
+    counts N_eff = 250 here, not the 1000 points."""
+    def tie(gap, *, truth=_TRUTH, swap=_SWAP, **kw):
+        return _tie(("flat", 1000.0, truth),
+                    ("Mn1 only, then released",
+                     1000.0 * math.exp(gap / 250.0), swap), **kw)
 
     found = tie(0.5)
     assert found.code == "MOMENT_MINIMA_TIED" and found.level == "warning"
     assert found.value == pytest.approx(0.5)
-    assert found.where == [_PATHS["Mn1"], _PATHS["Mn2"]]
+    assert found.where == _WHERE[:2]
     assert "Mn1 3.50, Mn2 0.70 μ_B (from 'flat')" in found.message
     assert ("Mn1 0.70, Mn2 3.50 μ_B (from 'Mn1 only, then released', "
             "ΔBIC 0.50 above the first)") in found.message
     assert ("|m(Mn1) + m(Mn2)| = 4.20 and |m(Mn1) − m(Mn2)| = 2.80"
             in found.message)
-    # the sum and difference are signed: a flipped relative sign swaps them
-    flipped = tie(0.5, rows=(("Mn1", 3.5), ("Mn2", -0.7)))
+    # signed: a flipped relative sign exchanges the sum and the difference
+    flipped = tie(0.5, truth={"Mn1": 3.5, "Mn2": -0.7},
+                  swap={"Mn1": 0.7, "Mn2": -3.5})
     assert ("|m(Mn1) + m(Mn2)| = 2.80 and |m(Mn1) − m(Mn2)| = 4.20"
             in flipped.message)
     # the width is inclusive, the caller's, and read in ΔBIC at N_eff: a raw
@@ -392,34 +399,99 @@ def test_minima_within_the_tie_width_are_reported_as_a_set():
     assert tie(6.0) is not None and tie(6.01) is None
     assert tie(6.01, width=10.0) is not None
     assert tie(0.5, width=0.4) is None
-    # a difference on one site is no tie of assignments: two stops of one
-    # assignment (measured on the B(Mn2) = 1.2 set: Mn2 0.701 against 0.714,
-    # ΔBIC 0.02, with esds of 0.001) or one moment the class leaves open
-    stops = (_minimum(["flat"], 1000.0, {"Mn1": 3.5, "Mn2": 0.70}, esd=0.001),
-             _minimum(["swap"], 1000.1, {"Mn1": 3.5, "Mn2": 0.71}, esd=0.001))
-    assert _minima_tie(stops, (_row("Mn1", 3.5), _row("Mn2", 0.7)), _PATHS,
-                       _CELL, 1000, 250.0, 6.0) is None
     # one place is no tie
-    assert _minima_tie((_minimum(["flat"], 1000.0, {"Mn1": 3.5, "Mn2": 0.7}),),
-                       (), _PATHS, _CELL, 1000, 250.0, 6.0) is None
+    assert _tie(("flat", 1000.0, _TRUTH)) is None
+    # a start that stopped short of its minimum is said to have
+    assert "stopped at 'max_iter'" in tie(0.5, status="max_iter").message
+    assert "stopped at" not in found.message
+
+
+def test_stops_of_one_assignment_are_not_counted_as_assignments():
+    """Another assignment differs on two or more sites from every one already
+    listed, so a second stop of a listed one is not a third, and places that
+    each differ from the first on one site only are no tie."""
+    # two stops of one assignment (measured on the B(Mn2) = 1.2 set: Mn2 0.701
+    # against 0.714, ΔBIC 0.02, with esds of 0.001)
+    assert _tie(("flat", 1000.0, _TRUTH),
+                ("b", 1000.1, {"Mn1": 3.5, "Mn2": 0.71}), esd=0.001) is None
+    # B differs on Mn1 only and C on Mn2 only: neither is a second assignment
+    # of the first
+    assert _tie(("flat", 1000.0, _TRUTH),
+                ("b", 1000.1, {"Mn1": 3.3, "Mn2": 0.7}),
+                ("c", 1000.2, {"Mn1": 3.5, "Mn2": 0.9})) is None
+    # a stop split beside a real swap, on either side of it: two assignments,
+    # and ``value`` is the swap's gap, not the split's
+    for split in ({"Mn1": 3.5, "Mn2": 0.75}, {"Mn1": 0.75, "Mn2": 3.5}):
+        found = _tie(("flat", 1000.0, _TRUTH),
+                     *sorted([("b", 1000.0 + (0.1 if split["Mn1"] > 1 else 2.0),
+                               split), ("swap", 1001.0, _SWAP)],
+                             key=lambda p: p[1]))
+        assert found.message.startswith("2 assignments"), found.message
+        assert found.value == pytest.approx(250.0 * math.log(1.001))
+        assert "'b'" not in found.message
+    # a modulus with no esd is not shown to differ
+    assert _tie(("flat", 1000.0, _TRUTH), ("b", 1000.0, dict(_TRUTH)),
+                esd=None) is None
+    assert _tie(("flat", 1000.0, _TRUTH),
+                ("b", 1000.0, {"Mn1": 3.2, "Mn2": 0.7}),
+                esd={"Mn1": 0.01, "Mn2": None}) is None
+
+
+def test_the_sum_and_difference_are_quoted_only_where_every_assignment_has_them():
+    """|m_a ± m_b| is what the pattern measures only where the tied assignments
+    share it: computed at each from its own components, in its own cell."""
+    # the same quadrature sum, not the same sum and difference
+    found = _tie(("flat", 1000.0, _TRUTH),
+                 ("b", 1000.2, {"Mn1": 2.524, "Mn2": 2.524}))
+    assert "|m(" not in found.message
+    assert "does not determine the moduli of Mn1, Mn2" in found.message
+    # two components that swap apart from each other: three assignments of
+    # different sizes, one sum and one difference (3, 0, 0) ± (1, 0, 2)
+    found = _tie(("a", 1000.0, {"Mn1": (3.0, 0, 2.0), "Mn2": (1.0, 0, 0)}),
+                 ("b", 1000.1, {"Mn1": (1.0, 0, 2.0), "Mn2": (3.0, 0, 0)}),
+                 ("c", 1000.2, {"Mn1": (1.0, 0, 0), "Mn2": (3.0, 0, 2.0)}))
+    assert found.message.startswith("3 assignments")
+    assert "| = 4.47 and " in found.message and "| = 2.83 μ_B" in found.message
+    # the list is what the starts reached, never said to be complete: the
+    # fourth, (3, 0, 0) with (1, 0, 2), fits as well and is not on it
+    assert "others may fit as well" in found.message
+    assert "every assignment" not in found.message
+    # on oblique axes the components are not lengths: (3, 0, 0) and (0, 1, 0)
+    # at γ = 120° give √7 and √13, not √10 twice
+    found = _tie(("a", 1000.0, {"Mn1": (3.0, 0, 0), "Mn2": (0, 1.0, 0)}),
+                 ("b", 1000.1, {"Mn1": (1.0, 0, 0), "Mn2": (0, 3.0, 0)}),
+                 cell=(5.0, 5.0, 8.0, 90.0, 90.0, 120.0))
+    assert ("|m(Mn1) + m(Mn2)| = 2.65 and |m(Mn1) − m(Mn2)| = 3.61"
+            in found.message)
 
 
 def test_a_tie_names_only_the_sites_that_differ():
     """A site whose |m| agrees across the tied places is not named; with more
-    than two sites differing no sum or difference is quoted, only that the
-    pattern does not say which site carries which."""
-    from rietx.strategy.magnetic import _minima_tie
-
-    minima = (_minimum(["flat"], 1000.0, {"Mn1": 3.5, "Mn2": 0.7, "Mn3": 2.0}),
-              _minimum(["swap"], 1000.1, {"Mn1": 0.7, "Mn2": 3.5, "Mn3": 2.0}))
-    rows = (_row("Mn1", 3.5), _row("Mn2", 0.7), _row("Mn3", 2.0))
-    found = _minima_tie(minima, rows, _PATHS, _CELL, 1000, 250.0, 6.0)
-    assert found.where == [_PATHS["Mn1"], _PATHS["Mn2"]]
+    than two sites differing no sum or difference is quoted."""
+    found = _tie(("flat", 1000.0, _TRUTH | {"Mn3": 2.0}),
+                 ("swap", 1000.1, _SWAP | {"Mn3": 2.0}))
+    assert found.where == _WHERE[:2]
     assert "Mn3" not in found.message
 
-    three = (_minimum(["flat"], 1000.0, {"Mn1": 3.5, "Mn2": 0.7, "Mn3": 2.0}),
-             _minimum(["swap"], 1000.1, {"Mn1": 0.7, "Mn2": 2.0, "Mn3": 3.5}))
-    found = _minima_tie(three, rows, _PATHS, _CELL, 1000, 250.0, 6.0)
-    assert found.where == [_PATHS["Mn1"], _PATHS["Mn2"], _PATHS["Mn3"]]
+    found = _tie(("flat", 1000.0, _TRUTH | {"Mn3": 2.0}),
+                 ("swap", 1000.1, {"Mn1": 0.7, "Mn2": 2.0, "Mn3": 3.5}))
+    assert found.where == _WHERE[:3]
     assert "|m(" not in found.message
-    assert "does not say which of Mn1, Mn2, Mn3 carries which" in found.message
+    assert "does not determine the moduli of Mn1, Mn2, Mn3" in found.message
+
+
+def test_a_tie_counts_parent_sites_not_the_atoms_k_splits_them_into():
+    """k ≠ 0 splits a parent site into child atoms whose moduli are tied to
+    each other: a swap of two parent sites still quotes the sum and difference,
+    and one parent site at two stops is no tie though two atoms differ."""
+    def child(m1, m2):
+        return {"Mn1_1": m1, "Mn1_2": -m1, "Mn2_1": m2, "Mn2_2": -m2}
+
+    found = _tie(("flat", 1000.0, child(3.5, 0.7)),
+                 ("swap", 1000.1, child(0.7, 3.5)), owners=("Mn1", "Mn2"))
+    assert found.where == _WHERE
+    assert "Mn1 3.50, Mn2 0.70 μ_B (from 'flat')" in found.message
+    assert ("|m(Mn1_1) + m(Mn2_1)| = 4.20 and |m(Mn1_1) − m(Mn2_1)| = 2.80"
+            in found.message)
+    assert _tie(("flat", 1000.0, child(3.5, 1.0)),
+                ("b", 1000.1, child(3.0, 1.0)), owners=("Mn1", "Mn2")) is None
