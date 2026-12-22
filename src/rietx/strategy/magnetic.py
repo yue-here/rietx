@@ -648,7 +648,8 @@ class MagneticSolution:
         one class is ahead of every other by more than :attr:`tie_width`.
     ``"abstained"``
         the top classes are inside the tie width, or the k step could not
-        choose, or a fit that would have mattered stopped on its budget;
+        choose, or a fit that would have mattered stopped on its budget, or
+        no moment was put to the support test;
         ``tied`` names the classes and ``reason`` says which it is, with each
         tied class's R_mag.  A ΔBIC tie lists the fewest moment parameters
         first, the highest-symmetry convention's order.
@@ -2319,6 +2320,13 @@ def _rank(trials: list[MagneticTrial], tie_width: float):
                     f"one that did found the fit stopped above its minimum, "
                     f"which the row's note points to; that is not the same as "
                     f"failing the test)")
+            if untested and not tests:
+                # nothing was put to the test, which is no result about the
+                # specimen: an abstention (ruled by Mike, 2026-12-22, #2487)
+                return (tuple(ordered), (), "abstained",
+                        f"{len(refined)} candidate(s) refined and none was put "
+                        f"to the support test{said}. This is not a result about "
+                        f"the specimen{stopped}")
             return (tuple(ordered), (), "nothing to solve",
                     f"{len(refined)} candidate(s) refined and not one came "
                     f"back with a supported moment{why}{said}{stopped}")

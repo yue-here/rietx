@@ -440,7 +440,7 @@ def test_a_withheld_verdict_is_not_tested_and_says_where_to_refit():
         n_free_parameters=7, moments=(row,))
     assert not trial.supported
     _o, _t, verdict, reason = _rank([trial], 6.0)
-    assert verdict == "nothing to solve"
+    assert verdict == "abstained"
     assert "not tested" in reason and "above its minimum" in reason
 
 
@@ -554,7 +554,7 @@ def test_a_position_never_tested_is_said_untested_not_below_the_floor():
         delta_bic=500.0, r_magnetic=0.1, n_moment_parameters=2,
         n_free_parameters=7, moments=(row,))
     _o, _t, verdict, reason = _rank([trial], 6.0)
-    assert verdict == "nothing to solve"
+    assert verdict == "abstained"
     assert "not tested" in reason
     # nothing was tested, so nothing is said to look unmagnetised or to fail
     assert "unmagnetised" not in reason and "MOMENT_SUPPORT_SIGMA" not in reason
