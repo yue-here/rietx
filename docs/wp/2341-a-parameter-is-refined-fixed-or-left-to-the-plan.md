@@ -409,6 +409,26 @@ All development data.
   (b) agents used `set_vary` and `fit()`. One run a cell, and a subagent loads this
   repository's CLAUDE.md, so this illustrates and does not measure a rate.
 
+**Ticking by hand, or all at once** (2026-12-22, `2341-measure/2026-12-22/ticks.py`). The same
+eight standards and three starts. The same rows are ticked either in four clicks (scale and
+background; positions and cell; widths and shape; atoms), with a run after each, or in one.
+A run is the package's stages or one simultaneous fit. A miss is a chi-squared over 1 % above
+the best of the four routes, and a gross miss is over 50 % above.
+
+| Ticked | Run | Fits | Missed | Gross | Gross, reported `converged` | Median time |
+|---|---|---|---|---|---|---|
+| four clicks | staged | 24 | 0 | 0 | 0 | 9.2 s |
+| four clicks | simultaneous | 24 | 4 | 1 | 1 | 5.2 s |
+| one click | staged | 24 | 0 | 0 | 0 | 4.4 s |
+| one click | simultaneous | 24 | 16 | 7 | 4 | 2.2 s |
+
+The machine was running tests beside it, so the times compare and do not benchmark. Three of the four hand-ticked misses are
+brucite, 2 % high, whose answer nothing here quotes. The fourth is SRM 660c with its cell 0.3 %
+off. Zincite ends 0.3 % *lower* by hand with simultaneous runs than by the stages. The starts
+are the comparison standards', so widths and background begin rough. Pressing Refine again on
+a converged model is already one simultaneous stage (`warm_refit`). Ticking one more row
+brings the stages back.
+
 ### The independent review, and what it changed *(2026-12-21 and 22)*
 
 A fresh agent was given the build and told to break it (`2341-measure/2026-12-21/review/`). Its
@@ -490,6 +510,19 @@ None open. The three entries were folded on 2026-12-21: see that day's handover 
 
 ## Rulings
 
+- **2026-12-22, Yue**, on the GUI's two Refine buttons, verbatim: "I think what a user would
+  expect is either the refinement is proceeding according to their ticked parameters, or there
+  is a button which explicitly runs in this semi-automatic mode. which doesn't use LLM judgment
+  But it chooses parameters in the way that the staged runs do at the moment." Then: "I think
+  that there is a place for the automatic staged run. For example, a user might want to come in
+  with some default data and their saved plan and just say, run this. And it's based on an
+  existing instrument and fixed setup that they use. But the risk is that we don't want to
+  create confusion between this and the other run methods for agents or human users." And: "we
+  should definitely have the option to refine everything simultaneously."
+  So there are two runs: one that follows the ticks and nothing else, and one, labelled as
+  such, where a plan chooses. A ticked run can be made simultaneous. **Open:** whether a
+  ticked run is staged or simultaneous when nobody says. He asked for a view on 2026-12-22;
+  § Flags against plans has the measurement. The names and the screens are his too.
 - **2026-12-21, Yue**, on a bare `fit()` with flags set and no plan named, verbatim: "I think
   refusing is the right choice here. Can you take a step back though and look at the whole
   API surface? If we've made a misstep with the staged plan, I'd rather fix it early at a
@@ -954,6 +987,25 @@ measured number.
   (the package's per-stage hold).
 
 ## Handover log
+
+### 2026-12-22 (2nd session) — a hold in a joint fit holds, and a stage says what it stopped
+
+Holding a parameter in a joint fit could do nothing while saying it had worked. Where an
+equation or a tie computes a parameter, the fit went on moving it through the coefficients
+underneath. Now the hold lands on those coefficients, and the result names them when a stage
+wanted them. Yue also gave a direction for the two Refine buttons (§ Rulings).
+
+- **Done.** `JointRefinement.hold`/`unhold` write the refine setting, as the single fit's do, so
+  the joint hold register is gone. `blocked_by_hold` names a fixed coefficient or variable
+  under a row the stage reached. A literal naming a row that follows another (cubic `b`) is
+  refused in both fits, naming what to hold; the joint verb had said it was held.
+- **Settled by Claude** under "hold = `set_vary` False" (D6) and rule 4's "a literal the call cannot
+  honour raises": the hold passes to the coefficients. The alternative was a refusal naming
+  them, as `Declaration(held=)` gives. A shared coefficient stops every pattern's row, which
+  the return value and the docstring say.
+- **From WP-2103**, whose session passed both faults on. A single fit does not share the second:
+  its globs never reach a variable through a tie.
+- **Next.** Yue's answer on staged or simultaneous, then the option's name and the screens.
 
 ### 2026-12-22 — a fit with no plan does what the flags say, everywhere, and it survived two reviews
 

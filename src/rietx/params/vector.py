@@ -1241,6 +1241,16 @@ def _tie_text(tie: AffineTie) -> str:
     return " + ".join(parts)
 
 
+def _follows_not_held(name: str, entry: Entry, sources: list[str] | None = None) -> str:
+    """What ``hold`` says of a literal naming a row that follows others.
+
+    ``sources`` are their names where the caller's differ from the table's.
+    """
+    named = ", ".join(repr(s) for s in sources or [src for src, _ in entry.tie.terms])
+    return (f"cannot hold {name!r}: it follows {_tie_text(entry.tie)}, so a fix on "
+            f"it would stop nothing; hold {named} instead")
+
+
 def tie_window(lo: float, hi: float, coeff: float,
                offset_lo: float, offset_hi: float) -> tuple[float, float]:
     """Where a source must stay for its dependent to honour *its own* bounds.

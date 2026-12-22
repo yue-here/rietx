@@ -53,6 +53,7 @@ from .parametric import (
 from .vector import (
     AffineTie,
     ParameterTable,
+    _follows_not_held,
     _is_wavelength,
     _tie_text,
     check_wavelength_freedom,
@@ -548,10 +549,6 @@ class MultiParameterTable:
         #: ``vars.{name}`` of each variable declared ``vary=False``, which a
         #: glob reaching an equation's target does not free
         self._fixed_variables: set[str] = set()
-        #: the caller's holds (WP-2103), by joint name: the one register
-        #: :meth:`unhold` reads, so a hold a table derives (the floating
-        #: origin, WP-1912) is never the caller's to release here
-        self.user_holds: set[str] = set()
         # (pattern, bare path) of every row ``set_values`` wrote, which
         # ``refit(result=)`` reads: a held row is the caller's value only if
         # the caller set it (WP-2103, round 2)
@@ -1252,6 +1249,14 @@ class MultiParameterTable:
                 out.update(variables)
         return out
 
+    def _reached_whatever_is_fixed(self, path_globs: list[str]) -> set[str]:
+        """:meth:`_parametric_reached`, variables set ``vary=False`` included."""
+        fixed, self._fixed_variables = self._fixed_variables, set()
+        try:
+            return self._parametric_reached(path_globs)
+        finally:
+            self._fixed_variables = fixed
+
     def _user_tie_reach(self, path_globs: list[str]):
         """``(h, path, variables)`` for each place of a caller's tie a glob reaches.
 
@@ -1399,16 +1404,20 @@ class MultiParameterTable:
         :meth:`set_vary` would have freed but for ``Entry.held``, under its
         matching rule (bare or scoped name), a shared row named once: the
         caller's own (:meth:`hold`, WP-2103) or a floating-origin hold its
-        tables derive from the structure (WP-1912).
+        tables derive from the structure (WP-1912).  A fixed coefficient or
+        variable is named where the globs reach a row it drives, since that
+        would have freed it.
         """
+        driven = self._reached_whatever_is_fixed(path_globs)
         blocked: dict[str, None] = {}
         for h, table in enumerate(self.tables):
             for e in table.entries:
                 if not e.held or e.tie is not None or e.locked:
                     continue
                 canon = self._canonical(h, e.path)
-                if any(fnmatch.fnmatchcase(canon, g)
-                       or fnmatch.fnmatchcase(e.path, g) for g in path_globs):
+                if canon in driven or any(
+                        fnmatch.fnmatchcase(canon, g)
+                        or fnmatch.fnmatchcase(e.path, g) for g in path_globs):
                     blocked[canon] = None
         # a held row the caller tied onto a variable: the glob would have
         # freed the variable, and the hold kept it fixed.  Not when the
@@ -1547,23 +1556,21 @@ class MultiParameterTable:
         self._rebuild_columns()
 
     def hold(self, path_globs: list[str] | str) -> list[str]:
-        """Declare rows that do not move, whatever a plan asks (WP-1435's verb).
+        """Fix rows, whatever a plan asks: :meth:`write_settings` with ``False``.
 
-        Globs match as :meth:`set_vary` matches them, so a shared row is held
-        in every pattern and ``pattern.<h>.…`` holds pattern ``h``'s own.  An
-        unknown literal raises; a pattern matching nothing is an empty sweep here,
-        and ``JointRefinement.hold`` warns for it, as ``Refinement.hold`` does.
-        Returns the joint names newly held, sorted.  A row a rigid body places
-        is refused, as the single fit refuses it.
+        Globs match as :meth:`set_vary` matches them, so a shared row is fixed
+        in every pattern and ``pattern.<h>.…`` fixes pattern ``h``'s own, and a
+        row an equation or a tie onto a variable computes passes the fix to
+        what it reads.  An unknown literal raises.  So does a literal naming a
+        row that follows others (cubic ``b`` follows ``a``), naming them, since
+        a fix there would stop nothing.  A pattern matching nothing is an empty
+        sweep here, and ``JointRefinement.hold`` warns for it, as
+        ``Refinement.hold`` does.  Returns the joint names newly fixed, sorted.
+        A row a rigid body places is refused, as the single fit refuses it.
         """
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         self._refuse_unknown_literals(globs)
         hits = self._matches(globs)
-        for glob in globs:
-            if is_literal_path(glob) and not any(
-                    fnmatch.fnmatchcase(n, glob) or fnmatch.fnmatchcase(_unscoped(n), glob)
-                    for n in hits):
-                raise ValueError(f"{glob!r} names no row of this joint fit")
         for name, where in hits.items():
             for h, path in where:
                 owner = self.tables[h].body_rows().get(path)
@@ -1571,17 +1578,18 @@ class MultiParameterTable:
                     raise ValueError(
                         f"cannot hold {name!r}: placed by rigid body {owner!r}; "
                         "hold the body's own origin, rotation and torsions instead")
-        new = sorted(n for n in hits if n not in self.user_holds)
-        by_table: dict[int, list[str]] = {}
-        for name in new:
-            for h, path in hits[name]:
-                by_table.setdefault(h, []).append(path)
-        for h, paths in by_table.items():
-            self.tables[h].set_held(paths, True)
-        self.user_holds.update(new)
-        if new:
-            self._rebuild_columns()
-        return new
+        for glob in filter(is_literal_path, globs):
+            named = self._matches([glob])
+            if not named:
+                raise ValueError(f"{glob!r} names no row of this joint fit")
+            if self.setting_rows([glob]):
+                continue
+            for h, path in (place for where in named.values() for place in where):
+                e = self._entry(h, path)
+                if e.tie is not None and not e.locked:
+                    raise ValueError(_follows_not_held(
+                        glob, e, [self._canonical(h, src) for src, _ in e.tie.terms]))
+        return sorted(self.write_settings(globs, False))
 
     def held_by(self, name: str) -> str | None:
         """Who holds the joint row ``name``: ``"caller"``, ``"origin"`` or ``None``.
@@ -1589,49 +1597,40 @@ class MultiParameterTable:
         :meth:`ParameterTable.held_by <rietx.params.vector.ParameterTable.held_by>`
         asked of every table the row lives in (a bare per-pattern path is
         every pattern's row), so the answer is the tables', as the hold itself
-        is, never :attr:`user_holds` read at a call site.  ``"caller"`` wins
+        is.  ``"caller"`` wins
         where any table says so, as it does on one table.
         """
         who = {self.tables[h].held_by(p) for h, p in self.places(name, every=True)}
         return "caller" if "caller" in who else "origin" if "origin" in who else None
 
     def unhold(self, path_globs: list[str] | str) -> list[str]:
-        """Take back the caller's holds; returns the joint names released, sorted.
+        """Undo :meth:`hold`; returns the joint names released, sorted.
 
-        Globs match the declared holds only.  A literal that is not one is
-        refused with the reason.  A released row comes back **fixed** at its
-        value, never free.  A floating-origin hold (WP-1912) is the table's,
-        not the caller's: its literal is refused, naming
+        Globs reach the rows set ``False`` only, by the matching :meth:`hold`
+        uses, and their setting goes back to ``None``.  A literal that reaches
+        none is refused with the reason.  A released row stays at its value
+        until something frees it.  A floating-origin hold (WP-1912) is the
+        table's, not the caller's: its literal is refused, naming
         ``Phase.floating_origin``.
         """
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
-        # a register name matches as a stage glob matches a row: by its joint
-        # name or its bare path, so ``unhold`` takes back what ``hold`` took
-        def reached(n: str, g: str) -> bool:
-            return fnmatch.fnmatchcase(n, g) or fnmatch.fnmatchcase(_unscoped(n), g)
 
-        hits = sorted(n for n in self.user_holds if any(reached(n, g) for g in globs))
-        for glob in globs:
-            if not is_literal_path(glob) or any(reached(n, glob) for n in hits):
-                continue
+        def fixed(some: list[str]) -> set[str]:
+            return {self._canonical(h, p) for h, rows in self.setting_rows(some).items()
+                    for p in rows if self.tables[h].setting(p) is False}
+
+        for glob in filter(is_literal_path, globs):
             self._refuse_unknown_literals([glob])
+            if fixed([glob]):
+                continue
             origin = any(self._canonical(h, p) == glob
                          for h, t in enumerate(self.tables) for p in t.origin_holds)
             raise ValueError(
                 f"{glob!r} is held to fix a floating origin, which is the "
                 "structure's declaration: set Phase.floating_origin to None"
                 if origin else f"{glob!r} is not held by this refinement")
-        by_table: dict[int, list[str]] = {}
-        for name, where in self._matches(hits).items():
-            if name in hits:
-                for h, path in where:
-                    by_table.setdefault(h, []).append(path)
-        for h, paths in by_table.items():
-            self.tables[h].set_held(paths, False)
-        self.user_holds.difference_update(hits)
-        if hits:
-            self._rebuild_columns()
-        return hits
+        hits = sorted(fixed(globs))
+        return sorted(self.write_settings(hits, None)) if hits else []
 
     def _tie_place(self, target: str, source: str) -> list[tuple[int, str, str]]:
         """Where a tie of ``target`` onto ``source`` lands: ``(h, target, source)``
@@ -1998,12 +1997,8 @@ class MultiParameterTable:
         coefficients or variables that carry it.  ``every_variable`` includes
         the ones declared ``vary=False``, for a caller changing that.
         """
-        fixed, self._fixed_variables = (
-            self._fixed_variables, set() if every_variable else self._fixed_variables)
-        try:
-            carried = self._parametric_reached(path_globs)
-        finally:
-            self._fixed_variables = fixed
+        carried = (self._reached_whatever_is_fixed(path_globs) if every_variable
+                   else self._parametric_reached(path_globs))
         rows: dict[int, list[str]] = {}
         for h, table in enumerate(self.tables):
             for e in table.entries:

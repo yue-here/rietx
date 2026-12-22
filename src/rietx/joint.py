@@ -2030,7 +2030,7 @@ class JointRefinement:
     # ------------------------------------------------------------------
     # Every verb names rows as :meth:`parameters` and ``result_.parameters``
     # print them: a shared row bare, a row per pattern ``pattern.<h>.``-scoped.
-    # The registers live on ``mtable`` (``user_holds``, ``user_ties``), the
+    # The settings and the ties (``user_ties``) live on ``mtable``, the
     # one authority a joint fit's stages read, as the models' refine settings
     # and ``_ties`` are a single fit's.  A joint fit keeps no history, so a
     # verb records no node: what stands in for one is ``parameters()``, whose
@@ -2051,7 +2051,7 @@ class JointRefinement:
         self._answer = None
 
     def hold(self, path_globs: list[str] | str) -> list[str]:
-        """Declare that these rows do not move, whatever a plan asks.
+        """Fix these rows, whatever a plan asks: :meth:`set_vary` with ``False``.
 
         :meth:`Refinement.hold <rietx.refine.Refinement.hold>` on the joint
         table: globs match as a stage's ``turn_on`` matches (bare or scoped),
@@ -2063,11 +2063,11 @@ class JointRefinement:
         keeps it (the maintainer's ruling of 2026-11-03).  Returns the rows
         newly held, sorted.
 
-        A held row tied onto a variable (:meth:`add_variable`) keeps the
-        variable fixed when a glob reaches the row, and the block is recorded
-        the same way.  The row still follows its variable when the variable
-        is freed another way: a glob naming ``vars.<name>``, or a glob reaching
-        another row tied onto it that is not held.
+        A row an equation or a tie onto a variable drives passes the fix to
+        the coefficients or variables it reads, and those are what is returned
+        and reported: fixing the row alone would stop nothing.  A shared one
+        stops every row that reads it.  A literal naming a row that follows
+        others another way, as cubic ``b`` follows ``a``, raises naming them.
 
         An unknown literal path raises, and a pattern matching no row of the
         joint fit warns, naming it (WP-2303), as
@@ -2075,6 +2075,8 @@ class JointRefinement:
         misspelt glob would otherwise hold nothing while the row refines.
         """
         refuse_retired_scope(_globs(path_globs), "JointRefinement.hold")
+        for h, rows in self.mtable.setting_rows(_globs(path_globs)).items():
+            _refuse_part_of_a_rotation(rows, self.mtable.tables[h])
         new = self.mtable.hold(path_globs)
         self._warn_empty("hold held", path_globs)
         if new:
@@ -2083,8 +2085,9 @@ class JointRefinement:
         return new
 
     def unhold(self, path_globs: list[str] | str) -> list[str]:
-        """Take back :meth:`hold`; the rows come back fixed, never free.
+        """Undo :meth:`hold`: :meth:`set_vary` with ``None`` on rows set ``False``.
 
+        A released row stays at its value until a stage frees it.
         A pattern matching no row of the joint fit warns, as
         :meth:`Refinement.unhold <rietx.refine.Refinement.unhold>` does; one
         matching rows none of which is held stays silent, so a repeated sweep
@@ -2092,8 +2095,7 @@ class JointRefinement:
         """
         refuse_retired_scope(_globs(path_globs), "JointRefinement.unhold")
         released = self.mtable.unhold(path_globs)
-        self._warn_empty("unhold released", path_globs,
-                         also=self.mtable.user_holds)
+        self._warn_empty("unhold released", path_globs)
         if released:
             self._invalidate_fit()
             flagged = self.mtable.rows_with_setting(True)

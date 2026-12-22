@@ -161,6 +161,7 @@ from .params.vector import (
     AffineTie,
     ParameterTable,
     _cell_parameter_name,
+    _follows_not_held,
     _is_wavelength,
     _tie_text,
     cell_window,
@@ -5265,7 +5266,9 @@ class Refinement:
             ref.hold("phases.0.cell.*")        # set_vary("phases.0.cell.*", False)
             ref.fit(data, plan="lab_calibrate")
 
-        One refusal is this verb's own.  A rigid body owns its atoms'
+        Two refusals are this verb's own.  A literal naming a row that follows
+        others, as cubic ``b`` follows ``a``, is refused naming them, since a
+        fix on it would stop nothing.  And a rigid body owns its atoms'
         coordinates as symmetry owns a special position, so a glob reaching a
         row a body places is refused, naming the body's own origin, rotation and
         torsions to fix instead.
@@ -5303,6 +5306,12 @@ class Refinement:
                 + f"; hold {'the' if len(owners) == 1 else 'each'} body's own "
                 "origin, rotation and torsions instead "
                 f"({', '.join(_body_dof_globs(b, table) for b in owners)})")
+        ties = set(self._applied_ties)
+        for path in globs:
+            e = table.entries[table._paths[path]] if path in known else None
+            if (e is not None and e.tie is not None and not e.locked
+                    and not table.takes_setting(path, ties)):
+                raise ValueError(_follows_not_held(path, e))
         changed, _ = self._write_vary(globs, False, record_unchanged=False)
         if changed:
             # an esd measured with the parameter free no longer describes this

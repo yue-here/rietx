@@ -754,8 +754,7 @@ def test_a_held_shift_over_esd_is_the_refit_freeing_it(thermal_patterns):
     the predicted number of esds, read as the package's shift test reads an
     esd (χ²_red at no more than 1, no Bérar-Lelann factor), sign included.
     Measured 0.9997-1.0000 up to 5e-4° off and 0.995 at 2e-3° off.  A cubic
-    ``b`` is tied to ``a``, so ``hold`` writes it no setting (WP-2341) and the
-    statistic has no row for it."""
+    ``b`` follows ``a``, so the statistic has no row for it."""
     import warnings
 
     from rietx.strategy.staged import Stage
@@ -768,7 +767,7 @@ def test_a_held_shift_over_esd_is_the_refit_freeing_it(thermal_patterns):
     ref = rx.Refinement(structure, instrument)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        ref.hold([zero, "phases.0.cell.b"])
+        ref.hold(zero)
     first = ref.fit(data, plan="mccusker_default")
     predicted = ref._held_shift_over_esd(data)
     assert "phases.0.cell.b" not in predicted
