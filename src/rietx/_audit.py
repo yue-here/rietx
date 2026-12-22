@@ -839,7 +839,10 @@ ROWS: tuple[Row, ...] = (
                   "the table's own tolerance (SYMMETRY_LENGTH_RTOL, SYMMETRY_ANGLE_TOL_DEG) "
                   "where that is wider; a move within the entry's own rounding is not "
                   "reported. Past the band the value is left and the table refuses it "
-                  "(WP-2150, issue #1669; tests/test_cell_ties.py)")),
+                  "(WP-2150, issue #1669; tests/test_cell_ties.py). A cell stated through its "
+                  "parent (issue #2466) is held to its operations by the same digits, a move "
+                  "the rounding beside an su explains staying silent; past the digits it is "
+                  "refused (tests/test_cif_parent.py)")),
     Row("CIF_EMPTY_BLOCK_SKIPPED", "code", tier=1, ambiguity=1,
         evidence=("a reading rule from the format's definition: cif_core.dic 3.3.0 files the "
                   "AUDIT category and its children under PUBLICATION, recording the data "
@@ -989,6 +992,16 @@ ROWS: tuple[Row, ...] = (
                  'says so.'),
         response='info',
         responds='note that no UNI number is recorded for the magnetic group; nothing to do'),
+    Row("CIF_PARENT_NOT_KEPT", "code", tier=1, ambiguity=1,
+        evidence=("a record of a value not carried: a nuclear file states "
+                  "_parent_space_group.name_H-M_alt or .child_transform_Pp_abc (cif_mag.dic "
+                  "0.9.9 allows both for a non-magnetic child) and the child's group has a "
+                  "tabulated type, so its own cell constraints hold and Phase.parent_cell "
+                  "stays None; whether the file's operations fit that parent is computed, "
+                  "never assumed (issue #2466; tests/test_cif_parent.py)"),
+        response="info",
+        responds=("read the phase as the child alone; restate it with displacive_statement "
+                  "to refine the parent's cell or the mode amplitudes")),
     Row("CIF_SITE_LISTED_TWICE", "code", tier=1, ambiguity=1,
         evidence=('read the raise site at cif.py:465-535 (_drop_listed_twice) and its pair '
                   'finder cif.py:414-440: fires when a listed site of the same species lies '
@@ -10250,7 +10263,7 @@ ROWS: tuple[Row, ...] = (
     Row("CIF_CELL_ANGLE_CORRECTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: names the one alternative to the correction, a space group that '
                   'leaves the angle free, for a deviation that is real (cif.py:110-111)')),
-    Row("CIF_CELL_TIE_CORRECTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+    Row("CIF_CELL_TIE_CORRECTED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=("arithmetic: names the one way a real difference can be kept, a space "
                   "group that leaves the parameter free; picks no group")),
     Row("CIF_MAGNETIC_CENTERING_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
@@ -10278,6 +10291,10 @@ ROWS: tuple[Row, ...] = (
     Row("CIF_MAGNETIC_SYMMFORM.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: on disagreement only, asks that the operator loop and the '
                   'symmform be checked against each other; ranks neither (magcif.py:2036-2038)')),
+    Row("CIF_PARENT_NOT_KEPT.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the verb that states the child against its parent and "
+                  "the JSON export that keeps the record; recommends neither over the phase "
+                  "as read")),
     Row("CIF_SITE_LISTED_TWICE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: names both readings, one site under two labels or two sites whose '
                   'coordinates need checking, and ranks neither (cif.py:531-533)')),

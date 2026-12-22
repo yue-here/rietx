@@ -331,7 +331,10 @@ A stated `magnitude_su` has no field on the structure and is reported as [`CIF_M
 `Structure.to_cif` and `Refinement.write_cif` write the same form back.
 The operator and centring loops go out as stored, with the BNS and OG metadata.
 A `MagneticSymmetry` whose BNS, OG or UNI number is not its operators' is refused by name.
-The nuclear group goes out as an ordinary `_space_group_name_H-M_alt` with its operation loop, so a rietx-written magCIF reads back through the ordinary path.
+The nuclear group goes out as an ordinary `_space_group_name_H-M_alt` with its operation loop.
+The file reads back where that group has a tabulated type in the file's axes.
+A supercell phase whose group has none carries `Phase.parent_cell`, and `Structure.from_cif` refuses its file: the parent sets which cell parameters are free, and a magnetic file leaves the parent out.
+The structure's JSON (`Structure.model_dump_json`) keeps everything, the parent and k included, so save it beside the CIF.
 
 The moments go out in crystal-axis components with the dictionary's own `_su` items beside them, and `.` where there is no esd.
 Every other number in the file uses the `value(su)` notation.
@@ -347,6 +350,25 @@ A refinement CIF fills it with the esd of the moment's modulus, where a moment's
 A group built from its number is in the BNS standard setting, so its `setting` is `'a,b,c;0,0,0'`.
 A `magnetic_supercell` phase has none: the parent-to-child transform it knows is a different map, and it stays on the statement and in the phase name.
 The parent k is not written, so a supercell phase goes out as k = 0 in its own cell.
+
+### Writing a distorted structure with no moments
+
+A displacive child, from `magnetic_supercell` with a displacive candidate or from `displacive_statement`, is written as the nuclear structure it is.
+So is any phase whose magnetic group is grey (it holds time reversal by itself) and whose atoms carry no moment.
+The file has the child's cell, sites and operation loop, and no magnetic loops.
+
+The parent goes out as `_parent_space_group.name_H-M_alt` and `_parent_space_group.child_transform_Pp_abc`, which the magnetic dictionary also allows for a non-magnetic structure.
+The time-reversal group and k are left out, and the JSON keeps both.
+
+Reading such a file has two outcomes.
+
+- Where the child's group has no tabulated type in the file's axes, the cell comes back stated through its parent, as `Phase.parent_cell`.
+  The parent's cell and the strains are computed from the printed cell, the operations and the transform.
+  A strain comes back held, and reads as zero below one part in 100 000 or below what rounding to the stated uncertainties can cause.
+  Without both parent items the file is refused, naming the one missing.
+- Where the group has a tabulated type, the phase comes back with its own six cell parameters, and [`CIF_PARENT_NOT_KEPT`](diagnostics-structures.md#cif_parent_not_kept) names the parent it was read without.
+
+A file whose operations are not operations of the parent it names, on any axes that parent's type is tabulated on, is refused, naming the symbol and the transform.
 
 ## Magnetic phases in a TOPAS input file
 

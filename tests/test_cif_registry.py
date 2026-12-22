@@ -100,6 +100,13 @@ def _bodied_structure() -> rx.Structure:
         phase.model_copy(update={"rigid_bodies": [body]}))])
 
 
+def _child_structure() -> rx.Structure:
+    """A displacive child with no moment, whose block states its parent (#2466)."""
+    from tests.test_parent_cell import REFUSED_FIVE, _child
+
+    return rx.Structure(phases=[_child(*REFUSED_FIVE[1][0]).phase])
+
+
 def _no_su_rows(structure: rx.Structure) -> list:
     """A row with no esd for every cell and site value of phase 0."""
     from rietx.crystallography.adp import U_NAMES
@@ -147,7 +154,7 @@ def written(fitted_lab6, tmp_path_factory) -> dict[str, set[str]]:  # noqa: F811
                                          (14.0, 6.0, 8.0, 90.0, 97.0, 90.0))])
 
     out = {kind: set() for kind in OUTPUT_KINDS}
-    for structure in [*plain, listed, _bodied_structure()]:
+    for structure in [*plain, listed, _bodied_structure(), _child_structure()]:
         structure_to_cif(structure, tmp / "s.cif")
         out["structure"] |= _read_tags(tmp / "s.cif")
         out["refinement"] |= _tags(refinement_cif_doc(no_geometry, structure,

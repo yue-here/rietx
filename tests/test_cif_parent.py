@@ -1,0 +1,394 @@
+"""Issue #2466: the CIF of a distorted structure with no moments states its parent, and reads back.
+
+A displacive child (``magnetic_supercell`` on a displacive candidate, or
+``displacive_statement``) is a nuclear structure.  What is pinned here:
+
+* its file is a nuclear one: the parent's symbol and the transform, no magnetic
+  loop and no propagation vector, with ``cif_mag.dic`` named for the two items;
+* a phase with a moment on any atom keeps the magnetic file it had;
+* where the child's group has no tabulated type in the file's axes, the read
+  rebuilds ``Phase.parent_cell`` from the printed cell and those two items,
+  to the printed digits, and the phase predicts the pattern it was written from;
+* where the group has a type the phase is read as before, and the parent left
+  behind is named;
+* a parent the file's own operations or cell contradict is refused.
+"""
+
+from __future__ import annotations
+
+import re
+from fractions import Fraction
+
+import gemmi
+import numpy as np
+import pytest
+
+import rietx as rx
+from rietx.crystallography import metric, parent_record
+from rietx.crystallography.cif import structure_from_cif
+from rietx.crystallography.magnetic import isotropy
+from rietx.crystallography.magnetic import supercell as sc
+from rietx.crystallography.magnetic.operators import parse_transform
+from rietx.crystallography.representation.distortion import displacive_statement
+from rietx.crystallography.symmetry import _closest_type, resolve_group
+from rietx.schemas.structure import Structure
+from tests.test_parent_cell import (
+    CELL_NAMES,
+    INSTRUMENT,
+    REFUSED_FIVE,
+    TWO_THETA,
+    _candidates,
+    _cell,
+    _child,
+    _lamno3,
+    _one_atom,
+)
+
+pytestmark = pytest.mark.xdist_group("parent-cell")   # the LaMnO₃ candidates, once
+
+FIVE = [pytest.param(case, id=f"{case[0]}{case[1]}{case[2]}".replace(" ", ""))
+        for case, _, _ in REFUSED_FIVE]
+SYMBOL, TRANSFORM = parent_record.WRITTEN_TAGS
+H = Fraction(1, 2)
+
+#: One parent per crystal system and centring beside the shipped Pnma, with the
+#: k at which some child's group has no tabulated type in its cell.
+TOYS = (
+    ("P m -3 m", (3.9, 3.9, 3.9, 90, 90, 90), (H, H, 0)),
+    ("I 4/m m m", (3.9, 3.9, 12.6, 90, 90, 90), (H, H, 0)),
+    ("P 63/m m c", (5.0, 5.0, 8.0, 90, 90, 120), (H, 0, 0)),
+    ("C 1 2/m 1", (10.455, 3.591, 6.051, 90, 106.94, 90), (0, 0, H)),
+)
+
+
+def _write(phase, path):
+    Structure(phases=[phase]).to_cif(path)
+    return path
+
+
+def _read(path):
+    found = []
+    return structure_from_cif(path, diagnostics=found).phases[0], found
+
+
+def _values(cell) -> np.ndarray:
+    return np.array([getattr(cell, n).value for n in CELL_NAMES])
+
+
+def _tags(path) -> set[str]:
+    out: set[str] = set()
+    for item in gemmi.cif.read(str(path)).sole_block():
+        out |= {item.pair[0]} if item.pair else set(item.loop.tags if item.loop else ())
+    return out
+
+
+def _edit(path, **changes):
+    """Replace each named cell item or tag's value in the file's text."""
+    text = path.read_text(encoding="utf-8")
+    for tag, value in changes.items():
+        text, n = re.subn(rf"(?m)^{re.escape(tag)}\s.*$", f"{tag} {value}", text)
+        assert n == 1, tag
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _strained(phase, amplitude: float):
+    """``phase`` with every strain its group allows set to ``amplitude``."""
+    record = phase.parent_cell
+    basis = _basis(phase)
+    p, _ = parse_transform(record.transform)
+    child = metric.cell_from_metric(metric.child_metric(
+        _values(record.cell), [[float(v) for v in row] for row in p],
+        [amplitude] * len(basis), basis))
+    return phase.model_copy(update={
+        "cell": _cell([float(v) for v in child]),
+        "parent_cell": record.model_copy(update={"strain": [
+            rx.Parameter(value=amplitude) for _ in basis]})})
+
+
+def _basis(phase):
+    from rietx.crystallography.symmetry import cell_constraints, get_spacegroup
+
+    parent = get_spacegroup(phase.parent_cell.space_group)
+    p, _ = parse_transform(phase.parent_cell.transform)
+    child = resolve_group(phase.space_group, phase.symmetry_operations)
+    return metric.strain_basis(
+        metric.rotations_of(parent),
+        metric.in_parent_basis(p, metric.rotations_of(child)),
+        cell_constraints(parent).fixed_angles)
+
+
+# ---------------------------------------------------------------------------
+# what is written
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("case", FIVE[:2])
+def test_a_displacive_child_is_written_as_a_nuclear_structure(case, tmp_path):
+    phase = _child(*case).phase
+    assert phase.magnetic_symmetry.parent.propagation_vectors is not None
+    path = _write(phase, tmp_path / "c.cif")
+    block = gemmi.cif.read(str(path)).sole_block()
+    assert gemmi.cif.as_string(block.find_value(SYMBOL)) == "P n m a"
+    assert gemmi.cif.as_string(block.find_value(TRANSFORM)) == phase.parent_cell.transform
+    tags = _tags(path)
+    assert {t for t in tags if t.startswith("_parent")} == {SYMBOL, TRANSFORM}
+    assert not [t for t in tags if "magn" in t or "moment" in t]
+    names = [gemmi.cif.as_string(v)
+             for v in block.find_values("_audit_conform_dict_name")]
+    assert names == ["cif_core.dic", "cif_mag.dic"]
+
+
+def test_a_statement_child_states_its_parent_in_the_setting_rietx_reads(tmp_path):
+    """A bare two-origin symbol goes out as the origin rietx used."""
+    parent = _one_atom("F d -3 m", (8.0, 8.0, 8.0, 90, 90, 90), (0.125, 0.125, 0.125))
+    candidate = next(c for c in isotropy.distortion_candidates(parent, (0, 0, 0))
+                     if c.child is not None)
+    phase = displacive_statement(parent, candidate=candidate).phase
+    assert phase.parent_cell.space_group == "F d -3 m"
+    block = gemmi.cif.read(str(_write(phase, tmp_path / "s.cif"))).sole_block()
+    assert gemmi.cif.as_string(block.find_value(SYMBOL)) == "F d -3 m:1"
+
+
+def _magnetic_child():
+    parent = _lamno3()
+    mn = next(a for a in parent.atoms if a.species.startswith("Mn"))
+    cand = next(c for c in isotropy.candidates(
+        parent.space_group, (mn.x.value, mn.y.value, mn.z.value), (0.5, 0.5, 0)).candidates
+        if c.irrep_label == "S1" and c.direction.label == "(rank 2)#3")
+    return sc.magnetic_supercell(parent, cand, nuclear_group="magnetic",
+                                 magnetic_species=["Mn"], ion="Mn3+").phase
+
+
+def test_a_phase_with_a_moment_keeps_the_magnetic_file(tmp_path):
+    """The nuclear block is for a grey group with no moment on any atom.  A
+    magnetic child, and a magnetic group on atoms with none, are neither."""
+    phase = _magnetic_child()
+    assert phase.parent_cell is not None and not parent_record.is_nuclear(phase)
+    bare = phase.model_copy(update={"atoms": [
+        a.model_copy(update={"moment": None}) for a in phase.atoms]})
+    assert not parent_record.is_nuclear(bare)
+    for each in (phase, bare):
+        tags = _tags(_write(each, tmp_path / "m.cif"))
+        assert "_space_group_symop_magn_operation.xyz" in tags
+        assert not [t for t in tags if t.startswith("_parent")]
+
+
+def test_a_plain_phase_states_no_parent_and_no_magnetic_dictionary(tmp_path):
+    path = _write(_lamno3(), tmp_path / "p.cif")
+    assert not [t for t in _tags(path) if t.startswith("_parent")]
+    assert "cif_mag.dic" not in path.read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# what reads back
+# ---------------------------------------------------------------------------
+
+def _assert_back(phase, back):
+    record, got = phase.parent_cell, back.parent_cell
+    assert (got.space_group, got.transform) == (record.space_group, record.transform)
+    np.testing.assert_allclose(_values(got.cell), _values(record.cell), rtol=1e-12)
+    np.testing.assert_allclose(_values(back.cell), _values(phase.cell), rtol=1e-12)
+    np.testing.assert_allclose([s.value for s in got.strain],
+                               [s.value for s in record.strain], atol=1e-12)
+    assert not any(s.vary for s in got.strain)
+    assert back.symmetry_operations == phase.symmetry_operations
+    assert back.magnetic_symmetry is None
+
+
+@pytest.mark.parametrize("strain", [0.0, 0.004])
+@pytest.mark.parametrize("case", FIVE)
+def test_the_five_pnma_children_read_back_with_their_parent(case, strain, tmp_path):
+    phase = _child(*case).phase
+    if strain:
+        phase = _strained(phase, strain)
+    back, found = _read(_write(phase, tmp_path / "c.cif"))
+    _assert_back(phase, back)
+    if not strain:
+        assert all(s.value == 0.0 for s in back.parent_cell.strain)
+    assert not [d for d in found if d.code.startswith("CIF_")]
+
+
+def test_the_phase_read_back_predicts_the_pattern_it_was_written_from(tmp_path):
+    phase = _strained(_child(*REFUSED_FIVE[0][0]).phase, 0.004)
+    back, _ = _read(_write(phase, tmp_path / "c.cif"))
+    back = back.model_copy(update={"scale": phase.scale})
+    y, again = (np.asarray(rx.Refinement(Structure(phases=[p]), INSTRUMENT,
+                                         history=False).predict(TWO_THETA))
+                for p in (phase, back))
+    assert np.abs(again - y).max() < 1e-10 * y.max()
+
+
+@pytest.mark.parametrize("symbol,cell,k", TOYS, ids=[t[0].replace(" ", "") for t in TOYS])
+def test_children_of_other_crystal_systems_read_back(symbol, cell, k, tmp_path):
+    """Every displacive child of a one-atom parent, whichever way it is read."""
+    parent = _one_atom(symbol, cell, (0.0, 0.0, 0.0))
+    rebuilt = 0
+    for cand in isotropy.candidates(symbol, (0, 0, 0), k, kind="displacive").candidates:
+        phase = sc.magnetic_supercell(parent, cand, nuclear_group="magnetic").phase
+        back, found = _read(_write(phase, tmp_path / "c.cif"))
+        if phase.parent_cell is not None:
+            _assert_back(phase, back)
+            rebuilt += 1
+        else:
+            assert back.parent_cell is None
+            assert "CIF_PARENT_NOT_KEPT" in {d.code for d in found}
+    assert rebuilt
+
+
+@pytest.mark.parametrize("esd", [2e-5, 3e-4, 2.5e-3])
+def test_a_cell_rounded_beside_its_su_reads_back_within_it(esd, tmp_path):
+    """A refined cell is printed to its su, so it misses the child's symmetry by
+    the rounding.  No strain comes from that, and a planted one is kept."""
+    for amplitude in (0.0, 0.004):
+        phase = _strained(_child(*REFUSED_FIVE[0][0]).phase, amplitude)
+        cell = phase.cell.model_copy(update={
+            n: getattr(phase.cell, n).model_copy(update={"stderr": esd})
+            for n in CELL_NAMES if getattr(phase.cell, n).value != 90.0})
+        path = _write(phase.model_copy(update={"cell": cell}), tmp_path / "e.cif")
+        assert "(" in gemmi.cif.read(str(path)).sole_block().find_value("_cell_length_b")
+        back, found = _read(path)
+        got = back.parent_cell
+        assert np.abs(_values(got.cell) - _values(phase.parent_cell.cell)).max() < esd
+        (strain,) = got.strain
+        if amplitude:
+            assert abs(strain.value - amplitude) < esd
+        else:
+            assert strain.value == 0.0
+        assert not [d for d in found if d.code == "CIF_CELL_TIE_CORRECTED"]
+
+
+# ---------------------------------------------------------------------------
+# a child whose group is tabulated
+# ---------------------------------------------------------------------------
+
+def test_a_named_child_reads_as_before_and_the_parent_is_not_dropped_unsaid(tmp_path):
+    """The same file with the two parent items removed gives the same phase."""
+    candidate = next(c for c in isotropy.distortion_candidates(
+        _lamno3(), (0.5, 0, 0), sites=[_lamno3().atoms[0].label]) if c.child is not None)
+    phase = displacive_statement(_lamno3(), candidate=candidate).phase
+    assert phase.parent_cell is not None
+    path = _write(phase, tmp_path / "s.cif")
+    back, found = _read(path)
+    (said,) = [d for d in found if d.code == "CIF_PARENT_NOT_KEPT"]
+    assert said.level == "info" and said.where == ["phases.0.parent_cell"]
+    assert "P n m a" in said.message and phase.parent_cell.transform in said.message
+    assert "displacive_statement" in said.suggestion
+
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    path.write_text("".join(ln for ln in lines if not ln.startswith("_parent")),
+                    encoding="utf-8")
+    without, silent = _read(path)
+    assert without == back
+    assert "CIF_PARENT_NOT_KEPT" not in {d.code for d in silent}
+
+
+@pytest.mark.parametrize("tag,value,why", [
+    (TRANSFORM, "?", TRANSFORM),
+    (SYMBOL, "'P n m q'", "P n m q"),
+    (TRANSFORM, "'a,b'", "was not read"),
+])
+def test_a_parent_that_cannot_be_checked_is_named_as_such(tag, value, why, tmp_path):
+    cand = next(c for c in _candidates((0, 0, 0)))
+    phase = sc.magnetic_supercell(_lamno3(), cand, nuclear_group="magnetic").phase
+    assert phase.parent_cell is None
+    path = _edit(_write(phase, tmp_path / "c.cif"), **{tag: value})
+    _, found = _read(path)
+    (said,) = [d for d in found if d.code == "CIF_PARENT_NOT_KEPT"]
+    assert "not matched" in said.message and why in said.message
+
+
+# ---------------------------------------------------------------------------
+# contradictions and missing parents
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("tag,value", [
+    (SYMBOL, "'P m m m'"),               # lacks the glides the child keeps
+    (TRANSFORM, "'a,a+b,c;0,0,0'"),      # a cell no setting of Pnma has
+])
+@pytest.mark.parametrize("named", [False, True], ids=["unnamed", "named"])
+def test_operations_the_parent_does_not_have_are_refused(tag, value, named, tmp_path):
+    if named:
+        cand = next(c for c in _candidates((0, 0, 0)) if c.direction.label)
+        phase = sc.magnetic_supercell(_lamno3(), cand, nuclear_group="magnetic").phase
+    else:
+        phase = _child(*REFUSED_FIVE[1][0]).phase
+    assert (phase.parent_cell is None) == named
+    path = _edit(_write(phase, tmp_path / "c.cif"), **{tag: value})
+    with pytest.raises(ValueError, match="contradicts itself") as caught:
+        _read(path)
+    message = str(caught.value)
+    assert str(path) in message and SYMBOL in message and TRANSFORM in message
+
+
+def test_a_parent_stated_at_another_origin_is_not_a_contradiction(tmp_path):
+    """A symbol does not fix the origin, so a shifted parent still fits."""
+    path = _write(_child(*REFUSED_FIVE[1][0]).phase, tmp_path / "c.cif")
+    plain, _ = _read(path)
+    transform = plain.parent_cell.transform
+    assert transform.endswith(";0,0,0")
+    moved, _ = _read(_edit(path, **{TRANSFORM: f"'{transform[:-5]}1/8,0,1/3'"}))
+    assert moved.parent_cell.cell == plain.parent_cell.cell
+
+
+@pytest.mark.parametrize("named", [False, True], ids=["unnamed", "named"])
+def test_a_parent_symbol_on_other_axes_is_said_and_never_guessed(named, tmp_path):
+    """``P n m a``'s type is right and its axes are not: real files do this.  A
+    phase that needs no parent reads and says so; one that does is refused,
+    naming the setting to state."""
+    phase = (sc.magnetic_supercell(_lamno3(), _candidates((0, 0, 0))[0],
+                                   nuclear_group="magnetic").phase
+             if named else _child(*REFUSED_FIVE[1][0]).phase)
+    path = _edit(_write(phase, tmp_path / "c.cif"), **{SYMBOL: "'P b n m'"})
+    if named:
+        _, found = _read(path)
+        (said,) = [d for d in found if d.code == "CIF_PARENT_NOT_KEPT"]
+        message = said.message
+    else:
+        with pytest.raises(ValueError, match="no tabulated space group") as caught:
+            _read(path)
+        message = str(caught.value)
+    assert "'P b n m' only on the axes of" in message and "'P n m a'" in message
+
+
+def test_a_cell_its_operations_do_not_allow_is_refused(tmp_path):
+    phase = _child(*REFUSED_FIVE[1][0]).phase
+    path = _write(phase, tmp_path / "c.cif")
+    gamma = phase.cell.gamma.value
+    _edit(path, **{"_cell_angle_gamma": f"{gamma + 0.5:.6f}"})
+    with pytest.raises(ValueError, match="contradict each other") as caught:
+        _read(path)
+    assert "gamma" in str(caught.value) and "P n m a" in str(caught.value)
+
+
+def test_a_cell_read_onto_its_symmetry_within_the_print_is_reported(tmp_path):
+    """Two decimals, no su: the digits allow the symmetric cell, and say so."""
+    phase = _child(*REFUSED_FIVE[1][0]).phase
+    path = _write(phase, tmp_path / "c.cif")
+    _edit(path, **{f"_cell_{'length' if n in 'abc' else 'angle'}_{n}":
+                   f"{getattr(phase.cell, n).value:.2f}" for n in CELL_NAMES})
+    back, found = _read(path)
+    said = [d for d in found if d.code == "CIF_CELL_TIE_CORRECTED"]
+    assert said and all(d.where[0].startswith("phases.0.cell.") for d in said)
+    np.testing.assert_allclose(_values(back.cell), _values(phase.cell), atol=0.02)
+
+
+@pytest.mark.parametrize("dropped", [(SYMBOL,), (TRANSFORM,), (SYMBOL, TRANSFORM)])
+def test_with_no_parent_the_refusal_names_what_is_missing(dropped, tmp_path):
+    path = _write(_child(*REFUSED_FIVE[0][0]).phase, tmp_path / "c.cif")
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    path.write_text("".join(ln for ln in lines if not ln.startswith(dropped)),
+                    encoding="utf-8")
+    with pytest.raises(ValueError, match="no tabulated space group") as caught:
+        _read(path)
+    message = str(caught.value)
+    assert "model_dump_json" in message
+    assert ("the file states no parent" if len(dropped) == 2 else
+            f"the file states no {dropped[0]}") in message
+
+
+def test_the_five_are_the_groups_the_table_lacks():
+    """The read's trigger is the table's silence, the same question
+    ``magnetic_supercell`` asks before it writes a ``parent_cell``."""
+    for case, _, _ in REFUSED_FIVE:
+        phase = _child(*case).phase
+        assert _closest_type(tuple(phase.symmetry_operations)) is None

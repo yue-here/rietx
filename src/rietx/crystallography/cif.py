@@ -21,11 +21,12 @@ from ..schemas.structure import (
     Structure,
     label_segment_fault,
 )
-from . import magcif
+from . import magcif, parent_record
 from .magnetic.scattering import check_group_is_structure_symmetry
 from .symmetry import (
     TWIN_DISTANCE,  # noqa: F401  (re-export; the constant and its audit row live in .symmetry)
     OperatorGroup,
+    _closest_type,
     site_orbit,
     snap_diagnostics,
     split_group_label,
@@ -203,6 +204,67 @@ def _correct_cell_ties(sg, cell: dict[str, float],
                         f"the phase a space group that leaves {name} free."),
         ))
     return out
+
+
+def _cell_through_the_parent(sg, cell: dict[str, float], source, parent, path: str,
+                             diagnostics: list[Diagnostic] | None):
+    """The cell of a child whose group the table lacks: its parent's plus strains.
+
+    :func:`~rietx.crystallography.parent_record.parent_cell_from_file` splits
+    it from the digits the block prints.  A value the operations move by more
+    than the rounding beside an su explains, and by no more than its printed
+    digits allow, is reported as ``CIF_CELL_TIE_CORRECTED``, as a tied value is.
+    """
+    half, half_with_su = {}, {}
+    for name, token in _printed_cell_tokens(source).items():
+        known = _token_of(token, cell[name])
+        half[name] = 0.0 if known is None else float(_printed_half(known))
+        half_with_su[name] = half[name] if _states_su(source, name) else 0.0
+    record, derived, moved = parent_record.parent_cell_from_file(
+        sg, cell, half, half_with_su, parent, path)
+    if diagnostics is not None:
+        for name, (was, now) in moved.items():
+            unit = " Å" if name in ("a", "b", "c") else "°"
+            diagnostics.append(Diagnostic(
+                level="warning", code="CIF_CELL_TIE_CORRECTED",
+                where=[f"phases.0.cell.{name}"],
+                message=(f"{path} stores {name} = {was}{unit}, and the operations of "
+                         f"{sg.xhm()!r} tie it to the other cell parameters at "
+                         f"{now:.6g}{unit}. The two agree within the digits the file "
+                         f"prints, so {name} was read as {now:.6g}{unit}."),
+                suggestion=(f"If {name} differs from that in the specimen, give the "
+                            f"phase the operations of the lower symmetry it has."),
+            ))
+    return record, derived
+
+
+def _states_su(source, name: str) -> bool:
+    """Whether the block prints this cell parameter with an su, ``5.5396(2)``."""
+    tag = f"length_{name}" if name in ("a", "b", "c") else f"angle_{name}"
+    raw = source.find_value(f"_cell_{tag}") or source.find_value(f"_cell.{tag}")
+    return raw is not None and raw.rstrip("'\"").endswith(")")
+
+
+def _parent_not_kept(parent, sg, path: str) -> Diagnostic:
+    """``CIF_PARENT_NOT_KEPT``: the file names a parent this phase does not record.
+
+    The group has a tabulated type here, so the cell refines under its own
+    constraints and nothing needs the parent; dropping it unsaid would let the
+    reader believe the phase came back as it was written (#2466).
+    """
+    said = " and ".join(f"{tag} {value!r}" for tag, value in zip(
+        parent_record.WRITTEN_TAGS, (parent.symbol, parent.transform), strict=True)
+        if value is not None)
+    checked = ("The file's operations are operations of that parent."
+               if parent.unread is None else f"The two were not matched: {parent.unread}.")
+    return Diagnostic(
+        level="info", code="CIF_PARENT_NOT_KEPT", where=["phases.0.parent_cell"],
+        message=(f"{path} states a parent structure, {said}, and the phase was read "
+                 f"without it: its cell refines under its own group, "
+                 f"{sg.xhm()!r}. {checked}"),
+        suggestion=("To refine the parent's cell or the mode amplitudes, state the child "
+                    "against its parent again with displacive_statement, or read the JSON "
+                    "rietx saved (Structure.model_dump_json), which keeps both."))
 
 
 def normalize_cif_species(species: str) -> tuple[str, str | None]:
@@ -995,6 +1057,16 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     whatever symbol gemmi finds for the operations, which would drop the label
     and reorder the list a symmetry code indexes.
 
+    **A nuclear file that states a parent** (``_parent_space_group.name_H-M_alt``
+    with ``.child_transform_Pp_abc``, what :meth:`Structure.to_cif` writes for a
+    displacive child) is held to it: operations that are not the parent's under
+    that transform are refused, naming both.  Where the group has no tabulated
+    type in the file's axes the parent gives the cell its constraints and comes
+    back as ``Phase.parent_cell``
+    (:func:`~rietx.crystallography.parent_record.parent_cell_from_file`), and
+    without it such a file is refused.  Elsewhere the phase keeps its own cell
+    and ``CIF_PARENT_NOT_KEPT`` (info) names what was not kept.
+
     **A magCIF** — a file carrying ``_space_group_symop_magn_operation.xyz``
     and an ``_atom_site_moment`` loop, which is what MAGNDATA, ISODISTORT and
     k-SUBGROUPSMAG emit — arrives as WP-1327's model: the operator list with
@@ -1165,6 +1237,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
             if sg is None:
                 raise ValueError(f"unrecognised space group {hm!r} in {path}")
 
+    # a magCIF's parent is magcif's to read; a nuclear file that states one is
+    # held to its own operations before anything is built from them
+    parent = parent_record.stated_parent(source, sg, path) if block is None else None
+
     cell = small.cell
     atoms: list[Atom] = []
     rewrites: dict[str, tuple[str, str, list[str]]] = {}
@@ -1237,10 +1313,20 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     atoms = [a for k, a in enumerate(atoms) if k not in dropped]
 
     angles = {"alpha": cell.alpha, "beta": cell.beta, "gamma": cell.gamma}
-    angles = _correct_symmetry_angles(sg, angles, path, diagnostics)
-    tied = _correct_cell_ties(
-        sg, {"a": cell.a, "b": cell.b, "c": cell.c, **angles},
-        _printed_cell_tokens(source), path, diagnostics)
+    parent_cell = None
+    if block is None and isinstance(sg, OperatorGroup) and _closest_type(sg.xyz) is None:
+        # no tabulated type in these axes, so the table has no angles to fix or
+        # lengths to tie: the parent the file states carries the constraints
+        parent_cell, tied = _cell_through_the_parent(
+            sg, {"a": cell.a, "b": cell.b, "c": cell.c, **angles},
+            source, parent, path, diagnostics)
+    else:
+        angles = _correct_symmetry_angles(sg, angles, path, diagnostics)
+        tied = _correct_cell_ties(
+            sg, {"a": cell.a, "b": cell.b, "c": cell.c, **angles},
+            _printed_cell_tokens(source), path, diagnostics)
+        if parent is not None and diagnostics is not None:
+            diagnostics.append(_parent_not_kept(parent, sg, path))
     lengths = {name: tied[name] for name in ("a", "b", "c")}
     angles = {name: tied[name] for name in ("alpha", "beta", "gamma")}
 
@@ -1437,6 +1523,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         ),
         atoms=atoms,
         magnetic_symmetry=magnetic_symmetry,
+        parent_cell=parent_cell,
     )
     check_group_is_structure_symmetry(phase)
     structure = Structure(phases=[phase])

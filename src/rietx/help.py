@@ -2573,6 +2573,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "database does not recognise."
         ),
     ),
+    "CIF_PARENT_NOT_KEPT": HelpEntry(
+        title="Parent structure named in the file, not kept",
+        description=(
+            "The file describes a distorted or enlarged version of a parent structure "
+            "and names that parent, with the transform between the two cells. The "
+            "phase was read without it. Its atoms, symmetry and cell are the file's, "
+            "and the cell refines as six ordinary parameters under the phase's own "
+            "space group. The message says whether the file's symmetry operations "
+            "match the parent it names. To refine the parent's cell or the distortion "
+            "amplitudes instead, state the phase against its parent again with "
+            "`displacive_statement`, or open the JSON rietx saved."
+        ),
+    ),
     "CIF_SITE_LISTED_TWICE": HelpEntry(
         title="One site listed twice, second dropped",
         description=(
