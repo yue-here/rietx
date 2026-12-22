@@ -109,6 +109,35 @@ Amendments from the review:
 
 ## Handover log
 
+### 2026-12-22 — our own defect review of PR #2134: four wrong maps or refusals fixed
+
+A reflection centred just past the end of the data is no longer given an
+observed magnitude, which was its tail's counts over almost nothing. On the
+complete 11-BM NAC model eight such reflections made up most of the difference
+map. A phase that holds extracted intensities is refused, where it was mapped on
+its placeholder atoms' phases. PR #2134.
+
+- *Off the data:* `fourier_maps` keeps the reflections
+  `optimize.statistics.measured_reflections` passes, the half-FWHM rule
+  `count_unique_reflections` already counts by. Measured with the rule off and on,
+  same fits: 11-BM NAC, complete model, difference σ 0.227 → 0.075 e/Å³ and top
+  peak 1.11 → 0.20 e/Å³ (4.9σ → 2.7σ); lab fluorapatite σ 0.153 → 0.143; PbSO₄
+  round robin, neutron 0.110 → 0.105, X-ray 0.387 both; the CaF₂ impurity of NAC
+  unchanged. d_min of NAC 0.977 → 0.996 Å.
+- *Numbers of the entries below that moved:* NAC refitted without Al1, Na1 or F3
+  puts the top difference peak 0.010, 0.152 and 0.117 Å from the site (0.010,
+  0.153 and 0.117 of d_min; it was 0.008, 0.122 and 0.113). The 51-site probe was
+  rebuilt, and with the rule off it gives the old numbers again; with it on, 49 of
+  51 within 0.25·d_min as before, the worst 0.195 Å (NAC Ca1). The audit rows carry
+  the new numbers.
+- *Refusals:* a phase fitted by Pawley beside Rietveld ones was refused for having
+  no observed share; a time-of-flight bank was refused by naming an internal
+  method; the result of a fit, or a joint refinement, was told to "call fit()
+  first". Each now names its own reason.
+- *Held:* 16 structures, X-ray and neutron: every observed map has its space
+  group's symmetry to 1e-13 σ, and a model partitioning its own pattern leaves no
+  difference density.
+
 ### 2026-12-09 — every task done: `rx.fourier_maps` is public and provisional, with its Theory chapter and its audit rows
 
 A converged Rietveld fit's observed and difference Fourier maps are now one

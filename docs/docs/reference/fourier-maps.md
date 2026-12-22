@@ -40,8 +40,10 @@ Each axis is then rounded up to a length with no prime factor above 5, which is 
 
 It refuses, before computing anything:
 
-- a refinement that has not been fitted (`RuntimeError`);
+- a `Refinement` that has not been fitted (`RuntimeError`), or any other object, such as the result `fit` returned or a `JointRefinement` (`TypeError`);
 - a model in Le Bail or Pawley mode, which has no structural partition (`ValueError`);
+- a time-of-flight bank, whose counts are not yet shared out among the reflections (`NotImplementedError`);
+- a phase of a Rietveld fit that was not fitted from its structure, by Pawley or with extracted intensities held (`ValueError`);
 - a fit with several phases and no `phase` (`ValueError`, listing the phases), rather than mapping the first;
 - a `phase` out of range (`IndexError`), or one that is not an integer (`TypeError`);
 - a magnetic or modulated phase, whose intensities carry a term the nuclear phase does not describe (`NotImplementedError`);
@@ -61,7 +63,7 @@ It also raises `ValueError` once the counts are shared out, where no reflection 
 | `FourierMaps.d_min` | the shortest d among the reflections used, in Å; it sets the maps' resolution |
 | `FourierMaps.grid_step` | the largest spacing of the grid the maps were drawn on, in Å |
 | `FourierMaps.n_reflections` | the unique reflections with an observed share |
-| `FourierMaps.n_unobserved` | the reflections the partition gave no share, left out of both maps: no profile in the fitted range, or a calculated intensity this model makes exactly zero |
+| `FourierMaps.n_unobserved` | the reflections the partition gave no share, left out of both maps, with those centred more than half their FWHM off the fitted data: no profile in the fitted range, or a calculated intensity this model makes exactly zero |
 | `FourierMaps.units` | `"e/Å³"` for X-rays, `"fm/Å³"` for neutrons |
 | `FourierMaps.phase_convention` | which phase the coefficients carry, and whether it is exact (exact when the source declares no f″) |
 | `FourierMaps.caveats` | the model bias, the resolution and the omitted F(000), each as a sentence; for neutrons also that negative density is real for a species with a negative scattering length |

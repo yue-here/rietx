@@ -51,8 +51,8 @@ and the evidence for an atom placed there is the refit with it.
 over the cell.  That σ is the map's own spread, signal and noise together, so
 on a difference map with a large real peak it understates that peak's
 significance.  It is not a counting-statistics esd, and it is not a bar: the
-complete 11-BM NAC model leaves difference peaks to about 5σ of its own map
-(WP-1901's handover), so what significance an atom needs is the reader's call.
+complete 11-BM NAC model leaves difference peaks to about 3σ of its own map,
+and a lab fluorapatite fit to 4.6σ (WP-1901's handover), so what significance an atom needs is the reader's call.
 """
 
 from __future__ import annotations
@@ -65,6 +65,8 @@ import numpy as np
 from ..crystallography.lattice import cell_volume, d_spacings, direct_metric_tensor
 from ..crystallography.structure_factor import structure_factors_ab
 from ..crystallography.symmetry import expand_positions, reflection_orbits, resolve_group
+from ..optimize.statistics import measured_reflections
+from ..schemas.pattern import is_tof_model
 
 if TYPE_CHECKING:
     from ..model.forward import CompiledModel
@@ -137,7 +139,11 @@ class FourierMaps:
     the maps were drawn on, which the no-aliasing rule may make finer than
     the step asked for; ``n_reflections`` counts the unique reflections with
     an observed share, ``n_unobserved`` those the partition could give none,
-    left out of both maps.  A reflection has no share when its calculated
+    left out of both maps, with those whose top the data do not hold: centred
+    past an end of the fitted range or in an excluded region, by more than half
+    the peak's FWHM (:func:`~rietx.optimize.statistics.measured_reflections`).
+    Such a reflection's share is the counts under a tail over that tail's
+    calculated ones, noise over almost nothing.  A reflection has no share when its calculated
     counts W_k are zero, for either of two causes: no profile in the fitted
     range (a dead position, an empty frozen window), or a |F_calc|² that this
     model makes exactly zero.  The second is model bias at its strongest: a
@@ -181,8 +187,14 @@ def fourier_maps(refinement: Refinement, phase: int | None = None, *,
     (``FourierMaps.caveats``).  The evidence for an atom placed on a peak is
     the refit with it.  Provisional (WP-1901): the fields may still change.
     """
-    model = getattr(refinement, "_model", None)
-    answer = getattr(refinement, "_answer", None)
+    from ..refine import Refinement
+
+    if not isinstance(refinement, Refinement):
+        raise TypeError(
+            f"fourier_maps got {type(refinement).__name__}: pass the Refinement "
+            "that ran the fit (ref, not the result ref.fit() returned); a joint "
+            "or a sequential fit's maps are not built")
+    model, answer = refinement._model, refinement._answer
     if model is None or answer is None:
         raise RuntimeError("fourier_maps needs a fitted Refinement: call fit() first")
     return fourier_maps_from_model(model, answer["values"], answer["structure"],
@@ -201,8 +213,19 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
         raise ValueError(
             "a Fourier map needs the structural model's partition of the data; "
             f"this model's mode is {model.mode!r}, which carries no phases")
+    if is_tof_model(model):
+        raise NotImplementedError(
+            "a Fourier map of a time-of-flight bank is not built: its counts are "
+            "not yet shared out among the reflections (yue-here/rietx issue #193)")
     phase = _phase_index(phase, len(model.phases), structure)
     cp = model.phases[phase]
+    if cp.mode != "rietveld" or cp.f2_table is not None:
+        how = ("holds extracted intensities" if cp.f2_table is not None
+               else f"was fitted by {'Pawley' if cp.mode == 'pawley' else cp.mode}")
+        raise ValueError(
+            f"phase {phase} ({structure.phases[phase].name!r}) {how}, not from its "
+            "structure, so nothing gives its reflections a phase; a Fourier map "
+            "needs a phase fitted from its structure")
     refl = cp.reflections
     if refl.satellite_order is not None or cp.magnetic is not None \
             or cp.nuclear_mask is not None:
@@ -216,7 +239,8 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
     cell = tuple(float(values[f"phases.{phase}.cell.{k}"]) for k in _CELL_KEYS)
     i_obs, i_calc = model.structure_intensity_partition(values)[phase]
     mult = np.asarray(refl.multiplicity, dtype=np.float64)
-    live = np.isfinite(i_obs) & np.isfinite(i_calc)
+    live = (np.isfinite(i_obs) & np.isfinite(i_calc)
+            & measured_reflections(model, values, phase))
     if not np.any(live):
         raise ValueError("no reflection of this phase has an observed share")
     f_obs = np.sqrt(np.maximum(i_obs[live], 0.0) / mult[live])
@@ -273,7 +297,7 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
         f"resolution: reflections to d_min = {d_min:.3f} Å, "
         f"{int(live.sum())} with an observed share and "
         f"{int((~live).sum())} without, which are left out of both maps "
-        "(no profile in the fitted range, or a |F_calc|² this model makes "
+        "(centred off the fitted data, or a |F_calc|² this model makes "
         "exactly zero, which hides from the difference map what the model "
         "lacks there)",
         "F(000) is omitted: each map has zero mean over the cell",

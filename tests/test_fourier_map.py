@@ -27,6 +27,7 @@ from rietx.crystallography.lattice import d_spacings, direct_metric_tensor
 from rietx.crystallography.structure_factor import structure_factors_ab
 from rietx.crystallography.symmetry import expand_positions, get_spacegroup
 from rietx.model.forward import compile_model
+from rietx.model.forward_tof import compile_tof_model
 from rietx.params.vector import ParameterTable
 from rietx.schemas.instrument import Dispersion
 from rietx.solve.fourier import (
@@ -224,6 +225,13 @@ def test_an_unfitted_refinement_is_refused():
         fourier_maps(ref)
 
 
+def test_the_result_of_a_fit_in_place_of_its_refinement_is_refused_by_name():
+    """``ref.fit()`` returns a result, the object at hand when a map is wanted.
+    Told to "call fit() first", a caller who has would fit again for nothing."""
+    result = rx.RefinementResult.model_construct()
+    with pytest.raises(TypeError, match="got RefinementResult: pass the Refinement"):
+        fourier_maps(result)
+
 
 def test_the_entry_point_is_exported_from_rietx():
     """The public route is ``rx.fourier_maps``, declared provisional."""
@@ -262,9 +270,80 @@ def test_a_fit_with_several_phases_and_none_named_is_refused(nac_noiseless):
     assert "Na1" not in {p.nearest_atom for p in maps.observed.peaks}
 
 
+@pytest.mark.xdist_group("nac-noiseless")
+def test_a_phase_not_fitted_from_its_structure_is_refused(nac_noiseless):
+    """Beside a Rietveld phase, a Pawley phase and one holding extracted
+    intensities (WP-2321) have no structure behind their |F|², so no phases.
+    The extracted one was mapped on its placeholder atoms' phases, and its top
+    peak was the placeholder; the Pawley one was refused for having no
+    observed share."""
+    from rietx.schemas.structure import ExtractedIntensities
+
+    def _two_phases(**update):
+        second = _nac_structure().phases[0].model_copy(
+            update={"name": "unsolved", **update})
+        return rx.Structure(phases=[*_nac_structure().phases, second])
+
+    refl = _nac_model(_nac_structure(), nac_noiseless)[0].phases[0].reflections
+    table = ExtractedIntensities(hkl=[tuple(int(i) for i in h) for h in refl.hkl],
+                                 f_squared=[1.0] * len(refl.hkl))
+    for update, how in (({"intensities": "pawley"}, "Pawley"),
+                        ({"intensities": "extracted", "extracted_intensities": table},
+                         "extracted intensities")):
+        structure = _two_phases(**update)
+        model, values = _nac_model(structure, nac_noiseless)
+        with pytest.raises(ValueError, match=rf"'unsolved'\) .*{how}"):
+            fourier_maps_from_model(model, values, structure, phase=1)
+        assert fourier_maps_from_model(model, values, structure, phase=0).phase != "unsolved"
+
+
+def test_a_reflection_centred_off_the_data_stays_out_of_the_maps():
+    """Only the tail of a reflection centred past the last channel is on the
+    data, and its observed share is that tail's counts over the tail's
+    calculated ones: noise over almost nothing, up to 5 times |F_calc|² here.
+    Eight to ten such reflections outweighed the other 110 in the difference
+    map of a *right* model, raising its σ about 25-fold.
+
+    NAC's own pattern to 23.7° with counting noise on a flat background, read
+    by the model that made it, nothing refitted."""
+    structure = _nac_structure()
+    tt = np.linspace(2.0, 23.7, 6000)
+
+    def _model(intensity):
+        return _nac_model(structure, PatternData(two_theta=tt.tolist(),
+                                                 intensity=intensity.tolist()))
+
+    model, values = _model(np.zeros(len(tt)))
+    y = np.asarray(model.evaluate(values))
+    structure.phases[0].scale.value *= 1e4 / y.max()
+    counts = np.random.default_rng(0).poisson(1e4 / y.max() * y + 50.0) - 50.0
+    model, values = _model(counts.astype(np.float64))
+    maps = fourier_maps_from_model(model, values, structure)
+
+    d = np.asarray(d_spacings(model.phases[0].reflections.hkl, *maps.cell))
+    centre = 2.0 * np.degrees(np.arcsin(WAVELENGTH / (2.0 * d)))
+    on_data = centre <= tt[-1]
+    assert (~on_data).sum() > 4  # the positive arm: the compile holds such rows
+    assert maps.n_reflections == on_data.sum()
+    assert maps.n_unobserved == (~on_data).sum()
+    assert maps.d_min == d[on_data].min()
+    assert maps.difference.sigma < 0.02 * maps.observed.sigma  # 0.22 with them in
+
+
+def test_a_time_of_flight_bank_is_refused():
+    """The observed intensities are not partitioned on a TOF bank yet; the
+    refusal names the map and not the method that is missing."""
+    from tests.test_forward_tof import bank, blank_pattern, silicon, values_of
+
+    structure, instrument = silicon(), bank()
+    model = compile_tof_model(structure, instrument, blank_pattern())
+    with pytest.raises(NotImplementedError, match="time-of-flight bank"):
+        fourier_maps_from_model(model, values_of(structure, instrument), structure)
+
+
 # ---------------------------------------------------------------- real data
 # The distance a difference peak may sit from the atom the model lacks, as a
-# fraction of d_min.  Measured on NAC's three removals (0.008-0.122), not tuned
+# fraction of d_min.  Measured on NAC's three removals (0.010-0.153), not tuned
 # to pass; on the noiseless pattern minus F3 the partial model's phases alone
 # leave 0.125 Å, a floor of the map and not of the refit.  Tier 3.
 D_MIN_FRACTION = 0.25
@@ -322,8 +401,8 @@ def test_nac_minus_one_atom_shows_it_as_the_top_difference_peak(nac_fits, remove
     complete model's map holds.  Measured distances to the site are in
     WP-1901's handover.  The distance bar is a fraction of ``d_min``, the
     resolution of a map: ``D_MIN_FRACTION`` (a quarter, tier 3: ours, read off
-    three removals on one dataset, the measured fractions are 0.008, 0.122
-    and 0.113 at d_min 0.976 Å).  A fixed 0.10 Å held for Al1 alone.
+    three removals on one dataset, the measured fractions are 0.010, 0.153
+    and 0.117 at d_min 0.996 Å).  A fixed 0.10 Å held for Al1 alone.
     """
     structure, maps = nac_fits
     m = maps[removed]

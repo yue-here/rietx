@@ -35,6 +35,14 @@ model makes $|F_c|^2$ exactly zero. The second case hides from the difference
 map the density the model lacks there: a partial model that extinguishes a
 class of reflections passes none of their intensity to the map.
 
+A reflection whose top the data do not hold is left out as well: one centred
+past an end of the fitted range, or in an excluded region, by more than half its
+peak's FWHM. Only its tail is on the data, and the ratio of the counts under a
+tail to the tail's calculated counts is mostly noise, so a few such reflections
+can outweigh all the measured ones in a difference map.
+
+{source}`rietx.optimize.statistics.measured_reflections`
+
 The phase of each coefficient is the model's, $\varphi(\mathbf{h}) = \arg
 A(\mathbf{h})$ with $A$ the real-amplitude sum of {eq}`int-AB`. It is computed
 for every member of each reflection's Laue orbit, Friedel mates included, rather
