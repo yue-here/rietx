@@ -698,8 +698,8 @@ def test_the_topas_writer_refuses_the_nine_in_either_setting(bns, transform, tmp
     assert "p1_expand='auto'" in message and "mag_space_group 1.1" in message
     # what rietx #2322 measured, not a claim that nothing is known: TOPAS 6
     # builds the published setting, for two of the nine
-    assert "TOPAS 6 builds the published setting" in message
-    assert "for 27.80 and 16.3" in message and "other seven" in message and "not established" not in message
+    assert "For 27.80 and 16.3, TOPAS 6 builds the published setting" in message
+    assert "other seven" in message and "not established" not in message
     _assert_the_two_quoted_lists_are_the_two_settings(bns, message)
     number_route = re.findall(r"(?:operations|exchanged:) " + _QUOTED_LIST,
                               _refusal(bns))
