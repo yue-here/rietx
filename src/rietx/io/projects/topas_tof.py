@@ -95,8 +95,7 @@ LN1000 = math.log(1000.0)
 BARN_PER_FM2 = 0.01
 #: Where a law is sampled to decide whether rietx's reproduces it (Å).  It is
 #: judged on out to the ``start_X`` and ``finish_X`` the file states as well
-#: (:func:`_departs`; a width only where :func:`_bends` says its range matters),
-#: and here alone on a side where it states none, or none this reader can read.
+#: (:func:`_departs`; :func:`_judged_at` for which d), and here alone on a side where it states none, or none this reader can read.
 _D_SAMPLE_RANGE = (0.25, 8.0)
 #: How many d the law is sampled at.  A sum of n distinct real powers of d that
 #: vanishes at n distinct positive d vanishes everywhere (Descartes' rule of
@@ -248,8 +247,7 @@ def _bends(law, seen: frozenset = frozenset()) -> bool:
     law on one range says nothing of another for such a law.  A macro's, a
     number and rietx's own form are not one; nor is a root, which is read as
     the power it is (so ``Sqrt((10 - D_spacing)^2)`` is not seen as ``Abs``).
-    Only a width asks: its own laws are roots, whose rounding grows past the
-    range they were fitted on (:func:`_departs`)."""
+    Asked only below the fitted range (:func:`_judged_at`)."""
     if not isinstance(law, _Eq):
         return False
     toks, names = law.toks, law.names
@@ -291,10 +289,14 @@ def _sampled(law) -> np.ndarray:
     """``law`` on the fitted range, or :class:`_Unreadable` where it has no
     real value at one of its d."""
     try:
-        return np.array([law(d) for d in _D_SAMPLES])
+        with np.errstate(all="ignore"):
+            out = np.array([law(d) for d in _D_SAMPLES])
+        if not np.all(np.isfinite(out)):
+            raise ValueError("not a finite number")
     except (ValueError, ZeroDivisionError, OverflowError) as exc:
         raise _Unreadable(f"no value over d = {_D_SAMPLE_RANGE[0]:g} to "
                           f"{_D_SAMPLE_RANGE[1]:g} Å: {exc}") from exc
+    return out
 
 
 def _exact_fit(values: np.ndarray, basis: list) -> np.ndarray | None:
@@ -640,12 +642,22 @@ def _beyond(bank) -> np.ndarray:
     return d[(d < lo) | (d > hi)]
 
 
+def _judged_at(bank, law) -> np.ndarray:
+    """The d of :func:`_beyond` a rate, a width or a fraction is judged at.  All
+    of them where ``law`` bends (:func:`_bends`); where it is made of powers and
+    roots, those past the long end alone.  Under the short end a term in 1/d⁴
+    and the ratio of two small widths magnify the rounding of the fit past
+    :data:`_EXACT`, and would refuse rietx's own law."""
+    d = _beyond(bank) if isinstance(law, _Eq) else np.empty(0)
+    return d if _bends(law) else d[d > _D_SAMPLE_RANGE[1]]
+
+
 def _departs(stated, built, reached) -> str | None:
     """Where a law that agrees with rietx's on :data:`_D_SAMPLE_RANGE`
     leaves it on the range the file states, as words for a refusal; ``None``
     where it does not.  ``stated(d)`` is what the file makes of it and
     ``built(d)`` what the bank does, compared as on the fitted range at each d
-    ``reached`` (:func:`_beyond`).
+    ``reached`` (:func:`_beyond`, :func:`_judged_at`).
 
     The ends are placed with the calibration read there.  That is safe for
     ``pk_xo`` too: if its equation agrees with that calibration at the d found
@@ -1031,7 +1043,7 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
         sign = 1.0 if side == "late" else -1.0
         if eq is not None and (why := _departs(
                 lambda d: sign * LN1000 / eq(d), lambda d: c0 + c1 * basis(d),
-                _beyond(bank))):
+                _judged_at(bank, eq))):
             law = "α₀ + α₁/d" if side == "early" else "β₀ + β₁/d⁴"
             bank.refuse(f"{side}-side exponential", f"its rate is not {law}: "
                         f"it {why}")
@@ -1070,7 +1082,8 @@ def _profile_flags(bank, scopes) -> None:
 
 def _widths_to_profile(bank, fwhm_law, eta_law) -> None:
     try:
-        pairs = [_tch_inverse(fwhm_law(d), eta_law(d)) for d in _D_SAMPLES]
+        fwhm, eta = _sampled(fwhm_law), _sampled(eta_law)
+        pairs = [_tch_inverse(w, e) for w, e in zip(fwhm.tolist(), eta.tolist())]
     except (ValueError, ZeroDivisionError, OverflowError) as exc:
         bank.refuse("peak width", str(exc))
         return
@@ -1102,15 +1115,11 @@ def _widths_to_profile(bank, fwhm_law, eta_law) -> None:
     def fraction(eta):
         return min(max(eta, 0.0), 1.0)      # as `_tch_inverse` reads one outside
 
-    # a fraction held to 0 or 1 on the fitted range may leave it further out
-    held = isinstance(eta_law, _Eq) and any(
-        abs(eta - fraction(eta)) > _EXACT for eta in map(eta_law, _D_SAMPLES))
-    reached = _beyond(bank)
     if why := (_departs(fwhm_law, lambda d: built(d)[0],
-                        reached if _bends(fwhm_law) else ())
+                        _judged_at(bank, fwhm_law))
                or _departs(lambda d: fraction(eta_law(d)),
                            lambda d: fraction(built(d)[1]),
-                           reached if held or _bends(eta_law) else ())):
+                           _judged_at(bank, eta_law))):
         bank.refuse("peak width", "the FWHM and Lorentzian fraction the file "
                     "states are not a TCH pseudo-Voigt of σ² = σ₀ + σ₁d² + σ₂d⁴ "
                     f"and γ = γ₀ + γ₁d + γ₂d²: the law {why}")

@@ -407,6 +407,30 @@ def test_a_calibration_is_judged_by_its_values_whatever_it_is_written_with(
         assert [c for c, _ in bank.refused] == refused
 
 
+@pytest.mark.parametrize("term", [
+    " + 0.001 (Sqrt((10 - D_spacing)^2) + D_spacing - 10)", " + (D_spacing/20)^30"])
+@pytest.mark.parametrize("law, construct", [
+    ("f", "peak width"), ("l", "peak width"), ("a", "early-side exponential"),
+    ("b", "late-side exponential")])
+def test_a_law_of_powers_and_roots_is_judged_past_the_long_end(
+        tmp_path, law, construct, term):
+    """A kink at 10 Å and a power under 1e-9 at 8 Å, both without a function."""
+    for ends, refused in (("start_X 5000 finish_X 260000", [construct]),
+                          ("start_X 5000 finish_X 30000", [])):
+        assert [c for c, _ in _judged(tmp_path, ends, **{law: term})[1].refused] == refused
+
+
+@pytest.mark.parametrize("rate", ["0.03 + 1e-16 / D_spacing^4",
+                                  "0.71553975528362934 + 3.0353221052651159e-11 / D_spacing^4"])
+def test_a_small_decay_term_is_not_refused_for_its_rounding(tmp_path, rate):
+    """1/d⁴ at 0.0078 Å is a million times that at 0.25 Å, and so is what the
+    fit rounds β₁ by."""
+    shape = _LAWS.format(**dict.fromkeys("flab", "")).replace(
+        "0.03 + 0.002 / D_spacing^4", rate)
+    head = _HEAD.replace("start_X 5000", "start_X 0")
+    assert not _bank(tmp_path, head=head, phase=_PHASE + shape)[1].refused
+
+
 def test_a_fraction_held_to_zero_is_judged_where_it_leaves_it(tmp_path):
     """Negative over 0.25 to 8 Å, which a pseudo-Voigt reads as Gaussian, and
     0.6 at 15 Å: no function of D_spacing, and no Gaussian."""
@@ -420,6 +444,10 @@ def test_a_fraction_held_to_zero_is_judged_where_it_leaves_it(tmp_path):
 
 
 @pytest.mark.parametrize("law, construct, term", [
+    ("t", "pk_xo", " + (4 - D_spacing)^0.5"), ("t", "pk_xo", " + 1/(D_spacing - 8)"),
+    ("t", "pk_xo", " + D_spacing^400"), ("f", "peak width", " + (4 - D_spacing)^0.5"),
+    ("l", "peak width", " + 1/(D_spacing - 8)"),
+    ("a", "early-side exponential", " + 0.01 (4 - D_spacing)^0.5"),
     ("t", "pk_xo", " + (1 - Ln(D_spacing))^0.5"),
     ("b", "late-side exponential", " + 0.01 (1 - Ln(D_spacing))^0.5"),
     ("b", "late-side exponential", " + 0.01 Ln(4 - D_spacing)")])
