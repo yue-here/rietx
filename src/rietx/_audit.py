@@ -1106,7 +1106,7 @@ ROWS: tuple[Row, ...] = (
                   "the value sits on the restored limit; its level is computed, so it keeps "
                   "no response until split")),
     Row("DISPERSION_NEGLECTED", "code"),
-    Row("DISTORTION_READING_UNDECIDED", "code", tier=1, ambiguity=1,
+    Row("DISTORTION_READING_UNDECIDED", "code", tier=1, ambiguity=3,
         response="warning",
         responds=("do not quote the block totals as the size of the distortion before deciding: "
                   "keep the refined amplitudes, or set an equivalent vector and refit"),
@@ -1121,9 +1121,11 @@ ROWS: tuple[Row, ...] = (
                   "(distortion.py fitted_reading; report/distortion.py _reading_undecided). "
                   "Verified on synthetic children only (hexagonal P 1 and P 3 m 1, cubic P 1, "
                   "tests/test_mode_pairing.py); no real fit has reached it"),
-        grounds=("Arithmetic: equal lengths do not rank two images, and amplitudes that do not "
-                 "rebuild the atoms describe another crystal, so nothing is taken and the "
-                 "caller decides")),
+        grounds=("the pattern cannot tell: the vectors left open describe one crystal, so they "
+                 "give the same pattern and chi2, and which one to quote is a convention of the "
+                 "caller's. It reports and stops. The firing tests are arithmetic, and "
+                 "amplitudes that do not rebuild the atoms describe another crystal, so those "
+                 "are never offered")),
     Row("DISTORTION_LATTICE_SHIFTED", "code", tier=1, ambiguity=1,
         evidence=("fires when the fitted structure of a child on mode amplitudes, "
                   "paired with the record's reference images as mode_amplitudes pairs a "
@@ -10245,7 +10247,7 @@ ROWS: tuple[Row, ...] = (
                   "an explicit range on the Parameter, and sets no limit itself "
                   "(schemas/migrate.py _restored_note)")),
     Row("DISPERSION_NEGLECTED.suggestion", "suggestion", value=1),
-    Row("DISTORTION_READING_UNDECIDED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+    Row("DISTORTION_READING_UNDECIDED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("leaves the choice to the caller: keep the parameters' own amplitudes, or the "
                   "one call that writes a shorter vector, each with its length. The vector is given "
                   "only where it was checked to rebuild the crystal to _RESIDUAL_TOL and is read as "
