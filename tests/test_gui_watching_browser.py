@@ -114,16 +114,18 @@ def test_the_window_follows_a_fit_from_before_it_exists(opened, agent, tmp_path,
     agent.do("p.refinement.set_vary(['instrument.zero_shift'], False)")
     expect(rows).to_have_count(2, timeout=WAIT)
 
-    # the fit is held while a stage runs, so the window is seen mid-fit
-    agent.start("p.fit(events=slow)")
+    # the fit stands at its second stage, so the window is seen mid-fit
+    agent.start("p.fit(events=held('stage_start'))")
+    steps = agent.steps()
+    next(steps), next(steps)
     stop = page.get_by_role("button", name="Stop", exact=True)
     expect(stop).to_be_visible(timeout=WAIT)
     expect(page.locator(".graphs .gtitle")).to_contain_text("Rwp", timeout=WAIT)
-    during = rows.count()
-    assert agent.answer() == "ok"
+    expect(rows).to_have_count(3, timeout=WAIT)  # the start, the edit and one stage
+    assert agent.let_go() == "ok"
     expect(_status(page)).to_have_text(
         re.compile(r"^Last fit finished: Rwp \d+\.\d\d %, [\d.]+ s$"), timeout=WAIT)
-    assert rows.count() > during > 1
+    assert rows.count() > 3
     expect(stop).to_be_hidden()
 
     # the Console has the edit's call and the fit's stages
@@ -300,12 +302,14 @@ def test_stop_asks_before_it_ends_the_other_fit(opened, agent, tmp_path, pattern
     _project(root, pattern_file)
     agent.do(f"p = rx.Project.open({str(root)!r})")
     page = opened(root)
-    agent.start("p.fit(events=lambda e: time.sleep(0.1))")
+    agent.start("p.fit(events=held('stage_start'))")
+    assert agent.answer() == "held stage_start"
     stop = page.get_by_role("button", name="Stop", exact=True)
     expect(stop).to_be_visible(timeout=WAIT)
     stop.click()
-    page.get_by_role("menuitem", name="Stop the other process's fit").click()
-    assert agent.answer() == "RefinementCancelled"
+    with page.expect_response("**/api/cancel"):
+        page.get_by_role("menuitem", name="Stop the other process's fit").click()
+    assert agent.let_go() == "RefinementCancelled"
     expect(_status(page)).to_have_text("Last fit stopped", timeout=WAIT)
 
 
@@ -354,7 +358,8 @@ def test_both_bars_keep_one_baseline(opened, agent, tmp_path, pattern_file, dens
     expect(page.get_by_role("button", name="Back to live")).to_be_visible(timeout=WAIT)
     assert len(_lined_up(page, "header.topbar", "an older step")) >= 4
     # the stage is held as it starts, so the words stand still to be measured
-    agent.start("p.fit(events=lambda e: e['kind'] == 'stage_start' and time.sleep(4))")
+    agent.start("p.fit(events=held('stage_start'))")
+    assert agent.answer() == "held stage_start"
     expect(page.get_by_role("button", name="Stop", exact=True)).to_be_enabled(timeout=WAIT)
     page.wait_for_timeout(500)
     _lined_up(page, "footer.statusbar", "running")
@@ -368,8 +373,9 @@ def test_both_bars_keep_one_baseline(opened, agent, tmp_path, pattern_file, dens
       return [w.left - r.left, r.right - w.right];
     }""")
     assert inset[0] <= 10.5 and inset[1] >= inset[0] - 0.5, inset
-    ask.click()
-    assert agent.answer() == "RefinementCancelled"
+    with page.expect_response("**/api/cancel"):
+        ask.click()
+    assert agent.let_go() == "RefinementCancelled"
 
 
 def test_a_series_is_watched_on_the_series_graphs(opened, agent, tmp_path, pattern_file):
@@ -384,7 +390,9 @@ def test_a_series_is_watched_on_the_series_graphs(opened, agent, tmp_path, patte
     agent.start("s = rx.refine_sequential([data] * 8, p.refinement.structure,"
                 " p.refinement.instrument, x=range(300, 380, 10), x_label='T (K)',"
                 f" label='heating ramp', telemetry={str(where)!r},"
-                " events=lambda e: e['kind'] == 'stage_end' and time.sleep(1.5))")
+                " events=held('fit_start'))")
+    steps = agent.steps()
+    next(steps), next(steps), next(steps)  # two patterns have landed
     rows = page.locator(".steppane table.places tbody tr")
     expect(rows).to_have_count(8, timeout=WAIT)
     expect(page.locator(".topbar .name")).to_have_text("heating ramp")
@@ -404,11 +412,12 @@ def test_a_series_is_watched_on_the_series_graphs(opened, agent, tmp_path, patte
         expect(page.get_by_role("button", name=name)).to_have_count(0)
     # Stop asks first, and what landed stays
     page.locator(".stopslot button").click()
-    page.get_by_role("menuitem", name="Stop the other process").click()
-    assert agent.answer() == "ok"  # a stopped series returns what it has
+    with page.expect_response("**/api/cancel"):
+        page.get_by_role("menuitem", name="Stop the other process").click()
+    assert agent.let_go() == "ok"  # a stopped series returns what it has
     expect(_status(page)).to_contain_text("Last series stopped", timeout=WAIT)
     page.locator(".steps .step", has_text=re.compile("Run")).click()
-    expect(page.locator(".steppane .status")).to_contain_text(re.compile(r"Stopped after \d of 8 fits"))
+    expect(page.locator(".steppane .status")).to_contain_text("Stopped after 2 of 8 fits")
     _tab(page, "Trends").click()
     expect(page.locator(".graphs .stack")).to_be_visible()
 
