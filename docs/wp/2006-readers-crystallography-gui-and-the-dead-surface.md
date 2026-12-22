@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-22 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; Yue approved the two CIF angle constants and the hkl-grid ceiling (2026-12-22, dates not yet in the table), two constants still wait on him, `TWIN_DISTANCE` is to be measured, Ruling 15 remains; PR #NNNN closed 15 numbers' rows with tests, removed two, and built the export dialog's `.instprm`; four thresholds wait on Yue
+Milestone: generality · Status: 🔄 2026-12-22 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; Yue approved the two CIF angle constants and the hkl-grid ceiling (2026-12-22, dates not yet in the table), two constants still wait on him, `TWIN_DISTANCE` is to be measured, Ruling 15 remains; PR #2524 closed 15 numbers' rows with tests, removed two, and built the export dialog's `.instprm`; four thresholds wait on Yue
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -193,9 +193,9 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
       2026-12-17 (WP-2378) that a person exports "just without those settings", and
       WP-2378's settled item 6 missed this refusal. `write_gsas2_instprm` takes the
       `strict=` keyword its siblings have. Found by the blind check of 2026-12-22.
-      (2026-12-22, PR #NNNN.)
+      (2026-12-22, PR #2524.)
 - [x] The tests that close the gui, io, fullprof, topas and first crystallography rows of
-      `2006-batch/tiers.md` § Left at `unaudited` (2026-12-22, PR #NNNN).
+      `2006-batch/tiers.md` § Left at `unaudited` (2026-12-22, PR #2524).
 - [ ] `fullprof._USER_B_ATOL_FM`: its named test needs a FullProf 8.20 run.
 - [ ] Yue: tier 3 with his date for `gui.imports.MAX_UPLOAD_BYTES`, `dif._MIN_ROWS` and
       `peaklist._MIN_ROWS`, and `LINE_DISPERSION_TOL` kept, or replaced by one |F|² per line.
@@ -332,7 +332,7 @@ reading defaults.
 
 ## Handover log
 
-- **2026-12-22** — PR #NNNN, by a second ghostshift runner (shift c4aacd). Fifteen small
+- **2026-12-22** — PR #2524, by a second ghostshift runner (shift c4aacd). Fifteen small
   numbers in the file readers, the GUI and the crystallography code now each have a test that
   says what the number protects, and the audit table says why it is the value it is. Two more
   numbers turned out to protect nothing and are gone. A project whose instrument has no stated
@@ -363,7 +363,11 @@ reading defaults.
   0.005 and 0.02), and `PREVIEW_POINTS`' peak test with plain thinning in place of the bucket
   extremes. `LETTER_CACHE`, `DEFAULT_RADIUS_MM` and `HEAD_BYTES` hold at every value their
   tests try, which is their claim; the `HEAD_BYTES` test also sees a 1 kB window fail.
-  *Measured* (`.venv [dev]`, win32, Python 3.12): MEASURED
+  *Measured* (`.venv [dev]`, win32, Python 3.12): the fast selection gives 19637 passed,
+  624 skipped, 31 xfailed, 0 failed, in 15 min beside other sessions. `main` was not run for a
+  baseline. The 24 added fast tests cost 8.4 s, and the slowest is 2.1 s. One added test is
+  slow (`test_the_sniff_window_decides_no_committed_file`, about 10 s) and passed alone. The
+  full suite was not run here, since no fitted number should move.
   Line sharing over Z = 3-98 at six anodes: what passes moves a lone atom's Kα1 + Kα2 intensity
   by at most 2.4 %. For Cu Kβ (1.39222 Å) beside Kα1, 67 elements are refused and 2 more fall in
   an edge interval. Six of the 67 have an edge between the lines. The change in |f|² is 0.4 % for
