@@ -207,6 +207,8 @@ entries at the time):
   `-n auto` (macOS arm64, `[dev]`), where it failed once on a branch that does
   not touch site classes. `tests/CLAUDE.md` § Budgets in tests asks for a
   budget several times the serial cost, or a count-based assertion.
+  *Fixed 2026-12-22 by WP-2413*: the cost was a cubic sum in `count_site_assignments`, now
+  0.64 s against the 15 s. Delete this item on arrival.
 
 ## Non-goals
 

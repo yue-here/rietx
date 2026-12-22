@@ -392,6 +392,8 @@ A suggestion naming a parameter the geometry force-fixes would be one nobody can
 `flat_plate_transmission` models neither displacement nor transparency.
 On that geometry a `cos_theta` or `sin_2theta` trend is reported as a shape with no action.
 The diagnosis, a flat specimen off the axis, is right, and there is no parameter a suggestion could free.
+The `alternatives` of `reindex_or_recheck_cell`, and of an impurity suggestion capped because a shift explains its peaks, list the same geometry's position errors.
+A capillary with no `goniometer_radius_mm` holds both offsets, and the rationale of a suggested offset says so.
 
 When Layer 1 abstains, the model-free suggestions still stand: an impurity phase for strong unmatched peaks, `reindex_or_recheck_cell` for widespread validity failures, `collect_better_data` on a `resolution_limited` abstention, and the texture and background suggestions.
 An impurity is suggested only for an unmatched observed peak above {{ IMPURITY_SIGMA }} esds.
