@@ -228,15 +228,7 @@ The turn changes the direction the fit reports.
 `StageResult.moment_flat_axes` gives the axis per site, `StageResult.moment_turned` lists the sites turned, and the moment's note says the reported direction is one of a cone of equally good ones.
 Quote the angle to the axis, not the direction.
 
-A phase from `magnetic_supercell` refined directly in one `Refinement` has two free columns for each anti-centring pair.
-Only `solve_magnetic` ties them, so the pair gets no esd and `FLAT_DIRECTION`.
-Tie it first with `rietx.crystallography.magnetic.supercell.anti_translation_ties`:
-
-<!-- api-doc: no-exec — it needs a refinement of the child -->
-```python
-for target, source, scale, offset in anti_translation_ties(ref.structure.phases[0]):
-    ref.tie(target, source, scale=scale, offset=offset)
-```
+A `magnetic_supercell` phase refined directly needs its anti-centring pairs tied first: [Refining a supercell phase directly](structure-files.md#refining-a-supercell-phase-directly).
 
 ### An angle at a symmetry direction
 
