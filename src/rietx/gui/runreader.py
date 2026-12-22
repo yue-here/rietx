@@ -6,8 +6,8 @@ answers with the runs to say something about: those begun since the last look an
 those that were still going.  It opens no project and writes nothing.
 
 The agent panel reads the fits in an agent's copies with it
-(``GuiSession.agent_live``).  It is written so that the watching window of
-WP-2391, which reads one project's ``live`` folder, can use it in the same way.
+(``GuiSession.agent_live``), and a watching window reads the project's own
+(``watching.WatchSession``, WP-2391).
 """
 
 from __future__ import annotations

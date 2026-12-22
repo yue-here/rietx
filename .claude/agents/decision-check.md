@@ -39,11 +39,13 @@ outside the repository loads neither.
      widening one is a trigger.
    - Where does it act? Name the fits and the users it reaches, and say what
      it does on a clean fit where nothing is wrong.
-   - The maintainer's question sequence, in order: what the thing is for and
-     how it works; rietx's convention for the same job; what is easiest for an
-     agent; what TOPAS and GSAS-II do; practice outside diffraction; the design
-     ethos (the smallest thing, nothing built before a case needs it). Then
-     weigh them together, and say where a question changed your lean.
+   - The maintainer's question sequence, in order: what happens in the
+     real experiment, reading further where the evidence you were given does
+     not say; what the thing is for and how it works; rietx's convention
+     for the same job; what is easiest for an agent; what TOPAS and GSAS-II do;
+     practice outside diffraction; the design ethos (the smallest thing,
+     nothing built before a case needs it). Then weigh them together, and say
+     where a question changed your lean.
    - Does a measurement's value change the pick? A measurement chooses only
      between options the rules or practice offer. How often a reading occurs
      cannot decide whether to guess it (Rule 1).

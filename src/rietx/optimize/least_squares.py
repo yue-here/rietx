@@ -282,6 +282,15 @@ class LSQOutcome:
     #: LM: :attr:`~.lm.LMOutcome.termination`.  ``""`` only on the
     #: zero-parameter early return, where no criterion was ever consulted.
     termination: str = ""
+    #: the shift test's own reading at the last point it read
+    #: (:attr:`.lm.LMOutcome.gauss_newton_shift`, WP-2317 R6): the largest
+    #: shift over its esd in the undamped step, the esd at χ²_red capped at 1
+    #: and without the Bérar-Lelann factor.  It is the number the stop
+    #: compared with ``shift_tol``, so it can read larger than
+    #: :attr:`max_shift_over_esd`, which reads the same step where the test
+    #: ended the solve against the reported esd.  ``None`` where the test did not run: no
+    #: ``shift_tol``, ``solver="trf"``, or no iteration.
+    shift_over_esd: float | None = None
     #: trial cells refused as degenerate on *either* evaluation path (see
     #: ``crystallography.lattice.DegenerateCellError``, issue #283) rather
     #: than warning about and returning NaN.  ``Cell``'s six parameters
@@ -4952,6 +4961,8 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     status = "converged" if res.status > 0 else ("max_iter" if res.status == 0 else "diverged")
     termination = (res.termination if solver == "lm"
                    else _TRF_TERMINATION.get(res.status, str(res.status)))
+    shift_reading = (getattr(res, "gauss_newton_shift", None) if solver == "lm"
+                     else None)
 
     # esds from the *full* augmented covariance (table ↔ intensity correlation
     # feeds the table esds too), then split: table columns stay in the outcome,
@@ -4966,6 +4977,14 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
             probe, res.x, res.jac, model.n_points, table.free_paths,
             _column_entries([table], [np.arange(n_table)], len(res.x)),
             len(res.x), angle_block=_analytic_angle_block(model, table))
+        if stationary:
+            # the test's own flat-rotation guard (#1576 Q6): a record only,
+            # read here because only here are the table and its free columns
+            # the ones the test ran on.  Imported late: refine imports this
+            # module, and the guard is the flat-moment hold's own probe.
+            from ..refine import _flat_rotation_checks
+            moment_angle_tests = _flat_rotation_checks(
+                model, table, res.x, moment_angle_tests)
         (stderr_full, corr_full, esd_inflation, covariance_error,
          discards, subspace) = _guarded_covariance(
             _without_columns(res.jac, stationary), res.fun, len(res.x),
@@ -5017,7 +5036,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       max_shift_over_esd=_final_shift_over_esd(
                           table, _final_step(tracker, res), stderr_full, corr,
                           n_table),
-                      termination=termination,
+                      termination=termination, shift_over_esd=shift_reading,
                       n_degenerate_cell_probes=cell_guard.n_degenerate,
                       n_lapack_fallbacks=lapack.retries() - lapack_start,
                       covariance_error=covariance_error,
@@ -5536,6 +5555,8 @@ def run_multi_least_squares(models: list[CompiledModel],
     status = "converged" if res.status > 0 else ("max_iter" if res.status == 0 else "diverged")
     termination = (res.termination if solver == "lm"
                    else _TRF_TERMINATION.get(res.status, str(res.status)))
+    shift_reading = (getattr(res, "gauss_newton_shift", None) if solver == "lm"
+                     else None)
 
     stderr = corr = covariance_error = moment_angle_tests = esd_inflation = None
     stderr_full = discards = subspace = corr_full = subspace_full = None
@@ -5584,7 +5605,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                       active_bounds=_active_bounds(res, n_table),
                       max_shift_over_esd=_final_shift_over_esd_multi(
                           mtable, _final_step(tracker, res), stderr, corr),
-                      termination=termination,
+                      termination=termination, shift_over_esd=shift_reading,
                       n_degenerate_cell_probes=cell_guard.n_degenerate,
                       n_lapack_fallbacks=lapack.retries() - lapack_start,
                       covariance_error=covariance_error,

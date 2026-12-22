@@ -99,6 +99,22 @@ def test_tie_equal_ties_each_pattern_to_its_own_source(pair):
     assert _rows(ref)["pattern.0.phases.0.atoms.1.biso"].tie is None
 
 
+def test_a_tie_after_a_joint_pawley_fit_is_accepted_and_held_through_the_next(pair):
+    """#2484's joint case: the tie is judged by the table, never the last
+    fit's mode, and a joint Pawley fit neither moves nor reports the pair."""
+    paths = ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
+    ref = _ref()
+    ref.fit(pair, mode="pawley", plan=_cheap_joint_plan(), telemetry=False)
+    assert ref.tie_equal(paths) == paths[1:]
+    start = [_rows(ref)[p].value for p in paths]
+    result = ref.fit(pair, mode="pawley", plan=_plan(), telemetry=False)
+    assert [_rows(ref)[p].value for p in paths] == start
+    assert not set(paths) & {p.path for p in result.parameters}
+    fitted = ref.fit(pair, plan=_plan(), telemetry=False)
+    got = {p.path: p.value for p in fitted.parameters}
+    assert got[paths[0]] == got[paths[1]] != start[0]
+
+
 @pytest.mark.parametrize(("target", "source", "fragment"), [
     ("phases.0.atoms.1.biso", "pattern.1.phases.0.atoms.0.biso", "one pattern's row"),
     ("pattern.0.phases.0.atoms.1.biso", "pattern.1.phases.0.atoms.0.biso", "different patterns"),
@@ -752,3 +768,51 @@ def test_refit_restarts_at_the_fits_restraint_weight():
                                                       telemetry=False)
     assert restarted.restraints.weight_scale == 0.25
     assert _max_move(first, restarted) < 0.01
+
+
+# --- the declined verbs (2026-12-21) ------------------------------------------
+
+@pytest.mark.parametrize(("verb", "args", "kwargs", "route"), [
+    ("run_stage", ([], Stage("cell", ["phases.*.cell.*"])), {}, "refit(data)"),
+    ("profile_interval", ([], "phases.0.cell.a"), {"level": 0.9}, "one joint fit per grid value"),
+    ("remove_variable", ("B",), {}, "Construct the JointRefinement again"),
+    ("checkout", ("n0001",), {}, "refit(data, result=kept)"),
+])
+def test_a_verb_the_joint_fit_declines_is_refused_by_name(verb, args, kwargs, route):
+    """The parametric milestone's row for WP-2103: each raises before any work,
+    naming the route a joint fit has, called as a single fit's verb is called."""
+    ref = _ref()
+    with pytest.raises(NotImplementedError,
+                       match=rf"^JointRefinement has no {verb}: ") as said:
+        getattr(ref, verb)(*args, **kwargs)
+    assert route in str(said.value)
+
+
+def test_the_routes_the_refusals_name_run(pair):
+    """``run_stage``'s: a plan of one stage starts from the answer and frees
+    that stage's rows alone.  ``checkout``'s: a kept result comes back through
+    ``refit(result=)`` on an object built again, where a row only a later fit
+    refined is at its starting value.  On the same object it stays moved."""
+    ref = _ref()
+    kept = ref.fit(pair, plan=_plan(), telemetry=False)
+    esd = {p.path: p.stderr for p in kept.parameters}["phases.0.cell.a"]
+    biso = _rows(ref)["phases.0.atoms.0.biso"].value
+    one = ref.fit(pair, plan=rx.RefinementPlan(stages=[
+        rx.Stage("mine", ["phases.*.cell.*"])]), telemetry=False)
+    assert [p.path for p in one.parameters if p.vary] == ["phases.0.cell.a"]
+    assert _rows(ref)["phases.0.atoms.0.biso"].value == biso
+    ref.set_values({"phases.0.cell.a": _rows(ref)["phases.0.cell.a"].value + 5 * esd})
+    assert _max_move(kept, ref.refit(pair, result=kept, telemetry=False)) < 0.01
+
+    later = _ref()
+    start = _rows(later)["phases.0.atoms.0.biso"].value
+    kept = later.fit(pair, plan=_cheap_joint_plan(), telemetry=False)
+    assert _rows(later)["phases.0.atoms.0.biso"].value == start
+    later.fit(pair, plan=_plan(), telemetry=False)
+    moved = _rows(later)["phases.0.atoms.0.biso"].value
+    assert moved != start
+    later.refit(pair, result=kept, telemetry=False)
+    assert _rows(later)["phases.0.atoms.0.biso"].value == moved
+    again = _ref()
+    again.refit(pair, result=kept, telemetry=False)
+    assert _rows(again)["phases.0.atoms.0.biso"].value == start

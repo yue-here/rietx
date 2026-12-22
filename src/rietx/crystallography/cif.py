@@ -19,6 +19,7 @@ from ..schemas.structure import (
     Cell,
     Phase,
     Structure,
+    label_segment_fault,
 )
 from . import magcif
 from .magnetic.scattering import check_group_is_structure_symmetry
@@ -1091,6 +1092,17 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     magcif.refuse_draft_tags(text, path)
     source = _structure_block(doc, path, diagnostics)
     renames = _rename_labels(source, path)
+    # a caller keys moment_ions and moment_g by the file's own label; a label
+    # stated once and renamed for being no path segment (``Mn(1)`` to
+    # ``Mn_1_``) is the one site under either spelling (WP-2140)
+    spelled = [old for _, old, _ in renames]
+    respelled = {old: new for _, old, new in renames
+                 if spelled.count(old) == 1 and label_segment_fault(old) is not None}
+    if respelled:
+        moment_ions = ({respelled.get(k, k): v for k, v in moment_ions.items()}
+                       if moment_ions else moment_ions)
+        moment_g = ({respelled.get(k, k): v for k, v in moment_g.items()}
+                    if moment_g else moment_g)
     small = _gemmi_or_value_error(
         lambda: gemmi.make_small_structure_from_block(source), path,
         "could not be read as a small-molecule CIF")

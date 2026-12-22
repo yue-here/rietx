@@ -230,34 +230,67 @@ def attach(project: str | Path | None = None, *,
     path, or its folder name.  Raises :class:`AttachError` when nothing is
     open, when ``project`` is not, or when several are and none was named; the
     message lists what is open.  Reads only.
+
+    A window started with ``rietx gui --watch`` writes nothing and takes no
+    proposal.  One watching a project counts, for reading, except beside a
+    window a person works in on the same project.  One watching a folder of
+    runs holds no project and is never chosen.  The message lists each as
+    watching.
     """
-    servers = [s for s in _servers(theme.state_dir(state_dir)) if s.get("project")]
-    if project is not None:
-        wanted = Path(project).expanduser()
-        named = [s for s in servers
-                 if Path(s["project"]).resolve() == wanted.resolve()]
-        # a bare name alone: a path names one folder, and a namesake elsewhere
-        # is another project
-        if not named and len(wanted.parts) == 1:
-            named = [s for s in servers if Path(s["project"]).name
-                     in (wanted.name, wanted.name + PROJECT_SUFFIX)]
-    else:
-        named = servers
+    where = theme.state_dir(state_dir)
+    found = [s for s in _servers(where) if s.get("project")]
+    # a watched project still reads, and its propose says why it is refused
+    # (WP-2391); a window on another project is another reading, so several
+    # still refuse (Rule 1), and only the same project's own window outranks it
+    named = _named([s for s in found if s.get("watching") != "folder"], project)
+    worked = {_key(s) for s in named if not s.get("watching")}
+    named = [s for s in named if not (s.get("watching") and _key(s) in worked)]
     if len(named) > 1:
         # a window whose project another took over still shows it (WP-2397)
         named = [s for s in named if not s.get("taken_over")] or named
     if len(named) == 1:
         return AttachedGui._read(named[0]["url"])
-    listing = "".join(f"\n  {s['project']}  ({s['url']})" for s in servers)
-    if not servers:
-        raise AttachError("no rietx window has a project open. The person opens "
-                          "one with `rietx gui <project>.rex`. A project no window "
-                          "has open is worked on in a copy of its folder.")
+    listing = "".join(f"\n  {s['project']}  ({s['url']})" + _WATCHING.get(s.get("watching"), "")
+                      for s in found)
+    if not named and project is not None and _named(found, project):
+        raise AttachError(f"{str(project)!r} is a folder of runs a window is watching, and "
+                          f"holds no project. Open now:{listing}", code="NO_PROJECT")
+    if not found or (not named and project is None):
+        # a window started with --state-dir records itself in that folder alone
+        raise AttachError(f"no rietx window recorded in {where / SERVERS_DIR_NAME} has "
+                          "a project open. The person opens one with `rietx gui "
+                          "<project>.rex`. A window started with `--state-dir DIR` is "
+                          "found with attach(state_dir=DIR). A project no window has "
+                          "open is worked on in a copy of its folder."
+                          + (f" Watching only:{listing}" if found else ""))
     if not named:
         raise AttachError(f"no rietx window has {str(project)!r} open. Open now:"
                           f"{listing}")
     raise AttachError(f"several rietx windows match; pass the project's path to "
                       f"attach():{listing}", code="SEVERAL_OPEN")
+
+
+#: How a list of windows marks a ``--watch`` one, by what it follows.
+_WATCHING = {"project": "  watching: it writes nothing and takes no proposal",
+             "folder": "  watching a folder of runs: it holds no project"}
+
+
+def _key(server: dict) -> Path:
+    return Path(server["project"]).resolve()
+
+
+def _named(servers: list[dict], project: str | Path | None) -> list[dict]:
+    """The servers showing ``project``, or all of them where it is ``None``."""
+    if project is None:
+        return servers
+    wanted = Path(project).expanduser()
+    named = [s for s in servers if Path(s["project"]).resolve() == wanted.resolve()]
+    # a bare name alone: a path names one folder, and a namesake elsewhere
+    # is another project
+    if not named and len(wanted.parts) == 1:
+        named = [s for s in servers if Path(s["project"]).name
+                 in (wanted.name, wanted.name + PROJECT_SUFFIX)]
+    return named
 
 
 @dataclass(frozen=True)
@@ -443,7 +476,9 @@ class AttachedGui:
         at = next(n for n in self.nodes if n["id"] == self.head)
         fit = ("" if at["rwp"] is None else
                f", Rwp {at['rwp']:.2%}, {at['n_free']} refined")
-        lines = [f"{self.path.name}, open at {self.url}",
+        # read once: printed after a wait, a proposal still says "waiting"
+        lines = [f"{self.path.name}, open at {self.url}, as attach() read it. "
+                 "Call attach() again for the state now.",
                  f"  at {self.head} ({at['name'] or at['kind']}{fit}), "
                  f"{len(self.nodes)} steps, {self.running}"]
         lines.append("  " + ", ".join(f"{k} {v}" for k, v in self.project_settings.items()))

@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-19 — inventory refreshed (PR #2392); the batch to Mike waits on Yue approving the post and keeping three questions
+Milestone: generality · Status: 🔄 2026-12-22 — the nine indexing questions went to Mike on #1059; tiers and demotions wait on the answers; three questions stay with Yue
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -208,6 +208,31 @@ ranking over one population and is the regression gate, not a family.
   J. Appl. Cryst. 12, 60–65.
 
 ## Handover log
+
+- **2026-12-22** — the nine indexing questions went to Mike, as
+  [one comment on #1059](https://github.com/yue-here/rietx/issues/1059#issuecomment-7932029115).
+  Yue approved the post ("5. go", his answer to a brief naming the draft; a ghostshift
+  runner, docs only, PR #2461). One thing in the draft was stale and is corrected:
+  `PEAK_SIGMA_ASSUMED` fires through `peak_diagnostics`, not `assess_peak_list`. `collate_inventory.py` was rerun at `0a8093768` first. Every item has a judgement and
+  `inventory.json` is unchanged, so the README's counts stand. Yue keeps the three questions
+  the 2026-12-20 entry lists.
+  Next: Mike's answers. Then task 5 enters each on its `_audit.py` row, and tasks 6 and 7
+  follow.
+
+- **2026-12-20** — the decision funnel (a ghostshift runner, docs only, PR #2432). The routing
+  the 2026-12-19 entry put to Yue is *settled by Claude under `docs/rulings.md` § Triggers,
+  2026-12-15 and 2026-12-16* ("give Mike his indexing calls"; "decisions on distortion modes,
+  time of flight, and indexing can go to him"). Questions (3) to (8) and (11), and the two the
+  refresh added (`INDEX_WEAK_LINE_RETRY`'s tier-2 row, and whether a lowered `min_volume`
+  silences `INDEX_VOLUME_TOO_SMALL`), go to Mike on #1059. Yue keeps three, each on a trigger
+  of his own: (2) reads a meaning into his 2026-10-21 ruling and changes the CLI's and the GUI's
+  output; (9) reads a meaning into `generality.md` § The rule's seven programs; (10) is
+  `background.diagnostics`, outside indexing, and its constants set a warning's threshold
+  (CONTRIBUTING.md § A heuristic needs its tier). Premise re-checked at `2bf9decda`: the routing
+  was the only call; no question has been answered since 12-19. The post itself is public, so
+  it waits on Yue's approval; the draft (nine questions, each with its `file:line`) is held
+  with the shift's batch for him.
+  Next: Yue approves the post; then the 2026-12-19 entry's *Next*.
 
 - **2026-12-19** — the inventory refresh, PR #2392 (a ghostshift runner, unattended).
   Indexing's audit inventory is current again. The 2026-11-16 snapshot had fallen behind by 32

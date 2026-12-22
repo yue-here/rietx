@@ -55,8 +55,14 @@ _ZERO_BOUND = 1e-12
 #: (r²cos²α + sin²α/r)^(−3/2) divides by r, so r = 0 is a pole, and any r > 0
 #: is defined.  At this floor the largest factor (α = 0) is r⁻³ = 1e18, its
 #: r-derivative 3r⁻⁴ = 3e24, and the smallest factor (α = 90°) r^1.5 = 1e-9.
-#: Every one is finite in fp64 at every angle, so the model and its column are
-#: defined on the bound itself (root CLAUDE.md § Invariants).  The floor sits
+#: Every one is finite in fp64 at every angle because
+#: :func:`~rietx.model.preferred_orientation.cos2_alpha` clamps cos²α to
+#: [0, 1]: unclamped, an on-axis reflection can round to 1 + 2.2e-16, and below
+#: r ≈ 6e-6 (where 2.2e-16/r equals r²) the bracket is then negative and the
+#: factor NaN (WP-2018 C29).  Below that r the on-axis factor is set by the
+#: rounding of cos²α rather than by r, so the floor guards the pole and makes
+#: the model and its column defined on the bound itself (root CLAUDE.md
+#: § Invariants); it does not make the factor there accurate.  The floor sits
 #: far above :data:`_ZERO_BOUND`, so a stored ``min`` at it is never read as a
 #: bound at zero.
 #:
@@ -1349,8 +1355,8 @@ class MagneticSymmetry(Base):
     def _accept_a_number(cls, value):
         """A UNI/BNS/OG number in place of the block resolves to one (A4).
 
-        ``magnetic_symmetry=136`` (UNI), ``"136.499"`` (BNS) or
-        ``"136.7.1159"`` (OG) all become the same operator list with the
+        ``magnetic_symmetry=1159`` (UNI), ``"136.499"`` (BNS) or
+        ``"136.5.1156"`` (OG) all become the same operator list with the
         database's own metadata attached, which is the input a user who has a
         *number* rather than a magCIF actually has.  Anything else is passed
         through to normal validation.
@@ -1691,25 +1697,30 @@ def repeated_labels(labels) -> list[str]:
     return sorted(twice)
 
 
-#: The characters an atom label may not hold, since a label is a dot-path
-#: segment: ``.`` splits a path, and fnmatch reads ``*``, ``?``, ``[`` and
-#: ``]`` as a pattern (WP-2140; root CLAUDE.md, no brackets in paths).
-LABEL_FORBIDDEN_CHARACTERS = ".*?[]"
+#: The characters an atom label may hold: ASCII letters, digits and ``_``
+#: (WP-2140; Yue's ruling, 2026-12-11).  A label is a dot-path segment, where
+#: ``.`` splits a path and fnmatch reads ``*``, ``?``, ``[`` and ``]`` as a
+#: pattern, and a row of the ``.rxt`` text document, which splits on white
+#: space and ``,`` and starts a comment at ``#``.  An allow-list closes both.
+LABEL_ALLOWED_CHARACTERS = frozenset(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_")
 
-_DIGITS_ONLY = re.compile(r"\d+")
+_DIGITS_ONLY = re.compile(r"[0-9]+")
 
 
 def label_segment_fault(label: str) -> str | None:
     """Why ``label`` cannot be a dot-path segment, or ``None`` when it can (WP-2140).
 
-    A segment may not be empty, hold one of :data:`LABEL_FORBIDDEN_CHARACTERS`,
-    or be digits only, since ``phases.0.atoms.3`` names an atom by its index
-    and a label ``3`` would read as one.  Yue's ruling of 2026-12-02 puts
-    every atom reference on its label, so a label must be one segment.
+    A segment is ASCII letters, digits and ``_`` only
+    (:data:`LABEL_ALLOWED_CHARACTERS`), not empty, and not digits only, since
+    ``phases.0.atoms.3`` names an atom by its index and a label ``3`` would
+    read as one.  Yue's ruling of 2026-12-02 puts every atom reference on its
+    label, so a label must be one segment; the allow-list is the ruling of
+    2026-12-11.
     """
     if not label:
         return "is empty"
-    bad = sorted({c for c in label if c in LABEL_FORBIDDEN_CHARACTERS})
+    bad = sorted({c for c in label if c not in LABEL_ALLOWED_CHARACTERS})
     if bad:
         return f"holds {' '.join(repr(c) for c in bad)}"
     if _DIGITS_ONLY.fullmatch(label):
@@ -2057,9 +2068,9 @@ class Phase(_InheritsDeclaredDefaults):
         if faults:
             raise ValueError(
                 f"phase {self.name!r}: the atom label {'; '.join(faults)}. An "
-                "atom label is a segment of a parameter path, so it may not be "
-                "empty, hold '.', '*', '?', '[' or ']', or be digits only; "
-                "rename the atom (for example O1, O1a or O1_2)")
+                "atom label is a segment of a parameter path, so it holds only "
+                "ASCII letters, digits and '_', and at least one of them is not "
+                "a digit; rename the atom (for example O1, O1a or O1_2)")
 
     @model_validator(mode="after")
     def _bodies_name_their_atoms(self) -> "Phase":

@@ -63,3 +63,13 @@ assert sorted(p.path for p in result.parameters) == sorted(
 assert "FROZEN_COMPILE_STALE" not in {d.code for d in result.diagnostics}
 again = ref.branch().run_stage(data, rx.Stage("again", []), two_theta_limits=(15, 130))
 assert f"{again.statistics.rwp:.4f}" == "0.0946"
+# The page's cell sentence: the preset's a against GSAS's converged a in the
+# tutorial's own FAP.EXP, and the share of that gap the wavelength accounts for
+# (the `CuKa` preset's Kα1 against the tutorial's; a cell scales with λ).
+gsas = rx.read_gsas_exp(examples_dir() / "FAP.EXP")
+a, a_gsas = plan_ref.fitted_structure.phases[0].cell.a.value, gsas.phases[0].cell.a
+lam, lam_gsas = instrument.source.lines[0].wavelength.value, gsas.histogram().wavelengths[0]
+assert (f"{a:.4f}", f"{a_gsas:.6f}") == ("9.3723", "9.371724")
+assert (f"{lam}", f"{lam_gsas}") == ("1.5405929", "1.5405")
+assert round(1e6 * (a / a_gsas - 1)) == 64
+assert round(1e6 * (lam / lam_gsas - 1)) == 60
