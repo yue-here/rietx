@@ -1,6 +1,6 @@
 # WP-1955 — a column at a zero aperture, and a column the agreement matrix cannot see
 
-Milestone: unscheduled · Status: 🔄 2026-12-14 — tasks 1-6 and 8-11 landed (PRs #1321, #1372, #1821, #1924, #2206, #2216, #2219, #2221); task 7 in PR #2397, on hold 2026-12-22 (why its column moves two fits: that day's entry)
+Milestone: unscheduled · Status: 🔄 2026-12-14 — tasks 1-6 and 8-11 landed (PRs #1321, #1372, #1821, #1924, #2206, #2216, #2219, #2221); task 7 in PR #2397, on hold 2026-12-22 for Yue's decision (the third entry of that day has the numbers)
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-12-14 — was P2 for #1991, which PR #2206 fixes; left is the Gaussian-width floor
@@ -323,6 +323,104 @@ alone.
   **27**, 892-900.
 
 ## Handover log
+
+### 2026-12-22 (third session) — PR #2397 with no slope under the floor, measured
+
+Yue approved option (a) below on 2026-12-22: a peak whose Gaussian width sits under its floor gets
+a zero derivative there. It is built, and LaB6 with the roughness model now ends at one minimum from
+both starts. Two costs came with it, and PR #2397 stays on hold for Yue to weigh them. With the cell
+held at its certificate, two LaB6 fits end up to 0.15 esd from main at a slightly worse χ². A series
+whose cell jumps 2 % recovers less often on its first try. This entry is a ghostshift runner's.
+
+*Built.* `caglioti.under_gaussian_floor` is the one test of the clamp. `floor_gaussian_fwhm` (so jax
+and torch), `CompiledModel.gauss_step_widths` and `peak_equation_partials` all ask it. The two callers
+in `least_squares` keep no forward difference. No kernel changed. On the floor exactly, the slope is
+the side LM's rows allow. Under it, the slope is zero, as in the model.
+
+*Columns.* With the (333)/(511) peak 0.3 ε under the floor, main's U, V and W columns are off by 2.3,
+1.4 and 0.20 of their own norm. Here, and on jax and torch, they are within 5e-7.
+
+*A tolerance, tried and dropped.* LM leaves a reflection it holds on the floor a rounding to either
+side, so a first version counted 1e-6 of the floor under it as on it, then 1e-4 after a code review.
+It made a start on the floor by a rounding come back exactly. It also cut the warm restarts below
+from 33 to 7 of 100, so it is gone. Settled by Claude on that measurement and Rule 5's *Convention*:
+the traced backends had no tolerance. The alternative was to keep it.
+
+*Fits against main* (macOS arm64, `[dev,jax,torch]`, compiled tier on; moves in plain esd; the
+same move read in the esd the fit reports is about 0.4 of the figure).
+
+| fit | χ²_red main → here | largest move |
+|---|---|---|
+| SRM 660c protocol | 3.557724283 → 3.557724468 | W 0.003 |
+| fluorapatite, cpd-1a, NAC protocols | equal to 3e-11 | under 1e-4 |
+| LaB6 + Pitschke, shipped start | 3.565952602 → 3.565950950 | V 0.028 |
+| LaB6 + Pitschke, c from 0 | 3.565952321 → 3.565950950 | W 0.028 |
+| LaB6, `lab_calibrate`, cell held | 3.50975106 → 3.50974935 | W 0.058 |
+| LaB6, `mccusker_default`, cell held | 5.72275895 → 5.72275624 | V 0.012 |
+| SRM 660c protocol, cell held | 3.7029023 → 3.7029003 to 3.7029146 | 0.016 to 0.073 |
+| LaB6 + Pitschke, cell held | 3.7118695 → 3.7118585 to 3.7119545 | 0.037 to 0.155, La Biso |
+| LaB6 + Pitschke, c from 0, cell held | 3.7118176 → 3.7118308 to 3.7118401 | 0.066 to 0.094 |
+
+The last three rows span six starts of W moved by k·1e-12. Of the same six with the cell free, one
+start of the shipped Pitschke fit stopped early at 3.5659533, 0.06 esd from main. With the fit cut at 120° 2θ no peak nears
+the floor, and `lab_calibrate`, `lab_sample_refine` and `mccusker_default` end as on main.
+
+*Why a held cell is worse.* The 149.7° Kα2 peak's best Γ_G² there is about 2.7 ε. The width is a √
+so close to its zero that LM's straight-line step overshoots, and the stage stops as `slow_descent`.
+Main's column under-reads the slope there, and that may be what spares it. Reading the slope no
+closer to the floor than κ·ε cures it in scratch: from κ = 3 to 1000 all the LaB6 fits, cell held or
+free, land on one minimum (3.7029013 and 3.7118172 with the cell held), and at 1e4 they fall into
+WP-2084's other one. That is how `_STRAIN_TANGENT_FLOOR` treats the Stephens width. It is a chosen
+constant, so it is Yue's and is not applied. In a 40-draw trial with κ = 10, a series recovered from
+the 2 % jump in 38, the tolerance still in place.
+
+*A series after a jump* (WP-2086's probe, seeds 101 to 200, synthetic LaB6, `mccusker_default`).
+
+| cell jump | reached: main | before this step | here | by the warm attempt alone: main | before | here |
+|---|---|---|---|---|---|---|
+| 2 % | 95 | 98 | 94 | 44 | 36 | 33 |
+| 2.25 % | 79 | 78 | 73 | 33 | 19 | 15 |
+| 2.5 % | 36 | 32 | 31 | 14 | 11 | 8 |
+
+The restarts recover most of what the warm attempt loses, at the price of another fit. A single fit
+started 2, 2.25, 2.5 or 3 % off finds its cell in 81, 61, 34 and 3 of 100 draws here, against 81, 68, 33
+and 3 on main, and always from 1.25 %.
+
+*Tests.* New: the five width columns above, on and under the floor on three backends; the joint fit's
+columns; a matrix row with a peak under the floor; batched against lone columns, byte for byte; starts
+with 9, 18 and 19 of 19 reflections under the floor. With 9 or 18 the fit reaches main's minimum. With
+all 19 under by a rounding it comes back within 6e-5 of it in χ² and reports a width on its limit. With
+all 19 further under nothing has a slope, the widths stay, and the fit says so, as on main. Each fails
+when the old forward difference, a dead column or a half slope is put back.
+
+*The cpd-1a TRF row.* `test_the_lift_lands_where_trf_from_zero_does[cpd1a]` started TRF at S/L = 0,
+where the profile does not move with S/L and rounding decides the escape. Over 21 starts of W it missed
+its bar 3 times here and 2 on main. Its TRF arm now starts at 1e-4, 200 times under the lift's own
+start: 0 of 21 miss, all at 0.10 esd. From 1e-6, 1e-3 and 5e-3 it is also 0 of 21. The bar did not
+move. Fluorapatite and Si 640c still start at zero, where none of 21 missed.
+
+*The hold-noise tests.* PR #2397 had taken the outcomes out of two tests in
+`tests/test_instrument_hold_noise.py`. One slow test now keeps them over
+eight noise draws, five of which must reach their peaks. Over 40 draws both cases do so in 39, here
+and on main.
+
+*Goldens.* None moved in this step. The PR's earlier re-capture stands: six darwin/arm64 states
+(`srm660c`, `nac`, `toy_lebail`, `toy_pawley`, `toy_rich`, `toy_capillary`), U, V and W Jacobian
+columns only, by at most 4.6e-6 of a column.
+
+*Not generalised.* A cell column under the floor is still a forward difference, 3.4e-4 off on the LaB6
+fit. A tie that moves a Gaussian and a Lorentzian width together still takes the plain difference.
+Time of flight has its own σ floor and was not touched.
+
+*Prose.* Tutorial 05 said the 700 K pattern came from the warm attempt. Rounding decides that now, so
+it no longer says so, and its rates are the table's. The concepts page's single-fit
+rates (92, 85, 37 and 4) were already out of date on main, and are the ones above now.
+
+*Gates.* @@GATES@@
+
+*Next.* Yue decides on PR #2397: merge as it stands, add the κ floor first and re-measure, or drop
+it. Scripts and logs: `~/.cache/ghostshift/rietx/pr-2397-fix/` on this Mac (`p3`, `p8`, `r2`, `s2`,
+`s4`, `s5`, `s6`, `q1`).
 
 ### 2026-12-22 (second session) — Why PR #2397's exact width column moves two fits
 
