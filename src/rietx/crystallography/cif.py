@@ -468,6 +468,45 @@ def _incomplete_cell(path: str, block, tags) -> None:
                          f"item, outside any loop")
 
 
+def _impossible_cell(path: str, block, tags) -> None:
+    """Raise naming a cell number no lattice can have.
+
+    A length at or below zero, an angle outside 0 to 180 degrees with both ends
+    excluded, and three angles that close on no solid corner: each such cell
+    encloses no volume, so no specimen has it.  A zero length read as 0.0 Å in
+    silence.  A negative length or an angle past 180 also refined in silence,
+    since the metric holds the length squared and the angle's cosine (WP-1933).
+    The core dictionary's ranges (``0.0:`` and ``0.0:180.0``) admit the zeros.
+
+    Read off the tokens, before gemmi builds anything: gemmi raises on a zero
+    angle, and that error said the file does not read as a CIF.  An item that
+    is absent, null or malformed is passed over here, since
+    :func:`_incomplete_cell` and :func:`_number_fault` name those.
+    """
+    angles = []
+    for tag in tags:
+        raw = block.find_value(tag)
+        value = math.nan if raw is None else gemmi.cif.as_number(raw)
+        if math.isnan(value):
+            continue
+        length = tag.startswith("_cell_length_")
+        if not length:
+            angles.append(value)
+        if value > 0.0 and (length or value < 180.0):
+            continue
+        allowed = ("a cell length is above 0 Å" if length else
+                   "a cell angle lies between 0° and 180°, both excluded")
+        raise ValueError(f"{path}: {tag} is {raw}, and {allowed}. Correct the "
+                         f"number in the file")
+    if len(angles) == 3 and (sum(angles) >= 360.0
+                             or 2.0 * max(angles) >= sum(angles)):
+        shown = ", ".join(f"{value:g}°" for value in angles)
+        raise ValueError(f"{path}: the cell angles {shown} form no cell: the "
+                         f"three add up to less than 360°, and each is less "
+                         f"than the other two together. Correct the angle that "
+                         f"is wrong")
+
+
 def _closed_operations(triplets) -> tuple[np.ndarray, np.ndarray] | None:
     """The listed operations as integer arrays, or ``None`` where they are no group.
 
@@ -1010,7 +1049,8 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     generator), the file is refused naming both groups (issue #913); another
     setting or origin of the symbol's group reads in the loop's setting, as
     before.  A coordinate written ``.`` or ``?`` is refused by site and tag, and
-    a cell length or angle so written, or left out, by tag.
+    a cell length or angle so written, left out, or impossible (a length of 0),
+    by tag.
 
     ``aniso=True`` keeps ``_atom_site_aniso_U_ij`` as an
     :class:`~rietx.schemas.structure.AnisoU` block on each site that has
@@ -1112,6 +1152,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                        if moment_ions else moment_ions)
         moment_g = ({respelled.get(k, k): v for k, v in moment_g.items()}
                     if moment_g else moment_g)
+    cell_tags = [f"_cell_{n}" for n in ("length_a", "length_b", "length_c",
+                                        "angle_alpha", "angle_beta",
+                                        "angle_gamma")]
+    _impossible_cell(path, source, cell_tags)
     small = _gemmi_or_value_error(
         lambda: gemmi.make_small_structure_from_block(source), path,
         "could not be read as a small-molecule CIF")
@@ -1119,9 +1163,6 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         raise ValueError(f"no atom sites found in {path}")
     cell_values = (small.cell.a, small.cell.b, small.cell.c,
                    small.cell.alpha, small.cell.beta, small.cell.gamma)
-    cell_tags = [f"_cell_{n}" for n in ("length_a", "length_b", "length_c",
-                                        "angle_alpha", "angle_beta",
-                                        "angle_gamma")]
     _incomplete_cell(path, source, cell_tags)
     # A null cell *length* reaches gemmi as no cell at all, so it keeps its
     # default (1, 1, 1, 90, 90, 90) and no NaN shows; the tokens are read too,

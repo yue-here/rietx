@@ -197,3 +197,48 @@ def test_a_dotted_cell_is_not_called_absent_only(tmp_path):
     with pytest.raises(ValueError, match="states no _cell_length_a") as info:
         structure_from_cif(path)
     assert "it states _cell.length_a" in str(info.value)
+
+
+@pytest.mark.parametrize("symbol", ["F m -3 m", "P -1"])
+@pytest.mark.parametrize("tag, value", [
+    *(("_cell_length_b", v) for v in ("0", "0.0(1)", "-4.2")),
+    *(("_cell_angle_beta", v) for v in ("0", "-90", "180", "200")),
+])
+def test_an_impossible_cell_number_is_refused_by_name(tmp_path, tag, value,
+                                                      symbol):
+    """A length at or below zero, or an angle outside 0 to 180 degrees, is a
+    cell of no specimen, refused naming the file, the tag and the value
+    (WP-1933).  A zero length read as 0.0 Å in silence; a zero angle was
+    refused as a file that does not read as a CIF."""
+    old = f"{tag} {'4.2' if 'length' in tag else '90'}\n".encode()
+    assert old in _BASE
+    path = tmp_path / "impossible.cif"
+    path.write_bytes(_BASE.replace(b"F m -3 m", symbol.encode())
+                     .replace(old, f"{tag} {value}\n".encode()))
+    with pytest.raises(ValueError) as info:
+        structure_from_cif(path)
+    assert f"{path}: {tag} is {value}, and a cell " in str(info.value)
+
+
+@pytest.mark.parametrize("angles, reads", [
+    ((20, 20, 170), False),       # one angle wider than the other two together
+    ((60, 60, 120), False),       # exactly as wide: the three axes lie in a plane
+    ((120, 120, 120), False),     # a full turn: flat again
+    ((60, 60, 119.9), True),
+    ((119.9, 120, 120), True),
+])
+def test_angles_that_form_no_cell_are_refused(tmp_path, angles, reads):
+    """Three angles each in range can still close on no corner; the two flat
+    cases are refused and a cell just inside each edge reads."""
+    text = _BASE.replace(b"F m -3 m", b"P -1").decode()
+    for name, value in zip(("alpha", "beta", "gamma"), angles):
+        text = text.replace(f"_cell_angle_{name} 90", f"_cell_angle_{name} {value}")
+    path = tmp_path / "angles.cif"
+    path.write_text(text, encoding="utf-8")
+    if reads:
+        cell = structure_from_cif(path).phases[0].cell
+        assert (cell.alpha.value, cell.beta.value, cell.gamma.value) == angles
+        return
+    with pytest.raises(ValueError, match="form no cell") as info:
+        structure_from_cif(path)
+    assert str(path) in str(info.value)
