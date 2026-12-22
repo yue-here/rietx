@@ -137,27 +137,8 @@ IGNORED_TAGS: tuple[tuple[str, str], ...] = (
      "the parent's reference setting beside name_H-M_alt; as for IT_number, "
      "the nuclear group is derived from the file's own operators in the "
      "file's own setting, so this statement could change nothing that is built"),
-    # keys and free text
-    ("_space_group_magn.id",
-     "the key a block's group rows are linked by; the reader takes the block's "
-     "operator and centring loops as its one magnetic group, so the key "
-     "selects nothing"),
-    ("_space_group_symop_magn_operation.space_group_magn_id",
-     "the key tying an operator row to a _space_group_magn.id; the reader "
-     "takes every row of the loop as the block's one magnetic group, so the "
-     "key selects nothing"),
-    ("_space_group_symop_magn_centering.space_group_magn_id",
-     "the key tying a centring row to a _space_group_magn.id; the reader "
-     "takes every row of the loop as the block's one magnetic group, so the "
-     "key selects nothing"),
-    ("_structure.space_group_magn_id",
-     "the key naming which _space_group_magn.id a structure is described in; "
-     "the reader takes the block's one magnetic group, so the key selects "
-     "nothing"),
-    ("_atom_site_moment.structure_id",
-     "the key tying a moment row to one structure of the block; the reader "
-     "keeps one moment per site and refuses a second row for a label, so the "
-     "key selects nothing"),
+    # a row's own key and free text; the keys that link a row to one group or
+    # one structure of a block are not here (OPEN_ITEMS in the census test)
     ("_parent_propagation_vector.id",
      "the key of a row of the parent propagation-vector loop; every k the "
      "loop states is read in its own order, so the key carries no model state"),
@@ -171,13 +152,13 @@ IGNORED_TAGS: tuple[tuple[str, str], ...] = (
     *((f"_atom_type_scat.neutron_magnetic_j{n}_{c}",
        "a magnetic form-factor coefficient the file states for its ion; "
        "rietx computes every magnetic form factor from its own table for the "
-       "ion the caller names, so a file's coefficients are not used")
+       "site's ion, so a file's coefficients are not used")
       for n in (0, 2, 4, 6)
       for c in ("A1", "a2", "B1", "b2", "C1", "c2", "D", "e")),
     ("_atom_type_scat.neutron_magnetic_source",
      "the source of the file's own magnetic form-factor coefficients, which "
      "are not used: rietx computes every magnetic form factor from its own "
-     "table for the ion the caller names"),
+     "table for the site's ion"),
 )
 
 #: The magnetic items the writer emits.  A subset of :data:`READ_TAGS` — the
