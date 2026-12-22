@@ -33,7 +33,10 @@ positive: magnetic family       a contribution declared on the magnetic family
 
 The negative arms restate ``main``'s arithmetic from the primitives it called
 (``structure_factors_squared`` times the mask, plus ``magnetic_f2``) and compare
-bytes.  The run against ``main``'s own outputs, every fixture of the families
+bytes.  The mask is rebuilt from ``main``'s inputs (the satellite order, or the
+rows a moment-free compile generates), never read off ``nuclear_mask``, which
+the block now sets; ``test_the_negative_arm_catches_a_wrong_nuclear_support``
+shows the comparison fails on a wrong support.  The run against ``main``'s own outputs, every fixture of the families
 WP-2380 names hashed before and after, is the WP's handover record.  Each
 positive arm attaches through ``CompiledModel._attach_contribution``, which
 ``main`` does not have: there each fails on the attribute.
@@ -98,16 +101,26 @@ def _cell(values, ip=0):
                  for k in ("a", "b", "c", "alpha", "beta", "gamma"))
 
 
-def _main_f2(model, values, ip=0):
+def _main_f2(model, values, ip=0, nuclear_rows=None):
     """``main``'s two-branch arithmetic, restated from its primitives:
-    ⟨|F|²⟩ times the mask where one was set, plus p²⟨|F_⊥|²⟩ where a moment is."""
+    ⟨|F|²⟩ times the mask where one was set, plus p²⟨|F_⊥|²⟩ where a moment is.
+
+    The mask is built here from ``main``'s own inputs, never read off
+    ``cp.nuclear_mask`` (which the block now sets, so a wrong support would be
+    copied into both sides): 0 on every satellite row, and on a magnetic phase
+    ``nuclear_rows``, the rows the nuclear group generates
+    (:func:`_mnf2_nuclear_rows`)."""
     cp = model.phases[ip]
     cell = _cell(values, ip)
     d = d_spacings(cp.reflections.index, *cell)
     f2 = structure_factors_squared(cp.reflections.hkl, d, cp.sites,
                                    *model._site_values(ip, values, cell))
-    if cp.nuclear_mask is not None:
-        f2 = f2 * np.asarray(cp.nuclear_mask, dtype=np.float64)
+    order = cp.reflections.satellite_order
+    mask = (nuclear_rows if order is None
+            else (np.asarray(order) == 0).astype(np.float64))
+    assert (mask is None) == (cp.magnetic is None and order is None)
+    if mask is not None:
+        f2 = f2 * mask
     if cp.magnetic is None:
         return f2, None
     xyz, occ, biso, _u, _a = model._site_values(ip, values, cell)
@@ -115,6 +128,18 @@ def _main_f2(model, values, ip=0):
                       1.0 / (2.0 * np.asarray(d, dtype=np.float64)), cp.magnetic,
                       cell, xyz, occ, biso, model._moment_dofs(ip, values))
     return f2, mag
+
+
+def _mnf2_nuclear_rows(model, ip=0):
+    """(N,) 1.0 on each row of the magnetic MnF₂ phase whose hkl the same
+    phase without a moment generates, 0.0 on a magnetic-only row: ``main``'s
+    ``magnetic_mask``, from a compile that builds no magnetic support."""
+    plain, _t, _v = _state(_mnf2(magnetic=False))
+    assert plain.phases[0].nuclear_mask is None
+    nuclear = {tuple(int(x) for x in h) for h in plain.phases[0].reflections.hkl}
+    rows = [1.0 if tuple(int(x) for x in h) in nuclear else 0.0
+            for h in model.phases[ip].reflections.hkl]
+    return np.asarray(rows, dtype=np.float64)
 
 
 def _f2(model, values, name, ip=0):
@@ -215,7 +240,8 @@ def test_the_magnetic_track_adds_the_kinds_in_mains_order():
     assert not rows.width.any() and not model.mag_split(0)
     assert rows.harmonic.tolist() == [0] * len(cp.reflections)
     assert cp.nuclear_mask is rows.contributions[0].support
-    main_f2, main_mag = _main_f2(model, values)
+    main_f2, main_mag = _main_f2(model, values,
+                                 nuclear_rows=_mnf2_nuclear_rows(model))
     assert _bytes(_f2(model, values, "_nuclear_f2")) == _bytes(main_f2)
     assert _bytes(_f2(model, values, "_magnetic_f2")) == _bytes(main_mag)
     assert _bytes(_f2(model, values, "_total_f2")) == _bytes(main_f2 + main_mag)
@@ -227,7 +253,8 @@ def test_the_width_slot_names_the_magnetic_family_exactly_where_it_was_built():
     assert cp.batch_mag is not None and model.mag_split(0)
     assert cp.rows.width[:, 0].tolist() == [0] * len(cp.reflections)
     assert cp.rows.width[:, 1].tolist() == [1] * len(cp.reflections)
-    main_f2, main_mag = _main_f2(model, values)
+    main_f2, main_mag = _main_f2(model, values,
+                                 nuclear_rows=_mnf2_nuclear_rows(model))
     cell = _cell(values)
     d = d_spacings(cp.reflections.index, *cell)
     assert _bytes(model._family_f2(0, 0, d, values, cell)) == _bytes(main_f2)
@@ -254,6 +281,28 @@ def test_a_phase_with_no_rows_in_range_still_names_the_family_it_built():
     plain, _t, _v = _state(_mnf2(), lo=2.0, hi=3.0)
     with pytest.raises(ValueError, match="magnetic width family"):
         plain._attach_contribution(0, _stub([], 0), width=1)
+
+
+def test_the_negative_arm_catches_a_wrong_nuclear_support():
+    """The control can fail: the block's nuclear support moved off one
+    magnetic-only row (and ``nuclear_mask`` with it, as ``compile_model``
+    shares the array) no longer matches ``main``'s arithmetic, because the
+    restatement builds its mask independently."""
+    from dataclasses import replace
+
+    model, _t, values = _state(_mnf2())
+    cp = model.phases[0]
+    main_f2, _ = _main_f2(model, values, nuclear_rows=_mnf2_nuclear_rows(model))
+    assert _bytes(_f2(model, values, "_nuclear_f2")) == _bytes(main_f2)
+    wrong = np.array(cp.rows.contributions[0].support, dtype=np.float64)
+    off = np.flatnonzero(wrong == 0.0)
+    assert len(off)                       # MnF₂ has magnetic-only rows
+    wrong[off[0]] = 1.0
+    nuc = replace(cp.rows.contributions[0], support=wrong)
+    cp.rows = replace(cp.rows, contributions=(nuc,) + cp.rows.contributions[1:])
+    cp.nuclear_mask = wrong
+    cp.scalar_cache = {} if cp.scalar_cache is not None else None
+    assert _bytes(_f2(model, values, "_nuclear_f2")) != _bytes(main_f2)
 
 
 def test_a_k_beside_a_moment_model_is_refused_in_the_fill_by_the_schemas_message():
