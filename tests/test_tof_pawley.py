@@ -434,8 +434,9 @@ def test_the_incident_spectrum_is_held_under_pawley_and_free_in_rietveld(pawley_
 def test_a_spectrum_freed_before_a_pawley_stage_is_held_for_that_stage(data):
     """Freed by a Rietveld stage or by hand, p2 went on refining under Pawley
     to 9.5 ± 24; then, once held, it stayed fixed in the Rietveld stage after,
-    which converged on the start it was handed.  It is held, recorded in the
-    stage's ``held``, and free again in the next Rietveld stage."""
+    which converged on the start it was handed.  It is held for the stage and
+    free again in the next Rietveld one.  ``held`` does not list it: that is
+    what the data could not see, and its readers say so."""
     path = "instrument.source.incident_spectrum.p2"
     bkg = rx.Stage("bkg", ["instrument.background.c*"])
 
@@ -451,7 +452,8 @@ def test_a_spectrum_freed_before_a_pawley_stage_is_held_for_that_stage(data):
         before = p2(ref)
         result = ref.run_stage(data, bkg, mode="pawley", telemetry=False)
         assert p2(ref) == before
-        assert result.stages[-1].held == [path]
+        assert result.stages[-1].held == []
+        assert "phase-unsupported" not in ref.summary()
         assert path not in {p.path for p in result.parameters if p.stderr}
         ref.instrument.source.incident_spectrum.coefficients[1].value = 8.0
         result = ref.run_stage(data, bkg, mode="rietveld", telemetry=False)
@@ -475,6 +477,35 @@ def test_a_line_just_past_the_data_is_not_ridged_away_in_a_first_stage(truth):
     assert cp.off_data[k]
     assert cp.hkl_intensity[k] == pytest.approx(truth[1][1, 1, 1], rel=0.03)
     assert result.statistics.chi2 < 0.05
+
+
+def test_a_ridge_stays_as_wide_as_the_data_can_show():
+    """A Maxwellian spectrum eightyfold weaker at one end.  A ridge as wide as
+    the largest area anywhere times the tallest count anywhere let lines well
+    past the cut come back hundreds of times too strong."""
+    ins = bank()
+    ins.source.incident_spectrum = IncidentSpectrum(
+        itype=2, coefficients=[P(value=v) for v in [1e-3, 3e7, 2500.0] + [0.0] * 8])
+    s = perovskite()
+    model, _t, values = compiled(s, ins, pattern(np.ones(len(GRID))))
+    spectrum = model.incident_spectrum(values)
+    assert spectrum.max() / spectrum.min() > 50.0
+    s.phases[0].scale.value *= 2000.0 / np.max(model.bragg_component(values))
+    model, _t, values = compiled(s, ins, pattern(np.ones(len(GRID))))
+    noisy = pattern(np.random.default_rng(3).poisson(model.evaluate(values)))
+    (peaks,) = model.phase_peaks(0, values)
+    hkl = [tuple(h) for h in model.phases[0].reflections.hkl.tolist()]
+    want = dict(zip(hkl, map(float, peaks[5])))
+    cut = float(peaks[0][hkl.index((1, 1, 1))]) - 15.0
+    ref = rx.Refinement(s, ins, history=False)
+    for _ in range(2):
+        ref.run_stage(noisy, rx.Stage("bkg", ["instrument.background.c*"]),
+                      mode="pawley", two_theta_limits=(11000.0, cut), telemetry=False)
+        cp = ref._model.phases[0]
+        found = {tuple(h): float(i) for h, i, off in
+                 zip(cp.reflections.hkl.tolist(), cp.hkl_intensity, cp.off_data) if off}
+        assert found.pop((1, 1, 1)) == pytest.approx(want[1, 1, 1], rel=0.1)
+        assert found and max(found.values()) < 3.0 * max(want.values())
 
 
 def test_the_overlap_walk_sorts_a_turned_over_calibration():

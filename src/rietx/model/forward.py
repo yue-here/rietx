@@ -5557,10 +5557,10 @@ class CompiledModel:
                     row[j] = (np.sqrt(lam_g) / s) * ((1.0 if j == k else 0.0) - frac[kk])
                 rows.append(row)
         for a, b in (pb.phase_slices if off_rows else []):
-            s = max(float(top[a]) if b > a else 0.0,
-                    PAWLEY_OFF_DATA_SCALE_FLOOR if pb.off_data_floor is None
-                    else pb.off_data_floor)
             for k in np.flatnonzero(off[a:b]):
+                s = max(float(top[a]), PAWLEY_OFF_DATA_SCALE_FLOOR
+                        if pb.off_data_width is None
+                        else float(pb.off_data_width[a + k]))
                 row = np.zeros(pb.n, dtype=np.float64)
                 row[a + k] = np.sqrt(lam_r) / s
                 rows.append(row)
@@ -5614,11 +5614,12 @@ class PawleyBlock:
     phase_slices: list[tuple[int, int]]      # (start, stop) into the column vector
     groups: list[list[int]]                  # overlapped groups (column idx), size ≥ 2
     off_data: list[int] = field(default_factory=list)  # centred off the data (column idx)
-    #: the least width of the off-data ridge, in this model's intensity units,
-    #: or ``None`` for :data:`PAWLEY_OFF_DATA_SCALE_FLOOR`, which is a count.
-    #: A time-of-flight bank sets it, since its intensity is a peak area in µs
-    #: before two channel factors (``forward_tof.compile_tof_model``).
-    off_data_floor: float | None = None
+    #: per column, the least width of its off-data ridge in this model's
+    #: intensity units, or ``None`` for :data:`PAWLEY_OFF_DATA_SCALE_FLOOR`,
+    #: which is a count.  A time-of-flight bank sets it, since its intensity is
+    #: a peak area in µs before two channel factors
+    #: (``forward_tof._off_data_widths``).
+    off_data_width: np.ndarray | None = None
     restraint: np.ndarray | None = None      # (n_rows, n) √λ-scaled restraint rows
     #: Wright's (2004) penalty on the size of the intensities (WP-2368), built
     #: by :meth:`CompiledModel.build_pawley_restraint` when a caller weights

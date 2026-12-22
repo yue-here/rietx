@@ -2603,7 +2603,9 @@ class JointRefinement:
         if held:
             raise NotImplementedError(
                 f"phase(s) {held} declare intensities='extracted', which a joint "
-                "fit does not honour yet. Fit each pattern with Refinement.fit.")
+                "fit does not honour yet. Fit each 2θ pattern with "
+                "Refinement.fit; a time-of-flight bank holds no extracted "
+                "intensities.")
         for s in self.mtable.structures:
             phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
         data = list(data)

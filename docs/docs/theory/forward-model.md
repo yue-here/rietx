@@ -249,9 +249,10 @@ y_\text{calc}(T) \;=\; y_\text{bkg}(T) + I_i(T)\,W(T)\sum_k I_k\,\Omega_k(T),
 
 So $I_k$ stands where a Rietveld fit has $S\,m_k\,|F_k|^2\,d_k^4\sin\theta$ with
 its absorption and extinction. The spectrum's own coefficients are held, since
-$I_k$ takes $I_i(T_k)$ up. The flat start is the area of a peak as tall as the
-median count, and $s_p$ is never below the area of one as tall as the tallest
-point, because a first stage has measured no intensity to read it from.
+$I_k$ takes $I_i(T_k)$ up. The flat start is the median count times the peak's
+FWHM, over $I_i W$ at the peak. A line centred past the data by less than half its
+FWHM shows its own height there, so its ridge is at least as wide as a peak as tall
+as the tallest channel within its FWHM: a first stage has measured no $s_p$ yet.
 
 ### A Pawley phase beside Rietveld phases
 

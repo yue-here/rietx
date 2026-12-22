@@ -130,6 +130,7 @@ from ..schemas.structure import Structure
 from .absorption import cylinder_absorption
 from .extinction import sabine_extinction
 from .forward import (
+    PAWLEY_OFF_DATA_SCALE_FLOOR,
     CompiledModel,
     CompiledPhase,
     DerivativeBases,
@@ -267,6 +268,27 @@ _MIN_RATE = 1e-12
 def _require(cond: bool, message: str) -> None:
     if not cond:
         raise ValueError(message)
+
+
+def _off_data_widths(pos, fwhm, area, tof, y_obs) -> np.ndarray:
+    """The least width of each reflection's off-data ridge, as an intensity.
+
+    ``area`` is the intensity of a peak one count tall at each ``pos``.  The
+    ridge is as wide as the strongest on-data intensity
+    (``CompiledModel.build_pawley_restraint``), and a first stage has measured
+    none, so its flat start held a line centred 15 µs past the data at a
+    twentieth of its intensity.  A line whose half-height reaches the data
+    shows its own height there, so its ridge is never narrower than a peak as
+    tall as the tallest channel within its FWHM.  Any other line takes the
+    scan's floor, one count, in this unit.
+    """
+    out = PAWLEY_OFF_DATA_SCALE_FLOOR * np.asarray(area, dtype=np.float64)
+    past = np.maximum(tof[0] - pos, pos - tof[-1])
+    for k in np.flatnonzero((past > 0.0) & (past < 0.5 * fwhm)):
+        near = np.abs(tof - pos[k]) <= fwhm[k]
+        if near.any():
+            out[k] = max(out[k], area[k] * float(np.max(y_obs[near])))
+    return out
 
 
 def _channel_factors(width, itype: int, coefficients, tof) -> list:
@@ -1645,13 +1667,13 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              f"is a per-side fraction of a peak's area and must lie in (0, 0.5).")
     phases: list[CompiledPhase] = []
     flat_windows: list[tuple[np.ndarray, np.ndarray]] = []
-    # W(T)·I_i(T) at the stored coefficients, which a Pawley stage holds, and
-    # the largest area of a peak one count tall: a bank's intensity unit
+    # W(T)·I_i(T) at the stored coefficients, which a Pawley stage holds: what
+    # turns a height in counts into an intensity
     factors = _channel_factors(
         channel_width, int(src.incident_spectrum.itype),
         [c.value for c in src.incident_spectrum.coefficients], tof)
     factor = np.asarray(math.prod(factors), dtype=np.float64) if factors else None
-    unit_area = 0.0
+    ridge_widths: list[np.ndarray] = []
     for ip, phase in enumerate(structure.phases):
         cell = phase.cell.lengths_angles()
         refl = generate_reflections(phase.space_group, cell, lam_gen,
@@ -1788,8 +1810,8 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
             # coincidences as one column (WP-2315), the widths the overlap
             # groups are read from and the reflections centred off the data
             cp.batch = _batch_layout(win, cp.fcj_n, tof)
-            # flat in height: the area, before the channel factors, of a peak
-            # as tall as the median count
+            # flat in height: FWHM × median count over the channel factors, an
+            # area near that of a peak as tall as the median count
             cp.fwhm_primary = np.asarray(_fwhm_estimate(
                 alpha, beta, np.sqrt(np.maximum(var, 0.0)), gam), dtype=np.float64)
             at_peak = (np.ones(n) if factor is None
@@ -1801,8 +1823,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                 resolve_group(phase.space_group, phase.symmetry_operations), cp)
             cp.tt_primary = pos
             cp.off_data = ~((pos >= tof_min) & (pos <= tof_max))
-            on = area[~cp.off_data] if not cp.off_data.all() else area
-            unit_area = max(unit_area, float(on.max()) if n else 0.0)
+            ridge_widths.append(_off_data_widths(pos, cp.fwhm_primary, area, tof, y_obs))
         # The same off-state gate ``compile_model`` uses, and for the same
         # reason: ext = 0 makes Sabine's E exactly 1.0 in floating point, so a
         # phase that cannot move it off zero this stage skips the six-term Laue
@@ -1877,12 +1898,10 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         mu_r_range = (a_mu * 2.0 * d_lo * s_bank + b_mu,
                       a_mu * 2.0 * d_hi * s_bank + b_mu)
     pawley = _build_pawley_block(phases, sort=True) if mode == "pawley" else None
-    if pawley is not None and unit_area > 0.0 and float(np.max(y_obs)) > 0.0:
-        # The ridge's scale is the strongest on-data intensity, and a first
-        # stage has measured none.  So it is never narrower than a peak as tall
-        # as the tallest point: read off the flat start alone, it held a line
-        # centred 15 µs past the data at a twentieth of its intensity.
-        pawley.off_data_floor = unit_area * float(np.max(y_obs))
+    if pawley is not None:
+        pawley.off_data_width = np.zeros(pawley.n)
+        np.maximum.at(pawley.off_data_width, pawley.refl_col,
+                      np.concatenate(ridge_widths))
     return CompiledTOFModel(
         intensity_basis=pattern.intensity_basis, channel_width=channel_width,
         tof=tof, y_obs=y_obs, sigma=sigma, tof_min=tof_min, tof_max=tof_max,

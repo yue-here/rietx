@@ -236,7 +236,7 @@ Where the lines leave no gap between them, usually at short d, nothing separates
 A minor phase whose cell is close to another's can settle on a false cell, so start from a Rietveld answer and hold it with `Refinement.hold`.
 
 Pawley holds the incident spectrum's coefficients, as it holds the phase scale: each intensity takes up the spectrum at its own peak, so the data cannot fix both.
-`Refinement.parameters` marks those rows `mode_fixed`, and a coefficient you had freed is listed in the stage's `StageResult.held` and is free again in the next Rietveld stage.
+`Refinement.parameters` marks those rows `mode_fixed`, and a coefficient you had freed is free again in the next Rietveld stage.
 A Pawley phase beside Rietveld phases (`Phase.intensities = "pawley"`) and `Refinement.extracted_phase` are refused on a bank, and a joint Pawley fit may not hold one.
 `Refinement.suggest` in Pawley mode needs a stage already run, because the partition that starts a cold one is not written on a bank.
 
