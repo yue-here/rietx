@@ -1,6 +1,6 @@
 # WP-2345 — a solve scored against several patterns at once, X-ray and neutron
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-22 — claimed by @yue-here
 Track: Data and metadata in, a structure out
 Depends on: — (1997 soft: the solver on main, whose entry point this widens)
 Priority: P3 2026-12-08 — a workaround covers it (solve against the pattern that sees the atoms best, then refine both patterns with `JointRefinement`), and the solver is not yet exported
