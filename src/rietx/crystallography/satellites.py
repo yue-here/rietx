@@ -820,7 +820,7 @@ def satellite_positions(space_group,
       refused, so a float never decides which part of q is exact.
     * ``lambdas`` gives one value per free direction, in the order of
       ``q.free``, declared, never inferred (``None`` is refused; a set of
-      several values is refused too, since it has no order).  **A rational q is a λ fixed at a
+      several, one per free direction, is refused, since it has no order).  **A rational q is a λ fixed at a
       rational value on its line**: when every λ is a ``Fraction`` (or an
       int), q is exact and the call takes the exact path, so at
       ``harmonics=(1,)`` the result is :func:`satellite_d_spacings`'s for

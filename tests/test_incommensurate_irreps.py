@@ -743,11 +743,12 @@ class _OnlyFloat:
 @pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
 def test_any_other_type_is_refused_naming_it_and_what_to_pass(call, value):
     """The types read are a closed list.  What an object holds is not opened: a
-    masked item converts to 0.0, a duration to a bare 3, 23.1 % to 23.1."""
+    masked item's ``.item()`` is 0.0, a duration's a bare 3, 23.1 %'s 23.1."""
     name, run = LAMBDA_CALLS[call]
     with pytest.raises(TypeError, match=(
             rf"(?s)^{name}: lambdas value .* \(type \w+\) is not an int, a Fraction, a "
-            r"float or a numpy integer or float; pass float\(x\), or a Fraction ")):
+            r"float or a numpy integer or float; pass float\(x\) for each value, or a "
+            r"Fraction for a commensurate one, as a 1-d sequence in the order of q\.free$")):
         run("(0,0,γ)", value)
 
 
@@ -756,6 +757,24 @@ def test_any_other_type_is_refused_naming_it_and_what_to_pass(call, value):
 def test_following_the_type_refusal_succeeds(call, value):
     _, run = LAMBDA_CALLS[call]
     assert repr(run("(0,0,γ)", float(value))) == repr(run("(0,0,γ)", 0.3))
+
+
+@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
+def test_a_two_dimensional_array_is_told_to_be_one_dimensional(call):
+    """``np.loadtxt(..., ndmin=2)``: each item is a row, not a number."""
+    name, run = LAMBDA_CALLS[call]
+    rows = np.array([[0.231, 0.117]])
+    with pytest.raises(TypeError, match=rf"^{name}: .*\(type ndarray\) .* as a 1-d sequence"):
+        run("(α,β,0)", rows)
+    assert repr(run("(α,β,0)", rows.ravel())) == repr(run("(α,β,0)", (0.231, 0.117)))
+
+
+@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
+def test_the_count_refusal_does_not_print_a_whole_column(call):
+    name, run = LAMBDA_CALLS[call]
+    with pytest.raises(ValueError, match=rf"^{name}: .* 2000 value\(s\) .* and more; pass one") as info:
+        run("(0,0,γ)", np.full(2000, 0.3))
+    assert len(str(info.value)) < 400
 
 
 @pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
@@ -776,7 +795,7 @@ def test_the_type_is_named_before_the_count_and_the_order(call, value):
     message also says how to pass two values."""
     name, run = LAMBDA_CALLS[call]
     with pytest.raises(TypeError, match=(
-            rf"^{name}: lambdas value .* is not an int, .*one value per free "
-            r"direction in the order of q\.free$")):
+            rf"^{name}: lambdas value .* is not an int, .*as a 1-d "
+            r"sequence in the order of q\.free$")):
         run("(α,β,0)", value)
     run("(α,β,0)", (0.231, 0.117))

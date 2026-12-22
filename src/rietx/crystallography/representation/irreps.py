@@ -1078,12 +1078,13 @@ def _declared_lambdas(q, lambdas, where: str) -> tuple:
             raise TypeError(
                 f"{where}: lambdas value {x!r} (type {type(x).__name__}) is not "
                 "an int, a Fraction, a float or a numpy integer or float; pass "
-                "float(x), or a Fraction for a commensurate value, one value per "
-                "free direction in the order of q.free")
+                "float(x) for each value, or a Fraction for a commensurate one, "
+                "as a 1-d sequence in the order of q.free")
     if len(vals) != n:
         raise ValueError(
             f"{where}: q={q.label()} has {n} free parameter(s), and "
-            f"lambdas gives {len(vals)} value(s) {vals!r}; pass one per free "
+            f"lambdas gives {len(vals)} value(s) {vals[:6]!r}"
+            f"{' and more' if len(vals) > 6 else ''}; pass one per free "
             "direction, in the order of q.free")
     if isinstance(lambdas, Set) and n > 1:
         raise ValueError(
@@ -1128,10 +1129,11 @@ def little_group_on_line(space_group, q, lambdas=None) -> LittleGroup:
 
     ``q`` is a :class:`~rietx.crystallography.superspace.ModulationVector` or
     its text (``"(0,0,γ)"``, ``"(1/2,0,γ)"``, ``"(α,α,0)"``), r and d in the
-    conventional reciprocal basis; ``lambdas`` the λ_j, one int, ``Fraction``
-    or float per free direction in the order of ``q.free`` (any other type is
-    refused, as :func:`~rietx.crystallography.satellites.satellite_positions`
-    refuses it), needed only for the irreps' matrices (G_k itself does not
+    conventional reciprocal basis; ``lambdas`` the λ_j, one int, ``Fraction``,
+    float or numpy integer or float per free direction in the order of
+    ``q.free`` (any other type is refused, as
+    :func:`~rietx.crystallography.satellites.satellite_positions` refuses it),
+    needed only for the irreps' matrices (G_k itself does not
     depend on them).  An operation is
     kept iff d R = d for every free direction and Rᵀr − r ∈ L*
     (:func:`~rietx.crystallography.superspace.line_rule`; Bradley & Cracknell
