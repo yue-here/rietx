@@ -1201,13 +1201,17 @@ def test_a_moment_a_variable_drives_has_its_row():
     assert row.freed_between == []
 
 
-def _two_phase_pattern():
-    """A noiseless pattern of the two phases, 4.6 and 3.8 μ_B, both at 0.22°."""
+def _two_phase_pattern(size_b=0.22):
+    """The two phases at 4.6 and 3.8 μ_B, the first's size width 0.22° and the
+    second's ``size_b``, with Poisson-like noise."""
     tt = np.arange(8.0, 140.0, 0.05)
     blank = rx.PatternData(two_theta=tt.tolist(),
                            intensity=np.zeros_like(tt).tolist())
-    truth = rx.Structure(phases=_two_magnetic_phases(0.22, (4.6, 3.8)))
-    y = np.asarray(rx.Refinement(truth, _rung_instrument()).predict(blank))
+    phases = _two_magnetic_phases(0.22, (4.6, 3.8))
+    phases[1].magnetic_lor_size.value = size_b
+    y = np.asarray(rx.Refinement(rx.Structure(phases=phases),
+                                 _rung_instrument()).predict(blank))
+    y = y + np.random.default_rng(7).normal(0.0, np.sqrt(np.maximum(y, 1.0)))
     return rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist())
 
 
@@ -1326,6 +1330,22 @@ def test_an_unmeasured_width_is_named_when_a_variable_drives_it():
     named = [d.where for d in res.diagnostics
              if d.code == "MAGNETIC_WIDTH_UNMEASURED"]
     assert named == [[_STRAIN_PATH]]
+
+
+def test_a_width_tied_with_an_offset_answers_for_itself():
+    """size₁ = size₀ − 0.219 has size₀'s esd and not its value, so size₀ is
+    measured and size₁ is not.  Read as a follower, size₁ went unnamed."""
+    size_b = "phases.1.magnetic_lor_size"
+    res, _rows = _rungs_of(
+        _two_magnetic_phases(0.0, (4.0, 3.5)), _two_phase_pattern(size_b=0.001),
+        rx.Stage("moment", _MOMENT), rx.Stage("widths", [_SIZE_PATH]),
+        setup=lambda ref: (ref.set_values({_SIZE_PATH: 0.22}),
+                           ref.tie(size_b, _SIZE_PATH, offset=-0.219)))
+    out = {p.path: p for p in res.parameters}
+    assert out[size_b].value < 3.0 * out[size_b].stderr
+    named = [d.where for d in res.diagnostics
+             if d.code == "MAGNETIC_WIDTH_UNMEASURED"]
+    assert named == [[size_b]]
 
 
 def test_the_removed_width_codes_are_named_nowhere_a_reader_looks():

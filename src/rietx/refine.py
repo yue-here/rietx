@@ -10611,14 +10611,31 @@ def _one_per_driver(drivers: dict[str, tuple]) -> list[str]:
 
     The child asymmetric unit of a k != 0 supercell lists each orbit twice (the
     anti-translation pair), and a caller tying rows equal, or driving them from
-    one variable, makes several rows one column.  They carry one value and one
-    esd, so naming them all would repeat one measurement.
+    one variable, makes several rows one column.  They carry one measurement,
+    so naming them all would repeat it.
     """
     first: dict[tuple, str] = {}
     for path in sorted(drivers, key=lambda q: (
             all(term[0] != q for term in drivers[q]), q)):
         first.setdefault(drivers[path], path)
     return sorted(first.values())
+
+
+def _width_support_drivers(table, theta, values: dict, esds: dict,
+                           ) -> dict[str, tuple]:
+    """:func:`_drivers` of every moving magnetic width, with its value/esd.
+
+    ``MAGNETIC_WIDTH_UNMEASURED`` judges that ratio.  A width tied to another by
+    a factor has the other's; one tied with an offset has its esd and not its
+    value, so it is judged by itself.
+    """
+    paths = {q for q in table.moving_paths if _MAGNETIC_WIDTH_PATH.match(q)}
+    out = {}
+    for path, driver in _drivers(table, theta, paths).items():
+        esd = esds.get(path)
+        ratio = round(float(values[path]) / esd, 6) if esd else None
+        out[path] = (*driver, ("value/esd", ratio))
+    return out
 
 
 def _magnetic_width_rungs(held: dict[str, tuple], released: dict[str, tuple],
@@ -12889,9 +12906,9 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # observed-width measurement (there is none in this package).  Silent on
     # a stage that freed the term — there the trajectory is the evidence.
     diagnostics = diagnostics + magnetic_width_findings(
-        model, values, esds=stderr_phys, free=_one_per_driver(_drivers(
-            table, theta, {q for q in table.moving_paths
-                           if _MAGNETIC_WIDTH_PATH.match(q)})))
+        model, values, esds=stderr_phys,
+        free=_one_per_driver(_width_support_drivers(
+            table, theta, values, stderr_phys)))
 
     # WP-2056: the lowest lines the data sees are magnetic-only, so no
     # nuclear line in this sample checks the low-angle asymmetry; reports
