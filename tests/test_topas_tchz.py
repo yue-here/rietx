@@ -322,7 +322,7 @@ def test_a_phase_call_against_a_dataset_level_one_is_refused(tmp_path):
 def test_the_caller_box_opens_no_further_than_the_value(tmp_path):
     """A caller's own box narrower than the file's value widens to take it;
     W and X never open past their floors, and the caller's copy is untouched."""
-    model = _with_call(tmp_path, "TCHZ_Peak_Type(!a, 0.004, !b, -0.002, !c, 0.0, "
+    model = _with_call(tmp_path, "TCHZ_Peak_Type(!a, 0.004, !b, 0.002, !c, 0.0, "
                                  "!d, 0.0, !e, 0.008, !f, 0.0)")
     ref, _ = case_nacl_xray()
     base = ref.fitted_instrument.model_copy(deep=True)
@@ -341,7 +341,7 @@ def test_each_adjustment_is_reported_on_the_channel(tmp_path):
     one ``TOPAS_PROFILE_ADJUSTED`` per parameter moved, naming the file's
     value; a read that moves nothing reports nothing, and the list changes
     nothing about the instrument returned."""
-    model = _with_call(tmp_path, "TCHZ_Peak_Type(!a, 0.004, !b, -0.002, !c, 0.0, "
+    model = _with_call(tmp_path, "TCHZ_Peak_Type(!a, 0.004, !b, 0.002, !c, 0.0, "
                                  "!d, 0.0, !e, 0.008, !f, 0.0)")
     ref, _ = case_nacl_xray()
     base = ref.fitted_instrument.model_copy(deep=True)

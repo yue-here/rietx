@@ -5924,9 +5924,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "parameter in one of two ways. A W between 0 and 1e-8 was raised to 1e-8, the "
             "smallest Gaussian variance this package holds, as it does for a stored W. Or "
             "the instrument you passed had a min or max the file's value lies outside, "
-            "and the bound was moved to take the value rather than the value being "
-            "clipped. The value is held either way. The bound matters only if a later "
-            "stage frees the parameter."
+            "and the bound was moved to take the value: W's and X's min to the value "
+            "itself, any other bound to the value plus or minus (|value| + 1). The "
+            "value is held either way. The bound matters only if a later stage frees "
+            "the parameter."
         ),
     ),
     "TOPAS_SPECIES_NORMALISED": HelpEntry(

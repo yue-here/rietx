@@ -1,6 +1,6 @@
 # WP-1455 — a TOPAS TCHZ profile reads in
 
-Milestone: unscheduled · Status: ✅ 2026-11-17 — `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646); three measurements left are issue #1650
+Milestone: unscheduled · Status: 🔄 2026-12-22 — `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, in review round 2); the maintainer closes it after the merge; three measurements left are issue #1650
 Track: Coming from another code
 Depends on: — (1433 soft: the `.inp` grammar the reader still refuses)
 
@@ -118,7 +118,7 @@ macro, with the fragment left to the caller and the help entries.
       value is the radius, two different ones are refused by `to_instrument`.
       `Radius(a, b)` with a ≠ b is not read: its printed order is
       `(rp, rs)`, but the TCHZ macro's printed order proved wrong, and no run
-      measures this one (`TopasModel.radius_unordered`). The old reader took
+      measures this one (`TopasModel.radius_unread`). The old reader took
       `Radius`'s first argument, which is `Rp` by the printed order.*
 - [x] Help entries: each `instrument.profile.*` entry names its TOPAS and
       GSAS-II equivalent, and U and W say how a Z term folds into them.
@@ -133,14 +133,18 @@ macro, with the fragment left to the caller and the help entries.
       symbols, blocks and phases. It records every call on `TopasModel.tchz`
       (`TopasTCHZ`: args, six values by position, refine flags, owning phase)
       and judges nothing, so a structure import never fails on a profile;
-      `rietx.io.projects.topas.to_instrument(model, instrument, *, phase=None)`
-      maps and refuses, beside `to_structure`. The caller's `instrument`
+      `rietx.io.projects.topas.to_instrument(model, instrument, *, phase=None,
+      dataset=None, radius_mm=None, diagnostics=None)` maps and refuses, beside
+      `to_structure`. The caller's `instrument`
       supplies the source and geometry kind (as `TopasModel.geometry` already
       advises); the five profile terms come back `vary=False`. Refused by
       name: no call, a call without twelve arguments, a slot that does not
       resolve, differing calls without `phase=`, W = v3 + v4 < 0 or X < 0
       (the GSAS-II reader's rule; TOPAS's behaviour is unmeasured), a
-      Lorentzian negative below 180°, two secondary radii. Reads the macro
+      Gaussian variance or a Lorentzian width negative below 2θ = 180°, two
+      secondary radii, and (round 2) a file whose datasets or phases do not
+      all state the profile or the radius, read with neither `dataset=` nor
+      `phase=`. Reads the macro
       only: the writer's `pv_fwhm`/`pv_lor` equations stay WP-1911's.*
 - [x] Tests: a synthetic `.inp` with a nonzero Z round-trips to the same
       Γ_G(θ) to 1e-12 across 5-150°. The Z fold is algebra, so this tolerance
@@ -175,6 +179,8 @@ definition otherwise. The WP says which bar was used.
   (the diagnostic flood that hid the radius finding).
 
 ## Handover log
+
+- **2026-12-22 (review round 2 of PR #1646)** — answers the maintainer's second review at `106657f51`. A file read with neither `dataset=` nor `phase=` is refused where only some datasets or phases state the profile (a dataset or a phase beside one that states a `TCHZ_Peak_Type`) or the radius (a dataset stating `Rs` beside one that does not), naming what states it and which keyword chooses. A Gaussian variance U·tan²θ + V·tanθ + W that goes negative below 2θ = 180° is refused, with the angle where it turns negative, as the Lorentzian width is (a coefficient under a part in 1e9 of the largest counts as zero). `TOPAS_PROFILE_ADJUSTED` ends at "The value is held (vary=False).", and its skill row and audit evidence state the bounds moved (W's and X's min to the value, any other to the value ± (|value| + 1)). `TopasModel.goniometer_radius_mm`'s changed meaning has its own release fragment, the milestone entry moved from v1.13 to v1.15, and the task notes above follow `radius_unread` and the final signature. *Not done, the maintainer's follow-ups:* a TOPAS 6 run with `Rs` different from `Rp` and a stated displacement (settles the `Rs` hypothesis and `Radius(a, b)`'s order), and a `coverage.py` stance for `Radius` and `Rs`.
 
 - **2026-12-07 (review round 1 of PR #1646)** — answers the maintainer's review at `c1ab30b3f`. The `Rs` reading (the secondary radius, from the Technical Reference's text) is tagged a hypothesis in the skill row, the manual and the field's comment: both TOPAS runs state `Rp` and `Rs` equal, and no run has them differ, so the oracle cannot tell the radii apart. `Rs` with no readable value is refused as an unresolved `Radius(…)` is (`radius_unread` holds `("Rs",)`). The peak-profile stance row names the split (`to_instrument` reads a TCHZ call, `to_structure` still reports it). `tchz_widths` and `to_instrument` cite Thompson, Cox & Hastings (1987), J. Appl. Cryst. 20, 79-83 (Crossref-checked). The manual's reader page no longer says `to_instrument` has nothing to report: it names the W clamp and the box widening. *Not done:* a `diagnostics=` channel on `to_instrument` (or a refusal in place of the two adjustments) and stance rows for `Radius` and `Rs`, which are design calls for the maintainer; a TOPAS run with `Rs` different from `Rp`.
 
