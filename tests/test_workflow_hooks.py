@@ -2207,6 +2207,13 @@ def test_the_hooks_the_desktop_app_runs_itself_name_no_shell_variable() -> None:
         assert (ROOT / script).is_file(), (event, script)
 
 
+_remove_spec = importlib.util.spec_from_file_location(
+    "worktree_remove_hook", ROOT / ".claude" / "hooks" / "worktree_remove.py"
+)
+worktree_remove = importlib.util.module_from_spec(_remove_spec)
+_remove_spec.loader.exec_module(worktree_remove)
+
+
 def _remove_hook(repo: Path, path: Path) -> subprocess.CompletedProcess:
     """Run the WorktreeRemove hook as the desktop app does: from the main checkout's root,
     with that root as the payload's ``cwd`` and the tree as its ``worktree_path``.  The hook
@@ -2274,7 +2281,16 @@ def test_the_remove_hook_as_configured_runs_from_a_folder_inside_the_tree(
         capture_output=True, text=True, encoding="utf-8", env=env, timeout=60,
     )
     assert (done.returncode, done.stderr) == (0, "")
-    assert not wt.exists()
+    assert _goes(wt)
+
+
+def _goes(path: Path) -> bool:
+    """Whether ``path`` is gone within the remove hook's retry, which a hook started inside
+    the tree hands to a detached copy of itself.  The bound is a runaway guard."""
+    guard = time.monotonic() + worktree_remove.RETRY_SECONDS + 10
+    while path.exists() and time.monotonic() < guard:
+        time.sleep(0.1)
+    return not path.exists()
 
 
 def test_the_remove_hook_does_not_wait_on_its_own_parent_sitting_in_the_tree(
@@ -2282,7 +2298,9 @@ def test_the_remove_hook_does_not_wait_on_its_own_parent_sitting_in_the_tree(
 ) -> None:
     """A parent process the hook was started from in the tree, such as the Git Bash of the
     shell form, holds the tree on Windows until the hook exits.  The hook waited its whole
-    20 s for it (CLI 2.1.353, 2026-12-20); git's record goes at the first attempt."""
+    20 s for it (CLI 2.1.353, 2026-12-20); git's record goes at the first attempt.  The
+    folder goes once the parent has exited: CPython's venv launcher is such a parent too,
+    and the 2026-12-20 nightly kept the folder (WP-2385)."""
     repo, wt = repo_with_worktree
     parent = "import subprocess, sys; sys.exit(subprocess.run(sys.argv[1:]).returncode)"
     start = time.monotonic()
@@ -2297,6 +2315,28 @@ def test_the_remove_hook_does_not_wait_on_its_own_parent_sitting_in_the_tree(
     listed = subprocess.run(["git", "-C", str(repo), "worktree", "list", "--porcelain"],
                             capture_output=True, text=True, encoding="utf-8").stdout
     assert wt.name not in listed
+    assert _goes(wt)
+
+
+def test_the_remove_hook_finishes_once_git_has_deleted_its_own_script(
+    repo_with_worktree: tuple[Path, Path]
+) -> None:
+    """Under ``claude -w`` the project directory is the tree, so the hook that runs is the
+    tree's own copy, and git deletes it at the first attempt.  The copy left to finish the
+    job must not need that file (WP-2385 review, 2026-12-21)."""
+    repo, wt = repo_with_worktree
+    script = wt / ".claude" / "hooks" / "worktree_remove.py"
+    script.parent.mkdir(parents=True)
+    shutil.copyfile(ROOT / ".claude" / "hooks" / "worktree_remove.py", script)
+    parent = "import subprocess, sys; sys.exit(subprocess.run(sys.argv[1:]).returncode)"
+    done = subprocess.run(
+        [sys.executable, "-c", parent, sys.executable, str(script)],
+        cwd=wt, input=json.dumps({"worktree_path": str(wt), "cwd": str(wt)}),
+        capture_output=True, text=True, encoding="utf-8",
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(wt)}, timeout=60,
+    )
+    assert (done.returncode, done.stderr) == (0, "")
+    assert _goes(wt)
 
 
 def test_the_start_checkout_is_never_read_off_the_project_directory(

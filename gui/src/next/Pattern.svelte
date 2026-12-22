@@ -75,6 +75,7 @@
   import { mergedCurves, togetherInk, type TogetherLine } from "./together";
   import { statusReadout, type StatusReadout } from "./readout";
   import { CURVE_WORDS } from "./words";
+  import { tip as withKey } from "../lib/keys";
 
   let {
     result,
@@ -1555,7 +1556,7 @@
       <button class="ghost" disabled={!zoomed} onclick={showAll}
         title="Show the whole pattern">Show all</button>
       <button class="ib" bind:this={viewButton} aria-label="View" aria-haspopup="menu"
-        aria-expanded={!!viewAt} disabled={!held} onclick={openView}>
+        aria-expanded={!!viewAt} disabled={!held} onclick={openView} title="Choose what the plot shows">
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></svg>
       </button>
     </div>
@@ -1566,7 +1567,8 @@
       <!-- one line and the action bar's verb (inventory row 54, after VS
            Code's empty views): a series member is no fit to refine -->
       <p class="empty">No pattern to draw.{#if onrefine && !source}
-        <button class="ghost" disabled={refineDisabled || busy} onclick={() => onrefine?.()}>Refine</button>{/if}</p>
+        <button class="ghost" disabled={refineDisabled || busy} onclick={() => onrefine?.()}
+          title={withKey("Refine", "refine")}>Refine</button>{/if}</p>
     {:else if loadError}
       <p class="empty bad">{loadError}</p>
     {/if}
@@ -1735,10 +1737,12 @@
         <div class="selbar" style:left="{barLeft}px" bind:clientWidth={barWidth} role="toolbar"
           aria-label={selection.kind === "range" ? "Fitted range" : "Excluded region"}>
           <input class="num" aria-label="From" bind:value={loText} disabled={busy}
-            onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()} />
+            onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()}
+            title={withKey("Move the lower edge", "enter")} />
           <span>–</span>
           <input class="num" aria-label="To" bind:value={hiText} disabled={busy}
-            onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()} />
+            onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()}
+            title={withKey("Move the upper edge", "enter")} />
           <span class="unit">° 2θ</span>
           <span class="muted num">{counted}</span>
           <button class="ib" aria-label={selection.kind === "range" ? "Fit the whole pattern" : "Delete the region"}
@@ -1757,9 +1761,11 @@
           <span class="num">{formatPosition(chosenPeak.two_theta, null).value}</span><span class="unit">° 2θ</span>
           <span class="segmented" role="group" aria-label="In the search">
             <button class:on={chosenPeak.usable} aria-pressed={chosenPeak.usable} disabled={busy}
-              onclick={() => !chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: true })}>Used</button>
+              onclick={() => !chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: true })}
+              title="Use this line in the search">Used</button>
             <button class:on={!chosenPeak.usable} aria-pressed={!chosenPeak.usable} disabled={busy}
-              onclick={() => chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: false })}>Not used</button>
+              onclick={() => chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: false })}
+              title="Leave this line out of the search">Not used</button>
           </span>
           <button class="ib" aria-label="Delete the line" title="Delete the line" disabled={busy}
             onclick={() => removePeak(chosenPeak!.index)}>

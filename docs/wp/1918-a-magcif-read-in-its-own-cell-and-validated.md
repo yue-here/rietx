@@ -127,6 +127,30 @@ transcriptions were deliberately not copied. TOPAS is a black box.
 
 ### Inherited
 
+- **2026-12-22, from the issue triage (#2466, a bug): a file rietx wrote for a child in an
+  untabulated orientation does not read back, and I-d as planned could not read it either.**
+  `solve_magnetic(cif_dir=...)` writes such a child, and `Structure.from_cif` refuses it in
+  `_correct_symmetry_angles` → `cell_constraints` → `OperatorGroup.closest_type`.
+  *Reproduced at cd0d18090* (Windows, `[dev]`) without the reporter's data: a synthetic
+  `C 1 2/m 1` parent with Ni at the origin gives two children at k = (0, 0, ½), both labelled
+  `C2/m [unnamed in a/2-b/2,a/2+b/2,2c]`, and both refuse on read with the issue's message.
+  Its two k = 0 children read back.
+  **The failing files are exactly the phases that hold `Phase.parent_cell`, nuclear ones
+  included.** Of 26 displacive children of the shipped Pnma LaMnO₃ at five k, `to_cif` wrote all
+  26 and 21 read back. The five that failed are the five with `parent_cell` set. The other
+  unnamed ones read. The phase's JSON kept `parent_cell` in every case, so JSON is the route that
+  works today.
+  **What the file lacks.** I-d reads `_parent_space_group`, or falls back to the inverse of
+  `transform_BNS_Pp_abc`. These files carry neither: the magnetic loops state only
+  `number_BNS`. The parent record is C-f's (WP-1911, draft PR #2224), and that writer covers a
+  magnetic phase alone. So the order is I-c, then C-f, then I-d, and a displacive child stays
+  unreadable until the nuclear block states its parent as well.
+  **Proposed:** I-d's acceptance gains two rows, a magnetic and a displacive child that rietx
+  wrote and reads back with `parent_cell` equal. Until then the writer could say that the file
+  will not read back and name the JSON. Whether it does, and what the nuclear block states, are
+  Mike's (magnetic path and distortion modes, #1075). Mike has claimed I-a to I-c and C-f (#757,
+  2026-12-08).
+
 - **2026-12-20, from the issue triage (#1797): the print box is ruled, and
   none of it is built.** Ruled by Mike on #1797. 2026-11-23: the box is
   one-way, admitting a number within half a unit of its last printed digit

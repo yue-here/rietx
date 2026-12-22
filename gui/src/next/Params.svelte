@@ -78,6 +78,7 @@
   import { formulaExamples, formulaName, hintValue, insertName, isFormula, nameList, namedPaths, renamePath,
            tieFormula, tieSources, variableFor, variableNameProblem, type Candidate,
            type NameContext, type ResolveContext } from "./formula";
+  import { tip } from "../lib/keys";
 
   let {
     head = null,
@@ -2211,7 +2212,7 @@
       class:picked={picked.has(row.path)} class:open={editor?.keys.includes(row.path)}
       class:cue-lo={cue === "lo"} class:cue-hi={cue === "hi"} class:ref={refs.has(row.path)}
       data-path={row.path}
-      title={shown.bad || (cue ? (cue === "lo" ? "at or near its lower limit" : "at or near its upper limit") : null)}
+      title={shown.bad || (cue ? (cue === "lo" ? "At or near its lower limit" : "At or near its upper limit") : "Edit this value")}
       onmousedown={(e) => valueDown(e, row, column)}
       onclick={(e) => valueClick(e, row, column)}
       >{@render number(shown.parts, slots.get(column), shown.edited)}</button>
@@ -2225,13 +2226,14 @@
   {#if row.held || holdEdits.has(row.path)}
     <button class="lock" class:on={isHeld(row)} aria-pressed={isHeld(row)}
       disabled={busy}
-      onclick={() => toggleHold(row.path, isHeld(row), row.held)}
+      onclick={() => toggleHold(row.path, isHeld(row), row.held)} title={isHeld(row) ? "Let a plan free this parameter" : "Keep this parameter fixed, whatever a plan frees"}
       ><Padlock on={isHeld(row)} /><span class="sr">{isHeld(row) ? "release" : "hold"}</span></button>
   {:else if row.refinable || row.vary}
     <input type="checkbox" class="vary" checked={varyOf(row, varyEdits)} disabled={busy}
       aria-label="refine"
       onmousedown={(e) => boxDown(e, row, column)}
-      onclick={(e) => boxClick(e, row, column)} />
+      onclick={(e) => boxClick(e, row, column)}
+      title={varyOf(row, varyEdits) ? "Fix this parameter" : "Refine this parameter"} />
   {:else}
     <!-- no checkbox: a control that errors on click is worse than an absent
          one, and the mark says which reason holds it (WP-1214) -->
@@ -2259,16 +2261,19 @@
     <div class="addvar">
       <input id="new-var-name" class="vi mono" aria-label="variable name" placeholder="name"
         autocomplete="off" spellcheck="false" bind:value={addVar.name}
-        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }} />
+        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }}
+        title="Name the variable, for use in formulas" />
       <input class="vi mono" aria-label="variable value" placeholder="value" bind:value={addVar.value}
-        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }} />
-      <button class="ghost" onclick={confirmAddVariable}>Add</button>
-      <button class="ghost" onclick={() => (addVar = null)}>Cancel</button>
+        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }}
+        title={tip("Set its starting value", "enter")} />
+      <button class="ghost" onclick={confirmAddVariable} title={tip("Add the variable", "enter")}>Add</button>
+      <button class="ghost" onclick={() => (addVar = null)} title={tip("Add nothing", "close")}>Cancel</button>
       {#if addVar.error}<span class="bad">{addVar.error}</span>{/if}
     </div>
   {:else}
     <div class="addvar">
-      <button class="link" disabled={busy} onclick={openAddVariable}>Add user variable</button>
+      <button class="link" disabled={busy} onclick={openAddVariable}
+        title="Add a variable of your own that parameters can follow">Add user variable</button>
     </div>
   {/if}
 {/snippet}
@@ -2314,7 +2319,7 @@
   {@const state = groupState(g.members)}
   <div class="head" data-group={g.key}>
     <button class="pick ht" aria-expanded={g.lines.length || g.fold ? isOpen(g.key) : undefined}
-      onclick={() => toggleOpen(g.key)}>
+      onclick={() => toggleOpen(g.key)} title={isOpen(g.key) ? "Fold this group" : "Unfold this group"}>
       <span class="chev" class:down={isOpen(g.key)} aria-hidden="true">›</span>{g.title}
     </button>
     <span class="slot">
@@ -2325,7 +2330,8 @@
           aria-label="refine the {g.title.toLowerCase()} group"
           use:indeterminate={state}
           onclick={(e) => setVary(g.members.filter((m) => !isHeld(m)),
-                                  (e.currentTarget as HTMLInputElement).checked)} />
+                                  (e.currentTarget as HTMLInputElement).checked)}
+                                  title={state === true ? "Fix the whole group" : "Refine the whole group"} />
       {/if}
     </span>
     <span class="muted hs">{g.summary ?? (g.members.length ? freeIn(g.members) : "")}</span>
@@ -2333,7 +2339,8 @@
   {#if isOpen(g.key)}
     {#each g.lines as l (l.key)}{@render rowLine(l, false)}{/each}
     {#if g.fold}
-      <button class="pick fold" aria-expanded={unfolded.has(g.key)} onclick={() => toggleFold(g.key)}>
+      <button class="pick fold" aria-expanded={unfolded.has(g.key)} onclick={() => toggleFold(g.key)}
+        title={unfolded.has(g.key) ? "Fold these rows" : "Unfold these rows"}>
         <span class="chev" class:down={unfolded.has(g.key)} aria-hidden="true">›</span>{g.fold.text}
       </button>
       {#if unfolded.has(g.key)}
@@ -2353,7 +2360,7 @@
     <span class="ink name fixed" data-path={key}>{typed ?? atom[field]}</span>
   {:else}
     <button class="ink name" class:edited={typed !== undefined} class:bad={bad !== ""}
-      class:open={editor?.keys.includes(key)} data-path={key} title={bad || null}
+      class:open={editor?.keys.includes(key)} data-path={key} title={bad || `Change the ${field}`}
       onclick={(e) => { picked = new Set(); openEditor(e.currentTarget, [key]); }}
       >{typed ?? atom[field]}</button>
   {/if}
@@ -2366,7 +2373,8 @@
     <input type="checkbox" class="vary" checked={varyOf(dof, varyEdits)} disabled={busy}
       aria-label="refine {atom.label} position"
       onmousedown={(e) => boxDown(e, dof, column)}
-      onclick={(e) => boxClick(e, dof, column)} />
+      onclick={(e) => boxClick(e, dof, column)}
+      title={varyOf(dof, varyEdits) ? "Fix this position" : "Refine this position"} />
   {/if}
 {/snippet}
 
@@ -2393,7 +2401,8 @@
             <span class="slot">{#if allDofs.length && staged}{@render badge(allDofs, "every position")}{:else if allDofs.length}<input type="checkbox" class="vary"
               checked={posState === true} use:indeterminate={posState} disabled={busy}
               aria-label="refine every position"
-              onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Position
+              onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)}
+              title={posState === true ? "Fix every position" : "Refine every position"} />{/if}</span>Position
           </span></th>
           <th></th>
           <th></th>
@@ -2410,13 +2419,15 @@
             <span class="slot">{#if occs.length && staged}{@render badge(occs, "every occupancy")}{:else if occs.length}<input type="checkbox" class="vary"
               checked={occState === true} use:indeterminate={occState} disabled={busy}
               aria-label="refine every occupancy"
-              onclick={(e) => setVary(occs, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Occ
+              onclick={(e) => setVary(occs, (e.currentTarget as HTMLInputElement).checked)}
+              title={occState === true ? "Fix every occupancy" : "Refine every occupancy"} />{/if}</span>Occ
           </span></th>
           <th><span class="thc">
             <span class="slot">{#if bisos.length && staged}{@render badge(bisos, "every Biso")}{:else if bisos.length}<input type="checkbox" class="vary"
               checked={bisoState === true} use:indeterminate={bisoState} disabled={busy}
               aria-label="refine every Biso"
-              onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Biso Å²
+              onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)}
+              title={bisoState === true ? "Fix every Biso" : "Refine every Biso"} />{/if}</span>Biso Å²
           </span></th>
         </tr>
       </thead>
@@ -2495,12 +2506,14 @@
                     onclick={(e) => toggleMenu({ kind: "adp", phase: item.phase, atom: atom.index,
                       path: atom.path, at: below(e.currentTarget), anchor: e.currentTarget })}
                     >{@render dots()}</button><button class="pick ut" aria-expanded={shown}
-                    aria-label="{atom.label} Uij" onclick={() => toggleOpen(foldKey)}><span class="chev"
+                    aria-label="{atom.label} Uij" onclick={() => toggleOpen(foldKey)}
+                    title={shown ? "Fold the six Uij" : "Show the six Uij"}><span class="chev"
                     class:down={shown} aria-hidden="true">›</span><span>U<sub>ij</sub></span></button>{/if}</td>
                 <td colspan="3">{#if r === 0}<span class="cv">{#if tensor.length}<input type="checkbox" class="vary"
                   checked={tensorState === true} use:indeterminate={tensorState} disabled={busy}
                   aria-label="refine {atom.label}'s whole Uij"
-                  onclick={(e) => setVary(tensor, (e.currentTarget as HTMLInputElement).checked)} />{/if}<span
+                  onclick={(e) => setVary(tensor, (e.currentTarget as HTMLInputElement).checked)}
+                  title={tensorState === true ? "Fix all of this Uij" : "Refine all of this Uij"} />{/if}<span
                   class="muted">{freeIn(adp.dofs)}</span></span>{/if}</td>
                 {#if shown}
                   {#each line as at, j (j)}
@@ -2538,7 +2551,8 @@
   <header>
     <div class="qrow">
       <input id="param-filter" placeholder="Filter, for example biso or Ca1"
-        bind:value={query} disabled={!rows.length} />
+        bind:value={query} disabled={!rows.length}
+        title={tip("Show only the parameters whose name matches", "filter")} />
       <span class="muted count">{nFree} free of {rows.length}</span>
       <button class="ib" aria-label="Free or fix" aria-haspopup="menu"
         aria-expanded={menu?.kind === "filter"} disabled={!rows.length}
@@ -2549,12 +2563,12 @@
     <!-- a link per band, as the prototype's: a jump asks to move the view -->
     <nav class="jump" aria-label="Go to">
       {#each tree as section (section.key)}
-        <button class="link" onclick={() => jumpTo(section.key)}>{section.title}</button>
+        <button class="link" onclick={() => jumpTo(section.key)} title={`Go to ${section.title}`}>{section.title}</button>
       {/each}
       <!-- the empty User variables band has a heading, so it has a link too
            (the maintainer, round 3, 2026-12-18) -->
       {#if varsBandShown}
-        <button class="link" onclick={() => jumpTo("vars")}>User variables</button>
+        <button class="link" onclick={() => jumpTo("vars")} title="Go to User variables">User variables</button>
       {/if}
     </nav>
   </header>
@@ -2564,7 +2578,7 @@
   <div class="scroller" bind:this={scroller} onscroll={scrolled} style:--inkw="{inkWidth + 1}ch">
     {#if structure && !(structure.phases ?? []).length && rows.length}
       <p class="muted pad">No phase yet. <button class="link" disabled={!!structuralWait}
-        onclick={() => cifInput?.click()}>Add one from a CIF…</button></p>
+        onclick={() => cifInput?.click()} title="Read a phase from a CIF">Add one from a CIF…</button></p>
     {/if}
     {#if loading && !rows.length}
       <p class="muted pad">Loading the table…</p>
@@ -2578,7 +2592,8 @@
         <div class="band" class:first={si === 0} data-section={section.key}>
           <!-- on one baseline (the maintainer, 2026-12-02) -->
           <div class="lead">
-            <button class="pick bt" aria-expanded={isOpen(section.key)} onclick={() => toggleOpen(section.key)}>
+            <button class="pick bt" aria-expanded={isOpen(section.key)} onclick={() => toggleOpen(section.key)}
+              title="{isOpen(section.key) ? "Fold" : "Unfold"} {section.title}">
               <span class="chev" class:down={isOpen(section.key)} aria-hidden="true">›</span>
               <span class="title">{section.title}</span>
             </button>
@@ -2663,7 +2678,7 @@
 {/if}
 
 <input type="file" accept=".cif" class="filepick" bind:this={cifInput} onchange={replaceFromCif}
-  tabindex="-1" aria-hidden="true" />
+  tabindex="-1" aria-hidden="true" title="Replace the phase with one from a CIF" />
 
 {#if editor}
   <input class="editor" class:mono={!nameOpen} class:fx={formulaOn} bind:this={editorInput} bind:value={editorText}
@@ -2674,7 +2689,8 @@
     style:height="{editor.height}px"
     onkeydown={editorKey} onblur={editorBlur} oninput={editorInputEvent}
     onkeyup={editorMoved} onclick={editorMoved} autocomplete="off" spellcheck="false"
-    aria-label={nameOpen ? NAME.exec(editor.keys[0])![4] : "value"} />
+    aria-label={nameOpen ? NAME.exec(editor.keys[0])![4] : "value"}
+    title={tip("Type a value, or = and a formula", "enter")} />
   <!-- an atom's name has no settings, so its popover holds a refusal alone -->
   {#if !nameOpen || editor.error}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -2701,7 +2717,8 @@
             onclick={toggleFormula}>=</button>
           {#if userTied}
             <span class="grow"></span>
-            <button class="ghost" onclick={() => untieRow(editRow!.path)}>Untie</button>
+            <button class="ghost" onclick={() => untieRow(editRow!.path)}
+              title="Remove the formula and keep the value">Untie</button>
           {/if}
         </div>
       {/if}
@@ -2733,17 +2750,20 @@
           <div class="pp">
             <span class="pl">Limits</span>
             <input class="vi mono" aria-label="lower limit" placeholder="none" value={pair[0] ?? ""}
-              onchange={(e) => setVariableLimit(0, (e.currentTarget as HTMLInputElement).value)} />
+              onchange={(e) => setVariableLimit(0, (e.currentTarget as HTMLInputElement).value)}
+              title="Never let the value go below this" />
             <span class="muted">to</span>
             <input class="vi mono" aria-label="upper limit" placeholder="none" value={pair[1] ?? ""}
-              onchange={(e) => setVariableLimit(1, (e.currentTarget as HTMLInputElement).value)} />
+              onchange={(e) => setVariableLimit(1, (e.currentTarget as HTMLInputElement).value)}
+              title="Never let the value go above this" />
           </div>
           {@render followedBy(editRow.path)}
         {/if}
         <div class="pp">
           <span class="pl muted">User variable</span>
           <span class="grow"></span>
-          <button class="ghost" onclick={() => removeVariable(editRow!.path)}>Delete variable</button>
+          <button class="ghost" onclick={() => removeVariable(editRow!.path)}
+            title="Delete the variable. What followed it keeps its value.">Delete variable</button>
         </div>
       {:else if formulaOn}
         <!-- the formula's rule in short sentences, with examples built from
@@ -2760,23 +2780,27 @@
         <div class="pp">
           <span class="pl">Limits</span>
           <input class="vi mono" aria-label="lower limit" placeholder="none" value={pair[0] ?? ""}
-            onchange={(e) => setLimit(0, (e.currentTarget as HTMLInputElement).value)} />
+            onchange={(e) => setLimit(0, (e.currentTarget as HTMLInputElement).value)}
+            title="Never let the value go below this" />
           <span class="muted">to</span>
           <input class="vi mono" aria-label="upper limit" placeholder="none" value={pair[1] ?? ""}
-            onchange={(e) => setLimit(1, (e.currentTarget as HTMLInputElement).value)} />
+            onchange={(e) => setLimit(1, (e.currentTarget as HTMLInputElement).value)}
+            title="Never let the value go above this" />
           <span class="unit muted">{unitOf(editRow)}</span>
         </div>
         <div class="pp">
           <label class="pl"><input type="checkbox" class="vary" checked={restraint !== null}
-            onchange={(e) => toggleRestrain(editRow!, (e.currentTarget as HTMLInputElement).checked)}
+            onchange={(e) => toggleRestrain(editRow!, (e.currentTarget as HTMLInputElement).checked)} title={restraint === null ? "Pull the value towards a target as it refines" : "Remove the restraint"}
             />Restrain</label>
           <input class="vi mono" aria-label="restraint target" disabled={restraint === null}
             value={restraint?.target ?? ""}
-            onchange={(e) => editRestraint(editRow!, "target", (e.currentTarget as HTMLInputElement).value)} />
+            onchange={(e) => editRestraint(editRow!, "target", (e.currentTarget as HTMLInputElement).value)}
+            title="Set the value the restraint pulls towards" />
           <span class="muted">±</span>
           <input class="vi mono" aria-label="restraint sigma" disabled={restraint === null}
             value={restraint?.sigma ?? ""}
-            onchange={(e) => editRestraint(editRow!, "sigma", (e.currentTarget as HTMLInputElement).value)} />
+            onchange={(e) => editRestraint(editRow!, "sigma", (e.currentTarget as HTMLInputElement).value)}
+            title="Set how far from the target the value may sit. Smaller pulls harder." />
         </div>
         {@render followedBy(editRow.path)}
       {:else}
@@ -2786,9 +2810,9 @@
     {/if}
     {#if editor.error}<div class="pp bad" role="alert"><span>{editor.error}
       {#if editor.offer?.kind === "create"}{@const name = editor.offer.name}<button class="link"
-        onclick={() => createOffered(name)}>Create {name}</button>{/if}
+        onclick={() => createOffered(name)} title={`Add ${name} to your variables`}>Create {name}</button>{/if}
       {#if editor.offer?.kind === "make"}{@const path = editor.offer.path}<button class="link"
-        onclick={() => makeOffered(path)}>Make {formulaName(path, names)} a user variable</button>{/if}
+        onclick={() => makeOffered(path)} title="Give this parameter a name a formula can use">Make {formulaName(path, names)} a user variable</button>{/if}
     </span></div>{/if}
   </div>
   {/if}
@@ -2939,6 +2963,21 @@
 
   /* the space group and the crystal system after the name, at the words' size,
      one step of space between them (WP-2246 § Rulings) */
+  /* short of room, the crystal system gives way first and the name after it,
+     each cut with an ellipsis: they were drawn one over the other (WP-2410) */
+  .band .sgb {
+    flex: 0 1000 auto;
+    min-width: 9ch;
+  }
+
+  .sgb .run,
+  .bt .title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .sgb .muted {
     margin-left: var(--s3);
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
