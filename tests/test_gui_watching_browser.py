@@ -125,7 +125,7 @@ def test_the_window_follows_a_fit_from_before_it_exists(opened, agent, tmp_path,
     assert agent.let_go() == "ok"
     expect(_status(page)).to_have_text(
         re.compile(r"^Last fit finished: Rwp \d+\.\d\d %, [\d.]+ s$"), timeout=WAIT)
-    assert rows.count() > 3
+    expect(rows.nth(3)).to_be_attached(timeout=WAIT)  # the steps can land after the words
     expect(stop).to_be_hidden()
 
     # the Console has the edit's call and the fit's stages
