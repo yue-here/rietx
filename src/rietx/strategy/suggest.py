@@ -141,6 +141,26 @@ def _union_find_groups(n: int, linked: list[tuple[int, int]]) -> list[list[int]]
     return list(comps.values())
 
 
+def _holding_r2(comp: Sequence[int], linked: dict[tuple[int, int], float]
+                ) -> float | None:
+    """The smallest pairwise ρ² the component ``comp`` needs to hold together.
+
+    Links join from the strongest down, and the one that completes the
+    component is returned: above that ρ² the group would split.  For a pair
+    it is their ρ²; ``None`` for a component of one.
+    """
+    left = {i: {i} for i in comp}
+    if len(left) < 2:
+        return None
+    for (a, b), r2 in sorted(linked.items(), key=lambda kv: -kv[1]):
+        if a in left and left[a] is not left[b]:
+            merged = left[a] | left[b]
+            if len(merged) == len(comp):
+                return r2
+            left.update(dict.fromkeys(merged, merged))
+    return None
+
+
 def _box_offsets(c: Candidate) -> tuple[float, float] | None:
     """The step room ``(lo − v, hi − v)`` a candidate's box leaves, or ``None``.
 
@@ -263,7 +283,8 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     floor whose gradient points through it scores zero, and the unbounded
     figure rides beside it as ``gain_unbounded``.  A candidate whose
     unbounded gain clears the noise floor and whose reachable one does not
-    is listed in ``bound_limited`` rather than dropped.
+    is listed in ``bound_limited``, and every other separable one at or
+    below the floor in ``below_floor``: each scored candidate is in one list.
 
     ``esd_inflation`` is the Bérar-Lelann factor of the state's data rows;
     ΔBIC is charged at ``effective_sample_size`` of it (#270), and at the raw
@@ -317,22 +338,26 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     bound_limited = [pc for _, pc in scored
                      if pc.absorption <= SUGGEST_ABSORPTION_MAX
                      and pc.gain <= floor < pc.gain_unbounded]
+    below_floor = sorted((pc for _, pc in scored
+                          if pc.absorption <= SUGGEST_ABSORPTION_MAX
+                          and pc.gain_unbounded <= floor),
+                         key=lambda pc: (-pc.gain, pc.path))
 
     # candidate-vs-candidate ties, measured on the free-block-projected
     # columns (one shared projection, then ρ² per pair through the same
     # block_projection_r2 every other collinearity statistic uses)
-    links: list[tuple[int, int]] = []
+    links: dict[tuple[int, int], float] = {}
     for a in range(len(survivors)):
         ca = survivors[a][0]
         others = [(survivors[b][0].index, str(b)) for b in range(a + 1, len(survivors))]
         if not others:
             continue
         rho2 = block_projection_r2(proj, [ca.index], others)
-        links += [(a, int(key)) for key, r2 in rho2.items()
-                  if r2 > SUGGEST_GROUP_R2]
+        links.update({(a, int(key)): r2 for key, r2 in rho2.items()
+                      if r2 > SUGGEST_GROUP_R2})
 
     groups: list[CandidateGroup] = []
-    for comp in _union_find_groups(len(survivors), links):
+    for comp in _union_find_groups(len(survivors), list(links)):
         members = sorted((survivors[i][1] for i in comp),
                          key=lambda pc: (-pc.gain, pc.path))
         if len(members) == 1:
@@ -344,6 +369,7 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
                                   gain)
         groups.append(CandidateGroup(
             members=members, gain=gain, resolved=len(members) == 1,
+            rho2=_holding_r2(comp, links),
             delta_bic=_predicted_delta_bic(gain, len(members),
                                            chi2_state, n_rows, n_eff),
             delta_bic_raw_n=_predicted_delta_bic(gain, len(members),
@@ -353,7 +379,7 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
 
     return SuggestionResult(
         groups=groups, non_separable=non_separable,
-        bound_limited=bound_limited,
+        bound_limited=bound_limited, below_floor=below_floor,
         skipped=skipped, n_evaluated=len(scored), chi2_red=chi2_red,
         noise_floor=floor, n_effective=n_eff,
         summary=_summary(groups, floor, len(scored), len(non_separable),

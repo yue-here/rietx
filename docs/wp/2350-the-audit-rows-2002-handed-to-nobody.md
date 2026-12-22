@@ -144,6 +144,76 @@ every width held.
 So a count of 0 means that no *single* parameter passes. It does not mean that the widths are
 described.
 
+## Measured: the cut-offs on the bounded gain (2026-12-22)
+
+Rerun after #1383 (`.venv` cpython 3.12, macOS arm64, tree `3d11bb610`, `[dev]`). The probes are
+`2350-measure/probe_suggest.py` and `2350-measure/probe_realised.py`. All data are development
+data. Old figures are the 2026-12-08 table's, on the gain with bounds ignored; new are on the gain
+the bounds allow.
+
+| old → new | SRM 660c | corundum | FAP | NAC |
+|---|---|---|---|---|
+| χ²_red, Bérar-Lelann f | 3.56, 2.81 → same | 2.57, 3.11 → same | 2.75, 2.16 → same | 12.4, 7.96 → same |
+| held candidates over the floor | 4 → 4 of 11 | 4 → 4 of 7 | 18 → 14 of 31 | 27 → 23 of 29 |
+| listed groups ΔBIC admits | 1 → 1 | 1 → 1 | 8 → 7 | 9 → 9 |
+| candidates with absorption 0.93-0.99 | 2 → 2 | 0 → 0 | 2 → 2 | 6 → 4 |
+| candidate pairs with ρ² 0.90-0.99 | 0 → 0 | 0 → 0 | 4 → 4 | 4 → 4 |
+| the summary's count | 1 → 1 of 11 | 2 → 2 of 7 | 9 → 7 of 31 | 9 → 9 of 29 |
+| left out as strongly correlated | 8 → 8 | 2 → 2 | 5 → 5 | 8 → 6 |
+
+The bounds account for every change in the over-the-floor row: with them ignored, the same run
+gives the old 4, 4, 18 and 27. The widths that fell are ones on zero whose gradient points below
+it, among them NAC's phase 0 `lor_strain`. So the tie the 2026-12-08 table found on NAC is gone,
+because that width now scores 0.
+
+**The floor (9).** A parameter held and moved k plain esds clears it from the same k as before
+(k = 3 on NAC and FAP, at 1.0-1.3 × the floor). Four more standards were added here: zincite, fluorite,
+brucite and the 11-BM SRM 660a capillary. On all eight, no candidate below the floor has a
+positive ΔBIC, and none that ΔBIC admits has a gain between 3.84 and 25 times χ²_red. So any floor
+from the 95 % point to 5σ gives the same summary count.
+
+**The tie cut (0.95).** Every tie found on the eight standards is a phase's two occupancies, at
+ρ² = 1.000. The correlation of two projected columns is the one the fit would report between the
+two if both were freed.
+
+**The overlap cut (0.95).** Each held candidate with absorption above 0.8 was freed alone, in one
+stage from the converged answer, and the fall in χ² compared with the prediction. These are the
+candidates above 0.93 whose gain was over the floor or whose ΔBIC was positive (predicted → realised). t is
+the freed value's step over its esd.
+
+| standard, parameter | absorption | Δχ² | ΔBIC | t | largest move of a free parameter |
+|---|---|---|---|---|---|
+| FAP polarisation | 0.937 | 218 → 221 | +10.5 → +10.7 | 4.0 | 4.7 esd, a Biso |
+| NAC CaF₂ Ca occupancy | 0.973 | 7828 → 5489 | +4.4 → +1.1 | 1.3 | 3.2, the scale |
+| FAP transparency | 0.984 | 74 → 72 | −1.2 → −1.4 | 2.4 | 3.7, displacement |
+| SRM 660a La occupancy | 0.986 | 4388 → 4451 | +49.4 → +49.3 | −7.9 | 52, the scale |
+| zincite Zn occupancy | 0.990 | 687 → 672 | +17.3 → +16.8 | −5.5 | 25, the scale |
+| brucite O z | 0.990 | 4.9e4 → 2.6e5 | +13 → +148 | −38 | 1.1, background |
+| zincite transparency | 0.992 | 549 → 346 | +12.5 → +5.4 | 3.4 | 2.8, zero shift |
+| fluorite transparency | 0.995 | 278 → 263 | +3.2 → +2.6 | 3.0 | 2.5, S/L |
+| brucite H z | 0.998 | 4.0e4 → 1.1e5 | +9.9 → +42 | −4.2 | 0.6, a Biso |
+| SRM 660c zero shift | 0.9988 | 370 → 379 | +6.8 → +7.1 | −3.8 | 35, displacement |
+| FAP axial H/L | 0.9991 | 36 → 2 | −4.2 → −7.0 | 0.0 | 1.0, S/L |
+| FAP zero shift | 1.0000 | 280 → 279 | +15.5 → +15.5 | −4.7 | 193, displacement |
+| SRM 660c four sample widths | 1.0000 | 297-457 → 0 | +4 to +10 → none | 0 | the stage held the instrument's twin width |
+| SRM 660a Gaussian strain | 1.0000 | 1070 → 0 | +5.9 → none | 0 | the same |
+
+- From 0.93 to 0.998, predicted and realised ΔBIC have the same sign on all 13 candidates
+  with a gain. The failures start at 0.9985: brucite's occupancies, H/L beside a free S/L, and a
+  sample width whose exact twin is the instrument's.
+- The predicted gain is t², with the overlap's inflation 1/(1 − R²) already in t's esd. So ΔBIC
+  already charges a candidate for its overlap: positive ΔBIC means t² > ln N_eff at the inflated esd.
+- **On brucite the cut hides every held parameter.** The protocol leaves the oxygen z at 0, at
+  χ²_red 53. The summary prints "none of 8 by predicted ΔBIC, each freed alone; 8 more left out",
+  and freeing O z lowers χ² by two thirds.
+- **On three of the eight a tie loses a member to the cut.** NAC's F, zincite's O and SRM 660a's B
+  occupancy are listed with `resolved=True`. Each has a twin at ρ² = 1.000, the phase's other
+  occupancy, which the cut sent to `non_separable`.
+- With the cut lifted, the summary's count would be 3, 2, 4, 2, 2, 5, 8 and 10 (SRM 660c, corundum,
+  zincite, fluorite, brucite, SRM 660a, FAP, NAC), against 1, 2, 2, 1, 0, 4, 7 and 9. The added ones
+  are the table's rows with a positive predicted ΔBIC: two zero shifts beside a free displacement,
+  five structural parameters, two transparencies, and one exact width twin.
+
 ## Ruled: the summary counts and names none (2026-12-09)
 
 Yue, on the choice between keeping the line, removing it and printing a count: "I think that it's

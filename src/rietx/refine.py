@@ -9167,8 +9167,9 @@ class Refinement:
         probe is arithmetic over parameters the model already has, and whether
         one means anything for the specimen is the caller's to judge.  On
         corundum its leader is the two occupancies of a stoichiometric
-        standard.  Each listed parameter is counted on its own ΔBIC, so a tie
-        whose joint charge is refused still counts the members that pay alone.
+        standard.  Each separable parameter is counted on its own ΔBIC,
+        whichever side of the noise floor it falls, and a tie whose joint
+        charge is refused still counts the members that pay alone.
         One strongly correlated with the free set is left out and reported
         beside the count: its predicted gain is its own, and its value would be
         poorly determined.
@@ -9192,8 +9193,9 @@ class Refinement:
             intensity_basis=(model.intensity_basis if _is_tof(model)
                              else None))
         s = self.suggest(data, top_n=sys.maxsize)
-        listed = [pc for g in s.groups for pc in g.members]
-        n = sum(pc.delta_bic > 0.0 for pc in listed)
+        separable = [*(pc for g in s.groups for pc in g.members),
+                     *s.bound_limited, *(s.below_floor or ())]
+        n = sum(pc.delta_bic > 0.0 for pc in separable)
         tied = (f"; {len(s.non_separable)} more left out, strongly correlated with the free ones"
                 if s.non_separable else "")
         head = (f"  fixed parameters to consider: {n or 'none'} of "

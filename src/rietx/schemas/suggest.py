@@ -41,8 +41,11 @@ SUGGEST_ABSORPTION_MAX = 0.95
 #: Pairwise ρ² between two candidates' *projected* (free-block-removed)
 #: columns above which they merge into one :class:`CandidateGroup`: the data
 #: cannot tell them apart, so ranking one over the other would be a confident
-#: singleton the evidence does not support.  Same union-find threshold role as
-#: ``SUGGEST_ABSORPTION_MAX``, one gate over.
+#: singleton the evidence does not support.  The projected correlation is the
+#: one the two would report if both were freed, so this is |ρ| > 0.975, inside
+#: GSAS-II's listing (above 0.95 to 0.99; ``docs/practice.md`` § Correlations
+#: against a parameter the data does not determine).  Each group keeps its own
+#: value as :attr:`CandidateGroup.rho2`.
 SUGGEST_GROUP_R2 = 0.95
 
 
@@ -147,6 +150,11 @@ class CandidateGroup(Base):
     #: :attr:`SuggestionResult.n_effective` says to discount.  ``None`` where
     #: the group was not built by ``suggest`` (written by ``build_suggestion``).
     delta_bic_raw_n: float | None = None
+    #: how alike the members are: the squared correlation a pair would report
+    #: if both were freed, and for a larger group the smallest one it needs to
+    #: hold together.  ``None`` for one member, and where the group was not
+    #: built by ``suggest`` (written by ``build_suggestion``).
+    rho2: float | None = None
 
 
 class SuggestionResult(Base):
@@ -154,8 +162,10 @@ class SuggestionResult(Base):
 
     ``groups`` is ranked by descending gain and carries only candidates above
     ``noise_floor`` — a converged fit therefore has an *empty* list, which is
-    the correct suggestion.  A candidate below the floor is in no list and
-    only in ``n_evaluated``.  ``non_separable`` holds candidates the absorption gate refused
+    the correct suggestion.  ``below_floor`` holds the separable candidates at
+    or below it, largest gain first, each with the ``delta_bic`` it was
+    charged: on a short pattern with uncorrelated residuals that can be
+    positive under the floor.  ``non_separable`` holds candidates the absorption gate refused
     (their ``absorption`` says why), ``skipped`` the paths whose columns have
     zero norm at this state (no leverage either way), and ``n_evaluated`` how
     many candidates were scored in total, so "no suggestion" is
@@ -163,6 +173,8 @@ class SuggestionResult(Base):
     separable candidates whose leverage clears the floor only with their
     bounds ignored (``gain_unbounded`` above ``noise_floor``, ``gain`` at or
     below it): the data would move them, and their box will not (WP-1998).
+    Every scored candidate is in exactly one of the four lists, unless
+    ``top_n`` cut its group.
 
     ``noise_floor`` is the applied ``SUGGEST_MIN_GAIN · max(chi2_red, 1)``,
     stored so the serialized result explains its own gate.
@@ -171,6 +183,9 @@ class SuggestionResult(Base):
     groups: list[CandidateGroup] = Field(default_factory=list)
     non_separable: list[ParameterCandidate] = Field(default_factory=list)
     bound_limited: list[ParameterCandidate] = Field(default_factory=list)
+    #: ``None`` in a result stored before the field (written by
+    #: ``build_suggestion``).
+    below_floor: list[ParameterCandidate] | None = None
     skipped: list[str] = Field(default_factory=list)
     n_evaluated: int = 0
     chi2_red: float
