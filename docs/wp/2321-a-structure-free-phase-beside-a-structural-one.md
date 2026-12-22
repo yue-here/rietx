@@ -1,6 +1,6 @@
 # WP-2321 — a structure-free phase beside a structural one, and its weight fraction
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — PONKCS landed (#1969); task 8's help entries done (#2396); acceptance 2's TOPAS clause open, its fluorite excess traced to fluorite's Biso (#2012), the Biso hold settled as no change (2026-12-19); the Biso rise shown to come from fluorite's measured intensities, not the protocol, the structure model, texture or the position terms, its cause still open and a rewording of the TOPAS clause put to Yue (2026-12-20); the GUI display moved to WP-2393
+Milestone: unscheduled · Status: 🔄 2026-12-20 — PONKCS landed (#1969); task 8's help entries done (#2396); acceptance 2's TOPAS clause open, its fluorite excess traced to fluorite's Biso (#2012), the Biso hold settled as no change (2026-12-19); the Biso rise shown to come from fluorite's measured intensities, not the protocol, the structure model, texture or the position terms, its cause still open; Yue ruled the TOPAS clause a report with no pass bar (2026-12-22), and the report is the last task; the GUI display moved to WP-2393
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2108 (shipped: declared peaks with formula centres, the route the first task measures); 2062 soft (which structure-free method rietx runs where it chooses one)
 Priority: P3 2026-11-30 — declared peaks cover the case WP-2108 measured, and no user has reported reaching their limits
@@ -339,7 +339,12 @@ keyed by index, which a reordered phase silently breaks).
   left wrong or incomplete now describe them (handover entry). The
   `MICROABSORPTION_SKIPPED` audit row's evidence stays with WP-2073, whose
   `### Inherited` already holds it.*
-- [ ] **Acceptance 2's TOPAS clause.** Find what raises fluorite's Biso in the
+- [ ] **Report the spread, then close.** Ruled by Yue 2026-12-22 ("go on all", on option (b)
+  of the third 2026-12-20 entry's brief): the TOPAS clause is reported with no pass bar.
+  The acceptance run prints rietx's fluorite-to-zincite ratio beside TOPAS's, KoalaRiet's
+  and SR5's, as a spread.
+- [x] **Acceptance 2's TOPAS clause**, closed by the ruling above with the cause not found.
+  Find what raises fluorite's Biso in the
   mixtures above its pure-phase value (2026-12-04 entry, *Next* (3)), and correct
   it if it is a modelling gap. The hold of Biso at pure-phase values is settled
   against (2026-12-19 entry). *2026-12-20: background, cross-phase correlation,
@@ -358,10 +363,10 @@ keyed by index, which a reordered phase silently breaks).
    Corundum by PONKCS, extracted and calibrated on 1e with zincite as the
    standard, measured on all eight mixtures. Each phase's mismatch against the
    weighing in wt% is reported beside the all-Rietveld mismatch and lies inside the
-   participants' spread. Each bias also lies inside TOPAS's in the paper: about
-   ±0.35 wt% for the hkl phase (Fig. 4), and −0.45 to +0.6 wt% for a peaks phase
-   (Fig. 5). *Open.* Ruled by Yue, 2026-12-02: PONKCS lands now, and this TOPAS
-   clause stays open, unloosened. Corundum lies inside ±0.35 wt% on four of eight
+   participants' spread. Each bias is reported beside TOPAS's in the paper, with no pass
+   bar: about ±0.35 wt% for the hkl phase (Fig. 4), and −0.45 to +0.6 wt% for a peaks
+   phase (Fig. 5). Ruled by Yue, 2026-12-22, amending his 2026-12-02 ruling that the
+   clause stay open, unloosened. Corundum lies inside ±0.35 wt% on four of eight
    mixtures; the excess follows fluorite's Rietveld fraction.
    The test keeps refining every Biso: settled by Claude under DESIGN-RULES
    Rule 2 and the protocol-adoption convention, 2026-12-19 (handover entry).

@@ -226,11 +226,12 @@ def unreachable(action: SuggestedAction, held: Mapping[str, str]) -> dict[str, s
       no-op with a history node attached.  Measured on a real report, this is not
       a corner: a Debye-Scherrer instrument locks ``sample_displacement`` and
       ``sample_transparency`` (``params/vector.py`` force-fixes both off
-      Bragg-Brentano, where the aberrations have no meaning), while Layer 2's
-      position-template map names them regardless of the geometry measured — so
-      the *highest*-confidence suggestion on a capillary fit can be one no verb
-      can carry out.  The reason quoted is ``ParameterRow.held_because``,
-      verbatim, because it is already the right sentence.
+      Bragg-Brentano, where the aberrations have no meaning).  Layer 2's
+      position-template map is keyed by geometry (WP-1073), so what still
+      reaches here is a capillary with no goniometer radius: its two offsets
+      are locked until one is stated, and the *highest*-confidence suggestion
+      can be one no verb can carry out yet.  The reason quoted is
+      ``ParameterRow.held_because``, verbatim.
 
     ``held`` maps every path in the table to why it is held, ``""`` when it is
     refinable — one mapping rather than two arguments, so "absent" and "held"

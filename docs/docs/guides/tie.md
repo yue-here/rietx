@@ -90,8 +90,12 @@ Widen the dependent's limit if the source needs more room.
 
 - a parameter the space group already ties or fixes, such as `b` in a hexagonal cell;
 - a source that itself follows another parameter, which would make a chain;
-- a parameter the current intensity mode fixes, such as an atom's Biso when the fit is in Le Bail or Pawley mode;
 - a tie whose value would fall outside the dependent's own limits.
+
+A Le Bail or Pawley fit fixes every atom parameter, and you can still declare a tie on one before or after such a fit.
+So you can fit the profile with Pawley, tie the Biso values, then run the Rietveld fit on the same `Refinement`.
+Another Le Bail or Pawley fit in between leaves the tied values as they are.
+The exception is a tie whose source that fit refines, such as a variable that also sets a lattice parameter: the dependent follows its source.
 
 With `expression=`, `tie` also refuses:
 
