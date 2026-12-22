@@ -1187,12 +1187,6 @@ consumer that switched exhaustively on the background's ``kind`` now has a
 case it has never seen. Nothing existing changes meaning, and an older build
 refuses a document carrying the new kind.
 
-Also in 0.64 (WP-2317, R6's record): ``StageResult.shift_over_esd``, the
-largest shift over its esd in the last undamped step the shift test read,
-the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
-to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
-the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
-
 Also in 0.64 (WP-2140, the maintainer's ruling of 2026-12-11): an
 ``Atom.label`` in a ``Phase`` holds only ASCII letters, digits and ``_``, and
 at least one character that is not a digit. The set of legal ``Phase``
@@ -1208,3 +1202,17 @@ the label is renamed, as the 2026-11-03 ruling has it (only a new write is
 refused). Every structure reader renames such a label
 (each other character becomes ``_``) and reports it as
 ``ATOM_LABELS_RENAMED``, so a file from another program still reads.
+
+Also in 0.64 (WP-1998): ``ParameterCandidate.gain_unbounded`` and
+``SuggestionResult.bound_limited``, both additive and defaulted (``None``
+and an empty list).  0.26 → 0.27 recorded the same kind of change on the
+same types (``delta_bic_raw_n``, ``n_effective``).  ``gain`` itself now
+means the gain the candidate's bounds let it reach, so a saved number does
+not compare with 1.14.0's.  An older build refuses a document carrying
+either new key.
+
+Also in 0.64 (WP-2317, R6's record): ``StageResult.shift_over_esd``, the
+largest shift over its esd in the last undamped step the shift test read,
+the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
+to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
+the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
