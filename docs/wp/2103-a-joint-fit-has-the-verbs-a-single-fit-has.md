@@ -1,6 +1,6 @@
 # WP-2103 — a joint fit has the verbs a single fit has
 
-Milestone: parametric · Status: 🔄 2026-12-20 — a joint fit holds, ties, sets values and restarts from its answer in one stage (PR #1643, merged 2026-12-07); the restart keeps the fit's restraint weight and ftol (PR #2238, merged 2026-12-20); left: the declined verbs refused by name, a held coefficient's hold report, the stale scan sentence in the manual (follow-ups #1649)
+Milestone: parametric · Status: 🔄 2026-12-22 — a joint fit holds, ties, sets values and restarts from its answer in one stage (PRs #1643, #2238, merged); four verbs it lacks are refused by name (PR #2454); left, all waiting on WP-2341 / PR #2129: `set_vary`, a held coefficient's hold report, the joint scan recipe (follow-ups #1649)
 Depends on: 2102 soft; 2081 soft (how a series holds what the setup fixes)
 
 ## Goal
@@ -109,7 +109,7 @@ goes red with the filter removed.
   (`blocked_by_hold`, `HOLD_BLOCKED_PLAN`). Found 2026-11-20 and not re-measured since:
   reproduce it first, and check whether a single fit shares it. (Added 2026-12-13.)
   **Waits on WP-2341 / PR #2129.** Reproduced 2026-12-21; the measurement is in that
-  day's handover entry.
+  session's handover entry (2026-12-22).
 - [x] `reference/joint.md` § Profile scan said `JointRefinement` "keeps no history and
   has no `set_values` or `hold` verb", false since PR #1643. The sentence now says only
   that it keeps no history. Mike flagged it in PR #2238. (Added 2026-12-20.)
@@ -163,6 +163,56 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 - WP-1325 (the joint path), WP-1435 (the hold), WP-1070 (user ties), WP-2081.
 
 ## Handover log
+
+- **2026-12-22** — A person who calls a single fit's verb that a joint fit does not have now
+  reads what to do instead, for four of the five verbs. The manual no longer says a joint
+  fit has no `set_values` or `hold`. Everything about holding or freeing a parameter was
+  taken out of this session's scope: another session (WP-2341, PR #2129) is replacing holds
+  with a refine setting per parameter, and the joint fit comes after it. PR #2454, by a
+  ghostshift runner.
+  - *Done.* `JointRefinement.run_stage`, `profile_interval`, `remove_variable` and
+    `checkout` raise `NotImplementedError` with the reason and the route, in
+    `check_rigid_bodies`' shape. Tests:
+    `test_a_verb_the_joint_fit_declines_is_refused_by_name` and
+    `test_the_routes_the_refusals_name_run`. The false sentence in `reference/joint.md`
+    § Profile scan is corrected.
+  - *Not done, waiting on WP-2341 / PR #2129.* `set_vary`, the held coefficient's report,
+    and the scan recipe. Each has its own unticked task. They were built and tested here
+    before the scope cut and never committed.
+  - *Measured* (macOS arm64, worktree `.venv`, `[dev]`, Python 3.12). The held-coefficient
+    finding reproduces on `main` `0a8093768`. The case is the LaB6 pair of
+    `test_joint_verbs.py`, atom 0's Biso on a polynomial of T, `vars.b_0` held and a stage
+    freeing `phases.*.atoms.*.biso`. `freed` lists `vars.b_1`, `blocked_by_hold` is empty and
+    no `HOLD_BLOCKED_PLAN` is raised. An expression equation's held variable, and a held
+    variable under a tied row, are as silent. A single fit does not share it, since a glob
+    on a tied row there never frees the variable. The cause: `MultiParameterTable.set_vary`
+    matches a glob through `_parametric_reached`, and `blocked_by_hold` does not.
+  - *Found, not fixed.* `JointRefinement.hold` on an equation's **target** marks the row
+    held, and the next fit still moves it (0.5 to 0.50037) with nothing reported.
+    `Declaration(held=)` refuses the same row. A blind `decision-check` picked a refusal
+    naming the coefficients for this, and the coefficient as the name `blocked_by_hold`
+    reports. Whoever takes the joint fit under WP-2341 decides both.
+  - *Found, not fixed.* § Profile scan reads its 1σ range where "χ² rises by 1", from
+    `RefinementResult.statistics`. `Statistics.chi2` is the reduced χ², so that rise is the
+    wrong size by the degrees of freedom (12185 on the LaB6 pair). The curve to read is
+    `chi2 * (n_points - n_free_parameters)`. Scanned that way over ±2 esd, a rise of reduced
+    χ² times `esd_inflation` squared gave a half-width of 0.02752 against the free fit's esd
+    of 0.02749. It belongs to the recipe task.
+  - *Review.* `/code-review high --fix` found two faults in the refusals' text, both fixed.
+    A plan of one stage frees that stage's rows alone, where a single fit's `run_stage`
+    keeps the earlier ones free. `refit(result=)` brings a kept result back whole only on an
+    object built again.
+  - *Checks.* The fast suite before `main` was merged in gave 19238 passed, 590 skipped, 31
+    xfailed and 1 failed. The failure was this branch's: `test_api_choices.py` wants a `path`
+    argument to say it is a dot-path. It is fixed, and that suite was not run again whole.
+    On the fixed tree with `main` `f209fbdf8` merged, twelve files that read this surface gave
+    752 passed, the acceptance command's three among them. CI runs the rest. The 5 added
+    tests cost 2.3 s. CI's lint steps passed and `tests.reader_output` exited 0. The full
+    suite was not run: only refusals and prose changed.
+  - *Generality.* No heuristic added; `tests.audit_delta` shows no change.
+  - *Next.* Nothing here until PR #2129 merges and WP-2341 reaches the joint fit. Then the
+    three waiting tasks, re-read against the setting that replaces the hold. #1649's items
+    stay on the issue.
 
 - **2026-12-20** — Mike's PR #2238 merged on 2026-12-20 as `f65958f25`, after
   review. A restarted joint fit now solves at the restraint weight and tolerance its
