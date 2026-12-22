@@ -1,6 +1,6 @@
 # WP-2228 — A reflection centred past the range end keeps its tail
 
-Milestone: unscheduled · Status: 🔄 2026-11-29 — option B alone in draft PR #1843, paused: the full suite finds B turning the PbSO₄ extinction screen's abstention into a wrong pick
+Milestone: unscheduled · Status: 🔄 2026-12-22 — option B rebuilt on current main in draft PR #1843; whether Pawley's ridge takes the same width waits on the maintainer
 Track: What fires, and what stays silent
 Depends on: 2222 (the closing stage off by default); 2075 soft (the report half: a reflection straddling a range end)
 Priority: P2 2026-11-19 — a silent wrong answer on a path few fits take: a default Le Bail cell 7-15 esd off, reported `converged`, where a strong reflection sits just past the data's end
@@ -147,25 +147,8 @@ approval. Candidates, from what rietx already has:
   flagged on the data and lands at 40 (3.1), a cause not traced. Same range-end
   reflection as this WP's, on the Pawley path rather than the window: trace both,
   pin the bias in a test beside `tests/test_pawley.py`'s off-data tests, and fix or flag it.
-- **2026-12-04, from the funnel pass (Claude): the blocking PbSO₄ question is
-  withdrawn as stale.** Settled by Claude under a fact of the tree, checked
-  blind (agreed, a clear call). The question named
-  `test_the_gate_misses_pbso4_at_one_percent_short`, which no longer exists.
-  Since `ec39928cd` (2026-12-02, WP-2062 site A2) the extinction screen fits
-  Pawley throughout (`indexing/extinction.py`, `SCREEN_MODE = "pawley"` and
-  the `pawley_default` prefit). Option B's step sits only in the Le Bail
-  partition (`CompiledModel.lebail_update`). Main's row is now
-  `test_pbso4_at_one_percent_short_comes_back_to_the_index_cells_answer`, which
-  abstains by ΔBIC 17.1 against a 19.3 margin. So B should no longer reach the
-  screen, but only a rerun shows it. *Next:* merge main into #1843 (it
-  conflicts), then rerun that row, the `nudged` row of
-  `test_cell_runaway_safety.py` and the full suite. The `nudged` row
-  needs no re-pin: its macOS-only assertion was dropped on 2026-12-09
-  (WP-2048 § Handover log). If the PbSO₄ row
-  still flips, re-pinning would change the outcome of WP-2076's ruled margin,
-  and the question goes to the maintainer. Alternatives weighed: bring it now;
-  close #1843.
-
+  *Traced 2026-12-22 (§ Handover log):* the width is the cause, and the pattern's strongest
+  on-data line as the width removes the cell error. Pawley is unchanged until it is ruled.
 - **From WP-2316 (2026-11-29, angle 5 built): the NAC Le Bail runaway is the
   partition's fixed point.** #1843 waited on WP-2316. Its source diff, applied
   by hand to main and to the Newton branch, gives on 11-BM NAC (default plan,
@@ -197,6 +180,7 @@ approval. Candidates, from what rietx already has:
 - [x] Choose the mechanism from § Practice, measure it on the ramp and on NAC, and bring the choice to the maintainer if practice does not settle it
 - [x] Implement it in `compile_model`'s window sizing; `_audit.py` row for the new default (as ruled 2026-11-29: in `CompiledModel.lebail_update`, `forward._off_data_step`; its rows are the `LEBAIL_OFF_DATA_RIDGED` code's and the ridge constants')
 - [ ] Remove the carried-Pawley closing-stage rule (`SequentialRefinement.fit`) and `tests/test_sequential.py::test_a_carried_pawley_chain_runs_the_closing_stage`; the Pawley series lands within 0.1 esd of the closing answer without it
+- [ ] Pawley's off-data ridge (`build_pawley_restraint`): the width question of 2026-12-22 is the maintainer's. If yes, one line plus a Pawley twin of `test_lebail_cell_survives_a_cut_below_a_phases_strongest_line`, in PR #1843. If no, the entry of 2026-12-22 already names the departure
 - [x] Tests + obs/calc/diff PNGs to `tests/output/`
 - [x] Skill: none expected (the fix needs no caller action); say so at handover or add a row if the mechanism leaves the caller a choice (a `LEBAIL_OFF_DATA_RIDGED` row, the code's)
 
@@ -207,6 +191,104 @@ green, with the default Le Bail fit of pattern 2 within 1 esd of the truth
 and the carried Pawley chain within 0.1 esd of its closing-stage answer.
 
 ## Handover log
+
+- **2026-12-22** (ghostshift runner, takeover of draft PR #1843) — A default Le Bail fit
+  no longer lets a peak just past the end of the data drag the cell. The defect was still
+  live on current main, on ten of ten patterns of the synthetic ramp. The question that had
+  blocked the PR, a wrong space-group pick on PbSO₄, is gone, because that screen now fits by
+  Pawley. Testing range ends nobody had tried found that the first version of the fix could
+  itself put a cell far off, and so does Pawley on main today. The Le Bail half is fixed
+  here. The Pawley half changes a default for every user, so it waits on the maintainer.
+
+  *Done.* Main (`4b132fb21`) merged in. Two changes to option B:
+  1. The ridge is as wide as the strongest on-data intensity of the whole pattern, where
+     Pawley's is the phase's own.
+  2. `lebail_update` runs the step and the partition for two rounds, then the step once
+     more. `/code-review` found that one round from flat intensities leaves a tail in its
+     neighbours. `report.layer0.lebail_gap` does exactly that in every Rietveld report.
+  The step runs in `lebail` mode only, so a cold Pawley `suggest()` starts where it did.
+
+  *Measured* (macOS arm64, `[dev]`, compiled tier on, default `mode="lebail"`; errors are
+  cell errors from the truth in esd, and every fit reports `converged`).
+
+  | Case | main | PR |
+  |---|---|---|
+  | Ramp pattern 2, a / c, Rwp | −6.78 / −9.21, 0.0584 | −0.29 / −0.19, 0.0429 |
+  | Ramp pattern 4, a / c, Rwp | −7.11 / −11.44, 0.2644 | −0.29 / −0.12, 0.0841 |
+  | Ramp, ten single fits | 1.2 to 32.5, eight above 9 | at most 1.25 |
+  | Ramp as a warm series, no closing stage | worst 13.2 | worst 8.6 |
+  | 34 range ends, Gaussian peaks | worst 9.5, eight above 3 | worst 0.99 |
+  | 21 more ends, second pattern | worst 26.3, four above 3 | worst 11.5, two above 3 |
+  | 21 ends below strong lines, ramp pattern 2 | worst 16.3, three above 3 | worst 12.5, two above 3 |
+  | True structure's `lebail_gap`, cut 0.15° below fluorite (2 2 0) | 0.998 | within 0.02 of 1 (one round 0.658) |
+  | `lebail_gap` ratio at the true start, ramp patterns 2 and 4; NAC | 2.178, 3.885; 0.98086 | 2.229, 3.965; 0.98087 |
+  | 11-BM NAC, a, Rwp | 10.2512137(54), 0.14336 | the same |
+  | `qarr/corundum.prn`, a / c, Rwp | 4.758826 / 12.989656, 0.15914 | 4.758821 / 12.989668, 0.15860 |
+  | Real FAP, 41 ends, against its full-range cell | worst 2.36 | worst 1.45 |
+  | Real corundum, 41 ends, the same | worst 3.65 | worst 3.64 |
+
+  The ridge's width on a synthetic corundum, zincite and fluorite pattern cut 0.15° below
+  fluorite's strongest line (2 2 0):
+
+  | Fluorite cell error, esd (ppm) | Le Bail | Pawley |
+  |---|---|---|
+  | main | 1.6 | 42 (3787) |
+  | ridge as wide as the phase's own strongest on-data line | 28 (2458) | main's |
+  | ridge as wide as the pattern's | 1.3 | 1.6 (282) |
+  | no ridge | 1.3 | not run |
+
+  No ridge fails elsewhere: on the 34 Gaussian ends an intensity reached 1.4e10 and ten cells
+  moved 1.5 to 2.7 esd. Weights of 0.1 and 10 give 1.3 and 1.5 esd on the cut above.
+
+  *PbSO₄.* The extinction screen is identical on both trees (the lead of 17.0 stays under
+  the 19.3 margin, and it abstains), and the step runs zero times in it. The `nudged` row needs
+  no re-pin (WP-2048, 2026-12-09).
+
+  *What stays wrong.* The step is no cure at every end: the table's 11.5 and 12.5 esd, and
+  the warm series' 8.6, are silent. A pattern with no reflection on the data at all (fluorite
+  alone, cut below its first line) fits worse, Rwp 0.098 against 0.054, because the ridge is
+  then the floor of 1. The older entry's claim that no case is known where the step leaves a
+  cell further off is withdrawn. PbSO₄ started 1 % short as P n m a and cut at 90° lands on a
+  wrong cell (Rwp 1.62) where main stays near (0.44). That is sensitivity to the start: over
+  42 fits of PbSO₄ as P c m n at 14 starts and 3 ends, 13 fail on main and 10 here. Seven
+  are better here and one is worse.
+
+  *Settled by Claude under the maintainer's delegation of 2026-12-12 ("Your call on all le
+  bail stuff"), each checked blind on 2026-12-22 and agreed as clear:*
+  1. The Le Bail width is the pattern's. Alternatives: the phase's (Pawley's), none, or zero
+     intensity. **This departs from Pawley's convention, and the wrong number the convention
+     would cause is the 28 esd above** (Rule 5).
+  2. Two rounds inside `lebail_update`. Alternatives: accept 0.658, call twice from the two
+     cold readers, or iterate to a tolerance. Since it reaches a Rietveld report, its ground is
+     the reader-output delegation of 2026-11-22.
+  3. No step in a cold Pawley `suggest()`. Alternative: allow it, which would move a Pawley
+     answer and is outside the delegation.
+  4. The PbSO₄ question is closed as stale, and `nudged` is left alone.
+
+  *For the maintainer.* Should Pawley's ridge take the same width? Rule 5 says a convention
+  found wrong "is changed everywhere in one change", and also allows a named departure. Whether
+  #1843 may go first turns on which governs. The first blind check leaned to hold it and the
+  second to ship it. Both sent it to him, so the PR stays a draft. Evidence for yes: the 42 esd
+  above. Fits with one phase, or with no off-data reflection, cannot move, because the two
+  widths are then the same number or unused. With fluorite at a tenth or a fiftieth of its scale
+  no cell was worse than 2.3 esd either way. A fluorapatite series warm-started beside a
+  corundum phase 3 and 100 times stronger moved by at most 0.01 esd. Its cost: an off-data
+  intensity may grow to the wider width (2.1e3 to 2.0e4, and 6.7e3 to 8.2e4). It is already
+  flagged as not a measurement.
+
+  *Generality review.* `LEBAIL_OFF_DATA_RIDGED` and its suggestion hold. The two ridge
+  constants and the step were weak on their words and on two measurements. The rows now carry
+  the failing cases, the second Gaussian sweep and weights 0.1 and 10. No value moved. The
+  step is Rule 1's first kind only in that it computes one intensity and reports it. TOPAS and
+  FullProf leave such an intensity free, and GSAS-II and RIETAN-FP omit it. No real pattern
+  with a certified cell shows the step helping.
+
+  *Gotchas.* `diagnostics.md` was 63 B over its budget, so the two off-data codes share a row.
+  `lebail_cycles_run` is the larger round's count.
+
+  Next: (1) the maintainer's answer on Pawley's width; (2) if yes, make it here with its test
+  and re-run the Pawley files, and either way mark #1843 ready; (3) the carried-Pawley
+  closing-stage task; (4) the export question deferred on 2026-11-29.
 
 - **2026-12-20** — the decision funnel (a ghostshift runner, docs only, PR #2432), on draft
   PR #1843. Its open question was the PbSO₄ extinction screen: under option B the screen named

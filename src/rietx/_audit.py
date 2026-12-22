@@ -2186,7 +2186,8 @@ ROWS: tuple[Row, ...] = (
     Row("LEBAIL_OFF_DATA_RIDGED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: a Le Bail reflection with no emission line centred inside the "
                   "fitted data meets the data through a tail at most, so its intensity is a "
-                  "least-squares fit of that tail with Pawley's off-data ridge "
+                  "least-squares fit of that tail with a ridge toward zero, "
+                  "Pawley's off-data ridge at the pattern's width "
                   "(model.forward._off_data_step, WP-2228); fires exactly when such "
                   "reflections exist; the ridge's constants (PAWLEY_OFF_DATA_LAMBDA, "
                   "PAWLEY_OFF_DATA_SCALE_FLOOR, tier 3, extended to this step under the "
@@ -6425,8 +6426,14 @@ ROWS: tuple[Row, ...] = (
                   "under 0.012 esd; the extinction screen on five cases kept every best class, "
                   "abstention and ranking; probe 9 re-run on that tree moved no status or "
                   "count, bar zircon's scaled run, whose picker found 79 peaks against 78.  "
-                  "Failing case: none found; a phase with no on-data reflection at all, where "
-                  "the floor is the whole ridge, is not measured.  Data status: the four real "
+                  "The Le Bail "
+                  "off-data step (WP-2228) reads the floor against the largest on-data "
+                  "intensity of the whole pattern, so there it binds only where no phase has "
+                  "one above 1.  Failing case, measured there (2026-12-22): fluorite alone, "
+                  "a synthetic pattern ending 0.05-0.3 deg below its first line, has no "
+                  "on-data reflection, so the floor is the whole ridge; Rwp is 0.175, 0.098 "
+                  "and 0.064 against 0.052-0.055 with no ridge or no step, and no cell esd "
+                  "is given, where the other two give one too large to use.  Data status: the four real "
                   "families it can act on (11-BM NAC, FAP, CPD, PbSO4) are long-used "
                   "acceptance data, so development data; the synthetic is rietx's own "
                   "generator"),
@@ -6528,14 +6535,21 @@ ROWS: tuple[Row, ...] = (
                   "Pawley's is 42 esd (3787 ppm) off, and 1.6 esd at the pattern's width.  "
                   "Weight 0 fails on Gaussian peaks: over 34 range ends of a synthetic FAP "
                   "pattern an off-data Le Bail intensity reached 1.4e10 and ten cells moved "
-                  "1.5-2.7 esd, where weight 1 keeps every one within 1.0 (WP-2228, "
-                  "2026-12-22).  Data status: development data"),
+                  "1.5-2.7 esd, where weight 1 keeps every one within 1.0.  Over 21 more "
+                  "ends of a second such pattern both weights leave two cells 5-12 esd off "
+                  "(no step: 9 and 26), and weight 0 reached 2e42.  Weights 0.1 and 10 give "
+                  "1.3 and 1.5 esd on the three-phase cut (WP-2228, 2026-12-22).  Data status: development data"),
         grounds=("The ridge acts only on intensities the data barely reach and is named on the "
-                 "result (PAWLEY_OFF_DATA_RIDGED); no surveyed program has one, and GSAS-II's "
+                 "result (PAWLEY_OFF_DATA_RIDGED, LEBAIL_OFF_DATA_RIDGED); no surveyed program has one, and GSAS-II's "
                  "help says not to refine reflections outside the limits, so the ridge is "
                  "rietx's way of keeping the 0.5 deg margin of the reflection list finite.  "
                  "1 keeps a runaway under a thousand medians (709 measured) and moves no cell by a "
-                 "measurable amount; split from the overlap weight in WP-2062 so the overlap "
+                 "measurable amount while each phase keeps its strongest line on the data.  "
+                 "Where it does not, Pawley's width is too narrow (the failing case); widening "
+                 "it is a question for the maintainer (WP-2228, 2026-12-22).  The Le Bail "
+                 "step's use of 1, at the pattern's width, is settled by Claude under his "
+                 "delegation of 2026-12-12 for Le Bail calls, checked blind 2026-12-22.  "
+                 "Split from the overlap weight in WP-2062 so the overlap "
                  "rows could go to 0 (ruled 2026-12-04)"),
         approved="2026-12-04", approved_by="checked"),
     Row("rietx.model.forward.PAWLEY_OVERLAP_LAMBDA", "constant", tier=2, value=0.0,

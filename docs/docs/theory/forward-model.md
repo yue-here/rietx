@@ -163,8 +163,9 @@ The residual is not clipped at zero, and the sum is solved by non-negative least
 squares {cite}`lawson1974`. Here $\lambda_r$ and the floor on $s$ are Pawley's own.
 The width $s$ is the pattern's largest on-data intensity, over every phase. A
 phase's own largest is too narrow where its strongest line sits just past the
-range end. The step runs before the partition and again after it, and the
-partition holds these intensities fixed.
+range end. The step and the partition alternate for two rounds, and the step
+runs once more. The partition holds these intensities fixed. From flat starting
+intensities, one round can leave a tail in its neighbours.
 A reflection whose window holds no channel lands at zero. On the ramp the cell is
 then within 0.3 esd of the truth. The result names these reflections in one
 `LEBAIL_OFF_DATA_RIDGED` diagnostic per phase (WP-2228).

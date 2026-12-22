@@ -972,7 +972,7 @@ PAWLEY_OVERLAP_LAMBDA = 0.0
 #: the ridge moves the cell by at most 0.036 esd on seven synthetic crystal
 #: families and the real standards (10th session).
 #: *(Chosen: WP-2062, 2026-12-04 — WP-1459's unit weight kept, split from the
-#: overlap weight.)*
+#: overlap weight.)*  The Le Bail step reads it too (:func:`_off_data_step`).
 PAWLEY_OFF_DATA_LAMBDA = 1.0
 #: floor on the scale of the off-data ridge in ``build_pawley_restraint``, in
 #: the Pawley block's intensity units: the ridge is as wide as the phase's
@@ -1104,16 +1104,20 @@ def _off_data_step(x: np.ndarray, off: np.ndarray, a: sp.csr_matrix,
     the weighted residual (y_obs − background − the other reflections)/σ,
     plus the off-data ridge √λ/s·I_k that
     :meth:`CompiledModel.build_pawley_restraint` adds (WP-1459), λ and s's
-    floor its constants.  Here s is the *pattern's* largest on-data intensity
-    in ``x``, where Pawley's is the phase's own.  A phase whose strongest line
+    floor its constants.  Here s is the *pattern's* largest on-data intensity,
+    over every phase ``x`` holds, where Pawley's is the phase's own.  A phase whose strongest line
     sits just past the range end leaves only weak lines to set its own width,
     and the ridge then holds the strong line's tail far under the data: on a
     synthetic three-phase pattern cut 0.15° below fluorite (2 2 0), the
     phase's width put fluorite's Le Bail cell 28 esd (2460 ppm) off, and the
     pattern's 1.3 esd.  With no ridge at all the tail of a purely Gaussian
     peak, whose column can be 1e-47, took up to 1e10 and moved the ramp's cell
-    by up to 2.7 esd.  Intensities are bounded below by zero, as Pawley's are, and
-    solved by NNLS (Lawson & Hanson 1974, *Solving Least Squares
+    by up to 2.7 esd.  Two cases stay poor.  A pattern whose only reflections
+    are off the data has no width but the floor of 1, which holds their tails
+    under the data.  And at some range ends the cell is still 5 to 13 esd off,
+    where the partition alone was 7 to 26.
+
+    Intensities are bounded below by zero, as Pawley's are, and solved by NNLS (Lawson & Hanson 1974, *Solving Least Squares
     Problems*, ch. 23).  A point without a positive σ adds no row.  A
     reflection whose window holds no channel has its ridge row alone, so it
     lands on the floor, also where no off-data window holds one.  One
@@ -5029,8 +5033,9 @@ class CompiledModel:
                   / Σ_l w_l·Σ_i Ω_lk,i
 
         which is a fixed point when y_obs = y_calc (Le Bail et al., 1988).  This
-        *is* the Le Bail step.  Pawley mode never runs it: its intensities start
-        flat at compile and the least-squares run refines them (WP-2062).
+        *is* the Le Bail step.  No Pawley fit runs it: its intensities start flat
+        at compile and the least-squares run refines them (WP-2062).  A cold
+        Pawley ``Refinement.suggest`` starts from it.
 
         **y_bragg spans every phase, and that is what makes the partition a
         partition** (WP-1028 §(g)).  The shares Σ_p Σ_k I_k·Ω_k / y_bragg sum to
