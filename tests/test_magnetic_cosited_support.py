@@ -256,6 +256,26 @@ def test_a_modulus_without_an_esd_leaves_the_position_untested():
     assert c.esd is None and c.supported is None
 
 
+def test_a_position_on_a_rotation_left_free_keeps_the_note_that_says_so():
+    """The position's note replaces the atom's, and a flat rotation the caller
+    left free (``MOMENT_ANGLE_FLAT_ROTATION``) makes the position's interval
+    conditional as much as the atom's, so that sentence stays.  An atom whose
+    own modulus fails the ratio never had it on its row."""
+    from rietx.schemas.results import FlatRotationCheck
+
+    site = PAIR[0].rsplit(".moment.", 1)[0]
+    check = FlatRotationCheck(site=site, axis=[0.0, 0.0, 1.0], sin_psi=0.5,
+                              overlap=1.0, fired=True)
+    model, values = compiled(mixed(3.0, 2.0))
+    for esd in (0.1, 5.0):
+        rows = {r.path: r for r in analyse_moments(
+            model, values, esd=dict.fromkeys(PAIR, esd), conditional={site: check})}
+        note = rows[PAIR[0]].note
+        assert "shares its position" in note
+        assert "30.00° from the axis" in note and "MOMENT_ANGLE_FLAT_ROTATION" in note
+        assert "MOMENT_ANGLE_FLAT_ROTATION" not in rows[PAIR[1]].note
+
+
 # ============================================== the fit arms (seeded, pinned)
 
 @pytest.fixture(scope="module")

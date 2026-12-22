@@ -1122,7 +1122,7 @@ def _moment_evidence(ref, result: RefinementResult) -> list[MomentEvidence]:
     if model is None or not any(getattr(cp, "magnetic", None) is not None
                                 for cp in model.phases):
         return []
-    from .report.magnetic import analyse_moments
+    from .report.magnetic import analyse_moments, flat_rotation_fired
     from .strategy.cosited_support import live_position_nulls
     from .strategy.magnetic import _live_covariance
 
@@ -1132,6 +1132,7 @@ def _moment_evidence(ref, result: RefinementResult) -> list[MomentEvidence]:
     return analyse_moments(
         model, table.decode(table.x0()), ref.structure,
         held=list(result.stages[-1].held) if result.stages else [],
+        held_reach=(result.stages[-1].held_reach if result.stages else None),
         esd={p.path: p.stderr for p in result.parameters
              if p.stderr is not None},
         # the same worst-|rho| list ``build_report`` hands it, so a powder-
@@ -1141,6 +1142,8 @@ def _moment_evidence(ref, result: RefinementResult) -> list[MomentEvidence]:
         flat_axes=(result.stages[-1].moment_flat_axes if result.stages
                    else None),
         turned=(result.stages[-1].moment_turned if result.stages else None),
+        conditional=flat_rotation_fired(result.stages[-1] if result.stages
+                                        else None),
         # the pattern's own live covariance, so a pair on a discarded
         # direction folds as on a single pattern (WP-2230)
         covariance=_live_covariance(ref, result),
@@ -1731,6 +1734,8 @@ class SequentialRefinement:
         cancelled = cancel is not None and bool(cancel)
         if cancelled:
             diagnostics.append(_cancelled_diagnostic(len(entries), len(patterns)))
+            if record is not None:
+                record.stopped()    # no event says a stop between two patterns
         series = SeriesResult(
             mode=mode, entries=entries, x_label=x_label,
             direction=direction,  # type: ignore[arg-type]
@@ -1828,6 +1833,8 @@ class SequentialRefinement:
                 diagnostics.append(
                     _cancelled_diagnostic(len(back_entries), len(patterns),
                                           pass_name="backward"))
+                if record is not None:
+                    record.stopped()
                 in_flight = ("" if back_stop is None else
                              f", in flight on pattern {back_stop} "
                              f"({names[back_stop]})")

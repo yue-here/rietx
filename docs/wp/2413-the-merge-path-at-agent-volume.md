@@ -1,6 +1,6 @@
 # WP-2413 — the merge path at agent volume
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — the nightly reds counted and five load-sensitive tests fixed; D3 and D4 ruled; D1 waits on the maintainer, the stack trial on a shift
+Milestone: unscheduled · Status: 🔄 2026-12-22 — the nightly reds counted and five load-sensitive tests fixed; D1, D3 and D4 ruled and built; the stack trial waits on a shift
 Depends on: —
 Priority: P2 2026-12-22 — the merge path now limits how fast finished work reaches `main`
 
@@ -53,7 +53,7 @@ tier did catch defects in authors' own runs and, after merging, in the nightly.
       taken out of the assertion. (Done 2026-12-22, second entry; one cause inferred)
 - [x] Ideas 3 to 5 to the maintainer, with task 2's numbers (brought 2026-12-22, § Decisions)
 
-## Decisions for the maintainer (brought 2026-12-22; D1 open)
+## Decisions for the maintainer (brought and answered 2026-12-22)
 
 The numbers are in `docs/practice.md` § Merging and testing at agent volume.
 
@@ -81,13 +81,13 @@ The numbers are in `docs/practice.md` § Merging and testing at agent volume.
 - **D3: "I lean to a."** Both checks stay as they are. He asked what (b) saves, and added "We
   should also check this on model updates". Priced from token counts, (b) would save roughly
   $50-150 a month. One logged shift spent $330.
-- **D1: open.** He asked what (b) saves, and "can we pair it with more effort in development to
+- **D1: (b) with the branch run, "granted".** He first asked what (b) saves, and "can we pair it with more effort in development to
   reduce failure rates even further?" The proposal in answer: a session that changed package
   code starts `nightly.yml` on its own branch at the handover, and the merge does not wait for
   it. That run holds the jobs that caught all 15 change-caused red nights. It needs no local
   machine time. Of 439 PRs merged 2026-12-01 to 12-21, the maintainer's package PRs (121) waited
   a median 2.4 h between ready and merge, and a full job takes 1.3-4 h.
-- **D2** follows D1.
+- **D2** is moot: no whole-suite gate is left for a moved `main` to void.
 
 ## Non-goals
 
@@ -100,6 +100,52 @@ Cutting the CI matrix: CI is free on a public repository and its jobs run in par
 ```
 
 ## Handover log
+
+### 2026-12-22 (3rd session) — the slow suite moves behind the merge
+
+Reviewers no longer run the whole slow suite before a merge. GitHub runs it on `main` within
+hours of one, a release waits for it, and a session that changed the package runs it on its
+own branch at the handover. `main` may now hold a slow-suite failure for about ten hours, which
+it had already done four times.
+
+*Done.* `slow-due.yml` starts the slow job after a merge, at most once in six hours.
+`nightly.yml` takes a `scope`. `wp_claim.py status` says whether the slow suite is green on
+`main`. The rule is in `/pr-review` steps 5 and 9, `/wp-handover` step 11, the steward skill
+and `docs/RELEASING.md` step 4.
+
+*The failure modes looked for, before building.*
+
+- **A six-hour cron would not run every six hours.** The nightly's 06:00 UTC began between 11:10
+  and 01:41 the next day over 14 days. So a merge starts the run, and the nightly is the
+  backstop.
+- **The runners are shared.** A CI job waited a median 3 min, 34 min at the 90th percentile,
+  over the 120 successful CI runs before 14:00 UTC on 12-22. 2026-12-17 used 13 300 job-minutes. The new runs
+  add about 2 200 (four slow runs, eight branch runs, an estimate). So a branch run is two jobs
+  and not eight.
+- **Nobody would see a red run.** GitHub mails nobody about a run a workflow started, and a
+  dispatched run is not in its PR's check list (measured on #2464's commit `7de210a3`). So the
+  status command prints it, and the PR body links it. That also means it cannot block a merge.
+- **The release gate could hang on noise.** 17 of 22 slow reds were noise. Step 4 says what to
+  re-run, and the maintainer may let a named test through.
+- **A run that tested nothing could read as green.** So the six-hour check is its own workflow,
+  and `nightly.yml` lists only runs that tested something.
+- **A hanging test could read as green.** `/code-review high --fix` found this one: GitHub
+  cancels a job at its time limit, and the status line skipped cancelled runs. It now names
+  them under the older verdict.
+- **The trigger was tried on the four slow failures** (#1356, #1391, #1707, #2161): each PR
+  changed `src/rietx` outside the GUI, so each would have started a run.
+
+*Tried.* `gh workflow run nightly.yml -f scope=branch` on this branch queued `full` and
+`windows` and skipped the rest (run 51093729819, then cancelled). The six-hour query, run by
+hand, counted the day's nightly.
+
+*Not covered.* The reviewer's run was on a Mac or on Windows, and GitHub's is on Linux. A slow
+row that fails on macOS alone now shows only in an author's own full run, or in the nightly's
+`full_macos` option, which nothing starts. The Windows faults that came from repository scripts
+start no branch run, and the nightly finds those as before.
+
+*Next.* The first merge after this lands should start a run titled `nightly (slow)`. The stack
+trial still waits on a shift.
 
 ### 2026-12-22 (2nd session) — what the nightly catches, and the load-sensitive tests
 

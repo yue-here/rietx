@@ -634,8 +634,11 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
                                                      withheld=withheld,
                                                      positions=positions)
     diagnostics = list(result.diagnostics)
+    # the finding is MOMENT_ANGLE_FLAT_ROTATION where the round's own
+    # flat-rotation guard fired (#1576 Q6), and either way one per stage
     at = next((i for i, d in enumerate(diagnostics)
-               if d.code == "MOMENT_ANGLE_STATIONARY"), None)
+               if d.code in ("MOMENT_ANGLE_STATIONARY",
+                             "MOMENT_ANGLE_FLAT_ROTATION")), None)
     if at is None:
         diagnostics.append(rebuilt)
     else:
