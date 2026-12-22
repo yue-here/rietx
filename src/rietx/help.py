@@ -5183,7 +5183,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A linear restraint built by `elemental_ratio_restraint` reads each phase's "
             "occupancies once, when it is built, and its coefficients keep those values. "
-            "This stage refined an occupancy of one of those phases, so the fit was held "
+            "An occupancy of one of those phases has moved since, so the fit was held "
             "to a ratio computed for the old composition. Nothing was changed. Rebuild the "
             "restraint from the refined occupancies and refit, or hold those occupancies "
             "in the stages that carry the restraint."

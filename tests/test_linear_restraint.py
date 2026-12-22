@@ -431,6 +431,54 @@ def test_the_issue_probe_needs_no_variable_and_no_plan_edit():
     assert not codes & {"MODEL_FAR_FROM_DATA", "RESTRAINT_TENSION"}
 
 
+def _stale(result) -> list:
+    return [d for d in result.diagnostics if d.code == "LINEAR_RESTRAINT_STALE"]
+
+
+@pytest.mark.parametrize("cu", [0.9, 0.7, 0.3])
+def test_a_tied_occupancy_that_did_not_move_is_not_stale(separate_pattern, cu):
+    """A mixed site's second occupancy, tied to one minus the first, comes back
+    from the table as 0.09999999999999998 where the file says 0.1.  Held, it
+    has not moved, and the finding read "0.1 -> 0.1"."""
+    s = _pair(SEPARATE, (8e-4, 8e-4))
+    s.phases[0].atoms[0].occ.value = cu
+    s.phases[0].atoms.append(Atom(
+        label="Ni2", species="Ni", x=P(value=0.0), y=P(value=0.0), z=P(value=0.0),
+        biso=P(value=0.5), occ=P(value=round(1.0 - cu, 6))))
+    s.restraints = [elemental_ratio_restraint(s, "Cu", "Ni", 1.5, sigma=0.05)]
+    ref = Refinement(s, _instrument(), history=False)
+    ref.tie("phases.0.atoms.1.occ", {"phases.0.atoms.0.occ": -1.0}, offset=1.0)
+    assert _stale(ref.run_stage(separate_pattern, Stage("scales", STAGE))) == []
+    # the same tie, its source refined: both occupancies moved and are named
+    (d,) = _stale(ref.run_stage(separate_pattern, Stage(
+        "occ", [*STAGE, "phases.0.atoms.0.occ"])))
+    assert d.where == ["restraints.0", "phases.0.atoms.0.occ", "phases.0.atoms.1.occ"]
+
+
+def test_a_row_of_weight_zero_held_nothing_and_is_not_stale(separate_pattern):
+    """The finding says the fit was held to the row; at weight 0 it was not."""
+    stage = Stage("occ", [*STAGE, "phases.0.atoms.0.occ"])
+    for weight, n in ((0.0, 0), (1.0, 1)):
+        row = elemental_ratio_restraint(_pair(SEPARATE), "Cu", "Ni", 1.5, 0.05,
+                                        weight=weight)
+        ref = Refinement(_pair(SEPARATE, (8e-4, 8e-4), [row]), _instrument(),
+                         history=False)
+        assert len(_stale(ref.run_stage(separate_pattern, stage))) == n, weight
+
+
+def test_the_gsas2_phase_cif_names_a_structure_level_row_it_leaves_out(tmp_path):
+    """The writer names a phase's own soft restraints among what the CIF does
+    not state, and a row on ``Structure.restraints`` is one."""
+    row = LinearRestraint(terms=[("phases.0.scale", 1.0), ("phases.1.scale", -0.6)],
+                          sigma=1e-5)
+    for rows, named in (([], False), ([row], True)):
+        diagnostics: list = []
+        rx.write_gsas2_phase_cif(_pair(SEPARATE, restraints=rows),
+                                 tmp_path / "p.cif", diagnostics=diagnostics)
+        (d,) = [d for d in diagnostics if d.code == "GSAS2_CIF_FIELD_NOT_WRITTEN"]
+        assert ("the soft restraints" in d.message) is named
+
+
 def test_a_joint_fit_tells_a_stale_row_on_each_patterns_own_list(separate_pattern):
     """A joint fit reads each pattern's copy of the structure against the row's
     record, so an occupancy it moved is told on that pattern's list (WP-1942,

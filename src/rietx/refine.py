@@ -16169,13 +16169,19 @@ def _linear_stale_diagnostics(structure: Structure, values: dict) -> list[Diagno
     now differ from those, whichever stage moved them or whichever pattern
     of a series carried them in, was held to a row computed for another
     composition.  Read off the values, never off the stage's free set, which
-    sees only the last stage.  Nothing is changed; the finding says so, once
-    per row, naming each occupancy with its declared and current value.
+    sees only the last stage.  A tied occupancy comes back from the table as
+    1 - 0.9 = 0.09999999999999998 where the row recorded 0.1, so "differ" is
+    past float rounding.  A row of weight 0 held nothing and is left out.
+    Nothing is changed; the finding says so, once per row, naming each
+    occupancy with its declared and current value.
     """
     out: list[Diagnostic] = []
     for k, r in enumerate(structure.restraints):
+        if not r.weight > 0.0:
+            continue
         moved = sorted(p for p, v in r.occupancies.items()
-                       if p in values and float(values[p]) != v)
+                       if p in values and not math.isclose(
+                           float(values[p]), v, rel_tol=1e-12, abs_tol=1e-12))
         if not moved:
             continue
         name = f"restraints.{k}" + (f" ({r.label})" if r.label else "")
