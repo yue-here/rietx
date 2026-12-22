@@ -47,6 +47,8 @@ It refuses, before computing anything:
 - a magnetic or modulated phase, whose intensities carry a term the nuclear phase does not describe (`NotImplementedError`);
 - a `grid_step` that is not positive (`ValueError`).
 
+It also raises `ValueError` once the counts are shared out, where no reflection of the phase has an observed share, as for a phase whose scale is zero.
+
 ## The maps and what they rest on
 
 | Field | Holds |

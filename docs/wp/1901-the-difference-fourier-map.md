@@ -1,7 +1,8 @@
 # WP-1901 — the difference-Fourier map: a missing atom shows as a peak
 
-Milestone: structure-solution · Status: ✅ 2026-12-09 — `rx.fourier_maps` public and provisional, its Theory chapter and Reference page, both tier-3 rows checked; PR #2134
+Milestone: structure-solution · Status: 🔄 2026-12-22 — every task is done in PR #2134: `rx.fourier_maps` public and provisional, its Theory chapter and Reference page, both tier-3 rows checked; closing it is the maintainer's, after the merge
 Depends on: —
+Priority: P3 2026-09-30 — a view over what a converged fit already knows, and the first user-visible rung of the structure-solution milestone
 
 ## Goal
 
@@ -40,6 +41,21 @@ Amendments from the review:
   merge are ours (3), measured on 11-BM NAC alone and untested beyond it
   (re-measured on four structures 2026-12-09, see that handover entry);
   the merge leaves a count, `FourierMap.n_merged`. No threshold is applied.
+
+### Inherited
+
+- **2026-10-02, from the issue triage (issue #653): the GUI panel this WP
+  fences out has a written proposal.** It draws the maps this WP computes in
+  the structure viewer and in `render_structure`: ΔF isosurfaces at ±nσ with
+  a slider in σ units, the peak list as linked markers, a slice plane, the
+  structure's own extent rules, and the map's caveats on screen (model bias,
+  d_min and completeness, negative nuclear density being real for negative-b
+  species). The package computes the mesh and the browser draws triangles,
+  per WP-1015's rule; mesh against a ~1 MB 64³ grid is to be measured. It is
+  **not this WP's scope**, and nothing here changes. It reaches this WP in one
+  place: the map's grid, σ and peak list are the inputs the panel would read,
+  so keep them a public return rather than a private intermediate. File the
+  panel as its own WP when this one closes, from #653's text.
 
 ## Non-goals
 
@@ -93,7 +109,7 @@ Amendments from the review:
 
 ## Handover log
 
-### 2026-12-09 — closed: `rx.fourier_maps` is public and provisional, with its Theory chapter and its audit rows
+### 2026-12-09 — every task done: `rx.fourier_maps` is public and provisional, with its Theory chapter and its audit rows
 
 A converged Rietveld fit's observed and difference Fourier maps are now one
 public call, `rx.fourier_maps`, declared provisional, with a Reference page
@@ -137,8 +153,8 @@ a grid twice as fine does. PR #2134.
   `gsas.to_structure` does). Reversible while the module is provisional. The
   Tests task's 2026-11-16 settlement (the 0.25·d_min bar, the comparison with
   the complete model's map) is still Claude's, not a ruling.
-- *Consumed `### Inherited`:* the GUI panel proposal is issue #653, open; no
-  new issue was needed and no WP file was added.
+- *`### Inherited` stands:* the GUI panel proposal is issue #653, open, and
+  the note says to file it as its own WP when this one closes.
 - *Review:* a read-only Opus review found no bug; its four points (a
   two-phase test whose phases were identical, three stale comments) are fixed.
   A note in WP-2343's handover log still says `fourier_maps` is not public; it
