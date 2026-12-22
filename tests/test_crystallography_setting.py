@@ -675,9 +675,10 @@ def test_both_probes_failing_is_a_value_error_naming_the_re_set(monkeypatch):
 def test_a_triclinic_basis_too_oblique_for_rule_3_is_answered_or_refused(rows):
     """Issue #2283, rule 3(a)'s path: a P -1 phase re-set by elements in the hundreds,
     where the setting step passes and the Niggli reduction of the cell is what fails.
-    On ``main`` the first re-set answered a = 3.041, b = 10.231, c = 13.027 Å against
-    3.000, 10.061, 12.867 Å with nothing said; then it raised ``reduce_cell``'s own
-    message, which names neither ``standard_setting`` nor a fix.
+    On ``main`` the first re-set answered a = 3.041, b = 10.231, c = 13.027 Å (x86-64)
+    against 3.000, 10.061, 12.867 Å with nothing said, and came back unreduced, 1640,
+    9854 and 9399 Å, on macOS arm64; then it raised ``reduce_cell``'s own message,
+    which names neither ``standard_setting`` nor a fix.
 
     Now the call answers the phase's standard setting, or raises ``ValueError`` from
     ``standard_setting`` naming a fix that works: the re-set to make first, or, where
@@ -705,5 +706,5 @@ def test_a_triclinic_basis_too_oblique_for_rule_3_is_answered_or_refused(rows):
     assert got.symbol == want.symbol
     # the re-set cell's own six numbers carry its basis's rounding: the second
     # re-set comes back 1.5e-6 off (γ 97.71839° against 97.71854°); main's
-    # wrong answer was 1.4e-2 off in a
+    # wrong answer was 1.4e-2 off in a on x86-64
     np.testing.assert_allclose(_six(got.phase), _six(want.phase), rtol=1e-5)

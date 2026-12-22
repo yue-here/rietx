@@ -4,4 +4,5 @@
   nothing said. `standard_setting` raises `ValueError` naming the re-set to make first,
   `change_basis(phase, P)` with P printed, where it said "this is a bug". On a triclinic
   phase whose cell the Niggli step can no longer reduce, it raises `ValueError` naming that
-  step and a fix, where it returned a cell up to 0.17 Å off with nothing said.
+  step and a fix, where it returned a wrong cell with nothing said: for one re-set, 0.17 Å
+  off on x86-64 and unreduced, thousands of Å long, on macOS arm64.
