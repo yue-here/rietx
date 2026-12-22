@@ -21,6 +21,9 @@ import rietx as rx
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import BackgroundChebyshev, BackgroundPSpline
 
+#: several tests share the module fixture ``rise``, so one worker builds it
+pytestmark = pytest.mark.xdist_group("air-scatter-share")
+
 CIF = Path(__file__).parent / "data" / "cod_1000236.cif"
 WAVELENGTH = 0.4133
 CODE = "AIR_SCATTER_UNDECLARED"  # removed: no fit may print it

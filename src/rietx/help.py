@@ -7009,9 +7009,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "from a P-spline background that declares none, in one step on the final "
             "residual with the Bragg model held. It is `0.0` where that step removes "
             "nothing, or where the term, bounded at zero, could only take a negative "
-            "coefficient. No threshold reads it. "
-            "`None` for any other background, one that already declares the term, and a "
-            "time-of-flight bank. A joint fit has one per pattern, on "
+            "coefficient. It is no verdict on a rise: a spline too stiff for its "
+            "background reads a few percent where the pattern has none. "
+            "`None` for any other background, one with no smoothing penalty, one that "
+            "already declares the term, and a time-of-flight bank. A joint fit has one per pattern, on "
             "`patterns[h].air_scatter_chi2_share`."
         ),
     ),
