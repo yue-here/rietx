@@ -17,6 +17,7 @@
    * a person's to choose, so it is cut with an ellipsis inside its brackets,
    * and where the row wraps never depends on it (WP-2389).
    */
+  import { tip } from "../lib/keys";
   import { TICKED, TICKED_CALL, type RefineChoice } from "../lib/refine";
   import { bracketed } from "./words";
 
@@ -59,8 +60,6 @@
 
   const count = $derived(touched ? `${touched} pending` : "");
   const note = $derived(invalid ? "invalid edit" : count);
-  const key = typeof navigator !== "undefined" && /Mac|iP/.test(navigator.platform ?? "")
-    ? "⌘Enter" : "Ctrl+Enter";
 </script>
 
 <div class="actions" role="toolbar" aria-label="Actions">
@@ -82,10 +81,12 @@
       <span class="judge">{stats.immature ? "Not a fit yet" : ""}</span>
     {/if}
     <span class="pending" class:bad={!!invalid} title={invalid || null}>{note}</span>
-    <button class="ghost" disabled={!touched} onclick={onrevert}>Revert</button>
-    <button class="ghost" disabled={busy || !touched || !!invalid} onclick={onapply}>Apply</button>
+    <button class="ghost" disabled={!touched} onclick={onrevert}
+      title="Put back every value you have edited and not applied">Revert</button>
+    <button class="ghost" disabled={busy || !touched || !!invalid} onclick={onapply}
+      title="Write the edits into the project without refining">Apply</button>
     <button class="refine" disabled={busy || !!invalid || !!blocked}
-      title={blocked ?? key} onclick={onrefine}>{refining ? "Refining…" : touched ? "Apply and refine" : "Refine"}</button>
+      title={blocked ?? tip(touched ? "Apply the edits, then refine" : "Refine the model against the pattern", "refine", "refineLetter")} onclick={onrefine}>{refining ? "Refining…" : touched ? "Apply and refine" : "Refine"}</button>
   </span>
 </div>
 

@@ -256,6 +256,49 @@ def child_metric(parent_cell, p_matrix, strains=None, basis=None) -> np.ndarray:
     return p.T @ g @ p
 
 
+def strain_amplitudes(parent_cell, p_matrix, g_child, basis, fixed_angles=None
+                      ) -> tuple[np.ndarray, float]:
+    """The inverse of :func:`child_metric`: (strain amplitudes, residual).
+
+    Reads E = (P⁻ᵀ·G′·P⁻¹ − G_parent) / (2·L·Lᵀ) off the child's metric
+    ``g_child`` and projects it on ``basis`` (``strain_basis``'s rows) in the
+    parent's Cartesian frame, where the basis is orthonormal, so
+    ``child_metric(parent_cell, p_matrix, amplitudes, basis)`` gives
+    ``g_child`` back.  ``fixed_angles`` is the one :func:`strain_basis` was
+    given (the parent's ``cell_constraints``): the projection is orthonormal
+    only in that frame.  The residual is the largest entry of the part of E
+    the basis does not span, dimensionless; a child metric its group allows
+    leaves rounding only, so the caller judges it against its own tolerance.
+    The amplitudes are the Γ-point strain order parameters, polar symmetrised
+    second-rank tensors (Campbell, Stokes, Tanner & Hatch 2006, *J. Appl.
+    Cryst.* 39, 607, § 4.5, p. 611); the split of the metric they rest on is
+    the module docstring's.
+
+    The likeliest misuse is to read the amplitudes and not the residual: a
+    child metric the basis cannot reach (a strain the child's group forbids, a
+    ``fixed_angles`` other than the basis was built with, a parent cell other
+    than the child was built on) still returns amplitudes, the projection of
+    a strain they do not reproduce.  Refuses a singular ``p_matrix``.
+    """
+    from .lattice import direct_metric_tensor
+
+    p = np.asarray(p_matrix, dtype=np.float64)
+    if p.shape != (3, 3) or np.linalg.det(p) == 0.0:
+        raise ValueError(
+            f"strain_amplitudes(): p_matrix must be a non-singular 3x3 matrix, got "
+            f"{p.tolist()}")
+    g_parent = np.asarray(direct_metric_tensor(*(float(v) for v in parent_cell)),
+                          dtype=np.float64)
+    inv = np.linalg.inv(p)
+    lengths = np.sqrt(np.diag(g_parent))
+    strain = ((inv.T @ np.asarray(g_child, dtype=np.float64) @ inv - g_parent)
+              / (2.0 * np.outer(lengths, lengths)))
+    frame = np.linalg.inv(_normalised_frame(fixed_angles or {}))
+    amplitudes = np.array([_inner(frame, strain, e) for e in basis])
+    left = strain - (np.tensordot(amplitudes, basis, axes=1) if len(basis) else 0.0)
+    return amplitudes, float(np.abs(left).max())
+
+
 def cell_from_metric(g) -> tuple[float, ...]:
     """(a, b, c, α, β, γ) of a direct metric, the cosines snapped (degrees).
 
