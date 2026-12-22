@@ -779,6 +779,78 @@ short block read?
 | GSAS-I | The Technical Manual (LAUR 86-748, 2004 edition) reads `(COF(I),I=1,NCOF)`, and the first set is the default (p. 223). It describes no short block: function 3 "has 21 coefficients" (p. 148), and only functions 4 and 5 give a count that follows the Laue symmetry (14-27 and 14-21, p. 152). What GSAS-I does with a 14-coefficient function-3 block is not documented (checked (manual) 2026-11-24, WP-2146) |
 | FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
 
+## Several time-of-flight banks in one fit
+
+Surveyed 2026-11-06 for T-5 (issue #193), from manuals, help pages and papers only; no program source was opened.
+The question: how do the established programs weight the banks of one time-of-flight instrument against each
+other, what do they share between banks and what do they keep per bank, and which calibration constants do they free
+beside a shared cell? Every row is "checked (manual)" unless marked.
+
+| Program | Point weight | Weight between histograms | Default |
+|---|---|---|---|
+| GSAS | from the variances of the observed counts and of the fitted incident spectrum | an adjustable factor $f_h$ per powder histogram, "to balance the contributions from each histogram ... so that no contribution can overwhelm the others" (Larson and Von Dreele 2004, p. 166; menu item "Modify powder histogram weighting factors", p. 35) | not printed for a powder histogram; restraint factors "are normally set to unity" (p. 169) |
+| GSAS-II | $1/\sigma^2$ | "Weight factor", "a multiplier on the data point weights; normally 1.0 but could be adjusted ... to provide better balance in a combined data refinement" (GSAS-II help, the powder histogram item) | 1.0 |
+| FullProf | $w_i = 1/\sigma_i^2$ (`Iwg` = 0), or maximum likelihood, or unit weights | $\chi^2_T = \sum_P \omega_P \chi^2_P$, with $\omega_P$ from the optional keyword `W_PAT`, "internally normalised" to $\sum \omega_P = 1$ (Rodriguez-Carvajal 2001, eq. 3.4 and `W_PAT`) | `W_PAT` is optional and its omitted value is not stated; equal $\omega_P$ is the plain sum of the $\chi^2_P$ |
+| TOPAS | the `weighting` expression of each `xdd` | none separate: the minimised function sums $w_m(Y_o - Y_c)^2$ over every point of every `xdd` (Coelho 2015, Technical Reference, eq. 4-3 on p. 26; `weighting` on p. 144); `xdd_sum` is offered to "give the patterns approximately similar weights" (§ 6.1.3, p. 49) | `weighting = 1 / Max(Yobs, 1)`, counting statistics only for raw counts |
+| JANA | not found | not found | not found |
+
+Only GSAS-II states a default for its per-histogram multiplier (1.0); GSAS prints none for a powder histogram,
+FullProf does not state its omitted `W_PAT`, and TOPAS has no separate multiplier. The GSAS-II help gives the
+multiplier for "better balance in a combined data refinement", and TOPAS offers `xdd_sum` for patterns of very
+different intensity. None of the sources read advises reweighting the banks of one time-of-flight instrument. Toby (2006, p. 67) gives the
+reason for $w = 1/\sigma^2$: with purely statistical errors it gives the smallest parameter uncertainties. The
+GSAS-II help adds that using 1 for every dataset "provides optimal statistical weighting, unless there is systematic
+error present" (its reflection-histogram item). Henry et al. (2022, p. 1341) compared three inter-pattern schemes on
+one neutron and two X-ray patterns, found the results "very similar and/or ... within the uncertainty of each
+other", and note that the literature gives no definitive answer; this is a constant-wavelength neutron and X-ray case,
+not several banks of one instrument. Toby (2006, p. 68) calls rescaling the esds by the goodness of fit a "Band-Aid", the same objection that
+applies to down-weighting a pattern with a systematic misfit.
+
+A TOPAS file that keeps the default `1 / Max(Yobs, 1)` on vanadium-normalised banks weights each bank by how it was
+normalised and not by the counts it holds. That is rietx's reading of the default (inferred from the manual's
+wording, not run), and the reason a bank with no esd column is refused in a joint fit (`docs/docs/reference/joint.md`)
+instead of being given $\sqrt{y}$.
+
+### What is shared between banks, and what is kept per bank
+
+Attfield (2004, p. 100) states the split of GSAS's multidataset refinement: "Each dataset is
+fitted with an individual background and peak shape function, but the sample parameters are common to all the
+fits." A time-of-flight bank has a different resolution through the $\cot\theta$ term, so two such data sets "cannot easily be
+summed together" (p. 100), which led to multidataset refinement. For a conventional multi-bank instrument, Huq et
+al. (2011, p. 128) say that, given "significant resolution differences" between banks, the data sets "cannot be
+combined usefully into a single diffraction profile". The split rietx takes (checked against these sources, not
+against a program's file): the structure, the extinction and the sample widths shared; scale, background,
+calibration (DIFC, DIFA, TZERO, DIFB) and instrument profile per bank. How a program treats absorption is not
+settled in the sources read, so rietx computes it from the composition and holds it.
+
+### Which calibration constants are free beside a shared cell
+
+Every source read holds the calibration from a standard by default. The GSAS-II help says the instrument
+parameters are "fitted only to calibration materials" and "not refined when fitting samples". Avdeev et al. (2007,
+p. 711) give the position coefficients A and C as "usually determined using diffraction data for the standard
+material and are kept fixed", and say they may be refined in multi-bank fits to absorb sample displacement. For the
+case where the banks disagree, McCusker et al. (1999, p. 45) advise "allowing all diffractometer constants, except
+that of the highest-angle detectors, to vary simultaneously with the lattice parameters". That is the time-of-flight
+form of the refinable-wavelength rule: with one shared cell, all $N$ DIFC values free is a flat direction and $N-1$ is
+measurable (the Theory tab, "The wavelength–cell degeneracy").
+
+### What published multi-bank refinements share
+
+GEM was designed for "the ability to use all of these detector banks simultaneously" (Day et al. 2004, p. 20),
+and Paddison (2025, p. 3 of the arXiv v1) quotes a GEM example that uses data from banks 1 to 4. Neither states a
+non-unit bank weight. The other multi-bank papers surveyed (WISH, HIPD) were read for the same point and did not
+either, but are not cited here.
+
+References: Larson and Von Dreele (2004), *General Structure Analysis System (GSAS)*, Los Alamos report LAUR 86-748;
+Rodriguez-Carvajal (2001), *An Introduction to the Program FullProf 2000*; Coelho (2015), *TOPAS-Academic Version 6
+Technical Reference*; Toby (2006), [10.1154/1.2179804](https://doi.org/10.1154/1.2179804); McCusker et al. (1999),
+[10.1107/S0021889898009856](https://doi.org/10.1107/S0021889898009856); Attfield (2004),
+[10.6028/jres.109.007](https://doi.org/10.6028/jres.109.007); Avdeev et al. (2007),
+[10.1107/S0021889807030014](https://doi.org/10.1107/S0021889807030014); Henry et al. (2022),
+[10.1107/S1600576722008123](https://doi.org/10.1107/S1600576722008123); Day et al. (2004),
+[10.1080/00323910490970564](https://doi.org/10.1080/00323910490970564); Huq et al. (2011), *Z. Kristallogr.
+Proc.* 1, 127 to 135; Paddison (2025), [10.1107/S1600576725003632](https://doi.org/10.1107/S1600576725003632).
+
 ## A GSAS-II time-of-flight `.instprm`'s width terms
 
 Measured 2026-12-08 for WP-2331 (issues #1979, #1067). The question: what d-law
@@ -1352,7 +1424,7 @@ without failing on it.
 | `BRINDLEY_MU_R_FENCE` | the citation; FullProf prints the same classes as text | not asked of the others |
 | `FULLPROF_ORIGIN_CHOICE` (a bare symbol with two origins read as origin 2) | FullProf 8.20's manual, the note after the `.pcr` space-group line: "By default the program uses the setting with the inversion centre at the origin" | GSAS-II reads a bare symbol as origin 2 too; the others not checked |
 | `GSAS2_INSTPRM_CONVENTION_ASSUMED`, `RECIPE_CONVENTION_ASSUMED` (SH/L split evenly into S/L and H/L) | GSAS-II 5.8.4 evaluates exactly that split (`pypowder.for:146` passes SPH/2 for both; its `.prm` exporter does the same) | the others not checked |
-| `GSAS2_INSTPRM_GEOMETRY_ASSUMED` (no Diff-type: one wavelength is Debye-Scherrer, a doublet Bragg-Brentano) | GSAS-II 5.8.4's own rule (`GSASIIfiles.py:418-420`) | the others not checked; a Kα1-only flat-plate instrument is the case it reads wrong |
+| a `.prm`, or a `.instprm` with no Diff-type, read as an unstated geometry (ruled 2026-12-22, WP-2006) | none: GSAS-II 5.8.4 picks by wavelength count, one Debye-Scherrer and a doublet Bragg-Brentano (`GSASIIfiles.py:252-261`, `:418-420`) | the others not checked; a Kα1-only flat-plate instrument is the case it reads wrong |
 | `GSAS_PRM_PROFILE_SET_DEFAULTED` (set 1 of several) | GSAS-II 5.8.4's `.prm` importer reads set 1 only (`GSASIIfiles.py:274-278`) | the others not checked |
 | `PATTERN_X_AXIS_ASSUMED` (an unlabelled x column read as 2θ) | GSAS-II 5.8.4's xye, Rigaku and PANalytical importers, with no label check | FullProf and TOPAS not checked |
 | `RAS_ATTENUATOR_PRESENT` (the attenuator column read as stored, not applied) | GSAS-II 5.8.4's Rigaku importer | the convention is not measured: every obtainable `.ras` holds the column constant |
@@ -3625,3 +3697,38 @@ A second writer (WP-2397, read 2026-12-20, through a page fetcher):
 - Emacs `src/filelock.c`, `lisp/userlock.el`; https://vimhelp.org/usr_11.txt.html ; https://sqlite.org/rescode.html , `lockingv3.html`, `wal.html`, `walformat.html`; git `lockfile.c`, `config/core.adoc`; HDF5's file-locking page, support.hdfgroup.org/documentation/hdf5/latest/_file_lock.html
 - GSAS-II `GSASIImiscGUI.py`, `GSASIIscriptable.py` (parts); topas.webspace.durham.ac.uk/tutorial_running_examples; FullProf by two searches and the EdPCR page
 - Redis persistence docs; LevelDB `db/log_reader.cc`; RocksDB wiki, WAL recovery modes; systemd `JOURNAL_FILE_FORMAT` and `journal-file.c` at v245
+
+## Several patterns in one structure-solution search
+
+Surveyed 2026-12-22 for WP-2345: what a direct-space search minimises when it is given several
+patterns, how it weighs them, and what it reports. GSAS-II 5.8.4 is read in its source. FOX
+rests on its documentation and its author's 2011 course slides, and its GPL code was not
+opened. TOPAS rests on the TOPAS 5 Technical Reference and Durham's combined-refinement
+tutorial. FullProf rests on one ILL course presentation. The founding FOX paper
+(Favre-Nicolin & Černý 2002, J. Appl. Cryst. 35, 734) is not held here and was not read. DASH,
+EXPO, MAUD, RIETAN-FP, BGMN and EasyDiffraction were not surveyed for this topic.
+
+| Program | Several patterns in one search | How they are weighed | What a user can change | Read |
+|---|---|---|---|---|
+| FOX | yes: every data object is added to one optimisation, each with its own cost function; the PbSO₄ tutorial gives it an X-ray and a neutron pattern | the costs are added. Its author's slides sum the σ-weighted χ² of the data sets and say of synchrotron with neutron that "statistically, no scale should be applied, but for « global optimisation » algorithms rules may be bent". The FAQ prefers the integrated Rwp as each data set's cost, a normalised quantity | the choice of each data set's cost function; a displayed scale on the antibump cost | [tutorial](https://objcryst-fox.readthedocs.io/en/latest/tutorial-pbso4.html), [FAQ](https://objcryst-fox.readthedocs.io/en/latest/faq.html), [slides](https://cdifx.univ-rennes1.fr/RECIPROCS/sept2011/pdf/RECIPROCS_ANGD2011_FOX_VFN.pdf); checked (manual) |
+| TOPAS | yes: simulated annealing (`Auto_T`) runs on whatever `xdd`s the file holds, and Durham's ZrW₂O₈ tutorial finds its oxygens from X-ray and neutron data together | the refinement's own objective, the weighted residuals of every point at 1/Yobs by default (Technical Reference § 9.11.1.1) | the `weighting` equation of each `xdd`. The tutorial reads each pattern's Rwp beside the total, sees the X-ray one dominate, and offers a factor of 10 on the neutron weights "for roughly equal contributions" | [Technical Reference 5](https://xraysrv.wustl.edu/web/xrd/bruker/man/TOPAS%205%20Technical%20Reference.pdf), [tutorial](https://topas.webspace.durham.ac.uk/?p=262); checked (manual) |
+| GSAS-II | no: the Monte Carlo search takes one reflection set, the `Data source` chosen from the Pawley reflections, one powder or one single-crystal histogram (`GSASIIphsGUI.py:2624-2631`, `:12124-12155`) | not applicable | which reflection set | checked (source) |
+| FullProf (GLOpSAnn) | the course's input file names one intensity file and one radiation | a weighted sum over kinds of cost (intensities, bond valence, distances), the weights typed by the user | each kind's weight | [slides](https://workshops.ill.fr/event/504/attachments/578/2325/GLOpSAnn.pdf); checked (manual) |
+
+What it adds up to. The two programs that search against several patterns add one cost per
+pattern, and neither ships a rule that balances them. A σ-weighted sum is the statistical
+answer and TOPAS's default. Practice then lets the user lean on one pattern, and TOPAS's
+tutorial does it by reading each pattern's own agreement beside the total. FOX's preferred
+normalised cost is the other route, option (b) of issue #2085. rietx takes the σ-weighted sum
+with `weights=` at 1, as its joint refinement does, and reports each pattern's χ² over its own
+floor.
+
+Patterns fitted apart come back on slightly different cells, so a program that takes them
+needs a rule for "the same cell". This survey found none stated by the programs above. The Cambridge Structural
+Database's search does: ConQuest's default tolerance is 1.5 % of the longest axis, "selected
+to allow for typical experimental errors, and for the average difference in cell dimensions
+observed between determinations at room and reduced temperatures"
+([User Guide 2020.1](https://www.ccdc.cam.ac.uk/media/Documentation/C82017ED-FAE4-4D93-BA5A-8D841F1E4314/ConQuest-UserGuide_2020_1.pdf),
+§ 12.2.1; checked (manual)). It gives a reason and no test, and a molecular crystal measured
+warm and cold can pass it. So rietx sets no number: it refuses another space group or another
+order of the axes, and reports the cell each pattern was fitted on.
