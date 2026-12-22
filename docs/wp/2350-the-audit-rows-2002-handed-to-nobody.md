@@ -421,7 +421,11 @@ independent value.
   `resolved` is False there. `SuggestionResult.summary` no longer says "converged" where ΔBIC admits a
   candidate below the floor. `SUGGEST_GROUP_R2` tier 2, `SUGGEST_MIN_GAIN` tier 3; both off
   `UNAUDITED_BASELINE`.
-  *Measured.* § Measured: the cut-offs on the bounded gain. GATES
+  *Measured.* § Measured: the cut-offs on the bounded gain. Fast suite (`-m "not slow"`, `.venv`
+  cpython 3.12, `[dev]`, macOS arm64) on `4a06abcd0`, main merged in: 19418 passed, 590 skipped, 31
+  xfailed. Five tests are new and take 0.01 s together. `tests/test_acceptance_nac.py`, which pins the
+  summary: 3 passed. `tests.reader_output`: unchanged. `tests.audit_delta`: 0 new at `unaudited`. Vale: 0
+  errors. No full suite, since no fit changes.
   *Review.* `/code-review high --fix` found two defects, both fixed with a test. An absorbed twin
   vanished from the result when `top_n` cut its group, on NAC at the default `top_n`. `rho2` read low for
   a group with two absorbed members.
