@@ -1777,6 +1777,7 @@ class _Ins:
 class _Table:
     def __init__(self, free, angles):
         self.free_paths = free
+        self.moving_paths = free
         self.instruments = [_Ins(a) for a in angles]
         self.n_shared = 1
 

@@ -546,6 +546,94 @@ def test_one_held_reference_bank_recovers_the_offset_and_the_cell(offset_pattern
 
 
 # ----------------------------------------------------------------------
+# 4a. a DIFC or a cell moved only through a tie is not held (#2018, round 1)
+# ----------------------------------------------------------------------
+# Interpretation table, written before the arms ran:
+#
+# | arm      | the fit                                         | expected                    | a miss would mean                          |
+# |----------|-------------------------------------------------|-----------------------------|--------------------------------------------|
+# | negative | bank 1's DIFC tied to a free variable, bank 0's | refused: 2 of 2 DIFCs free  | a DIFC moved through a tie reads as held   |
+# |          | DIFC free, the cell free                        | beside a free cell          | and pins a scale that is moving            |
+# | negative | the cell tied to a free variable, both DIFCs    | refused, the same           | a cell moved through a tie is no free cell |
+# |          | free                                            |                             | to the rule                                |
+# | positive | bank 1's DIFC tied to a free variable, bank 0's | admitted; bank 0 is the     | the reference is picked off the free       |
+# |          | held, the cell free                             | reference and the 150° bank | columns, and the moving bank is "held"     |
+# |          |                                                 | is named as free            |                                            |
+_DIFC = "instrument.source.difc"
+
+
+def _banks_with_difc_through_a_tie() -> rx.JointRefinement:
+    """Bank 1's DIFC is its start times one free variable ``g``: the DIFC is
+    no free column, and it moves."""
+    ref = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
+    ref.add_variable("g", 1.0)
+    ref.tie(f"pattern.1.{_DIFC}", "vars.g", scale=BANK_150["difc"])
+    return ref
+
+
+def test_a_difc_moved_only_through_a_tie_counts_as_free_beside_a_free_cell():
+    """Both DIFCs move beside the free cell (bank 0's as a column, bank 1's
+    through its tie to ``vars.g``): one product, a flat direction, refused as
+    two free DIFCs are.  ``free_paths`` names ``vars.g`` and bank 0's DIFC
+    only, so the rule read bank 1's DIFC as held, pinned the scale with it and
+    let the fit through."""
+    mtable = _banks_with_difc_through_a_tie().mtable
+    with pytest.raises(ValueError, match=r"2 of 2 bank DIFCs are free beside a "
+                                         r"free cell; hold one\."):
+        mtable.set_vary(["phases.0.cell.a", f"pattern.0.{_DIFC}",
+                         f"pattern.1.{_DIFC}"], True)
+
+
+def test_the_refusal_for_a_tied_difc_reaches_fit_before_any_stage(offset_patterns):
+    ref = _banks_with_difc_through_a_tie()
+    with pytest.raises(ValueError, match=r"2 of 2 bank DIFCs are free beside a "
+                                         r"free cell; hold one\."):
+        ref.fit(offset_patterns,
+                plan=_position_plan([_DIFC]), telemetry=False)
+
+
+def test_a_cell_moved_only_through_a_tie_counts_as_a_free_cell():
+    """The cell length is tied to a free variable, so it is no column and it
+    moves; with both DIFCs free the product is flat as it is for a free cell."""
+    ref = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
+    ref.add_variable("h", 1.0)
+    ref.tie("phases.0.cell.a", "vars.h", scale=A_GEN)
+    with pytest.raises(ValueError, match=r"2 of 2 bank DIFCs are free beside a "
+                                         r"free cell; hold one\."):
+        ref.mtable.set_vary(["phases.0.cell.a", f"pattern.0.{_DIFC}",
+                             f"pattern.1.{_DIFC}"], True)
+
+
+def test_the_reference_bank_is_the_one_whose_difc_nothing_moves():
+    """Bank 0's DIFC is held and bank 1's moves through its tie, beside a free
+    cell: the 90° bank is the reference, so the highest-angle bank is free
+    and ``BANK_REFERENCE_NOT_HIGHEST_ANGLE`` says so.  Read off the free
+    columns, bank 1 was the reference and the warning was silent.  Positive
+    arm: with bank 1's DIFC held and bank 0's free it is the reference and
+    nothing is raised."""
+    from types import SimpleNamespace
+
+    from rietx.report.tof_banks import reference_bank, reference_not_highest
+
+    models = [SimpleNamespace(axis="tof"), SimpleNamespace(axis="tof")]
+    mtable = _banks_with_difc_through_a_tie().mtable
+    mtable.set_vary(["phases.0.cell.a", f"pattern.1.{_DIFC}"], True)
+    assert f"pattern.1.{_DIFC}" not in mtable.free_paths
+    assert f"pattern.1.{_DIFC}" in mtable.moving_paths
+    assert reference_bank(models, mtable) == 0
+    (warn,) = reference_not_highest(models, mtable)
+    assert warn.where == [f"pattern.1.{_DIFC}"]
+
+    plain = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]).mtable
+    plain.set_vary(["phases.0.cell.a", f"pattern.0.{_DIFC}"], True)
+    assert reference_bank(models, plain) == 1
+    assert reference_not_highest(models, plain) == []
+
+
+# ----------------------------------------------------------------------
 # 4b. a held-cell standard anchors its bank (the standard-plus-sample joint fit)
 # ----------------------------------------------------------------------
 # Interpretation table, written before the arms ran:
@@ -721,25 +809,40 @@ def test_leave_one_out_is_opt_in_and_names_the_compromise(offset_patterns):
 def test_a_capped_leave_one_out_refit_settles_nothing(offset_patterns, monkeypatch):
     """A refit stopped at its cap has not reached the answer without the
     pattern, so its shift follows where it stopped and names nothing: the row
-    carries no value and says it settled nothing (#2018 round 2, card 4).  At cap 1 (4 evaluations) pattern 1's refit
-    stops there and, as built, read 38.98σ.  Positive arm: pattern 0's refit
-    converges inside the same cap and still reads its shift."""
-    from rietx.report import tof_banks
+    carries no value and says it settled nothing (#2018 round 2).  The cap is
+    forced: every leave-one-out refit comes back ``max_iter`` whatever the
+    solver would have done, since where a solver stops moves with the
+    platform's libm (``tests/CLAUDE.md``) and the decision under test is what
+    the row does with a capped refit.  Positive arm: the test above reads the
+    unforced refits, which converge inside the cap and carry a value."""
+    real = rx.JointRefinement.fit
+    forced = []
 
-    monkeypatch.setattr(tof_banks, "LEAVE_ONE_OUT_MAX_ITER", 1)
+    def capped(self, data, *args, **kwargs):
+        result = real(self, data, *args, **kwargs)
+        plan = kwargs.get("plan")
+        if plan is not None and [st.name for st in plan.stages] == ["leave_one_out"]:
+            result.status = "max_iter"
+            forced.append(len(data))
+        return result
+
+    monkeypatch.setattr(rx.JointRefinement, "fit", capped)
     ref = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
     result = ref.fit(offset_patterns, plan=_position_plan([]), telemetry=False,
                      leave_one_out=True)
-    rows = {d.where[0]: d for d in _codes(result)["BANK_LEAVE_ONE_OUT"]}
-    capped = rows["pattern.1"]
-    assert "refit max_iter, 4 evaluations, cap 4 evaluations" in capped.message
-    assert capped.value is None
-    assert "Without pattern 1 the refit settled nothing" in capped.message
-    assert "names the pattern" not in capped.message
-    assert re.search(r"refit converged, \d+ evaluations, cap 4 evaluations",
-                     rows["pattern.0"].message)
-    assert rows["pattern.0"].value > 10.0
+    assert forced == [1, 1], forced
+    rows = _codes(result)["BANK_LEAVE_ONE_OUT"]
+    assert [d.where for d in rows] == [["pattern.0"], ["pattern.1"]]
+    from rietx.report.tof_banks import refit_cap
+
+    for d in rows:
+        n = int(d.where[0].split(".")[1])
+        assert d.value is None, d
+        assert f"Without pattern {n} the refit settled nothing" in d.message
+        assert "refit max_iter, " in d.message
+        assert f"cap {refit_cap()} evaluations" in d.message
+        assert "names the pattern" not in d.message
 
 
 def test_leave_one_out_streams_its_refits_and_stops_on_cancel(offset_patterns):

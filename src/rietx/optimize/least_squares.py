@@ -2375,7 +2375,7 @@ def _instrument_equation_column(model: CompiledModel, bases: DerivativeBases,
             _require_basis(pp.d_pos, path, "position")
             terms.append((coef, pp.d_pos))
         parts.append((lay, terms))
-    return _accumulate(len(model.tt), parts)
+    return _accumulate(model.n_points, parts)
 
 
 def _tail_equation_column(model: CompiledModel, bases: DerivativeBases,
@@ -2423,7 +2423,7 @@ def _tail_equation_column(model: CompiledModel, bases: DerivativeBases,
             _require_basis(pp.d_tail, path, "tail extent")
             terms.append((coef, pp.d_tail))
         parts.append((lay, terms))
-    return _accumulate(len(model.tt), parts)
+    return _accumulate(model.n_points, parts)
 
 
 def _axial_column(model: CompiledModel, bases: DerivativeBases,
