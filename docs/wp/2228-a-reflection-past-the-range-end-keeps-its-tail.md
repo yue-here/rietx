@@ -179,6 +179,24 @@ and the carried Pawley chain within 0.1 esd of its closing-stage answer.
 
 ## Handover log
 
+- **2026-12-20** — the decision funnel (a ghostshift runner, docs only, PR #2432), on draft
+  PR #1843. Its open question was the PbSO₄ extinction screen: under option B the screen named
+  P c - a at a 1 %-short cell where main abstained, so accepting B looked like amending
+  WP-2076's ruled abstention. *The premise is stale.* Since WP-2062 (`ec39928cd`, 2026-12-02)
+  the screen fits Pawley only (`SCREEN_MODE = "pawley"`, `src/rietx/indexing/extinction.py:962`,
+  used at `:1045`, `:1110` and `:1317`), and option B acts only in Le Bail mode, so it can no
+  longer move the screen. Main's rewritten test
+  (`tests/test_extinction_gate.py:467`) has the Pawley prefit bring the cell back within
+  0.014 % and the screen abstain. What is left on the PR (the triclinic `nudged` start in
+  `test_cell_runaway_safety.py:1104`, the two weak judge verdicts on the Pawley constants the
+  step borrows) falls under Yue's 2026-12-12 delegation, "Your call on all le bail stuff":
+  *settled by Claude under that delegation*, each to be settled with a blind check when the PR
+  is rebased. One caveat for that session: B's step also runs in the Le Bail probe every
+  Rietveld report runs (`report/layer0.lebail_gap`), so it can move a Rietveld report's
+  Layer 0 reading. That is reader output, settled in the PR with a blind check (delegation of
+  2026-11-22). The defect is still live on main. Next: rebase #1843 (about 4 400 commits
+  behind) and re-measure every number against current main.
+
 - **2026-11-19** — created from WP-2222's follow-ups. No open WP owns the
   window at a range end: WP-2075 reports a straddling reflection and changes
   no model. In the same session the maintainer approved

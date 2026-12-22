@@ -16,7 +16,9 @@
 //   tick label, in room each pane keeps above its plot (`MARK_ROOM`);
 // - intensity tick labels abbreviate thousands (20k), and a √ or log axis
 //   takes 1, 2 and 5 times a power of ten, 22 px apart at least, over a 0 at
-//   the foot of a √ axis.
+//   the foot of a √ axis;
+// - the tick labels' mono face is a web font, so every finished font load
+//   repaints the panes (WP-2253).
 //
 // rxplot: the chart module rietx's browser pages draw with (WP-1461, D3).
 //
@@ -685,6 +687,14 @@ export function panes(uPlot, host, spec) {
   const observer = new ResizeObserver(fit);
   observer.observe(host);
 
+  // The tick labels' face is a web font here. A face still loading draws in a
+  // fallback, and nothing repaints a canvas when it arrives, so on a fresh load
+  // the numbers kept the fallback until a resize (WP-2253). Each finished load
+  // repaints every pane.
+  const fonts = globalThis.document?.fonts;
+  const refont = () => group.redraw();
+  fonts?.addEventListener?.("loadingdone", refont);
+
   // ------------------------------------------------------------ exports (D6)
 
   /** The indices of `spec.x` in view, as [i0, i1). Both ends are in the view. */
@@ -764,6 +774,7 @@ export function panes(uPlot, host, spec) {
 
   group.destroy = () => {
     observer.disconnect();
+    fonts?.removeEventListener?.("loadingdone", refont);
     for (const u of Object.values(group.panes)) u.destroy();
     for (const d of Object.values(divs)) d.remove();
   };

@@ -195,9 +195,9 @@ class ProjectModel:
 def _matches_fullprof_pcr(path: Path) -> bool:
     """A ``.pcr`` opens with a title line, then ``NPATT`` or the control line.
 
-    The title is "any 80 characters" (manual p. 66), and ``COMM`` at its start
-    is a keyword FullProf reserves, not a requirement, so a title line opening
-    with it claims the file at once and any other title claims it only when the
+    The title is "any 80 characters" (manual p. 66), and the word ``COMM`` at
+    its start is a keyword FullProf reserves, not a requirement, so a title line
+    opening with it (:func:`~.fullprof._title_keyword`) claims the file at once and any other title claims it only when the
     data line after it is what follows a title in the format: the ``NPATT``
     keyword, or the single-pattern control line of exactly
     ``len(fullprof._CONTROL_FIELDS)`` integers.  Either is evidence no other
@@ -205,17 +205,19 @@ def _matches_fullprof_pcr(path: Path) -> bool:
     be refused by name, as ``topas`` claims ``STR(``: "no format claims this"
     would be the worse message.  The comments are cut by the reader's own
     :func:`~.fullprof._strip`, so the sniff and the parser agree on which line
-    is the second.
+    is the second; the keyword is read on the title as written, as the parser
+    reads it.
     """
-    lines = [t for t in (fullprof._strip(line) for line in
-                         head(path, HEAD_BYTES).text.splitlines()) if t]
+    lines = [(line, cut) for line, cut in
+             ((line, fullprof._strip(line))
+              for line in head(path, HEAD_BYTES).text.splitlines()) if cut]
     if not lines:
         return False
-    if lines[0].upper().startswith("COMM"):
+    if fullprof._title_keyword(lines[0][0]) == "COMM":
         return True
     if len(lines) < 2:
         return False
-    second = lines[1].split()
+    second = lines[1][1].split()
     if second and second[0].upper() == "NPATT":
         return True
     return (len(second) == len(fullprof._CONTROL_FIELDS)
@@ -361,14 +363,17 @@ PROJECT_FORMATS: tuple[ProjectFormat, ...] = (
             name="fullprof_pcr",
             title="FullProf .pcr",
             extensions=(".pcr",),
-            sniff=("a title line opening with COMM, or any title line followed by "
-                   "NPATT or the 19-integer control line"),
+            sniff=("a title line opening with the word COMM, or any title line "
+                   "followed by NPATT or the "
+                   f"{len(fullprof._CONTROL_FIELDS)}-integer control line"),
             carries=("phases", "sites", "refine flags and their ties",
                      "a Jbt = ±1 phase's moments and magnetic group, where it "
                      "restates a nuclear phase in that phase's cell with k = 0",
                      "instrument resolution function", "a neutron file's "
                      "LINE-12 user scattering lengths, read as isotopes",
                      "the run's own chi2 and per-phase R_Bragg",
+                     "a constant-wavelength multi-pattern (NPATT) file's "
+                     "patterns, each built alone with dataset=N",
                      "the data file it points at"),
             reports_at="build",
             matches=_matches_fullprof_pcr,

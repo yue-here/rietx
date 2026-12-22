@@ -16,7 +16,9 @@
  * of subtracting two node states the client does not have.
  */
 
+import { TICKED, TICKED_STAGE } from "./refine";
 import { fnmatch } from "./fnmatch";
+import { plainFigures, sciAllowed } from "./numslot";
 import { num } from "./table";
 
 export interface HistoryNode {
@@ -225,6 +227,8 @@ export function nodeLabel(node: HistoryNode): string {
     case "root":
       return "root";
     case "stage":
+      // a run of the action bar's first choice
+      if (!on && !off && node.name === TICKED_STAGE) return TICKED.word;
       return node.name || "stage";
     case "set_vary":
       return on ? `free ${on} path${on === 1 ? "" : "s"}`
@@ -377,6 +381,7 @@ export type Format = number | "exp";
 export const PLACES: Readonly<Record<string, Format>> = {
   "instrument.background.air": 3,
   "instrument.background.c*": 3,
+  "instrument.background.h*": 3,
   "instrument.background.scale": 4,
   "instrument.extra_components.*.area": 3,
   "instrument.extra_components.*.center": 4,
@@ -544,17 +549,34 @@ function exponentialAt(value: number, chars: number, most = 4): string {
   return value.toExponential(0);
 }
 
-/** One side of a compare row — `—` where the parameter is absent on that side. */
+/** The plain form of `value` with the most significant figures, from `most`
+ *  down to two, that fits `chars`; at two figures where none fits. Settings'
+ *  Numbers choice of Plain asks for no exponent anywhere, so the column's
+ *  width gives way before the form does. */
+function plainAt(value: number, chars: number, most = 5): string {
+  for (let figures = most; figures > 2; figures -= 1) {
+    const text = plainFigures(value, figures);
+    if (text.length <= chars) return text;
+  }
+  return plainFigures(value, 2);
+}
+
+/** One side of a compare row — `—` where the parameter is absent on that side.
+ *
+ * Under Settings' Numbers choice of Plain (`lib/numslot.ts:sciAllowed`) no
+ * number is exponential: a family's fixed form stands at any length, and an
+ * exponential family is written plain at up to five significant figures. */
 export function formatSide(path: string, value: number | null | undefined,
                            chars = VALUE_CHARS): string {
   if (value === null || value === undefined) return "—";
   if (!Number.isFinite(value)) return String(value);
   const how = formatFor(path);
+  const sci = sciAllowed();
   if (how !== "exp") {
     const text = value.toFixed(how);
-    if (text.length <= chars) return text;
+    if (text.length <= chars || (!sci && !/e/i.test(text))) return text;
   }
-  return exponentialAt(value, chars);
+  return sci ? exponentialAt(value, chars) : plainAt(value, chars);
 }
 
 /** The absolute difference, signed, in the family's own format.
@@ -593,8 +615,9 @@ export function formatPercent(a: number | null | undefined,
   const percent = (100 * delta) / Math.abs(a);
   if (!Number.isFinite(percent)) return "—";
   const magnitude = Math.abs(percent);
-  const body = magnitude >= 1000 || (percent !== 0 && magnitude < 1e-3)
-    ? exponentialAt(percent, chars - 2, 2)   // three significant figures here too
-    : String(Number(percent.toPrecision(3)));
+  const body = !(magnitude >= 1000 || (percent !== 0 && magnitude < 1e-3))
+    ? String(Number(percent.toPrecision(3)))
+    : sciAllowed() ? exponentialAt(percent, chars - 2, 2)   // three significant figures here too
+    : plainFigures(percent, 3);
   return `${percent > 0 ? "+" : ""}${body}%`;
 }

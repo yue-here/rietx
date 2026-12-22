@@ -42,6 +42,23 @@ import {
 
 export type { Curves };
 
+/**
+ * Which x tick labels a shown ‹ or › covers. Yue, 2026-12-17: the buttons sit
+ * in line with the tick labels, at the plot area's left and right edges, and no
+ * plot shrinks to make room for them. So a label under a shown button gives
+ * way, with its tick mark. `at` is each label's centre in CSS px from the plot
+ * area's left edge and `chars` its length; a label is covered where its
+ * half-width reaches within `gap` of a shown button's `button` px.
+ */
+export function panCovered(at: readonly number[], chars: readonly number[], width: number,
+                           shown: { left: boolean; right: boolean }, button: number,
+                           charPx: number, gap = 4): boolean[] {
+  return at.map((x, i) => {
+    const half = (chars[i] * charPx) / 2;
+    return (shown.left && x - half < button + gap) || (shown.right && x + half > width - button - gap);
+  });
+}
+
 /** The project's curves, every channel once (D4). Before a fit, the pattern alone. */
 export async function fetchCurves(): Promise<Curves> {
   return unpack(await api.curves());
@@ -95,6 +112,10 @@ export interface Overlay {
   /** the Peaks tab is up: only there are the markers, their fit and the candidate drawn */
   peaksActive: boolean;
   candidate: CandidateOverlay | null;
+  /** the candidate row under the pointer in the Index step's table, whose
+   *  lines a click there would choose (inventory row 56): dashed, as a hover
+   *  shows what a click would place (`gui/STYLE.md` § Interaction, rule 9) */
+  hovered?: CandidateOverlay | null;
   /** the peak row a person chose in the Pick step's table (WP-2240): its mark
    *  is drawn larger with a ring, or, for a line left out, a thin line
    *  stands where it is (interaction rule 5) */
@@ -136,7 +157,11 @@ export class PatternChart {
   private preview: Curves | null = null;
   /** A history node's curve the History tab compares (WP-2211), on the
    *  node's own channels, or null while none is. */
-  private compared: { tt: Float64Array; y: Float64Array } | null = null;
+  private compared: Drawn | null = null;
+  /** The residual the pane under the pattern shows. */
+  kind: ResidualKind;
+  /** The fit running in an agent's copy, at its last stage (WP-2398). */
+  private live: Drawn | null = null;
   /** Several patterns drawn together in the observed points' place. */
   private together: readonly TogetherLine[] = [];
   private readonly ringEl: HTMLDivElement;
@@ -175,12 +200,14 @@ export class PatternChart {
       rawResidual: () => this.groupResidual(),
       ranges: { main: (u: any, min: number, max: number) => this.mainRange(u, min, max) },
       layers: {
-        main: { under: [shade, (u) => this.candidateLines(u)],
-                over: [(u) => this.drawTogether(u), (u) => this.previewLines(u), (u) => this.compareLine(u), (u) => this.peakFit(u), (u) => this.peakMarkers(u), (u) => this.placeRing(u)] },
+        main: { under: [shade, (u) => this.overlaid(u, "y", "live"), (u) => this.candidateLines(u), (u) => this.hoveredLines(u)],
+                over: [(u) => this.drawTogether(u), (u) => this.overlaid(u, "y", "compare"), (u) => this.previewLines(u), (u) => this.peakFit(u), (u) => this.peakMarkers(u), (u) => this.placeRing(u)] },
         ticks: { under: [shade] },
-        resid: { under: [shade] },
+        resid: { under: [shade, (u) => this.overlaid(u, "delta", "live")],
+                 over: [(u) => this.overlaid(u, "delta", "compare")] },
       },
     });
+    this.kind = opts.kind;
     const table = this.fig.table;
     this.fig.table = () => {
       if (!this.together.length) return table!();
@@ -271,13 +298,14 @@ export class PatternChart {
   }
 
   /**
-   * Draw a history node's curve over the pattern, or take it off with null
-   * (WP-2211). A repaint: the view and every y range are kept. The curve is on
+   * Draw a history node's curve over the pattern, and the agent's running
+   * fit, or take either off with null (WP-2211, WP-2398). A repaint: the view and every y range are kept. The curve is on
    * the node's own channels, placed by their 2θ, since a node can have been
    * fitted over another range than the head.
    */
-  setCompared(compared: { tt: Float64Array; y: Float64Array } | null): void {
+  setCompared(compared: Drawn | null, live: Drawn | null): void {
     this.compared = compared;
+    this.live = live;
     this.fig.redraw();
   }
 
@@ -460,14 +488,20 @@ export class PatternChart {
     ctx.restore();
   }
 
-  /** The compared node's curve, dashed in its own ink (`--plot-compare`),
-   *  as the design drew it. Its legend label is its switch. */
-  private compareLine(u: any): void {
-    const on = this.compared;
-    if (!on || this.overlay.hidden.includes("compare")) return;
-    u.ctx.save();
-    trace(u, on.tt, on.y, this.colors.compare, 1.2, [4, 3]);
-    u.ctx.restore();
+  /** Another fit than the last one, in its own ink (`--plot-compare`): the
+   *  compared node solid and the agent's running fit dashed, since it is not
+   *  finished, and under the last fit, since nobody asked for it. The difference goes in the residual pane while that pane shows
+   *  esd. Its legend label is its switch. */
+  private overlaid(u: any, what: "y" | "delta", id: "live" | "compare"): void {
+    const on = id === "live" ? this.live : this.compared;
+    if (!on || this.overlay.hidden.includes(id) || (what === "delta" && this.kind !== "weighted")) return;
+    const { ctx, bbox } = u;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(bbox.left, bbox.top, bbox.width, bbox.height);
+    ctx.clip();
+    trace(u, on.tt, on[what], this.colors.compare, what === "y" ? 1.4 : 1, id === "live" ? [4, 3] : []);
+    ctx.restore();
   }
 
   /** A chosen cell's lines, full height and under everything, in the strong
@@ -475,7 +509,35 @@ export class PatternChart {
    *  green"). Today's Peaks tab keeps `--plot-candidate`. */
   private candidateLines(u: any): void {
     const lines = this.overlay.candidate?.two_theta;
-    if (lines?.length) vlines(u, lines, u.bbox.top, u.bbox.height, this.chrome.rule);
+    if (lines?.length && !this.overlay.hidden.includes("candidate")) {
+      vlines(u, lines, u.bbox.top, u.bbox.height, this.chrome.rule);
+    }
+  }
+
+  /** The hovered candidate's lines, in the chosen lines' grey and dashed;
+   *  the chosen row's own lines are already drawn whole. */
+  private hoveredLines(u: any): void {
+    const { hovered, candidate } = this.overlay;
+    const xs = hovered?.two_theta;
+    if (!xs?.length || hovered!.label === candidate?.label) return;
+    const { ctx } = u, dpr = devicePixelRatio, { min, max } = u.scales.x;
+    const top = u.bbox.top, bottom = u.bbox.top + u.bbox.height;
+    ctx.save();
+    ctx.strokeStyle = this.chrome.rule;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3 * dpr, 3 * dpr]);
+    ctx.beginPath();
+    let last = NaN;
+    for (const x of xs) {
+      if (x < min || x > max) continue;
+      const at = Math.round(u.valToPos(x, "x", true)) + 0.5;
+      if (at === last) continue;
+      last = at;
+      ctx.moveTo(at, top);
+      ctx.lineTo(at, bottom);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 
   /** Each group's fitted profile on its own channels (D8), drawn as the
@@ -624,6 +686,9 @@ export class PatternChart {
     el.style.borderColor = this.colors.peak;
   }
 }
+
+/** Another fit's curve on its own channels, with its difference in esd. */
+export interface Drawn { tt: Float64Array; y: Float64Array; delta: Float64Array }
 
 /** A curve on its own 2θ channels over the main pane, at a width and a dash in
  *  CSS pixels; the pen lifts outside the view and where the log scale cannot
