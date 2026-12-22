@@ -318,9 +318,6 @@ class WatchSession(GuiSession):
         curve = self._last_curve()
         self._tell(run)
         says, st = liveness.state, run.status
-        answer = series.result() if series and says == "done" else None
-        if answer and any(d.code == "SEQUENTIAL_CANCELLED" for d in answer.diagnostics):
-            says = "cancelled"  # a stopped series returns what landed, as a done fit does
         with self._cond:
             self._run["kind"] = "series" if series else "fit"
             was = self._state

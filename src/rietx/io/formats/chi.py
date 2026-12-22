@@ -100,7 +100,7 @@ def read_chi(path: str | Path, *,
 def _header_shape(h) -> list[str] | None:
     """The four header lines when they have the shape a ``.chi`` header has.
 
-    Bounded — this is all ``head()``'s 4 kB.  Lines 1-3 must be present, not
+    Bounded — this is all ``head()``'s 64 kB.  Lines 1-3 must be present, not
     commented (a commented header is an ``.xy`` with prose on top) and not
     parse as a row of numbers; line 4 must be one or two integers.
     """

@@ -218,6 +218,15 @@ open under the same track; neither tiers a gate.
   background's bulge above its own hull read 2.3 / 9.8 / 41 / 82 %. Not re-run
   here.
 
+- **2026-12-22, from WP-1998 at its close (found by WP-2102, 2026-11-05): Layer 2 can suggest a
+  parameter the intensity mode force-fixes.** `layer2.py` offers `refine_scale`
+  (`phases.*.scale`) and `refine_biso` (`phases.*.atoms.*.biso`) from an intensity trend, and
+  nothing in `report/` reads the mode's holds. In a Le Bail or Pawley fit both paths are held, so
+  freeing either moves nothing. On 2026-11-05 a Le Bail fit of `two_patterns[0]`
+  (`tests/test_multi_histogram.py`, Rwp 0.042) offered both. At `d3ee6cddd` that fit offers
+  neither, and nor did eleven variants of its plan and mode, so a test has to plant the trend. It
+  is the sibling of the displacement task below, which is keyed by geometry.
+
 ## Non-goals
 
 - The holds the rival fits run: 2002.
@@ -261,8 +270,9 @@ open under the same track; neither tiers a gate.
       force-fixed outside Bragg-Brentano (found by the inventory, 2026-12-20). Key them by
       geometry as `_POSITION_ACTIONS_BY_GEOMETRY` is, once Mike's PR #2248 (same file) lands.
 - [ ] The batch summary's half of task 8: `diagnostics_summary` counts a refused word as
-      "set by levels=" and says nothing of the refusal. It needs a new public field on
-      `DiagnosticsSummary`, whose name is the maintainer's (question in the 2026-12-20 entry).
+      "set by levels=" and says nothing of the refusal. The new public field is
+      `DiagnosticsSummary.refused: dict[str, str]`, code to refused word (Yue, 2026-12-22,
+      "go on all", on option (a) of the 2026-12-20 entry's question).
 - [ ] #2456: `reindex_or_recheck_cell` prints no fitted offset; the "lower bound" claim goes from
       the docstring and the skill row (Inherited, 2026-12-22). A test plants one ill-conditioned
       far region and reads the sentence.
