@@ -1398,7 +1398,8 @@ class MultiParameterTable:
         locked or held row never matches a freeing call), a shared row named
         once.  A parametric target's coefficients are not replayed, so a plan
         question that needs them asks :meth:`set_vary` itself.  Nothing is
-        changed.  Read by ``RefinementPlan.resolved`` (#1854).
+        changed.  Read by ``JointRefinement.fit``, to settle a plan's
+        ``"auto"`` closing window (#1854).
         """
         out: dict[str, None] = {}
         for h, table in enumerate(self.tables):

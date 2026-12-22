@@ -161,8 +161,10 @@ def test_document_round_trip_including_infinite_bounds(tmp_path, pattern_file):
 
     raw = json.loads((project.path / PROJECT_JSON).read_text(encoding="utf-8"))
     # WP-2030: the indexing controls' formula; also #193's
-    # intermediate_lorentz_window_tol on the plan
-    assert raw["format_version"] == "1.7"
+    # intermediate_lorentz_window_tol on the plan; 1.8 for the plan's "auto"
+    # closing window, which 1.14.0 (format 1.7) refuses (#1854)
+    assert raw["format_version"] == "1.8"
+    assert raw["plan"]["closing_window_tol"] == "auto"
     assert raw["patterns"][0]["reader"] == "xy"
 
     reopened = rx.Project.open(project.path)
