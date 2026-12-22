@@ -1352,8 +1352,8 @@ class MagneticSymmetry(Base):
     def _accept_a_number(cls, value):
         """A UNI/BNS/OG number in place of the block resolves to one (A4).
 
-        ``magnetic_symmetry=136`` (UNI), ``"136.499"`` (BNS) or
-        ``"136.7.1159"`` (OG) all become the same operator list with the
+        ``magnetic_symmetry=1159`` (UNI), ``"136.499"`` (BNS) or
+        ``"136.5.1156"`` (OG) all become the same operator list with the
         database's own metadata attached, which is the input a user who has a
         *number* rather than a magCIF actually has.  Anything else is passed
         through to normal validation.

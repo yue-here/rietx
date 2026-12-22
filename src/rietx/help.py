@@ -2284,6 +2284,67 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "measured blank."
         ),
     ),
+    "BANK_LEAVE_ONE_OUT": HelpEntry(
+        title="Leave-one-out shift",
+        description=(
+            "You asked for `leave_one_out=True`: each pattern was dropped in turn "
+            "and the rest refitted from the joint answer. The message gives each "
+            "shared parameter's shift in units of its joint esd. A shift of "
+            "several esds names the pattern the joint answer compromises with. "
+            "Each refit is capped, and one that stops short of converging reads "
+            "no shift (no value). `cancel` stops it."
+        ),
+    ),
+    "BANK_MISFIT_ABOVE_OTHERS": HelpEntry(
+        title="One bank's misfit stands above the others",
+        description=(
+            "One pattern's reduced χ² is well above the other banks' median: its "
+            "misfit is systematic. It pulls the shared scale, ADPs and occupancies "
+            "by its share of the Bragg weight, printed with its share of the excess "
+            "χ², and each shared column by its Fisher share (BANK_WEIGHT_SHARES). "
+            "A sharper or better-counted bank "
+            "shows a larger reduced χ² legitimately, so this says where to look, "
+            "not that the bank is wrong. Crop its window, free its profile or "
+            "background, add a missing phase or term (an impurity, a "
+            "sample-environment line, a magnetic phase), or drop it. A smaller "
+            "weight still biases the answer. Measured on ISIS (WISH, POLARIS, HRPD) and LANSCE NPDF banks fitted "
+            "by rietx; on J-PARC SuperHRPD's published fits it fires on the 172° "
+            "bank with no known truth. Untested beyond these."
+        ),
+    ),
+    "BANK_REFERENCE_NOT_HIGHEST_ANGLE": HelpEntry(
+        title="Low-angle reference",
+        description=(
+            "The DIFC held to fix the cell's scale is not the highest-angle bank's, "
+            "which is free. A sample-position error moves a backscattering bank "
+            "least, so the cell now carries the held bank's position error. Hold "
+            "the highest-angle bank's DIFC and free the others'."
+        ),
+    ),
+    "BANK_SIGMA_SUSPECT": HelpEntry(
+        title="Bank esds suspect",
+        description=(
+            "Away from the reflections, the bank's channel-to-channel scatter is "
+            "not the esd column it was read with. A joint fit weights each point "
+            "by 1/σ², so if the scatter is counting noise this bank carries the "
+            "wrong share of the weight against the others. The message prints the "
+            "lag-2 and lag-3 readings: a reading that grows with lag is unmodelled "
+            "signal between the reflections, not σ, so model the extra lines first. "
+            "Otherwise check how σ was propagated through reduction before you "
+            "quote the joint esds. Measured on ISIS (HRPD, WISH, POLARIS), SNS "
+            "(POWGEN) and LANSCE (NPDF) banks fitted by rietx; J-PARC SuperHRPD "
+            "and POLARIS read on the authors' published fits."
+        ),
+    ),
+    "BANK_WEIGHT_SHARES": HelpEntry(
+        title="Bank weight shares",
+        description=(
+            "Per pattern: the share of points, of χ², of Bragg weight (the pull on "
+            "scale, displacement parameters and occupancies) and, for each shared "
+            "parameter, of its Fisher information. A bank's χ² share follows its "
+            "point count, not what it measures."
+        ),
+    ),
     "BISO_NEGATIVE": HelpEntry(
         title="A displacement parameter is negative",
         description=(
@@ -2984,8 +3045,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The file states this setting exactly, in the other program's own terms, "
             "so that program computes the same pattern rietx does. rietx's own reader "
-            "of the format refuses that form, so the file does not open back in "
-            "rietx. Keep the rietx project as the record. A writer does this only "
+            "of the format does not read that form back. It refuses the file, or reads "
+            "an occupancy less than 0.5 % off as full. Keep the rietx project as the record. A writer does this only "
             "when called with strict=False, as the GUI's export does."
         ),
     ),
@@ -3027,12 +3088,25 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "FULLPROF_OCCUPANCY_UNCHECKED": HelpEntry(
         title="The setting check had nothing to compare",
         description=(
-            "FullProf does not write the origin choice or axes of a space group, so the "
-            "reader picks one and tests the pick against the site occupancies. A phase "
-            "with one site gives that test nothing to compare, because FullProf's "
-            "occupancy carries an arbitrary factor for each phase. The setting passed "
+            "FullProf does not write the origin choice of a space group that has two, so "
+            "the reader picks one and tests the pick against the site occupancies. A "
+            "phase with one site gives that test nothing to compare, because FullProf's "
+            "occupancy carries an arbitrary factor for each phase. The origin passed "
             "without being verified, so it may be the wrong one. Check it against the "
-            "published structure."
+            "published structure. A group with one origin setting raises nothing."
+        ),
+    ),
+    "FULLPROF_OCCUPANCY_UNEQUAL": HelpEntry(
+        title="A FullProf phase was read as fully occupied",
+        description=(
+            "FullProf's occupancy column gives each site's occupancy up to one factor "
+            "shared by the phase. Here the sites differ by more than the digits the file "
+            "prints allow, and by less than 0.5 %. Either a site is partly vacant or its "
+            "value was typed to too few digits, such as 1/48 as 0.0208, which FullProf "
+            "rewrites as 0.02080. The numbers do not say which, so every site was built "
+            "fully occupied. A value that FullProf refined was not typed short, so check "
+            "its codeword. If a site is vacant, set its occupancy. A difference of 0.5 % "
+            "or more is refused."
         ),
     ),
     "FULLPROF_ORIGIN_CHOICE": HelpEntry(
@@ -3103,13 +3177,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "GEOMETRY_UNSTATED": HelpEntry(
         title="The instrument states no geometry",
         description=(
-            "The instrument was built without saying whether it is a flat plate in "
-            "reflection, a flat plate in transmission or a capillary. Each geometry has "
+            "The instrument does not say whether it is a flat plate in reflection, a "
+            "flat plate in transmission or a capillary. It was built that way, or read "
+            "from a GSAS file that states no geometry. Each geometry has "
             "its own peak-position errors and its own absorption, so with none stated "
             "the fit applied and refined none of them, and the default plan freed "
             "nothing a geometry would add. An unmodelled specimen displacement on a "
-            "flat plate moves the cell. Set the geometry, or build the instrument with "
-            "one of the three presets."
+            "flat plate moves the cell. Set the geometry's kind on the instrument you "
+            "have, which keeps the axial divergence a file gave, or build the instrument "
+            "with one of the three presets."
         ),
     ),
     "GSAS2_CIF_DEUTERIUM_AS_D": HelpEntry(
@@ -3125,11 +3201,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "GSAS2_CIF_FIELD_NOT_WRITTEN": HelpEntry(
         title="A phase CIF cannot state the whole model",
         description=(
-            "A phase CIF has no tags for refine flags, the phase scale, sample "
-            "broadening, or several optional phase corrections. GSAS-II builds its "
-            "project from the file with its own defaults for these. The refinement you "
-            "start there is not the protocol this model carries. Set these in GSAS-II "
-            "before you compare results."
+            "A phase CIF has no tags for several optional phase corrections that this "
+            "model carries: Stephens strain, preferred orientation, texture, extinction "
+            "or restraints. The message names those present. GSAS-II builds its project "
+            "without them, so the refinement you start there is not the protocol this "
+            "model carries. Set them in GSAS-II before you compare results. No phase "
+            "CIF states refine flags, the phase scale or sample broadening, so those "
+            "are never named."
         ),
     ),
     "GSAS2_CIF_RHOMBOHEDRAL_RESTATED": HelpEntry(
@@ -3303,21 +3381,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "GSAS2_INSTPRM_FIELD_NOT_WRITTEN": HelpEntry(
         title="The exported file omits part of the instrument",
         description=(
-            "A GSAS-II instrument-parameter file has no items for the background, the "
-            "specimen absorption, the specimen displacement or the transparency. "
-            "Depending on the instrument, extra components, a Voigt peak shape and "
-            "refine flags are lost too. Reading the file back gives a frozen instrument "
-            "without them, so keep your own copy of the full one."
-        ),
-    ),
-    "GSAS2_INSTPRM_GEOMETRY_ASSUMED": HelpEntry(
-        title="The file states no diffractometer geometry",
-        description=(
-            "The file has no `Diff-type` item, so the geometry was not read. The reader "
-            "applied GSAS-II's own fallback. A stated doublet gives Bragg-Brentano and "
-            "anything else gives Debye-Scherrer. The two use different position and "
-            "absorption corrections, so set the geometry yourself if you know the "
-            "diffractometer."
+            "This instrument carries something a GSAS-II instrument-parameter file "
+            "cannot state: a geometry value away from what reading the file back gives "
+            "(specimen absorption, displacement, transparency), a Voigt peak shape, an "
+            "extra component or a refine flag. The message names each. Reading the file "
+            "back gives a frozen instrument without them, so keep your own copy of the "
+            "full one. No such file holds the background, so that is never named."
         ),
     ),
     "GSAS2_INSTPRM_VALUE_DEFAULTED": HelpEntry(
@@ -3529,21 +3598,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "GSAS_PRM_FIELD_NOT_WRITTEN": HelpEntry(
         title="The exported .prm omits part of the instrument",
         description=(
-            "A GSAS .prm file has no record for the geometry, the specimen displacement, "
-            "the transparency or the specimen absorption. Reading the file back gives a "
-            "Debye-Scherrer instrument with every refine flag off. Depending on the "
-            "instrument, a Voigt peak shape and extra components are lost too. Keep your "
-            "own copy of the full instrument."
-        ),
-    ),
-    "GSAS_PRM_GEOMETRY_ASSUMED": HelpEntry(
-        title="The .prm file states no geometry",
-        description=(
-            "A GSAS .prm file does not say whether the diffractometer is Bragg-Brentano "
-            "or Debye-Scherrer. The reader returned a Debye-Scherrer instrument. The "
-            "position and absorption corrections differ between the two, so a flat-plate "
-            "calibration read this way is modelled wrongly. Set the geometry yourself, "
-            "and carry over the axial divergence values that the file did state."
+            "This instrument carries something a GSAS .prm file cannot state: a geometry "
+            "value away from what reading the file back gives (the kind, the specimen "
+            "displacement, transparency or absorption), a Voigt peak shape, an extra "
+            "component or a refine flag. The message names each. It names the geometry "
+            "only where GSAS-II, which picks one from the number of wavelengths, would "
+            "pick the wrong one. Reading any such file back into rietx gives an "
+            "instrument that states no geometry, with every refine flag off. "
+            "Keep your own copy of the full instrument."
         ),
     ),
     "GSAS_PRM_PROFILE_SET_DEFAULTED": HelpEntry(
@@ -4265,6 +4327,26 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the better point, and the size is quoted only after a refit from it. "
             "The size's coverage and that threshold were measured on one family, a "
             "simulated two-site `Pnma` set, and are untested beyond it."
+        ),
+    ),
+    "MOMENT_ANGLE_FLAT_ROTATION": HelpEntry(
+        title="Moment angle stopped on a rotation the powder cannot see",
+        description=(
+            "A uniaxial powder cannot see a rotation of the moment about its unique "
+            "axis (Shirane 1959). When both angles are free, the fit turns the moment "
+            "about that axis and holds the azimuth, so the polar angle measures the "
+            "angle to the axis. Here that rotation was left free by your setup: the "
+            "azimuth held, turned off or left out of the stage, or an angle driven "
+            "by a variable that also moves something else. A free angle then slides "
+            "along the rotation, and its slope vanishes where its path touches the "
+            "cone about the axis, a point no symmetry fixes. The stationary-angle "
+            "test passed that point, so the angle has no error estimate, but it is "
+            "not a direction the symmetry fixes. The message names the axis, the "
+            "angle to it, the test's statistic and what left the rotation free. "
+            "The angle's and the moment size's profile intervals are quoted as "
+            "usual, conditional on that choice. The guard's floor and its overlap "
+            "cut were measured on simulated rhombohedral moments (one family) and "
+            "are untested beyond it."
         ),
     ),
     "MOMENT_UNSUPPORTED": HelpEntry(
@@ -5032,13 +5114,26 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "peak or extra polynomial terms, not both."
         ),
     ),
-    "RECIPE_BACKGROUND_RESEEDED": HelpEntry(
-        title="Background coefficients restart from zero",
+    "RECIPE_BACKGROUND_HELD_AT_ZERO": HelpEntry(
+        title="The background is held at zero",
         description=(
-            "The recipe's Chebyshev coefficients were not carried over. Only their count "
-            "and refine flag were. The two programs scale the polynomial's domain "
-            "differently, so the numbers would describe a different curve here. The "
-            "coefficients start at zero and refine."
+            "The recipe states how many Chebyshev terms its background has, gives no "
+            "coefficients and does not refine them, so the terms stay at zero. If the "
+            "pattern has a background, the phase scale and the displacement parameters absorb "
+            "part of it and come out wrong. State the coefficients, or set the "
+            "background's refine flag. Zero is right for a pattern whose background was "
+            "already subtracted."
+        ),
+    ),
+    "RECIPE_BACKGROUND_RESEEDED": HelpEntry(
+        title="Background coefficients start at zero",
+        description=(
+            "The recipe states how many Chebyshev terms its background has, refines them "
+            "and gives no coefficients, so they start at zero and refine. Where a recipe "
+            "states "
+            "them, they are carried: GSAS-II's chebyschev-1 basis is this package's, "
+            "and the coefficients are restated on this package's fitted range so the "
+            "curve is the same."
         ),
     ),
     "RECIPE_BOUND_HONOURED": HelpEntry(
@@ -5083,9 +5178,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A recipe field has no counterpart here",
         description=(
             "The recipe holds a field that this package has no place for, so it was left "
-            "out. Examples are a constant Lorentzian width term at zero, a refinement "
-            "cycle count and the choice of solver. The fit runs without it. Compare "
-            "against the reference engine with that difference in mind."
+            "out. Examples are a constant Lorentzian width term at zero and a refinement "
+            "cycle count. None of them moves a converged answer, so the fit is the one the "
+            "recipe describes. Only this message records what the recipe said."
         ),
     ),
     "RECIPE_FIT_RANGE_CHANNELS": HelpEntry(
@@ -5525,7 +5620,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "A size-broadening coefficient scales with wavelength. A joint fit over "
             "several wavelengths therefore shares the crystallite size and gives each "
             "pattern its own coefficient. The shared value is the coefficient at the "
-            "first pattern's wavelength. Nothing is wrong. Read the crystallite size, "
+            "first pattern's wavelength, or K/L in inverse angstroms when a "
+            "time-of-flight bank is listed. Nothing is wrong. Read the crystallite size, "
             "which is one number for the specimen, instead of the raw coefficient."
         ),
     ),

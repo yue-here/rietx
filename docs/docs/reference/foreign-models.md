@@ -330,8 +330,8 @@ For `U`, `V` and `W` it changes the unit and nothing else.
 The result is still a Gaussian variance in degrees², which is what GSAS-II states, so rietx's `profile.u`, `profile.v` and `profile.w` are 8 ln 2 times it.
 Setting `profile.u = terms["U"].degrees` gives a Gaussian 2.35 times too narrow.
 `instprm_factor` (in `rietx.io.projects.gsas2`) carries the whole factor, and [Instrument files](instrument-files.md#gsas-ii-instprm) gives the `.instprm` conversion.
-`Zero` is already in degrees, which is where the two GSAS generations differ: GSAS writes that field in centidegrees and GSAS-II does not.
-So `Gsas2Term.degrees` is `None` for `Zero`, meaning no conversion was needed.
+`Zero` is already in degrees, so `Gsas2Term.degrees` is `None` for it, meaning no conversion was needed.
+The `ZERO` of an older GSAS `.prm` has no confirmed unit: GSAS-II's importer reads it as centidegrees, and no GSAS run has settled it ([Instrument files](instrument-files.md#reading-a-prm)).
 
 ### Refused phases
 

@@ -395,7 +395,8 @@ def _number_fault(path: str, block, tags, label: str | None = None) -> None:
     gemmi returns NaN for a number it cannot parse (``5.12(3`` with the
     parenthesis unclosed, ``8.6l(2)`` with a letter for a digit), and the NaN
     then reached the schema as "value nan lies outside bounds" with no file,
-    tag or value in the message.  Called only once a NaN has been found.
+    tag or value in the message.  Called only once a NaN has been found, or,
+    for the cell, a null token that gemmi read as no number at all.
 
     A CIF null is refused the same way, by tag and site (issue #913, item 1).
     ``?`` means the value is unknown and ``.`` that it is inapplicable; neither
@@ -1080,11 +1081,16 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         raise ValueError(f"no atom sites found in {path}")
     cell_values = (small.cell.a, small.cell.b, small.cell.c,
                    small.cell.alpha, small.cell.beta, small.cell.gamma)
-    if any(math.isnan(v) for v in cell_values):
-        _number_fault(path, source,
-                      [f"_cell_{n}" for n in ("length_a", "length_b",
-                                              "length_c", "angle_alpha",
-                                              "angle_beta", "angle_gamma")])
+    cell_tags = [f"_cell_{n}" for n in ("length_a", "length_b", "length_c",
+                                        "angle_alpha", "angle_beta",
+                                        "angle_gamma")]
+    # A null cell *length* reaches gemmi as no cell at all, so it keeps its
+    # default (1, 1, 1, 90, 90, 90) and no NaN shows; the tokens are read too,
+    # or the file builds a 1 Å cell in silence (#913 item 1's refusal, which a
+    # null angle already met through its NaN).
+    if (any(math.isnan(v) for v in cell_values)
+            or any(source.find_value(t) in ("?", ".") for t in cell_tags)):
+        _number_fault(path, source, cell_tags)
     for site in small.sites:
         if any(math.isnan(v) for v in (site.fract.x, site.fract.y,
                                        site.fract.z, site.occ)):
