@@ -29,7 +29,7 @@ It forwards to `rietx.viz.plots.plot_result`.
 `two_theta_limits` selects channels rather than cropping a whole-range figure.
 The intensity scale, the difference offset and the tick rows are built from what the window contains, so a zoom into a weak region is a figure of its own data.
 An argument that requests a window is named `two_theta_limits`, and a field that describes the span something covers is named `two_theta_range`, as `DataRef.two_theta_range` is.
-A window holding no points raises `ValueError`, and on a time-of-flight bank the message gives the bank's range in µs.
+A window holding no points raises `ValueError`. Where it misses a time-of-flight bank altogether, the message gives the bank's range in µs.
 
 `weighted=True` puts the residual on an absolute statistical scale.
 A raw difference shares the intensity axis, so the eye reads a small deviation on a strong peak as a large error.

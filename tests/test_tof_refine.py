@@ -912,6 +912,30 @@ def test_degree_limits_on_a_bank_name_the_unit_and_the_banks_range(verb):
     assert str(caught.value) == _BANK_FIT_EMPTY
 
 
+@pytest.mark.parametrize("limits, excluded, unit_named", [
+    ((20000.0, 20020.0), [], False),              # five channels
+    ((20001.0, 20004.0), [], False),              # between two channels: none
+    ((20000.0, 20200.0), [(20010.0, 20190.0)], False),  # an exclusion cuts it
+    ((50000.0, 60000.0), [], True),               # past the last channel
+])
+def test_only_a_window_that_misses_the_bank_is_told_its_unit(
+        limits, excluded, unit_named):
+    """A window in µs inside the bank is in the right unit, so its refusal does
+    not say to write one: what it needs is more channels (#2175's review)."""
+    data = _synthetic_pattern()
+    data.excluded_regions = excluded
+    ref = rx.Refinement(silicon(), bank(), history=False)
+    stage = rx.Stage("s", ["phases.*.scale", "instrument.background.c*"])
+    with pytest.raises(ValueError) as caught:
+        ref.run_stage(data, stage, two_theta_limits=limits)
+    plain = "fewer than 10 points remain in the fit range"
+    if unit_named:
+        assert str(caught.value).startswith(plain + ". On a time-of-flight bank")
+        assert "was read as 50000 to 60000 µs" in str(caught.value)
+    else:
+        assert str(caught.value) == plain
+
+
 def test_degree_limits_on_a_banks_plot_name_the_unit_and_its_range(tof_fit):
     _ref, result = tof_fit
     with pytest.raises(ValueError) as caught:
@@ -921,6 +945,10 @@ def test_degree_limits_on_a_banks_plot_name_the_unit_and_its_range(tof_fit):
         "time-of-flight bank the limits are flight times in µs, and this "
         "result's channels run from 8000 to 45000 µs. Pass two_theta_limits "
         "in µs inside that range")
+    # between two channels: no point, and already in µs, so no unit is named
+    with pytest.raises(ValueError) as caught:
+        result.plot(x_axis="tof", two_theta_limits=(20001.0, 20004.0))
+    assert str(caught.value) == "two_theta_limits (20001.0, 20004.0) contains no points"
     # the arm that can fail the other way: limits in µs window the bank
     ax = result.plot(x_axis="tof", two_theta_limits=(20000.0, 30000.0)).get_axes()[0]
     assert ax.get_xlim() == pytest.approx((20000.0, 30000.0), abs=1.0)
