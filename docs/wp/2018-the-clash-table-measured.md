@@ -1,6 +1,6 @@
 # WP-2018 — The clash table: actions that read or move the same parameter, measured both ways
 
-Milestone: generality · Status: 🔄 2026-12-22 — the corundum seed row restated after a red nightly (PR #2459); follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; groups (1), (2), (3) and the Q6 half of (6) are open PRs #2268-#2271; C35 and the ramp halves of C3 and C18 wait on WP-2003's series harness
+Milestone: generality · Status: 🔄 2026-12-22 — the corundum seed row restated after a red nightly (PR #2459); follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; of PRs #2268-#2271, which carry groups (1), (2), (3) and the Q6 half of (6), #2270 and #2271 are merged and #2268 and #2269 open; C35 and the ramp halves of C3 and C18 wait on WP-2003's series harness
 Track: The audits
 Depends on: —
 Priority: P3 2026-10-20 — split from WP-2002 by the maintainer; 38 candidate pairs found and none measured, and one past clash (WP-1320) changed a design
@@ -1006,6 +1006,18 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 ## Handover log
 
+- **2026-12-22 (PR #2271 merged, docs only)** — A fit no longer calls a moment's azimuth fixed
+  by symmetry where the powder average simply cannot see it. The Q6 half of group (6) is on
+  `main` (`bc30dd5f6`, reviewed at `0df0c55ac`, all seven earlier findings fixed).
+  - *Ran on the merged tree `dfa15b62f`.* CI green. The slow tests of 31 files covering
+    magnetism, distortion modes and joint fits, on Windows: exit 0. `ruff`, `audit_delta` (0 new
+    at `unaudited`) and `reader_output` clean.
+  - *Follow-ups, on the PR for Mike:* `reference/magnetic.md` still says a passing angle "is named
+    by `MOMENT_ANGLE_STATIONARY`"; a second free column on a fired angle, and an untied angle that
+    also moves another site, stay as they are.
+  - *#2312 is not merged.* Its review (2026-12-22) found that `magnetic_width_rungs` reads
+    `free_paths`, so a width driven by a variable counts as held, and that `freed_between` misses a
+    path refined, fixed and freed again. It takes #2271 and #2495 first.
 - **2026-12-22 (later)** (Yue's answers, docs only) — Yue approved three of Mike's PRs ("go on
   all"): #2269's audit row for the moved Stephens start, dated 2026-12-22; #2271's stored field
   `MomentAngleTest.flat_rotation`; and #2312's removal of `MAGNETIC_WIDTH_MOVED_MOMENT` and
