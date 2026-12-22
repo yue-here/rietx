@@ -16,6 +16,15 @@ export function refineChoice(doc: any): RefineChoice {
   return doc?.doc?.ui?.[REFINE_KEY] === "ticked" ? "ticked" : "staged";
 }
 
-/** The name of the one stage that choice runs, as its history nodes hold it. */
+/** That choice's run, by name. Its one-stage history nodes from before
+ *  WP-2341 hold it too. */
 export const TICKED_STAGE = "cycle";
-export const TICKED_CALL = `p.run_stage(rx.Stage("${TICKED_STAGE}", turn_on=[]))`;
+/** The server frees the ticked parameters in the package's own order. */
+export const TICKED_RUN = { kind: "fit", ticked: true };
+export const TICKED_CALL =
+  "p.fit(plan=rx.strategy.staged.plan_from_flags([r.path for r in p.parameters() if r.free]))";
+/** Staged's call. A project that stores no plan runs the default one, which
+ *  `p.fit()` in Python does not (`session.py:_effective_plan`). */
+export function stagedCall(doc: any): string {
+  return doc?.doc?.plan ? "p.fit()" : 'p.fit(plan="mccusker_default")';
+}

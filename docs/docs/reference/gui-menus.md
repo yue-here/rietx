@@ -124,10 +124,13 @@ plan (one edit however many changes), and a changed Text document (one more).
 slider values, then the plan. A refusal brings its tab forward. So a slider
 wins over a typed value on a parameter both touched.
 
-`Together` runs `p.run_stage(rx.Stage("cycle", turn_on=[]))`, one stage over
-exactly what is ticked. `Staged` runs the plan. A plan replaces the vary
-flags, so a parameter you ticked by hand stays free under `Together` and may be
-held again under `Staged`. The Plan tab lists those.
+`Together` refines exactly what is ticked. rietx frees the ticked parameters in
+its own order: scales and background first, then positions, the cell, the peak
+widths and the atoms. History shows each step as a stage. `Staged` runs the
+plan. Where you ticked a parameter that no stage of the plan frees, `Staged`
+does not run. It names the parameter, and you choose `Together`, add it to a
+stage, or untick it. The Plan tab lists those parameters. `Staged` also leaves
+fixed what you unticked.
 
 A long plan name is cut inside its brackets. Point at the button to read the
 whole name and the number of stages. The choice is kept with the project. The
@@ -190,7 +193,8 @@ the Console adds a comment carrying the plan line `Refinement.summary()`
 prints. The Plan tab draws a one-stage re-fit as its own row after the stages,
 described under [Plan](gui-guide.md#plan).
 
-`Together` is always one stage, and none of these words apply to it.
+`Together` follows the same rule. While it runs, the status bar says `Refining
+the ticked parameters`.
 
 ### What the last run did
 

@@ -392,7 +392,7 @@ def test_a_run_starts_and_stops_under_a_maximised_panel(browser, gui):  # noqa: 
     page.locator(".actions").get_by_role("button", name=TICKED_WORD, exact=True).click()
     page.locator(".actions button.refine").click()
     page.wait_for_function(
-        "document.querySelector('section.console')?.textContent.includes('p.run_stage')")
+        "document.querySelector('section.console')?.textContent.includes('p.fit(plan=')")
     while client.get("/api/project")[1]["head"] == head:
         page.wait_for_timeout(50)
     _wait_idle(client)

@@ -75,7 +75,7 @@ def test_the_exported_script_repeats_the_session_on_a_copy(browser, tmp_path,  #
         page.locator(".actions button", has_text=TICKED_WORD).click()
         page.locator(".actions button.refine").click()
         page.wait_for_function(
-            "document.querySelector('section.console')?.textContent.includes('p.run_stage')")
+            "document.querySelector('section.console')?.textContent.includes('p.fit(plan=')")
         while client.get("/api/project")[1]["head"] == head:
             page.wait_for_timeout(50)
         _wait_idle(client)
@@ -98,7 +98,7 @@ def test_the_exported_script_repeats_the_session_on_a_copy(browser, tmp_path,  #
         page.wait_for_function("!document.querySelector('[aria-labelledby=\"fm-title\"]')")
         assert script.is_file()
         text = script.read_text(encoding="utf-8")
-        for call in ("ref.set_values(", 'ref.set_vary("phases.0.scale", True)', "p.run_stage("):
+        for call in ("ref.set_values(", 'ref.set_vary("phases.0.scale", True)', "p.fit(plan="):
             assert call in text, (call, text)
         assert not page.errors, page.errors
         page.close()

@@ -1547,7 +1547,12 @@ def plan_from_flags(paths: Iterable[str],
     more.  The stage before it solved on peak windows cut at the widths it
     started from, so the answer is solved once more on windows cut at the
     widths it found, as the presets' own last stage does where the model has
-    nothing for it to free.
+    nothing for it to free.  It also starts an axial ratio S/L that stands at
+    zero from ``AXIAL_SL_START``.  A stage that frees S/L before the sample's
+    widths can drive it to zero, where its column vanishes and no later stage
+    moves it (:func:`~rietx.model.forward.apertures_to_lift`).  Half of the
+    fluorapatite standard's points ended there, the cell 2.5 esd off.  Where the
+    data want zero, as corundum's do, the solve returns to it.
 
     A stage carries what the presets give the same family: the surface-roughness
     seed, the Stephens strain seed, and the moment moduli freed before the
@@ -1571,7 +1576,10 @@ def plan_from_flags(paths: Iterable[str],
             stages.append(Stage(_FLAG_STAGE_NAMES[place], group,
                                 **options.get(place, {})))
     if len(stages) > 1:
-        stages.append(Stage("final", []))
+        from ..model.forward import AXIAL_SL_START
+
+        axial = [p for p in moved if p.endswith(".axial_sl")]
+        stages.append(Stage("final", axial, seed=AXIAL_SL_START if axial else 0.0))
     return RefinementPlan(stages=stages)
 
 

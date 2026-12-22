@@ -74,7 +74,7 @@ STATES: dict[int, str] = {
     82: "no WebGL2, or a structure that fails to load",
     95: "a value at or near one of its limits",
     103: "a project with no value that can be moved by hand",
-    115: "a row freed by hand that the plan holds",
+    115: "a ticked row that no stage of the plan frees",
     136: "S/L and H/L set so they trip the warning",
     142: "a stale Text buffer, which needs a second writer",
     150: "a console ring that overflowed",

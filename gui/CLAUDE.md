@@ -420,9 +420,10 @@ Each was found in a browser, and jsdom cannot see it.
 - **The plan resolution is the real verb** (WP-1208): `GET /api/plan/resolve` runs
   `ParameterTable.set_vary` on the table `fit` builds. `lib/fnmatch.ts` matches nothing
   here.
-- **A plan replaces the vary flags, it does not continue them** (WP-1208). A staged
-  Refine drops a hand-freed row no stage names; `Run this stage` keeps it. `set_aside`
-  names that difference.
+- **A Staged run is refused while a ticked row is freed by no stage of its plan**
+  (WP-2341, `GuiSession._refuse_unfreed`), before the worker and in the page's words.
+  `set_aside` lists those rows. `Together` is `{kind: "fit", ticked: true}`: the rows free
+  now, in `plan_from_flags`' order, named `cycle`.
 - **A stage's Rwp is its history node's** (WP-1208), matched to a rung by position and by
   the stage's name, `turn_on` and `turn_off` (WP-2208), else absent.
 - **An edited plan keeps the facts of the stages above its first change only**

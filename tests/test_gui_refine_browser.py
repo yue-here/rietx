@@ -190,7 +190,7 @@ def test_refine_runs_the_choice_the_text_was_just_given(browser, served):  # noq
         page.locator("button.refine").click()
         _wait_slot(page, "^Refined together: ")
         _pressed(page, TICKED_WORD)
-        assert client.get("/api/run/state")[1]["run"]["kind"] == "stage"
+        assert client.get("/api/run/state")[1]["run"]["name"] == "cycle"
         assert not page.errors, page.errors
     finally:
         page.close()
@@ -260,14 +260,14 @@ def test_a_stopped_run_says_what_the_model_keeps(browser, served, monkeypatch): 
     url, client = served
     from rietx.project import Project
 
-    real = Project.run_stage
+    real = Project.fit
 
-    def slow(self, stage, **kw):
+    def slow(self, **kw):
         while not kw["cancel"].is_set():
             time.sleep(0.02)
-        return real(self, stage, **kw)
+        return real(self, **kw)
 
-    monkeypatch.setattr(Project, "run_stage", slow)
+    monkeypatch.setattr(Project, "fit", slow)
     page = _open(browser, url)
     try:
         _choice(page, TICKED_WORD).click()
@@ -294,13 +294,13 @@ def test_a_failed_run_gives_its_reason_until_the_next(browser, served, monkeypat
     url, _client = served
     from rietx.project import Project
 
-    def broken(self, stage, **kw):
+    def broken(self, **kw):
         raise ValueError("no reflection in range")
 
     page = _open(browser, url)
     try:
         with monkeypatch.context() as patch:
-            patch.setattr(Project, "run_stage", broken)
+            patch.setattr(Project, "fit", broken)
             _choice(page, TICKED_WORD).click()
             page.locator("button.refine").click()
             # it fails before the run route has answered, so the frame that says
@@ -311,6 +311,28 @@ def test_a_failed_run_gives_its_reason_until_the_next(browser, served, monkeypat
         page.locator("button.refine").click()
         _wait_slot(page, "^Refined together: ")
         assert "bad" not in page.locator("footer.statusbar .run").get_attribute("class")
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+
+
+def test_a_plan_that_leaves_a_tick_out_says_so_where_the_answer_goes(browser, served):  # noqa: F811
+    """The refusal takes the last run's line, whose numbers would read as this
+    one's, and Together is the way out it names (WP-2341)."""
+    url, client = served
+    path = "phases.0.atoms.0.occ"
+    assert client.patch("/api/params", {"vary": {path: True}})[0] == 200
+    page = _open(browser, url)
+    try:
+        head = client.get("/api/project")[1]["head"]
+        page.locator("button.refine").click()
+        line = _wait_slot(page, "^Not refined")
+        assert path in line and "Choose Together" in line
+        assert client.get("/api/project")[1]["head"] == head
+        _choice(page, TICKED_WORD).click()
+        page.locator("button.refine").click()
+        _wait_slot(page, "^Refined together: ")
+        assert client.get("/api/project")[1]["head"] != head
         assert not page.errors, page.errors
     finally:
         page.close()

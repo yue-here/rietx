@@ -49,9 +49,8 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** The choice as the action bar names it, or the one stage run by hand. */
 function whatRan(r: RunState["run"]): string {
-  if (r.kind === "stage") {
-    return !r.name || r.name === TICKED_STAGE ? TICKED.ran : `Stage ${r.name}`;
-  }
+  if (r.name === TICKED_STAGE) return TICKED.ran;
+  if (r.kind === "stage") return r.name ? `Stage ${r.name}` : TICKED.ran;
   if (r.how?.ran === "one_stage") return "Staged, in one stage";
   const n = r.completed_stages?.length ?? 0;
   return n ? `Staged, ${plural(n, "stage")}` : "Staged";

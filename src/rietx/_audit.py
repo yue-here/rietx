@@ -9400,7 +9400,11 @@ ROWS: tuple[Row, ...] = (
                   "comparison standards from three starting cells, development data: the same "
                   "answer as the preset's plan in 24 of 24 (0.09 esd at most), where freeing "
                   "every parameter at once missed in 5 of 24 "
-                  "(docs/wp/2341-measure/2026-12-21/flagstd.txt, order.txt)")),
+                  "(docs/wp/2341-measure/2026-12-21/flagstd.txt, order.txt). The last stage "
+                  "starts an axial ratio S/L standing at zero from AXIAL_SL_START, since an "
+                  "earlier stage can strand it there: chi-squared 2.718 against the plan's "
+                  "2.694 on every second point of fluorapatite, 2.694 with the lift, and no "
+                  "standard worse by more than 1e-4 (extend/axial_lift.txt)")),
     Row("rietx.refine.Refinement.fit:refit", "default", tier=2, ambiguity=1, value="single",
         evidence=("TOPAS, GSAS-II and FullProf run one solve of whatever is free from the "
                   "current values and stage nothing; a user stages a first approach by hand "
@@ -9519,7 +9523,11 @@ ROWS: tuple[Row, ...] = (
                   "comparison standards from three starting cells, development data: the same "
                   "answer as the preset's plan in 24 of 24 (0.09 esd at most), where freeing "
                   "every parameter at once missed in 5 of 24 "
-                  "(docs/wp/2341-measure/2026-12-21/flagstd.txt, order.txt)")),
+                  "(docs/wp/2341-measure/2026-12-21/flagstd.txt, order.txt). The last stage "
+                  "starts an axial ratio S/L standing at zero from AXIAL_SL_START, since an "
+                  "earlier stage can strand it there: chi-squared 2.718 against the plan's "
+                  "2.694 on every second point of fluorapatite, 2.694 with the lift, and no "
+                  "standard worse by more than 1e-4 (extend/axial_lift.txt)")),
     Row("rietx.refine.refine:refit", "default", tier=2, ambiguity=1, value="single",
         evidence=("TOPAS, GSAS-II and FullProf run one solve of whatever is free from the "
                   "current values and stage nothing; a user stages a first approach by hand "

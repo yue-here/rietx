@@ -2450,6 +2450,47 @@ def test_a_plan_replaces_the_vary_flags_it_does_not_continue_them(blank, tmp_pat
         project.fit()
     assert _ladder(client)["set_aside"] == aside
 
+    # the page is refused before a run starts, with the page's own ways out
+    head = client.get("/api/project")[1]["head"]
+    status, refused = client.post("/api/run", {"kind": "fit"})
+    assert status == 400 and refused["error"]["where"] == aside, refused
+    assert "Choose Together" in refused["error"]["message"]
+    assert "set_vary" not in refused["error"]["message"]
+    assert client.get("/api/project")[1]["head"] == head
+    # unticking is one of them
+    client.patch("/api/params", {"vary": {"phases.*.atoms.*.biso": False}})
+    assert client.post("/api/run", {"kind": "fit"})[0] == 200
+    _wait_idle(client)
+
+
+def test_together_refines_the_ticks_in_order_and_reaches_the_plans_answer(
+        blank, tmp_path, pattern_file):
+    """Every ticked row and nothing else, staged by the package (WP-2341)."""
+    session, client = blank
+
+    def run(project, body):
+        assert client.post("/api/run", body)[0] == 200
+        record = _wait_idle(client)["run"]
+        return record, {r.path for r in project.parameters() if r.free}
+
+    project = _open(session, tmp_path / "staged.rex", pattern_file)
+    staged, free = run(project, {"kind": "fit"})
+
+    project = _open(session, tmp_path / "together.rex", pattern_file)
+    ticked = {"kind": "fit", "ticked": True}
+    nothing, none_free = run(project, ticked)
+    assert nothing["kind"] == "stage" and nothing["name"] == "cycle"
+    assert nothing["moves"]["n_free"] == 0 and not none_free
+    client.patch("/api/params", {"vary": dict.fromkeys(sorted(free), True)})
+    together, after = run(project, ticked)
+    assert together["kind"] == "fit" and together["name"] == "cycle"
+    assert after == free
+    assert together["completed_stages"][0] == "scale_bkg"
+    assert together["completed_stages"][-1] == "final"
+    assert together["rwp"] == pytest.approx(staged["rwp"], rel=1e-6)
+    # a model at rest is refined again in one stage
+    assert len(run(project, ticked)[0]["completed_stages"]) == 1
+
 
 def test_a_pattern_only_project_resolves_to_the_stages_that_reach_nothing(
         blank, tmp_path, pattern_file):
@@ -4057,7 +4098,7 @@ def test_the_run_record_says_what_the_run_did_to_the_model(blank, tmp_path,
     that decides the words is a converged model refined again."""
     session, client = blank
     project = _open(session, tmp_path / "moves.rex", pattern_file)
-    ticked = {"kind": "stage", "stage": {"name": "cycle", "turn_on": []}}
+    ticked = {"kind": "fit", "ticked": True}
 
     def run(body) -> dict:
         assert client.post("/api/run", body)[0] == 200
@@ -4107,7 +4148,7 @@ def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(
     intensities with no parameter free (WP-2389)."""
     session, client = blank
     project = _open(session, tmp_path / "atoms.rex", pattern_file)
-    ticked = {"kind": "stage", "stage": {"name": "cycle", "turn_on": []}}
+    ticked = {"kind": "fit", "ticked": True}
 
     def run(body) -> dict:
         assert client.post("/api/run", body)[0] == 200

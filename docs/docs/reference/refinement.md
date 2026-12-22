@@ -22,6 +22,8 @@ result = ref.fit(data)
 ```
 
 `Refinement.fit` refines the parameters set to refine from the current values, or runs the plan you name.
+Without a plan it raises a `ValueError` before any work where nothing is set to refine, and where nobody has set the background or a phase's scale.
+The message names each such row and the call that settles it.
 `Refinement.use_preset(name)` sets every parameter a preset frees to refine, except those you fixed, and returns the paths it changed.
 It refuses `lab_calibrate`, whose tighter tolerance a setting cannot carry: pass that one as `plan=`.
 `Refinement.run_stage` runs one `Stage` from the current values and stops ([How to run a plan one stage at a time](../guides/stage.md)).

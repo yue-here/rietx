@@ -34,7 +34,7 @@
   import HelpPopover, { provideHelp } from "../HelpPopover.svelte";
   import { projectStem, type Picture } from "../lib/filemenu";
   import type { HelpCorpus } from "../lib/help";
-  import { REFINE_KEY, TICKED, TICKED_CALL, TICKED_STAGE, refineChoice, type RefineChoice } from "../lib/refine";
+  import { REFINE_KEY, TICKED, TICKED_CALL, TICKED_RUN, TICKED_STAGE, refineChoice, stagedCall, type RefineChoice } from "../lib/refine";
   import { RecoveryWriter, combine, readDraft, restoredText, type Draft } from "../lib/recovery";
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
   import { planMode } from "../lib/method";
@@ -489,7 +489,8 @@
   });
   /** A re-fit's one stage is said in the title line's words, never by the
    *  stage's internal name (WP-2227, the maintainer's consent of 2026-11-22). */
-  const runNow = $derived(project && busy ? howWords(run?.run?.how, corpus) || runWords(run) : "");
+  const runNow = $derived(!project || !busy ? ""
+    : (run?.run?.name !== TICKED_STAGE && howWords(run?.run?.how, corpus)) || runWords(run));
   /** The words of a run that ended within `MIN_RUN_MS` of its start, held for
    *  the rest of it so they can be read. The result and the next run wait for
    *  nothing (WP-2389). */
@@ -505,6 +506,7 @@
   let ended = 0;
   async function starting<T extends RunState>(name: string, ask: () => Promise<T>): Promise<T> {
     const at = ended;
+    notRun = "";
     heldText = runWords({ state: "running", run: { kind: "stage", name, stage: null } } as RunState);
     hold();
     try {
@@ -522,10 +524,14 @@
     holdTimer = setTimeout(() => (holding = false), MIN_RUN_MS);
   }
   const runText = $derived(watch ? watchWords(watch, run) : runNow || (project && holding ? heldText : ""));
+  /** Why the last Refine did not start, or "": the line of the run before it
+   *  would read as its answer (WP-2341). */
+  let notRun = $state("");
   const refineRuns = $derived((busy && ["fit", "stage"].includes(run?.run?.kind ?? ""))
     || (holding && !busy));
   /** What the last run did, until the next one. */
-  const last = $derived(project && !watching ? lastRun(run) : null);
+  const last = $derived(!project || watching ? null
+    : notRun ? { text: notRun, detail: "", failed: true } : lastRun(run));
   /** The Map's count while it has a saved series' fits recomputed (WP-2376;
    *  Yue 2026-12-17: "Status bar is the right place."), or null. A run in
    *  flight outranks it. */
@@ -1547,7 +1553,7 @@
   }
 
   /** The action bar's primary: apply the pending edits, then refine. One
-   *  choice is one stage on what is ticked; Staged is the project's plan. The bar's
+   *  choice refines what is ticked; Staged is the project's plan. The bar's
    *  choice is read after the edits apply, since the Text tab's may change it. */
   async function refine(choice?: RefineChoice) {
     if (refining || busy || noPhases || invalid || !project) return;
@@ -1555,12 +1561,12 @@
     try {
       if (touched && !(await applyPending())) return;
       if ((choice ?? refineMode) === "staged") {
-        await startRun({ kind: "fit" }, "p.fit()");
+        await startRun({ kind: "fit" }, stagedCall(project));
       } else {
-        await startRun({ kind: "stage", stage: { name: TICKED_STAGE, turn_on: [] } },
-                       TICKED_CALL);
+        await startRun(TICKED_RUN, TICKED_CALL);
       }
     } catch (error) {
+      notRun = `Not refined. ${(error as Error).message}`;
       say("refusal", `refused: ${(error as Error).message}`);
     } finally {
       refining = false;
@@ -2563,7 +2569,7 @@
         {/if}
         {/key}
         {#if !wfSteps && !watching}
-          <ActionBar mode={refineMode} onmode={chooseRefine} {planName} refining={refineRuns} {touched} {invalid}
+          <ActionBar mode={refineMode} onmode={chooseRefine} {planName} call={stagedCall(project)} refining={refineRuns} {touched} {invalid}
             {busy} {blocked} stats={barStats} stages={project?.doc?.plan?.stages?.length ?? null} onapply={() => applyPending()}
             onrevert={revertPending} onrefine={() => refine()} />
         {/if}

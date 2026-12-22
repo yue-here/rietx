@@ -29,6 +29,7 @@
     stats = null,
     stages = null,
     planName = "",
+    call = "p.fit()",
     refining = false,
     mode = "staged",
     onmode = () => {},
@@ -46,6 +47,8 @@
     stages?: number | null;
     /** the name of the plan Staged runs */
     planName?: string;
+    /** the Python call Staged stands for */
+    call?: string;
     /** a refinement is in flight, or ended less than half a second after it
      *  was asked for (`lastrun.ts:MIN_RUN_MS`) */
     refining?: boolean;
@@ -69,7 +72,7 @@
         title={`Refine every ticked parameter together until it converges.\n${TICKED_CALL}`}
         onclick={() => onmode("ticked")}>{TICKED.word}</button>
       <button class="staged" class:on={mode === "staged"} aria-pressed={mode === "staged"}
-        title={`Run the project's plan${inStages}.${planName ? `\n${planName}` : ""}\np.fit()`}
+        title={`Run the project's plan${inStages}.${planName ? `\n${planName}` : ""}\n${call}`}
         onclick={() => onmode("staged")}>{#if planName}<span>Staged (</span><span
           class="name">{bracketed(planName)}</span><span>)</span>{:else}Staged{/if}</button>
     </span>

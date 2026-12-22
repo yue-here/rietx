@@ -218,8 +218,9 @@ def test_a_scale_kept_on_purpose_is_not_asked_about(nac):
 def test_every_flag_lands_in_exactly_one_stage():
     paths = [g.replace("*", "0") for g in PARAMETER_HELP] + ["a.path.no.family.names"]
     stages = plan_from_flags(paths).stages
-    freed = [p for s in stages for p in s.turn_on]
-    assert sorted(freed) == sorted(paths)
+    # the last stage frees nothing new: it names S/L again to start it off zero
+    freed = [p for s in stages[:-1] for p in s.turn_on]
+    assert sorted(freed) == sorted(paths) and set(stages[-1].turn_on) <= set(freed)
     assert "a.path.no.family.names" in stages[-2].turn_on
 
 
@@ -228,7 +229,8 @@ def test_the_order_never_contradicts_a_preset(name):
     """``magnetic_width`` is left out: it frees the moment twice, by design."""
     globs = [g for f in PARAMETER_FAMILY_ORDER for g in f.globs]
     rank = {}
-    for i, stage in enumerate(plan_from_flags([g.replace("*", "0") for g in globs]).stages):
+    for i, stage in enumerate(
+            plan_from_flags([g.replace("*", "0") for g in globs]).stages[:-1]):
         rank.update(dict.fromkeys(stage.turn_on, i))
     last = -1
     for stage in PLAN_PRESETS[name]().stages:
@@ -489,3 +491,48 @@ def test_patterns_that_disagree_on_a_shared_column_are_refused():
     with pytest.raises(ValueError, match="instrument.zero_shift is one column every pattern"):
         rx.JointRefinement(structure, [instrument, other],
                            declare=rx.Declaration(shared=["instrument.zero_shift"]))
+
+
+def test_the_final_stage_starts_an_axial_ratio_off_zero():
+    """S/L freed before the sample's widths can end at zero, where nothing
+    moves it again.  The last stage lifts it, S/L alone: H/L beside it at one
+    value would tie the two columns (WP-1955)."""
+    sl, hl = "instrument.geometry.axial_sl", "instrument.geometry.axial_hl"
+    last = plan_from_flags(["phases.0.scale", sl, hl, "phases.0.lor_size"]).stages[-1]
+    assert (last.name, last.turn_on) == ("final", [sl]) and last.seed > 0
+    last = plan_from_flags([f"pattern.1.{sl}", "phases.0.scale"]).stages[-1]
+    assert last.turn_on == [f"pattern.1.{sl}"]
+    last = plan_from_flags(["phases.0.scale", "phases.0.lor_size"]).stages[-1]
+    assert (last.name, last.turn_on, last.seed) == ("final", [], 0.0)
+
+
+@pytest.mark.xdist_group("fit-from-flags")
+def test_axial_divergence_driven_to_zero_is_recovered():
+    """Every second point of the fluorapatite scan: the flag fit stopped with
+    S/L at zero and chi-squared 2.718 against the plan's 2.694."""
+    from pathlib import Path
+
+    from rietx.viz import compare
+
+    std = compare.STANDARD_BY_KEY["fap"]
+
+    def halved():
+        inp = std.build(Path("tests/data"))
+        n = len(inp.data.two_theta)
+        thin = {k: v[::2] if isinstance(v, list) and len(v) == n else v
+                for k, v in inp.data.model_dump().items()}
+        return inp, type(inp.data).model_validate(thin)
+
+    inp, data = halved()
+    kw = {"two_theta_limits": inp.two_theta_limits}
+    planned = rx.Refinement(inp.structure, inp.instrument).fit(data, plan=inp.plan, **kw)
+    inp, data = halved()
+    ref = rx.Refinement(inp.structure, inp.instrument)
+    ref.set_vary(list(dict.fromkeys(g for s in inp.plan.stages for g in s.turn_on)), True)
+    flagged = ref.fit(data, **kw)
+    at = {p.path: p for p in flagged.parameters}
+    sl = at["instrument.geometry.axial_sl"]
+    assert sl.value == pytest.approx(0.0148, abs=0.002) and not sl.at_bound
+    for p in planned.parameters:
+        if p.vary and p.stderr and ".background." not in p.path:
+            assert abs(at[p.path].value - p.value) < 1.0 * p.stderr, p.path

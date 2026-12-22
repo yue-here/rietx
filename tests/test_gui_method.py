@@ -39,7 +39,7 @@ from rietx.strategy.staged import resolve_plan
 
 pytestmark = pytest.mark.xdist_group("gui-method")
 
-TOGETHER = {"kind": "stage", "stage": {"name": "cycle", "turn_on": []}}
+TOGETHER = {"kind": "fit", "ticked": True}
 CELL = {"space_group": "P 63/m", "cell": {"a": 9.37, "c": 6.88}}
 
 
@@ -350,7 +350,7 @@ def test_no_route_fits_the_placeholder_by_rietveld(opened, built):
     session.project.doc.mode = "rietveld"   # an older project, or a checkout
     for kind in ("fit", "stage", "series", "series_first"):
         _refused(lambda k=kind: session.run({"kind": k, **(
-            {"stage": TOGETHER["stage"]} if k == "stage" else {})}), code="NO_ATOMS")
+            {"stage": {"name": "cycle", "turn_on": []}} if k == "stage" else {})}), code="NO_ATOMS")
     # the switch is the way out: its structure is in the history
     assert _switch(session, "rietveld")["restored_from"] == "n0000"
 

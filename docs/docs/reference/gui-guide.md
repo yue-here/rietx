@@ -710,10 +710,10 @@ the end. `Stage settings…` holds the stage's iteration budget, stopping tolera
 Bail cycles, seeds, restraint weight and peak-window margins.
 
 An edit to the plan waits in the action bar as one pending edit. `Apply` stores
-it, `Revert` drops it, and `Refine` stores it before running. A plan replaces
-the vary flags rather than continuing them, so a row you freed by hand that no
-stage names is held. The tab lists those rows as `N you freed by hand, held by
-the plan`.
+it, `Revert` drops it, and `Refine` stores it before running. A row you
+ticked that no stage frees stops a `Staged` run before it starts, and the
+message names the row. The tab lists those rows as `N ticked, freed by no
+stage`. `Together` refines them.
 
 The counts describe the plan the server holds. After an edit, the stages above
 the first change keep theirs, and every stage from that change down reads `not

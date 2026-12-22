@@ -161,7 +161,7 @@ describe("the action bar", () => {
     flushSync();
     button("Refine")!.click();
     for (let i = 0; i < 4; i++) await tick();
-    expect(runFit).toHaveBeenLastCalledWith({ kind: "stage", stage: { name: "cycle", turn_on: [] } });
+    expect(runFit).toHaveBeenLastCalledWith({ kind: "fit", ticked: true });
   });
 
   it("keeps the last choice pressed, though the first is still being kept", async () => {

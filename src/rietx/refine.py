@@ -7373,6 +7373,22 @@ class Refinement:
         _refuse_flags([flags], mode)
         return _flag_plan(flags.moves, flags.mode_fixed, flags.reach)
 
+    def _plan_from_free(self, mode: Mode) -> RefinementPlan | None:
+        """The rows that stand free now, in a flag-driven fit's order.
+
+        The GUI's Together: its ticks show the free state, which a named plan
+        writes too, and not the refine setting alone (WP-2341).  ``None`` where
+        nothing free may refine under ``mode``.
+        """
+        table = self._working_table()
+        reach = table.entry_reach()
+        pmodes = phase_modes(self.structure, mode)
+        forced = _force_fixes(pmodes)
+        free = [p for p in table.free_paths
+                if not (forced and mode_fixed_column(reach[p], pmodes))]
+        return plan_from_flags(
+            free, _flag_reach(table, self.structure, self.instrument)) if free else None
+
     def _refuse_unhonoured_settings(self, plan: RefinementPlan, mode: Mode) -> None:
         """Refuse, before any work, a refine setting ``plan`` cannot honour (WP-2341).
 
@@ -7393,18 +7409,41 @@ class Refinement:
         (``StageResult.fixed_by_mode``).  A plan with no stages is refused by
         the runner, in its own words.
         """
+        missing = self._unfreed_settings(plan, mode)
+        if missing:
+            shown = ", ".join(missing[:10])
+            more = f" and {len(missing) - 10} more" if len(missing) > 10 else ""
+            listed = repr(missing if len(missing) <= 10 else missing[:10])
+            raise ValueError(
+                f"{len(missing)} parameter(s) set to refine (vary=True) are "
+                f"freed by no stage of this plan: {shown}{more}.  A row set to "
+                "refine is refined in every fit, and the package does not "
+                "choose the stage it joins.  Either fit with a plan that has a "
+                "stage freeing it (a custom RefinementPlan, or a preset whose "
+                "stages name it), or leave it to the plan: "
+                f"ref.set_vary({listed}, None).  "
+                "rietx.strategy.staged.PARAMETER_FAMILY_ORDER lists where the "
+                "presets free each family, as advice for writing that plan.")
+
+    def _unfreed_settings(self, plan: RefinementPlan, mode: Mode) -> list[str]:
+        """The rows set to refine that no stage of ``plan`` frees.
+
+        Raises on a wavelength beside a cell, the first refusal of
+        :meth:`_refuse_unhonoured_settings`.  The GUI asks this one, to refuse
+        in its own words before a run starts.
+        """
         if not plan.stages or self._evaluating:
-            return
+            return []
         # most fits set nothing to refine, and the models' own text says so
         # without the table build the derived rows need
         if (not any(p.vary is True for p in self._variables.values())
                 and 'vary":true' not in self.structure.model_dump_json()
                 and 'vary":true' not in self.instrument.model_dump_json()):
-            return
+            return []
         table = self._table_for(self.structure)
         wanted = table.would_free(table.paths_with_setting(True))
         if not wanted:
-            return
+            return []
         frees: set[str] = set()
         for stage in plan.run_stages(paths=[e.path for e in table.entries]):
             frees.update(table.would_free(stage.turn_on))
@@ -7431,21 +7470,7 @@ class Refinement:
             reach = table.entry_reach()
             wanted = [p for p in wanted
                       if not mode_fixed_column(reach.get(p, [p]), pmodes)]
-        missing = [p for p in wanted if p not in frees]
-        if missing:
-            shown = ", ".join(missing[:10])
-            more = f" and {len(missing) - 10} more" if len(missing) > 10 else ""
-            listed = repr(missing if len(missing) <= 10 else missing[:10])
-            raise ValueError(
-                f"{len(missing)} parameter(s) set to refine (vary=True) are "
-                f"freed by no stage of this plan: {shown}{more}.  A row set to "
-                "refine is refined in every fit, and the package does not "
-                "choose the stage it joins.  Either fit with a plan that has a "
-                "stage freeing it (a custom RefinementPlan, or a preset whose "
-                "stages name it), or leave it to the plan: "
-                f"ref.set_vary({listed}, None).  "
-                "rietx.strategy.staged.PARAMETER_FAMILY_ORDER lists where the "
-                "presets free each family, as advice for writing that plan.")
+        return [p for p in wanted if p not in frees]
 
     def _fit_plan(self, data: PatternData, *, mode: Mode, plan: RefinementPlan,
                   **kw) -> RefinementResult:
@@ -16674,6 +16699,22 @@ class _Flags:
     names: list[str]
 
 
+def _flag_reach(table: ParameterTable, structure: Structure,
+                instrument: Instrument) -> dict[str, list[str]]:
+    """Row → the rows that say where :func:`plan_from_flags` places it.
+
+    The rows it moves, and for a peak equation's coefficient the term it adds to.
+    """
+    acts_as = {f"{at}.peak_equations.{j}.{name}": _EQUATION_ACTS_AS[eq.target]
+               for at, owner in [("instrument", instrument),
+                                 *((f"phases.{i}", ph)
+                                   for i, ph in enumerate(structure.phases))]
+               for j, eq in enumerate(owner.peak_equations)
+               for name in eq.coefficients}
+    return {p: [*rows, *(acts_as[r] for r in rows if r in acts_as)]
+            for p, rows in table.entry_reach().items()}
+
+
 def _read_flags(table: ParameterTable, structure: Structure,
                 instrument: Instrument, mode: Mode,
                 carriers: Iterable[str] = ()) -> _Flags:
@@ -16726,15 +16767,6 @@ def _read_flags(table: ParameterTable, structure: Structure,
             if (table.setting(q) is None and not by_path[q].locked
                     and not by_path[q].held):
                 undecided.setdefault(q, []).append(row)
-    acts_as = {f"{at}.peak_equations.{j}.{name}": _EQUATION_ACTS_AS[eq.target]
-               for at, owner in [("instrument", instrument),
-                                 *((f"phases.{i}", ph)
-                                   for i, ph in enumerate(structure.phases))]
-               for j, eq in enumerate(owner.peak_equations)
-               for name in eq.coefficients}
-    if acts_as:
-        reach = {p: [*rows, *(acts_as[r] for r in rows if r in acts_as)]
-                 for p, rows in reach.items()}
     box = [p for p in moves if p in ParameterTable._BOX_PATHS]
     if box and all(by_path[p].value == 0.0 for p in ParameterTable._BOX_PATHS
                    if p in by_path):
@@ -16743,7 +16775,7 @@ def _read_flags(table: ParameterTable, structure: Structure,
             "box is even in its width, so no step can leave zero.  Start one of "
             "them off zero, e.g. ref.set_values({"
             f"{box[0]!r}: 0.1}}), or fix it with ref.set_vary({box!r}, False)")
-    return _Flags(moves, fixed_now, undecided, reach,
+    return _Flags(moves, fixed_now, undecided, _flag_reach(table, structure, instrument),
                   table.paths_with_setting(False), [ph.name for ph in structure.phases])
 
 

@@ -1,6 +1,6 @@
 # WP-2341 — A parameter is refined, fixed or left to the plan, and the model says which
 
-Milestone: unscheduled · Status: 🔄 2026-12-21 — part A ready for review (PR #2129), merged with main at f5d119540; part F (the flags decide what refines) built on top of it for Yue's review; D8 opened; parts B and C open
+Milestone: unscheduled · Status: 🔄 2026-12-22 — part A ready for review (PR #2129); part F (the flags decide what refines) reviewed by a fresh agent, fixed, and extended to series, joint fits and the GUI's Together, for Yue's review; D8 open; parts B and C open
 Depends on: —
 Priority: P2 2026-12-08 — the scoping WP for a silent wrong number on a shipped path (NAC's cell moves 9 esd, `hold` is the workaround); D1, D2, D3, D4(a), D6 call 2 and D7 ruled 2026-12-07 (D6's other five settled by Claude), so parts A and B can start; D4(b) and D5 wait on Yue and gate part C only
 
@@ -404,6 +404,33 @@ All development data.
   (b) agents used `set_vary` and `fit()`. One run a cell, and a subagent loads this
   repository's CLAUDE.md, so this illustrates and does not measure a rate.
 
+### The independent review, and what it changed *(2026-12-21 and 22)*
+
+A fresh agent was given the build and told to break it (`2341-measure/2026-12-21/review/`). Its
+verdict was "robust after fixes". Fixed, each with a test: a variable driving a scale was freed
+last and three standards converged wrong (NAC Rwp 0.775 against 0.140); `evaluate` and
+`reflection_table` raised after a flag fit; a scale tied to an undecided variable passed the
+check; a replaced background stayed fixed in silence (Rwp 0.233 against 0.042); the answer was
+not solved again on its own windows; a refusal's advice led back to the refusal; a row with a
+box at zero was refused mid-fit; a peak equation was freed last.
+
+Extending it found one more, in a fit the review had passed. S/L is freed before the sample's
+widths and can be driven to zero, where its column vanishes. Every second point of
+fluorapatite ended there, with the cell 2.5 esd off. Freeing S/L later cures that pattern and
+worsens fluorite (chi-squared 2.110 to 2.119) and zincite (2.607 to 2.631). So the order stands
+and the last stage starts an S/L at zero from 0.02 (`extend/`).
+
+- **Series and joint** (`extend/series_joint.py`): SRM 660c, corundum, NAC and fluorapatite, each
+  cut into two patterns. The cells agree with the preset's within 0.3 esd in all eight fits.
+- **GUI** (`extend/gui_together.py`): Together equals Staged on synthetic LaB6. A refused Refine
+  used to show only in the closed Console, under the last run's line; it takes that line now.
+
+**Left as it is.** On Bragg-Brentano, `use_preset("mccusker_default")` then
+`use_preset("mccusker_structural")` flags both the zero shift and the displacement, which
+nearly coincide: SRM 660c's cell esd grows from 1.4e-5 to 7.3e-5 Å and `HIGH_CORRELATION`
+fires. **Not reached**: `intensities="extracted"`, distortion modes, an incident spectrum, jax
+and torch, cherry-pick and merge, real magnetic data.
+
 ### The presets' order
 
 Eight of the ten presets release their families in one order: scale and background, zero
@@ -453,6 +480,10 @@ None open. The three entries were folded on 2026-12-21: see that day's handover 
   what refines, `fit` orders them itself, and a preset is a call that writes flags. This
   relaxes D1 for a fit that names no plan. D1 stands under a plan the caller names. Built as
   part F for his review; merging it is his.
+- **2026-12-21, Yue**, on part F as built, verbatim: "Review and stress test this in a clean
+  subagent. If it's robust, extend it." Extending is F5: series, joint fits and the GUI. It
+  replaces the series default plan he kept on 2026-11-16 and 11-22
+  (`docs/milestones/series.md`), which his go-ahead did not name; the merge is his check on it.
 - **2026-12-07, Yue**, on D1, D3 and D4, verbatim: "Confirm D1. Advice only. D3, stamp the
   model. D4, A free. B defer." What each confirms, from the brief it answered:
   - D1. Yue's view, verbatim: "if people want different parameters in a plan, they should
@@ -863,9 +894,12 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
 - [x] F2. `Refinement.use_preset(preset)` writes `True` on a preset's `None` rows.
 - [x] F3. Tests (`tests/test_fit_from_flags.py`), the eight-standard comparison, the agent trial.
 - [x] F4. Callers that meant the old default name it; manual, skill and examples.
-- [ ] F5. Decide with Yue: series, joint fits and the GUI still default to a named plan
-      (`sequential.py`, `joint.py`, `gui/session.py::_effective_plan`). `Project.fit` with no
-      stored plan already follows the flags.
+- [x] F5. Series and joint fits with no plan refine the flagged rows. `JointRefinement` gains
+      `set_vary` and `use_preset`, honours `False` and D1 under a named plan, and refuses
+      patterns that disagree on a shared row's setting. The GUI's Together runs the ticked rows
+      in the package's order; Staged is refused in the page's words where a ticked row is in no
+      stage. The GUI's own default stays Staged, with `mccusker_default` where the project
+      stores no plan, and its Console says that call.
 - [ ] F6. Measure the order of the families no preset places. `ParameterFamily.joins` puts
       them beside the families they act with, or last (occupancy, variables), unmeasured.
 - [ ] F7. A Pawley fit whose every flag is fixed on purpose, to refine the intensities

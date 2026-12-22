@@ -26,14 +26,14 @@ describe("the last run's line", () => {
   });
 
   it("gives one Rwp where the one before compares with nothing", () => {
-    expect(lastRun(frame({ kind: "fit", name: "", completed_stages: ["a", "b"],
+    expect(lastRun(frame({ kind: "fit", name: "", name: "", completed_stages: ["a", "b"],
                            moves: { ...MOVES, rwp_before: null, cycles: 1 } }))!.text)
       .toBe("Staged, 2 stages: Rwp 9.25 %, largest shift 4.2 esd, 1 cycle, 0.20 s");
   });
 
   it("says when nothing changed, and when nothing was free", () => {
     const still = { ...MOVES, rwp_before: 0.0925, n_moved: 0, max_shift: null, cycles: 0 };
-    expect(lastRun(frame({ kind: "fit", how: { ran: "one_stage" }, moves: still }))!.text)
+    expect(lastRun(frame({ kind: "fit", name: "", how: { ran: "one_stage" }, moves: still }))!.text)
       .toBe("Staged, in one stage: no value changed. The fit had already converged. Rwp 9.25 %, 0.20 s");
     expect(lastRun(frame({ moves: { ...still, n_free: 0 } }))!.text)
       .toBe("Refined together: no parameter is free, so nothing was refined.");
@@ -79,6 +79,21 @@ describe("the last run's line", () => {
     expect([0.1649, 9.999, 59.96, 125.2].map(seconds)).toEqual(["0.16 s", "10.0 s", "1 min 0 s", "2 min 5 s"]);
     expect([0.003, 0.46, 159.7, 4000].map(shiftText))
       .toEqual(["under 0.01 esd", "0.46 esd", "160 esd", "over 1000 esd"]);
+  });
+});
+
+describe("a run of Together, which is a fit", () => {
+  const fit = { kind: "fit", name: "cycle", n_stages: 6, completed_stages: ["scale_bkg", "cell"],
+                how: { ran: "stages" } };
+  it("is named by the choice, finished, failed or stopped", () => {
+    expect(lastRun(frame(fit))!.text).toMatch(/^Refined together: Rwp/);
+    expect(lastRun(frame({ ...fit, status: "failed", error: { message: "ValueError: no line" } }))!.text)
+      .toBe("Refining together failed after 0.20 s: no line");
+    expect(lastRun(frame({ ...fit, status: "cancelled" }))!.text)
+      .toBe("Stopped after 0.20 s. The model keeps the first 2 stages of 6.");
+  });
+  it("is never Staged", () => {
+    expect(lastRun(frame({ ...fit, name: "" }))!.text).toMatch(/^Staged/);
   });
 });
 

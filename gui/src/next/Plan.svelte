@@ -1030,9 +1030,9 @@
     {#if setAside.length}
       <div class="aside">
         <button class="facts" aria-expanded={asideOpen} onclick={() => (asideOpen = !asideOpen)}
-          title="The staged plan starts from a table where nothing is free, so it holds these. Run this stage keeps them free.">
+          title="No stage of this plan frees these. Staged does not run while a parameter you ticked is among them. Together refines them.">
           {@render chev(asideOpen)}
-          <span class="muted">{current ? `${setAside.length} you freed by hand, held by the plan` : "Freed by hand: not applied"}</span>
+          <span class="muted">{current ? `${setAside.length} ticked, freed by no stage` : "Ticked, freed by no stage: not applied"}</span>
         </button>
         {#if asideOpen && current}
           <ul class="mono">{#each setAside as path (path)}<li>{path}</li>{/each}</ul>

@@ -1,4 +1,4 @@
-import sys; B="/private/tmp/claude-501/s/312777856922/scratchpad/review/base"; sys.path[:0]=[B+"/src",B]
+import sys; B="review/base"; sys.path[:0]=[B+"/src",B]
 import warnings; warnings.simplefilter("ignore")
 import rietx as rx; print(rx.__file__, hasattr(rx.Refinement,"use_preset"))
 from tests.test_refine_synthetic import *; from rietx.schemas.common import Parameter; from rietx import Stage, RefinementPlan

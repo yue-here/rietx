@@ -2810,6 +2810,15 @@ class GuiSession:
                 raise GuiError(refused, where=["kind"], code=(
                     "NO_ATOMS" if p.doc.mode == "rietveld" else "METHOD_UNAVAILABLE"))
         summarize = _summarize_refinement
+        ticked = None
+        if kind == "fit" and body.get("ticked"):
+            # Together (WP-2341): every ticked row, in the order a fit from
+            # flags frees them.  With none ticked it is one evaluation, which
+            # says so.
+            self._require_idle()
+            ticked = p.refinement._plan_from_free(p.doc.mode)
+            if ticked is None:
+                kind, body = "stage", {"stage": {"name": TICKED_RUN, "turn_on": []}}
         if kind == "stage":
             stage_spec = _validate(StageSpec, _need(body, "stage"), "stage")
             stage = stage_spec.to_stage()
@@ -2917,6 +2926,7 @@ class GuiSession:
             at = _walk_start(setup)
             member = setup.members[at]
             plan = self._effective_plan(body.get("plan"))
+            self._refuse_unfreed(p, plan)
             data = series_mod.read_members(
                 series_mod.SeriesSetup(members=[member]),
                 p.doc.excluded_regions, self._series_read)[0]
@@ -2977,6 +2987,7 @@ class GuiSession:
                     "all compare a pattern with its neighbours.",
                     code="NO_SERIES", status=409, where=["patterns"])
             plan = self._effective_plan(body.get("plan"))
+            self._refuse_unfreed(p, plan)
             data = series_mod.read_members(setup, p.doc.excluded_regions,
                                            self._series_read)
             limits = (tuple(p.doc.two_theta_limits)
@@ -3084,7 +3095,9 @@ class GuiSession:
             label = "series"
             n_stages = len(setup.members)
         else:
-            plan = self._effective_plan(body.get("plan"))
+            plan = ticked or self._effective_plan(body.get("plan"))
+            if ticked is None:
+                self._refuse_unfreed(p, plan)
             # the library's default unless the caller names one: the page
             # says how a Refine ran (WP-2227) and takes the default, a
             # one-stage re-fit of a converged model (WP-2224, with Yue)
@@ -3107,7 +3120,7 @@ class GuiSession:
                 return {**_summarize_refinement(result, token),
                         "how": how[1] if how is not None and how[0] is result else None}
 
-            label = ""
+            label = TICKED_RUN if ticked else ""
             n_stages = len(plan.run_stages())   # the closing stage counts
 
         if kind in ("fit", "stage"):
@@ -6303,6 +6316,27 @@ class GuiSession:
                     code=("PROJECT_IN_USE" if d["reason"] == "in_use"
                           else "PROJECT_CHANGED"), status=409, details=[d])
 
+    def _refuse_unfreed(self, p: Project, plan) -> None:
+        """Refuse a plan that leaves a ticked row out, in the page's words.
+
+        The library refuses it too (WP-2341, D1), with python's way out.
+        """
+        self._require_idle()
+        try:
+            missing = p.refinement._unfreed_settings(plan, p.doc.mode)
+        except ValueError as exc:
+            raise GuiError(str(exc), where=["plan"]) from None
+        if missing:
+            shown = ", ".join(missing[:3])
+            more = f" and {len(missing) - 3} more" if len(missing) > 3 else ""
+            one = len(missing) == 1
+            raise GuiError(
+                f"No stage of the plan frees {shown}{more}, which "
+                f"{'is' if one else 'are'} ticked. Choose Together to refine "
+                f"every ticked parameter, add {'it' if one else 'them'} to a "
+                f"stage, or untick {'it' if one else 'them'}.",
+                code="PLAN_LEAVES_TICKED", where=missing)
+
     def _effective_plan(self, override: Any = None):
         """The plan a run would use: an override, the document's, or the default."""
         p = self._need_project()
@@ -6316,6 +6350,10 @@ class GuiSession:
 # ----------------------------------------------------------------------
 # helpers
 # ----------------------------------------------------------------------
+#: a Together run's name, which the page reads (``gui/src/lib/refine.ts``)
+TICKED_RUN = "cycle"
+
+
 def curve_arrays(tt_all, y_all, keep, res, *, weighted: bool,
                  header: dict | None = None) -> Packed:
     """:func:`rietx.viz.packed.curve_arrays`, whose refusal is a 409 here.
