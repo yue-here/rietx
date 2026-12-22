@@ -1511,8 +1511,8 @@ def test_a_decimal_k_in_the_parent_cell_is_refused_with_its_own_sentence(tmp_pat
 def test_a_decimal_k_in_a_supercell_is_commensurate(tmp_path):
     """#1833, item 1 (WP-1918 I-a): a k written as decimals in a file whose
     child transform is a supercell is never called incommensurate.  Whether it
-    repeats in that cell is computed exactly, Pᵀk with no tolerance (D140,
-    ruled by Mike 2026-12-10).  Where it does, the refusal says k is
+    repeats in that cell is computed exactly, Pᵀk with no tolerance (ruled by Mike
+    2026-12-10).  Where it does, the refusal says k is
     commensurate with that cell: MnO's shape (k [0.5 0.5 0.5],
     '2a,2b,2c;0,0,0', |det| = 8), synthetic here.  Where it does not, the
     decimals may round a k that does (``0.3333`` in ``3c``), so the refusal
@@ -1537,7 +1537,7 @@ def test_a_decimal_k_in_a_supercell_is_commensurate(tmp_path):
                 f"cells, so it is treated as commensurate with that cell."
                 ) in msg
         # the claim the code did not check is not made anywhere else in the
-        # message either (D140: a decimal misfit says only what the file states)
+        # message either (a decimal misfit says only what the file states)
         assert "commensurate k ≠ 0 structure" not in msg
         assert "determinant settles" not in msg
         assert "contradict" not in msg and "Pᵀk" not in msg
@@ -1546,7 +1546,7 @@ def test_a_decimal_k_in_a_supercell_is_commensurate(tmp_path):
 
 
 def test_a_rational_k_in_a_supercell_is_checked_exactly(tmp_path):
-    """D140 (ruled by Mike 2026-12-10): a k written as rationals is the value
+    """Ruled by Mike 2026-12-10: a k written as rationals is the value
     it states, so Pᵀk decides exactly whether it repeats in the child cell.
     1/7 in ``a,b,7c`` does (Pᵀk = [0 0 1]).  1/3 in ``a,b,2c`` does not
     (Pᵀk = [0 0 2/3]), and the refusal names the contradiction, k, the

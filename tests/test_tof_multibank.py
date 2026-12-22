@@ -1069,7 +1069,7 @@ def test_the_size_column_converts_between_a_bank_and_a_scan():
     """K/L in Å⁻¹ on a bank, (180/π)·K·λ/L in degrees on a scan: the factor
     between a scan's copy and the shared column is (180/π)·λ for ``lor_size``
     and its square for ``gauss_size``, and a bank's copy is the column itself,
-    in either list order (D154: the column is a bank's unit whenever one is
+    in either list order (the column is a bank's unit whenever one is
     listed)."""
     import math
 
@@ -1122,7 +1122,7 @@ def _one_crystallite_fit(bank_first: bool):
     start = silicon()
     start.phases[0].scale.value = SCALE_START
     start.phases[0].lor_size.value = 0.5 * k_over_l
-    # a bank is listed, so the shared column is K/L in Å⁻¹ (#1942, D154)
+    # a bank is listed, so the shared column is K/L in Å⁻¹ (#1942)
     start.phases[0].lor_size.unit = "1/A"
     plan = rx.RefinementPlan(stages=[
         rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"]),
@@ -1149,7 +1149,7 @@ def test_one_crystallite_size_across_a_bank_and_a_scan():
 
 
 def test_the_shared_size_column_does_not_depend_on_the_list_order():
-    """D154 (#2018 round 2): with a bank listed the shared size column is K/L
+    """With a bank listed the shared size column is K/L
     in Å⁻¹ whichever pattern comes first.  On ``a8604b3`` it took pattern 0's
     unit, so the scan-first list read the same crystallite about 88× larger
     (the (180/π)·λ factor), or refused a start stated in Å⁻¹.  One 500 Å
@@ -1220,7 +1220,7 @@ def test_the_size_cap_beside_a_scan_is_one_width_in_each_tables_unit(per_pattern
 
 
 def test_a_shared_size_stated_in_the_other_arms_unit_is_refused(patterns):
-    """The shared size column is a bank's K/L in Å⁻¹ (D154); a non-zero start
+    """The shared size column is a bank's K/L in Å⁻¹; a non-zero start
     stated in degrees is not renamed, and the bank's compile refuses it with
     the conversion (#1942's message), pattern named.  The same start in K/L
     is admitted (the arm above)."""
@@ -1283,7 +1283,7 @@ def test_the_sigma_message_states_the_weight_as_the_ratio_squared():
 
 
 def test_the_sigma_message_prints_each_lag_and_reads_growth_as_misfit():
-    """D162 cards 13-16: the message prints the lag-2 and lag-3 readings, states
+    """The message prints the lag-2 and lag-3 readings, states
     the weight only if the scatter is counting noise, and reads growth with lag
     as unmodelled signal; the suggestion says to model the extra lines first.
     The bank: σ = 10 noise that the file's σ states correctly, plus a smooth
@@ -1343,7 +1343,7 @@ def _misfit_above(reds_axes, weights=None):
 
 
 def test_the_misfit_warning_fires_on_the_ratio_and_reports_the_shares():
-    """D160 (iii): the ratio alone gates the warning, and the bank's shares of
+    """The ratio alone gates the warning, and the bank's shares of
     the excess and of the Bragg weight are numbers in it.  Six banks at
     χ²_red 1, 1, 1, 4, 4, 4: each bad bank holds a third of the excess, so a
     majority-share gate kept all three silent (the arm that must fail: the
@@ -1390,7 +1390,7 @@ def test_the_misfit_warning_reads_the_misfit_and_not_the_callers_weight(patterns
 
 
 def test_the_misfit_warning_names_the_families_it_was_measured_on():
-    """D160 card 6: with the ratio as the only gate, the warning and its help
+    """With the ratio as the only gate, the warning and its help
     say where it was measured (ISIS and LANSCE NPDF banks as rietx fits,
     J-PARC SuperHRPD on the authors' fits, firing there with no known truth)
     and that it is untested beyond them.  The head as built says neither."""
@@ -1407,7 +1407,7 @@ def test_the_misfit_warning_names_the_families_it_was_measured_on():
 
 
 def test_two_banks_misfitting_together_both_fire_and_the_fix_names_a_missing_phase():
-    """D160 card 8: four banks with two at 3.5x the others'
+    """Four banks with two at 3.5x the others'
     median, each holding half the excess and so neither a majority: both
     fire (the head as built stayed silent).  The suggestion and the help
     name a phase or term missing from the model besides window, profile and

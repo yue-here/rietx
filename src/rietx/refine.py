@@ -480,7 +480,7 @@ def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None,
     first call rather than reading as an empty answer.  The keywords are what a
     joint fit respells: ``path``, ``tie`` (its sources under the joint result's
     paths), ``lo``/``hi`` (a shared row's intersected window) and ``value``
-    (a shared size in the column's unit, D154).
+    (a shared size in the column's unit).
     """
     kw = {f.name: getattr(e, f.name) for f in dataclasses.fields(e)}
     kw.update(

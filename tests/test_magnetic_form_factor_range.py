@@ -40,7 +40,7 @@ MNF2_CELL = (4.8734, 4.8734, 3.3099)
 FEF2_CELL = (4.6974, 4.6974, 3.3082)
 
 _REF = Path(__file__).parent / "data" / "magnetic_form_factor_reference.csv"
-D32_IONS = ("Ru3+", "Ru4+", "Ru5+", "Ru6+", "Rh4+", "Tc4+", "Mo3+", "Mo4+", "Mo5+", "Nb4+")
+COMPUTED_TABLE_IONS = ("Ru3+", "Ru4+", "Ru5+", "Ru6+", "Rh4+", "Tc4+", "Mo3+", "Mo4+", "Mo5+", "Nb4+")
 
 
 def _reference() -> dict:
@@ -121,14 +121,14 @@ def _brown(ion: str, order: int, s: np.ndarray) -> np.ndarray:
 # ============================================================= the rows and their ranges
 
 def test_the_table_serves_brown_rows_and_seventeen_computed_tables():
-    """89 Brown rows with a tail each, 17 tables (the ten D32 ions, neutral Mo/Tc/Ru/Rh/Pd, Pr³⁺, Pu³⁺), the data
-    file's blocks exactly those, and every D32 ion listed (#1689's ``Ru4+`` KeyError gone)."""
+    """89 Brown rows with a tail each, 17 tables (the ten ions of ``COMPUTED_TABLE_IONS``, neutral Mo/Tc/Ru/Rh/Pd, Pr³⁺, Pu³⁺), the data
+    file's blocks exactly those, and every one of those ions listed (#1689's ``Ru4+`` KeyError gone)."""
     curves = ff.computed_curves()
     assert len(ff._J0) == 89 and len(ff._TABLE_KEY) == 17
     assert {k for k, c in curves.items() if c.kind == "tail"} == set(ff._J0)
     assert {k for k, c in curves.items() if c.kind == "table"} == set(ff._TABLE_KEY.values())
     assert set(ff.magnetic_ions()) == {ff._public(k) for k in set(ff._J0) | set(ff._TABLE_KEY)}
-    assert set(D32_IONS) <= set(ff.magnetic_ions())
+    assert set(COMPUTED_TABLE_IONS) <= set(ff.magnetic_ions())
     assert float(ff.magnetic_form_factor("Ru4+", 0.2)) == pytest.approx(
         float(np.interp(0.2, *REF["grid"][("Ru4+", "j0")])), abs=1e-7)
     for c in curves.values():
