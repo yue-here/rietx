@@ -1,6 +1,6 @@
 # WP-2398 — the agent panel
 
-Milestone: agent-access · Status: 🔄 2026-12-20 — built, tried with an agent, and its look and names ruled; PR #2413 merges after #2411
+Milestone: agent-access · Status: ✅ 2026-12-20 — the Agent tab, its notes, proposals and the agent's live fit; PR #2413
 Depends on: 2392; 2397 soft (one writer per project merges first)
 
 ## Goal
@@ -108,9 +108,9 @@ that shows the agent's replies (rule 5).
       the fits differ most
 - [x] The skill and the manual
 - [x] A trial with a real agent, in both modes
-- [ ] `Project` refuses an assignment such as `p.excluded_regions = [...]`, naming the verb, once
+- [x] `Project` refuses an assignment such as `p.excluded_regions = [...]`, naming the verb, once
       WP-2397 has merged (it has `project.py` open). `propose(project_settings=...)` catches only an agent
-      that names the setting
+      that names the setting. Done on WP-2391's branch (PR #2381)
 - [x] The maintainer's answers: the colour, over or under, the bottom panel, the mode menu's place, the names
 
 ## Acceptance
@@ -121,6 +121,10 @@ npm --prefix gui test
 ```
 
 ## Handover log
+
+- **2026-12-20 (closed)** — PR #2413 merged at 12:18Z with every task ticked, and its header still
+  said in progress. WP-2408's handover closed it and wrote its paragraph in the v1.15 record. A first
+  trial of the merged tab found six defects, fixed in WP-2408; the panel's layout went to WP-2409.
 
 - **2026-12-20 (names)** — PR #2413, still a draft. The maintainer ruled on the look and the names
   (§ Ruled by the maintainer on the built panel), and the names are changed in the code, the skill, the

@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: 🔄 2026-11-18 — part 4's every-site refusal and part 5 landed (PR #1675); part 4's construction half and part 3's verb name wait on the maintainer
 Track: Data and metadata in, a structure out
 Depends on: —
-Priority: P3 2026-10-05 — a workaround covers each: the by-hand ties are documented, the refusal names its fix, and `.esd` gets a field-list pointer
+Priority: P2 2026-12-22 — was P3: #2484, a tie refused after a Pawley fit, is a raise that fires wrongly and can start now; for the rest, a workaround covers each: the by-hand ties are documented, the refusal names its fix, and `.esd` gets a field-list pointer
 
 ## Goal
 
@@ -100,6 +100,32 @@ and nobody has traced them in the code yet.
   `run_stage(Stage(tag, []))`, with no message.
 - `compare_freed` could not be called on a reopened project, on `live.result()` or on
   `ref.branch()`, because each lacks the run in memory.
+
+**2026-12-22, from the issue triage: #2484, `tie_equal` refuses after a Pawley fit.**
+mustachefeeling fitted a 25-site structure over a Pawley profile and could not tie its Biso for
+the Rietveld fit that follows. The workaround was a new `Refinement` built from the fitted models.
+It reproduces at `d3ee6cddd` with the issue's script.
+
+- *The cause.* `Refinement._tie_entry` asks whether the target is fixed by `self._mode`, which
+  is the last fit's mode. The tie is for the next fit, and its mode is not known yet. `tie` and a
+  tie onto a named variable refuse in the same way, and so does any of them after a Le Bail fit.
+- *The refusal protects nothing measured.* The same tie declared before the Pawley fit is accepted
+  and survives it, and the Rietveld fit then ends with both Biso at 0.985358. With the refusal
+  lifted in scratch, a tie declared after the Pawley fit ends at the same 0.985358. A second
+  Pawley fit with the tie in place leaves Biso alone (Rwp 0.056623 both times).
+- *The sibling verbs already accept.* `set_vary`, `set_values` and `hold` take the same path in
+  the same state. `set_vary`'s docstring says such a path "can be freed here but [is] dropped
+  again when a stage runs".
+- *Options.* (a) Drop the refusal, so a tie follows `set_vary`; `parameters()` still reports the
+  row as `mode_fixed`. (b) Keep it and name the way round in the message. Lean (a), under
+  DESIGN-RULES Rule 5, *Convention*. WP-1070 wrote the refusal as a design bullet with no
+  measurement, and `test_params_surface.py::test_a_tie_refuses_a_mode_fixed_target` pins it, so (a)
+  replaces that test with the order-independence above. The per-phase case
+  (`Phase.intensities="pawley"`, WP-2321) reads the same line. Decide it in the same change.
+- *Not WP-2341's.* Neither PR #2129 nor PR #2464 changes this check. #2464 rewrites the skill
+  rule the issue quotes (the held profile becomes `set_vary(..., False)`), and the refusal
+  stays in its way.
+- Re-rated P2: a refusal that fires wrongly and costs a workaround. This item waits on nobody.
 
 ## Non-goals
 

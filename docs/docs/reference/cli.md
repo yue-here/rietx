@@ -7,7 +7,7 @@ $ rietx --help
 usage: rietx <command> [...]
 
 commands:
-  gui [PROJECT.rex] [--scratch] [--port N] [--no-open]
+  gui [PROJECT.rex] [--scratch | --watch] [--port N] [--no-open]
                                     the refinement GUI (localhost)
   watch [dir] [--port N] [--open] [--read-only]
                                     list and watch the runs under a directory
@@ -488,6 +488,7 @@ A project that will not open exits 2 and prints the reason.
 | `--port N` | the port to serve on (default 8731) |
 | `--no-open` | do not open a browser |
 | `--scratch` | open a copy of the project in a temporary directory; the project you named is never written to |
+| `--watch` | follow a project another process is refining, or the newest run in a folder, and change nothing in it; needs the path, and a project's need not exist yet |
 | `--state-dir PATH` | keep the recent list and the theme here; default `$RIETX_STATE_DIR`, else `~/.rietx` |
 | `--machine` | print one JSON boot line (`url`, `port`, `project`, `pid`, `scratch_of`) and nothing else, for a supervising process |
 | `--backend`, `--solver` | the Jacobian backend and the least-squares driver, by the names `capabilities()` reports |
@@ -503,9 +504,11 @@ rietx gui — http://127.0.0.1:8731/
   Ctrl-C to stop
 ```
 
+[How to watch or stop a running fit](../guides/watch.md) is the task `--watch` is for.
+
 The copy is byte for byte, so it opens exactly as the original does, and nothing deletes it.
 `rietx watch`'s `open` button runs this with `--no-open` and `--machine`, and reads the port from the boot line.
-A project under a running fit is safe to open only this way.
+A project under a running fit is safe to open only with `--scratch` or `--watch`.
 
 The GUI needs nothing beyond a base install, because its built front end ships inside the package.
 The `gui` extra is empty and kept for old install lines.

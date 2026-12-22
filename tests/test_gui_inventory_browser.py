@@ -398,6 +398,14 @@ def _judge(section: str, got: dict[int, str], errors: list[str]) -> None:
 
 # -- the probes, section by section -----------------------------------------------
 
+def _run_answered(page):
+    """A block that ends once the server has answered the run its press asks for.
+    The page says ``Refining…`` from the press, before the server has the run, so
+    ``_wait_idle`` after the words alone can read the idle state from before it."""
+    return page.expect_response(lambda r: r.url.endswith("/api/run")
+                                and r.request.method == "POST")
+
+
 def _wait_refining(page) -> None:
     """Until the page says a refinement is in flight.  The status bar's words
     cannot say so: they carry the last run's line when none is (WP-2389).  The
@@ -446,13 +454,13 @@ def frame_probes(state):
     def r1(p):
         _btn(p, "Hide the graphs").click()
         _see(_btn(p, "Show the graphs"))
-        p.keyboard.press("ControlOrMeta+1")
+        p.keyboard.press("ControlOrMeta+b")
         _see(_btn(p, "Hide the graphs"))
 
     def r2(p):
         _btn(p, "Hide the model").click()
         _see(_btn(p, "Show the model"))
-        p.keyboard.press("ControlOrMeta+2")
+        p.keyboard.press("ControlOrMeta+Alt+b")
         _see(_btn(p, "Hide the model"))
 
     def r4(p):
@@ -1655,9 +1663,10 @@ def bottom_probes(state):
         history(p)
         _see(p.locator("section.bottom .tabs [role=tab]", has_text=re.compile(r"^History\s*\d")))
         row = p.locator("table.hist tbody tr[data-node]").nth(1)
+        # read before the pointer is on it: the window's tooltip then holds the words
+        assert row.get_attribute("title"), "a row carries no API call in its tooltip"
         row.click()
         _see(p.locator('aside[aria-label="Node details"]'))
-        assert row.get_attribute("title"), "a row carries no API call in its tooltip"
         _see(row.get_by_role("button", name="Compare"))
         row.click(button="right")
         for item in ("Compare values", "Make current", "Branch from here", "Name", "Note"):
@@ -1842,7 +1851,7 @@ def keys_probes(state):
         _see(dialog)
         text = dialog.inner_text()
         mod = _mod(p)  # the list writes Ctrl+ off a Mac (WP-2385)
-        for k in ("1", "2", "J", ",", "K", "."):
+        for k in ("B", "J", ",", "K", "."):
             assert mod + k in text, f"{mod}{k} is not in the list of keys"
 
     def r239(p):
@@ -1868,7 +1877,7 @@ def keys_probes(state):
 
     def r245(p):
         tip = _btn(p, "Hide the graphs").get_attribute("title") or ""
-        assert "\n" in tip and f"{_mod(p)}1" in tip, tip  # Ctrl+1 off a Mac (WP-2385)
+        assert "\n" in tip and f"{_mod(p)}B" in tip, tip  # Ctrl+B off a Mac (WP-2385)
 
     def r246(p):
         for tab, label in (("Pattern", "About the Pattern graph"), ("Peaks", "About the Peaks graph"),

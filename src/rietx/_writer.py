@@ -262,14 +262,14 @@ def refusal(root: str | Path, writer: Writer) -> ProjectInUseError:
 # making one
 # ----------------------------------------------------------------------
 def _once_closed(act: Callable[[], object]) -> None:
-    """``act`` on the claim's file, tried again while a reader has it open:
-    Windows neither replaces nor removes an open file."""
-    for attempt in range(20):
+    """``act`` on a file, tried again for half a second while a reader has it
+    open: Windows neither replaces nor removes an open file."""
+    for attempt in range(50):
         try:
             act()
             return
         except PermissionError:
-            if attempt == 19:
+            if attempt == 49:
                 raise
             time.sleep(0.01)
 
