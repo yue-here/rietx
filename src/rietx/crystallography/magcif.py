@@ -1068,10 +1068,11 @@ def read_setting(block, path: str) -> str | None:
     except ValueError as exc:
         raise MagCifError(
             f"{path} states _space_group_magn.transform_BNS_Pp_abc "
-            f"{value!r}, which is not a (P,p) transform: {exc}. The item is "
-            f"the transform from the file's setting to the BNS setting, three "
-            f"basis expressions and three origin components separated by "
-            f"';' ('a,b,c;0,0,0' for a file already in the BNS setting). "
+            f"{value!r}, which does not read as a (P,p) transform: {exc}. The "
+            f"item is the transform from the file's setting to the BNS setting, "
+            f"three basis expressions and three origin components separated by "
+            f"';' ('a,b,c;0,0,0' for a file already in the BNS setting), its "
+            f"numbers written as integers or fractions (1/2, not 0.5). "
             f"Kept as it stands it would be a setting nothing can apply, "
             f"and a rewrite would state no transform. Correct the value, or "
             f"write '?' where the transform is not known.") from None

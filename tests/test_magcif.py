@@ -420,6 +420,20 @@ def test_a_transform_with_no_transform_reading_is_refused_by_name(
     assert "'?'" in message   # the one-step fix for a file that does not know
 
 
+def test_a_transform_in_decimals_is_refused_saying_to_write_fractions(tmp_path):
+    """``0.5a`` is a transform a person can read and the parser cannot, so the
+    refusal does not call it none and names the spelling that reads.  The same
+    transform in fractions reads (the control)."""
+    decimal = _fixture(tmp_path, "Cr2WO6", transform="0.5a,b,2c;0.25,0,0")
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(decimal), moment_ions=_IONS["Cr2WO6"])
+    assert "1/2, not 0.5" in str(err.value)
+    assert "is not a (P,p) transform" not in str(err.value)
+    fraction = _fixture(tmp_path, "Cr2WO6", transform="1/2a,b,2c;1/4,0,0")
+    read = structure_from_cif(str(fraction), moment_ions=_IONS["Cr2WO6"])
+    assert read.phases[0].magnetic_symmetry.setting == "1/2a,b,2c;1/4,0,0"
+
+
 @pytest.mark.parametrize("stated", ["?", "."])
 def test_a_transform_stated_as_unknown_reads_as_no_setting(tmp_path, stated):
     """``?`` and ``.`` state no transform: the file reads with no setting,
