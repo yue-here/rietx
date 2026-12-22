@@ -67,12 +67,12 @@ def pattern(y, basis="counts"):
                        intensity=np.asarray(y, dtype=float).tolist())
 
 
-def compiled(structure, ins, data, *, mode="rietveld", free=()):
+def compiled(structure, ins, data, *, mode="rietveld", free=(), limits=None):
     """``(model, table, values)`` with ``free`` moving, as a stage compiles."""
     table = ParameterTable(structure, ins)
     if free:
         table.set_vary(list(free), True)
-    model = compile_tof_model(structure, ins, data, mode=mode,
+    model = compile_tof_model(structure, ins, data, mode=mode, tof_limits=limits,
                               moving_paths=set(table.moving_paths))
     return model, table, table.decode(table.x0())
 
@@ -293,9 +293,13 @@ def test_the_columns_are_the_residual_s_derivatives(data, truth, backend):
 
     if backend != "numpy":
         pytest.importorskip(backend)
-    model, table, _v = compiled(perovskite(), bank(gam1=0.0) if backend != "numpy" else bank(),
-                                data, mode="pawley",
-                                free=[*SHAPE[:4], "instrument.background.c*"])
+    # the traced arms unroll one window a reflection: a short, Gaussian cut
+    traced = backend != "numpy"
+    model, table, _v = compiled(
+        perovskite(strain=0.0 if traced else 0.12), bank(gam1=0.0 if traced else 6.0),
+        data, mode="pawley", free=[*SHAPE[:4], "instrument.background.c*"],
+        limits=(30000.0, 52000.0) if traced else None)
+    assert model.profile_kind == ("gaussian" if traced else "pseudovoigt")
     model.set_pawley_intensities(planted(model, truth[1]) + 1.0)
     model.build_pawley_restraint()
     x = np.concatenate([table.x0(), model.pawley_x0()])
