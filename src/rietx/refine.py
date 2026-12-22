@@ -5607,7 +5607,7 @@ class Refinement:
 
         ``two_theta_limits`` is :meth:`fit`'s range, in the pattern's own
         abscissa unit (degrees 2θ on a scan, µs on a time-of-flight bank);
-        ``None`` uses the last fit's or stage's.
+        ``None`` uses the last call's.
 
         ``report`` takes a :class:`~rietx.report.FitReport` (or its
         ``suggested_actions``): candidates whose path matches an action's
@@ -8253,7 +8253,7 @@ class Refinement:
 
         ``two_theta_limits`` is :meth:`fit`'s range, in the pattern's own
         abscissa unit (degrees 2θ on a scan, µs on a time-of-flight bank);
-        ``None`` reuses the last fit's or stage's.
+        ``None`` reuses the last call's.
 
         ``events``, ``cancel``, ``telemetry`` and ``label`` mean exactly what
         they mean on :meth:`fit`, and are here for the same reason the GUI

@@ -945,10 +945,12 @@ def test_degree_limits_on_a_banks_plot_name_the_unit_and_its_range(tof_fit):
         "time-of-flight bank the limits are flight times in µs, and this "
         "result's channels run from 8000 to 45000 µs. Pass two_theta_limits "
         "in µs inside that range")
-    # between two channels: no point, and already in µs, so no unit is named
-    with pytest.raises(ValueError) as caught:
-        result.plot(x_axis="tof", two_theta_limits=(20001.0, 20004.0))
-    assert str(caught.value) == "two_theta_limits (20001.0, 20004.0) contains no points"
+    # between two channels, or high to low over the bank: no point, and already
+    # in µs, so no unit is named
+    for limits in ((20001.0, 20004.0), (46000.0, 7000.0)):
+        with pytest.raises(ValueError) as caught:
+            result.plot(x_axis="tof", two_theta_limits=limits)
+        assert str(caught.value) == f"two_theta_limits {limits} contains no points"
     # the arm that can fail the other way: limits in µs window the bank
     ax = result.plot(x_axis="tof", two_theta_limits=(20000.0, 30000.0)).get_axes()[0]
     assert ax.get_xlim() == pytest.approx((20000.0, 30000.0), abs=1.0)

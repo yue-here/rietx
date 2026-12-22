@@ -900,11 +900,12 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
         keep = (tt >= two_theta_limits[0]) & (tt <= two_theta_limits[1])
         if not keep.any():
             bank = ""
-            if axis == "tof" and tt.size and (two_theta_limits[1] < tt.min()
-                                              or two_theta_limits[0] > tt.max()):
+            if axis == "tof" and tt.size and (max(two_theta_limits) < tt.min()
+                                              or min(two_theta_limits) > tt.max()):
                 # the keyword says 2θ and a bank's channels are flight times:
                 # name the unit and the range the next call can choose from.
-                # A window between two channels is in the right unit already
+                # A window between two channels, or written high to low over
+                # the bank, is in the right unit already
                 bank = (f". On a time-of-flight bank the limits are flight "
                         f"times in µs, and this result's channels run from "
                         f"{float(tt.min()):g} to {float(tt.max()):g} µs. Pass "
