@@ -1018,6 +1018,103 @@ def test_a_plan_with_no_held_rung_records_none_and_says_nothing():
     assert not {d.code for d in staged.diagnostics} & set(_REMOVED_WIDTH_CODES)
 
 
+_WIDTHS = ["phases.*.magnetic_lor_size", "phases.*.magnetic_lor_strain"]
+
+
+def _rung_instrument():
+    ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
+    ins.profile.u.value, ins.profile.w.value = 0.05, 0.03
+    ins.background = rx.BackgroundChebyshev.with_terms(2)
+    ins.background.coefficients[0].value = 20.0
+    return ins
+
+
+def _rungs_of(phases, data, *stages):
+    res = rx.Refinement(rx.Structure(phases=phases), _rung_instrument(),
+                        history=False).fit(
+        data, telemetry=False, plan=rx.RefinementPlan(stages=[
+            rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
+            *stages]))
+    return res, {r.path: r for r in res.magnetic_width_rungs or []}
+
+
+def _two_magnetic_phases(size, moments):
+    """Two MnF₂-like phases of different cells, so each has its own moment."""
+    out = []
+    for name, m, lengths in zip("AB", moments,
+                                (None, dict(a=5.6, b=5.6, c=3.9)), strict=True):
+        ph = _mnf2(size=size, moment=(0.0, 0.0, m))
+        ph.name, ph.scale.value = name, 0.02
+        for axis, value in (lengths or {}).items():
+            getattr(ph.cell, axis).value = value
+        out.append(ph)
+    return out
+
+
+def test_each_moment_is_recorded_from_the_stages_that_refined_it():
+    """Two moments freed in turn are held rungs of two stages.  The second one's
+    row quoted its start value (2.0, no esd) from the first one's stage, and a
+    moment no stage freed had a row saying it was fitted twice."""
+    ins = _rung_instrument()
+    truth = rx.Structure(phases=_two_magnetic_phases(0.22, (4.6, 3.8)))
+    tt = np.arange(8.0, 140.0, 0.05)
+    y = np.asarray(rx.Refinement(truth, ins).predict(rx.PatternData(
+        two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())))
+    noise = np.random.default_rng(7).normal(0.0, np.sqrt(np.maximum(y, 1.0)))
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=(y + noise).tolist())
+    first = rx.Stage("first", ["phases.0.atoms.*.moment.dof*"])
+    second = rx.Stage("second", ["phases.1.atoms.*.moment.dof*"])
+    widths = rx.Stage("widths", _WIDTHS)
+    a, b = (f"phases.{k}.atoms.0.moment.dof0" for k in (0, 1))
+    _res, rows = _rungs_of(_two_magnetic_phases(0.0, (3.0, 2.0)), data,
+                           first, second, widths)
+    assert set(rows) == {a, b}
+    assert (rows[a].held_stage, rows[b].held_stage) == ("first", "second")
+    assert rows[b].held_esd is not None and rows[b].held_moment != 2.0
+    # what else was freed since each moment's own held fit
+    assert rows[a].freed_between == [b] and rows[b].freed_between == []
+    _res, rows = _rungs_of(_two_magnetic_phases(0.0, (3.0, 2.0)), data,
+                           first, widths)
+    assert set(rows) == {a}
+
+
+def test_the_free_rung_is_the_last_stage_with_a_width_free():
+    """A stage after the width's own refines with the width still free, so it is
+    the free rung, and its number is the answer's.  The row stopped at the stage
+    that named the width, and left out what was freed after it."""
+    start = _mnf2()
+    start.scale.value = 0.02
+    res, rows = _rungs_of([start], _width_preset_pattern(0.22, _rung_instrument()),
+                          rx.Stage("moment", ["phases.*.atoms.*.moment.dof*"]),
+                          rx.Stage("widths", _WIDTHS),
+                          rx.Stage("biso", ["phases.*.atoms.*.biso"]))
+    path = "phases.0.atoms.0.moment.dof0"
+    row, out = rows[path], {p.path: p for p in res.parameters}
+    assert (row.held_stage, row.free_stage) == ("moment", "biso")
+    assert row.free_moment == pytest.approx(abs(out[path].value), rel=1e-12)
+    assert row.freed_between == ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
+
+
+def test_a_moment_first_refined_with_a_width_free_has_no_held_rung():
+    """Widths freed before the moment stay free in the moment's stage, which
+    names only the moment.  That stage was recorded as the one with the widths
+    held; the plan has none, so the field is ``None``."""
+    start = _mnf2()
+    start.scale.value = 0.02
+    moment = ["phases.*.atoms.*.moment.dof*"]
+    res, _rows = _rungs_of([start], _width_preset_pattern(0.22, _rung_instrument()),
+                           rx.Stage("widths", _WIDTHS), rx.Stage("moment", moment),
+                           rx.Stage("both", moment + _WIDTHS))
+    assert res.magnetic_width_rungs is None
+    # nor has one that held them only after its last fit with them free
+    start = _mnf2()
+    start.scale.value = 0.02
+    res, _rows = _rungs_of([start], _width_preset_pattern(0.22, _rung_instrument()),
+                           rx.Stage("both", moment + _WIDTHS),
+                           rx.Stage("held", moment, turn_off=_WIDTHS))
+    assert res.magnetic_width_rungs is None
+
+
 def test_the_removed_width_codes_are_named_nowhere_a_reader_looks():
     """No code, help entry, audit row, skill row or manual page names either
     removed code.  ``docs/wp``, ``docs/releases``, ``docs/milestones`` and

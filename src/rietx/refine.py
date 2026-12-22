@@ -7887,17 +7887,12 @@ class Refinement:
         answer_significance = None
         #: the last stage's ``_StageHold.curves`` (WP-2354, C2)
         answer_curves = None
-        #: the moment's rung at the first stage that moved it with every
-        #: magnetic width still at its off state (WP-1343), that stage's name,
-        #: and every path free once it had run
-        moment_off_state: dict[str, tuple[float, float | None]] = {}
-        held_stage: str | None = None
-        free_at_held: set[str] = set()
-        #: (stage name, moment rung, width values) of the last stage that had a
-        #: magnetic width free — the released state set beside the off state,
-        #: once, after the loop — and the other paths freed since the off state
-        moment_released: tuple | None = None
-        freed_between: list[str] = []
+        #: per moment path, the first stage that refined it with no magnetic
+        #: width free: (stage index and name, |m|, esd, every path freed by then) (WP-1343)
+        moment_held: dict[str, tuple] = {}
+        #: per moment path, the last stage that refined it with a magnetic width
+        #: free: (stage index and name, |m|, esd, width values, every path freed by then)
+        moment_released: dict[str, tuple] = {}
         #: (stage name, origin restraint) per stage (WP-1912)
         origins: list[tuple[str, CompiledOrigin | None]] = []
         #: every other per-stage finding, keyed by what it is about: a later
@@ -7927,37 +7922,36 @@ class Refinement:
                     refined_before=frozenset(refined_before),
                     later_stages=tuple(stages[k:]))
             refined_before.update(table.free_paths)
-            # WP-1343: the moment's rung at this boundary, kept for
-            # ``RefinementResult.magnetic_width_rungs``.  Gated on what the
-            # stage actually freed, so an ordinary fit never pays for the
+            # WP-1343: each moment's rung at this boundary, kept for
+            # ``RefinementResult.magnetic_width_rungs``.  Read off what is free
+            # in the table, not off what this stage named: staging is
+            # cumulative, so a width freed two stages ago still moves here.
+            # An ordinary fit frees no moment and never pays for the
             # physical-esd build ``_moment_rung`` needs.
-            width_paths = [q for q in freed if _MAGNETIC_WIDTH_PATH.match(q)]
-            if width_paths or any(_MOMENT_DOF.match(q) for q in freed):
-                rung = _moment_rung(table, outcome)
+            free_now = set(table.free_paths)
+            moving = {q for q in free_now
+                      if _MOMENT_DOF.match(q) and q.endswith(".dof0")}
+            width_paths = sorted(q for q in free_now if _MAGNETIC_WIDTH_PATH.match(q))
+            if moving and (width_paths or not moving <= moment_held.keys()):
+                rung = {q: v for q, v in _moment_rung(table, outcome).items()
+                        if q in moving}
+                by_now = frozenset(refined_before)
                 if width_paths:
                     esds = (table.stderr_physical(
                         outcome.theta, outcome.stderr_internal,
                         outcome.correlation)
                         if outcome.stderr_internal is not None else {})
                     vals = table.decode(outcome.theta)
-                    # the *last* stage that had a width free is the released
-                    # state: one row per moment path in the result, not one
-                    # per (path, stage) — the shape ``_dedup_high_correlations``
-                    # exists to stop one rank over
-                    moment_released = (stage.name, rung, {
-                        q: (float(vals[q]), esds.get(q)) for q in width_paths})
-                    freed_between = sorted(
-                        q for q in refined_before - free_at_held
-                        if not _MAGNETIC_WIDTH_PATH.match(q)
-                        and not _MOMENT_DOF.match(q))
-                elif rung and not moment_off_state:
-                    # the off state: a stage that moved the moment while no
-                    # magnetic width could move at all.  The *first* such rung
-                    # is kept, the number a reader who stopped at the
-                    # prescribed step 1 would have quoted.
-                    moment_off_state = rung
-                    held_stage = stage.name
-                    free_at_held = set(refined_before)
+                    widths = {q: (float(vals[q]), esds.get(q)) for q in width_paths}
+                    # the *last* such stage is kept, so there is one row per
+                    # moment path in the result, not one per (path, stage)
+                    for q, (m, e) in rung.items():
+                        moment_released[q] = (k, stage.name, m, e, widths, by_now)
+                else:
+                    # the *first* such stage is kept, the number a reader who
+                    # stopped at the prescribed step 1 would have quoted
+                    for q, (m, e) in rung.items():
+                        moment_held.setdefault(q, (k, stage.name, m, e, by_now))
             stage_diagnostics = _guard_diagnostics(guard) + _covariance_diagnostics(
                 stage.name, outcome, answer=k == len(stages))
             for d in stage_diagnostics:
@@ -8074,10 +8068,7 @@ class Refinement:
             diagnostics.extend(d for d in _guard_diagnostics(guard)
                                if d.code in _REVISABLE_CODES)
         diagnostics.extend(_dedup_high_correlations(correlation_hits))
-        width_rungs = (_magnetic_width_rungs(held_stage, moment_off_state,
-                                             moment_released, freed_between)
-                       if held_stage is not None and moment_released is not None
-                       else None)
+        width_rungs = _magnetic_width_rungs(moment_held, moment_released)
         return (model, outcome, guard, stage_results, diagnostics,
                 answer_runaway, answer_significance, origins, answer_curves,
                 width_rungs or None)
@@ -10311,8 +10302,8 @@ def _moment_rung(table, outcome) -> dict[str, tuple[float, float | None]]:
     return {q: (abs(float(values[q])), esds.get(q)) for q in paths}
 
 
-def _magnetic_width_rungs(held_stage: str, off_state: dict, released: tuple,
-                          freed_between: list[str]) -> list[MagneticWidthRungs]:
+def _magnetic_width_rungs(held: dict[str, tuple], released: dict[str, tuple],
+                          ) -> list[MagneticWidthRungs]:
     """Both rungs of a plan that fitted each moment with the magnetic widths
     held, then free (WP-1343), for ``RefinementResult.magnetic_width_rungs``.
 
@@ -10322,16 +10313,18 @@ def _magnetic_width_rungs(held_stage: str, off_state: dict, released: tuple,
     correlation with the moment and not whether the width is real.  Both fits
     are kept and the reader decides which to quote.
 
-    ``off_state`` is the first stage's moment rung with every magnetic width
-    held, ``released`` the (stage name, moment rung, widths) of the last stage
-    that had a width free.  One row per moment path both rungs measured.
+    ``held`` is each moment's first stage with no magnetic width free,
+    ``released`` its last with one free, both keyed by path and holding only
+    stages that refined **that** moment.  One row per path in both, where the
+    released stage is the later one: a plan that freed the widths first has no
+    held fit to set beside it unless a stage held them again.
     """
-    free_stage, rung, widths = released
     out: list[MagneticWidthRungs] = []
-    for path, (m1, e1) in sorted(off_state.items()):
-        if path not in rung:
+    for path in sorted(held.keys() & released.keys()):
+        k1, held_stage, m1, e1, free_then = held[path]
+        k3, free_stage, m3, e3, widths, free_by = released[path]
+        if k3 < k1:
             continue
-        m3, e3 = rung[path]
         out.append(MagneticWidthRungs(
             path=path, held_stage=held_stage, held_moment=float(m1),
             held_esd=None if e1 is None else float(e1),
@@ -10341,7 +10334,7 @@ def _magnetic_width_rungs(held_stage: str, off_state: dict, released: tuple,
             widths={q: float(v) for q, (v, _e) in sorted(widths.items())},
             width_esds={q: None if e is None else float(e)
                         for q, (_v, e) in sorted(widths.items())},
-            freed_between=list(freed_between)))
+            freed_between=sorted(free_by - free_then - widths.keys())))
     return out
 
 
