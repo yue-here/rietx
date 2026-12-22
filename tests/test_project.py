@@ -836,13 +836,14 @@ def test_the_pdcif_block_is_recorded_and_replayed(tmp_path):
 
 # --------------------------------------------------------------- the session
 def test_settings_drive_the_convenience_verbs(tmp_path, pattern_file):
-    """``project.fit()`` runs the project's own plan, mode and limits."""
+    """``project.fit()`` runs under the project's own mode and limits, and
+    its stored plan where the call passes it."""
     one = rx.RefinementPlan(stages=[
         rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"],
                  max_iter=5)])
     project = _create(tmp_path / "s.rex", pattern_file, plan=one,
                       two_theta_limits=(4.0, 20.0))
-    result = project.fit()
+    result = project.fit(plan=project.doc.plan or 'mccusker_default')
 
     assert [s.name for s in result.stages] == ["scale_bkg"]   # no closing stage (WP-2222)
     assert project.refinement._two_theta_limits == (4.0, 20.0)
@@ -1061,7 +1062,7 @@ def test_a_stored_plan_holding_max_iter_0_still_opens(tmp_path, pattern_file):
                                              max_iter=5)])
     root = tmp_path / "old.rex"
     project = _create(root, pattern_file, plan=one)
-    project.fit()
+    project.fit(plan=project.doc.plan or 'mccusker_default')
     project.save()
     stored = json.loads((project.path / PROJECT_JSON).read_text(encoding="utf-8"))
     stored["plan"]["stages"][0]["max_iter"] = 0
@@ -1079,7 +1080,7 @@ def test_a_stored_plan_holding_max_iter_0_still_opens(tmp_path, pattern_file):
     assert reopened.history.header.plan.stages[0].max_iter == 0
     # run, the stored stage is refused in rietx's words, before any fit
     with pytest.raises(ValueError, match=r"max_iter=0.*ref\.evaluate\(data\)"):
-        reopened.fit()
+        reopened.fit(plan=reopened.doc.plan)
 
 
 @pytest.mark.parametrize("name, value, how", [

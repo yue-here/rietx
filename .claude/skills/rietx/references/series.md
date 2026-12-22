@@ -61,7 +61,7 @@ What an operator must know:
   WP-2101.)*
   Steer it like a single fit: `hold`, `tie`/`tie_equal`, `set_values`;
   `refit()` reruns it in one stage.  *(Measured: WP-2103.)*
-- **The default `refit="single"` collapses the plan into one stage** for every
+- **The default (`staged=None`) collapses the plan into one stage** for every
   pattern after the first.  The staged turn-on order exists to keep early
   stages conditioned from a *poor* starting model; a converged neighbour is not
   one.  A warm fit that diverged, raised or carries an `error` code

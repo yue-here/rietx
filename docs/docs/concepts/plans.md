@@ -38,18 +38,25 @@ On brucite, freeing a March-Dollase block in one stage ended 2.25 esd from the s
 `summary()` says how a re-fit ran: in one stage, or in stages, naming the parameter it released.
 An accepted fit is one with `status="converged"` and no error-level diagnostic.
 A project reopened at a converged fit's answer is a re-fit too.
-The GUI's `Refine` makes the same choice, and its Pattern graph says which way the fit ran ([How a Refine ran](../reference/gui-menus.md#how-a-refine-ran)).
+The GUI's two buttons make the same choice, and its Pattern graph says which way the fit ran ([How a Refine ran](../reference/gui-menus.md#how-a-refine-ran)).
 
 If the one stage diverges or carries an error-level diagnostic, rietx discards it.
 The model goes back to where that stage started, the staged plan runs from there, and the result carries `WARM_REFIT_REJECTED`.
-| `refit=` | A first fit | A re-fit |
+| `staged=` | A first fit | A re-fit |
 |---|---|---|
-| `"single"` (default) | the plan, in stages | one stage, `warm_refit`; if it is rejected, the plan in stages from the same start, with `WARM_REFIT_REJECTED` |
-| `"stages"` | the plan, in stages | the plan, in stages |
+| left out | in stages | one stage, `warm_refit`; if it is rejected, in stages from the same start, with `WARM_REFIT_REJECTED` |
+| `True` | in stages | in stages |
+| `False` | all at once, in one stage named `all_at_once` | all at once |
 
-`Refinement.fit` and `refine` both take `refit=`.
+`staged` never changes which parameters are refined.
+It works the same whether you set the refine flags yourself or named a plan.
+`staged=False` is what most refinement programs do on each run.
+It is faster, and it needs starting values near the answer.
+A plan with a stage that fixes parameters refuses `staged=False`.
+
+`Refinement.fit`, `refine`, `refine_sequential` and the joint fit all take `staged=`.
 `refine` builds a new `Refinement`, so it re-fits only when its `history` is a tree whose head is such a fit's answer.
-A plan with a stage that fixes parameters (`Stage.turn_off`) always runs in stages, because one stage cannot replay a fix that a later stage undid.
+A plan with a stage that fixes parameters (`Stage.turn_off`) always re-fits in stages, because one stage cannot replay a fix that a later stage undid.
 A series has made the same choice per pattern since v0.5 ([How to refine a series of patterns](../guides/series.md)).
 
 A plan is an ordinary Python object.

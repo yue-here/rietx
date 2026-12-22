@@ -443,7 +443,7 @@ def _wasted(run: ArmRun) -> float:
 
     Every rung but the last one a pattern ran: the escalation happened because
     the fence rejected what came before, so that wall bought nothing.  This is
-    the quantity a predictor is bidding for, and on the ``refit="single"``
+    the quantity a predictor is bidding for, and on the ``staged=None``
     trigger series it is most of the band."""
     return sum(sum(row[7][:-1]) for row in run.per_pattern if len(row[7]) > 1)
 

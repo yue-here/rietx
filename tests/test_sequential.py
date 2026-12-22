@@ -1161,9 +1161,9 @@ def test_refit_single_agrees_with_refit_stages(thermal_patterns):
     different protocol.  The iteration counts are reported, never asserted:
     which one is cheaper is a measurement (see the WP acceptance)."""
     patterns = thermal_patterns[:4]
-    staged = refine_sequential(*(patterns, *_start_models()), refit="stages",
+    staged = refine_sequential(*(patterns, *_start_models()), staged=True,
         plan="mccusker_default")
-    single = refine_sequential(*(patterns, *_start_models()), refit="single",
+    single = refine_sequential(*(patterns, *_start_models()), staged=None,
         plan="mccusker_default")
 
     a_staged = np.asarray(staged.trajectory("phases.0.cell.a").value)
@@ -1252,7 +1252,7 @@ def test_a_well_behaved_series_reseeds_nothing(thermal_series):
 def test_the_ladder_is_the_rungs_in_order_and_never_repeats_one():
     """Three rungs from a collapsed warm refit, **two** from a staged one.
 
-    Under ``refit="stages"`` the first rung already *is* the staged plan from
+    Under ``staged=True`` the first rung already *is* the staged plan from
     the warm state, so the middle rung would re-run an identical plan from an
     identical starting point — a deterministic repeat the series would pay a
     whole fit for.
@@ -1671,20 +1671,20 @@ def test_a_truncated_attempt_loses_to_one_that_ran_to_completion():
 
 
 def test_the_bound_is_inert_under_refit_stages(thermal_patterns):
-    """Under ``refit="stages"`` the first rung *is* the answer plan.
+    """Under ``staged=True`` the first rung *is* the answer plan.
 
     Bounding it would truncate the fit rather than a bet, so the budget is
     never computed there — asserted through the escalation that the bound
     would otherwise force on a ``max_iter`` first rung. Five patterns, so the
     sample is complete and the bound would be armed if `refit` did not exclude
-    it; the same script under `refit="single"` escalates, one test up.
+    it; the same script under `staged=None` escalates, one test up.
     """
     structure, ins = _start_models()
     runner = _dictate(SequentialRefinement(structure, ins),
                       {**_SAMPLED,
                        "p004": [("max_iter", 0.10), ("converged", 0.10)]},
                       {"p004": [{"quick": "max_iter"}, {}]})
-    series = runner.fit(thermal_patterns[:5], plan=_CHEAP_WIDE, refit="stages",
+    series = runner.fit(thermal_patterns[:5], plan=_CHEAP_WIDE, staged=True,
                         first_rung_factor=_FACTOR)
     assert series[4].rungs_tried == ["warm_staged"]
 
@@ -2132,7 +2132,7 @@ def test_a_high_warm_gof_is_recorded_and_the_pattern_is_not_retried(
 @pytest.mark.parametrize("gof, kw", [
     (1.25, {}),
     (2.0, {"reseed": False}),
-    (2.0, {"refit": "stages"}),
+    (2.0, {"staged": True}),
 ])
 def test_the_warm_gof_ratio_is_recorded_whatever_the_ladder_does(
         thermal_patterns, gof, kw):
@@ -2140,7 +2140,7 @@ def test_the_warm_gof_ratio_is_recorded_whatever_the_ladder_does(
     gofs = {"p000": [1.0], "p001": [gof]}
     series = _dictate_gof(SequentialRefinement(structure, ins), gofs).fit(
         thermal_patterns[:2], plan=_CHEAP, **kw)
-    first = "warm_staged" if kw.get("refit") == "stages" else "warm"
+    first = "warm_staged" if kw.get("staged") else "warm"
     assert series[1].rungs_tried == [first]
     assert series[1].warm_gof_over_seed == pytest.approx(gof)
 
@@ -2233,7 +2233,7 @@ def test_issue_1214s_warm_fit_in_a_wrong_basin_is_recorded_at_twice_its_seed():
     arm64).  Since the maintainer's ruling of 2026-11-16 (WP-2080) nothing
     retries it: the record carries the ratio, about 2.0, and the kept attempt
     is the first rung, as before the issue was worked.  The rerun is
-    ``refit="stages"``."""
+    ``staged=True``."""
     p0 = _w_simulate([_w_hex(_W_A, _W_C, 1.0, 0.03),
                       _w_orth(_W_A + 0.005, _W_A - 0.003, _W_C - 0.01, 0.4, 0.05)],
                      seed=1)
@@ -2273,7 +2273,7 @@ def test_a_blank_frame_no_longer_reads_as_a_point_or_hides_a_step():
     series = SequentialRefinement(first.fitted_structure,
                                   first.fitted_instrument).fit(
         patterns, labels=[f"ramp_{k:03d}" for k in range(24)],
-        plan="mccusker_default", refit="stages", on_error="carry",
+        plan="mccusker_default", staged=True, on_error="carry",
         verify_steps=3)
 
     # gap 1: the blank's Rwp is the chain's highest over its median, a record
@@ -3438,8 +3438,10 @@ def test_argument_validation(thermal_patterns):
     seq = SequentialRefinement(structure, ins)
     with pytest.raises(ValueError, match="at least one pattern"):
         seq.fit([], plan="mccusker_default")
-    with pytest.raises(ValueError, match="unknown refit .nope.; refit takes"):
-        seq.fit(thermal_patterns[:1], refit="nope", plan="mccusker_default")
+    with pytest.raises(ValueError, match="staged"):
+        seq.fit(thermal_patterns[:1], staged="nope", plan="mccusker_default")
+    with pytest.raises(TypeError, match="staged=True for refit='stages'"):
+        seq.fit(thermal_patterns[:1], refit="stages", plan="mccusker_default")
     with pytest.raises(ValueError, match="unknown direction .sideways.; direction takes"):
         seq.fit(thermal_patterns[:1], direction="sideways", plan="mccusker_default")
     with pytest.raises(ValueError, match="x has 2 entries"):

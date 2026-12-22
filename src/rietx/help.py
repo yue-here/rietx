@@ -5959,7 +5959,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the message names. It was discarded, the model went back to where it "
             "started, and the staged plan ran from there. The result is the staged "
             "plan's answer, so nothing needs redoing. No ordinary fit has been seen to "
-            "fire it. `refit=\"stages\"` skips the one-stage attempt."
+            "fire it. `staged=True` skips the one-stage attempt."
         ),
     ),
     "WAVELENGTH_CALIBRATION": HelpEntry(
@@ -7684,7 +7684,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "misfit do: compare the counts before reading a jump as a worse fit. A warm "
             "fit that kept a minor phase's c 0.34 Å off read about 2.0, where a right fit "
             "reads about 1. A high ratio is a reason to rerun that pattern with "
-            "`refit=\"stages\"`. Recorded under `refit=\"stages\"` and `reseed=False` "
+            "`staged=True`. Recorded under `staged=True` and `reseed=False` "
             "too. `None` without a warm start or when the first attempt raised."
         ),
     ),

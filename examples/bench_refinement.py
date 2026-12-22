@@ -676,7 +676,7 @@ def _cpd_series(refit: str = "single") -> Setup:
 
 
 def _cpd_series_stages() -> Setup:
-    return _cpd_series(refit="stages")
+    return _cpd_series(staged=True)
 
 
 def _cpd_series_unbounded() -> Setup:
@@ -856,7 +856,7 @@ def _trigger_series(refit: str = "single") -> Setup:
     genuinely different realisation rather than the same array again.
 
     **Both ``refit`` rungs are cases**, because the saving they are quoted for
-    was never measured at this width.  ``refit="single"`` (the default)
+    was never measured at this width.  ``staged=None`` (the default)
     collapses the plan into one stage freeing the whole set, which WP-0505
     measured at 904 iterations against 1623 for the staged refit — on
     small-cell standards.  WP-1110's agent round hit the other side of that
@@ -881,7 +881,7 @@ def _trigger_series(refit: str = "single") -> Setup:
 
 
 def _trigger_series_stages() -> Setup:
-    return _trigger_series(refit="stages")
+    return _trigger_series(staged=True)
 
 
 def _trigger_series_unbounded() -> Setup:

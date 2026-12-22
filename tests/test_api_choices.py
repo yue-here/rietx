@@ -36,14 +36,13 @@ from rietx.model import forward
 from rietx.optimize.least_squares import SOLVERS
 from rietx.schemas.common import Mode
 from rietx.schemas.plan import PlanSpec
-from rietx.strategy.refit import REFIT_MODES
 from rietx.strategy.staged import PLAN_PRESETS
 from tests import api_surface
 from tests.test_refine_synthetic import perturbed_models, synthesize
 
 #: argument names that take a choice from a fixed set wherever they appear
 CHOICE_NAMES = frozenset({
-    "mode", "solver", "backend", "refit", "direction", "on_error",
+    "mode", "solver", "backend", "direction", "on_error",
     "nuclear_group", "prefer", "metric", "kind", "preset", "engines",
     "deliverable", "radiation", "plan", "shape", "width", "p1_expand",
 })
@@ -196,9 +195,6 @@ CASES: dict[tuple[str, str], tuple] = {
     ("refine", "solver"): (lambda c, v: rx.refine(c.data, *perturbed_models(), solver=v,
                                                   plan="mccusker_default"),
                            SOLVERS),
-    ("refine", "refit"): (lambda c, v: rx.refine(c.data, *perturbed_models(), refit=v,
-                                                 plan="mccusker_default"),
-                          REFIT_MODES),
     ("Refinement.fit", "mode"): (lambda c, v: _fresh().fit(c.data, mode=v,
                                                            plan="mccusker_default"), MODES),
     ("BackgroundManual.from_points", "curve"): (
@@ -209,8 +205,6 @@ CASES: dict[tuple[str, str], tuple] = {
         MODES),
     ("Refinement.fit", "plan"): (lambda c, v: _fresh().fit(c.data, plan=v), None),
     ("Refinement.use_preset", "preset"): (lambda c, v: _fresh().use_preset(v), None),
-    ("Refinement.fit", "refit"): (lambda c, v: _fresh().fit(c.data, refit=v,
-                                                            plan="mccusker_default"), REFIT_MODES),
     ("Refinement.run_stage", "mode"): (
         lambda c, v: _fresh().run_stage(c.data, rx.Stage("s", turn_on=["phases.*.scale"]),
                                         mode=v), MODES),
@@ -239,8 +233,6 @@ CASES: dict[tuple[str, str], tuple] = {
     ("SequentialRefinement.fit", "mode"): (
         lambda c, v: _seq().fit([c.data], mode=v, plan="mccusker_default"), MODES),
     ("SequentialRefinement.fit", "plan"): (lambda c, v: _seq().fit([c.data], plan=v), None),
-    ("SequentialRefinement.fit", "refit"): (
-        lambda c, v: _seq().fit([c.data], refit=v, plan="mccusker_default"), REFIT_MODES),
     ("SequentialRefinement.fit", "direction"): (
         lambda c, v: _seq().fit([c.data], direction=v, plan="mccusker_default"), None),
     ("SequentialRefinement.fit", "on_error"): (

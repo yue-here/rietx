@@ -32,7 +32,7 @@ from contextlib import contextmanager
 import numpy as np
 
 from . import runs
-from ._nearmiss import check_choice
+from ._nearmiss import check_choice, refuse_retired
 from .backend.api import backend_dtype_note
 from .crystallography.structure_factor import phase_orbit_split
 from .crystallography.twins import merge_site_twins
@@ -235,6 +235,7 @@ from .schemas.results import (
     StageResult,
 )
 from .schemas.structure import Structure
+from .strategy.refit import _all_at_once, check_staged
 from .strategy.staged import (
     BACKGROUND_ABSORPTION_GUARD,
     PLAN_PRESETS,
@@ -560,7 +561,7 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                    "width preset's rungs (WP-1343) is read by "
                    "Refinement._run_plan, which a joint fit does not run"),
     "_warm_refit_rejected": (
-        (ABSENT,), "a joint fit has no fit(refit=\"single\") collapse to fall "
+        (ABSENT,), "a joint fit has no one-stage repeat to fall "
                    "back from (WP-2224): JointRefinement.refit runs its one "
                    "stage and returns it"),
     "_dedup_high_correlations": (
@@ -1708,20 +1709,6 @@ _RETIRED_KEYWORDS: dict[str, str] = {
 }
 
 
-def _refuse_retired_keywords(where: str, retired: dict) -> None:
-    """Raise for a keyword the call does not take, naming its replacement.
-
-    The joint call's ``**retired`` catches every unknown keyword, so one this
-    does not know is refused as Python would refuse it, naming the keyword.
-    """
-    for name in retired:
-        if name in _RETIRED_KEYWORDS:
-            raise TypeError(f"{where} has no keyword {name!r}: {_RETIRED_KEYWORDS[name]}")
-    if retired:
-        name = next(iter(retired))
-        raise TypeError(f"{where} got an unexpected keyword argument {name!r}")
-
-
 def _joint_declaration(declare) -> Declaration:
     """``declare`` as a :class:`Declaration`, the empty one when ``None``."""
     if declare is None:
@@ -1806,7 +1793,7 @@ class JointRefinement:
                  **retired):
         from .backend.api import check_backend
 
-        _refuse_retired_keywords("JointRefinement()", retired)
+        refuse_retired("JointRefinement()", retired, _RETIRED_KEYWORDS)
         declare = _joint_declaration(declare)
         check_backend(backend)
         check_choice("solver", solver, SOLVERS)
@@ -2393,7 +2380,7 @@ class JointRefinement:
             plan: RefinementPlan | PlanSpec | str | None = None,
             two_theta_limits=None, weights: list[float] | None = None,
             events=None, cancel=None, telemetry=None, label: str | None = None,
-            progress=None) -> RefinementResult:
+            progress=None, staged: bool | None = None) -> RefinementResult:
         """Run a staged joint refinement.
 
         With no ``plan`` the fit refines the parameters set to refine, as
@@ -2402,6 +2389,10 @@ class JointRefinement:
         the models before building the fit, or with :meth:`set_vary` and
         :meth:`use_preset`.  A row each pattern has takes its own pattern's
         setting; a column the patterns share takes the one they agree on.
+
+        ``staged=False`` frees everything the fit refines at once, in one
+        solve (WP-2341).  ``None`` and ``True`` both free it in stages:
+        :meth:`refit` is a joint fit's repeat, in one stage.
 
         ``events``, ``cancel``, ``telemetry``, ``label`` and ``progress`` mean
         what they mean on :meth:`Refinement.fit <rietx.refine.Refinement.fit>`
@@ -2484,7 +2475,10 @@ class JointRefinement:
             raise ValueError("a plan with no stages refines nothing: every "
                              "stage is a group of parameters to free, so an "
                              "empty list frees none")
+        check_staged(staged, plan)
         self._refuse_unhonoured_settings(plan, mode)
+        if staged is False:
+            plan = _all_at_once(plan)
         limits = _normalize_limits(two_theta_limits, n)
         # every pattern, since each has its own Rwp beside the pooled one
         for i, (d, lim) in enumerate(zip(data, limits, strict=True)):
@@ -5561,16 +5555,16 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
                  backend: str = "numpy", solver: str = DEFAULT_SOLVER,
                  events=None, cancel=None, telemetry=None,
                  label: str | None = None, progress=None,
-                 **retired) -> RefinementResult:
+                 staged: bool | None = None, **retired) -> RefinementResult:
     """One-shot joint refinement of ``structure`` against several ``data``/
     ``instruments`` pairs.  Functional wrapper over
     :class:`JointRefinement`; ``structure`` (one, or one per
     pattern), ``declare`` (WP-2300) and ``coordinates`` are its constructor's
     (WP-1325), as is ``variables``, the named quantities a
     ``basis="expression"`` equation refines (WP-1964), and ``mode``,
-    ``events``, ``cancel``, ``telemetry``, ``label`` and ``progress`` its
-    ``fit``'s."""
-    _refuse_retired_keywords("refine_joint()", retired)
+    ``events``, ``cancel``, ``telemetry``, ``label``, ``progress`` and
+    ``staged`` its ``fit``'s."""
+    refuse_retired("refine_joint()", retired, _RETIRED_KEYWORDS)
     check_mode(mode)
     ref = JointRefinement(structure, instruments, declare=declare,
                           coordinates=coordinates, variables=variables,

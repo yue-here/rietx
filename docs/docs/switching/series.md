@@ -57,15 +57,15 @@ Each GSAS-II control has a rietx argument:
 | the refinement flags, the same for every histogram | `plan=`, run whole on the first pattern |
 | instrument parameters read from an `.instprm` or `.prm` file, with no refinement flag set | the file read with `rx.read_gsas2_instprm` or `rx.read_gsas_prm`, or a calibration, passed as `instrument` with `plan="series_sample_refine"` |
 | Copy results to next histogram? | the default, `carry=["*"]`: each pattern starts from the one before |
-| the same box cleared, each histogram from the project's values | `carry=[]` with `refit="stages"`: each pattern starts from the starting models and walks the whole plan. GSAS-II starts a histogram's phase parameters from its own earlier sequential result when one is stored, and rietx keeps none between runs |
+| the same box cleared, each histogram from the project's values | `carry=[]` with `staged=True`: each pattern starts from the starting models and walks the whole plan. GSAS-II starts a histogram's phase parameters from its own earlier sequential result when one is stored, and rietx keeps none between runs |
 | Reverse order? | `direction="backward"`. `direction="both"` runs both orders and lists each parameter's gap between them in `SeriesResult.direction_gaps` |
 | the sequential results table | `series.to_table(paths=[...])` and `series.write_csv(path)`; `series.trajectory("phases.0.cell.a")` for one column |
 | a pseudo-variable over the table's columns | a derived path such as `qpa.<phase>` in `to_table`; other expressions have no rietx counterpart with an esd |
 
-After the first pattern, rietx collapses the plan into one stage by default (`refit="single"`), since a converged neighbour is a good start.
+After the first pattern, rietx collapses the plan into one stage by default, since a converged neighbour is a good start.
 GSAS-II refines every histogram with its whole set of flags at once.
-`refit="stages"` walks the whole plan on every pattern.
-On three patterns of a synthetic LaB₆ ramp, `carry=[]` with `refit="stages"` took 107 iterations against 68 for the default, and both gave the same lattice parameters to 10⁻⁶ Å.
+`staged=True` walks the whole plan on every pattern.
+On three patterns of a synthetic LaB₆ ramp, `carry=[]` with `staged=True` took 107 iterations against 68 for the default, and both gave the same lattice parameters to 10⁻⁶ Å.
 
 ## TOPAS
 

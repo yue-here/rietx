@@ -68,7 +68,7 @@ Never subtract a background, because that breaks the weights. Co-refine one: `rx
 
 **Before you free a parameter, and before you keep it, ask whether it is physically meaningful for this specimen and instrument**: what effect does it describe, and could that effect have this value? `ref.suggest(data)`, a t-ratio and ΔBIC say only whether the data respond to a parameter the model already has; they cannot see a missing phase, a wrong structure or an effect nobody declared. A better fit at an implausible value usually means another error is being absorbed, or that the data do not measure it: hold it at a physical value and look for the cause.
 
-Free parameters in groups, cumulatively, each group converged before the next (McCusker et al. 1999, *J. Appl. Cryst.* **32**, 36). `fit(data)` does this for rows you set: `ref.use_preset(…)`, then `ref.set_vary(globs)`. A second `fit` of a converged model runs one stage (`refit="stages"` walks it).
+Free parameters in groups, cumulatively, each group converged before the next (McCusker et al. 1999, *J. Appl. Cryst.* **32**, 36). `fit(data)` does this for rows you set: `ref.use_preset(…)`, then `ref.set_vary(globs)`. A second `fit` once converged runs one stage (`staged=True`: all; `False`: at once).
 
 | Preset (`rx.PLAN_INFO`) | When |
 |---|---|

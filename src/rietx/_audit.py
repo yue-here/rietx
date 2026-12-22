@@ -4103,7 +4103,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: the first warm attempt's GoF over the GoF of the pattern its "
                   "warm start came from (sequential.py _gof_over_seed), recorded on every warm "
                   "pattern and read by nothing: no threshold, no trigger, so a high value is "
-                  "the caller's to rerun with refit='stages' (WP-2080, the maintainer's ruling "
+                  "the caller's to rerun with staged=True (WP-2080, the maintainer's ruling "
                   "of 2026-11-16: a record, no automatic retry)")),
     Row("rietx.schemas.sequential.SeriesResult.code_counts", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: every per-pattern (code, where path) pair counted once per "
@@ -9457,7 +9457,7 @@ ROWS: tuple[Row, ...] = (
                   "same model and parameters. It moves brucite too, to a lower minimum of a "
                   "fit no route makes quotable, cell esd 0.09 A at best "
                   "(extend/brucite_lift.txt)")),
-    Row("rietx.refine.Refinement.fit:refit", "default", tier=2, ambiguity=1, value="single",
+    Row("rietx.refine.Refinement.fit:staged", "default", tier=2, ambiguity=1, value=None,
         evidence=("TOPAS, GSAS-II and FullProf run one solve of whatever is free from the "
                   "current values and stage nothing; a user stages a first approach by hand "
                   "(docs/practice.md § Staging and what a stage holds), so a re-fit in one "
@@ -9475,7 +9475,9 @@ ROWS: tuple[Row, ...] = (
                   "fit held starts cold, and one stage freeing brucite's March-Dollase "
                   "block ended 2.25 esd off the staged answer, so a plan releasing one runs "
                   "staged (ruled by the maintainer 2026-11-19, 'it is a cold start'). Ruled "
-                  "by the maintainer 2026-11-19, 'Yes, by default'")),
+                  "by the maintainer 2026-11-19, 'Yes, by default'. The argument was refit= until "
+                  "WP-2341; the maintainer ruled a first fit staged by default 2026-12-22, "
+                  "'Staged by default', with staged=False the way to free everything at once")),
     Row("rietx.refine.Refinement.fit:two_theta_limits", "default", tier=2, ambiguity=1, value=None,
         evidence=("GSAS-II 5.8.4 GSASIIdataGUI.py:2192-2201: a histogram's Limits default to the "
                   "full data range on import (checked)"
@@ -9586,7 +9588,7 @@ ROWS: tuple[Row, ...] = (
                   "same model and parameters. It moves brucite too, to a lower minimum of a "
                   "fit no route makes quotable, cell esd 0.09 A at best "
                   "(extend/brucite_lift.txt)")),
-    Row("rietx.refine.refine:refit", "default", tier=2, ambiguity=1, value="single",
+    Row("rietx.refine.refine:staged", "default", tier=2, ambiguity=1, value=None,
         evidence=("TOPAS, GSAS-II and FullProf run one solve of whatever is free from the "
                   "current values and stage nothing; a user stages a first approach by hand "
                   "(docs/practice.md § Staging and what a stage holds), so a re-fit in one "
@@ -9604,7 +9606,9 @@ ROWS: tuple[Row, ...] = (
                   "fit held starts cold, and one stage freeing brucite's March-Dollase "
                   "block ended 2.25 esd off the staged answer, so a plan releasing one runs "
                   "staged (ruled by the maintainer 2026-11-19, 'it is a cold start'). Ruled "
-                  "by the maintainer 2026-11-19, 'Yes, by default'")),
+                  "by the maintainer 2026-11-19, 'Yes, by default'. The argument was refit= until "
+                  "WP-2341; the maintainer ruled a first fit staged by default 2026-12-22, "
+                  "'Staged by default', with staged=False the way to free everything at once")),
     Row("rietx.refine.refine:two_theta_limits", "default", tier=2, ambiguity=1, value=None,
         evidence=("GSAS-II 5.8.4 GSASIIdataGUI.py:2192-2201: a histogram's Limits default to the "
                   "full data range on import (checked)"
@@ -9794,8 +9798,8 @@ ROWS: tuple[Row, ...] = (
                   "0.03 esd at most (extend/ramp_flags.txt). "
                   "GSAS-II and EasyDiffraction fit every pattern "
                   "of a series with one vary list (docs/practice.md § Sequential refinement)")),
-    Row("rietx.sequential.SequentialRefinement.fit:refit", "default", tier=2, ambiguity=1,
-        value="single",
+    Row("rietx.sequential.SequentialRefinement.fit:staged", "default", tier=2, ambiguity=1,
+        value=None,
         evidence=("a warm rung fits in one stage freeing the set its neighbour's fit "
                   "converged; GSAS-II and EasyDiffraction fit every pattern of a series with "
                   "one vary list (checked in source), FullProf reuses one set of codes for "
@@ -9805,7 +9809,7 @@ ROWS: tuple[Row, ...] = (
                   "compositions (one family, development data): 904 iterations against "
                   "1623 staged and 2863 unchained, RMS |dW| 2.26 against 2.27 wt % "
                   "(SequentialRefinement.fit docstring). Against: under a plan freeing U, V "
-                  "and W the round-robin chain sat 1.04-1.29x above 'stages' in Rwp with no "
+                  "and W the round-robin chain sat 1.04-1.29x above staged=True in Rwp with no "
                   "reseed, a collapse every pattern shares (same docstring; Rwp, so a worse "
                   "minimum and not a measured accuracy loss); on cost the trigger series "
                   "stages cheaper, 1253 against 1603 nfev (WP-1127; 2003-batch/rows.json); "

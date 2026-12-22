@@ -87,9 +87,9 @@ FIRST_RUNG_FACTOR = 3.0
 #: is the answer plan rather than a bet.
 CASES = {
     "trigger": (lambda: _trigger_series(), "single"),
-    "trigger-stages": (lambda: _trigger_series(refit="stages"), "stages"),
+    "trigger-stages": (lambda: _trigger_series(staged=True), "stages"),
     "cpd": (lambda: _cpd_series(), "single"),
-    "cpd-stages": (lambda: _cpd_series(refit="stages"), "stages"),
+    "cpd-stages": (lambda: _cpd_series(staged=True), "stages"),
 }
 
 

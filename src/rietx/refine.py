@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 from . import _writer, runs
 from ._about import DIST_NAME
-from ._nearmiss import check_choice, did_you_mean
+from ._nearmiss import check_choice, did_you_mean, refuse_retired
 from .backend.api import backend_dtype_note
 from .background.diagnostics import (
     STEPS_PER_FWHM_MIN,
@@ -240,7 +240,7 @@ from .schemas.results import (
 )
 from .schemas.sequential import _rejected
 from .schemas.structure import Phase, Structure
-from .strategy.refit import REFIT_MODES, _collapse
+from .strategy.refit import RETIRED_FIT_KEYWORDS, _all_at_once, _collapse, check_staged
 from .strategy.staged import (
     CLOSING_STAGE_NAME,
     CORRELATION_GUARD,
@@ -922,7 +922,7 @@ def _unsupported_phase_paths(model: AnyCompiledModel, table: ParameterTable,
 
     Every currently free structural path, not only the ones this stage turned
     on: staging is cumulative, so a cell freed two stages ago is still refining
-    against nothing, and the ``refit="single"`` collapse — one stage carrying
+    against nothing, and a re-fit's collapse — one stage carrying
     the whole plan — is exactly the shape the ramp that motivated this ran.
 
     ``support`` is the significance vector when a caller has already measured
@@ -4392,12 +4392,14 @@ class Refinement:
         return hits
 
     def _write_vary(self, globs: list[str], vary: bool | None, *,
-                    record_unchanged: bool = True
+                    record_unchanged: bool = True, release: bool = False
                     ) -> tuple[list[str], list[str]]:
         """:meth:`set_vary`'s work, its warnings returned rather than given.
 
         :meth:`hold` words its own, so it takes them back instead, and passes
         ``record_unchanged=False``: a hold that changed nothing records no node.
+        ``release`` also takes the rows out of what the last stage left free,
+        which the GUI's cleared box asks for: its ticks are that state.
         """
         table = self._working_table()
         self._refuse_unknown_literals(globs, table)
@@ -4434,8 +4436,10 @@ class Refinement:
         for path in targets:
             if is_variable_path(path):
                 self._variables[path[len(VAR_PREFIX):]].vary = vary
-        new = self._working_table()
         named = set(matched)
+        if release:
+            self._free_paths = [p for p in self._free_paths if p not in named]
+        new = self._working_table()
         hits = [e.path for e in new.entries
                 if before.get(e.path) != (new.setting(e.path), e.vary)
                 and (e.path in named or (e.tie is None and not e.locked))]
@@ -7253,8 +7257,8 @@ class Refinement:
             two_theta_limits: tuple[float, float] | None = None,
             events=None, cancel=None, telemetry=None, label: str | None = None,
             stage_reports: bool = False, progress=None,
-            refit: str = "single") -> RefinementResult:
-        """Refine the parameters set to refine, or run a named plan.
+            staged: bool | None = None, **retired) -> RefinementResult:
+        """Refine the parameters you set, or run a named plan.
 
         ``plan`` — ``None`` (the default) refines exactly the parameters set
         to refine, ``set_vary(paths, True)`` or :meth:`use_preset`, and no
@@ -7268,7 +7272,18 @@ class Refinement:
         its stages say what refines and when, and a parameter fixed with
         ``set_vary(paths, False)`` stays fixed under it.
 
-        ``refit`` — what a **re-fit** runs (WP-2224).  A fit is a re-fit when
+        ``staged`` — ``False`` frees everything the fit refines at once, in one
+        solve.  The default, ``None``, frees it in stages, and repeats a
+        converged fit in one; ``True`` uses the stages there too.  Stages take
+        about twice the time and reach the answer from a poorer start: on eight
+        standards with every parameter set in one call, 24 of 24 staged fits
+        ended within 1 % of the best χ² and 8 of 24 all-at-once fits did
+        (WP-2341 § Measured; data the package was developed on).  A plan's
+        ``Stage.seed`` starts are not applied when everything is freed at once,
+        and a plan with a ``turn_off`` refuses ``False``.  A series and a joint
+        fit take the same argument.
+
+        A fit is a **repeat** (WP-2224) when
         the working state is exactly where an accepted fit of this same
         pattern left it: the same pattern arrays and σ, the same ``mode``, the
         same fitted channels, and no value written since (a ``set_values``,
@@ -7277,8 +7292,8 @@ class Refinement:
         may change, and so may the free set (``set_vary``, ``hold``, ``tie``),
         as long as the plan frees nothing that fit's plan left fixed: a
         parameter the converged fit held starts cold, so a plan releasing one
-        runs in stages, and :meth:`summary` names what it released.  Under
-        ``"single"`` (the default) a re-fit runs the plan
+        runs in stages, and :meth:`summary` names what it released.  By
+        default a repeat runs the plan
         collapsed into one stage, ``warm_refit``, which frees every glob the
         plan frees at once: the staged turn-on order exists to bring a cold
         model into the right basin, and a converged one is already there.
@@ -7288,11 +7303,8 @@ class Refinement:
         one-stage fit is rejected (it diverged or carries an
         ``error``-level code), it is discarded, the models go back to where
         it started, the staged plan runs from there, and the result carries
-        ``WARM_REFIT_REJECTED``.  ``"stages"`` runs the plan as a first fit
-        does.  A first fit, and a plan with a stage that fixes
-        (``Stage.turn_off``), always run the plan.  A series' ``refit=`` is
-        the same choice made per pattern
-        (:meth:`~rietx.sequential.SequentialRefinement.fit`).
+        ``WARM_REFIT_REJECTED``.  A plan with a stage that fixes
+        (``Stage.turn_off``) always runs in stages.
 
         ``events`` — optional per-iteration telemetry: a path (JSONL appended),
         a callable (called per event dict), or an
@@ -7354,11 +7366,12 @@ class Refinement:
         McCusker turn-on order *is* the bootstrap ladder — so prepending one
         reproduced stage 1's report to three decimals.)
         """
+        refuse_retired("fit()", retired, RETIRED_FIT_KEYWORDS)
         _refuse_read_only(self._read_only, "fit")
         check_mode(mode)
         plan = (self._plan_from_flags(mode) if plan is None
                 else resolve_plan(plan, mode, self.instrument.geometry.kind))
-        check_choice("refit", refit, REFIT_MODES)
+        check_staged(staged, plan)
         # a refine setting the plan cannot honour is refused here, before
         # anything moves (WP-2341, clauses 3 and 9)
         self._refuse_unhonoured_settings(plan, mode)
@@ -7370,7 +7383,7 @@ class Refinement:
         self._before_write()
         # read before anything moves, then dropped: a fit that raises part way
         # has moved the values, and one that returns writes its own below
-        converged_here = (refit == "single" and self._refit_key is not None
+        converged_here = (staged is None and self._refit_key is not None
                           and self._refit_frees is not None
                           # an empty plan reaches ``_fit_pass``'s own refusal
                           and bool(plan.stages)
@@ -7387,7 +7400,7 @@ class Refinement:
         released = (sorted(self._plan_frees(plan) - self._refit_frees)
                     if converged_here else [])
         is_refit = converged_here and not released
-        self._refit_how = released or None
+        self._refit_how = "asked" if staged is False else released or None
         self._refit_key = None
         self._refit_frees = None
         owns_split = self._decide_orbit_split()
@@ -7399,6 +7412,8 @@ class Refinement:
             claim = self._hold_project()
             if is_refit:
                 result = self._fit_refit(data, mode=mode, plan=plan, **kw)
+            elif staged is False and plan.stages:
+                result = self._fit_plan(data, mode=mode, plan=_all_at_once(plan), **kw)
             else:
                 result = self._fit_plan(data, mode=mode, plan=plan, **kw)
             self._refit_plan = plan if is_refit else None
@@ -7454,7 +7469,7 @@ class Refinement:
     def _plan_from_free(self, mode: Mode) -> RefinementPlan | None:
         """The rows that stand free now, in a flag-driven fit's order.
 
-        The GUI's Together: its ticks show the free state, which a named plan
+        The GUI's Refine ticked: its ticks show the free state, which a named plan
         writes too, and not the refine setting alone (WP-2341).  ``None`` where
         nothing free may refine under ``mode``.
         """
@@ -7568,7 +7583,7 @@ class Refinement:
         design 3).  A rejected one-stage fit is discarded: its nodes stay in
         the tree, marked ``refit_discarded``, and the head, the models and the
         free set go back to where it started, so the staged plan runs from the
-        same converged state a first-fit-style ``refit="stages"`` would.
+        same converged state a first-fit-style ``staged=True`` would.
 
         **One run directory for the job** (WP-1403), as the Le Bail
         alternation does it: the stream and recorder are built here and each
@@ -9599,8 +9614,11 @@ class Refinement:
         if how == "single" and self._refit_plan is not None:
             return (f"plan: one stage ({', '.join(s.name for s in plan.stages)}), "
                     f"because the model had already converged on this pattern. "
-                    f"refit=\"stages\" runs "
+                    f"staged=True runs "
                     f"{', '.join(s.name for s in self._refit_plan.stages)} in turn.")
+        if how == "asked":
+            return (f"plan: one stage ({', '.join(s.name for s in plan.stages)}), "
+                    "because staged=False frees everything at once.")
         if how == "fallback":
             return (f"plan: {', '.join(s.name for s in plan.stages)}, in stages, "
                     f"after the one-stage re-fit was discarded.")
@@ -16951,8 +16969,9 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
            backend: str = "numpy", solver: str = DEFAULT_SOLVER,
            history: bool | str | Path | RefinementTree = False,
            events=None, cancel=None, telemetry=None,
-           label: str | None = None, refit: str = "single") -> RefinementResult:
-    """One-shot functional API: ``refine(data, structure, instrument)``.
+           label: str | None = None, staged: bool | None = None,
+           **retired) -> RefinementResult:
+    """One-shot fit: ``refine(data, structure, instrument)``.
 
     History defaults to *off* here: this call discards the ``Refinement``, so
     an in-memory tree would be unreachable.  Pass a path to keep one.
@@ -16965,9 +16984,10 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
     so a batch written as a loop over ``refine`` is the case with nothing else
     to tell its runs apart.
 
-    ``refit`` is :meth:`Refinement.fit`'s too.  A new ``Refinement`` has no
-    fit behind it, so it acts only when ``history`` is a tree whose head is
-    an accepted fit of ``data`` at exactly these models' values (WP-2224).
+    ``staged`` is :meth:`Refinement.fit`'s too: ``False`` frees everything at
+    once.  A new ``Refinement`` has no fit behind it, so it repeats one only
+    when ``history`` is a tree whose head is an accepted fit of ``data`` at
+    exactly these models' values (WP-2224).
 
     Telemetry matters more here than anywhere, for the same reason history
     defaults off: this call discards the ``Refinement``, so **the run directory
@@ -16975,9 +16995,10 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
     derive a project from, so the run lands under the working directory unless
     ``telemetry=`` names somewhere else.
     """
+    refuse_retired("refine()", retired, RETIRED_FIT_KEYWORDS)
     check_mode(mode)
     ref = Refinement(structure, instrument, backend=backend, solver=solver,
                      history=history)
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=two_theta_limits,
                    events=events, cancel=cancel, telemetry=telemetry, label=label,
-                   refit=refit)
+                   staged=staged)

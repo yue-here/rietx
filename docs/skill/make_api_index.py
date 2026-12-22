@@ -778,6 +778,8 @@ def _signature(obj, *, drop_self: bool) -> str:
     for i, p in enumerate(sig.parameters.values()):
         if i == 0 and drop_self and p.name in ("self", "cls"):
             continue
+        if p.kind is p.VAR_KEYWORD and p.name == "retired":
+            continue  # takes a retired keyword only to name its replacement
         if p.kind is p.POSITIONAL_ONLY:
             pos_only_open = True
         elif pos_only_open:

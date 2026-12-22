@@ -397,11 +397,11 @@ def _joint_ref(**kw):
     return rx.JointRefinement(structure, [instrument, instrument.model_copy(deep=True)], **kw)
 
 
-@pytest.mark.parametrize("refit", ["single", "stages"])
-def test_a_series_refines_its_models_flags_and_lands_where_the_plan_does(refit):
+@pytest.mark.parametrize("staged", [None, True, False])
+def test_a_series_refines_its_models_flags_and_lands_where_the_plan_does(staged):
     data = [synthesize()] * 2
-    flags = rx.refine_sequential(data, *_flagged_models(), refit=refit, telemetry=False)
-    plan = rx.refine_sequential(data, *perturbed_models(), refit=refit, telemetry=False,
+    flags = rx.refine_sequential(data, *_flagged_models(), staged=staged, telemetry=False)
+    plan = rx.refine_sequential(data, *perturbed_models(), staged=staged, telemetry=False,
                                 plan="mccusker_default")
     for a, b in zip(flags.entries, plan.entries, strict=True):
         assert a.status == b.status == "converged"
@@ -605,3 +605,73 @@ def test_the_refusal_of_a_fixed_profile_names_the_call_that_extracts(mode, plan)
         ref.fit(synthesize(), mode=mode)
     result = ref.fit(synthesize(), mode=mode, plan=plan, telemetry=False)
     assert result.status == "converged" and not _refined(result)
+
+
+# --- staged= -----------------------------------------------------------------
+
+def _all_at_once_stages(result):
+    return [s.name for s in result.stages]
+
+
+def test_staged_false_frees_every_flagged_row_in_one_stage():
+    """The first fit too, where the default walks the stages."""
+    data, runs = synthesize(), {}
+    for staged in (None, False):
+        ref = Refinement(*_flagged_models())
+        ref.fit(data, staged=staged)
+        runs[staged] = ref
+    assert len(runs[None].result_.stages) > 2
+    assert _all_at_once_stages(runs[False].result_) == ["all_at_once"]
+    free = [{p.path for p in r.result_.parameters} for r in runs.values()]
+    assert free[0] == free[1]
+    assert "staged=False" in runs[False].summary()
+    assert runs[False].result_.statistics.rwp == pytest.approx(
+        runs[None].result_.statistics.rwp, abs=1e-4)
+
+
+def test_staged_true_walks_the_stages_on_a_converged_model():
+    ref = Refinement(*_flagged_models())
+    data = synthesize()
+    ref.fit(data)
+    first = _all_at_once_stages(ref.result_)
+    ref.fit(data)
+    assert _all_at_once_stages(ref.result_) == ["warm_refit"]
+    ref.fit(data, staged=True)
+    assert _all_at_once_stages(ref.result_) == first
+
+
+def test_staged_false_runs_a_named_plan_at_once_too():
+    ref = Refinement(*perturbed_models())
+    ref.fit(synthesize(), plan="mccusker_default", staged=False)
+    assert _all_at_once_stages(ref.result_) == ["all_at_once"]
+
+
+def test_staged_false_refuses_a_plan_that_fixes_something_partway():
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("a", ["phases.*.scale", "instrument.background.*"]),
+        rx.Stage("b", ["phases.*.cell.*"], turn_off=["instrument.background.*"])])
+    ref = Refinement(*perturbed_models())
+    before = ref.structure.phases[0].scale.value
+    with pytest.raises(ValueError, match="turn_off|fixes"):
+        ref.fit(synthesize(), plan=plan, staged=False)
+    assert ref.structure.phases[0].scale.value == before
+
+
+def test_staged_false_in_a_series_and_a_joint_fit():
+    data = synthesize()
+    series = rx.refine_sequential([data] * 2, *_flagged_models(), staged=False,
+                                  telemetry=False)
+    assert [e.status for e in series.entries] == ["converged"] * 2
+    joint = _joint_ref()
+    joint.fit([data, data], plan="mccusker_default", staged=False)
+    assert _all_at_once_stages(joint.result_) == ["all_at_once"]
+
+
+@pytest.mark.parametrize("call", [
+    lambda d: Refinement(*_flagged_models()).fit(d, refit="stages"),
+    lambda d: rx.refine(d, *_flagged_models(), refit="single"),
+    lambda d: rx.refine_sequential([d], *_flagged_models(), refit="stages"),
+])
+def test_the_retired_refit_names_its_replacement(call):
+    with pytest.raises(TypeError, match="staged=True for refit='stages'"):
+        call(synthesize())

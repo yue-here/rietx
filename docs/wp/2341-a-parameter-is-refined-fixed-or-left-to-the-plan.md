@@ -500,7 +500,7 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
   column is nil at zero, so nothing after can say whether the data want it. The restart
   asks once, and the solve returns to zero where they do (corundum).
   Both rows wait on Yue: neither has his dated approval.
-- An unticked box in the GUI is a person's "no" until D5 draws three states, so Together
+- An unticked box in the GUI is a person's "no" until D5 draws three states, so Refine ticked
   runs the ticked rows and does not ask about an unticked background or scale.
 - A calibration arrives fixed: ruled (Q3 below). Named practice: GSAS-II, FullProf.
 
@@ -510,6 +510,11 @@ None open. The three entries were folded on 2026-12-21: see that day's handover 
 
 ## Rulings
 
+- **2026-12-22, Yue**, shown two sketches of the action bar (two buttons, or one button beside a
+  choice) with `staged=` in Python, verbatim: "2 buttons look reasonable. Just to confirm, does
+  this maintain the Python API as the first class user?" So the bar holds Run plan and Refine
+  ticked. Each is one Python call, and the GUI does nothing Python cannot. That made
+  `Project.fit()` follow the flags too, where it ran the stored plan.
 - **2026-12-22, Yue**, on the GUI's two Refine buttons, verbatim: "I think what a user would
   expect is either the refinement is proceeding according to their ticked parameters, or there
   is a button which explicitly runs in this semi-automatic mode. which doesn't use LLM judgment
@@ -959,6 +964,8 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       in the package's order; Staged is refused in the page's words where a ticked row is in no
       stage. The GUI's own default stays Staged, with `mccusker_default` where the project
       stores no plan, and its Console says that call.
+- [x] F9. `staged=` replaces `refit=`; `Project.fit()` follows the flags; the GUI has Run plan and
+      Refine ticked, with an In stages box, in place of Refine and its choice (ruled 2026-12-22).
 - [ ] F6. Measure the order of the families no preset places. `ParameterFamily.joins` puts
       them beside the families they act with, or last (occupancy, variables), unmeasured.
 - [ ] F7. A Pawley fit whose every flag is fixed on purpose, to refine the intensities
@@ -991,6 +998,32 @@ measured number.
   (the package's per-stage hold).
 
 ## Handover log
+
+### 2026-12-22 (3rd session) — two buttons, each one Python call
+
+The window now has two ways to refine, and neither depends on a choice made earlier. Refine
+ticked refines what is ticked and nothing else. Run plan lets the project's plan choose. A tick
+box beside the first refines everything at once. In Python the same three are `fit()`,
+`fit(staged=False)` and `fit(plan=…)`, on a project as on a refinement.
+
+- **Done.** F9. `strategy/refit.py` holds the one check of `staged`; `_nearmiss.refuse_retired`
+  answers `refit=`. The run route takes `staged`, and says `by_settings` where `p.fit()` alone
+  gives the same run, which is when the Console prints it. `series.json` keeps its `refit` field.
+- **Found on the way.** Clearing a box a plan had ticked did nothing: the page wrote `None`, and the
+  row stayed in what the last stage left free, so it still refined. The page's write now also takes
+  it out of that set (`Refinement._write_vary(release=True)`). `set_vary(path, None)` in Python is
+  as it was. The Console prints that call for a cleared box, which is right for the next
+  `p.fit()`, and the page's own refine is what the difference reaches.
+- **Settled by Claude.** `staged` over `simultaneous`, since one word then has a true and a false
+  (practice: a boolean names the usual state). A group's stage badge is gone (inventory row 97):
+  with both runs always offered, a tick always says what Refine ticked does. The empty graph
+  offers Run plan, since a new project may have no tick. ⌘⏎ and `r` press Refine ticked.
+  Its words stay the same with edits pending. `plan none` leaves the text document, unreleased.
+  A lone stage run marks neither button; the status bar names it.
+- **Measured.** A Suortti roughness freed at b = 0 with `staged=False` is not stuck: its column is
+  live and Rwp matches the staged fit.
+- **Next.** Yue looks at the window and rules the merge of #2464, which changes what `fit()`,
+  `Project.fit()` and a series with no plan do. Then F6 to F8.
 
 ### 2026-12-22 (2nd session) — a hold in a joint fit holds, and a stage says what it stopped
 
