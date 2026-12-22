@@ -150,6 +150,22 @@ def test_the_atom_a_model_lacks_is_the_top_difference_peak(nac_noiseless):
     assert top.nearest_distance > 1.5
 
 
+def _own_pattern(structure, instrument=None, tt=None):
+    """``structure`` compiled on ``instrument`` against its own noiseless pattern."""
+    if instrument is None:
+        instrument = rx.Instrument.debye_scherrer(wavelength=WAVELENGTH)
+        instrument.source.dispersion = None
+    tt = np.linspace(2.0, 24.0, 6000) if tt is None else tt
+    table = ParameterTable(structure, instrument)
+    values = table.decode(table.x0())
+
+    def _compile(y):
+        return compile_model(structure, instrument, PatternData(
+            two_theta=tt.tolist(), intensity=np.asarray(y).tolist()), mode="rietveld")
+
+    return _compile(_compile(np.zeros(len(tt))).evaluate(values)), values
+
+
 def _self_partition(cif, **kw):
     """A structure's maps from its own noiseless pattern."""
     structure = rx.Structure.from_cif(str(DATA / cif))
@@ -325,9 +341,57 @@ def test_a_reflection_centred_off_the_data_stays_out_of_the_maps():
     on_data = centre <= tt[-1]
     assert (~on_data).sum() > 4  # the positive arm: the compile holds such rows
     assert maps.n_reflections == on_data.sum()
-    assert maps.n_unobserved == (~on_data).sum()
+    assert (maps.n_off_data, maps.n_unobserved) == ((~on_data).sum(), 0)
     assert maps.d_min == d[on_data].min()
     assert maps.difference.sigma < 0.02 * maps.observed.sigma  # 0.22 with them in
+
+
+def test_a_weak_harmonic_does_not_measure_a_reflection_for_the_maps():
+    """λ/2 at 1 % puts reflections to half the primary's d_min on the data, each
+    as counts under a line of 1 % of its intensity.  On a public BT-1 pattern
+    fitted with its harmonic that gave 499 reflections for the primary's 79, and
+    a missing atom's peak fell from first to 62nd."""
+    structure = _nac_structure()
+    single = fourier_maps_from_model(*_own_pattern(structure), structure)
+    instrument = rx.Instrument.debye_scherrer(wavelength=WAVELENGTH)
+    instrument.source.dispersion = None
+    instrument.source.lines.append(instrument.source.lines[0].model_copy(deep=True))
+    instrument.source.lines[1].wavelength.value = WAVELENGTH / 2.0
+    instrument.source.lines[1].weight.value = 0.01
+    both = fourier_maps_from_model(*_own_pattern(structure, instrument), structure)
+    assert both.n_off_data > 3 * single.n_reflections  # they are compiled
+    assert (both.n_reflections, both.d_min) == (single.n_reflections, single.d_min)
+
+
+def test_a_flat_topped_line_is_measured_by_its_box_and_not_its_width():
+    """A monochromator box 0.4° wide on a line of 0.05° FWHM spans four 0.1°
+    channels wherever its centre falls; read by the FWHM alone, three in four
+    of the reflections inside the data looked unmeasured."""
+    from rietx.schemas.common import Parameter
+
+    structure = _nac_structure()
+    instrument = rx.Instrument.debye_scherrer(wavelength=1.5406)
+    instrument.source.dispersion = None
+    instrument.profile.w.value, instrument.profile.x.value = 0.05 ** 2, 0.0
+    instrument.profile.box_a = Parameter(value=0.4)
+    model, values = _own_pattern(structure, instrument, np.arange(10.0, 100.0, 0.1))
+    maps = fourier_maps_from_model(model, values, structure)
+    centre = np.asarray(model.phase_peaks(0, values)[0][0])
+    inside = (centre > 10.3) & (centre < 99.6)
+    assert inside.sum() > 100
+    assert maps.n_reflections >= inside.sum()
+
+
+def test_a_range_that_holds_no_peak_says_so():
+    """Tails reach the range, so the partition gives shares and "no reflection
+    has an observed share" was not the reason."""
+    structure = _nac_structure()
+    full, values = _nac_model(structure)
+    centre = np.sort(np.asarray(full.phase_peaks(0, values)[0][0]))
+    k = int(np.argmax(np.diff(centre)))
+    between = np.linspace(centre[k] + 0.2, centre[k + 1] - 0.2, 200)
+    with pytest.raises(ValueError, match="hold less than 50% of the intensity"):
+        fourier_maps_from_model(*_own_pattern(structure, tt=between), structure)
 
 
 def test_a_time_of_flight_bank_is_refused():

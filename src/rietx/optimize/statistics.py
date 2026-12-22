@@ -1547,23 +1547,6 @@ def measured_mask(tt: np.ndarray, position: np.ndarray, fwhm: np.ndarray
     return valid & (nearest <= 0.5 * width)
 
 
-def measured_reflections(model: "CompiledModel", values: dict[str, float],
-                         ip: int) -> np.ndarray:
-    """Which of phase ``ip``'s reflections the fitted grid measured, (N,) bool.
-
-    A reflection counts when **any** of its emission lines passes
-    :func:`measured_mask`: the rule :func:`count_unique_reflections` counts by,
-    as a mask for a caller that needs each reflection's own answer (a Fourier
-    map, WP-1901).  The compiled list also holds reflections centred past the
-    ends of the range, whose tails reach in.
-    """
-    seen = np.zeros(len(model.phases[ip].reflections), dtype=bool)
-    for line in model.phase_peaks(ip, values):
-        widths = [np.asarray(w, dtype=np.float64) for w in line[1:-1]]
-        seen |= measured_mask(model.grid, line[0], model.peak_fwhm(*widths))
-    return seen
-
-
 def count_unique_reflections(model: "CompiledModel",
                              values: dict[str, float]) -> int:
     """Unique reflections this pattern measured, summed over phases (WP-1071).
