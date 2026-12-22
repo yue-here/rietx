@@ -607,6 +607,46 @@ def test_a_transforms_loop_is_refused_by_its_rows_sources(tmp_path, kind, flat):
     assert _read_with_codes(beside) == stated
 
 
+@pytest.mark.parametrize("case", ["author", "author, lone CR", "description",
+                                  "source", "matrix", "matrix, same line",
+                                  "single beside OG"])
+def test_a_latin_1_file_is_judged_by_its_magnetic_items(tmp_path, case):
+    """A magCIF saved in Latin-1, its accent in one item or another.
+
+    The search for the other spellings asked gemmi for every value of the
+    block, so an accented author name beside no ``transform_BNS_Pp_abc``
+    raised ``UnicodeDecodeError`` on a file that read before.  It reads as the
+    file with no transform does, and so does an accented ``.description`` in a
+    loop read past.  Nothing that may be the BNS transform is lost with the
+    bytes: a ``.source`` that is not UTF-8 names no reference, and a matrix
+    beside the author's name, one with an accent of its own that shares its
+    line with another item, and a single item beside an OG loop all refuse.
+    """
+    author = "_audit_author_name  'Rodr\u00edguez-Carvajal, J.'"
+    loop = _transforms_loop([("1", *_OG_ROW, "'r\u00e9f\u00e9rence OG'")],
+                            ("id", "Pp_abc", "source", "description"),
+                            "_space_group_magn_transforms.")
+    replacement = {
+        "author": author, "description": loop,
+        # one value to gemmi, two lines to a reader of text
+        "author, lone CR": f"{author}\n_audit_creation_method 'a\rb'",
+        "source": loop.replace(" OG ", " 'OG\u00e9' "),
+        "matrix": f"{author}\n_space_group_magn.transform_BNS_Pp "
+                  f"{_SPELLINGS['_space_group_magn.transform_BNS_Pp']}",
+        "matrix, same line": "_audit_creation_method x "
+                             "_space_group_magn.transform_BNS_Pp '\u00e9'",
+        "single beside OG": loop + "_space_group_magn_transforms.Pp '\u00e9'"
+    }[case]
+    path = _cr2wo6(tmp_path, replacement, case)
+    path.write_bytes(path.read_bytes().decode("utf-8").encode("latin-1"))
+    if case.startswith(("author", "description")):
+        assert _read_with_codes(path) == _read_with_codes(
+            _cr2wo6(tmp_path, "", "none"))
+    else:
+        with pytest.raises(magcif.MagCifError, match="BNS transform only in"):
+            _read_cr2wo6(path)
+
+
 def test_the_bns_matrix_refuses_beside_a_loop_read_past(tmp_path):
     """The matrix ``transform_BNS_Pp`` is always the BNS transform, so it
     refuses beside a loop of OG rows; the refusal names the matrix alone,
