@@ -757,6 +757,11 @@ def test_one_cause_gives_one_finding_and_a_replay_reads_the_stage_record():
     flagged = {p.path for p in result.parameters if p.at_bound is True}
     assert flagged == _bound_hit_paths(result, node.diagnostics)
     assert "phases.1.scale" in flagged
+    # with no FLOOR_HIT left on the result, the interval still reads the
+    # floor the scale sits on as its lower end, one-sided
+    interval = ref.profile_interval(data, "phases.1.scale", max_refits=1)
+    assert interval.one_sided
+    assert (interval.lower, interval.lower_stop) == (0.0, "bound")
     again = replay(tree, node.id, data)
     assert not [d for d in again.diagnostics if d.code == "FLOOR_HIT"]
     (told_again,) = [d for d in again.diagnostics

@@ -474,7 +474,7 @@ TOUCHING = {"u": 9e-4, "v": -1.8e-4, "w": 9e-6, "x": 2e-3}
 
 
 @pytest.fixture(scope="module")
-def touching():
+def touching_fit():
     structure, ins = _models(true=True)
     for name, value in TOUCHING.items():
         getattr(ins.profile, name).value = value
@@ -487,7 +487,12 @@ def touching():
     data = PatternData(two_theta=model.tt.tolist(), intensity=y.tolist())
     structure, ins = _models(true=False)
     ref = Refinement(structure, ins, history=False)
-    return ref.fit(data, plan=PLAN, telemetry=False)
+    return ref, data, ref.fit(data, plan=PLAN, telemetry=False)
+
+
+@pytest.fixture(scope="module")
+def touching(touching_fit):
+    return touching_fit[2]
 
 
 def test_the_widths_a_gaussian_row_holds_are_named_and_read_at_bound(touching):
@@ -511,3 +516,28 @@ def test_the_widths_a_gaussian_row_holds_are_named_and_read_at_bound(touching):
     assert rows["instrument.profile.x"].at_bound is False
     assert not [d for d in result.diagnostics if d.code in ("BOUND_HIT", "FLOOR_HIT")]
     assert {p.path for p in result.parameters if p.at_bound} == set(held)
+
+
+def test_a_width_a_gaussian_row_holds_is_profiled_on_both_sides(touching_fit):
+    """No end of U, V or W is pinned at its value, though each reads
+    ``at_bound`` True (WP-2018 Q4).
+
+    The Γ_G² row holds U·tan²θ + V·tanθ + W, a combination: none of the three
+    is on a limit of its own, and pinned one esd toward the side the row
+    holds, the others refit inside the cut (U 0.95, W 0.29 against 5.7).
+    The result records no side for such a row, so ``profile_interval``
+    walks both sides at the two-sided quantile.  Before, the nearer-limit
+    fallback for an unsigned finding pinned U's upper end and V's and W's
+    lower ends at the value, U's on the open side of the row, since no
+    finding on the result names the row's paths and the declared box is
+    ±32400 either way.
+    """
+    ref, data, result = touching_fit
+    for k in "uvw":
+        path = f"instrument.profile.{k}"
+        assert next(p for p in result.parameters if p.path == path).at_bound is True
+        interval = ref.profile_interval(data, path, max_refits=1)
+        assert interval.at_bound is True and interval.one_sided is False, path
+        assert "bound" not in (interval.lower_stop, interval.upper_stop), path
+        probes = [p.value for p in interval.points]
+        assert min(probes) < interval.value < max(probes), path

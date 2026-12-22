@@ -5936,7 +5936,9 @@ class Refinement:
         Moolgavkar, 1988).
 
         A row on its bound gets a **one-sided** interval: the bound is one
-        end, and the other is at Δχ² = 2.71 × χ²_red × f² at 95 %.  Any other
+        end, and the other is at Δχ² = 2.71 × χ²_red × f² at 95 %.  A row
+        ``CONSTRAINT_ACTIVE``'s rows hold is on no bound of its own, and is
+        two-sided.  Any other
         row gets a two-sided one at Δχ² = 3.84 × χ²_red × f², f the fit's
         ``esd_inflation``, so on a quadratic profile its ends are the value ±
         1.96 esd.  ``level`` sets both quantiles.  Each side steps outward by

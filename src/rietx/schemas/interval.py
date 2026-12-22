@@ -124,7 +124,9 @@ class ParameterInterval(Base):
     mirror image)
     (``StageResult.moment_angle_tests``, WP-1929), whose profile steps from
     the half-width that record carries instead.  ``one_sided`` is ``True`` when
-    ``at_bound`` is, and for a moment's modulus on 0 whose sign the data
+    ``at_bound`` is, bar a row an inequality row alone holds
+    (``CONSTRAINT_ACTIVE``), which sits on no limit of its own and is
+    two-sided, and for a moment's modulus on 0 whose sign the data
     cannot see (WP-2060): the bound is one end, and the other is where the
     data's χ² has risen by ``delta_chi2_cut``.  That threshold is ``quantile`` × χ²_red
     × f², f the fit's ``esd_inflation``, with ``quantile`` the χ²₁ point at
