@@ -4698,8 +4698,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("Over 2 656 draws (16 round-robin Cu patterns x 166 wavelengths that are no "
                   "emission line) the count reached 4 and never 5, and the real K-beta "
                   "reached 2 on the worst pattern; an injected K-beta image scored at least 6 "
-                  "at a ratio of 0.10 on six of them (WP-1442, WP-1447). An injected leak at "
-                  "0.05 is missed"),
+                  "at a ratio of 0.10 on six of them (WP-1442, WP-1447). At 0.15, near an "
+                  "unfiltered tube, the least was 5, which is the bar with no margin; at 0.05 "
+                  "the least was 2, so a weak leak is missed on some patterns"),
         grounds=("The exclusion this number serves is kept, with a switch on every entry "
                  "point that applies it (flag_contamination) and the lines and evidence in "
                  "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
@@ -4716,7 +4717,7 @@ ROWS: tuple[Row, ...] = (
                  "only on simulated leaks."),
         approved="2026-12-22"),
     Row("rietx.background.diagnostics.GHOST_RATIO_RANGE", "constant", tier=3, value=(0.005, 0.25),
-        evidence=("The ceiling is 1.7 times the largest tabulated 3d K-beta/K-alpha ratio "
+        evidence=("The ceiling is 1.6 times the largest tabulated 3d K-beta/K-alpha ratio "
                   "(Hoelzer et al. 1997 Table VI, 0.137 to 0.152), so the factor is rietx's; "
                   "an image injected into corundum is found through 0.24 and not from 0.26 "
                   "(WP-1442). The 0.005 floor keeps noise-level lines out and has no sweep"),
@@ -4729,7 +4730,8 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.background.diagnostics.GHOST_RATIO_TOL", "constant", tier=3, value=2.0,
         evidence=("Swept at 1.3, 1.5, 2.0 and 3.0: the control's maximum count is 4 at each, "
                   "and an injected leak at a ratio of 0.10 scores 5 at 1.3 and 1.5 and 6 at "
-                  "2.0 and 3.0, so 2.0 is the narrowest that gains the detection (WP-1442)"),
+                  "2.0 and 3.0, one more than the bar needs. 2.0 is the widest at which \"a "
+                  "common ratio\" still means something, which is a judgement (WP-1442)"),
         grounds=("The exclusion this number serves is kept, with a switch on every entry "
                  "point that applies it (flag_contamination) and the lines and evidence in "
                  "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
@@ -5729,13 +5731,15 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.engines.ANCHOR_LINES", "constant", value=5),
     Row("rietx.indexing.engines.CEILING_GRANULARITY_SECONDS", "constant", tier="invariant", value=10.0,
         evidence=("Read only by estimate_ceiling; it states the worst case and moves no "
-                  "search, rank or grade")),
+                  "search, rank or grade. tests/test_indexing_ceiling.py "
+                  "(test_the_estimate_s_measured_seconds_move_no_answer) runs one search with "
+                  "it changed and compares the results")),
     Row("rietx.indexing.engines.DEDUP_STACK_FIRST", "constant", tier="invariant", value=16,
         evidence=("The comment says it moves the clock, never a verdict, and "
                   "tests/test_indexing_engines.py "
-                  "(test_the_stacked_dedup_groups_exactly_as_one_pair_at_a_time, reading the "
-                  "constant at :1559) asserts the stacked pass builds the plain pass's groups "
-                  "with a match in the first stack, the second, none, and the cache")),
+                  "(test_the_stacked_dedup_groups_exactly_as_one_pair_at_a_time) asserts the "
+                  "stacked pass builds the plain pass's groups with a match in the first "
+                  "stack, the second, none, and the cache")),
     Row("rietx.indexing.engines.DEDUP_VOLUME_RTOL", "constant", value=0.01),
     Row("rietx.indexing.engines.DEFAULT_BUDGET_SECONDS", "constant", value=30.0),
     Row("rietx.indexing.engines.DEFAULT_MAX_CANDIDATES", "constant", value=12),
@@ -5750,11 +5754,12 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.engines.DEFAULT_N_UNINDEXED", "constant", value=2),
     Row("rietx.indexing.engines.DEFAULT_SEARCH_LINES", "constant", tier=2, value=20,
         evidence=("Indexing programs count as established practice for indexing where the "
-                  "manual or source was read (generality.md, 2026-12-22). DICVOL06 drives "
-                  "its search with N lines, \"e.g. N = 20\" (card 2); TREOR90 USE = 19, at most "
-                  "20; McMaille's automatic mode takes twenty (docs/practice.md, Which lines "
-                  "an indexing search is given). Dissenter: Conograph, 48. Which twenty is "
-                  "SEARCH_POOL_MULTIPLE's row")),
+                  "manual or source was read (generality.md, 2026-12-22). DICVOL06 drives its "
+                  "search with N lines, \"e.g. N = 20\" (card 2, an example and no default); "
+                  "TREOR90 USE = 19, at most 20; McMaille's automatic mode takes twenty "
+                  "(docs/practice.md, Which lines an indexing search is given). Dissenters: "
+                  "Conograph 48, N-TREOR09 43, ITO15 up to 40, GSAS-II every fitted line. "
+                  "Which twenty is SEARCH_POOL_MULTIPLE's row")),
     Row("rietx.indexing.engines.DEFAULT_UNKNOWN_SHIFT_DEG", "constant", value=0.05),
     Row("rietx.indexing.engines.DEFAULT_VOLUME_CEILING", "constant", value=8000.0),
     Row("rietx.indexing.engines.DRIVEN_MIN_LINES", "constant", tier=1,
@@ -5769,10 +5774,15 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.engines.MAX_PREDICTED_REFLECTIONS", "constant", value=2000000),
     Row("rietx.indexing.engines.MEASURED_TYPICAL_SECONDS", "constant", tier="invariant", value=(4.0, 440.0),
         evidence=("Read only by estimate_ceiling, a pre-run estimate; it moves no search, "
-                  "rank or grade")),
+                  "rank or grade. tests/test_indexing_ceiling.py "
+                  "(test_the_estimate_s_measured_seconds_move_no_answer) runs one search with "
+                  "it changed and compares the results")),
     Row("rietx.indexing.engines.MEASURED_VALIDATION_SECONDS", "constant", tier="invariant", value=(0.6, 44.0),
         evidence=("Read only by estimate_ceiling, a pre-run estimate; it moves no search, "
-                  "rank or grade")),
+                  "rank or grade. tests/test_indexing_ceiling.py "
+                  "(test_the_estimate_s_measured_seconds_move_no_answer) runs one search with "
+                  "it changed and compares the results. The range was timed on Le Bail "
+                  "validation fits, and Pawley ones have taken longer")),
     Row("rietx.indexing.engines.MIN_AGREEMENT", "constant", value=2),
     Row("rietx.indexing.engines.PROVISIONAL_STREAM_TOP", "constant", value=3),
     Row("rietx.indexing.engines.QUICK_TOTAL_BUDGET_SECONDS", "constant", value=120.0),
@@ -5820,8 +5830,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.engines._INDEX_MAX_SHARE", "constant", tier="invariant", value=0.5,
         evidence=("A cost switch between two paths that return the same rows in the same "
                   "order: the restriction keeps a superset of the needed rows in the set's "
-                  "own order (tests/test_indexing_engines.py), and WP-1509 replays "
-                  "finished units to their digests (python -m tests.unit_replay)")),
+                  "own order (tests/test_indexing_engines.py), and WP-1509 replays finished "
+                  "units to their digests (python -m tests.unit_replay). "
+                  "test_assign_lines_answers_the_same_through_the_index asserts the same "
+                  "answer through both")),
     Row("rietx.indexing.engines._INDEX_MIN_DEFECT", "constant", tier=1, value=1e-06,
         evidence=("A numerical floor whose rounding (≲ 1.3e-8 of the determinant above it) is "
                   "derived in the comment; a metric below it takes the whole set. Covered by "
@@ -5829,12 +5841,17 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.engines._INDEX_MIN_ROWS", "constant", tier="invariant", value=15000,
         evidence=("A cost switch measured for speed (1188 to 138 µs at 150 381 rows); the "
                   "indexed and scanned paths keep the same rows "
-                  "(tests/test_indexing_engines.py asserts a small set is scanned "
-                  "whole), and row_local_product checks the product's rounding once a process")),
+                  "(tests/test_indexing_engines.py asserts a small set is scanned whole), and "
+                  "row_local_product checks the product's rounding once a process. "
+                  "test_assign_lines_answers_the_same_through_the_index asserts the same "
+                  "answer through both")),
     Row("rietx.indexing.extinction.DECISIVE_DELTA_BIC", "constant", tier=2, value=10.0,
-        evidence=("Kass & Raftery (1995) call a difference above 10 very strong evidence. It "
-                  "is the margin ExtinctionScreen.best_or_none() asks of the leading class, "
-                  "and no default path calls that since WP-2007 (2026-12-22)")),
+        evidence=("Kass & Raftery (1995) call a difference above 10 very strong evidence. "
+                  "ExtinctionScreen.best_or_none() asks it of the leading class, and no "
+                  "default path calls that since WP-2007 (2026-12-22). Every screen reads it "
+                  "for EXTINCTION_SYMBOL_AMBIGUOUS and for whether the data prefer a class "
+                  "the caller's prior excludes; between rivals the bar is the larger of 10 "
+                  "and 2 ln N + d, so 10 rarely binds there")),
     Row("rietx.indexing.extinction.SILENT_POSITIONS_UNDECIDED", "constant", tier=3, value=2,
         evidence=("best_or_none() names the leading class only when the runner-up's ΔBIC exceeds "
                   "it by more than max(DECISIVE_DELTA_BIC, value·ln N + d), d the tested positions "
@@ -5878,7 +5895,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("Physics: crystallographic translations (centring, glide and screw "
                   "components) are 1/2, 1/3, 1/4 or 1/6 of a lattice vector, so these are the "
                   "only moduli a condition can have; the whole-table test "
-                  "(tests/test_extinction_symbol.py) covers it")),
+                  "(tests/test_extinction_symbol.py) leaves one of the 550 settings "
+                  "unexplained, the non-standard C 4 2 21")),
     Row("rietx.indexing.extinction.DENSITY_Z_TOLERANCE", "constant", tier=2,
         evidence="Richards & Lindley (2006), International Tables for Crystallography "
                  "Vol. C, ch. 3.2, sect. 3.2.1, p. 156: when Z is assigned, measured and "
@@ -5966,8 +5984,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.priors.PRIOR_DRIFT_MAX", "constant", value=0.1),
     Row("rietx.indexing.qspace._VOIGT_OF_AF", "constant", tier=1, value=(0, 1, 2, 5, 4, 3),
         evidence=("Arithmetic: (A..F) = (G*₁₁, G*₂₂, G*₃₃, 2G*₂₃, 2G*₁₃, 2G*₁₂) by definition "
-                  "of Q(hkl); tests/test_indexing_core.py checks the cell Jacobian built "
-                  "on it against finite differences")),
+                  "of Q(hkl); read by the metric-basis builder alone, which "
+                  "tests/test_indexing_core.py covers "
+                  "(test_metric_basis_is_integer_and_spans_the_true_cell)")),
     Row("rietx.indexing.quality.VOLUME_ENVELOPE_SLACK", "constant", value=1.5),
     Row("rietx.indexing.reduce.BRAVAIS_OBLIQUITIES", "constant", value=(0.5, 1.0, 2.0, 3.0)),
     Row("rietx.indexing.reduce.BRAVAIS_SYMPREC_SIGMAS", "constant", value=(1.0, 3.0, 10.0)),
@@ -6004,24 +6023,14 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.svd.KAPPA_PROBES", "constant", value=24),
     Row("rietx.indexing.svd.KAPPA_VOLUME", "constant", value=500.0),
     Row("rietx.indexing.svd.MAX_BOX_INDEX", "constant", value=40),
-    Row("rietx.indexing.svd.MAX_ITERATIONS", "constant", tier=2, value=20,
-        evidence=("Coelho (2003), J. Appl. Cryst. 36, 86-95: N_T1 = 20, the engine's "
-                  "published default; the corpus converges in 3-9")),
+    Row("rietx.indexing.svd.MAX_ITERATIONS", "constant", value=20),
     Row("rietx.indexing.svd.NC_NO_HI", "constant", value=4.0),
     Row("rietx.indexing.svd.NC_NO_LO", "constant", value=0.3333333333333333),
     Row("rietx.indexing.svd.TRIM_RETRY", "constant", value=1),
-    Row("rietx.indexing.svd.VOLUME_LADDER_RATIO", "constant", tier=2, value=1.1,
-        evidence="Coelho (2003) eq. (3), nu_1 = 1.1, as the module cites it"),
+    Row("rietx.indexing.svd.VOLUME_LADDER_RATIO", "constant", value=1.1),
     Row("rietx.indexing.svd.WEIGHT_EXPONENT", "constant", value=4.0),
     Row("rietx.indexing.svd.ZERO_ERROR_LIMIT_DEG", "constant", value=0.1),
-    Row("rietx.indexing.trial_error.BASE_INDEX_MAX", "constant", tier=2, value=2,
-        evidence=("Indexing programs count as established practice for indexing where the "
-                  "manual or source was read (generality.md, 2026-12-22). TREOR90 caps each "
-                  "index of an orthorhombic or monoclinic base line at 2 and of a cubic, "
-                  "tetragonal or hexagonal one at 4 (OH1 to OL3, MH1 to ML4, KH, THH; "
-                  "docs/practice.md, The search domain an indexing program starts from); "
-                  "rietx takes 2 for every system, inside that range, and INDEX_DOMINANT_ZONE "
-                  "reports a line that needs more")),
+    Row("rietx.indexing.trial_error.BASE_INDEX_MAX", "constant", value=2),
     Row("rietx.indexing.trial_error.BASE_POOL_MIN", "constant", value=8),
     Row("rietx.indexing.trial_error.DOMINANT_ZONE_MAX_DOF", "constant", value=2),
     Row("rietx.indexing.trial_error.DOMINANT_ZONE_PROBE_LADDER", "constant", value=(3, 5, 9)),
@@ -8839,11 +8848,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.indexing.PEAK_MAX_RESEED_PASSES", "constant", value=2),
     Row("rietx.schemas.indexing.PEAK_MIN_HEIGHT_SIGMA", "constant", value=5.0),
     Row("rietx.schemas.indexing.PEAK_MIN_PROMINENCE_SIGMA", "constant", value=3.0),
-    Row("rietx.schemas.indexing.PEAK_MIN_USABLE_LINES", "constant", tier=2, value=20,
-        evidence=("de Wolff (1968) defines M20 on the first twenty lines; DICVOL06 and "
-                  "TREOR90 score on twenty by default (docs/practice.md; indexing programs "
-                  "count for indexing, generality.md, 2026-12-22). Smith & Snyder (1979) "
-                  "fix no N for F_N and recommend 30, so 20 for F_N is this package's choice")),
+    Row("rietx.schemas.indexing.PEAK_MIN_USABLE_LINES", "constant", value=20),
     Row("rietx.schemas.indexing.PEAK_NO_INTENSITY_SIGMA", "constant", value=1.0),
     Row("rietx.schemas.indexing.PEAK_POSITION_BOUND_FWHM", "constant", value=0.5),
     Row("rietx.schemas.indexing.PEAK_POSITION_ESD_MAX_DEG", "constant", tier=1, value=180.0,
@@ -10513,14 +10518,17 @@ ROWS: tuple[Row, ...] = (
                   "or 3k as its own hypothesis (issue #795, K1a)")),
     Row("rietx.indexing.workflow.index_pattern:peaks", "default", tier="caller", ambiguity=1, value=None,
         evidence=("The caller's input: supplying a list or a pattern is the caller's act, and "
-                  "the picker's own numbers are tiered at their rows in indexing/pick.py and "
-                  "indexing/peaks.py")),
+                  "the picker's own numbers have their own rows in indexing/pick.py and "
+                  "indexing/peaks.py. Dated grep, 2026-12-22: no default path under src/ sets "
+                  "it unasked")),
     Row("rietx.indexing.workflow.index_pattern:data", "default", tier="caller", ambiguity=1, value=None,
         evidence=("The caller's input; the package chooses nothing at this seat, and what a "
-                  "missing pattern costs is reported (INDEX_NOT_VALIDATED)")),
+                  "missing pattern costs is reported (INDEX_NOT_VALIDATED). Dated grep, "
+                  "2026-12-22: no default path under src/ sets it unasked")),
     Row("rietx.indexing.workflow.index_pattern:instrument", "default", tier="caller", ambiguity=1, value=None,
         evidence=("The caller's input; None with no peaks raises rather than assuming a "
-                  "wavelength")),
+                  "wavelength. Dated grep, 2026-12-22: no default path under src/ sets it "
+                  "unasked")),
     Row("rietx.indexing.workflow.index_pattern:spec", "default", value=None),
     Row("rietx.indexing.workflow.index_pattern:preset", "default", value=None),
     Row("rietx.indexing.workflow.index_pattern:engines", "default", value=None),
@@ -10530,7 +10538,8 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.workflow.index_pattern:check_top", "default", value=None),
     Row("rietx.indexing.workflow.index_pattern:two_theta_limits", "default", tier="caller", ambiguity=1, value=None,
         evidence=("Off by default: None narrows nothing, and a range is the caller's declared "
-                  "act; the package chooses nothing inside it")),
+                  "act; the package chooses nothing inside it. Dated grep, 2026-12-22: no "
+                  "default path under src/ sets it unasked")),
     Row("rietx.indexing.workflow.index_pattern:flag_contamination", "default", tier=3,
         ambiguity=1, value=True,
         evidence=("hands pick_peaks its own default; the rule behind it is the "
@@ -10555,10 +10564,12 @@ ROWS: tuple[Row, ...] = (
                   "moves the reported formula_units only")),
     Row("rietx.indexing.workflow.index_pattern:events", "default", tier="caller", ambiguity=1, value=None,
         evidence=("Off by default; an event sink is the caller's, and the stream (provisional "
-                  "cells, per-system consensus) moves nothing in the returned result")),
+                  "cells, per-system consensus) moves nothing in the returned result. Dated "
+                  "grep, 2026-12-22: no default path under src/ sets it unasked")),
     Row("rietx.indexing.workflow.index_pattern:cancel", "default", tier="caller", ambiguity=1, value=None,
         evidence=("Off by default; a token is the caller's, and a cancelled run returns a "
-                  "complete result over what it reached")),
+                  "complete result over what it reached. Dated grep, 2026-12-22: no default "
+                  "path under src/ sets it unasked")),
     Row("rietx.indexing.engines.SearchSpec:systems", "default", value=("cubic", "hexagonal", "trigonal", "tetragonal", "orthorhombic", "monoclinic", "triclinic")),
     Row("rietx.indexing.engines.SearchSpec:centrings", "default", tier=1, ambiguity=1, value=None,
         evidence=("Physics: CENTRINGS lists the fourteen Bravais lattices in conventional "
@@ -10573,26 +10584,24 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.engines.SearchSpec:max_volume", "default", value=None),
     Row("rietx.indexing.engines.SearchSpec:n_unindexed", "default", value=None),
     Row("rietx.indexing.engines.SearchSpec:n_search_lines", "default", tier=2, ambiguity=2, value=20,
-        evidence=("DEFAULT_SEARCH_LINES by reference: twenty in DICVOL06, TREOR90 (19, at "
-                  "most 20) and McMaille (docs/practice.md; generality.md, 2026-12-22)")),
+        evidence=("DEFAULT_SEARCH_LINES by reference: TREOR90 (19, at most 20) and McMaille "
+                  "(docs/practice.md; generality.md, 2026-12-22)")),
     Row("rietx.indexing.engines.SearchSpec:k_sigma", "default", value=3.0),
     Row("rietx.indexing.engines.SearchSpec:shift_allowance_deg", "default", value=0.0),
-    Row("rietx.indexing.engines.SearchSpec:shift_template", "default", tier="caller", ambiguity=1, value=None,
-        evidence=("Off by default: declaring a template (constant, cos θ, sin 2θ) is the "
-                  "caller's act, since the magnitude is knowable from the list and the cause "
-                  "is not (indexing/CLAUDE.md § The search window and the shift). The cost of "
-                  "the off default, a cell biased by roughly the shift, is reported "
-                  "(INDEX_SHIFT_ALLOWANCE, shift_allowance_assumed keeps high unreachable)")),
+    Row("rietx.indexing.engines.SearchSpec:shift_template", "default", value=None),
     Row("rietx.indexing.engines.SearchSpec:budget_seconds", "default", value=30.0),
     Row("rietx.indexing.engines.SearchSpec:total_budget_seconds", "default", value=None),
     Row("rietx.indexing.engines.SearchSpec:max_candidates", "default", value=12),
     Row("rietx.indexing.engines.SearchSpec:seed", "default", value=0),
     Row("rietx.indexing.engines.SearchSpec:prior_cells", "default", tier="caller", ambiguity=1, value=(),
         evidence=("Off by default: a prior is the caller's declared knowledge; it steers and "
-                  "never gates, and the numbers used once it is on (priors.py constants) are "
-                  "tiered at their rows")),
+                  "never gates, and the numbers used once it is on (priors.py constants) have "
+                  "their own rows. Dated grep, 2026-12-22: no default path under src/ sets it "
+                  "unasked")),
     Row("rietx.indexing.engines.SearchSpec:prior_spacegroups", "default", tier="caller", ambiguity=1, value=(),
-        evidence="Off by default, as prior_cells; INDEX_PRIOR_USED records what was supplied"),
+        evidence=("Off by default, as prior_cells; INDEX_PRIOR_USED records what was "
+                  "supplied. Dated grep, 2026-12-22: no default path under src/ sets it "
+                  "unasked")),
     Row("rietx.solve.workflow.solve_structure:composition", "default", tier="caller", ambiguity=1, value=None,
         evidence=("opt-in: composition=None declares no composition; exactly one of composition= and units= is the caller's (solve_structure refuses both or neither), and the composition is atoms per cell by species. Dated grep, 2026-11-24: nothing under src/ calls solve_structure, so no default path reaches this switch")),
     Row("rietx.solve.workflow.solve_structure:units", "default", tier="caller", ambiguity=1, value=None,
@@ -11674,6 +11683,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.engines.SearchSpec:n_unindexed",
     "rietx.indexing.engines.SearchSpec:seed",
     "rietx.indexing.engines.SearchSpec:shift_allowance_deg",
+    "rietx.indexing.engines.SearchSpec:shift_template",
     "rietx.indexing.engines.SearchSpec:systems",
     "rietx.indexing.engines.SearchSpec:total_budget_seconds",
     "rietx.indexing.engines.WIDTH_ALLOWANCE_FWHM",
@@ -11706,11 +11716,14 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.svd.KAPPA_PROBES",
     "rietx.indexing.svd.KAPPA_VOLUME",
     "rietx.indexing.svd.MAX_BOX_INDEX",
+    "rietx.indexing.svd.MAX_ITERATIONS",
     "rietx.indexing.svd.NC_NO_HI",
     "rietx.indexing.svd.NC_NO_LO",
     "rietx.indexing.svd.TRIM_RETRY",
+    "rietx.indexing.svd.VOLUME_LADDER_RATIO",
     "rietx.indexing.svd.WEIGHT_EXPONENT",
     "rietx.indexing.svd.ZERO_ERROR_LIMIT_DEG",
+    "rietx.indexing.trial_error.BASE_INDEX_MAX",
     "rietx.indexing.trial_error.BASE_POOL_MIN",
     "rietx.indexing.trial_error.DOMINANT_ZONE_MAX_DOF",
     "rietx.indexing.trial_error.DOMINANT_ZONE_PROBE_LADDER",
@@ -11841,6 +11854,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.indexing.PEAK_MAX_RESEED_PASSES",
     "rietx.schemas.indexing.PEAK_MIN_HEIGHT_SIGMA",
     "rietx.schemas.indexing.PEAK_MIN_PROMINENCE_SIGMA",
+    "rietx.schemas.indexing.PEAK_MIN_USABLE_LINES",
     "rietx.schemas.indexing.PEAK_NO_INTENSITY_SIGMA",
     "rietx.schemas.indexing.PEAK_POSITION_BOUND_FWHM",
     "rietx.schemas.indexing.PEAK_REFUTED_SIGMA",

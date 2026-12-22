@@ -138,7 +138,7 @@ The evidence flags leave a line in because one pattern cannot say what the line 
 A real reflection can stand on an extrapolated background, on a stronger line's axial tail or at a predicted Kα2 position, and on the certified laboratory patterns a component under the false-discovery bar is often a real weak line the certified cell indexes.
 `axial_tail` and `position_at_bound` together are another matter: on a list detection picked, a component on a stronger line's axial tail that the fit also pushed to its position bound is flagged `tail_shoulder` and left in, because on three laboratory instruments every such component sat below the stronger line's own reflection, and the flag reports that.
 That is a finding on those patterns, not a property of the two flags: a real weak line 0.6–1.0 FWHM below a strong one can carry both, and is then flagged too.
-The maintainer ruled the flag report-only on 2026-11-16, so excluding such a line is the caller's choice (`use_for_indexing=False`).
+The maintainer ruled the flag report-only on 2026-11-16, so excluding such a line is the caller's choice (append `excluded` to its `flags`).
 
 `weak_line` sits between the two groups.
 A search is driven by the strongest usable lines and scores a candidate against every usable line, and every line a search is driven by is one an accepted cell must index.
@@ -153,6 +153,7 @@ A laboratory tube can send Kβ, and tungsten Lα from its filament, along with t
 Each strong reflection then has a weaker copy at a second angle, and an indexing search that tries to explain the copies finds the wrong cell.
 `pick_peaks`, `fit_peaks` and `index_pattern` leave those copies out of the usable lines.
 They do so only when at least five of the eight strongest reflections carry a copy at one common intensity ratio.
+Only those eight are searched, so a weaker reflection's copy stays usable; append `excluded` to its `flags` to leave it out.
 A copy is flagged and left out, never subtracted, because stripping redistributes the noise and biases what is left.
 
 [`PEAK_CONTAMINATION_LINE`](diagnostics-indexing.md#peak_contamination_line) reports it, on `PeakList.diagnostics` and on `IndexingResult.diagnostics`.

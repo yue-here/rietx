@@ -1854,7 +1854,7 @@ PEAK_FLAG_HELP: dict[str, HelpEntry] = {
             "on those patterns, not a property of the two flags: in a synthetic sweep "
             "the rule also flagged 16 of 112 real weak lines 0.6-1.0 FWHM below a strong "
             "one (S/L = 0.03). The flag reports it and the line stays usable; exclude it "
-            "with `use_for_indexing=False` if you judge it a tail. Detection judges it on "
+            "by appending `excluded` to its `flags` if you judge it a tail. Detection judges it on "
             "a list it picked; a position you named is never flagged."
         ),
         anchor="theory/profiles.html#finger-cox-jephcoat-axial-divergence",
@@ -4829,7 +4829,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "`source.kbeta = \"monochromator\"` for any monochromated beam. "
             "`flag_contamination=False` on `index_pattern`, `pick_peaks` or `fit_peaks` "
             "keeps every line. The lines are excluded and never stripped, because "
-            "stripping redistributes the counting noise."
+            "stripping redistributes the counting noise. Only the eight strongest "
+            "reflections are searched for copies."
         ),
         anchor="theory/peak-positions.html#wavelength-scales",
     ),

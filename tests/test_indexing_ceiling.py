@@ -127,6 +127,30 @@ def test_the_ceiling_scales_with_the_spec_not_with_hope():
     assert both.probe_seconds == 1 * 3 * 10.0
 
 
+def test_the_estimate_s_measured_seconds_move_no_answer(cubic_peaks, monkeypatch):
+    """The three timings behind the pre-run estimate are ``invariant`` rows in
+    the audit table (WP-2007): they change what the estimate says, and nothing
+    a search returns."""
+    import rietx.indexing.engines as engines
+
+    peaks, _ = cubic_peaks
+    spec = SearchSpec(systems=("cubic",))
+
+    def answer():
+        result = index_pattern(peaks, spec=spec, preset="full")
+        assert result.candidates
+        return [c.model_dump_json() for c in result.candidates], [
+            (d.code, d.message) for d in result.diagnostics]
+
+    before, told = answer(), engines.estimate_ceiling(spec)
+    for name, value in (("MEASURED_TYPICAL_SECONDS", (400.0, 44000.0)),
+                        ("MEASURED_VALIDATION_SECONDS", (60.0, 4400.0)),
+                        ("CEILING_GRANULARITY_SECONDS", 1000.0)):
+        monkeypatch.setattr(engines, name, value)
+    assert engines.estimate_ceiling(spec) != told
+    assert answer() == before
+
+
 def test_an_unmodelled_engine_is_named_not_silently_free():
     est = estimate_ceiling(engines=("dichotomy", "montecarlo_v2"))
     assert est.covers == ("dichotomy",)

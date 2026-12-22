@@ -29,6 +29,7 @@ from typing import Any
 import numpy as np
 
 from ..background import contamination_flags_from_peaks
+from ..background.diagnostics import GHOST_N_PARENTS
 from ..model.profiles.fcj import fcj_live
 from ..schemas.common import Diagnostic
 from ..schemas.indexing import (
@@ -187,8 +188,8 @@ def peak_diagnostics(peaks: PeakList, detection: Detection | None = None,
                         if n_out else "")),
             where=[f"{p.two_theta:.4f}°" for p in tails],
             suggestion=("Check each group's fit, then exclude the flagged "
-                        "components with use_for_indexing=False on a "
-                        "well-aligned Bragg-Brentano pattern. On SRM 660c, "
+                        "components on a well-aligned Bragg-Brentano pattern: "
+                        "append \"excluded\" to each one's flags. On SRM 660c, "
                         "five such components carried 125 ppm of cell "
                         "bias.")))
 
@@ -273,7 +274,9 @@ def contamination_diagnostics(peaks: PeakList) -> list[Diagnostic]:
         level="info", code="PEAK_CONTAMINATION_LINE",
         message=(f"{n} line(s) are left out of indexing as copies of stronger "
                  f"reflections at another wavelength in the beam: "
-                 f"{'; '.join(said)}."),
+                 f"{'; '.join(said)}. Copies are looked for under the "
+                 f"{GHOST_N_PARENTS} strongest reflections only, so a weaker "
+                 "reflection's copy, if there is one, is still used."),
         where=where,
         suggestion=("A laboratory tube with a filter, or with nothing, can leak "
                     "these lines, and leaving them out is then right. A "
@@ -283,7 +286,9 @@ def contamination_diagnostics(peaks: PeakList) -> list[Diagnostic]:
                     "index_pattern(data=data, instrument=instrument, "
                     "flag_contamination=False), or pick_peaks(data, instrument, "
                     "flag_contamination=False) for the list alone. Either costs "
-                    "one more search, and the two rankings can be compared."))]
+                    "one more search, and the two rankings can be compared. To "
+                    "leave out a line this did not list, append \"excluded\" to "
+                    "its flags in the peak list and index that list."))]
 
 
 def _false_line_diagnostic(peaks: PeakList, det: Detection) -> Diagnostic:

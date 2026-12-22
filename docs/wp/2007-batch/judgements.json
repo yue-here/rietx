@@ -1243,7 +1243,8 @@
    "decides": "The usable-line count below which the classical figures of merit are not computed and the fom_panel_reduced caveat caps confidence at medium; it never stops a search.",
    "measured_on": "n/a",
    "proposed": 2,
-   "evidence": "de Wolff (1968) defines M₂₀ on the first twenty lines and Smith (1977) quotes the envelope at N = 20 (schemas/indexing.py:436-455); the engines' defaults in docs/practice.md agree (DICVOL card 2 N = 20, TREOR USE ≤ 20). Smith & Snyder recommend N = 30 for F_N, and scoring F_N at 20 is rietx's choice, said in the comment."
+   "evidence": "de Wolff (1968) defines M₂₀ on the first twenty lines and Smith (1977) quotes the envelope at N = 20 (schemas/indexing.py:436-455); the engines' defaults in docs/practice.md agree (DICVOL card 2 N = 20, TREOR USE ≤ 20). Smith & Snyder recommend N = 30 for F_N, and scoring F_N at 20 is rietx's choice, said in the comment. The 2026-12-22 generality judge: twenty is M20's own definition, and the constant also sets PEAK_LIST_TOO_SHORT, withholds F_N and caps the grade. The row stays unaudited, since a warning's threshold is the maintainer's.",
+   "question": "Should the F_N part and the warning be tiered apart from M20's twenty?"
   },
   "rietx.schemas.indexing.METRIC_DOF": {
    "role": "count",
@@ -1650,8 +1651,9 @@
    "role": "cap",
    "decides": "How many Table 1 step (iv) iterations an SVD call takes before giving up (svd.py:201).",
    "measured_on": "WP-1040 corpus: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (zincite, zircon, corundum), GSAS-II fluorapatite, bethanechol published sets (five unrelated families)",
-   "proposed": 2,
-   "evidence": "Coelho (2003), J. Appl. Cryst. 36, 86-95: N_T1 = 20, the engine's published default; the corpus converges in 3-9 (svd.py:197-200)."
+   "proposed": 3,
+   "evidence": "Coelho (2003), J. Appl. Cryst. 36, 86-95: N_T1 = 20, the engine's published default; the corpus converges in 3-9 (svd.py:197-200). The 2026-12-22 generality judge: a printed iteration stop is the row's source and not tier 2. The row stays unaudited.",
+   "question": "Does TOPAS's indexer use 20 by default, or is this a tier-3 row with a synthetic case that reaches the cap?"
   },
   "rietx.indexing.svd.NC_NO_LO": {
    "role": "threshold",
@@ -1672,8 +1674,9 @@
    "role": "threshold",
    "decides": "The factor the SVD engine's volume ladder grows by per rung (svd.py:208, :866).",
    "measured_on": "WP-1040 corpus: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (zincite, zircon, corundum), GSAS-II fluorapatite, bethanechol published sets (five unrelated families)",
-   "proposed": 2,
-   "evidence": "Coelho (2003) eq. (3), nu_1 = 1.1, as the module cites it (svd.py:66, :207)."
+   "proposed": 3,
+   "evidence": "Coelho (2003) eq. (3), nu_1 = 1.1, as the module cites it (svd.py:66, :207). The 2026-12-22 generality judge: a step schedule in a randomised search is a search heuristic. The row stays unaudited.",
+   "question": "What does the hit rate over seeds do as the ratio moves?"
   },
   "rietx.indexing.svd.CONTROL": {
    "role": "budget",
@@ -1753,8 +1756,9 @@
    "role": "cap",
    "decides": "The largest index a trial-and-error base line may be given, which decides which cells the engine can find (trial_error.py:82).",
    "measured_on": "tests/indexing_gallery.py and tests/test_acceptance_indexing.py families: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (corundum, zincite, zircon), GSAS-II fluorapatite tutorial list, bethanechol published sets",
-   "proposed": 2,
-   "evidence": "TREOR90 caps an orthorhombic or monoclinic base-line index at 2 and a cubic, tetragonal or hexagonal one at 4 (docs/practice.md § The search domain an indexing program starts from), tier 2 since the 2026-12-22 ruling."
+   "proposed": 3,
+   "evidence": "TREOR90 caps an orthorhombic or monoclinic base-line index at 2 and a cubic, tetragonal or hexagonal one at 4 (docs/practice.md § The search domain an indexing program starts from), tier 2 since the 2026-12-22 ruling. The 2026-12-22 generality judge: 2 is below TREOR90's 4 in cubic, tetragonal and hexagonal, so it is outside the program's range in those three, and INDEX_DOMINANT_ZONE speaks only for systems of at most two free parameters after an empty search. The row stays unaudited.",
+   "question": "Why 2 rather than TREOR90's 4 in cubic, tetragonal and hexagonal, or should it be 4 there?"
   },
   "rietx.indexing.trial_error.DOMINANT_ZONE_PROBE_LADDER": {
    "role": "threshold",
@@ -2057,8 +2061,9 @@
   },
   "rietx.indexing.engines.SearchSpec:shift_template": {
    "decides": "shift_template=None moves no cell for a shift; a measured shift only sizes windows (engines.py:383).",
-   "proposed": "caller",
-   "evidence": "Off by default: declaring a template (constant, cos θ, sin 2θ) is the caller's act, since the magnitude is knowable from the list and the cause is not (indexing/CLAUDE.md § The search window and the shift). The cost of the off default, a cell biased by roughly the shift, is reported (INDEX_SHIFT_ALLOWANCE, shift_allowance_assumed keeps high unreachable)."
+   "proposed": 1,
+   "evidence": "Off by default: declaring a template (constant, cos θ, sin 2θ) is the caller's act, since the magnitude is knowable from the list and the cause is not (indexing/CLAUDE.md § The search window and the shift). The cost of the off default, a cell biased by roughly the shift, is reported (INDEX_SHIFT_ALLOWANCE, shift_allowance_assumed keeps high unreachable). The 2026-12-22 generality judge: None is not off. _adopt_measured_shift (workflow.py) picks a template on the default path when the pair screen measured a shift and its cause reads as nameable, and src/rietx/indexing/CLAUDE.md says only a declared template moves a cell. The row stays unaudited.",
+   "question": "Which is meant: the adoption, or the rulebook's sentence?"
   },
   "rietx.indexing.engines.SearchSpec:budget_seconds": {
    "decides": "The default 30 s per (engine × system) unit (DEFAULT_BUDGET_SECONDS).",

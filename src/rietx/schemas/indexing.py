@@ -688,7 +688,7 @@ PEAK_ASSUMED_ESD_DEG = 0.02
 #: component carrying both was the strong line's own tail (a census finding, not
 #: a property of the conjunction: a real weak line 0.6-1.0 FWHM below a strong
 #: one can carry both), which is why it is reported and a caller may exclude
-#: it with ``use_for_indexing=False``.  Measured on three
+#: it with the ``excluded`` flag.  Measured on three
 #: unrelated lab families (the IUCr round robin, SRM 660c and SRM 1976a; the
 #: fluorapatite pattern has none), 11 of 11 sit 0.62-0.95 FWHM below a mate that
 #: is on the lattice line nearest to them.  Ten have no other lattice line there,

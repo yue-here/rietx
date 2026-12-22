@@ -459,7 +459,7 @@ def _axial_tail(fit: GroupFit, j: int) -> bool:
     changes a report and never the usable set.  Measured on
     SRM 660c it catches exactly the five tails, worth 125 ppm of
     certified-cell bias, and excluding the flagged components
-    (``use_for_indexing=False``) is what took the gate to ``high`` at −2 ppm.
+    (the ``excluded`` flag) is what took the gate to ``high`` at −2 ppm.
     """
     if fit.n < 2:
         return False
