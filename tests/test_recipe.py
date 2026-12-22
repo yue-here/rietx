@@ -628,10 +628,44 @@ def test_a_background_with_a_count_and_nothing_else_is_held_at_zero_and_warns(
     assert "RECIPE_BACKGROUND_RESEEDED" not in _codes(recipe)
 
 
-def test_a_background_stating_two_term_counts_is_refused(lab6_doc):
+@pytest.mark.parametrize("count", [5, 7])
+def test_a_background_stating_two_term_counts_is_refused(lab6_doc, tmp_path, count):
+    """The recipe holds six coefficients.  A count one either side states a
+    second background, and the refusal names the file, both numbers and the fix
+    (ruled 2026-12-22, WP-2006)."""
     doc = _edit(lab6_doc)
-    doc["payload"]["background"]["chebyshev"]["num_coefficients"] = 4
-    with pytest.raises(RecipeError, match="num_coefficients is 4"):
+    cheb = doc["payload"]["background"]["chebyshev"]
+    assert len(cheb["coefficients"]) == 6
+    cheb["num_coefficients"] = count
+    path = tmp_path / "two_counts.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(RecipeError) as refused:
+        read_recipe(path)
+    message = str(refused.value)
+    assert message.startswith(f"{path}: ")
+    assert f"num_coefficients is {count} and coefficients holds 6" in message
+    assert "Set num_coefficients to 6" in message
+    with pytest.raises(RecipeError, match=f"num_coefficients is {count}"):
+        read_recipe(doc)
+
+
+def test_a_background_whose_count_matches_its_list_is_carried(lab6_doc):
+    """The other side of that line: the count dropped to five with its last
+    coefficient reads, with five carried terms."""
+    doc = _edit(lab6_doc)
+    cheb = doc["payload"]["background"]["chebyshev"]
+    cheb["num_coefficients"] = 5
+    del cheb["coefficients"][5:]
+    coefficients = read_recipe(doc).instrument.background.coefficients
+    assert len(coefficients) == 5
+    assert any(c.value != 0.0 for c in coefficients)
+
+
+def test_a_list_of_nulls_of_another_length_is_refused_too(lab6_doc):
+    doc = _edit(lab6_doc)
+    cheb = doc["payload"]["background"]["chebyshev"]
+    cheb["coefficients"] = [None] * 3
+    with pytest.raises(RecipeError, match="num_coefficients is 6 and coefficients holds 3"):
         read_recipe(doc)
 
 

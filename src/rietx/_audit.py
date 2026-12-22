@@ -1285,6 +1285,21 @@ ROWS: tuple[Row, ...] = (
                   '(tests/test_projects_fullprof.py::test_a_single_site_phase_with_one_origin_setting_raises_nothing)'),
         grounds=('The arithmetic fact is exact, and it is raised only where a chosen origin '
                  'went untested.')),
+    Row("FULLPROF_OCCUPANCY_UNEQUAL", "code", tier=1, ambiguity=3,
+        evidence=("arithmetic: fires where a site's Occ x M_general/M_site differs from the "
+                  "phase's largest by more than the two half units of the last printed digits "
+                  "(fullprof._occ_rounding, "
+                  "cif.CIF_PRINTED_ROUNDING's rule) and by less than _OCCUPANCY_REFUSED_FROM; "
+                  'the phase is built full, as main built it in silence '
+                  '(tests/test_projects_fullprof.py::'
+                  'test_an_occ_off_by_less_than_half_a_percent_is_read_and_warns and '
+                  '::test_an_occ_off_by_its_own_rounding_warns_of_nothing)'),
+        grounds=('The difference is exact. Whether it is a vacancy or a typed rounding (1/48 as '
+                 '0.0208, off by 0.16 %) is not in the file, so the phase is read and the '
+                 'difference stated (ruled 2026-12-22, WP-2006).'),
+        response='warning',
+        responds=("before quoting an occupancy, an ADP or a fraction of that phase, set a vacant "
+                  "site's occ")),
     Row("FULLPROF_ORIGIN_CHOICE", "code", tier=2, ambiguity=1,
         evidence=('read the site at fullprof.py:3774 and normalize_space_group (:1176-1257): '
                   'FullProf writes no origin suffix, and for a symbol with two origins the '
@@ -5918,6 +5933,22 @@ ROWS: tuple[Row, ...] = (
                   "five-character GD157 stops FullProf 8.20's parse; the writer refuses longer "
                   'isotope names (tests/test_projects_fullprof.py near :2416, the '
                   'NAM-over-four-characters row)')),
+    Row("rietx.io.projects.fullprof._OCCUPANCY_REFUSED_FROM", "constant", tier=3, value=0.005,
+        evidence=("the maintainer's ruling of 2026-12-22 (WP-2006 Ruling 7): an Occ off by less "
+                  "than 0.5 % is read with a warning, and one off by 0.5 % or more is refused. "
+                  "0.5 % is the band the reader has always read; the error the gate exists to "
+                  "catch, a wrong origin, is a factor of two, and 1/48 typed as 0.0208 is off by "
+                  "0.16 %. No file on disk lies between 0.002 % and 0.5 % "
+                  "(docs/wp/2006-batch/tiers.md), so no real file tests the number; "
+                  "synthetic ones test both sides (tests/test_projects_fullprof.py::"
+                  "test_an_occ_off_by_half_a_percent_or_more_is_refused)"),
+        grounds=("Between a rounding and an origin error the data cannot settle what an unequal "
+                 "Occ means. A wrong value moves a phase between a refusal and "
+                 "FULLPROF_OCCUPANCY_UNEQUAL, and both name the ratios. A caller passing "
+                 "diagnostics= is told of any site that differs from the largest ratio by more "
+                 "than the two printings allow; a site built in code states no printing and "
+                 "raises nothing (ruled 2026-12-22, WP-2006)."),
+        approved="2026-12-22"),
     Row("rietx.io.projects.fullprof._OCCUPANCY_RTOL", "constant", value=0.005),
     Row("rietx.io.projects.fullprof._RHOMBOHEDRAL_ANGLE_ATOL", "constant", value=0.01),
     Row("rietx.io.projects.fullprof._RHOMBOHEDRAL_LENGTH_RTOL", "constant", value=0.001),
@@ -10305,6 +10336,9 @@ ROWS: tuple[Row, ...] = (
     Row("FULLPROF_OCCUPANCY_UNCHECKED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=('read fullprof.py:3792: points the reader to the published structure for the '
                   'setting; no pick is made')),
+    Row("FULLPROF_OCCUPANCY_UNEQUAL.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=('names what each of the two causes asks for, a vacant site its occ and a '
+                  'rounded Occ nothing; ranks neither')),
     Row("FULLPROF_TIE_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=3,
         evidence=('read the three sites (fullprof.py:3801, :3814, :3843): each names the '
                   'restoring call (tie_equal on the column or DOF paths, tie with scale= for a '

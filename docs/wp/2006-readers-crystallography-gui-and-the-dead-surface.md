@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-22 — PR #2192: the readers' rulings and Yue's two of 2026-12-22 built; two refusals and five constants wait on Yue, Ruling 15 and the export dialog's `.instprm` remain
+Milestone: generality · Status: 🔄 2026-12-22 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; five constants wait on Yue, Ruling 15 and the export dialog's `.instprm` remain
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -244,8 +244,13 @@ maintainer, who answered "All as recommended".
    Scale × f² use goes to Mike. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the constant's own
    docstring rule, "a real partial occupancy is refused rather than rounded off". **Built
    2026-12-12**: two sites' ratios agree within their two printed roundings (half a unit in
-   the last place of each `Occ`, scaled by M/m); `_OCCUPANCY_RTOL` keeps the magnetic match
-   and a site built in code, and its row stays with Mike at `unaudited`. The printing only narrows that band: a printed slack is capped at `_OCCUPANCY_RTOL` × |reference|, so an `Occ` printed `1.` cannot hide a factor of two (the `/code-review --fix` pass, checked blind 2026-12-12). **Waits on Yue 2026-12-22**: main reads these files, so refusing them is his (handover entry of that day).
+   the last place of each `Occ`, scaled by M/m). **Ruled by Yue 2026-12-22, and built:** a file
+   whose ratios differ by more than that and by less than 0.5 % is read, with a warning; 0.5 %
+   or more is refused. "Off by" is |ratio − largest ratio| / |largest ratio|, with
+   ratio = `Occ` × M_general/M_site. The warning is `FULLPROF_OCCUPANCY_UNEQUAL`, and the 0.5 %
+   is `_OCCUPANCY_REFUSED_FROM`, tested before the printing is read, so an `Occ` printed `1.`
+   cannot hide a factor of two. `_OCCUPANCY_RTOL` keeps the magnetic match alone, and its row
+   stays with Mike at `unaudited`.
 8. `FULLPROF_OCCUPANCY_UNCHECKED`: fire only for a one-atom phase whose symbol has a second
    origin setting (clause 1 of *Attention is a cost*). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: *Attention is a cost*, clause 1. **Built 2026-12-12**: it fires where the reader resolved a bare symbol to `:1` or `:2`.
 9. The three writer notices that fire on every write (`GSAS2_CIF_FIELD_NOT_WRITTEN`,
@@ -343,24 +348,35 @@ reading defaults.
      padded text scan was refused). Alternatives: 64 kB, or git's 8000 bytes.
   7. A header wavelength printed to one decimal names no anode: `0.7` was pre-filled as a Mo
      tube. Alternative: Ruling 13 as written.
-  **For Yue: two refusals on this branch of files main reads.** They were built on
-  2026-12-12, before his narrowed rule of 2026-12-22 kept such refusals for him.
-  (a) Ruling 7: a FullProf site whose `Occ` ratio is off by more than its printed rounding
-  and less than 0.5 %. Main builds it full in silence. FullProf rewrites an `Occ` typed
-  `0.0208` for 1/48 as `0.02080`, and that fully occupied phase is refused too (synthetic
-  file; none of the 91 nuclear phases readable on this Mac is newly refused). The checker
-  leans to reading it as main does with a warning that names the site and both causes. The
-  branch refuses, and the message says what to retype.
-  (b) A recipe whose `num_coefficients` differs from the length of its coefficient list.
-  Main takes the count and starts from zero. The checker leans to the refusal, since the
-  recipe states two backgrounds (`io/CLAUDE.md`: a row stated two ways is refused).
+  *Ruled by Yue 2026-12-22, and built*: the two refusals this branch made of files main reads.
+  (a) Ruling 7: a FullProf file whose `Occ` is off by more than its own rounding and by less
+  than 0.5 % is read, with a warning. One off by 0.5 % or more is refused, as on main.
+  FullProf rewrites an `Occ` typed `0.0208` for 1/48 as `0.02080`, 0.16 % off, and that full
+  phase reads again.
+  (b) A recipe whose `num_coefficients` differs from the length of its coefficient list is
+  refused, naming the file, both numbers and the fix. Every other refusal of a recipe read
+  from a path now names the file too, which `io/CLAUDE.md` asks of a reader. A list of nulls
+  of another length is refused, and an empty list still states no coefficients.
+  *Settled by Claude with them*:
+  8. A code of its own for (a). `FULLPROF_OCCUPANCY_UNCHECKED` says that the check had nothing
+     to compare, which is false of a file it compared and found off (WP-1076: a declared name
+     is a claim). Alternative: a second site of that code.
+  9. The 0.5 % is a constant apart from the magnetic match's equal number, since Yue ruled on
+     one and Mike holds the other. Alternative: one shared constant.
+  10. A site built in code, with no printed `Occ`, reads in silence below 0.5 %, as on main.
+     Alternative: warn on any difference there, which needs a tolerance nobody has chosen.
+  The checker picked the same on 8 to 10, but had read the tree's code first, so that is a
+  reasoned check and not a blind one. It also found that a caller who edits a read `Occ` in
+  place keeps the old token's rounding, so the warning is judged by digits the new value never
+  had. That is left as it is: only the warning is touched, and no caller in the tree does it.
+  Each new test was seen to fail with the code broken once (eight breaks in a copy of the tree).
   *Not generalised*: a recipe with no background block at all also holds four zero terms and
   says nothing; `read_recipe` always builds a capillary, though a recipe states no geometry
   (carrying today's ruling to it is Yue's); a time-of-flight bank keeps its capillary
   (Mike's area, and that model refuses an unstated one).
   *Review*: `/code-review high --fix` reported seven findings. Three were fixed by it (null
   or empty recipe coefficients; one uneven card deep in a `.EXP`; a footer in a `.pks`
-  scan), calls 6 and 7 answer two, and (a) and (b) above are the last two.
+  scan), calls 6 and 7 answer two, and Yue's (a) and (b) above the last two.
   *Measured* (rietx 1.15.0.dev0, `.venv [dev]`, darwin/arm64): the reader claiming each of
   the 232 files under `tests/data` is the same on main and here. The full fast suite was not run locally on the final tree, since three runs held the
   shift's suite lock ahead of it; CI's run on PR #2192 is that check, and the PR body has
@@ -369,12 +385,17 @@ reading defaults.
   row for an instrument that loses nothing. The test now wants no row there, and one naming the tail with one.
   `tests.reader_output` exits 0, unchanged against main. `tests/test_series_preset_ramp.py`
   (slow) passes with the capillary declared. The nightly's other slow rows were not run.
-  Next: (1) Yue's answer on (a) and (b); (a) as a warning needs a new code and its rows.
-  (2) The export dialog's `.instprm`, the open box in § Tasks. (3) Ruling 15, as the
-  2026-12-13 entry leaves it. (4) The five constants that wait on Yue.
+  Next: (1) The export dialog's `.instprm`, the open box in § Tasks. (2) Ruling 15, as the
+  2026-12-13 entry leaves it. (3) The five constants that wait on Yue.
   *Generality* (the judge's sections, unedited). Its one `weak`, `GSAS_PRM_FIELD_NOT_WRITTEN`,
   is answered by call 3. Its citation fixes, the two help entries and the `tests/data/README.md`
   lines are in the tree. `WAVELENGTH_RTOL` still has no test at either end of its band.
+
+  Judged after Yue's answers, in a second run: `FULLPROF_OCCUPANCY_UNEQUAL` and its suggestion
+  **hold**; `_OCCUPANCY_REFUSED_FROM` was **weak** for a ground that claimed no difference passes
+  in silence. The row now says when one does (no `diagnostics=` list, a site built in code, a
+  largest ratio printed coarsely) and that no file on disk lies between 0.002 % and 0.5 %. Its
+  corrections to the help entry, the printed percentage and the skill copies are in the tree.
 
   *Judged by reading only: nothing was run. GSAS-II line numbers were checked in the 5.8.4 source. "WP" is `docs/wp/2006-readers-crystallography-gui-and-the-dead-surface.md`.*
 
@@ -421,7 +442,7 @@ reading defaults.
   | 6. Families | tests named | n/a for tier 1 | n/a |
   | 7. Record | the code | Yes. The help title still says the coefficients "restart"; they start. | holds |
 
-  **For the maintainer, from the same function:** a recipe whose count and coefficient list disagree is now refused (`_carry_chebyshev`, `test_a_background_stating_two_term_counts_is_refused`). Main reads that file, taking the count and starting at zero. Under today's narrowed ruling, refusing a file main reads is his. The refusal was built on 2026-12-12, before that ruling, and I found no record that it was put to him.
+  **For the maintainer, from the same function:** a recipe whose count and coefficient list disagree is now refused (`_carry_chebyshev`, `test_a_background_stating_two_term_counts_is_refused`). Main reads that file, taking the count and starting at zero. Under today's narrowed ruling, refusing a file main reads is his. The refusal was built on 2026-12-12, before that ruling, and I found no record that it was put to him. *(Yue ruled for the refusal the same day.)*
 
   Evidence that would change the verdict: a refined background whose converged answer depends on its start.
 

@@ -2943,13 +2943,18 @@ def _parameter_limit(path: Path, line: _Line, nre: int) -> ParameterLimit:
 
 
 #: How far the magnetic Scale x f^2 match (:func:`magnetic_reading`) lets
-#: its ratios spread, and the nuclear occupancy gate's fallback for a site
-#: built in code rather than read, which carries no printed ``Occ``.  A read
-#: site's ratios agree to the file's own printing instead, never wider than
-#: this band (:func:`_occ_rounding`, WP-2006 Ruling 7): the corpus states
-#: ``Occ`` to five decimals, so 5e-3 let a 0.4 % vacancy through as a full
-#: site, unrecorded, and an ``Occ`` printed ``1.`` would reach a factor of two.
+#: its ratios spread.  The nuclear occupancy gate has its own number,
+#: :data:`_OCCUPANCY_REFUSED_FROM`.
 _OCCUPANCY_RTOL = 5e-3
+
+#: Where the nuclear occupancy gate starts to refuse: the largest difference
+#: between two sites' ``Occ x M_general/M_site``, over the largest ratio.
+#: Below it a phase is built full, and ``FULLPROF_OCCUPANCY_UNEQUAL`` warns
+#: where the difference is more than the file's own printing allows
+#: (:func:`_occ_rounding`).
+#: *(Chosen: WP-2006, 2026-12-22 — ruled: a file off by less than 0.5 % is read
+#: with a warning, and one off by 0.5 % or more is refused.)*
+_OCCUPANCY_REFUSED_FROM = 5e-3
 
 
 def _occ_rounding(token: str) -> float:
@@ -2965,6 +2970,18 @@ def _occ_rounding(token: str) -> float:
     except InvalidOperation:
         return math.nan
     return CIF_PRINTED_ROUNDING * 10.0 ** exponent if isinstance(exponent, int) else math.nan
+
+
+@dataclass(frozen=True)
+class _OccupancyCheck:
+    """What :func:`occupancy_factor`'s gate read off one phase's ``Occ`` column."""
+
+    factor: float
+    #: ``Occ x M_general/M_site`` per site, in the file's order.
+    ratios: tuple[float, ...]
+    #: The sites whose ratio differs from ``factor`` by more than the two
+    #: printed roundings together; empty where a site carries no printing.
+    unequal: tuple[int, ...]
 
 
 def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
@@ -2984,6 +3001,12 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
     refused, naming the ratios: handing the column through would be a silently
     wrong structure factor.
 
+    A phase whose ratios differ by :data:`_OCCUPANCY_REFUSED_FROM` or more is
+    refused.  A smaller difference reads, since a rounded ``Occ`` and a small
+    vacancy look alike there, and :func:`to_structure` warns where the file's
+    printed digits do not account for it.  A site built in code states no
+    printing, so a phase holding one warns of nothing.
+
     Returns the common factor, for the record.  A site whose own images
     coincide is read on its special position, and the gate that decides whether
     it merges is fed the occupancy *divided by that factor*: the column carries
@@ -2991,6 +3014,12 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
     ``Occ x M/m x F`` decided differently at each F for the same file (#1014
     round 7, item 3).
     """
+    return _check_occupancies(phase, where).factor
+
+
+def _check_occupancies(phase: FullProfPhase,
+                       where: str | None = None) -> _OccupancyCheck:
+    """:func:`occupancy_factor`'s gate, with the ratios it compared."""
     import gemmi
     import numpy as np
 
@@ -3046,24 +3075,12 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
 
     ratios = ratios_under(applied)
     reference = max(ratios, key=abs)
-    # Each ratio is Occ x M/m, so its rounding is the printed Occ's times M/m,
-    # and two ratios agree when they differ by no more than the two roundings
-    # together (WP-2006 Ruling 7).  A site built in code carries no printing
-    # and takes the old relative band.  The printing only ever narrows that
-    # band: an Occ spelled ``1.`` or ``1`` prints to the units place, and its
-    # half-unit reach would let the factor-of-two origin error through.
-    printed = [a._occ_rounding for a in phase.atoms]
-    band = _OCCUPANCY_RTOL * abs(reference)
-    if all(p is not None and math.isfinite(p) for p in printed):
-        slack = [abs(p * r / o) if (o := a.values["occ"].value) else 0.0
-                 for p, r, a in zip(printed, ratios, phase.atoms, strict=True)]
-        ref = ratios.index(reference)
-        apart = [abs(r - reference) > min(slack[j] + slack[ref] + 1e-12 * abs(reference),
-                                          band)
-                 for j, r in enumerate(ratios)]
-    else:
-        apart = [abs(r - reference) > band for r in ratios]
-    if reference == 0.0 or any(apart):
+    # refused first, whatever the file printed: an Occ spelled ``1.`` prints to
+    # the units place, and its half-unit reach would let the factor-of-two
+    # origin error through.  1e-12 keeps a difference of exactly the limit on
+    # the refused side of the division's own rounding
+    limit = (_OCCUPANCY_REFUSED_FROM - 1e-12) * abs(reference)
+    if reference == 0.0 or any(abs(r - reference) >= limit for r in ratios):
         stated = ", ".join(f"{a.label}={r:.6f}"
                            for a, r in zip(phase.atoms, ratios, strict=True))
         raise FullProfPcrError(
@@ -3075,10 +3092,22 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
             f"separable from it. Unequal ratios mean either a genuinely "
             f"partially occupied phase, whose chemical occupancies are not in "
             f"the file, or the wrong origin choice for this symbol, or an Occ "
-            f"rounded further than it is printed (1/48 as 0.02080). For the "
-            f"last, write Occ to five figures (0.02083). Read "
+            f"typed to too few digits (1/48 as 0.021). For the last, write Occ "
+            f"to five decimals (0.02083). Read "
             f"`phase.atoms[i].values['occ']` for what the file does state.")
-    return reference
+    # Each ratio is Occ x M/m, so its rounding is the printed Occ's times M/m,
+    # and two ratios agree when they differ by no more than the two roundings
+    # together (WP-2006 Ruling 7).  A site built in code carries no printing,
+    # so nothing is claimed about one
+    unequal: tuple[int, ...] = ()
+    printed = [a._occ_rounding for a in phase.atoms]
+    if all(p is not None and math.isfinite(p) for p in printed):
+        slack = [abs(p * r / o) if (o := a.values["occ"].value) else 0.0
+                 for p, r, a in zip(printed, ratios, phase.atoms, strict=True)]
+        own = slack[ratios.index(reference)] + 1e-12 * abs(reference)
+        unequal = tuple(j for j, r in enumerate(ratios)
+                        if abs(r - reference) > slack[j] + own)
+    return _OccupancyCheck(reference, tuple(ratios), unequal)
 
 
 #: How close two numbers the stance below compares must be, and why each is
@@ -4312,6 +4341,10 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     the same channel and code shape as ``crystallography.cif.structure_from_cif``
     (``CIF_SPECIES_NORMALISED``). A file that needs no rewrite appends nothing.
 
+    ``FULLPROF_OCCUPANCY_UNEQUAL`` warns that a phase was built fully occupied
+    although its ``Occ`` column differs between sites by more than its printed
+    digits allow, and by less than the 0.5 % :func:`occupancy_factor` refuses.
+
     Three more repairs are reported the same way where ``diagnostics=`` is
     passed: ``FULLPROF_ORIGIN_CHOICE`` where :func:`normalize_space_group` added
     an origin suffix the file did not write (``F D -3 M`` → ``F d -3 m:2``),
@@ -4467,6 +4500,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     #: Bare R symbols read on rhombohedral axes from the cell, where FullProf
     #: itself reads hexagonal axes: (phase path, raw, resolved, cell).
     rhombohedral_axes: list[tuple[str, str, str, dict]] = []
+    #: Phases built full whose ratios differ by more than their printing allows.
+    unequal_occupancy: list[tuple[str, FullProfPhase, _OccupancyCheck]] = []
     #: Phases whose occupancy-ratio cross-check could not discriminate.
     unchecked_occupancy: list[tuple[str, str]] = []
     for structure_index, ph in enumerate(model.nuclear_phases):
@@ -4498,7 +4533,9 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
         # The occupancy check is also what verifies `normalize_space_group`'s
         # origin choice: a wrong origin gives wrong multiplicities, so the
         # ratios stop agreeing and the phase is refused rather than returned.
-        occupancy_factor(ph, where)
+        check = _check_occupancies(ph, where)
+        if check.unequal:
+            unequal_occupancy.append((f"phases.{structure_index}", ph, check))
         # ...but only where it has more than one ratio to compare. With a single
         # site the test compares one number with itself and passes for *every*
         # setting, so the licence it grants the origin choice above is vacuous
@@ -4809,6 +4846,23 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                          f"α = β = 90°, γ = 120°, so FullProf would refine "
                          f"this file as a different cell."),
                 where=[f"{path}.space_group"]))
+        for path, ph, check in unequal_occupancy:
+            off = max(abs(check.ratios[j] / check.factor - 1.0)
+                      for j in check.unequal)
+            stated = ", ".join(
+                f"{a.label}={r / check.factor:.6f}"
+                for a, r in zip(ph.atoms, check.ratios, strict=True))
+            diagnostics.append(Diagnostic(
+                level="warning", code="FULLPROF_OCCUPANCY_UNEQUAL",
+                message=(f"The Occ column of {path} in {named} gives relative "
+                         f"occupancies [{stated}]. They differ by up to "
+                         f"{100 * off:.3g} %, more than the printed digits "
+                         f"allow. Every site was built fully occupied."),
+                suggestion=("If a site is partly vacant, set its occ. An Occ "
+                            "typed to too few digits, such as 1/48 as 0.0208, "
+                            "needs nothing."),
+                where=[f"{path}.atoms.{j}.occ" for j in check.unequal],
+                value=off))
         for path, sg in unchecked_occupancy:
             diagnostics.append(Diagnostic(
                 level="warning", code="FULLPROF_OCCUPANCY_UNCHECKED",

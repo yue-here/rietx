@@ -1220,31 +1220,58 @@ def test_the_occupancy_column_reduces_to_a_common_factor(tmp_path):
     assert [a.occ.value for a in atoms] == pytest.approx([1.0] * 4)
 
 
-def test_a_vacancy_of_four_parts_in_a_thousand_is_refused_not_built_full(tmp_path):
-    """The ratios agree to the file's own printing, never to a looser band
-    (WP-2006 Ruling 7).  Cr at Occ x 0.996 (0.49800 for 0.50000) was built full
-    with no record under the old 5e-3; the printed five decimals put the reach
-    at 5e-6 in Occ, so it is a partial occupancy and refused.  A disagreement
-    in the last printed place, the size five-decimal rounding of 1/3 or 1/6
-    leaves between two sites, still reads."""
-    vacant = _PHASE_SITES.replace("0.31111  0.21111   0.50000",
-                                   "0.31111  0.21111   0.49800", 1)
-    model = read_fullprof_pcr(_pcr(tmp_path, "vacant.pcr", _phase(atoms=vacant)))
-    with pytest.raises(FullProfPcrError, match="does not reduce"):
-        to_structure(model)
+def _cr_occ(tmp_path, occ: str):
+    """The four-site phase with Cr's ``Occ`` rewritten; ``0.50000`` is full."""
+    sites = _PHASE_SITES.replace("0.31111  0.21111   0.50000",
+                                 f"0.31111  0.21111   {occ}", 1)
+    assert occ in sites
+    return read_fullprof_pcr(_pcr(tmp_path, "cr_occ.pcr", _phase(atoms=sites)))
 
-    rounded = _PHASE_SITES.replace("0.36666  0.17777   1.00000",
-                                    "0.36666  0.17777   0.99999", 1)
-    model = read_fullprof_pcr(_pcr(tmp_path, "rounded.pcr", _phase(atoms=rounded)))
-    assert [a.occ.value for a in to_structure(model).phases[0].atoms] == [1.0] * 4
+
+@pytest.mark.parametrize(("occ", "off"), [("0.49800", 0.0040), ("0.49751", 0.00498),
+                                          ("0.5024", 0.0024 / 0.5024)])
+def test_an_occ_off_by_less_than_half_a_percent_is_read_and_warns(tmp_path, occ, off):
+    """Off by more than its printing and by less than 0.5 %: a rounded ``Occ``
+    and a small vacancy look alike, so the phase is built full, as it was
+    before, and says so (ruled 2026-12-22, WP-2006)."""
+    diagnostics: list = []
+    structure = to_structure(_cr_occ(tmp_path, occ), diagnostics=diagnostics)
+    assert [a.occ.value for a in structure.phases[0].atoms] == [1.0] * 4
+    (row,) = [d for d in diagnostics if d.code == "FULLPROF_OCCUPANCY_UNEQUAL"]
+    assert row.level == "warning"
+    assert row.value == pytest.approx(off, rel=1e-3)
+    # the sites that differ from the largest ratio: Cr where it is the low one,
+    # the other three where Cr is the high one
+    assert row.where == ([f"phases.0.atoms.{j}.occ" for j in (1, 2, 3)]
+                         if float(occ) > 0.5 else ["phases.0.atoms.0.occ"])
+    assert "built fully occupied" in row.message
+    assert "vacant" in row.suggestion and "digits" in row.suggestion
+
+
+@pytest.mark.parametrize("occ", ["0.49750", "0.49700", "0.5026"])
+def test_an_occ_off_by_half_a_percent_or_more_is_refused(tmp_path, occ):
+    """The other side of that line, 0.49750 (exactly 0.5 %) included."""
+    with pytest.raises(FullProfPcrError, match="does not reduce"):
+        to_structure(_cr_occ(tmp_path, occ))
+
+
+@pytest.mark.parametrize("occ", ["0.50000", "0.49999", "0.50"])
+def test_an_occ_off_by_its_own_rounding_warns_of_nothing(tmp_path, occ):
+    """A disagreement in the last printed place, the size five-decimal rounding
+    of 1/3 or 1/6 leaves between two sites, is the file's own printing
+    (WP-2006 Ruling 7)."""
+    diagnostics: list = []
+    structure = to_structure(_cr_occ(tmp_path, occ), diagnostics=diagnostics)
+    assert [a.occ.value for a in structure.phases[0].atoms] == [1.0] * 4
+    assert "FULLPROF_OCCUPANCY_UNEQUAL" not in {d.code for d in diagnostics}
 
 
 def test_a_coarse_occ_printing_cannot_hide_a_factor_of_two(tmp_path):
-    """The printing only narrows the relative band, never widens it.  An
+    """The refusal reads the ratios and never the printing.  An
     ``Occ`` spelled ``1.`` prints to the units place, so its half-unit reach
     is half the ratio itself, and two sites a factor of two apart (the size a
     wrong origin choice leaves) agreed inside it and were built full.  Here
-    Cr reads 4 and O2 reads 2 (Occ x M/m); refused under the relative band."""
+    Cr reads 4 and O2 reads 2 (Occ x M/m), far past the 0.5 % that is read."""
     sites = "\n".join(_PHASE_SITES.splitlines()[0:2] + _PHASE_SITES.splitlines()[6:8])
     sites = (sites.replace("0.31111  0.21111   0.50000", "0.31111  0.21111   1.     ", 1)
                   .replace("0.36666  0.17777   1.00000", "0.36666  0.17777   1.     ", 1))

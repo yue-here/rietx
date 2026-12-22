@@ -3030,6 +3030,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "published structure. A group with one origin setting raises nothing."
         ),
     ),
+    "FULLPROF_OCCUPANCY_UNEQUAL": HelpEntry(
+        title="A FullProf phase was read as fully occupied",
+        description=(
+            "FullProf's Occ column gives each site's occupancy up to one factor shared "
+            "by the phase. Here the sites differ by more than the digits the file prints "
+            "allow, and by less than 0.5 %. Either a site is partly vacant or an Occ was "
+            "typed to too few digits, such as 1/48 as 0.0208, which FullProf rewrites as "
+            "0.02080. The numbers do not say which, so every site was built fully "
+            "occupied. An Occ that FullProf refined was not typed short, so check its "
+            "codeword. If a site is vacant, set its occupancy. A difference of 0.5 % or "
+            "more is refused."
+        ),
+    ),
     "FULLPROF_ORIGIN_CHOICE": HelpEntry(
         title="A FullProf space group setting was chosen",
         description=(

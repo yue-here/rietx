@@ -298,13 +298,23 @@ def read_recipe(source: str | Path | dict,
     :class:`Recipe` carries them too, so the argument is for a caller
     accumulating across several reads.
 
-    Raises :class:`RecipeError` — a ``ValueError`` — naming the field, for
-    anything this package cannot represent.  See the module docstring for the
-    list and the reason behind each.
+    Raises :class:`RecipeError` — a ``ValueError`` — naming the file and the
+    field, for anything this package cannot represent.  See the module
+    docstring for the list and the reason behind each.
     """
     diags: list[Diagnostic] = [] if diagnostics is None else diagnostics
     doc = _load(source)
+    if isinstance(source, dict):
+        return _read_document(doc, diags)
+    try:
+        return _read_document(doc, diags)
+    except RecipeError as exc:
+        # the readers below see the document alone, so its name is added here
+        raise RecipeError(f"{source}: {exc}") from exc
 
+
+def _read_document(doc: dict, diags: list[Diagnostic]) -> Recipe:
+    """:func:`read_recipe`, for a document already parsed."""
     name = doc.get("schema_name")
     if name != RIETVELD_SCHEMA:
         raise RecipeError(
@@ -920,11 +930,6 @@ def _carry_chebyshev(values, n: int, pattern: PatternData,
         raise RecipeError(
             f"payload.background.chebyshev.coefficients: {values!r} is not a "
             f"list of numbers") from exc
-    if len(coef) != n:
-        raise RecipeError(
-            f"payload.background.chebyshev: num_coefficients is {n} and "
-            f"coefficients holds {len(coef)}. The two disagree, so the "
-            f"recipe states two backgrounds; make them agree")
     if not all(math.isfinite(c) for c in coef):
         raise RecipeError(
             f"payload.background.chebyshev.coefficients: {coef} holds a "
@@ -953,12 +958,19 @@ def _read_background(payload: dict, pattern: PatternData,
         # null, an empty list and a list of nulls all state no coefficient
         values = cheb.get("coefficients") or []
         n = int(cheb.get("num_coefficients", len(values)))
-        if all(v is None for v in values):
-            values = None
         if n <= 0:
             raise RecipeError(
                 f"payload.background.chebyshev.num_coefficients: {n}; a "
                 f"Chebyshev background needs at least one term")
+        # refused, never cut or padded: the recipe states two backgrounds
+        # (ruled 2026-12-22, WP-2006).  An empty list states none
+        if values and len(values) != n:
+            raise RecipeError(
+                f"payload.background.chebyshev: num_coefficients is {n} and "
+                f"coefficients holds {len(values)}. Set num_coefficients to "
+                f"{len(values)}, or give {n} coefficients")
+        if all(v is None for v in values):
+            values = None
         vary = bool(cheb.get("refine_flag", False))
         instrument.background = BackgroundChebyshev.with_terms(n, vary=vary)
         if values is None and not vary:
