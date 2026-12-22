@@ -196,6 +196,7 @@ from ._nearmiss import check_choice
 from .backend.api import backend_dtype_note
 from .crystallography import rotation
 from .crystallography.twins import (
+    _ATOM_PATH,
     CoordinateSnapshot,
     atom_moves,
     carry_restraints,
@@ -1191,13 +1192,24 @@ def _body_orientations(ref, result: RefinementResult) -> list[BodyOrientation]:
     return out
 
 
-def _body_lines(structure: Structure) -> dict[str, np.ndarray | None]:
-    """Each body's line direction (body frame) where it is linear, keyed by path."""
+def _body_key(path: str, name: str) -> tuple[str, str]:
+    """A body's key across patterns: its phase's series path and its name.
+
+    Never the body's place in ``Phase.rigid_bodies``: a ``prepare`` hook that
+    adds or removes a body ahead of another moves that index, and the series
+    numbering (WP-1991) renumbers phases and atoms, not bodies.
+    """
+    return path.rsplit(".rigid_bodies.", 1)[0], name
+
+
+def _body_lines(structure: Structure) -> dict[tuple[str, str], np.ndarray | None]:
+    """Each declared body's line direction (body frame) where it is linear,
+    keyed by :func:`_body_key`.  A body a ``prepare`` hook adds has no row, and
+    is measured as a body that is not linear."""
     from .crystallography.bodies import body_line
 
-    return {f"phases.{i}.rigid_bodies.{b}": body_line(body)
-            for i, ph in enumerate(structure.phases)
-            for b, body in enumerate(ph.rigid_bodies)}
+    return {(f"phases.{i}", body.name): body_line(body)
+            for i, ph in enumerate(structure.phases) for body in ph.rigid_bodies}
 
 
 def _turn_between(qa, qb, line: np.ndarray | None = None,
@@ -1225,7 +1237,7 @@ def _turn_between(qa, qb, line: np.ndarray | None = None,
             return np.zeros(3)
         # antiparallel: a half turn about any axis perpendicular to the line
         axis = np.cross(lb, np.eye(3)[int(np.argmin(np.abs(lb)))])
-        s = float(np.linalg.norm(axis))
+        return math.pi * axis / float(np.linalg.norm(axis))
     return math.atan2(s, c) * axis / s
 
 
@@ -1246,7 +1258,7 @@ def _turn_esd(phi: np.ndarray, *covariances) -> float | None:
 
 
 def _orient_along(entries: Sequence[SeriesEntry],
-                  lines: dict[str, np.ndarray | None]) -> None:
+                  lines: dict[tuple[str, str], np.ndarray | None]) -> None:
     """Complete every body row of one chain along it, in place (WP-1811).
 
     In series order, whichever way the chain walked: the first accepted
@@ -1257,8 +1269,12 @@ def _orient_along(entries: Sequence[SeriesEntry],
     and its turn, and is no one's previous.
     """
     ordered = sorted(entries, key=lambda e: e.index)
-    for path in dict.fromkeys(r.path for e in ordered for r in e.bodies):
-        rows = [(e, e.body(path)) for e in ordered if e.body(path) is not None]
+
+    def row_of(e: SeriesEntry, key: tuple[str, str]) -> BodyOrientation | None:
+        return next((r for r in e.bodies if _body_key(r.path, r.name) == key), None)
+
+    for key in dict.fromkeys(_body_key(r.path, r.name) for e in ordered for r in e.bodies):
+        rows = [(e, row_of(e, key)) for e in ordered if row_of(e, key) is not None]
         ref = next(((e, r) for e, r in rows if not _rejected(e)), None)
         prev_q, prev_t = None, {}
         for e, r in rows:
@@ -1280,14 +1296,14 @@ def _orient_along(entries: Sequence[SeriesEntry],
                 # 0 by definition, never Log(R·Rᵀ)'s rounding
                 r.turn, r.turn_esd = 0.0, None
                 continue
-            phi = _turn_between(r.quaternion, ref[1].quaternion, lines.get(path))
+            phi = _turn_between(r.quaternion, ref[1].quaternion, lines.get(key))
             r.turn = math.degrees(float(np.linalg.norm(phi)))
             esd = _turn_esd(phi, r.covariance, ref[1].covariance)
             r.turn_esd = None if esd is None else math.degrees(esd)
 
 
-def _body_elements(structure: Structure) -> dict[str, tuple]:
-    """Per body path: its line, its point group's elements and its atoms' paths.
+def _body_elements(structure: Structure) -> dict[tuple[str, str], tuple]:
+    """Per body (:func:`_body_key`): its line, its point group's elements and its atoms' paths.
 
     The elements are ``crystallography.bodies.body_rotations``'s, each with
     its body-frame quaternion; the atom paths ``phases.i.atoms.j`` in the
@@ -1299,18 +1315,18 @@ def _body_elements(structure: Structure) -> dict[str, tuple]:
     out = {}
     for i, ph in enumerate(structure.phases):
         where = {a.label: j for j, a in enumerate(ph.atoms)}
-        for b, body in enumerate(ph.rigid_bodies):
+        for body in ph.rigid_bodies:
             elements = [(g, perm, tuple(float(v) for v in rotation.canonical_quaternion(
                             rotation.quaternion_from_matrix(g))))
                         for g, perm in body_rotations(ph, body)]
-            out[f"phases.{i}.rigid_bodies.{b}"] = (
+            out[(f"phases.{i}", body.name)] = (
                 body_line(body), elements,
                 [f"phases.{i}.atoms.{where[lab]}" for lab in body.atoms])
     return out
 
 
 def _orientation_gaps(forward: SeriesResult, backward: SeriesResult,
-                      bodies: dict[str, tuple]
+                      bodies: dict[tuple[str, str], tuple]
                       ) -> tuple[list[DirectionGap], dict[int, dict[str, tuple[str, tuple]]]]:
     """Each body's orientation and torsion rows of ``direction_gaps`` (WP-1811).
 
@@ -1336,10 +1352,14 @@ def _orientation_gaps(forward: SeriesResult, backward: SeriesResult,
         if be is None:
             continue
         for fr in fe.bodies:
-            br = be.body(fr.path)
-            if br is None or fr.path not in bodies:
+            key = _body_key(fr.path, fr.name)
+            br = next((r for r in be.bodies if _body_key(r.path, r.name) == key), None)
+            if br is None:
                 continue
-            line, elements, atoms = bodies[fr.path]
+            # a body the declared structure lacks (a ``prepare`` hook's) is
+            # compared by the identity alone, its atoms unrelabelled
+            line, elements, atoms = bodies.get(
+                key, (None, [(np.eye(3), (), (1.0, 0.0, 0.0, 0.0))], []))
             best = None
             for g, perm, gq in elements:
                 phi = _turn_between(fr.quaternion, br.quaternion, line, g)
@@ -4053,7 +4073,7 @@ def _direction_gaps(forward: SeriesResult,
                     relative: frozenset[str] = frozenset(),
                     angles: frozenset[str] = frozenset(),
                     dihedrals: frozenset[str] = frozenset(), *,
-                    bodies: dict[str, tuple] | None = None
+                    bodies: dict[tuple[str, str], tuple] | None = None
                     ) -> tuple[list[DirectionGap], list[Diagnostic]]:
     """Every path's gap between the forward and backward chains, largest first.
 
@@ -4151,9 +4171,10 @@ def _direction_gaps(forward: SeriesResult,
         # a body atom an element relabelled is compared against its image's
         # row in the backward chain (WP-1811)
         mapped: dict[int, tuple[str, tuple]] = {}
-        if relabel:
-            prefix = path[:path.find(".", path.find(".atoms.") + 7)] \
-                if ".atoms." in path else None
+        unpaired: set[int] = set()
+        atom = _ATOM_PATH.match(path) if relabel else None
+        prefix = atom.group(1) if atom is not None else None
+        if prefix is not None:
             for k, (i, _j) in enumerate(pairs):
                 index = forward.entries[f.positions[i]].index
                 hit = relabel.get(index, {}).get(prefix) if prefix else None
@@ -4163,6 +4184,9 @@ def _direction_gaps(forward: SeriesResult,
                 be = back_at[index]
                 value, sd = be.value(other), be.stderr(other)
                 if value is None:
+                    # the image has no row in the backward chain: comparing by
+                    # label would report the relabelling as a gap
+                    unpaired.add(k)
                     continue
                 vb[k], sb[k] = value, (np.nan if sd is None else sd)
                 mapped[k] = (other, hit[1])
@@ -4178,6 +4202,8 @@ def _direction_gaps(forward: SeriesResult,
             # do not agree below the noise floor: the #269 case
             unjudged.append(path)
         for k, (i, j) in enumerate(pairs):
+            if k in unpaired:
+                continue
             gap = float(signed[k])
             if not (comparable[k] and combined[k] > 0.0 and np.isfinite(gap)):
                 size = None

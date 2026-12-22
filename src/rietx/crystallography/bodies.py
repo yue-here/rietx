@@ -629,9 +629,12 @@ def body_rotations(phase: Phase, body: RigidBody, *,
                 continue
             if np.linalg.norm(np.cross(pts[q1], pts[q2])) <= 0.0:
                 continue
+            if (q1, q2) == (p1, p2):
+                continue            # the identity, already listed
+            # a pair's images fix g, so two pairs never give one element
             g = frame(pts[q1], pts[q2]) @ f0.T
             perm = match(g)
-            if perm is None or any(np.allclose(g, h, atol=1e-9) for h, _ in found):
+            if perm is None:
                 continue
             found.append((g, perm))
     return found

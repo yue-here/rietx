@@ -297,7 +297,7 @@ def _elements():
     s = body_structure(Q_TRUE)
     ph = s.phases[0]
     body = ph.rigid_bodies[0]
-    return {BODY: (body_line(body),
+    return {("phases.0", "c6br"): (body_line(body),
                    [(g, p, tuple(rotation.canonical_quaternion(
                        rotation.quaternion_from_matrix(g)))) for g, p in body_rotations(ph, body)],
                    [f"phases.0.atoms.{j}" for j in range(7)])}
@@ -339,7 +339,7 @@ def test_the_chain_sets_sign_reference_and_torsion_continuity_in_series_order():
                _entry(1, qa, torsions=[("t", 179.0)]),
                _entry(2, qb, torsions=[("t", -179.0)])]
     entries[0].status = "diverged"
-    _orient_along(entries, {BODY: None})
+    _orient_along(entries, {("phases.0", "c6br"): None})
     rows = [e.body() for e in entries]
     assert [r.reference for r in rows] == [1, 1, 1]
     assert float(np.asarray(rows[2].quaternion) @ qa) > 0.99
@@ -420,3 +420,29 @@ def test_body_rotations_finds_each_bodys_proper_point_group():
     body = ph.rigid_bodies[0]
     zbody = body.model_copy(update={"zmatrix": [ZLine(atom=a) for a in body.atoms]})
     assert len(body_rotations(ph, zbody)) == 1
+
+
+def test_bodies_are_joined_by_name_never_by_list_place():
+    """A ``prepare`` hook that removes a body ahead of another moves its
+    place in ``Phase.rigid_bodies``; the record joins rows by phase and body
+    name, so each body's turn is its own (both turned 0° here), never one
+    body's against the other's."""
+    qa, qb = np.asarray(Q_TRUE), np.asarray(_turned(Q_TRUE, 90.0, AXIS))
+
+    def row(b, name, q):
+        return BodyOrientation(path=f"phases.0.rigid_bodies.{b}", name=name,
+                               quaternion=tuple(q))
+    entries = [SeriesEntry(index=0, label="p0", bodies=[row(0, "a", qa), row(1, "b", qb)]),
+               SeriesEntry(index=1, label="p1", bodies=[row(0, "b", qb), row(1, "a", qa)])]
+    _orient_along(entries, {})
+    assert all(r.turn < 1e-9 for r in entries[1].bodies)
+    assert [r.reference for r in entries[1].bodies] == [0, 0]
+
+
+def test_an_end_to_end_flip_of_a_linear_body_reads_a_half_turn():
+    """Exactly antiparallel lines are 180° apart, whichever perpendicular
+    axis the half turn is taken about."""
+    line = np.array([0.0, 0.0, 1.0])
+    flip = (0.0, 1.0, 0.0, 0.0)            # a half turn about x
+    phi = _turn_between(flip, (1.0, 0.0, 0.0, 0.0), line)
+    assert math.degrees(float(np.linalg.norm(phi))) == pytest.approx(180.0, abs=1e-12)
