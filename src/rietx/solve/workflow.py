@@ -84,6 +84,7 @@ from typing import Literal
 
 import numpy as np
 
+from ..crystallography.metric import cell_from_metric
 from ..crystallography.site_classes import site_assignments, site_classes
 from ..crystallography.symmetry import resolve_group
 from ..schemas.results import Radiation as PatternRadiation
@@ -313,7 +314,9 @@ def _pattern_rows(cost, instrument) -> list[SolvePattern]:
     return [SolvePattern(
         radiation=PatternRadiation(kind=ins.source.kind, wavelengths=[
             float(line.wavelength.value) for line in getattr(ins.source, "lines", ())]),
-        weight=w, chi2_floor=float(c.chi2_floor), n_reflections=int(len(c.d)))
+        weight=w, chi2_floor=float(c.chi2_floor), n_reflections=int(len(c.d)),
+        cell=None if c.gstar is None else [
+            float(x) for x in cell_from_metric(np.linalg.inv(c.gstar))])
         for c, ins, w in rows]
 
 
@@ -761,8 +764,9 @@ def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveS
     ``phase``: χ²_data is then the sum of the patterns' own at ``weights``, one
     positive number per pattern, all 1 by default
     (:mod:`~rietx.solve.patterns`).  Every candidate's ``pattern_chi2_ratio``
-    says how each pattern alone stands to its floor.  Costs of different cells
-    or space groups, and a cost paired with another's instrument, are refused.
+    says how each pattern alone stands to its floor, and the result's
+    ``patterns`` the cell each was extracted on.  Costs of different space groups
+    or settings, and a cost paired with another's instrument, are refused.
     Declare either ``composition`` (atoms per cell by species, placed on every
     site-class assignment and raced) or ``units`` (free sites and rigid
     fragments, used as given).  ``priors`` is a

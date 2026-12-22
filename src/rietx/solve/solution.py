@@ -251,13 +251,18 @@ class SolveProvenance(Base):
 
 class SolvePattern(Base):
     """One pattern a search was scored against: its radiation as the instrument
-    the caller passed declares it, its weight in the sum, and its own χ² floor
-    and reflection count, the weight applied to neither."""
+    the caller passed declares it, its weight in the sum, its own χ² floor and
+    reflection count, the weight applied to neither, and the ``cell`` its cost
+    was extracted on (a, b, c in Å, α, β, γ in degrees; ``None`` where the cost
+    states none).  One set of coordinates is searched at every pattern's cell,
+    so cells that differ by more than the specimen can are the caller's to
+    see."""
 
     radiation: Radiation
     weight: float
     chi2_floor: float
     n_reflections: int
+    cell: list[float] | None = None
 
 
 class SolutionResult(Base):

@@ -3594,4 +3594,6 @@ Database's search does: ConQuest's default tolerance is 1.5 % of the longest axi
 to allow for typical experimental errors, and for the average difference in cell dimensions
 observed between determinations at room and reduced temperatures"
 ([User Guide 2020.1](https://www.ccdc.cam.ac.uk/media/Documentation/C82017ED-FAE4-4D93-BA5A-8D841F1E4314/ConQuest-UserGuide_2020_1.pdf),
-§ 12.2.1; checked (manual)). rietx takes that 1.5 %, on each axis.
+§ 12.2.1; checked (manual)). It gives a reason and no test, and a molecular crystal measured
+warm and cold can pass it. So rietx sets no number: it refuses another space group or another
+order of the axes, and reports the cell each pattern was fitted on.

@@ -25,14 +25,19 @@ once per pattern.
 
 **What must agree** (:func:`disagreement`).  The atoms are one set of
 fractional coordinates, so every cost has to describe one cell in one setting,
-extracted in one space group.  Fits of the same specimen do not return the same
-cell: on Hill's PbSO₄ round-robin pair, separate Pawley fits differ by 0.21 %
-in c.  :data:`SAME_CELL_RTOL` therefore
-separates a second determination from another cell, and the reflection lists
-are compared exactly where their ranges overlap, which catches another space
-group.  A list says nothing about the cell it was made on, so two settings of
-one group whose permuted axes lie within that bar of each other are not told
-apart.  Costs from fits of one ``phase`` cannot differ so.
+extracted in one space group.  Two of the ways to break that are refused,
+neither by a tolerance: reflection lists that differ where the patterns'
+ranges overlap, which is another space group, and a cell that comes nearer
+another pattern's when its axes are put in another order.
+
+How far apart two determinations of one cell may lie is reported and not
+judged.  On Hill's PbSO₄ round-robin pair, separate Pawley fits differ by
+0.21 %; a molecular crystal measured warm and cold can differ by several times
+that and is still one structure.  Each pattern's cell stands in the answer
+(:class:`~rietx.solve.solution.SolvePattern`) for the caller to compare.  Each
+pattern's |F|² is taken at its own cell, so the difference costs the sum no
+accuracy; what it asks is whether one set of coordinates holds at both.
+
 :func:`mispaired` reads the other likely slip, two lists in different orders:
 an X-ray cost given the neutron instrument would be scored with scattering
 lengths and nothing in the answer would say so.
@@ -44,21 +49,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import combinations, permutations
 
 import numpy as np
 
 from ..crystallography.metric import cell_from_metric
 from .cost import NAMED_REFLECTIONS, SolveCost
 from .moves import Radiation, Scattering, SearchSpace
-
-#: The largest difference between two cells that still count as one, on each
-#: axis as a fraction of its length and on the metric's off-diagonal terms in
-#: the same units.  *(Chosen: WP-2345, 2026-12-22 — ConQuest's default
-#: tolerance for a cell search of the Cambridge Structural Database, chosen
-#: there for "typical experimental errors, and for the average difference in
-#: cell dimensions observed between determinations at room and reduced
-#: temperatures", User Guide 2020.1 § 12.2.1.)*
-SAME_CELL_RTOL = 0.015
 
 
 @dataclass(frozen=True)
@@ -150,10 +147,24 @@ def _absent(a: SolveCost, b: SolveCost) -> np.ndarray:
     return a.hkl[inside & np.array(odd)]
 
 
+def _axis_order(a: SolveCost, b: SolveCost) -> str | None:
+    """The order of ``b``'s axes that brings its metric nearer ``a``'s than the
+    order given does, or ``None``."""
+    ga, gb = np.linalg.inv(a.gstar), np.linalg.inv(b.gstar)
+    scale = np.sqrt(np.outer(np.diag(ga), np.diag(ga)))
+    gap = {p: float(np.max(np.abs(gb[np.ix_(p, p)] - ga) / scale))
+           for p in permutations(range(3))}
+    best = min(gap, key=gap.__getitem__)
+    # equal axes tie, and the inverse leaves a tie apart by rounding
+    if gap[(0, 1, 2)] - gap[best] < 1e-9:
+        return None
+    return " ".join("abc"[i] for i in best)
+
+
 def disagreement(costs: Sequence[SolveCost]) -> str | None:
-    """Why these costs are not one phase's in one cell, naming the pattern, or
-    ``None`` where they agree (module docstring).  Every later cost is compared
-    with the first."""
+    """Why these costs are not one phase's in one setting, naming the patterns,
+    or ``None`` where no test tells them apart (module docstring).  Every pair
+    is compared, so the order of the list does not matter."""
     if len(costs) == 1:
         return None
     for k, c in enumerate(costs):
@@ -162,23 +173,20 @@ def disagreement(costs: Sequence[SolveCost]) -> str | None:
         if not c.chi2_floor > 0.0:
             return (f"pattern {k}'s χ² floor is {c.chi2_floor:g}, not positive, so its share "
                     "of the search has no scale")
-    first = costs[0]
-    g0 = np.linalg.inv(first.gstar)
-    scale = np.sqrt(np.outer(np.diag(g0), np.diag(g0)))
-    for k, c in enumerate(costs[1:], start=1):
-        off = float(np.max(np.abs(np.linalg.inv(c.gstar) - g0) / (2.0 * scale)))
-        if off > SAME_CELL_RTOL:
-            return (f"pattern {k}'s cost was extracted on another cell than pattern 0's: "
-                    f"{_cell_text(c.gstar)} against {_cell_text(first.gstar)}, "
-                    f"{100 * off:.2g} % apart where {100 * SAME_CELL_RTOL:g} % is the most two "
-                    "determinations of one cell are taken to differ by. Give each pattern's "
-                    "cost on the same phase, in the same setting")
-        for a, b, ia, ib in ((first, c, 0, k), (c, first, k, 0)):
-            rows = _absent(a, b)
+    for (i, a), (k, b) in combinations(enumerate(costs), 2):
+        order = _axis_order(a, b)
+        if order is not None:
+            return (f"pattern {k}'s cell ({_cell_text(b.gstar)}) is nearer pattern {i}'s "
+                    f"({_cell_text(a.gstar)}) with its axes in the order {order}, so the two "
+                    "costs were extracted in different settings, or in fits that do not agree "
+                    "which of two near-equal axes is which. Extract both on the same phase, "
+                    "with one cell")
+        for x, y, ix, iy in ((a, b, i, k), (b, a, k, i)):
+            rows = _absent(x, y)
             if len(rows):
-                return (f"pattern {ia}'s cost holds {len(rows)} reflection(s) that pattern "
-                        f"{ib}'s lacks, or counts with another multiplicity, inside pattern "
-                        f"{ib}'s own range ({_reflections(rows)}), so the two were extracted in "
+                return (f"pattern {ix}'s cost holds {len(rows)} reflection(s) that pattern "
+                        f"{iy}'s lacks, or counts with another multiplicity, inside pattern "
+                        f"{iy}'s own range ({_reflections(rows)}), so the two were extracted in "
                         "different space groups. Extract every pattern in the phase's group")
     return None
 
@@ -190,8 +198,10 @@ def mispaired(costs: Sequence[SolveCost], instruments: Sequence) -> str | None:
     instruments has a first wavelength nearer the cost's than its own does.  The
     second is asked only where one of the two resonates (``source.dispersion``):
     a wavelength reaches the search through f′ and f″ alone, so any other
-    exchange moves no number.  A cost that records no probe or wavelength (one
-    built by hand) is not judged."""
+    exchange moves no number.  Pass each fit's *fitted* instrument: a cost keeps
+    its refined wavelength, which can lie nearer another pattern's nominal one.
+    Not judged: a cost that records no probe or wavelength (one built by hand),
+    and a wrong X-ray wavelength no listed instrument is nearer to."""
     neutron = [ins.source.kind.startswith("neutron") for ins in instruments]
     for k, (c, n) in enumerate(zip(costs, neutron, strict=True)):
         if c.neutron is not None and c.neutron != n:
@@ -214,4 +224,4 @@ def mispaired(costs: Sequence[SolveCost], instruments: Sequence) -> str | None:
     return None
 
 
-__all__ = ["SAME_CELL_RTOL", "JointCost", "JointScattering", "disagreement", "mispaired"]
+__all__ = ["JointCost", "JointScattering", "disagreement", "mispaired"]

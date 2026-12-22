@@ -32,7 +32,7 @@ from rietx.solve import tempering as tp
 from rietx.solve import workflow as wf
 from rietx.solve.cost import SolveCost
 from rietx.solve.moves import Clash, FreeSite, Radiation, Scattering, SearchSpace
-from rietx.solve.patterns import SAME_CELL_RTOL, JointCost, JointScattering, disagreement, mispaired
+from rietx.solve.patterns import JointCost, JointScattering, disagreement, mispaired
 
 sys.path.insert(0, str(Path(__file__).parent))
 from test_acceptance_pbso4_round_robin import (  # noqa: E402
@@ -271,13 +271,12 @@ def _refused(pbh, cost, instrument, monkeypatch, **kw) -> str:
     return str(err.value)
 
 
-def test_costs_of_another_cell_or_group_are_refused_by_name(pbh, monkeypatch):
+def test_costs_of_another_setting_or_group_are_refused_by_name(pbh, monkeypatch):
     x, n = pbh.ins["xray"], pbh.ins["neutron"]
-    # the axes a second setting permutes, which no list of absences need show
     swapped = _cost(n, 1e4, _phase(cell=(CELL[2], CELL[1], CELL[0], 90.0, 101.0, 90.0)))
     msg = _refused(pbh, [pbh.cost["xray"], swapped], [x, n], monkeypatch)
-    assert "pattern 1's cost was extracted on another cell" in msg and "7.9000 6.4000 5.2000" in msg
-    # the same cell in a group with fewer absences
+    assert "pattern 1's cell (7.9000 6.4000 5.2000" in msg and "in the order c b a" in msg
+    # the same cell in a group with fewer absences, or with other multiplicities
     other = _cost(n, 1e4, _phase(group="P 1 2/m 1"))
     msg = _refused(pbh, [pbh.cost["xray"], other], [x, n], monkeypatch)
     assert "different space groups" in msg and "pattern 1's cost holds" in msg
@@ -285,13 +284,31 @@ def test_costs_of_another_cell_or_group_are_refused_by_name(pbh, monkeypatch):
     assert "different space groups" in _refused(pbh, [other, pbh.cost["xray"]], [n, x], monkeypatch)
 
 
-def test_two_determinations_of_one_cell_are_one_cell(pbh):
-    """The bar is a database's for one cell measured twice; a list generated on a
-    cell a little larger is the same list where the two ranges overlap."""
-    at = {f: _cost(pbh.ins["neutron"], 1e4, _phase(cell=(*(f * v for v in CELL[:3]), *CELL[3:])))
-          for f in (1.0025, 1.0 + 0.9 * SAME_CELL_RTOL, 1.0 + 1.1 * SAME_CELL_RTOL)}
-    said = {f: disagreement([pbh.cost["xray"], c]) for f, c in at.items()}
-    assert [s is None for s in said.values()] == [True, True, False]
+def test_a_permuted_cell_of_one_group_is_seen_where_the_lists_cannot(pbh):
+    """In a group whose absences do not name an axis, two settings share one
+    list; and any pair of the costs is enough to refuse all of them."""
+    n = pbh.ins["neutron"]
+    one = _cost(n, 1e4, _phase(group="P 21 21 21", cell=(5.2, 6.4, 7.9, 90.0, 90.0, 90.0)))
+    two = _cost(n, 1e4, _phase(group="P 21 21 21", cell=(6.4, 5.2, 7.9, 90.0, 90.0, 90.0)))
+    assert "in the order b a c" in disagreement([one, two])
+    for costs in ([one, one, two], [two, one, one], [one, two, one]):
+        assert "in the order b a c" in disagreement(costs)
+    # equal axes are no other order: a tetragonal cell measured twice
+    tet = [_cost(n, 1e4, _phase(group="P 4 21 2", cell=(a, a, 7.9, 90.0, 90.0, 90.0)))
+           for a in (5.2, 5.211)]
+    assert disagreement(tet) is None
+
+
+def test_two_determinations_of_one_cell_are_reported_and_not_judged(pbh):
+    """One phase warm and cold is one structure, and how far apart its cells may
+    lie is the caller's to say: both stand in the answer."""
+    cold = _phase(cell=(0.98 * CELL[0], CELL[1], CELL[2], 90.0, 101.0, 90.0))
+    costs = [pbh.cost["xray"], _cost(pbh.ins["neutron"], 1e4, cold)]
+    assert disagreement(costs) is None
+    rows = wf._pattern_rows(JointCost(tuple(costs), (1.0, 1.0)),
+                            [pbh.ins["xray"], pbh.ins["neutron"]])
+    np.testing.assert_allclose([r.cell for r in rows],
+                               [CELL, (0.98 * CELL[0], *CELL[1:])], rtol=1e-12)
 
 
 def test_a_cost_given_another_patterns_instrument_is_refused(pbh, monkeypatch):

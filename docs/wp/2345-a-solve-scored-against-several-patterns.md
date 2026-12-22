@@ -68,7 +68,9 @@ the shape settled above. The 2002 paper itself is not held and was not read.
 - A time-of-flight bank as a term. No `SolveCost` can be built from a bank,
   since it needs the derivative bases the bank model refuses, and the solve
   reads a bank's source as X-ray (#2075, folded into WP-1997).
-- Terms over different cells or phases. These are refused by name.
+- Terms over different cells or phases. Another space group and another setting
+  are refused by name. Two cells of one group and setting are reported, one per
+  pattern, and not judged (settled 2026-12-22, § Handover log).
 
 ## Tasks
 
@@ -76,8 +78,8 @@ the shape settled above. The 2002 paper itself is not held and was not read.
       patterns in a global search; into `docs/practice.md`
 - [x] The joint search problem: several (cost, instrument) terms on one
       search space, J_data the σ-weighted sum, `weights=` default 1, each
-      term's χ²/floor reported beside the total; costs of different cells or
-      phases refused by name
+      term's χ²/floor reported beside the total; costs of different space
+      groups or settings refused by name, each pattern's cell reported
 - [x] Tests: one term gives today's J and candidates bit for bit; the sum
       equals the single costs evaluated apart, at random structures; PbSO₄
       X-ray plus CW neutron from `tests/data` places every O within 0.1 Å in
