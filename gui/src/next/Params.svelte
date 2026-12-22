@@ -32,8 +32,10 @@
    *
    * Structural edits live in two menus (the maintainer's ruling of
    * 2026-11-11, WP-2214 rows 121-131): a phase band's ⋯ holds Rename…,
-   * Change space group…, Add atom… and Replace from CIF…, and an atom row's
-   * context menu holds Anisotropic ADPs and Delete. An atom's label and
+   * Add atom… and Replace from CIF…, and an atom row's
+   * context menu holds Anisotropic ADPs and Delete. A phase's space group and
+   * its method are changed on the band, by the word that states each (the
+   * maintainer, 2026-12-20, WP-2393). An atom's label and
    * species are typed in its row, as its numbers are, and wait for Apply
    * with them (WP-2388).
    * Each acts at once, one history node through today's verb (interaction
@@ -48,6 +50,8 @@
    * number sits in slots sized from the last fit, never from what is typed.
    */
   import { structureScript, type Say } from "./console";
+  import { methodNotes, methodRows, methodWord, type Method,
+           type PhaseMethod } from "../lib/method";
   import { ApiError, api } from "../api";
   import Help from "../Help.svelte";
   import HeldMark from "../HeldMark.svelte";
@@ -61,7 +65,7 @@
   import { buildTree, MATRIX, phaseTitle, triState, type AtomRow, type Group, type Line,
            type Section } from "../lib/paramtree";
   import type { AtomNames, ParamsDraft, VariableSpec } from "../lib/recovery";
-  import { asGlob, editState, matches, normalize, selection,
+  import { asGlob, editState, matches, panelRows, selection,
            validateEdit, varyEdit, varyOf, type ParamRow } from "../lib/table";
   import Ask, { type AskField } from "./Ask.svelte";
   import Instrument from "./Instrument.svelte";
@@ -74,10 +78,12 @@
   import { formulaExamples, formulaName, hintValue, insertName, isFormula, nameList, namedPaths, renamePath,
            tieFormula, tieSources, variableFor, variableNameProblem, type Candidate,
            type NameContext, type ResolveContext } from "./formula";
+  import { tip } from "../lib/keys";
 
   let {
     head = null,
     busy = false,
+    busyWhy = "A run is in flight",
     corpus = null,
     anodes = [],
     say = () => {},
@@ -91,6 +97,8 @@
   }: {
     head?: string | null;
     busy?: boolean;
+    /** why an edit waits while `busy` */
+    busyWhy?: string;
     corpus?: HelpCorpus | null;
     /** `GET /api/capabilities`'s anodes, for the Instrument dialog */
     anodes?: readonly Anode[];
@@ -129,6 +137,8 @@
   let structureAt = $state<string | null>(null);
   let sites = $state<any[]>([]);
   let symmetry = $state<any[]>([]);
+  /** each phase's method and what it can be switched to (WP-2393) */
+  let methods = $state<PhaseMethod[]>([]);
   let letters = $state<any[]>([]);
   let query = $state("");
   let error = $state("");
@@ -467,7 +477,7 @@
     const at = head;
     try {
       const [p, s] = await Promise.all([api.params(), api.structure()]);
-      served = normalize(p.parameters);
+      served = panelRows(p.parameters);
       nFree = p.n_free;
       live = !!p.live;
       functions = p.functions ?? [];
@@ -480,6 +490,7 @@
       structureAt = at;
       sites = s.sites ?? [];
       symmetry = s.symmetry ?? [];
+      methods = s.methods ?? [];
       error = "";
       const n = s.structure?.phases?.length ?? 0;
       // the Wyckoff letters are their own route (WP-1035: a miss costs
@@ -528,7 +539,7 @@
   async function patch(body: Record<string, unknown>): Promise<any | null> {
     try {
       const payload = await api.patchParams(body);
-      served = normalize(payload.parameters);
+      served = panelRows(payload.parameters);
       nFree = payload.n_free;
       functions = payload.functions ?? functions;
       refusal = "";
@@ -814,6 +825,7 @@
     | { kind: "filter"; at: MenuAt; anchor: HTMLElement }
     | { kind: "instrument"; at: MenuAt; anchor: HTMLElement }
     | { kind: "phase"; phase: number; at: MenuAt; anchor: HTMLElement }
+    | { kind: "method"; phase: number; at: MenuAt; anchor: HTMLElement }
     | { kind: "atom"; phase: number; atom: number; at: MenuAt; anchor: HTMLElement | null }
     | { kind: "adp"; phase: number; atom: number; path: string; at: MenuAt;
         anchor: HTMLElement | null };
@@ -826,7 +838,7 @@
   let cifInput: HTMLInputElement | undefined = $state();
 
   /** Why a structural edit waits, or "" when it can go. */
-  const structuralWait = $derived(busy ? "A run is in flight"
+  const structuralWait = $derived(busy ? busyWhy
     : touched ? "Apply or revert the pending edits first" : "");
 
   function below(el: HTMLElement, alignRight = false): MenuAt {
@@ -838,6 +850,12 @@
    *  ignores that click, so this is the one toggle. */
   function toggleMenu(next: Open) {
     menu = menu && menu.anchor === next.anchor ? null : next;
+  }
+
+  /** The space group on a band, clicked: its dialog, or why it waits. */
+  function openSpaceGroup(phase: number) {
+    refusal = structuralWait;
+    changeSpaceGroup(phase);
   }
 
   function phaseOf(section: Section): number {
@@ -911,13 +929,13 @@
     if (m.kind === "phase") {
       return [
         { id: "rename", label: "Rename…", ...gate },
-        { id: "spacegroup", label: "Change space group…", ...gate },
         { id: "add", label: "Add atom…", ...gate },
         "-",
         { id: "cif", label: "Replace from CIF…", disabled: !!wait,
           title: wait || "Replace the whole structure, every phase, with a CIF's" },
       ];
     }
+    if (m.kind === "method") return methodRows(methods[m.phase], wait);
     if (m.kind === "adp") {
       // one row per free element, ticked while it refines; a menu of
       // checkboxes stays open while you tick (`gui/STYLE.md` § Components)
@@ -971,8 +989,6 @@
                   `renamed phase ${phase}`,
                   `structure.phases[${phase}].name = ${JSON.stringify(v.name.trim())}  # ref.edit(structure=…)`,
                   v.name.trim() ? "" : "A phase needs a name.") };
-      } else if (id === "spacegroup") {
-        sgFor = phase;
       } else if (id === "add") {
         ask = { at, label: "Add an atom", submit: "Add",
                 fields: [{ id: "label", label: "Label", value: "", mono: true },
@@ -984,6 +1000,10 @@
       } else if (id === "cif") {
         cifInput?.click();
       }
+      return;
+    }
+    if (m.kind === "method") {
+      void switchMethod(m.phase, id.slice("method:".length) as Method);
       return;
     }
     const { phase, atom } = m;
@@ -1073,6 +1093,43 @@
     } catch (exc) {
       refusal = (exc as Error).message;
     }
+  }
+
+  /** Fit one phase by Rietveld or by Pawley, in one step that ⌘Z takes back.
+   *  A choice the phase cannot take is refused in the words its row gives. */
+  async function switchMethod(phase: number, method: Method) {
+    const now = methods[phase], choice = now?.choices[method];
+    if (!choice || (now.method === method && !choice.restores_from)) return;
+    if (!choice.available) {
+      refusal = choice.reason ?? "";
+      return;
+    }
+    try {
+      const answer = await api.setMethod(phase, method);
+      const value = method === "pawley" ? "pawley" : "structure";
+      say("call", answer.restored_from
+        ? `ref.edit(structure=ref.history[${JSON.stringify(answer.restored_from)}].state.structure)`
+        : `structure.phases[${phase}].intensities = ${JSON.stringify(value)}  # ref.edit(structure=…)`,
+        structureScript(answer.structure));
+      for (const line of methodNotes(answer)) say("output", line);
+      refusal = "";
+      await landed();
+    } catch (exc) {
+      refusal = (exc as Error).message;
+    }
+  }
+
+  /** The switch as palette rows: for each phase, the method it is not on. */
+  export function menuRows(): MenuEntry[] {
+    return methods.flatMap((m, i) => methodRows(m, structuralWait)
+      .filter((r) => !r.checked).map((r) => ({
+        id: `${i}:${r.id}`, disabled: r.disabled || r.dimmed, title: r.title,
+        label: methods.length === 1 ? `Fit by ${r.label}`
+          : `Fit ${structure?.phases?.[i]?.name ?? `phase ${i}`} by ${r.label}` })));
+  }
+  export function runMenuRow(id: string) {
+    const [phase, , method] = id.split(":");
+    void switchMethod(Number(phase), method as Method);
   }
 
   /** Replace from CIF…: the whole structure, in one node (today's verb). */
@@ -2155,7 +2212,7 @@
       class:picked={picked.has(row.path)} class:open={editor?.keys.includes(row.path)}
       class:cue-lo={cue === "lo"} class:cue-hi={cue === "hi"} class:ref={refs.has(row.path)}
       data-path={row.path}
-      title={shown.bad || (cue ? (cue === "lo" ? "at or near its lower limit" : "at or near its upper limit") : null)}
+      title={shown.bad || (cue ? (cue === "lo" ? "At or near its lower limit" : "At or near its upper limit") : "Edit this value")}
       onmousedown={(e) => valueDown(e, row, column)}
       onclick={(e) => valueClick(e, row, column)}
       >{@render number(shown.parts, slots.get(column), shown.edited)}</button>
@@ -2169,21 +2226,26 @@
   {#if row.held || holdEdits.has(row.path)}
     <button class="lock" class:on={isHeld(row)} aria-pressed={isHeld(row)}
       disabled={busy}
-      onclick={() => toggleHold(row.path, isHeld(row), row.held)}
+      onclick={() => toggleHold(row.path, isHeld(row), row.held)} title={isHeld(row) ? "Let a plan free this parameter" : "Keep this parameter fixed, whatever a plan frees"}
       ><Padlock on={isHeld(row)} /><span class="sr">{isHeld(row) ? "release" : "hold"}</span></button>
   {:else if row.refinable || row.vary}
     <input type="checkbox" class="vary" checked={varyOf(row, varyEdits)} disabled={busy}
       aria-label="refine"
       onmousedown={(e) => boxDown(e, row, column)}
-      onclick={(e) => boxClick(e, row, column)} />
+      onclick={(e) => boxClick(e, row, column)}
+      title={varyOf(row, varyEdits) ? "Fix this parameter" : "Refine this parameter"} />
   {:else}
     <!-- no checkbox: a control that errors on click is worse than an absent
          one, and the mark says which reason holds it (WP-1214) -->
-    <span class="mark muted">
-      <Help text={row.held_because} title="This row is held"
-        label="why this row is held"><HeldMark {row} /></Help>
-    </span>
+    {@render heldMark(row)}
   {/if}
+{/snippet}
+
+{#snippet heldMark(row: ParamRow)}
+  <span class="mark muted">
+    <Help text={row.held_because} title="This row is held"
+      label="why this row is held"><HeldMark {row} /></Help>
+  </span>
 {/snippet}
 
 {#snippet followedBy(path: string)}
@@ -2199,22 +2261,29 @@
     <div class="addvar">
       <input id="new-var-name" class="vi mono" aria-label="variable name" placeholder="name"
         autocomplete="off" spellcheck="false" bind:value={addVar.name}
-        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }} />
+        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }}
+        title="Name the variable, for use in formulas" />
       <input class="vi mono" aria-label="variable value" placeholder="value" bind:value={addVar.value}
-        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }} />
-      <button class="ghost" onclick={confirmAddVariable}>Add</button>
-      <button class="ghost" onclick={() => (addVar = null)}>Cancel</button>
+        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }}
+        title={tip("Set its starting value", "enter")} />
+      <button class="ghost" onclick={confirmAddVariable} title={tip("Add the variable", "enter")}>Add</button>
+      <button class="ghost" onclick={() => (addVar = null)} title={tip("Add nothing", "close")}>Cancel</button>
       {#if addVar.error}<span class="bad">{addVar.error}</span>{/if}
     </div>
   {:else}
     <div class="addvar">
-      <button class="link" disabled={busy} onclick={openAddVariable}>Add user variable</button>
+      <button class="link" disabled={busy} onclick={openAddVariable}
+        title="Add a variable of your own that parameters can follow">Add user variable</button>
     </div>
   {/if}
 {/snippet}
 
 {#snippet dots()}
   <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></svg>
+{/snippet}
+
+{#snippet down()}
+  <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>
 {/snippet}
 
 {#snippet badge(members: readonly ParamRow[], label: string)}
@@ -2250,7 +2319,7 @@
   {@const state = groupState(g.members)}
   <div class="head" data-group={g.key}>
     <button class="pick ht" aria-expanded={g.lines.length || g.fold ? isOpen(g.key) : undefined}
-      onclick={() => toggleOpen(g.key)}>
+      onclick={() => toggleOpen(g.key)} title={isOpen(g.key) ? "Fold this group" : "Unfold this group"}>
       <span class="chev" class:down={isOpen(g.key)} aria-hidden="true">›</span>{g.title}
     </button>
     <span class="slot">
@@ -2261,7 +2330,8 @@
           aria-label="refine the {g.title.toLowerCase()} group"
           use:indeterminate={state}
           onclick={(e) => setVary(g.members.filter((m) => !isHeld(m)),
-                                  (e.currentTarget as HTMLInputElement).checked)} />
+                                  (e.currentTarget as HTMLInputElement).checked)}
+                                  title={state === true ? "Fix the whole group" : "Refine the whole group"} />
       {/if}
     </span>
     <span class="muted hs">{g.summary ?? (g.members.length ? freeIn(g.members) : "")}</span>
@@ -2269,7 +2339,8 @@
   {#if isOpen(g.key)}
     {#each g.lines as l (l.key)}{@render rowLine(l, false)}{/each}
     {#if g.fold}
-      <button class="pick fold" aria-expanded={unfolded.has(g.key)} onclick={() => toggleFold(g.key)}>
+      <button class="pick fold" aria-expanded={unfolded.has(g.key)} onclick={() => toggleFold(g.key)}
+        title={unfolded.has(g.key) ? "Fold these rows" : "Unfold these rows"}>
         <span class="chev" class:down={unfolded.has(g.key)} aria-hidden="true">›</span>{g.fold.text}
       </button>
       {#if unfolded.has(g.key)}
@@ -2289,23 +2360,26 @@
     <span class="ink name fixed" data-path={key}>{typed ?? atom[field]}</span>
   {:else}
     <button class="ink name" class:edited={typed !== undefined} class:bad={bad !== ""}
-      class:open={editor?.keys.includes(key)} data-path={key} title={bad || null}
+      class:open={editor?.keys.includes(key)} data-path={key} title={bad || `Change the ${field}`}
       onclick={(e) => { picked = new Set(); openEditor(e.currentTarget, [key]); }}
       >{typed ?? atom[field]}</button>
   {/if}
 {/snippet}
 
 {#snippet cellBox(atom: AtomRow, dof: ParamRow | null, column: string)}
-  {#if dof && !atomHeld(atom)}
+  {#if dof?.mode_fixed && !atomHeld(atom)}
+    {@render heldMark(dof)}
+  {:else if dof && !atomHeld(atom)}
     <input type="checkbox" class="vary" checked={varyOf(dof, varyEdits)} disabled={busy}
       aria-label="refine {atom.label} position"
       onmousedown={(e) => boxDown(e, dof, column)}
-      onclick={(e) => boxClick(e, dof, column)} />
+      onclick={(e) => boxClick(e, dof, column)}
+      title={varyOf(dof, varyEdits) ? "Fix this position" : "Refine this position"} />
   {/if}
 {/snippet}
 
 {#snippet atomTable(item: { key: string; phase: number; atoms: AtomRow[] })}
-  {@const allDofs = item.atoms.filter((a) => !atomHeld(a)).flatMap((a) => a.dofs)}
+  {@const allDofs = item.atoms.filter((a) => !atomHeld(a)).flatMap((a) => a.dofs).filter((d) => !d.mode_fixed)}
   {@const occs = item.atoms.map((a) => a.occ).filter((r): r is ParamRow => !!r && (r.refinable || r.vary))}
   {@const bisos = item.atoms.map((a) => a.biso).filter((r): r is ParamRow => !!r && (r.refinable || r.vary))}
   {@const posState = triState(allDofs.map((d) => varyOf(d, varyEdits)))}
@@ -2327,7 +2401,8 @@
             <span class="slot">{#if allDofs.length && staged}{@render badge(allDofs, "every position")}{:else if allDofs.length}<input type="checkbox" class="vary"
               checked={posState === true} use:indeterminate={posState} disabled={busy}
               aria-label="refine every position"
-              onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Position
+              onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)}
+              title={posState === true ? "Fix every position" : "Refine every position"} />{/if}</span>Position
           </span></th>
           <th></th>
           <th></th>
@@ -2344,13 +2419,15 @@
             <span class="slot">{#if occs.length && staged}{@render badge(occs, "every occupancy")}{:else if occs.length}<input type="checkbox" class="vary"
               checked={occState === true} use:indeterminate={occState} disabled={busy}
               aria-label="refine every occupancy"
-              onclick={(e) => setVary(occs, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Occ
+              onclick={(e) => setVary(occs, (e.currentTarget as HTMLInputElement).checked)}
+              title={occState === true ? "Fix every occupancy" : "Refine every occupancy"} />{/if}</span>Occ
           </span></th>
           <th><span class="thc">
             <span class="slot">{#if bisos.length && staged}{@render badge(bisos, "every Biso")}{:else if bisos.length}<input type="checkbox" class="vary"
               checked={bisoState === true} use:indeterminate={bisoState} disabled={busy}
               aria-label="refine every Biso"
-              onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Biso Å²
+              onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)}
+              title={bisoState === true ? "Fix every Biso" : "Refine every Biso"} />{/if}</span>Biso Å²
           </span></th>
         </tr>
       </thead>
@@ -2429,12 +2506,14 @@
                     onclick={(e) => toggleMenu({ kind: "adp", phase: item.phase, atom: atom.index,
                       path: atom.path, at: below(e.currentTarget), anchor: e.currentTarget })}
                     >{@render dots()}</button><button class="pick ut" aria-expanded={shown}
-                    aria-label="{atom.label} Uij" onclick={() => toggleOpen(foldKey)}><span class="chev"
+                    aria-label="{atom.label} Uij" onclick={() => toggleOpen(foldKey)}
+                    title={shown ? "Fold the six Uij" : "Show the six Uij"}><span class="chev"
                     class:down={shown} aria-hidden="true">›</span><span>U<sub>ij</sub></span></button>{/if}</td>
                 <td colspan="3">{#if r === 0}<span class="cv">{#if tensor.length}<input type="checkbox" class="vary"
                   checked={tensorState === true} use:indeterminate={tensorState} disabled={busy}
                   aria-label="refine {atom.label}'s whole Uij"
-                  onclick={(e) => setVary(tensor, (e.currentTarget as HTMLInputElement).checked)} />{/if}<span
+                  onclick={(e) => setVary(tensor, (e.currentTarget as HTMLInputElement).checked)}
+                  title={tensorState === true ? "Fix all of this Uij" : "Refine all of this Uij"} />{/if}<span
                   class="muted">{freeIn(adp.dofs)}</span></span>{/if}</td>
                 {#if shown}
                   {#each line as at, j (j)}
@@ -2472,7 +2551,8 @@
   <header>
     <div class="qrow">
       <input id="param-filter" placeholder="Filter, for example biso or Ca1"
-        bind:value={query} disabled={!rows.length} />
+        bind:value={query} disabled={!rows.length}
+        title={tip("Show only the parameters whose name matches", "filter")} />
       <span class="muted count">{nFree} free of {rows.length}</span>
       <button class="ib" aria-label="Free or fix" aria-haspopup="menu"
         aria-expanded={menu?.kind === "filter"} disabled={!rows.length}
@@ -2483,12 +2563,12 @@
     <!-- a link per band, as the prototype's: a jump asks to move the view -->
     <nav class="jump" aria-label="Go to">
       {#each tree as section (section.key)}
-        <button class="link" onclick={() => jumpTo(section.key)}>{section.title}</button>
+        <button class="link" onclick={() => jumpTo(section.key)} title={`Go to ${section.title}`}>{section.title}</button>
       {/each}
       <!-- the empty User variables band has a heading, so it has a link too
            (the maintainer, round 3, 2026-12-18) -->
       {#if varsBandShown}
-        <button class="link" onclick={() => jumpTo("vars")}>User variables</button>
+        <button class="link" onclick={() => jumpTo("vars")} title="Go to User variables">User variables</button>
       {/if}
     </nav>
   </header>
@@ -2498,7 +2578,7 @@
   <div class="scroller" bind:this={scroller} onscroll={scrolled} style:--inkw="{inkWidth + 1}ch">
     {#if structure && !(structure.phases ?? []).length && rows.length}
       <p class="muted pad">No phase yet. <button class="link" disabled={!!structuralWait}
-        onclick={() => cifInput?.click()}>Add one from a CIF…</button></p>
+        onclick={() => cifInput?.click()} title="Read a phase from a CIF">Add one from a CIF…</button></p>
     {/if}
     {#if loading && !rows.length}
       <p class="muted pad">Loading the table…</p>
@@ -2510,19 +2590,38 @@
       {#each tree as section, si (section.key)}
         <span class="anc" data-anchor={section.key}></span>
         <div class="band" class:first={si === 0} data-section={section.key}>
-          <button class="pick bt" aria-expanded={isOpen(section.key)} onclick={() => toggleOpen(section.key)}>
-            <span class="chev" class:down={isOpen(section.key)} aria-hidden="true">›</span>
-            <!-- one run of text, so the name, the symbol and the system share a
-                 baseline (the maintainer, 2026-12-02); flex items of their own,
-                 each was centred on its own box and the symbol sat 3 px high -->
-            <span class="run"><span class="title">{section.title}</span>{#if section.spaceGroup}<SymbolText
-              symbol={section.spaceGroup} />{/if}{#if section.system}<span class="muted">{section.system}</span>{/if}</span>
-          </button>
+          <!-- on one baseline (the maintainer, 2026-12-02) -->
+          <div class="lead">
+            <button class="pick bt" aria-expanded={isOpen(section.key)} onclick={() => toggleOpen(section.key)}
+              title="{isOpen(section.key) ? "Fold" : "Unfold"} {section.title}">
+              <span class="chev" class:down={isOpen(section.key)} aria-hidden="true">›</span>
+              <span class="title">{section.title}</span>
+            </button>
+            {#if section.kind === "phase" && section.spaceGroup}
+              <button class="mbtn sgb" aria-haspopup="dialog" aria-expanded={sgFor === phaseOf(section)}
+                aria-label="{section.title} space group, {section.spaceGroup}"
+                title={structuralWait || "Change the space group"}
+                onclick={() => openSpaceGroup(phaseOf(section))}>
+                <span class="run"><SymbolText symbol={section.spaceGroup} />{#if section.system}<span
+                  class="muted">{section.system}</span>{/if}</span>{@render down()}</button>
+            {/if}
+          </div>
+          <span class="sp"></span>
+          {#if section.kind === "phase" && methodWord(methods[phaseOf(section)])}
+            {@const phase = phaseOf(section)}
+            <button class="mbtn method" aria-haspopup="menu"
+              aria-expanded={menu?.kind === "method" && menu.phase === phase}
+              aria-label="{section.title} method, {methodWord(methods[phase])}"
+              title="Fit this phase by Rietveld or Pawley"
+              onclick={(e) => toggleMenu({ kind: "method", phase,
+                at: below(e.currentTarget, true), anchor: e.currentTarget })}>
+              {methodWord(methods[phase])}{@render down()}</button>
+          {/if}
           <span class="muted nfree">{freeCount(section)} free</span>
           {#if section.kind === "phase"}
             <button class="ib" aria-label="{section.title} actions" aria-haspopup="menu"
               aria-expanded={menu?.kind === "phase" && menu.phase === phaseOf(section)}
-              title="Rename, change the space group, add an atom"
+              title="Rename, add an atom, replace from a CIF"
               onclick={(e) => toggleMenu({ kind: "phase", phase: phaseOf(section),
                 at: below(e.currentTarget, true), anchor: e.currentTarget })}>{@render dots()}</button>
           {:else if section.kind === "instrument"}
@@ -2557,6 +2656,7 @@
 
 {#if menu}
   <Menu at={menu.at} label={menu.kind === "filter" ? "Free or fix" : menu.kind === "phase" ? "Phase"
+    : menu.kind === "method" ? "Method"
     : menu.kind === "instrument" ? "Instrument" : "Atom"}
     anchor={menu.anchor} items={menuItems} onchoose={chooseMenu} onclose={() => (menu = null)} />
 {/if}
@@ -2578,7 +2678,7 @@
 {/if}
 
 <input type="file" accept=".cif" class="filepick" bind:this={cifInput} onchange={replaceFromCif}
-  tabindex="-1" aria-hidden="true" />
+  tabindex="-1" aria-hidden="true" title="Replace the phase with one from a CIF" />
 
 {#if editor}
   <input class="editor" class:mono={!nameOpen} class:fx={formulaOn} bind:this={editorInput} bind:value={editorText}
@@ -2589,7 +2689,8 @@
     style:height="{editor.height}px"
     onkeydown={editorKey} onblur={editorBlur} oninput={editorInputEvent}
     onkeyup={editorMoved} onclick={editorMoved} autocomplete="off" spellcheck="false"
-    aria-label={nameOpen ? NAME.exec(editor.keys[0])![4] : "value"} />
+    aria-label={nameOpen ? NAME.exec(editor.keys[0])![4] : "value"}
+    title={tip("Type a value, or = and a formula", "enter")} />
   <!-- an atom's name has no settings, so its popover holds a refusal alone -->
   {#if !nameOpen || editor.error}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -2616,7 +2717,8 @@
             onclick={toggleFormula}>=</button>
           {#if userTied}
             <span class="grow"></span>
-            <button class="ghost" onclick={() => untieRow(editRow!.path)}>Untie</button>
+            <button class="ghost" onclick={() => untieRow(editRow!.path)}
+              title="Remove the formula and keep the value">Untie</button>
           {/if}
         </div>
       {/if}
@@ -2648,17 +2750,20 @@
           <div class="pp">
             <span class="pl">Limits</span>
             <input class="vi mono" aria-label="lower limit" placeholder="none" value={pair[0] ?? ""}
-              onchange={(e) => setVariableLimit(0, (e.currentTarget as HTMLInputElement).value)} />
+              onchange={(e) => setVariableLimit(0, (e.currentTarget as HTMLInputElement).value)}
+              title="Never let the value go below this" />
             <span class="muted">to</span>
             <input class="vi mono" aria-label="upper limit" placeholder="none" value={pair[1] ?? ""}
-              onchange={(e) => setVariableLimit(1, (e.currentTarget as HTMLInputElement).value)} />
+              onchange={(e) => setVariableLimit(1, (e.currentTarget as HTMLInputElement).value)}
+              title="Never let the value go above this" />
           </div>
           {@render followedBy(editRow.path)}
         {/if}
         <div class="pp">
           <span class="pl muted">User variable</span>
           <span class="grow"></span>
-          <button class="ghost" onclick={() => removeVariable(editRow!.path)}>Delete variable</button>
+          <button class="ghost" onclick={() => removeVariable(editRow!.path)}
+            title="Delete the variable. What followed it keeps its value.">Delete variable</button>
         </div>
       {:else if formulaOn}
         <!-- the formula's rule in short sentences, with examples built from
@@ -2675,23 +2780,27 @@
         <div class="pp">
           <span class="pl">Limits</span>
           <input class="vi mono" aria-label="lower limit" placeholder="none" value={pair[0] ?? ""}
-            onchange={(e) => setLimit(0, (e.currentTarget as HTMLInputElement).value)} />
+            onchange={(e) => setLimit(0, (e.currentTarget as HTMLInputElement).value)}
+            title="Never let the value go below this" />
           <span class="muted">to</span>
           <input class="vi mono" aria-label="upper limit" placeholder="none" value={pair[1] ?? ""}
-            onchange={(e) => setLimit(1, (e.currentTarget as HTMLInputElement).value)} />
+            onchange={(e) => setLimit(1, (e.currentTarget as HTMLInputElement).value)}
+            title="Never let the value go above this" />
           <span class="unit muted">{unitOf(editRow)}</span>
         </div>
         <div class="pp">
           <label class="pl"><input type="checkbox" class="vary" checked={restraint !== null}
-            onchange={(e) => toggleRestrain(editRow!, (e.currentTarget as HTMLInputElement).checked)}
+            onchange={(e) => toggleRestrain(editRow!, (e.currentTarget as HTMLInputElement).checked)} title={restraint === null ? "Pull the value towards a target as it refines" : "Remove the restraint"}
             />Restrain</label>
           <input class="vi mono" aria-label="restraint target" disabled={restraint === null}
             value={restraint?.target ?? ""}
-            onchange={(e) => editRestraint(editRow!, "target", (e.currentTarget as HTMLInputElement).value)} />
+            onchange={(e) => editRestraint(editRow!, "target", (e.currentTarget as HTMLInputElement).value)}
+            title="Set the value the restraint pulls towards" />
           <span class="muted">±</span>
           <input class="vi mono" aria-label="restraint sigma" disabled={restraint === null}
             value={restraint?.sigma ?? ""}
-            onchange={(e) => editRestraint(editRow!, "sigma", (e.currentTarget as HTMLInputElement).value)} />
+            onchange={(e) => editRestraint(editRow!, "sigma", (e.currentTarget as HTMLInputElement).value)}
+            title="Set how far from the target the value may sit. Smaller pulls harder." />
         </div>
         {@render followedBy(editRow.path)}
       {:else}
@@ -2701,9 +2810,9 @@
     {/if}
     {#if editor.error}<div class="pp bad" role="alert"><span>{editor.error}
       {#if editor.offer?.kind === "create"}{@const name = editor.offer.name}<button class="link"
-        onclick={() => createOffered(name)}>Create {name}</button>{/if}
+        onclick={() => createOffered(name)} title={`Add ${name} to your variables`}>Create {name}</button>{/if}
       {#if editor.offer?.kind === "make"}{@const path = editor.offer.path}<button class="link"
-        onclick={() => makeOffered(path)}>Make {formulaName(path, names)} a user variable</button>{/if}
+        onclick={() => makeOffered(path)} title="Give this parameter a name a formula can use">Make {formulaName(path, names)} a user variable</button>{/if}
     </span></div>{/if}
   </div>
   {/if}
@@ -2803,11 +2912,17 @@
     margin-top: 0;
   }
 
+  .lead {
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+  }
+
   .bt {
     display: flex;
     align-items: center;
     gap: 8px;
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-width: 0;
     min-height: 42px;
     padding-left: 8px;
@@ -2819,27 +2934,62 @@
     color: var(--fg);
   }
 
-  .bt .run {
-    min-width: 0;
+  /* the whole band folds the section: the fold button's box covers it, and
+     the band's other buttons stand on top */
+  .bt::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .band button:not(.bt) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .band .mbtn {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .band .mbtn .caret {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.4;
   }
 
   /* the space group and the crystal system after the name, at the words' size,
-     one step of space after the word before (WP-2246 § Rulings) */
-  .bt :global(.sg) {
-    margin-left: var(--s3);
-    font-size: var(--text);
+     one step of space between them (WP-2246 § Rulings) */
+  /* short of room, the crystal system gives way first and the name after it,
+     each cut with an ellipsis: they were drawn one over the other (WP-2410) */
+  .band .sgb {
+    flex: 0 1000 auto;
+    min-width: 9ch;
   }
 
-  .bt .muted {
+  .sgb .run,
+  .bt .title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sgb .muted {
     margin-left: var(--s3);
-    font-size: var(--text);
-    font-weight: 400;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
   }
 
   .nfree {
     white-space: nowrap;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
+  }
+
+  .band .sp {
+    flex: 1 1 0;
   }
 
   .ibslot {

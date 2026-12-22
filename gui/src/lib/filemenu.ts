@@ -10,6 +10,7 @@
  * `pictures`, which its graphs draw (WP-2378). Kept pure so the enabled states are asserted
  * without a DOM.
  */
+import { holdsMod, keyText, type KeyId } from "./keys";
 import { lastSeparator } from "./wizard";
 
 export type MenuItem = {
@@ -101,7 +102,10 @@ export type MenuState = {
   busy: boolean;
   hasResult: boolean;
   nPhases: number;
-  mode: string;
+  /** what the project does, `project.method`: "mixed" when some phases are Pawley */
+  method: string;
+  /** every phase has atoms of its own, kept by one fitted by Pawley */
+  hasAtoms: boolean;
   /** `GET /api/recent`, newest first */
   recent: { path: string; name: string; missing?: boolean }[];
   /** the open project's folder, left off Open recent */
@@ -127,9 +131,7 @@ export type Picture = { id: string; label: string; disabled?: boolean; title?: s
 const BUSY = "A run is in flight";
 
 /** A shortcut as the platform spells it. */
-export function keyLabel(mac: boolean, shift: boolean, letter: string): string {
-  return mac ? `${shift ? "⇧" : ""}⌘${letter}` : `Ctrl+${shift ? "Shift+" : ""}${letter}`;
-}
+export const keyLabel = (mac: boolean, id: KeyId): string => keyText(id, mac ? "Mac" : "");
 
 /** Show in Finder's row as each platform names it (WP-2378): Finder's own
  *  "Show in Finder", the prototype's; File Explorer by Windows' name for it,
@@ -165,7 +167,7 @@ export function fileMenu(s: MenuState): Entry[] {
   const others = s.recent.filter((r) => r.path !== s.current);
   return [
     { id: "new", label: "New project…", disabled: s.busy, title: s.busy ? BUSY : undefined },
-    { id: "open", label: "Open…", key: keyLabel(s.mac, false, "O"), disabled: s.busy,
+    { id: "open", label: "Open…", key: keyLabel(s.mac, "open"), disabled: s.busy,
       title: s.busy ? BUSY : undefined },
     { id: "recent", label: "Open recent", disabled: !others.length,
       sub: [
@@ -177,7 +179,7 @@ export function fileMenu(s: MenuState): Entry[] {
         { id: "recent-clear", label: "Clear the list", disabled: !s.recent.length },
       ] },
     "-",
-    { id: "copy", label: "Save a copy…", key: keyLabel(s.mac, true, "S"), disabled: held, title: why },
+    { id: "copy", label: "Save a copy…", key: keyLabel(s.mac, "copy"), disabled: held, title: why },
     { id: "rename", label: "Rename…", disabled: held, title: why },
     { id: "move", label: "Move to…", disabled: held, title: why },
     // it changes nothing, so a run does not hold it back
@@ -226,17 +228,19 @@ export function exportBlocked(k: ExportKind, s: MenuState): string | undefined {
   if (s.busy) return BUSY;
   if ("series" in k) return s.hasSeries ? undefined : "Run a series first";
   if (!k.modelOnly && !s.hasResult) return "Run a fit first";
-  if (k.kind === "qpa" && s.mode !== "rietveld") return "Phase fractions need a Rietveld fit";
+  if (k.kind === "qpa" && s.method !== "rietveld" && s.method !== "mixed") return "Phase fractions need a Rietveld fit";
   if (k.kind === "qpa" && s.nPhases < 2) return "One phase: nothing to quantify";
   // the writers state atoms, and none has a form for extracted intensities
-  if ("program" in k && s.mode !== "rietveld") return "Needs a Rietveld project";
+  if ("program" in k && s.method === "lebail") return "Needs a Rietveld project";
+  if ("program" in k && !s.hasAtoms) return "A phase has a cell and no atoms";
   return undefined;
 }
 
 /** Which File menu shortcut a key press is, if any. ⌘N and ⌘W stay the browser's. */
-export function shortcut(event: { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }):
+export function shortcut(event: { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean },
+    on?: string):
     "open" | "copy" | "saved" | null {
-  if (!(event.metaKey || event.ctrlKey) || event.altKey) return null;
+  if (!holdsMod(event, on) || event.altKey) return null;
   const k = event.key.toLowerCase();
   if (k === "o" && !event.shiftKey) return "open";
   if (k === "s") return event.shiftKey ? "copy" : "saved";

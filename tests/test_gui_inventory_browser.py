@@ -446,13 +446,13 @@ def frame_probes(state):
     def r1(p):
         _btn(p, "Hide the graphs").click()
         _see(_btn(p, "Show the graphs"))
-        p.keyboard.press("ControlOrMeta+1")
+        p.keyboard.press("ControlOrMeta+b")
         _see(_btn(p, "Hide the graphs"))
 
     def r2(p):
         _btn(p, "Hide the model").click()
         _see(_btn(p, "Show the model"))
-        p.keyboard.press("ControlOrMeta+2")
+        p.keyboard.press("ControlOrMeta+Alt+b")
         _see(_btn(p, "Hide the model"))
 
     def r4(p):
@@ -1201,7 +1201,8 @@ def params_probes(state):
         _see(p.locator('form[aria-label="Rename the phase"]'))
 
     def r125(p):
-        phase_menu(p, "Change space group")
+        band(p, "LaB6").locator("button.sgb").click()
+        _frames(p)
         dialog = p.get_by_role("dialog", name=re.compile(r"^Change the space group"))
         _see(dialog)
         # the list's columns are headed (round 3, 2026-12-18), and the heads
@@ -1237,6 +1238,18 @@ def params_probes(state):
           return l.querySelector('[role=option][aria-selected=true]').getBoundingClientRect().top
             - edge; }""")
         assert hidden >= -0.5, hidden
+        # the filters and a typed crystal system narrow the list (WP-2399)
+        options = listing.locator("[role=option]")
+        field.fill("")
+        dialog.get_by_label("Centring").select_option("R")
+        assert options.count() == 14
+        dialog.get_by_label("Crystal system").select_option("cubic")
+        dialog.get_by_label("Centring").select_option("F")
+        assert options.count() == 14
+        dialog.get_by_label("Crystal system").select_option("")
+        dialog.get_by_label("Centring").select_option("")
+        field.fill("cubic F")
+        assert options.count() == 14
 
     def atom_menu(p):
         open_band(p, "LaB6")
@@ -1642,9 +1655,10 @@ def bottom_probes(state):
         history(p)
         _see(p.locator("section.bottom .tabs [role=tab]", has_text=re.compile(r"^History\s*\d")))
         row = p.locator("table.hist tbody tr[data-node]").nth(1)
+        # read before the pointer is on it: the window's tooltip then holds the words
+        assert row.get_attribute("title"), "a row carries no API call in its tooltip"
         row.click()
         _see(p.locator('aside[aria-label="Node details"]'))
-        assert row.get_attribute("title"), "a row carries no API call in its tooltip"
         _see(row.get_by_role("button", name="Compare"))
         row.click(button="right")
         for item in ("Compare values", "Make current", "Branch from here", "Name", "Note"):
@@ -1829,7 +1843,7 @@ def keys_probes(state):
         _see(dialog)
         text = dialog.inner_text()
         mod = _mod(p)  # the list writes Ctrl+ off a Mac (WP-2385)
-        for k in ("1", "2", "J", ",", "K", "."):
+        for k in ("B", "J", ",", "K", "."):
             assert mod + k in text, f"{mod}{k} is not in the list of keys"
 
     def r239(p):
@@ -1846,12 +1860,16 @@ def keys_probes(state):
         _model(p, "Parameters")
         held = p.locator("section.model .params .mark [role=button]").first
         _see(held)
+        # a scroll closes an explanation, and under load the click's own scroll
+        # was reported after the click
+        held.scroll_into_view_if_needed()
+        _frames(p)
         held.click()
         _see(p.get_by_role("dialog"))
 
     def r245(p):
         tip = _btn(p, "Hide the graphs").get_attribute("title") or ""
-        assert "\n" in tip and f"{_mod(p)}1" in tip, tip  # Ctrl+1 off a Mac (WP-2385)
+        assert "\n" in tip and f"{_mod(p)}B" in tip, tip  # Ctrl+B off a Mac (WP-2385)
 
     def r246(p):
         for tab, label in (("Pattern", "About the Pattern graph"), ("Peaks", "About the Peaks graph"),

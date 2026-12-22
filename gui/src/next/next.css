@@ -127,8 +127,18 @@ textarea::placeholder {
    export dialogs' fields took the browser's own box until Yue asked whether
    they matched (2026-12-18: "are the text fields for project consistent
    with our other text field formats?"). */
-input.textfield {
+textarea.textfield {
+  height: auto;
+  padding: 5px 10px;
+  font: inherit;
+}
+
+input.textfield,
+select.textfield {
   height: 30px;
+}
+
+.textfield {
   box-sizing: border-box;
   padding: 0 10px;
   border: 1px solid var(--line-strong);
@@ -360,6 +370,25 @@ input[type="checkbox"]:disabled {
   border-bottom-width: 2px;
 }
 
+/* a tab's icon, there only while the strip has room for all of them
+   (`lib/tabstrip.ts`); the padding gives back part of what it takes */
+.tabs:not(.iconed) .icon {
+  display: none;
+}
+
+.tabs.iconed .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+}
+
+/* one pixel up at Compact, onto the middle of the words' capitals: chromium
+   puts an icon on a whole pixel, so half a one does nothing */
+:root[data-density="compact"] .tabs.iconed .icon {
+  margin-bottom: 2px;
+}
+
 /* what stands beside the tabs is centred over the underline, as their words are */
 .tabs > :not(.tab) {
   margin-bottom: 2px;
@@ -399,9 +428,11 @@ input[type="checkbox"]:disabled {
 .steps {
   flex: none;
   display: flex;
+  /* a second row where the panel is too narrow for one (WP-2410) */
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  height: var(--tab-h);
+  min-height: var(--tab-h);
   padding: 1px 10px 0;
   border-bottom: 1px solid var(--line);
 }

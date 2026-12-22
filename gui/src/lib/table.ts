@@ -86,6 +86,14 @@ export function normalize(rows: readonly any[]): ParamRow[] {
   }));
 }
 
+/** The rows as a panel of refine boxes draws them: one the method holds is not
+ * free, whatever its stored tick says. A switch to Pawley keeps the ticks of
+ * the atoms and the scale for the switch back (WP-2393), and drawn as they are
+ * stored they read as parameters the next run refines. */
+export function panelRows(rows: readonly any[]): ParamRow[] {
+  return normalize(rows).map((row) => (row.mode_fixed && row.vary ? { ...row, vary: false } : row));
+}
+
 /** Which reason holds this row, as a class name — or "" if free.
  *
  * Read off the row's own flags in `ParameterRow.held_because`'s order, and kept

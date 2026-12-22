@@ -2428,6 +2428,16 @@ WP-1943: the IUCr CPD Rietveld round robin on PbSO4 (Hill 1992), the **inter-lab
 
 **Measured:** lambda_N 1.91252(5) A
 
+#### `test_the_blocked_joint_solve_lands_on_the_dense_answer`
+
+`own_result` · dataset `pbso4_rr`
+
+**Claims:** the same joint neutron + X-ray fit with its Jacobian forced dense and forced blocked lands every free parameter within 0.01 esd of the other arm, the esds within 1e-3 relative and the same diagnostics, with its smallest equilibrated eigenvalue over 1e6 times the pseudo-inverse cut
+
+**Referenced to:** the dense arm of the same fit (WP-2017 group D): two arithmetic routes of one model, so the bar is a verification of the blocked layout, not of PbSO4
+
+**Measured:** worst 5.0e-8 esd (neutron zero), esds 7e-9 relative, Rwp 2.4e-13 relative, 97 evaluations each; eigenvalue margin 5.0e11
+
 ## The one default this matrix decided
 
 `Source.dispersion` shipped opt-in through v0.6 so that landing it did not
