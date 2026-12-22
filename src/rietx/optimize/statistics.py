@@ -1582,10 +1582,10 @@ OBS_PER_PARAMETER_PREFERRED = 5.0
 
 #: The convergence band of McCusker et al. (1999) §7: a refinement has
 #: converged when the maximum shift/esd in the final cycle is ≤ 0.1.  Quoted,
-#: never tuned.  Here it sets the level of one report sentence, and on a fit
-#: that stopped on its iteration budget the measured quantity
-#: (``Statistics.max_shift_over_esd``) says *how far* the solve was still
-#: moving in esd units.  The stop a plan's last stage runs quotes the same
+#: never tuned.  No source module compares against it (WP-2004's inventory,
+#: 2026-12-20); on a fit that stopped on its iteration budget the measured
+#: quantity (``Statistics.max_shift_over_esd``) says *how far* the solve was
+#: still moving in esd units.  The stop a plan's last stage runs quotes the same
 #: number as ``schemas.plan.SHIFT_OVER_ESD_TOL`` (WP-2317 R6), held equal by
 #: test; that one reads the undamped step, this one the damped step taken.
 MAX_SHIFT_CONVERGED = 0.1
@@ -1608,7 +1608,15 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
     census and :func:`count_unique_reflections` are the same set of
     reflections by construction.
 
-    The interval is Altomare et al. (1995) §2(b), ``2θ_k ± α·FWHM_k``,
+    The interval is Altomare et al. (1995) §2(b), ``2θ_k ± α·FWHM_k``, plus
+    half a monochromator box's width each way where one is live (the paper's
+    FWHM is the line's, and a box flattens the line that wide; WP-2324).
+    Where the instrument's tail is live the FWHM is the tailed line's own
+    (``CompiledModel.peak_fwhm(..., tail=)``, WP-2351): ±α of it holds about
+    the share of a tailed line's area that the paper's interval holds of an
+    untailed one, where widening by the whole |m| on the tail's side held
+    more (0.96 against 0.84 at η = 1,
+    ``docs/wp/2351-measure/grouping_width.py``).  The interval is
     **widened to cover every line**: a Kα doublet's second lobe is part of the
     same reflection's intensity, and an interval around the primary line alone
     would cut it off.  With one emission line this is exactly the paper's
@@ -1643,25 +1651,45 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
             lines = [*lines, *model.phase_peaks(ip, values, component=1)]
         seen: np.ndarray | None = None
         cooked = []
-        for line in lines:
+        # WP-2324: each line's monochromator box widths, None while off; a
+        # flight-time bank has no box (``compile_tof_model`` refuses one).
+        # WP-2351: each line's tail extents likewise, and never beside a box
+        boxes = ((model.box_widths(values, lines) if getattr(model, "box", False)
+                  else None) or [None] * len(lines))
+        tails = ((model.tail_extents(values, lines)
+                  if getattr(model, "inst_tail", None) is not None
+                  else None) or [None] * len(lines))
+        for line, box, tail in zip(lines, boxes, tails, strict=True):
             pos = np.asarray(line[0], dtype=np.float64)
             widths = [np.asarray(w, dtype=np.float64) for w in line[1:-1]]
             fwhm = model.peak_fwhm(*widths)
             ok = measured_mask(model.grid, pos, fwhm)
             seen = ok if seen is None else (seen | ok)
+            # the interval reads a tailed line's own FWHM (WP-2351); the
+            # measured mask keeps count_unique_reflections' width
+            span = (fwhm if tail is None
+                    else model.peak_fwhm(*widths, tail=np.asarray(tail, dtype=np.float64)))
             cooked.append((pos, widths,
-                           np.asarray(line[-1], dtype=np.float64), fwhm))
+                           np.asarray(line[-1], dtype=np.float64), span,
+                           None if box is None else np.asarray(box, dtype=np.float64),
+                           None if tail is None else np.asarray(tail, dtype=np.float64)))
         if seen is None:
             continue
         for k in np.flatnonzero(seen):
             peaks, edges = [], []
-            for p, ws, i, f in cooked:
+            for p, ws, i, f, bx, tl in cooked:
                 if not (np.isfinite(p[k]) and np.isfinite(f[k])):
                     continue
+                kernel = ({} if bx is None and tl is None
+                          else {"box": float(bx[k])} if bx is not None
+                          else {"tail": float(tl[k])})
                 peaks.append((float(p[k]), tuple(float(w[k]) for w in ws),
-                              float(i[k])))
-                edges.append((float(p[k]) - alpha * float(f[k]),
-                              float(p[k]) + alpha * float(f[k])))
+                              float(i[k]), kernel))
+                # a box widens the line's flanks by half its width each way,
+                # so the interval does too (WP-2324); 0 while the box is off.
+                # A tail is already in ``f``, the tailed line's FWHM (WP-2351)
+                half = alpha * float(f[k]) + (0.0 if bx is None else 0.5 * float(bx[k]))
+                edges.append((float(p[k]) - half, float(p[k]) + half))
             if not peaks:
                 continue
             out.append((min(e[0] for e in edges), max(e[1] for e in edges),
@@ -1771,9 +1799,11 @@ def _peak_sum(model: "CompiledModel", x: np.ndarray, peaks) -> np.ndarray:
     the primary lobe does.
     """
     out = np.zeros(x.shape, dtype=np.float64)
-    for pos, widths, intensity in peaks:
+    for pos, widths, intensity, kernel in peaks:
+        # the box or tail keyword only where one is drawn: a flight-time
+        # bank's ``profile_at`` has neither (WP-2324, WP-2351)
         out = out + intensity * np.asarray(
-            model.profile_at(x - pos, *widths), dtype=np.float64)
+            model.profile_at(x - pos, *widths, **kernel), dtype=np.float64)
     return out
 
 

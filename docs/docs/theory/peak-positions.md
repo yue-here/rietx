@@ -239,6 +239,31 @@ bound, because $R^\top\mathbf{H}$ and $R^\top\mathbf{k}$ are images under the
 *same* $R$ and because reducing an arm of the star back into the first cell
 shifts the parent by a lattice vector.
 
+With a superspace group the satellite is the integer row $(h\,k\,l\,m)$ of
+$\mathbf{Q} = (h, k, l) + m\,\mathbf{q}$, exact at any $\mathbf{q}$. An operation
+with point part $R$, translation $\mathbf{v}$, internal sign $\varepsilon$, internal
+translation $\delta$ and the integer row $\mathbf{M} = \mathbf{q}R - \varepsilon\mathbf{q}$
+sends the row to $(\mathbf{h}R + m\mathbf{M},\ \varepsilon m)$ {cite}`stokes2011`,
+which is $\mathbf{Q} \to \mathbf{Q}R$, so orbits and multiplicities are counted on
+integers. A density that the operation leaves invariant vanishes on a row the
+operation leaves in place unless {cite}`dewolff1981`
+
+```{math}
+:label: sat-condition
+
+\mathbf{h}\cdot\mathbf{v} + m\,\delta \in \mathbb{Z},
+```
+
+{source}`rietx.crystallography.satellites.superspace_allowed`
+
+and a magnetic structure factor, an axial vector odd under time reversal, is
+held to the vectors that $\theta\,\det(R)\,R\,e^{2\pi i(\mathbf{h}\cdot\mathbf{v} + m\delta)}$
+fixes for every such operation {cite}`gallego2012`. These are conditions of the
+superspace group. The glide and screw conditions of the basic space group still
+do not apply to a satellite. At a commensurate $\mathbf{q}$ rows of different
+order can share one $\mathbf{Q}$; they are one reflection, and their amplitudes
+add before the square is taken.
+
 ### A child's cell through its parent
 
 A child phase (a superstructure, a distortion, a magnetic supercell) is stated
@@ -311,6 +336,33 @@ object and the $\lambda_i$ are $N$ separate ones, so the family
 {eq}`pos-lambda-cell` collapses to a single scalar $s$. Fixing one $\lambda_i$
 fixes $s$, and the other $N-1$ become measurable against the shared lattice. One
 wavelength is held, and at most $N-1$ are free.
+
+On a time-of-flight bank the same degeneracy is between $\mathrm{DIFC}$ and the
+$d$ scale. {eq}`pos-tof` reaches $\mathrm{DIFC}$ and the $d$ values of every phase
+the bank sees through their product, so
+
+```{math}
+:label: pos-tof-degeneracy
+
+\mathrm{DIFC} \to (1+\varepsilon)\,\mathrm{DIFC}, \quad
+d_{hkl} \to \frac{d_{hkl}}{1+\varepsilon}
+\;\;\Longrightarrow\;\;
+\mathrm{DIFC}\,d_{hkl} \;\text{unchanged for all}\; hkl .
+```
+
+{source}`rietx.params.multi.check_calibration_freedom`
+
+The $\mathrm{DIFA}\,d^{2}$ and $\mathrm{DIFB}/d$ terms of {eq}`pos-tof` scale
+differently, so they break this flat direction only through the curvature of the
+calibration. That near-flat direction is what the rule keeps out of an answer, so
+only $\mathrm{DIFC}$ is counted; $\mathrm{TZERO}$ is an offset and no scale. Across
+$N$ banks of one specimen sharing one cell, the $N$ values of $\mathrm{DIFC}$ and
+the cell are linked in the same way, and {eq}`pos-tof-degeneracy` collapses to a
+single scalar $\varepsilon$. Holding one $\mathrm{DIFC}$ fixes $\varepsilon$, and the
+other $N-1$ become measurable: "allowing all diffractometer constants, except that of
+the highest-angle detectors, to vary simultaneously with the lattice parameters"
+{cite}`mccusker1999` (p. 45). A held cell (a certified standard) in a bank, or a
+constant-wavelength scan with its wavelength held, pins the scale in the same way.
 
 ## Aberration shifts
 

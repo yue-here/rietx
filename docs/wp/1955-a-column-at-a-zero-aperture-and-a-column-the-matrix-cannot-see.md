@@ -1,9 +1,9 @@
 # WP-1955 — a column at a zero aperture, and a column the agreement matrix cannot see
 
-Milestone: unscheduled · Status: 🔄 2026-12-13 — tasks 1-5, 8 and 9 landed (PRs #1321, #1372, #1821, #1924, #2206); tasks 6, 7 and 10 open
+Milestone: unscheduled · Status: 🔄 2026-12-14 — tasks 1-6 and 8-11 landed (PRs #1321, #1372, #1821, #1924, #2206, #2216, #2219, #2221); task 7 in PR #2397, on hold 2026-12-22 (why its column moves two fits: that day's entry)
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-12-13 — was P2 for #1991, which PR #2206 fixes; left are the start value's evidence, the Gaussian-width floor and the same stall at an inequality row (not reproduced)
+Priority: P3 2026-12-14 — was P2 for #1991, which PR #2206 fixes; left is the Gaussian-width floor
 
 ## Goal
 
@@ -206,7 +206,7 @@ when U and V are both zero beside W on its floor. It is the only other
       those measurements. Revised 2026-11-05 under the review of #1372: the
       start is two constants of its own, `AXIAL_SL_START` 0.02 and
       `AXIAL_HL_START` 0.01, apart from `AXIAL_SIZING_FLOOR`.
-- [ ] The start value's evidence (added 2026-11-03 from the generality
+- [x] The start value's evidence (added 2026-11-03 from the generality
       judge's "weak"): a start-invariance test for the lift, 0.02 against
       0.002 and 0.005 and against TRF from zero, on three unrelated families,
       one of them synchrotron (`tests/test_seed_invariance.py` is the
@@ -217,6 +217,10 @@ when U and V are both zero beside W on its floor. It is the only other
       both starts and for `AXIAL_NODE_STEP` (tier 3) carry Yue's
       `approved="2026-11-17"` since ec7cbd49b; the `AXIAL_SIZING_FLOOR` row is
       left alone.
+      Done 2026-12-14 (PR #2219): four families (SRM 660c LaB6, FAP, cpd-1a,
+      APS 11-BM Si 640c), no row moved by more than 6e-4 plain esd; the
+      columns meet jax to 2.4e-6 at 0.001-0.005 and 4e-9 under the cap. No
+      constant changed. The 2026-12-14 (second session) entry has the numbers.
 - [ ] The Gaussian-width floor (Context, from WP-1467): the FD width column
       at `caglioti._MIN_GAMMA_G2` and the strict xfails that cite this WP
       (`test_fd_columns_hold_at_every_protocol_answer` on lab6 and cpd1a,
@@ -250,13 +254,41 @@ when U and V are both zero beside W on its floor. It is the only other
       The checker picked the same on both, the first a clear call and the
       second a lean.
 
-- [ ] The same stall at an inequality row (found by the review of PR #2206):
+- [x] The same stall at an inequality row (found by the review of PR #2206):
       a coordinate pinned on a row's face, such as a Stephens coefficient on
       the strain cone, still returns no curvature, since a central stencil
       that crosses a row returns `None` without trying the side inside. The
       remedy is task 9's, one-sided into the feasible side. It moves fits on
       a cone face where the gate fires, so measure the Stephens protocols
       (brucite) before and after, and find a stall to test first.
+      Landed 2026-12-14 (PR #2216), narrowed: one-sided at a smooth row's
+      face (a tied parameter's bound), never at an `interior` row's, whose
+      face is a √ kink. So the Stephens cone, the example named above, keeps
+      returning `None`. Settled by Claude, blind-checked; the 2026-12-14
+      entry has the grounds and the brucite numbers (bit-identical: the
+      rescue never fires there).
+
+- [x] The traced columns when the trapezoid's kink lies past the ξ cap
+      (found by task 6, 2026-12-14). Once |S/L − H/L| exceeds |tan 2θ| at a
+      reflection, `fcj_offsets_weights` caps the kink at ξ_max, so the second
+      quadrature segment has zero length and sits at ξ = tan 2θ, where
+      cos 2φ = 1. Measured: jax's derivative of those nodes' 2φ with respect
+      to S/L is NaN, and of their weights finite; arccos's infinite slope
+      times a node that does not move is the likely product. jax then returns
+      NaN in every column (11-BM LaB6, S/L 0.12 or 0.101 beside H/L 0 to 0.001,
+      LaB6 (100) at 5.706°); numpy's columns are finite and meet the
+      one-sided difference at a step of 1e-6 to 6e-4. torch shares the traced
+      twin and was not measured. Reached only on the optional backends, and
+      only where |S/L − H/L| passes tan 2θ: below 1.2° 2θ for the lift's
+      0.02 beside a zero H/L. Test: the strict xfail row of
+      `tests/test_cross_backend.py::test_the_aperture_columns_meet_jax_at_synchrotron_scale_and_under_the_cap`.
+      Landed 2026-12-14 (PR #2221). The cause was as stated: a node on the
+      cap reads arccos at ±1. Those nodes now take 2φ as a constant (0° below
+      90° 2θ, 180° above) and arccos reads a safe 0, the package's
+      double-`where`; numpy's values are unchanged. The row passes at 2.3e-9
+      rel-L2. torch was finite before and after. One sibling was fixed: a
+      time-of-flight bank at σ² = 0 gave jax NaN in every column
+      (`forward_tof.py`, a clamp before a √).
 
 ## Acceptance
 
@@ -277,6 +309,381 @@ alone.
   **27**, 892-900.
 
 ## Handover log
+
+### 2026-12-22 (second session) — Why PR #2397's exact width column moves two fits
+
+The new derivative is correct wherever a peak's Gaussian width is above its floor. The two fits
+move for two different reasons, and neither is an error in the new arithmetic. On LaB6 the solver
+is misled by an older defect that the PR kept: just under the floor the package reports a slope
+that its own model does not have. On cpd-1a the TRF fit starts from an axial-divergence ratio of
+zero, and rounding decides whether it ever leaves zero. That fit also fails on main's own
+column, for 2 of 21 rounding-size changes of the start. PR #2397 stays on hold. This entry is a
+ghostshift runner's, and it changes no source.
+
+*Tree.* PR #2397's branch (`55e2f0391`) merged locally with main `d3ee6cddd`. Only four WP files
+conflicted, and `src` merged clean. macOS arm64, Python 3.12.10, `[dev,jax]`, compiled tier on.
+"FD" is main's finite-difference column and "exact" is the PR's. S is the solver's own sum of
+squares, ε is the floor on Γ_G² (`caglioti._MIN_GAMMA_G2`, 1e-8 deg²), and moves are in plain esd.
+
+*LaB6 with the Pitschke block, default solver.*
+
+- All stages before `roughness` end alike (S within 7e-8 relative) on identical windows and FCJ
+  nodes. The two columns part in `roughness`, the last stage.
+- The binding reflection is the Kα2 image at 149.714°. LM keeps it on its Γ_G² row, and the row is
+  built at the cell the stage started from. The cell then refines, so the reflection's real Γ_G²
+  ends 0.13 to 0.63 ε under the floor in all four fits (two starts, two columns).
+- Under the floor the model is clamped, so the true slope in U, V and W is zero there. The PR
+  keeps main's forward difference under the floor, and that step crosses back over it. Against
+  jax, both columns are then wrong by up to 2.5 of the U column's norm.
+- So LM is promised a decrease that does not exist. At the exact arm's end the undamped step
+  promises ΔS = −2.07 and gives +1.95, and at 1e-4 of the step it promises −4.2e-4 and gives
+  +6e-7. λ climbs to 1e6 or more and the stage stops as `exhausted_fp64`. Both columns stall. The
+  exact one takes another path and stalls further out.
+- With the slope set to zero under the floor, in scratch, the eight starts tried (each arm's start
+  and end) reach one point. S is 18942.78880 and no parameter differs by more than about 1e-4 esd. λ ends near 1e-4.
+
+| arm | S above that minimum | furthest parameter |
+|---|---|---|
+| FD, c seeded | 0.0093 | V 0.028 esd |
+| FD, c from 0 | 0.0074 | W 0.03 esd |
+| exact, c seeded | 0.1685 | scale 0.17 esd |
+| exact, c from 0 | 0.0135 | W 0.04 esd |
+
+The FD answer is the nearer one. It is not at the minimum either.
+
+*cpd-1a, `solver="trf"`, the lift switched off.*
+
+- The arms part in `lines_axial`, which frees S/L from 0. The FD arm escapes in 25 evaluations.
+  The exact arm stops in 5 with S/L at 1e-17 and S 4.7 % higher (14925.1 against 14252.7).
+- Below S/L of about 1e-10 the S/L gradient is rounding noise. It reads +2.6e-5 at 1e-10, where
+  its trend from larger values gives −8.5e-5.
+- Changing that stage's starting W by k·1e-12 relative, 31 values of k, the FD column escapes zero
+  16 times and the exact column 18 times. From the exact arm's own start, the FD column stays on zero too.
+- Whole fits with the instrument's starting W changed the same way (21 values of k) miss the
+  test's 1.0 esd bar 2 times with FD (k = 1 and 9) and 3 times with exact (k = −2, 0 and 2). A
+  miss always lands on χ²_red 1.8477, V about 4.5 esd away. k = 0 is the test, so the PR
+  drew a losing number.
+- A missed escape is not repaired later. `lines_axial` ends with other values of U, X and Y, and the
+  width twin hold keeps them through the closing stage. Exchanging those three held values
+  between the arms exchanges the answers (S 13239.2 and 13326.9). Three further closing passes
+  from the worse end stay there. Within its own closing model each end is the minimum: LM and TRF
+  from both ends agree.
+- The FD end is the better one, by 0.66 % in χ².
+
+*Why the solvers differ.* Only LM holds the Γ_G² rows, and holding a reflection on a stale row is
+what parks it under the floor on LaB6. On cpd-1a no reflection is near the floor. The default
+driver starts S/L at 0.02 (the lift), so nothing is left to chance there.
+
+*Is the column right?* On every accepted iterate of the LaB6 fits from `profile_w` on, against jax
+(worst rel-L2, 44 to 45 points for W, 31 to 32 for U and V):
+
+| least Γ_G² | column | FD | exact |
+|---|---|---|---|
+| above the floor | U / V / W | 0.11 / 0.076 / 2.6e-3 | 1.4e-7 / 3.0e-7 / 3.4e-10 |
+| under the floor | U / V / W | 2.5 / 0.92 / 0.17 | the same |
+
+The jax comparison on cpd-1a was stopped unfinished, its compile being too slow. A one-sided
+second-order difference replaces it, its step taken off a ladder by least own error (at most
+7e-9). Over every accepted iterate of both TRF fits, the exact column is within 2.8e-6 rel-L2 of
+it and the FD column within 1.9e-5 (U, V, W, `gauss_size`, `gauss_strain`; the worst is
+`gauss_strain` in both). No reflection there is near the floor.
+
+*Ruled out.*
+
+1. A wrong column above the floor: the table above. Under the floor it is wrong, in both arms.
+2. An early stop: on LaB6, `ftol` 1e-14 changes nothing (the exact arm still ends at S
+   18942.957). On cpd-1a the FD column from the exact arm's start
+   stays on zero down to `ftol` 1e-12. The exact column leaves it at 1e-8, so no tolerance is a cure.
+3. Two valleys: on LaB6, no. There is one minimum. On cpd-1a the two ends belong to
+   two closing models with different held widths.
+4. Column scaling or the trust region: with the same scaling rule, the corrected slope converges
+   from every LaB6 start. On cpd-1a a start changed by 1e-12 flips the outcome within one column.
+5. Different windows, nodes or rows: windows and nodes are identical where each pair parts. The
+   arms' LaB6 row sets differ (96 against 100), and swapping them moves S by 0.06 at most.
+
+*Options for #2397.* None is applied.
+
+- **(a) Zero slope under the floor, added to the PR (recommended).** `gauss_step_widths` returns its
+  zero for a reflection under the floor and the caller keeps no difference. jax and
+  `peak_equation_partials` already do this. Measured in scratch on the default solver: both LaB6 +
+  Pitschke starts agree (χ²_red 3.565950950 each, within 5e-6 esd; at most 0.030 over 11
+  changes of the start). Against main that fit moves 0.028 esd and its χ² falls. The four
+  acceptance protocols move as they do under the PR (LaB6 0.003 esd, the others under 1e-4). The LaB6 seed
+  test passes, as do `test_gaussian_width_floor.py`, `test_joint_report.py`,
+  `test_instrument_hold_noise.py` (fast rows) and the protocol-answer column rows. The PR kept the difference because a
+  review said a stage started under the floor would lose its only slope. On LaB6 started with
+  every reflection far under it, that slope rescued nothing: all variants stop at χ²_red 5.110.
+  A start within one ε of the floor was not tried. Limiting the zero to reflections that started
+  the stage above the floor gave the same numbers.
+- **(b) The rows follow the cell.** Rebuilding them at each iterate would keep the reflection on the
+  real floor. It removes the cause, and may bear on WP-2084's dropped row, whose reflections
+  sit at −0.6 ε after a closing stage. That link is a reading, not measured. It is a driver change,
+  since the rows are frozen per solve.
+- **(c) Accept the move.** A LaB6 user with this roughness model sees Biso and scale shift by 0.17
+  esd, away from the minimum.
+- **(d) Drop the PR.** Main keeps a U column up to 11 % wrong near the floor, and the same stall.
+
+Option (a) does not settle the cpd-1a test, which is a coin toss on any column.
+`test_the_lift_lands_where_trf_from_zero_does[cpd1a]` needs a TRF reference that starts off zero, or
+an assertion that holds for either landing. A TRF user who frees S/L from 0 is protected by the
+lift, which the shipped runners apply under both solvers.
+
+*Next.* Yue picks the option. Then (a) needs the whole slow suite, a start within one ε of the
+floor, and new goldens only if a golden state has a reflection under the floor. Scripts and logs are
+in `~/.cache/ghostshift/rietx/pr-2397-why/` on this Mac (`b3`, `b4`, `c1`, `c3`, `c5`, `e1`, `e2`, `f1`).
+
+### 2026-12-14 (third session) — Task 11 done (PR #2221)
+
+The optional jax backend now gives finite axial-divergence columns when one
+aperture is much larger than the other at a low-angle reflection. Before, it
+returned NaN in every column there, which stops a jax fit on its first step.
+The cause was the one task 6 suspected. A few quadrature points sit exactly
+where arccos has an infinite slope, and they do not move. jax multiplied the
+two and got NaN. The same mistake was in the time-of-flight model at zero
+Gaussian width, the default, and is fixed too. The default numpy backend
+computes the same numbers as before. This entry is a ghostshift runner's.
+
+*Done.* `model/profiles/fcj.py`: in `fcj_offsets_weights`, a node with
+cos 2φ = ±1 takes 2φ as the constant arccos gives there (0° or 180°), and
+arccos reads 0.0 on those nodes. That is the package's double-`where`, as in
+`stephens.py` and `extinction.py`. `model/forward_tof.py`: σ = √σ² read
+through the same construction instead of `sqrt(maximum(var, 0))`. Tests: the
+strict xfail row of the aperture-column test is now a plain row;
+`test_the_fcj_nodes_past_the_cap_have_a_finite_derivative` (jax and torch,
+2θ 5.706° and 178°) and
+`test_a_bank_at_zero_gaussian_width_has_finite_traced_columns` (jax and
+torch). Each new test was failed on purpose against the unfixed code: the
+jax rows fail, the torch rows pass (torch was finite before).
+
+*Measured* (macOS arm64, Python 3.12, venv `[dev,jax]` plus torch 2.15.0):
+
+- Node routine, S/L 0.12 beside H/L 0.001, 16 nodes: jax's derivative of the
+  8 capped nodes' 2φ was NaN at 5.706° and at 178° (the 180° side), and is
+  now 0. Under the cap (S/L 0.06, H/L 0.05) the gradient is unchanged to
+  every printed digit.
+- Whole-model aperture columns against numpy on the 11-BM LaB6 state, 4-12°:
+  past the cap jax 2.3e-9 and 2.4e-9 rel-L2, torch the same; under the cap
+  2.1e-9 and 3.2e-9 on both. The row's bar is 1e-4.
+- TOF bank at σ² = 0 (sig0 = sig1 = sig2 = 0): jax NaN on 899 of 7401 rows in
+  every column (cell, scale, sig1), now finite. Against numpy's difference:
+  scale 7e-10, cell 2.3e-3 (numpy's step on peaks this sharp). The sig1
+  column reads 0 on jax, the exact derivative under the profile's σ floor;
+  numpy's difference steps across that floor and is not 0. Neither is the
+  feasible side's slope, which is infinite. torch was finite before.
+- Fast suite (`-m "not slow"`, through `serial.py`, this branch at
+  `0fe99c392` on main `1080367a2`, venv `[dev,jax]` plus torch): 18 816
+  passed, 86 skipped, 31 xfailed, none failed. Against task 6's run
+  (`[dev,jax]`, no torch: 324 skipped, 32 xfailed) the skips fell because
+  torch rows ran, and one xfail became a pass. This branch adds 6 cases
+  (4 node, 2 TOF) and turns 1 xfail into a pass. The review's later edits
+  touched comments only.
+- `tests/test_cross_backend.py` whole: 387 passed, 53 skipped, 2 xfailed.
+- Added test seconds (local junit, `-n auto`): the TOF test 6.8 s over 2
+  cases, the node test 2.3 s over 4. Both are fast-tier; the TOF jax case
+  pays one trace of the bank.
+- `tests.reader_output`: unchanged, exit 0.
+
+*Review* (`/code-review high --fix`): no correctness finding. Three nits
+fixed: the σ comment now names the NaN σ² case, `sample_broadening_terms`'
+docstring no longer cites a softplus floor that does not exist, and the
+Status and Priority lines. A fourth asked for these numbers.
+
+*Siblings swept* (every `xp.sqrt`, `xp.arccos`, `xp.arcsin`, `xp.log`,
+`** 0.2` and `xp.where` in `src/`). Already guarded by a select:
+`caglioti.gaussian_fwhm`, `stephens`, `extinction`, `preferred_orientation`,
+`rotation`, the expression grammar. `tof_pseudovoigt_widths` at σ = γ = 0
+with γ freed is finite under the forward mode both traced backends use
+(measured on jax), since a `where` passes a tangent by selection; reverse
+mode would see 0·∞ in its unselected branch. Not generalised, with the
+reason:
+- `restraints.py` angle restraint, arccos at a straight angle: the true
+  slope is infinite there, so a NaN is no 0·∞ artefact.
+- `lattice.py` two-theta, arcsin of NaN past s = 1: the value itself is
+  absent for a reflection out of range, by design.
+- `parent_cell.py` angles, `derived.py` volume, `tof.py` d-from-TOF: an
+  edge only an unphysical cell or calibration reaches.
+- `forward_tof.peak_fwhm`: never inside the residual.
+- `fcj_offsets_weights_batch`: numpy-only, no derivative taken.
+
+*Gotchas.* A whole-Jacobian jax build of the TOF bank, `moving_paths=None`
+and 4 free columns, peaked at 5.2 GB and was killed. Single-column `jax.jvp`
+is cheap, so the new test uses it. Not investigated: a fit on jax passes
+`moving_paths` and its test runs in 25 s. Also seen, not changed (a
+time-of-flight call, so Mike's): at γ = 0 with γ freed, jax's γ column is 0
+and numpy's difference is not (rel-L2 1.0). The jax path selects the
+Gaussian shape at γ = 0, so its derivative there is the Gaussian's;
+`back_to_back_pseudovoigt_derivs` refuses a γ derivative at 0 for the same
+reason.
+
+Next: task 7 (the Gaussian-width floor), the WP's last open task.
+
+### 2026-12-14 (second session) — Task 6 done (PR #2219)
+
+Where a fit starts an axial-divergence ratio it frees from zero does not
+change the answer. Starting S/L at 0.002 or 0.005 instead of the shipped 0.02
+moves no reported number by more than 6e-4 of its esd, on four real patterns:
+NIST's SRM 660c LaB6, the GSAS-II fluorapatite, the CPD round robin's cpd-1a,
+and APS 11-BM's Si 640c, a synchrotron pattern whose answer (0.0024) is a tenth
+of the start. The only cost of the lab-scale start on synchrotron data is
+iterations (130 against about 70). The exact aperture column also holds at
+synchrotron-scale apertures and under the ξ cap (the low-angle limit on the
+FCJ integration). One new defect turned up on the optional jax backend: past
+the cap it returns NaN in every column (task 11). No constant or default
+changed. This entry is a ghostshift runner's.
+
+*Done.* `tests/test_staged_start_invariance.py`: three slow tests, one xdist
+group per family. The start moved to 0.002 and 0.005 on the four families
+(8 rows); TRF with the lift switched off against the lifted answer, under
+`ROUTE_BAR` 1.0 (fap, cpd1a, si640c); the protocol's declared S/L against zero
+plus the lift (lab6, fap). Each protocol runs with its freed S/L on zero, so the
+lift fires on all four; the module docstring carries the table.
+`tests/test_cross_backend.py`: `test_the_aperture_columns_meet_jax_at_synchrotron_scale_and_under_the_cap`,
+numpy against jax on a synthetic LaB6 state at 11-BM's wavelength, 5 rows and
+one strict xfail (task 11), bar `APERTURE_JAX_REL_MAX` 1e-4. The audit rows of
+`AXIAL_SL_START`, `AXIAL_HL_START` and `AXIAL_NODE_STEP` now carry the numbers;
+tier, value and Yue's 2026-11-17 approval unchanged. Task 11 filed in this WP.
+
+*Measured* (macOS arm64, Python 3.12, venv `[dev,jax]`, compiled tier on;
+largest shift against the shipped start in plain esd, every row but the
+background).
+
+| route | LaB6 | FAP | cpd-1a | Si 640c |
+|---|---|---|---|---|
+| S/L answer | 0.03704(26) | 0.01720(62) | 0.03929(73) | 0.002422(14) |
+| lifted to 0.002 | 0.0000 | 0.0000 | 0.0005 | 0.0000 |
+| lifted to 0.005 | 0.0000 | 0.0000 | 0.0006 | 0.0000 |
+| TRF, no lift | stays on 0 | 0.067 | 0.100 | 0.037 |
+| LM, no lift | 59.8 | 0.0000 | 0.0002 | 0.0000 |
+| declared start | 0.0023 | 0.0002 | n/a | n/a |
+
+- FAP's shipped arm starts S/L at 0.01, since its declared H/L is 0.02.
+  LaB6 (S/L zeroed beside H/L 0.025) is the one family where leaving zero
+  needs the lift: both drivers stay on zero there at χ² 69 % above the lifted
+  answer, the displacement 60 esd off. TRF's 0.100 on cpd-1a is corundum's
+  Biso, with TRF's χ² 3.8e-6 relative above LM's: an early stop.
+- Iterations summed over the plan, Si 640c: 130 from 0.02, 69 and 71 from
+  0.002 and 0.005, 84 with no lift. Other families: within 6 of each other.
+- Columns, numpy against jax (rel-L2). Apertures 0.001-0.005, both nonzero:
+  1.4e-8 to 2.4e-6 (synthetic 11-BM LaB6 and the lab `families` state alike).
+  Under the cap (LaB6 (100) at 5.706°, S/L + H/L above its tan 2θ of 0.0999,
+  the kink below the cap): under 4e-9. One aperture on zero beside a partner of
+  0.001-0.005: the column is 1e-10 of the largest, jax and numpy disagree by
+  0.2 to 300, and a whole-model one-sided difference changes by more than the
+  column between steps of 1e-6 and 1e-5. Nothing resolves it, so it is not a
+  row. Beside a partner of 0.02 or 0.03 all three agree to 4e-3.
+- Past the cap (|S/L − H/L| above tan 2θ): jax NaN in all 7 columns over the
+  capped reflection's rows. Measured in the node routine: ∂2φ/∂S/L is NaN at
+  the second segment's nodes and the weights' derivative is finite. numpy's
+  column is finite and meets a one-sided difference at a step of 1e-6 to 6e-4.
+  torch not installed here.
+- `tests.reader_output`: unchanged, exit 0.
+- Fast suite (`-m "not slow"`, through `serial.py`) on this branch merged with `main` 6b18e966e: 18 551 passed, 324 skipped, 32 xfailed, none failed. This branch adds 5 passed and 1 xfailed there (the column test); the 13 lift rows are slow and passed on their own (13 passed, `-n 4 --dist loadgroup`, 19.7 s). Full suite not run: no pinned number can move.
+- Added test seconds (this run's junit, this machine, under `-n auto`): the column test 14.6 s over its 5 cases, the first paying jax's compile. It stays in the fast tier because it runs only where jax is installed (CI's `[dev,jax]` job).
+
+*Generality* (generality-review, verdict lines unedited): AXIAL_SL_START
+**holds**; AXIAL_HL_START **holds**; AXIAL_NODE_STEP **holds, but one phrase
+in the evidence must change before the approval is recorded** ("11-BM LaB6" is
+a synthetic state). Author's answer: fixed in the row text, with the four
+families marked as development data, the Si tie named, H/L's symmetry with
+FAP's arm cited, and "both apertures nonzero" added. The judge suggested
+re-dating the three approvals to today with `approved_by="checked"`. Not done:
+Yue approved these rows himself, the values are unchanged, and the branch only
+adds the evidence his approval waited on.
+
+*Review* (`/code-review high --fix`): five fixes, committed. One xdist group
+per family; the shipped start asserted per family (0.01 for FAP only); Chosen
+tags on both new bars; the node-step row names task 11; a docstring's range.
+Declined: `test_window_domain._shift` passes when no row was compared
+(pre-existing, shared by many slow tests).
+
+*Gotchas.* `import rietx.refine` binds the function `rietx.refine`, not the
+module; patch through `sys.modules["rietx.refine"]`. The gc warning on every
+git verb in this worktree is the shared repository's, not the branch's.
+
+Next: task 7 (the Gaussian-width floor), then task 11 (the traced past-the-cap
+NaN; a guard where the second segment has zero length).
+
+- **2026-12-14** — Task 10 done (PR #2216), narrowed. The driver's rescue for a crawling
+  parameter, which task 9 taught to measure a parameter on its box bound from the side
+  inside, now does the same at the face of a linear inequality whose model is smooth
+  there, such as the bound of a tied parameter. Before, it skipped such a parameter, and
+  on a synthetic problem built that way the stage stopped at its start cost. The Stephens
+  strain cone, the case the task named, is deliberately left out: its face is a
+  square-root kink, where a second difference reads a number 1e5 times too large and the
+  driver would hold it for the rest of the stage. The CPD brucite and corundum Stephens
+  fits never reach the rescue at all, so their numbers are bit-identical. This entry is a
+  ghostshift runner's.
+
+  *Done.* `lm._measured_curvature` tries its three stencils in a fixed order (central,
+  forward, backward) and takes the first whose two outer points lie in the box and cross
+  no inequality row. A central stencil refused by an `interior` row returns `None`, as
+  before. The order reproduces task 9's choice at a box bound exactly, and a point the
+  central stencil measured reads as before, so the only new behaviour is at a smooth row
+  the central stencil crossed. Both call sites (the gate and the stop's re-check) take it
+  unchanged. Tests in `tests/test_lm_solver.py`: the unit reading at a smooth row's face
+  (four placements, two pinning cases, a far row bit-identical), the √-face refusal, and
+  the driver stall at a row (both signs, both stall points). Manual
+  `theory/estimation.md` gained two sentences; the `_CURVATURE_STEP` audit row's evidence
+  one clause; release note `docs/releases/unreleased/2216.numbers-that-move.md`.
+
+  *Measured* (macOS arm64, Python 3.12, venv `[dev,jax]`).
+  - The stall: `test_lm_solver`'s vanishing column with φ ≥ 0 (or ≤ 0) held by an
+    inequality row instead of the box, box open. Under the old rule the run stops
+    `exhausted_fp64` with λ (the damping) at 1e12, at χ² 9.571 (column pointing out from
+    the first iteration) or 1.663 (after one accepted step). One-sided, each reaches the
+    free minimum 0.744854 in 10-13 evaluations. A row coupling φ with another coordinate
+    did not stall under the old rule; it crawled 160-195 evaluations to the same minimum,
+    against 13.
+  - The √ face: on (0.3 − √φ)·e^(−t) at φ = 0 the one-sided reading is 1.3e6, against
+    10.3 for ‖e^(−t)‖². A synthetic peak whose width is 0.3 + 0.2·√φ (four truths, 0 to
+    0.2) never reached the rescue under either rule, so no stall at a √ face has been
+    seen either.
+  - Brucite, Stephens protocol (`tests/test_acceptance_stephens.py`'s plan), LM with the
+    cone: Rwp 0.18122963305507706 before and after, with identical stages, esds and
+    codes. The isotropic LM fit (0.18640065906005993) and the corundum block fit
+    (0.14559959219871882) are identical too. The rescue was called 0 times in each. The
+    strain-seed sweep the module docstring tabulates (400, 1600, 3000; 800 is the
+    protocol's own) gives Rwp 0.18123 at every seed under both rules, with 0 calls. So no
+    pinned number moved, and none moved away from its reference. Measured on the
+    every-row version; the final version differs from it only at an interior row, which
+    these fits never reach.
+  - Fast suite (`-m "not slow"`, through `serial.py`) on this branch merged with `main` a8193e957: 18 501 passed, 324 skipped, 31 xfailed, none failed; six test items added in `tests/test_lm_solver.py`, 0.03 s in all. `tests.reader_output`: unchanged, exit 0. CI's vale steps: 0 errors. Full suite not run. The fast suite's count of fits reaching the new branch was not measured.
+
+  *Settled by Claude* (blind-checked by the decision-check agent, which picked the same
+  and routed it to settle): at a row's face the measurement reads one-sided at every row
+  but an `interior` one (option B), against every row (A) and against reverting to no
+  measurement at any row (C). Grounds: the `interior` flag is the package's own statement
+  that the residual is not differentiable on that face (WP-2317), the one-sided stencil
+  assumes smoothness on the feasible side as scipy's does, and the √-face reading above.
+  The checker called the interior half a clear call and keeping the smooth rows (against
+  C) a lean, carried by the sibling rule: a tied bound is #1991's box bound held as a row.
+
+  *Generality* (generality-review, unedited verdict lines, judged on the every-row
+  version): `_CURVATURE_STEP` evidence: **holds**, with a weak case against at a √ face
+  and the pre-existing gaps that its only tests use a residual linear in θ and that no
+  field records a measurement. The stencil order: **holds**, kind 1, with the same √-face
+  caveat. Would change either: a √-face residual where the row-face reading fires and the
+  stage ends worse. Author's answer: option B removes the interior row from the change,
+  and `test_an_interior_rows_face_is_not_measured` pins it.
+
+  *Review* (`/code-review high`, run without `--fix` while a suite ran): four findings.
+  The √ kink at the cone's face (important): fixed by option B. Two nits (the row test's
+  50 % floor at an interior row, and the release note's band for it) are moot under B,
+  since a non-interior row's floor is its face. The fourth asked for the brucite numbers
+  in the record: above.
+
+  *Not generalised.* Rows that are not flagged `interior` but have a non-smooth face are
+  read one-sided: the TOF σ²(d) row (a width going as √σ²) and the Lorentzian Γ_L ≥ 0 row
+  may be such. The flag is the one declaration the driver has, and the step rule trusts
+  it the same way. A coordinate on its box bound and on an interior face at once is still
+  read one-sided by task 9's rule. Neither has been seen to reach the rescue.
+
+  *Gotchas.* In the synthetic flip case the first accepted step, a Gauss-Newton step of
+  about 4e8 solved over the row, lands φ some 4e-7 past the row's face: a rounding of the
+  step's length, older than this task, seen under both rules. Box bounds land exactly
+  (`_landed`); rows have no such snap. Recorded in the test's docstring.
+
+  Next: task 6 (the lift's start-value evidence), then task 7 (the Gaussian-width floor).
 
 - **2026-12-13** — Task 9 done (#1991, PR #2206). A stage could stop at its
   start cost, reporting converged, when an earlier stage had left an FCJ

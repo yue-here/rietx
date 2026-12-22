@@ -81,14 +81,22 @@ def block_sizes(model) -> dict[str, int]:
         "data": model.n_points,
         "background_penalty": (0 if model.bkg_penalty is None
                                else model.bkg_penalty.shape[0]),
-        "pawley_restraint": (0 if model.pawley is None
-                             or model.pawley.restraint is None
-                             else model.pawley.restraint.shape[0]),
+        "pawley_restraint": _pawley_restraint_size(model.pawley),
         "soft_restraint": (0 if model.restraints is None
                            else model.restraints.n_rows),
         "origin_restraint": (0 if model.origin is None
                              else model.origin.n_rows),
     }
+
+
+def _pawley_restraint_size(pb) -> int:
+    """The Pawley-restraint block: the restraint matrix's rows, then one
+    intensity-penalty row per :attr:`~rietx.model.forward.PawleyBlock.
+    penalty_cols` entry (WP-2368)."""
+    if pb is None:
+        return 0
+    n = 0 if pb.restraint is None else pb.restraint.shape[0]
+    return n + (0 if pb.penalty_cols is None else len(pb.penalty_cols))
 
 
 def layout(model) -> tuple[RowBlock, ...]:

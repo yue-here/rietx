@@ -197,6 +197,11 @@ class IrrepModes:
     a generic displacement inside this irrep's modes (Table 13's subgroup
     column), and ``primary`` says whether that group is the child's own, ``None`` when spglib
     named no group for the probe (nothing was checked, so neither answer is given).
+    It is primary from the symmetry viewpoint (Perez-Mato, Orobengoa & Aroyo
+    2010, *Acta Cryst.* A**66**, 558, § 2), not § 4's energetic sense, which
+    this flag cannot decide.  All ``False`` on Pnma means the primaries are
+    coupled (Campbell, Stokes, Tanner & Hatch 2006, *J. Appl. Cryst.* **39**,
+    607, § 4.6); the amplitudes show which.
     """
 
     k: tuple[str, str, str]
@@ -1535,9 +1540,9 @@ def _parent_cell_of(parent, child, big, small):
     parent point group, ``reference="average"``'s metric), with the parent
     group's ties and fixed angles imposed; the strains are what is left,
     G′ = Pᵀ·(G_parent + 2·L·E·L)·P (``crystallography.metric``), read off in the
-    orthonormal strain basis and held.  A child stated at its parent's metric
-    (a candidate's child, a ``magnetic_supercell`` child) has every strain at
-    exactly zero; a strained child keeps its own cell, now as strains.  The
+    orthonormal strain basis by ``metric.strain_amplitudes`` and held.  A child
+    stated at its parent's metric (a candidate's child, a ``magnetic_supercell``
+    child) has every strain at exactly zero; a strained child keeps its own cell, now as strains.  The
     child cell returned is the derived one, which the parameter table then
     reproduces to the bit.  The child's cell is read with its own group's ties
     and fixed angles imposed, as the parameter table reads it: a tied edge
@@ -1559,7 +1564,6 @@ def _parent_cell_of(parent, child, big, small):
     from ...schemas.common import Parameter
     from ...schemas.structure import Cell, ParentCell
     from .. import metric
-    from ..lattice import direct_metric_tensor
     from ..symmetry import cell_constraints, get_spacegroup
 
     names = ("a", "b", "c", "alpha", "beta", "gamma")
@@ -1578,19 +1582,13 @@ def _parent_cell_of(parent, child, big, small):
         metric.rotations_of(parent_sg),
         metric.in_parent_basis(exact, metric.rotations_of(_group(child))),
         cons.fixed_angles)
-    inv = np.linalg.inv(big)
-    g_parent = np.asarray(direct_metric_tensor(*(values[n] for n in names)), dtype=np.float64)
-    lengths = np.sqrt(np.diag(g_parent))
-    strain = (inv.T @ _cell_metric(tied) @ inv - g_parent) / (2.0 * np.outer(lengths, lengths))
-    frame = np.linalg.inv(metric._normalised_frame(cons.fixed_angles))
-    amps = np.array([metric._inner(frame, strain, e) for e in basis])
-    left = strain - (np.tensordot(amps, basis, axes=1) if len(basis) else 0.0)
-    if float(np.abs(left).max()) > _RANK_TOL:
+    amps, residual = metric.strain_amplitudes(
+        [values[n] for n in names], big, _cell_metric(tied), basis, cons.fixed_angles)
+    if residual > _RANK_TOL:
         raise ValueError(
             f"the child's cell, carried into the parent's basis, is not the parent's "
             f"metric plus a strain its group {child.space_group!r} allows (residual "
-            f"{float(np.abs(left).max()):.3g}): the cell does not have the symmetry its "
-            "group states")
+            f"{residual:.3g}): the cell does not have the symmetry its group states")
     amps[np.abs(amps) < _RANK_TOL] = 0.0
     for n in names:
         bound = getattr(parent.cell, n)
@@ -2018,27 +2016,9 @@ def amplitude_action(phase) -> AmplitudeAction:
         raise ValueError(f"phase {phase.name!r} has no distortion_modes")
     big, small = (np.asarray(x, dtype=np.float64) for x in parse_transform(record.transform))
     inv = np.linalg.inv(big)
-    vectors = np.array([m.vectors for m in record.modes], dtype=np.float64)  # (M, J, 3)
-    rot_h, tran_h = _operations(_group(phase))
-
-    # the whole child cell: every image of each listed atom, its fields carried along
-    pos: list[np.ndarray] = []
-    species: list[str] = []
-    fields: list[np.ndarray] = []
-    for j, (xyz, atom) in enumerate(zip(np.asarray(record.base, dtype=np.float64),
-                                        phase.atoms, strict=True)):
-        for r, t in zip(rot_h, tran_h):
-            image = _wrap(r @ xyz + t)
-            if pos:
-                d = np.asarray(pos) - image[None, :]
-                d -= np.rint(d)
-                if np.any(np.all(np.abs(d) < 1e-5, axis=1)):
-                    continue
-            pos.append(image)
-            species.append(element_symbol(atom.species))
-            fields.append(vectors[:, j, :] @ r.T.astype(np.float64))
-    positions = np.asarray(pos)
-    field = np.transpose(np.asarray(fields), (1, 0, 2))  # (M, N, 3)
+    rot_h, _ = _operations(_group(phase))
+    cell = _record_cell(phase)
+    positions, species, field = cell.positions, cell.species, cell.fields
     metric = _cell_metric_from(record.reference_cell)
 
     codes = np.unique(np.asarray(species), return_inverse=True)[1]
@@ -2079,6 +2059,146 @@ def amplitude_action(phase) -> AmplitudeAction:
     return AmplitudeAction(
         fields=field, operations=tuple(seen.values()), n_child=len(rot_h),
         parent_invariant=np.array([m.parent_invariant for m in record.modes], dtype=bool))
+
+
+@dataclass(frozen=True, eq=False)
+class _RecordCell:
+    """Every image of each listed atom in the child cell, built from the record's ``base``.
+
+    ``fields[ν, n]`` is mode ν's displacement of image n (child fractions per
+    Å), ``owner[n]`` the listed atom image n is an image of, and
+    ``rotations[n]``, ``translations[n]`` the operation of the phase's own
+    group that reaches it (image = R·base + t, before wrapping).
+    """
+
+    positions: np.ndarray
+    species: list[str]
+    fields: np.ndarray
+    owner: np.ndarray
+    rotations: np.ndarray
+    translations: np.ndarray
+
+
+def _record_cell(phase) -> _RecordCell:
+    record = phase.distortion_modes
+    vectors = np.array([m.vectors for m in record.modes], dtype=np.float64)  # (M, J, 3)
+    rot_h, tran_h = _operations(_group(phase))
+    pos: list[np.ndarray] = []
+    species: list[str] = []
+    fields: list[np.ndarray] = []
+    owner: list[int] = []
+    ops: list[int] = []
+    for j, (xyz, atom) in enumerate(zip(np.asarray(record.base, dtype=np.float64),
+                                        phase.atoms, strict=True)):
+        for i, (r, t) in enumerate(zip(rot_h, tran_h)):
+            image = _wrap(r @ xyz + t)
+            if pos:
+                d = np.asarray(pos) - image[None, :]
+                d -= np.rint(d)
+                if np.any(np.all(np.abs(d) < 1e-5, axis=1)):
+                    continue
+            pos.append(image)
+            species.append(element_symbol(atom.species))
+            fields.append(vectors[:, j, :] @ r.T.astype(np.float64))
+            owner.append(j)
+            ops.append(i)
+    return _RecordCell(
+        positions=np.asarray(pos), species=species,
+        fields=np.transpose(np.asarray(fields), (1, 0, 2)),  # (M, N, 3)
+        owner=np.asarray(owner, dtype=np.intp),
+        rotations=rot_h[ops].astype(np.float64), translations=tran_h[ops])
+
+
+@dataclass(frozen=True, eq=False)
+class FittedReading:
+    """A stated child's fitted structure read back onto its own modes (:func:`fitted_reading`).
+
+    ``amplitudes`` are the decomposed mode amplitudes, Å, and
+    ``linear_map`` their derivative with respect to the parameter amplitudes
+    (M × M), the map an esd goes through.  Where the structure is the one the
+    parameters read directly (``shifted`` empty) both are the parameters
+    themselves and the identity, as given.  ``shifted`` names, per listed
+    atom (its index in ``Phase.atoms``) that some image of moved further than
+    half a cell or onto another image of its species, the lattice
+    translation in its own amplitude displacement (child fractions, rounded);
+    ``repaired`` those of them whose images pair with another image of their
+    species.  ``largest_pair_distance`` is the longest paired move, Å in the
+    reference metric.
+    """
+
+    amplitudes: np.ndarray
+    linear_map: np.ndarray
+    shifted: dict[int, tuple[int, int, int]]
+    repaired: tuple[int, ...]
+    largest_pair_distance: float
+
+
+def fitted_reading(phase, amplitudes) -> FittedReading:
+    """Decompose the structure ``amplitudes`` put on a stated child, modulo the child lattice.
+
+    The atoms at ``base + Σ A·vectors`` are carried through the phase's own
+    group to the whole child cell and paired one to one with the record's
+    reference images as :func:`mode_amplitudes` pairs a child with its parent
+    (same element, minimal image, the least total distance in the reference
+    metric), and the paired field is projected on the mode fields by least
+    squares in the record's frozen ``reference_cell`` (Perez-Mato, Orobengoa
+    & Aroyo 2010, *Acta Cryst.* A**66**, 558, eqs. 3–7).  A landing whose
+    amplitudes move some atom by a lattice translation, or onto another image
+    of its species, describes the same crystal as a smaller amplitude vector,
+    and that vector is the reading.
+
+    Whether the reading differs from the parameters is discrete, so no
+    tolerance enters it: an image paired with another image, or an image
+    whose parameter displacement exceeds its paired one by a nonzero lattice
+    vector (each component rounded to the integer it equals to round-off).
+    Where neither holds the parameters are returned unchanged.  No
+    tolerance refuses a pairing: a fit-close reading never aborts the fit
+    it describes, and ``largest_pair_distance`` carries the longest move.
+    """
+    from scipy.optimize import linear_sum_assignment
+
+    record = phase.distortion_modes
+    a = np.asarray(amplitudes, dtype=np.float64)
+    cell = _record_cell(phase)
+    vectors = np.array([m.vectors for m in record.modes], dtype=np.float64)
+    moved = np.asarray(record.base, dtype=np.float64) + np.tensordot(a, vectors, axes=1)
+    fitted = (np.einsum("nij,nj->ni", cell.rotations, moved[cell.owner])
+              + cell.translations)
+    metric = _cell_metric_from(record.reference_cell)
+    chol = np.linalg.cholesky(metric)
+    n = len(cell.positions)
+    field = np.zeros_like(cell.positions)
+    partner = np.arange(n)
+    worst = 0.0
+    for element in sorted(set(cell.species)):
+        rows = [i for i, s in enumerate(cell.species) if s == element]
+        delta = fitted[rows][None, :, :] - cell.positions[rows][:, None, :]
+        delta -= np.rint(delta)
+        cost = np.linalg.norm(delta @ chol, axis=2)
+        r_idx, c_idx = linear_sum_assignment(cost)
+        worst = max(worst, float(cost[r_idx, c_idx].max()))
+        for r, c in zip(r_idx, c_idx):
+            field[rows[r]] = delta[r, c]
+            partner[rows[r]] = rows[c]
+    as_read = np.tensordot(a, cell.fields, axes=1)
+    elsewhere = partner != np.arange(n)
+    translated = np.any(np.rint(as_read - field) != 0.0, axis=1)
+    off = elsewhere | translated
+    if not off.any():
+        return FittedReading(amplitudes=a, linear_map=np.eye(len(a)), shifted={},
+                             repaired=(), largest_pair_distance=worst)
+    gram = np.einsum("mni,ij,knj->mk", cell.fields, metric, cell.fields)
+    amps = np.linalg.solve(gram, np.einsum("mni,ij,nj->m", cell.fields, metric, field))
+    # the paired image partner[n] moves with the parameters as its own field does
+    linear = np.linalg.solve(gram, np.einsum("mni,ij,knj->mk", cell.fields, metric,
+                                             cell.fields[:, partner, :]))
+    listed = sorted({int(j) for j in cell.owner[off]})
+    disp = moved - np.asarray(record.base, dtype=np.float64)
+    return FittedReading(
+        amplitudes=amps, linear_map=linear,
+        shifted={j: tuple(int(v) for v in np.rint(disp[j])) for j in listed},
+        repaired=tuple(sorted({int(j) for j in cell.owner[elsewhere]})),
+        largest_pair_distance=worst)
 
 
 def _cell_metric_from(cell) -> np.ndarray:

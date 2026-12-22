@@ -221,6 +221,19 @@ class Stage:
     #: fields, so a stage built positionally reads as it always did.
     lorentz_window_tol: float | None = None
 
+    def __post_init__(self) -> None:
+        # Refused where the stage is built, so before any compile, history
+        # write or run directory, and on either driver alike (WP-1947).  Both
+        # cap evaluations at max_iter x NFEV_PER_ITERATION, so a budget under
+        # one iteration reached them as max_nfev <= 0 and was refused mid-fit
+        # in scipy's words, naming neither max_iter nor what the caller wanted.
+        if self.max_iter < 1:
+            raise ValueError(
+                f"Stage {self.name!r}: max_iter={self.max_iter} leaves the "
+                "solver no evaluation to make; a stage takes at least one "
+                "iteration. To read the model at its current values without "
+                "fitting it, call ref.evaluate(data).")
+
     def __getattr__(self, name: str):
         if name in _PYDANTIC_SURFACE:
             raise _ask_the_mirror(name, "Stage",
@@ -2015,7 +2028,8 @@ def stephens_clamp_share(model, ip: int, table, bad) -> float | None:
     and every angle-dependent correction left out: m·|F|² in Rietveld mode,
     the same I_calc :meth:`~rietx.model.forward.CompiledModel.structure_intensity_partition`
     returns, and the extracted per-hkl intensity (``hkl_intensity``) under Le
-    Bail and Pawley, where no structure factor exists.  Summed over the
+    Bail and Pawley, where no structure factor exists.  By the phase's mode,
+    since a Pawley phase can stand beside Rietveld ones.  Summed over the
     reflections whose frozen window reaches the fitted data, so a reflection
     the pattern does not show weighs nothing.
 
@@ -2028,7 +2042,7 @@ def stephens_clamp_share(model, ip: int, table, bad) -> float | None:
 
     cp = model.phases[ip]
     on = (np.asarray(cp.win[..., 1]) > np.asarray(cp.win[..., 0])).any(axis=0)
-    if model.mode == "rietveld":
+    if cp.mode == "rietveld":
         values = table.decode(table.x0())
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
