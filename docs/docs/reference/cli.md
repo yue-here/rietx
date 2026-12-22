@@ -7,7 +7,7 @@ $ rietx --help
 usage: rietx <command> [...]
 
 commands:
-  gui [PROJECT.rex] [--scratch] [--new] [--port N] [--no-open]
+  gui [PROJECT.rex] [--scratch | --watch] [--port N] [--no-open]
                                     the refinement GUI (localhost)
   watch [dir] [--port N] [--open] [--read-only]
                                     list and watch the runs under a directory
@@ -62,7 +62,7 @@ The last block is the run's diagnostics, where a truncated search says so.
 | `--shift-allowance` | a measured systematic 2θ shift in degrees. Without one the engines assume 0.05° and cap every candidate's confidence, because a cell found inside a widened window absorbs the shift |
 | `--formula` | the specimen's chemical formula, with `·` before a hydrate. Each candidate records the formula units its volume holds (`formula_units`); the search is not narrowed and nothing is judged |
 | `--temperature` | the pattern's temperature in K for `--formula`'s volumes, 298 by default. Given without `--formula` it is refused, since it would change nothing |
-| `--no-validate` | skip the whole-profile validation fit, which caps every candidate at `medium` |
+| `--no-validate` | skip the Pawley validation fit, which caps every candidate at `medium` |
 | `--json FILE` | also write the whole `IndexingResult` as JSON |
 
 A formula the parser cannot read, or a temperature that is not a positive finite number of kelvin, is refused before the pattern is read, as a usage error with exit code 2.
@@ -89,7 +89,7 @@ Restricting `--systems` to where the answer can be shortens a run more than rais
 It exits 1 when the result abstains.
 The diagnostics say the same thing, and the exit status is the form a shell script can branch on.
 
-This run on the SRM 676a corundum scan took the 45 s it was given (2026-10-20, an Apple-silicon Mac):
+This run on the round-robin corundum scan took the 45 s it was given (2026-10-20, an Apple-silicon Mac):
 
 ```console
 $ rietx index corundum.prn --wavelength 1.540596 --systems trigonal --total-budget 45
@@ -135,7 +135,7 @@ rietx watch: 2 run(s) under /Users/yue/work/demo
 
 Every fit records a run directory unless recording is switched off.
 A fit that came from a project records into that project's `live/` directory.
-Every other fit records under `.rietx/runs/` in its working directory.
+Every other fit records under the directory `RIETX_RUNS_DIR` or `rietx.runs.set_root` names for the process, or, when neither does, under `.rietx/runs/` in its working directory.
 A run is any directory holding an `events.jsonl`, so a project's `live/` and a directory passed to a `LiveSession` count too.
 
 ```console
@@ -255,8 +255,7 @@ The copy holds the model, the parameters and the history as they stood at the cl
 It gives you what the watcher has no room for: the parameter table, the report, the 3D structure, and branching a strategy from the fit's head.
 The watcher stays the live view.
 
-A project cannot be opened read-only, because `Project.open` appends an annotation before you click anything.
-Opening the live project would put a second writer on the `history.jsonl` the fit is growing.
+The fit holds the project while it runs, and a project has [one writer at a time](project.md#who-may-write).
 So the button copies the project first, and everything you then do lands in the copy.
 The copy is a temporary directory, and nothing removes it.
 
@@ -489,6 +488,7 @@ A project that will not open exits 2 and prints the reason.
 | `--port N` | the port to serve on (default 8731) |
 | `--no-open` | do not open a browser |
 | `--scratch` | open a copy of the project in a temporary directory; the project you named is never written to |
+| `--watch` | follow a project another process is refining, or the newest run in a folder, and change nothing in it; needs the path, and a project's need not exist yet |
 | `--state-dir PATH` | keep the recent list and the theme here; default `$RIETX_STATE_DIR`, else `~/.rietx` |
 | `--machine` | print one JSON boot line (`url`, `port`, `project`, `pid`, `scratch_of`) and nothing else, for a supervising process |
 | `--backend`, `--solver` | the Jacobian backend and the least-squares driver, by the names `capabilities()` reports |
@@ -504,9 +504,11 @@ rietx gui — http://127.0.0.1:8731/
   Ctrl-C to stop
 ```
 
+[How to watch or stop a running fit](../guides/watch.md) is the task `--watch` is for.
+
 The copy is byte for byte, so it opens exactly as the original does, and nothing deletes it.
 `rietx watch`'s `open` button runs this with `--no-open` and `--machine`, and reads the port from the boot line.
-A project under a running fit is safe to open only this way.
+A project under a running fit is safe to open only with `--scratch` or `--watch`.
 
 The GUI needs nothing beyond a base install, because its built front end ships inside the package.
 The `gui` extra is empty and kept for old install lines.

@@ -1,8 +1,7 @@
 # WP-2329 — the candidate check's absent lines as tick indices, and an overrule the refits keep
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-01 — both served (PR #1943); `peaks.json` carries the overrule (option A, ruled by Yue 2026-12-01); synced with main, ready for review
+Milestone: gui-overhaul · Status: ✅ 2026-12-02 — both served (PR #1943); a failed check reports `None` and the Indexing step reads the stored overrule (PR #1966)
 Depends on: —
-Priority: P3 2026-12-01 — two server defects under the indexing workflow at `/next`; a person can work around both (match by eye, re-tick a line), and neither moves a fitted number
 
 ## Goal
 
@@ -89,11 +88,6 @@ carries a person's decision across a refit, as WP-1027's rule already does for
   maintainer drawn (WP-2240 § Rulings). This WP serves the indices only.
 - Lattice relations named in rietx, and the indexing result kept across a
   restart: their own lines in the milestone's § Owed to the port.
-- The page reading the stored overrule. `/next`'s Indexing step keeps its own
-  per-session map of overruled flags (`gui/src/next/Indexing.svelte`,
-  `overruled`) for its "used by you over …" note. Reading each row's
-  `overruled` instead is a `gui/src` change with a rebuilt dist, left for the
-  piece that next edits that step.
 
 ## Tasks
 
@@ -102,6 +96,8 @@ carries a person's decision across a refit, as WP-1027's rule already does for
 - [x] 3. The overrule is kept: `set_flags` records the machine flags a person removes (either verb), the refits never put one back on that component, and a person listing one again withdraws it. Stored per component in `peaks.json`'s group state beside `from_reseed`, served on each payload row as `overruled`. Tests: an overrule survives its own group's counted refit and another group's refit (fails on `main`: `duplicate_line` returns and the line is unusable); the `flags` form (an `.rxt` flag edit) is served as `overruled` and kept off through a refit; a group state stored without the key loads, and one nobody overruled is written without it. Measured on `FAP.XRA` (12 lines overruled one after another, each followed by another group's refit and a fresh refit of its own): no component holds a flag it overruled, against 10 of 12 lines back to unusable on `main`.
 - [x] Tests: `test_gui_manual.py` and `test_manual_api.py` pass; no route is added or renamed. The ticks route gained `absent` and each peaks row `overruled`; the field is documented on the indexing evidence page, since the indexing reference sits at its 50 000-character twin cap.
 - [x] Skill: none. The skill drives the python API and names neither absent field; `predicted_but_absent_hkl` sits beside the positions in the generated reference.
+- [x] 4. A failed check measures nothing, so it says so: `LeBailValidation`'s absent and unmatched counts and positions are `None` on a check that did not run, never `0` and `[]`, which read as "checked, none absent". Every reader handles `None` (the summary line, the evidence row, the plot, the GUI's candidate panel). Schema note under 0.63. Test: `test_a_failed_check_reports_nothing_measured` drives the failed path and asks each reader; the Judge step's vitest shows a failed check as "The whole-pattern fit failed, so nothing was checked." where it read "Infinity %" and "0 of 0".
+- [x] 5. `/next`'s Indexing step reads each row's served `overruled` in place of its own per-session map, for the "used by you over …" note and the count of a person's edits. Checked in a real browser with real clicks: `test_an_overrule_note_is_read_off_the_stored_list` ticks a flagged line, sees the note, reloads the page and sees it again; on the previous bundle the note is gone after the reload.
 
 ## Acceptance
 
@@ -118,6 +114,73 @@ carries a person's decision across a refit, as WP-1027's rule already does for
 - de Wolff (1968), *J. Appl. Cryst.* **1**, 108 (the screen's window).
 
 ## Handover log
+
+### 2026-12-02 — the two follow-ups landed; the WP closes
+
+A candidate check whose whole-pattern fit fails now says it measured nothing.
+Before, its record read "0 absent lines, 0 unexplained peaks", the same as a
+check that ran and found the cell clean, and the GUI showed "Infinity %" and
+"0 of 0" for it. Now its counts and position lists are `None`, the printed
+summary says "Pawley check failed", the plot says "not checked", both GUI
+candidate tables show a dash, and the Judge panel says the fit failed and why.
+Separately, the Indexing step's "used by you over …" note now comes from the
+stored peak list, so it survives a reload, an undo and a restart. It used to
+vanish while the server still held the overrule.
+
+**Done.** Task 4 (e4db168f4): `LeBailValidation.predicted_but_absent`,
+`unmatched_observed`, `predicted_but_absent_two_theta` and
+`unmatched_observed_two_theta` are optional with a `None` default, which the
+failed path writes; the pairing validator refuses hkl without positions. Every
+reader handles `None`: `IndexingResult.__str__`, `viz.indexing.plot_validation`
+and its title, `candidate_diagnostics` (`or 0` where it compares), the evidence
+row (passes `None` through), `gui/src/lib/peaks.ts` `absentOf`/`absentText`, the
+Index table, the Judge panel and the old Peaks panel. Schema note "Also in
+0.63" in `docs/contracts/schema.md`; release note `wp2329.code-to-check.md`;
+the evidence page says how to read a failed record. Task 5 (18639e1d3):
+`Indexing.svelte` drops its map; `note()` and `edits` read `row.overruled`.
+One behaviour moved with it: a line ticked, unticked and ticked again shows the
+note again, since the stored overrule outlives the untick, where the map had
+dropped it.
+
+**Review.** A blind reader-output check (a fresh subagent given the diff)
+kept every added line and asked for two changes, both made (92c73d309): the
+failed check's plot title no longer prints `Rwp=inf`, and the Judge line says
+where the reason is. It also asked for `rwp` itself to be `None` on a failed
+check; declined, see Not generalised. `/code-review high --fix` made four fixes
+(17b0febf0): the Judge panel prints the check's own diagnostics under a failed
+check, since `INDEX_VALIDATION_FAILED` rides on the check and not on the
+cell's notes; the overrule note names only stored flags that left the line out
+(a `.rxt` edit also records an informational flag it removed); a pre-0.63
+failed record (status failed, counts 0) reads as not run in the summary line
+and the plot; the plot legend falls back to the count when no positions were
+recorded. Declined its fifth: `candidate_evidence` still writes
+`validated=True` and `lebail_rwp=inf` for a failed check (pre-existing; same
+ground as `rwp`).
+
+**Measured.** Fast selection on the tree merged with `origin/main` (7abd76d8d), `[dev]` venv plus playwright 1.65.3, darwin/arm64, under the machine's suite lock: 1 failed, 16 779 passed, 468 skipped, 31 xfailed in 18 min 20 s. The failure is `test_structure3d_browser.py::test_the_viewer_draws_the_structure_and_asks_for_no_plotly` (a WebGL draw read 0 ink under load, a file this branch does not touch); it passed alone, 8 of 8. Every `tests/*_browser.py` run alone on the final dist: 79 passed (the seven GUI files) and 123 passed (compare, html, rxplot, structure3d, watch). vitest 73 files, 1104 tests passed before the review fixes; svelte-check 0 errors, 0 warnings. Vale 0 errors; ruff clean. Added tests (local junit, one run): the browser overrule test 9.07 s, the failed-check test 0.79 s. `test_acceptance_indexing.py` was not run: no engine path changed.
+
+**Next.** Nothing in this WP. How the page draws an absent tick stays in
+`docs/milestones/gui-overhaul.md` § Owed to the port, waiting on the
+maintainer's look. Whether a failed check's `rwp` becomes `None` too is the
+one point the blind check and this session read differently; it goes to the
+maintainer's release read of the reader diff.
+
+**Settled here.** (1) The schema change takes an "Also in 0.63" line, not a
+version bump: 0.63 is unreleased, `common.SCHEMA_VERSION`'s comment says each
+change before the next release adds its line under the bumped number, and
+0.63's first entry made the same `[]` → `None` change to
+`RefinementResult.two_theta`. No stored format moves beyond 0.63's: nothing
+persists an `IndexingResult` in a project, a record written before still loads,
+and 1.13.0 already refuses every 0.63 record. (2) The class was fixed, not the
+one field: both counts and both lists, since each read as an answer on the
+failed path. (3) The GUI's failed-check sentence reuses the panel's existing
+muted line, the form "Not checked by a whole-pattern fit." already takes.
+
+**Not generalised.** A failed check still writes `n_reflections=0` and
+`rwp=inf`. `n_reflections` is required, and `inf` is a documented sentinel that
+cannot be mistaken for a fit; both GUI tables now hide the Rwp of a check that
+counted nothing. A record written before 0.63 keeps 0 and `[]` on a failed
+check; the evidence page says to read `status` first.
 
 ### 2026-12-01 — both served; the stored overrule is a format change for the maintainer
 

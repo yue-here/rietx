@@ -33,8 +33,9 @@ from .common import (
     Parameter,
     _InheritsDeclaredDefaults,
     reading_stored_document,
+    validating_edit_candidate,
 )
-from .peak_equation import PeakEquation, check_level
+from .peak_equation import PeakEquation, Table1D, check_level, check_tables
 
 
 def _declared_extinction() -> Parameter:
@@ -54,8 +55,14 @@ _ZERO_BOUND = 1e-12
 #: (r²cos²α + sin²α/r)^(−3/2) divides by r, so r = 0 is a pole, and any r > 0
 #: is defined.  At this floor the largest factor (α = 0) is r⁻³ = 1e18, its
 #: r-derivative 3r⁻⁴ = 3e24, and the smallest factor (α = 90°) r^1.5 = 1e-9.
-#: Every one is finite in fp64 at every angle, so the model and its column are
-#: defined on the bound itself (root CLAUDE.md § Invariants).  The floor sits
+#: Every one is finite in fp64 at every angle because
+#: :func:`~rietx.model.preferred_orientation.cos2_alpha` clamps cos²α to
+#: [0, 1]: unclamped, an on-axis reflection can round to 1 + 2.2e-16, and below
+#: r ≈ 6e-6 (where 2.2e-16/r equals r²) the bracket is then negative and the
+#: factor NaN (WP-2018 C29).  Below that r the on-axis factor is set by the
+#: rounding of cos²α rather than by r, so the floor guards the pole and makes
+#: the model and its column defined on the bound itself (root CLAUDE.md
+#: § Invariants); it does not make the factor there accurate.  The floor sits
 #: far above :data:`_ZERO_BOUND`, so a stored ``min`` at it is never read as a
 #: bound at zero.
 #:
@@ -183,6 +190,10 @@ def _operation_list_refusal(xyz: tuple[str, ...],
 #: because the scaffold moved: a cell typed into the GUI reaches it without
 #: indexing (WP-1206).  That module re-exports the name.
 DUMMY_SPECIES = "C"
+
+#: The label :func:`lebail_scaffold` gives that atom, which tells it from a
+#: real one-carbon phase (:func:`is_scaffold_phase`).
+SCAFFOLD_LABEL = "X"
 
 
 class Cell(Base):
@@ -797,6 +808,63 @@ class BodyTorsion(Base):
         return self
 
 
+#: the internal coordinates a Z-matrix line holds, in column order
+ZLINE_INTERNALS = ("r", "angle", "dihedral")
+
+
+class ZLine(Base):
+    """One line of a rigid body's Z-matrix (WP-1814): an atom placed from earlier lines.
+
+    Line i is placed from the earlier lines ``b``, ``c`` and ``d`` (0-based
+    line indices, not atom labels, since a dummy has no label) at distance
+    ``r`` (Å) from b, bond angle ``angle`` A–b–c (degrees) and dihedral
+    ``dihedral`` A–b–c–d (degrees), the convention of
+    ``crystallography.fragments.from_zmatrix`` (Coelho, *TOPAS-Academic V6
+    Technical Reference*, § 10.22.1).  Line 0 has none of them, line 1 ``b``
+    and ``r``, line 2 adds ``c`` and ``angle``, and every later line has all
+    six.  ``atom`` is the member atom's label, or ``None`` for a dummy, which
+    is placed (a later line may refer to it) and is no atom of the body.
+
+    Each internal is a ``Parameter`` that refines as an **absolute** entry,
+    ``phases.i.rigid_bodies.b.zmatrix.k.{r,angle,dihedral}`` (unlike a
+    torsion's twist, an increment): the value is the internal itself.
+    """
+
+    #: the member atom's label; ``None`` for a dummy
+    atom: str | None = None
+    b: int | None = None
+    c: int | None = None
+    d: int | None = None
+    r: Parameter | None = None
+    angle: Parameter | None = None
+    dihedral: Parameter | None = None
+
+    def refs(self) -> tuple[int, ...]:
+        """The reference lines, (), (b,), (b, c) or (b, c, d)."""
+        return tuple(k for k in (self.b, self.c, self.d) if k is not None)
+
+    def internals(self) -> list[tuple[str, Parameter]]:
+        """(name, parameter) for each internal this line holds, in column order."""
+        return [(n, p) for n in ZLINE_INTERNALS if (p := getattr(self, n)) is not None]
+
+
+def zmatrix_template(zmatrix: list[ZLine], origin) -> list[tuple[float, float, float]]:
+    """The body-frame template a Z-matrix gives: Z(ζ) − c₀ over its atoms (WP-1814).
+
+    Every line placed by ``fragments.zmatrix_points``, the dummies dropped, and
+    the frozen point c₀ (``RigidBody.zmatrix_origin``) subtracted, so the
+    template is the record ``RigidBody.template`` must hold.
+    """
+    from ..crystallography.fragments import zmatrix_points
+
+    pos = zmatrix_points([z.refs() for z in zmatrix],
+                         [tuple(p.value for _, p in z.internals()) for z in zmatrix],
+                         names=[z.atom or "dummy" for z in zmatrix])
+    c0 = [float(v) for v in origin]
+    return [tuple(float(p[k] - c0[k]) for k in range(3))
+            for p, z in zip(pos, zmatrix, strict=True) if z.atom is not None]
+
+
 class RigidBody(Base):
     """A set of a phase's atoms that moves as one rigid template (WP-1805, #561).
 
@@ -849,6 +917,66 @@ class RigidBody(Base):
     #: points are computed from a parent and a tabulated X–H length
     #: (``crystallography.riding``), and a CIF writes them ``R``/``calc``
     riding: list[str] = Field(default_factory=list)
+    #: the Z-matrix that builds the template (WP-1814), one line per member
+    #: atom in ``atoms`` order plus any dummies; empty for a constant template
+    zmatrix: list[ZLine] = Field(default_factory=list)
+    #: c₀, the Z-frame point (Å) the template is measured from, frozen at
+    #: declaration: ``template`` = Z(ζ) − c₀, so an internal moves only what
+    #: it reaches and never shifts every atom by a recentring
+    zmatrix_origin: tuple[float, float, float] = (0.0, 0.0, 0.0)
+
+    @model_validator(mode="after")
+    def _zmatrix(self) -> "RigidBody":
+        """The Z-matrix's shape, its atoms, and ``template`` = Z(ζ) − c₀ (WP-1814)."""
+        if not self.zmatrix:
+            return self
+        who = f"rigid body {self.name!r}"
+        for i, line in enumerate(self.zmatrix):
+            want = min(i, 3)
+            refs = (line.b, line.c, line.d)
+            vals = tuple(getattr(line, n) for n in ZLINE_INTERNALS)
+            if (any(k is None for k in refs[:want]) or any(k is not None for k in refs[want:])
+                    or any(p is None for p in vals[:want])
+                    or any(p is not None for p in vals[want:])):
+                raise ValueError(
+                    f"{who}, Z-matrix line {i}: line {i} takes "
+                    f"{', '.join(('b', 'c', 'd')[:want]) or 'no references'} and "
+                    f"{', '.join(ZLINE_INTERNALS[:want]) or 'no internals'}, and nothing else")
+            for name, p in line.internals():
+                if not math.isfinite(p.value):
+                    raise ValueError(f"{who}, Z-matrix line {i}: {name} is not finite")
+        labels = [z.atom for z in self.zmatrix if z.atom is not None]
+        if labels != list(self.atoms):
+            raise ValueError(
+                f"{who}: the Z-matrix's atoms {labels} must be the body's atoms "
+                f"{list(self.atoms)}, in order (a dummy line has atom=None)")
+        if not all(math.isfinite(v) for v in self.zmatrix_origin):
+            raise ValueError(f"{who}: zmatrix_origin is not finite")
+        try:
+            placed = zmatrix_template(self.zmatrix, self.zmatrix_origin)
+        except ValueError as exc:
+            raise ValueError(f"{who}: {exc}") from None
+        if len(placed) != len(self.template):
+            return self     # ``_consistent`` names the count mismatch
+        worst = max(math.dist(p, t) for p, t in zip(placed, self.template, strict=True))
+        if worst > RIGID_BODY_DRIFT_TOL:
+            raise ValueError(
+                f"RIGID_BODY_TEMPLATE_DRIFT: {who}'s template is {worst:.3g} Å from "
+                "its Z-matrix's (Z(ζ) − zmatrix_origin): the template is the "
+                "Z-matrix's record, so write it from the Z-matrix "
+                "(rietx.schemas.structure.zmatrix_template)")
+        line_of = {z.atom: i for i, z in enumerate(self.zmatrix) if z.atom is not None}
+        for h in (h for h in self.riding if h in line_of):
+            b = self.zmatrix[line_of[h]].b
+            parent = None if b is None else self.zmatrix[b].atom
+            if parent is None or parent in self.riding:
+                raise ValueError(
+                    f"{who}: riding H {h!r} is placed from "
+                    + ("no earlier line" if b is None else
+                       f"line {b} ({'a dummy' if parent is None else repr(parent) + ', itself riding'})")
+                    + "; a riding H rides on its parent, so its Z-matrix line's b "
+                    "must be the parent atom's line")
+        return self
 
     @model_validator(mode="after")
     def _consistent(self) -> "RigidBody":
@@ -880,6 +1008,7 @@ class RigidBody(Base):
                     f"rigid body {self.name!r}, torsion {t.name!r}: moves "
                     f"{t.moves} must be body atoms off the axis, and at least "
                     "one — a torsion that moves nothing is not a parameter")
+        self._riding_kept_by_torsions()
         norm = math.sqrt(sum(v * v for v in self.orientation))
         # written to fail on NaN, which every comparison answers False to
         # (``rotation._check_unit_quaternion``'s form; #801)
@@ -888,6 +1017,51 @@ class RigidBody(Base):
                 f"rigid body {self.name!r}: orientation {self.orientation} is "
                 f"not a unit quaternion (|q| = {norm!r})")
         return self
+
+    def _riding_kept_by_torsions(self) -> None:
+        """Refuse a torsion that parts a riding H from its parent (WP-2330, #1986).
+
+        A riding H is written ``R``/``calc``, a claim that it sits at its
+        tabulated length from its parent.  A torsion keeps that distance when
+        it turns both atoms or neither, or when either lies on its axis, since
+        a turn about a line through a point keeps every distance to that point
+        (a methyl rotor about its C–C bond is that case).  It parts them when
+        it turns exactly one and neither is on the axis.  The parent is the
+        one ``crystallography.riding.riding_parents`` finds, the rule that
+        placed the H.  A body whose every atom rides has no parent at all.
+        """
+        if not self.riding:
+            return
+        who = f"rigid body {self.name!r}"
+        if set(self.riding) >= set(self.atoms):
+            raise ValueError(
+                f"{who}: every atom rides, so no riding H has a parent to ride "
+                "on; take the heavy atoms out of riding")
+        if not self.torsions:
+            return
+        from ..crystallography.riding import riding_parents
+
+        parents = riding_parents(self)
+        for h, parent in parents.items():
+            for t in self.torsions:
+                if h in t.axis or parent in t.axis:
+                    continue
+                moves = set(t.moves)
+                if (h in moves) == (parent in moves):
+                    continue
+                turned, left = (parent, h) if parent in moves else (h, parent)
+                # the fix moves the parent and all its riders off the axis as
+                # one group, so following it cannot part a sibling H instead
+                group = [parent] + [r for r, p in parents.items()
+                                    if p == parent and r not in t.axis]
+                add = ", ".join(repr(a) for a in group if a not in moves)
+                drop = ", ".join(repr(a) for a in group if a in moves)
+                raise ValueError(
+                    f"{who}, torsion {t.name!r}: moves {turned!r} but not "
+                    f"{left!r}, so a turn parts the riding H {h!r} from its parent "
+                    f"{parent!r} (as crystallography.riding.riding_parents finds it) "
+                    "while the CIF still writes it R/calc. Add "
+                    f"{add} to the torsion's moves, or take {drop} out of them")
 
 
 class TetherRestraint(Base):
@@ -1045,6 +1219,59 @@ Restraint = (BondRestraint | AngleRestraint | ValueRestraint | TetherRestraint
              | AntiBumpRestraint | PlanarityRestraint | TorsionRestraint)
 
 
+class MagneticParent(Base):
+    """The parent a magnetic phase is stated against: magCIF's
+    ``_parent_space_group`` and ``_parent_propagation_vector`` categories
+    (``cif_mag.dic``), one record (WP-1918 I-b, decided 2026-11-01).
+
+    Every field is **as stated** and a record of provenance: nothing here
+    builds a group, a cell or a reflection.  ``space_group`` is
+    ``_parent_space_group.name_H-M_alt``.  ``child_transform_Pp_abc`` is
+    ``_parent_space_group.child_transform_Pp_abc``, the (P,p) from the
+    parent's setting to this phase's cell, ``'2a,b,c;0,0,0'`` for a cell
+    doubled along a.  ``propagation_vectors`` is every parent k the file
+    states, in its order, each as three strings as written, in the parent's
+    reciprocal-lattice units: magCIF's ``_parent_propagation_vector`` loop.
+    No k is **reduced** modulo the lattice: an integer k in a centred parent,
+    (1, 0, 0) in an F-centred cell, is a zone-boundary vector and not Γ, so it
+    is kept as the file wrote it.  ``None`` is a file that states no k; an
+    empty tuple is refused, since it would say the same thing a second way.
+
+    A record of what the file states, not a multi-k model: several k are kept
+    so a read and a write keep every one (ruled by Mike, 2026-12-08, in place
+    of the singular field decided on 2026-11-01).  Which k belong to one star
+    or one irrep is the multi-k model's question, not this record's.
+    """
+
+    space_group: str | None = None
+    child_transform_Pp_abc: str | None = None
+    propagation_vectors: tuple[tuple[str, str, str], ...] | None = None
+
+    @field_validator("propagation_vectors")
+    @classmethod
+    def _none_not_empty(cls, value):
+        """Refuse ``()``: a file stating no k is ``None``."""
+        if value is not None and not value:
+            raise ValueError(
+                "parent.propagation_vectors is empty; a parent that states no "
+                "k is propagation_vectors=None")
+        return value
+
+    @field_validator("child_transform_Pp_abc")
+    @classmethod
+    def _a_transform(cls, value: str | None) -> str | None:
+        """Refuse a child transform that is not a (P,p) in magCIF's form."""
+        if value is None:
+            return value
+        from ..crystallography.magnetic.operators import parse_transform
+
+        try:
+            parse_transform(value)
+        except ValueError as exc:
+            raise ValueError(f"parent.child_transform_Pp_abc: {exc}") from exc
+        return value
+
+
 class MagneticSymmetry(Base):
     """A magnetic (Shubnikov) space group as the two magCIF loops that state it.
 
@@ -1066,12 +1293,13 @@ class MagneticSymmetry(Base):
     which fills all four fields.  What is stored is still the operator list.
 
     A commensurate k ≠ 0 structure is stated in its **magnetic supercell**
-    with the parent's k recorded in ``propagation_vector_parent``: that is what
-    magCIF itself does, and it is what lets one reflection list and one scale
-    serve the nuclear and the magnetic contribution.  It is a *record* of
-    provenance, never a propagation vector that generates reflections (that is
-    WP-1326's route, which a moment model refuses:
-    :func:`refuse_moment_model_with_k`).
+    with the parent it came from recorded in ``parent``
+    (:class:`MagneticParent`: the parent's space group, the child transform
+    and k): that is what magCIF itself does, and it is what lets one
+    reflection list and one scale serve the nuclear and the magnetic
+    contribution.  It is a *record* of provenance, never a propagation vector
+    that generates reflections (that is WP-1326's route, which a moment model
+    refuses: :func:`refuse_moment_model_with_k`).
     """
 
     operations: list[str]
@@ -1085,11 +1313,39 @@ class MagneticSymmetry(Base):
     #: as in ``'b,-a,c;0,0,0'``, or ``None`` where it is not known.  Metadata,
     #: never applied; the writer omits a value that is not in that form (#610).
     setting: str | None = None
-    #: k of the parent cell this supercell was built from, as three rational
-    #: strings — a record of provenance for the report, never used to generate
-    #: a reflection (the supercell's own reflections are the satellites).
-    #: Written by ``magnetic.supercell.magnetic_supercell``.
-    propagation_vector_parent: tuple[str, str, str] | None = None
+    #: The parent structure this phase is stated against, magCIF's
+    #: ``_parent_space_group`` and ``_parent_propagation_vector`` as one
+    #: record (WP-1918 I-b, decided 2026-11-01), or ``None`` where nothing
+    #: names one.  Provenance, never used to generate a reflection.  Written
+    #: by the magCIF reader and by ``magnetic.supercell.magnetic_supercell``.
+    parent: MagneticParent | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _fold_parent_k(cls, value):
+        """A document from before schema 0.63 opens: its
+        ``propagation_vector_parent`` is the one k of
+        ``parent.propagation_vectors``.
+
+        The field vanished with no alias (WP-1918 I-b): the maintainer's
+        standing ruling is that old files always open and old code need not.
+        An explicit ``parent.propagation_vectors`` wins, as in every renamed
+        field's migration.
+        """
+        if not isinstance(value, dict) or "propagation_vector_parent" not in value:
+            return value
+        out = dict(value)
+        k = out.pop("propagation_vector_parent")
+        if k is None:
+            return out
+        parent = out.get("parent")
+        if isinstance(parent, MagneticParent):
+            parent = parent.model_dump()
+        if parent is None:
+            out["parent"] = {"propagation_vectors": [k]}
+        elif isinstance(parent, dict) and parent.get("propagation_vectors") is None:
+            out["parent"] = {**parent, "propagation_vectors": [k]}
+        return out
 
     @model_validator(mode="before")
     @classmethod
@@ -1259,8 +1515,10 @@ class DistortionModes(Base):
     normalised in, so the Å reading is reproducible.
 
     The modes come with the driving irrep first.  Build the record with
-    ``rietx.crystallography.representation.distortion.displacive_statement``;
-    the parameter table refuses one whose stored coordinates disagree with it
+    ``rietx.crystallography.representation.distortion.displacive_statement``,
+    which also states the cell through ``Phase.parent_cell``; the two records
+    must name one parent group and one (P, p), or the phase is refused.  The
+    parameter table refuses one whose stored coordinates disagree with it
     (``DISTORTION_DRIFT_TOL``) or whose mode vector leaves its site's allowed
     subspace.
     """
@@ -1310,13 +1568,121 @@ class ParentCell(Base):
     amplitude per strain the child's group allows, in the order
     ``crystallography.metric.strain_basis`` gives them; the parameter table
     refuses a list of the wrong length and says how long it must be.  Built by
-    ``magnetic_supercell`` with every strain at zero and held.
+    ``magnetic_supercell`` with every strain at zero and held, and by
+    ``displacive_statement`` with the child's own strains held (zero for a
+    child at its parent's metric).
     """
 
     space_group: str
     transform: str
     cell: Cell
     strain: list[Parameter] = Field(default_factory=list)
+
+
+#: The unit each arm reads a phase's **size** pair in, as it is stored on
+#: ``Parameter.unit``.  A size coefficient is (180/π)·K·λ/L, a length only
+#: through a wavelength: a constant-wavelength scan reads it in degrees, and a
+#: time-of-flight bank, which has no single wavelength, reads K/L in Å⁻¹ and
+#: its square (``model.forward_tof.sample_broadening_terms``).  The strain pair
+#: is λ-free and reads the same on both arms, so it is in neither table.
+#: A bank fit writes its unit back on the parameter, and each arm's compile
+#: refuses a non-zero size stored in the other's
+#: (:func:`rietx.model.forward.size_unit_refusal`; #1548's follow-up, ruled
+#: 2026-11-26).
+SCAN_SIZE_UNITS: dict[str, str] = {"lor_size": "deg", "gauss_size": "deg^2"}
+BANK_SIZE_UNITS: dict[str, str] = {"lor_size": "1/A", "gauss_size": "1/A^2"}
+
+
+def _parent_records_disagree(modes: DistortionModes | None,
+                            parent_cell: ParentCell | None) -> str | None:
+    """Why ``Phase.distortion_modes`` and ``Phase.parent_cell`` disagree, or ``None``.
+
+    Both name the parent group and the parent → child transform (WP-1419 C3).
+    The groups are compared as settings (gemmi's extended Hermann–Mauguin
+    symbol, so ``"Pm-3m"`` and ``"P m -3 m"`` agree), the transforms as exact
+    (P, p), with p compared modulo the parent lattice.  ``None`` when either
+    record is absent.  The ``Phase`` validator and the parameter table both ask
+    it, since ``model_copy`` does not re-run validators.
+    """
+    if modes is None or parent_cell is None:
+        return None
+    from ..crystallography.magnetic.operators import parse_transform
+    from ..crystallography.symmetry import get_spacegroup
+
+    def setting(symbol: str) -> str:
+        try:
+            return get_spacegroup(symbol).xhm()
+        except ValueError:
+            return symbol.replace(" ", "")
+
+    if setting(modes.parent_space_group) != setting(parent_cell.space_group):
+        return (f"distortion_modes.parent_space_group {modes.parent_space_group!r} and "
+                f"parent_cell.space_group {parent_cell.space_group!r} name different "
+                "parents; restate the child with displacive_statement, which writes both")
+    try:
+        p_modes, o_modes = parse_transform(modes.transform)
+        p_cell, o_cell = parse_transform(parent_cell.transform)
+    except ValueError as exc:
+        return f"a parent → child transform cannot be read ({exc})"
+    if p_modes != p_cell or any((a - b).denominator != 1 for a, b in zip(o_modes, o_cell)):
+        return (f"distortion_modes.transform {modes.transform!r} and parent_cell.transform "
+                f"{parent_cell.transform!r} are different (P, p), so the modes and the cell "
+                "describe different children; restate the child with displacive_statement, "
+                "which writes both")
+    return None
+
+
+class ExtractedIntensities(Base):
+    """An hkl phase's per-reflection |F|², held while its scale refines.
+
+    Scarlett & Madsen (2006), Powder Diffr. 21, 278: where an unknown phase
+    indexes but has no structure, "empirical structure factors" measured from
+    a pattern in which it is the main phase take the place of computed ones,
+    and the phase's peaks are scaled as one entity (p. 279).  rietx builds the
+    table from a Pawley fit (:meth:`rietx.Refinement.extracted_phase`), with
+    the multiplicity, the Lorentz-polarisation factor, the specimen
+    absorption and the surface roughness of the primary line divided out, so
+    the table enters the forward model where ``|F|²`` does.
+
+    ``hkl`` are the reflections as the phase's own reflection list writes
+    them, one row per Laue orbit; ``f_squared`` is on an arbitrary scale,
+    which is why a weight fraction needs ``cell_mass``.  ``cell_mass`` is
+    the calibrated (ZM)_α of the paper's eq. 9 (PONKCS), in g/mol per cell
+    on the table's own scale.  It has no physical meaning, and it belongs
+    to this table: an intensity table extracted again needs a new
+    calibration (:meth:`rietx.Refinement.calibrate_cell_mass`).  ``None``
+    leaves the phase out of the weight fractions, as a Pawley phase is.
+    ``calibration`` is the calibration's own record, one line written by the
+    verb, so a weight fraction built on the constant says where it came
+    from.
+    """
+
+    hkl: list[tuple[int, int, int]]
+    f_squared: list[float]
+    cell_mass: float | None = None
+    cell_mass_stderr: float | None = None
+    calibration: str | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "ExtractedIntensities":
+        if len(self.hkl) != len(self.f_squared):
+            raise ValueError(
+                f"extracted intensities carry {len(self.hkl)} hkl rows and "
+                f"{len(self.f_squared)} f_squared values; they pair row by row")
+        if not self.hkl:
+            raise ValueError("extracted intensities carry no reflection")
+        if len(set(self.hkl)) != len(self.hkl):
+            raise ValueError("extracted intensities list an hkl twice")
+        bad = [v for v in self.f_squared if not (math.isfinite(v) and v >= 0.0)]
+        if bad:
+            raise ValueError(
+                f"extracted f_squared must be finite and >= 0; got {bad[:3]}")
+        if self.cell_mass is not None and not (math.isfinite(self.cell_mass)
+                                               and self.cell_mass > 0.0):
+            raise ValueError(
+                f"a calibrated cell_mass must be finite and > 0; got "
+                f"{self.cell_mass}")
+        return self
 
 
 def repeated_labels(labels) -> list[str]:
@@ -1326,6 +1692,32 @@ def repeated_labels(labels) -> list[str]:
     for label in labels:
         (twice if label in seen else seen).add(label)
     return sorted(twice)
+
+
+#: The characters an atom label may not hold, since a label is a dot-path
+#: segment: ``.`` splits a path, and fnmatch reads ``*``, ``?``, ``[`` and
+#: ``]`` as a pattern (WP-2140; root CLAUDE.md, no brackets in paths).
+LABEL_FORBIDDEN_CHARACTERS = ".*?[]"
+
+_DIGITS_ONLY = re.compile(r"\d+")
+
+
+def label_segment_fault(label: str) -> str | None:
+    """Why ``label`` cannot be a dot-path segment, or ``None`` when it can (WP-2140).
+
+    A segment may not be empty, hold one of :data:`LABEL_FORBIDDEN_CHARACTERS`,
+    or be digits only, since ``phases.0.atoms.3`` names an atom by its index
+    and a label ``3`` would read as one.  Yue's ruling of 2026-12-02 puts
+    every atom reference on its label, so a label must be one segment.
+    """
+    if not label:
+        return "is empty"
+    bad = sorted({c for c in label if c in LABEL_FORBIDDEN_CHARACTERS})
+    if bad:
+        return f"holds {' '.join(repr(c) for c in bad)}"
+    if _DIGITS_ONLY.fullmatch(label):
+        return "is digits only, which reads as an atom index"
+    return None
 
 
 class Phase(_InheritsDeclaredDefaults):
@@ -1376,6 +1768,26 @@ class Phase(_InheritsDeclaredDefaults):
     scale: Parameter = Field(
         default_factory=lambda: Parameter(value=1.0, vary=False, min=0.0)
     )
+    # Where this phase's per-reflection intensities come from (WP-2321, the
+    # maintainer's ruling of 2026-12-02).  ``"structure"`` (the default, and
+    # every phase written before the field) computes |F|² from the atoms.
+    # ``"pawley"`` refines one intensity per reflection (Pawley 1981, J. Appl.
+    # Cryst. 14, 357), so the phase needs a cell and a space group and no
+    # structure; its atoms, scale and texture are force-fixed.  It acts in a
+    # ``fit(mode="rietveld")``, beside the phases fitted from their structure.
+    # ``fit(mode="pawley")`` and ``"lebail"`` already treat every phase as
+    # structure-free, so the field changes nothing there, except that a
+    # ``"pawley"`` phase in a Le Bail fit is refused before any work
+    # (``schemas.common.phase_modes``).
+    # ``"extracted"`` (PONKCS, Scarlett & Madsen 2006) holds the per-reflection
+    # |F|² of ``extracted_intensities`` fixed while the scale refines, so the
+    # phase is drawn as a Rietveld phase whose |F|² is that table.  Its atoms
+    # (a Le Bail dummy) and extinction are force-fixed; its scale, cell, widths
+    # and texture refine.  Rietveld fits only.
+    intensities: Literal["structure", "pawley", "extracted"] = "structure"
+    # The table an ``"extracted"`` phase holds, with its calibrated cell mass.
+    # Present exactly when ``intensities == "extracted"``.
+    extracted_intensities: ExtractedIntensities | None = None
     # Primary-extinction coefficient (Sabine model, model/extinction.py), the
     # squared mosaic-block size D² in µm² (WP-1451).  Attenuates the strong
     # low-angle reflections of a well-crystallised sample: each reflection's
@@ -1477,6 +1889,14 @@ class Phase(_InheritsDeclaredDefaults):
     # a particle-size analysis; leave None (the default) for no correction.
     # Not a Parameter on purpose: it must never enter the least-squares fit.
     particle_radius_um: float | None = Field(default=None, gt=0.0)
+    # Formula units per cell, declared by the caller (WP-1340), read only by
+    # QPA's per-formula-unit mole fraction and the molar mass it reports.  QPA
+    # finds Z itself wherever the occupancy-weighted counts reduce to integers;
+    # a solid solution such as La0.6Sr0.4FeO3 (Z = 4, counts La 2.4, Sr 1.6)
+    # never does, and its formula unit is a choice the occupancies cannot
+    # express, so it is yours to state.  None (the default): QPA's own answer.
+    # Not a Parameter: it never enters the least-squares fit.
+    formula_units: int | None = Field(default=None, ge=1)
     # Commensurate propagation vector k, in fractional coordinates of the
     # *conventional* reciprocal cell — the basis a CIF, a Bilbao page and
     # ``_parent_propagation_vector`` all speak.  Declaring one adds satellite
@@ -1528,7 +1948,7 @@ class Phase(_InheritsDeclaredDefaults):
     # every coordinate along it has a flat direction.  ``"hold"`` makes the
     # parameter table hold, per such direction, the first atom DOF a shift
     # along it moves (``ParameterTable`` does it, so
-    # every fit, series pattern and joint histogram builds the same hold), and
+    # every fit, series pattern and joint pattern builds the same hold), and
     # skips a direction the caller's own ties or holds already fix.
     # ``Refinement.unhold`` on that DOF sets this back to ``None``.
     # ``"centroid"`` holds nothing: each stage whose free set can slide the
@@ -1551,10 +1971,15 @@ class Phase(_InheritsDeclaredDefaults):
     # stage the caller writes (no preset's glob reaches the path).  Empty is
     # exactly off: a phase declaring none builds the model it always built.
     peak_equations: list[PeakEquation] = Field(default_factory=list)
+    # Tables of one variable the phase's peak equations call by name
+    # (WP-2155), as in ``G(two_theta)``; fixed data, never a parameter.
+    # Empty is exactly off.
+    tables: dict[str, Table1D] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _peak_equations_fit_the_phase(self) -> "Phase":
         check_level(self.peak_equations, "phase", type(self).model_fields)
+        check_tables(self.peak_equations, self.tables, "phase")
         return self
 
     @model_validator(mode="after")
@@ -1586,13 +2011,28 @@ class Phase(_InheritsDeclaredDefaults):
     parent_cell: ParentCell | None = None
 
     @model_validator(mode="after")
+    def _one_parent_in_both_records(self) -> "Phase":
+        """``distortion_modes`` and ``parent_cell`` state one parent and one (P, p).
+
+        The two records are two statements of one fact (the parent group and
+        the parent → child transform), so they must agree, or the cell and
+        the modes would describe different children (WP-1419).
+        """
+        reason = _parent_records_disagree(self.distortion_modes, self.parent_cell)
+        if reason is not None:
+            raise ValueError(f"phase {self.name!r}: {reason}")
+        return self
+
+    @model_validator(mode="after")
     def _labels_are_unique(self, info: ValidationInfo) -> "Phase":
         """Every atom of a phase has its own label (WP-2140; Yue's ruling, 2026-11-09).
 
         A rigid body, a series trajectory and the matching that carries holds,
         ties and restraints through an edit (``twins.atom_moves``) each find an
         atom by its label.  A label used twice names two atoms with one key,
-        and each lookup then picks one of them without saying which.  A stored
+        and each lookup then picks one of them without saying which.  A label
+        that cannot be a path segment is refused too
+        (:func:`label_segment_fault`; Yue's ruling, 2026-12-02).  A stored
         document opens anyway (:data:`~rietx.schemas.common.STORED_DOCUMENT`),
         since a history written before this rule may hold one;
         ``RefinementTree.load`` says so as ``HISTORY_ATOM_REFERENCES_KEPT``.
@@ -1602,6 +2042,12 @@ class Phase(_InheritsDeclaredDefaults):
         return self
 
     def _refuse_repeated_labels(self) -> None:
+        """Refuse a label used twice, or one that cannot be a path segment.
+
+        The second rule (:func:`label_segment_fault`) is the first's sibling:
+        a reference names an atom by its label, so the label must be a key a
+        dot-path and a plan glob can spell (WP-2140).
+        """
         twice = repeated_labels(a.label for a in self.atoms)
         if twice:
             raise ValueError(
@@ -1609,6 +2055,14 @@ class Phase(_InheritsDeclaredDefaults):
                 "once. Restraints, rigid bodies, a series and an edit find an "
                 "atom by its label, so give every atom of a phase its own label "
                 "(for example O1 and O2)")
+        faults = [f"{a.label!r} {fault}" for a in self.atoms
+                  if (fault := label_segment_fault(a.label)) is not None]
+        if faults:
+            raise ValueError(
+                f"phase {self.name!r}: the atom label {'; '.join(faults)}. An "
+                "atom label is a segment of a parameter path, so it may not be "
+                "empty, hold '.', '*', '?', '[' or ']', or be digits only; "
+                "rename the atom (for example O1, O1a or O1_2)")
 
     @model_validator(mode="after")
     def _bodies_name_their_atoms(self) -> "Phase":
@@ -1873,10 +2327,11 @@ class Phase(_InheritsDeclaredDefaults):
                     f"the origin and the parameter cannot move — seed a "
                     f"physical estimate (1-5 μ_B for a 3d ion) instead")
             try:
-                # existence only; j0 searches both stored forms, coefficients
-                # only Brown's (Pr3+ is Lisher & Forsyth's)
+                # existence only; j0 searches both stored forms.  A bare
+                # label is read as its census ion here too, and one whose
+                # census ion has no moment or no row is refused (#1806 ruling)
                 j0(atom.moment.ion, 0.0)
-            except KeyError as exc:
+            except (KeyError, ValueError) as exc:
                 # pydantic wraps a ValueError into its own report and lets a
                 # KeyError through raw, which would reach a caller as an
                 # unhandled exception with no path in it
@@ -1891,6 +2346,29 @@ class Phase(_InheritsDeclaredDefaults):
     def _nonempty(self) -> "Phase":
         if not self.atoms:
             raise ValueError(f"phase {self.name!r} has no atoms")
+        return self
+
+    @model_validator(mode="after")
+    def _extracted_has_its_table(self) -> "Phase":
+        has = self.extracted_intensities is not None
+        if self.intensities == "extracted" and not has:
+            raise ValueError(
+                f"phase {self.name!r} declares intensities='extracted' with no "
+                "extracted_intensities table.  The table comes from a fit: fit "
+                "the phase with intensities='pawley', then call "
+                "Refinement.extracted_phase(name); to extract intensities in "
+                "this fit, use intensities='pawley'")
+        if has and self.intensities != "extracted":
+            raise ValueError(
+                f"phase {self.name!r} carries extracted_intensities but declares "
+                f"intensities={self.intensities!r}, which would not read them.  "
+                "Set intensities='extracted' to hold them, or drop the table")
+        if self.intensities == "extracted" and self.extinction is not None \
+                and (self.extinction.value != 0.0 or self.extinction.vary):
+            raise ValueError(
+                f"phase {self.name!r} holds extracted intensities, which already "
+                "carry the extinction of the specimen they came from; set "
+                "extinction=None")
         return self
 
     @model_validator(mode="after")
@@ -1948,7 +2426,7 @@ class Phase(_InheritsDeclaredDefaults):
 
     @model_validator(mode="after")
     def _valid_restraints(self, info: ValidationInfo) -> "Phase":
-        if not reading_stored_document(info):
+        if not (reading_stored_document(info) or validating_edit_candidate(info)):
             self._check_restraint_indices()
         return self
 
@@ -2035,7 +2513,7 @@ class Structure(Base):
 
     @model_validator(mode="after")
     def _value_restraints_valid(self, info: ValidationInfo) -> "Structure":
-        if not reading_stored_document(info):
+        if not (reading_stored_document(info) or validating_edit_candidate(info)):
             self._value_restraints_name_atoms_it_has()
         return self
 
@@ -2144,6 +2622,20 @@ def lebail_scaffold(space_group: str, cell: Sequence[float], *,
                   c=Parameter(value=c),
                   alpha=Parameter(value=alpha), beta=Parameter(value=beta),
                   gamma=Parameter(value=gamma)),
-        atoms=[Atom(label="X", species=DUMMY_SPECIES,
+        atoms=[Atom(label=SCAFFOLD_LABEL, species=DUMMY_SPECIES,
                     x=Parameter(value=0.0), y=Parameter(value=0.0),
                     z=Parameter(value=0.0))])])
+
+
+def is_scaffold_phase(phase: Phase) -> bool:
+    """Whether ``phase`` holds :func:`lebail_scaffold`'s placeholder and no atoms
+    of its own (WP-2393).
+
+    The placeholder is one atom with the scaffold's label and species, at the
+    origin.  A one-carbon phase under any other label is a structure.
+    """
+    if len(phase.atoms) != 1:
+        return False
+    atom = phase.atoms[0]
+    return (atom.label == SCAFFOLD_LABEL and atom.species == DUMMY_SPECIES
+            and atom.x.value == atom.y.value == atom.z.value == 0.0)

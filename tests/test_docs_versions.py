@@ -63,6 +63,18 @@ def test_only_the_newest_minors_are_kept():
     assert [minor for minor, _ in kept] == [f"1.{m}" for m in range(19, 19 - versions.KEEP_MINORS, -1)]
 
 
+def test_every_released_minor_from_the_first_versioned_one_that_is_not_hosted_is_retired():
+    """WP-2372: a pruned minor, and one whose tree never reached its release;
+    never a minor older than FIRST_VERSIONED, whose links name the old tree."""
+    releases = [_release(f"v1.{minor}.0") for minor in range(9, 18)]
+    releases += [_release("v1.18.0", prerelease=True), _release("v1.8.0"),
+                 _release("v1.17.1", docs=False), _release("v1.20.0", draft=True)]
+    releases[3] = _release("v1.12.0", docs=False)
+    kept = versions.kept_releases(releases)
+    assert [minor for minor, _ in kept] == ["1.17", "1.16", "1.15", "1.14", "1.13", "1.11"]
+    assert versions.retired_minors(releases, kept) == ["1.12", "1.10"]
+
+
 def test_the_switcher_marks_the_newest_minor_stable():
     entries = versions.switcher_entries(["1.11", "1.10"])
     assert entries == [
@@ -234,6 +246,67 @@ def test_assemble_runs_twice_over_one_site(tmp_path):
     assert (site / "docs" / "stable" / "index.html").read_text(encoding="utf-8") == "1.11.1"
 
 
+def _retired_site(tmp_path, monkeypatch):
+    """Stable (1.13) holds two pages and RENAMED's new name; the kept 1.12 holds
+    a page stable dropped; 1.10 and 1.11 are retired."""
+    monkeypatch.setattr(versions, "RENAMED", {"start/old": "start/new"})
+    monkeypatch.setattr(versions, "RETIRED", {"profiles": "theory/profiles"})
+    monkeypatch.setattr(versions, "MOVED_ANCHORS", {"profiles": {"fcj": "concepts/fit"}})
+    trees = {"1.13.0": ("concepts/fit", "theory/profiles", "start/new", "_static/x"),
+             "1.12.0": ("concepts/fit", "theory/profiles", "start/old", "guides/gone")}
+    site = _site(tmp_path / "site")
+    versions.assemble(site, [("1.13", "1.13.0"), ("1.12", "1.12.0")],
+                      lambda version: _tarball(tmp_path, version, pages=trees[version]),
+                      ["1.11", "1.10"])
+    return site / "docs"
+
+
+@pytest.mark.parametrize(("page", "fragment", "url", "refresh"), [
+    ("theory/profiles", "tchz", "/docs/stable/theory/profiles.html#tchz", "theory/profiles"),
+    # A heading that left its page since, as MOVED_ANCHORS records it.
+    ("theory/profiles", "fcj", "/docs/stable/concepts/fit.html", "theory/profiles"),
+    ("concepts/fit", "", "/docs/stable/concepts/fit.html", "concepts/fit"),
+    ("index", "", "/docs/stable/index.html", "index"),
+    # Renamed: the new name, never stable's own stub at the old one.
+    ("start/old", "a-step", "/docs/stable/start/new.html#a-step", "start/new"),
+    # Only a kept minor still holds it, so it goes to stable's front page.
+    ("guides/gone", "", "/docs/stable/index.html", "index"),
+])
+def test_a_retired_minors_address_reaches_the_same_page_in_stable(tmp_path, monkeypatch,
+                                                                   page, fragment, url, refresh):
+    """WP-2372: an installed release's help link is `/docs/<its minor>/<page>.html#<id>`,
+    and outlives the site's copy of that minor.  A reader without scripts gets the
+    page, through the refresh."""
+    docs = _retired_site(tmp_path, monkeypatch)
+    for minor in ("1.11", "1.10"):
+        stub = (docs / minor / f"{page}.html").read_text(encoding="utf-8")
+        assert f'content="0; url=/docs/stable/{refresh}.html"' in stub
+        assert _followed(stub, fragment) == url
+
+
+def test_a_retired_minors_stubs_land_on_real_pages_only(tmp_path, monkeypatch):
+    """No stub points at a stub, so none can loop, and a theme asset gets none."""
+    docs = _retired_site(tmp_path, monkeypatch)
+    stubs = sorted((docs / "1.10").rglob("*.html"))
+    assert sorted(path.relative_to(docs / "1.10").as_posix() for path in stubs) == [
+        "concepts/fit.html", "guides/gone.html", "index.html", "start/new.html",
+        "start/old.html", "theory/profiles.html"]
+    for stub in stubs:
+        target = stub.read_text(encoding="utf-8").split('content="0; url=/', 1)[1].split('"')[0]
+        landed = (docs.parent / target).read_text(encoding="utf-8")
+        assert "<title>Moved</title>" not in landed, f"{stub} -> {target}, itself a stub"
+    assert (docs / "1.10" / "start" / "new.html").read_text(encoding="utf-8") \
+        == (docs / "1.11" / "start" / "new.html").read_text(encoding="utf-8")
+
+
+def test_a_retired_minor_never_replaces_a_hosted_tree(tmp_path):
+    site = _site(tmp_path / "site")
+    for retired in (["1.11"], ["stable"], ["dev"], ["../x"]):
+        with pytest.raises(SystemExit, match="retired minor"):
+            versions.assemble(site, [("1.11", "1.11.1")],
+                              lambda version: _tarball(tmp_path, version), retired)
+
+
 def test_every_page_the_old_tree_published_has_a_stub():
     """The old tree (`docs/manual/`) is retired (WP-1986), so a stub is the
     only thing left serving each of its URLs."""
@@ -257,6 +330,34 @@ def test_a_stub_targets_a_new_tree_page():
         assert old in versions.OLD_PAGES, f"{old} was never published"
         page = new.partition("#")[0]
         assert _new_tree_page_exists(page), f"{old} -> {new}, which docs/docs/ has no page for"
+
+
+def test_a_renamed_page_gets_a_stub_only_in_trees_built_after_the_rename(tmp_path, monkeypatch):
+    """WP-2062: a tree that still holds the old page keeps it; dev, built after
+    the rename, gets a stub that carries the reader's fragment over."""
+    monkeypatch.setattr(versions, "RENAMED", {"start/old": "start/new"})
+    site = _site(tmp_path / "site")
+    (site / "docs" / "dev" / "start").mkdir()
+    (site / "docs" / "dev" / "start" / "new.html").write_text("new", encoding="utf-8")
+    versions.assemble(site, [("1.11", "1.11.1")],
+                      lambda version: _tarball(tmp_path, version, pages=("start/old",)))
+    stub = (site / "docs" / "dev" / "start" / "old.html").read_text(encoding="utf-8")
+    assert '<script>location.replace("/docs/dev/start/new.html" + location.hash)' in stub
+    for tree in ("stable", "1.11"):
+        assert (site / "docs" / tree / "start" / "old.html").read_text(encoding="utf-8") \
+            == "start/old"
+
+
+def test_a_renamed_page_leaves_the_tree_for_a_new_tree_page():
+    for old, new in versions.RENAMED.items():
+        # Committed homes only: a build before the rename leaves the old notebook
+        # in the gitignored start/tutorials/ until the next build prunes it.
+        folder, _, stem = old.rpartition("/")
+        still = (ROOT / "docs" / "docs" / f"{old}.md").is_file() or (
+            folder == "start/tutorials"
+            and (ROOT / "examples" / "tutorials" / f"{stem}.ipynb").is_file())
+        assert not still, f"{old} is still a page, so no stub is written"
+        assert _new_tree_page_exists(new), f"{old} -> {new}, which docs/docs/ has no page for"
 
 
 def test_a_stub_never_overwrites_a_landing_page_file():

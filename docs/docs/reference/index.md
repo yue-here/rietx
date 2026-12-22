@@ -4,10 +4,11 @@ Reference pages list names you look up: the API, the parameters, the plans, the 
 
 Most of them are built from the code that owns their facts, so they match the version this manual was built from.
 
-- [API: everyday calls](api.md), [API: techniques](api-techniques.md) and [API: everything else](api-types.md) give each exported name with its signature or fields.
+- [API: everyday calls](api.md), [API: techniques](api-techniques.md) and [API: everything else](api-types.md) ([M to Z](api-types-m-z.md)) give each exported name with its signature or fields.
 - [The command line](cli.md) gives each `rietx` subcommand with its options, its output and its routes.
 - [Patterns and structures](data.md) gives the fields of `PatternData`, `Structure`, `Phase`, `Cell`, `Atom` and `Parameter`.
 - [The instrument](instrument.md) gives the fields of `Instrument`: its constructors, the X-ray, neutron and time-of-flight sources, the geometry, the peak width, the background and declared extra peaks.
+- [Background models](background.md) gives the fields of the four background models: a Chebyshev polynomial, a P-spline, a measured curve plus a polynomial, and a manual background through points you place.
 - [Pattern files](pattern-files.md) gives the formats `read_pattern` opens, where each takes its esds, and what each reader repairs, reports or refuses, time-of-flight banks included.
 - [Structure files](structure-files.md) gives what a CIF and a magnetic CIF read and write, and how a magnetic phase crosses to and from TOPAS and FullProf.
 - [Instrument files](instrument-files.md) gives the instrument profile, the GSAS-I `.prm` and `.iparm` and the GSAS-II `.instprm`, with what each reader converts and refuses.
@@ -28,23 +29,29 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [Indexing evidence and the route to a phase](indexing-evidence.md) gives the evidence view of an indexing result, the figures drawn from it, and how a candidate cell becomes a phase to refine.
 - [The extinction symbol](extinction.md) gives `determine_extinction_symbol`: what it takes and refuses, the ranked extinction classes it returns with their space groups, when it answers, and the prior that declares what the chemistry rules out.
 - [Sequential refinement](series.md) gives `refine_sequential` and `SequentialRefinement`: the arguments of a series, what crosses from one pattern to the next, the `SeriesResult` with its trajectories, the series diagnostics and the restart ladder.
-- [Joint refinement](joint.md) gives `refine_multi` and `MultiHistogramRefinement`: which parameters the patterns share, two radiations and a refinable wavelength, the per-pattern result, and a report per pattern.
+- [Joint refinement](joint.md) gives `refine_joint` and `JointRefinement`: which parameters the patterns share, two radiations and a refinable wavelength, the per-pattern result, and a report per pattern.
 - [Parametric refinement](parametric.md) gives `CoordinateTable` and `ParametricEquation`, what a declaration refuses, the coefficients a fit reports, the test of the declared form and the equation at any coordinate.
+- [Parametric conditions and globs](parametric-spellings.md) gives a parametric equation's subset as a condition on the coordinates, and its target as a glob expanded into one declaration per path.
 - [Expressions](expressions.md) gives the grammar a parametric equation is written in: its operators, functions and conditions, the spellings it refuses, how it is evaluated and differentiated, and the conformance table every evaluator answers.
 - [The refinement result](result.md) gives what a `RefinementResult` carries beside the refined values: the agreement statistics, the structure R-factors, the observation count, the identifiability evidence, the restraint and absorption records, the diagnostics and the printed views.
-- [Result fields](result-fields.md) says what each field of a `RefinementResult`, a `StageResult`, a `SeriesResult` and a `SeriesEntry` holds, and what it means when it is empty.
+- [The fit range record](fit-range.md) gives the `FitRange` a result carries: what the file held, what the limits and excluded regions cut, and the spans, with the reflections each one holds.
+- [Result fields](result-fields.md) says what each field of a `RefinementResult`, a `StageResult` and the report's unmatched-peak rows holds, and what it means when it is empty.
+- [Series result fields](result-fields-series.md) says the same for each field of a `SeriesResult` and a `SeriesEntry`.
 - [Derived quantities](derived.md) gives the distances, angles, cell volumes, crystallite sizes and microstrain a fit computes, with their esds.
 - [Phase fractions](qpa.md) gives the weight fractions a Rietveld fit reports, the width profile that tests whether a fraction is determined, and the Brindley microabsorption correction.
 - [The fit report](report.md) gives the fields of a `FitReport`: the misfit regions and unmatched peaks, the attribution and its gates, the trends, texture and strain readings, the suggested actions and the report at each stage.
 - [Report evidence](report-evidence.md) gives the report's background, esd and Le Bail gap sections.
 - [Model comparison](comparison.md) gives `Refinement.suggest`, `compare_freed`, the cumulative Δχ² and split localisation of two fits, and the rigid-body check.
-- [Diagnostic codes](diagnostics.md) lists every code with its name, and links the page that explains it.
+- [Diagnostic codes](diagnostics.md) lists every code, each linked to the section that explains it.
 - [Project and run directories](project.md) shows the files in a `.rex` project and gives the fields of `project.json`, what opening one checks, and the run directories a fit writes.
 - [Exports and derived tables](exports.md) gives the three export writers, the calculated pattern and its tick positions, the reflection list, the items a refinement CIF holds, and the value(esd) notation.
 - [Figures and structure pictures](figures.md) gives the fit figure's options and `render_structure`, which draws a phase to a PNG and reports what the picture hides.
 - [The refinement history](history.md) gives the fields of a history node, the actions that commit one, what a checkout restores, the queries on a tree and the format of the `history.jsonl` log.
 - [Names in other programs](foreign-names.md) gives each parameter's name in GSAS-II, GSAS, TOPAS and FullProf.
 - [The GUI panel by panel](gui-guide.md) says what each panel of `rietx gui` is for.
+- [The GUI's menus and action bar](gui-menus.md) gives the top bar, the File menu, Settings and the action bar.
+- [The GUI's workflows](gui-workflows.md) walks the Peaks and indexing and Series workflows step by step.
+- [Working with your agent in the window](gui-agent.md) gives the Agent tab: notes, proposals, the two modes and the agent's fit.
 - [The GUI as a text document and a wire](gui-power.md) gives the `.rxt` grammar, the keyboard, the command palette and the HTTP routes.
 - [Calling rietx from a program](programs.md) gives the exceptions and answer types a program meets, an answer's JSON form and each arm of `capabilities()`.
 - [The PowderLine recipe](recipe.md) gives what `read_recipe` reads, refuses and converts, and the four tables `write_recipe_tables` writes.
@@ -57,9 +64,11 @@ Most of them are built from the code that owns their facts, so they match the ve
 api
 api-techniques
 api-types
+api-types-m-z
 cli
 data
 instrument
+background
 pattern-files
 structure-files
 instrument-files
@@ -80,11 +89,15 @@ indexing
 indexing-evidence
 extinction
 series
+series-ladder
 joint
 parametric
+parametric-spellings
 expressions
 result
+fit-range
 result-fields
+result-fields-series
 derived
 qpa
 report
@@ -97,6 +110,9 @@ figures
 history
 foreign-names
 gui-guide
+gui-menus
+gui-workflows
+gui-agent
 gui-power
 programs
 recipe

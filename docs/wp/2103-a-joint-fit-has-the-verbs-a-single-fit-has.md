@@ -1,8 +1,7 @@
 # WP-2103 — a joint fit has the verbs a single fit has
 
-Milestone: parametric · Status: ⬜
+Milestone: parametric · Status: 🔄 2026-12-22 — a joint fit holds, ties, sets values and restarts from its answer in one stage (PRs #1643, #2238, merged); four verbs it lacks are refused by name (PR #2454); left, all waiting on WP-2341 / PR #2129: `set_vary`, a held coefficient's hold report, the joint scan recipe (follow-ups #1649)
 Depends on: 2102 soft; 2081 soft (how a series holds what the setup fixes)
-Priority: P2 2026-11-04 — a feature the open milestone was opened for: an expert steers a fit by hand, and a joint fit offers them almost nothing to steer with
 
 ## Goal
 
@@ -48,62 +47,29 @@ The seams:
 [WP-2081](2081-how-a-series-holds-what-the-setup-fixes.md) is a design discussion about
 the chain, and its answer on what "held" means should govern here. Read it first.
 
+**Owed to WP-2101 (2026-11-19), done 2026-11-20: a joint fit's hold silences `VARIABLE_NOT_FREED`.**
+The code names each parametric equation whose coefficients no plan stage freed. In a
+single fit, a coefficient the caller holds is left out, read off the table with
+`ParameterTable.held_by` (maintainer's ruling 2026-11-19, option (a)). This PR added the
+joint fit's `hold`, so `joint._parametric_not_freed_diagnostics` now leaves out a held
+coefficient the same way, read off every table the row lives in through
+`MultiParameterTable.held_by`; a coefficient at `vary=False` that nobody holds still
+warns. `test_joint_verbs.py::test_a_held_coefficient_is_not_named_as_one_no_stage_freed`
+goes red with the filter removed.
+
 ### Inherited
 
-- **From WP-2102 (2026-11-05): the soft dependency is discharged.**
-  `MultiHistogramRefinement.fit` and `.report` read every plan through
-  `resolve_plan`, as `Refinement` does, and `multi.py` no longer imports
-  `PLAN_PRESETS`. A verb added here that takes a plan or a stage calls the same
-  authority, never a preset lookup of its own. `_cheap_joint_plan` and the
-  `plan_and_spec_fits` fixture at the end of `tests/test_multi_histogram.py`
-  give a converged joint fit in about 2 s for a verb's test.
-- **From WP-1964 (2026-11-06): the mirrored WO₃ run is this WP's.** The milestone's
-  WO₃ row asks for the input's own protocol: one B per pattern tied across every atom,
-  and the W coordinates and strains shared as `parametric_06.inp` shares them. That needs
-  the tie this WP gives a joint fit. `docs/wp/1964-measure/wo3_formula.py` runs WP-1325's
-  protocol instead (B held at the chain's, coordinates at TOPAS's, strains per pattern),
-  with arms for the design equations, the same equations as text, θ free and θ pinned.
-  Extend it with the tie rather than writing a second script. On TOPAS's 11 patterns
-  the text arm matched the design arm to 2.9e-8 esd, and θ free went to 9.6 ± 1954 K,
-  so θ is not determined on that protocol. The milestone asks the session that runs the
-  mirrored protocol to set the gate on the gap to TOPAS, which is still unset.
-- **From WP-1964 (2026-11-06): the tie owes the form test a case.** A formula's form
-  test leaves out any pattern where a variable reaches a row no formula writes
-  (`usable` in `multi._parametric_form_tests`), since its recovered column would be
-  wrong there. No joint fit can tie a path onto `vars.X` today, so no test makes that
-  predicate False (generality review, WP-1964's entry). Once the tie lands, add a joint
-  fit with a tie onto `vars.X` beside a formula reading X, and assert that the formula's
-  test drops that pattern.
-- **From WP-2118 (2026-11-07): the joint fit's `tie` takes `expression=` too.** The
-  maintainer ruled on 2026-11-07 that one command serves both kinds of fit. A single
-  refinement now has `Refinement.tie(path, expression="...")`: a formula over named
-  variables only (`vars.<name>`) and numbers, stored as `TieSpec.expression` in the one
-  register of user ties, re-declared after the linear ties on every table build through
-  `ParameterTable.add_expression` (`refine._add_formula` binds each name to `vars.<name>`),
-  and released by `untie`. A formula always runs as a formula, and a linear tie stays on the
-  constant matrix (ruling 3). When this WP gives a joint fit `tie`, give it the same keyword
-  with the same refusals (`tests/test_tie_expression.py` lists them), and say how a
-  per-histogram target meets the formula: once per histogram on each table, as
-  `_install_parametric` does for a `ParametricEquation`. WP-2118 left `multi.py` and
-  `params/multi.py` untouched.
-
-- **From WP-2101 (2026-11-15): WO₃'s one B per pattern spells without the tie.** A
-  formula equation on each site's `biso`, `"<site's B> + b"`, with `vars.b` named in
-  `SharingMap.per_histogram`, gives one refined B per pattern on every site today
-  (`switching/topas.md`'s overall-B block). On a seven-pattern synthetic LaB₆ ramp six
-  patterns returned b within 0.04 Å² of the truth 0, esd 0.10 Å², and the seventh failed
-  the same way with or without the formula (a probe-plan local minimum). So the mirrored
-  WO₃ run may not need this WP's tie. Decide whether it moves out of this WP, and say
-  which spelling the milestone row should judge.
-
-- **From WP-2101 (2026-11-19): a joint fit's hold must silence `VARIABLE_NOT_FREED`.**
-  The code names each parametric equation whose coefficients no plan stage freed. In a
-  single fit, a coefficient the caller holds is left out, read off the table with
-  `ParameterTable.held_by` (maintainer's ruling 2026-11-19, option (a)). A joint fit has
-  no hold verb yet, so `multi._parametric_not_freed_diagnostics` names every unfreed
-  coefficient, and its docstring says so. When this WP adds `hold` to a joint fit, that
-  builder leaves out a held coefficient the same way, with a test that fails when the
-  filter is removed.
+- **From WP-2305 (2026-11-25): the joint call's names changed.** `MultiHistogramRefinement`
+  is `JointRefinement` (module `rietx.joint`), `n_histograms` is `n_patterns`, and the
+  per-pattern scope is `pattern.N.`. A caller's path or glob starting with `hist.` is
+  refused by `schemas.common.refuse_retired_scope`, called today from `JointRefinement.fit`,
+  `MultiParameterTable.set_vary` and `RefinementResult.parameter`. Each verb this WP adds
+  that takes a path (`tie`, `set_values`, `hold`, …) calls it too, or an old `hist.` path
+  given to it is the silent miss that function exists to stop.
+  *Done (2026-12-05, merging main into this PR):* `hold`, `unhold`, `tie` (target and
+  source), `tie_equal`, `untie` and `set_values` call it, and
+  `test_joint_verbs.py::test_a_verb_given_the_retired_hist_scope_refuses_naming_pattern`
+  goes red without the calls.
 
 ## Non-goals
 
@@ -113,19 +79,77 @@ the chain, and its answer on what "held" means should govern here. Read it first
 
 ## Tasks
 
-- [ ] Survey which verbs an expert reaches for, from the two Durham inputs and the
+- [x] Survey which verbs an expert reaches for, from the two Durham inputs and the
   TOPAS and GSAS-II sequential docs. Write the keep and decline list here, each decline
-  with its reason.
-- [ ] `hold`/`unhold`, reported through `blocked_by_hold` as a single fit is.
-- [ ] `tie`/`tie_equal`/`untie` across histograms, or a refusal naming `sharing=`. A
+  with its reason. (§ The survey below.)
+- [x] `hold`/`unhold`, reported through `blocked_by_hold` as a single fit is.
+- [x] `tie`/`tie_equal`/`untie` across patterns, or a refusal naming `declare=`. A
   source atom in each pattern works, as WO₃'s protocol needs.
-- [ ] `add_variable` on a joint fit, or a refusal naming `variables=`.
-- [ ] `set_values` by canonical path.
-- [ ] A restart: refit from the last answer, per-pattern values and coefficients both,
+- [x] `add_variable` on a joint fit, or a refusal naming `variables=`.
+- [x] `set_values` by canonical path.
+- [x] A restart: refit from the last answer, per-pattern values and coefficients both,
   in process and from a saved result. The bar: a converged fit restarted stops in one
   stage and moves nothing by more than 0.01 esd.
-- [ ] Manual: `reference/joint.md`, and the partition in `tests/api_surface.py`.
-- [ ] Skill: the series reference's joint row.
+- [x] Manual: `reference/joint.md`, and the partition in `tests/api_surface.py`.
+- [x] Skill: the series reference's joint row.
+- [x] `run_stage`, `profile_interval`, `remove_variable` and `checkout` are refused by
+  name with the reason, as the parametric milestone's row for this WP asks
+  (`docs/milestones/parametric.md` § Acceptance). A test calls each. WP-2332's
+  `check_rigid_bodies` refusal is the shape copied. (Added 2026-12-13, split 2026-12-21.)
+- [ ] `set_vary` gets the same answer, a refusal or a verb. It still raises Python's plain
+  `AttributeError`. **Waits on [WP-2341](2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md)
+  / PR #2129**, which replaces the holds with a refine setting per parameter and takes the
+  joint fit after that. (Split from the task above, 2026-12-21.)
+- [x] `refit`'s restart stage runs at the last stage's `restraint_weight_scale` and
+  `ftol`, as a single fit's warm refit does (`strategy/refit.py`). `StageResult`
+  records neither weight, so the object keeps what it needs from the fit. A test
+  restarts a converged restrained fit at c_w ≠ 1 and moves nothing past 0.01 esd.
+  Live since PR #1492 merged (2026-12-13). (Added 2026-12-13.)
+- [ ] A stage whose glob reaches a held coefficient's target reports the hold
+  (`blocked_by_hold`, `HOLD_BLOCKED_PLAN`). Found 2026-11-20 and not re-measured since:
+  reproduce it first, and check whether a single fit shares it. (Added 2026-12-13.)
+  **Waits on WP-2341 / PR #2129.** Reproduced 2026-12-21; the measurement is in that
+  session's handover entry (2026-12-22).
+- [x] `reference/joint.md` § Profile scan said `JointRefinement` "keeps no history and
+  has no `set_values` or `hold` verb", false since PR #1643. The sentence now says only
+  that it keeps no history. Mike flagged it in PR #2238. (Added 2026-12-20.)
+- [ ] Rewrite the joint scan recipe around the verb that keeps a row fixed, and run it.
+  **Waits on WP-2341 / PR #2129**, which decides that verb. (Split from the task above,
+  2026-12-21.)
+
+### The survey (2026-11-17)
+
+Sources: `docs/practice.md` (GSAS-II's sequential run, its Hold constraint, "Copy flags",
+`Copy2Next`, checked in source there), this WP's Context on TOPAS (`prm` flags edited and
+rerun from stored values, `load_save_locals`), and the WO₃ protocol of
+`docs/wp/1964-measure/wo3_formula.py`. No web source was read in this session.
+
+**Kept**, each built on `JointRefinement`:
+
+- `hold`/`unhold`: GSAS-II's Hold constraint ("will not be varied, even if vary flag is
+  set") and the calibrate-then-hold practice the 2026-11-03 ruling names.
+- `tie`/`tie_equal`/`untie`, linear and `expression=`: GSAS-II's equivalences and TOPAS's
+  `prm` equations; WO₃'s one B per pattern tied across the sites.
+- `add_variable`: TOPAS's `prm`, which a tie names.
+- `set_values`: editing a stored value before a rerun, as an expert edits an `.inp`.
+- `refit` (the restart): TOPAS's rerun from stored values (`load_save_locals`) and
+  GSAS-II's start from an earlier run's results.
+
+**Declined**, each with its reason:
+
+- `set_vary`: a plan replaces the vary flags (WP-1208), so a joint fit frees through its
+  plan's globs and keeps a row fixed through `hold` (#1205's ruling stays for this verb).
+- `run_stage`: `refit` is the cheaper shape for the restart task (one stage at the
+  answer's window fraction) and a plan stage covers the rest (Non-goals).
+- A history (`checkout`, nodes): a Non-goal; `parameters()` carries `held` and `user`
+  ties, and the stages carry `blocked_by_hold`, in its place.
+- `profile_interval`: the Goal names it, but no task does, and a joint profile refits the
+  whole stack per point. Filed as a follow-up issue.
+- `remove_variable`: a variable lives in every pattern's table, which cannot drop a row
+  without a rebuild; no task asks for it. The same limit makes `untie` refuse a formula
+  tie (the follow-up issue covers both).
+- GSAS-II's "Copy flags" across patterns: a bare glob already reaches every pattern's
+  row, so it is the default spelling here.
 
 ## Acceptance
 
@@ -139,6 +163,222 @@ the chain, and its answer on what "held" means should govern here. Read it first
 - WP-1325 (the joint path), WP-1435 (the hold), WP-1070 (user ties), WP-2081.
 
 ## Handover log
+
+- **2026-12-22** — A person who calls a single fit's verb that a joint fit does not have now
+  reads what to do instead, for four of the five verbs. The manual no longer says a joint
+  fit has no `set_values` or `hold`. Everything about holding or freeing a parameter was
+  taken out of this session's scope: another session (WP-2341, PR #2129) is replacing holds
+  with a refine setting per parameter, and the joint fit comes after it. PR #2454, by a
+  ghostshift runner.
+  - *Done.* `JointRefinement.run_stage`, `profile_interval`, `remove_variable` and
+    `checkout` raise `NotImplementedError` with the reason and the route, in
+    `check_rigid_bodies`' shape. Tests:
+    `test_a_verb_the_joint_fit_declines_is_refused_by_name` and
+    `test_the_routes_the_refusals_name_run`. The false sentence in `reference/joint.md`
+    § Profile scan is corrected.
+  - *Not done, waiting on WP-2341 / PR #2129.* `set_vary`, the held coefficient's report,
+    and the scan recipe. Each has its own unticked task. They were built and tested here
+    before the scope cut and never committed.
+  - *Measured* (macOS arm64, worktree `.venv`, `[dev]`, Python 3.12). The held-coefficient
+    finding reproduces on `main` `0a8093768`. The case is the LaB6 pair of
+    `test_joint_verbs.py`, atom 0's Biso on a polynomial of T, `vars.b_0` held and a stage
+    freeing `phases.*.atoms.*.biso`. `freed` lists `vars.b_1`, `blocked_by_hold` is empty and
+    no `HOLD_BLOCKED_PLAN` is raised. An expression equation's held variable, and a held
+    variable under a tied row, are as silent. A single fit does not share it, since a glob
+    on a tied row there never frees the variable. The cause: `MultiParameterTable.set_vary`
+    matches a glob through `_parametric_reached`, and `blocked_by_hold` does not.
+  - *Found, not fixed.* `JointRefinement.hold` on an equation's **target** marks the row
+    held, and the next fit still moves it (0.5 to 0.50037) with nothing reported.
+    `Declaration(held=)` refuses the same row. A blind `decision-check` picked a refusal
+    naming the coefficients for this, and the coefficient as the name `blocked_by_hold`
+    reports. Whoever takes the joint fit under WP-2341 decides both.
+  - *Found, not fixed.* § Profile scan reads its 1σ range where "χ² rises by 1", from
+    `RefinementResult.statistics`. `Statistics.chi2` is the reduced χ², so that rise is the
+    wrong size by the degrees of freedom (12185 on the LaB6 pair). The curve to read is
+    `chi2 * (n_points - n_free_parameters)`. Scanned that way over ±2 esd, a rise of reduced
+    χ² times `esd_inflation` squared gave a half-width of 0.02752 against the free fit's esd
+    of 0.02749. It belongs to the recipe task.
+  - *Review.* `/code-review high --fix` found two faults in the refusals' text, both fixed.
+    A plan of one stage frees that stage's rows alone, where a single fit's `run_stage`
+    keeps the earlier ones free. `refit(result=)` brings a kept result back whole only on an
+    object built again.
+  - *Checks.* The fast suite before `main` was merged in gave 19238 passed, 590 skipped, 31
+    xfailed and 1 failed. The failure was this branch's: `test_api_choices.py` wants a `path`
+    argument to say it is a dot-path. It is fixed, and that suite was not run again whole.
+    On the fixed tree with `main` `f209fbdf8` merged, twelve files that read this surface gave
+    752 passed, the acceptance command's three among them. CI runs the rest. The 5 added
+    tests cost 2.3 s. CI's lint steps passed and `tests.reader_output` exited 0. The full
+    suite was not run: only refusals and prose changed.
+  - *Generality.* No heuristic added; `tests.audit_delta` shows no change.
+  - *Next.* Nothing here until PR #2129 merges and WP-2341 reaches the joint fit. Then the
+    three waiting tasks, re-read against the setting that replaces the hold. #1649's items
+    stay on the issue.
+
+- **2026-12-20** — Mike's PR #2238 merged on 2026-12-20 as `f65958f25`, after
+  review. A restarted joint fit now solves at the restraint weight and tolerance its
+  last stage ran at, so a restrained fit at a weight other than 1 restarts in place.
+  An edit since the fit now clears the old esds, as in a single fit. A restart leaves
+  out a row the caller holds, so it no longer reports a hold about a stage the caller
+  never wrote. Two of the 2026-12-13 tasks are still open, and the review added a third.
+  Post-merge bookkeeping by a ghostshift runner, PR #2429.
+  - *Done.* The restart task is ticked. Its tests are
+    `test_refit_solves_at_the_closing_stages_tolerance` and
+    `test_refit_restarts_at_the_fits_restraint_weight` in `test_joint_verbs.py`, each
+    in process and from a saved result. The PR also closed two items carried in the
+    2026-11-22/23 entry. Round 1's point 4 is done: every editing verb calls
+    `_invalidate_fit()`, and `refit()` restarts from a private handle the fit sets
+    (`test_an_edit_since_the_fit_clears_its_esds_and_refit_still_restarts`). The
+    restart drops held rows from its `free` list
+    (`test_a_restart_after_a_hold_leaves_the_held_row_out_of_its_stage`). That is a
+    different case from the held-coefficient task, which stays open.
+  - *Measured by the review* (Windows 11, Python 3.12, the review bench's `[dev,jax]`
+    venv, the PR merged onto `main`). The touched files gave 537 passed, 1 skipped,
+    0 failed. Stacked with PR #2236, the fast suite gave 19229 passed, 369 skipped,
+    31 xfailed, 0 failed. The slow suite gave 1034 passed, 28 skipped, 18 xfailed,
+    1 xpassed and 1 failed. The failure is the known
+    Windows-only `test_distortion_block_machinery.py` row, which fails on plain
+    `main` too. `tests.reader_output` exited 0. Nothing was run in this entry's PR.
+  - *Follow-up from the review.* `reference/joint.md` line 299 still says the joint
+    fit has no `set_values` or `hold` verb. It is a task now (§ Tasks, dated), since
+    this WP owns it and stays open.
+  - *Next.* The named refusals first, then the held-coefficient report after
+    reproducing it, then the scan recipe. #1649's three items stay on the issue.
+
+- **2026-12-13** — **Kept open, settled by Claude** (a ghostshift runner, PR #2209).
+  The 2026-12-07 Status line sent the close to the maintainer. A Claude session wrote
+  that line, so under the maintainer's rule of 2026-11-22 a clear answer is settled
+  here. Measured, the answer is that the WP is not done. Its row in the parametric
+  milestone's acceptance asks that each declined verb be refused by name with its
+  reason, and on `main` none is. A joint-fit user who calls `set_vary` or
+  `profile_interval` gets Python's bare `AttributeError`, which names no route. Two
+  other gaps had no owner, so they join the tasks too.
+  - *The call.* Close now, or stay open? Settled by Claude under a written acceptance
+    row (`docs/milestones/parametric.md` § Acceptance, the 2103 row) and the fold-first
+    rule (`docs/wp/TEMPLATE.md`: fold into the open owner, never into a closed WP).
+    Options weighed: close and file the gaps in a new WP; keep open with the gaps as
+    tasks; leave the call to the maintainer; close and loosen the milestone row so the
+    manual's prose counts as the refusal. No trigger sends it to him: no default,
+    release, deletion, stored format or rule reading. A blind `decision-check` agent,
+    given the evidence and options without the pick, chose keep-open, "a lean close to
+    clear". Its reason: the open owner of the gap is this WP, and closing it to file
+    a new WP for five stub refusals is churn. Loosening the row lost on Rule 4 (*A
+    new API* names its likeliest misuse) and on convention, since WP-2332 already
+    refuses a verb the joint class lacks by name. It also asked that the held-coefficient
+    finding become a task, since no WP or issue held it. Taken.
+  - *Measured* (Mac arm64, worktree `.venv`, `main` `42599302e`): `JointRefinement`
+    has no `set_vary`, `run_stage`, `profile_interval`, `remove_variable` or `checkout`
+    attribute and no `__getattr__`.
+  - *Done.* Three tasks added (§ Tasks, dated). The restart gap was carried in the
+    2026-11-22/23 entry as "owed to whichever of this PR and #1492 merges second,
+    tracked in WP-1995's `### Inherited`". #1492 merged second, today, without
+    touching `refit`, so the gap is live. It is a task here rather than a WP-1995
+    mailbox entry, since this WP owns `refit` and stays open. WP-1995's 2026-12-13
+    entry says so. Nothing else was run.
+  - *Next.* The named refusals first: they are small, they meet the milestone row, and
+    a test fixes each. Then the restart's c_w and `ftol`, then the held-coefficient
+    report after reproducing it. #1649's three items stay on the issue.
+
+- **2026-12-07** — PR #1643 merged from outside (a ghostshift runner, close-only PR
+  #2068). A joint fit now has `hold`, `tie`, `add_variable`, `set_values` and `refit` on
+  `main`. Every task is ticked. The status stays 🔄 because closing this WP is the
+  maintainer's call.
+  *Done.* Merged on 2026-12-07 as `7b8a20cfe`. The status line now says merged. No task
+  box changed. Not run here.
+  *Next.* The maintainer closes the WP. The follow-ups live on issue #1649 (open): the
+  mirrored WO₃ run, a joint profile interval, and taking a formula or variable back.
+
+- **2026-11-22/23 (review rounds on #1643)** — Round 1 (d338b5147): a tie whose source is
+  a scaled size row is refused in `MultiParameterTable.tie` with `apply_value_scale`'s
+  sentence (the coefficient it wrote decoded short by the source's scale in every pattern
+  after the first); `refit(result=)` leaves a value the caller set and held; it refuses a
+  refined row with no place on the object; `user_variables` removed. Round 2 (fced1628a):
+  `refit(result=)` refuses a result of another pattern count; `refit` restarts under the
+  fit's own `PatternResult.weight` and `two_theta_limits`; `RIGID_BODY_PARTIAL_TURN`'s
+  joint remedy names `hold`, `tie_equal` and `tie`; `reference/joint.md` lost a stale
+  `HOLD_BLOCKED_PLAN` row; the release fragment `1643.new.md` added. Round 3, Yue's two
+  answers: (1) a held row the caller never set takes the saved value under
+  `refit(result=)`; the value the caller set wins. `MultiParameterTable.set_values` records
+  the rows it wrote in `user_set`, and the restart writes through `write_values(record=False)`
+  so its own writes never count. Test `test_refit_writes_the_saved_value_into_a_row_held_but_never_set`.
+  (2) A scoped name of a row tied onto per-pattern sources (`Declaration(per_pattern=[
+  "phases.0.cell.a"])` on cubic LaB6, where `parameters()` prints `pattern.1.phases.0.cell.b`)
+  resolves through `row_path` in `places()` and `hold`, so `set_values` and `tie` give
+  that row's own reasons instead of "one column every pattern shares", and `hold` holds
+  pattern 1's row alone. `hold` of a literal that names no row raises. Tests
+  `test_a_scoped_name_of_a_row_tied_onto_per_pattern_sources_is_that_patterns_row` and
+  `test_hold_of_an_unknown_literal_raises` (the second already held on the parent: a guard).
+  Carried, not built here: the restart stage copies the last stage's window fraction but
+  not its `restraint_weight_scale` or `ftol`, harmless while a joint fit refuses restraints;
+  it is owed to whichever of this PR and #1492 merges second, tracked in WP-1995's
+  `### Inherited` or #1492's description. Round 1's point 4 (a stale esd beside a
+  `set_values` value) stays the follow-up, needing a private restart handle.
+
+- **2026-11-20 (post-close, WP-2101's owed item)** — A coefficient the caller holds in a
+  joint fit is no longer named by `VARIABLE_NOT_FREED`, as in a single fit; one nobody
+  freed or held still is. `joint._parametric_not_freed_diagnostics` reads
+  `MultiParameterTable.held_by` (new: each table's `held_by` over the row's places). When
+  some of an equation's coefficients are held, the message counts over the rest. Test
+  `test_a_held_coefficient_is_not_named_as_one_no_stage_freed`, red with the filter
+  removed. Reader output unchanged (`tests.reader_output`, exit 0). Found, not changed:
+  a stage whose glob reaches a held coefficient's *target* records no `blocked_by_hold`,
+  so a held equation coefficient raises no `HOLD_BLOCKED_PLAN`.
+
+- **2026-11-17** — A joint fit can now be steered by hand the way a single fit is. A
+  person can hold a calibrated setup through every pattern, tie each pattern's sites to one
+  B (WO₃'s protocol) or to a variable of their own, set values, and rerun a converged fit
+  from its answer in one stage, in process or from a result saved to JSON. Nothing a joint
+  fit already did moves: the reader output is unchanged, and the new hold report fires only
+  on a caller's hold. Left for #1649: a joint profile interval, taking a formula tie or a
+  variable back, and the mirrored WO₃ run.
+
+  *Done.* `JointRefinement.hold`/`unhold`/`tie`/`tie_equal`/`untie`/`add_variable`/
+  `set_values`/`refit`, each a thin call onto `MultiParameterTable`, which holds the
+  registers (`user_holds`, `user_ties`), the authority every stage reads.
+  Rows are named as `parameters()` prints them. A bare tie target is tied in every pattern,
+  each to its own source; a source in another pattern, a bare target onto one pattern's row,
+  and a shared target onto a per-pattern source are refused naming `declare=`. A stage glob
+  reaching a row tied onto a variable frees the variable, as a parametric expression's are
+  freed (`_parametric_reached`), unless it is declared `vary=False`. `_hold_diagnostics`
+  moved from ABSENT to FIT in `joint.py`'s placement table: a joint result now says
+  `HOLD_BLOCKED_PLAN`. `parameters()` marks a caller's tie `user=True`. `refit` runs one
+  stage, `"restart"`, through a private `_RestartPlan` whose stage compiles at the window
+  fraction the answer's last stage ran at, with no closing stage. The WP-1964 inherited case
+  is `test_a_tie_onto_an_expression_variable_drops_that_pattern_from_the_form_test`. The
+  survey is in § Tasks.
+
+  *Measured* (macOS arm64, worktree venv `[dev]`, Python 3.12). The restart bar: 1 iteration,
+  0.0 esd moved, in process and from saved JSON, on the cheap LaB6 pair; a one-stage restart
+  at the default window fraction moved 2.9 esd, which is why `_RestartPlan` exists. Positive
+  arm: `cell.a` set 50 esd off comes back within 3e-5 esd in 4 iterations. Form test on the
+  five-pattern line: 5 patterns, 3 dof untied; 4 and 2 with pattern 4's background tied onto
+  `vars.c0`. `tests/test_joint_verbs.py` is 19 tests, about 6.5 s serial. Related files
+  (multi_pattern, parametric_series, manual_api, multi_diagnostics, audit_table,
+  parametric_expression, joint_report) 410 passed serially before the review fixes. On the
+  workstation (venv rietx-py312, Linux): canary gs2103c 113 passed in 36 s on d60b979bc.
+  Its fast suite was paused for memory beside other jobs and not re-admitted for 20 min, so
+  it ran on the Mac instead (`-n 4`, behind the shared suite lock): 14706 passed, 432 skipped,
+  32 xfailed, 0 failed, on d60b979bc plus this entry. Added tests: 3.5 s in all. ruff clean; Vale 0 errors; `python -m tests.reader_output` exit 0.
+
+  *Review.* A read-only reviewer found three bugs, each fixed with a test that fails on the
+  parent (d60b979bc): a tie on a shared size row ignored the WP-1131 value scales (it is now
+  written in each pattern's units, and a formula on such a row is refused); `unhold` missed
+  per-pattern rows a bare `hold` had held; and a refused formula could stay installed in an
+  earlier pattern's table (every table's refusal is now asked of a copy first).
+
+  *Decisions.* Inherited from WP-2101: the mirrored WO₃ run moves out of this WP to #1649,
+  and which spelling of one B per pattern the milestone row judges (this WP's tie, or
+  WP-2101's formula). Decided 2026-12-01: the WO₃ row judges the tie spelling (the input's
+  own protocol; root CLAUDE.md, Conventions). `add_variable` defaults
+  to `vary=True`, unlike `Refinement.add_variable`, matching the constructor's `variables=`
+  rule that a stage frees a variable through the rows it drives.
+
+  *Gotchas.* A joint fit's per-pattern tables are never rebuilt, so the registers stand in
+  for `Refinement._ties` only as the list `untie`/`unhold` read; a formula or a variable
+  cannot be taken back (#1649). `tie_equal` with `pattern.*.` raises a plain int-conversion
+  error rather than a worded refusal.
+
+  Next: #1649's three items, the WO₃ decision first, since it sets what the milestone row
+  judges.
 
 - **2026-11-04** — Filed on the opening of the milestone. No open WP owned it: 2081
   discusses the chain, whose surface differs, and 1325's task "Ties and variables reach

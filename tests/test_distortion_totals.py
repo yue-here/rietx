@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import functools
 import importlib
+import json
 import math
 from pathlib import Path
 
@@ -212,10 +213,10 @@ class Capture:
         self.calls = []
 
     def __call__(self, table, theta, structure, values, *, stderr_internal=None,
-                 correlation=None, discarded=None):
+                 correlation=None, discarded=None, diagnostics=None):
         out = RD.distortion_totals(table, theta, structure, values,
                                    stderr_internal=stderr_internal, correlation=correlation,
-                                   discarded=discarded)
+                                   discarded=discarded, diagnostics=diagnostics)
         self.calls.append((table, np.array(theta), structure, dict(values), stderr_internal,
                            correlation, out))
         return out
@@ -240,8 +241,10 @@ MOMENT = ["phases.0.atoms.1.moment.dof0", "phases.0.atoms.1.moment.dof1"]
 
 
 def _cubic():
+    """LaMnO₃'s parent at the edge AMPLIMODES states for Table 13's structure (3.9475 Å)."""
     from tests.test_displacive_statement import lamno3_parent
-    return lamno3_parent()
+    from tests.test_distortion_modes import LAMNO3_PARENT_A
+    return lamno3_parent(LAMNO3_PARENT_A)
 
 
 def _fit_modes(phase, statement, data, limits, free):
@@ -365,14 +368,16 @@ def _table_13_labels(phase):
 def test_bt1_a_tau_against_table_13_and_t2_on_every_irrep(bt1_modes):
     """Test 3: the 50 K pattern's five A_τ against Table 13's 300 K values, and T² on each.
 
-    Measured 2026-10-30 (macOS arm64): R4+ 1.1946(67), R5+ 0.0893(56),
-    X5+ 0.5536(48), M2+ 0.3334(69), M3+ 0.8955(65) Å against 1.19 / 0.09 /
-    0.56 / 0.36 / 0.90.  Within 0.03 Å on all five; within its esds it is not:
-    M2+ is 3.9 esd off, which the temperature gap or the reference's own
-    0.024 Å (the CIF's decomposition) can carry.  The comparison rows of the
-    five irreps are recorded in the build report, not asserted.  Positive arm:
-    the norm read per parent cell rather than per primitive child cell (÷2)
-    misses the bar.
+    Against the parent AMPLIMODES states for Table 13 (3.9475 Å), the default
+    reference.  Measured 2026-12-04 (macOS arm64): R4+ 1.1982(67), R5+
+    0.0896(56), X5+ 0.5549(48), M2+ 0.3334(69), M3+ 0.8984(65) Å against 1.19 /
+    0.09 / 0.56 / 0.36 / 0.90 (Γ-average reference, ``main`` re-run
+    2026-12-04: R4+ 1.1947, M2+ 0.3325).  Within 0.03 Å on all five; within
+    its esds it is not: M2+ is 3.8 esd off, which the temperature gap or the
+    reference's own 0.023 Å (the CIF's decomposition) can carry.  The
+    comparison rows of the five irreps are recorded in the build report, not
+    asserted.  Positive arm: the norm read per parent cell rather than per
+    primitive child cell (÷2) misses the bar.
     """
     totals = bt1_modes["result"].distortion_totals
     labels = _table_13_labels(bt1_modes["ref"].structure.phases[0])
@@ -387,6 +392,26 @@ def test_bt1_a_tau_against_table_13_and_t2_on_every_irrep(bt1_modes):
         assert t.a_tau == pytest.approx(amplitude, abs=TABLE_13_BAR)
         off_unit.append(abs(t.a_tau / 2.0 - amplitude) > TABLE_13_BAR)
     assert any(off_unit)
+
+
+@BT1
+def test_a_held_parent_edge_carries_the_stated_strain_and_no_esd(bt1_modes):
+    """The Γ1 strain beside A_τ when the fit holds the parent's edge.
+
+    This protocol frees ``phases.0.cell.*``, which reaches only the child's
+    derived six, so the parent's edge stays where the statement put it: the
+    50 K CIF's Γ-average, −0.0029 off the stated 3.9475 Å reference on each
+    axis.  Every block carries that strain, and no esd, since nothing measured
+    the edge (``None``, never 0).  The refined case is
+    ``test_displacive_statement``'s BT-1 modes arm.
+    """
+    result = bt1_modes["result"]
+    stated = D.reference_strain(bt1_modes["statement"].phase)
+    assert stated == pytest.approx((-0.00293,) * 3, abs=5e-5)
+    assert "phases.0.parent_cell.cell.a" not in {p.path for p in result.parameters}
+    for t in result.distortion_totals:
+        assert t.reference_strain == pytest.approx(stated, abs=1e-12)
+        assert t.reference_strain_esd == (None, None, None)
 
 
 @pytest.fixture(scope="module")
@@ -614,8 +639,10 @@ def _restricted_and_row(ref, data, hold, bar):
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(RD, "_test_one", spy)
+        # the spy pairs each row with its restricted refit, so no reduced-child
+        # retest may add refits of its own
         tests = ref.distortion_block_tests(data, hold=hold, detectability_bar=bar,
-                                           detectability_probe=PROBE)
+                                           detectability_probe=PROBE, reduced_retest=False)
     return tests, kept
 
 
@@ -753,26 +780,63 @@ def gamma_null():
 
 
 @SYN
-def test_a_phase_whose_action_cannot_be_built_still_fits_with_driving_unanswered(monkeypatch):
+def test_a_phase_whose_action_cannot_be_built_still_fits_with_primary_unanswered(monkeypatch):
     """A record whose parent operations miss its reference structure must not abort the fit.
 
     ``amplitude_action`` raises ``RuntimeError`` there; the fit still returns, every
-    quantity but ``driving`` is the same, and ``driving`` is ``None`` rather than a guess.
-    Positive arm: unpatched, ``driving`` is a bool on every block.
+    quantity but ``primary`` is the same, and ``primary`` is ``None`` rather than a guess.
+    Positive arm: unpatched, ``primary`` is a bool on every block.
     """
     truth, start = child(GAMMA)
     data = synthetic(truth.phase, 0, STREAM["gamma_null"])
     _, normal = native_fit(start, data)
-    assert all(isinstance(t.driving, bool) for t in normal.distortion_totals)
+    assert all(isinstance(t.primary, bool) for t in normal.distortion_totals)
+    # what a reader of the stored result receives: the key is ``primary``
+    doc = normal.model_dump(mode="json")
+    assert all("primary" in row and "driving" not in row for row in doc["distortion_totals"])
+    # a result file written before #2020 carries ``driving``, and still opens
+    for row in doc["distortion_totals"]:
+        row["driving"] = row.pop("primary")
+    reopened = type(normal).model_validate_json(json.dumps(doc))
+    assert reopened.distortion_totals == normal.distortion_totals
 
     def refuse(phase):
         raise RuntimeError("a parent operation did not map the reference structure onto itself")
 
     monkeypatch.setattr(D, "amplitude_action", refuse)
     _, broken = native_fit(start, data)
-    assert [t.driving for t in broken.distortion_totals] == [None] * len(normal.distortion_totals)
+    assert [t.primary for t in broken.distortion_totals] == [None] * len(normal.distortion_totals)
     for a, b in zip(normal.distortion_totals, broken.distortion_totals, strict=True):
         assert (a.a_tau, a.esd, a.t2) == (b.a_tau, b.esd, b.t2)
+
+
+def test_the_old_name_driving_names_primary_and_a_stored_driving_key_still_opens():
+    """``DistortionTotal.driving`` was renamed ``primary`` (#2020), the word
+    ``IrrepModes.primary`` uses for the same test.  As every renamed result field
+    (``results._fold_renamed``; WP-2305, WP-2062): the attribute ``driving``
+    raises naming ``primary``, a result stored with the ``driving`` key opens
+    under ``primary``, and an explicit ``primary`` wins over a leftover
+    ``driving``.  ``DistortionCandidate.driving`` keeps its name."""
+    from rietx.crystallography.magnetic.isotropy import DistortionCandidate
+    from rietx.schemas.results import DistortionTotal
+
+    fields = dict(phase=0, irrep="R4+", k=("1/2", "1/2", "1/2"), isotropy_group="Imma (74)",
+                  modes=[0, 1], n_modes=2, a_tau=0.3, esd=0.01, esd_label=RD.ESD_LABEL,
+                  t2=900.0, sign_convention=RD.SIGN_CONVENTION, largest_displacement=0.12)
+    total = DistortionTotal(**fields, primary=False)
+    assert "primary" in DistortionTotal.model_fields
+    assert "driving" not in DistortionTotal.model_fields
+    with pytest.raises(AttributeError, match="did you mean 'primary'"):
+        total.driving  # noqa: B018
+
+    stored = total.model_dump(mode="json")
+    stored["driving"] = stored.pop("primary")
+    assert DistortionTotal.model_validate(stored) == total
+    assert DistortionTotal.model_validate_json(json.dumps(stored)) == total
+    # an explicit new-name value wins, as in every renamed field's migration
+    assert DistortionTotal.model_validate({**stored, "primary": True}).primary is True
+    # the candidate's own irrep keeps the word
+    assert isinstance(DistortionCandidate.driving, property)
 
 
 @SYN

@@ -36,6 +36,7 @@ A failure raises an exception.
 | `ValueError` | rietx refuses a model, a plan, an argument or a file. A pattern reader's message names the file |
 | `NoPhasesError` | a refining call gets a structure with no phases. It is a subclass of `ValueError` and carries the code `"NO_PHASES"`, so catch it before `ValueError` |
 | `RuntimeError` | a call needs a fit that has not run, such as `Refinement.report` before the first `Refinement.fit` |
+| `ProjectInUseError` | a call would write a project another program is writing, or has written since it was opened. It is a subclass of `RuntimeError`, and [Who may write](project.md#who-may-write) gives its codes |
 | `RefinementCancelled` | a `CancelToken` stopped the fit. It names the stages that completed and the last node committed ([Stop a fit from your own code](../guides/watch.md#stop-a-fit-from-your-own-code)) |
 
 ### Answer types
@@ -144,6 +145,17 @@ Seven more strings version the data contracts, and each moves on its own:
 Store the contract versions beside any answer you store.
 A threshold compared across two `report_thresholds_version` values compares two different tests.
 
+### Events of a structure solution
+
+Event version 4 added three kinds, with the `data` keys below ([Events](refinement.md#events) has the rest of the ladder).
+A solve's units (a race round, a seed, a control seed, a per-group consensus) are `stage_start` and `stage_end` pairs, as indexing's are.
+
+| Kind | `data` keys in this version |
+|---|---|
+| `solve_start` | `engine`, `space_groups`, `n_assignments`, `seeds`, `control_seeds`, `replicas`, `sweeps`, `race_sweeps`, `span`, `step`, `swap_every`, `exchange`, `n_random`, `cluster_tol`, `polish_maxiter`, `heartbeat_sweeps`, `total_budget_seconds`, `n_reflections`, `chi2_floor`, `resumed`, `n_stages` |
+| `solve_step` | `unit`, `unit_kind`, `sweep`, `sweeps`, `moves`, `leader_j`, `leader_chi2_ratio`, `leader_changed`, `sweeps_since_improvement`, `replica_temperatures`, `replica_acceptance`, `swap_acceptance` |
+| `solve_end` | `status`, `partial`, `n_candidates`, `units_not_run` |
+
 ### Arms
 
 | Arm | Holds |
@@ -160,6 +172,7 @@ A threshold compared across two `report_thresholds_version` values compares two 
 | `Capabilities.project_formats` | one `ProjectFormatCapability` per format of another program's refinement this build reads ([How to open a GSAS, TOPAS or FullProf refinement](../guides/foreign.md)) |
 | `Capabilities.search_presets` | one `SearchPresetCapability` per indexing search preset |
 | `Capabilities.indexing_engines` | one `EngineCapability` per indexing engine |
+| `Capabilities.solve_engines` | one `EngineCapability` per structure-solution engine (provisional; the entry point is not exported yet) |
 | `Capabilities.crystal_systems` | the crystal systems in the order an indexing search enters them, from cubic to triclinic. Each system takes longer to search than the one before it |
 | `Capabilities.centrings` | for each crystal system, the Bravais centring letters it admits |
 | `Capabilities.shift_templates` | the systematic-shift models the indexing screen can fit |
@@ -257,7 +270,6 @@ A reader keyword means the same in every format that takes it, so `Capabilities.
 | `ProjectFormatCapability.carries` | what the file holds beyond a structure, in words |
 | `ProjectFormatCapability.reports_at` | where the reader reports its repairs: `"build"` or `"both"` |
 | `ProjectFormatCapability.writes` | the function that writes this format, or `None` where this build writes none |
-| `ProjectFormatCapability.refuses` | why the format is declined, or `None` for a format that is read |
 
 ### Indexing
 

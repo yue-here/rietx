@@ -347,9 +347,9 @@ def write_llms_txt(app) -> None:
             summary = _from_root(answer_sentence(twin), path)
             lines.append(f"- [{app.env.titles[docname].astext()}]({path}): {summary}")
         lines.append("")
-    (out / "llms.txt").write_text("\n".join(lines), encoding="utf-8")
+    (out / "llms.txt").write_text("\n".join(lines), encoding="utf-8", newline="\n")
     full = "\n\n".join(_from_root(twin, path).strip() for path, twin in twins.values())
-    (out / "llms-full.txt").write_text(full + "\n", encoding="utf-8")
+    (out / "llms-full.txt").write_text(full + "\n", encoding="utf-8", newline="\n")
 
 
 # Only the `html` builder: a page of `dirhtml` or `singlehtml` is not
@@ -401,5 +401,5 @@ def write_twin(app, doctree: _nodes.document, docname: str) -> str:
     text = visitor.astext().strip() + "\n"
     path = _Path(app.outdir) / twin_path(builder, docname)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
     return text

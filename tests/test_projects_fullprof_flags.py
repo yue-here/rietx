@@ -347,8 +347,10 @@ _NOT_MAPPED = [
     # Root CLAUDE.md's bound rule: March r has a pole at 0 ...
     (_limit(11, 0.0, 2.0), {"nor": 1, "phase": _pref("0.85000", code1="111.00")},
      "March r's pole at 0", ["phases.0.preferred_orientation.r"]),
-    # ... and W at 0 puts Gamma_G^2 under its clamp, the U, V, W columns zero.
-    (_limit(4, 0.0, 1.0), {}, "Caglioti W at 0", []),
+    # ... while W, though W at 0 would put Gamma_G^2 under its clamp, builds
+    # no entry at all from a .pcr, and that is the reason given (Yue's review
+    # of #1285, follow-up 3).
+    (_limit(4, 0.0, 1.0), {}, "builds no entry", []),
     # The file's Occ is multiplicity-scaled; the built occ is a fraction.
     (_limit(11, 0.4, 0.6), {"phase": _phase(atoms=_sites(Cr="0 0 0 0 111"))},
      "occupancy never maps", ["phases.0.atoms.0.occ"]),
@@ -457,6 +459,186 @@ def test_an_nre_count_the_file_does_not_satisfy_is_refused(
 def test_a_negative_nre_is_refused(tmp_path):
     with pytest.raises(FullProfPcrError, match="Nre = -1 — a parameter-limit"):
         read_fullprof_pcr(_file(tmp_path, nre=-1))
+
+
+# ------------------------------- Yue's three follow-ups to #1285 (WP-2058)
+
+def _two_limits(tmp_path, *more: str, **phase):
+    """Cell a (parameter 5) and Cr's Biso (parameter 11) limited, both mapped,
+    plus any ``more`` LINE-47 lines; ``phase`` edits the fixture's phase."""
+    lines = [_limit(5, 4.9, 5.1), _limit(11, 0.1, 0.5).split("\n", 1)[1],
+             *(m.split("\n", 1)[1] for m in more)]
+    return _file(tmp_path, nre=len(lines), phase=_phase(atoms=_CR_BISO, **phase),
+                 trailing="".join(lines) + _RANGE)
+
+
+def test_cell_limits_false_drops_the_file_s_cell_bounds_and_says_nothing(tmp_path):
+    """The TOPAS reader's ``cell_limits=False`` on the ``.pcr`` reader (Yue's
+    review of #1285, follow-up 1): cell a comes back unbounded, the Biso keeps
+    its bound (the keyword's name says cell), and no diagnostic is added, since
+    the drop is the caller's act. A cell limit that would not have applied
+    (b, which rietx ties to a here) is not reported either. With the default,
+    the bound is applied. On main the keyword raised ``TypeError``."""
+    unbounded = (-float("inf"), float("inf"))
+    path = _two_limits(tmp_path, _limit(12, 4.9, 5.1), cell_codes=(
+        "   51.00000  121.00000   61.00000    0.00000    0.00000    0.00000"))
+    model = read_fullprof_pcr(path)
+
+    kept: list = []
+    built = to_structure(model, diagnostics=kept)
+    cell, biso = built.phases[0].cell, built.phases[0].atoms[0].biso
+    assert (cell.a.min, cell.a.max) == (4.9, 5.1)
+    assert [d.where for d in kept if "LIMIT" in d.code] == [["phases.0.cell.b"]]
+
+    dropped: list = []
+    built = to_structure(model, cell_limits=False, diagnostics=dropped)
+    cell, biso = built.phases[0].cell, built.phases[0].atoms[0].biso
+    assert (cell.a.min, cell.a.max) == unbounded
+    assert (biso.min, biso.max) == (0.1, 0.5)
+    assert [d for d in dropped if "LIMIT" in d.code] == []
+
+
+def test_cell_limits_reaches_the_reader_through_the_registry(tmp_path):
+    """``ProjectModel.to_structure(**options)`` passes the keyword through,
+    and an unknown one still raises naming itself."""
+    import rietx as rx
+
+    project = rx.read_project_model(_two_limits(tmp_path))
+    a = project.to_structure(cell_limits=False).phases[0].cell.a
+    assert (a.min, a.max) == (-float("inf"), float("inf"))
+    with pytest.raises(TypeError, match="cell_limit"):
+        project.to_structure(cell_limit=False)
+
+
+@pytest.mark.parametrize("limit, changes, said, unsaid, where", [
+    # W builds no entry (no instrument from a .pcr): that is the first fact,
+    # whatever its interval reaches.
+    (_limit(4, 0.0, 1.0), {}, "it builds no entry of the Structure",
+     "Caglioti W", []),
+    # March r builds an entry, so the pole at 0 is the reason.
+    (_limit(11, 0.0, 2.0), {"nor": 1, "phase": _pref("0.85000", code1="111.00")},
+     "March r's pole at 0", "builds no entry",
+     ["phases.0.preferred_orientation.r"]),
+], ids=["w-builds-no-entry", "march-r-pole"])
+def test_a_value_that_builds_no_entry_says_so_before_its_interval(
+        tmp_path, limit, changes, said, unsaid, where):
+    """Yue's review of #1285, follow-up 3: for W the reason printed was
+    "reaches Caglioti W at 0", where W never maps from a .pcr at all. The
+    entry's own reason now wins where the value builds no entry; March r,
+    which builds one, keeps the pole. On main the W case printed the
+    Caglioti text."""
+    _, _, found = _with_and_without(tmp_path, limit, **changes)
+    [d] = found
+    assert (d.code, d.where) == ("FULLPROF_LIMITS_NOT_APPLIED", where)
+    assert said in d.message and unsaid not in d.message
+
+
+def _bounds(structure) -> dict:
+    """Every cell edge's and Biso's ``(min, max)``, by path."""
+    out = {}
+    for i, phase in enumerate(structure.phases):
+        for key in ("a", "b", "c", "alpha", "beta", "gamma"):
+            p = getattr(phase.cell, key)
+            out[f"phases.{i}.cell.{key}"] = (p.min, p.max)
+        for j, atom in enumerate(phase.atoms):
+            out[f"phases.{i}.atoms.{j}.biso"] = (atom.biso.min, atom.biso.max)
+    return out
+
+
+def test_bounds_the_reader_set_survive_a_write_and_a_read(tmp_path):
+    """Yue's review of #1285, follow-up 2: a Structure the reader bounded
+    (cell a, cell c on its own upper limit, Cr's Biso) is written with each
+    bound as a LINE-47 limit on the parameter's own codeword number, in the
+    file's units (A, degrees, B in A^2), and reads back to the same bounds,
+    with nothing reported either way. On main the writer wrote Nre = 0 and
+    the bounds came back unbounded, silently."""
+    from rietx.io.projects.fullprof import from_structure
+
+    path = _two_limits(tmp_path, _limit(6, 8.5, 9.0))
+    structure = _structure(path)
+    before = _bounds(structure)
+    assert before["phases.0.cell.a"] == (4.9, 5.1)
+    assert before["phases.0.cell.c"] == (8.5, 9.0)
+    assert before["phases.0.atoms.0.biso"] == (0.1, 0.5)
+
+    written: list = []
+    out = tmp_path / "written.pcr"
+    out.write_text(from_structure(structure, diagnostics=written), encoding="utf-8")
+    assert [d for d in written if "LIMIT" in d.code] == []
+    model = read_fullprof_pcr(out)
+    assert model.control["nre"] == 3
+    assert sorted((lim.low, lim.high, lim.ibound)
+                  for lim in model.parameter_limits) == [
+        (0.1, 0.5, 0), (4.9, 5.1, 0), (8.5, 9.0, 0)]
+    read: list = []
+    back = to_structure(model, diagnostics=read)
+    assert [d for d in read if "LIMIT" in d.code] == []
+    assert _bounds(back) == before
+
+
+def test_a_bound_the_file_cannot_hold_is_named_on_write(tmp_path):
+    """Where a ``.pcr`` limit cannot carry a bound, the writer says so, one
+    ``FULLPROF_LIMITS_NOT_WRITTEN`` (info) per bound, naming the entry and why:
+    a held parameter has no codeword number for LINE 47 to name, a one-sided
+    bound is not an interval, rietx ties cell b to a in a tetragonal group so
+    the reader would bind nothing with it, and a rhombohedral cell is restated
+    on hexagonal axes. The bounds it can carry are written. On main every
+    bound was dropped without a word."""
+    import rietx as rx
+    from rietx.io.projects.fullprof import from_structure
+
+    def p(value, **kw):
+        return rx.Parameter(value=value, **kw)
+
+    tetragonal = rx.Phase(
+        name="T", space_group="P 42/m n m",
+        cell=rx.Cell(a=p(5.0, vary=True, min=4.9, max=5.1),
+                     b=p(5.0, vary=True, min=4.9, max=5.1),
+                     c=p(9.0, vary=False, min=8.5, max=9.5),
+                     alpha=p(90.0), beta=p(90.0), gamma=p(90.0)),
+        atoms=[rx.Atom(label="Cr", species="Cr", x=p(0.0), y=p(0.0), z=p(0.0),
+                       biso=p(0.2, vary=True, min=0.0)),
+               rx.Atom(label="W", species="W", x=p(0.0), y=p(0.0), z=p(0.5),
+                       biso=p(0.2, vary=True, min=0.0, max=1.0))])
+    rhombohedral = rx.Phase(
+        name="R", space_group="R-3c:R",
+        cell=rx.Cell(a=p(5.5, vary=True, min=5.4, max=5.6), b=p(5.5), c=p(5.5),
+                     alpha=p(55.0), beta=p(55.0), gamma=p(55.0)),
+        atoms=[rx.Atom(label="Cr1", species="Cr3+", x=p(0.35), y=p(0.35),
+                       z=p(0.35))])
+    notes: list = []
+    text = from_structure(rx.Structure(phases=[tetragonal, rhombohedral]),
+                          diagnostics=notes)
+    found = {d.where[0]: d for d in notes
+             if d.code == "FULLPROF_LIMITS_NOT_WRITTEN"}
+    assert {d.level for d in found.values()} == {"info"}
+    assert sorted(found) == ["phases.0.atoms.0.biso", "phases.0.cell.b",
+                             "phases.0.cell.c", "phases.1.cell.a"]
+    assert "one-sided" in found["phases.0.atoms.0.biso"].message
+    assert "ties cell b to cell a" in found["phases.0.cell.b"].message
+    assert "held" in found["phases.0.cell.c"].message
+    assert "hexagonal axes" in found["phases.1.cell.a"].message
+    assert "[4.9, 5.1]" in found["phases.0.cell.b"].message
+
+    out = tmp_path / "mixed.pcr"
+    out.write_text(text, encoding="utf-8")
+    back = to_structure(read_fullprof_pcr(out))
+    assert (back.phases[0].cell.a.min, back.phases[0].cell.a.max) == (4.9, 5.1)
+    w = back.phases[0].atoms[1].biso
+    assert (w.min, w.max) == (0.0, 1.0)
+
+
+def test_an_unbounded_structure_writes_no_limit(tmp_path):
+    """The negative arm: a Structure with no cell or Biso bound writes
+    ``Nre = 0`` and reports nothing, as before."""
+    from rietx.io.projects.fullprof import from_structure
+
+    structure = _structure(_file(tmp_path))
+    notes: list = []
+    out = tmp_path / "plain.pcr"
+    out.write_text(from_structure(structure, diagnostics=notes), encoding="utf-8")
+    assert read_fullprof_pcr(out).control["nre"] == 0
+    assert [d for d in notes if "LIMIT" in d.code] == []
 
 
 # --------------------------------------------------------------------- Nba

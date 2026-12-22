@@ -287,8 +287,15 @@ _SHIFT_CHI2_CAP = 1.0
 #: crosses it.
 BVLS_MAX_COLUMNS = 128
 #: passes :func:`_block_step` may take re-guessing the active set of the
-#: columns no row reaches before the dense route takes the step
-_BLOCK_PASSES = 4
+#: columns no row reaches before the dense route takes the step.  A pass that
+#: takes the flipped guess costs one sparse factorisation of the free block
+#: (about 0.05-0.08 s at 1 655 columns), one handed to the projected CG 4-12
+#: more, the dense route an eigensolve and ``nnls`` over every column
+#: (3.7-4.6 s there), so the cap stays under the route it falls back to;
+#: the most a call took on the user's Stephens fits was 7 (WP-2315).
+#: *(Chosen: WP-2315, 2026-12-04 — 16 over 8, a cost bound well above the
+#: measured 2-7 passes.)*
+_BLOCK_PASSES = 16
 
 
 @dataclass(frozen=True)
@@ -308,10 +315,11 @@ class LinearInequality:
     measured (Pawley, Rwp 3.901 in 16 iterations against 4.351 in 84), and
     WP-1938 D8 closed it for the rows a box cannot express.
 
-    Six builders make them, all in :mod:`.least_squares`:
+    Seven builders make them, all in :mod:`.least_squares`:
     ``strain_cone_inequalities``, ``texture_positivity_inequalities``,
     ``gaussian_width_inequalities``, ``lorentzian_width_inequalities``,
-    ``tof_gamma_inequalities`` (a bank's γ(d), #1548) and
+    ``tof_gamma_inequalities`` (a bank's γ(d), #1548),
+    ``tof_sigma_sq_inequalities`` (its σ²(d), WP-2146) and
     ``tied_bound_inequalities`` (WP-1325).  A
     row the starting point violates is left out by each, since the step keeps
     feasibility and cannot restore it: at an iterate a row's slack is never
@@ -1087,25 +1095,70 @@ def _measured_curvature(residual: Callable[[np.ndarray], np.ndarray],
                         lo: np.ndarray, hi: np.ndarray,
                         inequalities: list[LinearInequality] | None = None
                         ) -> float | None:
-    """½∂²S/∂θ_i² at ``x``, by a central second difference of ``S = rᵀr``.
+    """½∂²S/∂θ_i² at ``x``, by a second difference of ``S = rᵀr``: central,
+    or one-sided into the feasible side at a bound or a row's face.
 
     The step is ``h = ε^¼·max(|θ_i|, 1)``.  The difference's truncation error
     is ``h²·S⁗/12`` and its rounding error about ``4u·S/h²`` (u = ε/2), so
     their sum is least for h near ``u^¼`` in the coordinate's own size.
-    Returns ``None`` when either point leaves the box or crosses a row of
-    ``inequalities``, where the model is clamped, or when the difference
-    is under what fp64 resolves against S (:data:`_PREDICTED_FLOOR`), or not
-    finite.  It may be negative.
+
+    Where the central difference would leave the box, as for a coordinate on
+    its bound or within ``h`` of it, the difference is one-sided into the box:
+    ``S(x) − 2S(x+h) + S(x+2h)`` from a lower bound, ``S(x) − 2S(x−h) +
+    S(x−2h)`` from an upper one, with the same ``h``.  That is the central
+    difference at ``x ± h``, so the step's argument above holds there: the
+    reading is the curvature ``h`` into the box, which serves a diagonal that
+    need only exceed the damped model's.  Numerical differentiation does the same at a
+    bound: scipy's ``approx_derivative`` turns its scheme one-sided where the
+    central one would cross a bound, keeping its step where the box has room
+    (it shrinks the step in a narrower box, where this returns ``None``).  Without it the
+    coordinate a crawl most needs measured, one an earlier stage left on its
+    bound with a column that vanishes there, kept its flat diagonal, and the
+    stage stopped at its start cost (WP-1955, #1991: an FCJ aperture on 0).
+
+    A row of ``inequalities`` is a bound on a combination of coordinates, so
+    the same rule holds at its face.  Where either central point crosses a
+    row (:meth:`LinearInequality.crossed`), as for a parameter whose tied
+    bound is a row (``tied_bound_inequalities``), the difference is the
+    one-sided one whose two points cross none.  A point past a row is never
+    evaluated, since the model is clamped there.  The three stencils are
+    tried in the order central, forward, backward, so a point the central
+    one measures reads as before.  An :attr:`~LinearInequality.interior`
+    row is the exception, and a central stencil crossing one returns
+    ``None`` as before: its face is a √ kink (the Stephens cone), where the
+    curvature goes as distance^(−3/2), so a reading ``h`` inside it, held
+    for the rest of the stage, would over-read it everywhere further in.  On
+    ``(0.3 − √φ)·e^(−t)`` at φ = 0 it read 1.3e6, against 10.3 for
+    ‖e^(−t)‖² (WP-1955 task 10).
+
+    Returns ``None`` when no stencil has both outer points in the box and
+    on the feasible side of every row, or when the difference is under what fp64 resolves
+    against S (:data:`_PREDICTED_FLOOR`), or not finite.  It may be
+    negative.
     """
     h = _CURVATURE_STEP * max(abs(float(x[i])), 1.0)
-    if x[i] - h < lo[i] or x[i] + h > hi[i]:
+    for outer in ((h, -h), (h, 2.0 * h), (-h, -2.0 * h)):   # central, forward, backward
+        if not (lo[i] <= x[i] + min(outer) and x[i] + max(outer) <= hi[i]):
+            continue
+        steps = []
+        for d in outer:
+            e = np.zeros_like(x)
+            e[i] = d
+            steps.append(e)
+        hit = [iq for iq in inequalities or ()
+               if any(iq.crossed(x, e) for e in steps)]
+        if not hit:
+            break
+        if outer[0] == -outer[1] and any(iq.interior for iq in hit):
+            return None                 # an interior row's face is not smooth
+    else:
         return None
-    e = np.zeros_like(x)
-    e[i] = h
-    if any(iq.crossed(x, e) or iq.crossed(x, -e) for iq in inequalities or ()):
-        return None
-    r_plus, r_minus = residual(x + e), residual(x - e)
-    diff = float(r_plus @ r_plus) + float(r_minus @ r_minus) - 2.0 * s
+    r_a, r_b = residual(x + steps[0]), residual(x + steps[1])
+    s_a, s_b = float(r_a @ r_a), float(r_b @ r_b)
+    if outer[0] == -outer[1]:
+        diff = s_a + s_b - 2.0 * s
+    else:
+        diff = s - 2.0 * s_a + s_b
     if not np.isfinite(diff) or abs(diff) <= _PREDICTED_FLOOR * max(abs(s), 1.0):
         return None
     return 0.5 * diff / h**2
@@ -1422,17 +1475,33 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
     its box and every held one's gradient points out of it, read exactly, s
     is the exact minimiser of the whole problem: R is optimal on its face
     given s_P, and P's problem is the whole problem's restricted to that
-    face.  Where a sign fails, :func:`.bccg.projected_cg` solves R's box
-    problem at the chosen s_P, and the same active set certifies s as well
-    where the failure is a rounding (:data:`_POLISH_FEASIBLE` of the step
-    outside the box, :data:`_POLISH_STATIONARY` of the gradient into it).
-    The CG stops at a tolerance, so its agreement alone certifies nothing: on
+    face.  Where a sign fails by more than a rounding, the same signs give
+    the next guess: a free variable outside its box is held on the bound it
+    crossed, and a held one whose gradient points into the box is freed.
+    That is the primal-dual active set strategy (Hintermüller, M., Ito, K. &
+    Kunisch, K. (2002). *SIAM J. Optim.* **13**, 865-888), and each pass
+    costs one factorisation of the free block.  Where a sign fails by a
+    rounding (:data:`_POLISH_FEASIBLE` of the step outside the box,
+    :data:`_POLISH_STATIONARY` of the gradient into it), or the flips return
+    to a guess already tried, :func:`.bccg.projected_cg` solves R's box
+    problem at the chosen s_P.  Its active set is the next guess, and where
+    it is the guess's own and the failure a rounding it certifies s.  The CG
+    stops at a tolerance, so its agreement alone certifies nothing: on
     nearly coincident peaks at λ = 0 it agreed with face solutions 1e2-1e7
-    outside the box.  A different active set is the next guess, for at most
-    :data:`_BLOCK_PASSES` passes.  The first guess is the box-only step's.
+    outside the box.  The first guess is the box-only step's, and at most
+    :data:`_BLOCK_PASSES` guesses are tried.
+
+    The CG re-check was every failed pass's next guess until WP-2315's 6th
+    session.  It walks R's active set from its Cauchy point one face at a
+    time, refactoring the free block at each face.  On the λ = 0 calls of
+    the shift test on a user's Stephens fit (1 655 Pawley columns), one call
+    took 6-29 factorisations that way, against 2-7 by the flips, and its
+    steps came out bit-identical, since the final pass's arithmetic depends
+    on its active set alone.
 
     A free block that is not numerically positive definite, an empty P or R,
-    a re-check agreeing past a rounding, or passes that do not settle raise,
+    a re-check agreeing past a rounding, a re-check returning to a guess
+    already tried, or passes that do not settle raise,
     and the dense route takes the step, as it does where P's least-distance
     solve fails: its exactness never rests on this route alone.
     """
@@ -1457,6 +1526,7 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
     g_R, g_P = g[R], g[P]
     lb_R, ub_R = lb[R], ub[R]
     side_R = np.asarray(box_side[R], dtype=np.int8)
+    tried = {side_R.tobytes()}
     for _ in range(_BLOCK_PASSES):
         poll()
         fixed = side_R != 0
@@ -1486,12 +1556,8 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
         inside = (np.all(s_R[free] >= lb_R[free]) and np.all(s_R[free] <= ub_R[free]))
         optimal = (inside and np.all(grad_R[side_R < 0] >= 0.0)
                    and np.all(grad_R[side_R > 0] <= 0.0))
+        same = False
         if not optimal:
-            # R's box problem at the chosen s_P, solved: the re-check of the
-            # guess where a sign read on a rounding fails it
-            _, side_check = bccg.projected_cg(H_RR, g_R - H_RP @ s_P, lb_R, ub_R,
-                                              check=poll)
-            same = np.array_equal(side_check, side_R)
             # the re-check excuses a rounding, never more: the CG stops at a
             # tolerance, and on a nearly singular face at λ = 0 it agreed with
             # guesses whose face solution left the box by 1e2-1e7, or held
@@ -1499,15 +1565,35 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
             # The floor of 1 is LinearInequality.violated's: a step of zeros
             # would otherwise make the test strict.  Columns are Jacobi
             # scaled, so 1 is one unit of each column's curvature.
+            out_lo = free & (s_R < lb_R)
+            out_hi = free & (s_R > ub_R)
+            inward_lo = (side_R < 0) & (grad_R < 0.0)
+            inward_hi = (side_R > 0) & (grad_R > 0.0)
             outside = max(float(np.max(lb_R[free] - s_R[free], initial=0.0)),
                           float(np.max(s_R[free] - ub_R[free], initial=0.0)))
             inward = max(float(np.max(-grad_R[side_R < 0], initial=0.0)),
                          float(np.max(grad_R[side_R > 0], initial=0.0)))
-            if same and (
-                    outside > _POLISH_FEASIBLE * max(float(np.max(np.abs(s_R))), 1.0)
-                    or inward > _POLISH_STATIONARY * max(float(np.linalg.norm(g_R)),
-                                                         float(np.linalg.norm(grad_R + g_R)))):
-                raise _BlockUnsettled("the re-check agreed with a guess it cannot certify")
+            rounding = not (
+                outside > _POLISH_FEASIBLE * max(float(np.max(np.abs(s_R))), 1.0)
+                or inward > _POLISH_STATIONARY * max(float(np.linalg.norm(g_R)),
+                                                     float(np.linalg.norm(grad_R + g_R))))
+            # the next guess reads the same signs (Hintermüller, Ito & Kunisch
+            # 2002): a free variable outside its box is held on the bound it
+            # crossed, a held one whose gradient points into the box is freed
+            flipped = side_R.copy()
+            flipped[out_lo], flipped[out_hi] = -1, 1
+            flipped[inward_lo | inward_hi] = 0
+            if rounding or flipped.tobytes() in tried:
+                # R's box problem at the chosen s_P, solved: the re-check of a
+                # guess a sign read on a rounding fails, and the next guess
+                # where the flips return to one already tried
+                _, side_check = bccg.projected_cg(H_RR, g_R - H_RP @ s_P, lb_R,
+                                                  ub_R, check=poll)
+                same = np.array_equal(side_check, side_R)
+                if same and not rounding:
+                    raise _BlockUnsettled("the re-check agreed with a guess it cannot certify")
+            else:
+                side_check = flipped
         if optimal or same:
             s = np.empty(n)
             s[P], s[R] = s_P, s_R
@@ -1515,6 +1601,12 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
             side[P], side[R] = side_P, side_R
             return s, side
         side_R = side_check
+        key = side_R.tobytes()
+        if key in tried:
+            # a pass is a function of its guess alone, so a guess the re-check
+            # returns to repeats its passes to the cap and then falls back
+            raise _BlockUnsettled("the re-check returned to a guess already tried")
+        tried.add(key)
     raise _BlockUnsettled("the intensity active set did not settle")
 
 

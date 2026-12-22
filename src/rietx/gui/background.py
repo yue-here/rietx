@@ -2,24 +2,15 @@
 
 ``GET /api/background`` serves the Background graph tab: the observed pattern
 on the fitted channels, the background curve at the working state's values,
-and ``band_esd``, the esd of that curve at each channel. The tab draws the band
+and ``band_esd``, the esd of that curve at each channel. Beside them, a manual
+background's points, or for any other kind ``manual_seed``, the points a Type
+switch to a manual background places (:func:`manual_seed`, WP-2382). The tab draws the band
 at a multiple of it. **Nothing is written.**
 
-The band is the esd of a derived quantity, the manual's ``est-derived`` over
-``est-cov`` (McCusker et al., 1999, *J. Appl. Cryst.* **32**, 36, § 10: the whole
-covariance, never its diagonal). At channel 2θ, with y_b the background curve,
-
-    σ_b(2θ)² = f² · gᵀ Cov g,    g_k = ∂y_b(2θ)/∂θ_k,
-    Cov = χ²_red · (JᵀJ)⁻¹,
-
-where J is the full weighted Jacobian at the working state's values, P-spline
-penalty rows included (Eilers & Marx, 1996, *Stat. Sci.* **11**, 89), and f is
-the Bérar-Lelann factor (Bérar & Lelann, 1991, *J. Appl. Cryst.* **24**, 1) on
-the same residual's data rows. Derivation: y_b is linear in its coefficients,
-so δy_b = g·δθ to first order, and Cov(δy_b) = g Cov(θ) gᵀ. Cov is the inverse
-of the *whole* normal matrix, so its background block is the covariance
-marginal over every other free parameter: a scale or Biso that trades against
-the background widens the band.
+The band is ``optimize.background_band.background_esd`` with every row of the
+residual kept, P-spline penalty rows included; that module has the formula,
+its derivation and why a Pawley result records the data-rows-only variant
+instead (WP-2368).
 
 Three choices make it the same number the package's esds are.
 
@@ -33,12 +24,6 @@ Three choices make it the same number the package's esds are.
 - **Cov is ``statistics.normal_factors``**, the equilibrated guarded solve every
   esd goes through, with χ²_red and f over the data rows as in
   ``least_squares._covariance_and_inflation``.
-
-g is a central difference of ``CompiledModel.background`` through the table's
-decode, taken only on columns whose reach (``ParameterTable.column_reach``)
-touches the background; every other column has g = 0. The background is linear
-in its coefficients, so the difference is exact there to rounding, and a hump
-component's position and width take an ordinary second-order difference.
 
 The answer is absent rather than zero where the chapter's rule says so: with no
 free column reaching the background (``band_absent = "no free background
@@ -61,9 +46,9 @@ is the one the applied hold gives. A hold may be a glob, resolved as
 moves the background's band through the covariance too. A pending *release*
 needs no arm: a released parameter comes back fixed (``Refinement.unhold``), so
 its band is the held one. A literal path the table does not have is refused,
-never ignored, while a glob matching nothing is an empty sweep, as the hold
-verb takes it (``params.vector.is_literal_path``), so the band never refuses
-a hold that Apply accepts.
+never ignored, while a glob matching nothing is an empty sweep
+(``params.vector.is_literal_path``). The hold verb accepts that glob too and
+warns (WP-2303), so the band never refuses a hold that Apply accepts.
 """
 
 from __future__ import annotations
@@ -75,14 +60,10 @@ from typing import Any
 
 import numpy as np
 
-from ..model import rows as row_layout
-from ..optimize.least_squares import _make_jacobian, _make_residual, fd_step
-from ..optimize.statistics import (
-    berar_lelann_factor,
-    discarded_directions,
-    equilibrated_eigen,
-    normal_factors,
-)
+from ..background.models import manual_design_matrix
+from ..optimize.background_band import background_columns, background_esd
+from ..optimize.least_squares import _make_jacobian, _make_residual
+from ..optimize.statistics import count_free_parameters
 from ..params.vector import is_literal_path
 from ..viz.packed import Packed
 from . import preview
@@ -104,14 +85,18 @@ class UnknownHold(ValueError):
 def _free_table(project):
     """The working table with the intensity mode's force-fixed columns dropped."""
     from ..refine import mode_fixed_column
+    from ..schemas.common import phase_modes
 
     table = project.refinement._working_table()
-    mode = project.doc.mode
-    if mode in ("lebail", "pawley"):
+    # per phase: a Pawley phase beside Rietveld ones, or one holding extracted
+    # intensities (WP-2321), whose dummy atoms are force-fixed too
+    mode = phase_modes(project.refinement.structure, project.doc.mode)
+    if any(m != "rietveld" for m in mode):
         reach = table.column_reach()
-        for path in [p for p in table.free_paths
-                     if mode_fixed_column(reach.get(p, [p]), mode)]:
-            table.set_vary([path], False)
+        fixed = [p for p in table.free_paths
+                 if mode_fixed_column(reach.get(p, [p]), mode)]
+        if fixed:
+            table.set_vary(fixed, False)
     return table
 
 
@@ -128,81 +113,113 @@ def _terms(project) -> list[dict[str, Any]]:
     return out
 
 
-def _kind(instrument) -> dict[str, Any]:
+def _kind(instrument, terms: list[dict[str, Any]]) -> dict[str, Any]:
+    """What the graph needs to draw the background's own controls, by kind.
+
+    A manual background (WP-2382) serves its curve and its points: each
+    point's path, 2θ and height at the working values, and whether the hold
+    register holds it, read off ``terms`` so the two never disagree. A
+    Chebyshev's terms and a P-spline's coefficients are ``terms`` alone. Every
+    kind of ``Background`` is named here, so a new kind fails
+    ``test_every_background_kind_is_served`` until it is given its branch.
+    """
     bkg = instrument.background
     info: dict[str, Any] = {"kind": bkg.kind}
     if bkg.kind == "pspline":
         info["lambda_smooth"] = bkg.lambda_smooth
         info["lambda_units"] = bkg.lambda_units
+    elif bkg.kind == "manual":
+        held = {t["path"]: t["held"] for t in terms}
+        info["curve"] = bkg.curve
+        info["points"] = [
+            {"path": f"instrument.background.h{k}", "two_theta": tt,
+             "height": h.value, "held": held.get(f"instrument.background.h{k}", False)}
+            for k, (tt, h) in enumerate(zip(bkg.two_theta, bkg.heights))]
+    elif bkg.kind not in ("chebyshev", "fixed_plus_chebyshev"):
+        raise ValueError(f"the Background graph has no controls for a {bkg.kind!r} "
+                         "background")
     return info
+
+
+#: Where a Type switch to a manual background starts placing points: these
+#: fractions of the fitted channels, the prototype's five (WP-2382).
+SEED_FRACTIONS = (0.0, 0.25, 0.5, 0.75, 1.0)
+#: The most points a seed places: the Terms slider's top, so a seeded manual
+#: background is never more flexible than the most flexible Chebyshev the graph
+#: offers. A smooth curve stops well short of it (8 points on ``fap``).
+SEED_MAX_POINTS = 16
+
+
+def manual_seed(two_theta: np.ndarray, curve: np.ndarray, sigma: np.ndarray
+                ) -> dict[str, list[float]]:
+    """The points a switch to a manual background places, and their heights.
+
+    The switch must not move the curve (the maintainer's ruling 6, WP-2382),
+    and the five points the prototype places at quarters of the range move a
+    steep curve a long way: by 6 σ at most on the fitted ``fap`` example, where
+    eight points keep it within 0.63 σ (``nac`` needs only the five). So the
+    five are where it starts. A point is then added
+    at the channel where the cubic spline through the points departs furthest
+    from the curve, in units of that channel's σ, until it departs by less than
+    one σ everywhere, which leaves the fit's χ² where the curve had it. This is
+    a greedy knot insertion (de Boor, *A Practical Guide to Splines*, 1978,
+    ch. XII). The first and last points are the fitted range's own ends, which
+    the points must cover (``manual_design_matrix``). A height is rounded to a
+    tenth of the smallest σ, so the console's line is readable and moves the
+    curve by no more than that. A channel without a weight (σ ≤ 0 or not
+    finite) is left out of the test, as it is out of the fit.
+    """
+    tt = np.asarray(two_theta, dtype=np.float64)
+    y = np.asarray(curve, dtype=np.float64)
+    n = len(tt)
+    if n < 2:
+        return {"two_theta": [float(t) for t in tt], "heights": [float(v) for v in y]}
+    sig = np.asarray(sigma, dtype=np.float64)
+    weighted = np.isfinite(sig) & (sig > 0)
+    scale = np.where(weighted, sig, np.inf)
+    at = sorted({round(f * (n - 1)) for f in SEED_FRACTIONS})
+    while len(at) < min(SEED_MAX_POINTS, n):
+        drawn = y[at] @ manual_design_matrix(tt, tt[at], "cubic")
+        miss = np.abs(drawn - y) / scale
+        worst = int(np.argmax(miss))
+        if not miss[worst] > 1.0:
+            break
+        at = sorted(set(at) | {worst})
+    floor = float(sig[weighted].min()) if weighted.any() else 0.0
+    places = max(0, int(np.ceil(-np.log10(floor / 10)))) if floor > 0 else 6
+    return {"two_theta": [float(tt[i]) for i in at],
+            "heights": [round(float(y[i]), places) for i in at]}
 
 
 def band_esd(model, table) -> tuple[np.ndarray | None, dict[str, Any]]:
     """σ_b at every fitted channel, and the facts the header reports beside it.
 
-    The module docstring has the formula and its derivation. Returns ``None``
-    for the band, with ``band_absent`` naming why, where the chapter's
-    absent-rather-than-zero rule applies.
+    ``optimize.background_band.background_esd`` with every row kept, at the
+    working state's values. Returns ``None`` for the band, with
+    ``band_absent`` naming why, where the chapter's absent-rather-than-zero
+    rule applies.
     """
-    free = list(table.free_paths)
-    reach = table.column_reach()
-    # the paths ``CompiledModel.background`` reads, never a prefix test: a
-    # declared *peak* component is an ``extra_components`` path the curve does
-    # not contain, and counting it would draw a zero band as a measured one
-    reads = set(model.bkg_paths).union(*map(set, model.component_paths))
-    touches = [k for k, p in enumerate(free)
-               if any(q in reads for q in reach.get(p, [p]))]
-    facts: dict[str, Any] = {"n_free": len(free),
-                             "n_background_free": len(touches),
-                             "n_other_free": len(free) - len(touches),
-                             "chi2_red": None, "esd_inflation": None,
-                             "band_absent": None}
-    if not touches:
-        facts["band_absent"] = "no free background term"
-        return None, facts
-
     theta = np.asarray(table.x0(), dtype=np.float64)
     if model.pawley is not None:
         theta = np.concatenate([theta, model.pawley_x0()])
-    n_table = len(free)
+    n_free = count_free_parameters(model, table)
+    facts: dict[str, Any] = {"n_free": n_free, "n_background_free": 0,
+                             "n_other_free": n_free,
+                             "chi2_red": None, "esd_inflation": None,
+                             "band_absent": None}
+    if not background_columns(model, table):
+        facts["band_absent"] = "no free background term"
+        return None, facts
     resid = np.asarray(_make_residual(model, table)(theta), dtype=np.float64)
     jac = np.asarray(_make_jacobian(model, table)(theta), dtype=np.float64)
-    n_data = row_layout.layout(model)[0].n
-    data = resid[:n_data]
-    # one eigensolve for the inverse and the discard test below (WP-2315)
-    eigen = equilibrated_eigen(jac)
-    k, inv_d, chi2_red = normal_factors(jac, data, jac.shape[1], eigen=eigen)
-    factor = berar_lelann_factor(data)
-    facts["chi2_red"] = chi2_red
-    facts["esd_inflation"] = factor
-
-    # g, one column per free parameter reaching the background
-    g = np.zeros((n_data, len(touches)), dtype=np.float64)
-    for c, col in enumerate(touches):
-        h = fd_step(float(theta[col]))
-        up, dn = theta[:n_table].copy(), theta[:n_table].copy()
-        up[col] += h
-        dn[col] -= h
-        g[:, c] = (np.asarray(model.background(table.decode(up)), dtype=np.float64)
-                   - np.asarray(model.background(table.decode(dn)), dtype=np.float64)
-                   ) / (2.0 * h)
-    scales = inv_d[touches]
-    if np.any((scales == 0.0) & np.any(g != 0.0, axis=0)):
+    curve = background_esd(model, table, theta, jac, resid, data_rows_only=False)
+    facts.update(n_background_free=curve.n_background_free,
+                 n_other_free=curve.n_free - curve.n_background_free,
+                 chi2_red=curve.chi2_red, esd_inflation=curve.factor)
+    if curve.column_unmeasured:
         facts["band_absent"] = "unmeasured"
         return None, facts
-    # a column on a direction the covariance discards has no esd either
-    # (WP-2219, ``least_squares._guarded_covariance``), so neither has a band
-    # it moves: the pseudo-inverse's spread there is short by a factor nothing
-    # bounds
-    _, discarded = discarded_directions(jac, eigen=eigen)
-    if set(discarded.tolist()) & {k for k, c in zip(touches, g.T, strict=True)
-                                  if np.any(c != 0.0)}:
-        facts["band_absent"] = "unmeasured"
-        return None, facts
-    a = g * scales  # g·diag(1/d)
-    kb = k[np.ix_(touches, touches)]
-    var = np.einsum("ni,ij,nj->n", a, kb, a)
-    return factor * np.sqrt(np.maximum(var, 0.0)), facts
+    return curve.esd, facts
 
 
 def answer(project, hold: list[str] | None = None) -> Packed:
@@ -226,14 +243,19 @@ def answer(project, hold: list[str] | None = None) -> Packed:
         esd, facts = band_esd(model, table)
         values = table.decode(table.x0())
         y_bkg = np.asarray(model.background(values), dtype=np.float64)
+        sigma = np.asarray(model.sigma, dtype=np.float64)
     arrays = {"two_theta": np.asarray(model.tt, dtype=np.float64),
               "y_obs": np.asarray(model.y_obs, dtype=np.float64),
               "y_background": y_bkg}
     if esd is not None:
         arrays["band_esd"] = esd
+    terms = _terms(project)
     header = {"head": state[0], "pending_holds": list(holds),
-              **_kind(project.refinement.instrument),
-              "terms": _terms(project), **facts}
+              **_kind(project.refinement.instrument, terms),
+              "terms": terms, **facts}
+    if header["kind"] != "manual":
+        # what the Type switch sends, so Python owns the construction
+        header["manual_seed"] = manual_seed(arrays["two_theta"], y_bkg, sigma)
     packed = Packed(header, arrays)
     with _CACHE_LOCK:
         hit = _CACHE.get(project)

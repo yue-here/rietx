@@ -128,8 +128,8 @@ def on_drawn_flank(y_obs: np.ndarray, y_calc: np.ndarray, sigma: np.ndarray,
     refiner reads it so (McCusker et al. 1999): a line standing on its own has
     a valley between it and its neighbour.  Where there is none the data do
     not decide.  A shape or asymmetry misfit, an unmodelled Kα2, a split of
-    the line by lower symmetry and a foreign line all leave an unresolved
-    shoulder.  So the answer is a measurement Layer 0 records on the row
+    the line by lower symmetry, a class of lines drawn narrower than it is and
+    a foreign line all leave an unresolved shoulder.  So the answer is a measurement Layer 0 records on the row
     (:class:`~rietx.report.schemas.FlankEvidence`), and the row stays listed.
 
     From channel ``i`` it walks uphill along the calculated curve to the apex
@@ -226,8 +226,9 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
     intensity-free description, so the gap has nothing to triage there
     (absent for cause, not a failure).
 
-    The model's mode and per-hkl buffers are flipped for the partition and
-    restored before returning; θ is never touched, no least-squares runs, and
+    The model's mode, each phase's mode and the per-hkl buffers are flipped
+    for the partition and restored before returning (a Pawley phase beside
+    Rietveld ones is partitioned with the rest, WP-2321); θ is never touched, no least-squares runs, and
     every frozen structure (windows, reflection lists, FCJ node counts) is
     reused as compiled, so frozen-per-stage discreteness is untouched.
     """
@@ -235,18 +236,19 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
         return None
     from ..model.forward import flat_intensity_start
 
-    saved = [cp.hkl_intensity for cp in model.phases]
+    saved = [(cp.hkl_intensity, cp.mode) for cp in model.phases]
     try:
         model.mode = "lebail"
         seed = flat_intensity_start(model.y_obs)
         for cp in model.phases:
+            cp.mode = "lebail"
             cp.hkl_intensity = np.full(len(cp.reflections), seed)
         model.lebail_update(values, n_cycles=n_cycles)
         y_calc = model.evaluate(values)
     finally:
         model.mode = "rietveld"
-        for cp, buf in zip(model.phases, saved, strict=True):
-            cp.hkl_intensity = buf
+        for cp, (buf, pmode) in zip(model.phases, saved, strict=True):
+            cp.hkl_intensity, cp.mode = buf, pmode
     w = 1.0 / model.sigma**2
     delta = model.y_obs - y_calc
     denom = float((w * model.y_obs**2).sum())

@@ -49,11 +49,12 @@ A coefficient of 2.4 × 10⁻⁵ in its own units works too, but its esd is then
 | `gauss_fwhm_squared` | deg² | adds to Γ<sub>G</sub>² beside U, V and W, and may be negative |
 | `shift` | degrees 2θ | adds to the peak position |
 | `intensity_factor` | 1 | multiplies the reflection's intensity |
+| `tail_extent` | degrees 2θ, signed | the instrument's only: the length m of a one-sided exponential tail every line is convolved with, below the line for m < 0 |
 
 The expression reads `h`, `k`, `l`, `m` (the multiplicity), `d` in Å, `theta` (the Bragg angle in radians), `two_theta` in degrees and `wavelength` in Å.
 `wavelength` is the emission line the peak is drawn at, so a Kα2 image reads its own λ.
 `tan(theta)` is therefore the strain law, and `1/cos(theta)` the size law.
-An equation on the instrument takes `shift` alone and reads only `theta` and `two_theta`.
+An equation on the instrument takes `shift` or `tail_extent` and reads only `theta` and `two_theta`; a `tail_extent` reads them at the line's drawn position.
 [Peak equations](../reference/data.md#peak-equations) lists the refusals, and [Switching from TOPAS](../switching/topas.md#peak-equations) maps TOPAS's keywords onto these targets.
 
 A condition inside `if` reads `h`, `k`, `l` and `m` only.
@@ -83,6 +84,31 @@ Average over the images with `orbit_mean(...)`, which gives each peak the mean o
 Or use `harmonic(l, n)`, a symmetrised spherical harmonic of the reflection's direction, which the Laue class keeps the same on every image.
 The check runs at the stored coefficients and at random trial ones, so `if(l == 0, a, b)` is refused even while a and b are equal.
 
+## Read a factor from a table
+
+Some factors have no formula.
+On a pattern integrated from an area detector, the line shift caused by a specimen displacement depends on the detector's tilt and on which pixels were integrated.
+Another program can compute the factor on a grid of angles.
+Store that grid as an `rx.Table1D` in `Instrument.tables`, or in `Phase.tables` for a phase's equation, and call it by name in the expression:
+
+```{literalinclude} ../../../examples/guides/peak_equation.py
+:language: python
+:start-after: "# guide: table start"
+:end-before: "# guide: table end"
+```
+
+<!-- output of examples/guides/peak_equation.py -->
+```text
+z = 1.9961 +/- 0.0056
+```
+
+The pattern was made with z = 2.0, from a synthetic factor G on 96 nodes at 1°, so z lies 0.7 esd from its truth.
+The `displaced` function in the script declares the table and the equation.
+The equation reads G twice, the second time at the angle the shift has already moved the peak to.
+Between two nodes the table is the straight line through them, and outside its nodes it holds the end value.
+The derivative of z is exact: the slope of the segment each reflection's angle falls in.
+[Tables](../reference/data.md#tables) lists what a table refuses.
+
 ## Share a coefficient across patterns
 
 In a joint fit a phase's coefficient is shared by default, and an instrument's is per pattern.
@@ -94,7 +120,7 @@ Across patterns at different wavelengths, the right value in degrees can differ.
 A size-like term, such as `x/cos(theta)`, scales with λ.
 A strain-like term, such as `w*tan(theta)`, does not.
 There are two ways to write a wavelength-dependent term.
-Give each pattern its own coefficient with `SharingMap(per_histogram=["phases.0.peak_equations.0.w"])`.
+Give each pattern its own coefficient with `declare=rx.Declaration(per_pattern=["phases.0.peak_equations.0.w"])`.
 Or write the λ into the expression, as `y*wavelength/cos(theta)`, and keep `y` shared.
 `y` is then in degrees per Å, one number for one crystallite size at every wavelength.
 TOPAS does the same two ways: a term per pattern, or `Lam` in the expression.

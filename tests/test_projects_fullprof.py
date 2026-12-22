@@ -51,6 +51,7 @@ from rietx.io.projects.fullprof import (
     to_structure,
     write_fullprof_pcr,
 )
+from rietx.io.projects.registry import identify_project_format
 from rietx.schemas.instrument import NeutronSource
 
 # --------------------------------------------------------------- the fixtures
@@ -939,6 +940,114 @@ def test_a_missing_file_raises_naming_it(tmp_path):
         read_fullprof_pcr(tmp_path / "absent.pcr")
 
 
+@pytest.mark.parametrize("title, read", [
+    ("60 K, a free title", "60 K, a free title"),
+    ("*COMM 60 K", "*COMM 60 K"),
+    ("comm 60 K", "60 K"),
+])
+def test_a_title_line_without_comm_is_a_title(tmp_path, title, read):
+    """LINE 1 is "a title line, made of any 80 characters" (manual p. 66).
+
+    ``COMM`` at its start is a reserved keyword asking FullProf to rewrite the
+    file in the single-pattern form, and with no ``NPATT`` line after the title
+    "the rest of the file follows the same format as that of previous versions
+    of FullProf for single pattern refinement" (p. 66).  Main before this test
+    refused every title without ``COMM`` as "not a FullProf control file, or its
+    header was edited away", which is how a collaborator's FullProf files were
+    refused.  The arm that cannot fail is the ``COMM`` file it is compared with.
+    """
+    source = _pcr(tmp_path, "comm.pcr", _phase())
+    lines = source.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "COMM 60 K"
+    free = tmp_path / "free.pcr"
+    free.write_text("\n".join([title, *lines[1:]]) + "\n", encoding="utf-8")
+    model, reference = read_fullprof_pcr(free), read_fullprof_pcr(source)
+    assert model.title == read
+    assert model.control == reference.control
+    assert [p.cell["a"].value for p in model.phases] == [
+        p.cell["a"].value for p in reference.phases]
+    assert identify_project_format(free).name == "fullprof_pcr"
+
+
+def test_a_free_title_before_npatt_still_meets_the_npatt_refusal(tmp_path):
+    """The multi-pattern layout is a different grammar from line 4 down, so a
+    title opening the file does not change that ``NPATT`` is refused, and the
+    sniff claims the file so that the refusal is the reader's, by name."""
+    lines = _pcr(tmp_path, "comm.pcr", _phase()).read_text(
+        encoding="utf-8").splitlines()
+    path = tmp_path / "npatt.pcr"
+    path.write_text("\n".join(["60 K", "NPATT  1   1", "W_PAT   1.000",
+                                *lines[1:]]) + "\n", encoding="utf-8")
+    assert identify_project_format(path).name == "fullprof_pcr"
+    with pytest.raises(FullProfPcrError, match="NPATT 1"):
+        read_fullprof_pcr(path)
+
+
+def test_a_titl_title_is_refused_as_command_mode(tmp_path):
+    """``TITL`` is the manual's other reserved word, a "command mode" it says
+    is "not available yet" (p. 66): refused by name, not read as a title."""
+    lines = _pcr(tmp_path, "comm.pcr", _phase()).read_text(
+        encoding="utf-8").splitlines()
+    path = tmp_path / "titl.pcr"
+    path.write_text("\n".join(["TITL 60 K", *lines[1:]]) + "\n", encoding="utf-8")
+    with pytest.raises(FullProfPcrError, match="command mode"):
+        read_fullprof_pcr(path)
+
+
+@pytest.mark.parametrize("title, read", [
+    ("Comments on run 4", "Comments on run 4"),
+    ("Title: NiO, 2 K", "Title: NiO, 2 K"),
+    ("TITLE NiO", "TITLE NiO"),
+    ("titl 60 K", "titl 60 K"),
+    ("COMMNAC Fe2SiO4, 1.8 K", "COMMNAC Fe2SiO4, 1.8 K"),
+    ("COMM\t60 K", "60 K"),
+    ("Comm 60 K", "60 K"),
+])
+def test_a_reserved_word_is_a_whole_word(tmp_path, title, read):
+    """``COMM`` and ``TITL`` are reserved as words, not as letters (#2189's
+    review, follow-up 1).  A prefix match cut ``Comments on run 4`` to ``ents
+    on run 4`` and refused ``Title: NiO, 2 K`` as command mode.  ``TITL`` is
+    matched as the manual spells it, since a wrong match refuses the file, and
+    ``COMM`` in any case, as #2189 pinned.  ``COMMNAC …`` opens one published
+    FullProf file we hold; with no space it is a title, kept whole."""
+    lines = _pcr(tmp_path, "comm.pcr", _phase()).read_text(
+        encoding="utf-8").splitlines()
+    path = tmp_path / "word.pcr"
+    path.write_text("\n".join([title, *lines[1:]]) + "\n", encoding="utf-8")
+    assert read_fullprof_pcr(path).title == read
+    assert identify_project_format(path).name == "fullprof_pcr"
+
+
+@pytest.mark.parametrize("title, read", [
+    ("NiO #2, 2 K", "NiO #2, 2 K"),
+    ("COMM NiO #2, 2 K", "NiO #2, 2 K"),
+    ("COMM run 4 ! after regrinding", "run 4 ! after regrinding"),
+    ("Sample 7 <-- cooled", "Sample 7 <-- cooled"),
+])
+def test_the_title_is_read_before_the_comment_cut(tmp_path, title, read):
+    """A title is "any 80 characters" (manual p. 66), so the ``!`` and ``#``
+    that ``_strip`` cuts a data line at are part of it (#2189 review,
+    follow-up 3): ``NiO #2, 2 K`` came back as ``NiO``.  Which line is the
+    title is unchanged, the first left after the cut."""
+    lines = _pcr(tmp_path, "comm.pcr", _phase()).read_text(
+        encoding="utf-8").splitlines()
+    path = tmp_path / "marked.pcr"
+    path.write_text("\n".join([title, *lines[1:]]) + "\n", encoding="utf-8")
+    assert read_fullprof_pcr(path).title == read
+    assert identify_project_format(path).name == "fullprof_pcr"
+
+
+def test_comm_as_letters_no_longer_claims_a_file_that_is_not_a_pcr(tmp_path):
+    """The sniff reads line 1 with the reader's own keyword test, so a file
+    whose first word only starts with ``Comm`` is claimed only by what follows
+    it, as any other free title is."""
+    path = tmp_path / "notes.pcr"
+    path.write_text("Comments on run 4\nthe sample was reground\n",
+                    encoding="utf-8")
+    with pytest.raises(ValueError):
+        identify_project_format(path)
+
+
 def test_a_file_that_does_not_open_with_comm_is_refused(tmp_path):
     """A ``.pcr`` opens with ``COMM``. Anything else is either not a FullProf
     control file or has had its header edited away, and reading on would
@@ -948,6 +1057,10 @@ def test_a_file_that_does_not_open_with_comm_is_refused(tmp_path):
     with pytest.raises(FullProfPcrError) as exc:
         read_fullprof_pcr(path)
     assert "notpcr.pcr" in str(exc.value) and "COMM" in str(exc.value)
+    assert "read as the title" in str(exc.value)
+    assert "not a FullProf control file" in str(exc.value)
+    with pytest.raises(ValueError):          # and the sniff claims it no more
+        identify_project_format(path)
 
 
 @pytest.mark.parametrize("codec", ["utf-8", "utf-8-sig", "utf-16"])
@@ -2709,14 +2822,11 @@ def test_a_partly_occupied_site_is_refused():
 
 @pytest.mark.parametrize("path, value, match", [
     ("zero_shift.value", 0.01, "instrument.zero_shift is 0.01"),
-    ("geometry.sample_displacement.value", 0.02, "sample_displacement is 0.02"),
-    ("geometry.sample_transparency.value", 0.01, "sample_transparency is 0.01"),
     ("geometry.capillary_offset_along_beam.value", 0.1, "capillary_offset_along_beam"),
     ("geometry.capillary_offset_across_beam.value", 0.1, "capillary_offset_across_beam"),
     ("geometry.mu_t", 0.4, "mu_t or thickness_mm is declared"),
     ("geometry.thickness_mm", 0.2, "mu_t or thickness_mm is declared"),
     ("geometry.kind", "flat_plate_transmission", "flat_plate_transmission"),
-    ("source.polarization.value", 0.99, "polarization is 0.99"),
 ])
 def test_an_instrument_term_away_from_its_identity_is_refused(path, value, match):
     """The file states none of these, so a non-identity value would compute
@@ -2753,14 +2863,9 @@ def test_capillary_absorption_surface_roughness_and_extra_components_are_refused
         from_structure(_cubic("Mn"), instrument=inst)
 
 
-def test_preferred_orientation_and_extinction_away_from_identity_are_refused():
-    st = _cubic("Mn")
-    st.phases[0].preferred_orientation = rx.PreferredOrientation(
-        axis=(0, 0, 1), r=rx.Parameter(value=1.0))
-    from_structure(st)                                      # r = 1 is no texture
-    st.phases[0].preferred_orientation.r.value = 0.8
-    with pytest.raises(ValueError, match=r"March-Dollase .*r = 0\.8"):
-        from_structure(st)
+def test_extinction_away_from_identity_is_refused():
+    """Preferred orientation is written since WP-2378 (Nor = 1, Pref1 = r;
+    tests/test_export_loss.py), extinction still is not."""
     st = _cubic("Mn")
     st.phases[0].extinction = 500.0
     with pytest.raises(ValueError, match="extinction = 500.0"):

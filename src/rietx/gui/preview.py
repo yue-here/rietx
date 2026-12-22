@@ -80,8 +80,9 @@ from ..model.forward import (
     compile_model,
     orbit_split_of,
 )
-from ..optimize.statistics import compute_statistics
+from ..optimize.statistics import compute_statistics, count_free_parameters
 from ..params.vector import ParameterTable
+from ..schemas.pattern import require_counts
 from ..viz.packed import Packed
 from .session import GuiError
 
@@ -161,8 +162,11 @@ def _base(project) -> _Base:
     r = project.refinement
     table = r._working_table()
     lebail = None
-    if project.doc.mode in ("lebail", "pawley") and r.history is not None \
-            and r._head_id is not None:
+    # a Pawley phase beside Rietveld ones keeps its fitted intensities too
+    # (WP-2321); ``_restore_lebail`` skips a phase fitted from its structure
+    structure_free = project.doc.mode in ("lebail", "pawley") or any(
+        ph.intensities == "pawley" for ph in r.structure.phases)
+    if structure_free and r.history is not None and r._head_id is not None:
         lebail = list(r.history[r._head_id].state.reflections)
     cut = key[1]
     model = _compile(project, r.structure, r.instrument, lebail, cut)
@@ -295,6 +299,14 @@ def evaluate(project, body: Any) -> Packed:
     from ..refine import _tick_rows
 
     edits = _edits(body)
+    # the fit's own refusal, so a preview of a pattern with no counts in its
+    # fitted channels says what the run would say rather than failing in the
+    # Rwp below (WP-2334)
+    try:
+        require_counts(project.data, project.data_ref.filename,
+                       two_theta_limits=project.doc.two_theta_limits)
+    except ValueError as exc:
+        raise GuiError(str(exc)) from None
     base = _base(project)
     with base.lock:
         with _edited(project, base, edits):
@@ -315,7 +327,7 @@ def evaluate(project, body: Any) -> Packed:
         y_calc, y_bkg, parts = model.evaluate_parts(values)
         y_calc = np.asarray(y_calc, dtype=np.float64)
         stats = compute_statistics(model.y_obs, y_calc, model.sigma,
-                                   len(base.table.free_paths))
+                                   count_free_parameters(model, base.table))
         # without the support, which evaluates every reflection's window and
         # cost more than the curve itself on the fluorapatite example
         ticks, tick_hkl, _support = _tick_rows(model, project.refinement.structure,

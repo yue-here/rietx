@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: ⬜
+Milestone: generality · Status: 🔄 2026-12-22 — the nine indexing questions went to Mike on #1059; tiers and demotions wait on the answers; three questions stay with Yue
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -40,6 +40,57 @@ ranking over one population and is the regression gate, not a family.
 
 ### Inherited
 
+- **2026-12-17, from [1924](1924-a-monoclinic-search-inside-its-ceiling.md) (closed): two
+  dichotomy caps with no benchmark row, and an acceptance nobody has judged.**
+  (1) `dichotomy.MAX_HARVEST` (20 000 accepted leaves a unit) and `dichotomy.MAX_GRID_BYTES`
+  (1 GiB of survivor lists a grid stage) carry tier 3 and `approved="2026-10-31"`. That date has
+  only WP-1924's handover lines behind it. WP-2238 (2026-11-29) placed both under
+  `generality.md` § The rule's "A search heuristic closes on a benchmark", so the generality
+  judge's `holds` can approve them in place of the maintainer once each has a benchmark row.
+  Neither has one yet. Each needs: how often the cap fires on cases with known cells, what it
+  saves, a synthetic case that reaches it, and held-out cases if the benchmark chose the
+  value. The evidence so far: `MAX_HARVEST` is about three times the largest finished harvest
+  measured (a bethanechol unit's 7 000 leaves), and `MAX_GRID_BYTES` holds #780's monoclinic
+  grid at about a third of the cap. WP-2066 (closed) found `MAX_GRID_BYTES` stopping 5 of 11
+  monoclinic #780 grids before they reached a truth leaf: a firing on a known cell that the
+  row must count. *2026-12-19:* `trial_error.MAX_SEEN` (tier 3, approved 2026-11-17) is a third
+  cap of this shape and owes the same row (`2007-batch/README.md`, after the counts).
+  (2) Issue #780's orthorhombic acceptance. On the reporter's private 276-line pattern (a
+  triclinic truth), dichotomy's orthorhombic unit accepted 6 402 distinct lattices in 300 s.
+  Their best M₂₀ was 6.18, against 2243 for the truth. Whether that acceptance is too loose was
+  left as the maintainer's judgement (WP-1924 § Unbounded routes, 2026-10-31), and it is what
+  keeps #780 open. The acceptance rests on `SearchSpec.miss_budget` and
+  `dichotomy.ACCEPT_SPACING_FRAC`. The pattern is private and was not re-run.
+
+- **2026-12-03, from WP-2249 task 4: the two volume refutations and the 15 Å³ floor.** WP-2249
+  split `volume_unphysical` into `volume_too_small` and `volume_too_large`, keeping both
+  refuting. CI's audit check made the two new codes enter tiered, and the generality judge
+  (WP-2249's handover, *Generality*) found `INDEX_VOLUME_TOO_SMALL` fails and
+  `INDEX_VOLUME_TOO_LARGE` weak. Small side: `engines.DEFAULT_MIN_VOLUME`'s docstring calls a
+  cell under 15 Å³ smaller than one atom, but primitive cells of fcc and bcc metals hold one
+  atom in about 11-12 Å³ (Cu 3.615³/4, Fe 2.866³/2, arithmetic), and a simple-hexagonal Si
+  phase near 16 GPa holds one in about 13 Å³ (recall, unchecked). The caveat tests the fixed
+  15 Å³, never the caller's lowered `min_volume`, so it refutes every cell the caller lowered
+  the floor to find. Unmeasured: whether a default search finds an fcc metal at all, since
+  each engine floors its own fit volume. Large side: by `quality.volume_envelope`'s own
+  reading, Smith's estimate is 1.40·p times the true volume, so 1.5 times it refutes a true
+  cell whenever fewer than about half the possible lines were picked. Both rows need this
+  WP's tier pass, and the floor's row its grounds. Yue's call on whether each side refutes or
+  caps is asked in WP-2249's handover.
+  **Ruled by Yue, 2026-12-03 (on #1999): B, both cap.** A volume caveat lowers the candidate's
+  grade and no longer refutes it, so both leave `INDEX_REFUTING_CAVEATS`. The small side's label
+  "cell too small for one atom" is wrong for real one-atom cells under 15 Å³ (bcc Fe, fcc Cu),
+  so the follow-up brings Yue a corrected label with the change.
+  *Built 2026-12-05 by WP-2249 task 5 (PR #2038):* both rows now cap and carry this ruling as
+  `grounds` at tier 3, approved 2026-12-03. Still this WP's: the 15 Å³ floor's own row
+  (`DEFAULT_MIN_VOLUME`, unaudited) and the 1.5 slack's (`VOLUME_ENVELOPE_SLACK`, unaudited),
+  and whether the small side should test the caller's `min_volume` rather than the fixed 15 Å³.
+  *2026-12-19:* `DEFAULT_MIN_VOLUME`'s comment (`indexing/engines.py`) now says the floor is not
+  physical, as the ruling's grounds do; the caller's-`min_volume` question rides on
+  `INDEX_VOLUME_TOO_SMALL`'s judgement. WP-2249's generality judge also named a refuter that would be tier 1: the declared formula
+  not fitting (`formula_units` under 1), which catches the wrong 8.33 Å³ cell WP-2249 measured
+  on a synthetic iron list. Whether to build it waits on Yue's answer in WP-2249's handover.
+
 - **2026-12-01, from the issue triage (#1496, WP-2113's follow-up): four unmeasured cases
   behind `LeBailValidation.background_terms`.** WP-2113 (PR #1472, mustachefeeling, open)
   sizes the indexing validation fit's Chebyshev background from the data
@@ -58,13 +109,7 @@ ranking over one population and is the regression gate, not a family.
   `size_background` are not on main yet; they arrive with #1472. The row's dated approval,
   which #1472's CI waits on, is that PR's review call.
 
-- **2026-11-08, from the issue triage (#1374; in PR #1373, WP-1924's close): the share rule under a declared ceiling, decided 2026-11-17.** Under `total_budget_seconds`, each (engine × system) unit runs until its own `budget_seconds` or the deadline. A caller who raises `budget_seconds` to the ceiling lets the first unfinished unit hold the whole run: on #780's list over all seven systems, svd's orthorhombic unit does, and the run never reaches the monoclinic truth. The 30 s default (`indexing/engines.py:296`) under `quick`'s 120 s (`:2345`) is not affected. The issue's table (15 synthetic rows, `4099cbd07`) finds a third of the ceiling per engine, or the 30 s slice, never worse than a unit budget at the ceiling. It ranks three options: (1) `min(budget_seconds, T_search / n_engines)`, (2) `min(budget_seconds, DEFAULT_BUDGET_SECONDS)` under a ceiling, (3) no change, plus a sentence in `INDEX_BUDGET_EXHAUSTED` saying one unit held the ceiling. It recommends 1 with 3's sentence, and leaves per engine against a share of the remaining time open. **Decided 2026-11-17:** the maintainer accepted option 1 with option 3's sentence (the decisions-walk note on #1373). Each (engine × system) unit is capped at `min(budget_seconds, T / n_engines)`, and `INDEX_BUDGET_EXHAUSTED` gains one sentence; the bethanechol benchmark runs alone before that change merges. That settles the "per engine against a share of the remaining time" question too. PR #1373 closes WP-1924 and names #1374 as the maintainer's, with no WP owning it; its claim agrees with the issue. Option 1 is a tier-3 scheduling rule, so it gets its row here beside `DEFAULT_BUDGET_SECONDS` and `QUICK_TOTAL_BUDGET_SECONDS`, and this WP's alone-run of the benchmark covers the check #1374 says WP-1924 still owes: a default-mode `tests.bethanechol_benchmark` against the 2026-10-13 score of −6, since trial_error now honours its budget between the solutions of one base. Checked against the tree at `63d7c120a`: `workflow.run_units` (`indexing/workflow.py:995`) and both constants are where the issue says; the timing table was not re-run (CPU-hours, and the benchmark must run alone).
-
-- **2026-11-02, from [2033](2033-a-declared-z-filters-the-extinction-class.md) (closed):
-  a stale comment on `DENSITY_Z_TOLERANCE`'s consequence.** The `z_candidates` field
-  comment on `ExtinctionScreen` (`schemas/indexing.py`, about line 2547) says two whole Z
-  fit a measured density at Z ≳ 50. The cited 1.5 % tolerance gives two from Z ≈ 33 up
-  (WP-2033's 2026-10-31 entry). Correct the number when this WP tiers that constant.
+- **2026-11-08, from the issue triage (#1374; in PR #1373, WP-1924's close): the share rule under a declared ceiling, decided 2026-11-17.** Under `total_budget_seconds`, each (engine × system) unit runs until its own `budget_seconds` or the deadline. A caller who raises `budget_seconds` to the ceiling lets the first unfinished unit hold the whole run: on #780's list over all seven systems, svd's orthorhombic unit does, and the run never reaches the monoclinic truth. The 30 s default (`indexing/engines.py:296`) under `quick`'s 120 s (`:2345`) is not affected. The issue's table (15 synthetic rows, `4099cbd07`) finds a third of the ceiling per engine, or the 30 s slice, never worse than a unit budget at the ceiling. It ranks three options: (1) `min(budget_seconds, T_search / n_engines)`, (2) `min(budget_seconds, DEFAULT_BUDGET_SECONDS)` under a ceiling, (3) no change, plus a sentence in `INDEX_BUDGET_EXHAUSTED` saying one unit held the ceiling. It recommends 1 with 3's sentence, and leaves per engine against a share of the remaining time open. **Decided 2026-11-17:** the maintainer accepted option 1 with option 3's sentence (the decisions-walk note on #1373). Each (engine × system) unit is capped at `min(budget_seconds, T / n_engines)`, and `INDEX_BUDGET_EXHAUSTED` gains one sentence; the bethanechol benchmark runs alone before that change merges. That settles the "per engine against a share of the remaining time" question too. PR #1373 closes WP-1924 and names #1374 as the maintainer's, with no WP owning it; its claim agrees with the issue. Option 1 is a tier-3 scheduling rule, so it gets its row here beside `DEFAULT_BUDGET_SECONDS` and `QUICK_TOTAL_BUDGET_SECONDS`, and this WP's alone-run of the benchmark covers the check #1374 says WP-1924 still owes: a default-mode `tests.bethanechol_benchmark` against the 2026-10-13 score of −6, since trial_error now honours its budget between the solutions of one base. Checked against the tree at `63d7c120a`: `workflow.run_units` (`indexing/workflow.py:995`) and both constants are where the issue says; the timing table was not re-run (CPU-hours, and the benchmark must run alone). *2026-12-19:* option 1 is built (`indexing/workflow.py:977`, `unit_share`) and #1374 is closed; the alone-run of the benchmark stays with task 7.
 
 - **2026-11-02, from [2013](2013-stale-text-in-the-code-the-manual-move-found.md) (closed).**
   Two follow-ups to the WP-1986 entry below. (1) WP-2013 rewrote the *capping* comments in
@@ -87,17 +132,10 @@ ranking over one population and is the regression gate, not a family.
   no longer holds on `index_pattern`'s path, and `PAWLEY_OVERLAP_FWHM_FRAC` was already
   read by the peak picker (WP-2011 § Tasks holds the ruling owed).
 
-- **2026-10-23, from [1510](1510-what-the-chemist-knows-reaches-the-search.md) (closed):
-  `Z_INTEGER_TOLERANCE` and `INDEX_Z_NOT_INTEGER` (`_audit.py:1155`, `:625`) rest on a
-  volume that misses inorganic cells.** On fluorapatite's true cell the implied Z is 1.14, so
-  the code fires on the right answer. The window misses 7 of 9 known cells measured
-  (WP-2030's table). Hofmann's citation reaches organic and metal-organic crystals only.
-  [2030](2030-a-formulas-volume-window-fits-inorganic-cells.md) owns the rule.
 - **From WP-2002 (2026-10-21, 4th session): tier 2 names seven programs.** `docs/milestones/generality.md` § The rule's tier 2 now reads "by default in an established Rietveld program": GSAS-II, FullProf, TOPAS, RIETAN-FP, BGMN, MAUD and EasyDiffraction, the list rietx-bench runs (the maintainer's instruction). A row resting on a program default names the programs it checked and what each does; a program doing otherwise by default is a dissenter, one without the feature is neither. What each does on peak windows, staging, roughness starts, width limits, dispersion, solver, mode and background seed is in `docs/wp/2002-batch/practice.md`; where each program's manual or source sits is in the maintainer's memory (`foreign-code-sources-on-disk`), and rietx-bench's `tools/` holds BGMN, MAUD, RIETAN-FP and EasyDiffraction's environment beside GSAS-II and FullProf.
 - **From WP-2001 (2026-10-19, PR #1047).** The table is `src/rietx/_audit.py`; this WP's rows are the ones `_audit.WALKED` and `_audit.DEFAULT_SEATS` map to 2007, plus the codes and suggestion rows of its subsystem. Auditing a row means giving it a tier and evidence in place and deleting its line from `UNAUDITED_BASELINE`; `tests/test_audit_table.py` fails until both are done. The walk sees module-level numbers and tuples of numbers only, so a number held in a dict, list or array is audited here by hand: `indexing.engines.SEARCH_PRESETS` holds the `quick` 120 s budget that way.
 - **From WP-2001's generality judge (2026-10-19).** `index_pattern`'s `preset=None` resolves to `DEFAULT_SEARCH_PRESET = "quick"`, a string the walk drops (numbers only), so WP-1042's default has a row only as the `None` it starts from. `SearchSpec` is now a seat, since `spec=None` resolves to it.
-- **From [2014](2014-a-heuristic-meets-the-judge-on-every-path.md)'s filing (2026-10-20): this WP owns `src/rietx/solve/`** (direct-space structure solution), the maintainer's ruling. It holds two module-level numbers today (`solve/cost.py`), and open PR #1016 adds `solve/chemistry.py` with six: `CLASH_FRACTION = 0.8`, `CLASH_SIGMA_ANG = 0.1`, `PRIOR_SHARE_MAX = 0.25`, `DEFAULT_CN = 6`, `INVENTORY_TOL = 0.05`, `PEAK_COUNTS = 1e4`. 2014 adds `"solve": 2007` to `WALKED`; until then these numbers are outside the table. The twelve open outside PRs touching the table (2014 § Context lists them) add indexing rows of their own, tiered at `/pr-review` before they merge, so some of this WP's rows arrive already ruled.
-- **From [2014](2014-a-heuristic-meets-the-judge-on-every-path.md)'s close (2026-10-20, PR #1070).** `"solve": 2007` is in `WALKED`, and `solve/cost.py`'s `NAMED_REFLECTIONS = 5` and `NUISANCE_RCOND = 1e-12` entered at `unaudited` on the baseline: they are this WP's to tier. PR #1016's six `solve/chemistry.py` constants now trip `tests/test_audit_table.py` once it rebases, and CI's new `tests/audit_delta.py` step fails any of them entered at `unaudited`, so they arrive through `/pr-review` step 6b with proposed tiers.
+- **From [2014](2014-a-heuristic-meets-the-judge-on-every-path.md) (2026-10-20, PR #1070): this WP owns `src/rietx/solve/`** (direct-space structure solution), the maintainer's ruling, and `"solve": 2007` is in `WALKED`. Outside PRs add rows here already tiered, since CI's `tests/audit_delta.py` fails a new name entered at `unaudited`. *2026-12-19:* PR #1016 merged with other constants than the six it first named; every solve number and default the walk sees is in the inventory.
 
 - **From WP-2002 (2026-10-19, PR #1050).** 2002's batch class B13 proposes handing 9 `background.diagnostics` constants to this WP, pending the maintainer's ruling: the seven `GHOST_*`, `_ANODE_MATCH_TOL` and `_KBETA`. `flag_ghosts` drops a flagged line from `PeakList.usable()` (`indexing/pick.py` ~55, 96, 191), which is an action, so their tiers are this WP's.
 - **From WP-1986 (2026-10-22, PR #1099), writing the indexing reference.** Two gate behaviours to rule on while tiering. (1) A candidate the ambiguity search never reached gets `geometric_ambiguity` (`indexing/consensus.py:627-632`), a refuting caveat, so under a binding whole-run ceiling every unreached candidate grades `low`; seven comments in `consensus.py`/`workflow.py` call that case *capping*, and `src/rietx/indexing/CLAUDE.md` § The scheduler says the streamed lists treat it as capping. Which is meant decides the wording WP-2013 fixes. (2) `VALIDATION_RESERVE_FRACTION` (`indexing/engines.py:2293-2309`) is there so the first click's shortlist arrives validated, and a default `index_pattern` on the bundled fluorapatite (2026-10-22, Linux `[dev]`, 130.7 s) validated none of its 12 candidates; the default qarr corundum run (121.3 s) entered four systems and ranked the certified R cell first.
@@ -123,19 +161,28 @@ ranking over one population and is the regression gate, not a family.
 
 ## Tasks
 
-- [ ] Inventory: 48 codes and 76 constants with raise site, condition, what it grades or
-      gates, and the dataset it was measured on (the dossier names most).
+- [x] Inventory: 48 codes and 76 constants with raise site, condition, what it grades or
+      gates, and the dataset it was measured on (the dossier names most). *2026-11-16:* 50 codes
+      and 188 module-level numbers (163 the walk sees), plus the 32 defaults, in
+      [`2007-batch/inventory.json`](2007-batch/README.md), generated by its `collate_inventory.py`.
+      *Refreshed 2026-12-19 at `4d5bea8b5`:* 53 codes, 195 numbers (169 the walk sees) and 53
+      defaults at eight seats; 32 new items judged, `INDEX_VOLUME_UNPHYSICAL` dropped.
 - [ ] Tier each per part; de Wolff (1968) M₂₀, Smith & Snyder (1979) F_N and each engine's
       published defaults are tier 2; the rest on evidence. The `quick` preset is a
       default, and its budgets (`QUICK_TOTAL_BUDGET_SECONDS`, `DEFAULT_BUDGET_SECONDS`)
       decide what the shortlist can contain, so they are not answer-invariant: state the
       preset's kind under DESIGN.md § Rules, 1 and tier the budgets like any constant.
       Rule 1's token clause is the case for a bounded first search; the case against is a
-      cell the bound leaves off the list.
-- [ ] `best_or_none()`: a first-kind pick on a second-kind ranking (the record § A pick
+      cell the bound leaves off the list. *2026-11-16:* proposed for every code (per part),
+      constant and default in `2007-batch/judgements.json`; entered in `_audit.py` with the
+      rulings (task 5), since no tier moves before the batch.
+- [x] `best_or_none()`: a first-kind pick on a second-kind ranking (the record § A pick
       on top of a ranking). Confirm no default path calls it, and tier its gate as the
-      margin that makes the top candidate unanimous.
-- [ ] The clash table: grading × gating × the `best_or_none` gate.
+      margin that makes the top candidate unanimous. *2026-11-16:* not confirmed: five
+      default paths call the cell gate and one user-requested GUI route the extinction
+      gate, all presenting or reporting, none applying (`2007-batch/README.md` § Task 3); the gate's rule proposed tier 1 over the grade.
+- [x] The clash table: grading × gating × the `best_or_none` gate. *2026-11-16:* eleven
+      clashes, K1-K11, in [`2007-batch/clashes.md`](2007-batch/clashes.md), each with its question.
 - [ ] The batch to the maintainer; rulings dated into the table.
 - [ ] Approved demotions; a gate that refused now reports.
 - [ ] `tests/test_acceptance_indexing.py` green and the benchmark run once alone on the
@@ -161,6 +208,195 @@ ranking over one population and is the regression gate, not a family.
   J. Appl. Cryst. 12, 60–65.
 
 ## Handover log
+
+- **2026-12-22** — the nine indexing questions went to Mike, as
+  [one comment on #1059](https://github.com/yue-here/rietx/issues/1059#issuecomment-7932029115).
+  Yue approved the post ("5. go", his answer to a brief naming the draft; a ghostshift
+  runner, docs only, PR #2461). One thing in the draft was stale and is corrected:
+  `PEAK_SIGMA_ASSUMED` fires through `peak_diagnostics`, not `assess_peak_list`. `collate_inventory.py` was rerun at `0a8093768` first. Every item has a judgement and
+  `inventory.json` is unchanged, so the README's counts stand. Yue keeps the three questions
+  the 2026-12-20 entry lists.
+  Next: Mike's answers. Then task 5 enters each on its `_audit.py` row, and tasks 6 and 7
+  follow.
+
+- **2026-12-20** — the decision funnel (a ghostshift runner, docs only, PR #2432). The routing
+  the 2026-12-19 entry put to Yue is *settled by Claude under `docs/rulings.md` § Triggers,
+  2026-12-15 and 2026-12-16* ("give Mike his indexing calls"; "decisions on distortion modes,
+  time of flight, and indexing can go to him"). Questions (3) to (8) and (11), and the two the
+  refresh added (`INDEX_WEAK_LINE_RETRY`'s tier-2 row, and whether a lowered `min_volume`
+  silences `INDEX_VOLUME_TOO_SMALL`), go to Mike on #1059. Yue keeps three, each on a trigger
+  of his own: (2) reads a meaning into his 2026-10-21 ruling and changes the CLI's and the GUI's
+  output; (9) reads a meaning into `generality.md` § The rule's seven programs; (10) is
+  `background.diagnostics`, outside indexing, and its constants set a warning's threshold
+  (CONTRIBUTING.md § A heuristic needs its tier). Premise re-checked at `2bf9decda`: the routing
+  was the only call; no question has been answered since 12-19. The post itself is public, so
+  it waits on Yue's approval; the draft (nine questions, each with its `file:line`) is held
+  with the shift's batch for him.
+  Next: Yue approves the post; then the 2026-12-19 entry's *Next*.
+
+- **2026-12-19** — the inventory refresh, PR #2392 (a ghostshift runner, unattended).
+  Indexing's audit inventory is current again. The 2026-11-16 snapshot had fallen behind by 32
+  items and one removed code, not the twelve the last entry counted, so the script that builds it
+  refused to run. Every new item had arrived already tiered by its own WP. This session wrote a
+  judgement for each, checked its evidence and proposed the tier it carries, so no proposal
+  moved. Two judgements add a question, and one finds that the trial-and-error engine's memory
+  cap owes the same benchmark row as the two dichotomy caps. No tier, value or behaviour changed.
+  Two code comments that contradicted a ruling or the arithmetic were corrected.
+  *Done.* `0cf08dc00`: 32 judgements added to `2007-batch/judgements.json`, the gone
+  `INDEX_VOLUME_UNPHYSICAL` dropped (WP-2249 split it), its stale text in three other judgements
+  updated, `inventory.json` regenerated, the README's counts rewritten at `4d5bea8b5` with a
+  note on `MAX_SEEN`. `cf04a3d23`: `DEFAULT_MIN_VOLUME`'s comment no longer calls the 15 Å³
+  floor physical, and `ExtinctionScreen.z_candidates`' comment says Z ≳ 33, as
+  `extinction.py` already did (1.5 % tolerance: two whole Z fit from Z = 33 up). The
+  `### Inherited` pruned in the same commit: the `DENSITY_Z_TOLERANCE` comment entry (done)
+  and the `Z_INTEGER_TOLERANCE` entry (both names gone since WP-2030) deleted, the two WP-2014
+  entries folded into one (PR #1016 merged), #1374's share rule marked built
+  (`workflow.py:977`), `MAX_SEEN` added to the caps entry. No task box changed: task 1 was
+  ticked and carries a dated note; tasks 2 and 5 to 9 wait on rulings.
+  *Measured.* `collate_inventory.py` at `4d5bea8b5`: 53 codes at 63 raise sites, 195
+  module-level numbers (169 the walk sees), 53 defaults at eight seats, 53 suggestion rows,
+  90 questions. Fast selection on `cf04a3d23` (the pushed tree less this entry), Mac darwin arm64, `.venv`
+  `[dev]`, Python 3.12, `-n auto`: 18882 passed, 582 skipped, 31 xfailed in 1147 s. The branch adds no
+  test, so no count moved by it.
+  *Not done, on purpose.* No `/code-review`: a runner may not run it, and the `src/` diff is two
+  comments, read whole. No generality judge: the branch touches no `_audit.py` row and adds no
+  heuristic; the proposals go to the judge with the batch. No acceptance run or benchmark: no
+  engine's behaviour moved. #1059 (open) is Mike's claim on this WP from 2026-10-26, starting
+  after the gate ruling; this refresh is bookkeeping and leaves that claim standing.
+  *Gotchas.* This Mac's `python3` is 3.9, and `wp_index.py` needs `.venv/bin/python`
+  (`write_text(newline=)`). The unjudged count grows about weekly, so rerun the script just
+  before the batch is sent.
+  *Decision for Yue: send the batch, and to whom.*
+  (1) Source: task 5 of this WP and the ten open questions, (2) to (11), in the 2026-11-16 entry
+  below. A ghostshift runner (Claude) wrote both; the routing below is this session's.
+  (2) The decision: approve posting indexing's tier questions to Mike on #1059 (his claim on this
+  WP), and keep three of them yourself. Trigger: a public post waits for your approval, and the
+  three read into your own rulings.
+  (3) Why it matters: the audit gives each rule indexing applies on its own a source. That is
+  physics, a published method or program default, or rietx's own choice, which then needs
+  evidence across unrelated datasets or is demoted to a report. The batch holds 90 questions;
+  ten of them decide the rest. Until they are answered, every later task of this WP waits: no
+  tier is entered, no refusing gate becomes a report, and the benchmark does not run. Nothing a
+  user sees changes meanwhile. Moderate.
+  (4) Aim: the generality milestone, so that a cell rietx ranks first rests on rules a user can
+  look up, for every user of `index_pattern`.
+  (5) Options. (a) Mike gets the indexing questions, (3) to (8), (11) and the two added today,
+  and you keep (2), (9) and (10). (b) You take the whole batch. (c) Do nothing; the WP stays
+  blocked. Dropped: one post per question, which costs Mike ten threads.
+  (6) Practice: not applicable to a routing call.
+  (7) Recommendation: (a), a clear call. Your 2026-12-15 ruling gives Mike `src/rietx/indexing/`
+  and `index_pattern`'s defaults and validation. The three kept questions fall on your own
+  triggers. (2) changes what every user sees: the printed `CELL:` line, the command-line exit
+  code and the GUI's badge. It also asks what the 2026-10-21 ruling on PR #939 meant by "no
+  default path". (9) asks whether the generality rule's seven Rietveld programs admit indexing
+  programs' published defaults (DICVOL, ITO, TREOR, McMaille) as tier 2. (10) concerns
+  constants in `background.diagnostics`, outside indexing (WP-2002's hand-over). Your pick
+  flips if your delegation was meant to cover indexing's printed result too; then (2) goes to
+  Mike.
+  *Next.* Yue answers the routing above. Then a session drafts the #1059 post for his approval:
+  the indexing questions with their `file:line`, read off `judgements.json` and `clashes.md`.
+  Rulings are entered into `_audit.py` with "Ruled by Mike on PR #N" (task 5), demotions follow
+  (task 6), and the acceptance file and the benchmark run once alone on that tree (task 7).
+  `MAX_SEEN`, `MAX_HARVEST` and `MAX_GRID_BYTES` each still owe a benchmark row under the
+  search-heuristic clause.
+
+- **2026-12-07** — repair, and the merge of PR #1591 (a ghostshift runner, close-only
+  PR #2065). Part 1 is now on `main`: the inventory, the proposed tiers, the
+  `best_or_none` call sites and the clash table, all under `docs/wp/2007-batch/`. No tier,
+  value or code moved with it, so nothing a user sees has changed. The WP stays open: five
+  tasks remain, and the first of them is the refresh the 2026-11-24 note asks for. The
+  session-start hook flagged this WP because Yue's 2026-12-03 ruling was committed with no
+  dated entry; the reconstruction below records it.
+  *Done.* PR #1591 merged on 2026-12-07 as `a6ca3018b`. Its last commits were Mike's
+  review round of 2026-11-24 (`16b90aac2`, recorded in the 2026-11-16 entry's dated note)
+  and a merge of `main` on 2026-12-06 (`cf5767c78`). Status line dated. No task box
+  changed: tasks 1, 3 and 4 were ticked by the PR itself, and tasks 2 and 5 to 9 are open.
+  *Next.* Refresh the inventory first. `collate_inventory.py` stops on twelve items that
+  landed after its snapshot, so they need judgements and a rerun with updated counts. Then
+  send the batch, questions (2) to (11), to the maintainer. The volume caveats need no
+  question, since Yue ruled them on 2026-12-03 (below).
+
+- **2026-12-03** — (reconstructed post hoc) one commit, `6bc033100` (Yue's session). It
+  records Yue's ruling on #1999 in the `### Inherited` entry on the volume caveats.
+  Ruling B: both caveats cap a candidate's grade and neither refutes it, so both leave
+  `INDEX_REFUTING_CAVEATS`. The small side's label is wrong for real one-atom cells under
+  15 Å³, so its follow-up brings Yue a corrected label. The commit added no handover entry,
+  and the diff does not say why. WP-2249 built the ruling on 2026-12-05 (`ff665d447`).
+
+- **2026-11-16** — part 1, up to the batch, in PR #1591 (ghostshift runner, unattended).
+  Indexing's audit now has a measured inventory instead of a count: 50 codes, 188 module-level
+  numbers (25 of them in tables the audit walk cannot see) and 32 defaults, each with what it
+  decides, where it was measured and a proposed tier. Most of indexing's numbers are rietx's own:
+  102 of 188 propose tier 3, against 20 tier 2 and 53 tier 1. The WP's premise that no default path
+  calls `best_or_none()` does not hold: five default paths call `IndexingResult.best_or_none`, all to
+  present or report a pick, none to apply one; a sixth call, the GUI's user-requested extinction
+  route, calls `ExtinctionScreen.best_or_none`, and has since before the ruling whose grounds say no
+  default path calls that pick. The clash table finds eleven places where one
+  grading or gating rule decides what another reads, the largest being that a single result-level
+  fact (the panel's disagreement) and the never-asked ambiguity check each refute every candidate
+  they touch. No tier, value or code moved: everything here waits on the maintainer's batch.
+  *Done*: `docs/wp/2007-batch/` after `2005-batch/` and `2006-batch/`: `collate_inventory.py` (the
+  tree by AST, refusing an item with no judgement), `judgements.json` (the hand-written part, with
+  89 questions), `inventory.json`, `README.md` (counts, § Task 3 on `best_or_none`) and
+  `clashes.md` (K1-K11). Tasks 1, 3 and 4 ticked; task 2's tiers proposed, entered with the
+  rulings. The proposals came from four read-only lanes, one per slice, run in parallel because
+  none touched the tree; the clash table from a fifth. A read-only review subagent stood in for
+  `/code-review` (a ghostshift runner may not run it): its two must-fix findings (the audit
+  table's `Row("CODE", "code")` read as 50 false raise sites; a derived number the walk sees
+  dropped) and four should-fix findings were taken in `d7b605611`; of its four nits, all taken.
+  *Measured*: Bethanechol benchmark, whole protocol, `python -m tests.bethanechol_benchmark` on `bc77a934e` (the branch changes no `src/`), a shared Linux x86_64 workstation (Python 3.12 venv, one pinned core): default −3 (Bb, E, F rank 1; Db rank 2), manual −2, global −5 over 20 runs, ceiling +8, 3735 s. Against the 2026-10-13 default −6 (Linux) it is no worse, and it equals WP-1959's macOS −3. No nightly runs this benchmark, so there is no nightly ranking to compare. It did not run alone: the machine carried load 12-23 from other sessions, WP-2110's own bethanechol run until about 12:35Z and this branch's fast suite; with wall-clock budgets a quiet machine can only find more.
+  Clash measurements (Mac, darwin arm64, `.venv` `[dev]`, `clashes.md` header): a synthetic cubic
+  run, 10.3 s, and a default `quick` run on qarr corundum, 107.3 s, 12 candidates listed, 4
+  validated and checked, all 12 `low` with `fom_panel_disagrees` on every row. Fast selection on
+  a Linux x86_64 workstation (Python 3.12 venv, `-n 4`): 14850 passed, 280 skipped, 32 xfailed in 948 s, at `d7b605611`; 8.6 GB peak. The branch adds no test.
+  *Forward*: the benchmark WP-1924 owed went to its `### Inherited`; clash K5 to WP-2112's. The
+  lanes measurement (`session_usage.py lanes`) found no lane under this session id, since the lanes
+  ran as background agents; their cost is not in this entry.
+  *Not done, on purpose*: the `### Inherited` was not pruned, because open PR #1471 adds an entry
+  at its head; two of its entries are stale and say so here instead. `Z_INTEGER_TOLERANCE` and
+  `INDEX_Z_NOT_INTEGER` are gone (WP-2030, PR #1237). Of PR #1016's six `solve/chemistry.py`
+  numbers none is in the tree. The `DENSITY_Z_TOLERANCE` comment fix (`schemas/indexing.py:2590`
+  says Z ≳ 50; the arithmetic gives two whole Z from Z ≈ 33.5) waits for its tier, as that entry
+  asks, and because open PR #1579 edits the same file. No generality judge: the branch touches no
+  row of `_audit.py` and adds no heuristic; the proposals go to the judge with the batch.
+  *Questions for the maintainer* (task 5's batch; each has its `file:line` in `judgements.json` or
+  `clashes.md`): (1) *Ruled by Yue 2026-11-16: "(a) RUN 2005-2007 now"
+  (`docs/milestones/generality.md:368`), so the batch does not wait for the gate after WP-2004.* (2) `IndexingResult.best_or_none()` on five
+  default paths (README § Task 3): keep the printed `CELL:` line, the CLI's exit code and the GUI's
+  badges, or show the ranking alone? And `EXTINCTION_SCREEN_UNRELIABLE`'s approved grounds ("no
+  default path calls the pick", `_audit.py:684`): one user-requested GUI route calls
+  `ExtinctionScreen.best_or_none` (`gui/session.py:2803`), and has since WP-1027 (2026-08-01), before
+  the 2026-10-21 ruling, so nothing has moved since. Did the ruling's "no default path" mean to
+  exclude a screen the user asks for (K7)? (3) A candidate the ambiguity check
+  never reached refutes rather than caps (K1, K8; WP-1986's item). (4) A validation fit that raises
+  refutes the candidate, against WP-2076's rule and the code's own help text (K2). (5)
+  `fom_panel_disagrees` is one fact about the list that refutes every candidate on it (K9). (6)
+  `INDEX_DATA_INSUFFICIENT`'s per-degree-of-freedom and σ(Q)/Q arms still refuse a search on a
+  fitted list, against "gates report, never refuse". (7) The `quick` budgets are tier 3, measured
+  on high-symmetry families only. *Answered in part:* Yue accepted #1374's share rule on 2026-11-17 (each
+  (engine × system) unit is capped at `min(budget_seconds, T / n_engines)`, WP-1924); the budgets'
+  tier is still open. (8) `MIN_AGREEMENT`
+  as the grade floor is an action with a named dissenter (a one-program indexer accepting on
+  M₂₀). (9) Do the indexing programs' published defaults (DICVOL, ITO, TREOR, McMaille) count as
+  tier 2 when the rule names seven Rietveld programs? Six tier-2 proposals cite them. (10) The B13
+  hand-over of the eight ghost constants is still unruled. (11) Should `index_pattern` name an
+  assumed σ on a positions list (`PEAK_SIGMA_ASSUMED`)? Two physics questions are written, not
+  decided: `DEFAULT_MIN_D_AXIS` excludes small hexagonal cells, and `svd.MAX_BOX_INDEX` drops a
+  trial cell longer than about 40 d_min without a report.
+  *Gotchas*: the indexing programs' manuals are cited through `docs/practice.md` only. A lane's
+  `read_by` list is by full name since the review: a bare-name match merged unrelated modules.
+  Next: refresh the inventory (twelve items landed before this branch's base `6c3a2db5e` have no judgement;
+  see the 2026-11-24 note below), then the maintainer answers (2) to (11) in the batch; then enter the ruled tiers into `_audit.py` (deleting each from
+  `UNAUDITED_BASELINE`), demote what is ruled demoted, and run the acceptance file and the
+  benchmark once more on that tree.
+  *2026-11-24 (review round on #1591):* questions (1) and (7) are settled as marked above, so the next
+  session does not ask them again. The inventory is a snapshot of `94a35558b` (2026-11-16): on the
+  current tree `collate_inventory.py` stops with `no judgement for:` on twelve items, namely the codes
+  `INDEX_WEAK_LINE_RETRY` (WP-2078) and `K_SEARCH_PARTNER` (WP-1418), `engines.WEAK_LINE_RETRY_FLOOR`,
+  `kvector._BLOCK`, `_CHUNK` and `_PAD`, and the `budget` and `harmonics` defaults of `kgrid_null`,
+  `kgrid_positions`, `score_kgrid` and `score_kvector`. Owed before task 5 is sent: judgements for
+  those twelve (the `K_SEARCH_PARTNER` and `kvector` tiers are the contributor's to write), a rerun,
+  and updated counts, as WP-2005's inventory was refreshed (`3d24c97dc`).
 
 - **2026-10-18** — created, from the milestone's opening session, split out of the
   readers' WP on the second review's sizing.

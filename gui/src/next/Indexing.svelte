@@ -21,9 +21,10 @@
    * The peak list is a project artifact (`peaks.json`, WP-1027), so the panel
    * reads it from `GET /api/peaks` and every verb answers with the new list,
    * which is handed up for the Pattern graph's marks. The panel owns the
-   * verbs: the plot's gestures reach them through `edit`, and ⌘Z and ⇧⌘Z
-   * step through the server's stack of stored lists (interaction rule 10),
-   * since the list lives outside the history tree.
+   * verbs: the plot's gestures reach them through `edit`, and the window's
+   * ⌘Z and ⇧⌘Z (`undo.ts`) step through the server's stack of stored lists
+   * (interaction rule 10), since the list lives outside the history tree;
+   * `onedit` tells the window of each step pushed.
    */
   import { onMount } from "svelte";
 
@@ -34,8 +35,10 @@
     filterPeaks, formatIntensity, formatPosition, groupRows, intensityScale, nearestRow,
     type PeakEdit, type PeakFilter, type PeakRow, type PeaksPayload,
   } from "../lib/peaks";
+  import { levelWord } from "../lib/report";
   import type { Step } from "../lib/workflows";
   import type { Say } from "./console";
+  import { tip } from "../lib/keys";
 
   let {
     step = 0,
@@ -47,7 +50,9 @@
     onframe = () => {},
     onstep = () => {},
     onfitgroups = () => {},
+    onedit = () => {},
     selected = $bindable(null),
+    hovered = $bindable(null),
   }: {
     step?: number;
     steps: readonly Step[];
@@ -63,9 +68,15 @@
     /** the Fit step's windows: the groups to draw, the one chosen, and how
      *  many the list holds */
     onfitgroups?: (groups: number[], focused: number | null, total: number) => void;
+    /** an edit went on the server's undo stack, so the window's undo knows
+     *  its turn (`undo.ts`) */
+    onedit?: () => void;
     /** the row chosen in the table, bound to the shell, which marks its line
      *  on the Pattern graph; a pick clears it, as the rows are renumbered */
     selected?: number | null;
+    /** the row under the pointer, bound to the shell: the Pattern graph rings
+     *  its line, and a pointer on a lens there lights the row (row 55) */
+    hovered?: number | null;
   } = $props();
 
   let payload = $state.raw<PeaksPayload | null>(null);
@@ -74,10 +85,6 @@
   let filter = $state<PeakFilter>("all");
   /** rows ticked or unticked since the filter was chosen (call 22) */
   let keep = $state<Set<number>>(new Set());
-  /** the flags rietx had on a line a person ticked, for its note: the
-   *  overrule drops them (`set_flags(..., use_for_indexing=True)`), and the
-   *  stored list does not remember them (WP-2240 § Inherited) */
-  let overruled = $state<Map<number, string[]>>(new Map());
   let asking = $state(false);
   let settingsOpen = $state(false);
   /** the picker's options as typed: the 2θ range's two ends are text, so a
@@ -91,15 +98,17 @@
   let table: HTMLTableElement | undefined = $state();
 
   const rows = $derived(payload?.peaks ?? null);
+  /** the flags that leave a line out: only these make a tick an overrule */
   const unusable = $derived(new Set(payload?.unusable_flags ?? []));
   const imax = $derived(rows ? intensityScale(rows) : 0);
   const nUsed = $derived(rows ? rows.filter((p) => p.usable).length : 0);
   const shown = $derived(rows ? filterPeaks(rows, filter, keep) : []);
   /** what picking again would replace: lines added, moved or left out by a
-   *  person, and the lines they ticked over rietx's flags */
+   *  person, and the lines they ticked over rietx's flags (each row's stored
+   *  `overruled`, WP-2329) */
   const edits = $derived(rows
-    ? rows.filter((p) => p.origin !== "fitted" || p.flags.includes("excluded")).length
-      + overruled.size : 0);
+    ? rows.filter((p) => p.origin !== "fitted" || p.flags.includes("excluded")
+        || (p.overruled?.length ?? 0) > 0).length : 0);
   const range = $derived.by((): [number, number] | null | "bad" => {
     if (!lo.trim() && !hi.trim()) return null;
     const a = Number(lo), b = Number(hi);
@@ -149,12 +158,12 @@
 
   /** Run one verb. An add or a removal renumbers the list, so everything
    *  this panel keys by row number (the chosen row, the rows kept in a
-   *  filtered list, the overrule notes) follows its line by 2θ: `follow`
+   *  filtered list) follows its line by 2θ: `follow`
    *  names the 2θ to choose instead, `moved` where a moved line went, and
    *  `gone` a removed line. */
   function verb(run: () => Promise<unknown>, follow?: number | null,
                 { moved, gone }: { moved?: { index: number; to: number }; gone?: number } = {},
-  ): Promise<boolean> {
+                step = true): Promise<boolean> {
     working = true;
     const at = new Map(rows?.map((r) => [r.index, r.two_theta]) ?? []);
     if (moved) at.set(moved.index, moved.to);
@@ -164,18 +173,16 @@
       try {
         took(await run() as PeaksPayload);
         selected = rowAt(follow === undefined ? was : follow);
+        // the hovered line follows its 2θ too, or the plot rings another line
+        if (hovered != null) hovered = rowAt(at.get(hovered));
         const kept = new Set<number>();
         for (const i of keep) {
           const j = rowAt(at.get(i));
           if (j != null) kept.add(j);
         }
         keep = kept;
-        const notes = new Map<number, string[]>();
-        for (const [i, flags] of overruled) {
-          const j = rowAt(at.get(i));
-          if (j != null) notes.set(j, flags);
-        }
-        overruled = notes;
+        // every verb but a step along the stack pushes a step onto it
+        if (step) onedit();
         return true;
       } catch (exc) {
         say("refusal", `refused: ${(exc as Error).message}`);
@@ -195,7 +202,6 @@
       ...(range ? { two_theta_range: range } : {}),
     };
     if (await verb(() => api.pickPeaks(body))) {
-      overruled = new Map();
       keep = new Set();
       selected = null;
       asking = false;
@@ -218,15 +224,9 @@
     if (!(await setUse(row, box.checked))) box.checked = row.usable;
   }
 
-  async function setUse(row: PeakRow, on: boolean): Promise<boolean> {
-    const hard = row.flags.filter((f) => unusable.has(f) && f !== "excluded");
+  function setUse(row: PeakRow, on: boolean): Promise<boolean> {
     keep = new Set([...keep, row.index]);
-    if (!(await verb(() => api.flagPeak(row.index, { use_for_indexing: on })))) return false;
-    const next = new Map(overruled);
-    if (on && hard.length) next.set(row.index, hard);
-    else if (!on) next.delete(row.index);
-    overruled = next;
-    return true;
+    return verb(() => api.flagPeak(row.index, { use_for_indexing: on }));
   }
 
   /** One edit from the plot or the typed row. A move chooses the line where
@@ -252,15 +252,12 @@
     return row ? setUse(row, e.on) : false;
   }
 
-  /** Step back or forward through the stored lists. The session's notes on
-   *  overruled lines are kept only for lines still used. */
+  /** Step back or forward through the stored lists; each list carries its
+   *  own overrules. */
   async function travel(back: boolean): Promise<boolean> {
     if (busy || working) return false;
-    const ok = await verb(back ? api.undoPeaks : api.redoPeaks);
-    if (ok) {
-      overruled = new Map([...overruled].filter(([i]) => rows?.find((r) => r.index === i)?.usable));
-      keep = new Set();
-    }
+    const ok = await verb(back ? api.undoPeaks : api.redoPeaks, undefined, {}, false);
+    if (ok) keep = new Set();
     return ok;
   }
 
@@ -278,18 +275,6 @@
 
   export function canRedo(): boolean {
     return !busy && !working && (payload?.redo ?? 0) > 0;
-  }
-
-  /** ⌘Z and ⇧⌘Z while the workflow is up, outside a text field, which keeps
-   *  its own undo (as the Plan tab's keys do). */
-  function keydown(event: KeyboardEvent) {
-    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== "z") return;
-    const target = event.target as HTMLElement | null;
-    if (target?.closest?.("input, textarea, select, .cm-editor, [role=dialog]")) return;
-    event.preventDefault();
-    // past either end of the stack the key does nothing, as in an editor,
-    // rather than asking the server for a refusal
-    if (event.shiftKey ? canRedo() : canUndo()) void travel(!event.shiftKey);
   }
 
   const addAt = $derived(addText.trim() === "" ? null : Number(addText));
@@ -320,8 +305,11 @@
       const key = `peak_origins:${row.origin}`;
       out.push({ key, text: labelFor(corpus, key) });
     }
-    const over = overruled.get(row.index);
-    if (over && row.usable) {
+    // the stored overrule (WP-2329), said only while the line is used, and
+    // only for flags that left it out: the server also records an
+    // informational flag a `flags` edit removed, which no tick overruled
+    const over = (row.overruled ?? []).filter((f) => unusable.has(f));
+    if (over.length && row.usable) {
       out.push({ key: null, text: `used by you over “${over.map((f) => labelFor(corpus, `peak_flags:${f}`)).join(", ")}”` });
     }
     for (const f of row.flags) out.push({ key: `peak_flags:${f}`, text: labelFor(corpus, `peak_flags:${f}`) });
@@ -365,24 +353,24 @@
   <div class="field">
     <span class="label">2θ range</span>
     <input class="num" inputmode="decimal" placeholder="default" bind:value={lo}
-      aria-label="Lowest 2θ" {disabled} />
+      aria-label="Lowest 2θ" {disabled} title="Pick no peak below this 2θ" />
     <span class="muted">to</span>
     <input class="num" inputmode="decimal" placeholder="default" bind:value={hi}
-      aria-label="Highest 2θ" {disabled} />
+      aria-label="Highest 2θ" {disabled} title="Pick no peak above this 2θ" />
     <span class="muted">°</span>
   </div>
   <div class="field">
     <span class="label">Shoulders</span>
-    <label class="check"><input type="checkbox" bind:checked={shoulders} {disabled} /> Look for shoulders</label>
+    <label class="check"><input type="checkbox" bind:checked={shoulders} {disabled}
+      title="Also pick a peak that shows only as a shoulder on another" /> Look for shoulders</label>
   </div>
   <div class="field">
     <span class="label">Contamination</span>
-    <label class="check"><input type="checkbox" bind:checked={contamination} {disabled} /> Flag Kβ and tungsten lines</label>
+    <label class="check"><input type="checkbox" bind:checked={contamination} {disabled}
+      title="Mark lines that Kβ or tungsten radiation would explain" /> Flag Kβ and tungsten lines</label>
   </div>
   {#if range === "bad"}<p class="bad">Type both ends of the 2θ range, or neither.</p>{/if}
 {/snippet}
-
-<svelte:window onkeydown={keydown} />
 
 <div class="steppane" class:gone={step >= 2}>
   {#if !steps[step]?.built}
@@ -395,12 +383,12 @@
       {@render options()}
     </div>
     <div class="foot">
-      <button onclick={pick} disabled={disabled || range === "bad"}>
+      <button onclick={pick} disabled={disabled || range === "bad"} title="Find the peaks in the pattern">
         {working ? "Picking peaks…" : "Pick peaks"}</button>
     </div>
   {:else if step > 0 && payload && !rows}
     <div class="body">
-      <p class="empty"><button class="ghost" onclick={() => onstep(0)}>Pick peaks first</button></p>
+      <p class="empty"><button class="ghost" onclick={() => onstep(0)} title="Go back to the Pick peaks step">Pick peaks first</button></p>
     </div>
   {:else if step === 1 && rows}
     <!-- 2. Fit peaks: each overlap group's window fit, drawn in the Peaks
@@ -410,7 +398,8 @@
         <span class="segmented" role="group" aria-label="Groups shown">
           {#each [["look", "To look at", nLook], ["all", "All groups", groupList.length]] as [id, word, n] (id)}
             <button class:on={groupFilter === id} aria-pressed={groupFilter === id}
-              onclick={() => chooseGroups(id as "look" | "all")}>{word}
+              onclick={() => chooseGroups(id as "look" | "all")}
+              title={id === "all" ? "List every group of peaks" : "List only the groups whose fit needs a look"}>{word}
               <span class="count" style:min-width="{String(groupList.length).length}ch">{n}</span></button>
           {/each}
         </span>
@@ -445,7 +434,8 @@
             <!-- each count holds the room of the longest, so a tick that
                  shortens a count moves nothing (principle 4) -->
             <button class:on={filter === id} aria-pressed={filter === id}
-              onclick={() => choose(id as PeakFilter)}>{word}
+              onclick={() => choose(id as PeakFilter)}
+              title={id === "all" ? "List every line" : id === "used" ? "List only the lines the search uses" : "List only the lines left out of the search"}>{word}
               <span class="count" style:min-width="{String(rows.length).length}ch">{n}</span></button>
           {/each}
         </span>
@@ -457,11 +447,15 @@
         </thead>
         <tbody>
           {#each shown as row (row.index)}
-            <tr class:off={!row.usable} class:sel={selected === row.index} data-row={row.index}
+            <tr class:off={!row.usable} class:sel={selected === row.index}
+              class:lit={hovered === row.index} data-row={row.index}
+              onpointerenter={() => (hovered = row.index)}
+              onpointerleave={() => { if (hovered === row.index) hovered = null; }}
               onclick={(ev) => { if (!(ev.target as HTMLElement).closest("label")) frame(row); }}>
               <td class="ck"><label><input type="checkbox" checked={row.usable} {disabled}
                 aria-label="Use {formatPosition(row.two_theta, null).value}° in the search"
-                onchange={(ev) => use(row, ev.target as HTMLInputElement)} /></label></td>
+                onchange={(ev) => use(row, ev.target as HTMLInputElement)}
+                title={row.usable ? "Leave this line out of the search" : "Use this line in the search"} /></label></td>
               <td class="r num">{formatPosition(row.two_theta, null).value}<span class="u">°</span></td>
               <td class="r num">{row.d.toFixed(4)}{" "}<span class="u">Å</span></td>
               <td class="r num">{formatIntensity(row.intensity, imax, row.flags)}</td>
@@ -475,7 +469,8 @@
             <td class="ck"></td>
             <td class="r"><input class="num" inputmode="decimal" placeholder="2θ" bind:value={addText}
               aria-label="Add a line at 2θ" {disabled}
-              onkeydown={(e) => e.key === "Enter" && typedAdd()} /><span class="u">°</span></td>
+              onkeydown={(e) => e.key === "Enter" && typedAdd()}
+              title={tip("Type the 2θ of a line to add", "enter")} /><span class="u">°</span></td>
             <td colspan="3"><button class="ghost" {disabled} onclick={typedAdd}
               title="Add a line at this 2θ and fit its group">Add</button>
               {#if addAt != null && !Number.isFinite(addAt)}<span class="bad">Type a number.</span>{/if}</td>
@@ -484,21 +479,22 @@
       </table>
       {#if payload?.diagnostics?.length}
         <details class="notes">
-          <summary>Notes from the picker ({payload.diagnostics.length})</summary>
+          <summary title="Show or hide what the peak picker reported">Notes from the picker ({payload.diagnostics.length})</summary>
           {#each payload.diagnostics as d, i (i)}
-            <p class="dg"><b>{d.level === "warning" || d.level === "error" ? "Warning." : "Note."}</b> {d.message}</p>
+            <p class="dg"><span class="lvl" data-level={d.level}>{levelWord(d.level)}</span> {d.message}</p>
           {/each}
         </details>
       {/if}
       <details class="notes" bind:open={settingsOpen}>
-        <summary>Picking settings</summary>
+        <summary title="Show or hide the peak picker's settings">Picking settings</summary>
         {@render options()}
         <div class="field">
           {#if asking}
             <span class="why">Picking again replaces the list, with the {edits}
               line{edits === 1 ? "" : "s"} you added, moved or ruled on.</span>
-            <button class="ghost" onclick={() => (asking = false)}>Cancel</button>
-            <button onclick={pick} disabled={disabled || range === "bad"}>Pick peaks</button>
+            <button class="ghost" onclick={() => (asking = false)} title="Keep the lines as they are">Cancel</button>
+            <button onclick={pick} disabled={disabled || range === "bad"}
+              title="Pick the peaks again. This replaces the lines.">Pick peaks</button>
           {:else}
             <button class="ghost" onclick={pickAgain} disabled={disabled || range === "bad"}
               title="Run the picker again over the whole pattern with these settings">Pick peaks</button>
@@ -603,7 +599,7 @@
     background: var(--bg);
     border-bottom: 1px solid var(--line);
     text-align: left;
-    font-weight: 500;
+    font-weight: 400;
     color: var(--muted);
     white-space: nowrap;
   }
@@ -625,7 +621,6 @@
 
   .lines .ck input {
     margin: 0;
-    accent-color: var(--accent-ink);
   }
 
   .lines tbody tr {
@@ -637,6 +632,11 @@
     .lines tbody tr:hover td {
       background: var(--hover);
     }
+  }
+
+  /* the row whose lens the pointer is over on the Pattern graph (row 55) */
+  .lines tbody tr.lit td {
+    background: var(--hover);
   }
 
   .lines tr.add td {
@@ -691,9 +691,17 @@
     white-space: normal;
   }
 
-  .dg b {
-    font-weight: 500;
+  /* a note's level is a word in its level's ink, as History draws a code */
+  .dg .lvl {
     color: var(--fg);
+  }
+
+  .dg .lvl[data-level="warning"] {
+    color: var(--warn);
+  }
+
+  .dg .lvl[data-level="error"] {
+    color: var(--bad);
   }
 
   .why {

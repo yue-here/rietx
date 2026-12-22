@@ -993,6 +993,38 @@ def test_a_cut_search_is_bounded_over_the_points_it_scored():
     assert b.thresholds == tuple(math.log10(3 * st.n_points / 0.05) for st in strata[:3])
 
 
+def test_a_search_cut_inside_a_stratum_is_bounded_over_its_partial_count(monkeypatch):
+    """A cut inside a stratum counts the k it scored there, not the stratum's size.
+
+    The cut is made as in ``test_a_budget_expiring_inside_a_stratum_stops_within_one_block``:
+    the third block of the largest stratum, so two of its blocks are scored."""
+    monkeypatch.setattr(kvector, "_CHUNK", 7)
+    strata = kgrid_strata("P n m a", denominator=8)
+    blocks = _blocks(strata, 7)
+    big = max(strata, key=lambda s: s.n_points)
+    stop = next(i for i, b in enumerate(blocks) if b[0] == big.name) + 2
+    names = [s.name for s in strata]
+    at = names.index(big.name)
+    assert at > 0 and big.n_points > 3 * 7       # whole strata before it, and a real cut
+    cut = score_kgrid(_planted(PNMA, K_LINE, 6, 13), PNMA, strata, radius=RADIUS,
+                      band_deg=BAND, budget=_ReadsLeft(stop))
+    assert cut.strata_cut == ((big.name, 14, big.n_points),)
+    n_s = (*(st.n_points for st in strata[:at]), 14)
+    total, n_strata, alpha = sum(n_s), len(n_s), 0.05
+    assert total == len(cut.rows)
+    for weighting in ("flat", "stratum"):
+        b = kgrid_bound(cut, alpha=alpha, weighting=weighting)
+        assert b.strata == (*names[:at], big.name)
+        assert b.n_scored == n_s and b.n_total == total
+        if weighting == "flat":
+            assert b.thresholds == tuple(math.log10(total / alpha) for _ in n_s)
+        else:
+            assert b.thresholds == tuple(math.log10(n_strata * n / alpha) for n in n_s)
+        # Boole's sum closes on alpha with the cut stratum's partial count
+        assert sum(n * 10.0 ** -t for n, t in zip(b.n_scored, b.thresholds)) == \
+            pytest.approx(alpha, rel=1e-12)
+
+
 def test_the_bound_needs_its_arguments_and_something_scored():
     strata = kgrid_strata("P n m a", denominator=4)
     grid = score_kgrid([30.0, 50.0], PNMA, strata, radius=RADIUS, band_deg=BAND)

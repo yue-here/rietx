@@ -12,7 +12,9 @@
  * kept.
  */
 import type { EngineEvent } from "../lib/stream";
-import { sortByX, type Rung, type SeriesEntry, type SeriesPattern } from "../lib/series";
+import {
+  sortByX, type Rung, type SeriesAgreement, type SeriesEntry, type SeriesPattern,
+} from "../lib/series";
 
 /** The 2θ span every member covers between them, low end first. */
 export function spanOf(patterns: readonly SeriesPattern[]): [number, number] | null {
@@ -28,9 +30,68 @@ export function inOrder(patterns: readonly SeriesPattern[]): boolean {
   return order.every((p, i) => p === patterns[i]);
 }
 
-/** The axis's first word, for "Sort by T": the name without its unit. */
+/** The axis's name without its unit, for "Sort by Temperature": a label is
+ *  typed as "Name (unit)", so the name is everything before a closing
+ *  parenthesised part, and a name of several words keeps them all
+ *  ("Applied load (MN)" sorts by "Applied load"). */
 export function axisWord(label: string): string {
-  return label.trim().split(/\s+/)[0] || "index";
+  return axisParts(label)[0] || "index";
+}
+
+/** The name and the unit of a typed axis label, "Voltage (V)" → ["Voltage", "V"];
+ *  a label with no parenthesised unit has none. */
+export function axisParts(label: string): [string, string | null] {
+  const m = /^(.*?)\s*\(([^()]*)\)$/.exec(label.trim());
+  return m && m[1] ? [m[1], m[2].trim() || null] : [label.trim(), null];
+}
+
+/** A coordinate where a line names it, with the unit its axis states: "46.97 K"
+ *  on "Temperature (K)", the number alone where the axis states none. */
+export function coordText(x: number | string, axis: string): string {
+  const unit = axisParts(axis)[1];
+  return unit ? `${x} ${unit}` : String(x);
+}
+
+/** A column of coordinates pasted into one row's cell: one value per line,
+ *  filling that row and the ones after it, as a spreadsheet pastes a column.
+ *  A blank line inside the column clears its row; blank lines at its end
+ *  are dropped, since a copied column ends in one. Anything else refuses the whole paste and
+ *  names the line, and so does a column longer than the rows left, so a
+ *  paste never lands half way. Null when the text is one line, which the
+ *  cell takes as typing. */
+export function pastedColumn(text: string, rowsLeft: number):
+    { values: (number | null)[] } | { error: string } | null {
+  const lines = text.replace(/\r\n?/g, "\n").replace(/(\n[ \t]*)+$/, "").split("\n");
+  if (lines.length < 2) return null;
+  if (lines.length > rowsLeft) {
+    return { error: `${lines.length} values pasted, but ${rowsLeft} `
+      + `${rowsLeft === 1 ? "row is" : "rows are"} left from here. Nothing was changed.` };
+  }
+  const values: (number | null)[] = [];
+  for (const [k, raw] of lines.entries()) {
+    const t = raw.trim();
+    const v = t === "" ? null : Number(t);
+    if (v !== null && !Number.isFinite(v)) {
+      return { error: `Line ${k + 1} of the paste, "${t}", is not a number. Nothing was changed.` };
+    }
+    values.push(v);
+  }
+  return { values };
+}
+
+/** Why no file took its header's coordinate: every staged file states one
+ *  value (`GuiSession._header_coordinates`, GSAS-II's test), so the axis stays
+ *  the pattern number. Where those files are not every staged one (a file
+ *  with no header value, or one typed over), the line names them by row, as
+ *  the agreement lines do; both counts are the server's. */
+export function withheldLine(w: { axis: string; value: number; files: number; rows: number[]; staged: number }
+                             | null | undefined): string | null {
+  if (!w) return null;
+  const [name, unit] = axisParts(w.axis);
+  const who = w.files === w.staged ? `All ${w.files} files`
+    : `${w.rows.map((r) => `#${r}`).join(", ")}`;
+  return `${who} state the same ${name.toLowerCase()} in their headers, `
+    + `${w.value}${unit ? ` ${unit}` : ""}, so the axis stays the pattern number.`;
 }
 
 /** Order's three choices, in the server's vocabulary, with the words and
@@ -48,11 +109,13 @@ export const ORDER: readonly { id: string; words: string; title: string }[] = [
 export const walksOf = (direction: string) => (direction === "both" ? 2 : 1);
 
 /** Where a pattern's fit started, in the Run and Results tables' words
- *  (round 12): the first pattern of a walk from the model, a later one from
+ *  (round 12): the first pattern of a walk from the project's own values, the
+ *  field's starting model (asked 2026-12-16: "not sure what starts from the
+ *  model means"), a later one from
  *  its neighbour, and from its neighbour with the whole plan on the ladder's
  *  second rung. */
 export function startedFrom(rung: Rung | string | null): string {
-  if (rung === "cold") return "model";
+  if (rung === "cold") return "starting model";
   if (rung === "warm_staged") return "previous, whole plan";
   if (rung === "warm") return "previous";
   return "";
@@ -128,13 +191,13 @@ export function fold(p: RunProgress, event: EngineEvent): RunProgress {
  *  fits it names the pattern that started last. `xOf` is the coordinate a
  *  pattern's row prints, `firstPass` the walk that ran first. */
 export function fittingText(p: RunProgress, walks: number, firstPass: string,
-                            xOf: (index: number) => number | null | undefined): string {
+                            xOf: (index: number) => number | null | undefined, axis = ""): string {
   const c = p.current ?? p.last;
   if (!c) return "Fitting";
   const x = xOf(c.index);
-  const walk = walks > 1 ? ` · ${c.pass === firstPass ? "first walk" : "second walk"}` : "";
-  const n = p.n ? ` · ${c.index + 1} of ${p.n}` : "";
-  return `Fitting ${c.label}${x == null ? "" : ` · ${x}`}${walk}${n}`;
+  const walk = walks > 1 ? `, ${c.pass === firstPass ? "first walk" : "second walk"}` : "";
+  const n = p.n ? `, ${c.index + 1} of ${p.n}` : "";
+  return `Fitting ${c.label}${x == null ? "" : ` at ${coordText(x, axis)}`}${walk}${n}`;
 }
 
 /** How many fits have finished, across the walks. */
@@ -156,22 +219,60 @@ export function merged(p: RunProgress, entries: readonly SeriesEntry[] | null,
   return { ...p, passes, current: null, fits: { ...p.fits, [first]: fits } };
 }
 
-/** The patterns the second walk fitted, by series index, read off the
- *  record's first trajectory for a page that did not follow the run: the
- *  record keeps the second walk's values, never its per-pattern fits. */
-export function secondWalkDone(
-  entries: readonly SeriesEntry[],
-  trajectory: { labels: string[]; backward: number[] | null } | null | undefined,
-): Set<number> {
-  const index = new Map(entries.map((e) => [e.label, e.index]));
-  const done = new Set<number>();
-  trajectory?.labels.forEach((label, k) => {
-    const i = index.get(label);
-    if (i !== undefined && Number.isFinite(trajectory.backward?.[k])) done.add(i);
-  });
-  return done;
-}
-
 /** An Rwp as the tables print it: a percentage at two places. */
 export const rwpText = (rwp: number | null | undefined) =>
   rwp == null || !Number.isFinite(rwp) ? "" : (rwp * 100).toFixed(2);
+
+/** A 2θ in degrees as the Patterns step prints it: up to four places,
+ *  trailing zeros dropped. */
+const deg = (v: number) => String(Number(v.toFixed(4)));
+
+/** Why a member has nothing to fit, as the Patterns step words it. */
+const UNUSABLE = {
+  range: "fewer than 10 usable channels in the fitted 2θ range",
+  counts: "every count in the fitted 2θ range is zero",
+} as const;
+
+/** First, one line per reason some members have nothing to fit, naming them
+ *  by number. Then one line per fact the members disagree on: the commonest
+ *  value with its count of files, then each other value with the rows that
+ *  carry it, so the odd file is found by its number. A range line ends with
+ *  what every member covers. */
+export function agreementLines(a: SeriesAgreement | null | undefined): string[] {
+  const empty = (["range", "counts"] as const).flatMap((why) => {
+    const rows = (a?.unusable ?? []).filter((u) => u.why === why).map((u) => `#${u.pattern + 1}`);
+    return rows.length ? [`Nothing to fit in ${rows.join(", ")}: ${UNUSABLE[why]}`] : [];
+  });
+  return [...empty, ...(a?.differs ?? []).map((d) => {
+    const text = (v: number | string | [number, number]) => d.what === "range"
+      ? `${deg((v as [number, number])[0])}–${deg((v as [number, number])[1])}°`
+      : d.what === "step" ? `${deg(v as number)}°` : `${v} Å`;
+    const [most, ...rest] = d.values;
+    const n = most.patterns.length;
+    const parts = [`${text(most.value)} in ${n} ${n === 1 ? "file" : "files"}`,
+                   ...rest.map((g) => `${text(g.value)} in ${g.patterns.map((i) => `#${i + 1}`).join(", ")}`)];
+    const name = { range: "2θ range", step: "Step", wavelength: "Wavelength" }[d.what];
+    const common = d.what !== "range" ? ""
+      : a!.common_range ? `. All cover ${deg(a!.common_range[0])}–${deg(a!.common_range[1])}°`
+        : ". No 2θ is common to all";
+    return `${name} differs: ${parts.join(", ")}${common}`;
+  })];
+}
+
+/** The project's excluded regions as the Patterns step quotes them, at the
+ *  agreement lines' precision so a narrow region keeps two distinct ends. */
+export function excludedText(regions: readonly (readonly [number, number])[] | null | undefined): string {
+  if (!regions?.length) return "none";
+  return regions.map(([lo, hi]) => `${deg(lo)}–${deg(hi)}°`).join(", ");
+}
+
+/**
+ * How many `ch` of room each number of a right-aligned column needs after it
+ * so the decimal points line up (`gui/STYLE.md` § Numbers: "Numbers are
+ * aligned on the decimal point"). The digits are the mono face's.
+ */
+export function pointPads(texts: readonly string[]): number[] {
+  const tail = texts.map((t) => (t.includes(".") ? t.length - t.indexOf(".") : 0));
+  const most = Math.max(0, ...tail);
+  return texts.map((t, i) => (t ? most - tail[i] : 0));
+}

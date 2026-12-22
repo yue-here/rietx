@@ -40,4 +40,8 @@ must miss by more than 0.1 of the maximum (measured 0.37–0.40 and 0.85–0.86)
 To regenerate: `python tests/data/tof/topas_synthetic/generate.py OUT`, run
 TOPAS on `OUT/type1.inp` and `OUT/type3.inp`, strip `\r` from the two
 `*_ycalc.txt` and gzip them here. A changed `.inp` is a changed writer, and the
-test that regenerates the input says so first.
+test that regenerates the input says so first. That test compares the text
+exactly and each number to 1e-13 relative, because a platform's libm can move
+a number's last digit. Windows writes the NiO scale as `176.7766952966369`
+where these files hold `176.77669529663686`, since its sin(45°) is one ulp
+higher than macOS's and Linux's.

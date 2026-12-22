@@ -67,6 +67,9 @@ re-reading its own diff.
    `docs/milestones/process.md` § Lanes within a WP: `grep -n '^| date |
    session'` for the line, then `Read` from there. Run the `baseline` command
    it prints, and quote the selective policy's row in the entry.
+3c. **Calls this session settled** go through `docs/rulings.md`'s funnel,
+   step 3, before the entry records them as settled by Claude. Step 12's
+   report lists them under **Settled for you**.
 4. **Sync the Status line** (`glyph date — free text`, vocabulary in
    `docs/wp/TEMPLATE.md`). The index row follows at the end of step 8.
 5. **Push forward references**: anything learned that changes work in a WP
@@ -225,7 +228,9 @@ re-reading its own diff.
 9. **Sweep session memory notes**: anything in the assistant memory
    directory that corrects or extends the repo record gets ported into the
    repo now — a memory note is not a channel to the next session's repo
-   state.
+   state. A ruling the maintainer gave this session that reaches beyond its
+   own case, or a reversal that makes an area a trigger, also gets a line in
+   `docs/rulings.md`.
 10. **Verify**: run `python3 .claude/hooks/session_start.py` — the scan the
     *next* session starts from. It must come back with no flag for this WP; a
     flag here means the entry was written in a form it cannot read, or that

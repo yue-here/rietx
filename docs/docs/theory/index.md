@@ -7,6 +7,7 @@ Every displayed equation carries a source line naming that symbol, and the build
 - [The forward model](forward-model.md) turns a structure, an instrument and a source into a calculated pattern.
 - [Peak positions](peak-positions.md) places each reflection on the 2θ axis.
 - [Peak profiles](profiles.md) gives the shape and width of one peak.
+- [One-sided tail](tail.md) convolves each line with a truncated exponential whose length is an instrument equation.
 - [Intensities](intensities.md) gives the area under each peak.
 - [Intensity corrections](corrections.md) gives each factor that multiplies a reflection's intensity.
 - [Microstructure](microstructure.md) reads the width coefficients as a size and a strain.
@@ -46,7 +47,7 @@ it ({ref}`sec-tof-spectrum`) are refined today. Several banks as one fit are
 not. Fundamental-parameters profiles are not implemented today. They are
 planned for v2, behind seams the forward model already carries.
 Spherical-harmonics texture,
-{eq}`corr-sh`, assumes cylindrical sample symmetry: one histogram cannot see a
+{eq}`corr-sh`, assumes cylindrical sample symmetry: one pattern cannot see a
 pole figure.
 
 (sec-units)=
@@ -92,6 +93,7 @@ generated from the package itself.
 forward-model
 peak-positions
 profiles
+tail
 intensities
 corrections
 microstructure

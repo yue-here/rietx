@@ -21,7 +21,7 @@ are read on the peak list, not on a `RefinementResult`.
 | `INDEX_SHIFT_DETECTED` | Absorb the shift into the cell. Free the instrument parameter the named template points to (`zero_shift`, `sample_displacement`, `sample_transparency`). |
 | `INDEX_SHIFT_MODEL_AMBIGUOUS` | Pick one cause from this data. The cell is safe to `prediction_spread_deg`. |
 | `PEAK_KALPHA2_ALIAS` | Assume the dropped candidates were noise. One pattern cannot tell a genuine coincident line from an alias. |
-| `PEAK_AXIAL_TAIL` | (info) Read the flagged components as lattice lines, or exclude them unseen. They stay *usable*. On a well-aligned Bragg-Brentano pattern excluding them before indexing is usually right; the diagnostic's suggestion carries the SRM 660c numbers (Measured: WP-1043). |
+| `PEAK_AXIAL_TAIL` | (info) Read the flagged components as lattice lines, or exclude them unseen. They stay *usable*; on a list detection picked, those the fit also pushed to their position bound are flagged `tail_shoulder` and stay usable too (Measured: WP-2120, 11 of 11 below their mate's own reflection on three lab instruments). On a well-aligned Bragg-Brentano pattern excluding them before indexing is usually right; the diagnostic's suggestion carries the SRM 660c numbers (Measured: WP-1043). |
 | `PEAK_KALPHA2_RESIDUAL` | (info) Treat it as a line of anything. Exclude it before indexing unless you believe a genuine reflection sits there. |
 | `PEAK_UNRESOLVED_SHOULDER`, `PEAK_UNRESOLVED_SPLIT` | Quote one of a pair as an independent line. |
 | `PEAK_WIDTH_CAPPED`, `PEAK_NO_INTENSITY` | (info) Index on them: a width at 5× the width law is a hump, and a component with no intensity has no position; `PEAK_NO_INTENSITY` is excluded from `usable()` for one of three causes (on the zero bound, under 1σ of its esd, or marked by hand) and kept in peaks so a report can say why |
@@ -97,10 +97,11 @@ result.
 | `INDEX_PREDICTED_BUT_ABSENT` | Keep this candidate; it caps, never refutes, and at `info` (every such line above the first twenty) it caps nothing. Inside the first twenty lines the lattice predicts lines no extinction could remove where the picker's envelope shows nothing: an oversized cell, which M₂₀ cannot see. `supercell_refuted` is what refutes. **Do not check this with Rwp**; the explanation gives the counts and the case |
 | `INDEX_IMPURITY_LINES` | Read it as one thing. The count says which (Measured: 23 unmatched lines on LaB6 with the metric 1 % off, the table in `indexing/workflow.py`). A multi-phase pattern is not indexed: a second phase means subtracting the solved one first. |
 | `INDEX_BRAVAIS_AMBIGUOUS` | Refine in the higher symmetry because it was reported. Refine in the stated system and *test* the higher one, never the reverse. A disagreement between gemmi and spglib is information, not a bug. |
-| `INDEX_VOLUME_UNPHYSICAL` | Quote the cell. |
+| `INDEX_VOLUME_TOO_SMALL` | Quote the cell before checking the wavelength and `min_volume`, or drop it as refuted; it caps, never refutes. The one-atom primitive cell of fcc Cu or bcc Fe is about 11.8 Å³, under the 15 Å³ floor. |
+| `INDEX_VOLUME_TOO_LARGE` | Quote the cell before checking the peak list for missed weak lines, or drop it as refuted; it caps, never refutes. A true cell lands here when fewer than about half its lines were picked. |
 | `INDEX_SUPERCELL_REFUTED` | Quote the larger cell, or read its old rank as evidence for it. A sparser reported cell indexes the same lines (`relation`: a sublattice, or containment only), and the extra lines this one needs that no extinction could remove are seen no more often than chance at the resolution **and** the child's own lines are seen no more often than its parent's, so it sits below that cell (`supercell_refuted`, refuting). A child seen more often than its parent cannot be refuted by containment (the verdict is `undecided`, #1230). The counts are on `supercell_checks`. Only a real superstructure too weak to pick escapes, so look at `absent_two_theta` if the chemistry predicts one |
 | `INDEX_NOT_VALIDATED` | Read a `medium` as a near-`high`. Pass `data=` and `instrument=`. |
-| `INDEX_VALIDATION_FAILED` | (warning — on the candidate's `lebail.diagnostics`) Read this candidate's validation numbers as a judgement, in either direction: `lebail.rwp` is inf and its `status` is `failed`. A run whose validations all fail this way is telling you about the setup, not the cells. |
+| `INDEX_VALIDATION_FAILED` | (warning — on the candidate's `pawley.diagnostics`) Read this candidate's validation numbers as a judgement, in either direction: `pawley.rwp` is inf and its `status` is `failed`. A run whose validations all fail this way is telling you about the setup, not the cells. |
 | `INDEX_BUDGET_EXHAUSTED` | Read the answer as covering the requested search. `systems_searched` + `search_complete` distinguish three states: searched (present, `True`), truncated (present, `False`) and not reached (absent; the diagnostic's `where` names them). Candidates whose validation never ran read `not_validated` (capping), never `validation_failed` (refuting). Units run system-major (WP-1042), so a binding ceiling cuts trailing low-symmetry *systems* for every engine equally, and a candidate from a completed system keeps all its finders. A user cancellation never writes this code |
 | `INDEX_SINGLE_ENGINE` | (info) Read `low` as "refuted". Re-run with the default engine set for a gradeable answer. |
 | `INDEX_CELL_SYSTEMATIC_UNQUANTIFIED` | Quote a Bragg-Brentano cell to its esd. (Measured: the goniometer radius alone carries **≈ ±85 ppm** that no esd reports, because the data cannot identify it; Rwp moves 0.029 points across 180–320 mm) |
@@ -211,7 +212,7 @@ if klass is not None:
 
 Six things about that sequence are load-bearing:
 
-1. **Pass the pattern, not only the peaks.** It is what turns whole-profile
+1. **Pass the pattern, not only the peaks.** It is what turns the Pawley
    validation on, and validation is what catches the oversized cell no figure of
    merit sees. Without it every candidate caps at `medium` and the *result*
    abstains.
@@ -282,7 +283,7 @@ Three things about the screen that change how you use its answer:
    question was not asked. The third clause of testable — the class's own fit
    must leave the window below the detection threshold — is what stops a
    badly-modelled peak tail refuting a true class, and it is measured: on
-   certified corundum, sham positions 1–3 FWHM below an allowed line, carrying no
+   the round-robin corundum, sham positions 1–3 FWHM below an allowed line, carrying no
    reflection at all, clear the same 3σ test on 40–50 % of probes.
 3. **The absence-free class winning is a result, not a failure.** On NAC (I 2₁3)
    it is the *correct* answer: I-centring already extinguishes the very
@@ -339,7 +340,7 @@ beside the answer. Per candidate: every caveat with its
 `refuting`/`capping` **kind** (the split `confidence_caveats` alone withholds);
 the panel members that ranked, with values, beside `fom_undefined` — the
 figures that could not be computed, each *absent with its reason*, never
-silently zero; and the whole-profile numbers together — `lebail_rwp` and both
+silently zero; and the whole-profile numbers together — `pawley_rwp` and both
 detector counts, surfaced so a reader can see when a detector has failed (as
 it measurably did on magnetite's rival, whose Le Bail fit bought a negative
 background before the validation became Pawley — §7c's row), and never a

@@ -17,6 +17,24 @@ The load-bearing, unambiguous quantity is the **cell mass** Z·M =
 recovered by reducing the cell composition to integer formula units, and QPA
 never depends on it (weight fractions use Z·M·V directly).
 
+**Mole fractions** (WP-1340) come from the same scales.  W_p ∝ S_p·(Z·M)_p·V_p,
+so W_p/(Z·M)_p ∝ S_p·V_p: the number of unit cells needs no mass at all, and
+``mole_fraction`` is that, renormalised.  A mole fraction *per formula unit*
+multiplies by Z, and Z is exactly the split above that is a convenience: under
+a solid solution or a partial occupancy it falls back to 1, the whole cell, so
+dividing W by the reported molar mass mixes a per-cell basis into a
+per-formula-unit column, and the column still sums to 1.  So
+``mole_fraction_formula_unit`` is reported only when every measured phase's Z
+is established, from its composition or declared by the caller
+(``Phase.formula_units``), and is otherwise withheld for every phase, the
+comparison being between phases.
+
+A phase holding extracted intensities (``Phase.intensities ==
+"extracted"``) has no atoms to sum, so its Z·M is the calibrated cell mass its
+table carries (PONKCS: Scarlett & Madsen 2006, Powder Diffr. 21, 278, eq. 9),
+with V from its refined cell; without one it leaves the sum, as a Pawley phase
+does.  :func:`calibrated_cell_mass` is eq. 9.
+
 Scope: these are fractions of the **modelled crystalline** content.  An
 unmodelled amorphous fraction or a missing phase still makes them sum to 1.
 Internal-standard / amorphous quantification is fenced to v2 — that is
@@ -89,7 +107,12 @@ class ZMV:
     ``cell_mass`` (= Z·M) and ``cell_volume`` are unambiguous; ``z`` and
     ``molar_mass`` are the best-effort integer-formula-unit split (``z`` = 1,
     ``molar_mass`` = ``cell_mass`` when the composition does not reduce to
-    integers, e.g. under refined partial occupancy).
+    integers, e.g. under refined partial occupancy).  ``z_resolved`` says
+    whether that ``z`` is a formula unit (WP-1340): ``False`` when the counts
+    do not reduce (``z`` = 1 is then the whole cell) **or** when any site is
+    mixed or partly occupied (``partial_sites``).  The second case catches a
+    solid solution whose counts happen to be whole numbers: La0.5Sr0.5FeO3 in
+    a Z = 4 cell counts La 2, Sr 2, Fe 4, O 12, whose GCD 2 is no ABO3 unit.
     """
 
     cell_mass: float      # Z·M, g/mol per unit cell (occupancy-weighted)
@@ -105,6 +128,14 @@ class ZMV:
     # for a table that tells nuclides apart: the neutron attenuation reads
     # these, where ²H scatters incoherently 2.05 barn against ¹H's 80.26
     species_counts: dict[str, float] = field(default_factory=dict)
+    # False: the counts did not reduce (``z`` = 1 is the fallback), or a site
+    # is mixed or partly occupied, so ``z`` is no formula unit (WP-1340)
+    z_resolved: bool = True
+    # (species, occupancy) of each asymmetric-unit atom whose occupancy is
+    # neither empty nor full (to the counts' tolerance): a mixed or partly
+    # occupied site, which leaves the formula unit unresolved whatever the
+    # per-cell totals do
+    partial_sites: tuple[tuple[str, float], ...] = ()
 
     @property
     def density(self) -> float:
@@ -112,19 +143,44 @@ class ZMV:
         return self.cell_mass / (0.602214076 * self.cell_volume)
 
 
+def unreduced_counts(element_counts: dict[str, float], *,
+                     tol: float = 0.02) -> dict[str, float]:
+    """The per-cell element counts that are not within ``tol`` of a positive
+    integer — the ones that stop :func:`_formula_units` reducing the cell.
+
+    Empty when the composition reduces.  A count off an integer is a mixed or
+    partially occupied site (a solid solution, a vacancy), which the counts
+    cannot tell apart; QPA's abstention names the elements and their counts
+    rather than guessing which (WP-1340).
+    """
+    return {el: count for el, count in element_counts.items()
+            if round(count) <= 0 or abs(count - round(count)) > tol}
+
+
+def partial_occupancy_sites(atoms, *, tol: float = 0.02
+                            ) -> tuple[tuple[str, float], ...]:
+    """The ``(species, occ)`` of each atom on a mixed or partly occupied site.
+
+    An occupancy within ``tol`` of 1 is a full site and one within ``tol`` of
+    0 an empty one; anything else (a share of a mixed site, a vacancy, an
+    overfull refined value) means the cell's contents are not whole formula
+    units, even when the per-cell totals happen to be integers (WP-1340).
+    """
+    return tuple((species, float(occ)) for species, _x, _y, _z, occ in atoms
+                 if abs(float(occ)) > tol and abs(float(occ) - 1.0) > tol)
+
+
 def _formula_units(element_counts: dict[str, float], *, tol: float = 0.02) -> int:
     """Formula units per cell = GCD of the integer per-element cell counts.
 
     Returns 1 when any element count is not within ``tol`` of a positive
     integer (partial occupancy / solid solution), i.e. the composition does
-    not reduce and the whole cell is treated as one formula unit.
+    not reduce and the whole cell is treated as one formula unit
+    (:func:`unreduced_counts` names those counts).
     """
-    integers = []
-    for count in element_counts.values():
-        rounded = round(count)
-        if rounded <= 0 or abs(count - rounded) > tol:
-            return 1
-        integers.append(rounded)
+    if unreduced_counts(element_counts, tol=tol):
+        return 1
+    integers = [round(count) for count in element_counts.values()]
     if not integers:
         return 1
     z = integers[0]
@@ -183,9 +239,37 @@ def phase_zmv(space_group, cell: tuple[float, float, float, float, float, float]
         species_counts[species] = species_counts.get(species, 0.0) + count
     z_units = _formula_units(element_counts)
     molar_mass = cell_mass / z_units if z_units else cell_mass
+    partial = partial_occupancy_sites(atoms)
     return ZMV(cell_mass=cell_mass, cell_volume=volume, zmv=cell_mass * volume,
                z=z_units, molar_mass=molar_mass, element_counts=element_counts,
-               species_counts=species_counts)
+               species_counts=species_counts,
+               z_resolved=bool(element_counts)
+               and not unreduced_counts(element_counts) and not partial,
+               partial_sites=partial)
+
+
+def calibrated_cell_mass(weight_ratio: float, scale_standard: float,
+                         zmv_standard: float, scale_unknown: float,
+                         volume_unknown: float) -> float:
+    """The calibrated cell mass of an hkl phase: Scarlett & Madsen (2006),
+    Powder Diffr. 21, 278, eq. 9,
+
+        (ZM)_α = (W_α/W_s) · (S_s/S_α) · (ZMV)_s / V_α,
+
+    for a mixture holding the unknown α and a standard s of known structure at
+    weighed fractions W_α and W_s (``weight_ratio`` = W_α/W_s).  It is Hill &
+    Howard's W_α/W_s = S_α(ZMV)_α / S_s(ZMV)_s (eq. 5) solved for (ZM)_α with
+    V_α taken from the unknown's refined cell, so it carries over to a
+    specimen whose cell differs.  The value has no physical meaning: it is on
+    the scale of the intensity table the fit held (p. 280).
+    """
+    if not (weight_ratio > 0.0 and scale_unknown > 0.0 and volume_unknown > 0.0):
+        raise ValueError(
+            "a cell-mass calibration needs a positive weight ratio, unknown "
+            f"scale and cell volume; got W_a/W_s = {weight_ratio}, S_a = "
+            f"{scale_unknown}, V_a = {volume_unknown}")
+    return (weight_ratio * scale_standard * zmv_standard
+            / (scale_unknown * volume_unknown))
 
 
 def weight_fractions(zmv, scales, scale_cov=None):
@@ -227,6 +311,55 @@ def weight_fractions(zmv, scales, scale_cov=None):
     cov_w_indep = jac @ np.diag(np.diag(cov)) @ jac.T
     sigma_indep = np.sqrt(np.maximum(np.diag(cov_w_indep), 0.0))
     return w, sigma_corr, sigma_indep
+
+
+def mole_fractions(per_cell, scales, scale_cov=None):
+    """Mole fractions and their esds from refined scales (WP-1340).
+
+    W_p ∝ S_p·(Z·M)_p·V_p (Hill & Howard 1987), so the moles of unit cells
+    are n_p ∝ W_p/(Z·M)_p ∝ S_p·V_p and the moles of formula units are
+    Z_p·S_p·V_p.  ``per_cell`` is V_p for the first and Z_p·V_p for the
+    second; x_p = S_p·per_cell_p / Σ_q S_q·per_cell_q is the same ratio
+    :func:`weight_fractions` takes with Z·M·V in that place, so its Jacobian
+    and its ``(x, sigma_corr, sigma_indep)`` return carry over unchanged:
+    J·Cov(S)·Jᵀ over the correlated scale block, and both esds ``None``
+    where that block carries no variance.  The cell volume enters as a
+    constant, as the cell mass and volume do for W.
+    """
+    return weight_fractions(per_cell, scales, scale_cov)
+
+
+def calibration_shares(w_of: dict[int, float],
+                       rel: dict[int, float | None]) -> dict[int, float]:
+    """The esd each weight fraction takes from calibrated cell masses (PONKCS).
+
+    Scarlett & Madsen (2006), Powder Diffr. 21, 278: a calibrated phase α
+    enters Hill & Howard's W_p = S_p·ZMV_p / Σ_q S_q·ZMV_q through
+    ZMV_α = c_α·V_α, with c_α the cell mass of eq. 9.  Differentiating,
+
+        ∂W_p/∂c_α = (W_α / c_α)·(δ_pα − W_p),
+
+    so a constant's relative esd r_α = σ(c_α)/c_α moves the phase's own
+    fraction by W_α(1 − W_α)·r_α and every other measured phase's by
+    W_α·W_p·r_α: the sum in the denominator carries it to all of them.
+    Constants from separate calibration fits are independent, so their shares
+    add in quadrature.  Two phases calibrated in one fit, or against one
+    standard's scale, share that fit's esds, so their constants correlate
+    and the quadrature sum is then an approximation.  This is the part of σ(W) that ``weight_fraction_stderr``
+    leaves out: that esd is conditional on the constant, which is an input
+    every mixture measured with it shares.
+
+    ``w_of`` maps each measured phase's index to its fraction; ``rel`` maps
+    each measured calibrated phase's index to r_α, ``None`` where its
+    calibration recorded no esd.  Returns a share for every measured phase,
+    or an empty dict when no calibrated phase is measured, or when one has no
+    esd, since a share that left a constant out would read as the whole of it.
+    """
+    if not rel or any(r is None for r in rel.values()):
+        return {}
+    return {p: math.sqrt(sum((w_of[a] * ((p == a) - wp) * r) ** 2
+                             for a, r in rel.items()))
+            for p, wp in w_of.items()}
 
 
 def brindley_tau(x: float) -> float:
@@ -337,8 +470,11 @@ def microabsorption_diagnostics(qpa: QuantitativePhaseAnalysis,
             suggestion=(
                 unmeasured_advice(qpa) + _radius_advice(structure)
                 if qpa.unmeasured_phases else
-                "Supply particle_radius_um on every phase, and use a "
-                "wavelength inside the attenuation tables."),
+                "A phase's cell mass is calibrated and it carries no "
+                "composition, so it has no attenuation coefficient: quote the "
+                "fractions uncorrected, with that caveat."
+                if any(r.cell_mass_calibration for r in qpa.phases) else
+                _fallback_advice(structure)),
         ))
         return out
     offenders = [r for r in qpa.phases
@@ -370,21 +506,49 @@ def _radius_advice(structure: Structure | None) -> str:
     return " The radii were supplied."
 
 
+def _fallback_advice(structure: Structure | None) -> str:
+    """The advice for a skip in :func:`_apply_microabsorption`, keyed on the
+    model rather than on the message (WP-2350).
+
+    Its first test is the radii, so a phase without one is that skip, and the
+    advice names the phase.  With every radius given, the skip is one of the
+    other three: no wavelength (a time-of-flight bank), no attenuation table
+    for the source, or no entry at this wavelength.  No act of the caller's
+    supplies the coefficient in any of them, so the advice is to quote the
+    fractions uncorrected.  ``None`` cannot tell the two apart, so it says
+    both.
+    """
+    if structure is None:
+        return ("Supply particle_radius_um on any phase without one. If every "
+                "phase has one, quote the fractions uncorrected, with that "
+                "caveat.")
+    if _phases_without_radius(structure):
+        return _radius_advice(structure).strip()
+    return "Quote the fractions uncorrected, with that caveat."
+
+
 def _phases_without_radius(structure: Structure) -> list[str]:
     return [p.name for p in structure.phases if p.particle_radius_um is None]
 
 
-def unmeasured_causes(qpa: QuantitativePhaseAnalysis) -> tuple[list[str], list[str]]:
+def unmeasured_causes(qpa: QuantitativePhaseAnalysis
+                      ) -> tuple[list[str], list[str], list[str]]:
     """``qpa.unmeasured_phases`` split by cause: ``(no reflection in the
-    fitted range, scale held by a stage)`` (#1103).  Every text saying why a
-    phase has no fraction reads this, so none claims a cause the record
-    does not hold."""
-    held = [n for n in qpa.unmeasured_phases if n in qpa.unmeasured_held]
-    return [n for n in qpa.unmeasured_phases if n not in held], held
+    fitted range, scale held by a stage, structure-free)`` (#1103, WP-2321).
+    Every text saying why a phase has no fraction reads this, so none claims
+    a cause the record does not hold."""
+    free = [n for n in qpa.unmeasured_phases if n in qpa.structure_free_phases]
+    held = [n for n in qpa.unmeasured_phases
+            if n in qpa.unmeasured_held and n not in free]
+    return ([n for n in qpa.unmeasured_phases if n not in held and n not in free],
+            held, free)
 
 
 def unmeasured_reason(qpa: QuantitativePhaseAnalysis, name: str) -> str:
     """Why phase ``name`` has no weight fraction, as one clause."""
+    if name in qpa.structure_free_phases:
+        return ("its intensities are fitted by Pawley or held extracted with no "
+                "calibrated cell mass, so it has no Z·M·V")
     return ("its scale was held at the value handed in"
             if name in qpa.unmeasured_held
             else "no reflection in the fitted range")
@@ -392,7 +556,7 @@ def unmeasured_reason(qpa: QuantitativePhaseAnalysis, name: str) -> str:
 
 def unmeasured_advice(qpa: QuantitativePhaseAnalysis) -> str:
     """What helps, per cause: only a phase with no line wants a wider range."""
-    lineless, held = unmeasured_causes(qpa)
+    lineless, held, free = unmeasured_causes(qpa)
     parts = []
     if lineless:
         parts.append("Widen the fitted range to reach a reflection of "
@@ -402,6 +566,13 @@ def unmeasured_advice(qpa: QuantitativePhaseAnalysis) -> str:
                      "but its scale was held; start where a reflection is in "
                      "range (or free the zero shift first) so the scale "
                      "refines, or remove the phase.")
+    if free:
+        parts.append(f"The other fractions are relative among the phases with a "
+                     f"Z·M·V. For a fraction of {', '.join(free)}, fit it from a "
+                     "structure, or hold its extracted intensities and calibrate "
+                     "their cell mass on a mixture of known composition "
+                     "(Refinement.extracted_phase, then "
+                     "Refinement.calibrate_cell_mass; PONKCS).")
     return " ".join(parts)
 
 
@@ -409,7 +580,8 @@ def compute_qpa(structure: Structure, values: dict[str, float],
                 scale_cov=None, multiplicities=None,
                 wavelength: float | None = None, *,
                 source_kind: str = "xray_cw",
-                unmeasured=(), held=(),
+                unmeasured=(), held=(), structure_free=(),
+                support_sigma=None, conditional_on=None,
                 ) -> QuantitativePhaseAnalysis | None:
     """Assemble the per-phase QPA rows from a decoded parameter dict.
 
@@ -428,6 +600,10 @@ def compute_qpa(structure: Structure, values: dict[str, float],
     is 100 % of them by definition and carries no esd, and the Brindley
     correction is skipped with its reason, since its mixture-average µ̄
     needs the unmeasured phase's fraction too.
+    ``support_sigma`` (one number per phase) and ``conditional_on`` (one list of
+    paths per phase) are what each fraction rests on (WP-2073), copied onto the
+    rows by the caller that measured them (``refine._build_result``) and read
+    nowhere here; ``None`` leaves each row's field unmeasured.
     ``multiplicities`` (one list per phase, one entry per atom) should be the
     site multiplicities frozen on the compiled model, so QPA counts the same
     orbits the forward model did rather than re-deriving them from refined
@@ -435,7 +611,7 @@ def compute_qpa(structure: Structure, values: dict[str, float],
 
     ``wavelength`` (Å, primary emission line) enables the Brindley
     microabsorption correction for phases carrying ``particle_radius_um``,
-    with µ from the table ``source_kind`` (the histogram's ``Source.kind``)
+    with µ from the table ``source_kind`` (the pattern's ``Source.kind``)
     names in :data:`LINEAR_ATTENUATION_BY_SOURCE`.
     The correction needs *every* phase's radius (τ compares each phase to the
     mixture average µ̄, which a phase of unknown size would corrupt); partial
@@ -463,10 +639,28 @@ def compute_qpa(structure: Structure, values: dict[str, float],
         # report and none was measured, so the answer is the absence.
         return None
     zmvs, scales = [], []
+    calibrated: dict[int, str] = {}
+    # σ(c)/c of each calibrated constant, None where the calibration gave none
+    calibration_rel: dict[int, float | None] = {}
     for ip, phase in enumerate(structure.phases):
         base = f"phases.{ip}"
         cell = tuple(values[f"{base}.cell.{n}"]
                      for n in ("a", "b", "c", "alpha", "beta", "gamma"))
+        table = getattr(phase, "extracted_intensities", None)
+        if table is not None and table.cell_mass is not None:
+            # PONKCS: the calibrated (ZM)_α in place of the atoms' sum, V from
+            # the refined cell (eq. 9).  No composition, so no Z, M or µ.
+            volume = cell_volume(*cell)
+            zmvs.append(ZMV(cell_mass=float(table.cell_mass),
+                            cell_volume=volume,
+                            zmv=float(table.cell_mass) * volume, z=1,
+                            molar_mass=float(table.cell_mass)))
+            calibrated[ip] = table.calibration or "calibrated cell mass"
+            calibration_rel[ip] = (
+                None if table.cell_mass_stderr is None
+                else float(table.cell_mass_stderr) / float(table.cell_mass))
+            scales.append(values[f"{base}.scale"])
+            continue
         atoms = [(atom.species,
                   values[f"{base}.atoms.{j}.x"], values[f"{base}.atoms.{j}.y"],
                   values[f"{base}.atoms.{j}.z"], values[f"{base}.atoms.{j}.occ"])
@@ -477,22 +671,29 @@ def compute_qpa(structure: Structure, values: dict[str, float],
             cell, atoms, multiplicities=mult))
         scales.append(values[f"{base}.scale"])
 
-    skip = {int(ip) for ip in unmeasured}
+    # a phase fitted by Pawley (WP-2321) has no Z·M·V from a structure, so it
+    # leaves the sum as an unmeasured phase does, under its own cause
+    free = {int(ip) for ip in structure_free}
+    skip = {int(ip) for ip in unmeasured} | free
     measured = [ip for ip in range(len(structure.phases)) if ip not in skip]
     w_of: dict[int, float] = {}
     sigma_of: dict[int, float] = {}
+    definitional = False     # W = 1 by definition, not from the scales
+    share_of: dict[int, float] = {}
     if not measured:
         pass   # no phase seen in range: every fraction is absent
     elif skip and len(measured) == 1:
         # the one phase seen is 100 % of the phases seen by definition, so
         # it carries no esd (a zero one would read as a measurement)
         w_of = {measured[0]: 1.0}
+        definitional = True
     elif sum(zmvs[ip].zmv * scales[ip] for ip in measured) <= 0.0:
         if len(measured) > 1:
             return None
         # one phase is 100 % whatever its scale did; σ(W) is meaningless here
         # (the fraction is a definition, not a measurement), so it stays None
         w_of = {measured[0]: 1.0}
+        definitional = True
     else:
         w, sigma_corr, _ = weight_fractions([zmvs[ip].zmv for ip in measured],
                                             [scales[ip] for ip in measured],
@@ -500,15 +701,89 @@ def compute_qpa(structure: Structure, values: dict[str, float],
         w_of = {ip: float(w[k]) for k, ip in enumerate(measured)}
         if sigma_corr is not None:
             sigma_of = {ip: float(sigma_corr[k]) for k, ip in enumerate(measured)}
+        share_of = calibration_shares(w_of, {ip: calibration_rel[ip]
+                                             for ip in measured
+                                             if ip in calibration_rel})
+
+    # Mole fractions (WP-1340): the same partition of the same scales, per
+    # unit cell always, per formula unit only where every measured phase's Z
+    # is established.  A declared Z (Phase.formula_units) is the caller's.
+    z_of: dict[int, int] = {}
+    z_source: dict[int, str] = {}
+    for ip, phase in enumerate(structure.phases):
+        if phase.formula_units is not None:
+            z_of[ip], z_source[ip] = int(phase.formula_units), "declared"
+        else:
+            z_of[ip] = zmvs[ip].z
+            z_source[ip] = ("composition" if zmvs[ip].z_resolved
+                            else "unresolved")
+    # A phase with no mass in its cell (every site empty) has W = 0 for any
+    # scale, but its cell count S·V does not: its scale is blind there (the
+    # zero column of refine._quantify_phases), so the count is unmeasured.
+    # It leaves both sums, its own mole fractions are None, and its basis
+    # withholds nothing.
+    massive = {ip for ip in measured if zmvs[ip].cell_mass > 0.0}
+    unresolved = [ip for ip in measured
+                  if z_source[ip] == "unresolved" and ip in massive]
+    withheld = unresolved if len(massive) > 1 else []
+    # a calibrated phase (PONKCS) has no Z, and its scale rides a table on an
+    # arbitrary scale, so S·V counts none of its cells: no mole fraction on
+    # either basis for any phase, said in formula_unit_withheld (Rule 1: the
+    # data cannot settle it, so the record reports and stops)
+    # (a lone measured phase is 100 % of the phases seen on either basis, with
+    # no cell count to compare, so a calibrated phase alone withholds nothing,
+    # as a lone ordinary phase does)
+    calibrated_measured = ([ip for ip in measured if ip in calibrated]
+                           if len(measured) > 1 else [])
+    x_cell: dict[int, float] = {}
+    x_cell_sigma: dict[int, float] = {}
+    x_fu: dict[int, float] = {}
+    x_fu_sigma: dict[int, float] = {}
+    if definitional:
+        # the 1.0 of the branches above holds on either basis
+        x_cell = dict.fromkeys(w_of, 1.0)
+        x_fu = dict.fromkeys(w_of, 1.0)
+    elif w_of and not calibrated_measured:
+        def partition(per_cell):
+            s_m = [scales[ip] for ip in measured]
+            if sum(s * c for s, c in zip(s_m, per_cell, strict=True)) <= 0.0:
+                # a negative scale can leave Σ S·ZMV positive and this sum
+                # not: the basis is absent, never a raise (WP-1028 §(f))
+                return {}, {}
+            x, sx, _ = mole_fractions(per_cell, s_m, scale_cov)
+            return ({ip: float(x[k]) for k, ip in enumerate(measured)
+                     if ip in massive},
+                    {} if sx is None
+                    else {ip: float(sx[k]) for k, ip in enumerate(measured)
+                          if ip in massive})
+        x_cell, x_cell_sigma = partition(
+            [zmvs[ip].cell_volume if ip in massive else 0.0 for ip in measured])
+        if not withheld:
+            x_fu, x_fu_sigma = partition(
+                [z_of[ip] * zmvs[ip].cell_volume if ip in massive else 0.0
+                 for ip in measured])
     rows = [
         PhaseQuantity(
             name=phase.name,
             weight_fraction=w_of.get(ip),
             weight_fraction_stderr=sigma_of.get(ip),
+            mole_fraction=x_cell.get(ip),
+            mole_fraction_stderr=x_cell_sigma.get(ip),
+            mole_fraction_formula_unit=x_fu.get(ip),
+            mole_fraction_formula_unit_stderr=x_fu_sigma.get(ip),
+            weight_fraction_calibration_stderr=share_of.get(ip),
             scale=float(scales[ip]),
-            z=zmvs[ip].z, molar_mass=zmvs[ip].molar_mass,
+            z=None if ip in calibrated else z_of[ip],
+            z_source=None if ip in calibrated else z_source[ip],
+            molar_mass=(None if ip in calibrated
+                        else zmvs[ip].cell_mass / z_of[ip]),
             cell_mass=zmvs[ip].cell_mass, cell_volume=zmvs[ip].cell_volume,
             zmv=zmvs[ip].zmv,
+            support_sigma=(None if support_sigma is None
+                           else float(support_sigma[ip])),
+            conditional_on=(None if conditional_on is None
+                            else list(conditional_on[ip])),
+            cell_mass_calibration=calibrated.get(ip),
         )
         for ip, phase in enumerate(structure.phases)
     ]
@@ -518,7 +793,15 @@ def compute_qpa(structure: Structure, values: dict[str, float],
                            if 0 <= ip < len(structure.phases)],
         unmeasured_held=[structure.phases[ip].name for ip in sorted(skip)
                          if ip in {int(h) for h in held}
-                         and 0 <= ip < len(structure.phases)])
+                         and 0 <= ip < len(structure.phases)],
+        structure_free_phases=[structure.phases[ip].name for ip in sorted(free)
+                               if 0 <= ip < len(structure.phases)],
+        formula_unit_withheld=(
+            _calibrated_withheld_reason([structure.phases[ip].name
+                                         for ip in calibrated_measured])
+            if calibrated_measured else
+            None if not withheld else _formula_unit_withheld_reason(
+                [(structure.phases[ip].name, zmvs[ip]) for ip in withheld])))
     if skip:
         # Brindley's τ compares each phase's µ with the mixture's volume-mean
         # µ̄, which needs every phase's fraction, the unmeasured one's too
@@ -531,10 +814,59 @@ def compute_qpa(structure: Structure, values: dict[str, float],
                 + (f" No particle_radius_um on phase(s) {', '.join(bare)} "
                    "either." if (bare := _phases_without_radius(structure))
                    else ""))
+    elif calibrated and any(p.particle_radius_um is not None
+                            for p in structure.phases):
+        # a calibrated cell mass carries no composition, so the phase has no
+        # attenuation coefficient for Brindley's τ to compare
+        qpa.microabsorption_skipped = (
+            "Brindley correction skipped: phase(s) "
+            f"{', '.join(structure.phases[ip].name for ip in calibrated)} carry "
+            "a calibrated cell mass and no composition, so their attenuation "
+            "is unknown.")
     else:
         _apply_microabsorption(qpa, structure, zmvs, [w_of[ip] for ip in measured],
                                wavelength, source_kind)
     return qpa
+
+
+def _calibrated_withheld_reason(names: list[str]) -> str:
+    """Why no mole fraction is reported on either basis (WP-1340 beside PONKCS).
+
+    A phase holding a calibrated cell mass has no Z and a scale on its table's
+    arbitrary scale, so no count of its cells: the molar bases are withheld for
+    every phase, since dropping it would make the others relative to a subset
+    that the weight fractions do not share.
+    """
+    return (f"{', '.join(names)} holds a calibrated cell mass (PONKCS): it has "
+            "no Z, and its scale rides a table on an arbitrary scale, so S·V "
+            "counts none of its cells. No mole fraction is reported on either "
+            "basis, for any phase")
+
+
+def _formula_unit_withheld_reason(phases: list[tuple[str, ZMV]]) -> str:
+    """Why ``mole_fraction_formula_unit`` is withheld, naming each phase.
+
+    The text :attr:`QuantitativePhaseAnalysis.formula_unit_withheld` stores
+    (WP-1340).
+    """
+    named = []
+    for name, zmv in phases:
+        odd = unreduced_counts(zmv.element_counts)
+        if odd:
+            counts = " and ".join(f"{el} {count:.4g}" for el, count in odd.items())
+            named.append(
+                f"{name}, whose occupancy-weighted counts per cell ({counts}) "
+                "are not whole numbers (a mixed or partially occupied site), "
+                "so its z = 1 and molar_mass are the whole cell's")
+        else:
+            sites = ", ".join(f"{sp} {occ:.4g}" for sp, occ in zmv.partial_sites)
+            named.append(
+                f"{name}, which has a mixed or partially occupied site "
+                f"(occupancies {sites}), so its z = {zmv.z} is the greatest "
+                "common divisor of its counts per cell, not a formula unit")
+    return ("Mole fractions are given per unit cell only: the formula unit is "
+            "not established for " + "; ".join(named)
+            + ". A per-formula-unit column would mix two bases.")
 
 
 def _phase_mu_xray(zmv: ZMV, wavelength: float) -> float:
@@ -688,7 +1020,7 @@ def _apply_microabsorption(qpa: QuantitativePhaseAnalysis, structure: Structure,
     (no phase has a radius).  µ comes from the table ``source_kind`` names
     (:data:`LINEAR_ATTENUATION_BY_SOURCE`), and a kind with none skips with
     that reason.  Until #543 this path read the X-ray table on every source,
-    so on a neutron histogram a correction of well under 1 % rewrote the
+    so on a neutron pattern a correction of well under 1 % rewrote the
     fractions by the X-ray µ, two to four orders of magnitude too large.
     """
     radii = [phase.particle_radius_um for phase in structure.phases]

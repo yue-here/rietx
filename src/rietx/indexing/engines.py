@@ -101,9 +101,12 @@ DEFAULT_MIN_D_AXIS = 2.0
 #: (the bethanechol benchmark's longest axis is 15.9 Å); a caller with a protein
 #: or a layered phase raises it and pays for it in search volume.
 DEFAULT_MAX_D_AXIS = 25.0
-#: Smallest unit-cell volume (Å³) a search will report.  Below this the "cell" is
-#: smaller than a single atom's exclusion volume, so it is a numerical artefact
-#: of the metric cone rather than a lattice.
+#: Smallest unit-cell volume (Å³) a search will report.  It keeps the metric
+#: cone's tiny numerical artefacts out of a default search, and it is not a
+#: physical bound: the primitive cells of fcc Cu and bcc Fe hold one atom in
+#: about 11.8 Å³.  A caller looking for such a cell lowers ``min_volume``, and
+#: the ``volume_too_small`` caveat then caps it at medium (Yue's ruling of
+#: 2026-12-03, WP-2249).
 DEFAULT_MIN_VOLUME = 15.0
 #: Observed lines a search is *driven* by — **the strongest N**, in Q order once
 #: chosen (:func:`search_line_order`, which is where the ranking rule and its
@@ -575,7 +578,7 @@ class EngineCandidate:
     Carries the :class:`~rietx.indexing.qspace.CandidateFit` rather than only
     the schema object because everything downstream needs what the schema drops:
     ``cov_af`` is what makes dedup a χ² test rather than a percentage
-    (``reduce.same_lattice``), and the assignment is what a Le Bail validation
+    (``reduce.same_lattice``), and the assignment is what a Pawley validation
     (WP-1024) starts from.
     """
 
@@ -701,16 +704,19 @@ class Budget:
 
     def __init__(self, seconds: float, cancel=None) -> None:
         self.seconds = float(seconds)
-        self._start = time.monotonic()
+        self._start = time.perf_counter()
         self._cancel = cancel
 
+    # perf_counter, never monotonic: before Python 3.13, Windows' monotonic
+    # clock ticks every 15.6 ms, so a budget read back at once had not begun
+    # to run and every budget was rounded to that tick (WP-2385).
     def restart(self) -> "Budget":
-        self._start = time.monotonic()
+        self._start = time.perf_counter()
         return self
 
     @property
     def elapsed(self) -> float:
-        return time.monotonic() - self._start
+        return time.perf_counter() - self._start
 
     def expired(self) -> bool:
         if self._cancel is not None and bool(self._cancel):
@@ -741,8 +747,8 @@ class Deadline(Budget):
     * ``index_pattern``'s engine loop — ``INDEX_BUDGET_EXHAUSTED`` is written
       only when the *clock* stopped the run;
     * ``index_pattern``'s validation loop — same rule; either way the un-run
-      candidates keep ``lebail = None`` and read as ``not_validated``;
-    * :func:`~rietx.indexing.workflow.validate_by_lebail` re-raises
+      candidates keep ``pawley = None`` and read as ``not_validated``;
+    * :func:`~rietx.indexing.workflow.validate_by_pawley` re-raises
       ``RefinementCancelled`` whoever triggered it — classification is its
       caller's job, and swallowing it into ``status="failed"`` would refute a
       cell the run merely ran out of time on.
@@ -805,14 +811,14 @@ class Progress:
         self.total = int(total)
         self.done = 0
         self.deadline = deadline
-        self._t0 = time.monotonic()
+        self._t0 = time.perf_counter()  # Budget's clock, so one fake drives both
 
     def add(self, n: int) -> None:
         """Revise the total: ``n`` more units now known to be coming."""
         self.total += int(n)
 
     def _facts(self) -> dict:
-        facts = {"elapsed_seconds": round(time.monotonic() - self._t0, 2)}
+        facts = {"elapsed_seconds": round(time.perf_counter() - self._t0, 2)}
         if self.deadline is not None:
             remaining = self.deadline.remaining
             if remaining != float("inf"):
@@ -1604,7 +1610,7 @@ def scored_positions(peaks: PeakList, fit) -> tuple[np.ndarray, np.ndarray]:
     A candidate that carries a fitted shift template claims that the lines
     *corrected* by s·t(θ) are the ones its lattice explains, so scoring it against
     the raw positions marks it down for the very correction it declared.  Measured
-    on the certified corundum pattern: with the shift applied to every candidate
+    on the round-robin corundum pattern: with the shift applied to every candidate
     and the panel left on raw positions, the certified lattice — fitted shift
     −0.0606°, the largest in the list — fell out of the top six while candidates
     whose fitted shift was under 0.03° were untouched, i.e. the panel was ranking
@@ -2485,7 +2491,7 @@ QUICK_TOTAL_BUDGET_SECONDS = 120.0
 DEFAULT_SEARCH_PRESET = "quick"
 
 #: Fraction of a whole-run ceiling the *search* may not consume when
-#: whole-profile validation is going to run — the validation reserve
+#: Pawley validation is going to run — the validation reserve
 #: (WP-1045).  Measured before it existed: on three heavy qarr patterns
 #: (corundum, zincite, brucite) the search consumed the full 120 s ceiling on
 #: every run and validation got **zero** fits, while a validation fit costs
@@ -2607,7 +2613,7 @@ SEARCH_PRESET_INFO: dict[str, SearchPresetInfo] = {
 #: 2·``budget_seconds`` per system and quietly falsified this whole arithmetic.
 MODELLED_ENGINES: frozenset[str] = frozenset({"dichotomy", "svd", "trial_error"})
 
-#: Measured seconds per Le Bail validation fit on the eight-dataset known-cell
+#: Measured seconds per validation fit (Le Bail then) on the eight-dataset known-cell
 #: corpus (WP-1037 task 0, darwin/arm64 M4): 0.6–8.5 s on single-phase lab and
 #: synchrotron patterns, 44 s on the round-robin three-phase mixture.  A
 #: **measurement, not arithmetic** — Le Bail cost scales with the pattern's

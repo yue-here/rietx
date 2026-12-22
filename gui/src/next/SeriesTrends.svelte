@@ -4,14 +4,15 @@
    * tab while the series workflow is up.
    *
    * Round 12's design, restated in WP-2243 § The design: one small panel per
-   * plotted value, sharing the coordinate axis, points with esd bars and
-   * never joined (calls 3, 6); the second walk as rings over the first walk's
+   * plotted value, sharing the coordinate axis, points with esd bars,
+   * unjoined unless the Lines toggle is on (calls 3, 6; task 6a); the second walk as rings over the first walk's
    * dots, and each panel's largest gap between the walks in its title band
    * (call 4); a y span over the values and their bars that reaches at most
    * one value-spread past the values (call 23); a sparse value only at its
    * own points (call 22). The Plot menu lists every value, one submenu per
-   * group, and stays open while ticking; × removes a panel; Against switches
-   * the axis between the coordinate and the pattern number (call 21). The
+   * group, and stays open while ticking; × removes a panel; the x axis reads
+   * the coordinate or the pattern number as the strip's axis menu says
+   * (call 21; its home settled 2026-12-04 under Yue's delegation). The
    * title names the selected pattern only, with the Pattern graph's ‹ ›
    * (call 26), and a point click selects its pattern. The rules are
    * `seriestrends.ts`'s; this file draws them.
@@ -24,41 +25,53 @@
   import { untrack } from "svelte";
   import type { HelpCorpus } from "../lib/help";
   import { curveColors } from "../lib/plot";
+  import type { Say } from "./console";
+  import { fontLoads } from "./fonts";
+  import { deliver, IMAGE_ITEMS, picture } from "./graphimage";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import type { StatusReadout } from "./readout";
   import type { SeriesAnswer } from "./seriesresults";
-  import { axisWord } from "./seriesrun";
   import {
-    hasCoordinates, nearestPattern, panelGap, panelsOf, plotGroups, powerOf, spanOf, ticks,
+    gappedSegment, hasCoordinates, lineRuns, nearestPattern, panelGap, panelsOf, plotGroups, powerOf, spanOf, ticks,
     tickText, trendOf, unitOf, unitText, xValues, type Against, type Panel, type Trend,
-    type TrendsView,
+    type TrendPoint, type TrendsView,
   } from "./seriestrends";
+  import { coordText } from "./seriesrun";
   import { esdText } from "../lib/series";
 
   let {
     trends = null,
     running = false,
+    filling = false,
     corpus = null,
     theme = "light",
-    against = $bindable<Against>("x"),
+    against = "x",
     hidden = $bindable<string[]>([]),
+    joined = $bindable(false),
     onplot = () => {},
     onselect = () => {},
     onstep = () => {},
     onreadout = () => {},
+    say = () => {},
   }: {
     trends?: TrendsView | null;
     running?: boolean;
+    /** the record grows as each pattern lands (a watched series, WP-2391) */
+    filling?: boolean;
     corpus?: HelpCorpus | null;
     theme?: string;
     against?: Against;
     /** the walks not drawn: "first", "second" */
     hidden?: string[];
+    /** each walk's points joined in order, a line from point to point; off
+     *  by default (call 6), on by the maintainer's note of 2026-12-01 */
+    joined?: boolean;
     /** plot the paths, or remove them */
     onplot?: (paths: string[], on: boolean) => void;
     onselect?: (index: number) => void;
     onstep?: (delta: number) => void;
     onreadout?: (r: StatusReadout | null) => void;
+    say?: Say;
   } = $props();
 
   const answer = $derived(trends?.answer ?? null);
@@ -75,9 +88,12 @@
 
   /** the panels' shared margins: tick labels left, a little room right */
   const LEFT = 64, RIGHT = 10, AXIS = 26, GUTTER = 112;
-  /** ink per value of a panel holding several; one value takes the
-   *  observed points' ink */
-  const INKS = ["--plot-obs", "--plot-peak", "--phase-0", "--phase-1"];
+  /** ink per value of a panel holding several: the observed points' ink, then
+   *  three plot colours the page already draws (WP-2243 Q5, ruled 2026-12-03:
+   *  "colors need to be consistent with our design style"), held apart from
+   *  what this panel draws by `tests/test_gui_palette.py`; one value takes
+   *  the observed points' ink */
+  const INKS = ["--plot-obs", "--plot-peak", "--plot-candidate", "--plot-peakfit"];
   const inkOf = (p: Panel, j: number) => (p.trends.length > 1 ? INKS[j % INKS.length] : "--plot-obs");
 
   let canvases: HTMLCanvasElement[] = $state([]);
@@ -113,7 +129,7 @@
   });
 
   $effect(() => {
-    void theme; void width; void height; void panels; void xPx; void hover; void hidden;
+    void theme; void fontLoads(); void width; void height; void panels; void xPx; void hover; void hidden; void joined;
     void trends?.selected;
     // one microtask: the frame stamps the theme in an effect of the same flush
     void Promise.resolve().then(() =>
@@ -129,6 +145,14 @@
     cv.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+    paint(ctx, cv, W, H, p, last, true);
+  }
+
+  /** One panel onto `ctx`, `W` × `H` from its origin, in `cv`'s tokens. The
+   *  page's marks, the selected pattern's and the pointer's, go on the live
+   *  canvas alone. */
+  function paint(ctx: CanvasRenderingContext2D, cv: HTMLCanvasElement, W: number, H: number,
+                 p: Panel, last: boolean, live: boolean) {
     const style = getComputedStyle(cv);
     const read = (n: string) => style.getPropertyValue(n).trim();
     const c = curveColors(read);
@@ -138,14 +162,14 @@
     const top = 6, bot = H - (last ? AXIS : 6);
     const span = spanOf(p.trends);
     // the selected pattern, a band across every panel, and the hovered one
-    const sel = trends?.selected;
+    const sel = live ? trends?.selected : null;
     if (sel != null && xPx.has(sel)) {
       ctx.fillStyle = accent;
       ctx.globalAlpha = 0.14;
       ctx.fillRect(xPx.get(sel)! - 5, 0, 10, bot);
       ctx.globalAlpha = 1;
     }
-    if (hover != null && hover !== sel && xPx.has(hover)) {
+    if (live && hover != null && hover !== sel && xPx.has(hover)) {
       const X = Math.round(xPx.get(hover)!) + 0.5;
       ctx.strokeStyle = strong;
       ctx.setLineDash([3, 3]);
@@ -189,6 +213,35 @@
       const ink = read(inkOf(p, j)) || c.obs;
       ctx.strokeStyle = ink;
       ctx.fillStyle = ink;
+      if (joined) {
+        // each walk's points in order along the axis, solid under the first
+        // walk's dots and dashed under the second's rings, lifting the pen
+        // where the value has no point (`lineRuns`); each segment stops a
+        // small gap short of both markers (`gappedSegment`, Q6)
+        const order = [...xPx.keys()].sort((a, b) => xPx.get(a)! - xPx.get(b)!);
+        // a marker's outer edge: a dot is filled, a ring adds half its stroke
+        const dot = (i: number) => (i === sel ? 3.6 : 2.8);
+        const ring = () => 4.6 + 1.2 / 2;
+        const walks: Array<[boolean, (pt: TrendPoint) => number | null, number[], (i: number) => number]> =
+          [[showFirst, (pt) => pt.value, [], dot], [showSecond, (pt) => pt.back, [4, 3], ring]];
+        ctx.lineWidth = 1;
+        for (const [shown, valueOf, dash, radius] of walks) {
+          if (!shown) continue;
+          ctx.setLineDash(dash);
+          ctx.beginPath();
+          for (const run of lineRuns(order, t.points, valueOf)) {
+            for (let k = 1; k < run.length; k++) {
+              const [i, a] = run[k - 1], [m, b] = run[k];
+              const seg = gappedSegment(xPx.get(i)!, py(a), radius(i), xPx.get(m)!, py(b), radius(m));
+              if (!seg) continue;
+              ctx.moveTo(seg[0], seg[1]);
+              ctx.lineTo(seg[2], seg[3]);
+            }
+          }
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
       for (const pt of t.points) {
         const X = xPx.get(pt.index);
         if (X === undefined) continue;
@@ -213,6 +266,65 @@
       }
     });
     ctx.restore();
+  }
+
+  // -- the image (task 16) ------------------------------------------------------
+
+  let gutter = $state<HTMLDivElement>();
+  let ctxAt = $state<MenuAt | null>(null);
+
+  /** Text at `x` in the type and colour `el` shows it in; the pen's new x. */
+  function letter(ctx: CanvasRenderingContext2D, el: Element, text: string, x: number, y: number): number {
+    const s = getComputedStyle(el);
+    ctx.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    ctx.fillStyle = s.color;
+    ctx.textAlign = "left";
+    ctx.fillText(text, x, y);
+    return x + ctx.measureText(text).width;
+  }
+
+  /** Every panel, scrolled out of view or not, with its title, the walks
+   *  drawn and the axis's name. */
+  function image(): HTMLCanvasElement {
+    const shown = canvases.slice(0, panels.length);
+    const first = shown[0].parentElement!.getBoundingClientRect();
+    const total = shown[shown.length - 1].getBoundingClientRect().bottom - first.top;
+    const label = gutter!.querySelector(".xlabel")!;
+    const keys = [...gutter!.querySelectorAll<HTMLElement>(".gut[data-walk][aria-pressed=true]")];
+    const wide = document.createElement("canvas").getContext("2d")!;
+    const named = letter(wide, label, xLabel, 0, 0);
+    const ground = getComputedStyle(gutter!.parentElement!).backgroundColor;
+    return picture(width + Math.max(GUTTER, named + 16), total, ground, (ctx) => {
+      shown.forEach((cv, k) => {
+        const at = cv.getBoundingClientRect(), y = at.top - first.top;
+        if (k) {
+          ctx.fillStyle = getComputedStyle(cv).getPropertyValue("--line-strong").trim();
+          ctx.fillRect(0, Math.round(cv.parentElement!.getBoundingClientRect().top - first.top), width, 1);
+        }
+        let x = LEFT;
+        for (const el of cv.parentElement!.querySelectorAll("figcaption > b, figcaption > span")) {
+          x = letter(ctx, el, el.textContent!.trim(), x, y - 8) + 6;
+        }
+        ctx.save();
+        ctx.translate(0, y);
+        paint(ctx, cv, cv.clientWidth, cv.clientHeight, panels[k], k === shown.length - 1, false);
+        ctx.restore();
+      });
+      const ink = getComputedStyle(gutter!).getPropertyValue("--plot-obs").trim();
+      if (twoWalks) {
+        keys.forEach((el, k) => {
+          const y = 14 + 22 * k, ring = el.dataset.walk === "second";
+          ctx.beginPath();
+          ctx.arc(width + 16, y, ring ? 4.2 : 3, 0, 2 * Math.PI);
+          ctx.fillStyle = ctx.strokeStyle = ink;
+          ctx.lineWidth = 1.2;
+          if (ring) ctx.stroke();
+          else ctx.fill();
+          letter(ctx, el, el.textContent!.trim(), width + 30, y + 4);
+        });
+      }
+      letter(ctx, label, xLabel, width + 8, total - 8);
+    });
   }
 
   /** A panel's power of ten, for its title's unit. */
@@ -312,7 +424,7 @@
 
 <div class="trends">
   <div class="ghead">
-    <div class="gtitle" title={trends ? `${trends.name}${trends.x == null ? "" : ` · ${trends.x}`}` : null}>
+    <div class="gtitle" title={trends ? `${trends.name}${trends.x == null ? "" : ` at ${coordText(trends.x, trends.axis)}`}` : null}>
       {#if trends && trends.selected !== null}
         <!-- the selected pattern only (call 26), with the Pattern graph's ‹ › -->
         <span class="sstep">
@@ -321,35 +433,28 @@
           <button class="ib" aria-label="Next pattern" title="Next pattern (↓)"
             disabled={!trends.canNext} onclick={() => onstep(1)}>›</button>
         </span>
-        <b>{trends.name}</b>{#if trends.x != null}<span class="stat">{trends.x}</span>{/if}
+        <b>{trends.name}</b>{#if trends.x != null}<span class="stat">{coordText(trends.x, trends.axis)}</span>{/if}
       {:else}
         <b>Trends</b>
       {/if}
     </div>
     <div class="gctl">
-      <span class="vg">Against
-        <span class="segmented" role="group" aria-label="Against">
-          <button class:on={along === "x"} aria-pressed={along === "x"} disabled={!coords}
-            onclick={() => (against = "x")}>{axisWord(trends?.axis ?? "index")}</button>
-          <button class:on={along === "n"} aria-pressed={along === "n"} disabled={!answer}
-            onclick={() => (against = "n")}>Pattern</button>
-        </span>
-      </span>
       <button class="ghost plotbtn" bind:this={plotButton} aria-haspopup="menu"
-        aria-expanded={!!plotAt} disabled={!answer} onclick={openPlot}>Plot
+        aria-expanded={!!plotAt} disabled={!answer} onclick={openPlot} title="Choose what the graph plots">Plot
         <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg></button>
     </div>
   </div>
 
   <div class="view">
     {#if !answer}
-      <p class="empty">{running ? "Plotted when the run ends." : "Run the series to plot its results."}</p>
+      <p class="empty">{running ? `Plotted ${filling ? "as each pattern lands" : "when the run ends"}.` : "Run the series to plot its results."}</p>
     {:else if !panels.length}
       <p class="empty">Nothing plotted. Choose values with Plot.</p>
     {:else}
       <div class="plot" style:--gutter="{GUTTER}px" style:--left="{LEFT}px">
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="stack" class:over={hover !== null} bind:clientWidth={width} bind:clientHeight={height}
+          oncontextmenu={(ev) => { ev.preventDefault(); ctxAt = { x: ev.clientX, y: ev.clientY }; }}
           onpointermove={move} onpointerleave={leave} onclick={click}>
           {#each panels as p, k (p.trends.map((t) => t.path).join(" "))}
             {@const gap = twoWalks ? panelGap(p) : null}
@@ -373,27 +478,40 @@
             </figure>
           {/each}
         </div>
-        <div class="gutter" aria-label="Walks">
-          <button class="gut" style:top="4px" aria-pressed={showFirst}
+        <div class="gutter" aria-label="Walks" bind:this={gutter}>
+          <button class="gut" data-walk="first" style:top="4px" aria-pressed={showFirst}
             title="{showFirst ? 'Hide' : 'Show'} the first walk"
             onclick={() => (hidden = showFirst ? [...hidden, "first"] : hidden.filter((h) => h !== "first"))}>
             <svg class="sw" viewBox="0 0 16 12" aria-hidden="true"><circle class="dot" cx="8" cy="6" r="3" /></svg>
             <span class="t">First walk</span>
           </button>
           {#if twoWalks}
-            <button class="gut" style:top="26px" aria-pressed={showSecond}
+            <button class="gut" data-walk="second" style:top="26px" aria-pressed={showSecond}
               title="{showSecond ? 'Hide' : 'Show'} the second walk"
               onclick={() => (hidden = showSecond ? [...hidden, "second"] : hidden.filter((h) => h !== "second"))}>
               <svg class="sw" viewBox="0 0 16 12" aria-hidden="true"><circle cx="8" cy="6" r="4.2" /></svg>
               <span class="t">Second walk</span>
             </button>
           {/if}
+          <button class="gut" style:top={twoWalks ? "48px" : "26px"} aria-pressed={joined}
+            title="{joined ? 'Unjoin' : 'Join'} each walk's points"
+            onclick={() => (joined = !joined)}>
+            <svg class="sw" viewBox="0 0 16 12" aria-hidden="true"><path d="M2 9L8 4L14 7" />
+              <circle class="dot" cx="2" cy="9" r="1.8" /><circle class="dot" cx="8" cy="4" r="1.8" />
+              <circle class="dot" cx="14" cy="7" r="1.8" /></svg>
+            <span class="t">Lines</span>
+          </button>
           <span class="xlabel" title={xLabel}>{xLabel}</span>
         </div>
       </div>
     {/if}
   </div>
 </div>
+
+{#if ctxAt}
+  <Menu at={ctxAt} label="Trends" items={IMAGE_ITEMS} onclose={() => (ctxAt = null)}
+    onchoose={async (id) => say("comment", await deliver(id, image(), "trends"))} />
+{/if}
 
 {#if plotAt}
   <Menu at={plotAt} label="Plot" anchor={plotButton} items={plotItems}

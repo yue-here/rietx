@@ -176,18 +176,34 @@ def restrained_pairs(monkeypatch):
     monkeypatch.setattr(fwd, "_lattice_merge_groups", lambda group, cp: [])
 
 
+@pytest.fixture
+def weighted_pairs(restrained_pairs, monkeypatch):
+    """The pairs apart, and the equal-split rows built at weight 1.
+
+    The rows' default weight is 0 since WP-2062's 10th session, so a default
+    fit builds none and the group scale's floor (WP-2311) is never read.  The
+    two WP-2311 tests pin that floor, so they weight the rows, which a caller
+    can still do."""
+    import rietx.model.forward as fwd
+
+    monkeypatch.setattr(fwd, "PAWLEY_OVERLAP_LAMBDA", 1.0)
+
+
 def test_an_unmerged_overlap_comes_back_flagged_with_its_split_unresolved(
         restrained_pairs):
-    """An overlap held by the restraint rather than merged, as an accidental
+    """An overlap left as two columns rather than merged, as an accidental
     one is: the split is not resolved and the result names the pair.  This
     is the end-to-end check of ``PAWLEY_OVERLAP_UNRESOLVED`` the merged
-    test above no longer reaches."""
+    test above no longer reaches.  Since WP-2062's 10th session no restraint
+    row weighs the split, so its direction is one the covariance discards and
+    each member's esd is absent, which the message says."""
     pattern, _, _ = _synth_overlapped()
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)
     ref = Refinement(s, ins, history=False)
     result = ref.fit(pattern, mode="pawley")
     pb = ref._model.pawley
     assert not pb.merged and pb.groups
+    assert pb.restraint is None              # no row weighs the split
     d = ref._model.phases[0].reflections.d
     idx = [k for k in range(len(d)) if abs(d[k] - 1.3855) < 1e-3]
     rel = np.asarray(pb.stderr)[idx] / np.maximum(ref._model.pawley_x0()[idx], 1e-9)
@@ -196,6 +212,179 @@ def test_an_unmerged_overlap_comes_back_flagged_with_its_split_unresolved(
                if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"]
     named = " ".join(w for dg in flagged for w in dg.where)
     assert "(2, 2, 1)" in named and "(3, 0, 0)" in named
+    assert any("has no esd" in dg.message for dg in flagged)
+
+
+def _quoted_sum(message: str) -> tuple[float, float | None]:
+    """The summed intensity and its esd as ``PAWLEY_OVERLAP_UNRESOLVED`` quotes them."""
+    import re
+
+    hit = re.search(r"summed intensity, (\S+) ± (\S+), is", message)
+    if hit:
+        return float(hit.group(1)), float(hit.group(2))
+    hit = re.search(r"do not determine their summed intensity \((\S+)\) either", message)
+    assert hit, message
+    return float(hit.group(1)), None
+
+
+def test_an_exact_overlap_quotes_the_sum_with_the_merged_columns_esd(monkeypatch):
+    """#1852 on an exact overlap: the split is a direction the covariance
+    discards, so each member has no esd, yet the sum is an estimable function
+    of the two columns (Searle 1971, p. 169) and its esd is gᵀCg through the
+    pseudo-inverse.  The same pattern fitted with the pair merged into one
+    column refines that sum directly, so the merged column's esd is the
+    reference: the two models differ by one free column, which moves χ²_red's
+    N−P and nothing the sum depends on."""
+    import rietx.model.forward as fwd
+
+    pattern, _, _ = _synth_overlapped()
+    monkeypatch.setattr(fwd, "_lattice_merge_groups", lambda group, cp: [])
+    s, ins = _overlapped_lab6(a=4.160, w=1e-2)
+    ref = Refinement(s, ins, history=False)
+    result = ref.fit(pattern, mode="pawley")
+    flagged = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"
+               and "(2, 2, 1)" in " ".join(dg.where)]
+    assert len(flagged) == 1
+    model, pb = ref._model, ref._model.pawley
+    d = model.phases[0].reflections.d
+    pair = sorted(k for k in range(len(d)) if abs(d[k] - 1.3855) < 1e-3)
+    (k,) = [k for k, (g, _own) in enumerate(pb.overlap_groups()) if sorted(g) == pair]
+    assert np.all(np.isinf(np.asarray(pb.stderr)[pair]))   # no member has an esd
+    esd, total = pb.group_sum_stderr[k], float(model.pawley_x0()[pair].sum())
+    assert _quoted_sum(flagged[0].message) == pytest.approx((total, esd), abs=0.05)
+
+    monkeypatch.undo()                     # back to the merging builder
+    s, ins = _overlapped_lab6(a=4.160, w=1e-2)
+    ref = Refinement(s, ins, history=False)
+    ref.fit(pattern, mode="pawley")
+    group = [g for g in ref.snapshot().reflections[0].merged_groups
+             if sorted(map(tuple, g.hkl)) == [(2, 2, 1), (3, 0, 0)]]
+    assert len(group) == 1
+    # measured 1.9334 against 1.9325, 5e-4 apart (darwin/arm64, [dev])
+    assert total == pytest.approx(group[0].intensity, rel=2e-3)
+    assert esd == pytest.approx(group[0].stderr, rel=5e-3)
+
+
+def _ortho_pair_pattern():
+    """#1852's case: ``P m m m`` with a = 5.000, b = 5.003 Å puts every
+    (0 k l)/(k 0 l) pair within 0.01° in CW neutrons at 1.54 Å, peak 2·10⁴
+    counts with Poisson noise."""
+    from rietx.schemas.structure import Atom, Cell, Phase, Structure
+
+    def models():
+        cell = Cell(a=Parameter(value=5.000, vary=True), b=Parameter(value=5.003, vary=True),
+                    c=Parameter(value=3.9, vary=True), alpha=Parameter(value=90.0),
+                    beta=Parameter(value=90.0), gamma=Parameter(value=90.0))
+        s = Structure(phases=[Phase(
+            name="ortho", space_group="P m m m", cell=cell,
+            atoms=[Atom(label="Fe", species="Fe", x=Parameter(value=0.0),
+                        y=Parameter(value=0.0), z=Parameter(value=0.0)),
+                   Atom(label="O", species="O", x=Parameter(value=0.5),
+                        y=Parameter(value=0.0), z=Parameter(value=0.5))])])
+        ins = Instrument.constant_wavelength_neutron(1.54, fwhm_deg=0.15)
+        ins.background = BackgroundChebyshev(
+            coefficients=[Parameter(value=v) for v in (50.0, 0.0, 0.0)])
+        return s, ins
+
+    s, ins = models()
+    tt = np.arange(10.0, 90.0, 0.02)
+    blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
+    table = ParameterTable(s, ins)
+    y = np.asarray(compile_model(s, ins, blank).evaluate(table.decode(table.x0())))
+    y = 50.0 + (y - 50.0) * (2e4 / (y - 50.0).max())
+    obs = np.random.default_rng(1852).poisson(np.maximum(y, 1.0)).astype(float)
+    return PatternData(two_theta=tt.tolist(), intensity=obs.tolist()), models
+
+
+def test_a_near_overlap_quotes_the_sum_with_its_esd_through_the_correlation(monkeypatch):
+    """#1852: the diagnostic names the group's sum as the datum, so the sum's
+    esd travels with it (Rule 4).  On a near overlap the members are strongly
+    anticorrelated, and adding their esds in quadrature, the only sum a
+    caller could form before, overstates the datum's esd many times.  The
+    quoted esd is checked against gᵀCg off the full covariance the solve
+    formed, read here by wrapping it."""
+    import rietx.optimize.least_squares as lsq
+
+    pattern, models = _ortho_pair_pattern()
+    seen = []
+    solve = lsq._guarded_covariance
+
+    def keep(*args, **kwargs):
+        out = solve(*args, **kwargs)
+        seen.append(out)
+        return out
+
+    monkeypatch.setattr(lsq, "_guarded_covariance", keep)
+    ref = Refinement(*models(), history=False)
+    result = ref.fit(pattern, mode="pawley")
+    model, pb = ref._model, ref._model.pawley
+    # the solve whose esds the answer carries, whatever ran after it
+    (stderr, corr, subspace), = [(o[0], o[1], o[5]) for o in seen if o[0] is not None
+                                 and np.array_equal(o[0][-pb.n:], pb.stderr)]
+    flagged = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"
+               and "ortho (0, 1, 2)" in dg.where]
+    assert len(flagged) == 1 and "ortho (1, 0, 2)" in flagged[0].where
+    hkl = [tuple(int(v) for v in row) for row in model.phases[0].reflections.hkl]
+    cols = [int(pb.refl_col[hkl.index(h)]) for h in [(0, 1, 2), (1, 0, 2)]]
+    (k,) = [k for k, (g, _own) in enumerate(pb.overlap_groups()) if sorted(g) == cols]
+    esd = pb.group_sum_stderr[k]
+    total = float(model.pawley_x0()[cols].sum())
+    assert _quoted_sum(flagged[0].message) == pytest.approx((total, esd), abs=0.05)
+    full = [len(stderr) - pb.n + c for c in cols]
+    sd = (np.asarray(subspace.stderr) if subspace is not None
+          else np.asarray(stderr))[full]
+    rho = float(corr[full[0], full[1]])
+    want = float(np.sqrt(sd[0] ** 2 + sd[1] ** 2 + 2.0 * rho * sd[0] * sd[1]))
+    quadrature = float(np.hypot(*np.asarray(pb.stderr)[cols]))
+    assert esd == pytest.approx(want, rel=1e-12)
+    assert rho < -0.9
+    assert quadrature > 3.0 * esd
+
+
+def test_a_sum_the_data_do_not_determine_is_named_no_datum():
+    """Where the covariance does not determine the group's sum either, the
+    message says it has no esd and the suggestion names no datum, since a
+    value with no measured uncertainty is not one (Rule 4)."""
+    from rietx.model.forward import PawleyBlock
+    from rietx.refine import _pawley_unresolved_diagnostics
+
+    class _Phase:
+        name = "p"
+
+    class _Refl:
+        hklm = np.array([[1, 0, 0, 0], [0, 1, 0, 0]])
+
+    class _Compiled:
+        reflections = _Refl()
+
+    pb = PawleyBlock(n=2, phase_slices=[(0, 2)], groups=[[0, 1]])
+    pb.stderr = np.array([np.inf, np.inf])
+    pb.group_sum_stderr = [None]
+
+    class _Model:
+        pawley = pb
+        phases = [_Compiled()]
+
+        @staticmethod
+        def pawley_x0():
+            return np.array([10.0, 20.0])
+
+    class _Structure:
+        phases = [_Phase()]
+
+    (dg,) = _pawley_unresolved_diagnostics(_Model(), _Structure())
+    assert _quoted_sum(dg.message) == (30.0, None)
+    assert dg.suggestion == "Use neither the individual values nor their sum as a datum."
+
+
+def test_a_quoted_sum_is_never_rounded_past_its_own_esd():
+    """The value is printed to the esd's last digit: a ``.4g`` value would
+    round 12345.6 to 1.235e+04, ten of its own esds away."""
+    from rietx.refine import _value_pm_esd
+
+    assert _value_pm_esd(12345.6, 0.53) == "12345.60 ± 0.53"
+    assert _value_pm_esd(834.13, 4.533) == "834.1 ± 4.5"
+    assert _value_pm_esd(83412.0, 123.0) == "83412 ± 123"
 
 
 def _unit_fit(pattern: PatternData, *, intensity_factor: float = 1.0,
@@ -216,7 +405,7 @@ def _unit_fit(pattern: PatternData, *, intensity_factor: float = 1.0,
 
 
 def test_a_pawley_fit_depends_neither_on_the_units_nor_on_a_high_background_start(
-        restrained_pairs):
+        weighted_pairs):
     """WP-2311.  χ² is one function of every parameter but the intensities
     whether the counts are counts or counts × 1e-3, so the cell, the widths,
     the shift and Rwp come back unchanged and the intensities in ratio 1e-3.
@@ -260,7 +449,7 @@ def test_a_pawley_fit_depends_neither_on_the_units_nor_on_a_high_background_star
 
 
 def test_a_one_stage_pawley_fit_from_a_background_far_above_the_data_is_not_locked(
-        restrained_pairs):
+        weighted_pairs):
     """WP-2311, then WP-2062.  Under WP-2311 a Le Bail seed under a background
     100× above the data partitioned nothing, the equal-split rows reached 5e9,
     and a one-stage plan ended at Rwp 0.2365 against 0.1620 from the true
@@ -430,9 +619,10 @@ def test_pawley_intensity_jacobian_matches_fd():
         assert table.set_vary([path], True), path
     model = compile_model(s, ins, blank, mode="pawley",
                           moving_paths=set(table.moving_paths))
-    # realistic intensities + the restraint rows must be live for the check
+    # realistic intensities + the restraint rows must be live for the check;
+    # the overlap rows' default weight is 0 since WP-2062, so weight them
     model.lebail_update(table.decode(table.x0()), n_cycles=3)
-    model.build_pawley_restraint()
+    model.build_pawley_restraint(overlap=1.0)
 
     n_table = len(table.free_paths)
     theta = np.concatenate([table.x0(), model.pawley_x0()])
@@ -488,8 +678,11 @@ def test_the_sparse_pawley_normal_equations_are_the_dense_ones(monkeypatch):
     model = compile_model(s, ins, pattern, mode="pawley",
                           moving_paths=set(table.moving_paths))
     model.lebail_update(table.decode(table.x0()), n_cycles=3)
-    model.build_pawley_restraint()
+    # the overlap rows (0 by default since WP-2062) couple a group's columns,
+    # so the pattern is checked with them weighted as well as the ridge
+    model.build_pawley_restraint(overlap=1.0)
     assert model.pawley.restraint is not None
+    assert model.pawley.groups
 
     n_table = len(table.free_paths)
     theta = np.concatenate([table.x0(), model.pawley_x0()])

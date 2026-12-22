@@ -28,7 +28,7 @@ forward matches imply.  No fit.  Three consumers read it:
   chance (:func:`containment_evidence`), reaching every cell the index-2-to-4
   sublattice relation could not — cubic I √2·a₀ over cubic F a₀, the hR cell
   that outranked the truth in #916, a resolved split;
-* the **validation**: ``LeBailValidation.predicted_but_absent`` is the screen's
+* the **validation**: ``PawleyValidation.predicted_but_absent`` is the screen's
   absent count, and the caveat fires on the **windowed uncancellable** count
   (:attr:`LineScreen.n_absent_uncancellable_in_window`) and **caps** rather
   than refutes.
@@ -180,7 +180,7 @@ class PatternScreen:
                    p0_floor_deg: float = 0.0,
                    ) -> PatternScreen:
         """Screen the peak list's range, narrowed to ``two_theta_limits`` when
-        the fit that follows covers less (``validate_by_lebail``'s own): a line
+        the fit that follows covers less (``validate_by_pawley``'s own): a line
         the fit never reached is not one the pattern can be said to lack.
 
         ``p0_floor_deg`` floors the half-width of a second chance rate,

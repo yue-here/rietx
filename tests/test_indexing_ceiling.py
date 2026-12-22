@@ -158,7 +158,7 @@ def test_a_cancelled_validation_raises_rather_than_refuting(tiny_pattern):
     generic handler.  Swallowed, it becomes ``status="failed"`` — which the
     gate reads as ``validation_failed``, a **refuting** caveat — for a cell the
     run merely ran out of time on."""
-    from rietx.indexing.workflow import validate_by_lebail
+    from rietx.indexing.workflow import validate_by_pawley
     from rietx.schemas.indexing import CellCandidate
 
     data, instrument, a = tiny_pattern
@@ -167,7 +167,7 @@ def test_a_cancelled_validation_raises_rather_than_refuting(tiny_pattern):
     token = CancelToken()
     token.cancel()
     with pytest.raises(RefinementCancelled):
-        validate_by_lebail(cand, data, instrument, cancel=token)
+        validate_by_pawley(cand, data, instrument, cancel=token)
 
 
 def test_a_validation_stopped_mid_loop_caps_and_never_refutes(
@@ -184,7 +184,7 @@ def test_a_validation_stopped_mid_loop_caps_and_never_refutes(
     peaks, _cell = cubic_peaks
     data, instrument, _a = tiny_pattern
     token = CancelToken()
-    real = workflow.validate_by_lebail
+    real = workflow.validate_by_pawley
     calls = []
 
     def cancel_after_first(*args, **kwargs):
@@ -195,7 +195,7 @@ def test_a_validation_stopped_mid_loop_caps_and_never_refutes(
         calls.append(1)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(workflow, "validate_by_lebail", cancel_after_first)
+    monkeypatch.setattr(workflow, "validate_by_pawley", cancel_after_first)
     res = index_pattern(peaks, data=data, instrument=instrument,
                         spec=SearchSpec(systems=("cubic",), max_candidates=2),
                         engines=("dichotomy",), cancel=token)
@@ -203,7 +203,7 @@ def test_a_validation_stopped_mid_loop_caps_and_never_refutes(
     assert res.validated
     caveats = {c for cand in res.candidates for c in cand.confidence_caveats}
     assert "validation_failed" not in caveats
-    assert any(cand.lebail is None and "not_validated" in
+    assert any(cand.pawley is None and "not_validated" in
                cand.confidence_caveats for cand in res.candidates)
 
 
@@ -221,7 +221,7 @@ def test_under_a_ceiling_validation_runs_cheapest_first(
     consensus = importlib.import_module("rietx.indexing.consensus")
     peaks, _cell = cubic_peaks
     data, instrument, _a = tiny_pattern
-    real_fit, real_checked = workflow.validate_by_lebail, consensus.checked_indices
+    real_fit, real_checked = workflow.validate_by_pawley, consensus.checked_indices
     ranked, seen = [], []
 
     def checked(candidates, *args, **kwargs):
@@ -235,7 +235,7 @@ def test_under_a_ceiling_validation_runs_cheapest_first(
         return real_fit(cand, *args, **kwargs)
 
     monkeypatch.setattr(consensus, "checked_indices", checked)
-    monkeypatch.setattr(workflow, "validate_by_lebail", record)
+    monkeypatch.setattr(workflow, "validate_by_pawley", record)
     # no ceiling is preset "full": under the default "quick" a None is filled
     index_pattern(peaks, data=data, instrument=instrument,
                   spec=SearchSpec(systems=("cubic",), max_candidates=3,
@@ -359,13 +359,14 @@ def test_progress_is_one_flat_ladder_on_the_existing_kinds(cubic_peaks):
     per-engine pair *replaced* (trap 2: two ladders on one kind is what made a
     progress bar jump), and — asserted, per the WP — no
     ``EVENT_SCHEMA_VERSION`` bump: the ladder adds fields and revises
-    ``n_stages``, neither of which is a new kind.  The constant is "3" since
-    WP-1322's run header, a record and not a kind; the ladder never moved it.
+    ``n_stages``, neither of which is a new kind.  The constant was "3" from
+    WP-1322's run header, a record and not a kind, and is "4" since #562 S2b's
+    solve kinds; the indexing ladder never moved it.
 
     Every engine runs, because the claim is that every engine feeds the ladder.
     One candidate is reported: the ambiguity sweep over a full report runs after
     the ladder, emits nothing on it, and was ~12 s of this test (WP-2019)."""
-    assert EVENT_SCHEMA_VERSION == "3"
+    assert EVENT_SCHEMA_VERSION == "4"
 
     peaks, _cell = cubic_peaks
     events = []

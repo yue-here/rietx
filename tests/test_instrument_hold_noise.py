@@ -315,7 +315,7 @@ def test_the_peaks_still_read_as_structure_past_an_excluded_region(lab6, monkeyp
 
 
 def test_a_joint_fit_with_one_misplaced_and_one_blank_histogram(lab6, no_check):
-    """The case nobody had measured.  Each histogram answers for itself: the
+    """The case nobody had measured.  Each pattern answers for itself: the
     blank one's zero shift and widths are held, the misplaced one's stay free
     and reach the peaks, and the shared cell comes home.  Without the check
     both are held, the cell stops 7800 ppm short and Rwp is 0.92."""
@@ -323,23 +323,23 @@ def test_a_joint_fit_with_one_misplaced_and_one_blank_histogram(lab6, no_check):
 
     def run():
         start = [_with_cell(lab6, A_TRUE / 1.02) for _ in data]
-        ref = rx.MultiHistogramRefinement(start, [_start_instrument() for _ in data])
+        ref = rx.JointRefinement(start, [_start_instrument() for _ in data])
         return ref.fit(data, plan="mccusker_default")
 
     result = run()
-    _draw(result.for_histogram(0), "hold_noise_joint_misplaced")
-    _draw(result.for_histogram(1), "hold_noise_joint_blank")
+    _draw(result.for_pattern(0), "hold_noise_joint_misplaced")
+    _draw(result.for_pattern(1), "hold_noise_joint_blank")
     rows = {p.path: p for p in result.parameters}
     assert rows["phases.0.cell.a"].value == pytest.approx(A_TRUE, rel=2e-5)
-    assert result.histograms[0].statistics.rwp == pytest.approx(0.0405, abs=5e-4)
+    assert result.patterns[0].statistics.rwp == pytest.approx(0.0405, abs=5e-4)
     held = set(result.stages[-1].held)
-    assert {f"hist.1.{p}" for p in PEAK_ONLY} <= held
-    assert not {f"hist.0.{p}" for p in PEAK_ONLY} & held
-    assert rows["hist.0.instrument.zero_shift"].value == pytest.approx(0.008, abs=1e-4)
+    assert {f"pattern.1.{p}" for p in PEAK_ONLY} <= held
+    assert not {f"pattern.0.{p}" for p in PEAK_ONLY} & held
+    assert rows["pattern.0.instrument.zero_shift"].value == pytest.approx(0.008, abs=1e-4)
 
     no_check()
     without = run()
-    assert without.histograms[0].statistics.rwp > 0.9
+    assert without.patterns[0].statistics.rwp > 0.9
     rows = {p.path: p for p in without.parameters}
     assert abs(rows["phases.0.cell.a"].value / A_TRUE - 1.0) > 0.005
 
@@ -426,3 +426,24 @@ def test_a_fit_that_goes_on_leaves_the_declining_d_on_its_history_node(lab6, mon
                 if n.metrics is not None and n.metrics.statistics is not None]
     assert any(d == pytest.approx(declined[0], rel=1e-9) for d in recorded), (
         declined, recorded)
+
+
+def test_the_hold_reads_p_with_the_pawley_block(monkeypatch):
+    """Hill & Flack's Q takes P, the refined parameters, and a Pawley fit's
+    intensities are refined columns of the same solve; the record beside the
+    declined hold's d counts them too (WP-2354). No fixture reaches the hold
+    with a block present, so the count handed to the test is pinned here."""
+    refine = sys.modules["rietx.refine"]  # the package exports a function of that name
+    from tests.test_pawley import _overlapped_lab6, _synth_overlapped
+
+    pattern, _, _ = _synth_overlapped()
+    s, ins = _overlapped_lab6(a=4.160, w=1e-2)
+    ref = rx.Refinement(s, ins, history=False)
+    ref.fit(pattern, mode="pawley")
+    model, table = ref._model, ref._probe_table("pawley")
+    seen = []
+    monkeypatch.setattr(refine, "residual_is_noise",
+                        lambda delta, n_free: seen.append(n_free) or True)
+    refine._residual_is_noise(model, table)
+    assert model.pawley.n > 0
+    assert seen == [len(table.free_paths) + model.pawley.n]

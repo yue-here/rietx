@@ -1,6 +1,6 @@
 # WP-1418 — the magnetic structure is determined, not only stated
 
-Milestone: magnetic · Status: 🔄 2026-11-29 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732) and #835's analytic chance level `kgrid_bound` (PR #1734); M-8's K1b, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
+Milestone: magnetic · Status: 🔄 2026-12-07 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732), #835's analytic chance level `kgrid_bound` (PR #1734) with its in-stratum cut test (PR #1918) and #1424's record of every distinct minimum (PR #1726); M-8's K1b, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
 Depends on: PR #290's `crystallography.magnetic` (landed 2026-09-10);
 1326 (the k candidates) for the k-search rung; 1327 (the moment, the hold)
 for the determination verb. The irrep and isotropy rungs depend on nothing
@@ -125,6 +125,156 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-20, from the issue triage (#724): the default question has a
+  ruling from Mike, and the 2026-10-08 entry's "Open" line is stale.** On #724
+  (2026-11-23) Mike ruled, as his position with `main` left to the maintainer:
+  tie child Biso per parent site by default for k ≠ 0 magnetic children, in
+  four ordered steps. (1) #1081's group-required ties go into `ParameterTable`
+  first, always on. (2) Check whether `magnetic_supercell(parent_cell=True)`
+  makes the 2026-10-13 route gate moot. (3) A planted control (arms S, P, N;
+  arm N amended the same evening to add 8×, 16× and 32× rungs and one failure
+  definition) passes before the flip merges. (4) Then `tie_to_parent=True`
+  becomes the default in the trial and the reference. Distortion-mode
+  children get no automatic tie. The flip PR carries the skip of
+  already-symmetry-tied targets, `where` and counts on
+  `SOLVE_B_TIED_PER_PARENT_SITE`, an info row for the opt-out, the audit
+  re-tier and every moved pin. Landed: the opt-in (`a82b16acb`, PR #746). In
+  flight: PR #2327 (the fallback route holds cell and Biso). Remains: steps
+  1-4. Mike asked for the atoms of the three-site Pnma fixture (k = (½, 0, ½),
+  BNS 11.55) behind the 2026-10-05 comment; they are recorded nowhere in the
+  tree. Checked at `286820c77`.
+
+- **2026-12-19, from the issue triage (#2331, a proposal): isotropy candidates at a
+  commensurate k whose 2k is outside the reciprocal lattice, one arm.** M-7's candidates.
+  Reproduced at `46aab583f` (Windows, `[dev]`): `candidates("P -6 2 m", (0, 0, 0), (⅓, ⅓,
+  0))` raises `ValueError` ("has 2k outside the reciprocal lattice, so a parent lattice
+  translation enters the order parameter with a phase that is not ±1 …"), as it does for
+  every denominator of 3 or more. The module docstring says the star, the small irreps and
+  the k/−k basis vectors exist, and only the candidate's translation subgroup and what
+  follows from it are missing. **Proposed:** add that subgroup (lattice translations with
+  their phase e^{−2πik·t}), the child cell and the magnetic group, plus two pieces the
+  reporter found building it: the operations sending k to −k act antilinearly on the complex
+  order parameter (Perez-Mato et al. 2012, *J. Phys.: Condens. Matter* 24, 163201, eqs 16 and
+  19), and those operations can force two small irreps to couple. One arm only (the k/−k
+  pair); the printed table gives the star's arm count and says the full star is not covered,
+  which WP-2069's enumeration in a stated cell (#1962) would cross-check. Not superspace, so
+  this WP's non-goal does not fence it, and `magnetic_supercell`'s explicit route already
+  takes a group and transform at any commensurate k. Acceptance: every candidate at k = 0 or
+  2k in the lattice bit-identical; Tb₁₄Ag₅₁'s published P-6′ (BNS 174.135; Pomjakushin et al.
+  2022, *Acta Cryst.* B78, 172) among the candidates at (⅓, ⅓, 0); a float k still refused by
+  name; an approximant named as one, with its distance from a refined k in esds once K3a
+  gives one. Whether and when to build it is Mike's (magnetic path, #1075).
+
+- **2026-12-19, from the issue triage (#2341, a proposal): an irrep label is positional, so
+  say so, and identify an irrep by its kernel at the stated arm.** M-6's labels and M-7's
+  candidates. The labels `S1`, `S2`, … follow the package's own order
+  (`representation/irreps.py`, `label=f"S{idx + 1}"`), which the module docstring says are
+  not the standard labels; the label itself does not say so, and on *Pbam* at X the
+  package's `S2` carries the subgroups Perez-Mato et al. (2015, *Annu. Rev. Mater. Res.*
+  **45**, 217, Table 4) list under mX1. `satellites.cdml_label` returns `None` (#257's
+  deferred hook). Reproduced at `46aab583f` (Windows, `[dev]`): `candidates("P m m m", (0, 0,
+  0), (0, 0, 0))` gives `S2(a)`, `S4(a)` and `S6(a)`, all BNS 47.252 with `cell.transform`
+  `a,b,c;0,0,0`, so neither the number nor that transform tells the three irreps apart. The
+  reporter's kernel and character tables (*P*4/*mmm*, *P*6/*mmm*, *Pbam*, *Pnma*,
+  *P*4₁22, *P*6₁22) were not re-run. **Proposed:** (1) keep the label strings and say on
+  every surface that prints them that the order is the package's own; (2) identify an irrep
+  by its single-arm kernel, given as a BNS number with the transform to that group's
+  reference setting, equality decided on the operator set; (3) where two irreps share a
+  kernel (*P*4₁22 and *P*6₁22 at k = (0, 0, ½)), name the sharers and separate them by
+  their characters on the little group; (4) standard labels only once a label table is
+  held. The reference setting in (2) waits on #2316 and #2322 (WP-1452's entry of this
+  date) for 227 groups; equality does not. The field's name and place on
+  `MagneticCandidate` are Mike's (magnetic names, #1075), as the issue says.
+
+- **2026-12-19, from the issue triage (#2281's first part, a wording defect): the "nothing
+  to solve" verdict states a fact about the specimen that the solve did not test.** M-9's
+  verdict. At `46aab583f`, when no refined candidate has a supported moment,
+  `strategy/magnetic.py` (near line 2224) ends the verdict "which is what an unmagnetised
+  pattern looks like under a magnetic model". What was tested is that every candidate's
+  moduli sit at their floor or within `MOMENT_SUPPORT_SIGMA` of their esd, on the cell and
+  strain the build allowed. The reporter's pointer, labelled simulated and measured on #1983's
+  head before it merged (not re-run on `main`): a BaFe₂As₂-type stripe order with a planted
+  ±0.40 % orthorhombic strain, solved from a parent-cell build, returned this sentence on 3
+  of 3 seeds while the true class had the lowest χ² by 2.7e4 to 5.0e4. **Proposed:** drop
+  the clause and say that no moment was supported on the model as built, and, where the
+  candidates carried no strain, that strain was not tested. Whether the default `"parent"`
+  build can carry Γ strains at all is the issue's second part, in WP-1327's entry of this
+  date (reproduced: none carried on `"parent"` for four candidates where `"magnetic"`
+  carries 0, 1, 1 and 2). The wording is Mike's call (magnetic diagnostics, #1075), and it
+  follows his answer there.
+
+- **2026-12-19, from the issue triage (#2326, a design question): a co-sited position whose
+  group the zero-moment refit cannot pin gets no interval over its undetermined angles.** A
+  follow-up to #1692 and PR #1725 (open; `cosited_esd_excludes` is not on `main` at
+  `46aab583f`, so this waits on that merge). On #1725's head the position's |Σ occ·m| esd
+  leaves out every angle the stationary-angle test (`MOMENT_ANGLE_STATIONARY`) put at a
+  symmetry-fixed direction, and names them. The reporter's numbers on #1725's mixed-site
+  fixture (synthetic, Fe³⁺ 1.2 and Cr³⁺ 0.8 μ_B at half occupancy, CW neutron 2.4 Å; not
+  re-run here): the position reads 0.9931 ± 0.0050 μ_B against a truth of 1.0; each angle's
+  95 % profile is open over most of a turn; refitted, |M| stays within 0.9908-1.0039 μ_B;
+  folding the four angle columns back into the covariance raises its equilibrated condition
+  number from 32 to 2 049 and gives a 2.1 μ_B esd on the position, so that route gives no
+  usable number. Where the zero-moment refit runs, the position's own 95 % profile interval
+  (0.9819-1.007 μ_B, `RefinedParameter.interval`) covers it. **What is missing:** a position
+  with three or more atoms, a refined or tied occupancy, or a tied modulus, a fit with the
+  refits off, and a result read back without its fit get no interval, and still quote the
+  esd that leaves the angles out. **Three open questions, all Mike's** (magnetic report,
+  #1075): another route to an interval for such a group, or a statement that none was
+  computed; the stationary angles jointly or each singly; one interval, or the interval with
+  the share of its width the angles cause.
+
+- **2026-12-19, from the issue triage (#2279, a bug): `group_absences` tests M(h) = 0, while
+  MAGNEXT also calls h absent where the allowed M(h) lies along h.** M-7's absences. Gallego
+  et al. (2012, *J. Appl. Cryst.* **45**, 1236, § 3.1-3.2) call a reflection absent when the
+  symmetry forces F(H) to zero *or parallel to H*, and their LaMnO₃ example (Pn′ma′, 62.448)
+  lists (0k0) absent for k even. `group_absences` (`crystallography/magnetic/isotropy.py`)
+  delegates to `operators.magnetically_allowed`, which tests only that M(h) vanishes, while
+  its docstring opens "The MAGNEXT computation". The `perpendicular=False` paragraph of
+  `systematic_absences` says the same, and adds that the reflections M⊥ removes are "a
+  property of the candidate rather than of its group", which this group contradicts.
+  Reproduced at `46aab583f` (Windows, `[dev]`): on the `P n m a` candidate 62.448 at k = 0,
+  `magnetically_allowed` forbids (1 0 0) and (0 0 1) and allows (0 2 0) and (0 4 0), which
+  Table 1 lists absent. No fit number moves: nothing in a fit reads `group_absences` as
+  MAGNEXT's list. **Proposed, either part or both:** (1) correct the two docstrings (no
+  behaviour change); (2) add the parallel-to-h test for a one-dimensional allowed space,
+  which needs the lattice and so changes the signature, or rename the function to say it
+  tests M. The containment of `group_absences` in `systematic_absences` holds under either.
+  Part 2's choice is Mike's (magnetic path, #1075).
+
+- **2026-12-13, from WP-2006 (§ Rulings 18, PR #2205): `isotropy._silent` is not invariant
+  to an overall moment scale, for Mike.** Ruling 18 (widening `symmetry.SITE_TOL` to 2e-4)
+  was reversed by Yue the same day, so `SITE_TOL` stays 1e-4. The note's first part, on the
+  magnetic defaults following the wider tolerance, is moot. This part predates the widening
+  and stands. `test_the_certificate_labels_do_not_move_with_an_overall_moment_scale` asserts
+  that the silent set does not move when every moment is scaled. For a site 1.05e-4 to 4e-4
+  off the `P m -3 m` origin, one family's |F|max lies within two decades of
+  `INTENSITY_RTOL` (1e-11 to 8e-8). Scaling every moment by 10⁻² or 10² then moves it across
+  the absolute floor, and the silent set changes. The fixture sits at 1e-4, where that
+  family stays under the floor at every scale. Sites at those offsets are general sites
+  under 1e-4, so the same families are built there (reasoned, not run). Measured by a scan
+  of 14 offsets from 5e-5 to 5e-4 on the 2e-4 branch (darwin/arm64).
+
+- **2026-12-11, from the issue triage: #2171, a single site's moment support read on a
+  zero-moment refit, as PR #1725 reads a co-sited position's.** A follow-up to #1692's
+  ruling (the 2026-11-19 entry below) and its PR #1725, open and not merged. On #1725's head
+  (`6f070ed81`) a co-sited position is supported when holding its moment at zero and
+  refitting the rest raises χ² by more than `COSITED_SUPPORT_DELTA_CHI2` (=
+  `MOMENT_SUPPORT_SIGMA`², 9). A single site keeps the esd ratio, `moment_supported(|m|,
+  esd)` at 3σ (`report/magnetic.py` on `main`). The reporter measured the single-site verdict
+  on the two-site Pnma fixture of `tests/test_stationary_moment_angle.py` with Mn2's true
+  moment at 0: 21 of 2 000 fits (1.05 %, Wilson 95 % 0.7-1.6 %) called it supported, against
+  a ≤ 1 % bar set before the run, at |m|/esd 3.0-5.6 and 0.026-0.10 μ_B. Not re-run here
+  (2 000 fits); the fixture and both constants exist as the issue says. **The proposal:** read
+  a single site's `supported` on the same zero-moment refit (Δχ²(0) > 9 in the fit's own
+  χ²_red·f²), keep the esd and ratio on the row, withhold (`None`) where the refit lands
+  below the fit. Cost: one refit per magnetic site per fit (median 1.06 s against a 0.76 s
+  fit on the co-sited cells, 7.5-11 s on the slowest). It moves the verdict on every
+  magnetic fit, so `MagneticTrial` eligibility, the series hold and the trajectories read
+  the new number. Owed before the change, by the issue: false support at single-site truth
+  0 on the materials, power at the true moment, and the wall time on a multi-site solve.
+  **Its two questions are Mike's** (magnetic path, #1075): refit verdict or esd ratio, and
+  everywhere or only inside `solve_magnetic`. They reach no non-magnetic fit. Placed here
+  because this WP owns #1692's support test and PR #1725; it waits on #1725's merge.
 - **2026-11-28, from the issue triage (#1851, a bug): the ≤ 64 denominator fence
   on k holds for a float only.** Reproduced at `02341ffdb` on a `P 1` phase:
   `propagation_vector=("0.3354", "0", "0")`, `("1677/5000", "0", "0")` and
@@ -1012,6 +1162,12 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
       arm (`generator=`, already pluggable), labelled.
 - [ ] M-9: the verb, the ranking, the abstention, the magCIF per candidate;
       `capabilities()` feature flag; `help.py` entries.
+- [ ] #458's recipe in the package, as the 2026-09-27 decisions and the
+      2026-10-21 entry left it: the nuclear-reference seam, the alternation
+      verb with its stopping rule, the opt-in plan and the scale-shift
+      diagnostic. Names, defaults and diagnostics are Mike's (magnetic path).
+      Added 2026-12-20 by the issue triage, which found the box the
+      2026-10-21 entry asked for missing.
 - [ ] Manual Part 2: the projection operator, the return-vector phase, the
       powder-equivalence criterion, each with a *Source* line; Part 1 chapter
       under the magnetic one.
@@ -1057,6 +1213,86 @@ no magnetic model declared.
 - The full register with DOIs is issue #256's comment of 2026-09-06.
 
 ## Handover log
+
+### 2026-12-20 — a Farkas dual ascent that overflows no longer stops `analyse` (PR #2259, issue #2256)
+
+`isotropy.analyse` raised a `ValueError` from inside #565's powder-equivalence certificates
+on one input: `P n m a` 4c a hair off its special position, (1e-6, ¼, ½ − 2e-6), at k = 0
+and d_min 1.5 Å. `_farkas_dual`'s BFGS ascent overflowed to a NaN optimum and maximiser.
+The floor test `dual < FARKAS_FLOOR` is false for NaN, so the NaN maximiser reached the
+minimum-norm solve. That solve then passed `None` to `np.einsum`. Mike's PR #2259 adds two
+guards. A non-finite optimum or maximiser now gives no certificate from that draw, as a
+kernel residual above `INTENSITY_RTOL` already did, and the draw goes on to its other
+restarts. A minimum-norm step that starts where M(y) has no Cholesky factor ends the solve,
+and the caller's checks refuse the point. Both fire only where the old code raised, so no
+certificate issued before the fix changes.
+
+*Done.* PR #2259 (head `2f5765511`) merged on 2026-12-19 as `b3117c53d` and closed
+issue #2256. It adds three tests to `tests/test_magnetic_isotropy.py`, each failing on main before
+the fix, and the release note `docs/releases/unreleased/issue2256.magnetic-structures.md`.
+No task box moves, so the WP stays 🔄 and its Status line is unchanged. A ghostshift runner
+wrote this entry in the close-only PR #2427, from the PR and its merge review. Nothing was
+re-run for it.
+
+*Checked in the merge review* (a ghostshift runner, 2026-12-19; Windows 11, Python 3.12
+`[dev]` without jax, merged onto main `7bc07e112`). With main's `isotropy.py`, all three new
+tests fail with #2256's `ValueError`. From `_farkas_certificate` the second guard cannot
+fire: the dual has cleared `FARKAS_FLOOR`, so the start is strictly feasible. It fires on a
+direct call from an infeasible start, as the third test makes. Fast: 18 857 passed, 607
+skipped, 31 xfailed. Slow: 1027 passed, 1 failed, 32 skipped, 18 xfailed, 1 xpassed. The
+failure is `test_distortion_block_machinery.py::…covariance[16]`, which is Windows-only and
+fails with the same number on main. `tests.audit_delta` changed no row, and
+`tests.reader_output` exited 0. The review text is not posted on the PR.
+
+*Open, for Mike to take or leave.* (1) #2256 left one question out of scope. When a
+certificate exists the dual is unbounded, so the ascent can diverge on a pair that has one.
+Rescaling the ascent would change when a proof is printed. (2) On #2256's input `analyse`
+still emits 34 scipy `RuntimeWarning`s of four kinds from inside BFGS. The merge review
+noted that an `np.errstate` around the ascent would silence them, and that a rescale might
+remove the overflow itself.
+
+*Next:* unchanged. K1b is Mike's open PR #1912; M-9's `help.py` entries, Part 2 and the
+M-9 PNGs remain.
+
+### 2026-12-11 — #1725's stored-field call given to Mike (a ruling recorded, docs only)
+
+PR #1725 now reads a co-sited position's moment support on a zero-moment refit. On that
+position's modulus row it puts the profile interval on |M| into the existing
+`RefinedParameter.interval` field rather than a new one, noted in `docs/contracts/schema.md`.
+A stored field's meaning is Yue's under the 2026-11-04 split. Asked, **Yue gave the call to
+Mike, 2026-12-11: "give call to mike"**. It covers this field on this PR. It does not move
+stored formats in general to Mike. Mike's four rulings asked on #1725 on 2026-12-10 (reach,
+pointer, this field, single sites) are his.
+
+### 2026-12-07 — `kgrid_bound` is pinned on a search cut inside a stratum (PR #1918)
+
+The k-search's chance level now has a test for a search that stops partway through a
+stratum. It checks that the bound counts only the points the cut stratum scored, not its
+whole grid. This closes the "Follow-up, not blocking" of the 2026-11-29 entry. No source
+line changed.
+
+*Done.* PR #1918 (Michael's, head `443c7da0a`) merged on 2026-12-06 as `97613fd71`. It adds one test to
+`tests/test_indexing_kvector.py`. The review's positive control counted the cut stratum at
+its whole `n_points`, and the new test failed while the existing one passed. The merge gate
+ran the whole suite on a stack of four PRs (#1918, #1925, #1992, #1262) on `main`
+`c928ade71`: 18 060 passed, 509 skipped, 0 failed (bench venv `[dev]` without jax, macOS
+arm64). It closes no issue. M-8 stays unticked, so the WP stays 🔄. This entry was written
+by a ghostshift runner in the close-only PR #2061.
+
+*Next.* K1b, the ranking that reads the bound, is open as Michael's PR #1912. It edits the
+same test file, so it may need a textual rebase over this merge.
+
+### 2026-12-02 — the solve records every distinct minimum, counted by moduli (PR #1726)
+
+The magnetic solve's multi-start sweep now records each distinct minimum it reached, as `MagneticTrial.minima`. Two starts count as one minimum when every site's |m| agrees within `SOLVE_MINIMUM_MODULUS_SIGMA` (3) combined esds. This replaces `SOLVE_MINIMUM_RTOL`'s test on Rwp at 1e-4 relative, which two swapped site assignments pass alike. The pick does not change. The start with the lowest χ² still wins.
+
+*Done.* PR #1726 (Mike's, head `bc5b8733e`) merged as `b06cac273` on 2026-12-02. It is the first of the two PRs that #1424's ruling asks for, and it closes no issue. Issue #1424 stays open for the tie row, which follows as its own PR. M-9 stays unticked, so the WP stays 🔄. This entry was written by a ghostshift runner in a docs-only PR that changes WP files and the index.
+
+*Checked in review.* The review found the PR clear-cut at `539db4fe0`, the head where the new audit row carries Mike's ruling of 2026-11-25. The full suite on `1de819f09` gave 17 497 passed. The targeted files on the merge with `5e8e6a558` gave 686 passed. `tests.reader_output` reported no change.
+
+*Overlap.* WP-2017's row L still names `SOLVE_MINIMUM_RTOL`, which this PR deleted. The row moves onto the moduli constant in Mike's own PR #1577, which also patches the deleted constant in a test and so needs a rebase over this merge. WP-2017 is left unedited here.
+
+*Next.* The tie row: a warning when two assignments lie within `SOLVE_TIE_DELTA_BIC`, naming both and picking neither. Otherwise unchanged from the 2026-11-29 entry: K1b waits on #795's decisions 3 and 4.
 
 ### 2026-11-29 — the k-search gets an analytic chance level, `kgrid_bound` (PR #1734)
 

@@ -318,6 +318,12 @@ gh run list --workflow nightly.yml --branch main --limit 1
 
 ## Handover log
 
+- **2026-12-05** — The post-close commits are logged (close-only bundle, PR #2039). On
+  2026-12-01 PR #1816's branch merged main a third time (`953924d74`) and re-pinned the alarm
+  table on the merged tree (`1f87ae9bd`), and the PR merged the same day (`38f192b97`). The
+  11-24 entry's *Third merge of main* paragraph already says what each did and why. This line
+  gives them a dated entry. The status stays ✅, and nothing is next.
+
 - **2026-11-24** — The WP closes. Its acceptance is met: the nightly of 2026-11-23 passed all
   six jobs, and the full suite passed on an arm64 Mac. The last task is done too.
   `rietx compare` and the diagnostics pin run each standard under its acceptance suite's

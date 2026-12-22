@@ -19,6 +19,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import math
+import os
 import re
 import sys
 import time
@@ -136,6 +137,12 @@ def _make_tree(root: Path, *, n_done: int = 40) -> Path:
         (d / runs.STATUS_FILE).write_text(
             json.dumps({"state": "done", "stage": "biso", "rwp": 0.1 + i / 1000,
                         "gof": 1.4}), encoding="utf-8")
+        # a run's age is its log's mtime, and Windows stamps files from a
+        # clock that ticks every ~16 ms, so files written in one tick tie and
+        # "newest" is any of them; date each old log a second apart, oldest
+        # first, as consecutive writes on a Mac already order them (WP-2385)
+        stamp = time.time() - (n_done - i)
+        os.utime(d / runs.EVENTS_FILE, (stamp, stamp))
     watched = root / "watched"
     watched.mkdir()
     (watched / runs.EVENTS_FILE).write_text(
@@ -1232,6 +1239,7 @@ def test_a_drag_stops_at_the_floor_the_columns_set(browser, tmp_path):
             "() => { const th = document.querySelectorAll('th')[1];"
             "        return [Math.round(th.getBoundingClientRect().width),"
             "                th.scrollWidth]; }")
+        mac = page.evaluate("navigator.platform.startsWith('Mac')")
         page.close()
 
     assert not errors, errors
@@ -1240,7 +1248,10 @@ def test_a_drag_stops_at_the_floor_the_columns_set(browser, tmp_path):
     # list the launch button's 8ch column. The box is read off the page and
     # not added as a constant, for the reason `LIST_FLOOR` carries.
     assert floored["list"] == pytest.approx(floor["floor"], abs=2)
-    assert floor["ch"] == pytest.approx(7.225, abs=0.05), floor
+    # 7.225 px is Menlo's ch at 12 px; Windows has no Menlo and draws its
+    # generic monospace, Consolas, at 6.60 px (WP-2385)
+    if mac:
+        assert floor["ch"] == pytest.approx(7.225, abs=0.05), floor
     assert floored["list"] == floored["valuenow"]
     assert head[0] >= head[1], head
 
@@ -1499,7 +1510,14 @@ def test_a_stage_that_adds_a_legend_entry_does_not_move_the_picture(browser, tmp
                       if r.path == watched)
         page, errors = _pinned(browser, base, run_id)
         # narrow enough that the sixth entry is the one that wraps the row
-        page.set_viewport_size({"width": WRAPS_AT_SIX, "height": 800})
+        width = WRAPS_AT_SIX
+        if not page.evaluate("navigator.platform.startsWith('Mac')"):
+            # WRAPS_AT_SIX is measured in Menlo; Windows draws Consolas, about
+            # 9 % narrower, and six entries fit 1150's row there. So leave the
+            # plot area 24 px past the five entries' own row (WP-2385)
+            g = page.evaluate(PLOT_GEOMETRY)
+            width = page.viewport_size["width"] - g["area"][2] + g["legend"][2] + 24
+        page.set_viewport_size({"width": width, "height": 800})
         page.wait_for_timeout(800)
         page.evaluate(OBSERVE_SHIFT)
         page.wait_for_timeout(300)
@@ -2034,7 +2052,7 @@ def test_the_launch_button_is_drawn_only_for_a_run_in_a_project(browser,
             "  !tr.querySelector('td.gui button').hidden])")
         page.close()
     assert not errors, errors
-    # the names carry a `· legacy` tail, these runs having no `meta.json`;
+    # the names carry a `(legacy)` tail, these runs having no `meta.json`;
     # the first word is the label and the second value is the whole claim
     assert dict(seen) == {"sample.rex": True, "loose": False}
 

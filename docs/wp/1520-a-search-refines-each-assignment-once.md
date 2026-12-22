@@ -1,9 +1,9 @@
 # WP-1520 — a search refines each line assignment once (gated: build only if assignments repeat)
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-20 — counted: repeats carry 0.05-3.9 % of the refine time in 2-D units and 76-83 % on the real monoclinic unit; the gate's reading goes to Mike
 Track: A long run is not one fit
 Depends on: — (1509 measured the cost and built the replay harness this reuses)
-Priority: P3 2026-09-28 — cost only: the largest leaf cost left in every real 2-D unit (40-46 %), with an exact lever whose hit rate nobody has counted
+Priority: P4 2026-12-20 — was P3: cost only (repeats are half a real monoclinic unit's wall, ≤ 2 % of a 2-D unit's); nothing starts until Mike reads the gate
 
 ## Goal
 
@@ -42,12 +42,16 @@ the assignment and the unit's fixed inputs. A cache keyed that way returns
 the same doubles by construction. No platform claim is involved, unlike
 WP-1509's product and WP-1519's stack.
 
-**Where repeats could come from** (read off the code, none counted):
+**Where repeats could come from** (read off the code; counted 2026-12-20, see
+that handover entry):
 - **`dichotomy._accept`'s anneal.** Up to `MAX_ASSIGN_PASSES` + 2 = 6 passes per
   leaf per centring. The early exit fires only after the schedule (`extra ≥ 4`)
   and compares `line_index` alone, so a schedule pass whose assignment did not
   change solves the same system again. The refinement reads the raw σ, never
-  the pass's floor.
+  the pass's floor. *Superseded in part 2026-12-20:* since WP-2066 a list with
+  lines above the driven window closes with up to `MAX_ASSIGN_PASSES` passes at
+  σ, so up to 8 passes. Counted, this source is almost all of the 2-D units'
+  repeats and 5 % of bethanechol F's.
 - **One leaf, several centrings**, where two centrings assign the same lines
   the same hkl.
 - **Sibling leaves converging on one cell.** WP-1509 found 7000 raw candidates
@@ -69,68 +73,28 @@ this closes 🛑 with the numbers, as WP-1508's gate did for the 2-D traversal.
   `line_index` only; two passes can match the same lines to different hkl.
 - **Memory.** A few KB a fit; trial_error may score ~10⁵ solutions a unit. Size
   the cache from the measured count. An LRU changes hits, never answers.
-- **The bar is WP-1509's**: finished units replayed to their digests (brucite
-  hexagonal `c82630be`, trigonal `719d4e0b`; corundum hexagonal `6a060c83`,
-  trigonal `e8466d7f`, tetragonal `f610fbdc`; synthetic monoclinic
-  `fc4d2b0b`), down to the hkl and line-assignment bytes. The harness captures
-  each unit by swapping `engines._REGISTRY` for recorders and running
-  `index_pattern` once, then replays per unit. The digest is sha256 of
-  `np.array([[*cell, n_indexed] …], float64).tobytes()`. The scripts were
-  session scratch; if WP-1519 rebuilt them, reuse its. If WP-1518 has landed,
-  hold the digests its handover names.
+- **The bar is WP-1509's**: finished units replayed to their digests, down to
+  the hkl and line-assignment bytes. The harness is `tests/unit_replay.py`
+  (WP-1519): `capture DIR`, then `replay DIR UNIT`. The digest is sha256 of
+  `np.array([[*cell, n_indexed] …], float64).tobytes()`. **A digest belongs to
+  a platform** (WP-1518: none of 1509's Linux digests reproduced on macOS
+  arm64), and WP-1518, WP-2066 and later work have moved them since, so take
+  the digests from the current tree on the machine that holds them. The
+  2026-12-20 handover entry lists this tree's on Windows x86-64.
+- **A unit cut by its budget is not held by the digest bar.** A faster unit
+  reaches more boxes in the same seconds, so its candidate list moves. The
+  default slice cuts real monoclinic units (bethanechol F at 30 s).
 - Compare timings at one BLAS thread setting: default-thread OpenBLAS made the
   leaves' small products slower than one thread (1509: 82-94 s against 91-112 s
   on the same tree).
 
-### Inherited
-
-- **2026-11-03, from WP-2066 (its closing entry).** The reporter measured
-  #1301 on a private orthorhombic-F lab list (#1258, 2026-11-02): 19 % more
-  time per box than its merge-base, so within 60 s of wall clock the search
-  no longer reaches the truth. At an equal box count the accepted
-  candidates went 172 → 531. A real-data fixture of that shape is not in the
-  tree, so measure the leaf share on `tests/repro_780.py` instead.
-- **2026-11-01, from WP-2066 (PR #1301).** A dichotomy leaf now does more
-  `_accept` work. It replays the swap images of C (monoclinic A, orthorhombic A
-  and B) and refines each one that survives, and V3's annealing accepts more
-  leaves. On #1258's synthetic lists the harvest of accepted leaves went
-  64 → 174 (orthorhombic C control), 646 → 948 and 1315 → 1447 (the two
-  monoclinic C lists), with box counts unchanged. Re-measure the leaf share
-  before ranking this lever.
-- **2026-10-14, from WP-1959 (PR #964).** The box test runs compiled again
-  from `rietx-kernels` 1.3, so the entry below reverses where 1.3 is installed.
-  On #780's monoclinic case (`tests/repro_780.py`) phase 2 is now 82 % `_accept`:
-  46.3 s of 56.4 s over 26 419 leaves, macOS arm64 `[dev]`, load ~5. The two
-  box-test kernels are 10 % and the Python loop 9 %. That case is a leaf-bound
-  unit with a known cell, so it is a fixture for this WP's count.
-- **2026-10-10, from WP-1940 (4th session, PR #864).** The dichotomy traversal now
-  runs on numpy alone. § Context's 40-46 % leaf share was measured with the
-  compiled traversal (numba 0.67.0), so the traversal's own share is now
-  larger and the leaves' smaller. WP-1508 measured the numpy loop at
-  1.03-1.09× on real patterns. Re-measure the share before ranking this lever.
-
-- **From WP-1518 (closed 2026-09-28): a digest belongs to a platform, and 1518
-  moved five of the six.** The digest hashes the cells' bits. On macOS arm64
-  (system BLAS) not one of 1509's six Linux x86-64 digests reproduced on the
-  unchanged path. On that Mac, 1518's covariance fix moved brucite hexagonal
-  `2b9bc538` → `40752146` and trigonal `e2117cb2` → `867bb1f5`, corundum
-  hexagonal `3190bee2` → `f6b582ba` and trigonal `2d3b0c80` → `3e5ac067`, and
-  synthetic monoclinic through `index_pattern` `a9f00c79` → `57a6a9e3`.
-  Corundum tetragonal held at `8a5fd6cd`. On any other platform, take the
-  post-1518 digests from the current tree before holding anything. Dedup
-  groups moved, so a unit's candidate list moves from the first pool rank a
-  changed group reaches (rank 4-16 of 60 on these units).
-- **From WP-1519 (2026-09-29): the harness is committed, and here are the Linux
-  digests.** `python -m tests.unit_replay capture DIR`, then `replay DIR UNIT`
-  (`--count` counts dedup's χ² tests, `--save` keeps a result for `pool`). On
-  Linux x86-64 (numpy 2.5.3, OpenBLAS 0.3.34) the post-1518 digests, unchanged
-  by 1519's stacked dedup, are brucite hexagonal `56677409`, trigonal
-  `816c0422`; corundum hexagonal `605772e8`, trigonal `aa4fd3f9`, tetragonal
-  `f610fbdc`; synthetic monoclinic `ac68ad82`. 1509's synthetic monoclinic
-  (`fc4d2b0b`) is the engine called directly with `spec_for`, not a unit
-  captured through `index_pattern` (`c6acb64f` now); the harness carries both.
-  Dedup no longer dominates the tetragonal unit's non-leaf time (6.5 s of
-  ~140 s alone), so a leaf profile there reads cleaner than 1509's.
+**Why a cut unit's cost matters** (folded 2026-12-20 from WP-2066's
+inherited notes). On a private orthorhombic-F lab list (#1258) WP-2066's
+extra leaf work cost 19 % more time per box, and within 60 s the search no
+longer reached the truth. A dichotomy leaf now replays the swap images of C
+and refines each survivor, so it does more `_accept` work than when § Context's
+profile was taken. `tests/repro_780.py` (issue #780's synthetic monoclinic
+case) is a leaf-bound fixture with a known cell.
 
 ## Non-goals
 
@@ -145,7 +109,7 @@ Dedup (WP-1518, WP-1519).
 
 ## Tasks
 
-- [ ] **Count first.** Instrument the replay (a counter keyed as above; no
+- [x] **Count first.** Instrument the replay (a counter keyed as above; no
       behaviour change) on the five 2-D units, synthetic monoclinic,
       trial_error's corundum hexagonal and synthetic monoclinic units, and
       bethanechol set F's manual-mode unit. Record calls, distinct keys and the
@@ -182,6 +146,99 @@ WP-1509 (the profile, the harness, the digests); WP-1508 (the gate this copies,
 and set F's leaf share); WP-1030 (why the centred pass replays at the leaf).
 
 ## Handover log
+
+- **2026-12-20** — the count, by a ghostshift runner; nothing built, and the
+  gate's reading goes to Mike. PR #2423 (docs only).
+
+  An indexing search solves the same cell refinement twice almost never in a
+  2-D unit and most of the time in a monoclinic one. In the five real 2-D
+  dichotomy units and both trial_error units, repeated fits carry 0.01-3.9 % of
+  the refinement time, about 2 % of the wall at most. In bethanechol set F's
+  manual-mode unit, real data searched as monoclinic, they carry 76-83 % of the
+  refinement time and 43-51 % of the unit's wall. Two synthetic monoclinic
+  dichotomy units agree (83 %, 85 %). So the WP's gate, written as one
+  threshold "on the real units", passes on the one real 4-D unit and fails on
+  the five 2-D ones. Which reading holds is an indexing call (Mike's, by
+  `docs/rulings.md`), so this session stopped at the numbers.
+
+  *Measured* (Windows 11 x86-64, Ryzen 3900X, Python 3.12.16, numpy 2.5.5,
+  `[dev]`, compiled tier on, one BLAS thread, tree `154a2f97`; the machine was
+  shared with other sessions, so the walls are loaded and quoted once each).
+  Method: `tests.unit_replay capture`, plus bethanechol F's manual spec and
+  `tests/repro_780.py`'s case captured the same way, then each unit replayed in
+  one process with `refine_candidate` wrapped in every engine module's
+  namespace (src untouched). The key is every argument's bytes (q, σ, hkl, 2θ
+  with dtype and shape, system, λ, shift template, max_iter), so a repeat
+  returns the same doubles by construction, and the count is an upper bound on
+  the WP's `(line_index, assigned, system)` key. A repeat's time is what an
+  exact per-unit cache saves, less the cache's own cost (not measured).
+  `refine_with_shift`'s refits are inside the count (16 calls, all in the trial_error synthetic unit;
+  shift templates are absent from the other specs). Script:
+  `~/.cache/ghostshift/rietx/wp-1520/count.py` (scratch, not committed).
+
+  | unit (engine) | run | wall s | fits | distinct | repeats | fits / wall | repeats / fit time | repeats / wall |
+  |---|---|---|---|---|---|---|---|---|
+  | brucite hexagonal (dichotomy) | finished | 30.5 | 25 980 | 25 967 | 13 | 47 % | 0.05 % | 0.03 % |
+  | brucite trigonal (dichotomy) | finished | 28.8 | 27 288 | 27 273 | 15 | 49 % | 0.06 % | 0.03 % |
+  | corundum hexagonal (dichotomy) | finished | 78.7 | 77 753 | 74 723 | 3 030 | 51 % | 3.9 % | 2.0 % |
+  | corundum trigonal (dichotomy) | finished | 83.7 | 80 020 | 76 882 | 3 138 | 51 % | 3.9 % | 2.0 % |
+  | corundum tetragonal (dichotomy) | finished | 194.9 | 194 975 | 187 468 | 7 507 | 49 % | 3.8 % | 1.9 % |
+  | corundum hexagonal (trial_error) | finished | 5.3 | 5 286 | 5 261 | 25 | 55 % | 0.5 % | 0.3 % |
+  | bethanechol F manual (dichotomy) | cut at 30 s | 31.2 | 17 383 | 4 424 | 12 959 | 57 % | 76 % | 43 % |
+  | bethanechol F manual (dichotomy) | cut at 120 s | 128.0 | 144 129 | 24 760 | 119 369 | 61 % | 83 % | 51 % |
+  | synthetic monoclinic, direct (dichotomy) | finished | 15.2 | 1 871 | 301 | 1 570 | 6.7 % | 83 % | 5.6 % |
+  | #780 monoclinic (dichotomy) | cut at 30 s | 30.7 | 19 752 | 2 931 | 16 821 | 34 % | 85 % | 29 % |
+  | synthetic monoclinic via `index_pattern` (trial_error) | cut at 30 s | 30.5 | 26 050 | 26 046 | 4 | 45 % | 0.01 % | 0.01 % |
+
+  *Where the repeats come from* (a second counter, three 30 s cuts): the share
+  of repeat time whose first solve was in the same `_accept` call, that is one
+  leaf at one centring. Corundum hexagonal 97 % (the anneal's schedule passes,
+  § Context's first source). Bethanechol F 5 % (1 798 of 34 450 repeats).
+  #780 0 % (10 of 16 380). So on the monoclinic units 95-100 % of the repeat
+  time is a fit some other leaf, centring or swap image already solved. A
+  skip inside `_accept`'s loop would recover about 2 % of a 2-D unit and almost
+  nothing of a monoclinic one; only a unit-wide cache reaches the repeats that
+  matter. Peak memory of the counted process: 258 MB on bethanechol F at 30 s
+  and 120 s, 759 MB on the three-unit run.
+
+  *Digests on this machine* (uninstrumented results, since the wrapper returns
+  the real fit): brucite hexagonal `f6c20ee7`, trigonal `16a9d360`; corundum
+  hexagonal `0f0e5b61`, trigonal `09da8212`, tetragonal `2bb1b4c3`; synthetic
+  monoclinic direct `04d9ad7a`; corundum hexagonal trial_error `45f43610`.
+  None was compared with a Linux run.
+
+  *Gate verdict: split, so not read.* "≥ ~20 % on the real units" passes on
+  bethanechol F (76-83 %) and fails on the five 2-D units (0.05-3.9 %). The
+  gate does not say whether it means every real unit, any, or the pool. A
+  build also moves what indexing returns on budget-cut units (a faster unit
+  reaches more boxes in its 30 s slice), which the WP's digest bar does not
+  cover. Both reasons stop the build here. *Inherited* was folded into
+  § Context and the traps (the leaf-share re-measures are answered by the
+  table's "fits / wall" column; WP-1518's and WP-1519's digests and harness
+  went into the bar trap), and § Context's pass count is marked superseded in
+  part (WP-2066 raised it to 8).
+
+  *Gotchas.* The machine's memory pressure killed two background replay runs
+  (not this process: 258 MB). The finished-unit rows come from the first run,
+  which died during the trial_error synthetic unit; that unit and bethanechol
+  F were re-run in the foreground with a budget. This runner skipped
+  `/wp-start` step 4b (the early draft claim PR) and opened the PR at
+  handover. The blind check ruled 4b binds runners too, since the shift's
+  claim ref on origin is invisible to a contributor on a fork.
+
+  *Settled by Claude under the written rules, checked blind:* Status 🔄
+  (TEMPLATE.md's vocabulary: a task is done, and 🛑 would read the gate);
+  Priority P4, was P3 (TEMPLATE.md's rubric, "down a rung when nothing in it
+  can start, waiting on a decision nobody has taken"; this session's own pick
+  was to keep P3, and the checker's reading of the rule was adopted).
+
+  Next: Mike reads the gate. (a) If a pass on the real monoclinic unit is
+  enough, build task 2 for dichotomy only, as a per-unit cache keyed on the
+  assignment. Decide then whether 2-D units carry it (its hit rate there is
+  0.05-3.9 %, so it is overhead unless its cost is below that) and accept that
+  cut units return different lists. (b) If the gate means every real unit,
+  close 🛑 with this table, and file the monoclinic repeats as their own WP
+  with bethanechol F and #780 as fixtures.
 
 - **2026-09-28** — filed from WP-1509's *Next* (item 3: `refine_candidate`'s
   per-pass `lstsq`, and the index in svd and priors, fenced here with the

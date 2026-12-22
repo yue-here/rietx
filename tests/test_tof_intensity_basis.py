@@ -168,25 +168,44 @@ def _time_map(tmp_path, name, nchan=50, first=20000, step=10, flag="ESD"):
 
 
 @pytest.mark.parametrize("flag", ["ESD", "STD"])
-def test_an_esd_layout_and_a_time_map_bintype_are_raw_histograms(tmp_path, flag):
-    """Two independent declarations of the same thing, and either alone would
-    be enough: an ``STD``/``ESD`` record cannot express a density (``STD`` is
-    a repeat count and a six-character integer), and a ``TIME_MAP`` bank is a
-    tabulated acquisition-clock map — a form Mantid does not write."""
+def test_a_time_map_bintype_is_a_raw_histogram_under_either_layout(tmp_path,
+                                                                  flag):
+    """A ``TIME_MAP`` bank is a tabulated acquisition-clock map — a form
+    Mantid does not write — and declares counts whichever record layout it
+    holds.  Under ``STD`` the layout says so too (a repeat count and a
+    six-character integer cannot express a density); under ``ESD`` the bintype
+    alone does, since an ``ESD`` record states no basis (issue #1980)."""
     pat = rx.read_pattern(str(_time_map(tmp_path, f"acq_{flag}.gsa", flag=flag)))
     assert pat.axis == "tof" and pat.intensity_basis == "counts"
 
 
+def test_an_esd_record_states_no_basis_and_a_std_record_does():
+    """Issue #1980, ruled 2026-12-07: an ``ESD`` record's eight-character
+    (intensity, esd) pairs hold a density as readily as a count, so the layout
+    declares nothing and an ``ESD`` bank is read as an ``FXYE`` one is.  What
+    settles its basis is a declaration beside it: a ``TIME_MAP`` bintype or a
+    ``SaveGSS`` bin-width header.  ``STD`` keeps its answer, because its
+    layout cannot hold a density."""
+    from rietx.io.formats.gsas import _intensity_basis
+
+    assert _intensity_basis([], "CONS", "ESD") is None
+    assert _intensity_basis([], "CONS", "FXYE") is None
+    assert _intensity_basis([], "CONS", "STD") == "counts"
+    assert _intensity_basis([], "TIME_MAP", "ESD") == "counts"
+    assert _intensity_basis([MANTID[2]], "CONS", "ESD") == "counts"
+
+
 def test_a_constant_wavelength_bank_is_read_the_same_way_and_stays_quiet(
         tmp_path):
-    """The field is set on the constant-wavelength arm too — an 11-BM ``ESD``
-    bank really does hold counts — but the *diagnostic* is time-of-flight only.
-    A 2θ step is constant and folds into the phase scale, so a warning there
-    would be one nobody can act on and nobody needs to."""
+    """The field is set on the constant-wavelength arm too, by the same rule:
+    an ``ESD`` bank states no basis (issue #1980) and neither does a bare
+    ``FXYE`` one.  The *diagnostic* is time-of-flight only.  A 2θ step is
+    constant and folds into the phase scale, so a warning there would be one
+    nobody can act on and nobody needs to."""
     p = _gsas(tmp_path, "cw.gsa", "BANK 1 50 10 CONS 1000.0 2.0 ESD")
     diags: list = []
     pat = rx.read_pattern(str(p), diagnostics=diags)
-    assert pat.axis == "two_theta" and pat.intensity_basis == "counts"
+    assert pat.axis == "two_theta" and pat.intensity_basis is None
     assert "PATTERN_INTENSITY_BASIS_UNKNOWN" not in [d.code for d in diags]
 
     bare = _gsas(tmp_path, "cwbare.xye", "BANK 1 60 60 CONS 1000.0 2.0 FXYE")
@@ -194,6 +213,48 @@ def test_a_constant_wavelength_bank_is_read_the_same_way_and_stays_quiet(
     pat = rx.read_pattern(str(bare), diagnostics=diags)
     assert pat.axis == "two_theta" and pat.intensity_basis is None
     assert "PATTERN_INTENSITY_BASIS_UNKNOWN" not in [d.code for d in diags]
+
+
+def test_declaring_counts_on_an_esd_bank_gives_the_old_fit_bit_for_bit(
+        tmp_path):
+    """The other half of #1980's ruling: a caller who declares ``'counts'``
+    on an ``ESD`` bank gets what the reader used to hand back without asking.
+    The bank is a 2θ one, the only kind an ``ESD`` record reaches undeclared
+    (a flight-time ``ESD`` bank is a ``TIME_MAP`` one, which declares counts,
+    or is refused for its bintype), so the fit as read and the fit under the
+    declaration must agree to the last bit."""
+    from rietx.schemas.instrument import EmissionLine, Source
+
+    structure = silicon()
+    instrument = rx.Instrument(
+        source=Source(lines=[EmissionLine(wavelength=1.540598)]))
+    instrument.background.coefficients[0].value = 30.0
+    tt = 27.0 + 0.02 * np.arange(200)
+    y = rx.Refinement(structure, instrument, history=False).predict(tt)
+    y = np.round(1000.0 * y / y.max() + 30.0, 1)
+    fields = [f"{v:8.1f}{max(np.sqrt(v), 1.0):8.1f}" for v in y]
+    rows = ["".join(fields[i:i + 5]) for i in range(0, len(fields), 5)]
+    p = tmp_path / "cw_esd.gsa"
+    p.write_text("a synthetic 2-theta ESD bank\n"
+                 f"BANK 1 {len(y)} {len(rows)} CONS 2700.0 2.0 ESD\n"
+                 + "\n".join(rows) + "\n", encoding="utf-8")
+
+    read = rx.read_pattern(str(p))
+    assert read.intensity_basis is None and read.x()[0] == pytest.approx(27.0)
+    declared = read.model_copy(update={"intensity_basis": "counts"})
+    plan = rx.RefinementPlan(stages=[rx.Stage(
+        "scale_bkg", ["phases.*.scale", "instrument.background.c*"])])
+
+    def fit(pattern):
+        res = rx.Refinement(structure.model_copy(deep=True),
+                            instrument.model_copy(deep=True),
+                            history=False).fit(pattern, plan=plan)
+        return ({q.path: (q.value, q.stderr) for q in res.parameters},
+                res.statistics.chi2, np.asarray(res.y_calc))
+
+    as_read, under_counts = fit(read), fit(declared)
+    assert as_read[0] == under_counts[0] and as_read[1] == under_counts[1]
+    assert np.array_equal(as_read[2], under_counts[2])
 
 
 def _xye(tmp_path, name, comments):
@@ -342,7 +403,7 @@ def test_an_undeclared_bank_is_refused_before_any_work(tmp_path):
     msg = _refused(lambda: ref.fit(read, events=events.append),
                    "Refinement.fit()")
     assert ref.history is None and events == []   # no tree opened, no event
-    for needle in ("'counts'", "'density'", "bin width", "0.1 Å²", "true 0.5",
+    for needle in ("'counts'", "'density'", "bin width", "2.8 Å²", "true 0.5",
                    "W(T) varies across the bank", "intensity_basis='counts'"):
         assert needle in msg, needle
     assert "Rwp" not in msg          # an Rwp comparison is never the evidence

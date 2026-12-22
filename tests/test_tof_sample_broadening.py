@@ -9,7 +9,7 @@ the *specimen*, which is what those coefficients stand for — a bank broadens b
 
 — so this rung gives the bank its own expression of the same two quantities and
 lifts the force-fix.  It is what a later **joint** fit needs — one crystallite
-size and one microstrain across a constant-wavelength histogram and a bank —
+size and one microstrain across a constant-wavelength pattern and a bank —
 and that fit, with the unit bridge between the two size spellings, is the
 multi-bank cut's; here each arm is tested alone.
 
@@ -61,7 +61,7 @@ from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter as P
 from rietx.schemas.instrument import BackgroundChebyshev, ProfileTOF
 from rietx.schemas.pattern import PatternData
-from rietx.schemas.structure import Atom, Cell, Phase, Structure
+from rietx.schemas.structure import BANK_SIZE_UNITS, Atom, Cell, Phase, Structure
 
 # ----------------------------------------------------------------------
 # a synthetic bank and a constant-wavelength instrument
@@ -157,12 +157,15 @@ DIFC = 12000.0          # µs/Å, the 90° synthetic bank's
 
 def broadened(*, lor_size=0.0, lor_strain=0.0, gauss_size=0.0,
               gauss_strain=0.0):
+    """A bank's phase: the size pair is K/L and its square, stored in the unit
+    the bank reads (a size in degrees is refused there)."""
     s = silicon()
     ph = s.phases[0]
     for name, v in (("lor_size", lor_size), ("lor_strain", lor_strain),
                     ("gauss_size", gauss_size),
                     ("gauss_strain", gauss_strain)):
-        setattr(ph, name, P(value=v, min=0.0, transform="softplus"))
+        setattr(ph, name, P(value=v, min=0.0, transform="softplus",
+                            unit=BANK_SIZE_UNITS.get(name)))
     return s
 
 
@@ -369,7 +372,7 @@ def test_the_four_widths_are_free_on_a_bank_and_still_free_on_a_scan():
         by = {e.path: e for e in table.entries}
         for name in WIDTHS:
             assert not by[f"phases.0.{name}"].locked, (name, ins.source.kind)
-    # an X-ray histogram is untouched in every respect the table can show
+    # an X-ray pattern is untouched in every respect the table can show
     xray = ParameterTable(silicon(), rx.Instrument.bragg_brentano())
     for name in WIDTHS:
         e = {x.path: x for x in xray.entries}[f"phases.0.{name}"]

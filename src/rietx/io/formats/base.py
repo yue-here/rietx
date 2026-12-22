@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import codecs
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -60,6 +60,11 @@ class ScanInfo:
     #: file enumerates as 82 identical labels, which is the thing :attr:`label`
     #: exists not to do.  ``None`` is "the file says nothing", never "ambient"
     temperature_k: float | None = None
+    #: the spelling of ``PatternData.axis``, where the lister read the pattern
+    #: and so knows it (a member of a zip): ``"tof"`` puts :attr:`two_theta_range`
+    #: in µs.  ``None`` is "not stated", and the range is in degrees, of 2θ or of
+    #: whichever axis :attr:`label` names
+    axis: AxisKind | None = None
 
 
 @dataclass(frozen=True)
@@ -102,6 +107,13 @@ class PatternFormat:
     #: stays honest without ``reader_formats`` meaning two things: an entry says
     #: for itself whether it is a reader or a refusal.
     refuses: str | None = None
+    #: the module this format needs beyond the base install, or ``None`` when
+    #: the base install reads it (WP-1316).  The entry stays registered without
+    #: it, so the file is still *recognised* and refused by name with the install
+    #: line, and ``capabilities()`` reports the format unavailable rather than
+    #: dropping it: "we know this format and cannot open it here" is a different
+    #: answer from "we have never heard of it"
+    requires: str | None = None
 
 
 @dataclass(frozen=True)
@@ -193,7 +205,8 @@ READER_OPTIONS: dict[str, ReaderOption] = {
 #: here rather than a string that works until someone reads it.
 METADATA_KEYS: dict[str, str] = {
     "source_file": "the file's own name, as opened",
-    "format": "the registered format that claimed it",
+    "format": "the registered format that claimed it; for a member of a "
+              "zip_collection archive, the reader that claimed the member",
     "block": "the pdCIF data block read, when the file held more than one",
     "title": "the file's own title line, verbatim",
     "sample": "the sample name the file records",
@@ -207,6 +220,12 @@ METADATA_KEYS: dict[str, str] = {
     "scan": "which scan was read, counting from 0",
     "scan_count": "how many scans the file holds. Carried from the single read "
                   "so a preview never parses a 60 MB file twice",
+    "probe": "the radiation the file states it was measured with, 'xray' or "
+             "'neutron', the package's own spelling (the CIF dictionary's word "
+             "for X-rays in `_diffrn_radiation_probe` is 'x-ray', which the "
+             "exporter writes). Recorded, never used by a fit; the import "
+             "wizard pre-fills no X-ray instrument for a neutron pattern. "
+             "Absent means undeclared",
     "anode": "the X-ray target element the file names",
     "wavelength": "the primary wavelength in Å, as the file states it — "
                   "recorded, never used: the anode presets are the authority",
@@ -242,6 +261,17 @@ METADATA_KEYS: dict[str, str] = {
                               "is the one case `Source.kbeta` acts on; the same "
                               "element before the sample is not mapped. Absent "
                               "means undeclared, as for `beam_optics`",
+    "total_flight_path_m": "a time-of-flight bank's total flight path L1 + L2 "
+                           "in metres, from the comment line Mantid's SaveGSS "
+                           "writes before the bank. Recorded, never used",
+    "two_theta_bank_deg": "a time-of-flight bank's scattering angle 2θ in "
+                          "degrees, from the same Mantid comment line. "
+                          "Recorded, never used",
+    "difc_geometric": "the DIFC in µs/Å that the same Mantid comment line "
+                      "states, computed from the bank's flight path and angle. "
+                      "**Recorded, never used as the calibration**: it is the "
+                      "focusing geometry, not a value refined against a "
+                      "standard, and an instrument file's ICONS DIFC is that",
 }
 
 
@@ -300,25 +330,77 @@ def reader_options_for(fmt: PatternFormat, requested: dict[str, Any], *,
     return out
 
 
-def multiscan_default(n_scans: int, requested: int | None, *, path: str | Path,
-                      diagnostics: list[Diagnostic] | None = None) -> None:
-    """Say so when scan 0 of several was taken because nobody chose.
+class ScanNotChosen(ValueError):
+    """A file holds several scans and the call named none of them.
 
-    Reading one of a file's scans is a *choice*, and a default that only the GUI
-    preview reveals leaves the API and the CLI blind.  Same rule as
-    ``INDEX_SHIFT_ALLOWANCE`` one seam over: an assumed selection must never
-    look like a deliberate one.  Silent when the file holds one scan (there is
-    nothing to choose) or when ``scan`` was given (the choice was made).
+    A ``ValueError``, so every caller that already catches a reader's refusal
+    catches this one.  The subclass exists for the two callers that act on it
+    rather than report it: the import wizard, which offers :attr:`scans` as a
+    picker with nothing chosen, and ``Project.open``, which finds a project
+    recorded before the refusal.  :attr:`scans` is the format's own listing,
+    so the message and a picker quote the same ranges.
     """
-    if n_scans <= 1 or requested is not None or diagnostics is None:
+
+    def __init__(self, message: str, scans: list[ScanInfo]):
+        super().__init__(message)
+        self.scans = list(scans)
+
+
+def _scan_parts(s: ScanInfo) -> list[str]:
+    lo, hi = s.two_theta_range
+    if s.axis == "tof":
+        # a flight time is binned in constant Δt/t as often as in constant Δt,
+        # so a mean step would describe no channel of it
+        return [f"{lo:g}–{hi:g} µs", "", f"{s.n_points} points"]
+    step = f"step {(hi - lo) / (s.n_points - 1):.4g}°" if s.n_points > 1 else ""
+    return [f"{lo:.4g}–{hi:.4g}°", step, f"{s.n_points} points"]
+
+
+def _scan_listing(scans: list[ScanInfo]) -> tuple[str, list[str]]:
+    """The facts every scan shares, said once, and a line per scan of the rest.
+
+    A range, step or point count the scans all share tells none of them apart,
+    so it is stated once rather than on each of a reel's hundred lines.  The
+    temperature tells the scans of an in-situ reel apart, whose ranges, steps
+    and labels are otherwise identical, so it is never folded.
+    """
+    parts = [_scan_parts(s) for s in scans]
+    shared = [len({p[k] for p in parts}) == 1 for k in range(3)]
+    common = ", ".join(v for v, keep in zip(parts[0], shared) if keep and v)
+    lines = []
+    for s, p in zip(scans, parts):
+        own = [v for v, keep in zip(p, shared) if not keep and v]
+        if s.temperature_k is not None:
+            own.append(f"{s.temperature_k:g} K")
+        own.append(s.label)
+        lines.append(f"  scan={s.index}: " + ", ".join(own))
+    return common, lines
+
+
+def require_scan(n_scans: int, requested: int | None, *, path: str | Path,
+                 scans: Callable[[], list[ScanInfo]]) -> None:
+    """Refuse a file of several scans read with no ``scan=``, listing them.
+
+    Which scan is the pattern depends on the experiment, and the file cannot
+    say: a low-angle and a high-angle range, a survey and a slow rescan, the
+    steps of a temperature ramp.  Scan 0 is a fit-ready pattern of the wrong
+    data whenever the person meant another, so the read stops and names each
+    scan's range and step (ruled by the maintainer 2026-11-21, WP-2006
+    § Rulings 23; DESIGN-RULES Rule 1).  Silent when the file holds one scan
+    or when ``scan`` was given.  ``scans`` is the format's listing function,
+    called only on the refusal, so a read that needs no choice never walks the
+    ranges twice.
+    """
+    if n_scans <= 1 or requested is not None:
         return
-    diagnostics.append(Diagnostic(
-        level="warning", code="PATTERN_MULTISCAN_DEFAULTED",
-        message=(f"{Path(path).name} holds {n_scans} scans and none was named, "
-                 f"so scan 0 of {n_scans} was read."),
-        where=["scan"],
-        suggestion=(f"Pass scan=<0…{n_scans - 1}> to choose, or run "
-                    "list_scans(path) to see what each one is.")))
+    listing = scans()
+    common, lines = _scan_listing(listing)
+    each = f" Shared by every scan: {common}." if common else ""
+    raise ScanNotChosen(
+        f"{Path(path).name} holds {n_scans} scans and none was named, so nothing "
+        f"was read.{each} Pass scan=<n> to read one of these, or call "
+        "list_scans(path) for them as data:\n" + "\n".join(lines),
+        listing)
 
 
 #: How much of a file a *sniff* may look at.  Every text dispatch goes through
@@ -449,6 +531,28 @@ def _rows_dropped(name: str, x: np.ndarray, y: np.ndarray,
                     "wrote the file. A reduction that divides by a zero monitor "
                     "or detector efficiency writes NaN or infinity."),
         value=float(n))
+
+
+def excluded_runs(tt: np.ndarray, mask: np.ndarray) -> list[tuple[float, float]]:
+    """Each run of ``mask`` as a closed 2θ interval holding that run's points
+    and no other: an edge lies halfway to the neighbouring point, so a run of
+    one point is still an interval and a variable step cannot reach a used
+    point.
+
+    The one builder for a reader whose file marks points as contributing
+    nothing (pdCIF's and GSAS-II's zero weight), so both turn them into
+    ``excluded_regions`` the same way."""
+    idx = np.flatnonzero(mask)
+    breaks = np.flatnonzero(np.diff(idx) > 1)
+    starts = np.concatenate(([idx[0]], idx[breaks + 1]))
+    ends = np.concatenate((idx[breaks], [idx[-1]]))
+    last = tt.size - 1
+    out = []
+    for s, e in zip(starts, ends):
+        left = tt[s] - tt[s - 1] if s > 0 else tt[min(s + 1, last)] - tt[s]
+        right = tt[e + 1] - tt[e] if e < last else tt[e] - tt[max(e - 1, 0)]
+        out.append((float(tt[s] - 0.5 * left), float(tt[e] + 0.5 * right)))
+    return out
 
 
 def ascending(x: Any, intensity: Any, sigma: Any = None, *,
@@ -603,6 +707,31 @@ def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
             where=["two_theta"],
             suggestion=(f"Check {field} in the file.")))
     return stated or None
+
+
+#: The header line of an APS 11-BM file, ``# Temp (K) =              6.778``.
+_TEMP_K_RE = re.compile(r"[\s#]*Temp \(K\)\s*=\s*(\S+)\s*$")
+
+
+def stated_temperature(lines: Iterable[str]) -> float | None:
+    """The specimen temperature an APS 11-BM header states, in kelvin, or None.
+
+    11-BM writes the same comment block into its ``.fxye`` and ``.xye`` files,
+    so the two readers that claim them ask here.  GSAS-II reads the line into
+    the histogram's Temperature (``G2pwd_fxye.py``, 5.8.4).  Only this spelling
+    is read, because it names both the quantity and the unit.  A value of zero
+    or below is no temperature, the rule ``temperature_k`` has for every reader.
+    """
+    for line in lines:
+        found = _TEMP_K_RE.match(line)
+        if found is None:
+            continue
+        try:
+            value = float(found.group(1))
+        except ValueError:
+            return None
+        return value if 0.0 < value < float("inf") else None
+    return None
 
 
 def pattern_data(path: str | Path, x: Any, intensity: Any,

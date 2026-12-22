@@ -328,6 +328,60 @@ def test_every_lane_reads_against_the_panel_it_is_drawn_on(themes, theme):
 
 
 # ----------------------------------------------------------------------
+# WP-2243 task 6a and Q5 — the Trends inks, the page's own plot colours
+# ----------------------------------------------------------------------
+
+#: The inks of a Trends panel holding several values, in order: the first value
+#: keeps the observed points' ink, the others take three plot colours the page
+#: already draws.  The maintainer ruled on 2026-12-03 (WP-2243 Q5): "colors
+#: need to be consistent with our design style".  So the three are the peak
+#: markers', the indexing candidate's and the peak fits' inks, and they are held
+#: apart only from what a Trends panel draws (the history lanes' precedent),
+#: never from every colour a page draws.
+TRENDS_INKS = ("--plot-obs", "--plot-peak", "--plot-candidate", "--plot-peakfit")
+
+#: What a Trends panel draws besides its values: the tick labels and the grid,
+#: the hover rule and the selected pattern's band (`SeriesTrends.svelte`).
+TRENDS_PANEL = ("--muted", "--line", "--line-strong", "--accent")
+
+SERIES_TRENDS = ROOT / "gui" / "src" / "next" / "SeriesTrends.svelte"
+
+
+def test_the_trends_panel_draws_the_series_palette_in_its_order():
+    source = SERIES_TRENDS.read_text(encoding="utf-8")
+    inks = re.search(r"const INKS = \[([^\]]+)\]", source).group(1)
+    assert tuple(re.findall(r'"(--[\w-]+)"', inks)) == TRENDS_INKS
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_every_pair_of_trends_inks_clears_the_floor(themes, theme):
+    inks = [(name, _oklab(themes[theme][name])) for name in TRENDS_INKS]
+    for i, (one, a) in enumerate(inks):
+        for two, b in inks[i + 1:]:
+            gap = _oklab_distance(a, b)
+            assert gap >= MIN_SEPARATION, f"{theme}: {one} and {two} are {gap:.3f} apart"
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_every_trends_ink_clears_what_the_panel_draws(themes, theme):
+    """Each value's ink clears 0.13 from every other mark the panel draws."""
+    palette = themes[theme]
+    for ink in TRENDS_INKS:
+        lab = _oklab(palette[ink])
+        gap, near = min((_oklab_distance(lab, _oklab(palette[k])), k) for k in TRENDS_PANEL)
+        assert gap >= MIN_SEPARATION, f"{theme}: {ink} is {gap:.3f} from {near}"
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_every_trends_ink_clears_3_to_1_on_its_grounds(theme):
+    palette = TOKENS[theme]
+    for ink in TRENDS_INKS[1:]:
+        for ground in ("--bg", "--panel"):
+            ratio = _contrast(palette[ink], palette[ground])
+            assert ratio >= 3.0, f"{theme}: {ink} on {ground} is {ratio:.2f}:1"
+
+
+# ----------------------------------------------------------------------
 # WP-1438 — the phase palette, which is categorical rather than a role
 # ----------------------------------------------------------------------
 
@@ -494,38 +548,25 @@ def test_the_single_phase_neutral_is_not_a_member_of_the_set(theme):
 
 
 # ----------------------------------------------------------------------
-# the theme control, on two pages (WP-1438)
+# the theme control (WP-1438)
 # ----------------------------------------------------------------------
-APP_SVELTE = Path(__file__).resolve().parents[1] / "gui" / "src" / "App.svelte"
+SETTINGS_SVELTE = Path(__file__).resolve().parents[1] / "gui" / "src" / "next" / "Settings.svelte"
 
 
-def _declared(source: str, name: str) -> dict[str, str]:
-    """The `Record<ThemeChoice, string>` literal `name` holds, as a dict.
+def test_the_gui_offers_the_watchers_three_themes():
+    """One set of choices for three surfaces is WP-1429's rule (WP-1438).
 
-    Parsed rather than imported: `gui/src` is a build input the wheel does not
-    ship, so there is no importing it from here — the same reason
-    `tokens.css` is generated and byte-compared rather than read.
+    The watcher draws its control from `viz/theme.py` over the wire, with the
+    module's glyphs. The GUI's Settings names each choice in words instead,
+    since the swap (WP-2378). It cannot import the module, since `gui/src` is
+    a build input the wheel does not ship, so this holds its choices equal to
+    the module's: an edit on either side fails until the other follows.
     """
-    start = source.index(f"const {name}")
-    body = source[source.index("{", start) + 1:source.index("}", start)]
-    return {m.group(1): m.group(2) for m in
-            re.finditer(r'(\w+)\s*:\s*"((?:[^"\\]|\\.)*)"', body)}
-
-
-def test_the_watcher_and_the_gui_offer_the_same_three_themes():
-    """One set of values for three surfaces is WP-1429's rule, and a glyph is
-    a value (WP-1438).
-
-    The watcher draws its control from `viz/theme.py` over the wire. The GUI
-    cannot import that module, so this holds its literals equal to it
-    instead — an edit on either side fails until the other follows, which is
-    exactly what `tokens.css` is held to.
-    """
-    source = APP_SVELTE.read_text(encoding="utf-8")
-    glyphs = _declared(source, "GLYPH")
-    titles = _declared(source, "THEME_TITLE")
-    assert glyphs == THEME_GLYPHS
-    assert titles == THEME_TITLES
+    source = SETTINGS_SVELTE.read_text(encoding="utf-8")
+    start = source.index("const THEMES")
+    body = source[start:source.index("];", start)]
+    offered = re.findall(r'\[\s*"(\w+)"\s*,', body)
+    assert offered == list(THEME_CHOICES)
     assert set(THEME_GLYPHS) == set(THEME_TITLES) == set(THEME_CHOICES)
 
 
@@ -570,7 +611,8 @@ def test_the_filled_controls_ink_legibly_on_their_fill(theme):
 #: and the panel for all of them, and the hover ground for the ink a ghost
 #: button's label is set in.
 TEXT_ON = {ink: ("--bg", "--panel")
-           for ink in ("--muted", "--accent-ink", "--ok", "--warn", "--bad", "--code-string")}
+           for ink in ("--muted", "--accent-ink", "--ok", "--warn", "--bad",
+                       *(t for t in TOKENS["light"] if t.startswith("--code-")))}
 TEXT_ON["--fg"] = ("--bg", "--panel", "--hover")
 
 
@@ -581,8 +623,9 @@ def test_every_text_colour_clears_aa_on_every_ground(theme):
     marks and sets no running words, clears 3:1 as a mark.
 
     `gui/STYLE.md` § Colour states it; before this WP only ink on the accent
-    fill was measured.  The weakest pair is `--ok` on the light page, 4.95:1.
-    A state colour on the hover ground would not clear it (`--ok` is 4.20:1
+    fill was measured.  The weakest pair is `--ok` on the light page, 4.95:1;
+    the weakest code colour is the dark state violet on `--panel`, 5.46:1
+    (WP-2252).  A state colour on the hover ground would not clear it (`--ok` is 4.20:1
     there), so a hovered control keeps its label in the ink.
     """
     palette = TOKENS[theme]

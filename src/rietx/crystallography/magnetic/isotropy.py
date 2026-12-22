@@ -219,9 +219,17 @@ try:  # pragma: no cover - present in every spglib this package supports
 except ImportError:  # pragma: no cover - a spglib without the error module
     pass
 
-#: Relative tolerance on |M⊥|² below which a reflection counts as absent, and
-#: on a singular value below which an amplitude counts as undeterminable.
+#: Relative tolerance on |M⊥|² below which a reflection counts as absent.
+#: :func:`determinable_amplitudes` does not read it: its floor on a singular
+#: value is :data:`AMPLITUDE_RANK_FLOOR`.
 INTENSITY_RTOL = 1e-9
+
+#: Relative floor on a singular value of ∂(shell intensities)/∂(amplitudes)
+#: below which a direction counts as one the powder cannot determine.
+#: :func:`determinable_amplitudes` reads it per site, and so does
+#: ``solve_magnetic``'s ΔBIC charge, on the rows a trial leaves free jointly
+#: over its sites; ΔBIC's k is a rank at this floor.
+AMPLITUDE_RANK_FLOOR = 1e-7
 
 #: Draws per direction on a pair no certificate settles, when the caller
 #: names none (issue #565, decision 3): 12 between two irreps, where 8 % of
@@ -2222,6 +2230,8 @@ class DistortionCandidate:
     def driving(self):
         """The basis component of the irrep this candidate was built from (an ``IrrepModes``).
 
+        That is the word's only meaning in the package: a result's irrep block
+        says ``DistortionTotal.primary``, renamed from ``driving`` in #2020.
         Not ``IrrepModes.primary``, which asks whether a component's own isotropy
         group is the child's: the two can disagree (a secondary irrep whose group
         is the child's reads ``primary=True`` there and is in :attr:`rest` here).
@@ -2274,16 +2284,6 @@ def _colourless_operations(group: MagneticGroup) -> list[tuple[np.ndarray, np.nd
     return list(seen.values())
 
 
-def _parent_metric_symmetric(parent, rotations) -> np.ndarray:
-    """The parent cell's metric, Reynolds-averaged over the parent point group."""
-    a, b, c, al, be, ga = parent.cell.lengths_angles()
-    ca, cb, cg = (np.cos(np.radians(v)) for v in (al, be, ga))
-    metric = np.array([[a * a, a * b * cg, a * c * cb],
-                       [a * b * cg, b * b, b * c * ca],
-                       [a * c * cb, b * c * ca, c * c]])
-    return sum(r.T @ metric @ r for r in rotations) / len(rotations)
-
-
 def _cell_from_metric(metric):
     from ...schemas.common import Parameter
     from ...schemas.structure import Cell
@@ -2297,8 +2297,13 @@ def _cell_from_metric(metric):
                    zip(("a", "b", "c", "alpha", "beta", "gamma"), values)})
 
 
-def _standard_child(parent, parent_group, candidate: MagneticCandidate):
+def _standard_child(parent, parent_group, candidate: MagneticCandidate, metric_p=None):
     """The candidate's colourless group in a standard setting: (symbol, P, p).
+
+    ``metric_p`` is the parent's metric the probe's lattice is built at:
+    the parent's stated cell as its table reads it, which
+    :func:`distortion_candidates` reads once and passes in (``None`` reads it
+    here, the same way).
 
     The group is :func:`candidates`' operator list in the magnetic cell.  A
     generic displacement of the parent's atoms, symmetrised over that list, is
@@ -2360,7 +2365,9 @@ def _standard_child(parent, parent_group, candidate: MagneticCandidate):
         return perm
 
     perms = [image_of(rot, tran) for rot, tran in ops]
-    metric_p = _parent_metric_symmetric(parent, rot_g)
+    if metric_p is None:
+        from ..representation.distortion import _stated_parent_metric
+        metric_p = _stated_parent_metric(parent, takes_reference=False)
     metric_m = p_m.T @ metric_p @ p_m
     lattice = np.linalg.cholesky(metric_m)
     rng = np.random.default_rng(_PROBE_SEED)
@@ -2469,6 +2476,16 @@ def distortion_candidates(parent, k, sites=None) -> tuple[DistortionCandidate, .
     the reference metric, for every irrep the child admits, so
     Σ n_modes is the child's number of free coordinates.
 
+    The parent's cell is read once, as its parameter table reads it (its
+    group's ties and fixed angles imposed within ``SYMMETRY_LENGTH_RTOL`` and
+    ``SYMMETRY_ANGLE_TOL_DEG``, refused beyond), and each child's cell and
+    its basis are built at that one metric, so every candidate states through
+    ``displacive_statement(parent, candidate=…)``.  A parent cell its group
+    refuses is refused here, before any candidate is built
+    (``REFERENCE_CELL_NOT_PARENT_SYMMETRIC``, naming the edit to the cell);
+    the candidates themselves (groups, settings, irreps) do not depend on the
+    cell, and :func:`candidates` lists them from the group alone.
+
     This is the parent + irrep + direction → child workflow of Campbell,
     Stokes, Tanner & Hatch (2006), *J. Appl. Cryst.* **39**, 607 (§ 4, the
     complete mode set of a subgroup, p. 611), on the isotropy subgroups of
@@ -2491,11 +2508,19 @@ def distortion_candidates(parent, k, sites=None) -> tuple[DistortionCandidate, .
     (the atoms cannot realise the group), and
     ``DISTORTION_CHILD_UNIDENTIFIED`` when spglib named no group on any draw.
     """
-    from ..representation.distortion import _refuse_shared_sites, distortion_basis
+    from ..representation.distortion import (
+        _distortion_basis,
+        _refuse_shared_sites,
+        _stated_parent_metric,
+    )
     from ..symmetry import resolve_group
 
     _refuse_shared_sites(parent)  # before any group is built from atoms that share a site
     parent_group = resolve_group(parent.space_group, parent.symmetry_operations)
+    # the parent's cell, read once as its table reads it (ties imposed within
+    # SYMMETRY_LENGTH_RTOL, refused beyond, before any work): every child's
+    # cell and its basis are built at this one metric (#2024, item 2)
+    metric_p = _stated_parent_metric(parent, takes_reference=False)
     labels = [a.label for a in parent.atoms]
     if sites is None:
         chosen = list(range(len(parent.atoms)))
@@ -2528,14 +2553,14 @@ def distortion_candidates(parent, k, sites=None) -> tuple[DistortionCandidate, .
     out = []
     for cand, on in found.values():
         try:
-            symbol, big, small, metric_p = _standard_child(parent, parent_group, cand)
+            symbol, big, small, _ = _standard_child(parent, parent_group, cand, metric_p)
         except _ChildRefused as refused:
             out.append(DistortionCandidate(candidate=cand, child=None, transform=None,
                                            basis=None, sites=tuple(on),
                                            refusal=refused.refusal))
             continue
         bare = _child_phase_bare(parent, symbol, big, small, metric_p)
-        basis = distortion_basis(parent, bare, (big, small))
+        basis = _distortion_basis(parent, bare, (big, small), "parent", metric=metric_p)[0]
         child = _child_phase(parent, symbol, big, metric_p, basis)
         result = DistortionCandidate(candidate=cand, child=child, transform=(big, small),
                                      basis=basis, sites=tuple(on))
@@ -2919,7 +2944,8 @@ def determinable_amplitudes(candidate: MagneticCandidate, refl: ReflectionSet, *
         rows = 2.0 * (grams @ a).T                         # dI_s/da_q = 2 (G_s a)_q
         s = np.linalg.svd(rows, compute_uv=False)
         scale = float(s.max()) if s.size else 0.0
-        best = max(best, int(np.sum(s > 1e-7 * max(scale, 1e-300))))
+        best = max(best, int(np.sum(
+            s > AMPLITUDE_RANK_FLOOR * max(scale, 1e-300))))
     return best
 
 
@@ -3654,7 +3680,9 @@ def _min_norm_certificate(grams: np.ndarray, t_hat: np.ndarray,
     maximiser's drift nor on the platform's rounding beyond the tolerance
     (measured: d agrees to 1e-11 between macOS arm64 and Linux x86-64, where
     a BFGS barrier stopped on "precision loss" at points 3.7× apart in d).
-    One live shell: both are −t̂.
+    A μ step that starts where M(y) has no Cholesky factor ends the method
+    at that point; :func:`_farkas_certificate`'s ratio and exact checks then
+    refuse it.  One live shell: both are −t̂.
     """
     y0 = -t_hat
     if t_hat.shape[0] == 1:
@@ -3694,6 +3722,8 @@ def _min_norm_certificate(grams: np.ndarray, t_hat: np.ndarray,
     mu = float(anchor @ anchor)
     for _ in range(64):
         value, inverse = barrier(z, mu)
+        if inverse is None:     # M(y) not positive definite at z: no centring step can start from it
+            break
         for _ in range(100):
             y = y0 + basis @ z
             b = np.einsum("ij,sjk->sik", inverse, grams)          # M⁻¹ G_s
@@ -3807,6 +3837,8 @@ def _farkas_certificate(grams_live: np.ndarray, target_live: np.ndarray,
     (:func:`_kernel_amplitude_ratio`), ratio, rounding bound and the exact
     check; None when the dual is below the floor, the kernel residual is
     above :data:`INTENSITY_RTOL` (dual None too: nothing is solved), the
+    dual's ascent ends at a non-finite point (dual None too: the ascent
+    overflowed, so nothing is solved; issue #2256), the
     quoted ratio is below the floor, the exact check fails, or ρ_max is
     below :data:`KERNEL_AMPLITUDE_RATIO` (the guard tied to the quoted
     margin: solved, and refused).
@@ -3816,6 +3848,8 @@ def _farkas_certificate(grams_live: np.ndarray, target_live: np.ndarray,
     if residual > INTENSITY_RTOL:
         return None, None
     dual, y_dual = _farkas_dual(projected, t_hat)
+    if not (np.isfinite(dual) and np.all(np.isfinite(y_dual))):
+        return None, None
     if dual < FARKAS_FLOOR:
         return dual, None
     y_mn, anchor = _min_norm_certificate(projected, t_hat, y_dual)

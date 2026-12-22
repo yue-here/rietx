@@ -198,6 +198,18 @@ d-spacing, and hence {eq}`pos-bragg`, is otherwise unchanged: a satellite is a
 position, and needs no moment, no magnetic form factor and no magnetic
 symmetry to be placed.
 
+The vector $\mathbf{k}$ need not be commensurate, and $m$ need not stop at $\pm 1$.
+For a modulation vector $\mathbf{q}$ a satellite sits at $\mathbf{H} + m\,\mathbf{q}$
+for every integer $m$ the structure's modulation has a harmonic at {cite}`dewolff1981`.
+A call declares the line $\mathbf{q} = \mathbf{q}_r + \sum_j \lambda_j \mathbf{f}_j$,
+with $\mathbf{q}_r$ exact, each $\mathbf{f}_j$ an integer direction and each
+$\lambda_j$ a value on it, together with the set of $|m|$ it asks for. A commensurate
+$\mathbf{q}$ is a $\lambda_j$ fixed at a rational value, and with $|m| = 1$ the
+positions are those of {eq}`sat-position`. At an incommensurate $\mathbf{q}$ the
+positions that coincide only at a rational value stay distinct.
+
+{source}`rietx.crystallography.satellites`
+
 Two rules decide which $\mathbf{Q}$ exist, and an implementation can get either wrong.
 First, $\mathbf{k}$ and $-\mathbf{k}$ are one vector exactly when
 
@@ -226,6 +238,31 @@ $|{\rm orbit}(\mathbf{H})| \times |{\rm star}(\mathbf{k})|$ is not even a
 bound, because $R^\top\mathbf{H}$ and $R^\top\mathbf{k}$ are images under the
 *same* $R$ and because reducing an arm of the star back into the first cell
 shifts the parent by a lattice vector.
+
+With a superspace group the satellite is the integer row $(h\,k\,l\,m)$ of
+$\mathbf{Q} = (h, k, l) + m\,\mathbf{q}$, exact at any $\mathbf{q}$. An operation
+with point part $R$, translation $\mathbf{v}$, internal sign $\varepsilon$, internal
+translation $\delta$ and the integer row $\mathbf{M} = \mathbf{q}R - \varepsilon\mathbf{q}$
+sends the row to $(\mathbf{h}R + m\mathbf{M},\ \varepsilon m)$ {cite}`stokes2011`,
+which is $\mathbf{Q} \to \mathbf{Q}R$, so orbits and multiplicities are counted on
+integers. A density that the operation leaves invariant vanishes on a row the
+operation leaves in place unless {cite}`dewolff1981`
+
+```{math}
+:label: sat-condition
+
+\mathbf{h}\cdot\mathbf{v} + m\,\delta \in \mathbb{Z},
+```
+
+{source}`rietx.crystallography.satellites.superspace_allowed`
+
+and a magnetic structure factor, an axial vector odd under time reversal, is
+held to the vectors that $\theta\,\det(R)\,R\,e^{2\pi i(\mathbf{h}\cdot\mathbf{v} + m\delta)}$
+fixes for every such operation {cite}`gallego2012`. These are conditions of the
+superspace group. The glide and screw conditions of the basic space group still
+do not apply to a satellite. At a commensurate $\mathbf{q}$ rows of different
+order can share one $\mathbf{Q}$; they are one reflection, and their amplitudes
+add before the square is taken.
 
 ### A child's cell through its parent
 
@@ -280,7 +317,7 @@ every computed position unchanged:
 
 {source}`rietx.params.vector.check_wavelength_freedom`
 
-For one histogram that one-parameter family is an exactly flat direction of the
+For one pattern that one-parameter family is an exactly flat direction of the
 residual, whatever the data quality, so $\lambda$ and the cell cannot both be
 free. Differentiating {eq}`pos-bragg` in $\lambda$ gives
 
@@ -294,7 +331,7 @@ free. Differentiating {eq}`pos-bragg` in $\lambda$ gives
 {source}`rietx.model.forward`
 
 the same $\tan\theta$ signature as {eq}`pos-doublet`, and the signature a
-uniform cell scaling has. Across $N$ histograms of one specimen the cell is one
+uniform cell scaling has. Across $N$ patterns of one specimen the cell is one
 object and the $\lambda_i$ are $N$ separate ones, so the family
 {eq}`pos-lambda-cell` collapses to a single scalar $s$. Fixing one $\lambda_i$
 fixes $s$, and the other $N-1$ become measurable against the shared lattice. One

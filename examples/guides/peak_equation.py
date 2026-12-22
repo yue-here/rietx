@@ -91,6 +91,44 @@ except ValueError as err:
     print(err)
 # guide: orbit end
 
+# A factor another program computed on an angle grid, read as a table (WP-2155).
+# Synthetic: 96 nodes at 1°, and a pattern made with z = 2.0.
+NODES = np.arange(14.0, 110.0, 1.0)
+FACTOR = 1.0 + 0.3 * np.cos(np.radians(NODES)) ** 2
+
+
+def displaced(z):
+    """A lab diffractometer whose line shift is c·z·sin 2θ·G, with G read at the
+    angle the shift itself moves the peak to."""
+    ins = instrument(0.0, 0.0)
+    ins.peak_equations = []
+    ins.tables = {"G": rx.Table1D(nodes=NODES.tolist(), values=FACTOR.tolist())}
+    ins.peak_equations = [rx.PeakEquation(
+        target="shift",
+        expression="c*z*sin(2*theta)*G(two_theta + c*z*sin(2*theta)*G(two_theta))",
+        coefficients={"c": rx.Parameter(value=0.054), "z": rx.Parameter(value=z)})]
+    return ins
+
+
+shifted = rx.Refinement(brucite(TRUE["w0"], TRUE["w1"], TRUE["p"]), displaced(2.0))
+y_shifted = shifted.predict(TWO_THETA)
+data_shifted = rx.PatternData(
+    two_theta=TWO_THETA,
+    intensity=np.random.default_rng(1).poisson(np.maximum(y_shifted, 1.0)).astype(float))
+
+# guide: table start
+ref = rx.Refinement(brucite(TRUE["w0"], TRUE["w1"], TRUE["p"]), displaced(z=0.0))
+plan = rx.RefinementPlan(stages=[
+    rx.Stage("scale", ["phases.*.scale", "instrument.background.*"]),
+    rx.Stage("shift", ["phases.*.scale", "instrument.background.*",
+                       "instrument.peak_equations.*.z"])])
+table_result = ref.fit(data_shifted, plan=plan)
+row = table_result.parameter("instrument.peak_equations.0.z")
+print(f"z = {row.value:.4f} +/- {row.stderr:.4f}")
+# guide: table end
+
+assert abs(row.value - 2.0) < 2 * row.stderr, (row.value, row.stderr)
+
 # Every coefficient lies within 2 esd of the value the pattern was made with.
 for path, key in (("phases.0.peak_equations.0.w0", "w0"), ("phases.0.peak_equations.0.w1", "w1"),
                   ("phases.0.peak_equations.1.p", "p"), ("instrument.peak_equations.0.sq", "sq"),
