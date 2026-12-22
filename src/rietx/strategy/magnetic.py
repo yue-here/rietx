@@ -751,6 +751,7 @@ class MagneticSolution:
                 "Rwp", "GoF", "dBIC", "R_mag", "|m| (mu_B)", "held")
         widths = (5, 10, 14, 6, 4, 3, 3, 8, 6, 10, 6, 20, 10)
         rows = ["", "  ".join(c.ljust(w) for c, w in zip(cols, widths))]
+        ties = [d for d in self.diagnostics if d.code == "MOMENT_MINIMA_TIED"]
         for trial in self.trials:
             if trial.status != "refined":
                 rows.append("  ".join(str(v).ljust(w) for v, w in zip(
@@ -765,7 +766,8 @@ class MagneticSolution:
             moment = "-" if best is None else (
                 f"{abs(best.magnitude):.3f} ± "
                 + ("-" if best.esd is None else f"{best.esd:.3f}")
-                + ("" if best.supported else " (unsupported)"))
+                + ("" if best.supported else " (unsupported)")
+                + (" (tied)" if self._tied_site(trial, best.label, ties) else ""))
             rows.append("  ".join(str(v).ljust(w) for v, w in zip(
                 (trial.class_index, trial.bns_number,
                  f"{trial.irrep}{trial.direction}", trial.site,
@@ -806,13 +808,21 @@ class MagneticSolution:
                 self.trials, self.tied))
         if self.subgroup_note:
             rows.append(f"  subgroup descent: {self.subgroup_note}")
-        # the table's |m| is one site's, which a tie of assignments leaves open
-        for d in self.diagnostics:
-            if d.code == "MOMENT_MINIMA_TIED":
-                rows.append(f"  ! {d.message}")
+        rows.extend(f"  ! {d.message}" for d in ties)
         for note in self.caveats:
             rows.append(f"  ! {note}")
         return "\n".join(head + rows)
+
+    def _tied_site(self, trial, label: str, ties) -> bool:
+        """Whether ``label``'s modulus in ``trial`` is one a
+        ``MOMENT_MINIMA_TIED`` of ``ties`` leaves open."""
+        if trial._structure is None:
+            return False
+        atoms = trial._structure.phases[0].atoms
+        paths = {f"phases.0.atoms.{j}.moment.dof0"
+                 for j, a in enumerate(atoms) if a.label == label}
+        return any(paths & set(d.where) and d.message.startswith(
+            _class_name(trial.class_index, self.k) + ": ") for d in ties)
 
     def write_magcifs(self, directory) -> list[str]:
         """Write one magCIF per refined class, and return the paths.
@@ -1946,20 +1956,21 @@ def _minima_tie(minima, stops, owners: Sequence[str], n_points: int,
         plus, minus = (f"{min(x):.2f}" + (
             "" if f"{min(x):.2f}" == f"{max(x):.2f}" else f" to {max(x):.2f}")
             for x in zip(*pairs))
-        message += (f"They agree on |m({a}) + m({b})| = {plus} and "
-                    f"|m({a}) − m({b})| = {minus} μ_B, and the pattern does "
-                    f"not determine either site's own modulus. The sum and "
-                    f"difference have no esd here: directions the pattern "
-                    f"barely determines move them. ")
+        message += (f"They agree on the vector sum |m({a}) + m({b})| = "
+                    f"{plus} and difference |m({a}) − m({b})| = {minus} μ_B, "
+                    f"and the pattern does not determine either site's own "
+                    f"modulus. No esd is given for the sum and difference: a "
+                    f"tilt of either moment that the pattern barely sees "
+                    f"changes them. ")
     else:
         message += (f"The pattern does not determine the moduli of "
-                    f"{', '.join(differ)}: quote every assignment listed, and "
-                    f"not one. ")
+                    f"{', '.join(differ)}: quote all of them, never just "
+                    f"one. ")
     n_stops = len(within) - len(listed)
     if n_stops:
-        message += (f"The trial's minima hold {n_stops} more within the width, "
-                    f"each differing from one of these on fewer than two "
-                    f"sites. ")
+        message += (f"MagneticTrial.minima holds {n_stops} more within the "
+                    f"width, not counted because it differs from a listed one "
+                    f"on fewer than two sites. ")
     message += ("The trial's moments are the lowest place's, picked by χ² "
                 "alone. Only places a start reached are known; other "
                 "assignments may fit as well.")
@@ -2027,6 +2038,14 @@ def _moment_rows(ref, result, structure
     return tuple(rows), n_moment, tuple(moment_pair_diagnostics(evidence))
 
 
+def _class_name(class_index: int, k) -> str:
+    """``class N``, with the propagation vector when it is not Γ."""
+    name = f"class {class_index}"
+    if any(Fraction(str(c)) != 0 for c in k):
+        name += " (k = (" + ", ".join(str(c) for c in k) + "))"
+    return name
+
+
 def _named_for_class(diagnostics, class_index: int, k) -> tuple[Diagnostic, ...]:
     """``diagnostics`` of one class's moment rows, each message opening with the
     class (and the propagation vector when it is not Γ) it came from.
@@ -2034,9 +2053,7 @@ def _named_for_class(diagnostics, class_index: int, k) -> tuple[Diagnostic, ...]
     The solution carries the pairs of **every** class of every k tried, and a
     pair's ``where`` is two parameter paths that two classes share, so without
     the class a pair found for a rival reads as the winner's (#742)."""
-    where = f"class {class_index}"
-    if any(c != 0 for c in k):
-        where += " (k = (" + ", ".join(str(c) for c in k) + "))"
+    where = _class_name(class_index, k)
     return tuple(d.model_copy(update={"message": f"{where}: {d.message}"})
                  for d in diagnostics)
 

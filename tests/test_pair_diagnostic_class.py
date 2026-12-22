@@ -143,13 +143,16 @@ def test_the_two_site_winner_measures_the_sum_and_difference(monkeypatch):
                          "phases.0.atoms.1.moment.dof0"]
     assert 0.0 <= tie.value <= solution.tie_width
     assert tie.message.count(" μ_B (from ") == 2, tie.message
-    # the printed solution, whose table shows one site's |m|, says so too
-    assert tie.message in str(solution)
+    # the printed solution says so, and marks the one |m| its table shows
+    printed = str(solution)
+    assert tie.message in printed
+    (row,) = [x for x in printed.splitlines() if x.startswith("0  ")]
+    assert " (tied)" in row, row
     for start in ("flat", "Mn1 only, then released", "Mn2 only, then released"):
         if any(entry.starts[0] == start for entry in winner.minima):
             assert repr(start) in tie.message
     plus, minus = (float(x) for x in re.search(
-        r"\|m\(Mn1\) \+ m\(Mn2\)\| = ([0-9.]+)(?: to [0-9.]+)? and "
+        r"\|m\(Mn1\) \+ m\(Mn2\)\| = ([0-9.]+)(?: to [0-9.]+)? and difference "
         r"\|m\(Mn1\) − m\(Mn2\)\| = ([0-9.]+)", tie.message).groups())
     assert (plus, minus) == pytest.approx((4.20, 2.80), abs=0.02)
     # esds and rho matched by size, not by site
@@ -331,6 +334,8 @@ def test_two_sites_apart_in_biso_are_no_tie():
     assert solution.best is not None and solution.best.class_index == 0
     assert not [d for d in solution.diagnostics if d.code == "MOMENT_MINIMA_TIED"
                 and d.message.startswith("class 0:")], solution.diagnostics
+    (row,) = [x for x in str(solution).splitlines() if x.startswith("0  ")]
+    assert "(tied)" not in row, row
     # the truth's assignment won, and any other place the starts stopped is
     # outside the tie width
     moduli = {row.label: row.magnitude for row in winner.moments}
@@ -389,12 +394,12 @@ def test_minima_within_the_tie_width_are_reported_as_a_set():
     assert "Mn1 3.50, Mn2 0.70 μ_B (from 'flat', the lowest)" in found.message
     assert ("Mn1 0.70, Mn2 3.50 μ_B (from 'Mn1 only, then released', "
             "ΔBIC 0.50 above the lowest)") in found.message
-    assert ("|m(Mn1) + m(Mn2)| = 4.20 and |m(Mn1) − m(Mn2)| = 2.80"
+    assert ("|m(Mn1) + m(Mn2)| = 4.20 and difference |m(Mn1) − m(Mn2)| = 2.80"
             in found.message)
     # signed: a flipped relative sign exchanges the sum and the difference
     flipped = tie(0.5, truth={"Mn1": 3.5, "Mn2": -0.7},
                   swap={"Mn1": 0.7, "Mn2": -3.5})
-    assert ("|m(Mn1) + m(Mn2)| = 2.80 and |m(Mn1) − m(Mn2)| = 4.20"
+    assert ("|m(Mn1) + m(Mn2)| = 2.80 and difference |m(Mn1) − m(Mn2)| = 4.20"
             in flipped.message)
     # the width is inclusive, the caller's, and read in ΔBIC at N_eff: a raw
     # χ² gap of 6 is ΔBIC 1.5 here
@@ -425,7 +430,7 @@ def test_stops_of_one_assignment_are_not_counted_as_assignments():
         assert found.message.startswith("2 assignments"), found.message
         assert found.value == pytest.approx(250.0 * math.log(1.001))
         assert "'b'" not in found.message
-        assert "hold 1 more within the width" in found.message
+        assert "holds 1 more within the width" in found.message
     # which place is lowest is noise's choice: A and B differ on two sites and
     # C from each on one, and A and B are listed whichever is lowest
     a, b, c = ({"Mn1": 3.5, "Mn2": 0.7}, {"Mn1": 3.0, "Mn2": 1.2},
@@ -466,7 +471,7 @@ def test_the_sum_and_difference_are_quoted_only_where_every_assignment_has_them(
     found = _tie(("flat", 1000.0, _TRUTH),
                  ("b", 1000.2, {"Mn1": 2.524, "Mn2": 2.524}))
     assert "|m(" not in found.message
-    assert "does not determine the moduli of Mn1, Mn2: quote every" in found.message
+    assert "does not determine the moduli of Mn1, Mn2: quote all" in found.message
     # two components that swap apart from each other: three assignments of
     # different sizes, one sum and one difference (3, 0, 0) ± (1, 0, 2)
     found = _tie(("a", 1000.0, {"Mn1": (3.0, 0, 2.0), "Mn2": (1.0, 0, 0)}),
@@ -478,9 +483,9 @@ def test_the_sum_and_difference_are_quoted_only_where_every_assignment_has_them(
     # and never with an instruction to quote them: they carry no esd
     found = _tie(("flat", 1000.0, _TRUTH),
                  ("b", 1000.2, {"Mn1": 1.0, "Mn2": 3.5}), esd=0.2)
-    assert ("They agree on |m(Mn1) + m(Mn2)| = 4.20 to 4.50 and "
-            "|m(Mn1) − m(Mn2)| = 2.50 to 2.80 μ_B" in found.message)
-    assert "no esd here" in found.message
+    assert ("They agree on the vector sum |m(Mn1) + m(Mn2)| = 4.20 to 4.50 "
+            "and difference |m(Mn1) − m(Mn2)| = 2.50 to 2.80 μ_B" in found.message)
+    assert "No esd is given" in found.message
     # two components that swap apart, as above
     found = _tie(("a", 1000.0, {"Mn1": (3.0, 0, 2.0), "Mn2": (1.0, 0, 0)}),
                  ("b", 1000.1, {"Mn1": (1.0, 0, 2.0), "Mn2": (3.0, 0, 0)}))
@@ -492,7 +497,7 @@ def test_the_sum_and_difference_are_quoted_only_where_every_assignment_has_them(
     found = _tie(("a", 1000.0, {"Mn1": (3.0, 0, 0), "Mn2": (0, 1.0, 0)}),
                  ("b", 1000.1, {"Mn1": (1.0, 0, 0), "Mn2": (0, 3.0, 0)}),
                  cell=(5.0, 5.0, 8.0, 90.0, 90.0, 120.0))
-    assert ("|m(Mn1) + m(Mn2)| = 2.65 and |m(Mn1) − m(Mn2)| = 3.61"
+    assert ("|m(Mn1) + m(Mn2)| = 2.65 and difference |m(Mn1) − m(Mn2)| = 3.61"
             in found.message)
 
 
@@ -522,7 +527,7 @@ def test_a_tie_counts_parent_sites_not_the_atoms_k_splits_them_into():
                  ("swap", 1000.1, child(0.7, 3.5)), owners=("Mn1", "Mn2"))
     assert found.where == _WHERE
     assert "Mn1 3.50, Mn2 0.70 μ_B (from 'flat', the lowest)" in found.message
-    assert ("|m(Mn1_1) + m(Mn2_1)| = 4.20 and |m(Mn1_1) − m(Mn2_1)| = 2.80"
+    assert ("|m(Mn1_1) + m(Mn2_1)| = 4.20 and difference |m(Mn1_1) − m(Mn2_1)| = 2.80"
             in found.message)
     # children that are not tied to each other: no child speaks for the parent,
     # and each is named by itself
