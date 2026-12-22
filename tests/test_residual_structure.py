@@ -25,9 +25,9 @@ from rietx.report.residual_structure import (
     REPLICA_COUNT_LEVEL,
     _scan_null,
     background_bulge,
-    coherent_residual,
     fitted_runs,
     replica_scan,
+    structured_residual,
 )
 
 OUT = Path(__file__).parent / "output"
@@ -100,7 +100,7 @@ def _exact(kind, seed, **kw):
     """Poisson data from the model, weighted by the truth's own σ, so z is the
     counting noise and nothing else.  σ from the *observed* counts would bias
     every z by −1/(2√y) against a known truth (the sign flips against a
-    fitted one, ``CoherentResidual.sum_z_counts_offset``), a drift a 10° window
+    fitted one, ``StructuredResidual.sum_z_counts_offset``), a drift a 10° window
     sums to about −1."""
     tt, bkg, net, ticks, hkl, planted = _family(kind, **kw)
     rng = np.random.default_rng(seed)
@@ -162,7 +162,7 @@ def test_an_exact_model_stays_under_its_null(kind):
     0/20 above on both)."""
     above = 0
     for seed in range(20):
-        c = coherent_residual(_exact(kind, seed))
+        c = structured_residual(_exact(kind, seed))
         if any(abs(s.largest.sum_z) > s.null_quantile for s in c.scales if s.largest):
             above += 1
     assert above <= 1
@@ -175,7 +175,7 @@ def test_a_hump_the_background_did_not_follow_is_found_where_it_is():
     tt, bkg, net, ticks, hkl, planted = _family("A")
     hump = 0.1 * bkg.mean() * np.exp(-0.5 * ((tt - 28.0) / 3.0) ** 2)
     y_obs = np.random.default_rng(1).poisson(bkg + planted + hump).astype(float)
-    c = coherent_residual(_result(tt, y_obs, bkg + net, bkg, ticks, hkl))
+    c = structured_residual(_result(tt, y_obs, bkg + net, bkg, ticks, hkl))
     ten = next(s for s in c.scales if s.width_deg == 10.0)
     f = ten.largest
     assert f.sum_z > 5 * ten.null_quantile
@@ -188,7 +188,7 @@ def test_a_low_edge_rise_reads_on_the_first_edge_window():
     tt, bkg, net, ticks, hkl, planted = _family("A")
     rise = 0.1 * bkg * np.exp(-(tt - 10.0) / 1.5)
     y_obs = np.random.default_rng(2).poisson(bkg + planted + rise).astype(float)
-    c = coherent_residual(_result(tt, y_obs, bkg + net, bkg, ticks, hkl))
+    c = structured_residual(_result(tt, y_obs, bkg + net, bkg, ticks, hkl))
     heads = [e for e in c.edges if e.two_theta_min == pytest.approx(10.0)]
     tails = [e for e in c.edges if e.two_theta_max == pytest.approx(130.0)]
     assert len(heads) == len(tails) == 2       # 1° and 3° at each end
@@ -201,13 +201,13 @@ def test_the_counting_offset_appears_only_where_sigma_is_the_counting_one():
     tt, bkg, net, ticks, hkl, planted = _family("A")
     y = np.random.default_rng(3).poisson(bkg + planted).astype(float)
     r = _result(tt, y, bkg + net, bkg, ticks, hkl)
-    c = coherent_residual(r)
+    c = structured_residual(r)
     assert c.sum_z_counts_offset == pytest.approx(
         np.sum(0.5 / np.sqrt(np.maximum(y, 1))) / math.sqrt(y.size))
     measured = _result(np.asarray(r.two_theta), y, np.asarray(r.y_calc),
                        np.asarray(r.y_background), r.ticks, r.tick_hkl,
                        sigma=np.full(y.size, 17.0))
-    assert coherent_residual(measured).sum_z_counts_offset is None
+    assert structured_residual(measured).sum_z_counts_offset is None
     assert c.chi2_reduced_null_sd == pytest.approx(math.sqrt(2 / (y.size - 10)))
     assert c.durbin_watson_null_sd == pytest.approx(2 / math.sqrt(y.size))
 
@@ -216,7 +216,7 @@ def test_the_scan_refuses_a_flight_time_result():
     r = _exact("A", 0)
     r.tof = [1.0]
     with pytest.raises(ValueError, match="2θ"):
-        coherent_residual(r)
+        structured_residual(r)
 
 
 # -- the bulge -------------------------------------------------------------
@@ -296,7 +296,7 @@ def test_the_readings_on_a_plot():
     hump = 0.1 * bkg.mean() * np.exp(-0.5 * ((tt - 28.0) / 3.0) ** 2)
     y_obs = np.random.default_rng(5).poisson(bkg + planted + hump).astype(float)
     res = _result(tt, y_obs, bkg + net, bkg, ticks, hkl)
-    c = coherent_residual(res)
+    c = structured_residual(res)
     r = replica_scan(res)
     OUT.mkdir(exist_ok=True)
     fig, ax = plt.subplots(2, 1, figsize=(9, 5), sharex=True)
@@ -336,7 +336,7 @@ def test_the_readings_on_public_standards(key):
     inputs = standard.build(default_data_dir())
     res = Refinement(inputs.structure, inputs.instrument, history=False).fit(
         inputs.data, plan=inputs.plan, two_theta_limits=inputs.two_theta_limits)
-    c = coherent_residual(res)
+    c = structured_residual(res)
     b = background_bulge(res)
     r = replica_scan(res)
     ten = next(s for s in c.scales if s.width_deg == 10.0)
@@ -405,4 +405,4 @@ def test_a_line_centred_in_an_excluded_region_is_not_scanned():
 
 def test_the_scan_refuses_a_width_that_is_not_positive():
     with pytest.raises(ValueError, match="scales_deg"):
-        coherent_residual(_exact("A", 0), scales_deg=(0.0, 1.0))
+        structured_residual(_exact("A", 0), scales_deg=(0.0, 1.0))

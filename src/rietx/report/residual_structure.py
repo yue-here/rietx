@@ -4,7 +4,7 @@ Three functions over a fit's **stored curves** (``y_obs``, ``y_calc``,
 ``y_background``, σ and the ticks), each a number in data units and none a
 verdict:
 
-* :func:`coherent_residual` — the moving Σz/√n of the weighted residual
+* :func:`structured_residual` — the moving Σz/√n of the weighted residual
   z = (y_obs − y_calc)/σ at a few window widths, per contiguous fitted run,
   with each scale's white-noise 99 % point beside it; the signed sum over
   each run's first and last degrees; and the whole-pattern Σz/√N with the
@@ -57,7 +57,7 @@ from ..schemas.results import require_two_theta_grid
 from ..strategy.staged import HUMP_MIN_WIDTH_MULT
 from .localisation import _emission_rank, _local_fwhm, _position_groups
 
-#: Window widths of the coherent-residual scan, degrees 2θ: about a lab
+#: Window widths of the structured-residual scan, degrees 2θ: about a lab
 #: line's width (0.3, many line widths on synchrotron data), a cluster (1), a
 #: background wave (3), a hump (10).  Issue #1215's
 #: set, measured there on two synthetic families and four public patterns.
@@ -130,7 +130,7 @@ REPLICA_COUNT_LEVEL = 0.01
 # -- answer types ------------------------------------------------------------
 
 class ScanFeature(Base):
-    """One window of a coherent-residual reading: where, how large, and in what units."""
+    """One window of a structured-residual reading: where, how large, and in what units."""
 
     two_theta_min: float
     two_theta_max: float
@@ -162,10 +162,10 @@ class ScanScale(Base):
     null_quantile: float | None = None
 
 
-class CoherentResidual(Base):
-    """Where a fit's weighted residual is coherent, and how large that is (WP-2074).
+class StructuredResidual(Base):
+    """Where a fit's weighted residual is structured, and how large that is (WP-2074).
 
-    Built by :func:`~rietx.report.residual_structure.coherent_residual`.  No
+    Built by :func:`~rietx.report.residual_structure.structured_residual`.  No
     verdict field: on real patterns every scale sits far above its null, so
     the content is each feature's span, its effect in counts and its share
     on peaks.
@@ -370,12 +370,12 @@ def _scan_null(lengths: tuple[tuple[int, int], ...], level: float) -> float:
     return 0.5 * (lo + hi)
 
 
-# -- the coherent-residual scan ----------------------------------------------
+# -- the structured-residual scan ----------------------------------------------
 
-def coherent_residual(result, *, scales_deg: tuple[float, ...] = SCAN_SCALES_DEG,
+def structured_residual(result, *, scales_deg: tuple[float, ...] = SCAN_SCALES_DEG,
                       edge_widths_deg: tuple[float, ...] = EDGE_WIDTHS_DEG
-                      ) -> CoherentResidual:
-    """Where the weighted residual is coherent, at several widths, in data units.
+                      ) -> StructuredResidual:
+    """Where the weighted residual is structured, at several widths, in data units.
 
     For each width in ``scales_deg`` the moving Σz/√n is computed within each
     contiguous fitted run (no window spans an excluded region), and the
@@ -395,9 +395,9 @@ def coherent_residual(result, *, scales_deg: tuple[float, ...] = SCAN_SCALES_DEG
     """
     for name, widths in (("scales_deg", scales_deg), ("edge_widths_deg", edge_widths_deg)):
         if any(not (math.isfinite(w) and w > 0.0) for w in widths):
-            raise ValueError(f"coherent_residual: every {name} width must be a positive "
+            raise ValueError(f"structured_residual: every {name} width must be a positive "
                              f"number of degrees 2θ; got {tuple(widths)}")
-    tt, y_obs, y_calc, bkg, sigma = _arrays(result, "coherent_residual")
+    tt, y_obs, y_calc, bkg, sigma = _arrays(result, "structured_residual")
     resid = y_obs - y_calc
     z = resid / sigma
     on_peak = _on_peak(y_calc, bkg, sigma)
@@ -446,7 +446,7 @@ def coherent_residual(result, *, scales_deg: tuple[float, ...] = SCAN_SCALES_DEG
     for a, b in runs[1:]:
         pair[a - 1] = False            # never difference across an excluded gap
     d = np.diff(z)[pair]
-    return CoherentResidual(
+    return StructuredResidual(
         runs=[(float(tt[a]), float(tt[b - 1])) for a, b in runs],
         scales=scales, edges=edges, n_points=n,
         sum_z=float(z.sum() / math.sqrt(n)), sum_z_counts_offset=offset,

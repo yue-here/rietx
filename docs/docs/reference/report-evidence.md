@@ -69,7 +69,7 @@ Each takes a constant-wavelength `RefinementResult` and reads only its stored cu
 
 | Function | Answers with | Reads as |
 |---|---|---|
-| `rietx.report.coherent_residual(result)` | the largest moving Σz/√n at 0.3°, 1°, 3° and 10° within each contiguous fitted run, each with the white-noise 99 % point at the same run lengths; the signed sum over the first and last 1° and 3° of each run; Σz/√N over the pattern | where the residual runs one way: each window gives its span, its mean residual in counts and as a share of the background, and the share of its channels on a peak |
+| `rietx.report.structured_residual(result)` | the largest moving Σz/√n at 0.3°, 1°, 3° and 10° within each contiguous fitted run, each with the white-noise 99 % point at the same run lengths; the signed sum over the first and last 1° and 3° of each run; Σz/√N over the pattern | where the residual runs one way: each window gives its span, its mean residual in counts and as a share of the background, and the share of its channels on a peak |
 | `rietx.report.background_bulge(result)` | every stretch where the fitted background rises above its own lower convex hull, at least four line widths wide: its height over the hull as a share of the hull, its width and its share of the background's counts | a broad hump the background took up, such as a capillary's or an amorphous phase's scattering |
 | `rietx.report.replica_scan(result)` | for each isolated line at least 20σ high, the largest one-sided Δχ² for a copy of the model's own line shifted by 0.3 to 2.5 FWHM, with a Monte Carlo p value, the offset as Δd/d and the copy's amplitude as a share of the line | whether the residual on a line has the shape of a second, shifted line |
 
