@@ -73,16 +73,7 @@ an alias" by design. So the cheap fix is a pointer that names `stderr` for
 schema change across every result reader.
 
 **The reporter's picks** (#728, posted 2026-10-12 08:29Z, folded from
-`**#2484, a tie refused after a Pawley fit** (mustachefeeling, folded from
-`### Inherited` 2026-12-22). `Refinement._tie_entry` asked whether the target
-was fixed by `self._mode`, the last fit's mode, and the tie is for the next
-fit. So a Biso tie for a Rietveld fit was refused once Pawley or Le Bail had
-run on the same object. WP-1070 wrote the refusal as a design bullet, with no
-measurement. `set_vary`, `set_values` and `hold` accept the path in that state.
-A phase with `Phase.intensities="pawley"` (WP-2321) was refused before any fit
-had run, because its mode is its own.
-
-### Inherited` 2026-11-18). Item 4: refuse at construction, and name every
+`### Inherited` 2026-11-18). Item 4: refuse at construction, and name every
 atom on a fully fixed special position, not only the first. Item 3: a
 one-call mixed-site helper that derives the occupancy, Biso and coordinate
 ties, with an info finding where the data cannot separate the pair; they
@@ -96,6 +87,15 @@ at 0.02 by hand. `strategy/suggest.py` holds probe seeds for softplus,
 roughness and Stephens only. The 2026-11-16 decisions walk put a probe seed
 for the axial term on Yue's consent list, taking the plan's own seed constant
 once PR #1372 (WP-1955's aperture lift) settles it.
+
+**#2484, a tie refused after a Pawley fit** (mustachefeeling, folded from
+`### Inherited` 2026-12-22). `Refinement._tie_entry` asked whether the target
+was fixed by `self._mode`, the last fit's mode, and the tie is for the next
+fit. So a Biso tie for a Rietveld fit was refused once Pawley or Le Bail had
+run on the same object. WP-1070 wrote the refusal as a design bullet, with no
+measurement. `set_vary`, `set_values` and `hold` accept the path in that state.
+A phase with `Phase.intensities="pawley"` (WP-2321) was refused before any fit
+had run, because its mode is its own.
 
 ### Inherited
 

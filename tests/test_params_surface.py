@@ -637,6 +637,7 @@ def test_a_tie_after_a_structure_free_fit_is_the_tie_before_it(
         answers.append(({p.path: (p.value, p.stderr) for p in result.parameters},
                         result.statistics.n_free_parameters, result.statistics.rwp))
         if not before:
+            OUT.mkdir(exist_ok=True)
             plot_result(result, path=str(OUT / f"tie_after_{mode}.png"))
     assert answers[0] == answers[1]
     first, second = (answers[1][0][p][0] for p in BISOS)
