@@ -656,9 +656,10 @@ def test_budget_expires_and_a_cancel_token_short_circuits_it():
     assert not Budget(0.0).expired(), "zero seconds means no deadline, not none left"
     token = CancelToken()
     budget = Budget(30.0, token)
-    assert not budget.expired()
+    assert not budget.expired() and not budget
     token.cancel()
-    assert budget.expired()
+    # a unit's budget stands as the token its own dedup reads (WP-2383)
+    assert budget.expired() and budget
 
 
 # ----------------------------------------------------------------------
@@ -1497,6 +1498,105 @@ def test_a_stopped_dedup_leaves_the_ranked_list_as_it_was(monkeypatch):
 
     for n in (1, 2, 3):
         assert ranked_ids(stop, n) == ranked_ids(None, n)
+
+
+def _run_with_a_long_harvest(monkeypatch, engine: str, stop_at: int | None):
+    """One cubic unit whose only harvest is 2 400 distinct lattices, all met in
+    the last step before the in-loop dedup: ``(result, harvest, asks)``.
+
+    300 of them index 20 lines and the rest 19, so the leading line count holds
+    more than the shortlist and the walk may stop inside the second.  The budget
+    counts the reads made inside the dedup in ``asks`` and expires on read
+    ``stop_at`` (never, for ``None``).  Counted, never timed.
+    """
+    from rietx.indexing import svd, trial_error
+
+    harvest = []
+    for i in range(2400):
+        a = 6.0 * (1.0 + 2e-4 * i)
+        cand = _fitted((a, a, a, 90.0, 90.0, 90.0), np.eye(6) * 1e-16, "cubic",
+                       engine)
+        if i >= 300:
+            cand.line_index = np.arange(19)
+        harvest.append(cand)
+    state = {"in_dedup": False, "asks": 0}
+
+    class CountedBudget(Budget):
+        def expired(self) -> bool:
+            state["asks"] += state["in_dedup"]
+            return stop_at is not None and state["asks"] >= stop_at
+
+    module = {"trial_error": trial_error, "svd": svd}[engine]
+    real_dedup = module.dedup_harvest
+
+    def dedup(*args):
+        state["in_dedup"] = True
+        try:
+            return real_dedup(*args)
+        finally:
+            state["in_dedup"] = False
+
+    peaks, _cell = synthetic_peaks("cubic")
+    # one centring, so the harvest is the unit's last work and no later base or
+    # centring reads the budget for it
+    spec = spec_for("cubic", centrings={"cubic": ("P",)})
+    with monkeypatch.context() as patch:
+        patch.setattr(module, "Budget", CountedBudget)
+        patch.setattr(module, "dedup_harvest", dedup)
+        if engine == "trial_error":
+            real_solve = trial_error._solve_assignments
+            solves = {"n": 0, "last": 0}
+
+            def solve(rows, combos, *args):
+                solves["n"] += 1
+                if solves["n"] != solves["last"]:
+                    return real_solve(rows, combos[:0], *args)
+                # any metrics with distinct solution keys: ``_score`` is replaced
+                scales = 1.002 ** np.arange(len(harvest))
+                return (scales[:, None] * harvest[0].fit.af,
+                        np.zeros((len(harvest), combos.shape[1]), dtype=np.int64))
+
+            patch.setattr(trial_error, "_solve_assignments", solve)
+            trial_error.search_trial_error(peaks, spec=spec, probe=False)
+            solves.update(n=0, last=solves["n"])
+            queue = iter(harvest)
+            patch.setattr(trial_error, "_score", lambda *a, **k: next(queue))
+            result = trial_error.search_trial_error(peaks, spec=spec, probe=False)
+        else:
+            def keep(*args, **kw):
+                found = args[12]
+                if not found:
+                    found.extend(harvest)
+                return -np.inf
+
+            patch.setattr(svd, "_keep", keep)
+            result = svd.search_svd(peaks, spec=spec)
+    return result, harvest, state["asks"]
+
+
+@pytest.mark.parametrize("engine", ["trial_error", "svd"])
+def test_a_unit_stops_inside_its_in_loop_dedup(monkeypatch, engine):
+    """WP-2383: the in-loop dedup reads the unit's budget.
+
+    It read none, and one pass took 24.6 CPU seconds on 12 161 raw candidates
+    of bethanechol set F.  Here a budget that expires on its fifth read inside
+    the dedup must end the walk at that candidate, the 305th, with 304 lattices
+    kept.  An unread walk keeps all 2 400, so the margin is 2 095 candidates.
+    The cut unit reports itself incomplete though its harvest was its last work,
+    and its ranked list is the one the full dedup gives.
+    """
+    full, harvest, asks = _run_with_a_long_harvest(monkeypatch, engine, None)
+    assert full.search_complete["cubic"]
+    assert full.stats["candidates.raw"] == len(harvest)
+    assert asks == 2100, asks  # one read per candidate past the shortlist's lines
+
+    cut, _harvest, _asks = _run_with_a_long_harvest(monkeypatch, engine, 5)
+    assert cut.stats["candidates.raw"] == 304
+    assert not cut.search_complete["cubic"]
+    assert [d.code for d in cut.diagnostics].count("INDEX_SEARCH_INCOMPLETE") == 1
+    assert "cubic.seconds" in cut.stats, "the clock rides the cut return"
+    assert full.candidates
+    assert [c.cell for c in cut.candidates] == [c.cell for c in full.candidates]
 
 
 def test_the_fast_dedup_groups_exactly_as_the_plain_pass(monkeypatch):

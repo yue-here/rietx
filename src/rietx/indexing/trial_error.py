@@ -48,7 +48,7 @@ from .engines import (
     SearchSpec,
     TrialIndex,
     assign_lines,
-    dedup_candidates,
+    dedup_harvest,
     effective_shift_allowance,
     incomplete_diagnostic,
     indexes_the_search_lines,
@@ -478,7 +478,10 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
                 if cand is not None:
                     found.append(cand)
             if len(found) > 2000:
-                found = dedup_candidates(found)
+                found = dedup_harvest(found, spec, budget)
+                # read here and not left to the next base: the last base has none
+                if budget.expired():
+                    return found, stats(), False
     return found, stats(), complete
 
 

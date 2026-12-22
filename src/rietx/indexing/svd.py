@@ -168,7 +168,7 @@ from .engines import (
     EngineResult,
     SearchSpec,
     assign_lines,
-    dedup_candidates,
+    dedup_harvest,
     effective_shift_allowance,
     incomplete_diagnostic,
     indexes_the_search_lines,
@@ -865,7 +865,10 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
                         zes.append(out.ze)
             v1 *= VOLUME_LADDER_RATIO
         if len(found) > 2000:
-            found = dedup_candidates(found)
+            found = dedup_harvest(found, spec, budget)
+            # read here and not left to the next centring: the last has none
+            if budget.expired():
+                return found, _stats(calls, budget, zes), False
     return found, _stats(calls, budget, zes), complete
 
 
