@@ -228,7 +228,7 @@ The turn changes the direction the fit reports.
 `StageResult.moment_flat_axes` gives the axis per site, `StageResult.moment_turned` lists the sites turned, and the moment's note says the reported direction is one of a cone of equally good ones.
 Quote the angle to the axis, not the direction.
 
-Tie a `magnetic_supercell` phase's anti-centring pairs before a direct fit: [steps](structure-files.md#a-supercell-phase-refined-directly).
+[Tie a supercell's pairs first](structure-files.md#a-supercell-phase-refined-directly).
 
 ### An angle at a symmetry direction
 
