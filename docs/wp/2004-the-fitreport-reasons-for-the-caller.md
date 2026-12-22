@@ -1,6 +1,6 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: 🔄 2026-12-21 — a wrong cell's alternatives are keyed by geometry (PR #2455); every unaudited report constant has a proposed tier (`2004-batch/rows.json`), and the batch to the maintainer is next
+Milestone: generality · Status: 🔄 2026-12-22 — a wrong cell's alternatives are keyed by geometry (PR #2455); every unaudited report constant has a proposed tier (`2004-batch/rows.json`), and the batch to the maintainer is next
 Track: The audits
 Depends on: 2002, 2003
 Priority: P2 2026-12-20 — the inventory is in `2004-batch/`; the tiering and the batch to the maintainer are next, and the version bump waits on this WP's own demotions
@@ -254,7 +254,7 @@ split) and the version bump's diff.
 
 ## Handover log
 
-### 2026-12-21 — a wrong cell's alternatives belong to the geometry measured (ghostshift runner, PR #2455)
+### 2026-12-22 — a wrong cell's alternatives belong to the geometry measured (ghostshift runner, PR #2455)
 
 When a fit looks like it has the wrong cell, the report also names the calibration errors that
 would look the same. It named a flat-plate one, sample displacement, whatever the instrument,
@@ -303,7 +303,7 @@ arm64, worktree venv, under ghostshift's serial lock): 19 240 passed, 590 skippe
 1 failed, in 27:54. The failure is
 `test_gui_watching.py::test_the_window_follows_each_stage_of_another_process_and_adds_nothing`,
 which polls another process and saw 3 history steps where it wants more than 3. Its file passed
-alone afterwards (29 passed), and this branch edits nothing under `gui/`, so it reads as a poll
+alone three times afterwards (29 passed each), and this branch edits nothing under `gui/`, so it reads as a poll
 that a loaded machine starved (inferred). Seven cases were added (5 and 2), 4 s in all; the base
 was not run, so the +7 is off the diff. The slow selection was not run: no fit changes. `tests.reader_output` is unchanged, since its standard fit fires neither
 action. `audit_delta` finds no row changed, and no unlisted heuristic was added, so no generality
