@@ -36,6 +36,8 @@ SUGGEST_MIN_GAIN = 9.0
 #: block above which the candidate is *non-separable*.  The gain has the free
 #: block projected out, so it is the candidate's own; what the overlap inflates
 #: is the variance the freed value would carry, by ``1/(1−R²)``, 20× at 0.95.
+#: The number is rietx's own: any cut from 0.90 to 0.99 gave the same
+#: ``best_or_none`` on eight standards (WP-2350).
 SUGGEST_ABSORPTION_MAX = 0.95
 
 #: Pairwise ρ² between two candidates' *projected* (free-block-removed)

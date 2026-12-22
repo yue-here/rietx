@@ -737,7 +737,7 @@
   "class": "W",
   "route": "thresholds of a warning or of the suggestion list: to the maintainer",
   "evidence": "R2 0.95 above which a candidate leaves the ranked list (variance inflated 20x) or two candidates merge into one group (suggest.py comments); no measurement or source recorded beside it",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.schemas.suggest.SUGGEST_GROUP_R2",

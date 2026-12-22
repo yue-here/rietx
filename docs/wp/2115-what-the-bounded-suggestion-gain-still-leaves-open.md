@@ -41,6 +41,12 @@ and every function named below is on main at `d3ee6cddd`. None of the four is me
    block has not converged, the two can have opposite signs. One option is a projected-gradient field beside
    `gradient`. That field is reader output, so it goes to the maintainer before merge.
 
+5. **`top_n` cuts groups without saying so** (from WP-2350, 2026-12-22). The default is 5. On NAC, 29
+   candidates are scored and 13 are in a list, because 16 of 21 groups were cut. Only `n_evaluated` shows
+   it, by subtraction. The convention is `build_report`'s: its `top_n` stores `n_regions_total`, and its
+   summary says what the rest carry (`report/layer0.py`). So count the cut groups in `summary`. A field's
+   name, if one is added, is the maintainer's.
+
 **Also noted, with no behaviour change.** `SuggestionResult.summary` does not name a lower group that ΔBIC
 admits. (`Refinement.summary()`'s `next:` line did. WP-2350 replaced it with a count on 2026-12-09 and
 removed the count on 2026-12-22, by the maintainer's rulings.) `one_parameter_gains` and `block_projection_r2` each
@@ -48,7 +54,7 @@ rebuild the free block's QR. `_scaled` duplicates `statistics._column_in_range` 
 scale factor.
 
 **Tier.** Item 2's rule, if it changes, is a model-selection choice, so it names its source or its measured
-families. Items 1, 3 and 4 are arithmetic.
+families. Items 1, 3 and 4 are arithmetic. Item 5 is a count.
 
 ## Non-goals
 
@@ -60,6 +66,7 @@ families. Items 1, 3 and 4 are arithmetic.
 - [ ] Item 2: read what practice charges a parameter at a bound, and rule whether a pinned member counts toward k.
 - [ ] Item 3: one set of columns for the shortcut and the gain.
 - [ ] Item 4: construct the sign disagreement, then decide on a projected-gradient field.
+- [ ] Item 5: `SuggestionResult.summary` counts the groups `top_n` cut.
 - [ ] The two efficiency points, each with a timing, and the `summary` sentence.
 - [ ] Skill: the `references/` row for `suggest` if `gradient`'s neighbour lands, or "none" and why.
 

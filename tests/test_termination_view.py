@@ -186,14 +186,14 @@ def test_summary_says_nothing_about_freeing_a_fixed_parameter(mode, monkeypatch)
     s = ref.suggest(synthesize(), mode=mode, top_n=10**6)
     assert any(pc.delta_bic > 0 for g in s.groups for pc in g.members), s.summary
 
-    def probe(*args, **kwargs):
-        raise AssertionError("summary() ran the suggest probe")
-
-    monkeypatch.setattr(ref, "suggest", probe)
+    calls = []
+    real = ref.suggest
+    monkeypatch.setattr(ref, "suggest", lambda *a, **kw: calls.append(a) or real(*a, **kw))
     for deliverable in (None, "structure" if mode == "rietveld" else "cell"):
         text = ref.summary(deliverable=deliverable)
         assert "fixed parameters to consider" not in text
         assert "ΔBIC" not in text and "suggest(" not in text
+    assert calls == []
 
 
 def test_summary_plot_writes_the_file_and_names_it(tmp_path):

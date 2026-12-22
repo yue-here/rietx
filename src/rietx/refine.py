@@ -5585,7 +5585,10 @@ class Refinement:
         ``None`` rather than defend one).  Each gain is the one reachable
         inside the parameter's bounds, so a parameter on its floor whose
         gradient points through it is not suggested (WP-1998): it is listed
-        in ``bound_limited`` with its unbounded figure beside it.
+        in ``bound_limited`` with its unbounded figure beside it.  Every
+        scored parameter is in one list, except that ``top_n`` cuts the groups
+        past it, and the members of a cut group are in none; a large ``top_n``
+        lists them all.
 
         Read-only means literally: the probe table is applied to **deep
         copies** of the models before compiling, no history node is recorded

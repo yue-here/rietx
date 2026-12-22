@@ -433,8 +433,7 @@ def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
     leverage pays for the parameter at this ``N`` (WP-1305).
 
     Both are printed no finer than a rerun reproduces them (WP-2002): three
-    significant figures of Δχ² and one decimal of ΔBIC, as ``Refinement``'s
-    next-step line prints it.  Both move with where the fit stopped.  On the
+    significant figures of Δχ² and one decimal of ΔBIC.  Both move with where the fit stopped.  On the
     fluorapatite guide, starts 1e-14 apart put Δχ² at 96.109 to 96.114 and
     ΔBIC at −1.29940 to −1.29971, and four figures printed that ΔBIC as
     −1.299 or −1.3 by the start.  The noise floor is the data's and did not

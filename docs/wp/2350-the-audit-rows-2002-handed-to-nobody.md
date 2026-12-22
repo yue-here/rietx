@@ -1,6 +1,6 @@
 # WP-2350 — The audit rows WP-2002 handed to nobody
 
-Milestone: generality · Status: 🔄 2026-12-22 — of the three suggestion cut-offs, the tie cut is tiered 2 and the noise floor 3 (PR #2492); the overlap cut stays unaudited until Yue answers § Settled: the three cut-offs. All other rows are tiered
+Milestone: generality · Status: ✅ 2026-12-22 — every row is tiered, and `Refinement.summary()` no longer counts fixed parameters worth freeing (ruled 2026-12-22; PR #2492)
 Track: The audits
 Depends on: 2002
 
@@ -370,10 +370,13 @@ do nothing yet. He chose (b).
   Alternatives: tier 2, no floor, the maintainer's approval. The checker asked for a case that
   reaches the constant and for a true sentence there; both are in
   `test_build_lists_what_the_floor_keeps_out_and_says_when_bic_admits_it`.
-- **Overlap cut: stays `unaudited`**, because the measurement decides neither way. The predicted gains hold
-  to 0.998, and ΔBIC already charges for overlap, so the cut is not needed for either. But no hidden
-  parameter that ΔBIC admits gave a value a refiner would keep. The row sets a default summary line,
-  so its tier is the maintainer's in any case.
+- **Overlap cut: tier 3**, approved by the `generality-review` judge's `holds`, since the ruling below left
+  it no default line to set. It sorts candidates inside `suggest()`, a verb no default path calls, and drops
+  none (§ Measured: what the overlap cut still decides). The data do not choose 0.95. `decision-check`
+  picked the same, a clear call. Alternatives: tier 2 (no program or paper cuts on a multiple
+  correlation), `unaudited`, no cut (brucite's pick becomes a wrong coordinate, and exact width twins
+  are ranked on rounding), `caller` (a number with a default is tiered on its own). Before the ruling
+  it stayed `unaudited`, because its tier was then the maintainer's.
 - **A tie reaches across the overlap cut.** A candidate it refused joins the group of a listed one it
   is a twin of, so `resolved` and `best_or_none` no longer claim a choice there. The summary's two
   numbers count by `absorption` and do not move. Ground: the `resolved` contract in
@@ -419,13 +422,13 @@ independent value.
       caller to free a coefficient they hold, and the unseen warning says to quote no
       coefficient where every pattern is blind.
 - [x] Group 4: the suggestion gates, measured on four families at their protocols' answers;
-      their tier waits on the maintainer (§ Measured, and the handover's question).
+      tiered 2026-12-22 (§ Settled: the three cut-offs).
 - [x] Group 5: both width floors left at `unaudited`, the step-derived floor recorded open.
 - [x] The three suggestion cut-offs, by the steps in § Ruled: remeasured on the bounded gain, the
       tie cut tiered 2, the floor tiered 3, the overlap cut left `unaudited` on the evidence
       (§ Settled: the three cut-offs).
-- [ ] The overlap cut in the summary's count, once the maintainer has answered § Settled's open
-      question; then `SUGGEST_ABSORPTION_MAX` leaves `unaudited`.
+- [x] The overlap cut in the summary's count: the count is removed (§ Ruled: the summary drops the
+      count), and `SUGGEST_ABSORPTION_MAX` is tiered 3 and off `UNAUDITED_BASELINE`.
 - [x] Lower `EXTRA_PEAK_FWHM_MIN` and `HUMP_FWHM_MIN` to a pole-only value inside practice's
       range (TOPAS 1e-6, MAUD 1e-7, FullProf 1e-10; `docs/practice.md`), rewrite both
       comments, and tier both rows 2 on that practice. A width whose column underflows is
@@ -458,6 +461,41 @@ independent value.
 ```
 
 ## Handover log
+
+- **2026-12-22 (second)** — the fit summary no longer says how many fixed parameters look worth freeing
+  (PR #2492, a ghostshift runner). Yue ruled it: a believable value matters more than a better fit, and
+  in this WP's tests every freed parameter that could be checked moved away from its known value. Someone
+  who has a physical reason to free something can still ask for the ranking. The summary also became much
+  faster. This was the WP's last open question, so the WP closes.
+  *Done.* `Refinement._held_parameter_lines` and its call are gone. `suggest()` keeps every list and field.
+  The manual (`result.md`, `comparison.md`, `next.md`), the steering tutorial and its notebook, the NAC
+  golden and the release note follow. The skill never named the line, so it needed no change.
+  `SUGGEST_ABSORPTION_MAX` is tier 3 and off `UNAUDITED_BASELINE`. `comparison.md`'s NAC example still held
+  the numbers from before #1383, so it was refreshed.
+  *Measured.* § Ruled: the summary drops the count, for the time saved. § Measured: what the overlap cut
+  still decides, for the pick at six values of the cut. SUITE_PLACEHOLDER
+  *Tests.* `test_summary_says_nothing_about_freeing_a_fixed_parameter` fails in all three modes on main's
+  `refine.py`. `test_every_scored_parameter_is_in_exactly_one_list` fails when a list is emptied. The
+  Pawley and Le Bail test of the count is replaced by the first, and the summary half of
+  `test_predict_keeps_a_counts_banks_channel_width` is dropped.
+  *Review.* REVIEW_PLACEHOLDER
+  *Generality.* The `generality-review` judge held `SUGGEST_ABSORPTION_MAX` at tier 3 and wrote the text the
+  row carries: "The case for acting is slightly stronger, because the cut now hides nothing. The data do
+  not choose 0.95." It found no trigger that sends the row to the maintainer. It held `SUGGEST_MIN_GAIN`
+  (asking that the row name `bound_limited`, done) and `SUGGEST_GROUP_R2` as worded. It failed the
+  removal on one test that still spied on the probe and two docstrings that still described the line. All
+  three are fixed.
+  *Settled by Claude, checked blind* (`decision-check`). (A) The overlap cut's tier: § Settled. (B)
+  `top_n`'s default of 5 cuts groups without saying so. On NAC, 16 of 29 scored parameters are in no
+  list, and only `n_evaluated` shows it. The dispatch asked for a report and no redesign, so the
+  docstring now says it, and WP-2115 item 5 carries the fix, on `build_report`'s convention. The
+  alternatives were a count in this PR (the checker's pick on the merits) or a higher default.
+  *Other outputs that point at a better fit*, listed and left alone, since the ruling names one line:
+  `FitReport.suggested_actions`, whose count `summary()` prints ("2 suggestion(s) are active") and the GUI's
+  report shows with a predicted Δχ²; the warning `PARAMETRIC_FORM_REJECTED`, which says how much χ² freeing
+  the target in each pattern would remove; and, only when asked for, `SuggestionResult.summary` ("free …
+  next") and the `RIGID_BODY_MISFIT` warning of `check_rigid_bodies`.
+  *Next.* Nothing here. WP-2115 holds what `suggest()` still leaves open.
 
 - **2026-12-22** — `suggest` decides which fixed parameters to list by three cut-offs, and each has now
   been tested on eight standards (PR #2492, a ghostshift runner). Two are settled with their sources. The
