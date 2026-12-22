@@ -1023,6 +1023,94 @@ def test_a_series_is_stopped_at_the_chain_and_not_one_pattern(
     assert any(d.code == "SEQUENTIAL_CANCELLED" for d in result.diagnostics)
 
 
+@pytest.mark.parametrize("direction", ["forward", "backward", "both"])
+def test_a_series_stopped_between_two_patterns_reads_cancelled(
+        tmp_path, monkeypatch, pattern, recording, direction):
+    """A stop there abandons no fit, so no ``fit_end`` says ``cancelled``.
+
+    The record read ``done`` and ``rietx watch`` showed it. ``both`` is stopped
+    on its way back, where the forward chain is complete.
+    """
+    monkeypatch.chdir(tmp_path)
+    structure, ins = perturbed_models()
+    token = CancelToken()
+    ends = []
+
+    def stop(event):
+        if event["kind"] == "fit_end":
+            data = event["data"]
+            ends.append(data["status"])
+            if (data["series_index"] == 1
+                    and data["series_pass"] == direction.replace("both", "backward")):
+                token.cancel()
+
+    result = rx.SequentialRefinement(structure, ins, history=False).fit(
+        [pattern] * 3, x=[300.0, 400.0, 500.0], x_label="T", plan="profile_only",
+        direction=direction, events=stop, cancel=token)
+
+    assert "cancelled" not in ends, "the stop landed inside a pattern"
+    assert "SEQUENTIAL_CANCELLED" in {d.code for d in result.diagnostics}
+    (run,) = runs.discover(tmp_path)
+    assert (run.status.state, runs.liveness_of(run).state) == ("cancelled", "cancelled")
+    assert run.status.cancelled_by is None
+
+
+def test_a_stopped_series_whose_answer_cannot_be_written_still_reads_cancelled(
+        tmp_path, monkeypatch, pattern, recording):
+    """The stop is said as the run closes, and a latched recorder closes silently.
+
+    So the latch says it, or the record would stand at ``running`` and read as
+    abandoned once the process ended.
+    """
+    from rietx.viz import series_files
+
+    def full(*args, **kwargs):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(series_files, "write_result", full)
+    monkeypatch.chdir(tmp_path)
+    structure, ins = perturbed_models()
+    token = CancelToken()
+
+    def stop(event):
+        if event["kind"] == "stage_start" and event["data"]["series_index"] == 1:
+            token.cancel()
+
+    with pytest.warns(RuntimeWarning, match="No space left"):
+        rx.SequentialRefinement(structure, ins, history=False).fit(
+            [pattern] * 3, x=[300.0, 400.0, 500.0], x_label="T",
+            plan="profile_only", events=stop, cancel=token)
+
+    (run,) = runs.discover(tmp_path)
+    assert run.status.state == "cancelled"
+    assert "No space left" in run.status.error
+
+
+def test_a_stop_asked_after_a_series_was_stopped_is_not_who_stopped_it(
+        tmp_path, monkeypatch, pattern, recording):
+    """The run reads ``running`` until its answer is written, so a watcher can
+    still ask. By then the caller's own token has ended the chain."""
+    monkeypatch.chdir(tmp_path)
+    structure, ins = perturbed_models()
+    token = CancelToken()
+
+    def stop(event):
+        if event["kind"] == "stage_start" and event["data"]["series_index"] == 1:
+            token.cancel()
+        elif event["kind"] == "fit_end" and event["data"]["status"] == "cancelled":
+            (run,) = runs.discover(tmp_path)
+            assert runs.liveness_of(run).state == "running"
+            runs.request_cancel(run.path, who="a watcher")
+            time.sleep(1.5 * runs.FLUSH_INTERVAL_SECONDS)  # the next probe is due
+
+    rx.SequentialRefinement(structure, ins, history=False).fit(
+        [pattern] * 3, x=[300.0, 400.0, 500.0], x_label="T",
+        plan="profile_only", events=stop, cancel=token)
+
+    (run,) = runs.discover(tmp_path)
+    assert (run.status.state, run.status.cancelled_by) == ("cancelled", None)
+
+
 def test_recording_does_not_move_the_answer(tmp_path, monkeypatch, pattern,
                                             recording):
     """Attaching a token to every recorded fit must not change one.
@@ -1506,3 +1594,47 @@ def test_watch_names_a_process_root_it_is_not_scanning(tmp_path, monkeypatch,
     # and with recording off a fit records nowhere, so nothing is claimed
     runs.set_enabled(False)
     assert _configured_root_elsewhere(here) is None
+
+
+def test_a_reader_probing_as_a_run_opens_does_not_cost_it_its_lock(tmp_path, monkeypatch):
+    """A probe holds a shared lock for microseconds (WP-2391). A recorder that
+    met one gave up the lock, and the live run then read as abandoned."""
+    fcntl = pytest.importorskip("fcntl")
+    real, busy = fcntl.flock, [True]
+
+    def flock(fd, how):
+        if how & fcntl.LOCK_EX and busy:
+            busy.pop()
+            raise BlockingIOError
+        return real(fd, how)
+
+    monkeypatch.setattr(fcntl, "flock", flock)
+    recorder = runs.RunRecorder(tmp_path / "run")
+    assert not busy
+    assert runs.liveness_of(runs.read_run(tmp_path / "run")).state == "running"
+    recorder.close()
+
+
+def test_a_reader_holding_a_file_open_ends_no_recording(tmp_path, monkeypatch):
+    """Windows refuses to replace a file a reader has open (WP-2391). Played
+    here by an ``os.replace`` that refuses twice for each file."""
+    real, refused = os.replace, {}
+
+    def replace(src, dst):
+        refused[str(dst)] = refused.get(str(dst), 0) + 1
+        if refused[str(dst)] <= 2:
+            raise PermissionError(13, "Access is denied", str(dst))
+        return real(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    recorder = runs.RunRecorder(tmp_path / "run")
+    recorder.close()
+    assert recorder.error is None and refused
+    assert runs.read_run(tmp_path / "run").status is not None
+
+    # one that never lets go is said, in the caller's own exception
+    monkeypatch.setattr(runs.time, "sleep", lambda s: None)
+    refused.clear()
+    monkeypatch.setattr(os, "replace", lambda src, dst: (_ for _ in ()).throw(PermissionError(dst)))
+    with pytest.raises(PermissionError):
+        runs._replace(tmp_path / "a", tmp_path / "b")

@@ -59,7 +59,15 @@ export interface Row {
 export interface Doing {
   state: "working" | "read" | "waiting" | "away";
   title: string | null;
+  /** under `read`, what it was given: an answer is Accept, Decline, Go back or Stop */
+  heard?: "note" | "answer" | "both";
+  /** when the window was last told of it, in seconds since 1970; 0 before
+   *  that. The page counts its age, since a row carrying a clock could never
+   *  be told it has not changed (WP-1427). */
+  since?: number;
 }
+
+const HEARD = { note: "your note", answer: "your answer", both: "your note and answer" };
 
 /** The proposal the window has something to say about, wherever the person is. */
 export interface Notice {
@@ -207,12 +215,45 @@ export function rowsText(rows: readonly Row[]): string {
   return last.state === "done" ? "Fit" : "Fit ended early";
 }
 
-/** Whether the agent hears a note, and what it does now. */
-export function doingText(attached: boolean, doing: Doing | null, live: Live | null): string {
+/** How old the head's words get before it says their age, in seconds.
+ *  *(Chosen: WP-2409, 2026-12-21 — after a minute a script that has crashed and
+ *  one that is thinking look alike; the brief's "about a minute")* */
+export const HEARD_AGE_AFTER = 60;
+
+/** The states whose words say what the agent last did, so their age is the
+ *  age of `since`. `waiting` is a wait still open, and `away` began when a wait
+ *  ended, which `since` does not record, so neither is aged (WP-2409). */
+export const AGED: ReadonlySet<Doing["state"]> = new Set(["working", "read"]);
+
+/** "6 min ago", then "2 h ago". Seconds are not said. */
+export function ageText(seconds: number): string {
+  return seconds < 3600 ? `${Math.floor(seconds / 60)} min ago` : `${Math.floor(seconds / 3600)} h ago`;
+}
+
+/** The age the head adds to its words, or "" while they are fresh. `now` is
+ *  the page's clock, in seconds since 1970. */
+export function heardAge(doing: Doing | null, now: number): string {
+  if (!doing || !AGED.has(doing.state) || !doing.since) return "";
+  const age = now - doing.since;
+  return age < HEARD_AGE_AFTER ? "" : `last heard ${ageText(age)}`;
+}
+
+/** Whether the agent hears a note, and what it does now, with the words'
+ *  age once they are a minute old (WP-2409). */
+export function doingText(attached: boolean, doing: Doing | null, live: Live | null, now = 0): string {
   if (live) return "Agent is fitting";
   if (!attached || !doing) return "No agent yet";
-  return { working: "Agent is working", read: "Agent has read your note",
-           waiting: "Agent is waiting for you", away: "Agent is not listening" }[doing.state];
+  const words = { working: "Agent is working", read: `Agent has read ${HEARD[doing.heard ?? "note"]}`,
+                  waiting: "Agent is waiting for you", away: "Agent is not listening" }[doing.state];
+  const age = now ? heardAge(doing, now) : "";
+  return age ? `${words}, ${age}` : words;
+}
+
+/** Whether a waiting row's answers are cut by the list's edge. A box partly
+ *  outside the room counts as out of view. A pixel of slack absorbs the
+ *  rounding of a fractional layout. */
+export function outOfView(box: { top: number; bottom: number }, room: { top: number; bottom: number }): boolean {
+  return box.top < room.top - 1 || box.bottom > room.bottom + 1;
 }
 
 /** "stage 2 of 5, Rwp 9.25 %" for the fit in the copy. */

@@ -64,6 +64,7 @@ from .base import (
     pattern_data,
     require_scan,
     sigma_from_cps,
+    stated_number,
 )
 
 #: The key the format requires first, ignoring comments — the sniff.
@@ -256,7 +257,7 @@ def read_uxd(path: str | Path, *, scan: int | None = None,
         p, tt, y, sig,
         source_file=p.name, format="uxd", scan=index, scan_count=len(ranges),
         scan_axis=axis, anode=header.get("ANODE") or None,
-        wavelength=_float(header, "WL1"),
+        wavelength=stated_number(header.get("WL1")),
         wavelength_alpha2=_float(header, "WL2"),
         intensity_unit=_MARKER.match(marker).group("unit").lower(),
         count_time_s=count_time,

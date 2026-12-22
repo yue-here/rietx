@@ -180,9 +180,12 @@ Mac:
 | `/` | focus the Parameters filter |
 | `f` / `x` | free / fix every parameter the filter matches |
 | `⌘.` | stop the run |
-| `⌘Z` / `⇧⌘Z` | undo / redo the newest edit in the window; past the pending edits, check out the node before an applied edit or a run |
-| `⌘1` | hide or show the graphs |
-| `⌘2` | hide or show the model |
+| `⌘Z` / `⇧⌘Z` | undo / redo (`Ctrl+Y` too, off a Mac) the newest edit in the window; past the pending edits, check out the node before an applied edit or a run |
+| `⌃1` to `⌃9` | the tab at that place, the graphs' tabs first and then the model's; `Alt+1` to `Alt+9` off a Mac |
+| `⌃⇧1` to `⌃⇧3` | Console, History and Report, and again to close the panel; `Alt+Shift+1` to `Alt+Shift+3` off a Mac |
+| `←` `→` `Home` `End` | the next, previous, first or last tab, on a focused tab; `↑` and `↓` where the tabs are a column |
+| `⌘B` | hide or show the graphs |
+| `⌥⌘B` | hide or show the model |
 | `⌘J` | hide or show the bottom panel |
 | `⌘,` | Settings |
 | `⌘K` | the command palette |
@@ -193,7 +196,11 @@ Mac:
 | `↑` / `↓` | the previous or next pattern, in the Series workflow |
 | `Esc` | back out of the menu, dialog or gesture in progress |
 
-A key with no `⌘` fires only when focus is not in a text field, so typing `r`
+`⌃1` to `⌃9` work from a text field too. The tabs' numbers are their places, as
+in VS Code, so in the Series workflow `⌃2` is Trends. `⌘1` to `⌘9` stay the
+browser's.
+
+A key with no modifier fires only when focus is not in a text field, so typing `r`
 into the filter box does not start a fit. `r`, `/`, `f` and `x` act in the
 Refinement workflow only, and `f` and `x` need a typed filter. `Esc` never stops
 a run. That is `⌘.`, as it is across macOS, so backing out of a popover cannot
@@ -262,7 +269,10 @@ An agent that fits with another mode, 2θ range or excluded region names it, as 
 difference it does not name is refused. `live.finish_without_proposal("Preferred orientation did not
 help")` ends a try that it offers nothing from. One `wait` lasts at most two minutes, and
 an agent calls it again to go on waiting. A call raises once you have opened another
-project in the window, and the agent attaches again.
+project in the window, and the agent attaches again. A window started with
+`rietx gui --watch` writes nothing and takes no proposal. `attach` reads one that watches a
+project, but takes your own window on the same project before it, and never one watching a
+folder of runs. It lists each watch window as watching when it names the windows open.
 
 ## The routes
 
@@ -341,6 +351,7 @@ indices int32, so a browser reads each array without copying it.
 
 | Route | Is |
 |---|---|
+| `POST /api/watch/show` · `POST /api/watch/copy` | under `rietx gui --watch`: show one history node, or follow the newest with `null`; open a working copy in a window of its own. `GET /api/watch/curve` is the last curve of a run with no view of its own. Every other route that writes answers 403 there |
 | `POST /api/run` · `POST /api/cancel` · `GET /api/run/state` | start the plan; ask it to stop between iterations; where it is |
 | `GET /api/result` | the fit's numbers, without the curves |
 | `GET /api/result/curves` | every channel of the pattern and, after a fit, its curves on the channels it kept |

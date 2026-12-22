@@ -15,6 +15,7 @@ Ask your agent to work in the open window. It reaches the window with
 | `No agent yet` | none has reached this window since the project opened |
 | `Agent is waiting for you` | it gets your next note or answer at once |
 | `Agent has read your note` | it has the note and has said nothing since |
+| `Agent has read your answer` | it has your `Accept`, `Decline…`, `Go back…` or `Stop`, and has said nothing since |
 | `Agent is working` | the last row of the list names the work |
 | `Agent is fitting` | a fit runs in its copy |
 | `Agent is not listening` | it gets your note when it next looks |
