@@ -633,6 +633,49 @@ def test_veto_helper_is_pure_annotation():
     assert out[0].confidence == 0.9         # and the reasoning is preserved
 
 
+def test_a_zero_suggestion_is_vetoed_beside_a_freed_displacement():
+    """#1405's review: a constant position trend maps to the zero, and on a
+    Bragg-Brentano fit that frees the displacement, taking it would free the
+    zero beside it, the near-degenerate pair every such plan holds apart."""
+    from rietx.strategy.staged import resolve_plan
+
+    displacement = "instrument.geometry.sample_displacement"
+
+    def zero():
+        return rx.SuggestedAction(kind="refine_zero_shift", confidence=0.5,
+                                  rationale="x",
+                                  parameter_paths=["instrument.zero_shift"])
+
+    [free] = apply_strategy_veto([zero()], None, free_paths=[displacement])
+    assert not free.active and displacement in free.vetoed_by
+    # the reason holds for every plan that reaches it, the presets that hold
+    # a calibrated zero included, and names the way to fix a wrong zero
+    # (#2267's review: it once said no Bragg-Brentano plan frees both)
+    assert "near-degenerate" in free.vetoed_by
+    assert "never both" not in free.vetoed_by
+    assert "lab_calibrate" in free.vetoed_by
+    for name in ("lab_sample_refine", "series_sample_refine"):
+        [held] = apply_strategy_veto([zero()], resolve_plan(name, "rietveld"),
+                                     geometry="bragg_brentano")
+        assert held.vetoed_by == free.vetoed_by, name
+    default = resolve_plan("mccusker_default", "rietveld", "bragg_brentano")
+    [planned] = apply_strategy_veto([zero()], default, geometry="bragg_brentano")
+    assert not planned.active and displacement in planned.vetoed_by
+    # a glob reaching the displacement where the table force-fixes it frees
+    # nothing, so the zero stays the suggestion it was
+    glob = rx.RefinementPlan(stages=[rx.Stage("all", ["instrument.geometry.*"])])
+    [capillary] = apply_strategy_veto([zero()], glob, geometry="debye_scherrer")
+    assert capillary.active
+    # a plan that frees the zero keeps the reason it always gave
+    both = rx.RefinementPlan(stages=[rx.Stage("p", ["instrument.zero_shift",
+                                                    displacement])])
+    [named] = apply_strategy_veto([zero()], both, geometry="bragg_brentano")
+    assert named.vetoed_by.startswith("already refined by the staged plan")
+    # the likeliest misuse, a misspelt kind, would leave the glob unread
+    with pytest.raises(ValueError, match="did you mean 'bragg_brentano'"):
+        apply_strategy_veto([zero()], default, geometry="bragg-brentano")
+
+
 def test_veto_reads_a_plan_that_fixes_by_its_last_glob():
     """A stage's ``turn_off`` (WP-2208): what the plan leaves fixed is not refined."""
     plan = rx.RefinementPlan(stages=[
