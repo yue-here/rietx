@@ -210,7 +210,10 @@ def distortion_totals(table, theta, structure, values, *, stderr_internal=None,
     (Cov' = M·Cov·Mᵀ over the phase's amplitudes), and one
     ``DISTORTION_LATTICE_SHIFTED`` info is appended to ``diagnostics`` (when
     given) naming each such atom.  Elsewhere the parameters are read as
-    they stand.
+    they stand.  Where a shifted reading exists but is not settled (tied
+    images or pairings, or amplitudes that do not rebuild the crystal), the
+    blocks are the parameters' own too and a ``DISTORTION_READING_UNDECIDED``
+    warning says what was open: the caller decides.
     """
     out: list[DistortionTotal] = []
     any_modes = False
@@ -227,6 +230,8 @@ def distortion_totals(table, theta, structure, values, *, stderr_internal=None,
             phase, np.array([values[p] for p in all_paths], dtype=np.float64))
         if reading.shifted and diagnostics is not None:
             diagnostics.append(_lattice_shifted(ip, phase, values, all_paths, reading))
+        elif reading.unsettled is not None and diagnostics is not None:
+            diagnostics.append(_reading_undecided(ip, phase, values, all_paths, reading))
         for (irrep, k, group), modes in distortion_blocks(phase).items():
             if reading.shifted:
                 # the decomposed block, A' = M·A + b: its covariance goes through M's
@@ -311,6 +316,40 @@ def _lattice_shifted(ip, phase, values, paths, reading) -> Diagnostic:
         where=list(paths), value=float(len(named)),
         suggestion=("To start a next fit or a series step from the same structure on the "
                     f"decomposed amplitudes, ref.set_values({seat!r})."))
+
+
+def _reading_undecided(ip, phase, values, paths, reading) -> Diagnostic:
+    """``DISTORTION_READING_UNDECIDED``: a shifted reading exists and is not settled, so none is taken."""
+    labels = [a.label for a in phase.atoms]
+    opened = reading.unsettled
+    why = []
+    if opened.tied:
+        why.append("equally near images, as lattice translations in child fractions: " + "; ".join(
+            f"{labels[j]} {' or '.join(str(n) for n in images)}"
+            for j, images in sorted(opened.tied.items())))
+    if opened.swapped:
+        why.append(f"a second pairing as short for {', '.join(labels[j] for j in opened.swapped)}")
+    if not opened.rebuilds:
+        why.append("the shifted reading does not rebuild the crystal")
+    atoms = set(opened.tied) | set(opened.swapped)
+    blocks = ", ".join(
+        f"{irrep}@{','.join(k)} {float(np.linalg.norm([values[paths[i]] for i in m])):.4f}"
+        for (irrep, k, _), m in distortion_blocks(phase).items())
+    if opened.amplitudes is None:
+        suggestion = ("The caller decides. Keep these numbers: no shorter amplitude vector was "
+                      "found that rebuilds this crystal, so none is offered.")
+    else:
+        seat = {p: float(v) for p, v in zip(paths, opened.amplitudes, strict=True)}
+        among = " (one of the tied ones)" if atoms else ""
+        suggestion = ("The caller decides. Keep these numbers, or take a shorter vector checked "
+                      f"to rebuild the same crystal{among}, ref.set_values({seat!r}), and rerun.")
+    return Diagnostic(
+        level="warning", code="DISTORTION_READING_UNDECIDED",
+        message=(f"phase {ip}'s mode amplitudes carry atoms past their nearest reference images, "
+                 f"and which smaller vector describes the structure is not settled "
+                 f"({', and '.join(why)}). The distortion totals are the refined parameters' own, "
+                 f"A_tau {blocks} A."),
+        where=list(paths), value=float(len(atoms)), suggestion=suggestion)
 
 
 def block_comparison(chi2_restricted: float, chi2_full: float, n_points: int, m: int, *,

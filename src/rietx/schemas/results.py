@@ -1164,8 +1164,10 @@ class DistortionTotal(Base):
     the structure they describe (the same crystal, pattern and χ²), the block
     is that structure's, decomposed as ``mode_amplitudes`` decomposes a child,
     and its esd and T² go through the same linear map; one
-    ``DISTORTION_LATTICE_SHIFTED`` info names the translations.  The
-    parameters keep the values the fit left.
+    ``DISTORTION_LATTICE_SHIFTED`` info names the translations.  Where that
+    reading is tied or does not rebuild the crystal the block is the
+    parameters' own and a ``DISTORTION_READING_UNDECIDED`` warning says what
+    was open.  The parameters keep the values the fit left.
 
     No verdict, threshold or correlation field: the block's comparison is
     ``Refinement.distortion_block_tests``.

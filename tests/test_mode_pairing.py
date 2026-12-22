@@ -26,11 +26,15 @@ What is pinned, and against what:
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
+from scipy.optimize import linear_sum_assignment
 
 import rietx as rx
 from rietx.crystallography.representation import distortion as D
+from rietx.report import distortion as R
 
 P_ = rx.Parameter
 A = 4.0
@@ -229,31 +233,228 @@ def test_a_statement_lists_the_child_where_it_was_stated(columns, offset):
                                atol=1e-12)
 
 
-def test_the_shifted_vectors_are_the_ones_the_reading_used():
-    """On a hexagonal child (a = 4, c = 8 A) an atom moved along (1, -1, 0) past a third of the
-    edge has two images equally near, so the vectors ``shifted`` names must come from the images
-    the pairing took: at 20 times the amplitudes a second search named vectors that give
-    2.993 A beside a reading of 0.980 A.  Which of the two images is taken is not pinned."""
-    def hexagonal(c):
-        return rx.Cell(a=P_(value=4.0), b=P_(value=4.0), c=P_(value=c), alpha=P_(value=90.0),
-                       beta=P_(value=90.0), gamma=P_(value=120.0))
+def _hexagonal(a, c):
+    return rx.Cell(a=P_(value=a), b=P_(value=a), c=P_(value=c), alpha=P_(value=90.0),
+                   beta=P_(value=90.0), gamma=P_(value=120.0))
 
-    parent = rx.Phase(name="h", space_group="P 6/m m m", cell=hexagonal(4.0),
-                      atoms=[_atom("Fe", "Fe", 0, 0, 0)])
-    child = rx.Phase(name="c", space_group="P 1", cell=hexagonal(8.0),
-                     atoms=[_atom("Fe1", "Fe", 0, 0, 0), _atom("Fe2", "Fe", 0.04, -0.04, 0.5)])
-    phase = D.displacive_statement(parent, child, (np.diag([1.0, 1.0, 2.0]), (0, 0, 0))).phase
+
+def _stated(parent, child, transform, **kwargs):
+    """A stated child's phase, its own amplitudes and its modes' listed-atom vectors."""
+    phase = D.displacive_statement(parent, child, transform, **kwargs).phase
     modes = phase.distortion_modes.modes
-    amps = np.array([m.amplitude.value for m in modes])
-    vectors = np.array([m.vectors for m in modes])
+    return (phase, np.array([m.amplitude.value for m in modes]),
+            np.array([m.vectors for m in modes]))
+
+
+def _p1_hexagonal(dx, dy, shear=0):
+    """A P 1 child doubled along c (a = 4, c = 8 Å): Fe2 is (dx, dy, 0) off its site.  With a
+    ``shear`` s the child states the same lattice on the axes (a, b + s·a, 2c)."""
+    parent = rx.Phase(name="h", space_group="P 6/m m m", cell=_hexagonal(4.0, 4.0),
+                      atoms=[_atom("Fe", "Fe", 0, 0, 0)])
+    b = 4.0 * np.sqrt(shear * shear - shear + 1.0)
+    gamma = np.degrees(np.arccos((shear - 0.5) * 4.0 / b))
+    cell = _hexagonal(4.0, 8.0).model_copy(update={"b": P_(value=b), "gamma": P_(value=gamma)})
+    child = rx.Phase(name="c", space_group="P 1", cell=cell,
+                     atoms=[_atom("Fe1", "Fe", 0, 0, 0),
+                            _atom("Fe2", "Fe", dx - shear * dy, dy, 0.5)])
+    columns = np.array([[1.0, shear, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 2.0]])
+    return _stated(parent, child, (columns, (0, 0, 0)))
+
+
+def _p3m1(e):
+    """Oxygen on the 3-fold mirror site (x, −x, z) of a P 3 m 1 child, x = 1/2 + e."""
+    parent = rx.Phase(name="k", space_group="P 6/m m m", cell=_hexagonal(5.5, 4.0),
+                      atoms=[_atom("La", "La", 0, 0, 0), _atom("O", "O", 0.5, 0, 0)])
+    child = rx.Phase(name="c", space_group="P 3 m 1", cell=_hexagonal(5.5, 4.0),
+                     atoms=[_atom("La", "La", 0, 0, 0), _atom("O", "O", 0.5 + e, -0.5 - e, 0.02)])
+    return _stated(parent, child, (np.eye(3), (0, 0, 0)))
+
+
+def _moves(vectors, phase, wanted):
+    """The amplitudes whose listed-atom displacements are ``wanted`` (child fractions)."""
     metric = D._cell_metric_from(phase.distortion_modes.reference_cell)
     gram = np.einsum("mni,ij,knj->mk", vectors, metric, vectors)
-    for scale in (18.0, 20.0, 22.0):
-        for nudge in range(-20, 21):
-            a = scale * amps * (1.0 + nudge * 2.3e-16) + nudge * 1e-16
-            reading = D.fitted_reading(phase, a)
-            assert set(reading.shifted) == {0, 1} and reading.repaired == ()
-            field = np.tensordot(a, vectors, axes=1) - np.array(
-                [reading.shifted[j] for j in range(2)], dtype=float)
-            named = np.linalg.solve(gram, np.einsum("mni,ij,nj->m", vectors, metric, field))
-            np.testing.assert_allclose(reading.amplitudes, named, atol=1e-9)
+    amps = np.linalg.solve(gram, np.einsum("mni,ij,nj->m", vectors, metric, np.array(wanted)))
+    np.testing.assert_allclose(np.tensordot(amps, vectors, axes=1), wanted, atol=1e-9)
+    return amps
+
+
+def _mismatch(phase, a, b):
+    """The largest distance (Å) between the crystals at two amplitude vectors, over the global
+    translations that put one image on a like one.  Built from the atoms, not from the reading."""
+    record = phase.distortion_modes
+    cell = D._record_cell(phase)
+    vectors = np.array([m.vectors for m in record.modes])
+
+    def placed(amps):
+        moved = np.array(record.base) + np.tensordot(amps, vectors, axes=1)
+        return np.einsum("nij,nj->ni", cell.rotations, moved[cell.owner]) + cell.translations
+
+    x, y = placed(a), placed(b)
+    chol = np.linalg.cholesky(D._cell_metric_from(record.reference_cell))
+    species = np.array(cell.species)
+    window = np.array(list(np.ndindex(3, 3, 3)), dtype=float) - 1.0
+    best = np.inf
+    for m in np.flatnonzero(species == species[0]):
+        d = x[:, None] - (y + x[m] - y[0])[None]
+        d = np.linalg.norm(((d - np.rint(d))[:, :, None, :] + window) @ chol, axis=-1).min(-1)
+        d = np.where(species[:, None] == species[None], d, 99.0)
+        rows, cols = linear_sum_assignment(d)
+        best = min(best, d[rows, cols].max())
+    return best
+
+
+def _nudged(a):
+    """41 copies of ``a`` that differ by round-off."""
+    return [a * (1.0 + k * 2.3e-16) + k * 1e-16 for k in range(-20, 21)]
+
+
+def _diagnostics(phase, amplitudes):
+    """The reading at ``amplitudes``, the warning an unsettled one raises, and the paths."""
+    paths = [f"phases.0.distortion_modes.modes.{i}.amplitude" for i in range(len(amplitudes))]
+    values = dict(zip(paths, (float(v) for v in amplitudes)))
+    reading = D.fitted_reading(phase, amplitudes)
+    return reading, R._reading_undecided(0, phase, values, paths, reading), paths
+
+
+def test_the_shifted_vectors_are_the_ones_the_reading_used():
+    """Decomposing the parameters' displacements less the translations ``shifted`` names gives the
+    reading's own amplitudes, on every settled reading of a hexagonal child."""
+    phase, amps, vectors = _p1_hexagonal(0.05, -0.031)
+    metric = D._cell_metric_from(phase.distortion_modes.reference_cell)
+    gram = np.einsum("mni,ij,knj->mk", vectors, metric, vectors)
+    checked = 0
+    for scale in np.arange(1.0, 40.0, 0.5):
+        reading = D.fitted_reading(phase, scale * amps)
+        assert reading.unsettled is None
+        if not reading.shifted or reading.repaired:
+            continue
+        checked += 1
+        field = np.tensordot(scale * amps, vectors, axes=1)
+        for j, n in reading.shifted.items():
+            field[j] -= n
+        named = np.linalg.solve(gram, np.einsum("mni,ij,nj->m", vectors, metric, field))
+        np.testing.assert_allclose(reading.amplitudes, named, atol=1e-9)
+    assert checked > 10
+
+
+@pytest.mark.parametrize(("scale", "shear"), [(18.0, 0), (20.0, 0), (22.0, 0), (20.0, 7),
+                                              (20.0, 25)])
+def test_at_the_hexagonal_tie_the_refined_amplitudes_stand(scale, shear):
+    """Along (1, −1, 0) past a third of the edge an atom has two images equally near by the
+    mirror, and round-off picked one: at 20 times the amplitudes the totals read 0.980 or
+    2.993 Å.  The parameters now stand, with one warning that names both images, also on a
+    sheared child cell, where the two are ``shear`` − 1 cells apart along a."""
+    phase, amps, _ = _p1_hexagonal(0.04, -0.04, shear)
+    offers = []
+    for a in _nudged(scale * amps):
+        reading, warning, _ = _diagnostics(phase, a)
+        np.testing.assert_array_equal(reading.amplitudes, a)
+        np.testing.assert_array_equal(reading.linear_map, np.eye(len(a)))
+        assert reading.shifted == {} and reading.repaired == ()
+        assert set(reading.unsettled.tied) == {0, 1} and reading.unsettled.rebuilds
+        for one, two in reading.unsettled.tied.values():
+            assert abs(two[0] - one[0]) == abs(shear - 1) and abs(two[1] - one[1]) == 1
+        assert warning.level == "warning" and warning.code == "DISTORTION_READING_UNDECIDED"
+        assert "Fe1 (" in warning.message and "Fe2 (" in warning.message
+        offers.append(reading.unsettled.amplitudes)
+    np.testing.assert_allclose(offers, np.broadcast_to(offers[0], (41, len(amps))), atol=1e-9)
+    assert _mismatch(phase, scale * amps, offers[0]) < 1e-6
+    assert np.linalg.norm(offers[0]) < np.linalg.norm(scale * amps)
+
+
+@pytest.mark.parametrize(("half_edges", "open_"), [(1, False), (3, True)])
+@pytest.mark.parametrize("columns", [
+    [[2, 0, 0], [0, 1, 0], [0, 0, 1]],
+    [[2, 7, 0], [0, 1, 0], [0, 0, 1]],
+    [[2, 25, 0], [0, 1, 0], [0, 0, 1]]], ids=["reduced", "b+7a", "b+25a"])
+def test_at_the_cubic_half_edge_the_refined_amplitudes_stand(columns, half_edges, open_):
+    """Each atom sits half a parent edge (2 Å) along b from its site, so ±2 Å tie: as two
+    images of one atom on the reduced cell, and on the skewed ones, whose lattice holds a + b and
+    not b, as a second pairing.  At one half edge the parameters
+    are one of the two shortest already, so nothing is open; at three they are not, and the
+    warning says so."""
+    phase, amps, _ = _stated(*_skewed(columns), tolerance=3.0)
+    a = amps * (half_edges * A / 2.0) / 0.15  # the statement's own move is 0.15 A an atom
+    for nudged in _nudged(a):
+        reading = D.fitted_reading(phase, nudged)
+        np.testing.assert_array_equal(reading.amplitudes, nudged)
+        assert reading.shifted == {}
+        assert (reading.unsettled is not None) == open_
+        if open_:
+            assert set(reading.unsettled.tied) | set(reading.unsettled.swapped) == {0, 1}
+            assert _mismatch(phase, nudged, reading.unsettled.amplitudes) < 1e-6
+
+
+@pytest.mark.parametrize(("e", "settled"), [(0.02, 33), (-0.02, 33), (0.05, 32)])
+def test_a_shifted_reading_of_a_p3m1_child_is_the_same_crystal(e, settled):
+    """Nearest images taken image by image can break the three-fold, which the child's modes
+    cannot follow: 70 of 103 shifted readings (e = 0.02) were another crystal.  Those now leave
+    the parameters as they are and offer no vector; the others are still read."""
+    phase, amps, _ = _p3m1(e)
+    shifted = undecided = 0
+    for scale in np.arange(1.0, 60.0, 0.5):
+        a = scale * amps
+        reading = D.fitted_reading(phase, a)
+        if reading.shifted:
+            shifted += 1
+            assert _mismatch(phase, a, reading.amplitudes) < 1e-6
+        if reading.unsettled is not None:
+            undecided, last = undecided + 1, a
+            np.testing.assert_array_equal(reading.amplitudes, a)
+            assert not reading.unsettled.rebuilds and reading.unsettled.amplitudes is None
+    assert shifted == settled and undecided > 0
+    _, warning, _ = _diagnostics(phase, last)
+    assert "does not rebuild the crystal" in warning.message
+    assert "set_values" not in warning.suggestion
+
+
+def test_two_atoms_that_could_trade_places_at_equal_cost_are_left_to_the_caller():
+    """Fe1 at (1.25, y, 0) and Fe2 at (−0.75, −y, 0) of a 2a child are both equally far from the
+    two sites, and no image of either ties: own sites and traded ones give two vectors of one
+    length.  Only a second pairing shows it."""
+    phase, _, vectors = _stated(*_skewed([[2, 0, 0], [0, 1, 0], [0, 0, 1]]))
+    a = _moves(vectors, phase, [[1.25, 0.1, 0.0], [-1.25, -0.1, 0.0]])
+    for nudged in _nudged(a):
+        reading, warning, _ = _diagnostics(phase, nudged)
+        np.testing.assert_array_equal(reading.amplitudes, nudged)
+        assert reading.unsettled.tied == {} and reading.unsettled.swapped == (0, 1)
+        assert _mismatch(phase, nudged, reading.unsettled.amplitudes) < 1e-6
+        assert "a second pairing as short for Fe1, Fe2" in warning.message
+
+
+@pytest.mark.parametrize("wanted", [
+    [[-0.6, -0.4, 0.0], [0.6, 0.4, 0.0]],
+    [[0.4, 0.6, 0.0], [-0.4, -0.6, 0.0]],
+    None], ids=["one-image", "the-other", "the-offered"])
+def test_a_vector_the_caller_chose_among_tied_ones_is_reported_as_it_stands(wanted):
+    """Each tied vector, set by the caller, is itself a shortest reading: it is read as given and
+    the warning does not come back."""
+    phase, amps, vectors = _p1_hexagonal(0.04, -0.04)
+    if wanted is None:
+        chosen = D.fitted_reading(phase, 20.0 * amps).unsettled.amplitudes
+    else:
+        chosen = _moves(vectors, phase, wanted)
+        assert _mismatch(phase, 20.0 * amps, chosen) < 1e-6
+    for a in _nudged(chosen):
+        reading = D.fitted_reading(phase, a)
+        np.testing.assert_array_equal(reading.amplitudes, a)
+        assert reading.shifted == {} and reading.unsettled is None
+
+
+def test_the_totals_carry_the_warning_and_the_suggestions_vector_settles_it():
+    """End to end through ``distortion_totals``: at the tie one warning and the refined block
+    norms; with the suggested vector set, no diagnostic."""
+    phase, amps, _ = _p1_hexagonal(0.04, -0.04)
+    reading, warning, paths = _diagnostics(phase, 20.0 * amps)
+    seat = dict(zip(paths, reading.unsettled.amplitudes.tolist()))
+    assert repr(seat) in warning.suggestion
+    for values, codes in ((dict(zip(paths, (20.0 * amps).tolist())),
+                           ["DISTORTION_READING_UNDECIDED"]), (seat, [])):
+        found: list = []
+        # with no covariance the table is only asked whether the parent cell is a parameter
+        totals = R.distortion_totals(SimpleNamespace(_paths={}), None,
+                                     rx.Structure(phases=[phase]), values, diagnostics=found)
+        assert [d.code for d in found] == codes
+        assert np.sqrt(sum(b.a_tau ** 2 for b in totals)) == pytest.approx(
+            np.linalg.norm(list(values.values())), abs=1e-9)

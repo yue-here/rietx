@@ -1076,6 +1076,21 @@ ROWS: tuple[Row, ...] = (
                   "the value sits on the restored limit; its level is computed, so it keeps "
                   "no response until split")),
     Row("DISPERSION_NEGLECTED", "code"),
+    Row("DISTORTION_READING_UNDECIDED", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("do not quote the block totals as the size of the distortion before deciding: "
+                  "keep the refined amplitudes, or set an equivalent vector and refit"),
+        evidence=("fires when the parameters are not themselves a shortest reading of the fitted "
+                  "structure and the shorter one is open: a paired atom has a second image equally "
+                  "near, a second pairing is as short, or the decomposed amplitudes do not rebuild "
+                  "the paired field up to one uniform translation; each is an equality of lengths "
+                  "to _RESIDUAL_TOL, a round-off bound. The totals stay the parameters' own "
+                  "(distortion.py fitted_reading; report/distortion.py _reading_undecided). "
+                  "Verified on synthetic children only (hexagonal P 1 and P 3 m 1, cubic P 1, "
+                  "tests/test_mode_pairing.py); no real fit has reached it"),
+        grounds=("Arithmetic: equal lengths do not rank two images, and amplitudes that do not "
+                 "rebuild the atoms describe another crystal, so nothing is taken and the "
+                 "caller decides")),
     Row("DISTORTION_LATTICE_SHIFTED", "code", tier=1, ambiguity=1,
         evidence=("fires exactly when the fitted structure of a child on mode amplitudes, "
                   "paired with the record's reference images as mode_amplitudes pairs a "
@@ -4864,7 +4879,9 @@ ROWS: tuple[Row, ...] = (
                   "modes reach leaves a residual of 4e-16 to 6e-15 A (WO3 P2_1/n, LaMnO3 Pnma, the "
                   "hand chains) and up to 5e-14 A on the skewed child cells, against 6.6 to 7.5 A "
                   "where the pairing broke the stated group; above it mode_amplitudes and displacive_statement "
-                  "refuse with CHILD_FIELD_UNREACHED (tests/test_mode_pairing.py). Split from "
+                  "refuse with CHILD_FIELD_UNREACHED (tests/test_mode_pairing.py). fitted_reading "
+                  "takes two lengths this close as equal when it looks for tied images and "
+                  "pairings, and checks its rebuilt field to it. Split from "
                   "_POSITION_TOL, a fraction, so a retune of one does not move the other")),
     Row("rietx.crystallography.representation.incommensurate.DELTA_GRID", "constant", tier=1, value=24,
         evidence=('a numerical setting measured against a finer grid: the internal translations of a (3+1)D operation are multiples of 1/2, 1/3, 1/4 and 1/6 (the commensurate part of q takes components 0, 1/2, 1/3, 2/3), and the M.v cross terms of centred and screw operations are not derived to stay on the grid; tests/test_incommensurate_irreps.py::test_the_isotropy_search_finds_the_same_groups_on_a_finer_delta_grid runs isotropy_superspace_groups at 24 and at 72 (which holds the cross products 1/3*1/3 and 1/3*1/6) over P n m a (0,0,g) and (0,g,0), P 63/m m c (0,0,g) and (1/3,1/3,g), C m c a, I 41/a m d, R -3 m, F d -3 m and P 31 2 1 (all (0,0,g) unless stated) and asserts the same groups irrep by irrep, with a positive arm (a grid of 4 finds different groups), so the 1/24 search lost no group on those lines (those cases only, at one lambda)')),
@@ -9798,6 +9815,12 @@ ROWS: tuple[Row, ...] = (
                   "an explicit range on the Parameter, and sets no limit itself "
                   "(schemas/migrate.py _restored_note)")),
     Row("DISPERSION_NEGLECTED.suggestion", "suggestion", value=1),
+    Row("DISTORTION_READING_UNDECIDED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("leaves the choice to the caller: keep the parameters' own totals, or the one "
+                  "call that writes a shorter vector, given only where the decomposition was "
+                  "checked to rebuild the paired field to _RESIDUAL_TOL; it never runs it and "
+                  "says when the vector is one of tied ones (report/distortion.py "
+                  "_reading_undecided)")),
     Row("DISTORTION_LATTICE_SHIFTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: gives the one call that writes the decomposed amplitudes "
                   "back, each at full precision, so the structure and pattern stay the "
