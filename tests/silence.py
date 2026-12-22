@@ -1189,8 +1189,11 @@ def _flat_rotation_fit(truth: tuple, *moment: str) -> list:
     flat-rotation guard has run."""
     from tests.test_magnetic import _fit, _rh_stages, _rhombohedral
 
-    _, result = _fit(_rhombohedral(truth), _rhombohedral((3.0, 0.2, 0.2)),
-                     stages=_rh_stages(*moment))
+    start = _rhombohedral((3.0, 0.2, 0.2))
+    # left to the plan (WP-2341), so the stage's own list of angles is what frees
+    for name in ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z"):
+        getattr(start.atoms[0].moment, name).vary = None
+    _, result = _fit(_rhombohedral(truth), start, stages=_rh_stages(*moment))
     return result.diagnostics
 
 

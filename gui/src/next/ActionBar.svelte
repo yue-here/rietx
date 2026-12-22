@@ -145,7 +145,8 @@
     align-items: center;
     gap: 8px 12px;
     min-height: var(--actions-h);
-    padding: 6px 12px;
+    /* the rule's pixel again at the foot, so the row sits on whole pixels */
+    padding: 6px 12px 7px;
     border-top: 1px solid var(--line);
     white-space: nowrap;
   }
@@ -188,8 +189,11 @@
     stroke-width: 1.6;
     stroke-linecap: round;
     stroke-linejoin: round;
-    /* centred on the words' capitals, which sit above their line's middle */
-    transform: translateY(-1px);
+  }
+
+  /* beside its words, so towards their capitals, which sit above the middle */
+  .edits .caret {
+    transform: translateY(-0.5px);
   }
 
   .plan .name {

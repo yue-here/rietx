@@ -1050,6 +1050,10 @@ box beside the first refines everything at once. In Python the same three are `f
   `ActionBar.svelte`, in em so they follow Density. A sweep of every width from the panel's floor to
   1300 px, at three densities, with and without the fit's numbers, found one row throughout.
   A picture found what the sweep could not: a shared `.vg` gap held the button's halves 8 px apart.
+- **The arrow was 0.5 to 1 px high** (Yue saw it). It had been nudged up to the words' capitals, and
+  the row sat on a half pixel. The bar now has the rule's pixel again at its foot, and an arrow alone
+  in its button is centred in it. **Open with him:** which of the two runs is the filled button. In a
+  new project the filled one, Refine ticked, is refused, since nothing is ticked.
 - **A second press of Apply was dropped in silence** while the first was still landing, and so was a
   Refine with edits pending. Older than this branch; found by a layout test that failed under load.
   The press now waits, then applies what was edited meanwhile.
