@@ -755,8 +755,8 @@ def test_a_tof_job_is_refused_naming_the_job_and_why(tmp_path):
 
     rietx models constant-wavelength diffraction only, so this is refused where
     it is declared rather than read into a model whose numbers mean something
-    else. (``corpus file 5`` is the real one; it is additionally
-    NPATT 6 and is refused a line earlier.)
+    else. (``corpus file 5`` is the real one, in the multi-pattern layout,
+    where the same field refuses it on its first pattern's line.)
     """
     pcr = _pcr(tmp_path, "tof.pcr", _phase(), job=-1)
     with pytest.raises(FullProfPcrError) as exc:
@@ -766,15 +766,14 @@ def test_a_tof_job_is_refused_naming_the_job_and_why(tmp_path):
     assert "time-of-flight" in str(exc.value)
 
 
-def test_a_multi_pattern_file_is_refused_naming_the_pattern_count(tmp_path):
+def test_a_time_of_flight_multi_pattern_file_is_refused_naming_the_pattern(
+        tmp_path):
     """``corpus file 5``:3 — ``NPATT 6``, six GEM detector banks.
 
-    A different layout throughout: per-pattern control lines (which shed ``Nph``,
-    it moving to a line of its own — the ``!Job Npr Nba Nex`` header variant),
-    per-pattern backgrounds, excluded regions and profile blocks, one shared set
-    of atoms. Six patterns is a *joint* refinement over six banks, and which
-    bank's resolution function a single ``Instrument`` should carry is a question
-    the file does not answer. Refused before any of it is parsed.
+    The multi-pattern layout reads (WP-2058, ``test_projects_fullprof_npatt``),
+    so the refusal moved to what this file is: time of flight, stated on its
+    first pattern's control line, which here writes thirteen fields (``Anm``
+    without ``Int``). Refused there, naming the pattern.
     """
     path = tmp_path / "npatt.pcr"
     path.write_text(
@@ -788,8 +787,8 @@ def test_a_multi_pattern_file_is_refused_naming_the_pattern_count(tmp_path):
     with pytest.raises(FullProfPcrError) as exc:
         read_fullprof_pcr(path)
     assert "npatt.pcr" in str(exc.value)
-    assert "NPATT 6" in str(exc.value)
-    assert "6 patterns" in str(exc.value)
+    assert "pattern 1 of NPATT 6" in str(exc.value)
+    assert "Job = -1" in str(exc.value)
 
 
 @pytest.mark.parametrize("nba, why", [
@@ -969,17 +968,19 @@ def test_a_title_line_without_comm_is_a_title(tmp_path, title, read):
     assert identify_project_format(free).name == "fullprof_pcr"
 
 
-def test_a_free_title_before_npatt_still_meets_the_npatt_refusal(tmp_path):
-    """The multi-pattern layout is a different grammar from line 4 down, so a
-    title opening the file does not change that ``NPATT`` is refused, and the
-    sniff claims the file so that the refusal is the reader's, by name."""
+def test_a_free_title_before_npatt_is_read_in_the_multi_pattern_layout(tmp_path):
+    """The multi-pattern layout is a different grammar from line 4 down, and a
+    title opening the file does not change that ``NPATT`` selects it: the
+    sniff claims the file, and a single-pattern control line after ``W_PAT``
+    is refused as the multi-pattern common line it is not."""
     lines = _pcr(tmp_path, "comm.pcr", _phase()).read_text(
         encoding="utf-8").splitlines()
     path = tmp_path / "npatt.pcr"
     path.write_text("\n".join(["60 K", "NPATT  1   1", "W_PAT   1.000",
                                 *lines[1:]]) + "\n", encoding="utf-8")
     assert identify_project_format(path).name == "fullprof_pcr"
-    with pytest.raises(FullProfPcrError, match="NPATT 1"):
+    with pytest.raises(FullProfPcrError,
+                       match=r"common Nph/Dum/Ias control line.*expected 7"):
         read_fullprof_pcr(path)
 
 
@@ -1219,6 +1220,90 @@ def test_the_occupancy_column_reduces_to_a_common_factor(tmp_path):
     assert [a.occ.value for a in atoms] == pytest.approx([1.0] * 4)
 
 
+def _cr_occ(tmp_path, occ: str):
+    """The four-site phase with Cr's ``Occ`` rewritten; ``0.50000`` is full."""
+    sites = _PHASE_SITES.replace("0.31111  0.21111   0.50000",
+                                 f"0.31111  0.21111   {occ}", 1)
+    assert occ in sites
+    return read_fullprof_pcr(_pcr(tmp_path, "cr_occ.pcr", _phase(atoms=sites)))
+
+
+@pytest.mark.parametrize(("occ", "off"), [("0.49800", 0.0040), ("0.49751", 0.00498),
+                                          ("0.5024", 0.0024 / 0.5024)])
+def test_an_occ_off_by_less_than_half_a_percent_is_read_and_warns(tmp_path, occ, off):
+    """Off by more than its printing and by less than 0.5 %: a rounded ``Occ``
+    and a small vacancy look alike, so the phase is built full, as it was
+    before, and says so (ruled 2026-12-22, WP-2006)."""
+    diagnostics: list = []
+    structure = to_structure(_cr_occ(tmp_path, occ), diagnostics=diagnostics)
+    assert [a.occ.value for a in structure.phases[0].atoms] == [1.0] * 4
+    (row,) = [d for d in diagnostics if d.code == "FULLPROF_OCCUPANCY_UNEQUAL"]
+    assert row.level == "warning"
+    assert row.value == pytest.approx(off, rel=1e-3)
+    # the sites that differ from the largest ratio: Cr where it is the low one,
+    # the other three where Cr is the high one
+    assert row.where == ([f"phases.0.atoms.{j}.occ" for j in (1, 2, 3)]
+                         if float(occ) > 0.5 else ["phases.0.atoms.0.occ"])
+    assert "built fully occupied" in row.message
+    assert "vacant" in row.suggestion and "digits" in row.suggestion
+
+
+@pytest.mark.parametrize("coarse", [0, 1])
+def test_a_coarsely_printed_site_hides_no_difference_between_the_others(tmp_path, coarse):
+    """O2 printed ``1.`` agrees with every site inside its half unit.  Cr is
+    0.4 % below O1 and warns wherever the coarse site stands in the file."""
+    lines = _PHASE_SITES.replace("0.31111  0.21111   0.50000",
+                                 "0.31111  0.21111   0.49800", 1).replace(
+        "0.36666  0.17777   1.00000", "0.36666  0.17777   1.     ", 1).splitlines()
+    atoms = [lines[i:i + 2] for i in range(0, len(lines), 2)]
+    order = [3, 0, 1, 2] if coarse == 0 else [0, 3, 1, 2]
+    sites = "\n".join(line for i in order for line in atoms[i])
+    model = read_fullprof_pcr(_pcr(tmp_path, "mixed.pcr", _phase(atoms=sites)))
+    diagnostics: list = []
+    to_structure(model, diagnostics=diagnostics)
+    (row,) = [d for d in diagnostics if d.code == "FULLPROF_OCCUPANCY_UNEQUAL"]
+    assert row.where == [f"phases.0.atoms.{order.index(0)}.occ"]
+    assert row.value == pytest.approx(0.004, rel=1e-3)
+
+
+@pytest.mark.parametrize("occ", ["0.49750", "0.49700", "0.5026"])
+def test_an_occ_off_by_half_a_percent_or_more_is_refused(tmp_path, occ):
+    """The other side of that line, 0.49750 (exactly 0.5 %) included."""
+    with pytest.raises(FullProfPcrError, match="does not reduce"):
+        to_structure(_cr_occ(tmp_path, occ))
+
+
+@pytest.mark.parametrize(("full", "printed"), [
+    ("0.50000   0   0   0    1", "0.50      0   0   0    1"),
+    ("0.36666  0.17777   1.00000", "0.36666  0.17777   0.99999")])
+def test_an_occ_off_by_its_own_rounding_warns_of_nothing(tmp_path, full, printed):
+    """A disagreement in the last printed place, the size five-decimal rounding
+    of 1/3 or 1/6 leaves between two sites, is the file's own printing
+    (WP-2006 Ruling 7)."""
+    sites = _PHASE_SITES.replace(full, printed, 1)
+    assert sites != _PHASE_SITES
+    model = read_fullprof_pcr(_pcr(tmp_path, "rounded.pcr", _phase(atoms=sites)))
+    diagnostics: list = []
+    structure = to_structure(model, diagnostics=diagnostics)
+    assert [a.occ.value for a in structure.phases[0].atoms] == [1.0] * 4
+    assert "FULLPROF_OCCUPANCY_UNEQUAL" not in {d.code for d in diagnostics}
+
+
+def test_a_coarse_occ_printing_cannot_hide_a_factor_of_two(tmp_path):
+    """The refusal reads the ratios and never the printing.  An
+    ``Occ`` spelled ``1.`` prints to the units place, so its half-unit reach
+    is half the ratio itself, and two sites a factor of two apart (the size a
+    wrong origin choice leaves) agreed inside it and were built full.  Here
+    Cr reads 4 and O2 reads 2 (Occ x M/m), far past the 0.5 % that is read."""
+    sites = "\n".join(_PHASE_SITES.splitlines()[0:2] + _PHASE_SITES.splitlines()[6:8])
+    sites = (sites.replace("0.31111  0.21111   0.50000", "0.31111  0.21111   1.     ", 1)
+                  .replace("0.36666  0.17777   1.00000", "0.36666  0.17777   1.     ", 1))
+    model = read_fullprof_pcr(_pcr(tmp_path, "coarse.pcr", _phase(nat=2, atoms=sites)))
+    assert [a._occ_rounding for a in model.phases[0].atoms] == [0.5, 0.5]
+    with pytest.raises(FullProfPcrError, match="does not reduce"):
+        to_structure(model)
+
+
 def test_an_occupancy_that_does_not_reduce_is_refused_naming_the_ratios(tmp_path):
     """A partially occupied site's chemical occupancy is **not in the file** —
     it is inseparable from the arbitrary common factor — so it is refused.
@@ -1239,7 +1324,8 @@ def test_an_occupancy_that_does_not_reduce_is_refused_naming_the_ratios(tmp_path
     message = str(exc.value)
     assert "partial.pcr" in message
     assert "does not reduce" in message
-    assert "Cr=1.4000" in message and "W=2.0000" in message
+    # six decimals, since the band is now the file's own printing (WP-2006 Ruling 7)
+    assert "Cr=1.400000" in message and "W=2.000000" in message
 
 
 def test_a_phase_with_no_sites_is_refused_rather_than_dropped(tmp_path):
@@ -2113,6 +2199,23 @@ def test_a_single_site_phase_says_its_occupancy_check_did_not_discriminate(
     assert blind[0].where == ["phases.0.atoms.0.occ"]
 
 
+def test_a_single_site_phase_with_one_origin_setting_raises_nothing(tmp_path):
+    """F m -3 m has one origin setting, so there was no choice for the check to
+    license and nothing to warn about (WP-2006 Ruling 8)."""
+    sites = ("Cu1    CU      0.00000  0.00000  0.00000  0.35000   0.02083"
+             "   0   0   0    1\n"
+             "                  0.00     0.00     0.00     0.00      0.00")
+    cell = "   3.615000   3.615000   3.615000  90.000000  90.000000  90.000000"
+    pcr = _pcr(tmp_path, "one_site_fm3m.pcr",
+               _phase(nat=1, sg="F M -3 M", atoms=sites, cell=cell,
+                      cell_codes=_PHASE_CELL_CODES))
+    diagnostics: list = []
+    structure = to_structure(read_fullprof_pcr(pcr), diagnostics=diagnostics)
+    assert len(structure.phases[0].atoms) == 1
+    assert [d for d in diagnostics
+            if d.code == "FULLPROF_OCCUPANCY_UNCHECKED"] == []
+
+
 def test_a_multi_site_phase_makes_no_such_claim(tmp_path):
     """Four sites do discriminate, so nothing is reported."""
     diagnostics: list = []
@@ -2257,11 +2360,14 @@ def test_write_fullprof_pcr_refuses_an_anisotropic_site(tmp_path):
 
 def test_write_fullprof_pcr_refuses_a_label_or_species_with_whitespace(tmp_path):
     """A `.pcr` atom line is whitespace-tokenized, so an embedded space would
-    desynchronise every column after it."""
-    atom = rx.Atom(label="Al 1", species="Al", x=rx.Parameter(value=0.0),
+    desynchronise every column after it.  A phase refuses ``Al 1`` at
+    construction (WP-2140), so the label is set afterwards, as a history
+    stored before that rule can hold one."""
+    atom = rx.Atom(label="Al1", species="Al", x=rx.Parameter(value=0.0),
                    y=rx.Parameter(value=0.0), z=rx.Parameter(value=0.0))
     structure = rx.Structure(phases=[rx.Phase(
         name="Al", space_group="Fm-3m", cell=rx.Cell.cubic(4.0495), atoms=[atom])])
+    structure.phases[0].atoms[0].label = "Al 1"
     with pytest.raises(ValueError, match="whitespace"):
         from_structure(structure)
 
@@ -2295,11 +2401,13 @@ def test_write_fullprof_pcr_refuses_a_blank_phase_name():
 
 def test_write_fullprof_pcr_refuses_a_comment_marker_in_an_atom_label():
     """The same `!`/`#`/`<--` markers refused in a phase name also cut a
-    `.pcr` atom line, since `_strip` applies to every data line alike."""
-    atom = rx.Atom(label="Fe#1", species="Fe3+", x=rx.Parameter(value=0.0),
+    `.pcr` atom line, since `_strip` applies to every data line alike.  The
+    label is set after construction, which refuses it (WP-2140)."""
+    atom = rx.Atom(label="Fe1", species="Fe3+", x=rx.Parameter(value=0.0),
                    y=rx.Parameter(value=0.0), z=rx.Parameter(value=0.0))
     structure = rx.Structure(phases=[rx.Phase(
         name="FeO", space_group="Fm-3m", cell=rx.Cell.cubic(4.0495), atoms=[atom])])
+    structure.phases[0].atoms[0].label = "Fe#1"
     with pytest.raises(ValueError, match="comment marker"):
         from_structure(structure)
 
