@@ -2290,8 +2290,8 @@ def _rank(trials: list[MagneticTrial], tie_width: float):
             # by its zero-moment refit, every other row by the esd ratio
             rows = [m for t in refined for m in t.moments]
             failed = any(m.cosited_with and m.supported is False for m in rows)
-            by_esd = (not any(m.cosited_with for m in rows)
-                      or any(not m.cosited_with for m in rows))
+            by_esd = not rows or any(
+                not m.cosited_with and m.supported is False for m in rows)
             tests = []
             if by_esd:
                 tests.append(

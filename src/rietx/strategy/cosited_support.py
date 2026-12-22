@@ -23,8 +23,8 @@ verdict is :func:`~rietx.report.magnetic.position_supported`.  A refit that
 lands a full profile cut below the fit says the fit stopped above its minimum
 (D2 condition 2): the verdict is withheld with a pointer, and nothing here
 re-minimises (card 5).  Every co-sited position is refitted, zeroed or not
-(card 4).  Two moduli tied to one refined source, the usual model of a mixed
-site, are held at zero through that source, their one zero (:func:`_tied_source`).
+(card 4).  A modulus tied to the other as a multiple of it, the usual model of
+a mixed site, goes to zero with it (:func:`_tied_source`).
 Only a group of two atoms with held occupancies can be pinned; any other says
 so on its rows and is not tested.
 
@@ -115,48 +115,46 @@ def _cut_quantile() -> float:
     return interval_quantile(PARAMETER_INTERVAL_LEVEL, False)
 
 
-def _follow(ties, path: str) -> tuple[str, float] | None:
-    """The row ``path`` is a plain multiple of, and the multiple, through its
-    ties; ``None`` where a tie adds a constant, sums rows or is a formula."""
-    scale = 1.0
-    while (spec := ties.get(path)) is not None:
-        if spec.expression is not None or spec.const or len(spec.terms) != 1:
-            return None
-        path, c = spec.terms[0]
-        scale *= float(c)
-    return path, scale
+def _multiple(ties, of: str, path: str) -> float | None:
+    """c where ``path``'s own tie is exactly c × ``of``, else ``None``."""
+    spec = ties.get(path)
+    if (spec is None or spec.expression is not None or spec.const
+            or len(spec.terms) != 1 or spec.terms[0][0] != of):
+        return None
+    return float(spec.terms[0][1])
 
 
 def _tied_source(refinement, g: _Group, free: set[str], moving: set[str],
                  values) -> str | None:
-    """The one refined row both moduli of the pair follow, or ``None``.
+    """The pair's one refined modulus, where the other is a multiple of it.
 
-    With both moduli multiples of it and the pair's directions held, or moving
-    as one, the position's moment is that row times a constant, so in the
-    fitted model it is zero exactly where the row is, and holding the row at
-    zero is the zero-moment refit with the model's own ties kept (a row that
-    also drives the position's anti-centring image takes that to zero with it,
-    as the free pair's refit does).
+    The usual model of a mixed site.  With the two directions held, or refined
+    as one, the position's moment is that modulus times a constant, so it is
+    zero exactly where the modulus is: holding the modulus at zero is the
+    zero-moment refit, with the fitted model's own tie kept.  ``None`` for any
+    other pair, and where another row follows either modulus, since holding it
+    would then change more than this position.
     """
+    if len(g.atoms) != 2:
+        return None
     ties = refinement._ties
-    if len(g.dof0) != 2:
-        return None
-    ends = {_follow(ties, p) for p in g.dof0}
-    if None in ends or len({path for path, _ in ends}) != 1:
-        return None
-    source = next(iter(ends))[0]
-    if source not in free:
-        return None
-    angles = [tuple(f"{_site(g, k)}.moment.dof{a}" for k in range(2))
-              for a in range(1, g.n)]
-
-    def as_one(p: str, q: str) -> bool:
-        if p in moving or q in moving:
-            return _follow(ties, p) is not None and _follow(ties, p) == _follow(ties, q)
-        return float(values[p]) == float(values[q])
-
-    turns = any(p in moving for pair in angles for p in pair)
-    return None if turns and not all(as_one(p, q) for p, q in angles) else source
+    for a, b in ((0, 1), (1, 0)):
+        c = _multiple(ties, g.dof0[a], g.dof0[b])
+        # a negative multiple of a modulus with angles is not a sign the chart
+        # keeps: a modulus there is not below zero
+        if c is None or c == 0.0 or (c < 0.0 and g.n > 1) or g.dof0[a] not in free:
+            continue
+        if any(p != g.dof0[b] and set(g.dof0) & set(spec.sources)
+               for p, spec in ties.items()):
+            return None
+        angles = [(f"{_site(g, a)}.moment.dof{k}", f"{_site(g, b)}.moment.dof{k}")
+                  for k in range(1, g.n)]
+        if any(p in moving for pair in angles for p in pair) and not all(
+                _multiple(ties, p, q) == 1.0 if {p, q} & moving
+                else float(values[p]) == float(values[q]) for p, q in angles):
+            return None
+        return g.dof0[a]
+    return None
 
 
 def _not_pinnable(g: _Group, free: set[str], moving: set[str], values,
@@ -180,8 +178,8 @@ def _not_pinnable(g: _Group, free: set[str], moving: set[str], values,
         if source is None and f"{site}.moment.dof0" not in free:
             if f"{site}.moment.dof0" in moving:
                 return (f"{site}.moment.dof0 is tied, not refined on its own; "
-                        f"the refit pins two free moduli, or two that follow "
-                        f"one refined value")
+                        f"the refit pins two free moduli, or one and a multiple "
+                        f"of it that turn as one, with nothing else tied to them")
             return f"{site}.moment.dof0 was not refined"
         if not float(values[f"{site}.occ"]) > 0.0:
             return f"{site}.occ is not positive"

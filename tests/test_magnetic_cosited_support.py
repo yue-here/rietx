@@ -790,33 +790,32 @@ def test_a_modulus_tied_to_the_other_is_said_tied_not_unrefined(weak_fe_cr):
     assert "was not refined" in _not_pinnable(g, {paths[0]}, {paths[0]}, values)
 
 
-def _tied_fit(truth: float, how: str):
+def _tied_fit(truth: float, how: str = "pair"):
     """The Fe/Cr position with one refined moment for both atoms, the usual
-    model of a mixed site: the second modulus tied to the first, or both to a
-    variable."""
+    model of a mixed site; ``"elsewhere"`` ties the oxygen's Biso to it too,
+    ``"variable"`` drives both moduli from a variable."""
     ref = rx.Refinement(rx.Structure(phases=[mixed(2.0, 2.0)]), neutron())
-    if how == "first":
-        ref.tie(PAIR[1], PAIR[0])
-    else:
+    if how == "variable":
         ref.add_variable("m", 2.0, vary=True)
         for p in PAIR:
             ref.tie(p, "vars.m")
-    plan = rx.RefinementPlan(stages=[
+    else:
+        ref.tie(PAIR[1], PAIR[0])
+    if how == "elsewhere":
+        ref.tie("phases.0.atoms.2.biso", PAIR[0], scale=0.2)
+    free = "vars.m" if how == "variable" else "phases.*.atoms.*.moment.dof0"
+    ref.fit(simulate(mixed(truth, truth)), plan=rx.RefinementPlan(stages=[
         rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
-        rx.Stage("moment", ["phases.*.atoms.*.moment.dof0", "vars.m"]
-                 if how != "first" else ["phases.*.atoms.*.moment.dof0"])])
-    ref.fit(simulate(mixed(truth, truth)), plan=plan)
+        rx.Stage("moment", [free])]))
     return ref
 
 
-@pytest.mark.parametrize("how", ["first", "variable"])
-def test_two_moduli_tied_to_one_value_are_tested(how):
+def test_a_modulus_tied_to_the_other_leaves_the_position_tested():
     """One refined moment for both atoms: holding it at zero is the position at
     zero, so the pair is tested like any other.  Red where a tied modulus reads
     "not tested" (a moment of 2.5 μ_B at over 200 esd then lost its verdict, and
     a series of such fits its whole trajectory)."""
-    ref = _tied_fit(1.0, how)
-    row = _rows(ref)[PAIR[0]]
+    row = _rows(_tied_fit(1.0))[PAIR[0]]
     assert row.supported is True
     assert row.cosited_delta_chi2_zero > COSITED_SUPPORT_DELTA_CHI2
     assert row.cosited_magnitude == pytest.approx(1.0, abs=4 * row.cosited_magnitude_esd)
@@ -825,17 +824,27 @@ def test_two_moduli_tied_to_one_value_are_tested(how):
 def test_a_tied_pair_with_no_moment_is_not_supported_and_keeps_its_interval():
     """The negative arm, and the interval's model is the fitted one: the profile
     steps the one refined modulus, so the two stay equal in every probe."""
-    ref = _tied_fit(0.0, "first")
-    row = _rows(ref)[PAIR[0]]
-    assert row.supported is False
+    ref = _tied_fit(0.0)
+    assert _rows(ref)[PAIR[0]].supported is False
     iv = {p.path: p for p in ref.result_.parameters}[PAIR[0]].interval
     assert iv.lower == 0.0 and iv.lower_stop == "bound"
     assert iv.upper > iv.value and iv.upper_stop == "threshold"
 
 
-def test_tied_moduli_with_free_directions_of_their_own_are_not_tested(weak_fe_cr):
-    """Two directions refined apart can cancel at a modulus above zero, so the
-    shared value's zero is not the position's only one, and it is not used."""
+@pytest.mark.parametrize("how", ["elsewhere", "variable"])
+def test_a_shared_modulus_the_refit_cannot_hold_alone_is_not_tested(how):
+    """Holding a modulus that also drives the oxygen's Biso would hold that too,
+    and χ² would then rise for a reason that is not the moment."""
+    ref = _tied_fit(1.0, how)
+    (null,) = ref._position_nulls[1].values()
+    assert null.delta is None and "nothing else tied to them" in null.reason
+    assert _rows(ref)[PAIR[0]].supported is None
+
+
+def test_the_tied_pair_is_recognised_only_where_one_modulus_is_the_position(weak_fe_cr):
+    """Directions refined apart can cancel at a modulus above zero, and a
+    negative multiple is no sign a modulus with angles keeps: neither pair's
+    zero is the refined modulus's, so neither is read on it."""
     from types import SimpleNamespace
 
     from rietx.schemas.params import TieSpec
@@ -844,15 +853,20 @@ def test_tied_moduli_with_free_directions_of_their_own_are_not_tested(weak_fe_cr
     (g,) = _groups(weak_fe_cr._model)
     angles = {f"phases.0.atoms.{j}.moment.dof{k}" for j in (0, 1) for k in (1, 2)}
     values = dict.fromkeys([*PAIR, *angles], 1.0)
-    ties = {PAIR[1]: TieSpec(terms=[(PAIR[0], 1.0)], user=True)}
-    ref = SimpleNamespace(_ties=ties)
-    assert _tied_source(ref, g, {PAIR[0]}, set(PAIR), values) == PAIR[0]
-    moving = {*PAIR, *angles}
-    assert _tied_source(ref, g, {PAIR[0], *angles}, moving, values) is None
-    for k in (1, 2):
-        ties[f"phases.0.atoms.1.moment.dof{k}"] = TieSpec(
-            terms=[(f"phases.0.atoms.0.moment.dof{k}", 1.0)], user=True)
-    assert _tied_source(ref, g, {PAIR[0]}, moving, values) == PAIR[0]
+
+    def source(scale=1.0, turning=(), tied=()):
+        ties = {PAIR[1]: TieSpec(terms=[(PAIR[0], scale)], user=True)}
+        for k in tied:
+            ties[f"phases.0.atoms.1.moment.dof{k}"] = TieSpec(
+                terms=[(f"phases.0.atoms.0.moment.dof{k}", 1.0)], user=True)
+        return _tied_source(SimpleNamespace(_ties=ties), g, {PAIR[0]},
+                            {*PAIR, *turning}, values)
+
+    assert source() == PAIR[0] and source(scale=0.5) == PAIR[0]
+    assert source(scale=-1.0) is None
+    assert source(turning=angles) is None
+    assert source(turning=angles, tied=(1,)) is None
+    assert source(turning=angles, tied=(1, 2)) == PAIR[0]
 
 
 def test_the_profile_holds_the_directions_the_fit_held(weak_fe_cr, axis_fe_cr):
