@@ -2175,7 +2175,8 @@ def test_a_plan_that_fits_no_moment_is_refused_before_any_fit(
     phase = tetragonal() if tie else perovskite()
     with pytest.raises(ValueError, match="plan= leaves no moment free") as err:
         _solve_with_plan(phase, plan, k=k, tie_to_parent=tie)
-    assert "no moment would be fitted" in str(err.value)
+    # true of a plan that fits the moments and then fixes them too
+    assert "its last stage would fit no moment" in str(err.value)
     assert PACKAGE_MOMENTS in str(err.value)
 
 
@@ -2219,6 +2220,24 @@ def test_a_plan_that_fits_some_moment_of_every_class_reaches_the_fits(
     solution = _solve_with_plan(phase(), plan, sites=sites)
     assert len(ran) == len(solution.trials) > 0
     assert all("stop at the first fit" in t.refusal for t in solution.trials)
+
+
+def test_a_class_the_plan_check_cannot_read_is_left_to_its_trial(monkeypatch):
+    """A class whose table cannot be built is that class's refusal, listed with
+    the others as it is without ``plan=``, and never the end of the call."""
+    real, ran = _magnetic_module._trial_refinement, []
+
+    def broken_once(*args, **kw):
+        ran.append(1)
+        if len(ran) == 1:
+            raise RuntimeError("no table for this class")
+        return real(*args, **kw)
+
+    monkeypatch.setattr(_magnetic_module, "_trial_refinement", broken_once)
+    monkeypatch.setattr(_magnetic_module, "_fit",
+                        lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("stop")))
+    solution = _solve_with_plan(perovskite(), _plan(PACKAGE_MOMENTS))
+    assert len(solution.trials) == 4 and len(ran) == 4
 
 
 def test_a_site_that_allows_no_moment_keeps_its_own_answer(monkeypatch):
