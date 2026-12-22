@@ -3218,6 +3218,7 @@ class JointRefinement:
                     n_lapack_fallbacks=outcome.n_lapack_fallbacks,
                     ftol=ftol, window_area_tol=window_tol,
                     shift_over_esd_tol=shift_tol,
+                    shift_over_esd=outcome.shift_over_esd,
                     held=held, released=released,
                     held_reach={c: v for c, v in held_reach.items() if c in still},
                     scale_b_held=dict(scale_b_held),

@@ -1504,6 +1504,24 @@ class StageResult(Base):
     #: Recorded for ``ftol``'s reason.  ``termination`` reads
     #: ``shift_over_esd`` where the test, not the ftol, ended the solve.
     shift_over_esd_tol: float | None = None
+    #: the shift test's reading at the last point it read, in esd (WP-2317
+    #: R6): the largest shift over its esd in the undamped Gauss-Newton step,
+    #: the number the stop compared with :attr:`shift_over_esd_tol`.  Its esd
+    #: reads χ²_red at no more than 1 and leaves out the Bérar-Lelann factor
+    #: (``optimize.lm._max_shift_over_esd``).  ``Statistics.max_shift_over_esd``
+    #: reads the same step where the test ended the solve, and the last
+    #: accepted step otherwise, against the reported esd, which carries
+    #: χ²_red above 1 and that factor; so this reading can be the larger.
+    #: Under the test's value where ``termination`` is ``shift_over_esd``.
+    #: Where the ftol or the budget ended the solve it is the last reading,
+    #: usually over the value: a reading under it that a turned curvature
+    #: sent back to the solve stays recorded if the budget ends first.  Past
+    #: ``optimize.lm.BVLS_MAX_COLUMNS`` columns it is the test's upper bound
+    #: on that shift.  ``None`` where no test ran (``shift_over_esd_tol`` is
+    #: ``None``, or the stage took no iteration) and in a result stored
+    #: before the field.  Writers: the three runners that build a
+    #: ``StageResult``, copied from ``LSQOutcome.shift_over_esd``.
+    shift_over_esd: float | None = None
     #: the fraction of each peak's area this stage's windows dropped, or
     #: ``None`` for ``forward.WINDOW_AREA_TOL`` — what every declared stage
     #: takes.  A plan's closing stage runs at ``closing_window_tol`` (WP-2002,
