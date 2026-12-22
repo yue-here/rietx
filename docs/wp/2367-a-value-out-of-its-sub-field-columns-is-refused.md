@@ -35,9 +35,9 @@ both still read such a value silently:
   docstring) and is the model to reuse: a boundary is judged by whether the right span holds
   a blank.
 
-Ambiguity kind (Rule 1): an input that leaves a choice open. On a non-magnetic reader each new
-case goes to Yue (`docs/rulings.md` § Triggers, 2026-11-28), and a time-of-flight `.prm`
-part goes to Mike (2026-12-09). No `_audit` row: the rule is the format's arithmetic.
+Ambiguity kind (Rule 1): an input that leaves a choice open. A refusal of a file `main` reads
+today goes to Yue (`docs/rulings.md` § Triggers, 2026-12-22), and both cases here are read
+today. A time-of-flight `.prm` part goes to Mike (2026-12-09). No `_audit` row: the rule is the format's arithmetic.
 
 ## Non-goals
 

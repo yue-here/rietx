@@ -1,9 +1,8 @@
 # WP-2353 — A GSAS `ESD` value out of its columns is refused
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — every task landed in PR #2165; the `TIME_MAP` half waits on Mike (#1075, time-of-flight calls are his)
+Milestone: unscheduled · Status: ✅ 2026-12-22 — a GSAS `ESD` or `TIME_MAP` value written across its field boundary is refused, naming both readings
 Track: The formats a lab still has
 Depends on: 2338 soft (the HRPT reader's `_row` rule, PR #2092, is the one to match)
-Priority: P3 2026-12-08 — no real file is known to write a value across a column boundary, so no pattern is known to read wrong; the change brings one reader into line with its sibling's refusal
 
 ## Goal
 
@@ -62,6 +61,32 @@ refusal. No `_audit` row: the rule is the format's arithmetic, with no threshold
   *Convention*.
 
 ## Handover log
+
+- **2026-12-22** — PR #2165 taken over from a closed shift (ghostshift runner) and brought up
+  to date with `main`. A GSAS `ESD` record with one value written across two of its fields is
+  now refused, where it used to give two wrong data points without a word. Nothing else that
+  opened before stops opening. The WP closes with this PR.
+  - *Still needed.* The defect reproduces on `main` `bd170509d`. A bank at (100, σ 10) whose
+    second record starts `     1.5 1234.5678` reads its sixth point as intensity 1.5 with
+    σ 1234.56 and its seventh as intensity 78 with σ 100. The PR's `ESD` test, run on that
+    tree, fails because nothing is raised.
+  - *Rulings.* Yue, 2026-12-08: "Go with your lean", recorded that day in `docs/rulings.md`
+    (`dc48b2265`) as "The GSAS `ESD` reader's silent read of a value out of its columns
+    becomes a refusal in the same shape (Rule 5, *Convention*)". The register dropped the
+    entry on 2026-12-22 (`d84440181`) because this WP holds it. So the 2026-12-22 trigger,
+    which keeps a refusal of a file `main` reads today with Yue, is answered. Mike,
+    2026-12-10, on the PR: "confirm. Keep the `TIME_MAP` half".
+  - *Corrected.* A `TIME_MAP` value out of its columns was never misread. Mike shifted every
+    pair of tokens in a two-triple map (1332 records) and `main` refused each of the 696 that
+    crossed a boundary, 593 as "not a number" and 103 under the count check. The 103 now get
+    the message that names the characters. So that half changes a message and not what loads.
+  - *Conflicts.* The two import blocks take both sides. The `gsas` row of
+    `src/rietx/io/CLAUDE.md` keeps `main`'s rewrite. The new rule is one sentence there, paid
+    for by dropping what the five refused bintypes hold, which `_NON_ANGLE_BINTYPES` states.
+  - *Siblings.* No fixed-width pattern reader has landed since. `STD` and the GSAS project
+    records stay with WP-2367.
+  - *Measured.* GATES
+  - Next: WP-2367's measurement.
 
 - **2026-12-10** — PR #2165 (ghostshift runner). A GSAS `ESD` record holding a value written
   across one of its 8-character field boundaries is now refused. Before, it was read silently
