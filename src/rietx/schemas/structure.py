@@ -1694,25 +1694,30 @@ def repeated_labels(labels) -> list[str]:
     return sorted(twice)
 
 
-#: The characters an atom label may not hold, since a label is a dot-path
-#: segment: ``.`` splits a path, and fnmatch reads ``*``, ``?``, ``[`` and
-#: ``]`` as a pattern (WP-2140; root CLAUDE.md, no brackets in paths).
-LABEL_FORBIDDEN_CHARACTERS = ".*?[]"
+#: The characters an atom label may hold: ASCII letters, digits and ``_``
+#: (WP-2140; Yue's ruling, 2026-12-11).  A label is a dot-path segment, where
+#: ``.`` splits a path and fnmatch reads ``*``, ``?``, ``[`` and ``]`` as a
+#: pattern, and a row of the ``.rxt`` text document, which splits on white
+#: space and ``,`` and starts a comment at ``#``.  An allow-list closes both.
+LABEL_ALLOWED_CHARACTERS = frozenset(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_")
 
-_DIGITS_ONLY = re.compile(r"\d+")
+_DIGITS_ONLY = re.compile(r"[0-9]+")
 
 
 def label_segment_fault(label: str) -> str | None:
     """Why ``label`` cannot be a dot-path segment, or ``None`` when it can (WP-2140).
 
-    A segment may not be empty, hold one of :data:`LABEL_FORBIDDEN_CHARACTERS`,
-    or be digits only, since ``phases.0.atoms.3`` names an atom by its index
-    and a label ``3`` would read as one.  Yue's ruling of 2026-12-02 puts
-    every atom reference on its label, so a label must be one segment.
+    A segment is ASCII letters, digits and ``_`` only
+    (:data:`LABEL_ALLOWED_CHARACTERS`), not empty, and not digits only, since
+    ``phases.0.atoms.3`` names an atom by its index and a label ``3`` would
+    read as one.  Yue's ruling of 2026-12-02 puts every atom reference on its
+    label, so a label must be one segment; the allow-list is the ruling of
+    2026-12-11.
     """
     if not label:
         return "is empty"
-    bad = sorted({c for c in label if c in LABEL_FORBIDDEN_CHARACTERS})
+    bad = sorted({c for c in label if c not in LABEL_ALLOWED_CHARACTERS})
     if bad:
         return f"holds {' '.join(repr(c) for c in bad)}"
     if _DIGITS_ONLY.fullmatch(label):
@@ -2060,9 +2065,9 @@ class Phase(_InheritsDeclaredDefaults):
         if faults:
             raise ValueError(
                 f"phase {self.name!r}: the atom label {'; '.join(faults)}. An "
-                "atom label is a segment of a parameter path, so it may not be "
-                "empty, hold '.', '*', '?', '[' or ']', or be digits only; "
-                "rename the atom (for example O1, O1a or O1_2)")
+                "atom label is a segment of a parameter path, so it holds only "
+                "ASCII letters, digits and '_', and at least one of them is not "
+                "a digit; rename the atom (for example O1, O1a or O1_2)")
 
     @model_validator(mode="after")
     def _bodies_name_their_atoms(self) -> "Phase":
