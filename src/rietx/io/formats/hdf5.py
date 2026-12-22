@@ -72,9 +72,10 @@ declares it (:func:`~rietx.schemas.pattern.require_intensity_basis`), the shape
 ``gsas`` and ``xy`` have.
 
 **σ, in the tiers the other formats use**: the ``errors`` dataset where the
-group declares one (structural, trusted); on a flight-time pattern whose
-signal states a count per µs, the Poisson σ of the count y·W, W the channel
-width (:func:`base.sigma_from_density`, ``PATTERN_SIGMA_FROM_DENSITY``),
+group declares one with a positive entry (structural, trusted); on a
+flight-time pattern whose signal states a count per µs, the Poisson σ of the
+count y·W, W the channel width (:func:`base.sigma_from_density`,
+``PATTERN_SIGMA_FROM_DENSITY``),
 because the unit that declares the basis declares the count too; otherwise the
 Poisson fallback where every intensity in the scan is a whole number (counts);
 and otherwise **withheld** with ``PATTERN_INTENSITY_SCALED``
@@ -795,9 +796,9 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
             basis = basis_from_unit(units or "")
             # a stated count per µs governs σ as it governs the basis, so it
             # never takes the whole-numbers-are-counts tier; its σ needs the
-            # channel widths, read off the ascending axis below
-            density = (reel.errors is None and kind == "tof"
-                       and basis == "density")
+            # channel widths, read off the ascending axis below, and is
+            # derived wherever the file gives no positive esd
+            density = kind == "tof" and basis == "density"
             if reel.errors is not None:
                 sigma = _row(f[reel.errors], reel, index)
             elif density:
@@ -814,13 +815,15 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
             _no_basis_diagnostic(p, reel, units, diagnostics)
         xs, y, sig = ascending(x, y, sigma, path=p, fmt=HDF5, axis=kind,
                                diagnostics=diagnostics)
-        if density:
+        # an errors dataset with no positive entry states no weight: it is "no
+        # errors", as it is for the counts check below
+        no_esd = sig is None or not np.any(sig > 0)
+        if density and no_esd:
             sig = sigma_from_density(xs, y, units or "", path=p,
                                      diagnostics=diagnostics)
-        # an errors dataset with no positive entry states no weight, and
-        # read_pattern's σ ≤ 0 rule then applies the Poisson σ, so it is checked
-        # as a block with no errors dataset is
-        if sig is not None and not np.any(sig > 0):
+        # read_pattern's σ ≤ 0 rule then applies the Poisson σ, so a block
+        # with such a dataset is checked as a block with no errors dataset is
+        elif sig is not None and no_esd:
             counts = integral(y)
         if counts:
             _sub_poisson(y, path=p, index=index, diagnostics=diagnostics)
@@ -907,7 +910,7 @@ HDF5 = PatternFormat(
            "with none declared, the one 2-D block a monotonic 2θ-like axis "
            "matches. Reading needs the "
            f"'{HDF5_EXTRA}' extra (h5py)"),
-    sigma=("the NXdata group's errors dataset where it declares one; on a "
+    sigma=("the NXdata group's errors dataset where it has a positive entry; on a "
            "flight-time scan whose signal states a count per µs, √max(y·W, 1)/W, "
            "the Poisson σ of the count y·W (PATTERN_SIGMA_FROM_DENSITY); the Poisson "
            "fallback for a scan of whole numbers, which are counts; otherwise "

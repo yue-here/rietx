@@ -705,6 +705,27 @@ def test_a_density_with_errors_or_a_stated_count_takes_no_derived_sigma(tmp_path
     assert found == []
 
 
+@pytest.mark.parametrize("errors", ["zeros", "negative"])
+def test_a_density_whose_errors_dataset_has_no_positive_entry_takes_the_derived_sigma(
+        errors, tmp_path):
+    """Positive arm.  An errors dataset with no positive entry states no
+    weight and is "no errors", as the counts check already reads it, so a
+    stated count per µs takes the derived σ and says so, where it had the
+    Poisson fallback √max(y, 1), 2× too large on a 4 µs step.  An errors
+    dataset with one positive entry is still the file's σ (the negative arm
+    above)."""
+    c, w, _, y = _density_bank(np.arange(6000.0, 6000.0 + 4.0 * 2001, 4.0))
+    esd = np.zeros_like(y) if errors == "zeros" else np.full_like(y, -1.0)
+    pat, found = _read(write_nexus(tmp_path / "z.nxs", c, y, errors=esd,
+                                   axis_name="tof", axis_units="us",
+                                   signal_units="counts/us"))
+    true = np.sqrt(np.maximum(y * w, 1.0)) / w
+    np.testing.assert_allclose(np.asarray(pat.sigma) / true, 1.0, rtol=0,
+                               atol=1e-12)
+    assert [d.code for d in found] == ["PATTERN_SIGMA_FROM_DENSITY"]
+    assert "4 µs in every channel" in found[0].message
+
+
 def test_a_density_takes_its_widths_from_the_axis_as_read(tmp_path):
     """W is measured on the flight times ``ascending`` hands back, the array
     the flight-time model measures it on: a bank stored high to low gets the
