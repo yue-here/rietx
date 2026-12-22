@@ -214,7 +214,7 @@ def test_accepting_applies_the_settings_and_going_back_returns_them(window):  # 
     live = attach(state_dir=state)
     copy = live.copy_project()
     copy.set_excluded_regions([(0.0, 20.0)])
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     out = live.propose(copy, "the beam stop", title="Leave out below 20 degrees",
                        project_settings=["excluded_regions"])
     row = _turns(session)[-1]
@@ -244,7 +244,7 @@ def test_a_setting_the_person_changed_since_stays_theirs(window):  # noqa: F811
     live = attach(state_dir=state)
     copy = live.copy_project()
     copy.set_excluded_regions([(0.0, 20.0)])
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     out = live.propose(copy, "w", title="t", project_settings=["excluded_regions"])
     start = _head(session)
     session.agent_answer({"node_id": out.node, "answer": "accept"})
@@ -259,7 +259,7 @@ def test_going_back_returns_what_they_had_as_they_took_it(window):  # noqa: F811
     live = attach(state_dir=state)
     copy = live.copy_project()
     copy.set_excluded_regions([(0.0, 20.0)])
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     out = live.propose(copy, "w", title="t", project_settings=["excluded_regions"])
     session.project_patch({"excluded_regions": [[120.0, 130.0]]})
     start = _head(session)
@@ -308,7 +308,7 @@ def test_an_offered_mode_sets_the_switch_and_going_back_sets_it_again(window):  
     phase = session.project.refinement.structure.phases[0].name
     plan, start = session.project.doc.plan, _head(session)
     copy = live.copy_project()
-    copy.fit(mode="pawley")
+    copy.fit(plan=copy.doc.plan or "mccusker_default", mode="pawley")
     out = live.propose(copy, "w", title="Pawley", project_settings=["mode"])
     row = _turns(session)[-1]
     assert (row["methods"], row["n_phases"]) == ({phase: "pawley"}, 1)
@@ -327,7 +327,7 @@ def test_undo_after_the_switch_comes_back_through_the_proposal(window):  # noqa:
     live = attach(state_dir=state)
     start = _head(session)
     copy = live.copy_project()
-    copy.fit(mode="pawley")
+    copy.fit(plan=copy.doc.plan or "mccusker_default", mode="pawley")
     out = live.propose(copy, "w", title="Pawley", project_settings=["mode"])
     session.agent_answer({"node_id": out.node, "answer": "accept"})
     _switch(session, "rietveld")
@@ -364,7 +364,7 @@ def test_two_spellings_of_one_method_are_no_change(window):  # noqa: F811
     live = attach(state_dir=state)
     for given in ((), ["mode"]):
         copy = live.copy_project()
-        copy.fit(mode="pawley")
+        copy.fit(plan=copy.doc.plan or "mccusker_default", mode="pawley")
         out = live.propose(copy, "w", title="Again", project_settings=given)
         assert (out.project_settings, _turns(session)[-1]["methods"]) == ({}, {})
     session.agent_answer({"node_id": out.node, "answer": "accept"})
@@ -563,7 +563,7 @@ def test_a_fit_in_the_copy_is_drawn_as_it_goes_and_leaves_a_row(window, monkeypa
     live = attach(state_dir=state)
     copy = live.copy_project()
     assert session.agent_live({})["run"] is None
-    fit = threading.Thread(target=lambda: copy.fit(two_theta_limits=(25.0, 60.0)))
+    fit = threading.Thread(target=lambda: copy.fit(plan="mccusker_default", two_theta_limits=(25.0, 60.0)))
     fit.start()
     run = _live_until(session, lambda r: r is not None and r["written"] is not None)
     assert len(run["curve"]["two_theta"]) == len(run["curve"]["y_calc"])
@@ -642,7 +642,7 @@ def test_a_window_that_lost_the_project_takes_no_proposal(window):  # noqa: F811
     session, state, _ = window
     live = attach(state_dir=state)
     copy = live.copy_project()
-    copy.fit()      # beside an open window, which holds only its own folder
+    copy.fit(plan=copy.doc.plan or "mccusker_default")      # beside an open window, which holds only its own folder
     out = live.propose(copy, "w", title="One")
     _edit(copy, 0.003)
     n = len(session.project.history)
@@ -683,15 +683,15 @@ def test_an_ended_fit_is_told_once(window, monkeypatch):  # noqa: F811
     session, state, _ = window
     live = attach(state_dir=state)
     copy = live.copy_project()
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     live.propose(copy, "w", title="t")
     assert session.agent_live({})["run"] is None
     assert session.agent()["rows"] == []
     # a try the agent names and never closes keeps its name
     live.working("One more term")
-    live.copy_project().fit()
+    live.copy_project().fit(plan="mccusker_default")
     live.working("A wider range")
-    live.copy_project().fit()
+    live.copy_project().fit(plan="mccusker_default")
     live.finish_without_proposal("No better")
     first, row = session.agent()["rows"]
     assert (first["kind"], first["title"]) == ("fit", "One more term")

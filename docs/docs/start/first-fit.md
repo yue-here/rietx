@@ -274,7 +274,7 @@ how you find the cell. Pick the peaks, index them and adopt a candidate, and the
 project becomes a Pawley one with a scaffold structure.
 [Tutorial notebook 03](tutorials/03_peaks_indexing_pawley.ipynb) walks that
 loop, and [the indexing chapter](../theory/indexing.md) is its theory. Until the
-project has a phase, refining it raises `NoPhasesError` and the GUI's `Refine`
+project has a phase, refining it raises `NoPhasesError` and the GUI's `Refine ticked`
 button is disabled. With no phase there is nothing but the background to fit, and a
 plan run over one would converge on the background and report success.
 `Refinement.predict` still works, because evaluating the background as it

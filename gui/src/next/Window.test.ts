@@ -116,20 +116,21 @@ describe("the Parameters panel at /next", () => {
 });
 
 describe("the action bar", () => {
-  it("ends the model panel with Revert, Apply and Refine, the first two idle without edits", async () => {
+  it("ends the model panel with Revert, Apply and Refine ticked, the first two idle without edits", async () => {
     await boot();
     const bar = document.querySelector("section.model .actions")!;
     expect(bar).not.toBeNull();
     expect(button("Revert")!.disabled).toBe(true);
     expect(button("Apply")!.disabled).toBe(true);
-    expect(button("Refine")!.disabled).toBe(false);
+    expect(button("Refine ticked")!.disabled).toBe(false);
+    expect(button("Run plan:\u00a0this project's plan")!.disabled).toBe(false);
   });
 
-  it("runs the staged plan on Refine and on ⌘Enter", async () => {
+  it("refines what is ticked on Refine ticked and on ⌘Enter", async () => {
     await boot();
-    button("Refine")!.click();
+    button("Refine ticked")!.click();
     for (let i = 0; i < 4; i++) await tick();
-    expect(runFit).toHaveBeenLastCalledWith({ kind: "fit" });
+    expect(runFit).toHaveBeenLastCalledWith({ kind: "fit", ticked: true });
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
     for (let i = 0; i < 4; i++) await tick();
     expect(runFit).toHaveBeenCalledTimes(2);
@@ -143,7 +144,7 @@ describe("the action bar", () => {
     };
     let answer!: (frame: any) => void;
     runFit.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
-    button("Refine")!.click();
+    button("Refine ticked")!.click();
     for (let i = 0; i < 4; i++) await tick();
     expect(runFit).toHaveBeenCalledTimes(1);
     await undo();
@@ -154,7 +155,7 @@ describe("the action bar", () => {
     expect(checkout).toHaveBeenLastCalledWith("n0");
   });
 
-  it("runs the staged plan on `r`, but never from a text field (WP-2214 row 231)", async () => {
+  it("refines what is ticked on `r`, but never from a text field (WP-2214 row 231)", async () => {
     await boot();
     document.querySelector<HTMLInputElement>("#param-filter")!.dispatchEvent(
       new KeyboardEvent("keydown", { key: "r", bubbles: true }));
@@ -162,7 +163,7 @@ describe("the action bar", () => {
     expect(runFit).not.toHaveBeenCalled();
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true }));
     for (let i = 0; i < 4; i++) await tick();
-    expect(runFit).toHaveBeenLastCalledWith({ kind: "fit" });
+    expect(runFit).toHaveBeenLastCalledWith({ kind: "fit", ticked: true });
   });
 
   it("brings the Parameters tab up on `/` (WP-2214 rows 83, 234)", async () => {
@@ -179,31 +180,26 @@ describe("the action bar", () => {
     expect(tab("Parameters").getAttribute("aria-selected")).toBe("true");
   });
 
-  it("runs one stage on what is ticked when Together is chosen", async () => {
+  it("runs the project's plan on Run plan, whatever is ticked", async () => {
     await boot();
-    button("Together")!.click();
-    flushSync();
-    button("Refine")!.click();
+    button("Run plan:\u00a0this project's plan")!.click();
     for (let i = 0; i < 4; i++) await tick();
-    expect(runFit).toHaveBeenLastCalledWith({ kind: "fit", ticked: true });
+    expect(runFit).toHaveBeenLastCalledWith({ kind: "fit" });
   });
 
-  it("keeps the last choice pressed, though the first is still being kept", async () => {
+  it("refines all at once with In stages cleared, and keeps that with the project", async () => {
     await boot();
     patchProject.mockClear();
-    const real = patchProject.getMockImplementation()!;
-    let answer = () => {};
-    patchProject.mockImplementationOnce(async (body) => {
-      await new Promise<void>((done) => (answer = done));
-      return real(body);
-    });
-    button("Together")!.click();
-    flushSync();
-    button("Staged (this project's plan)")!.click();
-    flushSync();
-    answer();
+    const box = document.querySelector<HTMLInputElement>(".actions .stages input")!;
+    expect(box.checked).toBe(true);
+    box.click();
     for (let i = 0; i < 24; i++) await tick();
-    expect(patchProject.mock.calls.map(([body]) => body.ui.refine)).toEqual(["ticked", "staged"]);
+    expect(patchProject.mock.calls.map(([body]) => body.ui)).toEqual([{ in_stages: false }]);
+    button("Refine ticked")!.click();
+    for (let i = 0; i < 4; i++) await tick();
+    expect(runFit).toHaveBeenLastCalledWith({ kind: "fit", ticked: true, staged: false });
+    // the plan has its own stages
+    runFit.mockClear();
   });
 
   it("carries Rwp and GoF only while the graphs are hidden", async () => {

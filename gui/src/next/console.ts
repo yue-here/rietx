@@ -118,13 +118,13 @@ export function structureScript(structure: unknown): string {
 export function instrumentScript(instrument: unknown): string {
   return `ref.edit(instrument=rx.Instrument.model_validate_json(${JSON.stringify(JSON.stringify(instrument))}))`;
 }
-/** A Together run's runnable form: the plan the run route answered with, since
+/** A Refine ticked run's runnable form: the plan the run route answered with, since
  *  the page cannot work out its order. With nothing ticked the route ran one
  *  stage that frees nothing, and answers with no plan. */
-export function planScript(plan: unknown): string {
+export function planScript(plan: unknown, stages = true): string {
   if (!plan) return stageScript({ name: TICKED_STAGE, turn_on: [] });
   const json = JSON.stringify(plan);
-  return `p.fit(plan=rx.PlanSpec.model_validate_json(${JSON.stringify(json)}))`;
+  return `p.fit(plan=rx.PlanSpec.model_validate_json(${JSON.stringify(json)})${stages ? "" : ", staged=False"})`;
 }
 
 /** The receivers the script's preamble binds: a call on any other cannot run

@@ -23,7 +23,6 @@ import re
 import pytest
 
 from rietx.gui import GuiSession
-from rietx.gui.textdoc import TICKED_WORD
 from tests.test_gui_server import Client, _project, _start, _wait_idle
 
 playwright = pytest.importorskip("playwright")
@@ -1096,8 +1095,8 @@ def test_the_hover_readout_takes_the_status_bar_and_gives_it_back(browser, gui):
 
 
 def test_a_pending_edit_moves_nothing_in_the_rebuilt_action_bar(browser, gui):
-    """The first Parameters edit fills the pending slot and renames Refine,
-    both reserved, so nothing moves (WP-2216, today's rule on the new bar)."""
+    """The first Parameters edit fills the pending slot, which is reserved,
+    so nothing moves (WP-2216, today's rule on the new bar)."""
     url, _ = gui
     page = _open_window(browser, url)
     page.locator("section.model .tabs button", has_text="Parameters").first.click()
@@ -1111,7 +1110,7 @@ def test_a_pending_edit_moves_nothing_in_the_rebuilt_action_bar(browser, gui):
     page.keyboard.press("Enter")
     _frames(page)
     assert "pending" in page.locator(".actions .pending").text_content()
-    assert "Apply and refine" in page.locator(".actions button.refine").text_content()
+    assert "Apply the edits" in page.locator(".actions button.refine").get_attribute("title")
     moved = _moved(before, page.evaluate(SNAP, WINDOW_LANDMARKS))
     page.locator(".actions button", has_text="Revert").click()
     _frames(page)
@@ -1911,10 +1910,6 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
         # pending flags on the free terms, c4 among them, by the Parameters
         # panel's Background group box (its terms are drawn on the graph)
         page.locator("section.model .tabs").get_by_role("tab", name="Parameters", exact=True).click()
-        # a group's box shows as ticked; under the staged plan its stage's
-        # badge stands in its place (WP-2378, inventory row 97)
-        page.get_by_role("group", name="Refine").get_by_role(
-            "button", name=TICKED_WORD, exact=True).click()
         page.locator('section.model input[aria-label="refine the background group"]').click()
         page.wait_for_function(
             "document.querySelector('.actions .pending')?.textContent === '4 pending'")

@@ -56,7 +56,6 @@
     onpending = (_edited: boolean) => {},
     onsaved = () => {},
     onedit = () => {},
-    onresolved = (_resolved: any) => {},
     onname = (_name: string) => {},
   }: {
     mode?: string;
@@ -79,7 +78,6 @@
     onedit?: () => void;
     /** `GET /api/plan/resolve`'s answer for the plan the project holds, each
      *  time it is read: the Parameters panel's stage badges read it */
-    onresolved?: (resolved: any) => void;
     /** the name of the plan the project holds, for the action bar's choice */
     onname?: (name: string) => void;
   } = $props();
@@ -272,22 +270,9 @@
     load();
   });
 
-  $effect(() => {
-    onresolved(resolved);
-  });
-
   /** The Text tab applied another plan, which moves no head: read it again. */
   export function reread() {
     void load();
-  }
-
-  /** A stage badge in the Parameters panel was pressed: select that stage
-   *  and bring it into view (the badge asks to jump, so the scroll may move). */
-  export async function show(index: number) {
-    if (index < 0 || index >= stages.length) return;
-    selected = index;
-    await tick();
-    list?.querySelector(`.stg[data-stage="${index}"]`)?.scrollIntoView({ block: "nearest" });
   }
 
   async function put(body: Record<string, unknown>): Promise<boolean> {
@@ -1030,7 +1015,7 @@
     {#if setAside.length}
       <div class="aside">
         <button class="facts" aria-expanded={asideOpen} onclick={() => (asideOpen = !asideOpen)}
-          title="No stage of this plan frees these. Staged does not run while a parameter you ticked is among them. Together refines them.">
+          title="No stage of this plan frees these. Run plan does not start while a parameter you ticked is among them. Refine ticked refines them.">
           {@render chev(asideOpen)}
           <span class="muted">{current ? `${setAside.length} ticked, freed by no stage` : "Ticked, freed by no stage: not applied"}</span>
         </button>

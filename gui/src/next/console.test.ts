@@ -72,10 +72,11 @@ describe("the runnable forms", () => {
       'ref.edit(structure=rx.Structure.model_validate_json("{\\"phases\\":[]}"))');
   });
 
-  it("carry the plan Together ran, and its one stage where nothing was ticked", () => {
+  it("carry the plan Refine ticked ran, and its one stage where nothing was ticked", () => {
     const plan = { stages: [{ name: "scale_bkg", turn_on: ["vars.s"] }] };
     expect(planScript(plan)).toBe(
       `p.fit(plan=rx.PlanSpec.model_validate_json(${JSON.stringify(JSON.stringify(plan))}))`);
+    expect(planScript(plan, false)).toMatch(/, staged=False\)$/);
     expect(planScript(undefined)).toBe(stageScript({ name: "cycle", turn_on: [] }));
   });
 

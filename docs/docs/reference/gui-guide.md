@@ -68,8 +68,8 @@ File menu and Settings, and the action bar under the model.
 |---|---|---|
 | Open data | the start screen, or the File menu | `New project…` takes a data file and any CIFs; `Open…` opens a `.rex` folder; [the tutorial](../start/gui-quickstart.md#then-your-own-data) walks the dialog |
 | Set up the model | [Parameters](#parameters) | a phase band's space group and method change on a click; the instrument band's `⋯` opens `Source and geometry…` |
-| Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes under `Together`; stages under `Staged` |
-| Refine | the action bar | `Refine`, `⌘⏎` or `r`; [How a Refine ran](gui-menus.md#how-a-refine-ran) says what it did |
+| Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes for `Refine ticked`; stages for `Run plan` |
+| Refine | the action bar | `Refine ticked`, `⌘⏎` or `r`; or `Run plan`; [How a Refine ran](gui-menus.md#how-a-refine-ran) says what it did |
 | Read the result | [the Pattern graph](#the-pattern) and [Report](#report) | the title line's Rwp and GoF, the difference curve, then the findings count in the status bar |
 | Undo | anywhere outside a text field | `⌘Z`, described below |
 | Try something and compare | [History](#history) | `Branch from here…`, then `Compare` |
@@ -449,8 +449,7 @@ box per direction its site allows, beside the coordinate that direction moves.
 An anisotropic atom's displacement matrix stands one step in, under its atom.
 The box beside Uᵢⱼ frees or fixes every element the site symmetry allows, and
 a press on Uᵢⱼ folds the matrix away. To refine one element alone, use the
-matrix's own `⋯` or its right-click menu. With `Staged` chosen in the action bar, a group shows the plan stage that
-frees it in place of its box.
+matrix's own `⋯` or its right-click menu.
 
 A row that cannot be freed has no box. It carries a mark naming the reason it is
 held: it is locked by symmetry, tied to another parameter, fixed by the
@@ -710,10 +709,10 @@ the end. `Stage settings…` holds the stage's iteration budget, stopping tolera
 Bail cycles, seeds, restraint weight and peak-window margins.
 
 An edit to the plan waits in the action bar as one pending edit. `Apply` stores
-it, `Revert` drops it, and `Refine` stores it before running. A row you
-ticked that no stage frees stops a `Staged` run before it starts, and the
+it, `Revert` drops it, and `Run plan` stores it before running. A row you
+ticked that no stage frees stops `Run plan` before it starts, and the
 message names the row. The tab lists those rows as `N ticked, freed by no
-stage`. `Together` refines them.
+stage`. `Refine ticked` refines them.
 
 The counts describe the plan the server holds. After an edit, the stages above
 the first change keep theirs, and every stage from that change down reads `not
@@ -744,8 +743,7 @@ using it belong here:
   applying it anyway would silently revert them.
 - Comments do not survive a re-render, because a document regenerated from the
   project has one authority and storing your comments would make two. The tab
-  warns when you have added some. Under `Together` the plan itself is written
-  as [comments](gui-power.md#the-plan-on-and-off).
+  warns when you have added some.
 
 ## Console
 

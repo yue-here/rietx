@@ -79,7 +79,7 @@ def test_a_proposal_is_a_branch_and_moves_nothing(window, tmp_path):
     assert copy.path != live.path and not (copy.path / "live").exists()
     path = _free_path(copy)
     copy.refinement.set_vary(path, True)
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     # the person goes on meanwhile, so the ids the copy minted are taken
     ref.set_vary(path, True)
     moved = ref._head_id
@@ -143,7 +143,7 @@ def test_a_setting_the_person_does_not_share_is_offered_or_refused(window, tmp_p
     copy = live.copy_project(tmp_path)
     copy.set_excluded_regions([(30.0, 31.0)])
     # neither the exclusion nor the range of this one fit is in a saved file
-    copy.fit(two_theta_limits=(20.0, 60.0))
+    copy.fit(plan="mccusker_default", two_theta_limits=(20.0, 60.0))
     n = len(session.project.history)
     with pytest.raises(AttachError, match="project_settings=") as refused:
         live.propose(copy, "a holder line", title="A try", project_settings=["excluded_regions"])

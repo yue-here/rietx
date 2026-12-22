@@ -420,10 +420,11 @@ Each was found in a browser, and jsdom cannot see it.
 - **The plan resolution is the real verb** (WP-1208): `GET /api/plan/resolve` runs
   `ParameterTable.set_vary` on the table `fit` builds. `lib/fnmatch.ts` matches nothing
   here.
-- **A Staged run is refused while a ticked row is freed by no stage of its plan**
+- **Run plan is refused while a ticked row is freed by no stage of its plan**
   (WP-2341, `GuiSession._refuse_unfreed`), before the worker and in the page's words.
-  `set_aside` lists those rows. `Together` is `{kind: "fit", ticked: true}`: the rows free
-  now, in `plan_from_flags`' order, named `cycle`.
+  `set_aside` lists those rows. Refine ticked is `{kind: "fit", ticked: true}`: the rows free
+  now, in `plan_from_flags`' order, named `cycle`; `staged: false` frees them at once. Each
+  button is one Python call, and nothing else decides what a click refines.
 - **A stage's Rwp is its history node's** (WP-1208), matched to a rung by position and by
   the stage's name, `turn_on` and `turn_off` (WP-2208), else absent.
 - **An edited plan keeps the facts of the stages above its first change only**

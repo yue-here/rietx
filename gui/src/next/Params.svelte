@@ -90,9 +90,6 @@
     onpending = (_touched: number, _invalid: string) => {},
     onholds = (_holds: ReadonlyMap<string, boolean>) => {},
     onmoved = () => {},
-    staged = false,
-    planResolved = null,
-    ongostage = (_index: number) => {},
     onatomwidth = (_extra: { drawn: number; fitted: number } | null, _head: string | null) => {},
   }: {
     head?: string | null;
@@ -111,13 +108,6 @@
     onholds?: (holds: ReadonlyMap<string, boolean>) => void;
     /** a structural edit landed: the head moved under the shell */
     onmoved?: () => void;
-    /** Refine runs the staged plan: each group's box gives way to the badge
-     *  of the stage that frees it (WP-2214 row 97, the prototype) */
-    staged?: boolean;
-    /** `GET /api/plan/resolve`'s answer for the plan the project holds */
-    planResolved?: any;
-    /** a stage badge was pressed: show that stage (0-based) in the Plan tab */
-    ongostage?: (index: number) => void;
     /** a load landed and drew the atom tables: the px the widest needs beyond
      *  its box, which may be negative, and the head it was drawn at; null when
      *  the panel is hidden or holds no atom table. The shell opens the panel
@@ -260,43 +250,6 @@
    *  variable exists: under the bands, never while a filter is typed */
   const varsBandShown = $derived(rows.length > 0 && tree.length > 0
     && !tree.some((s) => s.kind === "variables") && !query.trim());
-
-  /** Per path, the stage of the plan the project holds that first frees it,
-   *  and the later one that fixes it again: the server's answer
-   *  (`GET /api/plan/resolve`'s `frees` and `fixes`), never the client's
-   *  matcher (gui/CLAUDE.md, the plan resolution is the real verb). */
-  const freedAt = $derived.by(() => {
-    const out = new Map<string, { at: number; fixedAt: number | null }>();
-    const steps: any[] = planResolved?.stages ?? [];
-    steps.forEach((step, i) => {
-      for (const path of step.frees ?? []) if (!out.has(path)) out.set(path, { at: i, fixedAt: null });
-    });
-    for (const [path, entry] of out) {
-      const j = steps.findIndex((step, k) => k > entry.at && (step.fixes ?? []).includes(path));
-      if (j >= 0) entry.fixedAt = j;
-    }
-    return out;
-  });
-
-  /** The badge a group's box gives way to in plan mode: the earliest stage
-   *  freeing any of its members, or `none` when no stage frees one. Null
-   *  while the plan's answer has not come, so the slot stays empty. */
-  function stageBadge(members: readonly ParamRow[]):
-      { index: number; title: string } | "none" | null {
-    if (!planResolved) return null;
-    const steps: any[] = planResolved.stages ?? [];
-    let best: { at: number; fixedAt: number | null } | null = null;
-    for (const m of members) {
-      const f = freedAt.get(m.path);
-      if (f && (!best || f.at < best.at)) best = f;
-    }
-    if (!best) return "none";
-    const name = (i: number) => steps[i]?.name ?? "";
-    const fixed = best.fixedAt === null ? ""
-      : `; fixed again at stage ${best.fixedAt + 1}, ${name(best.fixedAt)}`;
-    return { index: best.at,
-             title: `Freed at stage ${best.at + 1}, ${name(best.at)}${fixed}. Click to see the plan.` };
-  }
 
   /** the slots each column's numbers share, from the last fit's values */
   const slots = $derived.by(() => {
@@ -558,7 +511,7 @@
     // echoed once it lands: the console is what ran, and the script repeats it
     const landed = await patch({ vary: { [glob]: vary } });
     if (!landed) return;
-    say("call", `ref.set_vary(${JSON.stringify(glob)}, ${vary ? "True" : "False"})`);
+    say("call", `ref.set_vary(${JSON.stringify(glob)}, ${vary ? "True" : "None"})`);
     for (const line of warned(landed)) say("output", line);
   }
 
@@ -635,7 +588,7 @@
       say("call", `ref.tie_equal(${py(group.followers)}, source=${JSON.stringify(group.source)})`);
     }
     for (const [path, flag] of varyEdits) {
-      say("call", `ref.set_vary(${JSON.stringify(path)}, ${flag ? "True" : "False"})`);
+      say("call", `ref.set_vary(${JSON.stringify(path)}, ${flag ? "True" : "None"})`);
     }
     for (const [path, flag] of holdEdits) {
       if (flag) say("call", `ref.hold(${JSON.stringify(path)})`);
@@ -2286,21 +2239,6 @@
   <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>
 {/snippet}
 
-{#snippet badge(members: readonly ParamRow[], label: string)}
-  {@const b = stageBadge(members)}
-  {#if b === "none"}
-    <!-- why is an explanation, so it opens as a held row's reason does,
-         never as a tooltip (WP-1203) -->
-    <span class="badge none" data-stage-badge="none"><Help
-      text="No stage of the plan frees {label}, so it stays fixed while the plan runs."
-      title="No stage frees this" label="why no stage frees {label}">–</Help></span>
-  {:else if b}
-    <button class="badge" data-stage-badge={b.index + 1} title={b.title}
-      aria-label="stage {b.index + 1} frees {label}"
-      onclick={() => ongostage(b.index)}>{b.index + 1}</button>
-  {/if}
-{/snippet}
-
 {#snippet rowLine(l: Line, top: boolean, sci = true)}
   {@const row = l.row}
   <div class="row" class:top class:held={!row.refinable && !row.vary} data-row={row.path}>
@@ -2323,9 +2261,7 @@
       <span class="chev" class:down={isOpen(g.key)} aria-hidden="true">›</span>{g.title}
     </button>
     <span class="slot">
-      {#if g.members.length && staged}
-        {@render badge(g.members.filter((m) => !isHeld(m)), `the ${g.title.toLowerCase()} group`)}
-      {:else if g.members.length}
+      {#if g.members.length}
         <input type="checkbox" class="vary" checked={state === true} disabled={busy}
           aria-label="refine the {g.title.toLowerCase()} group"
           use:indeterminate={state}
@@ -2398,7 +2334,7 @@
           <th></th>
           <th class="lk"></th>
           <th colspan="3"><span class="thc">
-            <span class="slot">{#if allDofs.length && staged}{@render badge(allDofs, "every position")}{:else if allDofs.length}<input type="checkbox" class="vary"
+            <span class="slot">{#if allDofs.length}<input type="checkbox" class="vary"
               checked={posState === true} use:indeterminate={posState} disabled={busy}
               aria-label="refine every position"
               onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)}
@@ -2416,14 +2352,14 @@
             <th class="axis"><span class="thc"><span class="slot"></span>{axis}</span></th>
           {/each}
           <th><span class="thc">
-            <span class="slot">{#if occs.length && staged}{@render badge(occs, "every occupancy")}{:else if occs.length}<input type="checkbox" class="vary"
+            <span class="slot">{#if occs.length}<input type="checkbox" class="vary"
               checked={occState === true} use:indeterminate={occState} disabled={busy}
               aria-label="refine every occupancy"
               onclick={(e) => setVary(occs, (e.currentTarget as HTMLInputElement).checked)}
               title={occState === true ? "Fix every occupancy" : "Refine every occupancy"} />{/if}</span>Occ
           </span></th>
           <th><span class="thc">
-            <span class="slot">{#if bisos.length && staged}{@render badge(bisos, "every Biso")}{:else if bisos.length}<input type="checkbox" class="vary"
+            <span class="slot">{#if bisos.length}<input type="checkbox" class="vary"
               checked={bisoState === true} use:indeterminate={bisoState} disabled={busy}
               aria-label="refine every Biso"
               onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)}
@@ -2486,10 +2422,7 @@
             <!-- an anisotropic atom's U^ij is a child of its atom (the
                  maintainer, 2026-12-19): its head is a group's head, once
                  indented, with the chevron in the gutter, the box that
-                 frees every element the site allows, and the free count. The
-                 box stays in plan mode, where a group's gives way to its
-                 stage's badge, since it stands in for the atom's Biso box,
-                 which stays (WP-2388). The matrix opens beside it (WP-2214
+                 frees every element the site allows, and the free count. The matrix opens beside it (WP-2214
                  row 130), its rows and columns under x, y and z. The upper
                  triangle only, since U is symmetric by definition. Each
                  element is named, a free one carries its number and a tied

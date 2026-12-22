@@ -108,14 +108,15 @@ One row under the model, in the Refinement workflow.
 
 | Control | Does |
 |---|---|
-| `Together` \| `Staged (Standard, profile only)` | what a refine runs: every ticked parameter together until it converges, or the project's plan, named in the brackets |
+| `Run plan: Standard (profile only)` | runs the project's plan, named on the button; the plan chooses the parameters |
 | the pending count | how many edits wait, such as `3 pending`, or `invalid edit` with the refusal in its tooltip |
 | `Revert` / `Apply` | drop or apply the pending edits |
-| `Refine` | run the choice; it reads `Apply and refine` while edits wait, and applies them first |
+| `In stages` | on, `Refine ticked` frees the ticked parameters step by step; cleared, it refines them all at once |
+| `Refine ticked` | refines every ticked parameter and nothing else |
 
-`⌘⏎` (`Ctrl+Enter` off a Mac) presses `Refine`, and so does `r`. A refused
-edit runs nothing. `Refine` is disabled with `Add a phase before refining` on a
-project with no phase.
+`⌘⏎` (`Ctrl+Enter` off a Mac) presses `Refine ticked`, and so does `r`. Both
+buttons apply the pending edits first. A refused edit runs nothing. Both are
+disabled with `Add a phase before refining` on a project with no phase.
 
 The pending edits are the Parameters tab's typed values and flags, the
 Interactive tab's slider values, the Background graph's held terms, an edited
@@ -124,18 +125,34 @@ plan (one edit however many changes), and a changed Text document (one more).
 slider values, then the plan. A refusal brings its tab forward. So a slider
 wins over a typed value on a parameter both touched.
 
-`Together` refines exactly what is ticked. rietx frees the ticked parameters in
-its own order: scales and background first, then positions, the cell, the peak
-widths and the atoms. History shows each step as a stage. `Staged` runs the
-plan. Where you ticked a parameter that no stage of the plan frees, `Staged`
-does not run. It names the parameter, and you choose `Together`, add it to a
-stage, or clear its tick box. The Plan tab lists those parameters. `Staged` also leaves
-fixed what you cleared.
+`Refine ticked` refines exactly what is ticked. With `In stages` on, rietx
+frees the ticked parameters in its own order: scales and background first, then
+positions, the cell, the peak widths and the atoms. History shows each step as
+a stage. Clear `In stages` to refine everything at once, as most refinement
+programs do. It is faster, and it needs starting values near the answer. The
+box is kept with the project.
 
-A long plan name is cut inside its brackets. Point at the button to read the
-whole name and the number of stages. The choice is kept with the project. The
-Text tab shows it too: under `Together` the plan's lines are comments, as
-[The plan, on and off](gui-power.md#the-plan-on-and-off) describes.
+`Run plan` runs the plan's own stages, whatever `In stages` says. Afterwards the
+parameters it freed are ticked, so `Refine ticked` can carry on from there. Where
+you ticked a parameter that no stage of the plan frees, `Run plan` does not
+start. It names the parameter, and you press `Refine ticked`, add it to a stage,
+or clear its tick box. The Plan tab lists those parameters. A cleared box does
+not keep a parameter out of the plan. Hold the parameter for that.
+
+Each button is one Python call, and the Console shows it:
+
+| Button | Call |
+|---|---|
+| `Refine ticked` | `p.fit()` |
+| `Refine ticked`, `In stages` cleared | `p.fit(staged=False)` |
+| `Run plan` | `p.fit(plan=p.doc.plan)` |
+
+`p.fit()` reads the refine flags stored in the model. After `Run plan` some
+parameters are ticked with no flag set, so the Console then writes the ticked
+parameters out in full, as `p.fit(plan=…)`.
+
+A long plan name is cut inside its button. Point at the button to read the
+whole name and the number of stages.
 
 While the graphs are hidden, `Rwp` and `GoF` sit in the action bar, so the
 answer stays in sight.
@@ -162,10 +179,10 @@ folder moved outside the app, leave it behind.
 
 ### How a Refine ran
 
-A first `Refine` walks the plan in stages. A second `Refine` on a model the last
+A first run walks its stages. A second run on a model the last
 fit converged re-fits it in one stage, every free parameter at once, because
-the plan's early stages exist to bring a model near its answer and this one is
-there already. It runs the plan in stages again when the plan frees a parameter
+the early stages exist to bring a model near its answer and this one is
+there already. It runs in stages again when it frees a parameter
 the converged fit held, and when the one-stage fit is rejected.
 
 The words beside `GoF` on the Pattern graph's title line say which happened:
@@ -193,14 +210,15 @@ the Console adds a comment carrying the plan line `Refinement.summary()`
 prints. The Plan tab draws a one-stage re-fit as its own row after the stages,
 described under [Plan](gui-guide.md#plan).
 
-`Together` follows the same rule. While it runs, the status bar says `Refining
-the ticked parameters`.
+This holds for both buttons. With `In stages` cleared, the words are `All at
+once`. While `Refine ticked` runs, the status bar says `Refining the ticked
+parameters`.
 
 ### What the last run did
 
-A refine can finish in a fifth of a second. The button reads `Refining…` and
+A refine can finish in a fifth of a second. The button reads `Refining…`, or `Running:` before the plan's name, and
 the status bar says what is running for at least half a second from the start.
-The result is drawn as soon as it exists, and the next `Refine` need not wait.
+The result is drawn as soon as it exists, and the next run need not wait.
 
 Then the status bar keeps one line until the next run. It survives a reload of
 the page. `⌘Z` past the run, and opening another state in History, take it
@@ -208,11 +226,13 @@ down.
 
 | The line | Means |
 |---|---|
-| `Refined together: Rwp 10.41 → 9.25 %, largest shift 4.2 esd, 3 cycles, 0.20 s` | Rwp before and after, the largest change of a free parameter in units of its esd, the least-squares iterations and the time; point at the line to read which parameter moved most |
-| `Refined together: no value changed. The fit had already converged. Rwp 9.25 %, 0.16 s` | every free parameter has exactly the value it had |
-| `Refined together: no parameter is free, so nothing was refined.` | nothing is ticked, in a Rietveld fit |
+| `Refined ticked: Rwp 10.41 → 9.25 %, largest shift 4.2 esd, 3 cycles, 0.20 s` | Rwp before and after, the largest change of a free parameter in units of its esd, the least-squares iterations and the time; point at the line to read which parameter moved most |
+| `Refined ticked: no value changed. The fit had already converged. Rwp 9.25 %, 0.16 s` | every free parameter has exactly the value it had |
+| `Nothing is ticked, so nothing was refined. Tick parameters, or press Run plan.` | nothing is ticked, in a Rietveld fit |
+| `Refined ticked, all at once: …` | the same, with `In stages` cleared |
+| `Ran plan, 6 stages: …` | the plan ran, with the same numbers |
 | `Stopped after 12.3 s. The model keeps the first 2 stages of 6.` | you stopped the run, and the stages that had finished stand |
-| `Refining together failed after 0.20 s: …` | the run raised an error, and its message follows |
+| `Refine ticked failed after 0.20 s: …` | the run raised an error, and its message follows |
 
 A Le Bail or Pawley run refines intensities that no parameter lists, so its
 line always gives the numbers.

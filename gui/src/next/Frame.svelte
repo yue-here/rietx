@@ -34,7 +34,7 @@
   import HelpPopover, { provideHelp } from "../HelpPopover.svelte";
   import { projectStem, type Picture } from "../lib/filemenu";
   import type { HelpCorpus } from "../lib/help";
-  import { REFINE_KEY, TICKED, TICKED_CALL, TICKED_RUN, TICKED_STAGE, refineChoice, stagedCall, type RefineChoice } from "../lib/refine";
+  import { PLAN, STAGES_KEY, TICKED, TICKED_STAGE, inStages, planCall, tickedCall, tickedRun, type RefineChoice } from "../lib/refine";
   import { RecoveryWriter, combine, readDraft, restoredText, type Draft } from "../lib/recovery";
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
   import { planMode } from "../lib/method";
@@ -127,15 +127,9 @@
   let readoutDrops = $state.raw<ReadonlySet<string>>(new Set());
   let readoutEl: HTMLSpanElement | undefined = $state();
   let readoutRoom = $state(0);
-  /** The action bar's Refine choice, kept with the project (`ui.refine`), and
-   *  the one the Text tab's typed plan block states, which the bar shows first:
-   *  the two never disagree (WP-2389). */
-  let refineKept = $state<RefineChoice>("staged");
-  let refineTyped = $state<RefineChoice | null>(null);
-  const refineMode = $derived(refineTyped ?? refineKept);
+  /** The action bar's In stages box, kept with the project (`ui.in_stages`). */
+  const stagesOn = $derived(inStages(project));
   let planName = $state("");
-  /** The Plan tab's resolve answer for the stored plan, for the stage badges. */
-  let planResolved = $state.raw<any>(null);
   let pendingTouched = $state(0);
   let pendingInvalid = $state("");
   let paramsPanel = $state<any>(null);
@@ -428,7 +422,6 @@
   function readLayout(doc: any) {
     const ui = doc?.doc?.ui ?? {};
     const w = ui[UI_MODEL_WIDTH], h = ui[UI_BOTTOM_HEIGHT];
-    refineKept = refineChoice(doc);
     aimAt(doc);
     // no kept width: the workflow's own opening width, as `chooseWorkflow` gives
     modelWidth = sized ? w : opening(wf);
@@ -537,8 +530,10 @@
   $effect(() => {
     if (busy) notRun = "";
   });
-  const refineRuns = $derived((busy && ["fit", "stage"].includes(run?.run?.kind ?? ""))
-    || (holding && !busy));
+  const refineRuns = $derived<RefineChoice | null>(
+    (busy && ["fit", "stage"].includes(run?.run?.kind ?? "")) || (holding && !busy)
+      ? run?.run?.name === TICKED_STAGE ? "ticked" : run?.run?.kind === "fit" ? "plan" : null
+      : null);
   /** What the last run did, until the next one. */
   const last = $derived(!project || watching ? null
     : notRun ? { text: notRun, detail: "", failed: true } : lastRun(run));
@@ -968,7 +963,11 @@
     const line = write({ ...makeLine("call", text, script), run: true });
     try {
       const ran: any = await starting(body.stage?.name ?? "", () => api.run(body));
-      if (body.ticked) runs(line, planScript(ran?.plan));
+      if (body.ticked) {
+        const stages = body.staged !== false;
+        runs(line, ran?.by_settings ? tickedCall(stages) : planScript(ran?.plan, stages),
+             tickedCall(stages, !!ran?.by_settings));
+      }
     } catch (error) {
       lines = lines.filter((l) => l !== line);
       calls = calls.filter((l) => l !== line);
@@ -977,8 +976,8 @@
   }
 
   /** Give a written call the runnable form only the route's answer names. */
-  function runs(line: Line, script: string) {
-    const ran = { ...line, script };
+  function runs(line: Line, script: string, text = line.text) {
+    const ran = { ...line, script, text };
     lines = lines.map((l) => (l === line ? ran : l));
     calls = calls.map((l) => (l === line ? ran : l));
   }
@@ -1402,47 +1401,6 @@
     }
   }
 
-  /** The action bar's Refine choice was pressed. It is kept with the project,
-   *  which a run in flight refuses, so `keepRefine` runs again when one ends.
-   *  The Text tab then shows the plan block on or off to match. */
-  async function chooseRefine(choice: RefineChoice) {
-    if (choice === refineMode) return;
-    refineKept = choice;
-    refineTyped = null;
-    await keepRefine();
-  }
-
-  /** One save at a time, and the last choice wins: a second press while the
-   *  first is being kept would otherwise compare with the older document, save
-   *  nothing, and leave the project on the first. */
-  let keeping = false;
-  /** A choice was pressed during a run, so the text still shows the older one. */
-  let refineOwed = false;
-  async function keepRefine() {
-    if (busy) refineOwed = true;
-    if (!project || busy || keeping) return;
-    keeping = true;
-    refineOwed = false;
-    try {
-      let choice: RefineChoice;
-      do {
-        choice = refineKept;
-        if (refineChoice(project) !== choice) await saveUi({ [REFINE_KEY]: choice });
-        await textPanel?.replan();
-      } while (project && !busy && refineKept !== choice);
-      if (refineKept !== choice) refineOwed = true;
-    } finally {
-      keeping = false;
-    }
-  }
-
-  /** The Text tab applied a plan block: the bar and the Plan tab follow it. */
-  function planApplied(choice: RefineChoice | null) {
-    if (choice) refineKept = choice;
-    refineTyped = null;
-    planPanel?.reread();
-  }
-
   /** A structural edit landed (a menu on a phase or an atom): the head moved,
    *  so the document (`n_phases`) and the curves are read again, as today's
    *  `App.svelte:moved` does. */
@@ -1522,13 +1480,6 @@
     planPanel?.revert();
   }
 
-  /** A Parameters group's stage badge was pressed: the Plan tab, at that
-   *  stage. Switching the tab is the click's request (principle 4). */
-  function showStage(index: number) {
-    modelTab = "plan";
-    planPanel?.show(index);
-  }
-
   /** The Plan tab stored a plan: the document is read again, so the action
    *  bar's stage count names the plan the project now holds. */
   async function planSaved() {
@@ -1569,19 +1520,15 @@
     }
   }
 
-  /** The action bar's primary: apply the pending edits, then refine. One
-   *  choice refines what is ticked; Staged is the project's plan. The bar's
-   *  choice is read after the edits apply, since the Text tab's may change it. */
-  async function refine(choice?: RefineChoice) {
+  /** The action bar's two runs: apply the pending edits, then refine what is
+   *  ticked, or run the project's plan. */
+  async function refine(choice: RefineChoice = "ticked") {
     if (refining || busy || noPhases || invalid || !project) return;
     refining = true;
     try {
       if (touched && !(await applyPending())) return;
-      if ((choice ?? refineMode) === "staged") {
-        await startRun({ kind: "fit" }, stagedCall(project));
-      } else {
-        await startRun(TICKED_RUN, TICKED_CALL, null);
-      }
+      if (choice === "plan") await startRun({ kind: "fit" }, planCall(project));
+      else await startRun(tickedRun(stagesOn), tickedCall(stagesOn), null);
     } catch (error) {
       notRun = `Not refined. ${(error as Error).message}`;
       say("refusal", `refused: ${(error as Error).message}`);
@@ -1993,8 +1940,8 @@
       echo: "ref.report()", key: tabKeyText(3, true), disabled: !project, run: toggleReport },
     { id: "stop", label: "Stop the run", echo: "token.cancel()", key: keyText("stop"),
       disabled: !running, run: watching ? askStop : stop },
-    { id: "refine", label: touched ? "Apply the edits and refine" : "Refine",
-      echo: "ref.fit(data, plan=…)", key: keyText("refine"),
+    { id: "refine", label: touched ? "Apply the edits and refine ticked" : TICKED.word,
+      echo: tickedCall(stagesOn), key: keyText("refine"),
       disabled: !project || busy || noPhases || !!invalid, run: () => refine() },
     { id: "apply", label: "Apply the edits", echo: "ref.set_values(…)",
       disabled: !touched || busy || !!invalid, run: () => applyPending() },
@@ -2012,7 +1959,7 @@
     { id: "free", label: "Free the filtered parameters", echo: "ref.set_vary(glob, True)", key: keyText("free"),
       disabled: !project || busy || wf !== "refine" || !paramsPanel?.bulkable(true),
       run: () => bulkFromKey(true) },
-    { id: "fix", label: "Fix the filtered parameters", echo: "ref.set_vary(glob, False)", key: keyText("fix"),
+    { id: "fix", label: "Fix the filtered parameters", echo: "ref.set_vary(glob, None)", key: keyText("fix"),
       disabled: !project || busy || wf !== "refine" || !paramsPanel?.bulkable(false),
       run: () => bulkFromKey(false) },
     // every edit in the window, the plan's and the peaks' among them (rows 117, 236)
@@ -2020,8 +1967,8 @@
       run: () => undoWindow(true) },
     { id: "redo", label: "Redo", echo: "", key: keyText("redo"),
       disabled: !canRedo, run: () => undoWindow(false) },
-    { id: "ticked", label: TICKED.command, echo: TICKED_CALL,
-      disabled: !project || busy || noPhases || !!invalid, run: () => refine("ticked") },
+    { id: "plan", label: planName ? `${PLAN.word}: ${planName}` : PLAN.word, echo: planCall(project),
+      disabled: !project || busy || noPhases || !!invalid, run: () => refine("plan") },
     { id: "history", label: showBottom && bottomTab === "history" ? "Hide the history" : "Show the history",
       echo: "", key: tabKeyText(2, true), disabled: !project, run: toggleHistory },
     ...graphTabs.map((t): Command => ({
@@ -2240,8 +2187,6 @@
           void loadResult();
           void api.project().then((doc) => {
             project = doc;
-            // a choice made while the run was in flight, which refused to keep it
-            if (refineOwed || refineChoice(doc) !== refineKept) return keepRefine();
           }).catch(() => {});
         }
         seen = key;
@@ -2371,7 +2316,7 @@
               candidate={wf === "index" ? candidateLines : null}
               candidateHover={wf === "index" ? candidateHover : null}
               named={seriesShown ? null : drawnAs}
-              onscreen={graphsUp} {pictureAt} onrefine={() => refine()} refineDisabled={!project || busy || noPhases || !!invalid}
+              onscreen={graphsUp} {pictureAt} onrefine={() => refine("plan")} refineDisabled={!project || busy || noPhases || !!invalid}
               bind:selectedPeak bind:hoveredPeak {frameAt}
               onpeakedit={(e) => indexingPanel?.edit(e) ?? Promise.resolve(false)}
               onpeakundo={() => {
@@ -2537,7 +2482,6 @@
         {#if !record}
         <div class="pane" class:gone={!!wfSteps || modelTab !== "params"}>
           <Params bind:this={paramsPanel} head={readAt} {busy} {busyWhy} {corpus} {say} onmoved={structureMoved}
-            staged={refineMode === "staged"} {planResolved} ongostage={showStage}
             anodes={capabilities?.anodes ?? []}
             onpending={(n, why) => { pendingTouched = n; pendingInvalid = why; }}
             onholds={(h) => (pendingHolds = h)} onatomwidth={atomWidth} />
@@ -2559,7 +2503,7 @@
             onedit={() => undoEdited("plan")}
             noPhasesReason={blocked} {corpus} {phaseNames} {say} onrun={runStage}
             onpending={(edited) => (planEdited = edited)} onsaved={planSaved}
-            onresolved={(r) => (planResolved = r)} onname={(name) => (planName = name)} />
+            onname={(name) => (planName = name)} />
         </div>
         <!-- mounted while hidden too: an edited buffer is a pending edit -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "text"}>
@@ -2567,7 +2511,7 @@
             active={!wfSteps && showModel && modelTab === "text"}
             name={project?.path ? projectStem(project.path) : "project"}
             onmoved={structureMoved} onapply={applyFromText}
-            onplan={(choice) => (refineTyped = choice)} onplanned={planApplied}
+            onplanned={() => planPanel?.reread()}
             onpreview={(answer, why) => {
               textPreview = answer; textPreviewError = why;
               if (answer || why) previewFrom = "text";
@@ -2586,9 +2530,9 @@
         {/if}
         {/key}
         {#if !wfSteps && !watching}
-          <ActionBar mode={refineMode} onmode={chooseRefine} {planName} call={stagedCall(project)} refining={refineRuns} {touched} {invalid}
+          <ActionBar inStages={stagesOn} onstages={(on) => saveUi({ [STAGES_KEY]: on })} {planName} call={planCall(project)} refining={refineRuns} {touched} {invalid}
             {busy} {blocked} stats={barStats} stages={project?.doc?.plan?.stages?.length ?? null} onapply={() => applyPending()}
-            onrevert={revertPending} onrefine={() => refine()} />
+            onrevert={revertPending} onrefine={refine} />
         {/if}
       </section>
   </div>

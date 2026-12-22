@@ -2447,14 +2447,14 @@ def test_a_plan_replaces_the_vary_flags_it_does_not_continue_them(blank, tmp_pat
     # each biso to refine in every fit (WP-2341), no stage of mccusker_default
     # frees one, and the fit refuses before any work rather than choosing
     with pytest.raises(ValueError, match="freed by no stage of this plan"):
-        project.fit()
+        project.fit(plan=project.doc.plan or 'mccusker_default')
     assert _ladder(client)["set_aside"] == aside
 
     # the page is refused before a run starts, with the page's own ways out
     head = client.get("/api/project")[1]["head"]
     status, refused = client.post("/api/run", {"kind": "fit"})
     assert status == 400 and refused["error"]["where"] == aside, refused
-    assert "Choose Together" in refused["error"]["message"]
+    assert "Press Refine ticked" in refused["error"]["message"]
     assert "set_vary" not in refused["error"]["message"]
     assert client.get("/api/project")[1]["head"] == head
     # unticking is one of them
@@ -2668,7 +2668,7 @@ def test_running_the_same_plan_twice_shows_the_second_run(blank, tmp_path,
     for _ in range(2):
         # in stages, as a caller may ask: the default re-fits a converged
         # model in one stage, whose ladder WP-2227's test below reads
-        assert client.post("/api/run", {"kind": "fit", "refit": "stages"})[0] == 200
+        assert client.post("/api/run", {"kind": "fit", "staged": True})[0] == 200
         _wait_idle(client)
         rwps.append([s["rwp"] for s in _ladder(client)["stages"]])
     first, second = rwps
@@ -4292,7 +4292,8 @@ def test_the_series_setup_answers_before_anything_is_staged(blank, tmp_path,
     # the defaults are WP-0505's measured results, and the choices come from
     # ``sequential``'s own tuples — a menu that could offer a value the chain
     # refuses would be a second authority
-    from rietx.sequential import DIRECTIONS, REFIT_MODES
+    from rietx.gui.series import REFIT_MODES
+    from rietx.sequential import DIRECTIONS
 
     assert setup["settings"] == setup["defaults"]
     assert setup["settings"]["refit"] == "single"
@@ -6303,10 +6304,10 @@ def test_a_refine_says_how_it_ran_on_the_run_and_result_routes(
     assert ladder["stages"][0]["n_free"] > 0     # the rows keep their counts
 
     # asked for the stages, the page with no view of one stage gets them
-    run = _refine(client, refit="stages")
+    run = _refine(client, staged=True)
     assert len(run["completed_stages"]) > 1 and run["how"]["reason"] is None
     assert _ladder(client)["one_stage"] is None
-    assert client.post("/api/run", {"kind": "fit", "refit": "staged"})[0] == 400
+    assert client.post("/api/run", {"kind": "fit", "staged": "yes"})[0] == 400
 
     # in stages: the plan frees what the last fit held
     plan = client.get("/api/plan")[1]["plan"]

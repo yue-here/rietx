@@ -85,7 +85,7 @@ from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import Structure, label_segment_fault
-from ..strategy.refit import REFIT_MODES, WARM_REFIT_STAGE, _collapse
+from ..strategy.refit import WARM_REFIT_STAGE, _all_at_once, _collapse, check_staged
 from ..strategy.staged import (
     CLOSING_STAGE_NAME,
     PLAN_INFO,
@@ -2812,11 +2812,12 @@ class GuiSession:
         summarize = _summarize_refinement
         ticked = None
         if kind == "fit" and body.get("ticked"):
-            # Together (WP-2341): every ticked row, in the order a fit from
+            # Refine ticked (WP-2341): every ticked row, in the order a fit from
             # flags frees them.  With none ticked it is one evaluation, which
             # says so.
             self._require_idle()
             ticked = p.refinement._plan_from_free(p.doc.mode)
+            by_settings = _same_as_settings(p, ticked)
             if ticked is None:
                 kind, body = "stage", {"stage": {"name": TICKED_RUN, "turn_on": []}}
         if kind == "stage":
@@ -3039,7 +3040,8 @@ class GuiSession:
                     result = runner.fit(
                         data, x=setup.x, x_label=setup.axis_label,
                         labels=setup.labels, mode=p.doc.mode, plan=plan,
-                        refit=setup.refit, direction=setup.direction,
+                        staged=series_mod.STAGED_OF[setup.refit],
+                        direction=setup.direction,
                         declare=declare,
                         two_theta_limits=limits, events=stream, cancel=token,
                         on_result=landed,
@@ -3101,17 +3103,16 @@ class GuiSession:
             # the library's default unless the caller names one: the page
             # says how a Refine ran (WP-2227) and takes the default, a
             # one-stage re-fit of a converged model (WP-2224, with Yue)
-            refit = {}
-            if "refit" in body:
-                if body["refit"] not in REFIT_MODES:
-                    raise GuiError(f"refit must be one of {list(REFIT_MODES)}, "
-                                   f"not {body['refit']!r}", where=["refit"])
-                refit = {"refit": body["refit"]}
+            staged = body.get("staged")
+            try:
+                check_staged(staged, plan)
+            except ValueError as exc:
+                raise GuiError(str(exc), where=["staged"]) from None
 
             def call(stream, token):
                 tree = p.refinement.history
                 before = 0 if tree is None else len(tree.order)
-                result = p.fit(plan=plan, events=stream, cancel=token, **refit)
+                result = p.fit(plan=plan, events=stream, cancel=token, staged=staged)
                 self._how = (result, _how_ran(p.refinement, before))
                 return result
 
@@ -3121,7 +3122,8 @@ class GuiSession:
                         "how": how[1] if how is not None and how[0] is result else None}
 
             label = TICKED_RUN if ticked else ""
-            n_stages = len(plan.run_stages())   # the closing stage counts
+            # the closing stage counts
+            n_stages = len((_all_at_once(plan) if staged is False else plan).run_stages())
 
         if kind in ("fit", "stage"):
             # first, since the line below reads models a run in flight writes
@@ -3172,6 +3174,9 @@ class GuiSession:
             # the Console's script repeats the run from the plan it ran, whose
             # order the page cannot work out (a variable goes with what it moves)
             frame["plan"] = PlanSpec.from_plan(ticked).model_dump(mode="json")
+            # and whether a bare ``p.fit()`` is this run: it reads the refine
+            # settings, where a tick is what is free now, which a plan writes too
+            frame["by_settings"] = by_settings
         return frame
 
     def _with_moves(self, summarize, p: Project):
@@ -6325,7 +6330,7 @@ class GuiSession:
         """Refuse a plan that leaves a ticked row out, in the page's words.
 
         The library refuses it too (WP-2341, D1), with python's way out.  A
-        series runs a plan and has no Together to offer.
+        series runs a plan and has no Refine ticked to offer.
         """
         self._require_idle()
         try:
@@ -6340,7 +6345,7 @@ class GuiSession:
                 f"No stage of the plan frees {shown}{more}, which "
                 f"{'is' if one else 'are'} ticked. "
                 + (f"Add {'it' if one else 'them'} to a stage" if series else
-                   "Choose Together to refine every ticked parameter, add "
+                   "Press Refine ticked to refine every ticked parameter, add "
                    f"{'it' if one else 'them'} to a stage")
                 + f", or untick {'it' if one else 'them'}.",
                 code="PLAN_LEAVES_TICKED", where=missing)
@@ -6358,7 +6363,7 @@ class GuiSession:
 # ----------------------------------------------------------------------
 # helpers
 # ----------------------------------------------------------------------
-#: a Together run's name, which the page reads (``gui/src/lib/refine.ts``)
+#: a Refine ticked run's name, which the page reads (``gui/src/lib/refine.ts``)
 TICKED_RUN = "cycle"
 
 
@@ -6503,6 +6508,20 @@ def _summarize_refinement(result, _token) -> dict:
     return out
 
 
+def _same_as_settings(p: Project, ticked) -> bool:
+    """Whether ``p.fit()`` would run ``ticked``, the plan of the free rows.
+
+    It would not where a plan's run left rows free that nobody set, or where a
+    scale or the background is neither ticked nor fixed, which ``fit`` refuses.
+    """
+    if ticked is None:
+        return False
+    try:
+        return p.refinement._plan_from_flags(p.doc.mode) == ticked
+    except ValueError:
+        return False
+
+
 def _how_ran(ref, before: int) -> dict:
     """How the fit that just returned ran: in one stage or in stages, and why
     (WP-2227, the maintainer's rulings of 2026-11-22).
@@ -6516,7 +6535,7 @@ def _how_ran(ref, before: int) -> dict:
     whether the discarded one-stage fit diverged, read off its last node of
     the ones this fit added past ``before``: a result's status is its last
     stage's, and ``WARM_REFIT_REJECTED`` says "diverged" off that one) or
-    ``None``, a first fit's plan.
+    ``None``, a first fit's plan.  ``"asked"`` is a run with In stages cleared.
     """
     from ..help import help_key_for
 
@@ -6524,6 +6543,8 @@ def _how_ran(ref, before: int) -> dict:
     out: dict = {"ran": "stages", "reason": None, "plan_line": ref._plan_line()}
     if how == "single":
         out.update(ran="one_stage", reason="converged")
+    elif how == "asked":
+        out.update(ran="one_stage", reason="asked")
     elif how == "fallback":
         tree = ref.history
         discarded = ([] if tree is None else
@@ -7467,9 +7488,18 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
     with _arm("vary"):
         for glob, flag in vary.items():
             try:
-                # a tick refines the row and an untick returns it to the plan
-                # (WP-2341, interim until the window draws the three settings)
-                changed["vary"][glob] = ref.set_vary(glob, True if flag else None)
+                # a tick refines the row; a cleared box stops it refining and
+                # leaves it to the plan (WP-2341, interim until the window
+                # draws the three settings). ``set_vary(…, None)`` alone would
+                # leave free, and so ticked, a row the last plan freed
+                if flag:
+                    changed["vary"][glob] = ref.set_vary(glob, True)
+                else:
+                    ref._before_write()
+                    changed["vary"][glob], said = ref._write_vary(
+                        [glob], None, release=True)
+                    for message in said:
+                        warnings.warn(message, UserWarning, stacklevel=2)
             except ValueError as exc:
                 # ``set_vary`` could not refuse anything until WP-1435 gave a
                 # caller's hold precedence over a named path, so this branch

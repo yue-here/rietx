@@ -107,7 +107,7 @@ def test_take_over_and_take_back(start, rex, size):
     one_row(lost)
     a.keyboard.press("Escape")
     expect(a.locator("section.graphs")).to_be_visible()      # its fit is still there to read
-    button(a, "Refine").click()                     # refused, and said where it was asked
+    button(a, "Refine ticked").click()                     # refused, and said where it was asked
     expect(lost).to_contain_text("Another window took over LaB6")
     a.keyboard.press("Escape")
     expect(lost).to_have_count(0)

@@ -80,7 +80,7 @@ def _session(root, state) -> GuiSession:
 
 
 def _run(session, body=None) -> dict:
-    session.run(body or {"kind": "fit", "refit": "stages"})
+    session.run(body or {"kind": "fit", "staged": True})
     deadline = time.monotonic() + 300
     while session.run_state()["state"] != "idle":
         assert time.monotonic() < deadline, "run never returned to idle"
@@ -212,6 +212,22 @@ def test_a_switch_with_the_ticks_still_on_commits_one_node(opened, fitted):
     again = _switch(session, "rietveld")
     assert again["changed"] is False and again["node_id"] is None
     assert len(session.project.history) == n + 2
+
+
+def test_clearing_a_box_a_plan_ticked_stops_the_row_refining(opened, fitted):
+    """The plan freed it and nobody set it, so ``None`` alone changed nothing."""
+    session = opened(fitted)
+    path = "phases.0.cell.a"
+    row = _rows(session)[path]
+    assert row.free and row.vary is None
+    n = len(session.project.history)
+    changed = session.params_patch({"vary": {path: False}})["changed"]
+    assert changed["vary"][path]
+    row = _rows(session)[path]
+    assert not row.free and row.vary is None     # left to the plan, not fixed
+    assert len(session.project.history) == n + 1
+    _run(session, TOGETHER)
+    assert not _rows(session)[path].free
 
 
 def test_a_row_held_since_is_not_ticked_again(opened, fitted):

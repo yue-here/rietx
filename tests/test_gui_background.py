@@ -35,7 +35,7 @@ pytestmark = pytest.mark.xdist_group("gui-background")
 @pytest.fixture(scope="module")
 def fap(tmp_path_factory):
     project = build_example("fap", tmp_path_factory.mktemp("background-fap"))
-    project.fit()
+    project.fit(plan=project.doc.plan or 'mccusker_default')
     return project
 
 
