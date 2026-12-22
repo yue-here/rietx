@@ -36,6 +36,7 @@ A failure raises an exception.
 | `ValueError` | rietx refuses a model, a plan, an argument or a file. A pattern reader's message names the file |
 | `NoPhasesError` | a refining call gets a structure with no phases. It is a subclass of `ValueError` and carries the code `"NO_PHASES"`, so catch it before `ValueError` |
 | `RuntimeError` | a call needs a fit that has not run, such as `Refinement.report` before the first `Refinement.fit` |
+| `ProjectInUseError` | a call would write a project another program is writing, or has written since it was opened. It is a subclass of `RuntimeError`, and [Who may write](project.md#who-may-write) gives its codes |
 | `RefinementCancelled` | a `CancelToken` stopped the fit. It names the stages that completed and the last node committed ([Stop a fit from your own code](../guides/watch.md#stop-a-fit-from-your-own-code)) |
 
 ### Answer types

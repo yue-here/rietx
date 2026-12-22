@@ -96,6 +96,8 @@ export interface SeriesSetup {
   changed_since_run?: boolean | null;
   /** why the series saved in the project did not come back whole, or null */
   saved_note?: string | null;
+  /** a watched series: where its order and axis values came from (WP-2391) */
+  source?: string;
 }
 
 /** The walk's first pattern fitted alone, and what it is fitted with

@@ -31,11 +31,10 @@ An area becomes a trigger after two of his reversals in it, or when he says so. 
 log of the reversals is kept outside the repo; the trigger each one makes is written here.
 
 - **2026-11-16, Yue.** Thresholded verdicts over fit metrics or residuals. This covers an
-  automatic action, warning, retry or summary line that fires on a tuned threshold. It
-  became a trigger under the two-reversals rule after his third reversal in the area
-  (WP-2003, WP-1944, WP-2080). On the third he asked "would it not be more in keeping to
-  notify the caller?" Expect a field, and the caller decides. A tally that no single
-  pattern shows, such as a bound hit in 42 of 68 patterns, keeps its summary line (his
+  automatic action, warning, retry or summary line that fires on a tuned threshold. On his
+  third reversal in the area (WP-2003, WP-1944, WP-2080) he asked "would it not be more in
+  keeping to notify the caller?" Expect a field, and the caller decides. A tally that no
+  single pattern shows, such as a bound hit in 42 of 68 patterns, keeps its summary line (his
   ruling of 2026-11-03). Demoting such a verdict to a field is not brought: Claude's plan,
   WP-2238 part 1. Source: [WP-2080](wp/2080-a-warm-fit-in-a-wrong-basin.md),
   [WP-2238](wp/2238-the-decision-funnel.md).
@@ -45,8 +44,7 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   `gui/STYLE.md` and the prototype and listed as settled, since he called single-value
   questions "litigating every small change to the old gui". Plot colours and mark styles in
   a GUI step were reversed twice (WP-2218, WP-2240) and GUI table layout once (WP-2240).
-  Those are always brought, drawn in the step's real context. The 2026-11-06 instruction
-  itself was given in a session. Source:
+  Those are always brought, drawn in the step's real context. Source:
   [WP-2214](wp/2214-the-gui-rebuild-plan-and-inventory.md),
   [WP-2218](wp/2218-hand-fitting-and-the-other-graphs.md),
   [WP-2240](wp/2240-the-peaks-and-indexing-workflow.md).
@@ -60,23 +58,28 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   heuristic needs its tier. Source: [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-04, Mike.** The magnetic path is Mike's: physics, defaults, diagnostics, names,
   reader output and magCIF reading. Since 2026-11-21 he holds the distortion-mode work too
-  ("let mike own the distortion modes work"), and since 2026-12-03 (PR
-  #1916) the dated `approved` and the tier on its `rietx._audit` rows, even on a row his own
-  PR adds ("B: Mike decides"). On 2026-11-28 (#1836) Yue added each new ambiguous-input case on a magnetic reader, refused or kept with a warning
-  (Rule 1). A non-magnetic reader's case still goes to Yue. Ask before counting
-  distortion-mode readers as magnetic. Yue keeps anything that reaches a non-magnetic fit,
-  releases, stored formats and deletions. A question on either path goes to Mike on issue
-  #1075. Source: [magnetic.md § Who decides](milestones/magnetic.md#who-decides).
+  ("let mike own the distortion modes work"). On both paths a `rietx._audit` row's dated
+  `approved` and tier are his, even a row his own PR adds: distortion modes since 2026-12-03
+  ("B: Mike decides", #1916), magnetic since 2026-12-20 ("mike signs off magnetic", #2335).
+  Since 2026-11-28 (#1836) a new ambiguous-input case on a magnetic reader is his (Rule 1).
+  Ask before counting distortion-mode readers as magnetic. Yue keeps anything that reaches a non-magnetic fit, releases, stored
+  formats and deletions. Questions go to Mike on #1075. Source:
+  [magnetic.md § Who decides](milestones/magnetic.md#who-decides).
+- **2026-12-22, Yue.** A new ambiguous-input case on a non-magnetic reader, his since
+  2026-11-28, is narrowed: "settle the ones you can and narrow the ruling". A PR settles a
+  refusal itself, with a blind check, when main could not read that file before and the
+  error names the fix. Still his: a reader that picks a reading, one that sets a
+  default, and a refusal of a file main reads today. Source:
+  [WP-2006](wp/2006-readers-crystallography-gui-and-the-dead-surface.md).
 - **2026-12-09, Yue.** Time-of-flight calls go to Mike: "Send future time of flight calls to
   Mike." A question goes on its issue, or on #1075 where it has none. Since 2026-12-11 the
   dated `approved` on a time-of-flight `rietx._audit` row is his too ("mike approves", PR
   #2018). Source: [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
 - **2026-12-15, Yue.** Indexing calls go to Mike: "give Mike his indexing calls". That covers
   `src/rietx/indexing/`, `index_pattern`'s defaults and validation fit (PR #1472).
-  (recorded here)
-- **2026-12-16, Yue.** Asked what he keeps on those three areas, he set no terms: "decisions on
-  distortion modes, time of flight, and indexing can go to him". His general triggers, such
-  as a release or a stored format, still apply: Claude's reading. (recorded here)
+  On 2026-12-16, asked what he keeps on Mike's areas, he set no terms: "decisions on
+  distortion modes, time of flight, and indexing can go to him". His general triggers still
+  apply: Claude's reading. (recorded here)
 - **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
   names isn't really a rule, it just felt weird there." A wording note applies where it was
   given. Widening one is reading into his words a meaning they do not state, which his own
@@ -108,9 +111,6 @@ Claude, and listed under **Settled for you**.
   [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-10-31, Yue.** Clear-cut pull requests may always be merged. Releases and tags stay
   his. (recorded here)
-- Speed-accuracy trades (2026-11-27) and the audit's approvals by the generality judge
-  (2026-11-22, 2026-11-29) are written as rules: Rule 5, *Arithmetic accuracy*, and
-  [generality.md § The rule](milestones/generality.md#the-rule).
 
 ## Standing rulings
 
@@ -198,9 +198,7 @@ Claude, and listed under **Settled for you**.
   the [compatibility chapter](docs/reference/compatibility.md) has not tightened. Source:
   [WP-1343](wp/1343-the-moment-pays-for-the-width.md).
 - **2026-12-08, Yue.** Three malformed shapes of a PSI HRPT file stay refused, as no real
-  file of any shape is known: "Go with your lean". The GSAS `ESD` reader's silent read of a
-  value out of its columns becomes a refusal in the same shape (Rule 5, *Convention*).
-  Source: [WP-2353](wp/2353-a-gsas-esd-value-out-of-its-columns-is-refused.md).
+  file of any shape is known: "Go with your lean". Source: [WP-2353](wp/2353-a-gsas-esd-value-out-of-its-columns-is-refused.md).
 
 ### Data and privacy
 
