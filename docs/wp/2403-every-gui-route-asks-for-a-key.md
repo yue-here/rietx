@@ -39,13 +39,19 @@ and other local servers' connection tokens. Record the survey in `docs/practice.
 
 **Open calls.** These go through the decision funnel (`docs/rulings.md`) when built:
 
-- What a request without the key meets, and in what words.
-- How the page keeps the key after its first load (the address, a cookie, storage).
-- Whether a person who types the bare address in a browser still reaches their window. That
-  changes what every GUI user meets, so it goes to the maintainer (his instructions, "Bring a
-  call to me only when").
+- What a request without the key meets, and in what words. The page a person meets is ruled
+  below.
+- Whether the key survives a restart. One that does would spare a person the paste each time.
 - What `rietx watch` and `rietx compare`, the other two local servers, do. Rule 5 asks whether
   the same convention covers them.
+
+**Ruled by Yue, 2026-12-22** ("3. a", his answer to a brief of three options): the bare
+address without a key shows a short page. The page says to use the link that `rietx gui`
+printed, or to paste the key. A cookie then remembers the key, so the bare address works in
+that browser until the key changes. Jupyter Server does the same. The options he passed over:
+the bare address opens the GUI as today, which hands the key to any program that asks for the
+page; or no key is built. The first would leave the key guarding nothing, by reasoning from the
+design and not by a test. Nothing else is in this WP's way.
 
 **Tier.** No fit threshold. The key's length and source are security practice, cited from the
 survey.
@@ -63,6 +69,8 @@ survey.
 - [ ] Measure who can read the private record on macOS, Linux and Windows.
 - [ ] The key: written to the private record at start, carried by the page's address, checked
       once in front of every route.
+- [ ] The page a keyless browser meets, and the cookie that remembers the key (ruled
+      2026-12-22, § Context). It is a new screen, so its look is Yue's.
 - [ ] `attach()` reads it. `attach` loses its provisional mark in the manual and the skill.
 - [ ] Tests: each route refuses a request without the key, by a walk over the route table, so a
       new route cannot skip it. The page and `attach()` still work.
@@ -78,6 +86,13 @@ A request without the key to any route in the table is refused. The browser test
 with the page's own key.
 
 ## Handover log
+
+- **2026-12-22** — the one call this WP sent to Yue is ruled, so it can be built to the end
+  (a ghostshift runner, docs only, PR #TBD). A person who types the bare address without the key
+  meets a short page that says to use the printed link or paste the key, and a cookie
+  remembers it. § Context holds the ruling and the options he passed over; the open-call
+  bullet is replaced and a task added. Next: the survey, then the private record's
+  permissions.
 
 - **2026-12-20** — created from WP-2390 § Follow-ons row D, by a ghostshift runner closing
   WP-2390. No open WP owns the server's access check. Next: the survey.

@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-19 — inventory refreshed (PR #2392); the batch to Mike waits on Yue approving the post and keeping three questions
+Milestone: generality · Status: 🔄 2026-12-22 — Yue approved sending Mike the nine indexing questions on #1059; tiers and demotions wait on the answers; three questions stay with Yue
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -208,6 +208,14 @@ ranking over one population and is the regression gate, not a family.
   J. Appl. Cryst. 12, 60–65.
 
 ## Handover log
+
+- **2026-12-22** — Yue approved the post of the nine indexing questions to Mike on #1059
+  ("5. go", his answer to a brief naming the draft; a ghostshift runner, docs only, PR
+  #TBD). `collate_inventory.py` was rerun at `0a8093768` first. Every item has a judgement and
+  `inventory.json` is unchanged, so the README's counts stand. Yue keeps the three questions
+  the 2026-12-20 entry lists.
+  Next: Mike's answers. Then task 5 enters each on its `_audit.py` row, and tasks 6 and 7
+  follow.
 
 - **2026-12-20** — the decision funnel (a ghostshift runner, docs only, PR #2432). The routing
   the 2026-12-19 entry put to Yue is *settled by Claude under `docs/rulings.md` § Triggers,
