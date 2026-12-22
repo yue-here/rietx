@@ -1347,8 +1347,8 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
 
     What this refuses, by name
     --------------------------
-    ``mode="lebail"``; a phase whose ``intensities`` is not ``"structure"`` in a
-    Rietveld fit; and an incident-spectrum coefficient freed under Pawley.
+    ``mode="lebail"``, and a phase whose ``intensities`` is not ``"structure"``
+    in a Rietveld fit.
     Specimen absorption declared as a scalar µR, preferred orientation, surface
     roughness, anisotropic (Stephens) strain, soft restraints, a peak equation
     on a phase or on the instrument (WP-2107) and a sharp ``PeakComponent`` in
@@ -1578,18 +1578,6 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     # gets a live column.
     gate_off_states = moving_paths is not None
     moving = set() if moving_paths is None else set(moving_paths)
-    spectrum_free = sorted(q for q in moving if q.startswith(
-        "instrument.source.incident_spectrum.")) if mode == "pawley" else []
-    # Each intensity multiplies the spectrum at its own peak, so only the
-    # spectrum's slope *across* a peak is left to measure it: on a synthetic
-    # bank the other columns reproduce 99.6 % or more of each coefficient's,
-    # and its esd is over its own value, where a Rietveld fit has 1 to 3 %.
-    _require(not spectrum_free,
-             f"compile_tof_model(): mode='pawley' with {', '.join(spectrum_free)} "
-             f"free. A free intensity per reflection takes up the incident "
-             f"spectrum at that reflection, so the data cannot fix both. Hold "
-             f"the spectrum's coefficients, or refine them with "
-             f"mode='rietveld' against a known structure.")
     prof = src.profile_tof
     p = "instrument.source.profile_tof."
     gamma_can_move = (not gate_off_states

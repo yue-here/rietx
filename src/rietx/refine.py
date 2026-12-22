@@ -422,7 +422,17 @@ def mode_fixed_path(path: str, mode: "Mode | Sequence[Mode]") -> bool:
     1.540605 ± 3e-6 Å.  Until then ``.source.lines.`` was force-fixed here,
     the wavelength with it, so a Pawley calibration of λ on a standard could
     not run.
+
+    **A time-of-flight bank's incident spectrum is fixed under Pawley** (#1982).
+    Each intensity multiplies the spectrum at its own peak, as it does the
+    scale, so only the spectrum's slope across a peak is left to measure it.
+    On a synthetic bank the other columns reproduce at least 99.6 % of each
+    coefficient's, whose esd is then 1.5 to 4 times its value, against 1 to 3 %
+    of it in a Rietveld fit.
     """
+    if path.startswith("instrument.source.incident_spectrum."):
+        return bool(mode) and all(m == "pawley" for m in (
+            (mode,) if isinstance(mode, str) else mode))
     if not isinstance(mode, str):
         m = _PHASE_PATH.match(path)
         if m is None or int(m.group(1)) >= len(mode):

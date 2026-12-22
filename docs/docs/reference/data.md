@@ -218,7 +218,8 @@ The structure is not read, as in any Pawley fit.
 An intensity is the area of the peak before the incident spectrum and the channel width multiply it, so it compares with a Rietveld fit's scale·m·|F|²·d⁴·sin θ, absorption and extinction included.
 The intensities, their esds and the merged groups are on the history node, in `RefinementState.reflections`.
 
-An incident-spectrum coefficient freed under Pawley is refused: each intensity takes up the spectrum at its own peak, so the data cannot fix both.
+Pawley holds the incident spectrum's coefficients, as it holds the phase scale: each intensity takes up the spectrum at its own peak, so the data cannot fix both.
+`Refinement.parameters` marks those rows `mode_fixed`.
 A Pawley phase beside Rietveld phases (`Phase.intensities = "pawley"`) and `Refinement.extracted_phase` are refused on a bank, and a joint Pawley fit may not hold one.
 `Refinement.suggest` in Pawley mode needs a stage already run, because the partition that starts a cold one is not written on a bank.
 
