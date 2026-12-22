@@ -305,6 +305,63 @@ cancelled run returns what it has.
 
 ## Handover log
 
+- **2026-12-22** — PR #2108 taken over by a second ghostshift runner and brought up to main.
+  The four solver defects of 12-07 and 12-08 all still occurred on main, so all four fixes
+  stay. They now also hold for a search over several patterns, which main gained in PR #2460
+  after this branch was written. A race that names a space group one of the patterns cannot
+  score is refused, and the message says which pattern. A review found that the same check
+  refused some valid groups by chance and let some wrong ones through. Both are fixed. The
+  question about the checkpoint file is withdrawn, because the file no longer changes.
+  - *Reproduced on main* (`f9ef3fb51`, macOS arm64, `[dev]`). #2081: 4 of 85 columns empty,
+    floor 84.18 on noise-free data. #2077: `ValueError: t_top 0.0 must be positive`, from
+    one pattern and from two. #2075: a time-of-flight bank read as X-ray where the forward
+    model reads it as neutron; its CIF said `x-ray`. #2076: a P4/m structure scores
+    1.92 × floor on a P4/mmm list and 1.01 on a P1 list.
+  - *Merge.* `refine.py` and `io/exporters.py`: both sides' imports, main's `?` for an
+    unstated geometry beside this branch's `NEUTRON_SOURCE_KINDS`. `solve/workflow.py`: main's
+    joint path with this branch's `score` unit and list check inside it. This file: the
+    defects' text stays under Context, and main's two new `### Inherited` items stay, less
+    the third part of WP-2345's, done here.
+  - *Several patterns.* `_refuse_list_misfits` reads every `JointCost.costs` list and names
+    the pattern. A `score` record fills `chi2_patterns`, so its candidate has
+    `pattern_chi2_ratio`. `patterns.mispaired` reads `NEUTRON_SOURCE_KINDS`. #2081's refusal
+    acts when each cost is built, so it needed nothing.
+  - *`/code-review high --fix`*, four findings, three fixed, each with a test that fails
+    without the fix:
+    - The list check wanted every member of a candidate's orbit in the list. On a cell
+      refined in the lower group the members split in d, and one can fall past the range's
+      edge. P m m m on a P 1 2/m 1 list (β = 89.98°) was refused at 14 of 200 upper limits,
+      with a message saying the lower group extinguishes the reflection. Each member is now
+      read at its own d.
+    - The check read the list's own first and last d. An extinguished outermost reflection
+      lies past them: P 6/m passed on a P 6₃/m list whose (0, 0, 1) is in the pattern.
+      `SolveCost.d_range` now states the d the fitted points reach.
+    - `blind_structure`, the remedy the #2081 refusal names, kept a phase's declared
+      `intensities` (WP-2321), so the blind compile read those and the refusal came back.
+      The same gap made `from_pawley` score the true structure at 702 × floor where the
+      solved phase was declared `"pawley"`.
+    - Not fixed: fixed assignments that differ by an allowed origin shift are listed apart,
+      so a leader's `margin_to_next` can be 0 against its own copy (SrO in P4/m, ranks 1 to
+      4). Merging them is the affine-normaliser non-goal. `StructureCandidate`'s docstring
+      says so.
+  - *Settled by Claude* (a blind `decision-check` made the same pick): a `score` unit is not
+    written to the checkpoint, and a resumed run scores it again. Grounds: the file saves
+    search time, and one evaluation takes 0.001 s; a resume already replans every ladder.
+    The file then holds what Yue ruled `/2` to hold on 2026-12-22, so the string stays.
+    Alternatives: write the records under `/2`, which breaks the constant's own rule ("a
+    change to what it holds is a new string"), or under `/3`. Both are stored-format changes
+    and would have gone to him. The old ground, that `/1` was never released, is false since
+    1.14.0. `SolutionResult`'s JSON still carries `score` records; that is the reader-output
+    call settled on 2026-12-10, and an older file still loads.
+  - *Release note*: `2108.files-that-change.md`, the time-of-flight CIF alone, since the
+    solver is unexported.
+  - *Other PRs.* #2230 (Mike's follow-ups to #1262) changes `solve/workflow.py` and
+    `tests/test_solve_entry.py` too. It merges cleanly with main today and will conflict in
+    `workflow.py` once this lands. #2464 merges cleanly with this branch.
+  - *Verified* (macOS arm64, `[dev]`): GATES
+  - Next: merge #2108, then #2230 on top of it. After that the open tasks above, the grade
+    and the defaults first.
+
 - **2026-12-10** — the decision funnel's pass over PR #2108 (a ghostshift runner, no code).
   The three reader-visible additions stand as written: `ExtractionRefused("empty_column")`,
   the `SolveRefused` for a group the cost's list cannot hold, and `UnitKind` "score" with
