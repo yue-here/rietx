@@ -138,6 +138,21 @@ def test_one_mount_may_declare_the_correction_alone(two_mounts):
             shared=["phases.*.preferred_orientation.*"]))
 
 
+def test_tie_equal_refuses_a_glob_the_patterns_match_differently():
+    """Only the plate declares the correction, on two phases: a bare glob read
+    off pattern 0 alone would miss its rows, and a scoped one ties them."""
+    def two(**block):
+        phases = [_calcite(**block).phases[0] for _ in range(2)]
+        phases[1].name = "calcite 2"
+        return rx.Structure(phases=phases)
+    joint = rx.JointRefinement([two(), two(**_march(1.0))], _mounts()[::-1])
+    glob = "phases.*.preferred_orientation.r"
+    with pytest.raises(ValueError, match=r"different rows in pattern 0 and pattern 1"):
+        joint.tie_equal(glob)
+    assert joint.tie_equal(f"pattern.1.{glob}") == [
+        "pattern.1.phases.1.preferred_orientation.r"]
+
+
 def test_a_negative_texture_is_named_with_its_pattern():
     """The guard names the texture *block*, which is no table entry: a
     per-pattern one is each pattern's finding, a shared one is said once."""

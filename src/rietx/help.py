@@ -1183,7 +1183,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "1 means platy or needle-like crystallites flips between reflection and "
             "transmission geometry, so read r against the mount and not from the number "
             "alone. In a joint fit it is per pattern, because each pattern has its own "
-            "mount, unless Declaration.shared names it. The March factor divides by r, so r = 0 is a pole. The default lower "
+            "mount, unless Declaration.shared names it. The March factor divides by r, "
+            "so r = 0 is a pole. The default lower "
             "bound of 1e-6 keeps r off it, and there is no default upper bound."
         ),
         unit=None, default="1.0",

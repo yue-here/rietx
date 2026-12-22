@@ -6,7 +6,8 @@ its own :class:`~rietx.schemas.instrument.Instrument`.  The patterns are
 stacked into one residual (Von Dreele, 1997, J. Appl. Cryst. 30, 517): shared
 structural parameters (cell, coordinates, occupancies, ADPs …) draw information
 from every pattern, while each pattern keeps its own scale, preferred
-orientation, background, zero and resolution.  See :mod:`rietx.params.multi` for the parameter-sharing map and
+orientation, background, zero and resolution.  See :mod:`rietx.params.multi`
+for the parameter-sharing map and
 :func:`rietx.optimize.least_squares.run_multi_least_squares` for the stacked
 solve.
 
@@ -2150,7 +2151,8 @@ class JointRefinement:
         joint table.  Bare globs match a pattern's own paths, in table order,
         and the group is tied in every pattern, each to its own source when
         the rows are per pattern: one equality group per pattern, never one
-        across them (that is ``declare=``).  Globs scoped to one pattern
+        across them (that is ``declare=``).  A bare glob matching different
+        rows in two patterns raises.  Globs scoped to one pattern
         (``pattern.<h>.…``) tie that pattern's alone.  The first match carries
         the freedom unless ``source`` names another.  Returns the targets.  An
         unknown literal path raises, whatever else the globs match, as
@@ -2175,8 +2177,21 @@ class JointRefinement:
         if not 0 <= h0 < self.n_patterns:
             raise ValueError(f"no pattern {h0} in this {self.n_patterns}-pattern fit")
         self.mtable._refuse_unknown_literals(globs)
-        matched = [e.path for e in self.mtable.tables[h0].entries
-                   if any(fnmatch.fnmatchcase(e.path, g) for g in bare)]
+        per_table = [[e.path for e in table.entries
+                      if any(fnmatch.fnmatchcase(e.path, g) for g in bare)]
+                     for table in self.mtable.tables]
+        matched = per_table[h0]
+        if not scoped:
+            # one pattern may lack a row another has (a preferred orientation
+            # only the plate declares), and pattern 0's list would leave the
+            # other's rows untied without a word
+            for h, mine in enumerate(per_table):
+                if odd := sorted(set(mine) ^ set(matched)):
+                    raise ValueError(
+                        f"{globs} matches different rows in pattern 0 and pattern "
+                        f"{h} ({odd[0]} is in one only), so it is not one group "
+                        "for every pattern; tie each pattern's own rows with "
+                        "globs scoped to it, 'pattern.<h>.…'")
         if not matched:
             raise ValueError(f"no parameter matches {globs}")
         src = source if source is not None else prefix + matched[0]
