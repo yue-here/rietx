@@ -373,7 +373,7 @@ def _judged(tmp_path, ends, cal=_CAL, macros="", **terms):
     ("start_X 1000", _SHORT, (0.099, 0.25)),    # one end: the other is the data's
     ("finish_X 120000", _LONG, (8, 12.06)),
     ("start_X 0 finish_X 30000", _SHORT, (0, 0.25)),           # before any peak
-    ("start_X 5000 finish_X 1e9", _LONG, (8, 100.1)),            # after every peak
+    ("start_X 5000 finish_X 1e9", _LONG, (8, 801)),            # after every peak
 ])
 @pytest.mark.parametrize("law, construct", [
     ("f", "peak width"), ("l", "peak width"), ("a", "early-side exponential"),

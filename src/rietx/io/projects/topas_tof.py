@@ -536,17 +536,19 @@ def _tof(cal: dict):
     return lambda d: t0 + c * d + a * d * d + b / d
 
 
-#: As far out as a law is judged (Å), whatever range the file states: past
-#: these no diffractometer records a reflection, and the coefficients read on
-#: :data:`_D_SAMPLE_RANGE` lose their digits.  It is also where a law is judged
-#: to for an end that no d answers to: a ``start_X`` before every reflection, a
-#: ``finish_X`` after every one, or either not known (:func:`_stated_range`).
-_D_LIMITS = (0.02, 100.0)
 #: How closely the bank must keep to the file's law outside
 #: :data:`_D_SAMPLE_RANGE`, relative.  Not :data:`_EXACT`: a coefficient read
 #: inside the range is good to rounding there, and carrying it out magnifies
 #: that rounding.
 _EXACT_BEYOND = 1e-6
+#: As far out as a law is judged (Å), whatever range the file states: where
+#: that rounding has grown to :data:`_EXACT_BEYOND`.  :func:`_exact_fit` reads
+#: a coefficient to 1e-14 of the law's scale, and the steepest terms go as
+#: d⁴ and 1/d⁴, so it is (1e-6 / 1e-14)^(1/4) = 100 times beyond the range.
+#: It is also where a law is judged to for an end that no d answers to: a
+#: ``start_X`` before every reflection, a ``finish_X`` after every one, or
+#: either not known (:func:`_stated_range`).
+_D_LIMITS = (_D_SAMPLE_RANGE[0] / 100.0, _D_SAMPLE_RANGE[1] * 100.0)
 
 
 def _d_reached(cal: dict, x: float) -> float:

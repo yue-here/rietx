@@ -6127,13 +6127,22 @@ ROWS: tuple[Row, ...] = (
                  "approval is the maintainer's, the judge's check its evidence. "
                  "Ruled by Mike on PR #2335."),
         approved="2026-12-17"),
-    Row("rietx.io.projects.topas_tof._D_LIMITS", "constant", tier=1, value=(1e-09, 1000000000.0),
-        evidence=("numerical stand-ins for zero and infinity (A): how far out a law is judged "
-                  "on a side where the stated range has no end in d (a start_X before every "
-                  "reflection, a finish_X after every one, or either stated in a way the "
-                  "reader cannot read).  No reflection a diffractometer records comes within "
-                  "seven decades of either, and rietx's own laws read the same out to both "
-                  "(tests/test_projects_topas_tof.py::test_a_law_of_rietxs_own_reads_the_same_at_any_range)")),
+    Row("rietx.io.projects.topas_tof._EXACT_BEYOND", "constant", tier=1, value=1e-06,
+        evidence=("numerical floor: how closely the bank must keep to the file's law outside "
+                  "_D_SAMPLE_RANGE (topas_tof._departs), relative to the width, the fraction's "
+                  "range of 1, the rate, or DIFC d; above the rounding that carrying a "
+                  "coefficient out magnifies, and far under what a pattern can show (1e-6 of "
+                  "a peak's width).  Measured 2026-12-22 on 685 laws of rietx's own form, drawn "
+                  "over DIFC 700 to 50000 and every other coefficient with zeros and over "
+                  "three decades or more, written and read back at ranges from 0.03 to 60 A or unknown: "
+                  "largest deviation 1.2e-9, and each read as before "
+                  "(tests/test_projects_topas_tof.py::test_a_written_law_reads_back_whatever_its_size_or_sign)")),
+    Row("rietx.io.projects.topas_tof._D_LIMITS", "constant", tier=1, value=(0.0025, 800.0),
+        evidence=("derived: how far out (A) a law is judged, _D_SAMPLE_RANGE widened by the "
+                  "factor at which the rounding of a coefficient (1e-14 of the law's scale, "
+                  "topas_tof._exact_fit) has grown to _EXACT_BEYOND in the steepest term, d^4 "
+                  "or 1/d^4: (1e-6 / 1e-14)^(1/4) = 100; past it the comparison would measure "
+                  "rounding")),
     Row("rietx.io.projects.topas_tof._EXACT", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: the relative residual under which a file's law counts as "
                   "rietx's (topas_tof._exact_fit) and a declared value as the evaluated one "
