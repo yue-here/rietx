@@ -233,3 +233,57 @@ its own stabiliser gives one group.
 
 {source}`rietx.crystallography.representation.incommensurate.isotropy_superspace_groups`
 
+
+## The waves a group allows on a site
+
+A modulation of atom $\mu$ is a Fourier series in the internal coordinate,
+$A_\mu(x_4) = \sum_n [A_{\mu,nc}\cos 2\pi n x_4 + A_{\mu,ns}\sin 2\pi n x_4]$,
+with $x_4 = \mathbf{q}\cdot(\mathbf{L} + \mathbf{r}_\mu) + t$ taken at the full
+basic position of the atom {cite}`perezmato2012`. An operation
+$(R, \theta \mid \mathbf{v}, \delta)$ of the group that takes atom $\nu$ to atom
+$\mu$ plus a lattice vector imposes
+
+```{math}
+:label: ss-wave-invariance
+
+A_\mu(\varepsilon x_4 + \delta + M\cdot\mathbf{r}_\nu) \;=\; T(R, \theta)\, A_\nu(x_4),
+```
+
+{source}`rietx.crystallography.superspace.constraints.allowed_waves`
+
+with $T = \theta \det(R)\,R$ for a moment, $R$ for a displacement and $1$ for an
+occupation {cite}`perezmato2012`. In this lattice basis $\delta$ is the
+internal translation of the operation and $M$ the integer row of
+{eq}`ss-operator`. $R$ acts on the vector components untransposed, as it does on
+a site's coordinates. For the $n$-th harmonic, with $a = 2\pi n(\delta +
+M\cdot\mathbf{r}_\nu)$, the rule maps the coefficients as
+
+```{math}
+:label: ss-wave-map
+
+\begin{pmatrix} A_{\mu,nc} \\ A_{\mu,ns} \end{pmatrix}
+\;=\;
+\begin{pmatrix} \cos a & -\varepsilon \sin a \\ \sin a & \varepsilon \cos a \end{pmatrix}
+\otimes T
+\begin{pmatrix} A_{\nu,nc} \\ A_{\nu,ns} \end{pmatrix},
+```
+
+{source}`rietx.crystallography.superspace.constraints.allowed_waves`
+
+so $\varepsilon = -1$ exchanges the signs of the cosine and sine parts, and an
+internal shift $c$ rotates the pair by $2\pi n c$. The operations that keep the
+site fix its free coefficients: the average of the map over them is a
+projector onto the coefficients they allow. The other operations carry those
+coefficients onto each member of the orbit, which gives the sign patterns that
+published tables print. The test suite asserts the patterns of
+{cite}`stokes2022` on $A2_1'2'2(0,0,\gamma)000$ and four published structures,
+among them a helix forced by an internal shift of $\tfrac14$ on a fourfold
+axis, where a wrong sign of the shift gives the other hand. A site and a group
+in different settings are refused unless a transformation between them is
+given.
+
+For a parent group, a line of $\mathbf{q}$ and a kind, every group the small
+irreps give is listed with the number of free parameters it allows on each
+site. The list is not ranked.
+
+{source}`rietx.crystallography.superspace.constraints.candidate_groups`
