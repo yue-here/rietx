@@ -790,6 +790,71 @@ def test_a_modulus_tied_to_the_other_is_said_tied_not_unrefined(weak_fe_cr):
     assert "was not refined" in _not_pinnable(g, {paths[0]}, {paths[0]}, values)
 
 
+def _tied_fit(truth: float, how: str):
+    """The Fe/Cr position with one refined moment for both atoms, the usual
+    model of a mixed site: the second modulus tied to the first, or both to a
+    variable."""
+    ref = rx.Refinement(rx.Structure(phases=[mixed(2.0, 2.0)]), neutron())
+    if how == "first":
+        ref.tie(PAIR[1], PAIR[0])
+    else:
+        ref.add_variable("m", 2.0, vary=True)
+        for p in PAIR:
+            ref.tie(p, "vars.m")
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
+        rx.Stage("moment", ["phases.*.atoms.*.moment.dof0", "vars.m"]
+                 if how != "first" else ["phases.*.atoms.*.moment.dof0"])])
+    ref.fit(simulate(mixed(truth, truth)), plan=plan)
+    return ref
+
+
+@pytest.mark.parametrize("how", ["first", "variable"])
+def test_two_moduli_tied_to_one_value_are_tested(how):
+    """One refined moment for both atoms: holding it at zero is the position at
+    zero, so the pair is tested like any other.  Red where a tied modulus reads
+    "not tested" (a moment of 2.5 μ_B at over 200 esd then lost its verdict, and
+    a series of such fits its whole trajectory)."""
+    ref = _tied_fit(1.0, how)
+    row = _rows(ref)[PAIR[0]]
+    assert row.supported is True
+    assert row.cosited_delta_chi2_zero > COSITED_SUPPORT_DELTA_CHI2
+    assert row.cosited_magnitude == pytest.approx(1.0, abs=4 * row.cosited_magnitude_esd)
+
+
+def test_a_tied_pair_with_no_moment_is_not_supported_and_keeps_its_interval():
+    """The negative arm, and the interval's model is the fitted one: the profile
+    steps the one refined modulus, so the two stay equal in every probe."""
+    ref = _tied_fit(0.0, "first")
+    row = _rows(ref)[PAIR[0]]
+    assert row.supported is False
+    iv = {p.path: p for p in ref.result_.parameters}[PAIR[0]].interval
+    assert iv.lower == 0.0 and iv.lower_stop == "bound"
+    assert iv.upper > iv.value and iv.upper_stop == "threshold"
+
+
+def test_tied_moduli_with_free_directions_of_their_own_are_not_tested(weak_fe_cr):
+    """Two directions refined apart can cancel at a modulus above zero, so the
+    shared value's zero is not the position's only one, and it is not used."""
+    from types import SimpleNamespace
+
+    from rietx.schemas.params import TieSpec
+    from rietx.strategy.cosited_support import _groups, _tied_source
+
+    (g,) = _groups(weak_fe_cr._model)
+    angles = {f"phases.0.atoms.{j}.moment.dof{k}" for j in (0, 1) for k in (1, 2)}
+    values = dict.fromkeys([*PAIR, *angles], 1.0)
+    ties = {PAIR[1]: TieSpec(terms=[(PAIR[0], 1.0)], user=True)}
+    ref = SimpleNamespace(_ties=ties)
+    assert _tied_source(ref, g, {PAIR[0]}, set(PAIR), values) == PAIR[0]
+    moving = {*PAIR, *angles}
+    assert _tied_source(ref, g, {PAIR[0], *angles}, moving, values) is None
+    for k in (1, 2):
+        ties[f"phases.0.atoms.1.moment.dof{k}"] = TieSpec(
+            terms=[(f"phases.0.atoms.0.moment.dof{k}", 1.0)], user=True)
+    assert _tied_source(ref, g, {PAIR[0]}, moving, values) == PAIR[0]
+
+
 def test_the_profile_holds_the_directions_the_fit_held(weak_fe_cr, axis_fe_cr):
     """Round 5, finding 2 of #1725: the |M| profile's model is the fitted one.
     A fit that freed only the moduli (``PLAN``) leaves the direction angles
