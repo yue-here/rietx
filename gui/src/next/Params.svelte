@@ -884,7 +884,7 @@
       const why = `One set_vary on ${glob}, one history node`;
       return [
         { id: "free", label: bulkLabel("Free", bulk.toFree), disabled: busy || !bulk.toFree, title: why },
-        { id: "fix", label: bulkLabel("Fix", bulk.toFix), disabled: busy || !bulk.toFix, title: why },
+        { id: "fix", label: bulkLabel("Stop refining", bulk.toFix), disabled: busy || !bulk.toFix, title: why },
       ];
     }
     if (m.kind === "instrument") {
@@ -2197,7 +2197,7 @@
       aria-label="refine"
       onmousedown={(e) => boxDown(e, row, column)}
       onclick={(e) => boxClick(e, row, column)}
-      title={varyOf(row, varyEdits) ? "Fix this parameter" : "Refine this parameter"} />
+      title={varyOf(row, varyEdits) ? "Stop refining this parameter" : "Refine this parameter"} />
   {:else}
     <!-- no checkbox: a control that errors on click is worse than an absent
          one, and the mark says which reason holds it (WP-1214) -->
@@ -2278,7 +2278,7 @@
           use:indeterminate={state}
           onclick={(e) => setVary(g.members.filter((m) => !isHeld(m)),
                                   (e.currentTarget as HTMLInputElement).checked)}
-                                  title={state === true ? "Fix the whole group" : "Refine the whole group"} />
+                                  title={state === true ? "Stop refining the whole group" : "Refine the whole group"} />
       {/if}
     </span>
     <span class="muted hs">{g.summary ?? (g.members.length ? freeIn(g.members) : "")}</span>
@@ -2321,7 +2321,7 @@
       aria-label="refine {atom.label} position"
       onmousedown={(e) => boxDown(e, dof, column)}
       onclick={(e) => boxClick(e, dof, column)}
-      title={varyOf(dof, varyEdits) ? "Fix this position" : "Refine this position"} />
+      title={varyOf(dof, varyEdits) ? "Stop refining this position" : "Refine this position"} />
   {/if}
 {/snippet}
 
@@ -2349,7 +2349,7 @@
               checked={posState === true} use:indeterminate={posState} disabled={busy}
               aria-label="refine every position"
               onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)}
-              title={posState === true ? "Fix every position" : "Refine every position"} />{/if}</span>Position
+              title={posState === true ? "Stop refining every position" : "Refine every position"} />{/if}</span>Position
           </span></th>
           <th></th>
           <th></th>
@@ -2367,14 +2367,14 @@
               checked={occState === true} use:indeterminate={occState} disabled={busy}
               aria-label="refine every occupancy"
               onclick={(e) => setVary(occs, (e.currentTarget as HTMLInputElement).checked)}
-              title={occState === true ? "Fix every occupancy" : "Refine every occupancy"} />{/if}</span>Occ
+              title={occState === true ? "Stop refining every occupancy" : "Refine every occupancy"} />{/if}</span>Occ
           </span></th>
           <th><span class="thc">
             <span class="slot">{#if bisos.length}<input type="checkbox" class="vary"
               checked={bisoState === true} use:indeterminate={bisoState} disabled={busy}
               aria-label="refine every Biso"
               onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)}
-              title={bisoState === true ? "Fix every Biso" : "Refine every Biso"} />{/if}</span>Biso Å²
+              title={bisoState === true ? "Stop refining every Biso" : "Refine every Biso"} />{/if}</span>Biso Å²
           </span></th>
         </tr>
       </thead>
@@ -2457,7 +2457,7 @@
                   checked={tensorState === true} use:indeterminate={tensorState} disabled={busy}
                   aria-label="refine {atom.label}'s whole Uij"
                   onclick={(e) => setVary(tensor, (e.currentTarget as HTMLInputElement).checked)}
-                  title={tensorState === true ? "Fix all of this Uij" : "Refine all of this Uij"} />{/if}<span
+                  title={tensorState === true ? "Stop refining all of this Uij" : "Refine all of this Uij"} />{/if}<span
                   class="muted">{freeIn(adp.dofs)}</span></span>{/if}</td>
                 {#if shown}
                   {#each line as at, j (j)}

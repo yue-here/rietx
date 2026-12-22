@@ -94,7 +94,7 @@ STATES: dict[int, str] = {
 #: each menu that joins it. "Save" became Save a copy…: work saves itself and
 #: there is no Save command (`gui/STYLE.md` § Interaction).
 PALETTE = ["Refine ticked", "Run the stage", "Undo", "Redo",
-           "Stop the run", "Free the filtered parameters", "Fix the filtered parameters",
+           "Stop the run", "Free the filtered parameters", "Stop refining the filtered parameters",
            "Filter the parameters", "Workflow: Peaks and indexing", "Run indexing",
            "Workflow: Series", "Show the report", "Show the history", "Show the Text tab",
            "Edit the instrument…", "Change space group", "Hide the graphs",

@@ -1,6 +1,6 @@
 # WP-2341 — A parameter is refined, fixed or left to the plan, and the model says which
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — part A ready for review (PR #2129); part F (the flags decide what refines, in single, series and joint fits and the GUI) built, reviewed twice and ready for Yue; D8 open; parts B and C open
+Milestone: unscheduled · Status: 🔄 2026-12-22 — part A ready for review (PR #2129); part F (the flags decide what refines, in single, series and joint fits and the GUI) built, reviewed twice and ready for Yue; D8 ruled; parts B and C open
 Depends on: —
 Priority: P2 2026-12-08 — the scoping WP for a silent wrong number on a shipped path (NAC's cell moves 9 esd, `hold` is the workaround); D1, D2, D3, D4(a), D6 call 2 and D7 ruled 2026-12-07 (D6's other five settled by Claude), so parts A and B can start; D4(b) and D5 wait on Yue and gate part C only
 
@@ -499,7 +499,7 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
   Here an earlier stage can put it there with the sample's widths still fixed, and the
   column is nil at zero, so nothing after can say whether the data want it. The restart
   asks once, and the solve returns to zero where they do (corundum).
-  Both rows wait on Yue: neither has his dated approval.
+  Yue approved the order and the restart on 2026-12-22 (§ Rulings).
 - An unticked box in the GUI is a person's "no" until D5 draws three states, so Refine ticked
   runs the ticked rows and does not ask about an unticked background or scale.
 - A calibration arrives fixed: ruled (Q3 below). Named practice: GSAS-II, FullProf.
@@ -510,6 +510,20 @@ None open. The three entries were folded on 2026-12-21: see that day's handover 
 
 ## Rulings
 
+- **2026-12-22, Yue**, on four open calls, each put to him with a lean, verbatim: "Go with your
+  leans." (1) An empty box in the GUI is undecided: Refine ticked leaves the parameter alone, and
+  Run plan may refine it. Its tooltip says "Stop refining", since "Fix" was untrue. (2) The order
+  a fit from the flags frees parameters in. (3) The restart of an S/L at zero in the last stage.
+  (4) D8: `BackgroundManual.from_points` builds undecided heights.
+  **How (4) was applied is narrower than the lean put to him**, which had a point placed in the
+  window start unticked too. Measured after his answer: on the synthetic LaB₆ with broad peaks
+  (`tests/test_background_manual.py`), Refine ticked with the scale, cell and Biso ticked and the
+  placed points not gives the scale 6.4 % low and La's Biso 0.87 against a true 0.30, and says
+  nothing. With the points ticked it gives 0.1 % and 0.29. `fit()` in Python refuses the same case.
+  So the window goes on ticking a placed point, as it ticks every background term it builds, and
+  as he ruled on 2026-12-17 ("A new point starts refined"). He is told, and may reverse it.
+  `from_points` gained the `vary=` its two siblings have. The Console prints it for all three
+  kinds: since part A its line for a Chebyshev or P-spline background had left the tick out.
 - **2026-12-22, Yue**, shown two sketches of the action bar (two buttons, or one button beside a
   choice) with `staged=` in Python, verbatim: "2 buttons look reasonable. Just to confirm, does
   this maintain the Python API as the first class user?" So the bar holds Run plan and Refine
@@ -704,7 +718,8 @@ parameter where it got a plan-decided one before (31 such lines in the docs and 
 
 ### D5. How the GUI draws three states
 
-*Visual, so Yue's.* Today a row has a tick box and, on #2041, a padlock. The natural mapping
+*Visual, so Yue's. What an empty box does was ruled 2026-12-22: it is undecided (§ Rulings).
+How the three states are drawn is open.* Today a row has a tick box and, on #2041, a padlock. The natural mapping
 is tick for refine, padlock for fixed, empty box for left to the plan. Whether an empty box
 should also show that the plan will refine the row is open. Part C brings whole-window
 screenshots of each option before building.
@@ -761,9 +776,10 @@ plan, with the published order as advice. The rest of this item predates it.) If
 
 ### D8. A new manual-background point: set to refine, or left to the plan
 
+***Ruled 2026-12-22: (b), for Python; the window still ticks a placed point (§ Rulings).***
+
 *Raised 2026-12-21 by the session that merged main into part A; its blind check picked the
-other way, and the crux is what a ruling of Yue's means, so it is his.* Open; the branch keeps
-`True` until he rules, and either answer is a one-line change plus four tests.
+other way, and the crux is what a ruling of Yue's means, so it is his.*
 
 **What it is.** A manual background (main's WP-2382) is a set of height points the user
 places on the pattern, joined by straight lines. `BackgroundManual.from_points` builds one,
@@ -1017,6 +1033,11 @@ box beside the first refines everything at once. In Python the same three are `f
   wrote `None` over a padlocked row, so the next plan could free a certified cell. This branch
   caused it: a hold had been a register of its own. A cleared box now passes over a fixed row.
 - **Main merged in** (105 commits). Three benchmark scripts still passed `refit=`; fixed.
+- **Ruled at the end of the session**, all in § Rulings: the empty box, the order, the restart and D8.
+- **CI on `786696f42` failed two tests**, both stale words: a benchmark test read `Setup.refit`, and
+  a `gui/STYLE.md` rule had no marker. Both fixed.
+- **Checked in the window.** A project with nothing ticked: Plan tab, the plan's name, a preset, Run
+  plan. It ran 11 stages and left 14 parameters ticked.
 - **Tests.** The fast suite did not finish here: other sessions' suites held the machine at a load
   of 78, so CI's run on the pushed head is the count to read.
 - **Settled by Claude.** `staged` over `simultaneous`, since one word then has a true and a false
@@ -1027,8 +1048,8 @@ box beside the first refines everything at once. In Python the same three are `f
   A lone stage run marks neither button; the status bar names it.
 - **Measured.** A Suortti roughness freed at b = 0 with `staged=False` is not stuck: its column is
   live and Rwp matches the staged fit.
-- **For Yue: what an empty box means** (D5). It is written as undecided, so Refine ticked leaves the
-  parameter alone and Run plan may free it. The tooltips say "Fix". TOPAS and FullProf keep an
+- **What an empty box means** (D5), ruled the same day: undecided, so Refine ticked leaves the
+  parameter alone and Run plan may free it. The tooltips now say "Stop refining". TOPAS and FullProf keep an
   unmarked parameter fixed; GSAS-II's scripts may free a cleared flag, and keep only a Hold.
 - **Next.** Yue looks at the window and rules the merge of #2464, which changes what `fit()`,
   `Project.fit()` and a series with no plan do. Then F6 to F8.

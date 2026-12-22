@@ -196,8 +196,8 @@ describe("the Parameters panel's menus", () => {
     expect(named("Free 2")).toBeUndefined();
     named("Free or fix")!.click();
     flushSync();
-    expect(menuLabels()).toEqual(["Free all 3", "Fix all 1"]);
-    named("Fix all 1")!.click();
+    expect(menuLabels()).toEqual(["Free all 3", "Stop refining all 1"]);
+    named("Stop refining all 1")!.click();
     for (let i = 0; i < 4; i++) await tick();
     expect(patchParams).toHaveBeenCalledWith({ vary: { "*": false } });
   });

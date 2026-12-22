@@ -1959,7 +1959,7 @@
     { id: "free", label: "Free the filtered parameters", echo: "ref.set_vary(glob, True)", key: keyText("free"),
       disabled: !project || busy || wf !== "refine" || !paramsPanel?.bulkable(true),
       run: () => bulkFromKey(true) },
-    { id: "fix", label: "Fix the filtered parameters", echo: "ref.set_vary(glob, None)", key: keyText("fix"),
+    { id: "fix", label: "Stop refining the filtered parameters", echo: "ref.set_vary(glob, None)", key: keyText("fix"),
       disabled: !project || busy || wf !== "refine" || !paramsPanel?.bulkable(false),
       run: () => bulkFromKey(false) },
     // every edit in the window, the plan's and the peaks' among them (rows 117, 236)

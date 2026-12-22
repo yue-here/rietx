@@ -583,7 +583,8 @@ def _manual(session, project, tt: list[float] | None = None) -> dict:
     points = tt or [float(channels[i]) for i in idx]
     heights = [float(np.interp(t, channels, curve)) for t in points]
     ins = session.instrument()["instrument"]
-    bg = BackgroundManual.from_points(points, heights).model_dump(mode="json")
+    # the window ticks a point a person places (WP-2341 D8)
+    bg = BackgroundManual.from_points(points, heights, vary=True).model_dump(mode="json")
     assert answer.header["manual_seed"]["two_theta"][0] == channels[0]
     return session.instrument_patch({"instrument": {**ins, "background": bg}})
 

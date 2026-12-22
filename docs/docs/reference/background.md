@@ -113,7 +113,7 @@ A curve of fewer than two points, or one whose 2θ values decrease, is refused w
 
 `BackgroundManual` is a manual background: a curve drawn through points you place on the pattern, with a height at each point.
 The curve passes through every height, so the heights are what the fit refines.
-[A manual background](../theory/background.md#a-manual-background) gives the curves and why a placed point starts refined.
+[A manual background](../theory/background.md#a-manual-background) gives the curves and why a placed point should be refined.
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
@@ -121,7 +121,10 @@ The curve passes through every height, so the heights are what the fit refines.
 | `BackgroundManual.heights` | `list[Parameter]` | required | one height per point, in intensity units; paths `instrument.background.h0`, `h1`, … |
 | `BackgroundManual.curve` | `"cubic"` or `"linear"` | `"cubic"` | the natural cubic spline through the heights, or straight lines between neighbouring points |
 
-`BackgroundManual.from_points` builds one from positions and heights in any order, sorted by 2θ, with every height set to refine (`vary=True`), so a plan must free the background at one of its stages.
+`BackgroundManual.from_points` builds one from positions and heights in any order, sorted by 2θ, with every height undecided (`vary=None`).
+Every preset plan refines them.
+A fit that names no plan stops and asks, so pass `vary=True` for one.
+A point placed in the GUI arrives ticked.
 The points must cover the fitted range: a channel outside them is refused at the fit rather than extrapolated.
 A time-of-flight bank refuses a manual background, because it has no 2θ axis to place the points on.
 
@@ -129,7 +132,7 @@ A time-of-flight bank refuses a manual background, because it has no 2θ axis to
 import rietx as rx
 
 bkg = rx.BackgroundManual.from_points([10.0, 30.0, 50.0], [120.0, 100.0, 95.0])
-assert [p.vary for p in bkg.heights] == [True, True, True]
+assert [p.vary for p in bkg.heights] == [None, None, None]
 assert bkg.curve == "cubic"
 ```
 

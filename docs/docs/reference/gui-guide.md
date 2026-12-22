@@ -514,7 +514,7 @@ goes to all of them.
 The filter box (`/`) narrows the tab. Type a word, or a glob such as
 `phases.*.cell.*`; a bare word matches anywhere in a name. The count beside it,
 such as `20 free of 81`, counts what is shown. `⋯` beside it holds `Free all`
-and `Fix all`, each with its count. Each frees or fixes everything the filter
+and `Stop refining all`, each with its count. Each acts on everything the filter
 matches in one `set_vary` call, which is one history node, and so do `f` and
 `x`.
 

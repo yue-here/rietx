@@ -1939,9 +1939,10 @@ class BackgroundManual(Base):
     cubic spline's end conditions are de Boor's (*A Practical Guide to
     Splines*, 1978, ch. IV).
 
-    A height is refined or held one point at a time.  A new point is set to
-    refine (:meth:`from_points`, ``vary=True``: a plan must free it at one of
-    its stages, WP-2341), because a clicked point is an estimate: on broad peaks the troughs still
+    A height is refined or held one point at a time.  A new point is
+    undecided (:meth:`from_points`, ``vary=None``, WP-2341): a named plan
+    refines it, and a fit from the flags asks for an answer.  Refine it, because
+    a clicked point is an estimate: on broad peaks the troughs still
     hold peak tails, and a held curve through them lowered the scale 6 % and
     raised La's Biso 0.6 Å² on a synthetic LaB₆ (WP-2382).  Fix one with
     ``Refinement.set_vary("instrument.background.h3", False)`` or
@@ -1983,9 +1984,9 @@ class BackgroundManual(Base):
 
     @classmethod
     def from_points(cls, two_theta: Sequence[float], heights: Sequence[float], *,
-                    curve: Literal["cubic", "linear"] = "cubic"
-                    ) -> "BackgroundManual":
-        """Points at ``two_theta`` (°) with ``heights``, every height set to refine.
+                    curve: Literal["cubic", "linear"] = "cubic",
+                    vary: bool | None = None) -> "BackgroundManual":
+        """Points at ``two_theta`` (°) with ``heights``, every height set to ``vary``.
 
         Sorted by 2θ here, so points may be given in the order they were placed.
         """
@@ -1998,7 +1999,7 @@ class BackgroundManual(Base):
                 "height per point")
         order = sorted(range(len(two_theta)), key=lambda k: float(two_theta[k]))
         return cls(two_theta=[float(two_theta[k]) for k in order],
-                   heights=[Parameter(value=float(heights[k]), vary=True)
+                   heights=[Parameter(value=float(heights[k]), vary=vary)
                             for k in order],
                    curve=curve)
 
