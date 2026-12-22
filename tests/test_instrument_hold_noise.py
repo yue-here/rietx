@@ -266,6 +266,30 @@ def test_a_phase_whose_peaks_missed_keeps_its_instrument_free(lab6, monkeypatch,
     assert {"instrument.zero_shift", "instrument.profile.w"} <= held["profile"]
 
 
+#: noise draws the two outcome rows below take, and how many must reach the
+#: peaks.  Over 40 draws (seeds 500 to 539) both cases reached them on 39, with
+#: WP-1955's exact width column and with the difference before it (2026-12-22,
+#: macOS arm64), so the bar catches a lost way back and leaves room for an edge
+RATE_SEEDS, RATE_BAR = range(500, 508), 5
+
+
+def _reaches(lab6, case: str, seed: int) -> bool:
+    """Whether the misplaced phase of ``case``, redrawn at ``seed``, ends on
+    its peaks: tutorial 05's 2 % step, or the joint fit with a blank frame."""
+    if case == "series":
+        a = [A_TRUE, 4.1566 * (1 + 5e-6 * 400) * 1.02]
+        patterns = [_pattern(lab6, v, seed=seed + 100 * k) for k, v in enumerate(a)]
+        series = rx.SequentialRefinement(
+            _with_cell(lab6, 4.1566 * 1.001), _start_instrument()).fit(
+                patterns, plan="mccusker_default", x=[600.0, 700.0], x_label="T (K)")
+        return series.entries[1].statistics.rwp < 0.06
+    data = [_pattern(lab6, A_TRUE, seed=seed), _pattern(lab6, A_TRUE, seed=3, scale=0.0)]
+    result = rx.JointRefinement([_with_cell(lab6, A_TRUE / 1.02) for _ in data],
+                                [_start_instrument() for _ in data]).fit(
+                                    data, plan="mccusker_default")
+    return result.patterns[0].statistics.rwp < 0.06
+
+
 def test_the_tutorials_step_declines_the_hold_at_the_warm_answer(lab6, monkeypatch,
                                                                  no_check):
     """Tutorial 05's jump, under the tutorial's plan (``mccusker_default``, no
@@ -273,12 +297,11 @@ def test_the_tutorials_step_declines_the_hold_at_the_warm_answer(lab6, monkeypat
     before any walk, and both runs reach it in the same state: the check
     declines the hold there, and without it the hold is made.
 
-    Which rung then reaches the step is a landing and is pinned nowhere.  With
-    WP-1955's exact Gaussian width column (2026-12-20), over eight starts with
-    W moved by k·1e-14, the check's run reached Rwp 0.039 on all eight, seven
-    by the warm rung and one by ``warm_staged``; without it seven ended at
-    Rwp 0.94 to 2.04 and one reached 0.039.  Before that column the warm rung
-    took all eight and the run without the check reached none."""
+    Which rung then reaches the step is a landing, and rounding decides it:
+    over 100 noise draws the warm rung alone reached it on 33 with WP-1955's
+    exact Gaussian width column and on 44 before, and the series on 94 and 95
+    (2026-12-22).  :func:`test_a_free_instrument_finds_missed_peaks_at_a_rate`
+    keeps the outcome."""
     a = [A_TRUE, 4.1566 * (1 + 5e-6 * 400) * 1.02]
     patterns = [_pattern(lab6, a[0], seed=14), _pattern(lab6, a[1], seed=15)]
 
@@ -325,13 +348,10 @@ def test_a_joint_fit_with_one_misplaced_and_one_blank_histogram(lab6, no_check):
     free to reach the peaks.  Without the check the misplaced pattern's zero
     shift and W are held too.
 
-    Whether the free pattern then finds its peaks is a landing and is pinned
-    nowhere.  With WP-1955's exact Gaussian width column (2026-12-20), over 24
-    starts with W moved by k·1e-14, the check's run reached the cell (Rwp
-    0.041) on 13; before that column it reached it on all 24.  Over 40 noise
-    draws at one start it reached it on 34, against 35 before, so this draw
-    moved to a basin's edge and the rate did not.  Without the check, eight
-    starts ended at Rwp 0.91 to 0.96 on seven and 0.045 on one."""
+    Whether the free pattern then finds its peaks is a landing.  This draw sits
+    on a basin's edge with WP-1955's exact Gaussian width column, where a start
+    moved by 1e-14 decides it, and the rate over draws did not move:
+    :func:`test_a_free_instrument_finds_missed_peaks_at_a_rate`."""
     data = [_pattern(lab6, A_TRUE, seed=14), _pattern(lab6, A_TRUE, seed=3, scale=0.0)]
 
     def run():
@@ -354,6 +374,15 @@ def test_a_joint_fit_with_one_misplaced_and_one_blank_histogram(lab6, no_check):
     assert "pattern.0.instrument.zero_shift" in held["zero"]
     assert {"pattern.0.instrument.zero_shift",
             "pattern.0.instrument.profile.w"} <= held["profile_w"]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("case", ["series", "joint"])
+def test_a_free_instrument_finds_missed_peaks_at_a_rate(lab6, case):
+    """The outcome the two tests above leave out, over noise draws rather than
+    one, since one draw can sit on a basin's edge."""
+    reached = [_reaches(lab6, case, seed) for seed in RATE_SEEDS]
+    assert sum(reached) >= RATE_BAR, reached
 
 
 # ---- a blank frame ----------------------------------------------------------
