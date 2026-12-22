@@ -195,6 +195,74 @@ def test_the_same_phases_are_silent_with_the_fix(build):
     assert validate_magnetic_phase(build()) == []
 
 
+def _supercell_child() -> rx.Phase:
+    """Pbcm on k = (½, 0, ½): the child cell 2a, b, a+c states its metric through
+    ``Phase.parent_cell``, whose strains are counted for the child's own group."""
+    from test_magnetic_supercell_carrier import HALF_A_HALF_C, _child, pbcm_parent
+
+    child = _child(pbcm_parent(), HALF_A_HALF_C)
+    assert child.parent_cell is not None
+    return child
+
+
+def _with_modes() -> rx.Phase:
+    """NaTaO₃ P4/mbm on one displacive mode, with a moment on Ta's site."""
+    from test_distortion_block import _phase
+
+    from rietx.crystallography.magnetic.isotropy import candidates
+    from rietx.crystallography.magnetic.supercell import magnetic_supercell
+
+    nuclear = _phase()
+    group = candidates("P 4/m b m", (0.0, 0.0, 0.0), (0, 0, 0)).candidates[0]
+    magnetic = magnetic_supercell(
+        nuclear.model_copy(update={"distortion_modes": None}), group,
+        magnetic_species="Ta", ion="Fe3+", magnitude=2.0).phase
+    return magnetic.model_copy(update={"distortion_modes": nuclear.distortion_modes})
+
+
+def _with_a_rigid_body() -> rx.Phase:
+    from test_rigid_body import body_from_atoms
+
+    group = MagneticSymmetry(operations=["x,y,z,+1", "-x,-y,-z,+1"])
+    carbons = [rx.Atom(label=f"A{i}", species="C", x=Parameter(value=0.2 + 0.07 * i),
+                       y=Parameter(value=0.2 + 0.03 * i * i), z=Parameter(value=0.4 - 0.05 * i))
+               for i in range(4)]
+    phase = rx.Phase(name="body", space_group="P -1", cell=_cell(9.0),
+                     atoms=[_mn(), *carbons], magnetic_symmetry=group)
+    body = body_from_atoms(phase, [a.label for a in carbons], "four")
+    return phase.model_copy(update={"rigid_bodies": [body]})
+
+
+def _with_extracted_intensities() -> rx.Phase:
+    return rx.Phase.model_validate({
+        **primitive_in_body_centred().model_dump(), "intensities": "extracted",
+        "extracted_intensities": {"hkl": [(0, 0, 2), (1, 0, 1)], "f_squared": [1.0, 2.0]}})
+
+
+@pytest.mark.parametrize("build", [_supercell_child, _with_modes, _with_a_rigid_body,
+                                   _with_extracted_intensities])
+def test_a_phase_with_a_derived_cell_or_placed_atoms_is_checked_too(build, monkeypatch):
+    """A record that names the asymmetric unit's atoms or reflections, or derives
+    the cell for the child's group, has no P 1 statement.  Left on the P 1 list it made the
+    comparison raise, and both gates read that as "no model to compare" and let
+    the phase through unchecked.  The fault is a magnetic intensity 1 % too
+    strong on every group but P 1, so only a comparison that ran can see it."""
+    from rietx.crystallography.magnetic import validate
+
+    phase = build()
+    assert validate_magnetic_phase(phase) == []
+    real = validate._line_intensities
+
+    def one_per_cent_strong(phase, *args):
+        d, hkl, nuclear, magnetic = real(phase, *args)
+        return d, hkl, nuclear, magnetic * (1.0 if phase.space_group == "P 1" else 1.01)
+
+    monkeypatch.setattr(validate, "_line_intensities", one_per_cent_strong)
+    assert _codes(validate_magnetic_phase(phase)) == ["MAGNETIC_P1_MISMATCH"]
+    with pytest.raises(ValueError, match="Refinement refuses phase"):
+        rx.Refinement(rx.Structure(phases=[phase]), _instrument())
+
+
 def test_a_consistent_magcif_reads_silent(tmp_path):
     found: list = []
     _read(MNF2, tmp_path, found)
