@@ -177,6 +177,15 @@ FEATURES: dict[str, Feature] = {
         ),
         theory=("profiles § Monochromator box (flat-topped lines)",),
     ),
+    "exponential_tail": Feature(
+        "One-sided tail: the pseudo-Voigt convolved with a truncated exponential whose length is a peak equation",
+        theory=(
+            "tail § The kernel and its extent",
+            "tail § The convolved line",
+            "tail § Near zero extent",
+            "tail § What a tail changes beside the line",
+        ),
+    ),
     "bragg_intensities": Feature(
         "Bragg intensities: structure factor, X-ray f0, occupancy, Lorentz-polarisation, Rietveld mode",
         parameters=(
@@ -223,6 +232,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "intensities § Debye-Waller factors and ADP representations",
             "intensities § How large a $B$ can be",
+            "intensities § A split site or one elongated atom",
         ),
     ),
     "atomic_coordinates": Feature(
@@ -434,6 +444,15 @@ FEATURES: dict[str, Feature] = {
         ),
         theory=(
             "background § A measured background",
+        ),
+    ),
+    "manual_background": Feature(
+        "A manual background through user-placed points",
+        parameters=(
+            "instrument.background.h*",
+        ),
+        theory=(
+            "background § A manual background",
         ),
     ),
     "background_estimation": Feature(

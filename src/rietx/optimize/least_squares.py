@@ -1821,6 +1821,15 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                 if pp.box is not None:
                     box1 = model._gather_box(lay, values_p, peaks_p)
                     c_b = np.where(pair, pp.inten * ((box1 - pp.box) / h), 0.0)
+                # WP-2351: the tail extent, the same fifth slot under the
+                # instrument's tail (never both: ``compile_model``).  It moves
+                # with the tail equation's coefficients and, through the
+                # drawn 2θ the equation reads, with everything that moves a
+                # peak, so every chained column carries it
+                c_t = None
+                if pp.tail is not None:
+                    tail1 = model._gather_tail(lay, values_p, peaks_p)
+                    c_t = np.where(pair, pp.inten * ((tail1 - pp.tail) / h), 0.0)
             if tangent is not None and component == 0:
                 # the nuclear family's widths are the ones Λ(hkl) moves; a
                 # magnetic family is indexed by its own reflections
@@ -1832,7 +1841,8 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
             for coef, plane, what in ((c_p, pp.d_pos, "position"),
                                       (c_g, pp.d_gamma, "width"),
                                       (c_e, pp.d_eta, "mixing"),
-                                      (c_b, pp.d_box, "box width")):
+                                      (c_b, pp.d_box, "box width"),
+                                      (c_t, pp.d_tail, "tail extent")):
                 if coef is not None and np.any(coef != 0.0):
                     _require_basis(plane, path, what)
                     terms.append((coef, plane))
@@ -2332,7 +2342,13 @@ def _instrument_equation_column(model: CompiledModel, bases: DerivativeBases,
     carries it onto the pattern, as :func:`_peak_equation_column` carries
     a phase's own shift.  ``None`` where the partials decline, and the
     caller then takes the scalar chain.
+
+    A coefficient of the instrument's ``tail_extent`` equation takes
+    :func:`_tail_equation_column` instead (WP-2351).
     """
+    if model.inst_tail is not None and any(
+            p == path for _n, p in model.inst_tail.paths):
+        return _tail_equation_column(model, bases, values, path)
     partials = model.instrument_equation_partials(values, path)
     if partials is None:
         return None
@@ -2349,6 +2365,54 @@ def _instrument_equation_column(model: CompiledModel, bases: DerivativeBases,
         if np.any(coef != 0.0):
             _require_basis(pp.d_pos, path, "position")
             terms.append((coef, pp.d_pos))
+        parts.append((lay, terms))
+    return _accumulate(len(model.tt), parts)
+
+
+def _tail_equation_column(model: CompiledModel, bases: DerivativeBases,
+                          values: dict[str, float],
+                          path: str) -> np.ndarray | None:
+    """∂y/∂c for one coefficient c of the instrument's ``tail_extent``
+    equation, exact (WP-2351).
+
+    The extent m is the equation read at each line's drawn 2θ
+    (:meth:`~rietx.model.forward.CompiledModel.tail_extents`), and nothing
+    else reads a tail coefficient: the drawn position, the widths and the
+    intensity do not move with it.  So ∂y/∂c = Σ I·(∂m/∂c)·∂Ω/∂m, with
+    ∂m/∂c the expression's exact gradient
+    (:meth:`~rietx.params.expression.Expression.gradient`, a table's segment
+    slope included) at the rows' positions, and ∂Ω/∂m the ``d_tail`` plane.
+    A row whose position or extent is not finite draws extent 0 and gets a
+    zero coefficient, as
+    :meth:`~rietx.model.forward.CompiledModel.tail_extents` gives it.  ``None`` where a
+    phase draws its magnetic component on its own family (a second set of
+    positions), and the caller then takes the scalar chain.
+    """
+    eq = model.inst_tail
+    names = [name for name, _ in eq.paths]
+    k = next(i for i, (_, p) in enumerate(eq.paths) if p == path)
+    if any(model.mag_split(ip) for ip in range(len(model.phases))):
+        return None
+    coefficients = eq.coefficient_values(values)
+    parts = []
+    for pp in bases.planes:
+        lay = pp.layout
+        if not len(lay.i0):
+            continue
+        finite = pp.finite & np.isfinite(pp.pos)
+        safe = np.where(finite, pp.pos, 0.0)
+        m, grads = eq.expression.gradient(
+            {"theta": np.radians(0.5 * safe), "two_theta": safe, **coefficients},
+            names)
+        m = np.broadcast_to(m, safe.shape)
+        g = np.broadcast_to(grads[k], safe.shape)
+        with np.errstate(invalid="ignore"):
+            coef = np.where(finite & np.isfinite(m) & np.isfinite(g),
+                            pp.inten * g, 0.0)
+        terms = []
+        if np.any(coef != 0.0):
+            _require_basis(pp.d_tail, path, "tail extent")
+            terms.append((coef, pp.d_tail))
         parts.append((lay, terms))
     return _accumulate(len(model.tt), parts)
 
@@ -2383,7 +2447,7 @@ def _pawley_intensity_columns(model: CompiledModel, bases: DerivativeBases,
     Σ_lines w_l·Ω_lk on the reflection's window (the same argument as the
     background coefficients — take the exact column, never FD).  The overlap
     restraint rows are ∂(R·I)/∂I = R, appended below the data (and background
-    penalty) rows.
+    penalty) rows, then the intensity-penalty diagonal (WP-2368).
     """
     n_lines = len(model.line_wavelengths)
     w_lines = [values[f"instrument.source.lines.{il}.weight"] for il in range(n_lines)]
@@ -2400,12 +2464,17 @@ def _pawley_intensity_columns(model: CompiledModel, bases: DerivativeBases,
         col, share = pb.refl_col[r0:r1], pb.share[r0:r1]
         for (il, k, i0, i1, omega, *_rest) in bases.entries[ip]:
             J[i0:i1, n_table + col[k]] += -sqrt_w[i0:i1] * (w_lines[il] * share[k] * omega)
+    n_res = 0
     if model.pawley.restraint is not None:
         # bound the write to exactly the Pawley-restraint stripe: soft-restraint
         # rows (WP-0406) sit below it when a Rietveld phase beside a Pawley
         # one carries restraints (WP-2321)
         n_res = model.pawley.restraint.shape[0]
         J[n_below:n_below + n_res, n_table:] = model.pawley.restraint
+    if pb.penalty_cols is not None:
+        # the intensity-penalty rows (WP-2368): a diagonal below the restraint
+        k = len(pb.penalty_cols)
+        J[n_below + n_res + np.arange(k), n_table + pb.penalty_cols] = pb.penalty_scale
 
 
 #: Largest fraction of the Pawley intensity block's entries that may be
@@ -2459,10 +2528,17 @@ def _pawley_tail_pattern(model: CompiledModel) -> tuple[np.ndarray, np.ndarray]:
                     + np.arange(int(width.sum()), dtype=np.intp) - first)
         # a reflection's column: its own, or its merged group's (WP-2315)
         cols.append(np.repeat(pb.refl_col[r0 + lay.k.astype(np.intp)], width))
+    n_res = 0
     if model.pawley.restraint is not None:
+        n_res = model.pawley.restraint.shape[0]
         r_rows, r_cols = np.nonzero(model.pawley.restraint)
         rows.append(pawley_blk.start + r_rows.astype(np.intp))
         cols.append(r_cols.astype(np.intp))
+    if pb.penalty_cols is not None:
+        # the intensity-penalty diagonal below the restraint rows (WP-2368)
+        rows.append(pawley_blk.start + n_res
+                    + np.arange(len(pb.penalty_cols), dtype=np.intp))
+        cols.append(pb.penalty_cols)
     row = np.concatenate(rows) if rows else np.zeros(0, dtype=np.intp)
     col = np.concatenate(cols) if cols else np.zeros(0, dtype=np.intp)
     # column-major and without repeats: two lines' windows of one reflection
@@ -2904,6 +2980,14 @@ def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
                         box1 = _gather_columns(
                             lay, [(b,) for b in boxes], 0, len(ks))
                         c_b = np.where(pair, pp.inten * ((box1 - pp.box) / h), 0.0)
+                    # WP-2351: the tail extent in the same slot, read off the
+                    # same positions (``tail_extents`` evaluates the equation
+                    # elementwise, so it broadcasts over the column axis too)
+                    if pp.tail is not None:
+                        tails = model.tail_extents(batch_values, peaks_p)
+                        tail1 = _gather_columns(
+                            lay, [(t,) for t in tails], 0, len(ks))
+                        c_b = np.where(pair, pp.inten * ((tail1 - pp.tail) / h), 0.0)
                 for j, k in enumerate(ks):
                     blocks[ip, component, k] = (
                         pp, d_i[j], c_p[j], c_g[j], c_e[j],
@@ -2920,10 +3004,13 @@ def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
                 terms = []
                 if np.any(d_i != 0.0):
                     terms.append((d_i, pp.omega))
+                # the fifth slot is the box's or the tail's, never both
+                fifth = ((pp.d_box, "box width") if pp.box is not None
+                         else (pp.d_tail, "tail extent"))
                 for coef, plane, what in ((c_p, pp.d_pos, "position"),
                                           (c_g, pp.d_gamma, "width"),
                                           (c_e, pp.d_eta, "mixing"),
-                                          (c_b, pp.d_box, "box width")):
+                                          (c_b, *fifth)):
                     if coef is not None and np.any(coef != 0.0):
                         _require_basis(plane, path, what)
                         terms.append((coef, plane))
@@ -5128,7 +5215,7 @@ def _table_part(jac, n_table: int, n_maps: list[int]):
     if isinstance(jac, BlockJacobian):
         return BlockJacobian([b[:, :k] for b, k in zip(jac.blocks, n_maps, strict=True)],
                              [c[:k] for c, k in zip(jac.col_maps, n_maps, strict=True)],
-                             jac.n_data, jac.n_pen, n_table)
+                             jac.n_data, jac.n_pen, n_table, n_restr=jac.n_restr)
     return np.asarray(jac)[:, :n_table]
 
 

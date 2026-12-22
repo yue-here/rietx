@@ -1056,7 +1056,8 @@ def _background_unseeded(background) -> bool:
     PbSO₄ the two starts reach one cell and one ranking (:func:`_prefit`).
 
     Only the two coefficient-only kinds can be unseeded; a fixed or measured
-    curve is the caller's declaration and is never replaced.
+    curve, and a manual background's placed points, are the caller's
+    declaration and are never replaced.
     """
     if getattr(background, "kind", None) not in ("chebyshev", "pspline"):
         return False
