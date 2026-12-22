@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), R11 in a joint fit and the joint re-solve (wait on #2018), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
+Milestone: unscheduled · Status: 🔄 2026-12-22 — loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), R11 in a joint fit and the joint re-solve (free to start: #2018 merged 2026-12-22), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -865,7 +865,8 @@ what it costs here.
       After it merges, measure first: build only if a real joint fit's
       `window_loss` passes its tolerance. A form covering time-of-flight
       windows goes to Mike. Settled by Claude under Rule 5 *Direction* and
-      `/pr-review`'s contributor order, checked blind (handover, 2026-12-20).*
+      `/pr-review`'s contributor order, checked blind (handover, 2026-12-20).
+      2026-12-22: #2018 merged, so the measurement can start.*
 - [x] The Stephens cone's step on a large Pawley block. On the user's case the
       Stephens fit spends 84 % of its time in `scipy.optimize.nnls`, inside the
       least-distance problem `lm._solve_constrained_step` builds over every
@@ -966,7 +967,8 @@ what it costs here.
       and the joint diagnostics wiring, and may bring time-of-flight widths
       into each pattern's σ². Settled by Claude under `/pr-review`'s
       contributor order, checked blind; build it if #2018 stalls a week while
-      a joint Stephens user exists (handover, 2026-12-20).*
+      a joint Stephens user exists (handover, 2026-12-20).
+      2026-12-22: #2018 merged, so this can start.*
 - [x] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
       *Done 2026-12-10 (measurement runner): none of the three finished a stage
@@ -1007,6 +1009,13 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-22 (2nd session) — PR #2018 merged, so the two joint-fit items can start
+
+PR #2018, the joint fit over time-of-flight banks, merged at 19:43 UTC as `6d442fb57`. The two
+joint-fit items waited on it alone. No code was read against the merged joint runner, so each item
+begins by checking its premise there. *Next:* the 2026-12-20 entry's list, whose item 2 is no
+longer blocked. Recorded by a ghostshift runner in PR #2518.
 
 ### 2026-12-22 — PR #2410 merged
 
