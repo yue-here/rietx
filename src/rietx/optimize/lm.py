@@ -1209,7 +1209,9 @@ def _solve_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndarray,
     the largest, carried 1e-6 of such a parameter, and the bounded solve moved
     it by 0.25, onto its bound.  MINPACK gives it the same zero (Moré 1978):
     its pivoted QR orders the column last and sets every component past the
-    rank to zero.
+    rank to zero.  GSAS-II drops a parameter whose diagonal is zero from the
+    solve too (``docs/practice.md``).  The parameter stays free, and moves
+    from the first iteration at which the residual depends on it.
 
     **Above** :data:`BVLS_MAX_COLUMNS` the step is projected conjugate
     gradients (:func:`.bccg.projected_cg`, WP-1953) on the same scaled model

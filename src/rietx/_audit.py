@@ -4028,20 +4028,21 @@ ROWS: tuple[Row, ...] = (
                   "(NIST LaB6, GSAS-II FAP, CPD corundum, fluorite, zincite), every Biso, scale "
                   "and b within 2.7e-3 of the smaller esd (tests/test_seed_invariance.py). "
                   "Pitschke's c: start-invariant from 0.3 and 0 on the same five since WP-2412, "
-                  "within 0.039 plain esd (2026-12-22); before it, rounding moved tau at c = 0, "
-                  "corundum's Biso moved by up to 0.8 esd and WP-2002 had zincite land in the "
-                  "turned-over regime (scale x2.1, ROUGHNESS_OUTSIDE_REGIME), which a tau "
-                  "started at 0.3 still reaches; no program supplies a Pitschke start (FullProf's examples start at "
+                  "within 0.039 plain esd (2026-12-22, Windows x86-64); before it, rounding moved "
+                  "tau at c = 0 and corundum's Biso by up to 0.8 esd. WP-2002 recorded zincite "
+                  "once in the turned-over regime from 0 (scale x2.1, ROUGHNESS_OUTSIDE_REGIME), "
+                  "not reproduced since; a tau started at 0.3 reaches both; no program supplies a Pitschke start (FullProf's examples start at "
                   "1.2-1.5; docs/practice.md). Since B14 the field also records "
                   "Stage.strain_seed's Stephens rows, whose start is STRAIN_SEED_PPM's row"),
         grounds=("The seeding action is the stage's, recorded in the field, except the axial "
                  "lift, which is the runner's own and fires on every stage that newly frees a "
-                 "ratio on zero (WP-1955, amended for the review of #1372); both starts are "
+                 "ratio on zero (WP-1955, amended for the review of #1372); both strengths' starts are "
                  "answer-invariant, and Pitschke's stays at 0.3 because from 0.3 the fit reached "
                  "the switched-off branch inside the model's valid range when from 0 it reached "
                  "a lower chi2 the model flags as invalid (the sixth round's Q3, ruled (c) "
                  "2026-10-21: one number in the code, the two models recorded apart); since "
-                 "WP-2412 the two starts agree and nothing measured favours another value."),
+                 "WP-2412 the two starts agree and nothing measured favours another value; at c = 0 "
+                 "tau has no effect, so a start off zero lets the data weigh both."),
         approved="2026-10-21"),
     Row("rietx.schemas.results.StageResult.moment_angle_tests", "action", tier=3, ambiguity=1,
         evidence=("WP-1929: two-site Pnma moduli 0.0015/0.0011 mu_B with the angle columns out, "
@@ -9275,10 +9276,10 @@ ROWS: tuple[Row, ...] = (
                   "(NIST LaB6, GSAS-II FAP, CPD corundum, fluorite, zincite), every Biso, scale "
                   "and b within 2.7e-3 of the smaller esd (tests/test_seed_invariance.py). "
                   "Pitschke's c: start-invariant from 0.3 and 0 on the same five since WP-2412, "
-                  "within 0.039 plain esd (2026-12-22); before it, rounding moved tau at c = 0, "
-                  "corundum's Biso moved by up to 0.8 esd and WP-2002 had zincite land in the "
-                  "turned-over regime (scale x2.1, ROUGHNESS_OUTSIDE_REGIME), which a tau "
-                  "started at 0.3 still reaches; no program supplies a Pitschke start (FullProf's examples start at "
+                  "within 0.039 plain esd (2026-12-22, Windows x86-64); before it, rounding moved "
+                  "tau at c = 0 and corundum's Biso by up to 0.8 esd. WP-2002 recorded zincite "
+                  "once in the turned-over regime from 0 (scale x2.1, ROUGHNESS_OUTSIDE_REGIME), "
+                  "not reproduced since; a tau started at 0.3 reaches both; no program supplies a Pitschke start (FullProf's examples start at "
                   "1.2-1.5; docs/practice.md); suggest.SUGGEST_SEED_ROUGHNESS and "
                   "viz.compare's two roughness variants take it by reference since the B14 lift"),
         grounds=("Both starts are answer-invariant, and Pitschke's stays at 0.3 because from "
@@ -9286,7 +9287,8 @@ ROWS: tuple[Row, ...] = (
                  "when from 0 it reached a lower chi2 the model flags as invalid (the sixth "
                  "round's Q3, ruled (c) 2026-10-21: one number in the code, the two models "
                  "recorded apart); since WP-2412 the two starts agree and nothing measured "
-                 "favours another value."),
+                 "favours another value; at c = 0 tau has no effect, so a start off zero lets the "
+                 "data weigh both."),
         approved="2026-10-21"),
     Row("rietx.strategy.staged.STEPHENS_CONE_TOL", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: absorbs last-bit disagreement between the solver's and the "
