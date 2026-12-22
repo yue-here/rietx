@@ -1631,6 +1631,38 @@ def test_a_cut_unit_dedups_no_further_than_its_ranking_needs(monkeypatch, engine
     assert [c.cell for c in cut.candidates] == [c.cell for c in full.candidates]
 
 
+def test_svd_cut_on_its_last_rung_does_not_claim_the_whole_ladder(monkeypatch):
+    """WP-2383: a budget that expired before the last rung's second round broke
+    out of the round only, and the unit read ``search_complete`` with 450 of its
+    460 trials run.  Counted: the budget expires on the unit's last read of it.
+    """
+    from rietx.indexing import svd
+
+    state = {"reads": 0, "trials": 0, "stop": None}
+
+    class CountedBudget(Budget):
+        def expired(self) -> bool:
+            state["reads"] += 1
+            return state["stop"] is not None and state["reads"] >= state["stop"]
+
+    real_trial = svd.svd_trial
+
+    def trial(*args, **kw):
+        state["trials"] += 1
+        return real_trial(*args, **kw)
+
+    monkeypatch.setattr(svd, "Budget", CountedBudget)
+    monkeypatch.setattr(svd, "svd_trial", trial)
+    peaks, _cell = synthetic_peaks("hexagonal")
+    whole = svd.search_svd(peaks, spec=spec_for("hexagonal"))
+    assert whole.search_complete["hexagonal"] and whole.candidates
+    trials = state["trials"]
+    state.update(stop=state["reads"], reads=0, trials=0)
+    cut = svd.search_svd(peaks, spec=spec_for("hexagonal"))
+    assert state["trials"] < trials, state
+    assert not cut.search_complete["hexagonal"]
+
+
 def test_the_fast_dedup_groups_exactly_as_the_plain_pass(monkeypatch):
     """WP-1509: ``dedup_groups``' verdict cache and volume index change no group.
 

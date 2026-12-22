@@ -844,8 +844,12 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
                 if score > best_score:
                     best_af, best_score = out.af, score
             for _ in range(n2 - 1):
-                if best_af is None or budget.expired():
+                if best_af is None:
                     break
+                # returned, not broken out of: on the last rung nothing after
+                # it reads the budget, and the unit would claim a whole ladder
+                if budget.expired():
+                    return found, _stats(calls, budget, zes), False
                 theta = np.linalg.lstsq(basis.T, best_af, rcond=None)[0]
                 for k in range(n1):
                     # Coelho Table 2 step (ii): R uniform on
