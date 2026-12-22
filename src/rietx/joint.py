@@ -3513,9 +3513,9 @@ class JointRefinement:
                 diags.extend(_pawley_unresolved_diagnostics(model, struct))
                 diags.extend(_pawley_off_data_diagnostics(model, struct))
             # specimen absorption, per pattern — each may sit at its own
-            # wavelength and geometry, hence its own µR/µt.  Only the failure
-            # modes are surfaced here; the applied value lives on
-            # ``fitted_instruments[h]``.
+            # wavelength and geometry, hence its own µR/µt.  The record goes on
+            # ``PatternResult.absorption``, as the single fit's does on the
+            # result; the diagnostics are its failure modes.
             absorption = _absorption_record(model, self._mu_r_source[h],
                                             self._mu_r_skipped[h], values)
             if absorption is not None:
@@ -3617,7 +3617,7 @@ class JointRefinement:
                 sigma=model.sigma.tolist(),
                 ticks=ticks, tick_hkl=tick_hkl,
                 radiation=_radiation(model, values),
-                qpa=qpa,
+                qpa=qpa, absorption=absorption,
                 # per pattern, like the QPA and the absorption record above:
                 # the partition is of *this* pattern's counts, so a joint fit
                 # has one structure R per pattern, not a pooled one

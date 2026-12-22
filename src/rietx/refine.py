@@ -13408,14 +13408,15 @@ def _dispersion_diagnostics(structure: Structure,
     where the table is wrong in principle) both leave a fit whose intensities
     are knowingly mis-scaled.  The size reported is the change in |f|² at sinθ/λ = 0,
     ((Z + f′)² + f″²)/Z², which is the fraction by which every reflection of
-    that species' contribution is mis-scaled, for every element, largest
-    first.  One ``info`` record with no threshold (WP-2005, settled
+    that species' contribution is mis-scaled, for every element the table
+    holds at this wavelength, largest first; an element it does not hold there
+    (on an absorption edge, or off the table) is named as such, because its
+    change is unknown and near an edge is the largest.  One ``info`` record with no threshold (WP-2005, settled
     2026-11-22): the 2 % and 5 % that once decided whether it fired and at
     which level were rietx's own, and whether a given change matters is the
     caller's to weigh against the number they quote.  A refinement is never blocked
-    by a lookup failure here: an untabulated element or an on-edge wavelength
-    is skipped, because enabling the block is what should raise, not
-    describing it.
+    by a lookup failure here, because enabling the block is what should raise,
+    not describing it.
     """
     import gemmi
 
@@ -13432,28 +13433,38 @@ def _dispersion_diagnostics(structure: Structure,
         return []
     lam = instrument.source.primary_wavelength
     effects: dict[str, float] = {}
+    unknown: list[str] = []
     for phase in structure.phases:
         for atom in phase.atoms:
             try:
                 sym = normalize_element(atom.species)
-                if sym in effects:
-                    continue
                 z = float(gemmi.Element(sym).atomic_number)
-                fp, fpp = dispersion(sym, lam)
             except (KeyError, ValueError):
                 continue
-            if z <= 0.0:
+            if sym in effects or sym in unknown or z <= 0.0:
+                continue
+            try:
+                fp, fpp = dispersion(sym, lam)
+            except (KeyError, ValueError):
+                unknown.append(sym)
                 continue
             effects[sym] = abs(((z + fp) ** 2 + fpp ** 2) / z ** 2 - 1.0)
-    if not effects:
+    if not effects and not unknown:
         return []
-    worst = max(effects.values())
-    named = ", ".join(f"{s} {v:.1%}" for s, v in
-                      sorted(effects.items(), key=lambda kv: -kv[1]))
+    says = []
+    if effects:
+        named = ", ".join(f"{s} {v:.1%}" for s, v in
+                          sorted(effects.items(), key=lambda kv: -kv[1]))
+        says.append(f"At lambda = {lam:.5f} A it would change |f|^2 at "
+                    f"sin(theta)/lambda = 0 by {named}.")
+    if unknown:
+        says.append(f"For {', '.join(unknown)} the table has no value at "
+                    f"lambda = {lam:.5f} A (an absorption edge, or a "
+                    "wavelength off the table), so the change is not known.")
     return [Diagnostic(
-        level="info", code="DISPERSION_NEGLECTED", value=worst,
-        message=(f"Anomalous scattering is off. At lambda = {lam:.5f} A it "
-                 f"would change |f|^2 at sin(theta)/lambda = 0 by {named}."),
+        level="info", code="DISPERSION_NEGLECTED",
+        value=None if unknown else max(effects.values()),
+        message="Anomalous scattering is off. " + " ".join(says),
         suggestion="Restore it with Dispersion(). If the wavelength sits in "
                    "an absorption-edge interval, supply the measured pair "
                    "through Dispersion.overrides instead.",
@@ -14308,13 +14319,13 @@ def _air_scatter_chi2_share(model: CompiledModel, values: dict[str, float],
     This reads the fit's whole residual, as a one-column score test.  With r
     the weighted residual, penalty rows appended, and a the weighted 1/(2θ)
     row ``compile_model`` would build, projected off the background block the
-    fit already has, the column removes (a⊥·r)²/(a⊥·a⊥) of χ² at coefficient
-    t = a⊥·r/(a⊥·a⊥).  At the solution r is orthogonal to the background
-    block, so this is what one Gauss-Newton step on the extended model buys
-    with the Bragg model held; projecting off the background block alone,
-    rather than every free column, makes it a lower bound on that step.  It is
-    not a bound on what a fresh run of a staged plan with the term declared
-    reaches, which is path-dependent.  **One-sided**: the term is bounded at
+    fit already has, one Gauss-Newton step on the extended model, the Bragg
+    model held, takes coefficient t = a⊥·r/(a⊥·a⊥) and leaves r − t·a⊥.  The
+    share is read on the **data rows** of that step: (a⊥·r)²/(a⊥·a⊥) is the
+    drop in χ² plus the spline's penalty, and over the data's χ² alone it read
+    up to 1.88.  A step that lowers the penalty and not the data's χ² reads
+    ``0.0``.  It is not a bound on what a fresh run of a staged plan with the
+    term declared reaches.  **One-sided**: the term is bounded at
     zero, so a negative t is a direction the declared term cannot take, and
     the share is ``0.0`` there (measured, nothing to remove).  Where the
     spline can already draw 1/(2θ) (fine knots), a⊥ is small and so is the
@@ -14348,7 +14359,8 @@ def _air_scatter_chi2_share(model: CompiledModel, values: dict[str, float],
         return None
     if not lean > 0.0:
         return 0.0
-    return float(lean * lean / norm / total)
+    left = r - (lean / norm) * perp[:r.size]
+    return max(0.0, 1.0 - float(left @ left) / total)
 
 
 #: Channels in the window the held-point check averages over, centred on the

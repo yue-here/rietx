@@ -1,6 +1,6 @@
 # WP-2005 — `refine.py`'s codes and its inline literals
 
-Milestone: generality · Status: 🔄 2026-12-09 — PR #2136: rulings dated, 6 codes removed, 4 to info; 18 codes left, each itemised in the 2026-12-09 handover entry
+Milestone: generality · Status: 🔄 2026-12-22 — PR #2136: rulings dated, 6 codes removed, 4 to info; 18 codes left, each itemised in the 2026-12-09 handover entry
 Track: The audits
 Depends on: 2002
 Priority: P3 2026-10-23 — 2002 closed, its last item touching no code here; codes, not actions; a verdict here is a flag the caller reads, and the workaround is to read past it
@@ -191,6 +191,19 @@ its tier.
 - `docs/milestones/generality.md`; WP-1985; WP-1076 (a declared name is a claim).
 
 ## Handover log
+
+- **2026-12-22** — PR #2136 brought up to `main` `8322d47b8`, with a defect review of the merged
+  tree. Two lines of the 2026-12-09 entry no longer hold, by Yue's review of 2026-12-12:
+  `RESOLUTION_UNCONSTRAINED` is tier 1, with its one-half in the tier-3 row
+  `RESOLUTION_LORENTZIAN_MAJORITY`, and the air-scatter χ² share is kept, as
+  `RefinementResult.air_scatter_chi2_share` (its name still waits on Yue).
+  The review's fixes: the share read up to 1.88, because its numerator held the spline's penalty
+  and its denominator did not, and it is now read on the data rows; a joint fit dropped the
+  absorption record the two flat-plate codes were read from, and it is now
+  `PatternResult.absorption`; `DISPERSION_NEGLECTED` left out an element on its absorption edge,
+  and now names it; `tests/data/suite_alarms.json` is re-pinned.
+  *Merge*: `main` had reworked how a joint fit reports a shared restraint (#1492). Its held-value
+  reading is kept; `summarise_restraints(keep=)` went with `RESTRAINT_TENSION`, its only caller.
 
 - **2026-12-09** — the rulings dated into the table and the first approved demotions, in PR
   #2136 (ghostshift runner, unattended). Six codes are gone, four warnings are `info`, and

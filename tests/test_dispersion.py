@@ -792,6 +792,23 @@ def test_neglected_dispersion_is_reported():
     assert diags[0].value == pytest.approx(0.1, abs=0.05)   # Zn moves |f|² by ~10 %
 
 
+def test_an_element_the_table_cannot_give_is_named_and_not_left_out():
+    """On the Zn K edge the table refuses Zn, the element whose change is the
+    largest, so a record of O alone would read as "1 % at most" (WP-2005)."""
+    import rietx as rx
+    from rietx.crystallography.attenuation import _HC_EV_ANGSTROM
+    from rietx.crystallography.dispersion import edges
+    from rietx.refine import _dispersion_diagnostics
+
+    ref, _ = _fit_zincite(None)
+    ins = rx.Instrument.debye_scherrer(_HC_EV_ANGSTROM / edges("Zn")[0])
+    ins.source.dispersion = None
+    (diag,) = _dispersion_diagnostics(ref.structure, ins)
+    assert "by O " in diag.message
+    assert "For Zn the table has no value" in diag.message
+    assert diag.value is None, "the largest change is the unknown one"
+
+
 def test_no_report_when_the_block_is_present():
     from rietx.refine import _dispersion_diagnostics
     from rietx.schemas.instrument import Dispersion

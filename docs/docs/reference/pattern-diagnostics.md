@@ -293,6 +293,6 @@ Only someone looking at the pattern can tell whether the region is outside the b
 On a line-dense synchrotron capillary pattern with a broad hump, that envelope test is blind.
 Its 3° windows miss a rise confined to the first few degrees, and they sit far above the true background where the lines crowd.
 No code now tests the residual for an undeclared air-scatter term in particular; `LOW_ANGLE_UNMODELLED` above reads the low-angle residual.
-`RefinementResult.air_scatter_chi2_share` is the fraction of χ² a 1/(2θ) column would remove, a lower bound from one score test on the final residual; it is `0.0` where the bounded term could only take a negative coefficient and `None` for any other background, and nothing compares it with a bar.
+`RefinementResult.air_scatter_chi2_share` is the fraction of χ² a 1/(2θ) column would remove in one step on the final residual, with the Bragg model held; it is `0.0` where that step removes nothing or the bounded term could only take a negative coefficient and `None` for any other background, and nothing compares it with a bar.
 If the rise is air scatter, declare the term and refit; the refined term and the residual at low angle are what to compare.
 A rise that is not air scatter, such as a beam-stop tail, is a reason to raise the lower limit instead, and a background too stiff at the low edge leaves the same residual.

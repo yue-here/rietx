@@ -6910,10 +6910,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="χ² share of an undeclared air-scatter term",
         description=(
             "The fraction of this fit's χ² a 1/(2θ) air-scatter column would remove "
-            "from a P-spline background that declares none, from one score test on the "
-            "final residual with the Bragg model held. It is a lower bound on what "
-            "declaring the term and refitting buys, and `0.0` where the term, bounded "
-            "at zero, could only take a negative coefficient. No threshold reads it. "
+            "from a P-spline background that declares none, in one step on the final "
+            "residual with the Bragg model held. It is `0.0` where that step removes "
+            "nothing, or where the term, bounded at zero, could only take a negative "
+            "coefficient. No threshold reads it. "
             "`None` for any other background, one that already declares the term, a "
             "time-of-flight bank, and a joint fit."
         ),

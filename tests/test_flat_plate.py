@@ -490,6 +490,36 @@ def test_transmission_record_carries_the_thickness_advice():
     assert at_optimum.absorption.intensity_fraction_of_optimal == pytest.approx(1.0)
 
 
+def test_a_joint_fit_keeps_each_patterns_absorption_record():
+    """The two removed codes were a joint fit's only word on its thicknesses,
+    so the record they were read from is on each pattern (WP-2005)."""
+    import rietx as rx
+    from tests.test_aniso_adp import make_aniso_rutile
+
+    structure = make_aniso_rutile()
+    structure.phases[0].scale.value = 1e-3
+    plates = [rx.Instrument.flat_plate_transmission(radiation="CuKa1", mu_t=0.1),
+              rx.Instrument.bragg_brentano(radiation="CuKa1", mu_t=0.2),
+              rx.Instrument.bragg_brentano(radiation="CuKa1")]
+    grid = np.arange(15.0, 90.0, 0.05)
+    data = []
+    for ins in plates:
+        ins.profile.w.value = 1e-2
+        y = rx.Refinement(structure, ins, history=False).predict(grid)
+        data.append(rx.PatternData(two_theta=grid.tolist(),
+                                   intensity=(np.asarray(y) + 1.0).tolist()))
+    result = rx.JointRefinement(structure, plates).fit(
+        data, plan=rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])]))
+    transmission, reflection, thick = (p.absorption for p in result.patterns)
+    assert transmission.method == "flat_plate_transmission"
+    assert transmission.intensity_fraction_of_optimal == pytest.approx(
+        0.1 * np.exp(0.9), rel=1e-9)
+    assert reflection.method == "flat_plate_reflection"
+    assert reflection.equivalent_delta_biso < 0.0
+    assert thick is None, "no thickness declared, no correction, no record"
+    assert result.for_pattern(1).absorption == reflection
+
+
 def test_a_neglected_thickness_lands_in_biso_and_the_prediction_is_a_lower_bound():
     """The end-to-end version of the claim, and the honest limit of it.
 

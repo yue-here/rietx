@@ -123,6 +123,34 @@ def test_small_where_the_spline_already_draws_the_rise():
     assert _share(result) < 0.005
 
 
+def test_the_share_is_the_drop_a_refit_with_the_term_gives():
+    """Read over the data's χ² with the spline's penalty in the numerator, a
+    stiff spline under a strong rise put the share at 1.36.  It is a fraction,
+    and with the Bragg model fixed it is the drop the refit gives."""
+    grid = np.arange(5.0, 90.0, 0.05)
+    counts = np.random.default_rng(1).poisson(100.0 + 20000.0 / grid).astype(float)
+    data = rx.PatternData(two_theta=grid.tolist(), intensity=counts.tolist(),
+                          sigma=np.sqrt(counts).tolist())
+    plan = rx.RefinementPlan(stages=[rx.Stage("bkg", ["instrument.background.*"])])
+
+    def fit(air):
+        structure = _structure()
+        structure.phases[0].scale.value = 1e-9
+        ins = _instrument()
+        ins.background = BackgroundPSpline.for_range(5.0, 89.95, knot_step_deg=25.0)
+        ins.background.air_scatter = air
+        return rx.Refinement(structure, ins, history=False).fit(data, plan=plan)
+
+    def chi2(result):
+        return float(np.sum(((np.asarray(result.y_obs) - result.y_calc)
+                             / np.asarray(result.sigma)) ** 2))
+
+    without, declared = fit(None), fit(Parameter(value=1e-3, min=0.0))
+    drop = 1.0 - chi2(declared) / chi2(without)
+    assert 0.9 < drop < 1.0
+    assert _share(without) == pytest.approx(drop, abs=5e-3)
+
+
 def test_none_on_a_background_that_cannot_carry_the_term():
     """The likeliest misuse: reading the field on a Chebyshev fit as "no rise".
     It is None, never a number that reads as an answer."""

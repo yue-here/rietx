@@ -2001,6 +2001,11 @@ class PatternResult(Base):
     #: it in.  ``None`` on a result written before schema 0.60.
     radiation: Radiation | None = None
     qpa: "QuantitativePhaseAnalysis | None" = None
+    #: this pattern's own absorption record, which its wavelength and geometry
+    #: set (WP-2005); :meth:`RefinementResult.for_pattern` swaps it in.
+    #: ``None`` where no correction ran, and on a result written before the
+    #: field existed.
+    absorption: "AbsorptionCorrection | None" = None
     restraints: "RestraintReport | None" = None
     #: this pattern's own R_Bragg/R_F — the partition is of *these* counts
     phase_agreement: list[PhaseAgreement] = Field(default_factory=list)
@@ -2894,10 +2899,10 @@ class RefinementResult(Base):
     #: ``joint.JointRefinement._build_result``.
     instrument_at_defaults: dict[str, float | str] | None = None
 
-    #: The fraction of this fit's χ² a 1/(2θ) air-scatter column would remove,
-    #: from a one-column score test on the final residual with the Bragg model
-    #: held (a lower bound on one Gauss-Newton step; ``0.0`` where the bounded
-    #: term could only take a negative coefficient).  No threshold reads it and
+    #: The fraction of this fit's χ² a 1/(2θ) air-scatter column would remove
+    #: in one Gauss-Newton step on the final residual, the Bragg model held
+    #: (``0.0`` where the step removes nothing, or where the bounded term could
+    #: only take a negative coefficient).  No threshold reads it and
     #: it asserts no verdict: it replaces the removed ``AIR_SCATTER_UNDECLARED``
     #: code's number (WP-2005, DESIGN-RULES Rule 1).  ``None`` is "not measured
     #: here": a background that is not a P-spline, one that already declares
@@ -3252,6 +3257,8 @@ class RefinementResult(Base):
         view.phase_agreement = [a.model_copy(deep=True)
                                 for a in hr.phase_agreement]
         view.qpa = hr.qpa.model_copy(deep=True) if hr.qpa is not None else None
+        view.absorption = (hr.absorption.model_copy(deep=True)
+                           if hr.absorption is not None else None)
         view.restraints = (hr.restraints.model_copy(deep=True)
                            if hr.restraints is not None else None)
         # this pattern's held package defaults, kept and unscoped by the

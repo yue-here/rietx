@@ -1119,9 +1119,10 @@ ROWS: tuple[Row, ...] = (
                   "no response until split")),
     Row("DISPERSION_NEGLECTED", "code", tier=1, ambiguity=1,
         evidence=("a record of the caller's act: fires exactly when an X-ray source sets "
-                  "dispersion = None and some element's change in |f|^2 at sin(theta)/lambda = 0, "
-                  "((Z + f')^2 + f''^2)/Z^2 - 1, can be computed; states every element's "
-                  "change, largest first, with value the largest, and no threshold (the root "
+                  "dispersion = None; states each element's change in |f|^2 at "
+                  "sin(theta)/lambda = 0, ((Z + f')^2 + f''^2)/Z^2 - 1, largest first, and names "
+                  "the elements the table holds no value for at this wavelength; value is the "
+                  "largest, None where one is unknown; no threshold (the root "
                   "CLAUDE.md: dispersion = None \"says so through DISPERSION_NEGLECTED\"); "
                   "settled by Claude 2026-11-22, checked blind (WP-2005 consent line, rulings "
                   "of 2026-11-03 and 2026-11-16), replacing the 2 % and 5 % thresholds "
