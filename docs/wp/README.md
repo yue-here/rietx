@@ -88,6 +88,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 2026-12-20 | P2 | [gui-overhaul](#gui-overhaul) |
 | [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 2026-12-20 | P3 | [gui-overhaul](#gui-overhaul) |
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-20 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
+| [2414](2414-a-refusal-reaches-the-client-that-sent-it.md) | A refusal reaches the client that sent it | 2026-12-22 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 
 ## Next, by priority
 
@@ -814,6 +815,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2368](2368-a-pawley-background-that-falls-is-shown-and-can-be-stopped.md) | A Pawley background that falls is shown, and a caller can stop it | 🔄 2026-12-20 | P2 | — ([2062](2062-pawley-is-the-structure-free-default.md) soft) |
 | [2373](2373-a-reader-diagnostics-where-stays-readable.md) | A reader diagnostic's `where` is as long as a reader can use | ⬜ | P3 | — ([2337](2337-a-sigma-a-reader-computed-says-so.md) soft) |
 | [2412](2412-a-parameter-with-a-zero-column-takes-no-step.md) | A parameter whose column is exactly zero takes no step | ⬜ | P3 | — |
+| [2414](2414-a-refusal-reaches-the-client-that-sent-it.md) | A refusal reaches the client that sent it | 🔄 2026-12-22 | — | — |
 
 ### <a id="unscheduled-a-long-run-is-not-one-fit"></a>A long run is not one fit
 
