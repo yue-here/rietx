@@ -86,7 +86,7 @@ measured.
 ## Handover log
 
 - **2026-12-22** — the types page is split by first letter, ahead of this WP (a ghostshift
-  runner, PR #TBD). It stood at 49 992 characters on `main` (`d62432353`) against
+  runner, PR #2462). It stood at 49 992 characters on `main` (`d62432353`) against
   `PAGE_CHAR_CAP`'s 50 000, and the merged trees of #2018 and #1475 went over. It is now two
   pages. `api-types.md` holds A to L at 20 165 characters, and `api-types-m-z.md` holds M to Z
   at 30 409. All 132 entries are byte-identical and in the same order. The code and the
