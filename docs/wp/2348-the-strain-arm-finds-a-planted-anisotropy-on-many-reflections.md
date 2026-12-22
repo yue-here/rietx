@@ -1,6 +1,6 @@
 # WP-2348 — the strain arm finds a planted anisotropy on many reflections
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — landed in PR #2123; the Y fallback's gating waits on Yue
+Milestone: unscheduled · Status: 🔄 2026-12-22 — PR #2123 carries Yue's ruling on the Y fallback; the trust-region constants still need audit rows
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-12-08 — a silent wrong verdict: a planted directional strain reads as none, or with its direction reversed, on a path a subset of fits run (a low-symmetry phase past about a thousand reflections)
@@ -171,6 +171,58 @@ range the issue measured.
 - `report/strain.py` (the arm), WP-1335 (its cost), WP-2004 (the 10⁶ cap).
 
 ## Handover log
+
+- **2026-12-22** — A strain ratio now says what its instrument width means. The arm
+  sometimes adds the instrument's Lorentzian tanθ width, Y, to the specimen's. If this fit
+  refined Y, Y holds the specimen's strain. If Y was held from a standard, it is
+  instrument width alone and the ratio is only a lower bound. A new field tells the two
+  apart. The branch is also merged with main, two weeks on.
+
+  **Ruled by Yue 2026-12-22 ("go on all")**, option (c) of the question below: keep the
+  reading with Y added and its flag `instrument_y_included`, and add a field on
+  `StrainAnalysis` saying whether Y was refined in this fit or held. A Y refined on the
+  specimen's own pattern contains the specimen's strain. A Y held from a standard is
+  instrument width alone, so the ratio read with it is a lower bound.
+
+  *Done.* `StrainAnalysis.instrument_y_refined: bool | None`. `Refinement._fitted_y`
+  keeps the value the last stage that refined Y left, and `JointRefinement._fitted_y` one
+  per pattern (`refine._refined_y` decides it, from the stage's values and
+  `moving_paths`, so a tied Y counts). The report compares it with the Y it reads. It
+  therefore stays True when a later stage fixes Y or the width-twin hold takes it, and in
+  a `run_stage` continuing the fit. It turns False when another value is written over Y.
+  `None` is a report built without the record. The field, `instrument_y_included` and
+  the rest of the type have entries in `rietx.help`. `StrainAnalysis` joins
+  `_audit.RECORD_SCHEMAS`, and `instrument_y_included` has its action row, approved
+  2026-12-22. Thresholds 1.19, since main's 1.17 is #2455's and open PR #2312 takes 1.18.
+
+  *A correction to the question below.* It gave CPD brucite as the case of a held Y
+  (0.142, ratio 2.39). That Y is held only from the `sample_broadening` stage on. The same
+  fit's `profile` stage refined it, on the specimen's own pattern, so it holds strain, and
+  the new field reads True. The ruling stands, and its held case now has a fixture of its
+  own: brucite strained along c alone, on an instrument whose Y is known. The true ratio is
+  unbounded and the arm reads 5.6, which is (0.229 + Y)/Y at Y = 0.05.
+
+  *Limit.* The record is the refinement object's. A Y refined on this specimen by
+  another object and carried in held reads False. The docstring and the help entry say so.
+
+  *Settled by Claude* under the naming convention of the neighbouring fields.
+  `instrument_y_refined`, beside `instrument_y_included`, over `instrument_y_held` (a
+  hold is a caller's declaration or a stage's, and a Y no plan named is neither) and
+  `instrument_y_free` (the last stage's state, which a later fix would turn). A field set
+  on every row, over one set only where Y was added. The provenance of Y's value, over
+  the last result's stage list, which a `run_stage` after the fit would empty.
+
+  *Generality.* The judge was not run again. It read this heuristic on 2026-12-09 (item 3
+  below), and Yue ruled on its finding.
+
+  *Measured* on the tree merged with main at 156d1d46a (`[dev]` venv, Windows 11, Python
+  3.12.16). Both tables of 2026-12-09 were read again for this branch, and all six rows
+  repeat in ρ, r², ratio, directions and count (for example 50° free: ρ 0.81, r² 0.35, ratio
+  2.39, 1 154 reflections). CPD brucite reads 2.40 against 2.39. `instrument_y_refined` is
+  True on the three free rows and False on the three held ones.
+
+  Next: lift the trust-region factors and the shared-step cap to audited constants
+  (*Generality*, items 1 and 2 below), then close.
 
 - **2026-12-09** — work landed, PR #2123; one question waits on Yue (below). The strain arm now finds the planted
   direction on a pattern of a thousand reflections, or says it cannot. Two
