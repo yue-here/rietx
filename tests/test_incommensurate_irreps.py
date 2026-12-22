@@ -620,6 +620,87 @@ def test_lambdas_as_a_set_of_several_values_are_refused_naming_the_order(door):
 @pytest.mark.parametrize("door", ["little_group_on_line", "extended_little_group_on_line"])
 def test_lambdas_given_as_a_mapping_are_refused_as_one_value(door, lambdas):
     """A dict iterates its keys: ``{0.3: "x"}`` would be read as λ = 0.3.  A
-    mapping stays one item and ``float`` refuses it, as on main."""
-    with pytest.raises(TypeError, match="real number, not 'dict'"):
+    mapping stays one item and is refused as a value that is not a number,
+    naming the call (main raised ``float``'s bare TypeError)."""
+    with pytest.raises(TypeError, match=rf"^{door}: lambdas value \{{.*\}} is not a real number"):
         getattr(ir, door)("P n m a", "(0,0,γ)", lambdas=lambdas)
+
+
+# every public entry point that reads λ through ``irreps._line_group``, and the
+# call its refusal names (``line_irreps`` is a convenience over the first)
+LINE_DOORS = {
+    "little_group_on_line": (
+        "little_group_on_line",
+        lambda sg, q, lam: ir.little_group_on_line(sg, q, lambdas=lam)),
+    "extended_little_group_on_line": (
+        "extended_little_group_on_line",
+        lambda sg, q, lam: ir.extended_little_group_on_line(sg, q, lambdas=lam)),
+    "line_irreps": (
+        "little_group_on_line",
+        lambda sg, q, lam: inc.line_irreps(sg, q, lam)),
+}
+
+
+@pytest.mark.parametrize("value", ["0.3", ("0.3",), [b"0.3"], True])
+@pytest.mark.parametrize("door", sorted(LINE_DOORS))
+def test_a_lambda_that_is_not_a_number_is_refused_as_satellite_positions_refuses_it(door, value):
+    """Main read ``lambdas="0.3"`` as (0.3,) and ``True`` as (1.0,), because
+    ``_line_group`` called ``float`` on each item, while
+    ``satellite_positions`` refuses both (#2254's review, follow-up 1).  One
+    reading of λ across the package: the same refusal, for the same reason,
+    naming the call."""
+    from rietx.crystallography.satellites import satellite_positions
+
+    name, call = LINE_DOORS[door]
+    with pytest.raises(TypeError) as on_line:
+        call("P n m a", "(0,0,γ)", value)
+    with pytest.raises(TypeError) as on_positions:
+        satellite_positions("P n m a", (5.0, 6.0, 7.0, 90, 90, 90), 2.4067,
+                            (5.0, 110.0), "(0,0,γ)", value)
+    assert str(on_line.value).startswith(f"{name}: lambdas value ")
+    assert (str(on_line.value).removeprefix(f"{name}: ")
+            == str(on_positions.value).removeprefix("satellite_positions: "))
+
+
+@pytest.mark.parametrize("value", [0.3, np.float64(0.3), F(3, 10), (0.3,), [np.float32(0.5)], 1])
+@pytest.mark.parametrize("door", sorted(LINE_DOORS))
+def test_a_lambda_that_is_a_number_still_reads_as_its_float(door, value):
+    """The positive arm: every real number type main read is still read."""
+    _, call = LINE_DOORS[door]
+    out = call("P n m a", "(0,0,γ)", value)
+    lg = out if door == "little_group_on_line" else (
+        out[0] if door == "extended_little_group_on_line" else None)
+    if lg is not None:
+        (want,) = value if isinstance(value, (tuple, list)) else (value,)
+        assert lg.lambdas == (float(want),)
+    else:
+        assert len(out) > 0
+
+
+@pytest.mark.parametrize("door", sorted(LINE_DOORS))
+def test_two_lambdas_as_a_set_on_a_one_parameter_line_are_refused_for_the_count(door):
+    """A set of two values on a line with one free parameter was refused as
+    "a set has no order", and its advice (pass a tuple) led to a second
+    refusal, for the count (#2254's maintainer-method calibration).  The
+    count is the fault, so it is named first; following that message's
+    advice, one value per free direction, succeeds."""
+    name, call = LINE_DOORS[door]
+    with pytest.raises(ValueError, match=(
+            rf"^{name}: q=\(0,0,γ\) has 1 free parameter\(s\), and lambdas gives "
+            r"2 value\(s\) .*; pass one per free direction, in the order of q\.free$")) as first:
+        call("P n m a", "(0,0,γ)", {0.3, 0.4})
+    assert "no order" not in str(first.value)
+    call("P n m a", "(0,0,γ)", (0.3,))
+
+
+@pytest.mark.parametrize("door", sorted(LINE_DOORS))
+def test_a_set_of_the_wrong_count_on_a_two_parameter_line_is_refused_for_the_count(door):
+    """Three values on two free directions: the count again, not the order.
+    A set of exactly two there is still refused for its order (the test
+    above it), and that advice, a tuple of two, succeeds."""
+    name, call = LINE_DOORS[door]
+    with pytest.raises(ValueError, match=rf"^{name}: q=\(α,β,0\) has 2 free parameter\(s\), and lambdas gives 3"):
+        call("P 6/m m m", "(α,β,0)", {0.1, 0.2, 0.3})
+    with pytest.raises(ValueError, match=rf"^{name}: .*no order.*q\.free"):
+        call("P 6/m m m", "(α,β,0)", {0.231, 0.117})
+    call("P 6/m m m", "(α,β,0)", (0.231, 0.117))

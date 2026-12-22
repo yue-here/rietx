@@ -489,6 +489,20 @@ def test_lambdas_as_a_set_of_several_values_are_refused_naming_the_order():
                             (5.0, 110.0), "(α,β,0)", {0.231, 0.117})
 
 
+def test_two_lambdas_as_a_set_on_a_one_parameter_line_are_refused_for_the_count():
+    """A set of two values on a line with one free parameter was refused as
+    "a set has no order", and that advice (pass a tuple) led to a second
+    refusal, for the count.  The count is the fault, so it is named first,
+    and following its advice, one value per free direction, succeeds."""
+    with pytest.raises(ValueError, match=(
+            r"^satellite_positions: q=\(1/2,1/2,γ\) has 1 free parameter\(s\), and "
+            r"lambdas gives 2 value\(s\) .*; pass one per free direction, in the "
+            r"order of q\.free$")) as first:
+        satellite_positions(*NBTE4, CU_KA1, WINDOW, NBTE4_Q, {GAMMA, 0.3})
+    assert "no order" not in str(first.value)
+    assert len(satellite_positions(*NBTE4, CU_KA1, WINDOW, NBTE4_Q, (GAMMA,))) > 0
+
+
 @pytest.mark.parametrize("lambdas", [{GAMMA: "x"}, {"γ": GAMMA},
                                      MappingProxyType({GAMMA: 1})])
 def test_lambdas_given_as_a_mapping_are_refused_as_one_value(lambdas):

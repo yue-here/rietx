@@ -164,6 +164,7 @@ from __future__ import annotations
 
 import functools
 import math
+import numbers
 from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass
 from fractions import Fraction
@@ -1058,18 +1059,36 @@ def _declared_items(values) -> tuple:
     return tuple(values)
 
 
-def _declared_lambdas(lambdas, where: str) -> tuple:
-    """The λ_j as a tuple, one per free direction in the order of ``q.free``.
+def _declared_lambdas(q, lambdas, where: str) -> tuple:
+    """The λ_j as a tuple of real numbers, one per free direction of the line
+    ``q`` in the order of ``q.free``; ``where`` is the call the refusals name.
 
-    A set of one value is that value; a set of several is refused, because a
-    set has no order to pair its values with the free directions.
+    The count is checked first, so a set of the wrong size is refused for its
+    size.  A set of one value is that value; a set of several (as many as q
+    has free directions) is refused, because a set has no order to pair its
+    values with the free directions.  A value that is not a real number (a
+    string, a bool, a mapping) is refused, not converted: every reader of λ
+    reads it this way (``satellites._declared_values`` and
+    :func:`little_group_on_line`).
     """
-    if isinstance(lambdas, Set) and len(lambdas) > 1:
+    n = len(q.free)
+    vals = _declared_items(lambdas)
+    if len(vals) != n:
+        raise ValueError(
+            f"{where}: q={q.label()} has {n} free parameter(s), and "
+            f"lambdas gives {len(vals)} value(s) {vals!r}; pass one per free "
+            "direction, in the order of q.free")
+    if isinstance(lambdas, Set) and n > 1:
         raise ValueError(
             f"{where}: lambdas={lambdas!r} is a set, and a set has no order to "
             "pair its values with the free directions; pass a tuple, one value "
             "per free direction in the order of q.free")
-    return _declared_items(lambdas)
+    for v in vals:
+        if isinstance(v, bool) or not isinstance(v, numbers.Real):
+            raise TypeError(
+                f"{where}: lambdas value {v!r} is not a real number; "
+                "pass a Fraction for a commensurate value or a float")
+    return vals
 
 
 def _line_members(space_group, q, *, extended: bool):
@@ -1093,9 +1112,7 @@ def _line_group(sg, cens, keep, q, lambdas, where: str) -> LittleGroup:
     ops = sg.operations().sym_ops
     lam = None
     if lambdas is not None:
-        lam = tuple(float(x) for x in _declared_lambdas(lambdas, where))
-        if len(lam) != len(q.free):
-            raise ValueError(f"{len(q.free)} λ value(s) needed for q = {q.label()}")
+        lam = tuple(float(x) for x in _declared_lambdas(q, lambdas, where))
     return LittleGroup(
         k=tuple(Fraction(c) for c in q.rational),  # type: ignore[arg-type]
         rotations=np.array([_op_rotation(ops[i]) for i in keep],
@@ -1109,8 +1126,11 @@ def little_group_on_line(space_group, q, lambdas=None) -> LittleGroup:
 
     ``q`` is a :class:`~rietx.crystallography.superspace.ModulationVector` or
     its text (``"(0,0,γ)"``, ``"(1/2,0,γ)"``, ``"(α,α,0)"``), r and d in the
-    conventional reciprocal basis; ``lambdas`` the λ_j, needed only for the
-    irreps' matrices (G_k itself does not depend on them).  An operation is
+    conventional reciprocal basis; ``lambdas`` the λ_j, one real number per
+    free direction in the order of ``q.free`` (a string such as ``"0.3"`` is
+    refused, as :func:`~rietx.crystallography.satellites.satellite_positions`
+    refuses it), needed only for the irreps' matrices (G_k itself does not
+    depend on them).  An operation is
     kept iff d R = d for every free direction and Rᵀr − r ∈ L*
     (:func:`~rietx.crystallography.superspace.line_rule`; Bradley & Cracknell
     1972 § 3.4 for the little group).  The λ_j are taken rationally
