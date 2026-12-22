@@ -230,30 +230,6 @@ def _profile_set_silent() -> list:
     return _read_prm(_prm() + _prcf_set(2, 3, _SET3), profile_set=1)
 
 
-def _instprm_geometry_fires() -> list:
-    """The HB2A neutron ``.instprm``, which states no ``Diff-type``."""
-    from rietx.io.instrument_profile import read_gsas2_instprm
-    from tests.test_gsas2_instprm import HB2A
-
-    found: list = []
-    read_gsas2_instprm(HB2A, diagnostics=found)
-    return found
-
-
-def _instprm_geometry_silent() -> list:
-    """A file that states its geometry, ``Diff-type:Bragg-Brentano``."""
-    from rietx.io.instrument_profile import read_gsas2_instprm
-
-    found: list = []
-    with tempfile.TemporaryDirectory() as tmp:
-        path = pathlib.Path(tmp) / "bb.instprm"
-        path.write_text("#GSAS-II instrument parameter file; do not add/delete items!\n"
-                        "Type:PXC\nLam:1.5405\nDiff-type:Bragg-Brentano\n"
-                        "Gonio. radius:217.5\n", encoding="utf-8", newline="\n")
-        read_gsas2_instprm(path, diagnostics=found)
-    return found
-
-
 # ------------------------------------------------------------- the history reader
 
 
@@ -1443,6 +1419,31 @@ def _binding_limit_silent() -> list:
     return _pcr_limits((7, 1.0, 10.0), (5, 4.9, 5.0))
 
 
+def _pcr_occ(full: str, printed: str) -> list:
+    """``to_structure``'s diagnostics for the four-site phase with one site's
+    ``full`` columns printed as ``printed``."""
+    from rietx.io.projects.fullprof import read_fullprof_pcr, to_structure
+    from tests.test_projects_fullprof import _PHASE_SITES, _pcr, _phase
+
+    assert full in _PHASE_SITES
+    sites = _PHASE_SITES.replace(full, printed, 1)
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = _pcr(pathlib.Path(tmp), "occ.pcr", _phase(atoms=sites))
+        to_structure(read_fullprof_pcr(path), diagnostics=found)
+    return found
+
+
+def _occ_unequal_fires() -> list:
+    """Cr 0.4 % below the other sites, printed to five decimals."""
+    return _pcr_occ("0.31111  0.21111   0.50000", "0.31111  0.21111   0.49800")
+
+
+def _occ_unequal_silent() -> list:
+    """O2 one unit off in the last printed place, which is rounding."""
+    return _pcr_occ("0.36666  0.17777   1.00000", "0.36666  0.17777   0.99999")
+
+
 # ------------------------------------------------- a flight-time bank's ordinate
 
 
@@ -1753,6 +1754,27 @@ def _rows_dropped_silent() -> list:
     return _read_text_pattern("header_row.xy", text)
 
 
+def _recipe_background(drop: tuple[str, ...], refine: bool) -> list:
+    """The LaB6 recipe with ``drop`` taken out of its background block."""
+    import json
+
+    from rietx.io.recipe import read_recipe
+
+    path = ROOT / "tests" / "data" / "powderline" / "example_LaB6" / "input.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    cheb = doc["payload"]["background"]["chebyshev"]
+    cheb["refine_flag"] = refine
+    for key in drop:
+        del cheb[key]
+    return read_recipe(doc).diagnostics
+
+
+def _recipe_background_silent() -> list:
+    """Coefficients stated and held; and none stated, but refined."""
+    return (_recipe_background((), False)
+            + _recipe_background(("coefficients",), True))
+
+
 def _recipe_hump(sigma_centideg: float | None) -> list:
     """The LaB6 recipe's diagnostics, its background peak's Gaussian σ set to
     ``sigma_centideg`` (``None`` leaves the committed 1000, a 23.5° FWHM on a
@@ -2004,10 +2026,10 @@ SILENCE: dict[str, Pair] = {
     "GEOMETRY_UNSTATED": Pair(
         _geometry_unstated_fires, _geometry_unstated_silent,
         "tests/test_geometry_unstated.py"),
+    "FULLPROF_OCCUPANCY_UNEQUAL": Pair(
+        _occ_unequal_fires, _occ_unequal_silent, "tests/test_projects_fullprof.py"),
     "FULLPROF_BINDING_LIMIT_NOT_APPLIED": Pair(
         _binding_limit_fires, _binding_limit_silent, "tests/test_projects_fullprof_flags.py"),
-    "GSAS2_INSTPRM_GEOMETRY_ASSUMED": Pair(
-        _instprm_geometry_fires, _instprm_geometry_silent, "tests/test_gsas2_instprm.py"),
     "GSAS_PRM_PROFILE_SET_DEFAULTED": Pair(
         _profile_set_fires, _profile_set_silent, "tests/test_gsas_prm.py"),
     "HISTORY_CLASHING_STEP_SKIPPED": Pair(
@@ -2141,6 +2163,10 @@ SILENCE: dict[str, Pair] = {
     "PATTERN_ROWS_DROPPED": Pair(
         _rows_dropped_fires, _rows_dropped_silent,
         "tests/test_readers_robust.py::test_a_numeric_header_row_is_dropped_and_reported_by_line"),
+    "RECIPE_BACKGROUND_HELD_AT_ZERO": Pair(
+        functools.partial(_recipe_background, ("coefficients",), False),
+        _recipe_background_silent,
+        "tests/test_recipe.py::test_a_background_with_a_count_and_nothing_else_is_held_at_zero_and_warns"),
     "RECIPE_BACKGROUND_PEAK_DEGENERATE": Pair(
         functools.partial(_recipe_hump, None), _hump_silent,
         "tests/test_recipe.py::test_the_degenerate_hump_is_warned_about"),

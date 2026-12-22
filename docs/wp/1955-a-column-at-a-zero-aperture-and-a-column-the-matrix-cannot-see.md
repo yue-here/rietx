@@ -1,6 +1,6 @@
 # WP-1955 — a column at a zero aperture, and a column the agreement matrix cannot see
 
-Milestone: unscheduled · Status: 🔄 2026-12-14 — tasks 1-6 and 8-11 landed (PRs #1321, #1372, #1821, #1924, #2206, #2216, #2219, #2221); task 7 open
+Milestone: unscheduled · Status: 🔄 2026-12-14 — tasks 1-6 and 8-11 landed (PRs #1321, #1372, #1821, #1924, #2206, #2216, #2219, #2221); task 7 in PR #2397, on hold 2026-12-22 (why its column moves two fits: that day's entry)
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-12-14 — was P2 for #1991, which PR #2206 fixes; left is the Gaussian-width floor
@@ -309,6 +309,128 @@ alone.
   **27**, 892-900.
 
 ## Handover log
+
+### 2026-12-22 (second session) — Why PR #2397's exact width column moves two fits
+
+The new derivative is correct wherever a peak's Gaussian width is above its floor. The two fits
+move for two different reasons, and neither is an error in the new arithmetic. On LaB6 the solver
+is misled by an older defect that the PR kept: just under the floor the package reports a slope
+that its own model does not have. On cpd-1a the TRF fit starts from an axial-divergence ratio of
+zero, and rounding decides whether it ever leaves zero. That fit also fails on main's own
+column, for 2 of 21 rounding-size changes of the start. PR #2397 stays on hold. This entry is a
+ghostshift runner's, and it changes no source.
+
+*Tree.* PR #2397's branch (`55e2f0391`) merged locally with main `d3ee6cddd`. Only four WP files
+conflicted, and `src` merged clean. macOS arm64, Python 3.12.10, `[dev,jax]`, compiled tier on.
+"FD" is main's finite-difference column and "exact" is the PR's. S is the solver's own sum of
+squares, ε is the floor on Γ_G² (`caglioti._MIN_GAMMA_G2`, 1e-8 deg²), and moves are in plain esd.
+
+*LaB6 with the Pitschke block, default solver.*
+
+- All stages before `roughness` end alike (S within 7e-8 relative) on identical windows and FCJ
+  nodes. The two columns part in `roughness`, the last stage.
+- The binding reflection is the Kα2 image at 149.714°. LM keeps it on its Γ_G² row, and the row is
+  built at the cell the stage started from. The cell then refines, so the reflection's real Γ_G²
+  ends 0.13 to 0.63 ε under the floor in all four fits (two starts, two columns).
+- Under the floor the model is clamped, so the true slope in U, V and W is zero there. The PR
+  keeps main's forward difference under the floor, and that step crosses back over it. Against
+  jax, both columns are then wrong by up to 2.5 of the U column's norm.
+- So LM is promised a decrease that does not exist. At the exact arm's end the undamped step
+  promises ΔS = −2.07 and gives +1.95, and at 1e-4 of the step it promises −4.2e-4 and gives
+  +6e-7. λ climbs to 1e6 or more and the stage stops as `exhausted_fp64`. Both columns stall. The
+  exact one takes another path and stalls further out.
+- With the slope set to zero under the floor, in scratch, the eight starts tried (each arm's start
+  and end) reach one point. S is 18942.78880 and no parameter differs by more than about 1e-4 esd. λ ends near 1e-4.
+
+| arm | S above that minimum | furthest parameter |
+|---|---|---|
+| FD, c seeded | 0.0093 | V 0.028 esd |
+| FD, c from 0 | 0.0074 | W 0.03 esd |
+| exact, c seeded | 0.1685 | scale 0.17 esd |
+| exact, c from 0 | 0.0135 | W 0.04 esd |
+
+The FD answer is the nearer one. It is not at the minimum either.
+
+*cpd-1a, `solver="trf"`, the lift switched off.*
+
+- The arms part in `lines_axial`, which frees S/L from 0. The FD arm escapes in 25 evaluations.
+  The exact arm stops in 5 with S/L at 1e-17 and S 4.7 % higher (14925.1 against 14252.7).
+- Below S/L of about 1e-10 the S/L gradient is rounding noise. It reads +2.6e-5 at 1e-10, where
+  its trend from larger values gives −8.5e-5.
+- Changing that stage's starting W by k·1e-12 relative, 31 values of k, the FD column escapes zero
+  16 times and the exact column 18 times. From the exact arm's own start, the FD column stays on zero too.
+- Whole fits with the instrument's starting W changed the same way (21 values of k) miss the
+  test's 1.0 esd bar 2 times with FD (k = 1 and 9) and 3 times with exact (k = −2, 0 and 2). A
+  miss always lands on χ²_red 1.8477, V about 4.5 esd away. k = 0 is the test, so the PR
+  drew a losing number.
+- A missed escape is not repaired later. `lines_axial` ends with other values of U, X and Y, and the
+  width twin hold keeps them through the closing stage. Exchanging those three held values
+  between the arms exchanges the answers (S 13239.2 and 13326.9). Three further closing passes
+  from the worse end stay there. Within its own closing model each end is the minimum: LM and TRF
+  from both ends agree.
+- The FD end is the better one, by 0.66 % in χ².
+
+*Why the solvers differ.* Only LM holds the Γ_G² rows, and holding a reflection on a stale row is
+what parks it under the floor on LaB6. On cpd-1a no reflection is near the floor. The default
+driver starts S/L at 0.02 (the lift), so nothing is left to chance there.
+
+*Is the column right?* On every accepted iterate of the LaB6 fits from `profile_w` on, against jax
+(worst rel-L2, 44 to 45 points for W, 31 to 32 for U and V):
+
+| least Γ_G² | column | FD | exact |
+|---|---|---|---|
+| above the floor | U / V / W | 0.11 / 0.076 / 2.6e-3 | 1.4e-7 / 3.0e-7 / 3.4e-10 |
+| under the floor | U / V / W | 2.5 / 0.92 / 0.17 | the same |
+
+The jax comparison on cpd-1a was stopped unfinished, its compile being too slow. A one-sided
+second-order difference replaces it, its step taken off a ladder by least own error (at most
+7e-9). Over every accepted iterate of both TRF fits, the exact column is within 2.8e-6 rel-L2 of
+it and the FD column within 1.9e-5 (U, V, W, `gauss_size`, `gauss_strain`; the worst is
+`gauss_strain` in both). No reflection there is near the floor.
+
+*Ruled out.*
+
+1. A wrong column above the floor: the table above. Under the floor it is wrong, in both arms.
+2. An early stop: on LaB6, `ftol` 1e-14 changes nothing (the exact arm still ends at S
+   18942.957). On cpd-1a the FD column from the exact arm's start
+   stays on zero down to `ftol` 1e-12. The exact column leaves it at 1e-8, so no tolerance is a cure.
+3. Two valleys: on LaB6, no. There is one minimum. On cpd-1a the two ends belong to
+   two closing models with different held widths.
+4. Column scaling or the trust region: with the same scaling rule, the corrected slope converges
+   from every LaB6 start. On cpd-1a a start changed by 1e-12 flips the outcome within one column.
+5. Different windows, nodes or rows: windows and nodes are identical where each pair parts. The
+   arms' LaB6 row sets differ (96 against 100), and swapping them moves S by 0.06 at most.
+
+*Options for #2397.* None is applied.
+
+- **(a) Zero slope under the floor, added to the PR (recommended).** `gauss_step_widths` returns its
+  zero for a reflection under the floor and the caller keeps no difference. jax and
+  `peak_equation_partials` already do this. Measured in scratch on the default solver: both LaB6 +
+  Pitschke starts agree (χ²_red 3.565950950 each, within 5e-6 esd; at most 0.030 over 11
+  changes of the start). Against main that fit moves 0.028 esd and its χ² falls. The four
+  acceptance protocols move as they do under the PR (LaB6 0.003 esd, the others under 1e-4). The LaB6 seed
+  test passes, as do `test_gaussian_width_floor.py`, `test_joint_report.py`,
+  `test_instrument_hold_noise.py` (fast rows) and the protocol-answer column rows. The PR kept the difference because a
+  review said a stage started under the floor would lose its only slope. On LaB6 started with
+  every reflection far under it, that slope rescued nothing: all variants stop at χ²_red 5.110.
+  A start within one ε of the floor was not tried. Limiting the zero to reflections that started
+  the stage above the floor gave the same numbers.
+- **(b) The rows follow the cell.** Rebuilding them at each iterate would keep the reflection on the
+  real floor. It removes the cause, and may bear on WP-2084's dropped row, whose reflections
+  sit at −0.6 ε after a closing stage. That link is a reading, not measured. It is a driver change,
+  since the rows are frozen per solve.
+- **(c) Accept the move.** A LaB6 user with this roughness model sees Biso and scale shift by 0.17
+  esd, away from the minimum.
+- **(d) Drop the PR.** Main keeps a U column up to 11 % wrong near the floor, and the same stall.
+
+Option (a) does not settle the cpd-1a test, which is a coin toss on any column.
+`test_the_lift_lands_where_trf_from_zero_does[cpd1a]` needs a TRF reference that starts off zero, or
+an assertion that holds for either landing. A TRF user who frees S/L from 0 is protected by the
+lift, which the shipped runners apply under both solvers.
+
+*Next.* Yue picks the option. Then (a) needs the whole slow suite, a start within one ε of the
+floor, and new goldens only if a golden state has a reflection under the floor. Scripts and logs are
+in `~/.cache/ghostshift/rietx/pr-2397-why/` on this Mac (`b3`, `b4`, `c1`, `c3`, `c5`, `e1`, `e2`, `f1`).
 
 ### 2026-12-14 (third session) — Task 11 done (PR #2221)
 

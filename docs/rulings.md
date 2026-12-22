@@ -197,8 +197,6 @@ Claude, and listed under **Settled for you**.
   `null` it stored, and opening it rewrites nothing. No archive of `.rex` projects exists, so
   the [compatibility chapter](docs/reference/compatibility.md) has not tightened. Source:
   [WP-1343](wp/1343-the-moment-pays-for-the-width.md).
-- **2026-12-08, Yue.** Three malformed shapes of a PSI HRPT file stay refused, as no real
-  file of any shape is known: "Go with your lean". Source: [WP-2353](wp/2353-a-gsas-esd-value-out-of-its-columns-is-refused.md).
 
 ### Data and privacy
 
@@ -213,6 +211,13 @@ Claude, and listed under **Settled for you**.
 
 ### Process
 
+- **2026-12-22, Yue.** "the agent should use its judgement, including reading/searching when
+  needed, to resolve questions like this", thinking through the experiment. Source:
+  [WP-2003](wp/2003-the-chain-actions.md).
+- **2026-12-22, Yue.** Blind checks and code reviews stay as they are: "I lean to a".
+  Recount their yield at a model update ([WP-2413](wp/2413-the-merge-path-at-agent-volume.md)).
+  A blind pick that differs is settled "by reason" (2026-12-04, step 3,
+  [WP-2238](wp/2238-the-decision-funnel.md)).
 - **2026-12-16, Yue.** The root `CLAUDE.md` keeps its rules, and none moves to a core or
   folder rulebook: "Leave it". The question re-opens only on new evidence about how a moved
   rule reaches a subagent. Source:
@@ -223,8 +228,6 @@ Claude, and listed under **Settled for you**.
   the rules alone is taken, and funnel step 1 settles the call on this ruling. Given on
   WP-2308's tier question. Source:
   [WP-2308](wp/2308-the-extinction-symbols-against-published-space-groups.md).
-- **2026-12-04, Yue.** When the blind checker's pick differs from the author's, the call is
-  settled "by reason" (funnel step 3). Source: [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-27, Yue.** Every change to [DESIGN-RULES.md](DESIGN-RULES.md) is reviewed by a
   fresh agent before push. It gets the diff and his words, never the drafter's reasoning.
   (recorded here)
