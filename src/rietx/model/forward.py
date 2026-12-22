@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import functools
 import math
+import re
 from collections.abc import Callable
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -6244,6 +6245,35 @@ def size_unit_refusal(phase: Phase, ip: int, *, bank: bool,
     return None
 
 
+#: A path on what a Pawley phase holds rather than refines.
+_INTENSITY_PATH = re.compile(r"^phases\.(\d+)\.(?:scale$|atoms\.)")
+
+
+def _refuse_rows_on_pawley_phases(structure: Structure) -> None:
+    """Refuse a structure-level restraint on the scale or an atom of a phase
+    marked ``intensities="pawley"`` in a Rietveld run (WP-2321).
+
+    That phase's scale and atoms are force-fixed where the caller put them, so
+    the row would pull the other phases toward those numbers.  A term on its
+    cell is on something the run refines and is kept, and so is the scale of
+    an ``"extracted"`` phase, which refines.
+    """
+    for k, r in enumerate(structure.restraints):
+        for path, c in r.terms:
+            m = _INTENSITY_PATH.match(path)
+            if m is None or c == 0.0 or not r.weight > 0.0:
+                continue
+            phase = structure.phases[int(m.group(1))]
+            if phase.intensities == "pawley":
+                raise ValueError(
+                    f"linear restraint {k} names {path}, but phase "
+                    f"{int(m.group(1))} ({phase.name!r}) has its intensities "
+                    f"refined by Pawley, so that value is held where it was "
+                    f"given and the row would pull the other phases toward it. "
+                    f"Take the phase out of the row, or fit it from its "
+                    f"structure (intensities='structure')")
+
+
 def compile_model(structure: Structure, instrument: Instrument, pattern: PatternData,
                   *, mode: Mode = "rietveld",
                   two_theta_limits: tuple[float, float] | None = None,
@@ -6975,6 +7005,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     # phase scales is a statement about the intensities Le Bail and Pawley
     # extract rather than compute.
     if mode == "rietveld":
+        _refuse_rows_on_pawley_phases(structure)
         restraint_items.extend(resolve_structure_restraints(structure))
     pawley = (_build_pawley_block(phases)
               if any(cp.mode == "pawley" for cp in phases) else None)

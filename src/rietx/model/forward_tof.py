@@ -1296,8 +1296,8 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              f"compile_tof_model(): the structure's restraints list holds "
              f"{len(structure.restraints)} soft restraint(s) across phases "
              f"and this arm does not assemble the restraint rows yet, so the "
-             f"fit would not be held to them. Remove them (structure.restraints "
-             f"= []) to fit this bank.")
+             f"fit would not be held to them. Remove them from the structure "
+             f"being fitted (ref.structure.restraints = []) to fit this bank.")
     for ip, phase in enumerate(structure.phases):
         _require(phase.preferred_orientation is None,
                  f"compile_tof_model(): phases.{ip} declares preferred "

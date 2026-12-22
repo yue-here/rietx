@@ -516,3 +516,58 @@ def test_a_time_of_flight_bank_refuses_a_structure_level_row():
     with pytest.raises(ValueError, match="structure's restraints list holds 1 soft "
                                          "restraint"):
         ref.run_stage(_synthetic_pattern(), Stage("scale", ["phases.*.scale"]))
+
+
+def _held_pair() -> Structure:
+    return _pair(SEPARATE, restraints=[LinearRestraint(
+        terms=[("phases.0.scale", 1.0), ("phases.1.scale", -1.0)], sigma=1e-4,
+        occupancies={"phases.1.atoms.0.occ": 1.0})])
+
+
+def test_a_row_on_the_scale_of_a_pawley_phase_is_refused(separate_pattern):
+    """In a Rietveld run a phase with ``intensities="pawley"`` keeps the scale it
+    was given, so a ratio row pulled the other phase toward that number.  A row
+    on its cell restrains something the run refines, and is kept."""
+    s = _held_pair()
+    s.phases[0].intensities = "pawley"
+    with pytest.raises(ValueError, match=r"linear restraint 0 names phases.0.scale, but "
+                                         r"phase 0 \('Cu'\) has its intensities refined by Pawley"):
+        compile_model(s, _instrument(), separate_pattern, mode="rietveld")
+    s.restraints = [LinearRestraint(terms=[("phases.0.cell.a", 1.0), ("phases.1.cell.a", -1.0)],
+                                    target=0.09, sigma=1e-3)]
+    model = compile_model(s, _instrument(), separate_pattern, mode="rietveld")
+    assert len(model.restraints.items) == 1
+
+
+def test_a_p1_restatement_refuses_a_structure_level_row():
+    """The row names atoms by index, and a P 1 list numbers them anew; a phase's
+    own restraints are refused there for the same reason."""
+    from rietx.crystallography.magnetic.p1 import restate_in_p1
+    with pytest.raises(ValueError, match="holds 1 soft restraint"):
+        restate_in_p1(_held_pair())
+    assert len(restate_in_p1(_pair(SEPARATE)).phases[0].atoms) == 4
+
+
+def test_a_space_group_preview_reads_past_a_row_across_phases():
+    """The preview probes one phase on its own, where a row naming the other
+    phase failed as "the structure has 1 phase(s)" for every symbol."""
+    from rietx.gui import symmetry
+    got = symmetry.preview(_held_pair(), _instrument(), 0, "P m -3 m")
+    bare = symmetry.preview(_pair(SEPARATE), _instrument(), 0, "P m -3 m")
+    assert not got["blocked"] and got["refusals"] == bare["refusals"]
+
+
+def test_a_magnetic_solve_refuses_a_structure_level_row():
+    """Each trial is a new structure of one phase, and the rows were left behind
+    without a word.  A phase's own restraints are carried at k = 0."""
+    from tests import test_magnetic_solve as solve
+    instrument = solve.neutron()
+    truth = solve.candidate_named("P n m a", solve.MN_SITE, (0, 0, 0), solve.A_TYPE_BNS)
+    data = solve.simulate(solve.stated(solve.perovskite, truth, (3.5, 0.0, 0.0)), instrument)
+    structure = Structure(phases=[solve.perovskite()], restraints=[
+        LinearRestraint(terms=[("phases.0.cell.a", 1.0)], target=5.75, sigma=0.01)])
+    ref = Refinement(structure, instrument, history=False)
+    ref.fit(data, plan=rx.RefinementPlan(stages=[
+        Stage("scale", ["phases.*.scale", "instrument.background.c*"])]))
+    with pytest.raises(ValueError, match="holds 1 soft restraint"):
+        rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+")

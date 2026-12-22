@@ -203,7 +203,18 @@ def restate_phase_in_p1(phase: Phase, *, name: str | None = None,
 
 def restate_in_p1(structure: Structure, *,
                   species_as_ion: bool = False) -> Structure:
-    """``structure`` with every phase restated by :func:`restate_phase_in_p1`."""
+    """``structure`` with every phase restated by :func:`restate_phase_in_p1`.
+
+    A structure with ``restraints`` of its own is refused as a phase with some
+    is: their paths and ``occupancies`` name atoms by index, and the P 1 list
+    puts another atom at that index.
+    """
+    if structure.restraints:
+        raise ValueError(
+            f"the structure's restraints list holds {len(structure.restraints)} "
+            f"soft restraint(s) across phases, which name atoms of the "
+            f"asymmetric units by index; in a P 1 list that index is another "
+            f"atom. Drop them (restraints = []) before restating")
     return structure.model_copy(update={"phases": [
         restate_phase_in_p1(p, species_as_ion=species_as_ion)
         for p in structure.phases]})
