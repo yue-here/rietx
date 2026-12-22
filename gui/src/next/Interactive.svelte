@@ -66,6 +66,7 @@
   import { panelRows, type ParamRow } from "../lib/table";
   import { anodeOf, type Anode } from "./instrument";
   import { unitText } from "./words";
+  import { tip } from "../lib/keys";
 
   let {
     head = null,
@@ -450,12 +451,12 @@
       <div class="slider" class:changed={edits.has(s.path)}>
         <div class="line">
           <button class="pname" data-pop={s.path} aria-haspopup="dialog"
-            aria-expanded={popFor === s.path} title="Scale and unit"
+            aria-expanded={popFor === s.path} title="Change the slider's range and scale"
             onclick={(e) => openPop(s, e)}><span class="nm">{s.name}</span>{@render chevron()}</button>
           <span class="value">
             {#if typing === s.path}
               <input class="typed mono" class:bad={typedCheck && "why" in typedCheck}
-                title={typedCheck && "why" in typedCheck ? typedCheck.why : null}
+                title={typedCheck && "why" in typedCheck ? typedCheck.why : tip("Type a value", "enter")}
                 aria-label={s.name} bind:value={typed} use:focusInput
                 onkeydown={(e) => typeKey(s, e)} onblur={() => (typing = null)} />
             {/if}
@@ -474,7 +475,7 @@
           <span class="rail">
             <input type="range" min="0" max={STEPS} step="1" aria-label={s.name}
               value={Math.round(posFrac(s, v) * STEPS)} disabled={busy}
-              oninput={(e) => dragged(s, e)} />
+              oninput={(e) => dragged(s, e)} title={`Drag to change ${s.name}`} />
             <!-- the last fit's value on the track; the ↺ beside the number says it in words -->
             <span class="mark" aria-hidden="true"
               style:left={`calc(8px + (100% - 16px) * ${posFrac(s, s.ref)})`}></span>
@@ -497,15 +498,16 @@
       <span>Scale</span>
       <div class="segmented" role="group" aria-label="Scale">
         <button class:on={s.track === "lin"} aria-pressed={s.track === "lin"}
-          onclick={() => setTrack(s, "lin")}>Linear</button>
+          onclick={() => setTrack(s, "lin")} title="Space the slider evenly">Linear</button>
         <button class:on={s.track === "log"} aria-pressed={s.track === "log"}
-          disabled={!(s.lo > 0)} title={s.lo > 0 ? null : "Needs a range above zero"}
+          disabled={!(s.lo > 0)} title={s.lo > 0 ? "Space the slider by powers of ten" : "Needs a range above zero"}
           onclick={() => setTrack(s, "log")}>Logarithmic</button>
       </div>
     </div>
     <div class="popactions">
-      <button class="ghost" disabled={!s.custom} onclick={() => restoreDefault(s)}>Default</button>
-      <button class="ghost" onclick={closePop}>Done</button>
+      <button class="ghost" disabled={!s.custom} onclick={() => restoreDefault(s)}
+        title="Put back the slider's own range and scale">Default</button>
+      <button class="ghost" onclick={closePop} title={tip("Close", "close")}>Done</button>
     </div>
   </div>
 {/if}

@@ -198,7 +198,7 @@
     {#each read as d, i (`${i}:${d.code}`)}
       {@const under = underNote(d)}
       <details class="fitdiag readdiag" open={d.full === true}>
-        <summary>
+        <summary title="Show or hide the details">
           <span class={diagnosticTone(d.level)}>{d.level}</span>
           <span><Help for="diagnostics:{d.code}">{d.code}</Help></span>
           {#if under}<span class="muted">{under}</span>{/if}
@@ -249,7 +249,7 @@
       {#each fitDiagnostics as d, i (`${i}:${d.code}`)}
         {@const under = underNote(d)}
         <details class="fitdiag" open={d.full === true}>
-          <summary>
+          <summary title="Show or hide the details">
             <span class={diagnosticTone(d.level)}>{d.level}</span>
             <span><Help for="diagnostics:{d.code}">{d.code}</Help></span>
             {#if under}<span class="muted">{under}</span>{/if}
@@ -281,7 +281,7 @@
             <button class="link mono" title="Frame where this was measured" onclick={() => frame(tt[0], tt[1])}>{tt[0].toFixed(2)}°</button>
           {/if}
           {#if arm?.can_apply && !watching}
-            <button class="ghost" disabled={busy} title={arm.api_call ?? ""}
+            <button class="ghost" disabled={busy} title={`Apply this change${arm.api_call ? `\n${arm.api_call}` : ""}`}
               onclick={() => apply(row.action.kind, row.action.parameter_paths, arm.api_call ?? "")}>Apply</button>
           {/if}
         </div>
@@ -335,7 +335,7 @@
     <!-- Layer 1's per-region coefficients: reading them needs to know what a
          gate is, so they sit behind a disclosure (row 171) -->
     <details class="advanced" bind:open={advanced}>
-      <summary>Advanced</summary>
+      <summary title="Show or hide the detailed evidence">Advanced</summary>
       {#if report.trends?.length}
         <h3>Trends</h3>
         {#each report.trends as trend (trend.observable)}
