@@ -1204,6 +1204,14 @@ own defaults and the bare-float coercions write ``None`` where they wrote
 wrote ``True``.  ``NodeAction.unset`` records the paths a ``set_vary`` node
 returned to the plan.  An older build refuses a model carrying the stamp.
 
+Also in 0.64 (#1576, WP-2018 question 6, ruled by Mike 2026-11-18):
+``MomentAngleTest.flat_rotation``, on a passing round the flat-rotation check
+of each three-DOF site its angles move that has a flat axis
+(``FlatRotationCheck``: ``site``, ``axis``, ``sin_psi``, ``overlap``,
+``angles``, ``fired``). Additive and defaulted to ``None``, the 0.25 → 0.26
+rule: ``None`` on a round that failed, on a joint fit and in a result written
+before the field. An older build refuses a result carrying the key.
+
 Also in 0.64 (WP-2140, the maintainer's ruling of 2026-12-11): an
 ``Atom.label`` in a ``Phase`` holds only ASCII letters, digits and ``_``, and
 at least one character that is not a digit. The set of legal ``Phase``
