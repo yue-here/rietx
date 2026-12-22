@@ -298,7 +298,9 @@ def test_a_mantid_xye_y_unit_decides_and_a_mantid_header_alone_does_not(
 
 @pytest.mark.parametrize("unit,basis", [
     ("Counts per (microsecond)", "density"), ("counts µs⁻¹", "density"),
-    ("Counts us", None), ("Counts per millisecond", None), ("counts/ns", None)])
+    ("Counts us", None), ("Counts per millisecond", None), ("counts/ns", None),
+    ("Counts per TOF", None), ("counts/µs²", None),
+    ("Counts per microAmp.hour", "counts"), ("Counts per second", "counts")])
 def test_an_xye_y_unit_is_read_by_the_shared_unit_reading(unit, basis,
                                                           tmp_path):
     """``.xy`` reads its y unit through ``base.basis_from_unit``, the function

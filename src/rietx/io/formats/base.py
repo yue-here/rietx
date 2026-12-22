@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import codecs
 import re
+import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -725,8 +726,9 @@ def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
 
 #: A microsecond, however a unit text spells it, matched on
 #: :func:`_unit_text`'s normalised form (``µs``, ``μs`` → ``us``): ``us``,
-#: ``usec``, ``microsec``, ``microsecond(s)``, ``micro-second``.
-_US = r"(?:u|micro[-\s]?)s(?:ec(?:onds?|s)?)?\b"
+#: ``usec``, ``microsec``, ``microsecond(s)``, ``micro-second``.  A µs to
+#: another power (``us^2``) is not one.
+_US = r"(?:u|micro[-\s]?)s(?:ec(?:onds?|s)?)?\b(?!\s*\^\s*[2-9])"
 #: A stated y unit that is a count **per unit flight time**: the file has
 #: already divided by the channel width and the flight-time forward model owes
 #: it no factor of W (``schemas.pattern.PatternData.intensity_basis``).  The
@@ -742,11 +744,16 @@ _DENSITY_UNIT_RE = re.compile(
     rf"|\b{_US}\s*\)?\s*\^?\s*-\s*1\b"
     rf"|counts?\s*·\s*{_US}")
 #: A µs the pattern above did not read as a denominator (``counts us``,
-#: ``counts (us)``), or another flight-time unit (``counts/ms``,
-#: ``counts/ns``): a time word the reading does not understand, so the basis
-#: is left undetermined rather than read as a count per channel.
+#: ``counts/10us``, ``counts/µs²``) or does not know (``\mu s``, ``mus``,
+#: ``1e-6s``, a µ no decoder could read), another flight-time unit
+#: (``counts/ms``, ``counts/ns``), or the word itself (``Counts per TOF``): a
+#: time word the reading does not understand, so the basis is left
+#: undetermined rather than read as a count per channel.
 _TIME_WORD_RE = re.compile(
-    rf"\b{_US}|\b(?:[mnp]s|[mnp]secs?|(?:milli|nano|pico)[-\s]?sec\w*)\b")
+    r"(?<![a-z])(?:(?:u|\\?mu\s*|micro[-\s]?|\ufffd|[mnp]|(?:milli|nano|pico)[-\s]?)"
+    r"s(?:ec(?:onds?|s)?)?|tof)(?![a-z])"
+    r"|time[-\s]*of[-\s]*flight"
+    r"|(?:10\s*\^?\s*|1e)-\s*0?[369]\s*s(?![a-z])")
 #: …and one that is a count per channel, however else it is normalised.  Read
 #: after :data:`_DENSITY_UNIT_RE`, so "Counts per microsecond" is a density and
 #: "Counts per microAmp.hour" is a count.
@@ -760,11 +767,12 @@ _COUNT_PER_US_RE = re.compile(
 
 
 def _unit_text(unit: str) -> str:
-    """``unit`` lower-cased with its spellings folded to one: the micro sign
-    and Greek mu to ``u``, a superscript or Unicode minus one to ``^-1``,
+    """``unit`` lower-cased with its spellings folded to one: Unicode's
+    compatibility forms (the micro sign, ``㎲``, superscripts) to plain
+    characters, Greek mu to ``u``, a superscript or Unicode minus to ``-``,
     ``**`` to ``^``, runs of white space to one space."""
-    t = unit.lower().replace("µ", "u").replace("μ", "u")
-    t = t.replace("⁻¹", "^-1").replace("−", "-").replace("**", "^")
+    t = unicodedata.normalize("NFKC", unit).lower().replace("μ", "u")
+    t = t.replace("−", "-").replace("**", "^")
     return re.sub(r"\s+", " ", t).strip()
 
 
@@ -919,17 +927,20 @@ def sigma_from_cps(intensity: Any, count_time_s: float) -> np.ndarray:
 
 
 def channel_widths(tof: Any, every: Any = None) -> np.ndarray:
-    """W at each flight time of ``tof``: ``numpy.gradient`` over every finite
-    flight time of ``every`` (``tof`` itself by default), ascending and each
-    once, the spacing ``CompiledTOFModel.channel_width_factor`` takes.
+    """W at each flight time of ``tof``: ``numpy.gradient`` over the finite
+    flight times of ``every`` (``tof`` itself by default) from the first of
+    ``tof`` to its last, ascending and each once, the spacing
+    ``CompiledTOFModel.channel_width_factor`` takes.
 
     ``every`` is the file's column before rows were dropped, so a channel the
     reader drops for a NaN *intensity* leaves its neighbours' widths as the
-    file spaced them; a channel with no flight time has no place and is not
-    in it.  ``tof`` must be among ``every``'s finite values, at least two."""
+    file spaced them.  A channel with no flight time has no place and is not
+    in it, and neither is one outside ``tof``'s range, so rows a writer padded
+    with a zero flight time and no intensity widen no end channel.  ``tof``
+    must be among ``every``'s finite values, at least two."""
     t = np.asarray(tof, dtype=np.float64)
     pool = t if every is None else np.asarray(every, dtype=np.float64)
-    grid = np.unique(pool[np.isfinite(pool)])
+    grid = np.unique(pool[(pool >= t.min()) & (pool <= t.max())])
     return np.gradient(grid)[np.searchsorted(grid, t)]
 
 
@@ -985,18 +996,21 @@ def sigma_from_density(tof: Any, intensity: Any, declared: str, *,
         diagnostics.append(Diagnostic(
             level="info", code="PATTERN_SIGMA_FROM_DENSITY",
             message=(f"{Path(path).name} states its intensity unit as "
-                     f"{declared!r}, a count per µs, and {had}. Each "
-                     "channel holds its count N divided by its width W, so σ was "
-                     "set to √max(y·W, 1)/W, the Poisson σ of N = y·W. The file "
-                     "states no width: W is the spacing of the channel centres "
-                     "(numpy.gradient of the file's finite flight times, as the "
-                     f"flight-time model takes it), {span}.{varying}"),
+                     f"{declared!r}, a count per µs, and {had}. By that "
+                     "unit each channel holds its count N divided by its width W, "
+                     "so σ was set to √max(y·W, 1)/W, the Poisson σ of N = y·W. "
+                     "The file states no width: W is the spacing of its flight "
+                     f"times, the width the flight-time model uses, {span}."
+                     f"{varying}"),
             where=["sigma"],
             suggestion=("If the channels hold counts and only the unit says per "
                         "µs, set pattern.intensity_basis to 'counts' and "
                         "pattern.sigma to None. If the reduction computed esds, "
                         "write them to the NXdata group's errors dataset, which "
-                        "the reader takes as σ.")))
+                        "the reader takes as σ. If the signal was also divided "
+                        "by something its unit does not name, or had a "
+                        "background subtracted, set pattern.sigma from the raw "
+                        "counts.")))
     return sigma
 
 

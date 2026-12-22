@@ -137,10 +137,9 @@ Which of the two a file holds is decided by **what kind of declaration it
 makes**; the first that applies wins:
 
 1. **The file's own esds**, with a positive entry.
-2. **A structural unit**, trusted, whole or not: `.uxd`'s `_2THETACPS` and
-   `.xrdml`'s cps (√(yt)/t); a NeXus TOF signal in counts/µs alone, no y < 0,
-   even beside a `count_time` (√max(yW, 1)/W, `base.sigma_from_density`).
-   Another density → 5.
+2. **A structural unit**, trusted, whole or not: `.uxd`'s block token and
+   `.xrdml`'s attribute (counts: none; cps: √(yt)/t); NeXus TOF counts/µs alone,
+   no y < 0, even beside a `count_time` (√max(yW, 1)/W). Another density → 5.
 3. **Poisson where every y is whole**: free text, measured by
    `base.sigma_by_arithmetic`, not trusted.
 4. **A rate times its stated `count_time`**: √(y·t)/t, every y·t whole,
@@ -205,8 +204,8 @@ confidently wrong cell, so every format that states an axis uses one policy:
 - unrecognisable → read as 2θ **and say so** (`PATTERN_X_AXIS_ASSUMED`).
 
 **The second row is declared, never inferred** (no *value* can decide it: a GSAS
-**bintype**, a stated `xy`/`NXdata` unit or the caller's `axis=` on `xy` settles it, a bare
-mention with no unit takes the fourth row). `base.pattern_data(..., axis=...)` is the only way one is
+**bintype**, a stated `xy`/`NXdata` unit or the caller's `axis=` on `xy` settles it; a bare
+mention takes the fourth row, in `NXdata` the third). `base.pattern_data(..., axis=...)` is the only way one is
 declared (default `"two_theta"`); `gsas` refuses a file whose banks are not
 all one axis kind. **A bank is a detector and picking one is the caller's**:
 `read_gsas(path, bank=n)` selects by the file's own `BANK` number, and

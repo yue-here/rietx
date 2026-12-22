@@ -623,7 +623,7 @@ def test_a_declared_flight_time_axis_is_read_with_the_basis_unknown(tmp_path):
     ("counts per micro-second", "density"), ("counts us^-1", "density"),
     ("counts/(us)", "density"), ("counts per (microsecond)", "density"),
     ("counts microsecond^-1", "density"), ("counts µs⁻¹", "density"),
-    ("counts.us**-1", "density"),
+    ("counts.us**-1", "density"), ("counts/㎲", "density"),
     ("Counts per microAmp.hour", "counts")])
 def test_a_stated_signal_unit_sets_the_basis(units, basis, tmp_path):
     """The signal's ``@units`` is read as ``xy``'s y unit is
@@ -694,7 +694,7 @@ def test_a_stated_density_on_a_log_binned_bank_is_within_the_gradients_error(
         ratio, tmp_path):
     """Positive arm, the case the fallback gets most wrong: on a bank binned
     at constant Δt/t the width grows with T, so √y overstates σ by a factor
-    rising across the bank (2.5 to 5.4 at Δt/t = 0.001), and the relative
+    rising across the bank (2.4 to 3.0 at Δt/t = 0.001), and the relative
     weights move.  The reader's W is the centres' spacing, so its error is
     known in closed form: with ρ = 1 + Δt/t the centred difference is
     w·(1 + ρ)²/(4ρ) inside and the one-sided one w·(1 + ρ)/2 at each end,
@@ -785,6 +785,24 @@ def test_a_row_with_no_intensity_leaves_its_neighbours_widths(tmp_path):
     assert "centred estimate" not in found[1].message
 
 
+@pytest.mark.parametrize("padding", [0.0, 6553500.0])
+def test_padded_rows_with_no_intensity_widen_no_end_channel(padding, tmp_path):
+    """Positive arm (the round-1 code review): rows padded with one flight time
+    and a NaN intensity lie outside the channels read, so they set no width;
+    taken into the spacing they made the end channel's W hundreds of µs."""
+    c, w, _, y = _density_bank(np.arange(6000.0, 6000.0 + 4.0 * 2001, 4.0))
+    pad = np.full(20, padding)
+    order = (pad, c) if padding < c[0] else (c, pad)
+    nans = (pad * np.nan, y) if padding < c[0] else (y, pad * np.nan)
+    pat, found = _read(write_nexus(
+        tmp_path / "p.nxs", np.concatenate(order), np.concatenate(nans),
+        axis_name="tof", axis_units="us", signal_units="counts/us"))
+    true = np.sqrt(np.maximum(y * w, 1.0)) / w
+    np.testing.assert_allclose(np.asarray(pat.sigma) / true, 1.0, rtol=0,
+                               atol=1e-12)
+    assert "4 µs in every channel" in found[-1].message
+
+
 @pytest.mark.parametrize("units", ["counts/us/uAh", "1/us"])
 def test_a_density_that_is_not_a_count_over_us_alone_withholds_sigma(units,
                                                                      tmp_path):
@@ -862,7 +880,12 @@ def test_a_density_takes_its_widths_from_the_axis_as_read(tmp_path):
 
 
 @pytest.mark.parametrize("units", ["counts us", "counts (us)", "counts/ms",
-                                   "counts/ns", "counts per millisecond"])
+                                   "counts/ns", "counts per millisecond",
+                                   "counts/10us", "counts/µs²", "counts/us^2",
+                                   "counts/mus", "Counts per \\mu s",
+                                   "counts/(10^-6 s)", "counts/1e-6s",
+                                   "counts/\ufffds", "Counts per TOF",
+                                   "Counts per Time-of-flight"])
 def test_a_time_word_the_reading_does_not_understand_leaves_the_basis_unknown(
         units, tmp_path):
     """Positive arm (#2328 round 1, item 2): a unit with a µs that is not a
@@ -944,6 +967,45 @@ def test_a_2theta_reel_against_a_series_in_microseconds_reads_one_pattern_per_st
     assert pat.axis == "two_theta" and pat.intensity == list(block[1])
     assert pat.two_theta == pytest.approx(list(tt)) and found == []
     assert [s.axis for s in list_scans(path)] == [None] * 3
+
+
+@pytest.mark.parametrize("name", ["delay", "time"])
+@pytest.mark.parametrize("axis,units", [
+    ("q", "1/angstrom"), ("d", "angstrom"), ("energy", "keV"), ("tof", "ms"),
+    ("tof", None), ("two_theta", "rad"), ("angle", "deg"), ("x", "mm")])
+def test_a_delay_in_microseconds_is_not_the_abscissa_beside_another_axis(
+        name, axis, units, tmp_path):
+    """Positive arm (the round-1 code review): a µs unit alone is a flight
+    time only where nothing else could be the abscissa.  Beside a Q axis, an
+    axis in another unit or one that says nothing, the file is refused, as
+    ``main`` refuses it, where a scan was read along the delay."""
+    x, block = reel(n_scans=3)
+    path = write_nexus(tmp_path / "d.nxs", x, block, axis_name=axis,
+                       axis_units=units, series=(name, [1.0, 2.0, 3.0], "us"))
+    with pytest.raises(ValueError):
+        rx.read_pattern(path, scan=0)
+
+
+def test_an_axis_with_mantids_unit_word_is_the_abscissa_beside_a_spectrum(
+        tmp_path):
+    """``TOF`` in the unit's place says flight time as the name would, so an
+    ``axis1 [TOF]`` beside an axis of spectrum numbers is the abscissa."""
+    _, block = reel(n_scans=3)
+    path = write_nexus(tmp_path / "s.nxs", _TOF, block, axis_name="axis1",
+                       axis_units="TOF", signal_units="counts",
+                       series=("axis2", [1.0, 2.0, 3.0], "spectraNumber"))
+    pat, _ = _read(path, scan=1)
+    assert pat.axis == "tof" and pat.tof == list(_TOF)
+
+
+@pytest.mark.parametrize("units", ["microsec", "usecs", "TOF"])
+def test_a_flight_time_axis_reads_in_each_spelling_of_microseconds(units,
+                                                                   tmp_path):
+    _, block = reel(n_scans=1)
+    pat, _ = _read(write_nexus(tmp_path / "u.nxs", _TOF, block[0],
+                               axis_name="tof", axis_units=units,
+                               signal_units="counts"))
+    assert pat.axis == "tof" and pat.tof == list(_TOF)
 
 
 def test_a_2theta_axis_beside_a_named_flight_time_reads_as_2theta(tmp_path):

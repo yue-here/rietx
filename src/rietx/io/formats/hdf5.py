@@ -66,15 +66,18 @@ contradiction, refused.  The search tier never reads one: a found axis is
 inference, and a flight time is read only where a group declares it.  On a
 2-D signal a declared 2θ axis is the abscissa whatever unit the other axis
 has (a 2θ reel against a delay in µs is one pattern per delay), and a
-flight-time name outranks an axis that is a flight time by its µs unit alone
-(``tof`` against ``time``).
+flight time by name (or by the unit word ``TOF``) outranks an axis that has
+only a µs unit (``tof`` against ``time``).  A µs unit alone settles nothing
+beside another axis, which may be the abscissa a delay or time runs against,
+so that declaration is refused.
 
 **The intensity basis of a flight-time pattern comes from the signal's**
 ``@units`` **and nothing else** (:func:`base.basis_from_unit`, ``xy``'s
 reading): a count per µs is ``'density'``, a unit with a time word that
 reading does not understand (``counts us``, ``counts/ms``) undetermined, any
-other count ``'counts'``.  No
-other ``NXdata`` field states it, so with no such unit the basis is ``None``,
+other count ``'counts'``.  The
+``@distribution`` flag that Mantid's processed files put on an axis is not
+read, so with no such unit the basis is ``None``,
 ``PATTERN_INTENSITY_BASIS_UNKNOWN`` says so, and a fit refuses until the caller
 declares it (:func:`~rietx.schemas.pattern.require_intensity_basis`), the shape
 ``gsas`` and ``xy`` have.
@@ -224,8 +227,8 @@ _TOF_NAMES = frozenset({"tof", "timeofflight"})
 #: ``us``): the one unit ``PatternData.tof`` holds.  Mantid writes its unit
 #: word, ``TOF``, in the unit's place, and that unit is µs; ``xy`` reads its
 #: ``Time-of-flight`` the same way, so both spellings are here too.
-_MICROSECOND_UNITS = frozenset({"us", "usec", "microsecond", "microseconds",
-                                "tof", "timeofflight"})
+_MICROSECOND_UNITS = frozenset({"us", "usec", "usecs", "microsec", "microsecs",
+                                "microsecond", "microseconds"}) | _TOF_NAMES
 #: Series-axis names that are the specimen temperature, normalised.
 _TEMPERATURE_NAMES = frozenset({"temperature", "temp", "sampletemperature"})
 #: Units of a temperature, normalised (``°C`` normalises to ``c``).
@@ -593,10 +596,12 @@ def _x_dim(f: Any, by_dim: dict[int, str], ndim: int, *, path: Path,
     """Which declared axis is the pattern's abscissa, the other being the
     series coordinate.  A temperature never is; a 2θ name decides, whatever
     unit the other axis has, so a 2θ reel against a delay or time in µs is one
-    pattern per delay; failing one, a flight time decides, a flight-time name
-    (``tof``) over an axis that is one by its µs unit alone (``time``), and two
-    of either kind are a map, refused; failing those,
-    a name the axis rule refuses (so the refusal is reached).  Failing both,
+    pattern per delay; failing one, an axis called a flight time (``tof``, or
+    the unit word ``TOF``) decides, and failing one, an axis with a µs unit
+    alone (``time``, ``delay``), but only where no other axis could be the
+    abscissa: a delay in µs beside Q or an unknown axis settles nothing.  Two
+    of either kind are a map, refused.  Failing those,
+    a name the axis rule refuses (so the refusal is reached).  Failing that,
     an unclassified axis is taken only where nothing else could be the
     abscissa — a 1-D signal's, or the one declared on a 2-D signal's last
     dimension, NeXus's fastest-varying — and reads with
@@ -619,18 +624,20 @@ def _x_dim(f: Any, by_dim: dict[int, str], ndim: int, *, path: Path,
     if two_theta:
         return two_theta[0]
     tof = [d for d, (kind, _) in kinds.items() if kind == "tof"]
+    called = []
+    for d in tof:
+        key, units = _key(candidates[d], _attr(f[candidates[d]], "units"))
+        if key in _TOF_NAMES or _norm(units or "") in _TOF_NAMES:
+            called.append(d)
+    if len(called) == 1:
+        return called[0]
     if len(tof) == 2:
-        named = [d for d in tof
-                 if _key(candidates[d], _attr(f[candidates[d]], "units"))[0]
-                 in _TOF_NAMES]
-        if len(named) == 1:
-            return named[0]
         shown = " and ".join(_stated(f, candidates[d]) for d in sorted(tof))
         raise ValueError(
             f"{path.name}: {gname} declares {shown}, a flight time on both "
             "dimensions, so its signal is a two-axis map, not a reel of powder "
             "patterns")
-    if tof:
+    if tof and len(candidates) == 1:
         return tof[0]
     named = [d for d, (_, other) in kinds.items() if other is not None]
     if len(named) == 1:
@@ -640,8 +647,9 @@ def _x_dim(f: Any, by_dim: dict[int, str], ndim: int, *, path: Path,
     shown = ", ".join(repr(a.rsplit("/", 1)[-1]) for a in candidates.values())
     raise ValueError(
         f"{path.name}: {gname} declares {shown} as the axes of its 2-D signal, "
-        "and no name or unit says which one is the scattering angle, so which "
-        "dimension holds the patterns is not the reader's to choose")
+        "and no name or unit says which one is the scattering angle or the "
+        "flight time, so which dimension holds the patterns is not the reader's "
+        "to choose")
 
 
 def _span(x: np.ndarray) -> tuple[bool, bool]:
@@ -1125,19 +1133,21 @@ def _withhold_density_sigma(p: Path, units: str, negative: int, n: int,
     monitor) or names no count, or because a value is negative."""
     if diagnostics is None:
         return
-    why = (f"{negative} of its {n} values are negative, which no count over a "
-           "width can be (a subtracted background leaves such values)"
+    why = (f"but {negative} of its {n} values are negative, which no count over "
+           "a width can be (a subtracted background leaves such values)"
            if negative else
-           "that is not a count over µs alone: y·W is a count only where "
-           "nothing else divided it (a charge, a monitor), and the file does "
-           "not say by how much")
+           "and not a count over µs alone (a charge or a monitor may have "
+           "divided it too)")
     diagnostics.append(Diagnostic(
         level="warning", code="PATTERN_INTENSITY_SCALED",
         message=(f"{p.name} states its intensity unit as {units!r}, a density "
-                 f"per µs of flight time, but {why}. So y·W is not the count "
-                 "and no σ was derived."),
+                 f"per µs of flight time, {why}. So y·W, with W the channel "
+                 "width, is not the count, and no σ was derived. A fit then "
+                 "weights each point by √max(y, 1), which is not the error of "
+                 "these values."),
         where=["sigma"],
-        suggestion=("Supply the esds: write them to the NXdata group's errors "
+        suggestion=("Export the signal in counts, with nothing subtracted, or "
+                    "supply the esds: write them to the NXdata group's errors "
                     "dataset, or set pattern.sigma.")))
 
 
@@ -1147,24 +1157,24 @@ def _no_basis_diagnostic(p: Path, reel: _Reel, units: str | None,
     name both answers (``gsas``'s code, in this format's terms)."""
     if diagnostics is None:
         return
-    said = (f"its unit is {units!r}, which names neither a count nor a count "
-            "per µs" if units else "it states no unit")
+    said = (f"its unit is {units!r}, which this reader takes for neither a "
+            "count nor a count per µs" if units else "the signal states no unit")
     diagnostics.append(Diagnostic(
         level="warning", code="PATTERN_INTENSITY_BASIS_UNKNOWN",
         where=["intensity_basis"],
-        message=(f"{p.name}: this is a flight-time pattern, and the signal "
-                 f"{reel.block} is the one field that could say whether a "
+        message=(f"{p.name}: this is a flight-time pattern, and whether a "
                  f"channel holds the counts it recorded ('counts') or those "
-                 f"counts already divided by the channel width ('density'): "
+                 f"counts already divided by the channel width ('density') is "
+                 f"read from the unit of the signal {reel.block} alone: "
                  f"{said}. The two differ by W(T), a slope in flight time "
                  f"that a displacement parameter pays for, not a scale a "
                  f"refinement absorbs. The pattern is read with "
                  f"intensity_basis None, and a fit of it is refused until one "
-                 f"is declared"),
+                 f"is declared."),
         suggestion=("set pattern.intensity_basis to 'counts' or to 'density' "
                     "from how the data were reduced — 'counts' if a channel "
-                    "holds what it recorded, 'density' if it holds counts per "
-                    "µs; until then Refinement.fit, run_stage, predict and "
+                    "holds what it recorded, 'density' if that was divided by "
+                    "the channel width; until then Refinement.fit, run_stage, predict and "
                     "suggest raise a ValueError naming the argument rather "
                     "than guess")))
 

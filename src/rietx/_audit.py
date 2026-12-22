@@ -2311,8 +2311,10 @@ ROWS: tuple[Row, ...] = (
                   "an STD raw-histogram layout, a TIME_MAP bintype; an ESD layout is not one, "
                   "#1980; "
                   "io/formats/gsas.py _intensity_basis), and the HDF5 reader when a "
-                  "declared flight-time pattern's signal states no unit naming a count or a "
-                  "count per us (io/formats/base.py basis_from_unit), and leaves "
+                  "declared flight-time pattern's signal states no unit, one naming no count, "
+                  "or one with a time word the reading does not understand (counts us, "
+                  "counts/ms; io/formats/base.py basis_from_unit; the .xy reader shares "
+                  "that reading and leaves the saying to the fit's refusal), and leaves "
                   "intensity_basis None; "
                   "it tests no value, a count per channel and a count per us being both "
                   "plausible positive reals, and changes nothing in the read: which one the "
@@ -2356,17 +2358,19 @@ ROWS: tuple[Row, ...] = (
                   "carried from the raw counts where the intensities were scaled or had a "
                   "background subtracted")),
     Row("PATTERN_INTENSITY_SCALED", "code", tier=1, ambiguity=1,
-        evidence=('warning; eight send sites in seven modules, one meaning: the stored values are y '
-                  '= c*s for a scale s the reader cannot establish. Seven sites withhold sigma, so the '
+        evidence=('warning; eight send sites in seven modules, one meaning: the stored values do '
+                  'not give the raw counts by a scale the reader can establish. Seven sites withhold sigma, so the '
                   'Poisson fallback applies to a quantity that may be a rate (wrong by sqrt(t)). '
-                  'Sites: base.py:744-754 (neither y nor y*t whole numbers, or no counting time, '
+                  'Sites: base.py sigma_by_arithmetic (neither y nor y*t whole numbers, or no counting time, '
                   'the Rigaku and Bruker RAW path), brml.py:321-333 (unit not counts), '
                   'uxd.py:210-222 (cps with no usable _STEPTIME), xrdml.py:305-324 (cps with no '
-                  'counting time, or an unrecognised unit), gsas.py:1027-1040 (an STD bank with '
+                  'counting time, or an unrecognised unit), gsas.py:1162 (an STD bank with '
                   'counter number above 1, whose value the manual does not say is a total or a '
                   'mean), hdf5.py _withhold_density_sigma (a flight-time signal stated as a '
                   'density per us that is not a count over us alone, counts/us/uAh or 1/us, or '
-                  'holds a negative value: y*W is then not the count, #2328). '
+                  'holds a negative value: y*W is then not the count, and the Poisson fallback on y is '
+                  'wrong by sqrt(W), which varies along a logarithmic bank, besides the unknown '
+                  'divisor, #2328). '
                   "The eighth, fullprof_ins0.py:242-251, reports a WinPLOTR header "
                   "saying its sigmas 'will not be rigourously right' and keeps sigma = sqrt(y), "
                   "the weight FullProf 8.20 (measured) and GSAS-II's G2pwd_FP.py both give the "
@@ -2495,12 +2499,17 @@ ROWS: tuple[Row, ...] = (
                   "Poisson sigma of N = y*W divided by W, sqrt(max(y*W, 1))/W, the composition "
                   "base.sigma_from_scaled already makes for a rate (uxd's _2THETACPS). W is "
                   "numpy.gradient of the file's finite flight times (base.channel_widths, "
-                  "taken before a row with a NaN intensity is dropped), the width the "
+                  "from the first channel read to the last, taken before a row with a NaN "
+                  "intensity is dropped), the width the "
                   "flight-time model multiplies a counts bank by "
                   "(CompiledTOFModel.channel_width_factor): exact on a constant step, and on "
                   "a logarithmic one W is off by (rho-1)^2/(4 rho) inside and about (rho-1)/2 "
                   "at the two end channels, so sigma by (rho-1)^2/(8 rho) and about "
-                  "(rho-1)/4, rho = 1 + dt/t, both pinned in closed form. No threshold. This "
+                  "(rho-1)/4, rho = 1 + dt/t, both pinned in closed form; where the step "
+                  "changes inside a bank W is the mean of the two steps, which puts sigma "
+                  "about 11 % low and 7 % high at the pair of channels where 4 us meets "
+                  "8 us. No threshold. Checked on synthetic files only: no file held "
+                  "states a count per us in NXdata. This "
                   "reader refused every flight-time axis before #2328, so no earlier sigma "
                   "is replaced; the Poisson fallback sqrt(y) would be sqrt(W) too large (2.0 "
                   "on a 4 us bank). "
@@ -2513,11 +2522,14 @@ ROWS: tuple[Row, ...] = (
                  "GSAS manual LAUR 86-748, p. 127, for the normalisation). The dissenter "
                  "is a refiner whose signal was also divided by a charge or a monitor "
                  "(or a vanadium spectrum) under the same count-per-µs label: there y*W "
-                 "is not the count and this sigma is off by the root of that factor. A "
+                 "is not the count and this sigma is off by the root of that factor; or "
+                 "one whose reduction subtracted a background and left every value "
+                 "positive, where this sigma is too small. A "
                  "unit that names the division (counts/us/uAh) or no count (1/us), and a "
                  "negative value, withhold sigma (PATTERN_INTENSITY_SCALED); where the "
-                 "label hides it, the file states nothing else and the suggestion names "
-                 "the way out (Rule 1, first kind, recorded by the code)."),
+                 "label hides it, the file states nothing else, the fallback sqrt(y) "
+                 "would be off by sqrt(W) as well, and the suggestion names the way out "
+                 "(sigma from the raw counts; Rule 1, first kind, recorded by the code)."),
         response="info",
         responds=("note that sigma was derived from the stated unit and the channel "
                   "spacing; if the channels hold counts, set intensity_basis to 'counts' "
@@ -10530,9 +10542,9 @@ ROWS: tuple[Row, ...] = (
                   "bank was reduced, and moves nothing")),
     Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=8,
         evidence=('eight sites, all the same advice: export the scan in counts, or supply the esds '
-                  '(base.py:753, brml.py:332, gsas.py:1040, uxd.py:219, xrdml.py:311, 324; '
+                  '(base.py sigma_by_arithmetic, brml.py:332, gsas.py:1162, uxd.py:219, xrdml.py:311, 324; '
                   'fullprof_ins0.py:251 reads the original file; hdf5.py '
-                  '_withhold_density_sigma names the errors dataset or pattern.sigma). Each '
+                  '_withhold_density_sigma adds that nothing be subtracted). Each '
                   'is the arithmetic remedy for a withheld sigma, names two ways out and ranks '
                   'neither; takes no action itself')),
     Row("PATTERN_NET_HAS_BACKGROUND.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
@@ -10561,7 +10573,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("names each reading conditionally, channels that hold counts under a "
                   "per-µs unit (set intensity_basis to 'counts' and sigma to None) and a "
                   "reduction that computed esds (write them to the errors dataset the "
-                  "reader takes as sigma); prescribes neither and takes no action "
+                  "reader takes as sigma), and a signal also divided by something its "
+                  "unit does not name or background-subtracted (set sigma from the raw "
+                  "counts); prescribes none and takes no action "
                   "(base.py sigma_from_density)")),
     Row("PATTERN_SUB_POISSON.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("names each reading conditionally, a simulated pattern (quote no chi2, "

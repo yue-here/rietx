@@ -4472,11 +4472,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PATTERN_INTENSITY_SCALED": HelpEntry(
         title="The intensity scale could not be established",
         description=(
-            "The file does not settle whether its intensities are raw counts or a rate "
-            "already divided by a counting time. No esds were supplied, so the weights "
-            "fall back to Poisson statistics. Those suit counts and are wrong by the "
-            "square root of the counting time for a rate. The fit runs, but quote no "
-            "esds or χ² from it unless you re-export in counts or supply the esds."
+            "The file does not settle how its intensities relate to raw counts. They may "
+            "be a rate already divided by a counting time, or, on a flight-time pattern, "
+            "a density divided by a charge or a monitor besides the channel width, or "
+            "left with negative values by a subtraction. The file gives no usable esds, "
+            "so the weights fall back to Poisson statistics. Those suit counts and are "
+            "wrong by the square root of whatever divided them: a counting time is one "
+            "factor for the whole pattern, a channel width can vary along it. The fit "
+            "runs, but quote no esds or χ² from it unless you re-export in counts or "
+            "supply the esds."
         ),
     ),
     "PATTERN_NET_HAS_BACKGROUND": HelpEntry(
@@ -4556,7 +4560,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "is the spacing of the file's finite flight times, the width the flight-time "
             "model multiplies a counts bank by: exact on a constant step, and on a step "
             "that grows with the flight time a centred estimate, one-sided at the two end "
-            "channels, where W is off by about half of Δt/t and σ by about a quarter. "
+            "channels, where W is off by about Δt/2t and σ by about Δt/4t. "
             "The message gives W's range. √y would be √W too large, a factor that grows "
             "across a logarithmic bank. A density that is not a count over µs alone "
             "(counts/us/uAh, 1/us) or holds a negative value gets no σ "

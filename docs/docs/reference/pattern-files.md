@@ -216,7 +216,7 @@ Each does it because the file states the unit, or, for a plain ASCII file, becau
 | GSAS bank, `RALF` or `SLOG` bintype | the bintype and an `FXYE` record layout, which writes its own x column. Mantid's `SaveGSS` writes this, `RALF` by default. Under `ESD` or `STD` the axis would have to be rebuilt from the bank's four coefficients, and the bank is refused by name. |
 | `.xy` or `.xye` with a Mantid header | the line `' The X-axis unit is: Time-of-flight`. |
 | `.xy`, `.xye` or `.dat` with no unit line | the caller's `axis="tof"`, recorded as `metadata["declared_axis"]`. |
-| NeXus/HDF5 `NXdata` group | an `@axes` dataset whose `@units` state microseconds (`us`, `µs`, `microsecond`) or Mantid's unit word `TOF`. A flight-time name with no unit or another unit is refused, and so is a flight time the reader found by search. On a 2-D signal a declared 2θ axis is the abscissa whatever unit the other axis has, and a `tof` name outranks an axis that is a flight time by its unit alone. |
+| NeXus/HDF5 `NXdata` group | an `@axes` dataset whose `@units` state microseconds (`us`, `µs`, `usec`, `microsecond`) or Mantid's unit word `TOF`. A flight-time name with no unit or another unit is refused, and so is a flight time the reader found by search. On a 2-D signal a declared 2θ axis is the abscissa whatever unit the other axis has, an axis called a flight time (`tof`, or the unit word `TOF`) outranks one with only a µs unit, and a µs unit alone beside another possible abscissa (a delay against Q) is refused. |
 
 The GSAS manual says a `RALF` step varies irregularly about a constant Δt/t.
 Rebuilding a real ISIS GEM bank's axis from its own coefficients reproduces the file's explicit column only to about 9 × 10⁻³ µs.
@@ -253,7 +253,7 @@ The difference is a slope in flight time, not a scale, and a fit that gets it wr
 | `.xy` or `.xye` stating any other count-like y-axis unit | `"counts"` |
 | NeXus/HDF5 signal whose `@units` state a count per unit of flight time | `"density"`. The `.xy` reading, one function for both readers. |
 | NeXus/HDF5 signal whose `@units` state any other count | `"counts"` |
-| anything else, a GSAS bank of `ESD` records included, and a unit with a time word the reading does not understand (`counts us`, `counts/ms`) | `None`, and on a flight-time pattern a `PATTERN_INTENSITY_BASIS_UNKNOWN` naming both answers. An `ESD` record's (intensity, esd) pairs can hold a density as well as a count, so the layout declares nothing (#1980). |
+| anything else, a GSAS bank of `ESD` records included, and a unit with a time word the reading does not understand (`counts us`, `counts/ms`, `Counts per TOF`) | `None`. On a GSAS or NeXus flight-time pattern a `PATTERN_INTENSITY_BASIS_UNKNOWN` names both answers; `.xy` says nothing until a fit refuses. An `ESD` record's (intensity, esd) pairs can hold a density as well as a count, so the layout declares nothing (#1980). |
 
 A Mantid header is not by itself evidence of a density.
 A POWGEN `.xye` states `Counts per microAmp.hour`: a count normalised by an integrated proton charge, which is a scalar and exactly degenerate with the phase scale.
