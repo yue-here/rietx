@@ -149,9 +149,9 @@ def cpu_clock() -> None:
     from rietx.indexing import engines
 
     class _CpuTime(types.ModuleType):
-        """``time`` itself, with ``monotonic`` read off the CPU clock."""
+        """``time`` itself, with ``perf_counter`` read off the CPU clock."""
 
-        monotonic = staticmethod(time.process_time)
+        perf_counter = staticmethod(time.process_time)
 
         def __getattr__(self, name):
             return getattr(time, name)
