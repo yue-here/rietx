@@ -388,7 +388,11 @@ unit, and each other task is ticked or declined with its reason.
   so. Lifting both is a new task below. The CIF writer keeps `main`'s "?" for an unstated
   geometry. `ReflectionRow` is a dataclass that no stored document holds, so the new field
   moves no schema version.
-  *Measured.* GATES
+  *Measured.* Fast suite on `9fa7fb259` (this branch merged with `main` `4b132fb21`), `[dev]` venv,
+  darwin arm64, Python 3.12.10: 19632 passed, 590 skipped, 31 xfailed. The 32 bank, joint,
+  exporter, recipe, figure, QPA and manual test files, slow rows included, ran before that
+  merge: 1271 passed, 9 skipped. `tests.reader_output` exits 0 and CI's lint steps are clean.
+  `/code-review` was not run again: the takeover adds tests, one docstring sentence and prose.
   *Next.* This PR and #2107 both add entries here, so whichever merges second keeps both. Then
   the `TOFSource` refusals and the `api-tof.md` placement.
 
