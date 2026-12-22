@@ -503,6 +503,34 @@ def test_the_transforms_loop_is_refused_naming_every_column(tmp_path):
             == _read_with_codes(_cr2wo6(tmp_path, _TRANSFORM_LINE, "stated")))
 
 
+@pytest.mark.parametrize("value", ["?", ".", "?   # not known"])
+@pytest.mark.parametrize("tags", [
+    ("_space_group_magn.ssg_name",),
+    ("_space_group_magn.ssg_number", "_space_group_magn.ssg_name"),
+    ("_SPACE_GROUP_MAGN_SSG_NUMBER",),
+    ("_space_group_magn.transform_BNS_Pp",),
+    ("_space_group_magn_transforms.Pp_abc", "_space_group_magn_transforms.source"),
+], ids=lambda t: t[0])
+def test_an_item_written_unknown_or_inapplicable_states_nothing(tmp_path, tags, value):
+    """A CIF template lists items it has no value for as ``?`` or ``.``.  Those
+    name no superspace group and state no transform, so the file reads as the
+    same file without them does, on main and here; the tests above are the
+    positive arm, the same items with a value."""
+    without = _read_with_codes(_cr2wo6(tmp_path, "", "without"))
+    lines = "\n".join(f"{tag}  {value}" for tag in tags)
+    assert _read_with_codes(_cr2wo6(tmp_path, lines, "placeholder")) == without
+
+
+def test_a_superspace_number_beside_an_unknown_name_is_still_refused(tmp_path):
+    """One item with a value is a statement, and the refusal names it alone."""
+    path = _cr2wo6(tmp_path, "_space_group_magn.ssg_name  ?\n"
+                   "_space_group_magn.ssg_number  185.1.13.1.m197.1", "one")
+    with pytest.raises(magcif.MagCifError, match="names a magnetic superspace group") as err:
+        _read_cr2wo6(path)
+    assert "_space_group_magn.ssg_number" in str(err.value)
+    assert "ssg_name" not in str(err.value)
+
+
 def _transforms_loop(rows, columns=("id", "Pp_abc", "source"),
                      prefix="_space_group_magn_transforms."):
     return ("loop_\n" + "".join(f"{prefix}{c}\n" for c in columns)

@@ -835,6 +835,12 @@ def _moment_table(block):
     return rows
 
 
+#: What follows a tag whose value, on its own line, states nothing: CIF's
+#: unknown (``?``) or not applicable (``.``).  A loop's tag has no value on its
+#: line, so it always counts as stated.
+_NO_VALUE = r"[ \t]+[?.][ \t\r]*(?:#.*)?$"
+
+
 def refuse_modulation(text: str, path: str) -> None:
     """Raise naming every modulation construct the file states.
 
@@ -844,18 +850,23 @@ def refuse_modulation(text: str, path: str) -> None:
     collinear structure for an incommensurate one — a structure that looks
     complete, which is the failure the whole coverage discipline exists to
     prevent (WP-1118).
+
+    A superspace group's name or number written ``?`` or ``.`` names no group,
+    so it contradicts nothing and refuses nothing.
     """
     plain = _without_text_fields(text)
     found = [(tag, what) for tag, what in REFUSED_TAGS
              if re.search(rf"(?mi)^\s*{re.escape(tag)}[._]", plain)]
+    stated = {tag: sorted({m.group(1) for m in re.finditer(
+                  rf"(?mi)^\s*({re.escape(tag)}[._][A-Za-z0-9_.\-]*)"
+                  rf"(?![A-Za-z0-9_.\-])(?!{_NO_VALUE})", plain)})
+              for tag, _what in found if tag in _SUPERSPACE_GROUP_PREFIXES}
+    found = [(tag, what) for tag, what in found if stated.get(tag, True)]
     if not found:
         return
     named = "; ".join(f"{tag}* ({what})" for tag, what in found)
     if {tag for tag, _what in found} <= _SUPERSPACE_GROUP_PREFIXES:
-        stated = sorted({m.group(1) for tag, _what in found
-                         for m in re.finditer(
-                             rf"(?mi)^\s*({re.escape(tag)}[._][A-Za-z0-9_.\-]*)",
-                             plain)})
+        stated = sorted(set().union(*(stated[tag] for tag, _what in found)))
         raise MagCifError(
             f"{path} names a magnetic superspace group ({', '.join(stated)}) "
             f"and states no modulation item: no modulation wave vector, no "
@@ -898,7 +909,9 @@ def _transform_statements(block) -> tuple[list[str],
     which names no one reference.  The category's items stated outside a loop
     are one row more, per data block or save frame.  So a category split
     over two loops, or over a loop and single items, gives a row with no
-    source wherever a part states none.
+    source wherever a part states none.  An item outside a loop whose value is
+    ``?`` or ``.`` states nothing: it is not listed, and a row of only such
+    items is no row.
     """
     import gemmi
 
@@ -939,7 +952,7 @@ def _transform_statements(block) -> tuple[list[str],
                 walk(item.frame)
             elif item.pair is not None:
                 tag, value = item.pair
-                if tag.lower() in spellings:
+                if tag.lower() in spellings and text(value) is not None:
                     tags.append(tag)
                 if item_of(tag):
                     single.setdefault(item_of(tag), []).append(value)
@@ -955,7 +968,7 @@ def _transform_statements(block) -> tuple[list[str],
                     rows.append(row({n: [loop[r, k] for k in ks]
                                      for n, ks in columns.items()},
                                     f"row {r + 1}"))
-        if single:
+        if any(text(v) is not None for vs in single.values() for v in vs):
             rows.append(row(single, "the row stated outside a loop"))
 
     walk(block)
@@ -994,8 +1007,8 @@ def refuse_other_transform_spellings(block, text: str, path: str) -> None:
     for tag, _what in REFUSED_SPELLINGS:
         for spelling in (tag, _flat(tag)):
             for m in re.finditer(
-                    rf"(?mi)^\s*({re.escape(spelling)})(?![A-Za-z0-9_.\-])",
-                    plain):
+                    rf"(?mi)^\s*({re.escape(spelling)})(?![A-Za-z0-9_.\-])"
+                    rf"(?!{_NO_VALUE})", plain):
                 found.append(m.group(1))
     parsed, rows = _transform_statements(block)
     found += parsed
