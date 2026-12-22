@@ -192,6 +192,7 @@ Brindley
 Brunner
 Bunge
 Caglioti
+Cheary
 Chebyshev
 Coelho
 Cracknell
@@ -274,6 +275,7 @@ contrapositive
 contravariant
 convolved
 convolves
+convolving
 covariances
 decorrelate
 decorrelates
@@ -351,6 +353,7 @@ unphysical
 unpolarised
 unscaled
 untransposed
+untruncated
 
 # Programs, libraries and formats.
 bintype

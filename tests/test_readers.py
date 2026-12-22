@@ -1935,7 +1935,7 @@ def test_the_declared_intensity_unit_is_a_claim_and_does_not_decide_sigma(tmp_pa
     assert data.sigma is None
     assert data.metadata["intensity_unit"] == "counts"          # recorded verbatim
     scaled = [d for d in notes if d.code == "PATTERN_INTENSITY_SCALED"]
-    assert len(scaled) == 1 and "0.12 s per step" in scaled[0].message
+    assert len(scaled) == 1 and "0.12 s per point" in scaled[0].message
 
 
 def test_a_rocking_curve_is_refused_rather_than_refined_as_a_pattern(tmp_path):
@@ -4089,6 +4089,25 @@ def test_an_xydata_heading_carries_its_temperature(tmp_path):
     assert "temperature_k" not in rx.read_pattern(plain).metadata
 
 
+@pytest.mark.parametrize("name, kelvin", [
+    ("11BM_NAC.fxye", "298.0"), ("11BM_LaB6_cBN_mg2044.xye", "295.0"),
+    ("seqrefine_cucr2o4/OH_00.fxye", "6.778")])
+def test_an_11bm_header_states_the_specimen_temperature(name, kelvin):
+    """APS 11-BM writes ``# Temp (K) =`` into both files it exports, and two
+    readers claim them.  GSAS-II 5.8.4 reads the line (``G2pwd_fxye.py``)."""
+    assert rx.read_pattern(DATA / name).metadata["temperature_k"] == kelvin
+
+
+@pytest.mark.parametrize("line", [
+    "# Temp (K) = 0.0", "# Temp (K) = unknown", "# Temp (K) = nan",
+    "# Temp (C) = 25.0", "# Furnace Temp (K) = 400.0", "# Temperature = 300"])
+def test_a_temperature_line_of_another_spelling_or_no_value_is_not_read(tmp_path, line):
+    """Only the spelling that names the quantity and the unit is read."""
+    p = tmp_path / "other.xye"
+    p.write_text(line + "\n10.0 1.0 1.0\n10.1 2.0 1.0\n10.2 3.0 1.0\n", encoding="utf-8")
+    assert "temperature_k" not in rx.read_pattern(p).metadata
+
+
 def test_a_d1b_temp_line_of_three_values_reads_its_first():
     """ILL's D1B writes three values on ``TEMP``; the manual names one,
     ``tsamp``, and the reader keeps that one and surfaces no other (WP-1952).
@@ -4451,6 +4470,10 @@ def test_a_series_members_own_exclusions_survive_the_projects_regions(tmp_path):
     both, = series_mod.read_members(setup, [(10.035, 10.045)])
     assert both.in_range_mask().tolist() == [
         True, True, False, True, False, True]
+    # a pattern already read takes the regions on a copy, not on itself
+    held, = series_mod.read_members(setup, [(10.035, 10.045)], lambda _m: bare)
+    assert held.in_range_mask().tolist() == both.in_range_mask().tolist()
+    assert bare.in_range_mask().tolist() == [True, True, False, True, True, True]
 
 
 def test_zero_weight_runs_at_the_ends_and_a_descending_scan(tmp_path):

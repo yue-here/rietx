@@ -61,7 +61,9 @@ Run the session-start ritual. The SessionStart hook's report
    **A held WP is taken**: two sessions on one WP duplicate hours of work and
    discover it at handover, so pick another or ask the user. A **dormant** one
    is the opposite and is often what you want — unfinished work with a branch
-   to continue, resumed by giving `EnterWorktree` that tree's name.
+   to continue, resumed by giving `EnterWorktree` that tree's name. A row
+   reading **`unknown`** is a machine whose `ps` cannot list sessions
+   (Windows): ask the user before resuming that tree (WP-2385).
 
    **A row reading `held by ghostshift <owner>` is a runner** of ghostshift,
    the claude-config skill that works WPs unattended. A runner has no session
@@ -136,6 +138,9 @@ Run the session-start ritual. The SessionStart hook's report
      no hook.
    - `git push origin HEAD` and `gh pr create --draft --title "WP-NNNN: <the
      WP's title>"`, body one line saying what you are starting.
+
+   **In a cloud session this step is the user's explicit request for that draft PR**,
+   since the platform opens none unasked (ruled 2026-12-15).
 
    **It is a draft of the real PR, never a second one.** `/wp-handover` step 11
    edits this same PR and marks it ready, so claiming early costs nothing at the

@@ -203,9 +203,11 @@ def restate_in_hexagonal_axes(phase, fmt: str):
     A phase that is not on rhombohedral axes comes back untouched with
     ``restated`` False.  Every restated coordinate and cell edge is held and
     carries no esd, because the ties that made one rhombohedral parameter of
-    several hexagonal ones are not stated in the new setting.  An anisotropic
-    displacement tensor is refused by name rather than rotated: both writers
-    that call this refuse one already.
+    several hexagonal ones are not stated in the new setting.  A March-Dollase
+    axis, a plane normal in integer hkl, is restated in the hexagonal indices
+    of the same plane.  An anisotropic displacement tensor is refused by name
+    rather than rotated: the FullProf writer under ``strict=False`` hands in
+    its isotropic equivalent instead.
     """
     import numpy as np
 
@@ -247,14 +249,31 @@ def restate_in_hexagonal_axes(phase, fmt: str):
         atoms.append(atom.model_copy(update={
             "x": held(atom.x, x[0]), "y": held(atom.y, x[1]),
             "z": held(atom.z, x[2])}))
-    return phase.model_copy(update={
-        "space_group": sg.xhm().replace(":R", ":H"), "cell": new_cell,
-        "atoms": atoms, "scale": scale}), True
+    update = {"space_group": sg.xhm().replace(":R", ":H"), "cell": new_cell,
+              "atoms": atoms, "scale": scale}
+    po = phase.preferred_orientation
+    if po is not None:
+        # The March-Dollase axis is a plane normal, integer hkl: indices
+        # keep h·x invariant, so with x_h = M x_r they go as M^T h_h = h_r,
+        # reduced to the smallest integers on the same direction
+        import math as _math
+        m = np.array(op.rot, dtype=float) / gemmi.Op.DEN
+        h = np.linalg.solve(m.T, np.array(po.axis, dtype=float))
+        hi = np.rint(h).astype(int)   # M^-1 is the integer R→H basis change
+        g = _math.gcd(*(int(abs(v)) for v in hi)) or 1
+        update["preferred_orientation"] = po.model_copy(update={
+            "axis": tuple(int(v) // g for v in hi)})
+    return phase.model_copy(update=update), True
 
 
 def rhombohedral_restated_diagnostic(where: list[str], code: str,
                                      program: str) -> Diagnostic:
     """The report a writer makes for each phase :func:`restate_in_hexagonal_axes` moved."""
+    from ..io.projects.export_loss import record
+
+    for path in where:
+        # the export dialog's line (WP-2378): every value crosses, held
+        record(path, "Rhombohedral axes", "as hexagonal, all held")
     return Diagnostic(
         level="warning", code=code, where=list(where),
         message=(f"{len(where)} phase(s) were on rhombohedral axes and are "

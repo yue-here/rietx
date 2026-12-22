@@ -23,6 +23,12 @@ generated skill reference and manual section. This is chunk R10 of issue #561, s
 
 ### Inherited
 
+- **2026-12-20, from [1813](1813-fragment-io.md) (PR #1961's review, note 4): the export
+  owes SMILES a feature flag and a name check.** When the rigid-body API reaches `rx.`,
+  `capabilities()` needs a `features` flag for SMILES support, read off the export like the
+  other surface flags. The names `from_smiles`, `force_field` and `hydrogens` join the
+  public surface then, so they get a fresh look in the same change.
+
 - **2026-12-02, from [1813](1813-fragment-io.md): the fragment readers'
   skill row is this WP's.** `fragments.from_xyz`/`read_xyz`, `to_zmatrix` and
   now `from_smiles` (behind the `rietx[smiles]` extra, issue #1617) are
