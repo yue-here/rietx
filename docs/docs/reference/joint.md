@@ -50,6 +50,7 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `JointRefinement.result_` | after a fit, the result; `None` again once a verb edits the table, as on `Refinement`, while `refit` still restarts from that fit |
 | `JointRefinement.report` | the `FitReport` for one pattern ([Report per pattern](#report-per-pattern)) |
 | `JointRefinement.check_rigid_bodies`, `JointRefinement.geometry` | the single fit's rigid-body check and bonding table, which a joint fit does not have: each raises `NotImplementedError` naming the single-pattern route ([Rigid bodies](#rigid-bodies)) |
+| `JointRefinement.run_stage`, `JointRefinement.profile_interval`, `JointRefinement.remove_variable`, `JointRefinement.checkout` | four more of a single fit's verbs that a joint fit does not have: each raises `NotImplementedError` naming what to do instead |
 
 ## What refines
 
@@ -312,7 +313,7 @@ On a single `Refinement` the scan composes verbs that exist:
 `set_values` and `hold` commit history nodes, so the whole scan is recoverable.
 Branching per grid point keeps one point from seeding the next.
 
-`JointRefinement` keeps no history and has no `set_values` or `hold` verb.
+`JointRefinement` keeps no history, so a joint scan records no nodes.
 Scan a joint fit with one fit per grid point, each from a structure carrying the grid value, under a plan whose stages do not free the scanned path, and read each result's `RefinementResult.statistics`.
 Set the value on the shared model.
 `Declaration` decides whether the scanned path is shared, and scanning a per-pattern path pins it in one pattern only, a different experiment.
@@ -356,6 +357,7 @@ Its curves, statistics, ticks, radiation, phase quantities and diagnostics move 
 The view's `parameters` keep the shared rows and that pattern's own rows.
 Its own rows lose their `pattern.<h>.` prefix, so they are spelled as a single fit spells them.
 Every other pattern's rows are dropped.
+`RefinementResult.instrument_at_defaults` follows the same rule: the joint result lists every pattern's held package defaults, a pattern's own under its `pattern.<h>.` path, and the view keeps its own and the shared ones.
 The view carries that pattern's `tick_hkl` and `phase_agreement`, and the joint result's own `tick_hkl` mirrors pattern 0's beside its `ticks`.
 The view's `diagnostics` are that pattern's own, followed by the top-level findings a reader of that pattern needs, each once.
 These are a finding whose `where` names one of its `pattern.<h>.` rows, a `STAGE_FREED_NOTHING` whose `value` is its index, and the fit-wide `SCALE_B_INSEPARABLE`, `PARAMETRIC_OUT_OF_RANGE`, `PARAMETRIC_FORM_REJECTED`, `STAGE_PATH_UNKNOWN` and `VARIABLE_NOT_FREED`.

@@ -504,11 +504,15 @@
    *  answers is reported by the stream first, and the answer, which says
    *  `running`, must not be drawn over that. */
   let ended = 0;
+  /** A run's request is on its way: the server has no run yet, so `busy` is
+   *  still false, and a checkout sent now would move the head the run starts from. */
+  let asking = false;
   async function starting<T extends RunState>(name: string, ask: () => Promise<T>): Promise<T> {
     const at = ended;
     notRun = "";
     heldText = runWords({ state: "running", run: { kind: "stage", name, stage: null } } as RunState);
     hold();
+    asking = true;
     try {
       const answer = await ask();
       if (ended === at) run = answer;
@@ -516,6 +520,8 @@
     } catch (error) {
       holding = false;
       throw error;
+    } finally {
+      asking = false;
     }
   }
   function hold() {
@@ -897,10 +903,11 @@
   /** ⌘Z and ⇧⌘Z: the latest step any owner of which can act now, put back,
    *  its tab brought forward so what changed is on screen. */
   function undoWindow(back: boolean) {
-    // a node step or an Apply in flight: the press waits, rather than taking
+    // a node step or an Apply in flight: the press is dropped, rather than taking
     // a step off the list that `nodeStep` would then drop, or checking a node
-    // out between the nodes an Apply is still writing
-    if (stepping || applying) return;
+    // out between the nodes an Apply is still writing. A run on its way is the
+    // same: its start would move back under it
+    if (stepping || applying || refining || asking) return;
     const turns = back ? undoHistory.undo((o) => canAct(o, true))
       : undoHistory.redo((o) => canAct(o, false));
     undoTick += 1;

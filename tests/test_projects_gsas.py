@@ -996,11 +996,17 @@ def test_a_label_that_would_come_back_renamed_is_refused(label, reason):
 
 def test_a_label_may_hold_a_space_inside_it(tmp_path):
     """The other half of the row above, and the one that distinguishes a
-    column format from a token one."""
+    column format from a token one.  ``Ca 1`` comes back as one label, which
+    the reader then renames to a path segment (WP-2140) and says so."""
     structure = _hexagonal()
     structure.phases[0].atoms[0].label = "Ca 1"
-    back = _round_trip(structure, tmp_path)
-    assert back.phases[0].atoms[0].label == "Ca 1"
+    out = tmp_path / "out.EXP"
+    rx.write_gsas_exp(structure, out)
+    notes: list = []
+    back = to_structure(read_gsas_exp(out), diagnostics=notes)
+    assert back.phases[0].atoms[0].label == "Ca_1"
+    (note,) = [d for d in notes if d.code == "ATOM_LABELS_RENAMED"]
+    assert "'Ca 1' → 'Ca_1'" in note.message
 
 
 def test_more_phases_than_the_format_can_type_is_refused():

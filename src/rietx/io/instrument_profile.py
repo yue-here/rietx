@@ -459,15 +459,16 @@ def read_gsas_prm(path: str | Path, *, profile_set: int | None = None,
     this reader's number rather than the file's, and the polarization two
     fields earlier is conventionally 0.5 as well.
 
-    A non-zero ``ZERO`` (its unit is disputed between two GSAS-adjacent
-    conventions 100x apart, see ``io/recipe.py``'s ``_read_zero_shift``, and
-    no real file in this corpus has a non-zero value to settle it against) and
-    a non-zero ``IPOLA`` (the polarization *type*, which says which convention
-    ``POLA`` is stated in) are each refused: every real file in the corpus has
-    both at 0, so refusing only a non-zero occurrence reads every real file
-    while never silently discarding a value that would have changed the
-    answer.  The refine flags and ``IDAMP`` are refinement controls, which a
-    frozen calibration has no use for, and are dropped with a diagnostic.
+    A non-zero ``ZERO`` is refused, because its unit is not established.
+    GSAS-II's importer reads the field as centidegrees; GSAS's own reading is
+    not measured, and degrees would be 100x more.  Real files hold one (NIST
+    BT-1's Cu(311) file states 0.04), so the refusal gives both readings and
+    the way through: set the field to 0 and state the offset on
+    ``instrument.zero_shift``.  A non-zero ``IPOLA`` (the polarization *type*,
+    which says which convention ``POLA`` is stated in) is refused too; every
+    real file in the corpus has it at 0.  The refine flags and ``IDAMP`` are
+    refinement controls, which a frozen calibration has no use for, and are
+    dropped with a diagnostic.
     ``IRAD`` and ``ITYP`` (radiation-table code and angular range) are
     deliberately ignored: the wavelength is read directly from ``ICONS``
     rather than looked up from ``IRAD``'s table, and an angular range belongs
@@ -900,8 +901,8 @@ def _read_icons(records: list[tuple[str, str]], p: Path, *,
     the two GSAS readers here disagreed about one record.
 
     What the *values* must be is unchanged, with one exception.  A non-zero
-    ``ZERO`` is still refused (its unit is disputed between two GSAS-adjacent
-    conventions a factor of 100 apart), and so is a polarization type this
+    ``ZERO`` is still refused (centidegrees to GSAS-II's importer, and GSAS's
+    own unit is not measured), and so is a polarization type this
     reader does not carry.  A **doublet is now read** rather than refused:
     the reason for refusing it was that no file here stated the intensity
     weight, and that reason was an artefact of not knowing which field
@@ -936,12 +937,15 @@ def _read_icons(records: list[tuple[str, str]], p: Path, *,
             f"number into an instrument the caller will read as the file's")
     if icons.zero:
         raise ValueError(
-            f"{p.name}: ICONS field ZERO is {icons.zero!r}, not 0 — "
-            f"its unit is disputed between two GSAS-adjacent conventions a "
-            f"factor of 100 apart (io/recipe.py's Zero handling) and no "
-            f"real file in this corpus has a non-zero value to settle it "
-            f"against, so a non-zero one here is refused rather than mapped "
-            f"onto instrument.zero_shift on either guess")
+            f"{p.name}: ICONS field ZERO is {icons.zero:g}, and the unit GSAS "
+            f"itself gives this field is not established. In centidegrees, as "
+            f"GSAS-II's importer reads it, it is a 2θ offset of "
+            f"{icons.zero / 100.0:g}°. In degrees it is {icons.zero:g}°. To "
+            f"read the file, set ZERO (columns 33-42 of the ICONS line) to 0 "
+            f"without moving the other columns. Then set "
+            f"instrument.zero_shift.value to the offset you choose, in "
+            f"degrees and with the same sign (rietx adds it to the calculated "
+            f"2θ, as GSAS-II does), or leave it at 0 and refine it")
     if icons.polarization_type and not neutron:
         raise ValueError(
             f"{p.name}: ICONS field IPOLA (the polarization type) is "
@@ -1243,10 +1247,10 @@ def from_instrument(instrument: Instrument, *, header: str = "",
     one number here whose unit this package has not established: GSAS-I's
     constant-wavelength pattern axis is centidegrees (``io/formats/gsas.py``
     measured that on real ``CONS`` banks), which would make ``ZERO``
-    centidegrees too, but no file in this corpus states a non-zero one to check
-    it against and :func:`read_gsas_prm` refuses one on the way in for exactly
-    that reason.  Writing a guess would produce a file this package will not
-    read back, and a ``ZERO`` wrong by 100× puts every peak in the wrong place.
+    centidegrees too, and GSAS-II's importer reads it so, but no GSAS run has
+    confirmed it and :func:`read_gsas_prm` refuses one on the way in for
+    exactly that reason.  Writing a guess would produce a file this package
+    will not read back, and a ``ZERO`` wrong by 100× puts every peak in the wrong place.
     ``io/CLAUDE.md``'s own rule settles which way it goes: magnitude decides
     drop against refuse, so a zero crosses silently and a non-zero raises.  A
     zero shift is per-mount anyway — set it to 0 and let the receiving program
@@ -1311,9 +1315,9 @@ def from_instrument(instrument: Instrument, *, header: str = "",
             f"zero_shift is {instrument.zero_shift.value!r}, and ICONS' ZERO "
             f"field is the one number here whose unit this package has not "
             f"established — GSAS-I's CW pattern axis is centidegrees, which "
-            f"would make ZERO centidegrees, but no file in this corpus states "
-            f"a non-zero one to check that against and read_gsas_prm refuses "
-            f"one on the way in for the same reason.  A ZERO wrong by 100x "
+            f"would make ZERO centidegrees, but no GSAS run has confirmed "
+            f"that, and read_gsas_prm refuses a non-zero one on the way in "
+            f"for the same reason.  A ZERO wrong by 100x "
             f"puts every peak in the wrong place.  A zero shift belongs to the "
             f"mount rather than to the goniometer, so set it to 0 and let the "
             f"receiving program refine it", where="instrument.zero_shift",

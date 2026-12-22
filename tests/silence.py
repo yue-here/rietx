@@ -281,6 +281,43 @@ def _earlier_tree_silent() -> list:
     return _load_log(1)
 
 
+def _shared_number(labels: tuple[str, ...]) -> list:
+    """The load of a log whose step ``n0000`` stands on one line per label."""
+    from rietx.history.tree import RefinementTree
+    from rietx.schemas.history import (
+        HistoryNode,
+        HistoryRecord,
+        NodeAction,
+        RefinementState,
+        TreeHeader,
+    )
+    from tests.test_refine_synthetic import perturbed_models
+
+    structure, instrument = perturbed_models()
+    state = RefinementState(structure=structure, instrument=instrument)
+    records = [HistoryRecord(record="header", header=TreeHeader(tree_id="t0"))]
+    records += [HistoryRecord(record="node", node=HistoryNode(
+        id="n0000", action=NodeAction(kind="root"), state=state, label=label))
+        for label in labels]
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "fit.jsonl"
+        path.write_text("".join(r.model_dump_json() + "\n" for r in records),
+                        encoding="utf-8", newline="\n")
+        RefinementTree.load(path, diagnostics=found)
+    return found
+
+
+def _clashing_step_fires() -> list:
+    """Two programs' steps under one number, as releases before WP-2397 wrote."""
+    return _shared_number(("one program's", "the other's"))
+
+
+def _clashing_step_silent() -> list:
+    """One line per number, and one line written twice alike, which loses nothing."""
+    return _shared_number(("a",)) + _shared_number(("a", "a"))
+
+
 def _last_line(tail: str) -> list:
     """The load of a one-line log with ``tail`` after it."""
     from rietx.history.tree import RefinementTree
@@ -1852,6 +1889,8 @@ SILENCE: dict[str, Pair] = {
         _instprm_geometry_fires, _instprm_geometry_silent, "tests/test_gsas2_instprm.py"),
     "GSAS_PRM_PROFILE_SET_DEFAULTED": Pair(
         _profile_set_fires, _profile_set_silent, "tests/test_gsas_prm.py"),
+    "HISTORY_CLASHING_STEP_SKIPPED": Pair(
+        _clashing_step_fires, _clashing_step_silent, "tests/test_history.py"),
     "HISTORY_EARLIER_TREE_SKIPPED": Pair(
         _earlier_tree_fires, _earlier_tree_silent, "tests/test_history.py"),
     "HISTORY_LAST_LINE_SKIPPED": Pair(

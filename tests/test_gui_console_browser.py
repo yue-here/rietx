@@ -25,6 +25,7 @@ from tests.test_gui_server import Client, _project, _start, _wait_idle
 
 pytest.importorskip("playwright")
 
+from tests.test_gui_inventory_browser import _run_answered  # noqa: E402
 from tests.test_gui_layout_browser import _frames, _keep_no_edits, browser  # noqa: E402, F401
 
 PATH = "instrument.zero_shift"
@@ -71,13 +72,11 @@ def test_the_exported_script_repeats_the_session_on_a_copy(browser, tmp_path,  #
 
         # every ticked parameter in one fit, which applies the pending edit first, with the Console open
         page.locator("footer button.console").click()
-        head = client.get("/api/project")[1]["head"]
         page.locator(".actions button", has_text=TICKED_WORD).click()
-        page.locator(".actions button.refine").click()
+        with _run_answered(page):
+            page.locator(".actions button.refine").click()
         page.wait_for_function(
             "document.querySelector('section.console')?.textContent.includes('p.fit(plan=')")
-        while client.get("/api/project")[1]["head"] == head:
-            page.wait_for_timeout(50)
         _wait_idle(client)
         # the page hears the run end on the stream: Refine comes back
         page.wait_for_selector(".actions button.refine:not([disabled])")

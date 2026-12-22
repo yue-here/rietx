@@ -1535,6 +1535,32 @@ def test_a_loaded_history_carries_its_recorded_actions_through_the_merge(
     assert f"the recorded set_vary's turn_on on {site}.dof.1 was dropped" in d.message
 
 
+def test_a_recorded_action_follows_a_parent_whose_kept_line_comes_later(
+        tmp_path, pbso4, pattern):
+    """Two programs wrote one log, so ``n0001`` stands on two lines and the kept one is
+    after its child (WP-2407).  The child's action still follows its parent's merge."""
+    j = _o5(pbso4)
+    site = f"phases.0.atoms.{j}"
+    path = tmp_path / "shared.jsonl"
+    ref = rx.Refinement(Structure(phases=[pbso4]), INSTRUMENT, history=path)
+    ref.run_stage(pattern, Stage("scale", ["phases.*.scale"], max_iter=2))
+    ref.set_values({f"{site}.dof.2": 1e-4})
+    docs = [json.loads(row) for row in path.read_text(encoding="utf-8").splitlines()]
+    for doc in docs:
+        if doc.get("node") is not None:
+            doc["node"]["state"]["structure"]["phases"][0]["atoms"][j]["y"]["value"] = 0.2501
+    other = json.loads(json.dumps(next(d for d in docs if (d.get("node") or {}).get("id")
+                                       == "n0001")))
+    other["node"]["label"] = "the other program's"
+    path.write_text("".join(json.dumps(d) + "\n" for d in [*docs, other]), encoding="utf-8",
+                    newline="\n")
+    found: list = []
+    tree = RefinementTree.load(path, diagnostics=found)
+    assert "HISTORY_CLASHING_STEP_SKIPPED" in [d.code for d in found]
+    assert tree["n0001"].label == "the other program's"
+    assert tree["n0002"].action.values == {f"{site}.dof.1": 1e-4}      # z, renumbered
+
+
 def test_a_series_hook_names_dofs_as_the_series_own_structure_numbers_them(pbso4, pattern):
     """Round 5/6: pattern n is built from pattern n-1's fit, so a site that fit left
     within reach of the mirror is merged and renumbered before the ``constrain=`` hook
