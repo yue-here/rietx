@@ -230,6 +230,10 @@ result = ref.fit(data, mode="pawley", plan=plan)
 An intensity is the area of the peak before the incident spectrum and the channel width multiply it, so it compares with a Rietveld fit's scale·m·|F|²·d⁴·sin θ, absorption and extinction included.
 The intensities, their esds and the merged groups are on the history node, in `RefinementState.reflections`.
 
+Two cautions follow from the free intensities.
+Where the lines leave no gap between them, usually at short d, nothing separates the background from the intensities: draw `RefinementResult.y_background` and raise the lower limit if it dives below the data.
+A minor phase whose cell is close to another's can settle on a false cell, so start from a Rietveld answer and hold it with `Refinement.hold`.
+
 Pawley holds the incident spectrum's coefficients, as it holds the phase scale: each intensity takes up the spectrum at its own peak, so the data cannot fix both.
 `Refinement.parameters` marks those rows `mode_fixed`.
 A Pawley phase beside Rietveld phases (`Phase.intensities = "pawley"`) and `Refinement.extracted_phase` are refused on a bank, and a joint Pawley fit may not hold one.

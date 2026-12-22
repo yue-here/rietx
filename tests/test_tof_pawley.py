@@ -24,8 +24,9 @@ from rietx.schemas.pattern import PatternData
 
 P = rx.Parameter
 A, C, SCALE = 4.02, 4.05, 0.5
-#: constant Δt/t, as a real reduction writes its channels
-GRID = np.exp(np.arange(np.log(8000.0), np.log(52000.0), 6e-4))
+#: constant Δt/t, as a real reduction writes its channels; d > 0.92 Å, since a
+#: type-3 peak's window is much of the pattern and each evaluation pays for it
+GRID = np.exp(np.arange(np.log(11000.0), np.log(52000.0), 1e-3))
 SPECTRUM = [1.0, 5.0, 0.08, 2.0, 0.003] + [0.0] * 6
 PT = "instrument.source.profile_tof."
 SHAPE = ["phases.*.cell.a", "phases.*.cell.c", PT + "sig1", PT + "beta0",
@@ -209,9 +210,9 @@ def test_a_bank_fit_reports_its_agreement_per_phase(rietveld_fit):
     """R_Bragg and R_F were empty on a bank until it had a partition."""
     _ref, result = rietveld_fit
     (row,) = result.phase_agreement
-    # the noise's own size on this pattern: 0.037 and 0.030 as drawn
+    # the noise's own size on this pattern: 0.020 and 0.018 as drawn
     assert 0.0 < row.r_bragg < 0.06 and 0.0 < row.r_f < 0.05
-    assert row.n_reflections > 60
+    assert row.n_reflections > 30
 
 
 @pytest.mark.parametrize("arm", ["bank", "scan"])
@@ -258,7 +259,8 @@ def test_the_fit_recovers_the_planted_bank(pawley_fit, truth):
     """Cell, strain, shape and every intensity within its esds.
 
     The bars are on the esds the fit quotes, which carry the serial-correlation
-    inflation.  Over 40 noise draws, with that divided out, the pulls of lines
+    inflation.  Over 40 noise draws of this bank down to d = 0.67 Å, with that
+    divided out, the pulls of lines
     above 8 esd have standard deviation 1.04 (lone lines, 1 000 of them), 0.95
     (members of an overlapped group, 161) and 1.08 (group sums, 240).
     """
@@ -280,7 +282,7 @@ def test_the_fit_recovers_the_planted_bank(pawley_fit, truth):
     # the overlapped groups' sums, which the data do measure
     sums = [((x[g].sum() - want[g].sum()) / e) for (g, _own), e in
             zip(pb.overlap_groups(), pb.group_sum_stderr, strict=True) if e is not None]
-    assert len(sums) > 15 and np.max(np.abs(sums)) < 4.5
+    assert len(sums) > 5 and np.max(np.abs(sums)) < 4.5
     # (1 0 0)/(0 0 1) and (1 1 1): strong lines, so the esds above are tight
     k = [tuple(h) for h in model.phases[0].reflections.hkl.tolist()].index((1, 1, 1))
     c = pb.refl_col[k]
@@ -299,7 +301,7 @@ def test_the_generating_chi_squared_is_reached(pawley_fit, rietveld_fit):
     (pawley, pr), (rietveld, rr) = pawley_fit, rietveld_fit
     gain = total(rietveld) - total(pawley)
     more = pr.statistics.n_free_parameters - rr.statistics.n_free_parameters
-    assert more > 60
+    assert more > 25
     assert -1.0 < gain < chi2.ppf(0.9999, more)
 
 
@@ -311,12 +313,13 @@ def test_the_columns_are_the_residual_s_derivatives(data, truth, backend):
 
     if backend != "numpy":
         pytest.importorskip(backend)
-    # the traced arms unroll one window a reflection: a short, Gaussian cut
+    # a short range, and on the traced arms, which unroll one window a
+    # reflection, a shorter Gaussian one
     traced = backend != "numpy"
     model, table, _v = compiled(
         perovskite(strain=0.0 if traced else 0.12), bank(gam1=0.0 if traced else 6.0),
         data, mode="pawley", free=[*SHAPE[:4], "instrument.background.c*"],
-        limits=(30000.0, 52000.0) if traced else None)
+        limits=(30000.0 if traced else 20000.0, 52000.0))
     assert model.profile_kind == ("gaussian" if traced else "pseudovoigt")
     model.set_pawley_intensities(planted(model, truth[1]) + 1.0)
     model.build_pawley_restraint()
@@ -335,7 +338,7 @@ def test_the_columns_are_the_residual_s_derivatives(data, truth, backend):
         assert np.linalg.norm(J[:, c] - want) <= (1e-3 if c < n else 1e-7) * size, c
 
 
-def test_the_block_groups_and_ridges_the_right_reflections(data):
+def test_the_block_groups_and_ridges_the_right_reflections():
     """A bank's flight times fall along the reflection list, where 2θ rises.
 
     Read forwards, the overlap walk sees every spacing as negative and puts the
@@ -343,7 +346,11 @@ def test_the_block_groups_and_ridges_the_right_reflections(data):
     column map lands on the strongest lines.  Both are asked here of the peaks
     themselves.
     """
-    model, _t, values = compiled(perovskite(), bank(), data, mode="pawley")
+    # down to 0.67 Å, where (5 0 l) and (4 3 l) first share a d in every cell
+    grid = np.arange(8000.0, 52000.0, 10.0)
+    wide = PatternData(intensity_basis="counts", tof=grid.tolist(),
+                       intensity=[1.0] * len(grid))
+    model, _t, values = compiled(perovskite(), bank(), wide, mode="pawley")
     pb, cp = model.pawley, model.phases[0]
     pos, fwhm, _on = model.pawley_peaks(0, values)
     assert np.all(np.diff(pos) <= 0.0)
@@ -357,7 +364,7 @@ def test_the_block_groups_and_ridges_the_right_reflections(data):
     grouped = {(g[i], g[i + 1]) for g in pb.groups for i in range(len(g) - 1)}
     assert grouped == pairs
     assert 0 < sum(map(len, pb.groups)) < pb.n
-    # 0kl/k0l-type coincidences the metric forces are one column
+    # each forced coincidence is one column
     assert pb.merged and pb.n == len(cp.reflections) - sum(len(g) - 1 for g in pb.merged)
 
 
