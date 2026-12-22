@@ -7,7 +7,8 @@ Priority: P3 2026-12-17 — library code with a contributor ready to build it; N
 
 ## Goal
 
-`crystallography/superspace/` gains the allowed-subspace builder. Given a (3+1)D
+`crystallography/superspace/` gains the allowed-subspace builder (the candidate list beside it
+lives in `representation/`, see Files). Given a (3+1)D
 (magnetic) superspace group as an operator list, a site of the average structure, a
 harmonic n ≥ 1 and a kind (`magnetic` for a moment, an axial vector; `displacive` for a
 displacement, a polar vector; `occupational` for an occupation, a scalar), it returns the
@@ -34,12 +35,18 @@ with 7 parameters where the superspace group allows 4 (Perez-Mato et al. 2012, T
 The constraint is the group's, so a refinement has to read it from the operators. The
 first moment number from an incommensurate fit needs this builder and N-W5.
 
-**Files:** a new module under `src/rietx/crystallography/superspace/` (`constraints.py`
-proposed) and its tests, plus one section in `docs/docs/theory/superspace.md`. It reads
+**Files:** two new modules and the tests, plus one section in
+`docs/docs/theory/superspace.md`. The builder is `src/rietx/crystallography/superspace/constraints.py`.
+The candidate list (`candidate_groups`, `WaveCandidate`) is
+`src/rietx/crystallography/representation/wave_candidates.py`, because it reads
 `representation/incommensurate.py` (`line_irreps`, `line_order_parameter`,
-`n1_superspace_group`, `isotropy_superspace_groups`) and changes no file outside
-`superspace/` and the manual page. It touches neither `schemas/structure.py` nor the
-forward model. The package stays unexported, so no name joins the derived API surface.
+`n1_superspace_group`, `isotropy_superspace_groups`) and
+`tests/test_incommensurate_irreps.py::test_superspace_does_not_import_representation`
+forbids any import of `representation/` from `superspace/`. `WAVE_KINDS` is written out in
+`superspace/`, with a test holding it to `ORDER_PARAMETER_KINDS` plus "occupational". Beside
+those it changes only the manual page and `features.NOT_FEATURES` (the new Theory heading).
+It touches neither `schemas/structure.py` nor the forward model. The package stays
+unexported, so no name joins the derived API surface. (As built in #2470.)
 
 **The rule it implements** (restated; Perez-Mato, Ribeiro, Petříček & Aroyo 2012,
 eqs (5)–(7); Petříček, Fuksa & Dušek 2010, eqs (12)–(13)). Write a modulation as
@@ -110,7 +117,7 @@ operator list would feed (#2330), and nothing here builds d > 1.
 - [ ] The builder: group (operator list) + site + n + kind → the representative's free
       (cos, sin) basis and every orbit member's coefficient map; setting and orbit
       refusals by name.
-- [ ] The candidate list: parent + line + kind → every group `line_irreps` with
+- [ ] The candidate list (in `representation/wave_candidates.py`): parent + line + kind → every group `line_irreps` with
       `n1_superspace_group` or `isotropy_superspace_groups` gives, each with per-site,
       per-harmonic counts; no pick.
 - [ ] The rank cut: reuse or a new audited row (Context § Arithmetic).
