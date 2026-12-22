@@ -5456,9 +5456,9 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
                  label: str | None = None, progress=None,
                  magnetic_check_to_data_dmin: bool = False,
                  **retired) -> RefinementResult:
-    """One-shot joint refinement of ``structure`` against several patterns.
-    Functional wrapper over
-    :class:`JointRefinement`; ``structure`` (one, or one per
+    """One-shot :class:`JointRefinement`.
+
+    ``structure`` (one, or one per
     pattern), ``declare`` (WP-2300) and ``coordinates`` are its constructor's
     (WP-1325), as is ``variables``, the named quantities a
     ``basis="expression"`` equation refines (WP-1964), and ``mode``,

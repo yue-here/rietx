@@ -16584,7 +16584,7 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
            events=None, cancel=None, telemetry=None,
            label: str | None = None, refit: str = "single",
            magnetic_check_to_data_dmin: bool = False) -> RefinementResult:
-    """One-shot functional API: ``refine(data, structure, instrument)``.
+    """One-shot :class:`Refinement` fit.
 
     History defaults to *off* here: this call discards the ``Refinement``, so
     an in-memory tree would be unreachable.  Pass a path to keep one.

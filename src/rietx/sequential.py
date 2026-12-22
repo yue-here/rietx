@@ -3991,7 +3991,7 @@ def refine_sequential(patterns: Sequence[PatternData], structure: Structure,
                       history: bool | str | Path = False,
                       magnetic_check_to_data_dmin: bool = False,
                       **kw) -> SeriesResult:
-    """One-shot functional API for a warm-started series.
+    """One-shot :class:`SequentialRefinement`.
 
     ``refine_sequential(patterns, structure, instrument, x=temperatures)``.
     Keyword arguments beyond ``carry``/``carry_hkl_intensities``/``backend``/
