@@ -2926,7 +2926,7 @@ class GuiSession:
             at = _walk_start(setup)
             member = setup.members[at]
             plan = self._effective_plan(body.get("plan"))
-            self._refuse_unfreed(p, plan)
+            self._refuse_unfreed(p, plan, series=True)
             data = series_mod.read_members(
                 series_mod.SeriesSetup(members=[member]),
                 p.doc.excluded_regions, self._series_read)[0]
@@ -2987,7 +2987,7 @@ class GuiSession:
                     "all compare a pattern with its neighbours.",
                     code="NO_SERIES", status=409, where=["patterns"])
             plan = self._effective_plan(body.get("plan"))
-            self._refuse_unfreed(p, plan)
+            self._refuse_unfreed(p, plan, series=True)
             data = series_mod.read_members(setup, p.doc.excluded_regions,
                                            self._series_read)
             limits = (tuple(p.doc.two_theta_limits)
@@ -3167,7 +3167,12 @@ class GuiSession:
                 name=f"{_about.SERVER_TOKEN}-gui-run", daemon=True)
             self._worker.start()
             self._cond.notify_all()
-        return self.state_frame()
+        frame = self.state_frame()
+        if ticked is not None:
+            # the Console's script repeats the run from the plan it ran, whose
+            # order the page cannot work out (a variable goes with what it moves)
+            frame["plan"] = PlanSpec.from_plan(ticked).model_dump(mode="json")
+        return frame
 
     def _with_moves(self, summarize, p: Project):
         """``summarize``, plus what the run did to the model (WP-2389).
@@ -6316,10 +6321,11 @@ class GuiSession:
                     code=("PROJECT_IN_USE" if d["reason"] == "in_use"
                           else "PROJECT_CHANGED"), status=409, details=[d])
 
-    def _refuse_unfreed(self, p: Project, plan) -> None:
+    def _refuse_unfreed(self, p: Project, plan, *, series: bool = False) -> None:
         """Refuse a plan that leaves a ticked row out, in the page's words.
 
-        The library refuses it too (WP-2341, D1), with python's way out.
+        The library refuses it too (WP-2341, D1), with python's way out.  A
+        series runs a plan and has no Together to offer.
         """
         self._require_idle()
         try:
@@ -6332,9 +6338,11 @@ class GuiSession:
             one = len(missing) == 1
             raise GuiError(
                 f"No stage of the plan frees {shown}{more}, which "
-                f"{'is' if one else 'are'} ticked. Choose Together to refine "
-                f"every ticked parameter, add {'it' if one else 'them'} to a "
-                f"stage, or untick {'it' if one else 'them'}.",
+                f"{'is' if one else 'are'} ticked. "
+                + (f"Add {'it' if one else 'them'} to a stage" if series else
+                   "Choose Together to refine every ticked parameter, add "
+                   f"{'it' if one else 'them'} to a stage")
+                + f", or untick {'it' if one else 'them'}.",
                 code="PLAN_LEAVES_TICKED", where=missing)
 
     def _effective_plan(self, override: Any = None):

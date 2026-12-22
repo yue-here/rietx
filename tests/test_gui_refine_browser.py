@@ -329,6 +329,10 @@ def test_a_plan_that_leaves_a_tick_out_says_so_where_the_answer_goes(browser, se
         line = _wait_slot(page, "^Not refined")
         assert path in line and "Choose Together" in line
         assert client.get("/api/project")[1]["head"] == head
+        # a run from elsewhere is the newer answer
+        assert client.post("/api/run", {"kind": "fit", "ticked": True})[0] == 200
+        _wait_slot(page, "^Refined together: ")
+        head = client.get("/api/project")[1]["head"]
         _choice(page, TICKED_WORD).click()
         page.locator("button.refine").click()
         _wait_slot(page, "^Refined together: ")

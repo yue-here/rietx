@@ -26,7 +26,7 @@ describe("the last run's line", () => {
   });
 
   it("gives one Rwp where the one before compares with nothing", () => {
-    expect(lastRun(frame({ kind: "fit", name: "", name: "", completed_stages: ["a", "b"],
+    expect(lastRun(frame({ kind: "fit", name: "", completed_stages: ["a", "b"],
                            moves: { ...MOVES, rwp_before: null, cycles: 1 } }))!.text)
       .toBe("Staged, 2 stages: Rwp 9.25 %, largest shift 4.2 esd, 1 cycle, 0.20 s");
   });

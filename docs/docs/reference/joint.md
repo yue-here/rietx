@@ -99,7 +99,7 @@ Its four fields are lists of globs over the bare parameter paths, written withou
 A parameter named by no list follows the default rule, instrument against sample: a path is per-pattern if it starts with `instrument.` or ends with `.scale`, and shared otherwise, on the reading that there is one specimen and one crystal.
 `per_pattern` is read before `shared`, so `shared=["phases.0.*"], per_pattern=["phases.0.preferred_orientation.*"]` gives each pattern its own texture and shares the rest of the phase.
 `held` keeps a parameter at its starting value on every pattern.
-`vary=False` on a model does not do this, because a plan replaces the `vary` flags.
+`vary=False` on every model a parameter comes from fixes it the same way.
 A path that is both held and named by `per_pattern` or `shared` raises `ValueError`, since a parameter is one kind.
 Every glob is checked before the fit: a literal path the model does not have raises, and a glob that matches nothing warns.
 

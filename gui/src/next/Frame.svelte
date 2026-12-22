@@ -62,7 +62,7 @@
   import { noticeText, type Agent } from "./agent";
   import AgentPanel from "./AgentPanel.svelte";
   import Console from "./Console.svelte";
-  import { eventLine, makeLine, pushLine, serverScript, sessionScript, sharedSay, stageScript, type Line,
+  import { eventLine, makeLine, pushLine, planScript, serverScript, sessionScript, sharedSay, stageScript, type Line,
            type LineKind } from "./console";
   import type { Overlay as StepOverlay } from "./history";
   import HelpBox from "./HelpBox.svelte";
@@ -527,6 +527,10 @@
   /** Why the last Refine did not start, or "": the line of the run before it
    *  would read as its answer (WP-2341). */
   let notRun = $state("");
+  // a run started elsewhere (an agent, another window) answers it too
+  $effect(() => {
+    if (busy) notRun = "";
+  });
   const refineRuns = $derived((busy && ["fit", "stage"].includes(run?.run?.kind ?? ""))
     || (holding && !busy));
   /** What the last run did, until the next one. */
@@ -953,15 +957,23 @@
    * events before the route answers; a refused run takes it back, so neither
    * the Console nor the script holds a call that never ran.
    */
-  async function startRun(body: any, text: string, script?: string) {
+  async function startRun(body: any, text: string, script?: string | null) {
     const line = write({ ...makeLine("call", text, script), run: true });
     try {
-      await starting(body.stage?.name ?? "", () => api.run(body));
+      const ran: any = await starting(body.stage?.name ?? "", () => api.run(body));
+      if (body.ticked) runs(line, planScript(ran?.plan));
     } catch (error) {
       lines = lines.filter((l) => l !== line);
       calls = calls.filter((l) => l !== line);
       throw error;
     }
+  }
+
+  /** Give a written call the runnable form only the route's answer names. */
+  function runs(line: Line, script: string) {
+    const ran = { ...line, script };
+    lines = lines.map((l) => (l === line ? ran : l));
+    calls = calls.map((l) => (l === line ? ran : l));
   }
 
   /**
@@ -978,11 +990,7 @@
     try {
       const payload: any = await starting("", () => api.applyAction(kind, paths));
       const stage = payload?.applied?.stage;
-      if (stage) {
-        const ran = { ...line, script: stageScript(stage) };
-        lines = lines.map((l) => (l === line ? ran : l));
-        calls = calls.map((l) => (l === line ? ran : l));
-      }
+      if (stage) runs(line, stageScript(stage));
       return payload;
     } catch (error) {
       lines = lines.filter((l) => l !== line);
@@ -1213,6 +1221,8 @@
     const fit = await readResult();
     // the script is this project's session: another project's calls are not
     calls = [];
+    // nor is why its last Refine did not start
+    notRun = "";
     // the peak list is the project's (`peaks.json`): another project's rows,
     // their chosen line and a frame request are not this one's
     peaksPayload = null;
@@ -1563,7 +1573,7 @@
       if ((choice ?? refineMode) === "staged") {
         await startRun({ kind: "fit" }, stagedCall(project));
       } else {
-        await startRun(TICKED_RUN, TICKED_CALL);
+        await startRun(TICKED_RUN, TICKED_CALL, null);
       }
     } catch (error) {
       notRun = `Not refined. ${(error as Error).message}`;

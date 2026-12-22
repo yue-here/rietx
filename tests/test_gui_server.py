@@ -2469,8 +2469,14 @@ def test_together_refines_the_ticks_in_order_and_reaches_the_plans_answer(
     session, client = blank
 
     def run(project, body):
-        assert client.post("/api/run", body)[0] == 200
+        status, reply = client.post("/api/run", body)
+        assert status == 200
         record = _wait_idle(client)["run"]
+        # the plan it ran, which the exported script repeats
+        ran = [s["name"] for s in reply.get("plan", {}).get("stages", [])]
+        assert bool(ran) == (record["name"] == "cycle" and record["kind"] == "fit")
+        if len(record["completed_stages"]) > 1 and ran:
+            assert record["completed_stages"] == ran
         return record, {r.path for r in project.parameters() if r.free}
 
     project = _open(session, tmp_path / "staged.rex", pattern_file)
@@ -5110,6 +5116,17 @@ def test_the_series_is_not_in_the_project_document(series):
     assert "series" not in json.dumps(doc["doc"])
     # and the project's own history is untouched by three chained fits
     assert doc["n_nodes"] == 1
+
+
+def test_a_series_refused_for_a_tick_offers_only_what_a_series_has(series):
+    """A series runs a plan and has no Together (WP-2341)."""
+    session, client, _ = series
+    assert client.patch("/api/params", {"vary": {"phases.0.atoms.0.occ": True}})[0] == 200
+    for kind in ("series", "series_first"):
+        status, reply = client.post("/api/run", {"kind": kind})
+        assert status == 400 and reply["error"]["code"] == "PLAN_LEAVES_TICKED", reply
+        said = reply["error"]["message"]
+        assert "Add it to a stage, or untick it." in said and "Together" not in said
 
 
 def test_a_series_run_holds_the_same_409_as_every_other(series, monkeypatch):

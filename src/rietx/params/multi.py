@@ -1989,8 +1989,8 @@ class MultiParameterTable:
                     "one value on every pattern's model, or make it a row per "
                     f"pattern with Declaration(per_pattern=[{path!r}])")
 
-    def _setting_rows(self, path_globs: list[str], *, every_variable: bool
-                      ) -> dict[int, list[str]]:
+    def setting_rows(self, path_globs: list[str], *, every_variable: bool = True
+                     ) -> dict[int, list[str]]:
         """Pattern → the rows a setting given to ``path_globs`` lands on.
 
         :meth:`set_vary`'s matching rule, and its reach: a glob matching the
@@ -2016,6 +2016,11 @@ class MultiParameterTable:
                     rows.setdefault(h, []).append(e.path)
         return rows
 
+    def rows_with_setting(self, value: bool) -> set[str]:
+        """The joint rows whose refine setting is ``value``."""
+        return {self._canonical(h, p) for h, table in enumerate(self.tables)
+                for p in table.paths_with_setting(value)}
+
     def write_settings(self, path_globs: list[str], vary: bool | None, *,
                        undecided_only: bool = False) -> list[str]:
         """Write the refine setting ``vary``; returns the joint rows it changed.
@@ -2024,7 +2029,7 @@ class MultiParameterTable:
         coefficient has no ``Parameter`` on a model, so its setting lives here.
         """
         self._refuse_unknown_literals(path_globs)
-        rows = self._setting_rows(path_globs, every_variable=not undecided_only)
+        rows = self.setting_rows(path_globs, every_variable=not undecided_only)
         before = [{e.path: t.setting(e.path) for e in t.entries} for t in self.tables]
         for h, paths in rows.items():
             table = self.tables[h]

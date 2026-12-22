@@ -536,3 +536,61 @@ def test_axial_divergence_driven_to_zero_is_recovered():
     for p in planned.parameters:
         if p.vary and p.stderr and ".background." not in p.path:
             assert abs(at[p.path].value - p.value) < 1.0 * p.stderr, p.path
+
+
+# --- a formula, a fix and a hold --------------------------------------------
+@pytest.mark.parametrize("joint", [False, True])
+def test_a_formula_asks_for_the_variables_it_reads(joint):
+    """A formula's target is locked with no tie, so it was asked about by
+    neither rule: a scale stayed at its start and the fit said converged."""
+    scale = "pattern.0.phases.0.scale" if joint else "phases.0.scale"
+
+    def tied(vary):
+        ref = _joint_ref() if joint else rx.Refinement(*perturbed_models())
+        ref.set_vary([*SCALE_BKG, CELL], True)
+        # undecided itself: a joint fit refines what a flagged row follows
+        ref.set_vary(scale, None)
+        ref.add_variable("k", 9e-4, vary=vary)
+        ref.tie(scale, expression="k*1.0")
+        return ref
+
+    data = [synthesize()] * 2 if joint else synthesize()
+    with pytest.raises(ValueError, match=rf"vars\.k, which {scale} follows"):
+        tied(None).fit(data, telemetry=False)
+    assert "vars.k" in _refined(tied(True).fit(data, telemetry=False))
+    assert "vars.k" not in _refined(tied(False).fit(data, telemetry=False))
+
+
+def test_a_plans_fix_leaves_a_row_set_to_refine_free_in_a_joint_fit():
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    zero = "instrument.zero_shift"
+    plan = RefinementPlan(stages=[Stage("first", [*SCALE_BKG, zero]),
+                                  Stage("second", [CELL], turn_off=[zero])])
+    ref = _joint_ref()
+    ref.set_vary(f"pattern.0.{zero}", True)
+    result = ref.fit([synthesize()] * 2, plan=plan, telemetry=False)
+    assert f"pattern.0.{zero}" in _refined(result)
+    assert f"pattern.1.{zero}" not in _refined(result)
+    second = next(s for s in result.stages if s.name == "second")
+    assert second.kept_by_setting == [f"pattern.0.{zero}"]
+    assert second.fixed == [f"pattern.1.{zero}"]
+
+
+def test_a_joint_unhold_says_the_row_stays_fixed():
+    ref = _joint_ref()
+    ref.hold("phases.0.cell.a")
+    ref.use_preset("mccusker_default")
+    with pytest.warns(UserWarning, match=r"unhold released phases\.0\.cell\.a, and nothing"):
+        ref.unhold("phases.0.cell.a")
+
+
+def test_a_joint_setting_on_one_turn_direction_is_refused():
+    """The body's rotation has one setting, so one direction would set all."""
+    from tests.test_rigid_body import INS, Q_TRUE, body_structure
+
+    rotation = "phases.0.rigid_bodies.0.rotation"
+    ref = rx.JointRefinement(body_structure(Q_TRUE), [INS, INS.model_copy(deep=True)])
+    with pytest.raises(ValueError, match=r"one refine setting.*rotation\.\*"):
+        ref.set_vary(f"{rotation}.0", False)
+    assert ref.set_vary(f"{rotation}.*", False) == [f"{rotation}.{k}" for k in range(3)]

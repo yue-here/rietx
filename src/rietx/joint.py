@@ -165,7 +165,9 @@ from .refine import (
     _read_flags,
     _reader_diagnostics,
     _refuse_flags,
+    _refuse_part_of_a_rotation,
     _refuse_without_phases,
+    _released_stays_fixed,
     _reported_support_sigma,
     _resolve_specimen_absorption,
     _resonant_absorber_diagnostics,
@@ -2093,6 +2095,10 @@ class JointRefinement:
                          also=self.mtable.user_holds)
         if released:
             self._invalidate_fit()
+            flagged = self.mtable.rows_with_setting(True)
+            left = [p for p in released if p not in flagged]
+            if flagged and left:
+                warnings.warn(_released_stays_fixed(left), UserWarning, stacklevel=2)
         return released
 
     def tie(self, path: str,
@@ -2244,6 +2250,8 @@ class JointRefinement:
                 f"or None (left to the plan), not {vary!r}")
         globs = _globs(path_globs)
         refuse_retired_scope(globs, "JointRefinement.set_vary")
+        for h, rows in self.mtable.setting_rows(globs).items():
+            _refuse_part_of_a_rotation(rows, self.mtable.tables[h])
         changed = self.mtable.write_settings(globs, vary)
         self._warn_empty("set_vary changed", globs)
         if changed:
@@ -2900,12 +2908,20 @@ class JointRefinement:
                 # single runner's order (``_run_stage``, WP-2208)
                 # ``fixed`` names only what the fix took out of the free set
                 fixed: list[str] = []
+                kept_by_setting: list[str] = []
                 if stage.turn_off:
                     was_free = {self.mtable._canonical(h, e.path)
                                 for h, tab in enumerate(self.mtable.tables)
                                 for e in tab.entries if e.vary and e.tie is None}
                     fixed = [p for p in self.mtable.set_vary(stage.turn_off, False)
                              if p in was_free]
+                    # a row the caller set to refine stays free, as in the
+                    # single runner (WP-2341, clause 4)
+                    flagged = self.mtable.rows_with_setting(True)
+                    kept_by_setting = [p for p in fixed if p in flagged]
+                    if kept_by_setting:
+                        self.mtable.set_vary(kept_by_setting, True)
+                        fixed = [p for p in fixed if p not in flagged]
                 if fixed:
                     gone = set(fixed)
                     freed = [p for p in freed if p not in gone]
@@ -3276,6 +3292,7 @@ class JointRefinement:
                     moment_turned=[b for b in kept_axes if b in moment_turned],
                     unknown_paths=unknown_paths, unreached_patterns=unreached,
                     seeded=seeded, blocked_by_hold=blocked_by_hold, fixed=fixed,
+                    kept_by_setting=kept_by_setting,
                     moment_angle_tests=outcome.moment_angle_tests,
                     cell_reset=cell_reset, collapsed=restored,
                     window_loss=max(losses) if losses else None, rwp=rwp,

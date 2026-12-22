@@ -2667,6 +2667,16 @@ def _fitted_scale_theta(theta: np.ndarray, jac, resid: np.ndarray,
     return out
 
 
+def _released_stays_fixed(released: list[str]) -> str:
+    """What ``unhold`` says where other rows are set to refine and these are not."""
+    shown = released[:10]
+    return (f"unhold released {', '.join(shown)}"
+            + (f" and {len(released) - 10} more" if len(released) > 10 else "")
+            + ", and nothing sets them to refine: a fit with no plan refines "
+            "the parameters set to refine and leaves these at their values. "
+            f"ref.set_vary({shown!r}, True) refines them.")
+
+
 def _refuse_part_of_a_rotation(targets: list[str], table: ParameterTable) -> None:
     """Refuse a setting that names some of a rigid body's turn directions only.
 
@@ -5474,14 +5484,7 @@ class Refinement:
         _warn_each(empty)
         released_now = sorted(set(hits) | set(origin_hits))
         if table.paths_with_setting(True) and released_now:
-            shown = released_now[:10]
-            warnings.warn(
-                f"unhold released {', '.join(shown)}"
-                + (f" and {len(released_now) - 10} more" if len(released_now) > 10 else "")
-                + ", and nothing sets them to refine: a fit with no plan refines "
-                "the parameters set to refine and leaves these at their values. "
-                f"ref.set_vary({shown!r}, True) refines them.",
-                UserWarning, stacklevel=2)
+            warnings.warn(_released_stays_fixed(released_now), UserWarning, stacklevel=2)
         return sorted(set(hits) | set(changed) | set(origin_hits))
 
     def _declare_ties(self, spec: "dict[str, tuple[list[tuple[str, float]], float]]"
@@ -11343,8 +11346,8 @@ def _variable_not_freed_diagnostics(stage_results: list[StageResult],
     """``VARIABLE_NOT_FREED`` — a variable other parameters follow that no
     stage of the plan freed (WP-2101, ruled by the maintainer 2026-11-19).
 
-    A plan replaces the vary flags (WP-1208), and in a single fit no stage
-    frees a ``vars.`` row unless its ``turn_on`` names it: a stage reaching a
+    In a single fit no stage frees a ``vars.`` row unless its ``turn_on``
+    names it: a stage reaching a
     tied parameter skips it, since the freedom sits with the variable.  So a
     tie onto a variable, linear or a formula (WP-2118), under a preset plan
     ends the fit with the variable at its start and everything following it
@@ -11358,11 +11361,11 @@ def _variable_not_freed_diagnostics(stage_results: list[StageResult],
     has no freedom of its own and is left out too: its sources are the ones
     named.  So is one setting only what ``mode`` force-fixes
     (:func:`mode_fixed_column`): ``_run_stage`` drops it from every stage, so
-    no ``turn_on`` could free it.  So is one the caller holds
-    (``Refinement.hold``, read off the table through
-    :meth:`ParameterTable.held_by`): the hold says the start is meant, and a
-    variable at ``vary=False`` without one still warns (ruled by the
-    maintainer 2026-11-19, option (a)).  "Freed" is every stage's ``freed``
+    no ``turn_on`` could free it.  So is one the caller fixed (``vary=False``,
+    which ``Refinement.hold`` writes too, read off the table through
+    :meth:`ParameterTable.held_by`): that says the start is meant.  The 2026-11-19
+    ruling kept the warning where ``False`` was also the default; an
+    undecided variable is ``None`` now and still warns (WP-2341).  "Freed" is every stage's ``freed``
     and ``held`` together, as the joint reading counts it.  A report with no
     action (DESIGN.md Rule 4).
     """
@@ -16730,8 +16733,8 @@ def _read_flags(table: ParameterTable, structure: Structure,
       Rietveld fit after ``use_preset("pawley_default")``.
     - The background, for the same reason.  It is how a background replaced
       after the flags were set is caught.
-    - A row set to refine that follows another one.  It cannot move by itself,
-      so its setting would be ignored.
+    - A row set to refine that follows another one, by a tie or a formula.  It
+      cannot move by itself, so its setting would be ignored.
 
     ``carriers`` are undecided rows a joint fit counts as set to refine: what
     an equation or a tie put a flagged row on.
@@ -16753,13 +16756,14 @@ def _read_flags(table: ParameterTable, structure: Structure,
              if p.startswith("instrument.background.")
              or (p.startswith("phases.") and p.endswith(".scale")
                  and p.count(".") == 2)]
-    asked += [p for p in flagged if by_path[p].tie is not None]
+    asked += [p for p in flagged if p in drivers]
     undecided: dict[str, list[str]] = {}
     moving = set(moves)
     for row in dict.fromkeys(asked):
         if forced and mode_fixed_column([row], pmodes):
             continue
-        sources = drivers.get(row, []) if by_path[row].tie is not None else [row]
+        # a formula's target is locked with no tie, so the tie alone misses it
+        sources = drivers.get(row, [row])
         sources = [q for q in sources if by_path[q].tie is None]
         if moving.intersection(sources):
             continue
