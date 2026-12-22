@@ -1444,13 +1444,12 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
         suggestion = (
             "Before quoting the moment, refine the asymmetry as one tied "
             "S/L = H/L and compare the lowest line's drawn and observed "
-            "FWHM, pseudo-Voigt eta and position (not Rwp), since the "
-            "lowest lines it was fitted on, where it is largest, are the "
-            "magnetic-only lines listed, whose shape also carries the "
-            "moment's form factor and any magnetic broadening: adopt the "
+            "FWHM, pseudo-Voigt eta and position (not Rwp): adopt the "
             "refined value where all three agree; otherwise hold the value "
             "you started from and quote the shift above as a systematic on "
-            "the moment.")
+            "the moment. The asymmetry is largest on the lowest lines, and "
+            "here those are the magnetic-only lines listed, whose shape also "
+            "carries the moment's form factor and any magnetic broadening.")
     elif sl == 0.0 and hl == 0.0:
         # the name says what the geometry denies, not what the reader did:
         # with the apertures held at 0 nothing was set
@@ -1470,11 +1469,11 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
         suggestion = (
             "Before quoting the moment, refine one tied S/L = H/L and "
             "compare the lowest line's drawn and observed FWHM, pseudo-Voigt "
-            "eta and position (not Rwp), since this finding cannot tell "
-            "whether the held asymmetry came from a standard, an instrument "
-            "file or an earlier fit on these magnetic lines: adopt it where "
-            "all three agree; otherwise keep the held values and quote the "
-            "shift above as a systematic on the moment.")
+            "eta and position (not Rwp): adopt the refined value where all "
+            "three agree; otherwise keep the held values and quote the shift "
+            "above as a systematic on the moment. The fit cannot tell whether "
+            "the held values came from a standard, an instrument file or an "
+            "earlier fit on these magnetic lines.")
     # the moment is the number the shift lands on, so ``where`` names it:
     # every moment-carrying site of the phases whose magnetic-only lines are
     # listed (the apertures alone read ``info`` under the magnetic purpose)
