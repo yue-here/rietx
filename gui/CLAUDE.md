@@ -236,8 +236,15 @@ Each was found in a browser, and jsdom cannot see it.
   carries it as data otherwise (`lib/model.ts`). `<Help text=…>` is for the
   server's sentence about one row (`held_because`, a refutation); `for` with `title`
   is one row's one-line summary, keeping the entry's manual link (WP-2240).
-- **`lib/help.test.ts` holds an exact per-file count of `title=`**, failing both ways
-  (WP-1203).
+- **`lib/help.test.ts` holds an exact per-file count of `title=` on what is not a control**,
+  failing both ways (WP-1203).
+- **Every control carries a `title`, and `next/Tooltip.svelte` alone draws it** (WP-2410):
+  `lib/tooltip.test.ts` fails on one without. A shortcut is written once, in `lib/keys.ts`,
+  and joined by `tip(words, id)`. The layer blanks the `title` it is showing, so a test
+  reads one before the pointer is on it.
+- **A strip of tabs takes its arrow keys, its one Tab stop and its icons from
+  `lib/tabstrip.ts`**, and a chord asks `holdsMod`, never `metaKey || ctrlKey`, since a
+  Mac's Ctrl belongs to its text fields (WP-2410).
 - **A term is a `<span role="button">`** (WP-1203): focusable, answers Enter and Space,
   hittable (give a flex item a minimum width), named by its children and never by an
   `aria-label`, with `aria-haspopup="dialog"`. The popover takes focus.
@@ -253,7 +260,8 @@ Each was found in a browser, and jsdom cannot see it.
 
 - **The tab strips are data in `next/tabs.ts`** (`GRAPH_TABS`, `MODEL_TABS`,
   `BOTTOM_TABS`) and the workflows in `lib/workflows.ts`, written into the panel corpus so
-  the manual must name each (WP-1017, WP-2378).
+  the manual must name each (WP-1017, WP-2378). A stacked window draws them in
+  `next/Rail.svelte`, so a new tab adds its icon to `lib/icons.ts` (WP-2410).
 - **The side panels' collapsed state is session-local and unpersisted** (WP-2123): a view
   choice, not a setting.
 - **Every opener settles what is drawn over the project in the shell's `opened`**
@@ -266,7 +274,9 @@ Each was found in a browser, and jsdom cannot see it.
   WP-1215, WP-1216): `FRAME_MIN` and `MODEL_MIN_BY_DENSITY` in `lib/resize.ts`. A width
   written in several places (a table's `min-width`, a column's `flex-basis`, the frame's
   floor) is crossed by `lib/resize.test.ts`. A stacking threshold counts the grips inside
-  the row it measures.
+  the row it measures. The stacked frame's height floors follow the same rule
+  (`FRAME_MIN_HEIGHT`, `MODEL_MIN_HEIGHT_BY_DENSITY`; WP-2409), measured at the narrowest
+  stacked width, and under their sum one pane shows (`lib/resize.ts:frameShort`).
 - **A column that must not lose gets a flex basis, not a share** (WP-1034).
 - **Anything meant to ellipsise needs `flex-basis: 0`** (WP-1034).
 - **A statistic outlives the thing it describes** (WP-1034): the run frame is the Rwp's

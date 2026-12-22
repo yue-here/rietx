@@ -423,7 +423,7 @@
     <ul class="problems" aria-label="Problems">
       {#each problems as problem}
         <li>
-          <button class="link mono" onclick={() => editor?.goToLine(problem.line)}
+          <button class="link mono" onclick={() => editor?.goToLine(problem.line)} title={`Go to line ${problem.line}`}
             >line {problem.line}</button>
           {#if problem.where}<span class="mono muted">{problem.where}</span>{/if}
           {problem.message}

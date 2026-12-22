@@ -5712,6 +5712,15 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-24"),
     Row("rietx.io.formats.base.HEAD_BYTES", "constant", value=4096),
     Row("rietx.io.formats.base.INTEGRAL_TOL", "constant", value=0.001),
+    Row("rietx.io.formats.base.NAMED_RUNS", "constant", tier=1, value=3,
+        evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): how many runs or "
+                  "lines PATTERN_ROWS_DROPPED, PATTERN_SIGMA_NONPOSITIVE and "
+                  "PATTERN_INTENSITY_NOT_COUNTS name, the first in order, in the message and "
+                  "in where alike; where and the series tally (SeriesResult.code_counts) "
+                  "keep only those, the message counts the rest and value counts every point "
+                  "or row (WP-2373). The read pattern and the level do not move. tests/"
+                  "test_readers_robust.py::test_separate_runs_are_named_three_at_a_time and "
+                  "::test_a_long_where_names_what_the_message_names")),
     Row("rietx.io.formats.dif._MIN_ROWS", "constant", value=3),
     Row("rietx.io.formats.fullprof_ins0._MIN_POINTS", "constant", tier=1, value=4,
         evidence=("the format's own rule: FullProf's Ins = 0 code skips a line whose three "
