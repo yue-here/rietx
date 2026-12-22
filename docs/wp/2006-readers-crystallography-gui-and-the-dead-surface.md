@@ -93,6 +93,40 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
   WP-1448) may point at it only if that record names what was rejected. Settled by Claude
   2026-11-28 under WP-1448's rule: no record of the original choice is reconstructed.
 
+- **2026-12-22, ruled by Yue: two calls that held PR #2192, and the rule for a reader's
+  refusals.** He was shown a brief of five items and answered: "1. Accept all 2 settle the
+  ones you can and narrow the ruling. 3. a 4. c 5. go". Items 2 and 4 are this WP's.
+  - **Item 4, option (c): a file that states no geometry reads as "not stated".** This
+    covers a GSAS `.prm`, which never states one, and a GSAS-II `.instprm` with no
+    `Diff-type`. Both readers return `Geometry.kind = "unstated"`. The fit then applies and
+    frees nothing geometry-specific, and its `GEOMETRY_UNSTATED` warning names the fix. It
+    replaces § Rulings 22 (GSAS-II's rule: one wavelength is a capillary, a doublet a flat
+    plate), which PR #2192 built for the `.prm` and main uses for the `.instprm`. The
+    217.5 mm against 200 mm radius question goes with it. The options he passed over: always
+    a capillary, as main reads a `.prm`; GSAS-II's rule; a refusal until the caller names a
+    geometry. Nothing is built. The task is the last box of § Tasks.
+  - **Item 2, option (b): the 2026-11-28 ruling is narrowed.** As the brief put it: "A PR
+    may settle a refusal itself when main could not read that file before, and when the
+    error names the fix. A blind check is still required." Three things still go to
+    him: a reader that picks a reading, a reader that sets a default, and a refusal of a
+    file main reads today. `docs/rulings.md` § Triggers holds it. It replaces "each new
+    non-magnetic case still goes to Yue" in the 2026-12-02 entry above.
+  - **Item 2's three cases.** Two are settled by Claude under this ruling: the `.pcr`
+    fields (WP-2058) and the square NeXus block (WP-2394). Both are refused, and a blind
+    check on 2026-12-22 picked the same.
+  - **The third case is not settled: a recipe stating a number of background terms, no
+    coefficients and no refine flag.** The brief leaned to a refusal, and the shift lead
+    asked for one. The blind check picked the other way and found a fact the brief left
+    out. Main reads such a recipe today (`io/recipe.py`, `_read_background`), so under the
+    narrowed ruling a refusal of it is still Yue's to give. The checker's pick is to read it
+    with a warning. The message would say the background is held at zero, that the scale and
+    Biso absorb any real background, and that stating the coefficients or setting the refine
+    flag fixes it. Its grounds: GSAS-II holds zero here too, zero is right for a
+    background-subtracted pattern, and a changed level is Claude's to settle. PR #2192 keeps
+    its info note until one of the two is chosen. The checker also found `help.py`'s
+    `RECIPE_BACKGROUND_RESEEDED` entry wrong for this shape: it says the terms "start at
+    zero and refine".
+
 ## Non-goals
 
 - `indexing/`: 2007 (its own rulebook, 48 codes, 76 constants, the benchmark).
@@ -138,6 +172,13 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
 - [x] Skill: `references/diagnostics-projects.md` and the io rows of `diagnostics.md`
       checked against the table; none expected to move. (2026-11-17: no level, message or
       suggestion changed, so no skill row moves.)
+- [ ] A GSAS `.prm`, and a GSAS-II `.instprm` with no `Diff-type`, read as
+      `Geometry.kind = "unstated"` (ruled by Yue 2026-12-22, § Inherited). The `.prm` half
+      changes PR #2192. The `.instprm` half changes main's reader
+      (`io/instrument_profile.py`). Each reader's own `…_GEOMETRY_ASSUMED` code then has
+      nothing to say beside the fit's `GEOMETRY_UNSTATED`, so its row, help entry and skill
+      row are re-judged. The two writers' readback checks and the GUI's import form follow.
+      Release note: what a caller receives changes.
 
 ## Acceptance
 
@@ -255,6 +296,13 @@ reading defaults.
 
 ## Handover log
 
+- **2026-12-14** — a repair of this log, by a maintainer session. The session-start scan
+  flagged this WP because `d6df923dd` was committed at 00:16 UTC on 14 Dec, after the
+  2026-12-13 entry's date. That commit only added the reverted tree's fast-selection
+  counts to the 2026-12-13 entry below. That entry is complete, so nothing is
+  reconstructed. PR #2205 merged it as `8857a8aeb`, and no other WP-2006 commit is dated
+  14 Dec. This repair touched only this log. PR #2192 (the readers rulings) is still open
+  on its own branch. *Next:* as the 2026-12-13 entry says.
 - **2026-12-13** — the crystallography and project half, by four ghostshift runners in turn. PR #2205.
   The project-format capability's `refuses` field, which no format had set since WP-2013, is
   gone. Ruling 18, which widened the special-position reach from 1e-4 to 2e-4 per

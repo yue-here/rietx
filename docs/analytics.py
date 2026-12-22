@@ -40,7 +40,7 @@ def add(site: Path) -> int:
         if SNIPPET in html or not is_page(path.relative_to(site), html):
             continue
         head, tail = html.rsplit("</body>", 1)
-        path.write_text(f"{head}{SNIPPET}\n</body>{tail}", encoding="utf-8")
+        path.write_text(f"{head}{SNIPPET}\n</body>{tail}", encoding="utf-8", newline="\n")
         count += 1
     return count
 
