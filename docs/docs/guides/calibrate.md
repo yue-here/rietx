@@ -131,4 +131,4 @@ The full script is `examples/guides/calibrate.py`.
 
 - Tutorial 04, `examples/tutorials/04_peak_shape_and_microstructure.py`, compares the calibrated sample fit with one on a default instrument.
 - A profile saved by an earlier release can carry a parameter whose range that release dropped. `load_instrument_profile(path, diagnostics=[])` restores it and reports the repair on that list.
-- In the GUI, the Model panel's `Save profile…` and `Load profile…` write and read the same file.
+- In the GUI, File › Export › `Instrument profile (JSON)…` writes the same file, and the Instrument dialog's `Load an instrument profile…` reads it.

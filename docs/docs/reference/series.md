@@ -84,7 +84,7 @@ temperatures = [float(p.metadata["temperature_k"]) for p in patterns]
 `PatternData.metadata` holds strings, so the conversion is yours.
 Read the key with `dict.get` and refuse to go on when it is missing.
 An absent key is a file that recorded nothing, and not a specimen at ambient temperature.
-As of rietx 1.10, the Bruker `.raw` version 3 range header is the only format here with such a field.
+Bruker `.raw` version 3, FullProf `XYDATA` and `Ins = 8`, HDF5 and APS 11-BM headers can hold one.
 A reader does not guess a temperature from an axis named for something else.
 
 `rietx.io.readers.list_scans` answers the same question without reading the patterns.
@@ -197,6 +197,7 @@ Leave `vars.*` out of `carry` and the coordinate restarts with its variable.
 `SeriesResult` is the serialisable answer, a few kB of refined values, esds, agreement indices and diagnostics.
 It stores no curves, which for nine patterns come to about 2 MB of JSON already on disk as the input files.
 The curves stay on `SequentialRefinement.results_`.
+[Series result fields](result-fields-series.md) says what each field holds and what it means when it is empty.
 
 | Member | Holds |
 |---|---|

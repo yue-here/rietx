@@ -152,7 +152,8 @@ def main(argv: list[str] | None = None) -> None:
             if old not in text:
                 raise SystemExit(f"{name}: pyproject.toml no longer reads {old!r}")
             text = text.replace(old, new)
-        pyproject.write_text(text, encoding="utf-8")
+        # bytes keep LF on Windows; macOS's python3 is 3.9, without write_text(newline=)
+        pyproject.write_bytes(text.encode("utf-8"))
         pkg_env = dict(env)
         if "cmake_args" in spec:
             pkg_env["SKBUILD_CMAKE_ARGS"] = spec["cmake_args"]

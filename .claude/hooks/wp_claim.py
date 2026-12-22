@@ -217,7 +217,8 @@ def write_claim(root: Path, worktree: Path, wp: str, by: str = "session") -> Opt
     # one file and ``os.replace`` that.  Not globbed by ``read_claims``, which
     # takes ``*.json`` only, so a crash between the two lines leaves no claim.
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
+    # bytes keep LF on Windows; macOS's python3 is 3.9, without write_text(newline=)
+    tmp.write_bytes((json.dumps(payload, indent=1) + "\n").encode("utf-8"))
     os.replace(tmp, path)
     return path
 
@@ -832,8 +833,8 @@ def _status(root: Path, here: Path, wp: Optional[str] = None) -> int:
     main = main_checkout(trees)
     # No exclusion: ``status`` is asked *for* the full picture, and this
     # session's own row is the one marked, never the one hidden.
-    holders = occupancy(trees, sibling("session_start").live_sessions(), set(),
-                        read_claims(root), main)
+    scan = sibling("session_start").live_sessions()
+    holders = occupancy(trees, scan or [], set(), read_claims(root), main)
     here = here.resolve()
     mine = next((h.wp for h in holders if h.worktree == here), None)
     # Both network reads first: a ghostshift claim naming a PR is live only
@@ -871,7 +872,8 @@ def _status(root: Path, here: Path, wp: Optional[str] = None) -> int:
         elif h.wp in ghost_held:
             state = f"held by ghostshift {ghost_held[h.wp].owner}"
         else:
-            state = "dormant"
+            # Dormant is a measurement: a scan that ran and found nobody.
+            state = "dormant" if scan is not None else sibling("session_start").UNSEEN
         branch = h.branch or "detached"
         print(f"{mark} WP-{h.wp}  {state}  in {where(h, main)} ({branch}, {h.provenance})")
     for clash in clashes(holders):
@@ -957,4 +959,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
 
 if __name__ == "__main__":
+    # A Windows pipe is cp1252, and these hooks print ⚠ and em dashes (WP-2385).
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     sys.exit(main())

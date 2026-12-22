@@ -11,8 +11,8 @@ WP's § Context.
 
 | Before | After |
 |---|---|
-| <img src="q0-before-light.png" width="420"> | <img src="q0-after-light.png" width="420"> |
-| <img src="engines-before-light.png" width="420"> | <img src="engines-after-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2249-screenshots/q0-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2249-screenshots/q0-after-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2249-screenshots/engines-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2249-screenshots/engines-after-light.png" width="420"> |
 
 ## What to decide
 
@@ -68,10 +68,10 @@ are unchanged, since the LaB₆ run raises none of the five caveats.
 
 | Before | After |
 |---|---|
-| <img src="before-judge-light.png" width="420"> | <img src="judge-light.png" width="420"> |
-| | <img src="judge-dark.png" width="420"> |
-| | <img src="index-form-light.png" width="420"> |
-| | <img src="index-form-dark.png" width="420"> |
-| | <img src="q0-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2249-screenshots/before-judge-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2249-screenshots/judge-light.png" width="420"> |
+| | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2249-screenshots/judge-dark.png" width="420"> |
+| | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2249-screenshots/index-form-light.png" width="420"> |
+| | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2249-screenshots/index-form-dark.png" width="420"> |
+| | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2249-screenshots/q0-after-dark.png" width="420"> |
 
 </details>

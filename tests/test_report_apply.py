@@ -131,7 +131,10 @@ def test_an_applicable_action_is_one_stage_named_after_its_kind():
     # the node an applied stage writes: since WP-2222 run_stage runs on the
     # declared stages' windows, so the node records no fraction; and since
     # WP-2317 R6 it records run_stage's default shift test, 0.1
-    assert line == NodeAction(kind="stage", name=stage.name, turn_on=stage.turn_on,
+    assert line == NodeAction(kind="stage", name=stage.name,
+                              turn_on=stage.turn_on,
+                              lebail_cycles=stage.lebail_cycles,
+                              lebail_tol=stage.lebail_tol,
                               shift_over_esd_tol=0.1).api_call()
 
     with pytest.raises(ValueError, match="not carried out by a stage"):
@@ -153,6 +156,8 @@ def test_the_echoed_line_carries_the_plan_settings_the_stage_will_run_at():
     assert line.endswith("correlation_guard=0.9, phase_support_sigma=None)")
     assert line == NodeAction(kind="stage", name=stage.name, turn_on=stage.turn_on,
                               phase_support_sigma=None, correlation_guard=0.9,
+                              lebail_cycles=stage.lebail_cycles,
+                              lebail_tol=stage.lebail_tol,
                               shift_over_esd_tol=0.1).api_call()
     # the shift test run_stage applies by default prints nothing (WP-2317 R6),
     # and a stored plan that keeps the solver's 1e-9 stop names it
@@ -218,6 +223,34 @@ def test_the_veto_outranks_every_other_reason():
     why = refusal(action, held={})
     assert why == ("vetoed: already refined by the staged plan (phases.*.cell.*)")
     assert describe_action(action, held={})["stage"] is None
+
+
+@pytest.mark.parametrize("n_active", [0, 4, 5, 6, 9])
+def test_a_trajectory_rung_keeps_the_ranked_head_and_counts_the_rest(n_active):
+    """``TRAJECTORY_MAX_ACTIONS`` is a cap on a listing, so it is tier 1 only
+    while the rung is complete inside it and counts what lies outside it
+    (generality.md § The rule, tier 1; WP-2004).  A vetoed suggestion is
+    counted apart and never takes a place under the cap."""
+    from types import SimpleNamespace
+
+    from rietx.report.schemas import TRAJECTORY_MAX_ACTIONS, FitReport
+
+    kinds = ["refine_zero_shift", "refine_cell", "refine_profile_widths",
+             "refine_scale", "refine_biso", "refine_preferred_orientation",
+             "refine_sample_displacement", "add_impurity_phase",
+             "refine_axial_asymmetry"]
+    active = [_action(k) for k in kinds[:n_active]]
+    vetoed = [_action("refine_cell", vetoed_by="already refined")]
+    report = SimpleNamespace(
+        suggested_actions=active[:2] + vetoed + active[2:], rwp=0.1, gof=1.0,
+        summary="", abstained_reason=None, abstained_kind=None, unmatched=[],
+        lebail_gap=None, background=None)
+    rung = FitReport.for_stage(report, "s")
+    kept = min(n_active, TRAJECTORY_MAX_ACTIONS)
+    assert [a.kind for a in rung.actions] == [a.kind for a in active[:kept]]
+    assert rung.n_actions_omitted == n_active - kept
+    assert len(rung.actions) + rung.n_actions_omitted == n_active
+    assert rung.n_actions_vetoed == 1
 
 
 def test_unreachable_globs_separate_absent_from_held():
