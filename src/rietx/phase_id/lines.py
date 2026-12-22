@@ -169,7 +169,9 @@ def calculated_lines(phase: Phase | Structure, instrument: Instrument,
     placeholder atom of a cell-only phase), a structure with other than one
     phase, limits outside (0, 180) or not increasing, or a ``merge_width`` that
     is not a positive number; and after the compile on a phase whose every line
-    in the limits has zero intensity, which has no strongest line to scale to.
+    in the limits has zero intensity, which has no strongest line to scale to,
+    and on one holding extracted intensities whose table lacks a reflection in
+    the limits (the range it was extracted over is narrower).
     A phase with no line in the limits returns an empty list.
     """
     structure = _one_phase(phase)
@@ -235,8 +237,8 @@ def _refuse_no_intensity_model(phase: Phase) -> None:
         raise ValueError(
             f"phase {phase.name!r} is a cell with a placeholder atom "
             f"(lebail_scaffold), so it has no intensities to calculate. Pass a "
-            f"phase with its atoms, or read a fitted one's lines off "
-            f"Refinement.reflection_table(data).")
+            f"phase with its atoms, or, once a fit has given it intensities, "
+            f"read them off reflection_table(data) of the Refinement that ran it.")
     if phase.intensities == "pawley":
         raise ValueError(
             f"phase {phase.name!r} has intensities='pawley': a fit refines one "
