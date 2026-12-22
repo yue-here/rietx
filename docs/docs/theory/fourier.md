@@ -35,13 +35,16 @@ model makes $|F_c|^2$ exactly zero. The second case hides from the difference
 map the density the model lacks there: a partial model that extinguishes a
 class of reflections passes none of their intensity to the map.
 
-A reflection whose top the data do not hold is left out as well: one centred
-past an end of the fitted range, or in an excluded region, by more than half its
-peak's FWHM. Only its tail is on the data, and the ratio of the counts under a
-tail to the tail's calculated counts is mostly noise, so a few such reflections
-can outweigh all the measured ones in a difference map.
+A reflection the data barely hold is left out as well: one with less than
+{{ FOURIER_MIN_SHARE }} of its calculated intensity on fitted channels, over all
+its emission lines by their weights and at the shape the fit drew. That is a reflection past an
+end of the fitted range or in an excluded region, one that only a weak harmonic
+puts on the data, or a line so narrow that it falls between two channels. The
+counts under its tail over the tail's calculated counts are mostly noise, so a
+few such reflections can outweigh all the measured ones in a difference map. The
+share is rietx's own choice.
 
-{source}`rietx.optimize.statistics.measured_reflections`
+{source}`rietx.solve.fourier.MIN_SHARE_ON_DATA`
 
 The phase of each coefficient is the model's, $\varphi(\mathbf{h}) = \arg
 A(\mathbf{h})$ with $A$ the real-amplitude sum of {eq}`int-AB`. It is computed
@@ -85,7 +88,7 @@ The sum is one fast Fourier transform on a grid. No index may alias, so each
 axis carries at least $2|h_i|_{\max} + 1$ points. On top of that floor the
 default spacing is $d_{\min}$ divided by {{ FOURIER_GRID_SAMPLES }}, with
 $d_{\min}$ the shortest $d$ among the reflections used, and `grid_step` asks
-for any other. That default is rietx's own, measured on one dataset.
+for any other. That default is rietx's own, measured on one real dataset.
 
 {source}`rietx.solve.fourier.GRID_SAMPLES_PER_D_MIN`
 
@@ -117,7 +120,7 @@ placed between grid points by a parabola through the three points along each
 axis. A map with the space group's symmetry repeats every peak over its orbit,
 so an extreme within {{ FOURIER_MERGE_SPACINGS }} grid spacing of an image of
 a stronger one already listed is dropped as its copy, and the drops are
-counted. That radius is rietx's own, measured on one dataset.
+counted. That radius is rietx's own, measured on calculated patterns.
 
 {source}`rietx.solve.fourier.MERGE_GRID_SPACINGS`
 

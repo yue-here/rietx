@@ -77,19 +77,19 @@ from rietx.model.geometry import (
     VARIANCE_CANCELLATION_FLOOR,
 )
 from rietx.model.microstructure import BOUND_QUANTILE
-from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
 from rietx.model.profiles.box import BOX_GL_ORDER, BOX_SERIES_RATIO
-from rietx.model.profiles.tail import (
-    TAIL_GAUSS_ORDER,
-    TAIL_MEAN_FRACTION,
-    TAIL_SERIES_RATIO,
-    TAIL_TRUNCATION,
-)
+from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
 from rietx.model.profiles.fcj import (
     CLOSING_NODES_PER_FWHM,
     CLOSING_SKIP_EXTENT_FWHM_RATIO,
     NODES_PER_FWHM,
     SKIP_EXTENT_FWHM_RATIO,
+)
+from rietx.model.profiles.tail import (
+    TAIL_GAUSS_ORDER,
+    TAIL_MEAN_FRACTION,
+    TAIL_SERIES_RATIO,
+    TAIL_TRUNCATION,
 )
 from rietx.optimize.least_squares import (
     _FACE_ABSENT_SHARE,
@@ -139,7 +139,11 @@ from rietx.schemas.interval import PARAMETER_INTERVAL_MAX_REFITS
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.schemas.structure import RIGID_BODY_OVERLAP_FACTOR
 from rietx.schemas.suggest import SUGGEST_MIN_GAIN
-from rietx.solve.fourier import GRID_SAMPLES_PER_D_MIN, MERGE_GRID_SPACINGS
+from rietx.solve.fourier import (
+    GRID_SAMPLES_PER_D_MIN,
+    MERGE_GRID_SPACINGS,
+    MIN_SHARE_ON_DATA,
+)
 from rietx.strategy.staged import HUMP_MIN_WIDTH_MULT
 
 #: The repository root, which is what a blob URL's path is relative to.
@@ -299,6 +303,8 @@ MYST_SUBSTITUTIONS = {
     # in grid spacings within which a weaker extremum is a symmetry copy (WP-1901)
     "FOURIER_GRID_SAMPLES": GRID_SAMPLES_PER_D_MIN,
     "FOURIER_MERGE_SPACINGS": f"{MERGE_GRID_SPACINGS:g}",
+    # the share of a reflection's calculated intensity the data must hold
+    "FOURIER_MIN_SHARE": f"{100 * MIN_SHARE_ON_DATA:.0f} %",
     "ANGLE_STEP_DEG": ANGLE_STEP_DEG,
     "AXIS_STEP": AXIS_STEP,
     "MAX_AMBIGUITY_INDEX": MAX_AMBIGUITY_INDEX,

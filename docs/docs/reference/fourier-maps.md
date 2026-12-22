@@ -8,7 +8,7 @@ The equations, the phase convention and the model bias behind every map are in [
 :::{admonition} Provisional
 :class: warning
 Structure solution is still being built, so `fourier_maps`, `FourierMaps`, `FourierMap` and `MapPeak` (`rietx.solve`) may change in a 1.x release.
-The default grid and the radius that merges symmetry copies were measured on one dataset, and the viewer and solver still to come read these fields.
+The default grid was measured on one real dataset, and the radius that merges symmetry copies on calculated patterns only, and the viewer and solver still to come read these fields.
 A change is announced in the release notes.
 {ref}`provisional-by-declaration` gives the promise in full.
 :::
@@ -49,7 +49,7 @@ It refuses, before computing anything:
 - a magnetic or modulated phase, whose intensities carry a term the nuclear phase does not describe (`NotImplementedError`);
 - a `grid_step` that is not positive (`ValueError`).
 
-It also raises `ValueError` once the counts are shared out, where no reflection of the phase has an observed share, as for a phase whose scale is zero.
+It also raises `ValueError` once the counts are shared out, where no reflection of the phase has an observed share, as for a phase whose scale is zero, or where the fitted range holds none of the phase's peaks.
 
 ## The maps and what they rest on
 
@@ -63,7 +63,8 @@ It also raises `ValueError` once the counts are shared out, where no reflection 
 | `FourierMaps.d_min` | the shortest d among the reflections used, in Å; it sets the maps' resolution |
 | `FourierMaps.grid_step` | the largest spacing of the grid the maps were drawn on, in Å |
 | `FourierMaps.n_reflections` | the unique reflections with an observed share |
-| `FourierMaps.n_unobserved` | the reflections the partition gave no share, left out of both maps, with those centred more than half their FWHM off the fitted data: no profile in the fitted range, or a calculated intensity this model makes exactly zero |
+| `FourierMaps.n_unobserved` | the reflections the partition gave no share, left out of both maps: no profile in the fitted range, or a calculated intensity this model makes exactly zero |
+| `FourierMaps.n_off_data` | the reflections left out of both maps because the fitted data hold less than `rietx.solve.fourier.MIN_SHARE_ON_DATA` (a half) of their calculated intensity: past an end of the range, in an excluded region, or there only through a weak harmonic |
 | `FourierMaps.units` | `"e/Å³"` for X-rays, `"fm/Å³"` for neutrons |
 | `FourierMaps.phase_convention` | which phase the coefficients carry, and whether it is exact (exact when the source declares no f″) |
 | `FourierMaps.caveats` | the model bias, the resolution and the omitted F(000), each as a sentence; for neutrons also that negative density is real for a species with a negative scattering length |

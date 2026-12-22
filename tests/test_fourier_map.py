@@ -346,19 +346,25 @@ def test_a_reflection_centred_off_the_data_stays_out_of_the_maps():
     assert maps.difference.sigma < 0.02 * maps.observed.sigma  # 0.22 with them in
 
 
-def test_a_weak_harmonic_does_not_measure_a_reflection_for_the_maps():
+@pytest.mark.parametrize("wavelength, tt", [
+    (WAVELENGTH, np.linspace(2.0, 24.0, 6000)),
+    # the primary itself reaches no d below λ/2, so it draws nothing there and
+    # the harmonic is all of what is drawn
+    (1.54, np.linspace(5.0, 155.0, 7500))])
+def test_a_weak_harmonic_does_not_measure_a_reflection_for_the_maps(wavelength, tt):
     """λ/2 at 1 % puts reflections to half the primary's d_min on the data, each
-    as counts under a line of 1 % of its intensity.  On a public BT-1 pattern
-    fitted with its harmonic that gave 499 reflections for the primary's 79, and
-    a missing atom's peak fell from first to 62nd."""
+    as counts under a line of 1 % of its intensity.  On the public BT-1 Cu(311)
+    pattern of ``test_harmonics.py``, fitted with its harmonic, that gave 499
+    reflections for the primary's 78; without O2 the top difference peak lay
+    3.0 Å from it, and lies on it with them left out."""
     structure = _nac_structure()
-    single = fourier_maps_from_model(*_own_pattern(structure), structure)
-    instrument = rx.Instrument.debye_scherrer(wavelength=WAVELENGTH)
+    instrument = rx.Instrument.debye_scherrer(wavelength=wavelength)
     instrument.source.dispersion = None
+    single = fourier_maps_from_model(*_own_pattern(structure, instrument, tt), structure)
     instrument.source.lines.append(instrument.source.lines[0].model_copy(deep=True))
-    instrument.source.lines[1].wavelength.value = WAVELENGTH / 2.0
+    instrument.source.lines[1].wavelength.value = wavelength / 2.0
     instrument.source.lines[1].weight.value = 0.01
-    both = fourier_maps_from_model(*_own_pattern(structure, instrument), structure)
+    both = fourier_maps_from_model(*_own_pattern(structure, instrument, tt), structure)
     assert both.n_off_data > 3 * single.n_reflections  # they are compiled
     assert (both.n_reflections, both.d_min) == (single.n_reflections, single.d_min)
 

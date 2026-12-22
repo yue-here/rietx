@@ -163,8 +163,8 @@ to move are declared rather than left to be inferred:
 - The Fourier maps of a fit are provisional, as the first exported part of
   structure solution (`rietx.solve`). `fourier_maps` and the answer it
   returns (`FourierMaps`, `FourierMap`, `MapPeak`) are listed in
-  [](fourier-maps.md). The default grid and the radius that merges a peak's
-  symmetry copies were measured on one dataset, and the structure viewer and
+  [](fourier-maps.md). The default grid was measured on one real dataset
+  and the radius that merges a peak's symmetry copies on calculated patterns, and the structure viewer and
   the direct-space solver still to come read these fields, so expect them to
   grow.
 - The satellite test and the moment along a series are provisional too, and

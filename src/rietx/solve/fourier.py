@@ -83,8 +83,8 @@ GRID_SAMPLES_PER_D_MIN = 3
 
 #: The radius, in grid spacings, within which an extremum is dropped as an
 #: image of a stronger one already listed (``FourierMap.n_merged`` counts
-#: them).  Tier 3, ours: one real dataset (11-BM NAC) and three synthetic
-#: self-partitions (``rietx._audit``'s row, WP-1901).
+#: them).  Tier 3, ours: four calculated patterns, never varied on a real one
+#: (``rietx._audit``'s row, WP-1901).
 MERGE_GRID_SPACINGS = 1.0
 
 #: The share of a reflection's calculated intensity that must fall on fitted
@@ -343,11 +343,14 @@ def _share_on_data(model: CompiledModel, values: dict[str, float], ip: int
                    ) -> np.ndarray:
     """The share of each reflection's calculated intensity on fitted channels.
 
-    Σ_l I_l·∫Ω_l over the channels, over Σ_l I_l, with l the emission lines and
-    Ω_l the unit-area profile the fit drew (monochromator box, tail and FCJ
-    included), so a harmonic at 1 % of the primary counts for 1 %.  A channel's
-    width is the smaller of its two neighbours' steps, which is the step
-    itself inside the data and stops it bridging an excluded region.
+    Σ_l w_l·∫Ω_l over the channels, over Σ_l w_l, with l the emission lines,
+    w_l their weights and Ω_l the unit-area profile the fit drew (monochromator
+    box, tail and FCJ included).  The weights and not the drawn intensities,
+    because a line that cannot reach a reflection draws none of it: below half
+    the primary wavelength a harmonic at 1 % is all that is drawn, and it is
+    still 1 % of the beam.  A channel's width is the smaller of its two
+    neighbours' steps, which is the step itself inside the data and stops it
+    bridging an excluded region.
     """
     cp = model.phases[ip]
     step = np.diff(model.tt)
@@ -357,10 +360,10 @@ def _share_on_data(model: CompiledModel, values: dict[str, float], ip: int
     peaks = model.phase_peaks(ip, values)
     boxes = model.box_widths(values, peaks)
     tails = model.tail_extents(values, peaks)
-    held = np.zeros(len(cp.reflections))
-    total = np.zeros(len(cp.reflections))
-    for il, (pos, gamma, eta, intensity) in enumerate(peaks):
-        total += np.asarray(intensity, dtype=np.float64)
+    weights = [float(values[f"instrument.source.lines.{il}.weight"])
+               for il in range(len(peaks))]
+    share = np.zeros(len(cp.reflections))
+    for il, (pos, gamma, eta, _) in enumerate(peaks):
         for k in range(len(cp.reflections)):
             drawn = model._reflection_profile(
                 cp, il, k, pos[k], gamma[k], eta[k], sl, hl,
@@ -368,8 +371,8 @@ def _share_on_data(model: CompiledModel, values: dict[str, float], ip: int
                 tail=None if tails is None else tails[il][k])
             if drawn is not None:
                 i0, i1 = int(cp.win[il, k, 0]), int(cp.win[il, k, 1])
-                held[k] += float(intensity[k] * np.sum(np.asarray(drawn) * width[i0:i1]))
-    return np.where(total > 0.0, held / np.where(total > 0.0, total, 1.0), 0.0)
+                share[k] += weights[il] * float(np.sum(np.asarray(drawn) * width[i0:i1]))
+    return share / sum(weights)
 
 
 def _phase_index(phase: int | None, n: int, structure: Structure) -> int:

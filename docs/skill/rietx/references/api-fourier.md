@@ -13,7 +13,7 @@ this; everything in `rx.` is `import rietx as rx`.*
 
 - `rx.fourier_maps(refinement: Refinement, phase: int | None = None, *, grid_step: float | None = None) -> FourierMaps` — Observed and difference Fourier maps of one phase at the last fit's answer.
 - `rx.FourierMaps` — The observed and difference maps of one phase, and what they rest on.
-  Fields: `phase: str`, `space_group: str`, `cell: tuple[float, float, float, float, float, float]`, `observed: FourierMap`, `difference: FourierMap`, `d_min: float`, `grid_step: float`, `n_reflections: int`, `n_unobserved: int`, `units: str`, `phase_convention: str`, `caveats: tuple[str, ...]`
+  Fields: `phase: str`, `space_group: str`, `cell: tuple[float, float, float, float, float, float]`, `observed: FourierMap`, `difference: FourierMap`, `d_min: float`, `grid_step: float`, `n_reflections: int`, `n_unobserved: int`, `n_off_data: int`, `units: str`, `phase_convention: str`, `caveats: tuple[str, ...]`
 - `rx.FourierMap` — One synthesis on the grid, with its σ and its extrema.
   Fields: `kind: Literal['observed', 'difference']`, `grid: np.ndarray`, `sigma: float`, `peaks: tuple[MapPeak, ...]`, `holes: tuple[MapPeak, ...]`, `n_merged: int`
 - `rx.MapPeak` — One local extremum of a map, one per orbit under the space group.
