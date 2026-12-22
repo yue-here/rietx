@@ -1389,6 +1389,8 @@ class RunRecorder(EventStream):
         self._lock_fh = None
         self._last_flush = 0.0
         self._closed = False
+        #: A series' member was cancelled, so :meth:`close` says the run was.
+        self._stopped = False
         #: The stream :func:`attach` chained this onto, the callback it
         #: replaced, and the chain it installed — all three so that
         #: :meth:`close` can put the caller's object back the way it found it.
@@ -1625,10 +1627,16 @@ class RunRecorder(EventStream):
             # ``rietx watch`` showed a live ramp as done, and ``close`` cannot
             # correct it afterwards (it applies a state only when nothing has
             # claimed one). The ``series_*`` stamp is on the event already, so
-            # this is still read off the data and never counted. A cancel is
-            # the exception: it ends the *chain*, not just this pattern.
+            # this is still read off the data and never counted. A cancelled
+            # member ends the *chain*, and the series still writes its answer:
+            # the state is the run's last word, so ``close`` says it. Said
+            # here, a window read the answer before it was there, and called a
+            # stopped series finished (WP-2378).
             if data.get("status") == "cancelled":
-                self._status["state"] = "cancelled"
+                if "series_index" in data:
+                    self._stopped = True
+                else:
+                    self._status["state"] = "cancelled"
             elif not {"series_index", "lebail_pass", "refit"} & data.keys():
                 # a Le Bail alternation's pass ends a pass, as a series'
                 # member ends a pattern (WP-1323), and so does a re-fit's
@@ -1757,7 +1765,8 @@ class RunRecorder(EventStream):
 
         ``state`` is applied only if nothing has claimed one yet, so a caller's
         ``close("failed")`` in an exception path cannot overwrite the
-        ``cancelled`` a ``fit_end`` already recorded. Idempotence is what lets
+        ``cancelled`` a ``fit_end`` already recorded, a series member's
+        included. Idempotence is what lets
         the exception path and the ``finally`` both call this.
         """
         if self._closed:
@@ -1765,7 +1774,8 @@ class RunRecorder(EventStream):
         self._closed = True
         try:
             if self._status.get("state") == "running":
-                self._status["state"] = state or "done"
+                self._status["state"] = ("cancelled" if self._stopped
+                                         else state or "done")
             if self._fh is not None:
                 self._fh.flush()
                 self._fh.close()
