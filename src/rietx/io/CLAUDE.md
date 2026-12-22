@@ -152,8 +152,7 @@ The counting time is not the only scale, so a format that scales twice
 **composes rather than branching**: the Poisson quantity is the raw count `c`,
 the stored value is `y = c·s` for a scale the reader can *name*, and `s ≡ 1` is
 raw counts and gets no σ. `base.sigma_from_scaled` is that; `.xrdml` composes an
-attenuation factor with `1/t`. **A format that only restates the fallback returns
-`None`** (`fullprof_ins0`, WP-2337), so the labels and checks read it as the fallback.
+attenuation factor with `1/t`.
 
 **An attenuator's convention is measured, never adopted** — four formats have
 one and they have given three different answers. The test is the same each time:
