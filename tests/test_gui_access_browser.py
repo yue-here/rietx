@@ -34,18 +34,6 @@ def browser():
 
 
 @pytest.fixture
-def page(browser):
-    """A tab in a browser that holds no cookie."""
-    context = browser.new_context()
-    page = context.new_page()
-    errors: list[str] = []
-    page.on("pageerror", lambda exc: errors.append(str(exc)))
-    yield page
-    context.close()
-    assert not errors, errors
-
-
-@pytest.fixture
 def start(tmp_path):
     running = []
 
@@ -59,6 +47,22 @@ def start(tmp_path):
         session.close()
         httpd.shutdown()
         httpd.server_close()
+
+
+@pytest.fixture
+def page(browser, start):
+    """A tab in a browser that holds no cookie.
+
+    It asks for ``start`` so that it closes before the servers do: a window whose
+    server has gone reports a failed request.
+    """
+    context = browser.new_context()
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    yield page
+    context.close()
+    assert not errors, errors
 
 
 def _opened(page, server):
@@ -79,7 +83,6 @@ def test_pasting_the_key_opens_the_window_and_the_browser_remembers(page, start)
     page.get_by_label("Key").fill(server.link)  # a person copies the whole link as often
     page.get_by_role("button", name="Open").click()
     _opened(page, server)
-    page.wait_for_load_state("networkidle")  # leaving mid-request is an error of its own
     assert page.evaluate("document.cookie") == ""  # no script on a page can read it
     page.goto("about:blank")
     page.goto(server.url)
