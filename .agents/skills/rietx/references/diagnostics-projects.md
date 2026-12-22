@@ -5,12 +5,10 @@ Load it when you read another program's *project* file — a TOPAS `.inp` or a F
 *A reference file of the `rietx` skill. The body it belongs to is [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites.*
 
 These are the codes of `rietx.io.projects` — one module per foreign format,
-governed by WP-1118 — and of the PowderLine recipe reader. They are a different
-channel from every other family in §7, but not because none of them ever
-appears on `result.diagnostics`. The criterion that separates them is
-**whose file you are reading**: another program's project or recipe file — a TOPAS `.inp`,
-a FullProf `.pcr`, a PowderLine recipe — against your own data and structure
-files, which every fit reads whether or not another program was ever involved.
+governed by WP-1118 — and of the PowderLine recipe reader. What separates them
+from every other family in §7 is **whose file you are reading**: another
+program's project or recipe file — a TOPAS `.inp`, a FullProf `.pcr`, a PowderLine recipe — against your own data and structure
+files, which every fit reads.
 Those own-file codes are in §7i,
 [`diagnostics-reading.md`](diagnostics-reading.md) (WP-1415).
 A project reader emits its codes at *import*, into a list you pass in
@@ -23,8 +21,7 @@ is raised. The two writers take the same list (`write_topas_inp(...,
 diagnostics=[])`) for the one `_SPECIES_WRITTEN_NEUTRAL` row each emits.
 So the question a project reader answers is not "is my fit wrong"
 but **"is the model I just imported the model that file describes"**, asked
-before a fit exists; the recipe reader answers a related but distinct question
-of its own, below. GSAS and GSAS-II have a file of their own, §7h,
+before a fit exists; the recipe reader answers a question of its own, below. GSAS and GSAS-II have a file of their own, §7h,
 [`references/diagnostics-gsas.md`](diagnostics-gsas.md), holding four file
 kinds between them and the writers that put three of them back, under the same
 criterion.
@@ -53,8 +50,8 @@ arrives by moving its row rather than by growing a reader.
 | `TOPAS_FIRST_RUN_READ` | (warning — from the TOPAS `.inp` reader, same channel) Assume the model is the one every run of the file refines. It is run 0's. Where the gated text is output commands (a multi-pattern reel file) the model is unaffected; where it gates phases or refinement flags, only run 0's is here. Read the gated `#if` blocks, or the `.inp` TOPAS wrote for the run you want. The message states the `num_runs` value, or says it could not be evaluated |
 | `TOPAS_FEATURES_NOT_IMPORTED` | (warning — from the TOPAS `.inp` reader, same channel) **The import is partial, and this says how far it goes.** The numbers that reach the `Structure` are unaffected; what is missing is the model around them, so an Rwp computed against rietx's own profile is not comparable with the file's. One diagnostic per import, naming each feature and the keywords the file actually wrote. `model.coverage.reported` carries the same list whether or not a `diagnostics=` list was passed, and `model.coverage.partial` is the yes/no. A second diagnostic of the same code names **calls** to a macro the file never defines and the reader does not read (`model.coverage.unread_calls`), a user's include or a typo; a misspelt bare keyword is still silent, so `partial=False` is not a proof the file was read whole |
 | `TOPAS_FEATURE_REFUSED` | (warning — from the TOPAS `.inp` reader, same channel) `read_topas_inp` **reads** such a file and records it; `to_structure` is what refuses, naming the construct and what building without it would claim. For a **time-of-flight dataset** (issue #193) `model.time_of_flight` names each dataset and what said so, and `to_structure(dataset=N)` still builds a constant-wavelength dataset of a mixed file. Read `model.phases` for what the file states and `model.coverage` for every construct the import does not carry. Which construct takes which stance is declared in `rietx.io.projects.coverage`, one row per feature; support for one arrives by moving its row |
-| `TOPAS_TOF_FLAG_HELD` | (warning — from the TOPAS `.inp` time-of-flight build: pass `topas_tof.to_tof_refinement(..., diagnostics=[])` to collect it) Assume the built bank frees what the file refined. A coefficient the file refines through a macro's arguments or an expression (`TOF_PV`'s width, a `pk_xo` term) has no one declaration whose flag it is, so it is built held and named; the model is one free parameter short per name the file refines. Freeing the named paths frees a larger space than the file's where one name feeds several coefficients |
-| `TOPAS_TOF_LAW_RANGE` | (info — from the same build) Assume a law the file states as an equation (`pk_xo`, `pv_fwhm`, `pv_lor`, `exp_conv_const`) was checked over this bank's whole d range. It was checked over a fixed d range, which the bank's `start_X`–`finish_X` leaves; an `Exp` or `Ln` of `D_spacing` that matters only outside it could not be seen. Evaluate it at the d the message names |
+| `TOPAS_TOF_FLAG_HELD` | (warning — from the TOPAS `.inp` time-of-flight build: pass `topas_tof.to_tof_refinement(..., diagnostics=[])`) Assume the built bank frees what the file refined. A coefficient the file refines through a macro's arguments or an expression (`TOF_PV`'s width, a `pk_xo` term) is built held and named; the model is one free parameter short per name the file refines. Freeing the named paths frees a larger space than the file's where one name feeds several coefficients |
+| `TOPAS_TOF_LAW_RANGE` | (info — same build) Assume an equation-stated law was checked at every d of this bank. An `Exp` or `Ln` of `D_spacing` that matters only outside the checked range was not seen: evaluate it where the suggestion says |
 | `TOPAS_SPECIES_WRITTEN_NEUTRAL` | (warning — from the TOPAS `.inp` **writer**: pass `write_topas_inp(..., diagnostics=[])` to collect it) `SPECIES_FALLBACK_NEUTRAL` is the same fact at fit time. No writer refuses a species for its charge (WP-1527). `value` is the fractional error on \|f\| at s = 0 and `where` lists every site. A digitless ion the table carries is not named: `Cu+` is written `Cu+1`, the Cu¹⁺ rietx computes |
 | `TOPAS_FIELD_NOT_WRITTEN` | (warning — from the TOPAS `.inp` **writer**, same channel as `TOPAS_SPECIES_WRITTEN_NEUTRAL`) Assume TOPAS computes the pattern rietx did from the exported file. A `str`-only file (no `instrument=`) states the size and strain widths and a Stephens block, but no magnetic-only width, extinction or texture (a preferred orientation only with r ≠ 1). With `instrument=` the extinction is written, a magnetic-only width becomes a `mag_only` magnetic-part `str`, and only a preferred orientation with r ≠ 1 is named. `where` names each term |
 | `TOPAS_PHASE_RESTATED_IN_P1` | (info — from the TOPAS `.inp` **writer** with `p1_expand="auto"`: pass `write_topas_inp(..., diagnostics=[])`) Expect a long `str` (one `site` per atom of the cell) and `mag_space_group 1.1`; the free set is still the fit's. To get a tabulated group instead, restate the phase in its standard setting before writing |

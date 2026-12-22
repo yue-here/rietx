@@ -5952,14 +5952,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "TOPAS_TOF_LAW_RANGE": HelpEntry(
         title="A TOPAS law was judged over a narrower d range than the bank's",
         description=(
-            "The file states a time-of-flight law as an equation (`pk_xo`, `pv_fwhm`, "
-            "`pv_lor` or `exp_conv_const`), and the reader read it as rietx's law "
-            "because the two agree over d = 0.25 to 8 Å. This bank's `start_X` to "
-            "`finish_X` reaches outside that range. An equation that is a sum of "
-            "powers of `D_spacing` reads the same over any range. A term that is not "
-            "one, an `Exp` or `Ln` of `D_spacing`, could matter only outside 0.25 to "
-            "8 Å and not have been seen. Evaluate such an equation at the d the "
-            "message names and compare it with the built bank's law."
+            "The file states a time-of-flight law as an equation in `D_spacing` "
+            "(`pk_xo`, `pv_fwhm`, `pv_lor` or `exp_conv_const`), and the reader read "
+            "it as rietx's law because the two agree over d = 0.25 to 8 Å. The "
+            "`start_X` or `finish_X` the file states lies outside that range. A term "
+            "that is not a power of d, such as an `Exp` or `Ln` of `D_spacing`, could "
+            "matter only out there and not have been seen. If the equation holds such "
+            "a term, evaluate it over the d the suggestion names and compare it with "
+            "the built bank's law. An equation with no such term, as in a file rietx "
+            "wrote, needs no check. An end the file does not state comes from the "
+            "data file, and nothing is said about it."
         ),
     ),
     "VARIABLE_NOT_FREED": HelpEntry(

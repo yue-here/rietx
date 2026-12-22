@@ -3628,13 +3628,19 @@ ROWS: tuple[Row, ...] = (
                   "refinement: the named coefficients were held; free them and refit first")),
     Row("TOPAS_TOF_LAW_RANGE", "code", tier=1, ambiguity=1,
         evidence=("a record of where a read was judged: fires exactly when a law the file "
-                  "states as an equation (pk_xo, pv_fwhm/pv_lor, exp_conv_const; "
-                  "TopasTOFBank.evaluated) was read by agreeing with rietx's over "
-                  "_D_SAMPLE_RANGE and the bank's own d range, from start_X/finish_X and "
-                  "the calibration, leaves it; it closes the silent-read side the "
-                  "_D_SAMPLE_RANGE row names (#1548 review round 3, follow-up 2); a "
-                  "macro's law is a sum of powers of d, read the same over any range, and "
-                  "does not fire it; info, gates nothing "
+                  "states as an equation in D_spacing (pk_xo, pv_fwhm/pv_lor, "
+                  "exp_conv_const; TopasTOFBank.evaluated) was read by agreeing with "
+                  "rietx's over _D_SAMPLE_RANGE and an end of the bank's range the file "
+                  "states (start_X, finish_X, at its calibration) lies outside it, to the "
+                  "four digits printed; it says so on the silent-read side the "
+                  "_D_SAMPLE_RANGE row names (#1548 review round 3, follow-up 2); a number, "
+                  "or a macro's law (a sum of powers of d), reads the same over any range "
+                  "and does not fire it, and an end the file does not state is not judged; "
+                  "info, gates nothing.  On the TOPAS time-of-flight files held (GEM, HRPD, "
+                  "NOMAD, POWGEN, WISH) it fires on none: each bank with a stated end "
+                  "outside is refused for another construct.  Written with those "
+                  "instruments' calibrations and read back, a bank fires exactly when an "
+                  "end lies outside "
                   "(tests/test_projects_topas_tof.py::test_a_bank_outside_the_range_an_equation_was_judged_over_is_named)"),
         response="info",
         responds=("evaluate an equation holding an Exp or Ln of D_spacing at the d the "
@@ -6036,7 +6042,8 @@ ROWS: tuple[Row, ...] = (
                  "action, and a refiner is named against the fixed range: one who judges over "
                  "the bank's own d range, from start_X/finish_X and the calibration.  That "
                  "refiner differs from rietx in two ways: a law that departs from rietx's only "
-                 "outside 0.25 to 8 A is read here in silence and judged there, and a law "
+                 "outside 0.25 to 8 A is read here, with TOPAS_TOF_LAW_RANGE's info line "
+                 "where the file states an end outside it, and judged there, and a law "
                  "exact on the bank's range but not on 0.25 to 8 A is refused here and read "
                  "there.  Both need a term that is not a power of d, below 1e-9 relative on "
                  "one interval and above it on the other; no test law has one.  Judging over "
@@ -10897,10 +10904,10 @@ ROWS: tuple[Row, ...] = (
                   "outnumber the file's refined names, the same size in other parameters "
                   "otherwise; ranks nothing")),
     Row("TOPAS_TOF_LAW_RANGE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("read io/projects/topas_tof.py to_tof_refinement: names the check a "
-                  "reader can run (the file's equation against the built law at the two d "
-                  "the message names) and the case where it is moot (a sum of powers of "
-                  "D_spacing); moves nothing")),
+        evidence=("read io/projects/topas_tof.py _law_range: names the check a reader can "
+                  "run (the file's equation against the built law, over the d the bank "
+                  "reaches beyond the judged range) and the case where it is moot (no term "
+                  "that is not a power of d); moves nothing")),
     Row("VARIABLE_NOT_FREED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
         evidence=("arithmetic: names the stage turn_on that frees the variable, the only "
                   "route a plan has, and picks nothing: holding it may be the caller's "
