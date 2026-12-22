@@ -524,7 +524,7 @@ def test_a_collapse_that_puts_the_cell_back_turns_about_the_axis_it_found(data, 
 
     def hold(model, table):
         if ALPHA in table.free_paths:
-            return [], {}, {}
+            return [], {}, {}, {}
         return real_hold(model, table)
 
     def unsupported(model, table, *args, **kwargs):
