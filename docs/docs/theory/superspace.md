@@ -288,4 +288,4 @@ For a parent group, a line of $\mathbf{q}$ and a kind, every group the small
 irreps give is listed with the number of free parameters it allows on each
 site. The list is not ranked.
 
-{source}`rietx.crystallography.superspace.constraints.candidate_groups`
+{source}`rietx.crystallography.representation.wave_candidates.candidate_groups`

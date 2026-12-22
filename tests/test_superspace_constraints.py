@@ -33,6 +33,8 @@ from fractions import Fraction
 import numpy as np
 import pytest
 
+from rietx.crystallography.representation.order_parameter import ORDER_PARAMETER_KINDS
+from rietx.crystallography.representation.wave_candidates import candidate_groups
 from rietx.crystallography.superspace import (
     SuperspaceGroup,
     SuperspaceTransform,
@@ -44,7 +46,6 @@ from rietx.crystallography.superspace.constraints import (
     PROJECTOR_RANK_CUT,
     WAVE_KINDS,
     allowed_waves,
-    candidate_groups,
 )
 
 # -- the published groups, from their printed operations ---------------------
@@ -520,6 +521,12 @@ def test_a_harmonic_below_one_or_not_an_integer_is_refused(n, error):
     with pytest.raises(error, match="harmonic"):
         allowed_waves(group("(0,β,0)", COLIN), COLIN_HO, space_group="C m c m",
                       harmonic=n, kind="magnetic")
+
+
+def test_the_kinds_extend_the_order_parameter_kinds():
+    """Written out in ``superspace/`` (which imports nothing from
+    ``representation/``), so held equal here."""
+    assert WAVE_KINDS == (*ORDER_PARAMETER_KINDS, "occupational")
 
 
 def test_an_unknown_kind_is_refused_naming_the_kinds():
