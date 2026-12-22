@@ -87,16 +87,6 @@ from ...backend import get_backend
 
 _MIN_GAMMA_G2 = 1e-8  # deg²; keeps Γ_G real when U,V,W make the quadratic dip
 
-#: how far under the floor, as a fraction of it, a Γ_G² still counts as on it:
-#: the rounding LM leaves a reflection with when it holds one there.  A strict
-#: test would turn the reflection's slope on and off with that rounding's sign.
-#: ``lm._ROW_ROUNDING`` accepts a step that crosses a row by 1e-12 of the terms
-#: that cancel in it, so this is that crossing at terms of 1 deg², past any
-#: fitted resolution.  With LaB₆'s cell held at its certificate the reflections
-#: LM held read −1.5e-10 to 1.7e-10 of the floor off it (WP-1955, 2026-12-22).
-#: At this fraction Γ_G moves by 5e-9° on leaving the floor.
-_ON_GAUSSIAN_FLOOR = 1e-4
-
 #: Scherrer constant for a **FWHM** and roughly isotropic crystallites
 #: (Scherrer, 1918, Nachr. Ges. Wiss. Göttingen, Math.-Phys. Kl. 1918, 98-100 —
 #: the primary record's volume is the year, not the "26" the constant is usually
@@ -397,8 +387,14 @@ def gaussian_fwhm_squared(theta_deg: np.ndarray, u: float, v: float, w: float,
 
 def under_gaussian_floor(g2):
     """Whether a peak's Γ_G² is under the floor, where Γ_G is held and so has
-    no slope.  A g2 within ``_ON_GAUSSIAN_FLOOR`` of the floor is on it."""
-    return g2 < _MIN_GAMMA_G2 * (1.0 - _ON_GAUSSIAN_FLOOR)
+    no slope.
+
+    The test has no tolerance, though LM leaves a reflection it holds on the
+    floor a rounding to either side.  Counting 1e-6 or 1e-4 of the floor under
+    it as on it cost a series its restarts: after a 2 % cell jump the warm
+    attempt alone found the peaks in 7 of 100 noise draws at either value,
+    against 33 with none (WP-1955, 2026-12-22, a synthetic LaB₆)."""
+    return g2 < _MIN_GAMMA_G2
 
 
 def floor_gaussian_fwhm(g2):

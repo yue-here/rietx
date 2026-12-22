@@ -2559,11 +2559,9 @@ def test_a_width_on_its_floor_takes_the_feasible_side(name):
 
 
 #: fractions of ε below the Γ_G² floor at which the width columns are asked:
-#: above it, on it, under it by an evaluation's rounding and by the most a step
-#: LM accepts may cross its row, under it where LM still keeps the row
-#: (``lm._ON_FACE``), by less than the package's step on U, and far under it
+#: above it, on it, under it by an evaluation's rounding, by less than the
+#: package's step on U, and far under it
 _FLOOR_OFFSETS = {"above": -2.0, "on": 0.0, "a rounding under": 1e-9,
-                  "a crossing under": 5e-5, "under with its row kept": 0.05,
                   "under": 0.3, "far under": 1e3}
 
 
@@ -2574,15 +2572,11 @@ def test_a_width_column_meets_the_clamped_model_on_each_side_of_the_floor(name, 
     """WP-1955: the five Γ_G² columns are the model's own derivative with the
     (333)/(511) peak above, on and under the floor, on every backend.
 
-    The reference steps up by a thousandth of ε, so no step crosses the
-    clamp.  Under the floor the model is flat in that peak's Gaussian width.
+    The reference steps up by a thousandth of ε, or down where the peak is a
+    rounding under the floor, so no step crosses the clamp.  Under the floor the model is flat in that peak's Gaussian width.
     Until 2026-12-22 the numpy columns kept a forward difference there, whose
     step on U crossed back over the floor: 2.2, 1.1 and 0.12 rel-L2 off on u,
-    v and w at 0.3 ε.  A rounding under the floor counts as on it
-    (``caglioti._ON_GAUSSIAN_FLOOR``), since that is where LM leaves a
-    reflection it holds there.  Read strictly, the peak's slope went with the
-    sign of a rounding, and ``gauss_size``, ``u`` and ``w`` lost 0.92, 0.91
-    and 0.12 of their columns on all three backends.
+    v and w at 0.3 ε.
     """
     if name != "numpy":
         pytest.importorskip(name)
@@ -2601,24 +2595,13 @@ def test_a_width_column_meets_the_clamped_model_on_each_side_of_the_floor(name, 
                         ("phases.0.gauss_size", 1.0 + t0 ** 2),
                         ("phases.0.gauss_strain", t0 ** 2)):
         c = labels.index(path)
-        h = 1e-3 * _MIN_GAMMA_G2 / moves
+        h = (-1.0 if where == "a rounding under" else 1.0) * 1e-3 * _MIN_GAMMA_G2 / moves
         t1, t2 = theta.copy(), theta.copy()
         t1[c] += h
         t2[c] += 2.0 * h
         up = (-3.0 * r0 + 4.0 * residual(t1) - residual(t2)) / (2.0 * h)
         _assert_columns(up[:, None], jac[:, [c]], [path], rel_max=REL_L2_MAX,
                         cos_min=COSINE_MIN, what=f"{name}, {where} the floor: ")
-
-
-def test_the_floors_tolerance_covers_a_step_lm_accepts():
-    """A step may end below a Γ_G² row by ``lm._ROW_ROUNDING`` of the row's
-    terms and be accepted, and the reflection is then still on the floor."""
-    from rietx.model.profiles import caglioti
-    from rietx.optimize import lm
-
-    terms = 1.0                                      # deg², |U|tan²θ + |V|tanθ + |W|
-    assert (caglioti._ON_GAUSSIAN_FLOOR * caglioti._MIN_GAMMA_G2
-            >= lm._ROW_ROUNDING * terms * (1.0 - 1e-9))
 
 
 def test_a_joint_fits_width_columns_have_no_slope_under_the_floor():

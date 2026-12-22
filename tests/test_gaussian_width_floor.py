@@ -168,8 +168,7 @@ def test_on_the_floor_lm_reaches_trfs_minimum(pattern, trf, monkeypatch, rows):
 
 #: starts with Γ_G² under the floor, (v, w) at u = 0, and how many of the 19
 #: reflections they put there
-_UNDER = {"half": (-2.4e-4, 4e-5, 9), "all but the lowest": (-2e-4, 1.2e-5, 18),
-          "all, by a rounding": (-1e-16, _MIN_GAMMA_G2, 19)}
+_UNDER = {"half": (-2.4e-4, 4e-5, 9), "all but the lowest": (-2e-4, 1.2e-5, 18)}
 
 
 def _fit_from(pattern, v: float, w: float):
@@ -185,9 +184,7 @@ def _fit_from(pattern, v: float, w: float):
 @pytest.mark.parametrize("start", list(_UNDER))
 def test_a_stage_started_under_the_floor_comes_back_out(pattern, trf, start):
     """WP-1955: a reflection under the floor has no slope, so the widths move
-    on the others, and one other reflection is enough.  A start under it by a
-    rounding counts as on it and keeps its slope.  Read strictly, that start
-    ended 6e-5 higher in χ², held on the floor."""
+    on the others, and one other reflection is enough."""
     v, w, n_under = _UNDER[start]
     ref, result, under = _fit_from(pattern, v, w)
     _draw(result, f"gaussian_width_floor_from_under_{start.split()[0].strip(',')}")
@@ -198,6 +195,18 @@ def test_a_stage_started_under_the_floor_comes_back_out(pattern, trf, start):
         assert getattr(ref.instrument.profile, name).value == pytest.approx(
             getattr(ref_trf.instrument.profile, name).value, rel=1e-3), name
     assert not any(d.code == "CONSTRAINT_ACTIVE" for d in result.diagnostics)
+
+
+def test_a_start_under_the_floor_by_a_rounding_comes_back_near(pattern, trf):
+    """All 19 reflections a rounding under the floor: no column has a slope at
+    first, and other parameters carry the fit to within 1e-4 of the minimum's
+    χ².  It ends with a width held on the floor and says so."""
+    ref, result, under = _fit_from(pattern, -1e-16, _MIN_GAMMA_G2)
+    assert under == 19
+    chi2 = trf[1].statistics.chi2
+    assert result.statistics.chi2 == pytest.approx(chi2, rel=1e-4)
+    if result.statistics.chi2 > chi2 * (1.0 + 2e-6):
+        assert any(d.code == "CONSTRAINT_ACTIVE" for d in result.diagnostics)
 
 
 def test_a_start_with_every_reflection_under_the_floor_stays_and_says_so(pattern):
