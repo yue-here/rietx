@@ -201,6 +201,12 @@ choice for `auto_background` is a default, whose kind of ambiguity (DESIGN.md
 
 ### Inherited
 
+- **From WP-1955 (2026-12-22, PR #2397, closed unmerged): zincite's row passes on an exact width column.**
+  `test_the_closing_stage_names_the_flat_width_triple_unresolved[zincite]` fails on main and passed on
+  that branch (macOS arm64, `[dev,jax,torch]`). The likely cause is that rounding in main's
+  finite-difference column fills the exact degeneracy 1/cos²θ = 1 + tan²θ. The eigenvalue was not
+  re-read. Main keeps that column, so the mark stays.
+
 - **From WP-2356 (2026-12-08): `_correlation_findings` is a Python double
   loop over every pair, and WP-2356 vectorises it.** It took 1.13 s at
   p = 3 000, and `top_correlations` 13.3 s (WP-2347's audit, site A6).
