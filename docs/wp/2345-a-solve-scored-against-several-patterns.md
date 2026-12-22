@@ -74,11 +74,11 @@ the shape settled above. The 2002 paper itself is not held and was not read.
 
 - [x] Practice survey: how FOX, TOPAS and the literature weigh several
       patterns in a global search; into `docs/practice.md`
-- [ ] The joint search problem: several (cost, instrument) terms on one
+- [x] The joint search problem: several (cost, instrument) terms on one
       search space, J_data the σ-weighted sum, `weights=` default 1, each
       term's χ²/floor reported beside the total; costs of different cells or
       phases refused by name
-- [ ] Tests: one term gives today's J and candidates bit for bit; the sum
+- [x] Tests: one term gives today's J and candidates bit for bit; the sum
       equals the single costs evaluated apart, at random structures; PbSO₄
       X-ray plus CW neutron from `tests/data` places every O within 0.1 Å in
       8 of 8 seeds; a seeded simulated case where one probe's Δχ² for a
