@@ -93,13 +93,10 @@ from .topas import TopasInpError
 LN1000 = math.log(1000.0)
 #: b² in barn per b² in fm² — the unit factor between the two codes' |F|².
 BARN_PER_FM2 = 0.01
-#: Where a law is sampled to decide whether rietx's reproduces it (Å).  The
-#: range matters only for a law that is not made of powers of d (:func:`_bends`,
-#: an ``Exp`` or ``Ln`` of D_spacing): for one that is, any
-#: :data:`_D_SAMPLE_COUNT` distinct positive d decide it, to :data:`_EXACT`.
-#: One that bends is judged on out to the ``start_X`` and ``finish_X`` the file
-#: states as well (:func:`_departs`), and here alone on a side where it states
-#: none, or none this reader can read.
+#: Where a law is sampled to decide whether rietx's reproduces it (Å).  It is
+#: judged on out to the ``start_X`` and ``finish_X`` the file states as well
+#: (:func:`_departs`; a width only where :func:`_bends` says its range matters),
+#: and here alone on a side where it states none, or none this reader can read.
 _D_SAMPLE_RANGE = (0.25, 8.0)
 #: How many d the law is sampled at.  A sum of n distinct real powers of d that
 #: vanishes at n distinct positive d vanishes everywhere (Descartes' rule of
@@ -250,7 +247,9 @@ def _bends(law, seen: frozenset = frozenset()) -> bool:
     raises something to it, itself or through a name.  Agreement with rietx's
     law on one range says nothing of another for such a law.  A macro's, a
     number and rietx's own form are not one; nor is a root, which is read as
-    the power it is (so ``Sqrt((10 - D_spacing)^2)`` is not seen as ``Abs``)."""
+    the power it is (so ``Sqrt((10 - D_spacing)^2)`` is not seen as ``Abs``).
+    Only a width asks: its own laws are roots, whose rounding grows past the
+    range they were fitted on (:func:`_departs`)."""
     if not isinstance(law, _Eq):
         return False
     toks, names = law.toks, law.names
@@ -286,6 +285,16 @@ def _law(text: str, names: dict):
         return f, None
     except (_Unreadable, ZeroDivisionError, OverflowError, ValueError) as exc:
         return None, str(exc)
+
+
+def _sampled(law) -> np.ndarray:
+    """``law`` on the fitted range, or :class:`_Unreadable` where it has no
+    real value at one of its d."""
+    try:
+        return np.array([law(d) for d in _D_SAMPLES])
+    except (ValueError, ZeroDivisionError, OverflowError) as exc:
+        raise _Unreadable(f"no value over d = {_D_SAMPLE_RANGE[0]:g} to "
+                          f"{_D_SAMPLE_RANGE[1]:g} Å: {exc}") from exc
 
 
 def _exact_fit(values: np.ndarray, basis: list) -> np.ndarray | None:
@@ -512,8 +521,9 @@ def _keyword_values(text: str, keyword: str) -> list[str]:
 
 
 def _stated_ends(text: str, keyword: str, names: dict) -> list[float]:
-    """Every flight time ``start_X`` or ``finish_X`` states in ``text``, a
-    number or an equation that is one, and NaN for one that does not read."""
+    """Every flight time ``keyword`` (``start_X``, ``extra_X_left`` and their
+    pairs) states in ``text``, a number or an equation that is one, and NaN for
+    one that does not read."""
     def value(expr):
         try:
             law = _Eq(expr, names)
@@ -528,7 +538,7 @@ def _stated_ends(text: str, keyword: str, names: dict) -> list[float]:
         if re.search(r"\bGet\s*\(\s*$", text[:m.start()]):
             continue                                    # read there, not stated
         stated = re.match(
-            r"\s*(?:[@!]\s*)?(?:(?!start_X|finish_X)[A-Za-z_]\w*\s*)?"
+            r"\s*(?:[@!]\s*)?(?:(?!start_X|finish_X|extra_X)[A-Za-z_]\w*\s*)?"
             r"(?:=(?P<eq>[^;]*);"
             r"|(?<=\s)(?P<num>[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?))",
             text[m.end():])
@@ -551,8 +561,8 @@ def _invoked(text: str, bodies: dict) -> list[str]:
 
 
 def _stated_range(span: str, loops: str, bodies: dict, unsettled: set,
-                  names: dict) -> tuple:
-    """``(start_X, finish_X)`` of a dataset: a flight time, ``None`` for an end
+                  names: dict, keywords=("start_X", "finish_X")) -> tuple:
+    """``keywords`` of a dataset: a flight time each, ``None`` for an end
     the file does not state, and NaN for one that is stated and not known here.
     That is one this reader cannot evaluate, one stated twice and differently,
     and one a macro states behind a conditional, through an argument or in one
@@ -566,7 +576,7 @@ def _stated_range(span: str, loops: str, bodies: dict, unsettled: set,
     text = "\n".join([span, *(bodies[n][0] for n in plain)])
     unknown = "\n".join([other, *(bodies[n][0] for n in _invoked(other, bodies))])
     ends = []
-    for keyword in ("start_X", "finish_X"):
+    for keyword in keywords:
         stated = _stated_ends(text, keyword, names)
         if re.search(rf"\b{keyword}\b", unknown):
             stated.append(math.nan)
@@ -630,21 +640,20 @@ def _beyond(bank) -> np.ndarray:
     return d[(d < lo) | (d > hi)]
 
 
-def _departs(bank, law, stated, built) -> str | None:
-    """Where ``law``, which agrees with rietx's on :data:`_D_SAMPLE_RANGE`,
+def _departs(stated, built, reached) -> str | None:
+    """Where a law that agrees with rietx's on :data:`_D_SAMPLE_RANGE`
     leaves it on the range the file states, as words for a refusal; ``None``
     where it does not.  ``stated(d)`` is what the file makes of it and
-    ``built(d)`` what the bank does, compared as on the fitted range.
+    ``built(d)`` what the bank does, compared as on the fitted range at each d
+    ``reached`` (:func:`_beyond`).
 
     The ends are placed with the calibration read there.  That is safe for
     ``pk_xo`` too: if its equation agrees with that calibration at the d found
     for ``x``, then ``x`` is that d's flight time in the file as well.
     """
-    if not _bends(law):
-        return None
     with np.errstate(all="ignore"):
         scale = max(abs(stated(d)) for d in _D_SAMPLES)
-        for d in _beyond(bank):
+        for d in reached:
             try:
                 here = stated(d)
                 same = (math.isfinite(here) and
@@ -755,11 +764,10 @@ def _read_bank(k, constructs, span, bodies, file_reads,
         bank.refuse("lam", "an emission profile on a time-of-flight bank "
                     "offsets every peak by its `lo` (measured)")
 
-    left = re.search(rf"\bextra_X_left\s+({_topas._NUM})", head)
-    right = re.search(rf"\bextra_X_right\s+({_topas._NUM})", head)
-    if left or right:
-        bank.extra_x = (float(left[1]) if left else 0.5,
-                        float(right[1]) if right else 0.5)
+    extra = _stated_range(span, loops, bodies, unsettled, names,
+                          ("extra_X_left", "extra_X_right"))
+    if extra != (None, None):       # 0.5 is TOPAS's, and stands for one not known
+        bank.extra_x = tuple(0.5 if x is None or math.isnan(x) else x for x in extra)
     bank.ends = _stated_range(span, loops, bodies, unsettled, names)
     bank.start_x, bank.finish_x = (
         None if x is None or math.isnan(x) else x for x in bank.ends)
@@ -834,7 +842,11 @@ def _read_calibration(bank, text, names, symbols, reads) -> None:
         if law is None:
             bank.refuse("pk_xo", why)
             return
-        vals = np.array([law(d) for d in _D_SAMPLES])
+        try:
+            vals = _sampled(law)
+        except _Unreadable as exc:
+            bank.refuse("pk_xo", str(exc))
+            return
         coef = _exact_fit(vals, [np.ones_like, lambda d: d, lambda d: d * d,
                                  lambda d: 1.0 / d])
         if coef is None:
@@ -861,7 +873,7 @@ def _read_calibration(bank, text, names, symbols, reads) -> None:
                 if refined and c != 0.0:
                     bank.held.append((f"instrument.source.{key}", refined))
         bank.sources["calibration"] = "pk_xo"
-        if why := _departs(bank, law, law, _tof(bank.calibration)):
+        if why := _departs(law, _tof(bank.calibration), _beyond(bank)):
             bank.refuse("pk_xo", f"`{pk[0].strip()}` is not t0 + t1·d + t2·d² "
                         f"+ t3/d: it {why}")
         return
@@ -1003,7 +1015,11 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
                         f"the file states {len(sides[side])}, and rietx's peak "
                         f"is one back-to-back pair: one rise, one decay")
             continue
-        vals = np.array([sides[side][0](d) for d in _D_SAMPLES])
+        try:
+            vals = _sampled(sides[side][0])
+        except _Unreadable as exc:
+            bank.refuse(f"{side}-side exponential", str(exc))
+            continue
         coef = _exact_fit(vals, [np.ones_like, basis])
         if coef is None:
             law = "α₀ + α₁/d" if side == "early" else "β₀ + β₁/d⁴"
@@ -1013,8 +1029,9 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
             bank.profile[key] = float(c)
         eq, (c0, c1) = stated.get(side), (float(c) for c in coef)
         sign = 1.0 if side == "late" else -1.0
-        if why := _departs(bank, eq, lambda d: sign * LN1000 / eq(d),
-                           lambda d: c0 + c1 * basis(d)):
+        if eq is not None and (why := _departs(
+                lambda d: sign * LN1000 / eq(d), lambda d: c0 + c1 * basis(d),
+                _beyond(bank))):
             law = "α₀ + α₁/d" if side == "early" else "β₀ + β₁/d⁴"
             bank.refuse(f"{side}-side exponential", f"its rate is not {law}: "
                         f"it {why}")
@@ -1085,9 +1102,15 @@ def _widths_to_profile(bank, fwhm_law, eta_law) -> None:
     def fraction(eta):
         return min(max(eta, 0.0), 1.0)      # as `_tch_inverse` reads one outside
 
-    if why := (_departs(bank, fwhm_law, fwhm_law, lambda d: built(d)[0])
-               or _departs(bank, eta_law, lambda d: fraction(eta_law(d)),
-                           lambda d: fraction(built(d)[1]))):
+    # a fraction held to 0 or 1 on the fitted range may leave it further out
+    held = isinstance(eta_law, _Eq) and any(
+        abs(eta - fraction(eta)) > _EXACT for eta in map(eta_law, _D_SAMPLES))
+    reached = _beyond(bank)
+    if why := (_departs(fwhm_law, lambda d: built(d)[0],
+                        reached if _bends(fwhm_law) else ())
+               or _departs(lambda d: fraction(eta_law(d)),
+                           lambda d: fraction(built(d)[1]),
+                           reached if held or _bends(eta_law) else ())):
         bank.refuse("peak width", "the FWHM and Lorentzian fraction the file "
                     "states are not a TCH pseudo-Voigt of σ² = σ₀ + σ₁d² + σ₂d⁴ "
                     f"and γ = γ₀ + γ₁d + γ₂d²: the law {why}")

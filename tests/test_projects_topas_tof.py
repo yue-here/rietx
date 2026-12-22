@@ -394,6 +394,52 @@ def test_a_law_that_departs_only_where_the_bank_reaches_is_refused(
         TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0)
 
 
+@pytest.mark.parametrize("term", [
+    " + 100 Sqrt((10 - D_spacing)^2)", " + 100 ((10 - D_spacing)^2)^0.5",
+    " + 1e-25 D_spacing^20"])
+def test_a_calibration_is_judged_by_its_values_whatever_it_is_written_with(
+        tmp_path, term):
+    """None takes a function of D_spacing, and each leaves rietx's law past 8 Å:
+    the kink of a root at 10 Å, a power under 1e-9 of the flight time at 8 Å."""
+    for ends, refused in (("start_X 5000 finish_X 200000", ["pk_xo"]),
+                          ("start_X 5000 finish_X 30000", [])):
+        _, bank = _judged(tmp_path, ends, _CAL_EQ, t=term)
+        assert [c for c, _ in bank.refused] == refused
+
+
+def test_a_fraction_held_to_zero_is_judged_where_it_leaves_it(tmp_path):
+    """Negative over 0.25 to 8 Å, which a pseudo-Voigt reads as Gaussian, and
+    0.6 at 15 Å: no function of D_spacing, and no Gaussian."""
+    shape = re.sub(r"pv_lor[^;]*;", "pv_lor = 0.1 (D_spacing - 9);",
+                   _LAWS.format(**dict.fromkeys("flab", "")))
+    shape = re.sub(r"pv_fwhm[^;]*;", "pv_fwhm = 20 D_spacing;", shape)
+    for end, refused in (("150000", ["peak width"]), ("30000", [])):
+        head = _HEAD.replace("finish_X 30000", f"finish_X {end}")
+        _, bank = _bank(tmp_path, head=head, phase=_PHASE + shape)
+        assert [c for c, _ in bank.refused] == refused
+
+
+@pytest.mark.parametrize("law, construct, term", [
+    ("t", "pk_xo", " + (1 - Ln(D_spacing))^0.5"),
+    ("b", "late-side exponential", " + 0.01 (1 - Ln(D_spacing))^0.5"),
+    ("b", "late-side exponential", " + 0.01 Ln(4 - D_spacing)")])
+def test_a_law_with_no_real_value_at_some_d_is_refused_by_name(
+        tmp_path, law, construct, term):
+    """Real at 1 Å and not at 8: the bank is refused, and the file still reads."""
+    _, bank = _judged(tmp_path, "start_X 5000 finish_X 30000",
+                      _CAL_EQ if law == "t" else _CAL, **{law: term})
+    assert construct in [c for c, _ in bank.refused]
+
+
+@pytest.mark.parametrize("ends, macros", [
+    ("Win", "macro Win { start_X 2400 finish_X 30000 extra_X_left 1500 }\n"),
+    ("start_X 2400 finish_X 30000 extra_X_left = 3 500;", "")])
+def test_an_extra_range_is_read_as_the_ends_are(tmp_path, ends, macros):
+    _, bank = _judged(tmp_path, ends, macros=macros, f=_SHORT)
+    assert bank.extra_x == (1500.0, 0.5)
+    assert [c for c, _ in bank.refused] == ["peak width"]
+
+
 def test_a_decay_that_vanishes_at_long_d_hides_nothing_at_short_d(tmp_path):
     """β₀ = 0: the decay takes 1e7 µs at 8 Å, which must not set what counts
     as agreement at 0.1 Å, where it takes 0.3 µs."""
