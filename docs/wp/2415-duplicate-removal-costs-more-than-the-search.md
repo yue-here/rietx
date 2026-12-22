@@ -99,7 +99,7 @@ reduced frame), WP-1924 (its stop), WP-2383 (the measurement).
 
 ## Handover log
 
-- **2026-12-22** — created, from the 2026-12-22 issue triage. The finding was in PR #2465's "Not
+- **2026-12-22** — created, from the 2026-12-22 issue triage (PR #2493). The finding was in PR #2465's "Not
   done" and had no issue. Checked against the tree at `d3ee6cddd`: the call is unchanged there, and
   the saved harvest gives the split above. No open WP owns it: WP-2383 closes in PR #2465, WP-1520
   fences duplicate removal out, and WP-2007 and WP-2112 are about codes and the reported list.
