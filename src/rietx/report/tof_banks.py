@@ -227,12 +227,17 @@ def misfit_above_others(models, per_ycalc, per_ybkg, n_free, weights) -> list[Di
     and an I11 scan put 0.95-0.98 of it on the scan,
     doi:10.1021/acs.chemmater.2c00320), which says nothing about the banks.
     Silent with fewer than two banks.
+
+    χ² here is each bank's own, without the caller's ``weights``: they say how
+    hard a bank pulls, not how well it is fitted, and multiplied in they make a
+    clean bank at weight 4 read χ²_red 4 and hide a misfitting one at 0.2.  The
+    Bragg weight is the pull, so it carries them.
     """
     banks = [h for h, m in enumerate(models) if _is_bank(m)]
     if len(banks) < 2:
         return []
-    chi2 = {h: weights[h] * float(np.sum(((models[h].y_obs - per_ycalc[h])
-                                         / models[h].sigma) ** 2)) for h in banks}
+    chi2 = {h: float(np.sum(((models[h].y_obs - per_ycalc[h])
+                             / models[h].sigma) ** 2)) for h in banks}
     dof = {h: max(models[h].n_points - n_free[h], 1) for h in banks}
     excess = {h: chi2[h] - dof[h] for h in banks}
     red = {h: chi2[h] / dof[h] for h in banks}
