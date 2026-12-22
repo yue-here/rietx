@@ -696,7 +696,7 @@ def read_xyz(path, bonds=None) -> Fragment:
     (``ValueError`` naming the file and the first byte that does not decode)."""
     p = Path(path)
     try:
-        text = p.read_text(encoding="utf-8-sig")
+        text = p.read_text(encoding="utf-8")  # from_xyz takes the mark off
     except UnicodeDecodeError as exc:
         raise ValueError(f"{p}: not UTF-8 text (byte {exc.object[exc.start]:#04x} "
                          f"at offset {exc.start})") from exc
