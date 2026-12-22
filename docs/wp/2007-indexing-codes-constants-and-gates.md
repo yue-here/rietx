@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-22 — the nine indexing questions went to Mike on #1059; tiers and demotions wait on the answers; three questions stay with Yue
+Milestone: generality · Status: 🔄 2026-12-22 — claimed by @yue-here (ghostshift runner): Yue's three rulings of 2026-12-22 are being built
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
