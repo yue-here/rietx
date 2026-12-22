@@ -66,14 +66,14 @@ def gui(tmp_path_factory):
     project = _project(tmp_path_factory.mktemp("gui-browser") / "sample.rex", data)
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("gui-browser-state"))
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     assert client.post("/api/project", {"excluded_regions": [[13.0, 16.0]]})[0] == 200
     status, run = client.post("/api/run", {"kind": "stage", "stage": {
         "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
     assert status == 200, run
     _wait_idle(client)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
