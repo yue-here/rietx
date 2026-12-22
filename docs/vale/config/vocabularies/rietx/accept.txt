@@ -18,6 +18,7 @@ Altomare
 [aA]ragonite
 Armijo
 [aA]romaticity
+[aA]rXiv
 [aA]spherical
 [aA]symptote
 [aA]ttenuator
@@ -25,6 +26,7 @@ Armijo
 Avrami
 [bB]ackend
 [bB]ackends
+[bB]ackscattering
 [bB]cc
 [bB]eamline
 [bB]eamstop
@@ -270,6 +272,7 @@ Olivero
 [oO]rthorhombic
 [oO]xygens
 P1
+Paddison
 PANalytical
 [pP]arameterisation
 [pP]arameterisations

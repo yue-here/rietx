@@ -67,7 +67,7 @@ from .localisation import (
     split_localisation,
     weighted_residual,
 )
-from .magnetic import analyse_moments
+from .magnetic import analyse_moments, flat_rotation_fired
 from .satellites import analyse_satellites
 from .schemas import (
     LEBAIL_GAP_NOTABLE,
@@ -490,6 +490,7 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # second opinion about it.
     report.magnetic = analyse_moments(
         model, values, structure, held=held,
+        held_reach=(result.stages[-1].held_reach if result.stages else None),
         # the esds the fit measured, copied rather than recomputed (WP-1076:
         # one writer per number) — ``supported`` is a ratio against them
         esd={p.path: p.stderr for p in result.parameters
@@ -505,6 +506,10 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         flat_axes=(result.stages[-1].moment_flat_axes if result.stages
                    else None),
         turned=(result.stages[-1].moment_turned if result.stages else None),
+        # #1576 Q6: the sites whose stationary-angle round the flat-rotation
+        # guard flagged, read off the same record
+        conditional=flat_rotation_fired(result.stages[-1] if result.stages
+                                        else None),
         covariance=covariance)
     if result.axis == "tof":
         # **Layer 1 and Layer 2 do not run on a flight-time fit, and the
