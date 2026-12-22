@@ -12097,9 +12097,11 @@ def _geometry_unstated_diagnostics(model: CompiledModel) -> list[Diagnostic]:
         message=("The instrument states no geometry, so no displacement, "
                  "transparency, capillary offset or absorption correction "
                  "was applied or refined."),
-        suggestion=("Set instrument.geometry.kind, or build the instrument "
-                    "with Instrument.bragg_brentano, "
-                    "Instrument.debye_scherrer or "
+        suggestion=("Set instrument.geometry.kind, which keeps the widths and "
+                    "axial divergence an instrument file gave; "
+                    "\"bragg_brentano\" needs geometry.goniometer_radius_mm set "
+                    "first. Or build the instrument with "
+                    "Instrument.bragg_brentano, Instrument.debye_scherrer or "
                     "Instrument.flat_plate_transmission."))]
 
 

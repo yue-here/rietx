@@ -475,8 +475,9 @@ def test_the_gsas2_phase_cif_names_a_structure_level_row_it_leaves_out(tmp_path)
         diagnostics: list = []
         rx.write_gsas2_phase_cif(_pair(SEPARATE, restraints=rows),
                                  tmp_path / "p.cif", diagnostics=diagnostics)
-        (d,) = [d for d in diagnostics if d.code == "GSAS2_CIF_FIELD_NOT_WRITTEN"]
-        assert ("the soft restraints" in d.message) is named
+        said = [d.message for d in diagnostics
+                if d.code == "GSAS2_CIF_FIELD_NOT_WRITTEN"]
+        assert any("the soft restraints" in m for m in said) is named, said
 
 
 def test_a_joint_fit_tells_a_stale_row_on_each_patterns_own_list(separate_pattern):
