@@ -4766,10 +4766,10 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
     numbers that name two settings (BNS 16.3, 27.80, 32.137, 34.158, 35.167,
     37.182, 42.221, 43.226 and 44.231) is refused in either setting.  TOPAS 6
     builds the published setting from the number for 27.80 and 16.3
-    (measured, rietx #2322; the other seven are not measured), and the number
-    route here returns spglib's database setting, so for those two the number
-    states one setting to TOPAS and the other to rietx; the text quotes both
-    operator lists.  Three more things
+    (measured, rietx #2322; the other seven are not measured), while
+    ``magnetic_group`` here returns spglib's database setting, so for those
+    two the same number means one setting to TOPAS and the other to rietx; the
+    text quotes both operator lists.  Three more things
     TOPAS's ``str`` cannot state are refused rather than dropped:
 
     * a phase whose **nuclear** group is not the magnetic group's family group
@@ -4856,10 +4856,10 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
             f"published one with {pair} exchanged: {'; '.join(database)}; the "
             f"centring translations are the same in both). For 27.80 and "
             f"16.3, TOPAS 6 builds the published setting from "
-            f"`mag_space_group {number}` (measured, rietx #2322; the other "
-            f"seven numbers are not measured), and this package's number route "
-            f"returns the database's, so the number would state one setting to "
-            f"TOPAS and the other to rietx. A moment on the crystal axes is a different "
+            f"`mag_space_group {number}` (measured, rietx #2322), while "
+            f"`magnetic_group` here returns the database's; for the other seven "
+            f"numbers which setting TOPAS builds is not measured. A moment on "
+            f"the crystal axes is a different "
             f"magnetic structure in the two. Export a magCIF "
             f"(Structure.to_cif), which keeps the operator list, or pass "
             f"p1_expand='auto', which writes the phase in P 1 "
