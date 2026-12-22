@@ -1997,7 +1997,7 @@ def _committed_structures():
 
 def test_how_close_two_orbits_come_before_they_are_one_site():
     """``ORBIT_COLLISION_TOL`` sits in a gap.  Two spellings of one site differ
-    by the rounding of a printed coordinate (5e-4 at three decimals), and the
+    by the rounding of two printed coordinates (1e-4 at four decimals), and the
     closest pair of *different* sites in any committed structure is 0.028 of a
     cell edge apart, so ten times the tolerance would call the same pairs."""
     from rietx.gui.symmetry import ORBIT_COLLISION_TOL, _orbits, orbit_collisions

@@ -4798,28 +4798,23 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL", "constant", value=0.001),
     Row("rietx.crystallography.cif.DUPLICATE_U_TOLERANCE", "constant", value=0.0002),
     Row("rietx.crystallography.cif.OCCUPANCY_TOLERANCE", "constant", value=0.01),
-    Row("rietx.crystallography.dispersion.LINE_DISPERSION_TOL", "constant", tier=3, value=0.01,
-        evidence=("dispersion.resolve shares one |F|^2 across a source's emission lines, so f' and "
+    Row("rietx.crystallography.dispersion.LINE_DISPERSION_TOL", "constant", value=0.01,
+        evidence=("for the maintainer: tier 3 proposed, weak to the judge (2026-12-07, 2026-12-22). "
+                  "dispersion.resolve shares one |F|^2 across a source's emission lines, so f' and "
                   "f'' come from the primary line, and refuses a line whose f' or f'' differs from "
-                  "it by more than 1 % of Z. Over Z = 3-98 at the six anodes (576 pairs) the "
-                  "edge-interval check refuses four by itself (At at Mo, Eu at Cu, Ru and Pu at Ag) "
-                  "and this constant four more: Ho at Cu (2.7 % of Z), Rn at Mo (1.7 %), Np at Mo "
-                  "(1.2 %), Eu at Co (1.1 %). What it lets through moves a lone atom's Ka1 + Ka2 "
-                  "intensity by at most 2.4 % at any angle (Zr at Mo); Ho at Cu would move it 7.3 % "
-                  "(tests/test_dispersion.py::test_what_sharing_one_structure_factor_over_the_doublet_costs, "
-                  "::test_the_doublet_assumption_has_real_exceptions_off_cu). At 2 % only Ho is "
-                  "refused; at 0.5 % eight more are, U and Y at Mo and V at Cr among them. The "
-                  "distribution has no gap, so the value is a choice of error. A modelled Kb line "
-                  "is the other case, an edge between it and Ka (Ni at Cu). Where it fails: Eu at "
-                  "Co is refused at the same intensity error (2.4 %) as Zr at Mo is passed, since "
-                  "the bar is on f and not on |f|^2"),
-        grounds=("Holds over six tubes and 96 elements, the families of a table lookup: no "
-                 "measured pattern enters it. A refiner shown a 7 % error in one element's share "
-                 "would not use one structure factor for both lines, and the refusal names the "
-                 "difference, both lines and the ways on (separate patterns, dropping the line, a "
-                 "measured pair). A caller who would accept Eu at Co's 2.4 % gives the pair "
-                 "through Dispersion.overrides, which skips the guard"),
-        approved="2026-12-22", approved_by="checked"),
+                  "it by more than 1 % of Z. On the K-alpha doublet the value holds: over Z = 3-98 "
+                  "at the six anodes (576 pairs) the edge-interval check refuses four by itself (At "
+                  "at Mo, Eu at Cu, Ru and Pu at Ag) and this constant four more: Ho at Cu (2.7 % "
+                  "of Z), Rn at Mo (1.7 %), Np at Mo (1.2 %), Eu at Co (1.1 %). What it lets "
+                  "through moves a lone atom's Ka1 + Ka2 intensity by at most 2.4 % at any angle; "
+                  "Ho at Cu would move it 7.3 % "
+                  "(tests/test_dispersion.py::test_what_sharing_one_structure_factor_over_the_doublet_costs). "
+                  "A probe of 2026-12-22: at 2 % only Ho is refused, at 0.5 % eight more. Where it "
+                  "fails: a declared Cu K-beta line, where it refuses 67 elements, six with an edge "
+                  "between the lines. Ca is one of the 67, its |f|^2 off by 0.4 % "
+                  "(::test_a_kbeta_line_is_refused_for_elements_with_no_edge_near), Cd and U others "
+                  "at 1.5 %. The bar is on f'', which falls smoothly with energy, and not on the "
+                  "intensity")),
     Row("rietx.crystallography.fragments.COLLINEAR_TOL", "constant", tier=1, value=1e-06,
         evidence=('numerical floor on a Z-matrix reference triple: below a sine of 1e-6 at C the '
                   "dihedral's reference direction is undefined and the line is refused by name; "
@@ -5570,16 +5565,16 @@ ROWS: tuple[Row, ...] = (
                   'stated operator is keyed by integers in twelfths and compared with a '
                   'tabulated one without a tolerance (symmetry.py:518-540); '
                   'tests/test_projects_gsas2.py and tests/test_magcif.py use operator_key')),
-    Row("rietx.gui.imports.MAX_UPLOAD_BYTES", "constant", tier=1, value=67108864,
-        evidence=("a cap whose refusal states the distance: a declared length one byte over is "
-                  "answered 413 with both numbers before the body is read, the cap itself is "
-                  "accepted, and the largest file in the repository (11BM_LaB6_660a.fxye, 5.7 MB) "
-                  "is under a tenth of it "
+    Row("rietx.gui.imports.MAX_UPLOAD_BYTES", "constant", value=67108864,
+        evidence=("for the maintainer: tier 3 proposed, a memory cap that refuses, the shape of "
+                  "symmetry.MAX_HKL_GRID_POINTS (the judge, 2026-12-22: tier 1's cap clause covers "
+                  "a report's cap, not this). A declared length one byte over is answered 413 with "
+                  "both numbers before the body is read, the cap itself is accepted, and the "
+                  "largest file in the repository (11BM_LaB6_660a.fxye, 5.7 MB) is under a tenth of "
+                  "it "
                   "(tests/test_gui_server.py::test_the_upload_cap_is_the_byte_after_it_and_far_from_any_committed_file; "
-                  "at 32 MB the last fails). It bounds what one request can make the server hold in "
-                  "memory. It can meet a real file, an HDF5 scan with area-detector frames in it, "
-                  "and that file still opens by path"),
-        grounds=("tier 1's cap clause; no fit and no read by path sees it.")),
+                  "at 32 MB the last fails). Where it fails: an HDF5 scan with area-detector frames "
+                  "in it is refused, and still opens by path")),
     Row("rietx.gui.imports.PREVIEW_POINTS", "constant", tier='invariant', value=900,
         evidence=("answer-invariant: the curve a wizard step draws. "
                   "tests/test_gui_server.py::test_the_preview_curves_size_reaches_no_project "
@@ -5607,20 +5602,20 @@ ROWS: tuple[Row, ...] = (
                   "asks four committed structures twice in turn and gets the same letters with one "
                   "entry kept")),
     Row("rietx.gui.symmetry.ORBIT_COLLISION_TOL", "constant", tier=1, value=0.001,
-        evidence=("a gap in the coordinates: two spellings of one site differ by a printed "
-                  "coordinate's rounding, 5e-4 at three decimals, and the closest two different "
-                  "sites in any committed CIF are 0.028 of a cell edge apart (cod_4003235, H1A and "
-                  "H1C), 28 times the bar. "
+        evidence=("a gap in the coordinates: two spellings of one site differ by the rounding of "
+                  "two printed coordinates, 1e-4 at four decimals and up to the bar itself at "
+                  "three, and the closest two different sites in any committed CIF are 0.028 of a "
+                  "cell edge apart (cod_4003235, H1A and H1C), 28 times the bar. "
                   "tests/test_gui_server.py::test_how_close_two_orbits_come_before_they_are_one_site "
                   "pins 5e-4 as one site, 2e-3 as two and the nearest committed pair past ten times "
                   "the bar. It gates a space-group edit only where the shared occupancy also passes "
                   "1"),
-        grounds=("Any value from 5e-4 to 0.02 calls every committed pair alike; two atoms closer "
+        grounds=("Any value from 1e-3 to 0.02 calls every committed pair alike; two atoms closer "
                  "than that cannot both be there.")),
     Row("rietx.gui.symmetry.POSITION_TOL", "constant", tier=1, value=1e-06,
-        evidence=("arithmetic: it sits above the least-squares round-off (about 1e-16) and below "
-                  "the last digit a CIF prints (4 to 6 decimals), so re-typing a stored coordinate "
-                  "passes and asking for another site does not. "
+        evidence=("arithmetic: it sits above the least-squares round-off (about 1e-16) and at or "
+                  "below the last digit a CIF prints (4 to 6 decimals), so re-typing a stored "
+                  "coordinate passes and asking for another site does not. "
                   "tests/test_gui_server.py::test_how_far_off_its_site_a_typed_position_may_sit "
                   "accepts 5e-7 off the allowed subspace, refuses 2e-6, and round-trips every "
                   "coordinate of the committed CIFs with no displacement. The refusal names the "
@@ -5929,26 +5924,28 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-24"),
     Row("rietx.io.formats.base.HEAD_BYTES", "constant", tier=1, value=65536,
         evidence=("a setting that bounds what a dispatch reads, its value set in WP-2006 Ruling 19. "
-                  "tests/test_readers.py::test_the_sniff_window_decides_no_committed_file: at an "
-                  "eighth of it and at eight times it the same pattern reader and the same project "
-                  "reader claim every file under tests/data, more than 50 of them longer than the "
-                  "window. Domain: evidence inside the first 64 kB; the neighbouring tests put a "
-                  "file's first evidence behind up to 32 kB of preamble and it still reads, which 4 "
-                  "kB did not. A file whose evidence lies deeper goes to a later reader, which "
-                  "refuses it or opens it as columns"),
+                  "tests/test_readers.py::test_the_sniff_window_decides_no_committed_file (slow): "
+                  "at an eighth of it and at eight times it the same pattern reader and the same "
+                  "project reader claim every file under tests/data (.md, .py, .npz, .json and .pov "
+                  "aside), more than 50 of them longer than the window. Domain: evidence inside the "
+                  "first 64 kB; the neighbouring tests put a file's first evidence behind up to 32 "
+                  "kB of preamble and it still reads, which 4 kB did not. A file whose evidence "
+                  "lies deeper goes to a later reader, which refuses it or opens it as columns"),
         grounds=("No committed file's reader changes from 8 kB to 512 kB.")),
     Row("rietx.io.formats.base.INTEGRAL_TOL", "constant", tier=1, value=0.001,
-        evidence=("arithmetic on how a rate is stored: a 4-byte float is off by 6e-8 of itself and "
-                  "four printed decimals by 5e-5 x t, so up to 1e4 counts y x t comes back within "
-                  "6e-4 of its integer; a scan of 1000 points scaled by a factor that is no "
-                  "counting time misses by 0.03 or more somewhere. Tests: "
+        evidence=("arithmetic on how a rate is stored: a 4-byte float is off by 6e-8 of itself, so "
+                  "up to 1e4 counts y x t comes back within 6e-4 of its integer, and four printed "
+                  "decimals are off by 5e-5 x t, within the bar to 20 s; a scan of 1000 points "
+                  "scaled by a factor that is no whole number misses by 0.03 or more somewhere. "
+                  "Tests: "
                   "tests/test_readers.py::test_a_rate_is_read_back_as_counts_through_its_storage "
                   "and ::test_a_scale_that_is_no_counting_time_never_reads_as_counts (at 1e-4 the "
-                  "first fails, at 5e-2 the second). Domain: a 4-byte rate past about 2e4 counts "
-                  "exceeds the bar by storage alone and has its sigma withheld "
-                  "(PATTERN_INTENSITY_SCALED), as the second test holds"),
-        grounds=("The failing side withholds sigma and says so, and never derives one from a wrong "
-                 "count.")),
+                  "first fails, at 5e-2 the second). Domain: a 4-byte rate past about 2e4 counts, "
+                  "or four decimals past 20 s, exceeds the bar by storage alone and has its sigma "
+                  "withheld (PATTERN_INTENSITY_SCALED), as the second test holds"),
+        grounds=("The failing side withholds sigma and says so. A scale off by a whole-number "
+                 "factor leaves whole numbers and passes at any tolerance, so no value of this one "
+                 "could catch it.")),
     Row("rietx.io.formats.base.NAMED_RUNS", "constant", tier=1, value=3,
         evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): how many runs or "
                   "lines PATTERN_ROWS_DROPPED, PATTERN_SIGMA_NONPOSITIVE and "
@@ -5958,15 +5955,15 @@ ROWS: tuple[Row, ...] = (
                   "or row (WP-2373). The read pattern and the level do not move. tests/"
                   "test_readers_robust.py::test_separate_runs_are_named_three_at_a_time and "
                   "::test_a_long_where_names_what_the_message_names")),
-    Row("rietx.io.formats.dif._MIN_ROWS", "constant", tier=1, value=3,
-        evidence=("arithmetic on what a scan can hold: a reflection row carries three integer "
-                  "indices after two numbers, which no two- or three-column scan row does, so only "
-                  "stray header lines can look like one. "
+    Row("rietx.io.formats.dif._MIN_ROWS", "constant", value=3,
+        evidence=("for the maintainer, with peaklist._MIN_ROWS: tier 3 proposed, a refusal's "
+                  "threshold (the judge, 2026-12-22: that a scan opens with at most two lines that "
+                  "read as reflections is assumed, not derived). "
                   "tests/test_readers.py::test_a_dif_is_a_peak_list_from_its_third_hkl_row opens a "
                   "scan under none, one or two such lines, with the dropped lines named, and "
-                  "refuses a table of three. It misses a list of one or two reflections with no "
-                  "column header"),
-        grounds=("The refusal is by name, and the same scan opens under any other suffix.")),
+                  "refuses a table of three. Where it fails: a list of one or two reflections with "
+                  "no column header, and a five-column scan whose last three columns are whole "
+                  "numbers, refused at any length. No .dif file is committed")),
     Row("rietx.io.formats.fullprof_ins0._MIN_POINTS", "constant", tier=1, value=4,
         evidence=("the format's own rule: FullProf's Ins = 0 code skips a line whose three "
                   "numbers give fewer than four points (IF(npts < 4) CYCLE, An Introduction "
@@ -6112,10 +6109,13 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.io.instrument_profile._PRM_PER_RECORD", "constant", tier=1, value=4,
         evidence='format layout: four coefficients to a PRCF continuation record (4E15.6)'),
     Row("rietx.io.projects.fullprof._DISPERSION_ATOL_E", "constant", tier=1, value=0.01,
-        evidence=("arithmetic: twice the rounding of a pair printed to two decimals, so any file "
-                  "stating rietx's own f' and f'' to two decimals or more reads. A pair inside the "
-                  "bar is replaced by rietx's, which moves a lone atom's |f|^2 by at most 2.5 % "
-                  "(Li), 0.7 % from Na on, over Z = 3-98 at the six anodes "
+        evidence=("arithmetic: a pair printed to two decimals is off by at most 0.005 e, so any "
+                  "file stating rietx's own f' and f'' to two decimals or more reads; the factor of "
+                  "two over that is a margin. A pair inside the bar is replaced by rietx's and no "
+                  "note says so. That moves a lone atom's |f|^2 by at most 2.5 % (Li) up to "
+                  "sin(theta)/lambda = 0.6 1/A, 0.7 % from Na on, and to back-reflection by at most "
+                  "1.8 % from Na on (Li, whose f0 is then nearly gone, 36 % at Ag Ka), over Z = "
+                  "3-98 at the six anodes "
                   "(tests/test_projects_fullprof.py::test_the_dispersion_bar_covers_a_printed_pair_and_little_more; "
                   "FullProf's own Fe at 1.85 A, 0.45 e off, moves it 11 % and is refused). Not "
                   "checked: how many of FullProf's tabulated pairs fall inside, since no FullProf "
@@ -11479,6 +11479,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL",
     "rietx.crystallography.cif.DUPLICATE_U_TOLERANCE",
     "rietx.crystallography.cif.OCCUPANCY_TOLERANCE",
+    "rietx.crystallography.dispersion.LINE_DISPERSION_TOL",
     "rietx.crystallography.magcif.MOMENT_FORM_AGREEMENT_MU_B",
     "rietx.crystallography.magnetic.isotropy.CROSS_IRREP_DRAWS",
     "rietx.crystallography.magnetic.isotropy.DEFAULT_CELL_SCALE",
@@ -11501,6 +11502,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.representation.order_parameter.ISOTROPY_ATOL",
     "rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG",
     "rietx.crystallography.symmetry.TWIN_DISTANCE",
+    "rietx.gui.imports.MAX_UPLOAD_BYTES",
     "rietx.indexing.ambiguity.AMBIGUITY_DISCREPANCY_SLACK",
     "rietx.indexing.ambiguity.AMBIGUITY_EXTEND_FACTOR",
     "rietx.indexing.ambiguity.MAX_AMBIGUITY_INDEX",
@@ -11641,6 +11643,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.workflow.index_pattern:temperature",
     "rietx.indexing.workflow.index_pattern:two_theta_limits",
     "rietx.indexing.workflow.index_pattern:validate",
+    "rietx.io.formats.dif._MIN_ROWS",
     "rietx.io.formats.peaklist._MIN_ROWS",
     "rietx.io.projects.fullprof._MAGNETIC_MATCH_ATOL",
     "rietx.io.projects.fullprof._OCCUPANCY_RTOL",

@@ -237,8 +237,9 @@ def dispersion_map(species: list[str], wavelength: float) -> dict[str, complex]:
 #: ~860 eV away, and there the assumption fails.  A line whose f′ or f″ differs
 #: from the primary's by more than this fraction of Z is refused rather than
 #: averaged.  Over Z = 3-98 at the six anodes the sharing then moves a lone
-#: atom's Kα1 + Kα2 intensity by at most 2.4 % at any angle.  (The fix, if a
-#: real dataset ever needs one, is cheap: the orbit sums in
+#: atom's Kα1 + Kα2 intensity by at most 2.4 % at any angle.  A Cu Kβ line is
+#: another matter: 67 elements are refused there, Ca among them for 0.4 % of
+#: |f|² (WP-2006).  (The fix is cheap: the orbit sums in
 #: ``structure_factor`` are line-independent, so a per-line |F|² costs one
 #: extra combine per line, not a re-evaluation.)
 LINE_DISPERSION_TOL = 0.01
@@ -268,14 +269,19 @@ def resolve(species: list[str], wavelengths: tuple[float, ...],
             other = dispersion(sym, lam)
             drift = max(abs(other[0] - primary[0]), abs(other[1] - primary[1]))
             if drift > LINE_DISPERSION_TOL * z:
+                # an edge is named only where one is: a distant line moves f″ by
+                # more than the limit with no edge near (Ca at Cu Kβ)
+                ends = sorted((_HC_EV_ANGSTROM / wavelengths[0],
+                               _HC_EV_ANGSTROM / lam))
+                crossed = any(ends[0] < e < ends[1] for e in edges(sym))
                 raise ValueError(
                     f"{sym} dispersion differs by {drift:.3f} e between the "
                     f"source's {wavelengths[0]} A and {lam} A lines "
                     f"({LINE_DISPERSION_TOL:.0%} of Z = {z:.0f} is the limit), "
-                    "so one structure factor cannot serve both: an absorption "
-                    "edge lies between them or just past one.  Refine the "
-                    "lines as separate patterns, drop the distant line, or "
-                    "supply a measured pair through the source's dispersion "
-                    "overrides")
+                    "so one structure factor cannot serve both"
+                    + (": an absorption edge lies between them" if crossed else "")
+                    + ".  Refine the lines as separate patterns, drop the "
+                    "distant line, or supply a measured pair through the "
+                    "source's dispersion overrides")
         out[label] = complex(*primary)
     return out

@@ -3124,8 +3124,8 @@ def test_the_dispersion_bar_covers_a_printed_pair_and_little_more():
 
     A pair printed to two decimals or more is rietx's own and reads. What the
     bar can hide is small: the fit then runs on rietx's pair and not the
-    file's, and a lone atom's |f|\u00b2 moves by at most 2.5 % (Li), 0.7 % from
-    Na on, where the one FullProf pair on record that differs, Fe's at 1.85 \u00c5,
+    file's, and a lone atom's |f|² moves by at most 2.5 % (Li), 0.7 % from
+    Na on up to sinθ/λ = 0.6 Å⁻¹ and 1.8 % to back-reflection, where the one FullProf pair on record that differs, Fe's at 1.85 \u00c5,
     moves it 11 %."""
     import numpy as np
 
@@ -3134,12 +3134,12 @@ def test_the_dispersion_bar_covers_a_printed_pair_and_little_more():
     from rietx.io.projects.fullprof import _DISPERSION_ATOL_E, _dispersion_disagreement
     from rietx.schemas.instrument import _KA_DOUBLETS
 
-    def moved(el, lam, pair, other):
-        f = f0(el, np.linspace(0.0, min(1.0 / lam, 0.6), 40))
+    def moved(el, lam, pair, other, reach=0.6):
+        f = f0(el, np.linspace(0.0, min(1.0 / lam, reach), 40))
         i = (f + pair[0]) ** 2 + pair[1] ** 2
         return float((np.abs((f + other[0]) ** 2 + other[1] ** 2 - i) / i).max())
 
-    hidden = {}
+    hidden, far = {}, {}
     for lines in _KA_DOUBLETS.values():
         lam = lines[0]
         for z in range(3, 99):
@@ -3152,12 +3152,14 @@ def test_the_dispersion_bar_covers_a_printed_pair_and_little_more():
             for k in (-1, 1):
                 assert _dispersion_disagreement(el, fp + 0.02 * k, fpp, lam)
                 assert _dispersion_disagreement(el, fp, fpp + 0.02 * k, lam)
-            hidden[z] = max([hidden.get(z, 0.0)] + [
-                moved(el, lam, (fp, fpp), (fp + i * _DISPERSION_ATOL_E,
-                                           fpp + j * _DISPERSION_ATOL_E))
-                for i in (-1, 1) for j in (-1, 1)])
+            for table, reach in ((hidden, 0.6), (far, np.inf)):
+                table[z] = max([table.get(z, 0.0)] + [
+                    moved(el, lam, (fp, fpp), (fp + i * _DISPERSION_ATOL_E,
+                                               fpp + j * _DISPERSION_ATOL_E), reach)
+                    for i in (-1, 1) for j in (-1, 1)])
     assert max(hidden.values()) == hidden[3] < 0.025
     assert max(v for z, v in hidden.items() if z >= 11) < 0.007
+    assert max(v for z, v in far.items() if z >= 11) < 0.018
     assert moved("Fe", 1.85, dispersion("Fe", 1.85), (-2.095, 0.566)) > 0.1
 
 

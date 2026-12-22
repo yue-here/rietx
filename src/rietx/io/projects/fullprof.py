@@ -1146,7 +1146,8 @@ _DISPERSION_NAM = re.compile(r"([a-z]{1,2})(?:[+-]\d*)?")
 #: its tabulated pairs to three decimals; the pairs the two tables disagree on
 #: are the ones that matter (Fe at 1.85 Å: 0.45 e in f′, #568 review). It reads
 #: every pair printed to two decimals or more, and reading one at the bar moves
-#: a lone atom's |f|² by at most 2.5 % (Li at high angle; 0.7 % from Na on).
+#: a lone atom's |f|² by at most 2.5 % up to sinθ/λ = 0.6 Å⁻¹ (Li; 0.7 % from
+#: Na on). Past it f₀ falls: 1.8 % from Na on at Ag Kα's limit, 36 % for Li.
 _DISPERSION_ATOL_E = 0.01
 
 

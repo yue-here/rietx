@@ -755,8 +755,12 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
             continue    # a th2_offset equation below
         p = getattr(geom, name, None)
         if p is not None and (p.value != 0.0 or refined.is_free(f"instrument.geometry.{name}")):
-            lost(f"instrument.geometry.{name} = {p.value!r} has no measured TOPAS "
-                 f"mapping in this writer; refused rather than dropped",
+            why = ("applies to a Bragg-Brentano specimen alone, so rietx's pattern "
+                   "ignores it and the file would shift peaks rietx does not"
+                   if name == "sample_displacement" else
+                   "has no measured TOPAS mapping in this writer")
+            lost(f"instrument.geometry.{name} = {p.value!r} {why}; "
+                 f"refused rather than dropped",
                  where=f"instrument.geometry.{name}",
                  message=(f"{_setting_words([f'instrument.geometry.{name}'])} "
                           f"{p.value:g}. The file states none."),

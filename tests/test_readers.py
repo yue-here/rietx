@@ -439,7 +439,8 @@ def test_a_scale_that_is_no_counting_time_never_reads_as_counts():
     84), and σ is then withheld aloud, never derived from the wrong count.
 
     A strong rate stored in 4 bytes fails the same way: from about 2e4 counts
-    the storage alone passes 1e-3, so the true time does not verify either."""
+    the storage alone passes 1e-3, so the true time does not verify either, and
+    so does a rate printed to four decimals over more than about 20 s."""
     from rietx.io.formats.base import INTEGRAL_TOL, integral, sigma_by_arithmetic
 
     rng = np.random.default_rng(2006)
@@ -449,11 +450,13 @@ def test_a_scale_that_is_no_counting_time_never_reads_as_counts():
             y = counts * factor
             assert not integral(y), (level, factor)
             assert np.abs(y - np.round(y)).max() > 10 * INTEGRAL_TOL
+    # four decimals hold a rate to 5e-5, which 20 s turns into the bar
+    slow = np.round(np.arange(1000, 2000) / 97.0, 4)
     strong = np.full(1000, 1e5) + np.arange(1000)
     rate = (strong / 0.31).astype(np.float32).astype(np.float64)
-    for y in (counts * 0.31, rate):
+    for y, t in ((counts * 0.31, 0.31), (rate, 0.31), (slow, 97.0)):
         notes: list = []
-        assert sigma_by_arithmetic(y, 0.31, "cps", path="r.raw",
+        assert sigma_by_arithmetic(y, t, "cps", path="r.raw",
                                    diagnostics=notes) is None
         assert [d.code for d in notes] == ["PATTERN_INTENSITY_SCALED"]
 
@@ -462,7 +465,7 @@ def test_a_scale_that_is_no_counting_time_never_reads_as_counts():
 def test_the_sniff_window_decides_no_committed_file(monkeypatch):
     """``HEAD_BYTES`` bounds what a dispatch costs and no committed file's
     reader rests on it: an eighth of the window and eight times it claim every
-    pattern and every project file alike.  What a file may put before its
+    file under tests/data alike, the notes, scripts and archives aside.  What a file may put before its
     evidence is bounded by the two tests that place it 6 kB and 32 kB in."""
     import importlib
     import pkgutil
@@ -503,7 +506,7 @@ def test_the_sniff_window_decides_no_committed_file(monkeypatch):
                         found = identify(p).name
                     except ValueError:
                         found = None
-                    out[p.name, identify.__name__] = found
+                    out[str(p.relative_to(data)), identify.__name__] = found
         return out
 
     here = claims(window)

@@ -664,7 +664,7 @@ def test_resolve_serves_the_doublet_at_every_anode():
 
 
 def test_the_doublet_assumption_has_real_exceptions_off_cu():
-    """A census over Z = 3-98 × the six anodes: 7 of 576 combinations refuse.
+    """A census over Z = 3-98 × the six anodes: 8 of 576 combinations refuse.
 
     Cr and Fe Kα refuse nothing — their lines are 9 and 13 eV apart, so no edge
     can fit between them.  The exceptions concentrate at Mo and Ag, whose
@@ -722,7 +722,7 @@ def test_what_sharing_one_structure_factor_over_the_doublet_costs():
             costs[el, name] = float((np.abs(true - shared) / 3.0 / shared).max())
             drifts[el, name] = max(abs(p2 - p1), abs(q2 - q1)) / z
             if drifts[el, name] > LINE_DISPERSION_TOL:
-                with pytest.raises(ValueError, match="or just past one"):
+                with pytest.raises(ValueError, match="cannot serve both.  Refine"):
                     resolve([el], lines)
             else:
                 resolve([el], lines)
@@ -731,6 +731,24 @@ def test_what_sharing_one_structure_factor_over_the_doublet_costs():
     assert refused == {("Ho", "CuKa"), ("Rn", "MoKa"), ("Np", "MoKa"), ("Eu", "CoKa")}
     assert max(c for k, c in costs.items() if k not in refused) < 0.024
     assert max(costs[k] for k in refused) == costs["Ho", "CuKa"] > 0.07
+
+
+def test_a_kbeta_line_is_refused_for_elements_with_no_edge_near():
+    """``LINE_DISPERSION_TOL``'s failing case. The bar is on f″ and f″ falls
+    smoothly between edges, so Cu Kβ, 860 eV away, is past 1 % of Z for Ca,
+    whose |f|² moves 0.4 %. The refusal names an edge only for the elements
+    that have one between the lines."""
+    from rietx.crystallography.dispersion import resolve
+    from rietx.crystallography.scattering import f0
+
+    ka, kb = 1.5405929, 1.39222
+    with pytest.raises(ValueError, match="cannot serve both") as refusal:
+        resolve(["Ca"], (ka, kb))
+    assert "edge" not in str(refusal.value)
+    f = f0("Ca", np.linspace(0.0, 1.0 / ka, 60))
+    (p1, q1), (p2, q2) = dispersion("Ca", ka), dispersion("Ca", kb)
+    true = (f + p2) ** 2 + q2 ** 2
+    assert (np.abs((f + p1) ** 2 + q1 ** 2 - true) / true).max() < 0.005
 
 
 def test_the_neglected_dispersion_message_is_anode_dependent():
