@@ -644,7 +644,7 @@ def _adopt_ins0_exclusions(doc: ProjectDoc, ref: DataRef, data: PatternData) -> 
     out of the fit.  It now returns no σ and excludes those counts by region
     (WP-2337), and the fallback would weight them at σ = 1.  So the reader's
     regions join the project's, and its ``PATTERN_ZERO_WEIGHT_EXCLUDED`` in
-    :attr:`Project.diagnostics` says which.  ``has_sigma`` is the key: only the
+    :attr:`Project.data_diagnostics` says which.  ``has_sigma`` is the key: only the
     old reader recorded one, and clearing it means a region removed after the
     next save stays removed.  In memory until that save, as the bank is.
 

@@ -1,8 +1,9 @@
 # WP-2337 — a σ a reader computed says so
 
-Milestone: unscheduled · Status: ✅ 2026-12-09 — a reader's σ that restates the fallback is gone; a derived σ is declined by the level-free checks (PR #2121)
+Milestone: unscheduled · Status: 🔄 2026-12-22 — PR #2121 cut down to the `Ins = 0` reader: no σ, and a count of zero or below becomes an excluded region; every check stays on for a derived σ (Yue's rulings of 2026-12-22). Left: whether the dead-channel check should read raw counts
 Track: What fires, and what stays silent
 Depends on: — (2309 soft: its question 2 is this WP's origin)
+Priority: P3 2026-12-22 — a dead cell in a raw-count file goes unreported, and no user has reported one
 
 ## Goal
 
@@ -144,31 +145,9 @@ the author's pick. No stored format changes. The measurements are in
   Until now `refine._reader_note_settled` dropped it, because the fit took √y for a
   measured σ. Alternatives: option 2 (a stored-format change no fact needs), option 3
   (it relabels a σ that is not derived), and doing nothing.
-- **B. Kind B keeps its label, and the dead-channel gate declines it.** This was the
-  checker's option (b), and the author adopted it. The author had sent the gate to Yue
-  as option 2, on the premise that only a stored field could carry the fact. The
-  checker showed a fact that is neither stored nor public, so the premise was stale.
-  The label stays "σ from file" under WP-1003's documented meaning and the root
-  invariant. The gate declines because of `dead_channels`' own docstring: under a
-  Poisson-shaped σ "every low channel would look dead", and a derived σ is √(raw count)
-  times a scale. The carrier is `PatternFormat.sigma_from_counts`, set on `uxd`, `ras`,
-  `rasx`, `bruker_raw`, `xrdml` and `brml`. `read_pattern` stores the computed σ in a
-  private attribute (`schemas.pattern._sigma_from_counts`), so a σ the caller assigns
-  later is judged again. `CompiledModel.sigma_from_counts` carries it to the fit's gate.
-  The class is closed in `background.diagnose` too. Its two other measures that read σ
-  for what it says about the experiment, `counting_coverage` and the cutoffs' precision
-  penalty, take the same σ. Before the change, a `_CPS` read reported a coverage plateau
-  of 1/t, which says nothing about the detectors. Alternatives: option 2, option 3, and
-  leaving the gate open. *Superseded in part, the same day:* the Context's claim that
-  the coverage ratio is constant under a derived σ holds only where the scale is
-  constant (the generality judge). An `.xrdml` with a counting time per point, or an
-  `.xrdml` or `.brml` with an attenuator or absorber in part of the scan, has
-  σ²/max(y, 1) = s, the scale itself, so declining coverage there loses a reading. It
-  stays declined, settled by Claude under `counting_coverage`'s own rule, "nothing
-  here looks at the intensities except through that ratio". The reading only restates
-  the schedule the file already declares, and a correct σ is already the whole
-  handling. The alternative was to keep coverage open on a varying scale, with a new
-  marker saying the dead-channel test was not run.
+- **B. Withdrawn by § Rulings 1.** Kind B keeps its σ and its label, and no check
+  declines it. The gate built here is gone from PR #2121; its design is in the PR's
+  history up to `115c4baca`.
 - **C. The exclusion is reported by `PATTERN_ZERO_WEIGHT_EXCLUDED` (info).** pdCIF uses
   it for the same act, so Rule 5 *Convention* settles it. Its audit evidence now names
   FullProf's convention as well, and GSAS-II 5.8.4's (`G2pwd_FP.py` sets w = 0 at a count
@@ -180,6 +159,25 @@ the author's pick. No stored format changes. The measurements are in
   root invariant "a declared name is a claim". The help entry already listed only the
   formats whose σ is a column. The checker agreed (clear call). A caller who wants a
   count ≤ 0 back in the fit removes its excluded region.
+
+
+## Rulings
+
+**Ruled by Yue 2026-12-22** ("your leans"), on PR #2121's two open questions.
+
+1. The dead-channel check, the counting-coverage screen and the cutoffs' precision penalty
+   stay on for a σ a reader derived from a counting time. PR #2121 drops the gate it built,
+   and § Decisions B with it. Its probe planted 2-3 counts under a 2000-count background and
+   called them an honest low count. Counting noise there is about 45 counts, so no live
+   channel reads that, and the warning was right. *Measured* on a source snapshot of
+   `ad06b85a2`: 192 simulated Poisson scans (background 0.3 to 2000 counts a step, σ derived at
+   2 s) gave no warning. A planted dead pair was found in 48 of 48 scans at 300 counts or
+   more, in 8 of 24 at 100, and in none at 30 or fewer. `bruker_absorber.brml` and
+   `panalytical_attenuator.xrdml`, the two bundled files with a derived σ that were read, gave
+   none. The precision penalty was not tested. The NeXus/HDF5 reader needs no change.
+2. A count of zero or below in an `Ins = 0` file carries no weight, at tier 2 (established
+   practice: FullProf and GSAS-II). With a mean of a few counts neither treatment is right: a
+   true 1.0 fits as 1.30 with zeros left out and 0.74 with them in.
 
 ## Non-goals
 
@@ -201,8 +199,9 @@ the author's pick. No stored format changes. The measurements are in
       what the reader did. Done 2026-12-09: the σ ≤ 0 note no longer fires,
       `PATTERN_ZERO_WEIGHT_EXCLUDED` names the reader's exclusion, and the not-counts check
       runs.
-- [x] The dead-channel gate, decided and tested on a derived σ. Done 2026-12-09: declined
-      at read, at fit and in `background.diagnose`, with coverage and cutoffs beside it.
+- [x] The dead-channel gate, decided and tested on a derived σ. Ruled 2026-12-22: no gate.
+      The check judges a derived σ as it judges the file's own (§ Rulings 1), and two tests
+      in `tests/test_readers.py` pin it.
 - [x] Tests: the pins listed above updated; a `uxd` `_CPS` and an Ins = 0 read assert the
       recorded σ source; `npm --prefix gui test` and a rebuilt dist if a GUI label moves.
       Done 2026-12-09: no GUI label moved, so neither GUI pin changes; each new gate test
@@ -212,6 +211,19 @@ the author's pick. No stored format changes. The measurements are in
 - [x] Skill: none expected. One row changed after all: `PATTERN_ZERO_WEIGHT_EXCLUDED` now
       names both readers (`diagnostics-reading.md`). The labels and the diagnostics are the package's own output
       (WP-1338).
+
+- [x] A project 1.14.0 made over an `Ins = 0` file gains the reader's regions when it opens
+      (the 2026-12-20 entry's (2)). Done 2026-12-22: keyed on the recorded `has_sigma`, which
+      only the old reader set, so no stored field is new.
+- [ ] **Follow-up: the dead-channel check on raw counts.** A file with no σ passes `None`, so
+      a dead cell in a counts file is never reported, `Ins = 0` files included. The § Rulings 1
+      arithmetic covers the Poisson fallback too: it needs a level about 100 times the count.
+      The lead's check of 24 bundled raw-count files gave no false warning (2026-12-22). A
+      wider one the same day (every file under `tests/data` that reads with no σ on 2θ, 50
+      files, σ = √max(y, 1)) warned on two: `bruker_raw4_scrambled.raw`, whose counts are
+      scrambled on purpose, and `FAP.XRA`, whose last two channels are zeros after 84 counts.
+      Those two are padding the fit weights at σ = 1, so the warning would be right there.
+      It would add a warning for every counts file, so it is Yue's to approve.
 
 ## Acceptance
 
@@ -231,6 +243,31 @@ npm --prefix gui test && npm --prefix gui run check
 - WP-1952 and WP-2002 B5 (the σ ≤ 0 rule), WP-1415 (`dead_channels`).
 
 ## Handover log
+
+- **2026-12-22** — PR #2121 cut down after Yue's two rulings. A dead detector cell is still
+  reported on a Rigaku, Bruker or PANalytical file whose counts were divided by a counting
+  time. An earlier version of this PR would have silenced that warning. A FullProf `Ins = 0`
+  file now says its weights are the Poisson ones, and its zero counts leave the fit as an
+  excluded region.
+
+  *Done.* Main merged in. The gate is gone: `PatternFormat.sigma_from_counts`,
+  `schemas.pattern._sigma_from_counts`, `CompiledModel.sigma_from_counts`, the `level_free`
+  σ in `background.diagnose`, the fit's condition, their tests and their text. Those source
+  files are main's again. `dead_channels`' docstring no longer says every low channel looks
+  dead under a Poisson-shaped σ. Two tests pin the ruling through a `_2THETACPS` file: 24
+  Poisson scans over eight backgrounds (0.3 to 2000 counts a step) give no warning, and a
+  dead pair at 300 and 2000 counts is found in 6 of 6. The `Ins = 0` audit row is tier 2,
+  dated 2026-12-22. The 2026-12-20 entry's (2) is built: a project 1.14.0 made over such a
+  file gains the reader's regions when it opens.
+
+  *Settled by Claude.* (a) The old project is recognised by its recorded `has_sigma`, which
+  only 1.14.0's reader set, in place of the entry's example `package_version`. Clearing it
+  marks the change as made, so no stored field is new. (b) A project that recorded
+  `nonpositive_sigma="poisson"` gains no region, because its user asked for those counts to
+  be fitted at σ = 1. (c) The audit row takes one tier for its three readers, the weakest.
+  (d) This WP stays open for the raw-count follow-up, since no session reads a closed one.
+
+  *Next.* The follow-up task: measure the check on raw counts and bring it to Yue.
 
 - **2026-12-20** — the decision funnel on PR #2121 (a ghostshift runner, docs only, PR #2432).
   Two of the PR's settled calls rested on "no release contains the `Ins = 0` reader". That is
