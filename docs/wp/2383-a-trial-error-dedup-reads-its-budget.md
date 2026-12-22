@@ -1,6 +1,6 @@
 # WP-2383 — trial_error's in-loop dedup reads its budget
 
-Milestone: unscheduled · Status: ✅ 2026-12-22 — both dedups a cut unit meets stop with its budget; finished units replay to their digests; PR #2465, stacked on #2242
+Milestone: unscheduled · Status: ✅ 2026-12-22 — both dedups a cut unit meets stop with its budget; finished units replay to their digests; PR #2465
 Track: A long run is not one fit
 Depends on: —
 
@@ -56,7 +56,7 @@ A trial_error unit stops within seconds of its budget even when one base's dedup
 
 ## Handover log
 
-- **2026-12-22** — closed, PR #2465 (a ghostshift runner). The branch contains PR #2242 and merges after it.
+- **2026-12-22** — closed, PR #2465 (a ghostshift runner). It was built on PR #2242, which has since merged.
 
   An indexing unit with a time budget now ends within a few seconds of it. Before, the removal of duplicate cells inside the search read no clock. On a public list it ran 14 seconds past a 173-second budget, and on a longer list it would run further. Stopping it early costs nothing in the answer: the ranked cells are the same ones the full pass gives. A finished search is unchanged.
 
@@ -75,12 +75,12 @@ A trial_error unit stops within seconds of its budget even when one base's dedup
 
   **Settled by Claude.** (1) A unit whose last dedup completes after its budget has expired reports itself incomplete, though nothing was left to search. The grounds are DESIGN-RULES Rule 5, *Convention*: every other read of the budget in these loops does the same. (2) dichotomy is left alone. Its harvest is capped at 20 000 leaves, and its one dedup of a capped harvest took 3.5 and 6.0 CPU s on the same list, inside the "seconds" the Goal asks for.
 
-  **Gates.** `tests.unit_replay` on macOS arm64: all 22 units of its four datasets give the base tree's digest, candidate count and completeness. svd's 7 were replayed again on the final code, with the same result. The acceptance suite and the fast selection were queued for the machine lock when this was written. `/code-review high --fix` found one defect, fixed: `tests/repro_1376.py --trace` wrapped the name this branch renamed. The new tests count reads and lattices and time nothing. Each fails with its change undone.
+  **Gates.** `tests.unit_replay` on macOS arm64: all 22 units of its four datasets give the base tree's digest, candidate count and completeness. svd's 7 were replayed again on the final code, with the same result. `tests/test_acceptance_indexing.py` 45 passed (781 s wall, machine loaded). The fast selection, on `b35c343c4`: 19 243 passed, 590 skipped, 31 xfailed. This WP adds 2 tests in 3 cases, all passes, no new skip. They took 8.6 s and 5.0 s in that run. The longer runs two whole hexagonal svd units, and stays fast because no slow row asks what a cut unit claims. `/code-review high --fix` found one defect, fixed: `tests/repro_1376.py --trace` wrapped the name this branch renamed. The new tests count reads and lattices and time nothing. Each fails with its change undone.
 
   **Gotcha.** svd's finished unit on set F holds 471 candidates, so its in-loop dedup never ran on a public list. The test reaches it with a made harvest.
 
   **Not filed.** The in-loop dedups are 120 of that unit's 205 CPU seconds, because each base past 2 000 candidates dedups the whole harvest again from nothing. That is a speed question and no open WP owns it (WP-1520 fences dedup out).
 
-  Next: nothing here. Merge #2242 first, then this.
+  Next: nothing here; PR #2465 waits for its CI.
 
 - **2026-12-17** — created, from WP-1924's close (a ghostshift runner). The note came from WP-2110, which is closed. No open WP owns trial_error's budget reads: WP-1520 owns its leaf cost, and WP-2007 fences engine changes out. Checked against the tree at `6c39c8298`: the dedup at `trial_error.py` line 472 still reads no budget. The 617 s figure is WP-2110's and was not re-run. Next: the first task, since a public list that shows the gap decides whether svd needs the same fix.
