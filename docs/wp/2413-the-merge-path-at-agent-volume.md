@@ -1,6 +1,6 @@
 # WP-2413 — the merge path at agent volume
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — the nightly reds counted and five load-sensitive tests fixed; D1-D4 wait on the maintainer, the stack trial on a shift
+Milestone: unscheduled · Status: 🔄 2026-12-22 — the nightly reds counted and five load-sensitive tests fixed; D3 and D4 ruled; D1 waits on the maintainer, the stack trial on a shift
 Depends on: —
 Priority: P2 2026-12-22 — the merge path now limits how fast finished work reaches `main`
 
@@ -53,7 +53,7 @@ tier did catch defects in authors' own runs and, after merging, in the nightly.
       taken out of the assertion. (Done 2026-12-22, second entry; one cause inferred)
 - [x] Ideas 3 to 5 to the maintainer, with task 2's numbers (brought 2026-12-22, § Decisions)
 
-## Decisions for the maintainer (brought 2026-12-22, unanswered)
+## Decisions for the maintainer (brought 2026-12-22; D1 open)
 
 The numbers are in `docs/practice.md` § Merging and testing at agent volume.
 
@@ -74,6 +74,20 @@ The numbers are in `docs/practice.md` § Merging and testing at agent volume.
 - **D4: does a stack's gate finish each PR's verdict when `main` moved after the review?** The
   ghostshift skill now says yes. Recommended: yes, since the stack's tests run on the tree
   that lands and the reviewed diff has not moved.
+
+**Answers, 2026-12-22, Yue.**
+
+- **D4: "yes".** A stack's gate finishes each PR's verdict when `main` moved after the review.
+- **D3: "I lean to a."** Both checks stay as they are. He asked what (b) saves, and added "We
+  should also check this on model updates". Priced from token counts, (b) would save roughly
+  $50-150 a month. One logged shift spent $330.
+- **D1: open.** He asked what (b) saves, and "can we pair it with more effort in development to
+  reduce failure rates even further?" The proposal in answer: a session that changed package
+  code starts `nightly.yml` on its own branch at the handover, and the merge does not wait for
+  it. That run holds the jobs that caught all 15 change-caused red nights. It needs no local
+  machine time. Of 439 PRs merged 2026-12-01 to 12-21, the maintainer's package PRs (121) waited
+  a median 2.4 h between ready and merge, and a full job takes 1.3-4 h.
+- **D2** follows D1.
 
 ## Non-goals
 
@@ -160,7 +174,7 @@ are now with the maintainer, with counts behind them.
 - This worktree was deleted under the session at 01:05, probably by the previous session's
   exit. Nothing was lost, and `EnterWorktree` rebuilt it.
 
-*Next.* (1) The maintainer's answers to D1-D4. D1 decides whether D2 matters and what a stack's
+*Next.* (1) The maintainer's answer to D1 (D3 and D4 were ruled the same day, § Decisions). D1 decides whether D2 matters and what a stack's
 gate runs. (2) The first shift that runs a stack logs its three numbers against the 2026-12-19
 e9cebc baseline. It needs `gh workflow run` allowed on `stack/*` branches in `grant.py`, which
 only the maintainer can change.
