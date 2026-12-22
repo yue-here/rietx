@@ -520,9 +520,10 @@ None open. The three entries were folded on 2026-12-21: see that day's handover 
   create confusion between this and the other run methods for agents or human users." And: "we
   should definitely have the option to refine everything simultaneously."
   So there are two runs: one that follows the ticks and nothing else, and one, labelled as
-  such, where a plan chooses. A ticked run can be made simultaneous. **Open:** whether a
-  ticked run is staged or simultaneous when nobody says. He asked for a view on 2026-12-22;
-  § Flags against plans has the measurement. The names and the screens are his too.
+  such, where a plan chooses. A ticked run can be made simultaneous. He asked for a view on
+  the default, was shown § Flags against plans' table, and answered: "Staged by default". This
+  replaces his 2026-11-22 ruling on Together ("every ticked parameter together"), which the
+  all-at-once option now carries. The option's name and the screens are his too.
 - **2026-12-21, Yue**, on a bare `fit()` with flags set and no plan named, verbatim: "I think
   refusing is the right choice here. Can you take a step back though and look at the whole
   API surface? If we've made a misstep with the staged plan, I'd rather fix it early at a
@@ -1005,7 +1006,8 @@ wanted them. Yue also gave a direction for the two Refine buttons (§ Rulings).
   the return value and the docstring say.
 - **From WP-2103**, whose session passed both faults on. A single fit does not share the second:
   its globs never reach a variable through a tie.
-- **Next.** Yue's answer on staged or simultaneous, then the option's name and the screens.
+- **Next.** The all-at-once option's name and the two buttons' screens, both Yue's; then build
+  them on this branch before #2464 merges, since Together is all at once in the released GUI.
 
 ### 2026-12-22 — a fit with no plan does what the flags say, everywhere, and it survived two reviews
 
