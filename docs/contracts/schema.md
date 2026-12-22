@@ -1202,3 +1202,11 @@ the label is renamed, as the 2026-11-03 ruling has it (only a new write is
 refused). Every structure reader renames such a label
 (each other character becomes ``_``) and reports it as
 ``ATOM_LABELS_RENAMED``, so a file from another program still reads.
+
+Also in 0.64 (WP-1998): ``ParameterCandidate.gain_unbounded`` and
+``SuggestionResult.bound_limited``, both additive and defaulted (``None``
+and an empty list).  0.26 → 0.27 recorded the same kind of change on the
+same types (``delta_bic_raw_n``, ``n_effective``).  ``gain`` itself now
+means the gain the candidate's bounds let it reach, so a saved number does
+not compare with 1.14.0's.  An older build refuses a document carrying
+either new key.
