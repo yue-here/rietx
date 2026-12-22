@@ -134,7 +134,7 @@ fit's own split (`orbit_split_of(refinement._model)`), so it is not affected.
   who wants it already has the pieces: `SplitSiteTest.alternative` is the other description
   ready to fit, and `Refinement.profile_interval` profiles a coordinate. What they lack is a
   warning to start that refit from several separations, and that becomes one manual sentence.
-  This entry is a decision-funnel pass (ghostshift runner, docs only); no code changed.
+  This entry is a decision-funnel pass (PR #2468, ghostshift runner, docs only); no code changed.
   - **Settled by Claude under DESIGN-RULES Rule 5 *Direction*** ("nothing is built before a case
     needs it"): task 4 is struck. No user or dataset has asked for the verb. It rests also on
     the 2026-11-17 ruling's shape, a test on demand whose numbers the caller reads, though
