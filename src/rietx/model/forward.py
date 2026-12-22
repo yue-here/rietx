@@ -5067,9 +5067,14 @@ class CompiledModel:
         **A reflection centred off the data is not the partition's** (WP-2228).
         In ``lebail`` mode its intensity is Pawley's least-squares answer with
         Pawley's off-data ridge, the rest held (:func:`_off_data_step`, which
-        says why the partition cannot own it).  That step runs before the
-        partition and again after it, once each, and the partition holds
-        those intensities fixed with their curves in y_bragg.
+        says why the partition cannot own it).  The step and the partition
+        alternate for two rounds and the step runs once more, the partition
+        holding those intensities fixed with their curves in y_bragg.  One
+        round is too few from a flat start: on a pattern cut 0.15° below
+        fluorite (2 2 0), a true structure's Le Bail gap
+        (``report.layer0.lebail_gap``) read 0.66 after one and 1.00 after two.
+        ``n_cycles`` caps each round, and the cycles returned are the larger
+        round's.
 
         ``check`` runs before every cycle and every Newton iteration, because
         a partition can outlast a whole solve and a cancel must not wait for it.  What it raises leaves
@@ -5169,39 +5174,46 @@ class CompiledModel:
             return new, share
 
         x = np.concatenate(intens)
-        if off is not None:
-            x = step_off(x)
         if tol > 0.0:
             offsets = np.cumsum([0, *(vec.size for vec in intens[:-1])])
             groups = [[int(base) + k for k in g]
                       for base, ip in zip(offsets, owners, strict=True)
                       for g in self.phases[ip].lattice_groups]
-            x, run, settled = _newton_partition(
-                cycle, x, n_cycles, tol, area,
-                amat, net, groups, check, variance, off)
-        else:
-            run, settled = n_cycles, None
+
+        def partition(v: np.ndarray) -> tuple[np.ndarray, int, bool | None]:
+            if tol > 0.0:
+                return _newton_partition(cycle, v, n_cycles, tol, area,
+                                         amat, net, groups, check, variance, off)
             for _ in range(n_cycles):
-                x, _ = cycle(x)
-        if off is not None:
-            # and again against the partition it handed on
-            x = step_off(x)
+                v, _ = cycle(v)
+            return v, n_cycles, None
+
+        if off is None:
+            x, run, settled = partition(x)
+        else:
+            # two rounds: from a flat start the first step reads a seed, and
+            # the partition then hands the tail it left to the neighbours
+            x, first, _ = partition(step_off(x))
+            x, run, settled = partition(step_off(x))
+            x, run = step_off(x), max(first, run)
         for ip, vec in zip(owners, np.split(x, ends), strict=True):
             self.phases[ip].hkl_intensity = vec
         return run, settled
 
     def _lebail_off_data(self) -> np.ndarray | None:
         """The reflections whose Le Bail intensity is Pawley's (WP-2228,
-        :func:`_off_data_step`), flat over the phases a partition owns, or
-        ``None``.
+        :func:`_off_data_step`), flat over the phases, or ``None``.
 
-        Those centred off the data (``CompiledPhase.off_data``).  ``None``
+        Those centred off the data (``CompiledPhase.off_data``), in
+        ``lebail`` mode only, where every phase is partitioned
+        (``schemas.common.phase_modes``).  So the partition that starts a cold
+        Pawley ``Refinement.suggest`` is what it was before the step.  ``None``
         where there are none, so such a pattern partitions bit for bit as it
         did without the step.
         """
-        masks = [np.asarray(cp.off_data, dtype=bool) for cp in self.phases
-                 if cp.mode != "rietveld"]
-        off = np.concatenate(masks) if masks else np.zeros(0, dtype=bool)
+        if self.mode != "lebail":
+            return None
+        off = np.concatenate([np.asarray(cp.off_data, dtype=bool) for cp in self.phases])
         return off if off.any() else None
 
     def _partition_terms(self, values: dict[str, float],

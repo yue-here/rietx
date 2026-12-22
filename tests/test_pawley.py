@@ -921,14 +921,9 @@ def test_lebail_cell_is_right_with_a_reflection_past_the_range_end():
     assert any("(6, 0, 2)" in w for w in ridged[0].where), ridged[0].where
 
 
-def test_lebail_cell_survives_a_cut_below_a_phases_strongest_line():
-    """WP-2228: the off-data ridge is as wide as the *pattern's* strongest
-    on-data line.  A three-phase pattern (corundum, zincite, fluorite) ends
-    0.15° below fluorite (2 2 0), so only weak fluorite lines stay on the
-    data.  With the ridge as wide as the phase's own strongest on-data line,
-    Pawley's width, the step held (2 2 0)'s tail far under the data and
-    fluorite's cell landed 28 esd (2460 ppm) off, ``converged``; at this width
-    1.3 esd, and the partition alone 1.6 (macOS arm64, 2026-12-22)."""
+def _cut_below_fluorite_220():
+    """A corundum, zincite and fluorite pattern ending 0.15 deg below fluorite
+    (2 2 0): a builder of the true models, and the Poisson data."""
     from rietx import Structure
     from tests.test_acceptance_qpa_roundrobin import (
         corundum_phase,
@@ -953,7 +948,39 @@ def test_lebail_cell_survives_a_cut_below_a_phases_strongest_line():
     model = compile_model(s, ins, blank)
     table = ParameterTable(s, ins)
     y = np.random.default_rng(11).poisson(model.evaluate(table.decode(table.x0())))
-    data = PatternData(two_theta=tt.tolist(), intensity=y.astype(float).tolist())
+    return truth, PatternData(two_theta=tt.tolist(), intensity=y.astype(float).tolist())
+
+
+def test_lebail_gap_of_a_true_structure_is_one_with_a_reflection_past_the_end():
+    """WP-2228: the report's Le Bail gap starts from flat intensities, where
+    one round of the off-data step and the partition left fluorite (2 2 0)'s
+    tail in its neighbours, and the true structure read 0.658.
+    ``lebail_update`` takes two rounds, and it reads within 0.02 of 1, as it
+    did before the step existed (macOS arm64, 2026-12-22)."""
+    from rietx.report import lebail_gap
+
+    truth, data = _cut_below_fluorite_220()
+    s, ins = truth()
+    model = compile_model(s, ins, data)
+    table = ParameterTable(s, ins)
+    values = table.decode(table.x0())
+    w = 1.0 / model.sigma**2
+    delta = model.y_obs - model.evaluate(values)
+    rwp = float(np.sqrt((w * delta**2).sum() / (w * model.y_obs**2).sum()))
+    assert model.phases[2].off_data.any()
+    gap = lebail_gap(model, values, rwp_rietveld=rwp)
+    assert gap.ratio == pytest.approx(1.0, abs=0.02)
+
+
+def test_lebail_cell_survives_a_cut_below_a_phases_strongest_line():
+    """WP-2228: the off-data ridge is as wide as the *pattern's* strongest
+    on-data line.  A three-phase pattern (corundum, zincite, fluorite) ends
+    0.15° below fluorite (2 2 0), so only weak fluorite lines stay on the
+    data.  With the ridge as wide as the phase's own strongest on-data line,
+    Pawley's width, the step held (2 2 0)'s tail far under the data and
+    fluorite's cell landed 28 esd (2460 ppm) off, ``converged``; at this width
+    1.3 esd, and the partition alone 1.6 (macOS arm64, 2026-12-22)."""
+    truth, data = _cut_below_fluorite_220()
     ref = Refinement(*truth(), history=False)
     result = ref.fit(data, mode="lebail")
     assert result.status == "converged"
@@ -965,11 +992,11 @@ def test_lebail_cell_survives_a_cut_below_a_phases_strongest_line():
     assert abs(row.value - true) < 3.0 * row.stderr, (row.value, true, row.stderr)
 
 
-def _fap_lebail_model():
+def _fap_lebail_model(mode: str = "lebail"):
     from rietx import Structure
 
     s, ins = Structure.from_cif(str(FAP_CIF)), _fap_instrument(False)
-    model = compile_model(s, ins, fap_series(3)[2], mode="lebail")
+    model = compile_model(s, ins, fap_series(3)[2], mode=mode)
     table = ParameterTable(s, ins)
     return model, table.decode(table.x0())
 
@@ -1079,6 +1106,20 @@ def test_pawley_off_data_code_is_silent_when_every_reflection_is_on_the_data():
     assert result.status == "converged"
     assert not ref._model.pawley.off_data
     assert not [dg for dg in result.diagnostics if dg.code == "PAWLEY_OFF_DATA_RIDGED"]
+
+
+def test_a_pawley_models_partition_ignores_the_off_data_step():
+    """The step is Le Bail's alone.  ``Refinement.suggest`` starts a cold
+    Pawley probe with a partition (WP-2062), which must stay what it was."""
+    model, values = _fap_lebail_model("pawley")
+    assert model.phases[0].off_data.any()
+    assert model._lebail_off_data() is None
+    model.lebail_update(values, n_cycles=5)
+    seeded = model.phases[0].hkl_intensity.copy()
+    again, _ = _fap_lebail_model("pawley")
+    again.phases[0].off_data[:] = False
+    again.lebail_update(values, n_cycles=5)
+    np.testing.assert_array_equal(seeded, again.phases[0].hkl_intensity)
 
 
 def test_lebail_off_data_code_is_silent_when_every_reflection_is_on_the_data():
