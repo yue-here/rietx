@@ -1058,10 +1058,52 @@ def test_a_banks_regions_stop_at_an_excluded_range(bank_missing_a_phase):
                                       np.arange(len(grid)))
     holed = np.concatenate([tof[:100], tof[150:]])
     assert _channel_numbers(holed)[100] == 150
+    # lines inside the range do not chain its two sides: a large cell has one
+    # every few channels.  Generated without the range, so only this can fail
+    model = _DrawnComb(np.arange(23000.0, 34800.0, 50.0), 30.0)
+    from rietx.report.layer0 import _layer0_tof
+    dense = _layer0_tof(ref.result_, model, {}, top_n=15, min_peak_sigma=5.0)
+    assert not [r for r in dense.tof_regions if r.tof_lo < lo and r.tof_hi > hi]
     # flight times written to a whole µs: steps of 1 and 2 with nothing left out
     whole = np.rint(8000.0 + 1.6 * np.arange(500))
     assert set(np.diff(whole)) == {1.0, 2.0}
     np.testing.assert_array_equal(_channel_numbers(whole), np.arange(500))
+
+
+class _DrawnComb:
+    """A bank model reduced to what the census reads: lines at given flight
+    times, each symmetric with one FWHM (µs)."""
+
+    phases = (None,)
+
+    def __init__(self, pos, fwhm):
+        self.pos, self.fwhm = np.asarray(pos), fwhm
+
+    def phase_peaks(self, _ip, _values):
+        one = np.ones_like(self.pos)
+        return [(self.pos, one, one, one * self.fwhm, 0.0 * one, one)]
+
+    def peak_fwhm(self, _alpha, _beta, sigma, _gamma):
+        return sigma
+
+    def profile_at(self, dt, _alpha, _beta, sigma, _gamma):
+        return np.exp(-4.0 * np.log(2.0) * (dt / sigma) ** 2)
+
+
+def test_a_residual_is_judged_by_every_line_that_could_reach_it():
+    """Two phases can broaden differently, so the nearest line in µs need not
+    be the one that explains a residual: here a sharp line 15 µs away does not
+    reach it and a broad one 25 µs away does."""
+    from rietx.report.layer0 import _match_radius
+
+    x = np.arange(20000.0, 20200.0, 1.0)
+    row = np.asarray([100])
+    apex, fwhm = np.asarray([20085.0, 20125.0]), np.asarray([20.0, 200.0])
+    dist, radius = _match_radius(x, row, apex, fwhm)
+    assert (dist[0], radius[0]) == (25.0, 80.0)
+    # the control: alone, the sharp line does not explain it
+    dist, radius = _match_radius(x, row, apex[:1], fwhm[:1])
+    assert (dist[0], radius[0]) == (15.0, 8.0)
 
 
 def _bank_curve(structure, instrument, grid) -> np.ndarray:
@@ -1120,6 +1162,11 @@ def test_a_residual_on_top_of_a_drawn_line_is_matched(step):
     listed = [u.tof for u in ref.report().tof_unmatched
               if u.kind == "unmatched_obs"]
     assert not [t for t in listed if np.min(np.abs(apex - t)) <= 0.5 * step]
+    # and the regions are built on the same tops: on the flight times, one
+    # ended before the top of its own line on the fine grid
+    regions = ref.report(top_n=999).tof_regions
+    assert all(any(r.tof_lo <= t <= r.tof_hi for r in regions)
+               for t in apex if x[0] < t < x[-1])
     away = np.asarray([int(np.argmin(np.abs(x - (a + max(w, 2 * step)))))
                        for a, w in zip(apex, fwhm, strict=True)
                        if x[0] < a + max(w, 2 * step) < x[-1]])
@@ -1133,15 +1180,21 @@ def test_a_residual_on_top_of_a_drawn_line_is_matched(step):
 def test_a_banks_report_does_not_call_a_lines_flanks_background(
         bank_missing_a_phase):
     """A bank's regions are 20 channels wide with no floor in µs, narrower than
-    a line on this grid, so the flanks of the left-out NaCl lines fell outside
-    them and the summary read them as systematic misfit "between the peak
-    regions", which sends a reader to the background.  The bank's off-region
-    evidence stays empty, as on an abstained report."""
+    a line on this grid, so the flanks of the left-out NaCl lines lie outside
+    them.  The summary called that misfit "between the peak regions" that "no
+    region entry covers", which sends a reader to the background.  It names
+    both readings now, and the evidence keeps its numbers."""
+    from rietx.report.layer0 import background_clause
+
     ref, _result, _t, _w = bank_missing_a_phase
     report = ref.report()
-    assert report.background is not None
-    assert report.background.off_region_points == 0
+    assert report.background.off_region_chi2_reduced > 1.5
     assert "Between the peak regions" not in report.summary
+    assert "Outside the regions the residual is systematic" in report.summary
+    assert "the flanks of lines wider than that" in report.summary
+    # a scan's sentence is as it was
+    assert background_clause(report.background).startswith(
+        "Between the peak regions the residual is systematic")
     # positive arm: the misfit is there, and named by the regions
     assert report.tof_regions[0].chi2_share > 0.1
 

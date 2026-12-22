@@ -452,8 +452,8 @@ class TOFUnmatchedPeak(Base):
     FWHM, the radius the satellite arm already matches within on a scan, or
     half a channel where that is wider.  A fixed window in µs would be too
     wide at short flight times and too narrow at long ones, since a bank's
-    widths grow with the flight time.  ``match_tol_us`` is the radius at the
-    nearest reflection, so a reader can see how near a line had to be;
+    widths grow with the flight time.  ``match_tol_us`` is the radius of
+    the reflection that came nearest to matching, counted in its own radii;
     ``None`` where the model has no reflection at all.
 
     ``flank`` is :class:`FlankEvidence` with the drawn peak in

@@ -312,7 +312,8 @@ def too_stiff(bg: BackgroundEvidence) -> bool:
             and bg.off_region_durbin_watson < OFF_REGION_DW_LOW)
 
 
-def background_clause(bg: BackgroundEvidence) -> str | None:
+def background_clause(bg: BackgroundEvidence, *,
+                      tof: bool = False) -> str | None:
     """The summary lines (one per failure mode), or None when neither fires.
 
     A threshold here decides whether the summary *comments*, never whether the
@@ -320,6 +321,11 @@ def background_clause(bg: BackgroundEvidence) -> str | None:
     on the report either way, and the Rwp pair — which no threshold can make
     newsworthy without firing on every lab pattern — is published and never
     quoted here (the schema docstring has the measurement).
+
+    ``tof`` is a time-of-flight bank's report (#1978).  Its regions are 20
+    channels with no floor in µs, so on a fine grid the flanks of a line lie
+    outside its own region, and the off-region sentence names them beside the
+    background.  The numbers and the thresholds are the scan's.
     """
     parts: list[str] = []
     if too_flexible(bg):
@@ -329,12 +335,18 @@ def background_clause(bg: BackgroundEvidence) -> str | None:
             f"ADPs, scales and any QPA fractions from this fit are biased, "
             f"and the bias lowers Rwp.")
     if too_stiff(bg):
+        where, reading = (
+            ("Outside the regions",
+             "On a bank a region is 20 channels, so this is the flanks of "
+             "lines wider than that, misfit between the lines, or both.")
+            if tof else ("Between the peak regions",
+                         "No region entry covers this misfit."))
         parts.append(
-            f"Between the peak regions the residual is systematic "
+            f"{where} the residual is systematic "
             f"(χ²_red={bg.off_region_chi2_reduced:.1f} over "
             f"{bg.off_region_points} channels, Durbin-Watson "
             f"d={bg.off_region_durbin_watson:.2f} where 2 is uncorrelated).\n"
-            f"No region entry covers this misfit.")
+            f"{reading}")
     return "\n".join(parts) if parts else None
 
 
@@ -560,24 +572,28 @@ def _drawn_lines(model, values: dict[str, float]
 
 def _match_radius(x: np.ndarray, rows: np.ndarray, apex: np.ndarray,
                   fwhm: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Distance from each channel of ``rows`` to the nearest drawn line, and
-    the radius it is judged by.
+    """Distance from each channel of ``rows`` to the drawn line that explains
+    it best, and the radius it is judged by.
 
-    The radius is :data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM` × that
-    line's FWHM, the satellite arm's ``_radius`` read on a bank, and never
-    under half a channel: a residual peak is placed to the channel, so a line
-    inside its channel is at it.
+    A line's radius is :data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM` × its
+    own FWHM, the satellite arm's ``_radius`` read on a bank, and never under
+    half a channel: a residual peak is placed to the channel, so a line
+    inside its channel is at it.  The line kept is the one the peak lies the
+    fewest radii from, not the fewest µs: beside a broad line of one phase, a
+    sharp line of another can be nearer and not reach.
     """
     at = x[rows]
     if not len(apex) or not len(at):
         return np.full(len(at), np.inf), np.full(len(at), np.nan)
-    nearest = np.argmin(np.abs(at[:, None] - apex[None, :]), axis=1)
     step = np.diff(x)
     half = (0.5 * np.minimum(np.append(step, step[-1]),
                              np.append(step[0], step))[rows]
             if len(step) else np.zeros(len(at)))
-    return (np.abs(at - apex[nearest]),
-            np.maximum(VALIDITY_RADIUS_FWHM * fwhm[nearest], half))
+    dist = np.abs(at[:, None] - apex[None, :])
+    radius = np.maximum(VALIDITY_RADIUS_FWHM * fwhm[None, :], half[:, None])
+    row = np.arange(len(at))
+    best = np.argmin(dist / np.maximum(radius, 1e-300), axis=1)
+    return dist[row, best], radius[row, best]
 
 
 def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
@@ -589,20 +605,16 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
     statistics and the same summary.  Two thresholds are in degrees on a
     scan and are read here as the bank's own:
 
-    * a residual peak is matched when the top of the nearest reflection's
-      drawn profile lies within
-      :data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM` of that line's
-      FWHM (:func:`_match_radius`), the radius the satellite arm already
-      matches within, rather than ``match_tol_deg``;
+    * a residual peak is matched when it lies within
+      :data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM` of a reflection's
+      FWHM from the top of its drawn profile (:func:`_match_radius`), the
+      radius the satellite arm already matches within, rather than
+      ``match_tol_deg``;
     * regions are segmented 20 channels apart, the scan rule's channel half,
       counted on the bank's own grid; its 0.15° floor has no bank reading and
       is not carried.
 
-    The cumulative-χ² breakpoints stay empty: their field holds degrees.  The
-    background evidence keeps its off-region half empty too, as on an
-    abstained report: without a floor in µs a region is 20 channels, narrower
-    than one line on a fine grid, and the flanks left outside would be
-    reported as misfit between the peaks.
+    The cumulative-χ² breakpoints stay empty: their field holds degrees.
     """
     x = result.x()
     y_obs = np.asarray(result.y_obs, dtype=np.float64)
@@ -616,19 +628,24 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
     resid_norm = delta / sigma
 
     apex, fwhm = _drawn_lines(model, values)
-    ticks = (np.concatenate([np.asarray(v, dtype=np.float64)
-                             for v in result.ticks.values()])
-             if result.ticks else np.zeros(0))
 
     # --- regions: segmented on channel number, so the gap is a channel count
     # wherever the bank's step is, and an excluded range counts its channels
     peaks_obs = residual_peak_indices(resid_norm, min_peak_sigma=min_peak_sigma)
-    all_pos = np.concatenate([ticks, x[peaks_obs]])
+    # the drawn apexes, as in the census, not the flight times: a region
+    # built on those could end short of the top of its own line
+    all_pos = np.concatenate([apex, x[peaks_obs]])
     all_pos = all_pos[(all_pos >= x[0]) & (all_pos <= x[-1])]
     # the scan's rule is max(20 * median_step, 0.15°); its channel half is
     # read here on the bank's own grid, whose step grows with the flight time
     # (spaced in Δt/t), so the 20 is counted in channels where they are
     channel = _channel_numbers(x)
+    # a line inside an excluded range has no channel, and a row of them would
+    # chain its two sides into one region
+    after = np.clip(np.searchsorted(x, all_pos), 1, max(len(x) - 1, 1))
+    if len(x) > 1:
+        fitted = np.diff(channel)[after - 1] == 1.0
+        all_pos = all_pos[fitted | np.isin(all_pos, x)]
     bounds_ch = _segment_regions(channel, np.interp(all_pos, x, channel),
                                  gap_deg=20.0)
     regions_bounds = [(float(np.interp(lo, channel, x)),
@@ -646,7 +663,7 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
             local_rwp=float(np.sqrt(wd2[m].sum() / denom)) if denom > 0 else 0.0,
             chi2_share=float(wd2[m].sum() / total_wd2) if total_wd2 > 0 else 0.0,
             max_abs_delta_over_sigma=float(np.abs(resid_norm[m]).max()),
-            n_reflections=int(np.sum((ticks >= lo) & (ticks <= hi))),
+            n_reflections=int(np.sum((apex >= lo) & (apex <= hi))),
         ))
     regions.sort(key=lambda r: -r.chi2_share)
 
@@ -677,9 +694,9 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
     obs = [u for u in unmatched if u.kind == "unmatched_obs"]
     summary = _census_summary(len(regions), kept, rest, obs,
                               flank_field="TOFUnmatchedPeak.flank")
-    background = assess_background(result, [(float(x[0]), float(x[-1]))])
+    background = assess_background(result, regions_bounds)
     if background is not None:
-        clause = background_clause(background)
+        clause = background_clause(background, tof=True)
         if clause is not None:
             summary += "\n" + clause
     return FitReport(

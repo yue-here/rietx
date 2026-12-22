@@ -138,7 +138,8 @@ A residual peak counts as matched when a reflection of the model lies near it, w
 Near means within {{ VALIDITY_RADIUS_FWHM }} times the reflection's drawn FWHM, measured from the top of its drawn profile, or half a channel where that is wider.
 It is the radius the satellite search matches within: a bank's widths grow with the flight time, so no fixed window in µs fits it.
 Two lines or residual peaks more than 20 channels apart start separate regions, and the channels an excluded range leaves out count.
-A region can be narrower than one line on a fine grid, so `BackgroundEvidence` reports no off-region misfit on a bank: `off_region_points` is 0 there.
+A region can be narrower than one line on a fine grid, and the line's flanks then lie outside it.
+The off-region numbers of `BackgroundEvidence` count those flanks with the misfit between the lines, so on a bank they are not evidence about the background alone, and the summary's sentence says so.
 `FitReport.n_regions_total` counts the bank's regions, and `FitReport.cumulative_chi2_breakpoints` stays empty.
 
 The radius is read off the compiled model, so `Refinement.report()` fills both lists, and `build_report(result)` without `model=` leaves them empty.
