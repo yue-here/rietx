@@ -46,7 +46,7 @@ A fit has nothing to add to these lines, since no parameter is refined.
 Under a Cu Kα doublet each reflection appears at its Kα1 and its Kα2 position, as the refinement's ticks do, so a Kα2 peak in the data is a line of the phase and not an unexplained one.
 `CalculatedLine.strongest` gives the reflection behind a line, and its `line` field is the emission line (0 is the primary).
 
-`calculated_lines` raises `ValueError` before any work for a time-of-flight instrument, a `Structure` with more than one phase or none, limits outside (0, 180) or not increasing, and a `merge_width` that is not a positive finite number.
+`calculated_lines` raises `ValueError` before any work for a time-of-flight instrument, a phase with `intensities="pawley"` (its intensities exist only after a fit), a `Structure` with more than one phase or none, limits outside (0, 180) or not increasing, and a `merge_width` that is not a positive finite number.
 After the compile, it raises for a phase whose every line in the limits has zero intensity, since no line can be scaled to 100.
 A phase with no line in the limits returns an empty list.
 

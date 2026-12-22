@@ -245,6 +245,19 @@ def test_a_time_of_flight_bank_is_refused_by_name():
         calculated_lines(_halite(), bank, (20.0, 80.0))
 
 
+def test_a_pawley_phase_is_refused_since_it_calculates_no_intensity():
+    """``intensities="pawley"`` refines one intensity per reflection, so with no
+    fit the rows hold the start value, the same for every reflection, and the
+    list read as measured strengths.  Its atoms do give a list, when asked."""
+    phase = _halite().phases[0]
+    marked = phase.model_copy(update={"intensities": "pawley"})
+    with pytest.raises(ValueError, match="intensities='pawley'"):
+        calculated_lines(marked, _cu(), (20.0, 80.0))
+    asked = marked.model_copy(update={"intensities": "structure"})
+    assert (calculated_lines(asked, _cu(), (20.0, 80.0)).lines
+            == calculated_lines(phase, _cu(), (20.0, 80.0)).lines)
+
+
 def test_a_phase_of_no_intensity_is_refused_after_the_compile():
     phase = _halite().phases[0]
     empty = phase.model_copy(update={"atoms": [

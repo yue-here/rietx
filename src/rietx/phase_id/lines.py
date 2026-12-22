@@ -165,13 +165,19 @@ def calculated_lines(phase: Phase | Structure, instrument: Instrument,
     docstring).
 
     Raises ``ValueError`` before any work on a time-of-flight instrument, a
-    structure with other than one phase, limits outside (0, 180) or not
-    increasing, or a ``merge_width`` that is not a positive number; and after
-    the compile on a phase whose every line in the limits has zero intensity,
-    which has no strongest line to scale to.  A phase with no line in the
-    limits returns an empty list.
+    phase with ``intensities="pawley"``, a structure with other than one phase,
+    limits outside (0, 180) or not increasing, or a ``merge_width`` that is not
+    a positive number; and after the compile on a phase whose every line in the
+    limits has zero intensity, which has no strongest line to scale to. A phase
+    with no line in the limits returns an empty list.
     """
     structure = _one_phase(phase)
+    if structure.phases[0].intensities == "pawley":
+        raise ValueError(
+            f"phase {structure.phases[0].name!r} has intensities='pawley': a "
+            f"fit refines one intensity per reflection, so without a fit there "
+            f"is no intensity to list. If its atoms are the phase's own, pass "
+            f"phase.model_copy(update={{'intensities': 'structure'}}).")
     if instrument.source.kind == "neutron_tof":
         raise ValueError(
             "calculated_lines() takes a constant-wavelength instrument: a "
