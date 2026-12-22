@@ -1433,6 +1433,9 @@ class RunRecorder(EventStream):
         try:
             self._fh = None
             self._status["error"] = self.error
+            if self._stopped and self._status.get("state") == "running":
+                # no answer is coming, and a latched ``close`` writes nothing
+                self._status["state"] = "cancelled"
             self._write_status()
         except Exception:
             pass       # the status file is where we would have said it
@@ -1553,6 +1556,8 @@ class RunRecorder(EventStream):
         """
         if self.error is not None or self._closed or self._token is None:
             return
+        if self._stopped:
+            return      # the chain has ended: a request now stopped nothing
         try:
             path = self.dir / CANCEL_FILE
             if not path.exists():
