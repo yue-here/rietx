@@ -152,6 +152,21 @@ ranking over one population and is the regression gate, not a family.
   would be the failure this WP describes"): a record and a tag are written when the value is
   next chosen, never reconstructed after the fact.
 
+## Rulings
+
+**2026-12-22, Yue, in chat**, on questions (2), (9) and (10) of the 2026-11-16 entry: "1. remove it.
+the value judgment is clearly weighted to No, imo. 2. A 3. A but make sure agentic callers can
+use/unuse it correctly."
+
+1. *The single-cell verdict goes.* The ranked list, grades and reasons stay. `rietx index` exits 0
+   when it lists any candidate and 1 when it lists none. `best_or_none()` stays for a caller who asks.
+   The GUI's space-group screen is treated the same way.
+2. *Indexing programs count as established practice (tier 2), for indexing only:* DICVOL, ITO, TREOR
+   and McMaille, where the program makes the same choice and its manual or source has been read.
+   McMaille's impurity allowance is not covered: it is part of a score there and a pass mark here.
+3. *The ghost-line exclusion stays*, with the condition quoted above. Domain: tested only on copper
+   lab data; detection proven only on simulated leaks.
+
 ## Non-goals
 
 - Engine changes, a new engine, the narrowing and prior-counting items parked in ROADMAP
