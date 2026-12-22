@@ -1435,9 +1435,8 @@ class CompiledPhase:
     # for every other phase.
     f2_table: np.ndarray | None = None
     # primary-line 2θ and estimated FWHM at compile, kept for Pawley overlap
-    # grouping (None outside pawley mode); on a time-of-flight bank *minus* the
-    # flight time, and the FWHM, in µs: the grouping walks rising positions and
-    # flight times fall along the list where 2θ rises
+    # grouping (None outside pawley mode); on a time-of-flight bank the flight
+    # time and FWHM in µs
     tt_primary: np.ndarray | None = None  # (N,)
     fwhm_primary: np.ndarray | None = None  # (N,)
     # True where no emission line's compile-time centre lies on the fitted
@@ -5558,7 +5557,9 @@ class CompiledModel:
                     row[j] = (np.sqrt(lam_g) / s) * ((1.0 if j == k else 0.0) - frac[kk])
                 rows.append(row)
         for a, b in (pb.phase_slices if off_rows else []):
-            s = max(float(top[a]) if b > a else 0.0, PAWLEY_OFF_DATA_SCALE_FLOOR)
+            s = max(float(top[a]) if b > a else 0.0,
+                    PAWLEY_OFF_DATA_SCALE_FLOOR if pb.off_data_floor is None
+                    else pb.off_data_floor)
             for k in np.flatnonzero(off[a:b]):
                 row = np.zeros(pb.n, dtype=np.float64)
                 row[a + k] = np.sqrt(lam_r) / s
@@ -5613,6 +5614,11 @@ class PawleyBlock:
     phase_slices: list[tuple[int, int]]      # (start, stop) into the column vector
     groups: list[list[int]]                  # overlapped groups (column idx), size ≥ 2
     off_data: list[int] = field(default_factory=list)  # centred off the data (column idx)
+    #: the least width of the off-data ridge, in this model's intensity units,
+    #: or ``None`` for :data:`PAWLEY_OFF_DATA_SCALE_FLOOR`, which is a count.
+    #: A time-of-flight bank sets it, since its intensity is a peak area in µs
+    #: before two channel factors (``forward_tof.compile_tof_model``).
+    off_data_floor: float | None = None
     restraint: np.ndarray | None = None      # (n_rows, n) √λ-scaled restraint rows
     #: Wright's (2004) penalty on the size of the intensities (WP-2368), built
     #: by :meth:`CompiledModel.build_pawley_restraint` when a caller weights
@@ -7685,7 +7691,8 @@ def _overlap_groups(tt: np.ndarray, fwhm: np.ndarray) -> list[list[int]]:
 
 
 def _pawley_columns(col: np.ndarray, tt: np.ndarray | None, fwhm: np.ndarray | None,
-                    off: np.ndarray | None) -> tuple[list[list[int]], list[int]]:
+                    off: np.ndarray | None, *, sort: bool = False
+                    ) -> tuple[list[list[int]], list[int]]:
     """One phase's overlap groups and off-data list, as Pawley columns.
 
     ``col`` maps each of the phase's reflections to its column
@@ -7693,11 +7700,20 @@ def _pawley_columns(col: np.ndarray, tt: np.ndarray | None, fwhm: np.ndarray | N
     peaks and ``off`` its off-data mask.  The one mapping both the compile
     (:func:`_build_pawley_block`) and :func:`pawley_layout_at` read, so the
     two cannot disagree on anything but the peaks they are handed.
+
+    ``sort`` puts the peaks in rising order for the overlap walk, which reads
+    a negative spacing as an overlap.  A time-of-flight bank asks for it:
+    flight times fall along the list, and a calibration can turn them over.
     """
     groups: list[list[int]] = []
     if tt is not None and len(tt):
+        if sort:
+            order = np.argsort(tt, kind="stable")
+            tt, fwhm, walk = tt[order], fwhm[order], col[order]
+        else:
+            walk = col
         for g in _overlap_groups(tt, fwhm):
-            cols = sorted({int(col[k]) for k in g})
+            cols = sorted({int(walk[k]) for k in g})
             if len(cols) >= 2:
                 groups.append(cols)
     off_data = ([] if off is None
@@ -7728,8 +7744,7 @@ def pawley_layout_at(model: CompiledModel, values: dict[str, float]
             continue
         if is_tof_model(model):
             pos, fwhm, on = model.pawley_peaks(ip, values)
-            # minus the flight time, as the compile hands it over
-            g, o = _pawley_columns(pb.refl_col[r0:r1], -pos, fwhm, ~on)
+            g, o = _pawley_columns(pb.refl_col[r0:r1], pos, fwhm, ~on, sort=True)
             groups.extend(g)
             off_data.extend(o)
             continue
@@ -7785,7 +7800,8 @@ def _lattice_merge_groups(group, cp: CompiledPhase) -> list[list[int]]:
     return lattice_coincidences(group, cp.reflections.hkl)
 
 
-def _build_pawley_block(phases: list[CompiledPhase]) -> PawleyBlock:
+def _build_pawley_block(phases: list[CompiledPhase], *, sort: bool = False
+                        ) -> PawleyBlock:
     """Assemble the flat intensity layout and overlapped-group list.
 
     One column per reflection, except that each of a phase's
@@ -7802,6 +7818,8 @@ def _build_pawley_block(phases: list[CompiledPhase]) -> PawleyBlock:
     A phase fitted from its structure beside Pawley phases (WP-2321) owns no
     column and no reflection row: its two slices are empty, so every per-phase
     loop over the block keeps one slice a phase and reads nothing for it.
+
+    ``sort`` is :func:`_pawley_columns`'s, for a time-of-flight bank.
     """
     phase_slices: list[tuple[int, int]] = []
     refl_slices: list[tuple[int, int]] = []
@@ -7840,7 +7858,7 @@ def _build_pawley_block(phases: list[CompiledPhase]) -> PawleyBlock:
         shares.append(share)
         col_mult.append(m_col)
         g, o = _pawley_columns(offset + local, cp.tt_primary, cp.fwhm_primary,
-                               cp.off_data)
+                               cp.off_data, sort=sort)
         groups.extend(g)
         off_data.extend(o)
         offset += n_col

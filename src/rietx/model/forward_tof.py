@@ -269,6 +269,21 @@ def _require(cond: bool, message: str) -> None:
         raise ValueError(message)
 
 
+def _channel_factors(width, itype: int, coefficients, tof) -> list:
+    """``[I_i(T), W(T)]`` on the channels, each only where it is owed: the one
+    authority for what multiplies a Bragg sum channel by channel.
+
+    ``width`` is lifted onto the backend, since ``tensor * ndarray`` routes
+    through numpy's deprecated ``__array_wrap__`` and fails under a functorch
+    transform (root CLAUDE.md), and it is the frozen numpy array compiled from
+    the pattern's abscissa.
+    """
+    out = [] if itype == 0 else [incident_spectrum(itype, coefficients, tof)]
+    if width is not None:
+        out.append(get_backend().asarray(width, dtype=np.float64))
+    return out
+
+
 def _fwhm_estimate(alpha, beta, sigma, gamma):
     """:meth:`CompiledTOFModel.peak_fwhm`'s number, for the compile as well."""
     xp = get_backend()
@@ -1048,17 +1063,9 @@ class CompiledTOFModel:
             y = self._phase_component_batched(ip, values, hkl_intensity)
         else:
             y = self._phase_component_scalar(ip, values, hkl_intensity)
-        spectrum = self.incident_spectrum(values)
-        if spectrum is not None:
-            y = y * spectrum
-        width = self.channel_width_factor()
-        if width is None:
-            return y
-        # Lifted onto the backend before the product: ``tensor * ndarray``
-        # routes through numpy's deprecated ``__array_wrap__`` and fails under
-        # a functorch transform (root CLAUDE.md), and ``width`` is the frozen
-        # numpy array compiled from the pattern's abscissa.
-        return y * get_backend().asarray(width, dtype=np.float64)
+        for factor in self._channel_factors(values):
+            y = y * factor
+        return y
 
     def _phase_component_batched(self, ip: int, values: dict[str, float],
                                  hkl_intensity: np.ndarray | None = None
@@ -1185,10 +1192,14 @@ class CompiledTOFModel:
         channel: the incident spectrum and the channel width.  A reflection's
         curve per unit intensity is its Ω times this.
         """
-        spectrum, width = self.incident_spectrum(values), self.channel_width_factor()
-        if spectrum is None or width is None:
-            return width if spectrum is None else np.asarray(spectrum, dtype=np.float64)
-        return np.asarray(spectrum, dtype=np.float64) * width
+        factors = self._channel_factors(values)
+        return (np.asarray(math.prod(factors), dtype=np.float64)
+                if factors else None)
+
+    def _channel_factors(self, values: dict[str, float]) -> list:
+        """The factors :meth:`phase_component` multiplies by, in its order."""
+        return _channel_factors(self.channel_width_factor(), self.spectrum_itype,
+                                [values[p] for p in self.spectrum_paths], self.tof)
 
     def derivative_bases(self, values, intensities=None, *,
                          axial_derivs: bool = True,
@@ -1401,16 +1412,25 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              f"per-reflection intensities inside the solve; mode='rietveld' "
              f"refines the structure.")
     # raises on a phase whose declaration the fit's mode cannot honour
-    phase_modes(structure, mode)
+    declared = phase_modes(structure, mode)
+    held = [ph.name for ph, m in zip(structure.phases, declared, strict=True)
+            if m == "extracted"]
+    _require(not held,
+             f"compile_tof_model(): phase(s) {held} declare "
+             f"intensities='extracted', which a time-of-flight bank does not "
+             f"implement (yue-here/rietx issue #193). Replace each with "
+             f"phase.model_copy(update={{'intensities': 'structure', "
+             f"'extracted_intensities': None}}), then fit with mode='pawley' to "
+             f"free every intensity, or refine a structure of its own atoms.")
     mixed = [] if mode == "pawley" else [
-        ph.name for ph in structure.phases if ph.intensities != "structure"]
+        ph.name for ph, m in zip(structure.phases, declared, strict=True)
+        if m == "pawley"]
     _require(not mixed,
              f"compile_tof_model(): phase(s) {mixed} declare "
-             f"intensities other than 'structure' (Pawley or extracted) in a "
-             f"Rietveld fit, which a time-of-flight bank does not implement "
-             f"yet (yue-here/rietx issue #193). Fit with mode='pawley' to give "
-             f"every phase free intensities, or set these back to 'structure' "
-             f"to refine them from their atoms.")
+             f"intensities='pawley' in a Rietveld fit, which a time-of-flight "
+             f"bank does not implement yet (yue-here/rietx issue #193). Fit "
+             f"with mode='pawley' to give every phase free intensities, or set "
+             f"these back to 'structure' to refine them from their atoms.")
 
     src = instrument.source
     geom = instrument.geometry
@@ -1625,6 +1645,13 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              f"is a per-side fraction of a peak's area and must lie in (0, 0.5).")
     phases: list[CompiledPhase] = []
     flat_windows: list[tuple[np.ndarray, np.ndarray]] = []
+    # W(T)·I_i(T) at the stored coefficients, which a Pawley stage holds, and
+    # the largest area of a peak one count tall: a bank's intensity unit
+    factors = _channel_factors(
+        channel_width, int(src.incident_spectrum.itype),
+        [c.value for c in src.incident_spectrum.coefficients], tof)
+    factor = np.asarray(math.prod(factors), dtype=np.float64) if factors else None
+    unit_area = 0.0
     for ip, phase in enumerate(structure.phases):
         cell = phase.cell.lengths_angles()
         refl = generate_reflections(phase.space_group, cell, lam_gen,
@@ -1761,13 +1788,21 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
             # coincidences as one column (WP-2315), the widths the overlap
             # groups are read from and the reflections centred off the data
             cp.batch = _batch_layout(win, cp.fcj_n, tof)
-            cp.hkl_intensity = np.full(n, flat_intensity_start(y_obs))
-            cp.lattice_groups = _lattice_merge_groups(
-                resolve_group(phase.space_group, phase.symmetry_operations), cp)
-            cp.tt_primary = -pos      # rising along the list, as 2θ does
+            # flat in height: the area, before the channel factors, of a peak
+            # as tall as the median count
             cp.fwhm_primary = np.asarray(_fwhm_estimate(
                 alpha, beta, np.sqrt(np.maximum(var, 0.0)), gam), dtype=np.float64)
+            at_peak = (np.ones(n) if factor is None
+                       else np.interp(pos, tof, factor))
+            area = np.where(at_peak > 0.0, cp.fwhm_primary
+                            / np.where(at_peak > 0.0, at_peak, 1.0), cp.fwhm_primary)
+            cp.hkl_intensity = flat_intensity_start(y_obs) * area
+            cp.lattice_groups = _lattice_merge_groups(
+                resolve_group(phase.space_group, phase.symmetry_operations), cp)
+            cp.tt_primary = pos
             cp.off_data = ~((pos >= tof_min) & (pos <= tof_max))
+            on = area[~cp.off_data] if not cp.off_data.all() else area
+            unit_area = max(unit_area, float(on.max()) if n else 0.0)
         # The same off-state gate ``compile_model`` uses, and for the same
         # reason: ext = 0 makes Sabine's E exactly 1.0 in floating point, so a
         # phase that cannot move it off zero this stage skips the six-term Laue
@@ -1841,6 +1876,13 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         s_bank = math.sin(theta_bank)
         mu_r_range = (a_mu * 2.0 * d_lo * s_bank + b_mu,
                       a_mu * 2.0 * d_hi * s_bank + b_mu)
+    pawley = _build_pawley_block(phases, sort=True) if mode == "pawley" else None
+    if pawley is not None and unit_area > 0.0 and float(np.max(y_obs)) > 0.0:
+        # The ridge's scale is the strongest on-data intensity, and a first
+        # stage has measured none.  So it is never narrower than a peak as tall
+        # as the tallest point: read off the flat start alone, it held a line
+        # centred 15 µs past the data at a twentieth of its intensity.
+        pawley.off_data_floor = unit_area * float(np.max(y_obs))
     return CompiledTOFModel(
         intensity_basis=pattern.intensity_basis, channel_width=channel_width,
         tof=tof, y_obs=y_obs, sigma=sigma, tof_min=tof_min, tof_max=tof_max,
@@ -1859,7 +1901,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         sigma_uniform=sigma_uniform,
         d_range=(d_lo, d_hi), difc_stage=float(src.difc.value),
         restraint_weight_scale=float(restraint_weight_scale),
-        pawley=_build_pawley_block(phases) if mode == "pawley" else None,
+        pawley=pawley,
         lorentz_window_tol=(None if profile_kind == "gaussian"
                             else TOF_WINDOW_AREA_TOL if lorentz_tol is None
                             else lorentz_tol),

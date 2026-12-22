@@ -2591,10 +2591,13 @@ class JointRefinement:
         if mixed and mode == "rietveld":
             raise NotImplementedError(
                 f"phase(s) {mixed} declare intensities='pawley', which a joint "
-                "fit does not honour beside Rietveld phases yet. Fit each pattern "
-                "with Refinement.fit" + ("." if any(
-                    ins.source.kind == "neutron_tof" for ins in self.mtable.instruments)
-                    else ", or fit every phase by Pawley with mode='pawley'."))
+                "fit does not honour beside Rietveld phases yet. " + (
+                    "Set them back to 'structure', or fit each time-of-flight "
+                    "bank alone with Refinement.fit(mode='pawley')."
+                    if any(ins.source.kind == "neutron_tof"
+                           for ins in self.mtable.instruments) else
+                    "Fit each pattern with Refinement.fit, or fit every phase "
+                    "by Pawley with mode='pawley'."))
         held = sorted({ph.name for s in self.mtable.structures for ph in s.phases
                        if ph.intensities == "extracted"})
         if held:

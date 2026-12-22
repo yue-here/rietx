@@ -329,7 +329,8 @@ def test_the_columns_are_the_residual_s_derivatives(data, truth, backend):
     r = _make_residual(model, table)
     assert J.shape == (len(r(x)), len(x))
     for c in range(len(x)):
-        h = max(1e-6 * abs(x[c]), 1e-7) if c < n else max(1e-2 * x[c], 1.0)
+        # an intensity is linear, so its difference is exact at a 100 % step
+        h = max(1e-6 * abs(x[c]), 1e-7) if c < n else x[c]
         lo, hi = x.copy(), x.copy()
         lo[c] -= h
         hi[c] += h
@@ -430,20 +431,60 @@ def test_the_incident_spectrum_is_held_under_pawley_and_free_in_rietveld(pawley_
     assert path not in ref.suggest(data, top_n=50).model_dump_json()
 
 
-def test_a_spectrum_freed_before_a_pawley_stage_is_held_in_it(data):
-    """By a Rietveld stage before it, or by hand: the drop read only what the
-    Pawley stage itself freed, so p2 went on refining to 9.5 ± 24."""
+def test_a_spectrum_freed_before_a_pawley_stage_is_held_for_that_stage(data):
+    """Freed by a Rietveld stage or by hand, p2 went on refining under Pawley
+    to 9.5 ± 24; then, once held, it stayed fixed in the Rietveld stage after,
+    which converged on the start it was handed.  It is held, recorded in the
+    stage's ``held``, and free again in the next Rietveld stage."""
     path = "instrument.source.incident_spectrum.p2"
+    bkg = rx.Stage("bkg", ["instrument.background.c*"])
+
+    def p2(ref):
+        return ref.instrument.source.incident_spectrum.coefficients[1].value
+
     for free in (lambda r: r.run_stage(data, rx.Stage("p", [path]), mode="rietveld",
                                        telemetry=False),
                  lambda r: r.set_vary([path], True)):
         ref = rx.Refinement(perovskite(), bank(), history=False)
+        ref.instrument.source.incident_spectrum.coefficients[1].value = 8.0
         free(ref)
-        before = ref.instrument.source.incident_spectrum.coefficients[1].value
-        ref.run_stage(data, rx.Stage("bkg", ["instrument.background.c*"]),
-                      mode="pawley", telemetry=False)
-        assert ref.instrument.source.incident_spectrum.coefficients[1].value == before
-        assert path not in {p.path for p in ref.result_.parameters if p.stderr}
+        before = p2(ref)
+        result = ref.run_stage(data, bkg, mode="pawley", telemetry=False)
+        assert p2(ref) == before
+        assert result.stages[-1].held == [path]
+        assert path not in {p.path for p in result.parameters if p.stderr}
+        ref.instrument.source.incident_spectrum.coefficients[1].value = 8.0
+        result = ref.run_stage(data, bkg, mode="rietveld", telemetry=False)
+        row = result.parameter(path)
+        assert row.stderr and abs(row.value - SPECTRUM[1]) < 4.0 * row.stderr
+
+
+def test_a_line_just_past_the_data_is_not_ridged_away_in_a_first_stage(truth):
+    """(1 1 1), the strongest near the cut, centred 15 µs past the last channel
+    with half its peak on the data.  The ridge's width was read off the flat
+    start, a count where a bank's intensity is an area in µs, so one stage
+    ended at a twentieth of it with χ² 24 and said converged."""
+    model, _t, values = compiled(perovskite(), bank(), pattern(truth[0]))
+    k = [tuple(h) for h in model.phases[0].reflections.hkl.tolist()].index((1, 1, 1))
+    cut = float(model.pawley_peaks(0, values)[0][k]) - 15.0
+    ref = rx.Refinement(perovskite(), bank(), history=False)
+    result = ref.run_stage(pattern(truth[0]), rx.Stage("bkg", ["instrument.background.c*"]),
+                           mode="pawley", two_theta_limits=(11000.0, cut), telemetry=False)
+    cp = ref._model.phases[0]
+    k = [tuple(h) for h in cp.reflections.hkl.tolist()].index((1, 1, 1))
+    assert cp.off_data[k]
+    assert cp.hkl_intensity[k] == pytest.approx(truth[1][1, 1, 1], rel=0.03)
+    assert result.statistics.chi2 < 0.05
+
+
+def test_the_overlap_walk_sorts_a_turned_over_calibration():
+    """A calibration with a large DIFA or DIFB can turn T(d) over, so the list's
+    flight times need not fall end to end."""
+    from rietx.model.forward import _pawley_columns
+
+    pos = np.array([500.0, 400.0, 398.0, 100.0, 300.0, 401.0])
+    groups, _off = _pawley_columns(np.arange(6), pos, np.full(6, 10.0), None, sort=True)
+    assert groups == [[1, 2, 5]]
 
 
 def test_no_absorption_is_claimed_where_the_intensities_took_it_up(data):
@@ -465,19 +506,54 @@ def test_a_cold_suggestion_is_refused_and_a_warm_one_runs(pawley_fit, data):
     assert pawley_fit[0].suggest(data) is not None
 
 
-def test_a_pawley_bank_phase_is_not_an_hkl_phase(pawley_fit):
+def test_a_bank_phase_is_not_an_hkl_phase(pawley_fit, rietveld_fit):
+    """Refused for the bank first, so a Rietveld fit is not told to fit with
+    ``intensities='pawley'``, which a bank refuses too."""
     with pytest.raises(ValueError, match="time-of-flight bank.*state.reflections"):
         pawley_fit[0].extracted_phase(0)
+    with pytest.raises(ValueError, match="time-of-flight bank") as exc:
+        rietveld_fit[0].extracted_phase(0)
+    assert "history" not in str(exc.value) and "'pawley'" not in str(exc.value)
 
 
-def test_a_solve_cost_from_a_bank_is_refused(data):
-    """It was refused by the bases raising, which they no longer do."""
+def test_an_extracted_phase_on_a_bank_is_told_a_way_that_works(data):
+    from rietx.schemas.structure import ExtractedIntensities
+
+    s = perovskite()
+    held = s.phases[0].model_copy(update={
+        "intensities": "extracted", "extracted_intensities": ExtractedIntensities(
+            hkl=[(1, 0, 0)], f_squared=[1.0])})
+    s.phases[0] = held
+    _refused(r"extracted_intensities': None.*mode='pawley'", data, mode="rietveld",
+             structure=s)
+    s.phases[0] = held.model_copy(update={"intensities": "structure",
+                                          "extracted_intensities": None})
+    stage = rx.Stage("bkg", ["instrument.background.c*"])
+    got = rx.Refinement(s, bank(), history=False).run_stage(
+        data, stage, mode="pawley", telemetry=False)
+    assert got.status == "converged"
+
+
+def test_a_marked_phase_in_a_joint_fit_with_a_bank_is_told_a_way_that_works(data):
+    s = perovskite()
+    s.phases[0].intensities = "pawley"
+    ref = rx.JointRefinement(s, [bank(), bank()])
+    with pytest.raises(NotImplementedError,
+                       match=r"back to 'structure'.*Refinement\.fit\(mode='pawley'\)"):
+        ref.fit([data, data], telemetry=False)
+
+
+def test_a_solve_cost_from_a_bank_is_refused(pawley_fit, data):
+    """By name on both rungs.  It was refused by the bases raising, which they
+    no longer do."""
     from rietx.solve.cost import SolveCost
 
     model, _t, values = compiled(perovskite(), bank(), data)
     assert isinstance(model, CompiledTOFModel)
-    with pytest.raises(ValueError, match="solve cost is not written.*time-of-flight"):
+    with pytest.raises(ValueError, match="from_model: a solve cost is not written"):
         SolveCost.from_model(model, values)
+    with pytest.raises(ValueError, match="from_pawley: a solve cost is not written"):
+        SolveCost.from_pawley(pawley_fit[0], data)
 
 
 def test_the_jacobian_is_not_asked_for_partials_it_lacks(data):

@@ -6752,6 +6752,7 @@ class Refinement:
             gone = set(fixed)
             freed = [p for p in freed if p not in gone]
         pmodes = phase_modes(self.structure, mode)
+        spectrum_hold: list[str] = []
         if _force_fixes(pmodes):
             # never refine what ``mode_fixed_path`` force-fixes against the
             # intensity model (structure, the phase scale, texture, a magnetic
@@ -6775,6 +6776,11 @@ class Refinement:
             if forced:
                 table.set_vary(sorted(forced), False)
                 freed[:] = [p for p in freed if p not in forced]
+                # recorded, and lifted at the next stage, with the holds below:
+                # left fixed, a Rietveld stage after this one kept the
+                # spectrum where it stood without a word
+                spectrum_hold = sorted(p for p in forced if any(
+                    q.startswith(_SPECTRUM_PATH) for q in reach.get(p, [p])))
         # a body's turn free in two directions of three has no exact re-chart
         # at the commit, so it is refused here, where the stage's globs, the
         # caller's holds and ties and the mode's force-fix have all settled
@@ -6952,7 +6958,7 @@ class Refinement:
         # and an instrument width whose specimen twin is free (WP-2002): a
         # fact about which columns are free, so it is never asked again
         twin_hold, twin_reach, width_twins_held = _hold_width_twins(table, unseen)
-        held = held + moment_hold + ridge_hold + twin_hold
+        held = held + moment_hold + ridge_hold + twin_hold + spectrum_hold
         held_reach.update(moment_reach)
         held_reach.update(ridge_reach)
         held_reach.update(twin_reach)
@@ -7059,7 +7065,7 @@ class Refinement:
         # name those went to the direction probe, which skips ``dof0`` and so
         # released the modulus of a phase the data still could not see.
         moment_set = set(moment_hold)
-        apart = moment_set | set(ridge_hold) | set(twin_hold)
+        apart = moment_set | set(ridge_hold) | set(twin_hold) | set(spectrum_hold)
         moment_held = [p for p in held if p in moment_set]
         phase_held = [p for p in held if p not in apart]
         # one measurement, two questions — the release and the collapse are
@@ -9903,6 +9909,14 @@ class Refinement:
             raise RuntimeError(f"{verb}: call fit() first")
         ip = self._phase_index(phase, verb)
         cp = self._model.phases[ip]
+        if _is_tof(self._model):
+            raise ValueError(
+                f"{verb}: an hkl phase is not written for a time-of-flight bank, "
+                "which refuses intensities='extracted' (yue-here/rietx issue "
+                "#193)." + (
+                    "" if self.history is None or cp.mode != "pawley" else
+                    "  The refined intensities and their esds are on the "
+                    "history node: history.nodes[history.head].state.reflections"))
         if cp.mode == "lebail":
             raise ValueError(
                 f"{verb}: phase {self.structure.phases[ip].name!r} was partitioned "
@@ -9915,12 +9929,6 @@ class Refinement:
                 f"{'held extracted intensities' if cp.f2_table is not None else 'its structure'}, "
                 "so the fit extracted no intensities for it.  Fit it with "
                 "intensities='pawley' first")
-        if _is_tof(self._model):
-            raise ValueError(
-                f"{verb}: an hkl phase is not written for a time-of-flight bank, "
-                "which refuses intensities='extracted' (yue-here/rietx issue "
-                "#193).  The refined intensities and their esds are on the "
-                "history node: history.nodes[history.head].state.reflections")
         if cp.reflections.satellite_order is not None:
             raise ValueError(f"{verb}: a phase with satellite reflections has no "
                              "hkl phase form")

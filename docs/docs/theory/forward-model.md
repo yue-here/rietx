@@ -234,6 +234,25 @@ warm refits early (WP-1459). The result names the ridged reflections, one
 `PAWLEY_OFF_DATA_RIDGED` diagnostic per phase, because their intensities are
 the ridge's and not the data's.
 
+On a time-of-flight bank the block is the same, and an intensity $I_k$ is the
+area of a peak before the two factors that act channel by channel, the incident
+spectrum $I_i(T)$ and, where a channel holds counts, its width $W(T)$:
+
+```{math}
+:label: fm-pawley-bank
+
+y_\text{calc}(T) \;=\; y_\text{bkg}(T) + I_i(T)\,W(T)\sum_k I_k\,\Omega_k(T),
+\qquad \frac{\partial y_\text{calc}}{\partial I_k} = I_i(T)\,W(T)\,\Omega_k(T).
+```
+
+{source}`rietx.model.forward_tof.CompiledTOFModel.channel_factor`
+
+So $I_k$ stands where a Rietveld fit has $S\,m_k\,|F_k|^2\,d_k^4\sin\theta$ with
+its absorption and extinction. The spectrum's own coefficients are held, since
+$I_k$ takes $I_i(T_k)$ up. The flat start is the area of a peak as tall as the
+median count, and $s_p$ is never below the area of one as tall as the tallest
+point, because a first stage has measured no intensity to read it from.
+
 ### A Pawley phase beside Rietveld phases
 
 In a Rietveld fit, a phase with `Phase.intensities = "pawley"` takes its
