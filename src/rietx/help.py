@@ -3631,6 +3631,21 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "such a cell, so the stored value could not otherwise be refined."
         ),
     ),
+    "HISTORY_CLASHING_STEP_SKIPPED": HelpEntry(
+        title="Step in a history file left out for another of the same number",
+        description=(
+            "Before 1.15, two windows or scripts could write one history at the "
+            "same time. Each numbered its next step by its own count, so the file "
+            "can hold two different steps under one number. Loading keeps the "
+            "later line of each number. The file does not record which program "
+            "wrote a line. So the loaded steps can come from both programs, and a "
+            "step can follow one it was not made from. A tag or a note can sit on "
+            "the other program's step. Each step's own values and "
+            "statistics are as they were written. Nothing was deleted, and the "
+            "steps left out are still in the file. A copy made to read them can "
+            "mix the two programs' steps in the same way."
+        ),
+    ),
     "HISTORY_EARLIER_TREE_SKIPPED": HelpEntry(
         title="Earlier tree in a history file skipped",
         description=(
@@ -4446,8 +4461,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "that is every point, and the fit is unweighted. A column proportional to "
             "counts and never below 1 is weighted correctly up to one factor, which "
             "moves χ² but no parameter or esd, so it is not reported. The message "
-            "counts the points, how many are below 0, and gives their 2θ; the code's "
-            "value is the count. If the intensities were scaled or had a background "
+            "counts the points and how many are below 0, and gives the 2θ (flight "
+            "time on a time-of-flight pattern) of their first three runs, as `where` "
+            "does; the code's value is the count. Every "
+            "such point is one where the pattern's `y()` is below 0 or between 0 and "
+            "1. If the intensities were scaled or had a background "
             "subtracted, supply esds carried from the raw counts."
         ),
     ),
@@ -4487,21 +4505,25 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The reader dropped rows from the file, for one of three reasons, and the "
             "message says which. Every reader drops a point whose 2θ, count or error "
-            "estimate is NaN or infinite, and names the dropped points by their 2θ. "
+            "estimate is NaN or infinite, and names the first three runs of dropped "
+            "points by their 2θ. "
             "On a time-of-flight pattern, flight time takes the place of 2θ. "
             "A NaN is what a reduction writes where it divided by a zero monitor or "
             "detector efficiency, so these points hold no measurement. Left in, one "
             "such point made every statistic of the fit NaN. The two- and "
             "three-column text reader also takes the most common number of values "
             "per line as the file's layout, and it skips numeric lines with a "
-            "different count, naming them by line. A header table or a limits row "
+            "different count, naming the first three by line. A header table or a limits row "
             "usually causes this. If a skipped line was a real measurement, the file "
             "mixes layouts. Re-export it with the same number of values on every row. "
-            "The same reader also names, by line, each line between the first and the "
-            "last data row that does not read as a row of numbers, such as '10.2 n/a'. "
+            "The same reader also names, by line, the first three lines between the "
+            "first and the last data row that do not read as a row of numbers, such as "
+            "'10.2 n/a'. "
             "Text above the data is a header and text below it a footer, and both are "
             "skipped without a report. A line inside the data is a lost point or a "
-            "note, and the reader cannot tell which."
+            "note, and the reader cannot tell which. The message and `where` name "
+            "three and count the rest; a dropped row is not in the pattern, so the "
+            "others are found in the file."
         ),
     ),
     "PATTERN_SCAN_REVERSED": HelpEntry(
@@ -4529,8 +4551,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "one. Zero claims an exact intensity and a negative esd has no meaning, so "
             "neither gives a weight. These points are left out of the fit, and the "
             "file's numbers are kept as written. The message counts them, says how "
-            "many record an intensity of zero and gives their 2θ; the code's value is "
-            "the count. A column with no positive esd at "
+            "many record an intensity of zero and gives the 2θ (flight time on a "
+            "time-of-flight pattern) of their first three runs, as `where` does; "
+            "the code's value is the count, and the pattern's `sigma` finds every "
+            "one. A column with no positive esd at "
             "all is not read, and the Poisson σ = √max(y, 1) is used instead. Where "
             "the points are channels that counted zero, and the writer computed "
             "σ = √0, read the file with `nonpositive_sigma='poisson'` to keep them at "
@@ -6940,9 +6964,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "keyed by path: an unstated geometry, a polarisation held at 0.5 or 0.99, a "
             "Kα2/Kα1 ratio held at 0.5. Only the value is checked, so a value you typed "
             "that equals one of these is listed too. A refined value is measured and "
-            "never listed. Empty when no held value equals a default; `None` when not "
-            "recorded: a result stored before the field, or a joint fit's, which does "
-            "not record it yet."
+            "never listed. Empty when no held value equals a default; `None` for a "
+            "result stored before the field. A joint fit lists every pattern's, a "
+            "pattern's own keyed `pattern.<h>.` and a shared one bare, as in "
+            "`parameters`."
         ),
     ),
     "RefinementResult.restraints": HelpEntry(

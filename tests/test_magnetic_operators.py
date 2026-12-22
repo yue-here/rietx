@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import dataclasses
 import random
+import re
 from fractions import Fraction
 
 import numpy as np
@@ -69,6 +70,7 @@ from rietx.crystallography.magnetic.operators import (
     moment_to_cartesian,
     parse_transform,
 )
+from rietx.schemas.structure import MagneticSymmetry
 
 # ---------------------------------------------------------------------------
 # operator lists transcribed from the published record, not generated here
@@ -497,6 +499,54 @@ def test_uni_bns_and_og_numbers_reach_the_same_group():
     assert magnetic_group(by_uni.og_number).all_operations() == \
         by_uni.all_operations()
     assert magnetic_group("1159").all_operations() == by_uni.all_operations()
+
+
+# Campbell, Stokes, Perez-Mato & Rodriguez-Carvajal (2022), Acta Cryst. A78, 99,
+# supporting information Table S2 (1651 rows, in BNS order); the row for MnF2 is
+# row 1159: BNS_MSG_num 136.499, BNS_MSG_symb P4_2'/mnm', OG_MSG_num 136.5.1156.
+_PUBLISHED_ROW = {"serial": 1159, "bns": "136.499", "og": "136.5.1156"}
+
+
+def _number_literals(text):
+    """The group-number literals a piece of prose offers: a quoted or
+    back-quoted number (``"136.499"``, ``'1159'``) and ``magnetic_symmetry=N``."""
+    quoted = re.findall(r"""[`"']\s*(\d+(?:\.\d+)*)\s*[`"']""", text)
+    return quoted + re.findall(r"magnetic_symmetry=(\d+)", text)
+
+
+def _refusal_message():
+    with pytest.raises(ValueError, match="never a Shubnikov symbol") as caught:
+        magnetic_group("P4_2'/mnm'")
+    return str(caught.value)
+
+
+@pytest.mark.parametrize("where, text", [
+    ("magnetic_group docstring", lambda: magnetic_group.__doc__),
+    ("_accept_a_number docstring",
+     lambda: MagneticSymmetry._accept_a_number.__doc__),
+    ("the refusal message", _refusal_message),
+])
+def test_every_example_number_resolves_and_names_one_group(where, text):
+    """A number offered as an example is a number that works, and numbers
+    offered as the same group are the same group (published table above)."""
+    literals = _number_literals(text())
+    assert literals, f"no example number found in {where}"
+    groups = []
+    for literal in literals:
+        spec = int(literal) if literal.isdigit() else literal
+        groups.append(magnetic_group(spec))
+        assert MagneticSymmetry.model_validate(spec).uni_number == groups[-1].uni_number
+    assert {(g.bns_number, g.og_number) for g in groups} == \
+        {(_PUBLISHED_ROW["bns"], _PUBLISHED_ROW["og"])}, (where, literals)
+    assert len({g.all_operations() for g in groups}) == 1
+
+
+def test_the_published_row_is_what_the_number_route_resolves():
+    for spec in (_PUBLISHED_ROW["serial"], str(_PUBLISHED_ROW["serial"]),
+                 _PUBLISHED_ROW["bns"], _PUBLISHED_ROW["og"]):
+        group = magnetic_group(spec)
+        assert (group.bns_number, group.og_number) == \
+            (_PUBLISHED_ROW["bns"], _PUBLISHED_ROW["og"])
 
 
 def test_a_shubnikov_symbol_is_refused_by_name_not_guessed():

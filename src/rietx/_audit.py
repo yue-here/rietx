@@ -193,6 +193,8 @@ NOT_WALKED: dict[str, str] = {
     "_about.py": "the distribution's names, format tokens and state directory",
     "_audit.py": "this table",
     "_display.py": "the widths of printed displays, which read fields and compute nothing",
+    "_http.py": ("how long the local servers wait for a client to close: nginx's two defaults, "
+                 "which reach no fit"),
     "_writer.py": ("who is writing a project: a lock file and a process id, with no number "
                    "that reaches a fit"),
     "_nearmiss.py": "difflib's own 0.6 cutoff, ranking the names a 'did you mean' error offers",
@@ -934,7 +936,7 @@ ROWS: tuple[Row, ...] = (
         responds=("note that positions refine under the file's own group and why the parent "
                   'could not carry them; nothing to do')),
     Row("CIF_MAGNETIC_NUMBER_MISMATCH", "code", tier=1, ambiguity=3,
-        evidence=('read the raise site at magcif.py:676-725 (_check_stated_numbers): fires '
+        evidence=('read the raise site at magcif.py:875-937 (_check_stated_numbers): fires '
                   'exactly when a stated _space_group_magn.number_BNS or number_OG differs from '
                   "the numbers spglib identifies for the file's own operator and centring lists; "
                   "the operators' numbers are stored and a stated name_BNS beside a contradicted "
@@ -977,10 +979,10 @@ ROWS: tuple[Row, ...] = (
         grounds=("Arithmetic: two counts of one site's free moment components compared exactly; "
                  "the model always takes the operators' subspace.")),
     Row("CIF_MAGNETIC_UNIDENTIFIED", "code", tier=1, ambiguity=1,
-        evidence=('a record of an absence: read the raise site at magcif.py:2041-2048; fires '
+        evidence=('a record of an absence: read the raise site at magcif.py:2385-2392; fires '
                   'exactly when MagneticSymmetry.uni_number is None, i.e. operators.identify '
                   "could not match the operator list to one of the 1651 groups in spglib's "
-                  'database (three are missing from spglib 2.7.0, magcif.py:619-624); no value '
+                  'database (three are missing from spglib 2.7.0, magcif.py:781-783); no value '
                   'is changed or chosen. No test names the code (grep of tests/, 2026-11-17).'),
         grounds=('Arithmetic: a database lookup that finds nothing leaves the field empty and '
                  'says so.'),
@@ -1886,6 +1888,19 @@ ROWS: tuple[Row, ...] = (
                   "source, so a stored node holding another value is read as the source and "
                   "no number the history produced moves; fires past the table's own "
                   "tolerance only, the size it now refuses (WP-2150)")),
+    Row("HISTORY_CLASHING_STEP_SKIPPED", "code", tier=1, ambiguity=3,
+        response="warning",
+        responds=("check that the loaded step is the one you meant before quoting a cell, a "
+                  "fraction or any other value from a step the message names: the file "
+                  "cannot say which program made it"),
+        scope=("all",),
+        evidence=("a statement about the file: fires exactly when RefinementTree.load meets "
+                  "two unequal node lines under one id in the loaded tree, one note per log "
+                  "naming each step left out and its line. Which step is wanted is not in "
+                  "the file. Load, not raise, is the maintainer's ruling of 2026-11-03 (old "
+                  "files must always open). The later line, because the file's last step is "
+                  "always the later of its number, so the history resumes at the last step "
+                  "written. Nothing is deleted (WP-2407)")),
     Row("HISTORY_EARLIER_TREE_SKIPPED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("check that the loaded tree is the run you meant before quoting a cell, a "
@@ -5686,6 +5701,15 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-24"),
     Row("rietx.io.formats.base.HEAD_BYTES", "constant", value=4096),
     Row("rietx.io.formats.base.INTEGRAL_TOL", "constant", value=0.001),
+    Row("rietx.io.formats.base.NAMED_RUNS", "constant", tier=1, value=3,
+        evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): how many runs or "
+                  "lines PATTERN_ROWS_DROPPED, PATTERN_SIGMA_NONPOSITIVE and "
+                  "PATTERN_INTENSITY_NOT_COUNTS name, the first in order, in the message and "
+                  "in where alike; where and the series tally (SeriesResult.code_counts) "
+                  "keep only those, the message counts the rest and value counts every point "
+                  "or row (WP-2373). The read pattern and the level do not move. tests/"
+                  "test_readers_robust.py::test_separate_runs_are_named_three_at_a_time and "
+                  "::test_a_long_where_names_what_the_message_names")),
     Row("rietx.io.formats.dif._MIN_ROWS", "constant", value=3),
     Row("rietx.io.formats.fullprof_ins0._MIN_POINTS", "constant", tier=1, value=4,
         evidence=("the format's own rule: FullProf's Ins = 0 code skips a line whose three "
@@ -10280,6 +10304,12 @@ ROWS: tuple[Row, ...] = (
         value=1,
         evidence=("arithmetic: names the two repairs the message's finding admits and "
                   "the verb that refuses until they are made; picks neither")),
+    Row("HISTORY_CLASHING_STEP_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
+        value=1,
+        evidence=("arithmetic: names the kept lines, and a copy of the file without them "
+                  "loads each step left out with its own values; a number held three times "
+                  "is said again on that copy. Which program made a step the copy cannot "
+                  "say either, and the help entry says so")),
     Row("HISTORY_EARLIER_TREE_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the skipped tree's line range, which is the whole of "

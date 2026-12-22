@@ -107,7 +107,7 @@ template line):
 
 ## Handover log
 
-- **2026-12-22** — PR #1383, approved by Yue, lands in the stack on PR #2397.
+- **2026-12-22** — PR #1383, approved by Yue, lands in the stack on PR #2410.
 
 - **2026-11-03** — `suggest` no longer recommends a parameter its bounds
   will not let move. A candidate is scored by the drop in χ² it can reach

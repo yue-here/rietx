@@ -320,7 +320,7 @@ npm --prefix gui test
 ## Handover log
 
 - **2026-12-20** — the label allow-list of question 2, by a ghostshift runner; PR #2421, which
-  lands in the stack on PR #2397 (2026-12-22). An
+  lands in the stack on PR #2410 (2026-12-22). An
   atom label is now ASCII letters, digits and `_`, with at least one character that is not a
   digit, as Yue ruled on 2026-12-11. A phase built in python refuses any other label, and every
   structure reader renames one (`O(1)` to `O_1_`, `C1'` to `C1_`, a space or a non-ASCII letter

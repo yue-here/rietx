@@ -65,6 +65,7 @@ from pathlib import Path
 
 from .. import runs as runs_mod
 from .._about import DIST_NAME, PROJECT_SUFFIX, RUNS_DIR_NAME, STATE_DIR_NAME
+from .._http import LingeringClose
 from ..viz import theme as theme_mod
 from ..viz.chart import CHART_DIR, CHART_FILES
 
@@ -182,7 +183,7 @@ class _RunIndex:
             return self._runs
 
 
-class _Handler(http.server.SimpleHTTPRequestHandler):
+class _Handler(LingeringClose, http.server.SimpleHTTPRequestHandler):
     """Routes, and a static fallback rooted at the scanned directory.
 
     The fallback is what keeps ``rietx watch live/`` working for anything that

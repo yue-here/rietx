@@ -135,6 +135,7 @@ from .refine import (
     _harmonic_diagnostics,
     _held_scale_phases,
     _hold_diagnostics,
+    _instrument_at_defaults,
     _instrument_held,
     _instrument_width_held_diagnostics,
     _judge_magnetic_groups,
@@ -3869,6 +3870,9 @@ class JointRefinement:
             # where nothing was screened, the single fit's empty state
             identifiability=_joint_identifiability(
                 outcome, mt.free_paths, absorption_table, peak_table),
+            # every pattern's held package defaults, keyed as the rows
+            # above: ``pattern.<h>.`` for a pattern's own (WP-2369)
+            instrument_at_defaults=_joint_instrument_at_defaults(models, mt),
             # the declared coefficients in user units at the reference, read
             # off pattern 0's slice of the joint covariance (a coefficient
             # is shared, so its marginal is the joint one), and each equation with
@@ -4334,6 +4338,31 @@ def _specimen_path(mtable, h: int, path: str) -> str:
 
 #: an ADP finding's subject: a site, not an entry
 _ADP_SITE = re.compile(r"phases\.\d+\.atoms\.\d+")
+
+
+def _joint_instrument_at_defaults(models, mtable) -> dict[str, float | str]:
+    """Each pattern's held package defaults, as the joint result spells them.
+
+    :func:`~rietx.refine._instrument_at_defaults` asked of each pattern's own
+    model and table, since each pattern has its own instrument (WP-2369,
+    #1409 item 6).  A per-pattern row is ``pattern.h.``-scoped and a shared
+    one bare, listed once, by the first pattern whose table holds it: a held
+    shared row need not be in pattern 0's table (a Kα2 weight declared shared
+    where pattern 0 has one line), and reading pattern 0 alone dropped it.
+    The geometry is no table entry, so no declaration can share it, and its
+    key is always scoped.  :meth:`RefinementResult.for_pattern` hands
+    pattern ``h`` its own keys, unscoped.
+    """
+    out: dict[str, float | str] = {}
+    for h, (model, table) in enumerate(zip(models, mtable.tables, strict=True)):
+        entries = {e.path: e for e in table.entries}
+        for path, value in _instrument_at_defaults(model, table).items():
+            entry = entries.get(path)
+            if entry is not None and _row_shared(mtable, entry):
+                out.setdefault(path, value)
+            else:
+                out[f"pattern.{h}.{path}"] = value
+    return out
 
 
 def _specimen_once(mtable, models, check) -> list[GuardFinding]:
