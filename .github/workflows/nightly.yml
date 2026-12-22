@@ -29,6 +29,8 @@ name: nightly
 #   capture machine, and close is all it gets — it reports the golden
 #   comparison and fails only if the goldens skip (see that step's comment).
 #   The fast suite only: the slow acceptance is already covered on Linux.
+# * `frozen` freezes one fit with the PyInstaller hook rietx ships, on
+#   Linux and Windows, the only run of that hook anywhere (WP-2384).
 # * `torch` is an independent opinion in the Jacobian-agreement matrix
 #   (WP-0408), not a supported runtime.
 
@@ -144,6 +146,53 @@ jobs:
         run: .venv/Scripts/python -m tests.record_environment
       - name: Fast suite
         run: .venv/Scripts/python -m pytest -n auto --dist loadgroup -m "not slow"
+
+  frozen:
+    name: frozen one-fit (${{ matrix.os }})
+    # rietx ships a PyInstaller hook (src/rietx/__pyinstaller/, WP-1950), and
+    # this job is the only thing that runs it. It builds the wheel, installs
+    # it and PyInstaller into a clean venv (the wheel, never -e, since the
+    # wheel is what an application installs), freezes tests/frozen_fit.py, and runs the frozen app from an empty
+    # directory with RIETX_RUNS_DIR set. The script exits non-zero unless the
+    # compiled kernels ran, the provenance stamps the version this venv
+    # installed, and the one run landed under that root (WP-2384, issue #1651).
+    # PyInstaller is unpinned, as an application freezing rietx today would
+    # install it; the log names the version.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Build the wheel
+        run: uv build --wheel -o dist
+      - name: Install the wheel and PyInstaller into a clean venv
+        run: |
+          uv venv freeze-env --python 3.13
+          uv pip install --python freeze-env dist/rietx-*.whl pyinstaller
+          if [ "$RUNNER_OS" = Windows ]; then bin=freeze-env/Scripts; exe=.exe; else bin=freeze-env/bin; exe=; fi
+          echo "BIN=$bin" >> "$GITHUB_ENV"
+          echo "EXE=$exe" >> "$GITHUB_ENV"
+          "$bin/python" -c "import importlib.metadata as m; print('rietx', m.version('rietx'), 'pyinstaller', m.version('pyinstaller'))"
+      - name: Freeze tests/frozen_fit.py
+        run: |
+          "$BIN/pyinstaller" --noconfirm --onedir --name frozen_fit \
+            --distpath "$RUNNER_TEMP/app" --workpath "$RUNNER_TEMP/build" \
+            --specpath "$RUNNER_TEMP/spec" tests/frozen_fit.py
+          du -sh "$RUNNER_TEMP/app/frozen_fit"
+      - name: Run the frozen fit from an empty directory
+        run: |
+          version=$("$BIN/python" -c "import importlib.metadata as m; print(m.version('rietx'))")
+          mkdir "$RUNNER_TEMP/work" "$RUNNER_TEMP/runs"
+          cd "$RUNNER_TEMP/work"
+          RIETX_RUNS_DIR="$RUNNER_TEMP/runs" "$RUNNER_TEMP/app/frozen_fit/frozen_fit$EXE" \
+            --expect-version "$version"
 
   macos:
     name: macOS (goldens' capture platform)
