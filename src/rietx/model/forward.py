@@ -6212,18 +6212,19 @@ def _modulation_satellites(phase, cell, lam_gen: float, hi_eff: float,
 def _compiled_modulation(phase, ip: int, refl) -> CompiledModulation | None:
     """The phase's :class:`CompiledModulation` over the merged list, or
     ``None`` where it declares no modulation (N-W4a)."""
-    from ..schemas.common import Parameter
+    from ..schemas.modulation import lambda_parameters
 
     mod = getattr(phase, "modulation", None)
     if mod is None:
         return None
     line = mod.vector.vector()
     rational = np.array([float(c) for c in line.rational], dtype=np.float64)
+    named = {j: path for j, path, _p in lambda_parameters(f"phases.{ip}", phase)}
     paths, free = [], []
     for j, (lam, f) in enumerate(zip(mod.vector.lambdas, line.free, strict=True)):
         fv = np.asarray(f, dtype=np.float64)
-        if isinstance(lam, Parameter):
-            paths.append(f"phases.{ip}.modulation.vectors.0.lambdas.{j}")
+        if j in named:
+            paths.append(named[j])
             free.append(fv)
         else:
             rational = rational + float(Fraction(lam)) * fv

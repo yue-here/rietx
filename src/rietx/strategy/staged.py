@@ -21,6 +21,7 @@ from typing import Literal
 
 from .._nearmiss import check_choice, did_you_mean
 from ..schemas.common import Mode
+from ..schemas.modulation import LAMBDA_GLOB
 from ..schemas.pattern import is_tof_model
 
 # INTERMEDIATE_FTOL, INTERMEDIATE_LORENTZ_WINDOW_TOL, CORRELATION_GUARD,
@@ -56,7 +57,7 @@ _DISPLACEMENT_GLOBS = ["phases.*.atoms.*.biso", "phases.*.atoms.*.adp.*"]
 #: What a preset's cell stage frees: the cell, and a modulated phase's real λ
 #: on its declared line (N-W4a), which places the satellites as the cell places
 #: the main reflections.  The second glob matches nothing on any other phase.
-_CELL_GLOBS = ("phases.*.cell.*", "phases.*.modulation.vectors.*.lambdas.*")
+_CELL_GLOBS = ("phases.*.cell.*", LAMBDA_GLOB)
 
 
 #: pydantic's *instance* surface — what a caller reaches for on any other object

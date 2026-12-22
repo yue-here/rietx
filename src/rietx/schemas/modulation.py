@@ -93,6 +93,24 @@ WAVE_FUNCTIONS_NOT_BUILT: dict[str, str] = {
                 "factor's quadrature integrates (N-W6, not built)",
 }
 
+#: The parameter-table family of a modulation's real λ: the stored form's own
+#: dot-path, which the table, the forward model, the preset cell stages and
+#: the help registry all read from here.
+LAMBDA_GLOB = "phases.*.modulation.vectors.*.lambdas.*"
+
+
+def lambda_parameters(base: str, phase) -> list:
+    """``(j, path, Parameter)`` for each real λ of ``phase``'s modulation, its
+    path under ``base`` (``"phases.0"``): one per free direction j of the
+    line, in its order.  An exact λ (a fraction string) is not a parameter."""
+    mod = getattr(phase, "modulation", None)
+    if mod is None:
+        return []
+    return [(j, f"{base}.modulation.vectors.{iv}.lambdas.{j}", lam)
+            for iv, vec in enumerate(mod.vectors)
+            for j, lam in enumerate(vec.lambdas) if isinstance(lam, Parameter)]
+
+
 #: The help codes of the refusals this module raises.
 MODULATION_CODES: tuple[str, ...] = (
     "MODULATION_MORE_THAN_ONE_VECTOR",

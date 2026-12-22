@@ -1493,17 +1493,11 @@ def child_cell_block(base: str, phase, parent_sg, p_matrix, basis,
 
 
 def _modulation_parameters(base: str, phase):
-    """``(j, path, Parameter)`` for each real λ of the phase's modulation
-    (N-W4a): ``{base}.modulation.vectors.0.lambdas.{j}``, the line's free
-    direction j.  An exact λ (a fraction string) is not a parameter."""
-    from ..schemas.common import Parameter
+    """N-W4a: the table rows of a modulation's real λ (``schemas.modulation``)."""
+    from ..schemas.modulation import lambda_parameters
 
-    mod = getattr(phase, "modulation", None)
-    if mod is None:
-        return []
-    return [(j, f"{base}.modulation.vectors.{iv}.lambdas.{j}", lam)
-            for iv, vec in enumerate(mod.vectors)
-            for j, lam in enumerate(vec.lambdas) if isinstance(lam, Parameter)]
+    return lambda_parameters(base, phase)
+
 
 class ParameterTable:
     """The tree-to-flat-θ machinery behind a fit — internal, not the agent surface.
