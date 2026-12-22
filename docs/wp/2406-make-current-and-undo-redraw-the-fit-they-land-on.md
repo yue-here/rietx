@@ -1,6 +1,6 @@
 # WP-2406 — Make current and ⌘Z redraw the fit they land on
 
-Milestone: gui-overhaul · Status: ⬜
+Milestone: gui-overhaul · Status: 🔄 2026-12-22 — claimed by @yue-here
 Depends on: —
 Priority: P3 2026-12-20 — a view over what the history already holds; a fit or an evaluate redraws it today
 
