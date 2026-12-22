@@ -4430,9 +4430,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PATTERN_INTENSITY_BASIS_UNKNOWN": HelpEntry(
         title="A flight-time file did not say what a channel holds",
         description=(
-            "This is a time-of-flight bank, and nothing in the file says whether a "
+            "This is a time-of-flight bank, and the file does not settle whether a "
             "channel holds the counts it recorded or those counts already divided by "
-            "the channel width. The two differ by the width W(T), which grows with the "
+            "the channel width: it says nothing usable, or, in a NeXus/HDF5 file, the "
+            "signal's unit and the axis's `@distribution` flag disagree, and the "
+            "message quotes both. The two differ by the width W(T), which grows with the "
             "flight time on most banks. That is a slope across the bank, not a scale, "
             "and a displacement parameter pays for it if it is wrong. Set "
             "`pattern.intensity_basis` by hand from how the bank was reduced: "

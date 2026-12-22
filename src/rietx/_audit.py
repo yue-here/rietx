@@ -2314,7 +2314,10 @@ ROWS: tuple[Row, ...] = (
                   "declared flight-time pattern's signal states no unit, one naming no count, "
                   "or one with a time word the reading does not understand (counts us, "
                   "counts/ms; io/formats/base.py basis_from_unit; the .xy reader shares "
-                  "that reading and leaves the saying to the fit's refusal), and leaves "
+                  "that reading and leaves the saying to the fit's refusal), or when that "
+                  "unit contradicts the axis's @distribution flag (hdf5.py _distribution: "
+                  "counts with 1, a count per us with 0; the file states one fact twice and "
+                  "neither statement is taken, #2328), and leaves "
                   "intensity_basis None; "
                   "it tests no value, a count per channel and a count per us being both "
                   "plausible positive reals, and changes nothing in the read: which one the "
@@ -10539,7 +10542,9 @@ ROWS: tuple[Row, ...] = (
                   "arithmetic: names the field a fit of the bank refuses to run without "
                   "and both of its values, with what tells them apart (whether the export "
                   "multiplied by the bin width); ranks neither, the answer being how the "
-                  "bank was reduced, and moves nothing")),
+                  "bank was reduced, and moves nothing. Beside a @distribution flag the "
+                  "hdf5.py site adds that a 'density' with no esds needs pattern.sigma, "
+                  "the fallback sqrt(max(y, 1)) being a count's error")),
     Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=8,
         evidence=('eight sites, all the same advice: export the scan in counts, or supply the esds '
                   '(base.py sigma_by_arithmetic, brml.py:332, gsas.py:1162, uxd.py:219, xrdml.py:311, 324; '
