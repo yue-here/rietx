@@ -20,8 +20,6 @@
    "stated_use": "line position and line shape",
    "certificate": "https://tsapps.nist.gov/srmext/certificates/archives/640c.pdf",
    "size_nm": 1400.0,
-   "size_quantiles_nm": null,
-   "microstrain": null,
    "own_width": "FWHM = 0.0065(5)/cos θ + 0.0086(6)·tan θ degrees at Cu Kα, a mean crystal size of 1.4 µm and a microstrain (information values).",
    "fwhm_deg": {
     "wavelength": 1.5405929,
@@ -55,8 +53,6 @@
    "stated_use": "line position and line shape",
    "certificate": "https://tsapps.nist.gov/srmext/certificates/archives/640d.pdf",
    "size_nm": 600.0,
-   "size_quantiles_nm": null,
-   "microstrain": null,
    "own_width": "Domain size about 0.6 µm. Lorentzian, no strain broadening found (information values).",
    "atoms": [
     [
@@ -86,8 +82,6 @@
    "stated_use": "line position and line shape",
    "certificate": "https://tsapps.nist.gov/srmext/certificates/archives/640e.pdf",
    "size_nm": 400.0,
-   "size_quantiles_nm": null,
-   "microstrain": null,
    "own_width": "Mean volume-weighted domain size about 0.4 µm. Lorentzian, no strain broadening found (information values).",
    "atoms": [
     [
@@ -117,8 +111,6 @@
    "stated_use": "line position and line shape",
    "certificate": "https://tsapps.nist.gov/srmext/certificates/archives/640f.pdf",
    "size_nm": 400.0,
-   "size_quantiles_nm": null,
-   "microstrain": null,
    "own_width": "Mean volume-weighted domain size about 0.4 µm. Lorentzian, no strain broadening found (information values).",
    "atoms": [
     [
@@ -148,8 +140,6 @@
    "stated_use": "line position and line shape",
    "certificate": "https://tsapps.nist.gov/srmext/certificates/640g.pdf",
    "size_nm": null,
-   "size_quantiles_nm": null,
-   "microstrain": null,
    "own_width": "The certificate states no size and no strain.",
    "atoms": [
     [
@@ -179,8 +169,6 @@
    "stated_use": "line position and line shape",
    "certificate": "https://tsapps.nist.gov/srmext/certificates/archives/660a.pdf",
    "size_nm": 2000.0,
-   "size_quantiles_nm": null,
-   "microstrain": null,
    "own_width": "Domain size 2.0 µm. Lorentzian, no strain broadening found (information values).",
    "uncertainty": "95 % interval without systematic error",
    "atoms": [
@@ -217,8 +205,6 @@
    "stated_use": "line position and line shape",
    "certificate": "https://tsapps.nist.gov/srmext/certificates/660c.pdf",
    "size_nm": 800.0,
-   "size_quantiles_nm": null,
-   "microstrain": null,
    "own_width": "Mean volume-weighted domain size about 0.8 µm. Lorentzian, no strain broadening found (information values).",
    "atoms": [
     [
@@ -259,13 +245,7 @@
    "stated_use": "internal standard for quantitative phase analysis",
    "certificate": "https://tsapps.nist.gov/srmext/certificates/674b.pdf",
    "size_nm": null,
-   "size_quantiles_nm": [
-    5.3,
-    15.5,
-    45.4
-   ],
-   "microstrain": null,
-   "own_width": "Spherical crystallites, log-normal in diameter, with 10, 50 and 90 % by mass below 5.3, 15.5 and 45.4 nm (information values); no strain detected.",
+   "own_width": "Table 6 gives spherical crystallites, log-normal in diameter, with 10, 50 and 90 % by mass below 5.3, 15.5 and 45.4 nm (information values); no strain detected. Not applied as a width: the certificate's own line list contradicts the same table for TiO2.",
    "atoms": [
     [
      "Zn",
@@ -305,13 +285,7 @@
    "stated_use": "internal standard for quantitative phase analysis",
    "certificate": "https://tsapps.nist.gov/srmext/certificates/674b.pdf",
    "size_nm": null,
-   "size_quantiles_nm": [
-    0.8,
-    3.6,
-    16.7
-   ],
-   "microstrain": 0.00017,
-   "own_width": "Spherical crystallites, log-normal in diameter, with 10, 50 and 90 % by mass below 0.8, 3.6 and 16.7 nm (information values); microstrain 0.00017.",
+   "own_width": "Table 6 gives spherical crystallites, log-normal in diameter, with 10, 50 and 90 % by mass below 0.8, 3.6 and 16.7 nm (information values); microstrain 0.00017. Not applied as a width: the same certificate lists separate intensities for rutile lines 0.8° apart, which crystallites this small would merge.",
    "atoms": [
     [
      "Ti",
@@ -351,13 +325,7 @@
    "stated_use": "internal standard for quantitative phase analysis",
    "certificate": "https://tsapps.nist.gov/srmext/certificates/674b.pdf",
    "size_nm": null,
-   "size_quantiles_nm": [
-    73.4,
-    122.4,
-    204.2
-   ],
-   "microstrain": 0.0001,
-   "own_width": "Spherical crystallites, log-normal in diameter, with 10, 50 and 90 % by mass below 73.4, 122.4 and 204.2 nm (information values); microstrain 0.00010.",
+   "own_width": "Table 6 gives spherical crystallites, log-normal in diameter, with 10, 50 and 90 % by mass below 73.4, 122.4 and 204.2 nm (information values); microstrain 0.00010. Not applied as a width: the certificate's own line list contradicts the same table for TiO2.",
    "atoms": [
     [
      "Cr",
@@ -393,13 +361,7 @@
    "stated_use": "internal standard for quantitative phase analysis",
    "certificate": "https://tsapps.nist.gov/srmext/certificates/674b.pdf",
    "size_nm": null,
-   "size_quantiles_nm": [
-    11.4,
-    31.9,
-    88.6
-   ],
-   "microstrain": null,
-   "own_width": "Spherical crystallites, log-normal in diameter, with 10, 50 and 90 % by mass below 11.4, 31.9 and 88.6 nm (information values); no strain detected.",
+   "own_width": "Table 6 gives spherical crystallites, log-normal in diameter, with 10, 50 and 90 % by mass below 11.4, 31.9 and 88.6 nm (information values); no strain detected. Not applied as a width: the certificate's own line list contradicts the same table for TiO2.",
    "atoms": [
     [
      "Ce",
@@ -439,8 +401,6 @@
    "stated_use": "internal standard for quantitative phase analysis",
    "certificate": "https://tsapps.nist.gov/srmext/certificates/676a.pdf",
    "size_nm": null,
-   "size_quantiles_nm": null,
-   "microstrain": null,
    "own_width": "The certificate states no size and no strain.",
    "atoms": [
     [

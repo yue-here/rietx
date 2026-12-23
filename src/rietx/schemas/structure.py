@@ -26,7 +26,14 @@ import re
 from collections.abc import Sequence
 from typing import Any, ClassVar, Literal
 
-from pydantic import Field, PrivateAttr, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    Field,
+    PrivateAttr,
+    ValidationInfo,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 
 from .common import (
     SCHEMA_VERSION,
@@ -1933,9 +1940,9 @@ class Phase(_InheritsDeclaredDefaults):
         default_factory=lambda: Parameter(value=0.0, min=0.0, unit="deg")
     )
     # A certified standard's stated size (``crystallography.standards.OwnWidth``),
-    # waiting for a wavelength to become ``lor_size`` (``with_own_width``
-    # there).  Private, so no document stores it; ``None`` on every other phase
-    # and once written.
+    # which ``with_own_width`` there writes as ``lor_size`` once a wavelength is
+    # known.  Private, so no document stores it: a dump made before that warns
+    # (``Structure._dump_phases``).  ``None`` on every other phase.
     _own_width: Any = PrivateAttr(default=None)
     # WP-1343.  The **magnetic** component's own extra Lorentzian broadening,
     # in the same deg-2θ units and under the same two laws as the pair above:
@@ -2642,6 +2649,16 @@ class Structure(Base):
     """
 
     phases: list[Phase]
+
+    @field_serializer("phases", mode="wrap")
+    def _dump_phases(self, phases, handler):
+        """The phases as stored, warning where a standard's size is not yet on them."""
+        if any(getattr(p, "_own_width", None) is not None for p in phases):
+            from ..crystallography.standards import warn_unwritten_width
+
+            warn_unwritten_width(phases)
+        return handler(phases)
+
     #: The schema this model's refine settings were written under (WP-2341,
     #: D3).  A stored model without one, or older than
     #: :data:`~rietx.schemas.common.VARY_SETTING_SINCE`, has every ``vary``
@@ -2817,15 +2834,17 @@ class Structure(Base):
 
         The crystallite size and strain the certificate states are fixed too,
         so a calibration does not give the standard's own width to the
-        instrument.  ``lor_strain`` is set here.  ``lor_size`` depends on the
-        wavelength and is set when the structure meets an instrument, in
+        instrument, and the result names them (``STANDARD_WIDTH_HELD``).
+        ``lor_strain`` is set here.  ``lor_size`` depends on the wavelength and
+        is set when the structure meets an instrument, in
         :class:`~rietx.Refinement` or :class:`~rietx.JointRefinement`; a copy
-        made through JSON before then loses it.  NIST gives both as
-        information values, without an uncertainty for the size.  For SRM 674b
-        it gives a size distribution, and the width is the Lorentzian of the
-        same area and height; free ``lor_size`` where that misfits.
+        dumped before then loses it, with a warning.  NIST gives both as
+        information values, without an uncertainty for the size.
         ``own_width=False`` leaves both at zero and to the plan, as for any
-        other structure.  SRM 640g and 676a state neither.
+        other structure.  So do SRM 640g and 676a, whose certificates state
+        neither, and SRM 674b: its certificate gives crystallite sizes that its
+        own line list contradicts, so they are quoted in
+        ``capabilities().standards`` and not applied.
 
         The displacement parameters start at the package's default and refine.
         For a standard of your own, build a :class:`Structure` and fix its cell.
