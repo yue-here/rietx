@@ -793,7 +793,7 @@ def test_a_sharp_line_beside_a_broad_magnetic_one_is_read_on_its_own(
 @pytest.mark.parametrize("gap", [1e-5, -1e-5])
 def test_a_weak_impurity_beside_a_broad_magnetic_line_decides_the_same_either_side(
         gap):
-    """Defect review of #2449, D2(a): the magnetic line broadened
+    """Found reviewing #2449: the magnetic line broadened
     (FWHM 0.56), a weak sharp impurity 1e-5 deg either side, and a strong
     nuclear line 0.12 deg above.  The first member's width set the radius, so
     the impurity below was silent and above it fired.  Within 0.4 of the
@@ -808,7 +808,7 @@ def test_a_weak_impurity_beside_a_broad_magnetic_line_decides_the_same_either_si
 
 
 def test_the_order_of_the_phases_decides_nothing_when_widths_differ():
-    """Defect review of #2449, D2(b): a broad and a sharp magnetic phase on
+    """Found reviewing #2449: a broad and a sharp magnetic phase on
     exactly one position and a strong nuclear line 0.12 deg above.  Listing
     the broad phase first set the radius to 0.22 deg and swallowed the strong
     line (silent); listing the sharp one first fired.  Both orders give the
@@ -828,7 +828,7 @@ def test_the_order_of_the_phases_decides_nothing_when_widths_differ():
 
 @pytest.mark.parametrize("gap", [1e-5, -1e-5])
 def test_a_faint_line_one_radius_away_does_not_cut_a_coinciding_pair(gap):
-    """Defect review of #2449, D3: a faint magnetic phase 5e-6 deg inside one
+    """Found reviewing #2449: a faint magnetic phase 5e-6 deg inside one
     radius below the magnetic (0 0 1) and a strong nuclear line 1e-5 deg either
     side of it.  The radius ran from the group's first member, so the strong
     line below made one line of three (silent) and above it a pair cut apart
@@ -845,7 +845,7 @@ def test_a_faint_line_one_radius_away_does_not_cut_a_coinciding_pair(gap):
 
 @pytest.mark.parametrize("scale", [0.0027, 0.0025, 0.002])
 def test_a_group_is_seen_as_a_whole_not_member_by_member(scale):
-    """Defect review of #2449, D6: two magnetic phases on one position, each at
+    """Found reviewing #2449: two magnetic phases on one position, each at
     t just under 3 (the bar), have the same summed profile as one phase at
     twice the scale (t about 5), which fires.  Each was tested alone first and
     dropped, so the pair was silent.  The pair's t is the sum's."""
@@ -888,7 +888,7 @@ def _fit_phases(make, mode, seed=SEED):
 @pytest.mark.parametrize("mode", ["lebail", "pawley"])
 @pytest.mark.parametrize("seed", [1, SEED])
 def test_a_line_with_no_known_share_neither_anchors_nor_is_called_magnetic(mode, seed):
-    """Defect review of #2449, D1: the weak impurity's (0 0 1) 1e-5 deg either
+    """Found reviewing #2449: the weak impurity's (0 0 1) 1e-5 deg either
     side of the magnetic (0 0 1), fitted in Le Bail or Pawley mode.  The fit
     puts the whole line's intensity on one of the two phases and none on the
     other, and which one is not in the data, so the answer flipped with a
