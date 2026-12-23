@@ -383,14 +383,22 @@ TOPAS integrates whole Lorentzian tails and rietx's windows keep 98 % of a peak'
 | --- | --- |
 | `xdd` | `rx.read_pattern` |
 | `lam`, `la`, `lo`, `lh` | `instrument.source.lines.*` |
-| `bkg` | `BackgroundChebyshev` |
+| `bkg` with n terms | `BackgroundChebyshev` with n terms |
 | `th2_offset` | `instrument.zero_shift`, `instrument.geometry.sample_displacement` |
+| `Zero_Error` | `instrument.zero_shift`, with the same sign |
+| `Specimen_Displacement`, `Radius(Rs)` | `instrument.geometry.sample_displacement` in mm with the same sign, and `goniometer_radius_mm` = `Rs` |
+| `LP_Factor(c)` | `instrument.polarization` = 1/(1 + cos² c) |
+| a capillary | `rx.Instrument.debye_scherrer` |
 | `Finger_et_al` | `instrument.geometry.axial_sl`, `axial_hl` |
 | `circles_conv` | `axial_hl` tied to `axial_sl` (below) |
 | `exp_conv_const` | an instrument peak equation with target `tail_extent` ({ref}`sec-prof-tail`) |
 | `scale` | `phases.*.scale` |
 | `beq` | `phases.*.atoms.*.biso` |
 | `r_wp`, `gof` | `RefinementResult.statistics` |
+
+The reader builds no `Instrument`, so the instrument rows are where an input's instrument goes.
+The signs of `Zero_Error` and `Specimen_Displacement` and the `LP_Factor` relation were measured against TOPAS's output (issue #661).
+The `bkg` basis was not compared with TOPAS's, so give `BackgroundChebyshev` the file's number of terms (its default is 4) and check the fit.
 
 rietx has no `circles_conv` of its own, because the Finger-Cox-Jephcoat model with equal apertures draws the same shape.
 Where the extent is written as −½·(180/π)·(A/R)²/tan 2θ, set S/L = H/L = A/(2R).
