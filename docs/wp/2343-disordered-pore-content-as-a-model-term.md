@@ -51,8 +51,6 @@ framework; how the term enters the Pawley floor comparison, and how the guest
 electron count is reported with its esd. A new model term is new physics on
 the main refinement surface, so the chosen form comes to Yue as a brief.
 
-### Inherited
-
 ## Non-goals
 
 - Ordered guests, which are atoms or rigid bodies like any other.
