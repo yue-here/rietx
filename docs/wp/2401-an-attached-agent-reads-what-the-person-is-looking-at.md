@@ -106,6 +106,23 @@ The trial row is met as milestone session 3 states it.
 
 ## Handover log
 
+- **2026-12-23 (second session)** — The branch now holds main at `95fc17323`, and the one fix that had no test has two.
+  Nothing a person or an agent sees changed.
+
+  *Done.* Two browser tests in `tests/test_gui_agent_browser.py`. In the first a person picks a
+  value of a new atom and undoes the atom. In the second an agent in Auto removes the selected
+  atom while the person is in another window. Each fails when its own guard in `selectedPaths()`
+  (`gui/src/next/Params.svelte`) is taken out, and both guards are needed. An undo in a focused
+  page clears the atom row by itself, so the first test alone says nothing about the atom.
+
+  *Measured* (`[dev]` venv plus playwright, macOS arm64, Python 3.12, on the merged tree): the
+  GUI, watch, manual, API-surface, skill and docs files, browser files included, 1547 passed and
+  12 skipped; vitest 1282 passed; `svelte-check` 0 errors; CI's lint steps clean;
+  `reader_output` unchanged. The fast suite was not run on this tree.
+
+  *Next.* PR #2537 stays a draft until the maintainer answers § For the maintainer and the
+  note's selection in WP-2402 § Inherited.
+
 - **2026-12-23** — A person can now zoom to a peak or click a row, turn to their agent and ask
   "what is this peak?" without a number. The agent reads which graph is up, the 2θ range and what
   is selected. It learns nothing about a tab the person has left, and it cannot move anything.
@@ -128,7 +145,8 @@ The trial row is met as milestone session 3 states it.
 
   *Review.* `/code-review high --fix` found four faults, all fixed: closing one of two tabs
   withdrew the other's view, a hidden tab could overwrite it, a path an undo had removed was
-  still reported, and the Map's marked pattern was not named. No test covers the third.
+  still reported, and the Map's marked pattern was not named. No test covered the third until the
+  entry above.
 
   *Security, read by hand.* The route sits behind the key check, asks for a browser's `Origin`
   as the other person's routes do, checks each field's type and refuses unknown ones. The report
