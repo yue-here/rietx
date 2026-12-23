@@ -248,7 +248,12 @@ that stays vector. Nobody has yet opened the file in Inkscape, which is not inst
 - **Review.** `/code-review high --fix` found two defects, both fixed with a test. One bond
   half in ten stopped at the bond's middle and could leave a hairline seam. A puckered face
   seen face on with depth cueing wrote `nan` into the file.
-- **Tests.** @TESTS@
+- **Tests.** `[dev]` venv, macOS 26.7 arm64, Python 3.12, `origin/main` at `b8232a77a` merged
+  in. The fast selection gave 19765 passed, 592 skipped, 31 xfailed and 0 failed in 1223 s.
+  The figure, viz, GUI server, manual and docs files with their slow rows gave 1421 passed, 3 skipped. 50
+  cases were added there (nine tests) and cost 28 s of that loaded run, 8 s alone. All but
+  1 s is the order check on 21 phases in two modes. Five browser cases were added. They passed
+  before the merge, with playwright installed, on the same drawing code. The nightly's slow suite did not run (WP-2413).
 - **The browser rows run only where playwright is installed**, so CI skips them. The painter's
   order is also held without a browser: on the 21 phases, which atom or bond half is in front
   matches the raster's depth test on all but 1.6 % (balls) and 2.8 % (ellipsoids) of drawn
