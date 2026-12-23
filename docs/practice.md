@@ -198,6 +198,16 @@ centred outside the data. Pawley (1981), read 2026-12-04, says nothing about one
 None of the seven tests whether its answer depends on the path or the start, and none of
 their manuals discusses it.
 
+Outside diffraction, surveyed 2026-12-22 for WP-2341:
+
+| Program | What it does | Checked |
+|---|---|---|
+| ADMB (statistical models) | every parameter carries a phase number, the step at which it is freed; earlier ones stay free. With no number it is freed in phase 1, so unphased is simultaneous | manual: Getting Started Guide § 7.2.1 |
+| Stock Synthesis (fish-stock assessment, on ADMB) | the same, and a negative phase fixes a parameter. Advice is to free the overall scale first. "Bad phasing can lead to the estimation being trapped in a local minimum" | manual: "Guidance on Phases" |
+
+RIETAN-FP's manual calls `NAUTO = 2` "recommended in most cases" (§ on Le Bail input, and
+§17.3.17 for `NAUTO = 1`).
+
 Surveyed 2026-11-19 for WP-2224. The three programs without staging run one solve of whatever
 is free from the current values, so a re-fit in one stage is what their users do.
 
@@ -1333,6 +1343,25 @@ lists with one loss. A floor applied to every search before it runs is therefore
 (tier 3). A floor tried after the full list finds nothing has precedent (tier 2, Bergmann et
 al. 2004 and DICVOL91's advice). rietx drives with the strongest twenty from a low-angle pool
 and scores on every line (WP-1039), which keeps the convention's count and changes its order.
+
+## The search domain an indexing program starts from
+
+Read 2026-12-22 for WP-2007, after the ruling that indexing programs count as established practice
+for indexing ([generality.md](milestones/generality.md#the-rule)). DICVOL06 is the program's own input description, `dicvol.pdf`
+at psi.ch/lns-diffraction/LinuxEN, checked (manual). TREOR90 is its keyword list in the CCP14 mirror
+at cristal.org (`tutorial/crys/program/treor90.htm`), checked (manual).
+
+| Setting | DICVOL06 | TREOR90 | rietx |
+|---|---|---|---|
+| longest cell edge | AMAX, BMAX, CMAX 25 Å (card 3) | CEM 25 Å | `DEFAULT_MAX_D_AXIS` 25 Å, on d(100) |
+| largest volume | VOLMAX 2500 Å³ | VOL 2000 Å³ | the data's envelope, else 8000 Å³ |
+| largest base-line index | none: it searches the cell, not the indices | 2 for orthorhombic and monoclinic (OH1 to OL3, MH1 to ML4), 4 for cubic, tetragonal and hexagonal, each with a cap on the sum | `BASE_INDEX_MAX` 2, every system |
+| lines left unindexed | N_IMP, the user's, with no default stated | NIX 1, among the USE first lines, as its stop rule | `DEFAULT_N_UNINDEXED` 2 |
+| match window | EPS 0.03° 2θ | fixed in sin²θ (D1, D2, SSQTL) | 3σ, with an assumed 0.05° shift inside σ, so 0.15° or more on a laboratory pattern |
+
+The last two rows are not the same choice. rietx's 2 has no program default at 2. Its assumed shift
+enters as a σ and is multiplied by `k_sigma`, so its window is over twice the widest fixed one read
+(ITO15's 0.06°).
 
 ## The doublet ratio and asymmetry a peak picker holds
 

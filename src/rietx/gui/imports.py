@@ -52,8 +52,19 @@ from .._about import PROJECT_SUFFIX, PROJECTS_DIR_NAME, SERVER_TOKEN
 #: A refusal, not a limit anyone will meet: the largest patterns here are a few
 #: MB and a CIF is smaller.  It exists because ``Content-Length`` is a number the
 #: client chose, and reading it into memory before checking it is how a localhost
-#: server becomes a way to exhaust a machine's RAM.
+#: server becomes a way to exhaust a machine's RAM.  A file over it opens by path
+#: from Python, which :func:`over_upload_limit` says.
 MAX_UPLOAD_BYTES = 64 * 1024 * 1024
+
+
+def over_upload_limit(n: int) -> str:
+    """The refusal's words, for the server and the store: both sizes, and the
+    way to open the file all the same."""
+    return (f"{n} bytes is over the {MAX_UPLOAD_BYTES}-byte upload limit. A file "
+            "this large opens by its path from Python: "
+            "rietx.Project.create('name.rex', pattern='path/to/file', "
+            "instrument=...) makes a project that Open… then opens here")
+
 
 #: The three things a project is made of, and the three upload routes.
 UPLOAD_KINDS = ("pattern", "cif", "instrument")
@@ -159,9 +170,7 @@ class UploadStore:
                                 "with ?filename=, or ?upload=<token> to re-read "
                                 "one already staged", where=["body"])
         if len(data) > MAX_UPLOAD_BYTES:
-            raise UploadTooLarge(
-                f"{len(data)} bytes is over the {MAX_UPLOAD_BYTES}-byte upload "
-                "limit", where=["body"])
+            raise UploadTooLarge(over_upload_limit(len(data)), where=["body"])
         name = _safe_name(filename)
         token = uuid.uuid4().hex[:16]
         target = self.root / token

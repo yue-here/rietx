@@ -471,6 +471,17 @@ describe("the Run step", () => {
     expect(cells(0)[4]).toBe("…");
   });
 
+  it("reads no run into the moment before the next one starts (WP-2378)", async () => {
+    // Refine was pressed: the page is busy, and `run` is still the last series
+    stored = setupOf([pattern("T0", 10), pattern("T1", 20)], {});
+    app = mount(Series, { target: document.body, props: {
+      step: 2, steps: workflow("series").steps!, busy: true,
+      run: { state: "idle", run: { kind: "series" } } as RunState } });
+    await settle();
+    expect(button("Stop")).toBeUndefined();
+    expect(document.querySelector(".gauge")).toBeNull();
+  });
+
   it("names the value with each pattern's largest walk gap (task 3c)", async () => {
     stored = { ...setupOf([pattern("T0", 10), pattern("T1", 20)], { direction: "both" }),
                has_result: true };

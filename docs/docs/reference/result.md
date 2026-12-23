@@ -140,7 +140,7 @@ These rows are the correction's evidence, because Rwp is not.
 | `PhaseTexture.min_p_reflections` | the lowest multiplier P over the phase's fitted reflections | the default driver holds it at 0 or above |
 | `PhaseTexture.min_p_sphere` | the lowest P over directions sampled on the whole sphere, the reflections included | below zero, [`TEXTURE_NOT_POSITIVE`](diagnostics-corrections.md#texture_not_positive) fires and the coefficients are not a pole density |
 
-A joint fit leaves `RefinementResult.texture` empty, because it does not compute these indices per pattern.
+A joint fit leaves `RefinementResult.texture` empty, because it computes no such index per pattern.
 
 Both structure indices are biased towards the model you are testing.
 A powder pattern does not measure individual reflection intensities, because overlapped peaks share their counts.
@@ -209,7 +209,7 @@ The raw count cannot see any of that, so it is the wrong denominator for a param
 `DataSupport.shells` splits the measured reflections by d into {{ DATA_SUPPORT_SHELLS }} shells of equal count.
 Each `DataSupportShell` gives its largest and smallest d in Å (`DataSupportShell.d_res_low`, `DataSupportShell.d_res_high`) and both counts (`DataSupportShell.n_unique_reflections`, `DataSupportShell.n_effective_observations`).
 The effective count falls behind as overlap sets in.
-It also falls for a weak reflection beside a much stronger one, and for an exact coincidence such as (300) and (221) in a cubic cell.
+It also falls for a weak reflection beside a much stronger one, and for a coincidence such as (300) and (221) in a cubic cell.
 The shells cut no data.
 `SolveCost.from_pawley` copies them, every phase pooled, to `SolveCost.shells`.
 
@@ -252,7 +252,7 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 
 The two absorption tables partition the declared extra components by kind.
 A hump is in the background span and a declared sharp peak in its own.
-The softest modes are carried whatever their eigenvalues, because the number is the evidence and the report decides where comment starts.
+The softest modes are carried whatever their eigenvalues. Near 0, the parameters can trade against each other.
 
 Read `ExchangeRow.r2` alone with care.
 It is a property of the design matrix over the sampled range, and it is high on clean fits too: 0.999945 on both a degenerate fixture and its clean reference.
@@ -634,7 +634,7 @@ result = ref.fit(data, progress=sys.stdout)
 
 <!-- api-doc: no-exec — illustrates the stream it writes, not a runnable step -->
 ```python
-series = rx.refine_sequential(patterns, structure, instrument,
+series = rx.refine_sequential(patterns, structure, instrument, plan="mccusker_default",
                               labels=["250C", "300C"], progress="run.log")
 # [series 1/2] 250C stage scale_bkg converged Rwp 0.0812 3s
 # [series 2/2] 300C stage warm_refit converged Rwp 0.0805 1s

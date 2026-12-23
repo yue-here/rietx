@@ -452,9 +452,11 @@ class SoftMode(Base):
     correlation ρ it equals 1 − |ρ| (Prince's "worthwhile at |ρ| > 0.95" is
     eigenvalue < 0.05), and 0 is exact degeneracy.  ``loadings`` are the
     components of the unit eigenvector with |v| ≥ 0.1, keyed by path, sign
-    canonicalised so the largest component is positive.  The softest modes
-    are carried whatever their eigenvalues — the number is the evidence; the
-    report decides where comment starts.
+    canonicalised so the largest component is positive; 1 − Σ loading² is the
+    share the listing leaves out.  The three softest modes are carried
+    whatever their eigenvalues, softest first, so every mode left out is
+    stiffer than the last one here.  Near 0 the named parameters trade freely,
+    and their separate esds are not independent.
     """
 
     eigenvalue: float
@@ -599,6 +601,12 @@ class PhaseQuantity(Base):
     names it.  So is a phase fitted by Pawley (WP-2321), whose scale is fixed
     and whose Z·M·V no structure gives.
 
+    ``element_counts`` is the cell's composition at the refined occupancies:
+    atoms per unit cell (occupancy × site multiplicity, summed by element
+    symbol), the counts ``cell_mass`` was weighed from.  It is the refined
+    model's composition, never a declared or nominal one.  ``None`` on a row
+    no QPA pass wrote (an older document).
+
     **Mole fractions** (WP-1340), on two bases that each say which in their
     name.  ``mole_fraction`` is per **unit cell**, from S·V renormalised over
     the measured phases, so it needs no formula unit and is reported wherever
@@ -659,6 +667,10 @@ class PhaseQuantity(Base):
     cell_mass: float                                # Z·M, g/mol per unit cell
     cell_volume: float                              # V, Å³
     zmv: float                                       # cell_mass · V
+    #: atoms per unit cell by element symbol at the refined occupancies;
+    #: written by ``optimize.qpa.compute_qpa`` from the Z·M·V pass, None on a
+    #: row it did not write
+    element_counts: dict[str, float] | None = None
     #: how a phase holding extracted intensities got its cell mass (PONKCS,
     #: WP-2321): the calibration's own record, copied from
     #: ``ExtractedIntensities.calibration`` by ``optimize.qpa.compute_qpa``.
@@ -802,6 +814,14 @@ class QuantitativePhaseAnalysis(Base):
     content; a specimen known to hold the unmeasured phase has no absolute
     fractions from this range.  Empty when every phase was seen.
     ``unmeasured_held`` says which of them a stage held with a line now in range.
+
+    ``weight_fraction_covariance`` is the full correlated covariance of the
+    uncorrected fractions, a square matrix in ``phases`` order whose diagonal
+    is each ``weight_fraction_stderr`` squared; its rows sum to zero because
+    the fractions sum to one.  An unmeasured phase's row and column hold
+    ``None``, never zero.  The whole matrix is ``None`` whenever the esds are:
+    no scale esds, a scale the data could not see, or the lone phase seen
+    beside unmeasured ones (100 % by definition).
     """
 
     phases: list[PhaseQuantity]
@@ -814,6 +834,10 @@ class QuantitativePhaseAnalysis(Base):
     #: none.  The two read differently to a caller: widening the range helps
     #: only the second (#1103).
     unmeasured_held: list[str] = Field(default_factory=list)
+    #: Cov(W) in ``phases`` order, of the uncorrected Hill-Howard fractions;
+    #: written by ``optimize.qpa.compute_qpa`` through ``weight_fractions``,
+    #: None wherever ``weight_fraction_stderr`` is None
+    weight_fraction_covariance: list[list[float | None]] | None = None
     #: the subset of ``unmeasured_phases`` left out because the phase is fitted
     #: by Pawley (``Phase.intensities``, WP-2321): its intensities are refined
     #: per reflection, so it has no Z·M·V from a structure, and the other
@@ -836,6 +860,21 @@ class QuantitativePhaseAnalysis(Base):
     #: both directions (WP-1072).  ``None`` is not "measured": a fraction with
     #: no esd carries ``weight_fraction_stderr`` ``None`` either way.
     esd_basis: str | None = None
+    #: The physical covariance of the scales the fractions were formed from
+    #: (WP-2073, the follow-up on #1477), rows and columns in
+    #: :attr:`scale_cov_paths` order.  On a fit's QPA it is the block of the
+    #: fit's full covariance, which marginalises the background and every other
+    #: free parameter, the one the esds were propagated through; from
+    #: ``Refinement.qpa(data, scale_cov=...)`` it is the one given.  It has the
+    #: shape ``Refinement.qpa`` takes, so ``ref.qpa(data,
+    #: scale_cov=result.qpa.scale_cov)`` at the fit's values reproduces the
+    #: fit's esds.  ``None`` where no covariance reached the fractions: no esd
+    #: was measured, or a scale's own row was not (``QPA_ESD_UNAVAILABLE``).
+    scale_cov: list[list[float]] | None = None
+    #: the scale path of each row of :attr:`scale_cov`, in phase order: the
+    #: phases whose fraction is formed from a scale (none of
+    #: :attr:`unmeasured_phases`).  ``None`` with it.
+    scale_cov_paths: list[str] | None = None
 
 
 class PhaseAgreement(Base):
@@ -897,19 +936,24 @@ class PhaseTexture(Base):
 
 
 class RestraintRow(Base):
-    """One soft restraint's computed-vs-target deviation (WP-0406).
+    """One soft restraint's computed-vs-target deviation.
+
+    WP-0406.
 
     ``deviation_over_sigma`` is the headline: a restraint fighting the data
     shows up as |deviation/σ| ≫ 1 (and, past a threshold, a ``RESTRAINT_TENSION``
     diagnostic).  ``atoms`` (bond/angle) or ``path`` (value) names the target;
-    exactly one is set.  A planarity restraint gives one row per atom: its
+    exactly one is set.  A ``linear`` row (WP-1942) is a structure-level
+    ``LinearRestraint``: ``path`` is ``restraints.<index>``, its place in
+    ``Structure.restraints``, ``phase_index`` is ``None`` and ``computed`` is
+    Σ c·p.  A planarity restraint gives one row per atom: its
     signed distance to the plane (target 0), ``atoms`` listing that atom first
     and then the rest of the plane in restraint order.
     """
 
     phase_index: int | None = None
     kind: Literal["bond", "angle", "value", "tether", "anti_bump", "planarity",
-                  "torsion"]
+                  "torsion", "linear"]
     atoms: list[int] | None = None                  # bond (2) / angle (3) / torsion (4) indices
     path: str | None = None                         # value-restraint dot-path
     computed: float                                 # Å (bond), deg (angle), or value
@@ -1199,8 +1243,10 @@ class DistortionTotal(Base):
     the structure they describe (the same crystal, pattern and χ²), the block
     is that structure's, decomposed as ``mode_amplitudes`` decomposes a child,
     and its esd and T² go through the same linear map; one
-    ``DISTORTION_LATTICE_SHIFTED`` info names the translations.  The
-    parameters keep the values the fit left.
+    ``DISTORTION_LATTICE_SHIFTED`` info names the translations.  Where that
+    reading is tied or does not rebuild the crystal the block is the
+    parameters' own and a ``DISTORTION_READING_UNDECIDED`` warning says what
+    was open.  The parameters keep the values the fit left.
 
     No verdict, threshold or correlation field: the block's comparison is
     ``Refinement.distortion_block_tests``.
@@ -1881,6 +1927,24 @@ class StageResult(Base):
     #: truth: no stage could fix anything.  Writers: the three runners that
     #: build a ``StageResult``.
     fixed: list[str] = Field(default_factory=list)
+    #: paths this stage's ``turn_off`` matched and left free, because the
+    #: caller set them to refine (``Parameter.vary`` is ``True``, WP-2341):
+    #: a row set to refine is refined in every fit, and a plan's fix loses to
+    #: the setting as its free loses to a fixed one.  Disjoint from
+    #: :attr:`fixed`.  Empty for a stage that declares no ``turn_off``, and on
+    #: a fit where nothing is set to refine.  Writers: the two single-pattern
+    #: runners (``Refinement.fit``, ``Refinement.run_stage``); a joint fit
+    #: reads no setting yet (WP-2341 task B5), so it keeps nothing and writes
+    #: the empty list truthfully.
+    kept_by_setting: list[str] = Field(default_factory=list)
+    #: paths set to refine (``Parameter.vary`` is ``True``, WP-2341) that this
+    #: stage's intensity mode fixed: Le Bail and Pawley fix every atom row,
+    #: and the mode is ``fit``'s argument, unknown when the setting was
+    #: written, so the mode outranks the setting and the stage says so
+    #: (clause 9).  Empty under Rietveld and on a fit where nothing is set to
+    #: refine.  Writers: the two single-pattern runners; empty on a joint fit,
+    #: for :attr:`kept_by_setting`'s reason.
+    fixed_by_mode: list[str] = Field(default_factory=list)
     #: the **literal** paths, and the retired spellings, in this stage's
     #: ``turn_on`` that name no parameter of the model, in plan order
     #: (WP-1414, issue #265).  A literal is a ``turn_on`` entry with no
@@ -1931,7 +1995,10 @@ class StageResult(Base):
     #: all-zero Stephens block on the isotropic ray, and every DOF of that block
     #: is here at the value the seed wrote, a zero coefficient of the ray
     #: included (WP-2002, B14).  Those rows sit at zero rather than on a floor,
-    #: since a Stephens DOF is unbounded below.  The joint fit's runner writes
+    #: since a Stephens DOF is unbounded below.  The same strain seed is where
+    #: a block that started the stage outside its cone is moved under LM: its
+    #: DOFs are here at the value written, and :attr:`strain_start_moved` holds
+    #: what they held before (WP-2018 C12).  The joint fit's runner writes
     #: both seeds through :class:`~rietx.params.multi.MultiParameterTable`'s
     #: twins, keyed by the joint column (WP-2239): a shared block's DOFs under
     #: their bare paths, a per-pattern one's under ``pattern.N.``.
@@ -1942,6 +2009,27 @@ class StageResult(Base):
     #: a mapping, and an empty one is a stage that lifted nothing.  A result
     #: stored before B14 lacks the Stephens rows of a stage that seeded them.
     seeded: dict[str, float] | None = None
+    #: each DOF of a Stephens block this stage **moved onto the isotropic
+    #: ray** before solving, at the value the block held when the stage first
+    #: moved it (WP-2018 C12, ruled by the maintainer 2026-11-17).  That is
+    #: the caller's value on a stage that starts from the caller's model, and a
+    #: fitted one on a later stage, which starts from the previous stage's
+    #: answer, or on a block only the stage's refit pass moves, which starts
+    #: from the first solve's answer.  Under the
+    #: default LM driver σ²(M) ≥ 0 is held only from a start inside the cone,
+    #: so a freed block that starts outside it on the stage's reflections
+    #: (the drop test of
+    #: :func:`~rietx.optimize.least_squares.strain_cone_outside`) is put on
+    #: the ray at the stage's :attr:`~rietx.strategy.staged.Stage.strain_seed`,
+    #: or at :data:`~rietx.strategy.staged.STRAIN_SEED_PPM` where the stage
+    #: names none; the value written is in :attr:`seeded`.  Without the move
+    #: the driver fitted such a block with no cone for the whole plan, and
+    #: brucite ended with 19 of 43 reflections at negative variance.
+    #: ``solver="trf"`` holds no cone and moves nothing.  ``None`` means a
+    #: result stored before the field; every runner writes a mapping, and an
+    #: empty one is a stage that moved nothing, which is every stage whose
+    #: Stephens block starts inside the cone or is all zero.
+    strain_start_moved: dict[str, float] | None = None
     #: the stationary-angle test the stage's covariance ran (WP-1929), one
     #: :class:`MomentAngleTest` per round in the order they ran.  A round with
     #: ``zeroed`` set names the angles whose columns left the covariance: they
@@ -2011,9 +2099,9 @@ class StageResult(Base):
 
 class Radiation(Base):
     """The radiation a pattern was fitted with, as the compiled model held it
-    at the answer (WP-2042).
+    at the answer.
 
-    Recorded so a figure of the result can name its source the way a figure
+    WP-2042.  Recorded so a figure of the result can name its source the way a figure
     of the pattern does: ``result.plot()`` labels its 2θ axis ``2θ (degrees),
     Cu Kα, λ = 1.54059 Å`` through the rule ``PatternData.plot()`` uses.  The
     record is the source's facts and never the label, so the rule stays one
@@ -2030,6 +2118,17 @@ class Radiation(Base):
     #: Each emission line's wavelength in Å, in line order, primary first;
     #: empty on a time-of-flight bank, whose white beam has no line.
     wavelengths: list[float]
+    #: The f′ and f″ (electrons) each phase was computed with, in phase order:
+    #: one entry per emission line, in line order, holding species → ``(f′,
+    #: f″)`` (WP-2416).  A line whose f′ or f″ lies close to line 0's shares line
+    #: 0's |F|², and then carries line 0's pairs here
+    #: (``crystallography.dispersion.LINE_SHARE_TOL``); a line whose pairs
+    #: differ had a structure factor of its own.  A phase's entry is
+    #: empty where no dispersion entered: a neutron source,
+    #: ``Source.dispersion = None``, and every phase whose intensities are not
+    #: computed from atoms.  ``None`` is "not recorded", a result written
+    #: before the field.
+    dispersion: list[list[dict[str, tuple[float, float]]]] | None = None
 
 
 class PatternResult(Base):

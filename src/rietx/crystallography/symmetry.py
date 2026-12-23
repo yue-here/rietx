@@ -645,10 +645,11 @@ def setting_alternatives(symbol: str) -> tuple[str, tuple[str, ...]]:
     """The setting a **bare** symbol resolves to, and the ones it passed over.
 
     Returns ``("", ())`` when the caller named a setting (the symbol carries a
-    ``:`` suffix) or when the tables hold only one — so the CIF and TOPAS
-    routes, which both carry a setting, stay silent: ``cif.py`` prefers gemmi's
-    own reading of the file, and the ``.inp`` reader maps TOPAS's trailing
-    ``Z`` to ``:2`` (WP-1118).
+    ``:`` suffix) or when the tables hold only one — so a route that stores a
+    qualified symbol stays silent from then on: ``cif.py`` stores the setting
+    the file's operators or Hall symbol fix, or for a bare two-origin symbol
+    this first setting (and reports at read that it was assumed), and the
+    ``.inp`` reader maps TOPAS's trailing ``Z`` to ``:2`` (WP-1118).
 
     A bare symbol is not an error and this does not make it one — gemmi's
     choice of the first setting has to be made and is defensible.  What it
@@ -1370,10 +1371,14 @@ def expand_positions(sg: gemmi.SpaceGroup, xyz: np.ndarray, *, tol: float = SITE
     return [p for p, _ in expand_orbit(sg, xyz, tol=tol)]
 
 
-#: Two images of one site closer than this are one atom stated twice (Å).  It
-#: now decides only whether a *listed* site is another site's image
+#: How far a *listed* site may sit from an image of another site and still be
+#: that site stated twice, per coordinate, fractional
 #: (``cif._sites_listed_twice``); a site's own twin is :data:`TWIN_COORD_TOL`'s.
-TWIN_DISTANCE = 0.02
+#: Half the last digit of a coordinate typed to two decimals, so a rounded copy
+#: is found in a cell of any size.  Only a same-species pair that overfills the
+#: position is asked, so a split site never is.  Measured on 1358 CIFs
+#: (WP-2006, 2026-12-22): 0.01 reaches 245 pairs of distinct atoms, this none.
+DUPLICATE_COORD_TOL = 5e-3
 
 #: How far a coordinate may sit from a special position and still be taken as
 #: *on* it, per coordinate, fractional (#1014, rounds 4-5).  Under the gate in

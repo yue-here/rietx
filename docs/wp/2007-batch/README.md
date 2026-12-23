@@ -24,6 +24,12 @@ and `INDEX_VOLUME_TOO_LARGE`, both capping under Yue's ruling of 2026-12-03. The
 with a tier in the audit table, entered by its own WP; `_KIND_ORDER` is a dict and has no row. Each judgement here proposes that tier and checks its evidence.
 Two add a question, and one finds work the row still owes (`MAX_SEEN`, below the counts).
 
+**2026-12-22: some rows have now moved.** Yue ruled three questions (the WP file § Rulings). 41 rows
+that follow from them, from a paper or from arithmetic are in `_audit.py`, and so is the ghost-line
+exclusion with its B13 constants. `inventory.json` is regenerated and carries each current tier. The
+counts below are the 12-19 snapshot. Task 3's five default callers and the GUI's extinction pick are
+gone. So clash K7 is settled.
+
 ## The counts, at `4d5bea8b5` (2026-12-19)
 
 - **53 codes**, not the WP's 48, at 63 raise sites: 44 `unaudited`, 5 tier 3, 1 tier 2, 3 tier 1. Kind:

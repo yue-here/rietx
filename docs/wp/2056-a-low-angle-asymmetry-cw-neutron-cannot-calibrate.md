@@ -75,6 +75,7 @@ either's code; nothing is ported.
 - S/L ↔ H/L interchangeability: WP-2012.
 - FPA and the full axial model (Cheary & Coelho 1998): § v2+.
 - Magnetic peak widths: WP-1343.
+- A propagation-vector phase (WP-1326), left out on purpose: a k-vector description has no magnetic site block, so the finding never fires there, and its satellites would read as nuclear-only anchors beside a magnetic-group phase (#1493 round 3, follow-up 3).
 
 ## Tasks
 
@@ -152,6 +153,15 @@ term at P = 0 is bit-identical to today, and the cross-backend matrix covers its
 - Issues #1090, #1089, #1073 (PR), #1106.
 
 ## Handover log
+
+- **2026-12-23** — two more follow-ups to #1493 are on `main`, and no work is owed here. Entry
+  from the 2026-12-23 merge round, docs only.
+  - PR #2477 (`bb1ecf7b5`): `LOW_ANGLE_ASYMMETRY_UNCALIBRATED`'s suggestions say each thing once,
+    and the non-goals say why a phase described by a propagation vector never raises it.
+  - PR #2449 (`2ee79dfb6`): lines of different phases that coincide count as one line for the
+    anchor, as Mike ruled on 2026-12-21. Its description lists the cases where the answer can
+    still turn on 1e-5°. Those are Mike's to rule, and they change when the warning fires and no
+    fitted number.
 
 - **2026-12-21** — Michael's follow-ups to #1493 are on `main`. PR #2227 merged on
   2026-12-20 as `a46b496b0`, with ten `WP-2056:` commits dated 2026-12-14 and 2026-12-15.
