@@ -239,7 +239,30 @@ and the carried Pawley chain within 0.1 esd of its closing-stage answer.
   of the freeze or one derivative row, each fail a named test. New tests are in
   `tests/test_off_data_peaks.py`, with two states in `tests/test_cross_backend.py`.
 
-@@ARMS@@
+  *The shipped code at the first session's range ends* (Pawley, seven real mixtures; counts against
+  main, errors in the fit's own esd). The prototype column is the table D was settled on.
+
+  | Ends | cells | | better / worse | over 3 esd | cells with no esd |
+  |---|---|---|---|---|---|
+  | 45° or above | 500 | main | | 24 | 0 |
+  | | | prototype | 4 / 0 | 24 | 0 |
+  | | | shipped | 4 / 0 | 24 | 0 |
+  | 37 to 45° | 132 | main | | 4 | 0 |
+  | | | prototype | 2 / 2 | 6 | 6 |
+  | | | shipped | 3 / 4 | 5 | 1 |
+  | below 37° | 180 | main | | 62 | 14 |
+  | | | prototype | 33 / 33 | 28 | 68 |
+  | | | shipped | 17 / 68 | 73 | 52 |
+
+  At 45° or above the two agree cell for cell. Below 37° the shipped code counts worse than the
+  prototype. The fits there are chaotic. On cpd-1b and cpd-1g, seven of the nine ends below 37° differ
+  from the prototype. With only the drawn angle frozen, three of the seven return to it and four do
+  not. Those cells are lost in every version. Main itself is within 1000 ppm on 19 of the 180, and its cells there are up to
+  23 % off. So d and θ stay frozen, since that is what makes the cell's column exactly zero. *Settled
+  by Claude under the same words; the alternative is to freeze the drawn angle alone.* The three
+  synthetic seeds, the ramp's ten single fits and its twenty cuts give the prototype's counts.
+  @@LEBAIL@@
+
 
   *The limits, for whoever reads the numbers.* Ends below 45°: no design is safe, because a phase
   has three lines or fewer on the data. Brucite of cpd-2 cut at 50.69° goes from +1686 to −4136 ppm

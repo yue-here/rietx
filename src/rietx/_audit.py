@@ -2863,8 +2863,9 @@ ROWS: tuple[Row, ...] = (
                   "esd) to +57 ppm (0.24 esd), and over 80 noise draws error over esd is 0.81 "
                   "root mean square against 35.  Cost: cut 0.05 deg below that line the esd is "
                   "six times larger, +56(238) ppm where a following position reads +16(41).  "
-                  "Ends below 45 deg: 35 better and 35 worse of 312, 34 of the 35 worse in a "
-                  "phase with three lines or fewer on the data; no design is safe there.  "
+                  "Ends below 37 deg, where a phase has three lines or fewer on the data: 17 "
+                  "better and 68 worse of 180, and main itself within 1000 ppm on 19; no "
+                  "design is safe there.  37 to 45 deg: 3 better, 4 worse of 132.  "
                   "Data status: development data"),
         grounds=("The maintainer, 2026-12-23: your call, but 'we shouldn't be using these kind "
                  "of tails to determine cells', and 'the real judgment should be whether to "

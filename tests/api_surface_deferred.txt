@@ -28,8 +28,14 @@ BodyTorsion.axis
 BodyTorsion.moves
 BodyTorsion.name
 BodyTorsion.vary
+OffDataPosition
+OffDataPosition.bragg
+OffDataPosition.d
+OffDataPosition.row
+OffDataPosition.two_theta
 ParameterRow.body
 Phase.rigid_bodies
+ReflectionState.off_data_positions
 RigidBody.atoms
 RigidBody.name
 RigidBody.orientation

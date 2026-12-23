@@ -170,8 +170,7 @@ A reflection whose window holds no channel lands at zero. On the ramp the cell i
 then within 0.3 esd of the truth. The result names these reflections in one
 `LEBAIL_OFF_DATA_RIDGED` diagnostic per phase (WP-2228).
 
-(off-data-place)=
-**Where such a peak is drawn.** A free intensity and a free position are nearly
+A free intensity and a free position are nearly
 the same thing to a tail that never reaches its maximum. A cell that follows
 such a tail can go far wrong with an esd that hides it. So Le Bail and Pawley
 fits both freeze the place of an off-data reflection $k$ when a stage starts, at
