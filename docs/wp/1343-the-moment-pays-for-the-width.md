@@ -255,7 +255,14 @@ the cheaper of the two at the time; the skill row is required either way.
 ### Inherited
 
 - **2026-12-01, from the issue triage (#1850, a bug; in PR #1854): a plan that frees a
-  magnetic width runs no closing stage.** Since WP-2222 (#1708, ✅ 2026-11-19) no default
+  magnetic width runs no closing stage.** *Done 2026-12-23, PR #1854 merged and #1850 closed:*
+  `closing_window_tol` defaults to `"auto"`, which keeps the closing stage where the fit's own
+  parameter table frees a magnetic width. *Left, Mike's to build in one PR:* (1) a width tied to
+  a freed variable counts as freed (his ruling, 2026-12-15); `would_free` still skips tied rows.
+  (2) `gui/session.py` counts `run_stages()` before the plan settles, so its first count is one
+  stage short on such a fit. (3) Tests for the joint fit's settling. *And in a PR of its own:*
+  `report/distortion._fit_one_stage` runs its trials at the window the caller's fit ran at (his
+  ruling, 2026-12-07). *As filed:* since WP-2222 (#1708, ✅ 2026-11-19) no default
   plan runs the closing stage, `RefinementPlan.magnetic_width()` included, so a magnetic
   width is drawn on windows sized at `MAGNETIC_SIZING_FLOOR` (0.1°), whose `_audit` row
   rests on the closing stage. Mike ruled on #1708 (2026-11-19, before it merged): a plan
