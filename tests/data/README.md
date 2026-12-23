@@ -2247,3 +2247,13 @@ shape's columns. `test_the_pov_text_matches_the_committed_small_case` reads it
 with the words exact and the numbers to 1e-9; after a deliberate change to the
 writer, regenerate it with the call that test's docstring names and read the
 diff.
+
+## `stored_1_14_0_bare_ion/` — a project a 1.14.0 source wrote, with `Moment(ion="Fe")`
+
+`project.json`, `history.jsonl` and `fef2.xye` of a project written by the source tree of tag `v1.14.0`
+(its `src/` exported alone, without that tree's `pyproject`, so the version stamp reads `1.15.0.dev0`): FeF₂ with the moment's ion the bare `"Fe"`, a
+synthetic neutron pattern at λ = 1.2 Å computed by that same source (1.14.0 read the bare `"Fe"` as Fe³⁺ for the
+pattern), one `scale` stage. 1.14.0 stored the ion as written and kept its `MAGNETIC_ION_ASSUMED` note on the fit's
+result, not in the history. Nothing real is in it: a synthetic pattern and a textbook rutile-type cell
+(`tests/test_magnetic_form_factor_range.py`'s). `tests/test_stored_bare_ion.py` opens it: the project loads, one
+`HISTORY_MOMENT_ION_UNSTATED` names the site, and the next fit refuses until the ion is stated.

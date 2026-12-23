@@ -757,10 +757,10 @@ _US = r"(?:u|micro[-\s]?)s(?:ec(?:onds?|s)?)?\b(?!\s*\^\s*[2-9])"
 #: already divided by the channel width and the flight-time forward model owes
 #: it no factor of W (``schemas.pattern.PatternData.intensity_basis``).  The
 #: time unit is required — this is the whole discrimination, and it is why
-#: "Counts per microAmp.hour" and "Counts per second" are *not* here.  Both of
-#: those divide by a **scalar** (an integrated proton charge, a counting time),
-#: which is exactly degenerate with the phase scale; only a division by the
-#: channel's own width has a shape in flight time.  The µs is a denominator by
+#: "Counts per microAmp.hour" and "Counts per second" are *not* here.  Neither
+#: names the channel's own width, the only division that has a shape in flight
+#: time; what else such a unit divided by is not in the file (the four POWGEN
+#: files we hold that state the first fit as a density, not as a scaled count).  The µs is a denominator by
 #: ``per`` or ``/`` (bracketed or not), by a power of −1 (``us^-1``,
 #: ``us**-1``, ``µs⁻¹``), or by ``·`` after a count.
 _DENSITY_UNIT_RE = re.compile(
@@ -778,10 +778,17 @@ _TIME_WORD_RE = re.compile(
     r"s(?:ec(?:onds?|s)?)?|tof)(?![a-z])"
     r"|time[-\s]*of[-\s]*flight"
     r"|(?:10\s*\^?\s*|1e)-\s*0?[369]\s*s(?![a-z])")
-#: …and one that is a count per channel, however else it is normalised.  Read
-#: after :data:`_DENSITY_UNIT_RE`, so "Counts per microsecond" is a density and
-#: "Counts per microAmp.hour" is a count.
-_COUNTS_UNIT_RE = re.compile(r"\bcounts?\b")
+#: …and one that is a count per channel and **nothing more** (``Counts``,
+#: ``Counts per channel``), matched whole.  A count divided by anything else
+#: (``Counts per microAmp.hour``, ``Counts per second``) is not one: the divisor
+#: is a scalar the file does not tie to the channel, and the four POWGEN files
+#: we hold that state ``Counts per microAmp.hour`` fitted as a density, so the
+#: unit settles neither basis and the reading leaves it ``None``.
+_COUNTS_CORE = (r"(?:raw\s+|neutron\s+)?counts?(?:\s*(?:per|/)\s*"
+                r"(?:(?:channel|bin)s?|\(\s*(?:channel|bin)s?\s*\)))?")
+_COUNTS_UNIT_RE = re.compile(
+    rf"{_COUNTS_CORE}|(?:intensity|y)\s*(?:\(\s*{_COUNTS_CORE}\s*\)"
+    rf"|\[\s*{_COUNTS_CORE}\s*\])")
 #: A unit that is a count over µs **and nothing else** (``counts/us``,
 #: ``counts per (microsecond)``, ``counts us^-1``): the one density whose y·W
 #: is the count, so the one whose σ :func:`sigma_from_density` derives.
@@ -807,16 +814,17 @@ def basis_from_unit(unit: str) -> IntensityBasis | None:
     unit line and an ``hdf5`` signal's ``@units`` (``io/CLAUDE.md`` § The
     intensity basis is never inferred).  A count per unit flight time is a
     density; a unit with a time word this reading does not understand (a µs
-    that is not a denominator, a ms or ns) is undetermined; any other count is
-    a count per channel, however else it is normalised; a unit naming neither
-    leaves the basis undetermined.
+    that is not a denominator, a ms or ns) is undetermined; a unit that is a
+    count per channel and nothing more is a count; a count divided by anything
+    else (a proton charge, a counting time) and a unit naming no count leave the
+    basis undetermined.
     """
     t = _unit_text(unit)
     if _DENSITY_UNIT_RE.search(t):
         return "density"
     if _TIME_WORD_RE.search(t):
         return None
-    if _COUNTS_UNIT_RE.search(t):
+    if _COUNTS_UNIT_RE.fullmatch(t):
         return "counts"
     return None
 

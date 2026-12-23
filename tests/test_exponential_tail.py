@@ -740,6 +740,26 @@ def test_a_tail_coefficient_takes_the_exact_column(expression, monkeypatch):
     _assert_columns_match_fd(model, table)
 
 
+def test_the_tail_column_is_sized_by_the_points_not_the_two_theta_axis():
+    """The tail's exact column sized its answer by ``len(model.tt)``, where its
+    siblings read ``model.n_points`` (#2018, round 4): the same column on a
+    constant-wavelength model, and an ``AttributeError`` on one with no 2θ
+    axis."""
+    from rietx.optimize.least_squares import _instrument_equation_column
+    from tests.test_peak_equations import _SizedByPoints
+
+    structure, ins, pattern = _tailed(hi=FD_HI)
+    model, table = _model(ins, structure, pattern, TAIL_PATHS[:1])
+    values = table.decode(table.x0())
+    bases = model.derivative_bases(values)
+    plain = _instrument_equation_column(model, bases, values, TAIL_PATHS[0])
+    assert plain is not None and np.linalg.norm(plain) > 0.0
+    got = _instrument_equation_column(_SizedByPoints(model), bases, values,
+                                      TAIL_PATHS[0])
+    assert got is not None and len(got) == model.n_points
+    assert np.array_equal(got, plain)
+
+
 def test_the_exact_tail_column_declines_beside_a_magnetic_family():
     """A phase drawing its magnetic component on its own family has a second
     set of positions the nuclear planes do not hold, so the exact column

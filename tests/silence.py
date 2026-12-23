@@ -257,6 +257,33 @@ def _earlier_tree_silent() -> list:
     return _load_log(1)
 
 
+def _stored_bare_ion(ion: str | None) -> list:
+    """The load of the project a 1.14.0 source wrote (``tests/data/stored_1_14_0_bare_ion/``), its moment's ion
+    left as stored (``None``) or stated as ``ion`` in every record."""
+    from rietx.history.tree import RefinementTree
+
+    fixture = pathlib.Path(__file__).parent / "data" / "stored_1_14_0_bare_ion" / "history.jsonl"
+    text = fixture.read_text(encoding="utf-8")
+    if ion is not None:
+        text = text.replace('"ion":"Fe"', f'"ion":"{ion}"')
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "history.jsonl"
+        path.write_text(text, encoding="utf-8", newline="\n")
+        RefinementTree.load(path, diagnostics=found)
+    return found
+
+
+def _stored_ion_fires() -> list:
+    """A history 1.14.0 wrote with the bare ``Fe`` on a moment."""
+    return _stored_bare_ion(None)
+
+
+def _stored_ion_silent() -> list:
+    """The same history with the ion stated, and the neutral atom stated as ``Fe0``."""
+    return _stored_bare_ion("Fe3+") + _stored_bare_ion("Fe0")
+
+
 def _shared_number(labels: tuple[str, ...]) -> list:
     """The load of a log whose step ``n0000`` stands on one line per label."""
     from rietx.history.tree import RefinementTree
@@ -1065,6 +1092,27 @@ def _stale_silent() -> list:
 
 
 
+def _linear_stale(occupancy: float) -> list:
+    """A ratio row declared at Cu occupancy 1.0, read against a fit whose
+    occupancy is ``occupancy`` (the shape of
+    ``test_freeing_an_occupancy_the_coefficients_read_is_reported``)."""
+    from rietx.refine import _linear_stale_diagnostics
+    from rietx.schemas.common import Parameter as P
+    from rietx.schemas.structure import Atom, Cell, LinearRestraint, Phase, Structure
+
+    def fcc(name: str) -> Phase:
+        return Phase(name=name, space_group="F m -3 m", cell=Cell.cubic(3.6),
+                     atoms=[Atom(label=name, species=name, x=P(value=0.0),
+                                 y=P(value=0.0), z=P(value=0.0), biso=P(value=0.5))],
+                     scale=P(value=1.0, min=0.0))
+
+    occ = "phases.0.atoms.0.occ"
+    row = LinearRestraint(terms=[("phases.0.scale", 1.0), ("phases.1.scale", -1.0)],
+                          sigma=0.01, occupancies={occ: 1.0})
+    structure = Structure(phases=[fcc("Cu"), fcc("Ni")], restraints=[row])
+    return _linear_stale_diagnostics(structure, {occ: occupancy})
+
+
 def _read_text_pattern(name: str, text: str) -> list:
     """``read_pattern``'s diagnostics for a text file, whether or not it is
     refused: the refusal appends its record before it raises."""
@@ -1239,26 +1287,6 @@ def _ff_range_silent() -> list:
     """λ = 0.7 Å stops at s = 1.34 Å⁻¹, inside the range, and λ = 2.4 Å far
     inside it."""
     return _form_factor_range(0.7) + _form_factor_range(2.4)
-
-
-def _bare_ion(ion: str) -> list:
-    """``MAGNETIC_ION_ASSUMED`` from ``refine._bare_magnetic_ion_diagnostics``
-    on FeF₂ of ``tests/test_magnetic_bare_label.py``, its moment's ion ``ion``."""
-    import rietx as rx
-    from rietx.refine import _bare_magnetic_ion_diagnostics
-    from tests.test_magnetic_form_factor_range import FEF2_CELL, _rutile
-
-    return _bare_magnetic_ion_diagnostics(rx.Structure(phases=[_rutile("Fe", ion, FEF2_CELL)]))
-
-
-def _bare_ion_fires() -> list:
-    """A bare ``Fe``: read as the census's Fe³⁺, and warned."""
-    return _bare_ion("Fe")
-
-
-def _bare_ion_silent() -> list:
-    """The ion stated, and the neutral atom stated as ``Fe0``."""
-    return _bare_ion("Fe2+") + _bare_ion("Fe0")
 
 
 # ------------------------------------------------------------ the restraint compile
@@ -1782,6 +1810,7 @@ class _Ins:
 class _Table:
     def __init__(self, free, angles):
         self.free_paths = free
+        self.moving_paths = free
         self.instruments = [_Ins(a) for a in angles]
         self.n_shared = 1
 
@@ -2056,6 +2085,11 @@ SILENCE: dict[str, Pair] = {
         _earlier_tree_fires, _earlier_tree_silent, "tests/test_history.py"),
     "HISTORY_LAST_LINE_SKIPPED": Pair(
         _last_line_fires, _last_line_silent, "tests/test_one_writer.py"),
+    "HISTORY_MOMENT_ION_UNSTATED": Pair(
+        _stored_ion_fires, _stored_ion_silent, "tests/test_stored_bare_ion.py"),
+    "LINEAR_RESTRAINT_STALE": Pair(
+        functools.partial(_linear_stale, 0.9), functools.partial(_linear_stale, 1.0),
+        "tests/test_linear_restraint.py"),
     "INDEX_VOLUME_TOO_LARGE": Pair(
         _volume_large_fires, _volume_silent, "tests/test_indexing_consensus.py"),
     "INDEX_VOLUME_TOO_SMALL": Pair(
@@ -2067,8 +2101,6 @@ SILENCE: dict[str, Pair] = {
         _low_angle_fires, _low_angle_silent, "tests/test_low_angle_asymmetry.py"),
     "MAGNETIC_FORM_FACTOR_COMPUTED_TAIL": Pair(
         _ff_range_fires, _ff_range_silent, "tests/test_magnetic_form_factor_range.py"),
-    "MAGNETIC_ION_ASSUMED": Pair(
-        _bare_ion_fires, _bare_ion_silent, "tests/test_magnetic_bare_label.py"),
     "MOMENT_ANGLE_FLAT_ROTATION": Pair(
         _flat_rotation_fires, _flat_rotation_silent, "tests/test_magnetic.py"),
     "MOMENT_UNSUPPORTED": Pair(

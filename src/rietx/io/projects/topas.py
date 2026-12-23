@@ -4256,6 +4256,12 @@ def _magnetic_specs(model: TopasModel, phases_in, magnetic_symmetry
             resolved[name] = (spec if isinstance(spec, MagneticSymmetry)
                               else MagneticSymmetry.model_validate(spec))
         except Exception as exc:
+            if (two := _two_settings_text(spec)) is not None:
+                raise TopasInpError(
+                    f"{model.path or '<model>'}: phase {name!r}: {two}. Give "
+                    f"the phase's operator list as to_structure(model, "
+                    f"magnetic_symmetry={{{name!r}: <that MagneticSymmetry>}})"
+                ) from exc
             hint = (" A BNS or OG number is a dotted pair of integers and has "
                     "to be a *string* — '58.395', not 58.395 — because as a "
                     "float it is the same value as 58.3950, a different entry; "
@@ -4266,6 +4272,22 @@ def _magnetic_specs(model: TopasModel, phases_in, magnetic_symmetry
                 f"{name!r} is not a magnetic space group this schema can read "
                 f"({spec!r}): {exc}.{hint}") from exc
     return resolved, taken_from_file
+
+
+def _two_settings_text(spec) -> str | None:
+    """The number route's refusal text where ``spec`` is a number naming one of
+    the nine groups with two settings, else ``None``."""
+    from ...crystallography.magnetic.operators import (
+        _number_with_two_settings,
+        magnetic_group,
+    )
+
+    if isinstance(spec, bool) or not isinstance(spec, (str, int)):
+        return None
+    try:
+        return _number_with_two_settings(magnetic_group(spec), spec)
+    except Exception:  # not a number at all: the caller's own refusal
+        return None
 
 
 def _nuclear_groups(model: TopasModel, phases_in, specs) -> dict:
@@ -4285,6 +4307,7 @@ def _nuclear_groups(model: TopasModel, phases_in, specs) -> dict:
     refused, naming the symbol it wrote.
     """
     from ...crystallography.magcif import MagCifError, resolve_nuclear_symmetry
+    from ...crystallography.magnetic.operators import magnetic_group
     from ...schemas.structure import MagneticSymmetry
 
     path = model.path or "<model>"
@@ -4302,12 +4325,20 @@ def _nuclear_groups(model: TopasModel, phases_in, specs) -> dict:
             try:
                 spec = MagneticSymmetry.model_validate(number)
             except Exception as exc:
-                raise TopasInpError(
-                    f"{path}: phase {ph.name!r} states no space_group, and its "
-                    f"mag_space_group {ph.mag_space_group!r} is not a magnetic "
-                    f"space group this schema can resolve, so there is no "
-                    f"operator list to derive the nuclear group from: "
-                    f"{exc}") from exc
+                if _two_settings_text(number) is None:
+                    raise TopasInpError(
+                        f"{path}: phase {ph.name!r} states no space_group, and "
+                        f"its mag_space_group {ph.mag_space_group!r} is not a "
+                        f"magnetic space group this schema can resolve, so "
+                        f"there is no operator list to derive the nuclear "
+                        f"group from: {exc}") from exc
+                # One of the nine numbers that name two settings.  Both share
+                # the family group, so the database's operators give the
+                # nuclear group; a phase with moments was refused already
+                # (_magnetic_specs), and one without carries no group back.
+                operations, centerings = magnetic_group(number).xyz_strings()
+                spec = MagneticSymmetry(operations=list(operations),
+                                        centerings=list(centerings))
         if spec is None:
             raise TopasInpError(
                 f"{path}: phase {ph.name!r} states no space_group, and its "
@@ -4355,10 +4386,10 @@ def _magnetic_build_diagnostics(model: TopasModel, phases_in, specs,
       **measured** against TOPAS's own calculated intensities, so the
       diagnostic says both.
 
-    A site written ``occ Cr`` (no charge) keeps that species as its moment's
-    ion; the form-factor table reads a bare label as the element's most common
-    ICSD oxidation state, and the fit reports that as ``MAGNETIC_ION_ASSUMED``
-    (the #1806 ruling), so the reader adds no code of its own.
+    A moment on a site written ``occ Cr`` (no charge) is refused, naming the
+    ions to choose from: the moment depends on the oxidation state, and no ion
+    is assumed (the 2026-12-20 ruling, reversing #1806's most-common-ion
+    reading).  ``occ Cr+3``, TOPAS's own spelling, states it.
     """
     out: list[Diagnostic] = []
     path = model.path or "<model>"
@@ -4747,9 +4778,36 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 # writes. The ion is the
                 # site's own species where TOPAS wrote a charge (`occ Cr+3`
                 # normalises to `Cr3+`, which is a magnetic form-factor key);
-                # where it did not, the neutral atom is used and the diagnostic
-                # says so, because <j0> for Mn and for Mn3+ are different
-                # curves.
+                # where it did not, the site is refused, because <j0> for
+                # Mn2+ and for Mn3+ are different curves and nothing in the
+                # file says which (the 2026-12-20 ruling).
+                from ...crystallography.magnetic.form_factor import (
+                    bare_label_error,
+                    has_moment_ion,
+                    is_bare,
+                    needs_explicit_g,
+                )
+                if is_bare(s.species):
+                    refusal = bare_label_error(s.species).args[0].rstrip(".") + "."
+                    head = (f"{model.path or '<model>'}: phase {ph.name!r}: site "
+                            f"{s.label!r} carries a moment, and its species "
+                            f"is the ion it scatters with. {refusal}")
+                    if not has_moment_ion(s.species):  # no charge gives it one
+                        raise TopasInpError(
+                            f"{head} No charge on the site line changes that: write "
+                            f"mlx/mly/mlz only on a site line whose element has an "
+                            f"ion in the table.")
+                    need_g = (" A 4f/5f ion also needs its Landé g on that line: mg."
+                              if needs_explicit_g(s.species) and s.moment.get("mg") is None
+                              else "")
+                    # the example is the first ion the refusal offers, never a
+                    # fixed charge (Eu3+ would be the J = 0 ion it refuses)
+                    first = re.search(r"'([A-Z][a-z]?)(\d)\+'", refusal)
+                    example = (f" (occ {first[1]}+{first[2]} for "
+                               f"{first[1]}{first[2]}+)" if first else "")
+                    raise TopasInpError(
+                        f"{head} Write the charge on the site line, TOPAS's own "
+                        f"spelling{example}.{need_g}")
                 edges = (c["a"], c.get("b", c["a"]), c.get("c", c["a"]))
                 magnetic["moment"] = rx.Moment.from_values(
                     [s.moment.get(k, 0.0) * edge
@@ -5384,7 +5442,14 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
     operators.  So the writer states the number exactly when the phase's
     operator set *is* that number's standard setting, and refuses by name
     otherwise, because the file would propagate the moments over a
-    different group than the one they refined under.  Three more things
+    different group than the one they refined under.  One of the nine
+    numbers that name two settings (BNS 16.3, 27.80, 32.137, 34.158, 35.167,
+    37.182, 42.221, 43.226 and 44.231) is refused in either setting.  TOPAS 6
+    builds the published setting from the number for 27.80 and 16.3
+    (measured, rietx #2322; the other seven are not measured), while
+    ``magnetic_group`` here returns spglib's database setting, so for those
+    two the same number means one setting to TOPAS and the other to rietx; the
+    text quotes both operator lists.  Three more things
     TOPAS's ``str`` cannot state are refused rather than dropped:
 
     * a phase whose **nuclear** group is not the magnetic group's family group
@@ -5410,7 +5475,11 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
         is_commensurate_zero,
         resolve_nuclear_symmetry,
     )
-    from ...crystallography.magnetic.operators import identification
+    from ...crystallography.magnetic.operators import (
+        _two_settings,
+        identification,
+        magnetic_group,
+    )
     from ...crystallography.symmetry import resolve_group
     from ...schemas.structure import MagneticSymmetry
 
@@ -5453,6 +5522,30 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
             f"TOPAS states a magnetic group only by its number or symbol. A "
             f"magCIF (Structure.to_cif) carries the operator list")
     number = found.bns_number
+    lists = _two_settings(magnetic_group(number))
+    if lists is not None:
+        # One of the nine numbers that name two settings: a file stating the
+        # number would not say which the moments are in, whichever setting the
+        # phase is in.  A group-identity refusal, so p1_expand="auto" restates
+        # the phase in P 1 instead.
+        symbol, _, pair, published, database = lists
+        raise _GroupIdentityRefusal(
+            f"{where}: its magnetic group is BNS {number} ({symbol}), which a "
+            f"TOPAS file states as `mag_space_group {number}`, one of "
+            f"nine numbers that name two settings (the published reference "
+            f"setting: {'; '.join(published)}; spglib's database setting, the "
+            f"published one with {pair} exchanged: {'; '.join(database)}; the "
+            f"centring translations are the same in both). For 27.80 and "
+            f"16.3, TOPAS 6 builds the published setting from "
+            f"`mag_space_group` (measured, rietx #2322), while "
+            f"`magnetic_group` here returns the database's; for the other seven "
+            f"numbers which setting TOPAS builds is not measured. A moment on "
+            f"the crystal axes is a different "
+            f"magnetic structure in the two. Export a magCIF "
+            f"(Structure.to_cif), which keeps the operator list, or pass "
+            f"p1_expand='auto', which writes the phase in P 1 "
+            f"(mag_space_group 1.1) with every atom of the cell and its "
+            f"moment stated, each copy tied to the parameter it copies")
     standard = MagneticSymmetry.model_validate(number)
     if set(standard.group().all_operations()) != set(group.all_operations()):
         raise _GroupIdentityRefusal(
@@ -5726,7 +5819,8 @@ def from_structure(structure: Structure, *,
     ``mag_space_group 1.1`` with the species set to the magnetic ion.  It is the
     one route by which a magnetic phase the writer refuses (a k ≠ 0 supercell,
     a family group TOPAS has no number for, a setting other than the standard
-    one) reaches TOPAS.  Every flag is written ``!``: the ties that made the
+    one, one of the nine numbers that name two settings) reaches TOPAS.
+    Every flag is written ``!``: the ties that made the
     copies one parameter are not stated, so TOPAS refines nothing until the
     caller frees what they choose.
 
@@ -5776,7 +5870,8 @@ def from_structure(structure: Structure, *,
     coordinates, its site's B, its site's moment carried by the image's axial
     matrix), so the file refines as the model does. ``"auto"`` restates only a
     phase this writer would refuse for its magnetic group (a k ≠ 0 supercell,
-    an untabulated family group, a non-standard setting) and says so,
+    an untabulated family group, a non-standard setting, one of the nine
+    numbers that name two settings) and says so,
     ``TOPAS_PHASE_RESTATED_IN_P1``; a bare ``"auto"`` with no such phase writes the
     plain form ``False`` writes. ``p1_expand`` is ``False``, ``True`` or ``"auto"``
     and raises on anything else. A phase with a magnetic-only width is

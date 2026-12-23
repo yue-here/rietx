@@ -252,7 +252,7 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 
 The two absorption tables partition the declared extra components by kind.
 A hump is in the background span and a declared sharp peak in its own.
-The softest modes are carried whatever their eigenvalues, because the number is the evidence and the report decides where comment starts.
+The softest modes are carried whatever their eigenvalues. Near 0, the parameters can trade against each other.
 
 Read `ExchangeRow.r2` alone with care.
 It is a property of the design matrix over the sampled range, and it is high on clean fits too: 0.999945 on both a degenerate fixture and its clean reference.
