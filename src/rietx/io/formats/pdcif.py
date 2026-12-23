@@ -42,7 +42,7 @@ _PDCIF_BKG_CALC = "_pd_proc_intensity_bkg_calc"
 #: the intensities "after background subtraction", and a subtracted pattern
 #: returns to within a few σ of zero between its peaks; one that never does
 #: still holds its background.  5 is below what four unrelated deposits
-#: labelled net show (minimum y/σ 14 to 33, COD 2242872, 2017714,
+#: labelled net show (minimum y/σ 14 to 32, COD 2242872, 2017714,
 #: 2242532, 2310780; see ``_audit.ROWS``) and above where a true zero
 #: baseline sits (|y|/σ of order 1).
 NET_BACKGROUND_MIN_SIGMA = 5.0
@@ -50,8 +50,8 @@ NET_BACKGROUND_MIN_SIGMA = 5.0
 #: probably holding esds (issue #1449).  1/4 is midway between 0, a weight that
 #: does not depend on the intensity, and 1/2, the esd of a count; a weight
 #: 1/σ² of counts has −1.
-#: *(Chosen: WP-1933, 2026-12-23 — Yue, "Warn and read it"; none of 69 real
-#: deposits lies between −0.23 and 0.29.)*
+#: *(Chosen: WP-1933, 2026-12-23 — Yue, "Warn and read it"; none of 81 real
+#: deposited patterns lies between −0.228 and 0.296.)*
 WEIGHT_ESD_MIN_SLOPE = 0.25
 #: an su column is the intensity column's own: ``<intensity tag>`` + one of these
 _PDCIF_SU_SUFFIXES = ("_su", "_esd")
@@ -276,7 +276,8 @@ def _esd_like_weights(p: Path, y: np.ndarray, w: np.ndarray) -> Diagnostic | Non
                  f"own median is {as_esd:.3g}·√y."),
         value=b, where=["_pd_proc_ls_weight"],
         suggestion=(
-            "compare the column with √y before fitting. If it holds esds, "
+            "compare the column with √y before fitting, or with "
+            "√(y + background) if a background was subtracted. If it holds esds, "
             "write 2θ, intensity and the right σ to a three-column .xye file "
             "and read that. Setting pattern.sigma is not enough for a "
             "project, which reads the original file again. If it holds "

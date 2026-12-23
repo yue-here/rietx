@@ -261,13 +261,15 @@ def _esd_weights(data, tmp_path):
     return path
 
 
-@pytest.mark.parametrize("how", ["as read", "corrected", "poisson"])
+@pytest.mark.parametrize("how", ["as read", "corrected", "poisson", "uniform"])
 def test_a_sigma_set_right_settles_the_esd_column_note(how, truth, tmp_path):
     """The warning reaches the fit it spoils, and leaves once σ is right."""
     data = rx.read_pattern(_esd_weights(truth, tmp_path))
     assert "PATTERN_WEIGHT_SCALES_AS_ESD" in _codes(data.diagnostics)
     if how == "corrected":
         data.sigma = list(np.sqrt(data.y()))
+    elif how == "uniform":
+        data.sigma = [0.3] * data.y().size
     elif how == "poisson":
         data.sigma = None
     structure, instrument = _models()

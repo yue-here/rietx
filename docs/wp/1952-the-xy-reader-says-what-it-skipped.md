@@ -165,12 +165,15 @@ point number as 2θ and its 2θ as the intensity.
 - *Generality.* Judged **holds**: "the case for acting is much stronger." Its thin points:
   no real `.rtv` is in the suite, and a file with several blocks still reads the first
   without a word, as a `.cif` does.
-- *Hazard.* The deposit the issue cites was refused and now reads. Its weight column holds
-  esds, so its σ comes out about 26 times too small with no warning. That is WP-1933's
-  half of #1449, and it now matters more.
+- *The weight column.* The deposit the issue cites was refused and now reads. Its weight
+  column holds esds, so its σ comes out about 26 times too small. The same PR reports that
+  with `PATTERN_WEIGHT_SCALES_AS_ESD`. Yue ruled on 2026-12-23, "Warn and read it", asked what
+  rietx should do when a CIF's weight column looks like esds. That approves the code and its
+  slope bar of 1/4. [1933](1933-the-cif-module-beyond-the-structure-block.md)'s entry of the
+  same day has the measurements. With both halves done, the PR closes #1449.
 
-- *Tests*, for the whole of PR #2558 (macOS arm64, Python 3.12, `[dev]`), before main was merged
-  in: fast 20 376 passed, 592 skipped, 31 xfailed, 0 failed. The 11 added tests take 8.7 s. The
+- *Tests*, for the whole of PR #2558 (macOS arm64, Python 3.12, `[dev]`), on the final code
+  with main merged in: fast @@COUNTS@@. The
   slow suite was not run, since no fit's numbers move.
 
 *Next*: the unticked half of the naming task. Then this WP closes.
