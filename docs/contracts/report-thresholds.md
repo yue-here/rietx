@@ -316,6 +316,32 @@ after it; ``TEXTURE_IMPURITY_MARGIN`` is removed.
 ``BACKGROUND_ABSORPTION_NOTABLE``, a second name for
 ``BACKGROUND_ABSORPTION_GUARD``, is removed.
 
+1.19 → 1.20 (#1075, the magnetic path's ruling of 2026-11-25):
+``MAGNETIC_WIDTH_MOVED_MOMENT`` is removed with its threshold
+``MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA``, and
+``STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT``, which read the plan and had no
+threshold, is removed with it.  In the linear regime the shift the first
+code measured, in the held fit's esds, is ρ/√(1−ρ²) times the width's own
+value/esd, so the bar measured how strongly the width correlates with the
+moment, not whether the width is real.  Both rungs stay on the result,
+with no verdict: ``RefinementResult.magnetic_width_rungs`` (schema
+0.63 → 0.64).  A consumer counting either code sees it vanish, and
+``MAGNETIC_WIDTH_UNMEASURED`` no longer changes its wording when the
+moment moved.  No other threshold moved.
+
+1.20 → 1.21 (WP-2348, issue #2105): ``StrainAnalysis.anisotropy`` becomes
+``float | None``, default ``None``.  A fitted width of zero along a quotable
+direction now leaves the ratio and both hkl fields ``None``, where it used
+to quote the 10⁶ cap beside a pair.  ``StrainAnalysis`` gains
+``instrument_y_included``: where the phase's own widths reach zero and the
+instrument's Y is positive, the arm reads the whole tanθ width, Y included,
+so its ``r2``, ``anisotropy`` and ``detected`` move on such a phase.  It
+also gains ``instrument_y_refined``: whether that Y was refined on this
+pattern, and so holds the specimen's strain, or held at the value the fit
+was given.  The extraction's steps now sit in a trust region, after a step
+shared by the phase, which moves the arm's numbers on every phase.  No
+threshold moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory
