@@ -126,3 +126,29 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-23 (handover)** — A person can read, compare and return to a step from the panel beside
+  the fit, and an offer they turned down is one press from being theirs. The work is in draft PR #2575,
+  which sits on #2537.
+
+  *Done.* The first five tasks. The one-tab prototype was built in a scratch copy of `gui/` and is
+  in no commit.
+
+  *Measured* (`[dev]` venv plus playwright, macOS arm64, Python 3.12, on the tree with #2537's head
+  `be5654860` merged in): vitest 1305 passed; `svelte-check` 0 errors; the GUI's 25 browser files, with one
+  failure, a wall-clock case that passed when run again (below); the manual built with warnings as errors; CI's ruff, Vale, skill
+  and table steps clean. This WP adds 9 browser cases in `tests/test_gui_history_browser.py`
+  and 2 cases in `tests/test_gui_agent_modes.py`. The browser cases skip without playwright.
+
+  *Gotchas.* A branch leaves the built page out of its commits, so build it before a browser test
+  (`npm --prefix gui run build`). `test_a_run_too_fast_to_see_is_held_and_then_answered` needs 480 ms
+  between two frames, and it read 466 ms while other suites ran on the same machine.
+
+  *For WP-2404's branch (#2550).* An offer made again has to blank `proposal_answer` and
+  `proposal_reason`, and the page then shows it waiting. History shows the title under a row while
+  the step's `label` equals its `proposed` note, so the new reason goes to both. This branch did
+  not touch `history_propose`. In `attached.py` it changed two comments and no text an agent receives.
+
+  *Next.* The maintainer's answer on one tab or two.
+
+- **2026-12-23** — filed by a ghostshift runner from the maintainer's own trial of the window with an
+  agent. No open WP owned the Agent tab's rows or History's place.
