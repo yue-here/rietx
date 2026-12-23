@@ -51,6 +51,7 @@ from xml.sax.saxutils import escape
 import numpy as np
 
 from ..._about import DIST_NAME
+from . import glyphs
 from .raster import Frame
 from .scene import CELL_WIDTH_PX, LOOK, POLY_ALPHA, polyhedron_formula
 
@@ -475,13 +476,16 @@ def display_list(scene: Mapping, geometry: Mapping, rotation, frame: Frame, *,
         runs = solids.shown(a, w, length, 0.5 * line["width"] * frame.px_scale / ppa)
         cls = "cell" if line["width"] == CELL_WIDTH_PX else "edge"
         A, wv = R @ a, R @ w
+        fade = _fade(line["color"], float(A[2]), float(A[2] + wv[2] * length),
+                     lambda z, A=A, wv=wv: px(A + wv * (z - A[2]) / wv[2]), fog)
         for k, t0, t1, _, _ in _pieces(runs, step):
             p, q = A + wv * t0, A + wv * t1
             z = float(p[2] + q[2]) / 2
             items.append({"kind": "line", "depth": z, "cls": cls, "a": px(p), "b": px(q),
                           "of": ("line", number), "piece": k,
                           "width": line["width"] * frame.px_scale,
-                          "color": tuple(_fogged(line["color"], z, fog))})
+                          "color": tuple(_fogged(line["color"], float(A[2]), fog)),
+                          "gradient": fade})
 
     # the sticks and lines drawn from corner to corner of a face
     along: dict[frozenset, tuple[float, float]] = {}
@@ -709,34 +713,33 @@ def _faces(face, R, px, light, cls, fog, by_pos, along) -> list[dict]:
         d = max(float(nv @ light), 0.0)
         col = base * (LOOK["ambient"] + LOOK["face_diffuse"] * d)
         z = float(verts[:, 2].mean())
+        # the way depth rises across the screen, and where on it the plane is at a depth
+        centre, slope = verts.mean(axis=0), -nv[:2] / nv[2]
+
+        def at(z, centre=centre, slope=slope):
+            return px(centre[:2] + slope * (z - centre[2]) / float(slope @ slope))
+
         ring = _hull(verts[:, :2])
         if len(ring) < 3:
             continue
         out.append({"kind": "face", "depth": z, "cls": cls,
                     "points": [px(p) for p in _cut_back(corners[ring], R, by_pos, along)],
                     "color": tuple(_fogged(np.clip(col, 0.0, 1.0), z, fog)),
-                    "gradient": _face_fade(np.clip(col, 0.0, 1.0), verts, nv, px, fog)})
+                    "gradient": _fade(np.clip(col, 0.0, 1.0), float(verts[:, 2].min()),
+                                      float(verts[:, 2].max()), at, fog)})
     return out
 
 
-def _face_fade(col, verts: np.ndarray, normal: np.ndarray, px, fog):
-    """A depth-cued face's linear gradient, ``(from, to, stops)`` as a stick's,
-    or ``None`` where one colour does.
+def _fade(col, z0: float, z1: float, at, fog):
+    """A flat shape's depth cueing as a linear gradient, ``(from, to, stops)``
+    as a stick's, or ``None`` where one colour does.
 
-    Exact: depth is linear across a plane and the fog linear in depth between
-    where it starts and where it ends, so a stop at each of the two will do."""
-    if fog is None:
+    ``at`` gives the image point where the shape is at a depth.  Exact: depth
+    is linear along a line and across a plane, and the fog linear in depth
+    between where it starts and where it ends, so a stop at each will do."""
+    lo, hi = min(z0, z1), max(z0, z1)
+    if fog is None or abs(_fog_factor(lo, fog) - _fog_factor(hi, fog)) < 1.0 / 255.0:
         return None
-    lo, hi = float(verts[:, 2].min()), float(verts[:, 2].max())
-    if abs(_fog_factor(lo, fog) - _fog_factor(hi, fog)) < 1.0 / 255.0:
-        return None
-    # the way depth rises across the screen, and the point at each depth on it
-    slope = -normal[:2] / normal[2]
-    centre = verts.mean(axis=0)
-
-    def at(z):
-        return px(centre[:2] + slope * (z - centre[2]) / float(slope @ slope))
-
     depths = [lo, *sorted(z for z in fog[:2] if lo < z < hi), hi]
     return at(lo), at(hi), [((z - lo) / (hi - lo), _fogged(col, z, fog)) for z in depths]
 
@@ -831,21 +834,24 @@ def svg(items: Sequence[dict], frame: Frame, *, background=None, dpi: float | No
             body.append(_stick_path(it, linear(*it["gradient"]), outline))
         elif kind == "line":
             (ax, ay), (bx, by) = it["a"], it["b"]
+            ink = _hex(it["color"]) if it["gradient"] is None else linear(*it["gradient"])
             body.append(f'<line class="{_attr(it["cls"])}" x1="{_num(ax)}" y1="{_num(ay)}" '
-                        f'x2="{_num(bx)}" y2="{_num(by)}" stroke="{_hex(it["color"])}" '
+                        f'x2="{_num(bx)}" y2="{_num(by)}" stroke="{ink}" '
                         f'stroke-width="{_num(it["width"])}" stroke-linecap="square"/>')
         elif kind == "face":
             pts = " ".join(f"{_num(x)},{_num(y)}" for x, y in it["points"])
-            fill = _hex(it["color"])
-            if it["gradient"] is not None:
-                fill = linear(*it["gradient"])
+            # opacity and not fill-opacity: of a gradient, macOS's Preview draws
+            # the second wrongly in the PDF rsvg-convert makes
+            fill = _hex(it["color"]) if it["gradient"] is None else linear(*it["gradient"])
             body.append(f'<polygon class="{_attr(it["cls"])}" points="{pts}" '
-                        f'fill="{fill}" fill-opacity="{POLY_ALPHA}"/>')
+                        f'fill="{fill}" opacity="{POLY_ALPHA}"/>')
         elif kind == "text":
+            # dy puts the baseline where the PNG's strokes have it, and every
+            # converter reads it; dominant-baseline not all of them do
             body.append(f'<text class="{_attr(it["cls"])}" x="{_num(it["x"])}" '
                         f'y="{_num(it["y"])}" font-family="Helvetica, Arial, sans-serif" '
                         f'font-size="{_num(it["em"])}" text-anchor="middle" '
-                        f'dominant-baseline="central" fill="{_hex(it["color"])}">'
+                        f'dy="{glyphs.MIDDLE_UNITS / glyphs.EM_UNITS:g}em" fill="{_hex(it["color"])}">'
                         f'{escape(it["text"])}</text>')
     parts = head
     if defs:
