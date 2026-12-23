@@ -209,7 +209,7 @@ The background then falls while the high-angle intensities grow, and Rwp hardly 
 `RefinementResult.y_background_esd` shows how firmly the data fix the curve: the esd of `RefinementResult.y_background` at each channel, in counts.
 It is equation {eq}`est-background`, from the data rows alone and marginal over every other free parameter, the intensities included.
 [The background curve of a Pawley fit](../theory/esds.md#the-background-curve-of-a-pawley-fit) derives it.
-In the GUI it is the shaded band of the [Background graph](gui-guide.md#the-band-on-a-pawley-fit).
+In the GUI it is [the band of the Background graph](#pawley-band).
 
 Read it against the observed intensity over the high-angle end of the range, where reflections crowd most:
 
@@ -245,6 +245,20 @@ Two failures pass it.
 
 An element is `None` where a direction the data do not fix reaches that channel, because such a channel's esd is undetermined, never small.
 The whole field is `None` outside a Pawley fit, on a joint fit, where no free parameter reaches the background, and where no covariance was computed.
+
+(pawley-band)=
+### Its band in the GUI
+
+On a Pawley fit the shaded band of the [Background graph](gui-guide.md#the-background) is this esd, times the number chosen at `Band`.
+On every other fit the band also counts a P-spline's stiffness as evidence.
+Around a background that has sunk under crowded peaks, such a band stays narrow, because the stiffness still holds the sunken curve steady.
+Where an element is `None` the band has a gap.
+
+Only a finished fit measures it, and the project does not store it.
+There is no band after a changed value, a hold, a new fit range or a cancelled fit, and none in a reopened project or at a step reopened from the History tab.
+The next Refine draws it.
+A term held but not yet applied takes the band away too, and releasing the term brings it back.
+A window that only watches draws none.
 
 ## Size and strain
 
