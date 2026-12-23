@@ -441,8 +441,11 @@ holds an anode's λ by the same value. So whatever hands over a certified cell m
 value on `main`. In a calibration on the standard alone no other cell is free, so an undecided
 cell typed by the user still calibrates λ, and the record should name that cell and its value.
 
-**Settled by Claude.** No blind `decision-check` ran, because this runner may launch no agent.
-The lead owes it before these stand.
+**Settled by Claude, blind-checked 2026-12-23.** A fresh reader given the evidence without these
+picks chose the same option in all five, each time as a clear call. It added three details. An
+entry's docs quote NIST's stated use, and say that 674b and 676a are fine powders whose own width
+would enter the instrument. An entry stores its certificate's issue date and temperature. SRM 660
+and 660b stay out of the library until their certificates are read, and the error says so.
 1. No field on `Source` says where λ came from, and `resolve_plan` does not take the instrument.
    Settled by Claude under DESIGN-RULES Rule 5 (*Convention*): the refine setting already stores
    the fact and travels with the model. Alternative: the 2026-12-09 field, a stored-format change.
@@ -562,8 +565,20 @@ none. Assuming none is the one value NIST's measurement rules out. A user's own 
 no size, so it behaves as today. What would flip it: a sample of known size reading worse with
 NIST's numbers than without.
 
-**Next.** (1) Yue answers the three questions. (2) The lead runs the blind check on the five
-settled items. (3) WP-2012's tie for the axial ratios lands. (4) The build, in the Tasks' order.
+**What the blind check changed in the three questions.** It sends all three to Yue too.
+- *Question 1.* The same pick. A tube's wavelength typed as a number (1.5406 for a lab capillary)
+  stays undecided and is refined, so the preset's help says so and shows the refined value.
+- *Question 2.* `rx.Structure.from_standard("SRM 640c")`, a form this entry did not list. "Standard"
+  is the IUCr dictionaries' word, and "calibrant" appears in none of them, which DESIGN-RULES Rule 5
+  (*Conflicts*) decides on. It follows `Structure.from_cif`, and it cannot be misread as a structure
+  in its standard setting. The lead takes this pick over `calibrant`. `sample_refine` stands: its
+  sibling `series_sample_refine`, which Yue named on 2026-12-05, has no "lab" either.
+- *Question 3.* The same pick, with a condition on the build. The size coefficient is stored in
+  degrees and goes as K·λ/L, so `from_standard` alone cannot fill it. The width is set when the
+  calibration starts, where the wavelength is known. If that proves heavy, the entry states the size
+  and the caller sets it.
+
+**Next.** (1) Yue answers the three questions. (2) WP-2012's tie for the axial ratios lands. (3) The build, in the Tasks' order.
 It also tells a user who calibrates from a loaded profile to clear its settings first, since
 check 2 shows such a run changing nothing and ending `converged`.
 
