@@ -328,7 +328,7 @@ A larger disagreement is refused.
 
 Standard uncertainties follow the form the moment is taken from.
 Each may be written in parentheses on the value or in the item's `_su` column (`crystalaxis_x_su`, `Cartn_x_su`, `spherical_modulus_su`), and the two read the same.
-A row writing both must agree: the inline su agrees where it is the column's rounded to the last digit the inline form can print (`2.35(2)` beside `0.0214`), and the column's value is kept.
+A row writing both must agree: the inline standard uncertainty agrees where it is the column's value rounded to the last digit the inline form can print (`2.35(2)` beside `0.0214`), and the column's value is kept.
 A real difference is refused, naming the site and both items.
 A crystal-axis row keeps its own.
 A Cartesian row's go through the conversion, which is linear, assuming no correlation between components since a CIF row states none.
