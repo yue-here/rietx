@@ -1061,7 +1061,7 @@ measured number.
 A coordinate held in a series' `constrain=` hook refined on any pattern whose start had merged that
 site onto a special position. Nothing said so. PR #2464 brought it in, and no release has it. On
 PbSO4 the held z of one oxygen moved from 0.8126 to 0.8086. It now stays bit for bit where it was
-put. PR #PRNUM.
+put. PR #2566.
 
 - **Cause.** A hook names a site's directions as the series' own structure numbers them. Where the
   start of a pattern renumbers a site, `sequential._constrain_in_declared_numbering` lent the hook
