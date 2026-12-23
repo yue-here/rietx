@@ -1437,10 +1437,10 @@ def _parent_actions(parent, ref: _Reference, big, small) -> list[tuple[np.ndarra
     is periodic on the parent lattice, so one operation decides each rotation.
     The rotations that move the child lattice are needed: without them the
     S6 k = 0 field of Fm-3m → P2₁/n is flagged ``parent_invariant``.  The
-    seed's stabiliser order against |H| would be exact on the operations that
-    keep the child lattice alone: the actions are compared at the child cell's
-    atoms only, so one that moves the child lattice can seem to fix a field it
-    changes, and the order counted here can then depend on the child's axes.
+    seed's stabiliser order against |H| is counted on the operations that keep
+    the child lattice alone (:func:`_keeps_lattice`): the actions are compared
+    at the child cell's atoms only, so one that moves the child lattice can
+    seem to fix a field it changes.
     """
     inv = np.linalg.inv(big)
     rot_g, tran_g = _operations(_group(parent))
