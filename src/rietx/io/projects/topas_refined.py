@@ -181,7 +181,10 @@ def _rows_from(free: Any, structure=None
                                           float(r.tie.const))
         lo = -math.inf if r.lo is None else float(r.lo)
         hi = math.inf if r.hi is None else float(r.hi)
-        rows[r.path] = _Row(float(r.value), bool(r.vary) and tie is None, tie, lo, hi)
+        # a ParameterRow states its free state in `free` (its `vary` is the
+        # caller's setting, WP-2341); a table entry's `vary` is that state
+        free_now = getattr(r, "free", r.vary)
+        rows[r.path] = _Row(float(r.value), bool(free_now) and tie is None, tie, lo, hi)
     return rows, None, True
 
 

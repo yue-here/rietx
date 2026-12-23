@@ -1,0 +1,62 @@
+
+## 1 fix one parameter, then fit()
+  fit(): Rwp=0.1425 converged n=13
+     asked  ['bkg', 'cell', 'profile.w', 'scale']
+     MISSING []
+     EXTRA   ['profile.u', 'profile.v', 'profile.x', 'profile.y']
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE', 'HOLD_BLOCKED_PLAN']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## 2 flag a few, then fit()
+  fit(): Rwp=0.1404 converged n=14
+     asked  ['bkg', 'cell', 'scale']
+     MISSING []
+     EXTRA   ['profile.u', 'profile.v', 'profile.w', 'profile.x', 'profile.y', 'zero_shift']
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## 3 GSAS-II/FullProf idiom: flag, fit, flag more, fit
+  1 scale+bkg: Rwp=0.1404 converged n=14
+     asked  ['bkg', 'scale']
+     MISSING []
+     EXTRA   ['cell', 'profile.u', 'profile.v', 'profile.w', 'profile.x', 'profile.y', 'zero_shift']
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  2 +cell: Rwp=0.1404 converged n=14
+     asked  ['bkg', 'cell', 'scale']
+     MISSING []
+     EXTRA   ['profile.u', 'profile.v', 'profile.w', 'profile.x', 'profile.y', 'zero_shift']
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  RAISED ValueError 6 parameter(s) set to refine (vary=True) are freed by no stage of this plan: phases.0.atoms.0.biso, phases.0.atoms.1.biso, phases.0.atoms.2.biso, phases.0.atoms.3.biso, phases.0.atoms.4.biso, phases.0.atoms.5.biso.  A row set to refine is refined in every fit, and the package does not choose the stage it joins.  Either fit with a plan that has a stage freeing it (a custom RefinementPlan, or a preset whose stages name it), or leave it to the plan: ref.set_vary(['phases.0.atoms.0.biso', 'phases.0.atoms.1.biso', 'phases.0.atoms.2.biso', 'phases.0.atoms.3.biso', 'phases.0.atoms.4.biso', 'phases.0.atoms.5.biso'], None).  rietx.strategy.staged.PARAMETER_FAMILY_ORDER lists where the presets free ea
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## 4 clear all, flag a few, fit()
+  fit(): Rwp=0.1567 converged n=8
+     asked  ['bkg', 'cell', 'scale']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE', 'HOLD_BLOCKED_PLAN']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## 5 clear all, flag a few + biso, fit()
+  RAISED ValueError 6 parameter(s) set to refine (vary=True) are freed by no stage of this plan: phases.0.atoms.0.biso, phases.0.atoms.1.biso, phases.0.atoms.2.biso, phases.0.atoms.3.biso, phases.0.atoms.4.biso, phases.0.atoms.5.biso.  A row set to refine is refined in every fit, and the package does not choose the stage it joins.  Either fit with a plan that has a stage freeing it (a custom RefinementPlan, or a preset whose stages name it), or leave it to the plan: ref.set_vary(['phases.0.atoms.0.biso', 'phases.0.atoms.1.biso', 'phases.0.atoms.2.biso', 'phases.0.atoms.3.biso', 'phases.0.atoms.4.biso', 'phases.0.atoms.5.biso'], None).  rietx.strategy.staged.PARAMETER_FAMILY_ORDER lists where the presets free ea
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## 6 flag a few, run_stage with an empty stage
+  run_stage([]): Rwp=0.7992 converged n=8
+     asked  ['bkg', 'cell', 'scale']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## 7 fit(), switch the cell off, fit()
+  refit, cell off: Rwp=0.1404 converged n=13
+     asked  ['bkg', 'profile.w', 'scale', 'zero_shift']
+     MISSING []
+     EXTRA   ['profile.u', 'profile.v', 'profile.x', 'profile.y']
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE', 'HOLD_BLOCKED_PLAN']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## 8 flag a few, fit(plan=None)
+  RAISED TypeError plan=None is not a plan; plan takes a preset name ('lab_bragg_brentano', 'lab_calibrate', 'lab_sample_refine', 'magnetic_structural', 'magnetic_width', 'mccusker_default', 'mccusker_structural', 'pawley_default', 'profile_only', 'series_sample_refine'), a RefinementPlan or a PlanSpec. To run one stage of your own without a plan, call ref.run_stage(data, rx.Stage('mine', [...])).
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.

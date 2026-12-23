@@ -179,7 +179,9 @@ def _zero_refit(refinement, data, g: _Group, values, frozen, chi2_fit, scale,
         try:
             trial = refinement._trial(record=False)
             if frozen:
-                trial.set_vary(list(frozen), False)
+                # pinned row by row (``Refinement._pin``), never by the setting,
+                # which a moment's modulus shares with its angles
+                trial._pin(list(frozen))
             trial.set_values({f"{a0}.moment.dof0": fraction * mu})
             trial.tie(f"{a1}.moment.dof0", f"{a0}.moment.dof0", scale=-o0 / o1)
             for k in range(1, g.n):
@@ -396,7 +398,7 @@ def _position_profile(refinement, data, c, *, cancel=None):
         best, runs, status = None, 0, None
         for start in starts:
             trial = base._trial(record=False)
-            trial.set_vary([f"vars.{_V}", *frozen], False)
+            trial._pin([f"vars.{_V}", *frozen])      # row by row, as above
             trial.set_values({f"vars.{_V}": v, **start})
             chi2, r, n, _error = _settle(trial, data, f"cosited_interval:{a0}",
                                          cancel, settled)

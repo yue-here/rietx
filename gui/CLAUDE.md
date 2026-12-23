@@ -379,9 +379,9 @@ Each was found in a browser, and jsdom cannot see it.
   A cancelled search returns what it has; its status is read off the token. The screen is
   gated on neither the adopt verdict nor a phase.
 - **Any candidate can be adopted** (the maintainer's ruling, WP-2124). The
-  arm's `picked` is the gate's pick; its `why` is written into the `edit_model` node when
-  another row is adopted. Badges follow the server (`adopt`, `best`). The candidate list enables
-  Adopt on every row, prints `why` under the grade and badges only `picked` (WP-2130).
+  candidate list enables Adopt on every row and prints `why`, its grade and caveats, under the
+  grade; the `edit_model` node carries the same text. No row is badged as a pick, and no route
+  serves one (WP-2007).
 - **What a search covered is said above the list whatever it found** (WP-2130, WP-1042's
   "not reached is loud"): `systems_searched`, `search_complete`, and the run-level
   diagnostics with their `where`.
@@ -429,9 +429,11 @@ Each was found in a browser, and jsdom cannot see it.
 - **The plan resolution is the real verb** (WP-1208): `GET /api/plan/resolve` runs
   `ParameterTable.set_vary` on the table `fit` builds. `lib/fnmatch.ts` matches nothing
   here.
-- **A plan replaces the vary flags, it does not continue them** (WP-1208). A staged
-  Refine drops a hand-freed row no stage names; `Run this stage` keeps it. `set_aside`
-  names that difference.
+- **Run plan is refused while a ticked row is freed by no stage of its plan**
+  (WP-2341, `GuiSession._refuse_unfreed`), before the worker and in the page's words.
+  `set_aside` lists those rows. Refine ticked is `{kind: "fit", ticked: true}`: the rows free
+  now, in `plan_from_flags`' order, named `cycle`; `staged: false` frees them at once. Each
+  button is one Python call, and nothing else decides what a click refines.
 - **A stage's Rwp is its history node's** (WP-1208), matched to a rung by position and by
   the stage's name, `turn_on` and `turn_off` (WP-2208), else absent.
 - **An edited plan keeps the facts of the stages above its first change only**

@@ -105,7 +105,7 @@ goes red with the filter removed.
   records neither weight, so the object keeps what it needs from the fit. A test
   restarts a converged restrained fit at c_w ≠ 1 and moves nothing past 0.01 esd.
   Live since PR #1492 merged (2026-12-13). (Added 2026-12-13.)
-- [ ] A stage whose glob reaches a held coefficient's target reports the hold
+- [x] *(On WP-2341's branch, PR #2464, 2026-12-22; lands with it.)* A stage whose glob reaches a held coefficient's target reports the hold
   (`blocked_by_hold`, `HOLD_BLOCKED_PLAN`). Found 2026-11-20 and not re-measured since:
   reproduce it first, and check whether a single fit shares it. (Added 2026-12-13.)
   **Waits on WP-2341 / PR #2129.** Reproduced 2026-12-21; the measurement is in that

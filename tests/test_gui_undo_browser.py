@@ -130,10 +130,8 @@ def test_undo_takes_a_run_made_in_the_page_back_in_one_step(browser, fitted_one)
     page = _open(browser, url)
     try:
         # the staged plan: a run of several stages, each its own node
-        page.get_by_role("group", name="Refine").get_by_role(
-            "button", name=re.compile(r"^Staged")).click()
         with _run_answered(page):
-            _btn(page, "Refine").click()
+            page.locator(".actions button.plan").click()
         _wait_idle(client)
         ran = _head(client)
         made = client.get("/api/history")[1]["n_nodes"] - n_nodes
@@ -163,7 +161,7 @@ def test_undo_leaves_the_model_alone_while_a_run_is_on_its_way(browser, fitted_o
     try:
         held = []
         page.route("**/api/run", held.append)
-        _btn(page, "Refine").click()
+        _btn(page, "Refine ticked").click()
         end = time.monotonic() + 10
         while not held and time.monotonic() < end:
             page.wait_for_timeout(50)

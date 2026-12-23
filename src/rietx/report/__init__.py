@@ -373,8 +373,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                  top_n: int = 15, match_tol_deg: float = LAYER0_MATCH_TOL_DEG,
                  min_peak_sigma: float = 5.0,
                  covariance: tuple | None = None,
-                 position_nulls: dict | None = None) -> FitReport:
-    """Build the report, going as deep as the inputs allow.
+                 position_nulls=None) -> FitReport:
+    """Build the report as deep as the inputs allow.
 
     Parameters
     ----------

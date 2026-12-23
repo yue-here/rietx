@@ -18,6 +18,12 @@ claim is advice, and some places cannot keep one: a synced folder, a browser's
 Python, an older rietx.  An append to a log that is not as this process left it
 is refused, so a step is never written over one nobody here has seen.
 
+**A look and the write that rests on it are one turn** (:func:`turn`).  A claim
+taken between the two would be written over, or would read files that change a
+moment later.  So whoever takes a claim waits for a write that has looked, and a
+write that looks later meets the claim.  Windows has no lock for a folder, so
+there the two are only close together.
+
 **Whether a claim still stands** is :func:`~rietx.runs.liveness_of`'s question,
 asked lock first: the holder keeps the file flock'd for its life, and the
 kernel lets go however it dies.  Where there is no lock, a process id that is
@@ -39,7 +45,8 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any, Literal
@@ -152,6 +159,62 @@ def _mine(root: Path) -> Claim | None:
     return claim if claim is not None and claim.pid == os.getpid() else None
 
 
+@dataclass
+class _Turn:
+    """This process's side of one project's :func:`turn`."""
+
+    lock: Any = field(default_factory=threading.RLock)
+    depth: int = 0
+
+
+_turns: dict[str, _Turn] = {}
+
+
+@contextmanager
+def turn(root: str | Path) -> Iterator[None]:
+    """Hold ``root`` alone for a look at its claim and the write that follows.
+
+    The lock is on the folder itself, so it leaves no file and nothing replaces
+    it.  A thread may take it again inside.  Taken before :data:`_guard` and
+    after a log's own lock (``LogEnd.lock``), wherever two are held.
+    """
+    root = Path(root)
+    with _guard:
+        mine = _turns.setdefault(_key(root), _Turn())
+    with mine.lock:
+        unlock = _lock_folder(root) if mine.depth == 0 else None
+        mine.depth += 1
+        try:
+            yield
+        finally:
+            mine.depth -= 1
+            if unlock is not None:
+                unlock()
+
+
+def _lock_folder(root: Path) -> Callable[[], None] | None:
+    """Lock ``root`` and return what unlocks it, or ``None`` where there is no lock."""
+    try:
+        from fcntl import LOCK_EX, LOCK_UN, flock
+
+        folder = os.open(root, os.O_RDONLY)
+    except (ImportError, OSError):   # Windows, a browser's Python, no such folder
+        return None
+    try:
+        flock(folder, LOCK_EX)
+    except OSError:                  # a network disk without locks
+        os.close(folder)
+        return None
+
+    def unlock() -> None:
+        try:
+            flock(folder, LOCK_UN)   # closing is not enough: a forked child may
+        finally:                     # hold a copy of the descriptor
+            os.close(folder)
+
+    return unlock
+
+
 def project_root_of(log: Path) -> Path | None:
     """The project a history log belongs to: the folder with a ``project.json``."""
     root = log.parent
@@ -199,10 +262,14 @@ def other_writer(root: str | Path) -> Writer | None:
     ``None`` too for a claim this process made, and for one left by a process
     that is gone.  Reads, and changes nothing.
     """
+    root = Path(root)
+    return _other(root, _read(root))
+
+
+def _other(root: Path, found: tuple[dict[str, Any], str] | None) -> Writer | None:
+    """:func:`other_writer` of a claim already read."""
     from .runs import _pid_alive
 
-    root = Path(root)
-    found = _read(root)
     if found is None:
         return None
     data, lock = found
@@ -323,15 +390,29 @@ def check(root: str | Path) -> None:
     is gone, or is a dead program's, the file is written again.
     """
     root = Path(root)
-    other = other_writer(root)
+    if _stands(root):
+        return
+    with turn(root):        # somebody may be taking it this moment, so look again
+        if not _stands(root):
+            with _guard:
+                claim = _mine(root)
+                if claim is not None:
+                    _publish(claim)
+
+
+def _stands(root: Path) -> bool:
+    """Whether this process's claim, if it has one, is the one in the file.
+
+    Both answers come off one read.  A second read could find the claim of a
+    program that took the project in between, and it was then written over.
+    """
+    found = _read(root)
+    other = _other(root, found)
     if other is not None:
         raise refusal(root, other)
     with _guard:
         claim = _mine(root)
-        if claim is not None:
-            found = _read(root)
-            if found is None or found[0]["token"] != claim.token:
-                _publish(claim)
+        return claim is None or (found is not None and found[0]["token"] == claim.token)
 
 
 def hold(root: str | Path, *, program: str | None = None, url: str = "",
@@ -340,10 +421,11 @@ def hold(root: str | Path, *, program: str | None = None, url: str = "",
 
     Shared inside the process: each call is matched by one :func:`release`.
     ``take_over`` claims it over another program's head.  That program finds
-    out at its next write, which is refused.
+    out at its next write, which is refused.  A write it had begun is on disk
+    when this returns (:func:`turn`).
     """
     root = Path(root)
-    with _guard:
+    with turn(root), _guard:
         if not take_over:
             check(root)
         claim = _mine(root)
@@ -361,7 +443,7 @@ def hold(root: str | Path, *, program: str | None = None, url: str = "",
 
 def readdress(claim: Claim, url: str) -> None:
     """Put a window's address on a claim it made before it had one."""
-    with _guard:
+    with turn(claim.root), _guard:
         claim.url = url
         if other_writer(claim.root) is None:
             _publish(claim)
@@ -369,7 +451,7 @@ def readdress(claim: Claim, url: str) -> None:
 
 def release(claim: Claim) -> None:
     """Give up one :func:`hold`; the last one removes the file."""
-    with _guard:
+    with turn(claim.root), _guard:
         claim.count -= 1
         if claim.count > 0 or claim.pid != os.getpid():
             return
