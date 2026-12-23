@@ -261,8 +261,8 @@ def test_the_distortion_rank_cut_sits_in_a_gap(monkeypatch, request, name):
 
     Five children of cubic, tetragonal-tilt, C- and I-centred parents: every
     singular value, remainder and invariance residual compared with it is
-    under 1e-12 (relative) or over 1e-3.  Two uses compare a value of the
-    user's own structure, a mode amplitude in Å and a strain, which may be any
+    under 1e-12 (relative) or over 1e-3.  Three uses compare a value of the
+    user's own structure, a mode amplitude in Å, a strain and a cell drift, which may be any
     size: 1e-8 there is three orders under the last digit a file prints, so
     what it sets to zero was never measured.
     """
@@ -343,14 +343,15 @@ def _near(which, delta, keep):
     return found, isotropy.reflections(found.lattice, 1.5)
 
 
+@pytest.mark.slow
 def test_near_a_special_position_the_intensity_cut_decides_a_class(monkeypatch):
     """Why ``isotropy.INTENSITY_RTOL`` waits: near a special position it settles a class.
 
     3e-4 off the origin of P m -3 m, every shell of two S8 families is
     under 1e-8 of the unit the fit's dark-shell floor is an absolute share of,
     and some are over 1e-9.  At 1e-9 each family reproduces the other's
-    pattern and the two are one class; at 1e-8 the fit calls every shell dark
-    and they are two.
+    pattern and the two are one class; at 1e-8, moved in the fit's floor
+    alone, the fit calls every shell dark and they are two.
     """
     found, refl = _near("m-3m", 3e-4, slice(10, 12))
     assert [c.label for c in found] == [f"S8(rank 1)#{i}" for i in (1, 2)]
@@ -358,7 +359,16 @@ def test_near_a_special_position_the_intensity_cut_decides_a_class(monkeypatch):
     assert _verdicts(found, refl)[0] == ((0, 1),)
     dark = np.concatenate(cut.seen["_dark_shells"])
     assert np.any((dark > 1e-9) & (dark < 1e-8))
-    monkeypatch.setattr(isotropy, "INTENSITY_RTOL", 1e-8)
+    monkeypatch.setattr(isotropy, "INTENSITY_RTOL", 1e-9)
+    real = isotropy._dark_shells
+
+    def fit_at_1e8(grams, *, floor=1.0):
+        if floor != 1.0:  # a certificate's own floor
+            return real(grams, floor=floor)
+        size = np.max(np.abs(grams), axis=(1, 2), initial=0.0)
+        return size <= 1e-8 * max(float(np.max(size, initial=0.0)), 1.0)
+
+    monkeypatch.setattr(isotropy, "_dark_shells", fit_at_1e8)
     assert _verdicts(found, refl)[0] == ((0,), (1,))
 
 
@@ -384,21 +394,25 @@ def test_the_span_guard_moves_no_class_until_it_is_gone(monkeypatch):
     assert len(_verdicts(found, refl)[0]) == 2 and len(shipped[0]) == 1
 
 
-def test_the_span_guard_decides_a_status_at_its_lower_edge(monkeypatch):
-    """Why ``isotropy._SPAN_GAP`` waits: a real singular value can lie beside its lower edge.
+@pytest.mark.parametrize("delta, edge", [(3e-4, (1e-11, 1e-6)), (1.1e-4, (1e-12, 1e-7))],
+                         ids=["lower", "upper"])
+def test_the_span_guard_decides_a_status_at_each_edge(monkeypatch, delta, edge):
+    """Why ``isotropy._SPAN_GAP`` waits: a real singular value can lie beside either edge.
 
-    3e-4 off a special position of P 4/m m m one is 3.7e-12.  At the shipped
-    1e-12 the certificate is withheld and nine pairs read unresolved; at
-    1e-11 the direction is dropped and the nine read proved-not.  The classes
-    are the same.
+    Off a special position of P 4/m m m the certificate is withheld at the
+    shipped edges and nine pairs read unresolved.  With the lower edge at
+    1e-11 (3e-4 off, a value of 3.7e-12) or the upper at 1e-7 (1.1e-4 off) the
+    same nine read proved-not, as they do 1e-2 off the position with the
+    shipped edges.  The classes are the same throughout.
     """
-    found, refl = _near("4/mmm", 3e-4, slice(6, 12))
+    nine = {(a, b) for a in (0, 1, 2) for b in (3, 4, 5)}
+    found, refl = _near("4/mmm", delta, slice(6, 12))
     classes, shipped = _verdicts(found, refl)
-    monkeypatch.setattr(isotropy, "_SPAN_GAP", (1e-11, 1e-6))
+    monkeypatch.setattr(isotropy, "_SPAN_GAP", edge)
     moved_classes, moved = _verdicts(found, refl)
     assert moved_classes == classes
-    changes = [(a[2], b[2]) for a, b in zip(shipped, moved) if a != b]
-    assert changes == [("unresolved", "proved-not")] * 9
+    changes = {(a[0], a[1]): (a[2], b[2]) for a, b in zip(shipped, moved) if a != b}
+    assert changes == dict.fromkeys(nine, ("unresolved", "proved-not"))
 
 
 @pytest.mark.parametrize("case", [
@@ -520,19 +534,19 @@ def test_when_the_dual_runs_moves_no_verdict(monkeypatch):
 def test_the_default_cell_decides_a_class_where_no_cell_is_given():
     """Why ``isotropy.DEFAULT_CELL_SCALE`` waits: with no ``cell=`` it settles an answer.
 
-    Hematite's Fe site at k = 0: S1(a) and S4(a) reproduce each other's
+    Hematite's Fe site (z = 0.35534) at k = 0: S1(a) and S4(a) reproduce each other's
     pattern to d_min 1.5 Å on the stand-in cell at 5 Å (15 shells) and do not
-    at 6 Å (23 shells).
+    at 6 Å (23 shells), nor on hematite's own cell (37 shells).
     """
-    case = ("R -3 c", (0, 0, 0.3476), GAMMA)
+    case = ("R -3 c", (0, 0, 0.35534), GAMMA)
     found = isotropy.candidates(*case, identify_groups=False, verify=False)
     first, last = (next(c for c in found if c.label == name) for name in ("S1(a)", "S4(a)"))
     same = {}
-    for scale in (isotropy.DEFAULT_CELL_SCALE, 6.0):
-        lattice = isotropy.compatible_cell(case[0], scale=scale)
+    own = np.array([[5.036, 0, 0], [-2.518, 5.036 * 3**0.5 / 2, 0], [0, 0, 13.749]])
+    for lattice in (isotropy.compatible_cell(case[0]), isotropy.compatible_cell(case[0], scale=6.0), own):
         refl = isotropy.reflections(isotropy.magnetic_lattice(first.cell, lattice), 1.5)
         same[len(refl.shells)] = isotropy.powder_equivalent(first, last, refl)
-    assert same == {15: True, 23: False}
+    assert same == {15: True, 23: False, 37: False}
 
 
 def test_the_float_stack_label_falls_at_its_threshold_and_moves_no_verdict():

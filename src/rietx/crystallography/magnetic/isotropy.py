@@ -217,7 +217,8 @@ try:  # pragma: no cover - present in every spglib this package supports
 except ImportError:  # pragma: no cover - a spglib without the error module
     pass
 
-#: Relative tolerance on |M⊥|² below which a reflection counts as absent.
+#: Relative tolerance on |M⊥| below which a reflection counts as absent, and on
+#: |M⊥|² (a shell's Gram size, a span, a kernel) below which a shell is dark.
 #: :func:`determinable_amplitudes` does not read it: its floor on a singular
 #: value is :data:`AMPLITUDE_RANK_FLOOR`.
 INTENSITY_RTOL = 1e-9
