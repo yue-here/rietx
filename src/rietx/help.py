@@ -2509,6 +2509,20 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "claims, and the phase needs a space group that leaves this angle free."
         ),
     ),
+    "CIF_CELL_FILLED_FROM_SYMMETRY": HelpEntry(
+        title="Missing cell parameter taken from the space group",
+        description=(
+            "The file leaves out a cell length or angle, or writes it as ? or a "
+            "full stop, and its space group "
+            "determines, such as b of a tetragonal cell or the 120° angle of a "
+            "hexagonal one. The reader worked the value out from the numbers the "
+            "file does state. The message names each missing item, its value and "
+            "the space group. The value is right if the space group and the stated "
+            "numbers are. Compare the cell with the source of the file, because the "
+            "missing number would have been a check on both. A length or angle that "
+            "symmetry leaves free is never filled in, and such a file is refused."
+        ),
+    ),
     "CIF_CELL_TIE_CORRECTED": HelpEntry(
         title="Tied cell parameter set to its source",
         description=(
