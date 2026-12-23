@@ -10622,7 +10622,9 @@ def _held_moment_diagnostics(plan, table, structure: Structure,
     Asked of the table, as :func:`_stage_order_diagnostics` asks it: every
     glob of :meth:`~rietx.strategy.staged.RefinementPlan.run_stages` through
     ``would_free``, so a moment a later stage frees, or a tie whose source a
-    stage frees, counts as freed.  **A moment the caller holds is theirs**
+    stage frees, counts as freed: what is asked is which rows the freed columns
+    move (``ParameterTable.entry_reach``), a tie, a named variable and a
+    formula alike (issue #2510).  **A moment the caller holds is theirs**
     (``Refinement.hold``, WP-1435): it is left out, and a phase whose every
     moment is held says nothing.  Rietveld mode only, since Le Bail and
     Pawley force-fix every ``.atoms.`` path and compute no magnetic
@@ -10631,8 +10633,11 @@ def _held_moment_diagnostics(plan, table, structure: Structure,
     if mode != "rietveld":
         return []
     sites: dict[str, list[str]] = {}
+    # a formula's row is locked against edits, and moves with its variables
+    formula = table.derived_paths()
     for e in table.entries:
-        if _MOMENT_DOF.match(e.path) and not e.held and not e.locked:
+        if (_MOMENT_DOF.match(e.path) and not e.held
+                and (not e.locked or e.path in formula)):
             bases = sites.setdefault(e.path.split(".")[1], [])
             base = e.path.rsplit(".", 1)[0]
             if base not in bases:
@@ -10643,7 +10648,9 @@ def _held_moment_diagnostics(plan, table, structure: Structure,
     # a stage frees and fixes again never moves
     freed = [p for stage in plan.run_stages()
              for p in _left_free(table.would_free(stage.turn_on), stage)]
-    moving = {p.split(".")[1] for p in freed if _MOMENT_DOF.match(p)}
+    reach = table.entry_reach()
+    moving = {q.split(".")[1] for p in freed for q in reach.get(p, [p])
+              if _MOMENT_DOF.match(q)}
     start = table.decode(table.x0())
     out: list[Diagnostic] = []
     for ip, bases in sites.items():
@@ -10654,6 +10661,8 @@ def _held_moment_diagnostics(plan, table, structure: Structure,
             f"{atoms[int(b.split('.')[3])].label} "
             f"{abs(float(start.get(f'{b}.dof0', 0.0))):.4g} μ_B"
             for b in bases)
+        drivers = sorted(v for v, moved in reach.items() if is_variable_path(v)
+                         and any(q.rsplit(".", 1)[0] in bases for q in moved))
         out.append(Diagnostic(
             level="warning", code="PLAN_FREES_NO_MOMENT",
             where=[*(f"{b}.dof0" for b in bases), f"phases.{ip}.scale"],
@@ -10664,7 +10673,10 @@ def _held_moment_diagnostics(plan, table, structure: Structure,
             suggestion=(
                 "Name phases.*.atoms.*.moment.dof* in a stage, or use "
                 "plan=\"magnetic_structural\", which frees the moments before "
-                "the coordinates and keeps them free to the end.")))
+                "the coordinates and keeps them free to the end."
+                + (f" A moment a variable drives moves only when the variable "
+                   f"is freed: name {', '.join(drivers)} in a stage as well."
+                   if drivers else ""))))
     return out
 
 

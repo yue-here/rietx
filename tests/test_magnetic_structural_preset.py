@@ -240,6 +240,32 @@ def test_a_moment_the_caller_holds_is_the_callers(data):
     assert not _codes(result)
 
 
+@pytest.mark.parametrize("how", ["linear", "formula"])
+def test_a_moment_a_variable_drives_counts_when_the_variable_is_freed(data, how):
+    """Issue #2510: the test asks what moves, not which names are freed.  A
+    plan naming ``vars.m`` refines the moment, so nothing is owed; the same
+    model under a plan that never names it is told which variable to name."""
+    def fit(*globs):
+        ref = rx.Refinement(rx.Structure(phases=[_start()]), _instrument())
+        _tie(ref)
+        ref.add_variable("m", START_M, vary=True, min=0.0)
+        if how == "linear":
+            ref.tie(MODULI[0], "vars.m")
+        else:
+            ref.tie(MODULI[0], expression="m")
+        result = ref.fit(data, telemetry=False, plan=RefinementPlan(stages=[
+            rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+            *([rx.Stage("moments", list(globs))] if globs else [])]))
+        return result, {p.path: p for p in result.parameters}
+
+    result, rows = fit("vars.m")
+    assert abs(rows["vars.m"].value - TRUE_M) < 5 * rows["vars.m"].stderr
+    assert not _codes(result)
+    (diag,) = _codes(fit()[0])
+    assert diag.where == [*MODULI, "phases.0.scale"]
+    assert "name vars.m in a stage" in diag.suggestion
+
+
 # ----------------------------------------------------------------- the series
 
 def test_a_series_whose_plan_frees_no_moment_names_the_plan_and_writes_no_hold():
