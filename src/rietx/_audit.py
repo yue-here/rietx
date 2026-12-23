@@ -5278,6 +5278,14 @@ ROWS: tuple[Row, ...] = (
                   "(hexagonal gamma 119.99999999999999 unsnapped); 1e-12 on a cosine is 6e-11 deg at 90, "
                   "far below any refined departure. The literal main's _child_cell_parameters already "
                   "used. test_the_cosine_snap_removes_round_off_and_nothing_physical")),
+    Row("rietx.crystallography.metric.METRIC_ROUNDOFF", "constant", tier=1, value=1e-12,
+        evidence=("numerical round-off bound: max |R^T G R - G|_ij / sqrt(G_ii G_jj) over a group's "
+                  "rotations below which a stated cell is left as stated and above which "
+                  "isotropy.structure_factors refuses a lattice. Measured: compatible_cell over every "
+                  "tabulated setting and the cells read_stated_cell returns sit at most 7.1e-16 (564 settings) and "
+                  "1.7e-14 (read cells) from invariance; the first absence count to move on a drifted long cell (P n m a, P 6_3/m m c, P 4/m m m with a 30 A axis, "
+                  "reading bypassed) needs 1.7e-9 to 2.0e-9 per element (counts unchanged to 6e-10). "
+                  "test_the_round_off_bound_clears_rietxs_lattices_and_no_count_moves_under_it")),
     Row("rietx.crystallography.neutron.NEUTRON_LAMBDA_EV_ANGSTROM", "constant", tier=1, value=0.286014,
         evidence=('physical constant: lambda = h / sqrt(2 m_n E) = 0.286014 A eV^0.5 / sqrt(E) '
                   'with CODATA 2018 h, m_n and e (neutron.py:93); tests/test_neutron_cw.py')),
