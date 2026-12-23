@@ -9535,7 +9535,10 @@ ROWS: tuple[Row, ...] = (
                   "0.6/0.3 both orderings 12/12, 0.45/0.45 one entry 12/12; where a third "
                   "entry lands differs by platform, which assignments are recorded does not. "
                   "Gates the reported n_minima, "
-                  "MagneticTrial.minima and the stopped-at-N-places caveat, never the pick (the "
+                  "MagneticTrial.minima and the stopped-at-N-places caveat. In "
+                  "MOMENT_MINIMA_TIED it also decides which sites differ between two stops, so "
+                  "which moduli the halfway refit pins, and whether the sum and difference of "
+                  "two sites' moments are given. Never the pick (the "
                   "lowest chi2 start wins); synthetic P n m a sets only, untested beyond them"),
         grounds=("Rare feature inside solve_magnetic, a pick verb whose whole ranking travels "
                  "with the pick. Two stops count as one minimum when every site's |m| agrees "
@@ -9576,7 +9579,9 @@ ROWS: tuple[Row, ...] = (
                   "no longer falls to R_mag; also selects the reduced child's members in "
                   "report.distortion's default retest (compute only, no word; the same bar "
                   "Mike ruled for the block tests' coming 'supported' verdict; retuning it "
-                  "moves the retest's members)"),
+                  "moves the retest's members). MOMENT_MINIMA_TIED uses the same width twice, "
+                  "both at the class's own N/f²: for the gap between two stops, and for the "
+                  "chi2 rise of the halfway refit below which two stops are one assignment"),
         grounds=("Rare feature inside solve_magnetic, a pick verb whose whole ranking travels "
                  "with the pick; the Kass-Raftery band is cited, the N/f² count it is applied "
                  "to is rietx's own, so the row stays tier 3 (B12, ruled 2026-10-19)."),
