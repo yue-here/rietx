@@ -2816,24 +2816,28 @@ class Instrument(_InheritsDeclaredDefaults):
         Parameters
         ----------
         difc
-            The linear term of the time-of-flight relation, in µs/Å. The only
-            constant of the relation that is required, and held by default: it is
-            a calibration.
+            ``instrument.source.difc``, the linear term of the time-of-flight
+            relation, in µs/Å ([parameter map](parameters-instrument.md)). It is the
+            only constant of the relation that is required, and is held by default.
         two_theta_bank_deg
             The bank's fixed scattering angle 2θ, in degrees.
         difa
-            The quadratic term, in µs/Å². Zero is legitimate and common.
+            ``instrument.source.difa``, the quadratic term, in µs/Å². Zero is
+            legitimate and common.
         tzero
-            The constant offset, in µs. GSAS spells it ``ZERO``, Mantid ``TZERO``.
+            ``instrument.source.tzero``, the constant offset, in µs. GSAS spells it
+            ``ZERO``, Mantid ``TZERO``.
         difb
-            GSAS-II's fourth term, ``DIFB/d``, in µs·Å. Zero in most projects.
+            ``instrument.source.difb``, GSAS-II's fourth term, ``DIFB/d``, in µs·Å.
+            Zero in most projects.
         l1_m
             The source-to-sample flight path, in metres; ``None`` if not stated.
         l2_m
             The sample-to-bank flight path, in metres; ``None`` if not stated.
         capillary_radius_mm
-            The sample's capillary radius, in millimetres. Declaring it computes
-            the absorption per reflection from the composition.
+            The capillary radius, in millimetres ([preset
+            fields](settings.md#instrument-preset-fields)). Declaring it computes the
+            absorption per reflection from the composition; ``None`` applies none.
         mu_r
             Refused unless ``None`` or ``0.0``: a µR is an absorption at one
             wavelength and a bank spans many. Declare ``capillary_radius_mm``.

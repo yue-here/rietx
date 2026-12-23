@@ -5512,12 +5512,11 @@ def write_topas_inp(structure: Structure, path: str | Path, *,
     Parameters
     ----------
     strict
-        What to do with a setting this writer refuses because the file cannot
-        state it. ``True`` raises. ``False`` writes its closest equivalent, or
-        leaves it out, and names it in ``diagnostics=``
-        (``EXPORT_SETTING_CHANGED``), which it then requires.
-        Neither changes what the writer only warns about, such as a phase's
-        extinction in a structure-only file, or what it always refuses, such
+        ``True`` raises on a setting this writer refuses because the file cannot
+        state it. ``False`` writes its closest equivalent, or leaves it out, and
+        names it in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it then
+        requires. Neither changes what the writer only warns about, such as
+        a phase's extinction in a structure-only file, or always refuses, such
         as a time-of-flight bank.
 
     Notes

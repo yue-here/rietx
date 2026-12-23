@@ -6177,19 +6177,18 @@ def write_fullprof_pcr(structure: Structure, path: str | Path, *,
     Parameters
     ----------
     strict
-        What to do with a setting this writer refuses because the file cannot
-        state it. ``True`` raises. ``False`` writes its closest equivalent, or
-        leaves it out, and names it in ``diagnostics=``
-        (``EXPORT_SETTING_CHANGED``), which it then requires.
-        A setting FullProf reads exactly and rietx's own reader refuses is
-        written in full under ``False`` (``EXPORT_NOT_READ_BACK``). Neither
-        changes what the file leaves out without refusing, such as a fitted
-        background curve, or what the writer always refuses, such as a
-        time-of-flight bank.
+        ``True`` raises on a setting this writer refuses because the file cannot
+        state it. ``False`` writes its closest equivalent, or leaves it out, and
+        names it in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it then
+        requires. Neither changes what the file leaves out without refusing,
+        such as a fitted background curve, or what the writer always refuses,
+        such as a time-of-flight bank.
 
     Notes
     -----
-    The name ``EXPORT_SETTING_CHANGED`` is provisional (WP-2378).
+    The name ``EXPORT_SETTING_CHANGED`` is provisional (WP-2378).  A setting
+    FullProf reads exactly and rietx's own reader refuses is written in full
+    under ``strict=False``, and named as ``EXPORT_NOT_READ_BACK``.
     """
     from ...schemas.pattern import require_two_theta
 

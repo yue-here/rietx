@@ -5247,8 +5247,8 @@ class Refinement:
         Parameters
         ----------
         path
-            The dot-path that follows. It stops being refined and takes its implied
-            value at once.
+            The dot-path that follows ([parameter map](parameters.md)). It stops being
+            refined and takes its implied value at once.
         source
             The dot-path it follows, or several, as ``{path: coefficient}`` or a list of
             ``(path, coefficient)`` pairs. ``None`` only with ``expression``.
@@ -5259,7 +5259,7 @@ class Refinement:
         expression
             A formula over variables declared with :meth:`add_variable`, in the
             [expression grammar](expressions.md), in place of ``source``. Trigonometry
-            is in radians.
+            is in radians. ``None`` follows ``source``.
 
         Notes
         -----
@@ -6032,8 +6032,8 @@ class Refinement:
         top_n
             How many candidate groups to return, best first.
         include
-            Dot-path globs a candidate must match. ``"*"`` takes every held parameter
-            that could be freed.
+            Dot-path globs a candidate must match ([parameter map](parameters.md)).
+            ``"*"`` takes every held parameter that could be freed.
         exclude
             Dot-path globs that drop candidates ``include`` matched.
         mode
@@ -7658,8 +7658,8 @@ class Refinement:
             working directory. It changes no number the fit produces.
         stage_reports
             Build the report at every stage boundary and keep the reports on
-            ``stage_reports_``. Off by default, because each one costs a whole report
-            build. It changes no number the fit produces.
+            ``stage_reports_``. Each one costs a whole report build. It changes no
+            number the fit produces.
         progress
             A text stream or a path that gets one line per stage boundary. ``None``
             writes none.

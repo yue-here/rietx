@@ -381,10 +381,9 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         The refinement result.  With nothing else the report is Layer 0.
     model
         The :class:`~rietx.model.forward.CompiledModel` the fit ran on.  With
-        ``values`` it enables Layers 1-2, except for a time-of-flight fit; without
-        it ``layer1_available`` stays False.  Unless the model is Pawley it needs
-        ``structure`` and ``instrument`` too, and raises without them.
-        ``Refinement.report()`` fills all of them in for you.
+        ``values`` it enables Layers 1-2, except for a time-of-flight fit; unless
+        it is Pawley it also needs ``structure`` and ``instrument``, and raises
+        without them.  ``Refinement.report()`` fills all four in for you.
     values
         The parameter value dict to read ``model`` at.  Without it the report
         is Layer 0.
@@ -409,20 +408,20 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     held
         The last stage's hold list (``StageResult.held``), so the directions
         ``FitReport.magnetic`` calls unmeasured are the refinement's answer
-        rather than a second opinion about it.
+        rather than a second opinion about it.  ``None`` states no holds.
     covariance
         The live covariance of the fit that produced ``result``, which
         ``Refinement.report()`` passes and nothing serializes.  With it, a
         powder-degenerate moment pair whose moduli lie on a discarded
         direction still folds into its quadrature sum when the data determine
-        that sum (WP-2230); without it such a pair is left unfolded.
+        that sum; without it such a pair is left unfolded.
 
     Notes
     -----
     A preset name in ``plan`` is resolved by ``strategy.staged.resolve_plan``
     (WP-2102).  ``structure`` serves the moment arm (WP-1327) and the
     satellite arm (WP-1326); ``structure`` with ``instrument`` serves
-    :func:`_reading_models`.
+    :func:`_reading_models`; ``covariance`` serves the moment pairs of WP-2230.
 
     ``model`` without ``structure`` and ``instrument`` is refused, except for a
     Pawley model, whose intensity block is the solve's and is read as it is.

@@ -96,8 +96,8 @@ rest of the docstring stays where `help()` and an IDE show it.
 - An argument that is a parameter dot-path, a stage field, a reader option or
   an instrument preset field is described once, in `src/rietx/help.py`. The
   entry says which of those it takes and links to the manual page generated
-  from help.py (`parameters.md`, `plans.md`, `settings.md`); it never restates
-  it.
+  from help.py (`parameters.md`, `settings.md`), or for a plan preset to
+  `plans.md`; it never restates it.
 - An entry is one paragraph: a blank line inside it is dropped when it
   renders. Double backticks and Sphinx roles (`:meth:`, `:class:`) render as
   code. Keep literal blocks (`::`) and lists out of an entry.
