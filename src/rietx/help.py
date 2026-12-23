@@ -3964,7 +3964,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "for a system, outgrew a size limit on its grid, or was stopped by the "
             "overall time limit. Finding no cell there is then no evidence that none "
             "exists. More time helps only when time was the cause. A size limit is eased "
-            "by narrowing the search."
+            "by narrowing the search. A trial-and-error search names the lattice "
+            "centrings a stopped system never entered: a cell with one of them cannot "
+            "be among its candidates."
         ),
     ),
     "INDEX_SHIFT_ALLOWANCE": HelpEntry(
