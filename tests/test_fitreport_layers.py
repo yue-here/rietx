@@ -871,7 +871,7 @@ def test_wrong_cell_abstained_leads_with_reindex(truth):
                                            "refine_sample_displacement",
                                            "refine_sample_transparency"}
     assert "have not chosen" in active[0].rationale
-    assert "lower bound" in active[0].rationale     # saturated-fit honesty
+    assert "lower bound" not in active[0].rationale     # #2456: it bounds nothing
 
     impurity = report.action("add_impurity_phase")
     assert impurity.confidence <= IMPURITY_SHIFT_CAP, impurity
@@ -880,6 +880,29 @@ def test_wrong_cell_abstained_leads_with_reindex(truth):
     assert "re-check the cell" in impurity.rationale
 
     _plot_state(perturbed, ins, data, "wp1054_cell_wrong_abstained")
+
+
+def test_the_reindex_sentence_prints_no_fitted_offset(truth):
+    """#2456: an ill-conditioned region can fit a position of any size, and the
+    sentence quoted the largest as a lower bound.  One such region is planted,
+    at the reporter's 6.9e7 degrees: the count holds and the text does not move."""
+    from rietx.report.layer2 import reindex_action
+
+    structure, ins, data = truth
+    perturbed = structure.model_copy(deep=True)
+    perturbed.phases[0].cell = rx.Cell.cubic(4.1568 * 1.004)
+    regions = [a.model_copy(deep=True)
+               for a in _report_for(perturbed, ins, data).attribution]
+    before = reindex_action(regions)
+    codes = {"gram_condition", "outside_validity_radius"}
+    bad = next(a for a in regions if codes <= {f.code for f in a.gate_failures})
+    next(c for c in bad.coefficients if c.kind == "position").value = 6.9e7
+
+    after = reindex_action(regions)
+    assert after.rationale == before.rationale
+    assert "misfitting region(s)" in after.rationale
+    assert "fitted peak offset beyond" in after.rationale
+    assert "\u00d7FWHM" not in after.rationale
 
 
 def test_abstained_branch_actions_carry_execution_too(truth):

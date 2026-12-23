@@ -277,7 +277,7 @@ open under the same track; neither tiers a gate.
       "set by levels=" and said nothing of the refusal. The new public field is
       `DiagnosticsSummary.refused: dict[str, str]`, code to refused word (Yue, 2026-12-22,
       "go on all", on option (a) of the 2026-12-20 entry's question).
-- [ ] #2456: `reindex_or_recheck_cell` prints no fitted offset; the "lower bound" claim goes from
+- [x] #2456: `reindex_or_recheck_cell` prints no fitted offset; the "lower bound" claim goes from
       the docstring and the skill row (Inherited, 2026-12-22). A test plants one ill-conditioned
       far region and reads the sentence.
 - [x] The report's Le Bail gap is measured on a settled partition, and `LEBAIL_GAP_CYCLES` is
