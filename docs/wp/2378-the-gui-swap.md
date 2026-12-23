@@ -706,7 +706,7 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
-- **2026-12-23, second session** (ghostshift runner, PR #PENDING: opened after #2536 merges) — An
+- **2026-12-23, second session** (ghostshift runner, PR #PENDING) — An
   edit made in the GUI while an Apply was on its way left the screen without a word. It stays now, as
   the next pending edit. In the Text tab it often has to be typed again, and the tab says so. A click
   could also move the project to another step while a refinement was starting, so the refinement began
@@ -771,9 +771,17 @@ npm --prefix gui test && npm --prefix gui run check
      Turning the fields off during the request was the alternative.
   4. The edits made meanwhile are one undo step. One step for each was the alternative.
 
-  *Next:* open the PR once #2536 has merged, put its number in this entry, and run CI on it. The shift
-  lead starts no slow run for it, since nothing outside the GUI's page changed. Then the empty stage in
-  § Inherited.
+  *Brought to `main` at `95fc17323`* the same day, with #2536 and #2500 in. One conflict, a comment in
+  `next/Candidates.svelte` beside the word this branch changes. On the merged tree vitest gives 1290
+  passed and svelte-check no errors. The 29 browser files on four workers beside other sessions gave
+  357 passed, 10 skipped and 4 failed: three sections of the inventory walk, and the layout sweep at
+  700 px, which reached 77 controls of the 100 it asks for. Run alone, the sweep and two of the three
+  pass. The third, the indexing section, also failed alone, and it fails on `main`. Its probe counted
+  the picked lines before the list had arrived, then waited for a button that only an unpicked pattern
+  has. It waits for one of the two now, and passes.
+
+  *Next:* the shift lead starts no slow run for this, since nothing outside the GUI's page changed. Then
+  the empty stage in § Inherited.
 
 - **2026-12-23** (ghostshift runner, PR #2536) — The tests that drive the GUI in a real browser
   failed on a Windows desktop, some always and some now and then. Most of the "now and then" was one
