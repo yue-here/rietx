@@ -7673,7 +7673,8 @@ ROWS: tuple[Row, ...] = (
                   "pass is certified by an exact read of the eliminated block's optimality "
                   "conditions, or, where a sign fails by a rounding, by the projected CG's same "
                   "active set accepted only within lm._POLISH_FEASIBLE/_POLISH_STATIONARY; an "
-                  "unsettled one takes the dense route, bit for bit "
+                  "unsettled one takes lm._proximal_block_step, certified the same way, and "
+                  "then the dense route "
                   "(test_an_unsettled_block_step_is_the_dense_step_bit_for_bit). The two routes "
                   "agree to rounding, not to the bit: WP-2315, on a user's Stephens Pawley fit "
                   "(742 and 1 655 columns, macOS arm64), eight captured steps agreed to "
@@ -7687,7 +7688,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: a cost bound on lm._proximal_block_step, past which the dense "
                   "route takes the step. A step is returned only where its miss of the "
                   "unshifted model's optimality conditions is under bccg._PCG_TOL of the "
-                  "gradient, so the cap moves cost alone. WP-2315, macOS arm64: 18 captured "
+                  "gradient, so the cap moves cost, and on an exactly singular block which of "
+                  "the equal minimisers is returned (test_the_proximal_schedule_moves_cost_alone "
+                  "holds four schedules to one active set, model value and shift-test reading). "
+                  "WP-2315, macOS arm64: 18 captured "
                   "steps of docs/wp/2317-probe's P2_1 2_1 2_1 cell (928 and 1 621 columns) took "
                   "8-14 passes and 0.07-0.9 s, the dense route 2.8-28 s on each")),
     Row("rietx.optimize.lm._PROXIMAL_SHIFTS", "constant", tier=1,
@@ -7695,7 +7699,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: the schedule of the proximal point iteration (Rockafellar 1976, "
                   "SIAM J. Control Optim. 14, 877), whose answer is certified on the unshifted "
                   "model (test_coincident_reflections_do_not_need_the_dense_route), so it moves "
-                  "cost alone. WP-2315: of 19 captured steps at lambda = 0, falling by a "
+                  "cost, and on an exactly singular block which equal minimiser is returned "
+                  "(test_the_proximal_schedule_moves_cost_alone). WP-2315: of 19 captured steps at lambda = 0, falling by a "
                   "hundredth a pass left 12 with an unsettled active set and by a tenth 3, "
                   "which going back one shift then settled")),
     Row("rietx.optimize.lm._EIGEN_CUT_PER_ROW", "constant", tier=1, value=2.220446049250313e-16,

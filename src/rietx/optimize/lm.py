@@ -299,7 +299,8 @@ _BLOCK_PASSES = 16
 
 #: the diagonal shifts :func:`_proximal_block_step` lowers through, on the
 #: equilibrated matrix's unit diagonal.  The answer is certified on the
-#: unshifted model, so the schedule decides cost alone.  A tenth a pass lets
+#: unshifted model, so the schedule decides cost, and on an exactly singular
+#: block which of the equal minimisers comes back.  A tenth a pass lets
 #: each active set start the next: of 19 captured steps, a hundredth a pass
 #: left 12 unsettled and a tenth 3, which the back-off then settled.
 #: *(Chosen: WP-2315, 2026-12-23 — tenths from 1e-1 to 1e-8, by that count.)*
@@ -583,8 +584,8 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
     when no free parameter would move by ``shift_tol`` of its esd.  The step
     costs one solve beside the trial steps.  Where λ is 0, as Coelho's
     schedule starts it, that solve is the first trial's step and is reused.
-    Elsewhere it is read and never taken, and on a sparse A it starts from
-    the active set the last undamped solve ended on (WP-2315,
+    Elsewhere it is read, and reported at a stop, but never taken.  There it
+    starts from the active set the last undamped solve ended on (WP-2315,
     :func:`_solve_step`), so the start moves no step the fit takes.
     The point is not moved by the step it tested, so the answer lies within
     ``shift_tol`` esd of the model's minimum along every parameter, and the
@@ -915,7 +916,8 @@ def _trial_step(A, b: np.ndarray, lam: float, x: np.ndarray, lo: np.ndarray,
     crossed.  An :attr:`~LinearInequality.interior` row the step goes past
     its floor but not its face shortens the step without being named: the
     count built on these labels says a row held the answer (WP-2317).
-    ``start`` is :func:`_solve_step`'s."""
+    ``start`` is :func:`_solve_step`'s, and the first guess of the
+    constrained solve too, whose bounds the last undamped solve ended on."""
     step, side = _solve_step(A, b, lam, x, lo, hi, n_rows=n_rows,
                              scale=scale, check=check, start=start)
     crossed = [iq.label for iq in ineqs if iq.crossed(x, step, face=True)]
@@ -923,7 +925,8 @@ def _trial_step(A, b: np.ndarray, lam: float, x: np.ndarray, lo: np.ndarray,
         try:
             step, side = _solve_constrained_step(A, b, lam, x, lo, hi, ineqs,
                                                  n_rows=n_rows, scale=scale,
-                                                 check=check, box_side=side,
+                                                 check=check,
+                                                 box_side=side if start is None else start,
                                                  box_step=step)
         except _NoConstrainedStep:
             # nnls ran out of iterations: shorten the box-only step to the
@@ -1678,9 +1681,9 @@ def _proximal_block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray,
     own (:data:`_NULL_CURVATURE`), and it costs an eigendecomposition and an
     ``nnls`` over every column.  The shift test solves at λ = 0 once an
     iteration, and on ``docs/wp/2317-probe``'s P2₁2₁2₁ cell, whose b is 3a,
-    nearly every such solve took the dense route: 21-28 s a call at 1 621
-    columns, against 0.1-0.9 s here, at a model value never above the dense
-    one's (WP-2315)."""
+    nearly every such solve took the dense route once coincident intensities
+    carried no restraint (1.14): 21-28 s a call at 1 621 columns, against
+    0.1-0.9 s here, at a model value never above the dense one's (WP-2315)."""
     s, side = np.zeros(len(g)), box_side
     floor = bccg._PCG_TOL * float(np.linalg.norm(g))
     k = 0

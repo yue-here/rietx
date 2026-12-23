@@ -57,6 +57,7 @@ def reduced(residual, jacobian, x0, *, lo, hi, normal_equations=None, inequaliti
     cache = {}
     last = [np.asarray(x0[m:], float).copy()]
     nfull = [0]
+    warm = [None]
     def at(p):
         key = p.tobytes()
         if key in cache: return cache[key]
@@ -69,7 +70,9 @@ def reduced(residual, jacobian, x0, *, lo, hi, normal_equations=None, inequaliti
         H = A[m:, m:].tocsr(); g = b[m:]
         d = np.sqrt(np.maximum(H.diagonal(), 0)); d = np.where(d > 0, d, 1.0)
         D = sparse.diags(1 / d); Hs = (D @ H @ D).tocsr()
-        y, side = bccg.projected_cg(Hs, g / d, (lo[m:] - last[0]) * d, (hi[m:] - last[0]) * d)
+        y, side = bccg.projected_cg(Hs, g / d, (lo[m:] - last[0]) * d, (hi[m:] - last[0]) * d,
+                                    start=warm[0] if warm[0] is not None and WARM else None)
+        warm[0] = side
         dI = y / d; I = last[0] + dI; I[side < 0] = lo[m:][side < 0]
         dI = I - last[0]
         T["solve"] += now() - t
@@ -119,6 +122,7 @@ def joint(residual, jacobian, x0, **kw):
                        t=now() - t0, s0=s0, s1=len(solves), **{k: round(v, 3) for k, v in T.items()}))
     return out
 N = [0]
+WARM = True
 _ds = ls._drive_single
 def ds(*a, **k):
     N[0] = k["n_table"]; return _ds(*a, **k)

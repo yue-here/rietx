@@ -679,7 +679,7 @@ def test_the_block_step_is_the_dense_step_to_rounding(monkeypatch, seed, lam, as
 
 @pytest.mark.parametrize("as_sparse", [False, True])
 @pytest.mark.parametrize("seed, pair", [(1, 1e-4), (2, 1e-4), (0, 1e-6), (1, 1e-6)])
-def test_a_nearly_singular_block_step_is_the_dense_step_or_none(seed, pair, as_sparse):
+def test_a_nearly_singular_block_step_is_optimal_and_the_dense_step_to_1e7(seed, pair, as_sparse):
     """At λ = 0 on nearly coincident peaks the re-check's CG stops at its
     tolerance, and it agreed with guesses whose face solution left the box by
     1e2-1e5 or held intensities whose gradient pointed into it.  The block
@@ -710,16 +710,19 @@ def _intensity_kkt(A, b, step, side):
                float(np.max(-grad[held < 0], initial=0.0)))
 
 
+@pytest.mark.parametrize("as_sparse", [False, True])
 @pytest.mark.parametrize("seed", [3, 4, 5])
-def test_coincident_reflections_do_not_need_the_dense_route(monkeypatch, seed):
+def test_coincident_reflections_do_not_need_the_dense_route(monkeypatch, seed, as_sparse):
     """WP-2315: two reflections at one position make the intensity block
     singular at λ = 0, which is where the shift test solves.  The proximal
     passes take that step, and the dense route, minutes a fit on a large cell,
     does not run.  The model has a line of minimisers there, so the two steps
     may split a pair differently, but the model value and ΔᵀAΔ, the shift
-    test's reading, are one number for all of them."""
+    test's reading, are one number for all of them.  A dense A's reading is
+    per parameter, and it agrees too: a flat direction carries no esd, and no
+    pass steps along it."""
     A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
-        seed, as_sparse=True, lam=0.0, pair=0.0, level=(0.5, 1.0))
+        seed, as_sparse=as_sparse, lam=0.0, pair=0.0, level=(0.5, 1.0))
     dense, _ = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m)
     solved = []
     real = lm._least_squares_inequalities
@@ -743,6 +746,34 @@ def test_coincident_reflections_do_not_need_the_dense_route(monkeypatch, seed):
 
     assert model(step) <= model(dense) + 1e-12 * abs(model(dense))
     assert float(step @ (A @ step)) == pytest.approx(float(dense @ (A @ dense)), rel=1e-6)
+    shifts = [lm._max_shift_over_esd(A, s, 1.0e3, n_dof=700) for s in (step, dense)]
+    assert shifts[0] == pytest.approx(shifts[1], rel=1e-3)
+
+
+@pytest.mark.parametrize("shifts, passes", [
+    (tuple(10.0 ** -(k / 2) for k in range(2, 17)), 40), (lm._PROXIMAL_SHIFTS[:6], 40),
+    (lm._PROXIMAL_SHIFTS, 200), (lm._PROXIMAL_SHIFTS, 1)])
+@pytest.mark.parametrize("pair", [0.0, 1e-6])
+def test_the_proximal_schedule_moves_cost_alone(monkeypatch, shifts, passes, pair):
+    """The answer is certified on the unshifted model, so another schedule or
+    cap (1 leaves the step to the dense route) reaches the same active set,
+    model value and ΔᵀAΔ."""
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        3 if pair == 0.0 else 1, as_sparse=True, lam=0.0, pair=pair, level=(0.5, 1.0))
+
+    def solve():
+        step, on = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m,
+                                              box_side=side)
+        q = float(step @ (A @ step))
+        return on, 0.5 * q - float(b @ step), q
+
+    on, model, q = solve()
+    monkeypatch.setattr(lm, "_PROXIMAL_SHIFTS", shifts)
+    monkeypatch.setattr(lm, "_PROXIMAL_PASSES", passes)
+    other_on, other_model, other_q = solve()
+    assert np.array_equal(other_on, on)
+    assert other_model == pytest.approx(model, rel=1e-9)
+    assert other_q == pytest.approx(q, rel=1e-6)
 
 
 def test_the_undamped_solve_starts_from_the_last_ones_bounds(monkeypatch):
@@ -871,6 +902,7 @@ def test_a_guess_the_recheck_returns_to_is_not_solved_again(monkeypatch, seed, p
     assert seen and len(seen) == len(set(seen)), "a guess was solved twice"
     assert not dense_calls
     assert np.array_equal(block_side, dense_side)
+    assert _intensity_kkt(A, b, block, block_side) < 1e-12
     np.testing.assert_allclose(block, dense, rtol=0.0,
                                atol=1e-7 * float(np.max(np.abs(dense))))
 
