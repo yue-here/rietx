@@ -2770,6 +2770,53 @@ def test_the_synthetic_certificate_brackets_the_known_distance():
     assert 1.0 / np.linalg.norm(parts["y"]) == pytest.approx(d_lo, rel=1e-6)
 
 
+
+def test_a_minimum_norm_solve_from_an_infeasible_start_returns_and_is_refused():
+    """A start where M(y) has no Cholesky factor ends the barrier there, and the quoted ratio refuses it.
+
+    In reach the dual's maximiser is not strictly feasible (dual < 0), the
+    precondition :func:`isotropy._min_norm_certificate` states.  Its barrier
+    used to feed the ``None`` inverse that :func:`barrier` returns there into
+    ``np.einsum`` and raise ``ValueError`` (issue #2256); it now returns, and
+    the point it returns carries no certificate (ratio below the floor).
+    """
+    t_hat = _unit(SYNTHETIC_IN)
+    dual, y_dual = isotropy._farkas_dual(SYNTHETIC_STACK, t_hat)
+    assert dual < 0.0
+    y_mn, anchor = isotropy._min_norm_certificate(SYNTHETIC_STACK, t_hat, y_dual)
+    y = isotropy._quote_inside(SYNTHETIC_STACK, y_mn, anchor)
+    assert isotropy._spectrum_ratio(SYNTHETIC_STACK, y) < isotropy.FARKAS_FLOOR
+
+
+def test_a_dual_ascent_that_overflows_solves_nothing(monkeypatch):
+    """A non-finite maximiser from :func:`isotropy._farkas_dual` returns (None, None), as an unprojectable stack does.
+
+    The dual's BFGS ascent can overflow (issue #2256: ``P n m a`` 4c at
+    (1e-6, ¼, ½ − 2e-6), k = 0, d_min 1.5): its optimum is then NaN, which
+    ``dual < FARKAS_FLOOR`` does not catch, and the minimum-norm solve was
+    handed a NaN maximiser.
+    """
+    def overflowed(grams, t_hat):
+        return float("nan"), np.full(t_hat.shape, np.nan)
+
+    monkeypatch.setattr(isotropy, "_farkas_dual", overflowed)
+    assert isotropy._farkas_certificate(SYNTHETIC_STACK, SYNTHETIC_OUT) == (None, None)
+
+
+def test_analyse_returns_where_the_dual_ascent_overflows():
+    """``analyse`` on ``P n m a`` 4c a hair off (0, ¼, ½) returns, and no verdict records a non-finite dual.
+
+    This input raised ``ValueError: einstein sum subscripts string contains
+    too many subscripts`` from the minimum-norm solve (issue #2256; seen on
+    1.7.0 and on main before the fix); (0, ¼, ½) and (0.11, ¼, 0.37) returned.
+    """
+    found = isotropy.analyse(
+        isotropy.candidates("P n m a", (1e-6, 0.25, 0.5 - 2e-6), GAMMA), d_min=1.5)
+    assert len(found.classes) == 8
+    for verdict in found.relations:
+        assert verdict.dual is None or np.isfinite(verdict.dual)
+
+
 def test_a_stored_synthetic_witness_reverifies_and_its_negation_does_not():
     """:func:`isotropy._verify_witness` rebuilds the stack from t and live alone; −y and another stack fail."""
     _, parts = isotropy._farkas_certificate(SYNTHETIC_STACK, SYNTHETIC_OUT)

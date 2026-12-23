@@ -19,8 +19,7 @@ fires when none comes within 3× either way; `value` is the ratio, `where` the
 closest phase. A phase below `PHASE_SUPPORT_SIGMA` is left out, so a runaway
 width on a phase at its scale floor cannot silence it. Above 3 the data is broader than the model can make it: free the
 phase's `lor_size`/`lor_strain`, or calibrate the instrument, before quoting
-intensities. Below 1/3 a width term ran away. A phase with a Stephens
-`microstrain` block is not judged.
+intensities. Below 1/3 a width term ran away.
 
 ## Step 11 — the geometry table's esds
 
@@ -49,8 +48,8 @@ would replace a measurement with an assumption.
 Every tie is recorded as a `set_tie` history node and restored by a checkout, so
 a constrained protocol replays as one. Symmetry outranks a user tie: a
 cell axis the space group already ties and a coordinate behind its site-symmetry
-direction are refused by name rather than silently ignored. A `lebail`/`pawley`
-mode-fixed path is refused too, because the mode already fixes it.
+direction are refused by name rather than silently ignored. A path a `lebail` or
+`pawley` fit holds fixed is accepted, and the tie acts in the next Rietveld fit.
 
 ## Step 12 — the esd trio
 

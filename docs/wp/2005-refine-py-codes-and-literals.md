@@ -52,6 +52,21 @@ its tier.
 
 ### Inherited
 
+- **2026-12-23, on PR #2136 (open): the field keeps the name `air_scatter_chi2_share`.** *Settled by
+  Claude, and not ruled by Yue,* who had said that day "resolve anything you're sure of, and bring
+  any real decisions to me as full briefs". *Grounds:* `air_scatter` is what rietx calls the
+  background term, and `chi2_share` is the report's word for a fraction of χ². It is a new public
+  name, so Yue can still change it before the PR merges.
+- **2026-12-23, from [1942](1942-a-soft-restraint-on-a-sum-across-phases.md) at its close (PR #1642):
+  two pieces on declared restraints.** (1) In Le Bail and Pawley mode a declared restraint is
+  dropped without a word, a phase's own rows and `Structure.restraints` alike (`model/forward.py`,
+  the `"rietveld"` test before the rows are built). A dropped ratio row changes the answer, so the
+  review asked for one diagnostic over the whole class. (2) `LINEAR_RESTRAINT_STALE` prints both
+  occupancies to four figures, so a move under 1 in 10⁴ reads as "0.5 -> 0.5". A refined cell volume
+  moves the same coefficient and is never reported. Its docstring says so without saying why that is
+  small enough to ignore.
+- **2026-12-20, from WP-2004 (PR #2436): the report's background-absorption threshold takes the guard's ruling.** `report.schemas.BACKGROUND_ABSORPTION_NOTABLE` is set equal to `staged.BACKGROUND_ABSORPTION_GUARD` with no factor, so it inherits the guard's tier and stays unaudited until this WP's ruling on the guard (`2005-batch/rulings.md`, the `BACKGROUND_ABSORPTION` row). It decides the report's background sentence and its `decrease_background_flexibility` suggestion, so the three-family measurement covers that use too. When the guard's row is tiered, give the report's row the same tier and evidence in the same change.
+- **2026-12-20, from WP-2004 (PR #2406): the two bands under `DATA_SUPPORT_LOW` and the step band under `PATTERN_UNDERSAMPLED` are tier 2, read in McCusker et al. (1999).** `OBS_PER_PARAMETER_MIN` (3) and `_PREFERRED` (5) quote § 9 (p. 12 of the PDF), `EFFECTIVE_OBS_ALPHA` (2) quotes Altomare et al. (1995) § 2(b), and `STEPS_PER_FWHM_MIN` quotes § 2 (p. 2). So this WP's class C proposal for `DATA_SUPPORT_LOW` now has its constants tiered. The generality judge raised one case against the warning, not the numbers: `DataSupport` counts reflections only, with no restraint rows, so a heavily restrained molecular fit that is well determined below 3 per parameter still gets the warning. That is the code row's question.
 - **From WP-2075 (2026-11-09, PR #1480): `RefinementResult.fit_range` exists on that branch**,
   so the `LOW_ANGLE_UNMODELLED` retext can point at it once #1480 merges. A "below" span
   (`fit_range.outside[*]`, `kind == "below"`) carries `count_share`, `level_ratio_at_cut`

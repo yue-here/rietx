@@ -107,9 +107,15 @@ The five rules are in [DESIGN-RULES.md](DESIGN-RULES.md) § Rules. A citation of
   snippet reuse). **GPL codes (BGMN, Profex, xrayutilities) are studied
   conceptually only — never ported.** TOPAS/FullProf: papers only.
 - **Scope discipline** (review finding: this is multi-person-year work):
-  one autodiff backend at a time; FPA/neutron/TOF fenced in v2 (MCP was on
+  one autodiff backend at a time; FPA/neutron/TOF fenced in v2 (TOF has since
+  left the fence one rung at a time, each cut dated in ROADMAP § v2+ from T-1 on
+  2026-10-08; MCP was on
   that list until 2026-10-18, when the maintainer dropped it: a sandboxed
-  python call costs an agent fewer tokens than a JSON round trip, measured);
+  python call costs an agent fewer tokens than a JSON round trip, measured.
+  One exception, ruled 2026-12-19, "this mcp is allowed": a Claude Desktop
+  extension that lets Claude work the rietx window a person has open, for
+  people who do not use Python. Coding agents keep the Python API, and the
+  extension must not draw them in; [agent-access](milestones/agent-access.md));
   every milestone has a concrete measured acceptance test.
   - *GUI fence revised (2026-07-29).* "GUI/notebook widgets" was a v2+ line
     item, deliberately: this file's founding argument is that every existing
@@ -209,7 +215,8 @@ The five rules are in [DESIGN-RULES.md](DESIGN-RULES.md) § Rules. A citation of
     track is ROADMAP § Unscheduled, WPs 1326–1329, with the two decisions
     the proposal left open taken in 1327. **What stays fenced**: the
     incommensurate case (superspace, with modulated structures), polarised
-    neutrons, magnetic X-ray scattering, and TOF.
+    neutrons, magnetic X-ray scattering, and TOF. TOF's rungs were later cut one
+    at a time, each amendment dated in ROADMAP § v2+.
   - *Structure fence revised (2026-09-28).* Rigid bodies and Z-matrices
     (#195), structure solution from an indexed cell, and stacking faults were
     v2+ line items. The grounds changed with one run: `solution case 1` in

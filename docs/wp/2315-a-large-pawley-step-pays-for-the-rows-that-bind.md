@@ -1,9 +1,9 @@
 # WP-2315 — a large Pawley step pays for the rows that bind, not for every intensity
 
-Milestone: unscheduled · Status: 🔄 2026-12-12 — the 120° bench runs 1.8-2.0× faster than before the WP and no regrouping left reaches 3×; whether to close here or prototype Angle 7 waits on the maintainer (PR #2199)
+Milestone: unscheduled · Status: 🔄 2026-12-23 — Angle 7 measured and not built; a strain fit on coincident reflections no longer falls back to the dense solve (446 s → 28-64 s on the user's case); next: the constrained step still takes 42 % of that fit
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-pawley` case and rulings R0, R4 (settled 2026-11-28), R5)
-Priority: P2 2026-12-04 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows; the constrained step now costs 2.7-3.3 s of the user's 16.4-18.4 s Stephens fit
+Priority: P3 2026-12-23 — a cost-only item once the dense fallback went; one task left, on the large-cell track the maintainer ruled to proceed
 
 ## Goal
 
@@ -325,8 +325,23 @@ free swap under LM.
       active set in every solve, steps to 4e-11. The projected search reads
       its trials off one H product, bit-identical, a quarter off the walk.
       The handover log has the fit's numbers.*
-- [ ] Put angles 5-7 to the maintainer only if 0-4 miss the target, with the
-      measured remainder and each one's Rule 1 kind.
+- [x] Put angles 5-7 to the maintainer only if 0-4 miss the target, with the
+      measured remainder and each one's Rule 1 kind. *Done 2026-12-23: settled
+      under the funnel instead (2026-12-20). Angle 7's one number was measured
+      and does not pay (the handover log). Angles 5 and 6 are dropped: 6 under
+      R4, 5 because the constrained step no longer needs a fallback.*
+- [x] The shift test's undamped box solve starts from the last one's active set
+      (`bccg.projected_cg(start=)`). *Done 2026-12-23: the 120° bench spends 7 %
+      fewer instructions, bit-identical.*
+- [x] A constrained step over coincident reflections (`lm._proximal_block_step`).
+      *Done 2026-12-23. Since 1.14 a coincident pair carries no restraint, its
+      block is singular at λ = 0, and nearly every such step took the dense
+      route.*
+- [ ] The constrained step under a tenth of the user's Stephens fit (42 % on
+      2026-12-23). `lm._block_step` factorises the free block once a pass, and
+      a proximal step takes 40-100 factorisations. `bccg._FaceFactors` already
+      solves a face inside the last factored one without refactoring; the
+      block route does not use it.
 - [ ] Tests: the FAP.XRA and NAC Pawley protocols within their recorded envelope;
       the bench case verified as R0 asks of the angle's kind. *Open on
       2026-12-12: both passed in the 7th session's full suite (2026-12-09),
@@ -346,7 +361,7 @@ free swap under LM.
       free block now takes its complete factor. The isotropic fit went from
       95.3-98.4 s to 12.9-13.0 s (dense 10.1-10.4 s); the handover log has the
       per-stage table.*
-- [ ] Skill: none (no API change). *Angle 9 rewrote the
+- [x] Skill: none (no API change). *Angle 9 rewrote the
       `PAWLEY_OVERLAP_UNRESOLVED` row in `references/diagnostics.md` to point
       at `ReflectionState.merged_groups`.*
 
@@ -373,6 +388,241 @@ free swap under LM.
   (variable projection, angle 7).
 
 ## Handover log
+
+### 2026-12-23 (9th session) — Angle 7 does not pay, and a strain fit on coincident reflections loses its dense fallback (ghostshift runner; PR #2539)
+
+A Pawley fit of a large cell with an anisotropic strain block had become slow again in
+1.14.0. Where two reflections sit at the same angle the data cannot say how they share their
+intensity. Release 1.14 stopped pulling the two together, and the fit's step then had no
+unique solution. The solver fell back to a dense calculation over every intensity at
+nearly every iteration. It now reaches the same step through a short run of slightly damped
+problems. The user's two-phase capillary fit takes 28-64 s where main takes 446 s, with the
+same iterations and answer. The other idea left on this WP, solving the intensities out of
+the fit altogether, was measured and gains nothing. The WP stays open for one reason: on
+that same fit the constrained step is still 42 % of the time.
+
+*Done* (4cc9f32a7, d64e48bfc, 5a1dc38b3, a931abce2, e450752a8).
+- **Warm start.** Each iteration of a last stage solves an undamped step to read the shift
+  test. That solve now starts from the active set the last one ended on
+  (`bccg.projected_cg(start=)`, `undamped_side` in `lm.minimize`). It is passed only where
+  λ > 0, so the solve is read and never taken, and only on a sparse A, whose shift is one
+  number. A start that does not settle repeats the cold solve.
+- **Proximal passes.** `lm._proximal_block_step` runs where `_block_step` cannot factor or
+  does not settle, before the dense route. The method is Rockafellar's (1976) proximal point
+  iteration. It ends by handing its active set to the unshifted `_block_step`.
+- **Angle 7's probe**, `docs/wp/2315-probe/angle7_varpro.py`.
+
+*Measured* (macOS arm64, `[dev]`, compiled tier on, one BLAS thread; other jobs ran beside
+it, so CPU time or instructions decide and wall is a range).
+
+| Fit | columns | wall, main | wall, branch | constrained step (CPU), main → branch | largest move |
+|---|---|---|---|---|---|
+| user's two-phase capillary, Stephens | 1 655 | 446 s (one run) | 28-64 s (5 runs) | 388 → 12-26 s | 7e-8 esd |
+| WP-2317's probe 1 (simulated, b = 3a), 120° | 1 621 | 296 s (one run) | 20-27 s | 269 → 5.2-6.1 s | 3.0e-6 esd |
+| the same, 90° | 928 | 24 s (one run) | 7-10 s | 18.5 → 0.6-0.9 s | 3.6e-6 esd |
+
+- Iteration counts and row crossings are the same in all three. On main 27 of the user
+  fit's 44 constrained steps took the dense route, and none does now.
+- `bigcell-pawley-120` crosses no row. Net of set-up it spends 130.9 G instructions against
+  main's 140.3 G and 255 G before this WP: 1.95×, against a target of 3×. The 15 parameters
+  and esds compared are bit-identical on both bench cases, FAP and NAC.
+- **When it slowed.** Probe 1 at 90° spends 5.8 s of CPU in the constrained step under 1.13.0
+  and 26 s under 1.14.0. The coincident pair's zero restraint weight was ruled on 2026-12-04
+  and shipped in 1.14.0 (`forward.py`, the overlap rows). That it is the cause is read from
+  the code, not bisected.
+- **Angle 7's number.** On `bigcell-pawley-120` a bounded intensity solve, warm in values and
+  active set, costs 2.9 factorisations an evaluation (107 over 37). The whole fit spends
+  167.2-167.3 G instructions against the shipped driver's 166.6-166.8 G, and 17.2-17.5 s of
+  CPU against 12.2-13.8 s. The probe builds each Jacobian twice, about 2.5 s of that, and
+  the intensity solves are 1.7 s. With both of those free it would run at 13.0 s, no faster
+  than the shipped driver. That bound closes the angle, more than the 2.9 does.
+- Other schedules were tried on the captured steps of both fits. The best started at 1e-4
+  in place of 1e-1: 18 % fewer factorisations and 12 % less CPU on the user's steps. That is
+  under the scatter between runs here, so the plain tenth-a-pass schedule stays.
+
+*Tests*: 25 cases added (`tests/test_bccg.py` 4, `tests/test_lm_solver.py` 21). Two older
+checks moved from bit-for-bit or 1e-9 to 1e-7 against the dense route, because the dense
+route is the less exact of the two there. Each now also asserts the optimality conditions to
+1e-12. No golden moved. On main `b8232a77a` merged in
+(macOS arm64, `[dev]`): the fast suite gives 19740 passed, 592 skipped, 31 xfailed. The
+solver, Pawley, cross-backend, compiled-kernel, golden, manual and audit files were run with
+their slow rows, the FAP.XRA, NAC and Stephens acceptance suites among them: 1073 passed, 347
+skipped, 4 xfailed, and one failure on this entry's own headings, fixed and re-run (60
+passed, 1 skipped). The added and renamed tests take 3.1 s together in the fast run.
+
+*After the branch slow run* (Windows leg of run 51253732349). One case of
+`test_the_proximal_schedule_moves_cost_alone` failed there, on an exact comparison of two
+active sets. On a Mac 10 of 14 nudges of the start by 1e-14 fail the same way. Two
+coincident reflections are one column twice, and a member held on its floor has its partner's
+gradient. That is zero while the partner is free (under 8e-8 measured, against at least 1e-2
+where both are held), so held or free is a rounding. Each position's sum and the profile
+columns agree to 7.1e-9 esd over three seeds, 15 starts and three routes, and the model value
+to 1e-14 relative. No reported number reads the set: `LSQOutcome.active_bounds` covers table
+columns alone. The test now compares the positions held whole and each position's sum in its
+esd. No other exact comparison of active sets in the two files moved under the nudges.
+
+Main's WP-2412 (a column of exact zeros takes no step) met this branch in two places. The
+proximal route passes its mask on, and `_solve_step`'s split hands the warm start on, which
+git had merged away without a conflict. `test_a_zero_column_beside_coincident_reflections`
+covers both.
+
+*Settled by Claude* (under Rule 5, *Arithmetic accuracy*, and the maintainer's instruction of
+2026-11-27 in WP-2317; the first five checked blind, all agreed).
+1. Angle 7 is not built. Alternative: a prototype outside the default path, which the
+   2026-12-20 entry would have asked for at about one factorisation an evaluation.
+2. The proximal route takes every constrained solve the block route cannot, on a dense A too.
+   Alternative: sparse A only. Six tests hold it to the dense route's answer and shift reading.
+3. The warm start stays, for 7 % on the bench. Alternative: drop it as not worth its lines.
+4. The two checks loosened to 1e-7, with the optimality assertion added.
+5. Both new constants sit at tier 1.
+6. **The WP stays open.** The blind check agreed to close it, on the ground that every
+   remaining candidate was under a tenth of a fit. The user's fit, timed afterwards, shows
+   the constrained step at 42 %, over this WP's own 10 % line, so that ground no longer
+   holds. Alternative: close at about 2× and file the remainder.
+
+*Code review*: `/code-review high --fix` found nothing to fix.
+
+*Generality* (the `generality-review` judge, on a931abce2). Answered in e450752a8: the rows
+now state the 1e-8 sign tolerance, "synthetic", the third route and the user's fallbacks;
+`_PCG_TOL`'s row names its second use; a dense A keeps its cold start in the constrained
+solve, and `test_a_started_constrained_solve_reads_the_same_shift` covers the warm one.
+
+**`rietx.optimize.lm._PROXIMAL_PASSES` (new, tier 1, value 40)**
+
+**weak**: tier 1 is right and the case for acting is much the stronger. The row states a tighter accuracy bound than the code enforces.
+
+This caps how many attempts a new solver route gets before the old, slow route takes over. The new route handles a Pawley step in which two reflections sit at the same 2θ, so the data cannot say how they share intensity.
+
+| Question | Author's answer | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "a cost bound on lm._proximal_block_step, past which the dense route takes the step" (`_audit.py:7688`) | Agreed. It applies above 128 free columns, when a width or strain limit binds and the first route (`_block_step`) fails. | holds |
+| 2. Kind of ambiguity | None stated. A constant row does not need one. | First kind, arithmetic. | holds |
+| 3. Case against acting | "on an exactly singular block which of the equal minimisers is returned" | No dissenting refiner: none found. Three points on the evidence follow the table. | weak |
+| 4. Case for acting | 18 captured steps took "8-14 passes and 0.07-0.9 s, the dense route 2.8-28 s on each" | Strong. Without the route, the convergence test at zero damping pays the dense cost at nearly every iteration on that cell (`lm.py:1682-1686`). I found no script or handover entry for these captures in the WP file or its probe folder. | holds, not checkable yet |
+| 5. Tier and source | Tier 1; 40 "over the 8-14 measured" (`lm.py:311`) | Tier 1 fits, as for `_BLOCK_PASSES`: hitting the cap hands the step to the dense route. At the measured 0.01-0.1 s a pass, 40 passes cost at most about 4 s against 21-28 s. One pass may itself take up to 16 inner attempts, so 4 s is not a strict ceiling. | holds |
+| 6. Dataset families | One cell, 928 and 1 621 columns | One family. The WP calls it "WP-2317's invented structure", and the row does not say it is synthetic. Tier 1 does not need three families. | holds, say "synthetic" |
+| 7. What records that it fired | none given | No field records the route. Earlier reviews accepted that for this chain because no answer depended on it. | holds |
+
+**The three points in question 3:**
+- **The accuracy bound is overstated.**
+  - The row says a step is returned "only where its miss … is under bccg._PCG_TOL of the gradient", which is 1e-10.
+  - The code tests only the part of the miss that comes from the added shift (`lm.py:1701-1703`).
+  - Each shifted pass may itself be accepted with a miss up to `_POLISH_STATIONARY`, 1e-8 of the gradient (`lm.py:1618-1621`, `1639`). Where the unshifted solve then fails, that point is returned (`lm.py:1707-1708`).
+  - The guaranteed bound is therefore about 1e-8. The test cases do measure under 1e-10.
+- **The test shows less than the row says.**
+  - `test_the_proximal_schedule_moves_cost_alone` uses only a sparse matrix and compares ΔᵀAΔ. That is the convergence reading for a sparse matrix, not the per-parameter one a dense matrix gets.
+  - Its cap of 200 probably changes nothing, since captured steps took 8-14 passes. The cap of 1 is the arm that tests the cap.
+- **The chosen split is taken, not only read.**
+  - At zero damping the same solve is the fit's own trial step (`lm.py:753-755`).
+  - The split changes no calculated pattern at that point. The members' esds are absent and `PAWLEY_OVERLAP_UNRESOLVED` (the overlap warning) names the group (`forward.py:960-962`).
+  - For an accidental overlap such as b = 3a, the split feeds the derivatives for a and b, so later iterations could differ. No whole-fit comparison is given. The `_BLOCK_PASSES` row does give one, 3e-5 esd.
+
+**Sibling row to update:** `bccg._PCG_TOL` (tier 3) now also decides when this route stops, and its row does not say so. The `_POLISH_*` rows were amended for the same reason in earlier sessions.
+
+Evidence that would change the verdict: the bound restated as the larger of the two tolerances, plus one whole fit of that cell by each route, compared in esd.
+
+**`rietx.optimize.lm._PROXIMAL_SHIFTS` (new, tier 1, 1e-1 to 1e-8 by tenths)**
+
+**holds**: the case for acting is stronger, because the schedule sets the path and the acceptance test reads the unshifted problem.
+
+The shifts are small amounts added to the matrix diagonal to make it solvable, lowered pass by pass.
+
+| Question | Author's answer | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "it moves cost, and on an exactly singular block which equal minimiser is returned" (`_audit.py:7701`) | Agreed. "Exactly singular" should read "numerically singular": the fallback point is also returned for a pair too close for the block to factor. | holds |
+| 2. Kind of ambiguity | None stated; not required | First kind, arithmetic. | holds |
+| 3. Case against acting | Same wording as above | None found on the values. The split caveat above applies here too. | holds |
+| 4. Case for acting | "falling by a hundredth a pass left 12 with an unsettled active set and by a tenth 3, which going back one shift then settled" | This is a real comparison of two schedules, and it supports tenths. It counts 19 steps where the other row counts 18, and neither explains the difference. | holds, reconcile the counts |
+| 5. Tier and source | Tier 1; Rockafellar 1976 for the method | The paper is the source of the method. The values are rietx's own, which the row makes clear. I did not check the paper. Tier 1 rests on the acceptance test and on `test_coincident_reflections_do_not_need_the_dense_route`. That test has six cases, dense and sparse. It checks the optimality conditions, the model value and the convergence reading against the dense route. | holds |
+| 6. Dataset families | 19 captured steps; two other schedules in the test | One family by the text, and the captures also chose the value. That matters little for a cost setting. The two other schedules (half-decade steps, and stopping at 1e-6) reach the same active set and model value on a coincident and a nearly coincident pair. | holds |
+| 7. What records that it fired | none given | None, as above. | holds |
+
+The step back by one shift after a failed pass (`lm.py:1696-1700`) and the start from zero movement (`lm.py:1687`) are choices the table cannot see. Both end at an accepted step or the dense route. The start from zero picks the split, as the dense route's own small curvature did before.
+
+Evidence that would change the verdict: a case where two schedules both settle but differ in model value or active set.
+
+**`rietx.optimize.lm._BLOCK_PASSES` (evidence reworded, tier 1, value 16 unchanged)**
+
+**weak**: the tier and value still hold, but the new sentence is wrong for the case it was added to describe.
+
+No diff file was named. I compared the row with the copy in the main checkout, `/Users/yue/Code/rietx/src/rietx/_audit.py:7456`, which may lag origin/main.
+
+| Question | Author's answer | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "it chooses which route computes the constrained step" | Still true, now among three routes. The row omits a second use: every pass of the new route calls `_block_step`, so this cap also bounds each of those passes. | weak |
+| 2. Kind of ambiguity | None stated; not required | First kind, arithmetic. | holds |
+| 3. Case against acting | "an unsettled one takes lm._proximal_block_step, certified the same way" | Not the same way where two reflections coincide. There the unshifted check cannot run, and the route returns its own point on the tolerance test described above. | weak |
+| 4. Case for acting | A pass is one factorisation, 0.05-0.08 s, against 3.7-4.6 s dense | Unchanged and sound. | holds |
+| 5. Tier and source | Tier 1; `test_an_unsettled_block_step_is_the_dense_step_bit_for_bit` | The test sets the cap to 0, which disables the new route as well. It still proves the dense fallback. It says nothing about a cap that fails the first route and lets the new one succeed. | holds, with that limit |
+| 6. Dataset families | 54 steps of two fits, "none fell back" | True of that user's data. The new docstring says "nearly every such solve took the dense route" on the P2₁2₁2₁ cell (`lm.py:1682-1684`). The row should carry both. | weak |
+| 7. What records that it fired | none given | None, as before. | holds |
+
+Two texts are now out of date. The comment at `lm.py:289-291` and the docstring of `_BlockUnsettled` (`lm.py:1481-1483`) still say the dense route comes next.
+
+Evidence that would change the verdict: wording only. Say "certified the same way where the block factors, otherwise by its miss of the unshifted conditions", name the second use, and add the cell where steps do fall back.
+
+**The warm start (`start`, `undamped_side`): not a row**
+
+**weak**: it adds no hidden number, and the case for acting is stronger. It does carry three choices the table cannot see, and one contradicts its own docstring and has no test.
+
+The convergence test solves an undamped step at each iteration. That solve now begins from the set of intensities the previous one left on their zero floor.
+
+| Question | Author's answer | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "the start moves no step the fit takes" (`lm.py:589`) | True by construction: the start is passed only when damping is above zero (`lm.py:729`), where the solve is read and never taken. It can still affect when a stage stops. The three choices are listed below. | holds |
+| 2. Kind of ambiguity | none given | First kind, arithmetic. | holds |
+| 3. Case against acting | "A dense A keeps the cold start because its shift is read per parameter" (`lm.py:1266-1268`) | Not so once a limit binds: see choice 3 below. | weak |
+| 4. Case for acting | The last eight solves took "0.15 s of CPU against 0.72 s, to the same active sets" (`lm.py:1265`) | Sound, on one bench case. | holds |
+| 5. Tier and source | none given (no row) | No constant to tier. `test_a_start_reaches_the_cold_answer` covers three guesses. `test_a_start_that_does_not_settle_is_the_cold_solve_bit_for_bit` covers the fallback. `test_the_undamped_solve_starts_from_the_last_ones_bounds` shows the fit visits identical points. | holds for the unconstrained solve |
+| 6. Dataset families | `bigcell-pawley-120` | One case, enough for a cost claim. | holds |
+| 7. What records that it fired | none given | None. No reported number should depend on it for a sparse matrix. The per-parameter `final_shift_over_esd` also reads this step (`least_squares.py:4456-4468`). It skips parameters with no esd, which by `forward.py:960-962` includes the members of an unresolved overlap. | holds |
+
+**The three choices the table cannot see:**
+1. **When to use it:** only above zero damping. This is what keeps the fit's path unchanged, and it is tested.
+2. **What to do if the warm walk does not finish:** run again from cold with a full new budget (`bccg.py:516-517`).
+   - One solve may now spend twice what `_PCG_BUDGET_PER_VARIABLE` allows, and that row does not say so.
+   - Where the cold solve would have run out of budget, the warm one can finish. The reading then differs, in the more accurate direction.
+3. **Which first guess the constrained solve gets:** the previous bounds replace the current step's own (`lm.py:929`), for a dense matrix as well as a sparse one.
+   - Suppose one of two coincident reflections was held at zero last time. The block then factors, and all the intensity goes to the other. A cold start would split it differently.
+   - A dense matrix is read per parameter, so its convergence reading could change and move the stopping iteration.
+   - I derived this by reading the code and did not run it. The WP records no measured dense fit above 128 columns with a binding limit.
+   - No test passes a warm start into a constrained solve. The warm-start fit test has no limits, and the constrained tests all use the cold bounds.
+
+Evidence that would change the verdict: either pass `start` to the constrained solve only for a sparse matrix, or add a test that warm-starts a dense and a sparse constrained solve on a coincident pair and compares the convergence reading with the cold one.
+
+*Gotchas.*
+- The user's drivers and data are local (`~/rietx-local-data/largecell-capillary`). Only
+  times, counts and ratios from them may be written here.
+- A pickled step from that fit replays in a second, and is the quickest way to judge a change
+  to the block route.
+
+**Next:** the open task: let `_block_step` reuse a factor across its passes, as
+`bccg._FaceFactors` does across faces, and time the user's Stephens fit. A proximal step there
+takes 40-100 factorisations, and they are about two thirds of its time. If that does not bring
+the step near a tenth, close the WP with the figure.
+
+### 2026-12-20 — settled: measure Angle 7's one number first, and close at about 2× if it fails (ghostshift runner, decision-funnel batch)
+
+The 2026-12-12 entry asked the maintainer whether to close at about 2× or to prototype Angle
+7. No trigger sends that choice to him: the 3× target and the checklist line "put angles 5-7
+to the maintainer" were written by Claude sessions, and speed against accuracy is Claude's
+under Rule 5, *Arithmetic accuracy*. Landing Angle 7 itself would still be brought, since it
+changes the method of every Pawley fit past 128 columns.
+
+- **Settled by Claude under the maintainer's instruction of 2026-11-27 (WP-2317: "speed as
+  fast as possible by any means necessary … leave room for exploring angles of attack"),
+  checked blind.** The next session measures one number before building anything: the cost
+  per evaluation of a warm-started bounded intensity solve (the observation the 2026-12-12
+  entry names as the one that would flip its pick). If it costs about one factorisation per
+  evaluation, Angle 7 is prototyped as a probe outside the default path. Otherwise the WP
+  closes at about 2×, with Angle 7 recorded as untried and why.
+- **The blind check changed the pick.** This session's author picked closing at about 2× at
+  once. The checker picked the scoped measurement, and its reason rested on a ruling the
+  author had weighed too lightly. The maintainer's bar is "as fast as possible", not 3×, so
+  missing 3× decides nothing, and his instruction asks for untried angles to stay open. By
+  the funnel's step 3 the author adopted the checker's pick. Alternatives weighed: close now
+  at about 2×; keep the WP open with no work scheduled.
+- **Next:** the measurement above, a fraction of a session.
 
 ### 2026-12-12 (8th session) — the remainder measured: no regrouping reaches 3×, and the next step is the maintainer's (ghostshift runner; PR #2199)
 

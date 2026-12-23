@@ -1,14 +1,28 @@
 <!--
-The review page for a WP's visual question. Copy this file to
-docs/wp/NNNN-screenshots/README.md, fill it, and send the maintainer one link
-pinned to the commit:
-https://github.com/yue-here/rietx/blob/<sha>/docs/wp/NNNN-screenshots/README.md
+The review page for a WP's visual question. It lives in the public repository
+yue-here/rietx-review, never in this one (the maintainer, 2026-12-16, WP-2377).
+Take the pictures in a scratch directory or tests/output/. Then clone without
+the other pages' pictures, and copy this file to NNNN/README.md beside the PNGs:
+
+  gh repo clone yue-here/rietx-review <scratch>/review -- --filter=blob:none --sparse
+  git -C <scratch>/review sparse-checkout set NNNN
+  python3 <scratch>/review/check.py
+  git -C <scratch>/review add NNNN
+  git -C <scratch>/review commit -m "WP-NNNN: <what the pictures show>"
+  git -C <scratch>/review push origin HEAD
+
+Send the maintainer one link pinned to that commit, then delete the scratch copies:
+https://github.com/yue-here/rietx-review/blob/<sha>/NNNN/README.md
 GitHub draws the page with its pictures inline. Light-theme crops at about 2x go
-in the tables; dark crops and whole windows go in the fold. Embed every PNG in
-the folder, and use only synthetic or public data. Every README under a
-docs/wp/NNNN-screenshots/ folder is checked: it opens with "## What to decide",
-or with "## No open question" for a record, it embeds every PNG in the
-folder, and every picture it embeds exists (tests/test_docs_consistency.py).
+in the tables; dark crops and whole windows go in the fold. Use only synthetic or
+public data. check.py, which also runs on every push there, holds a page to its
+folder: it opens with "## What to decide", or with "## No open question" for a
+record, it embeds every PNG beside it, and every picture it embeds exists.
+Without write access, open a pull request there, or attach the pictures to the
+rietx pull request.
+
+A picture an older WP names under docs/wp/ is at commit e642fc5b2:
+https://github.com/yue-here/rietx/tree/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp
 -->
 # WP-NNNN — <what the pictures show>
 

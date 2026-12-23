@@ -55,10 +55,11 @@ name: GUI frontend
 #      replace it with a classic token with the `repo` scope (step 2's
 #      second command again).
 #
-# Once it is on, WP-1313 removes the .gitattributes `-merge` interim.
 # To turn it off: `gh variable delete GUI_DIST_PUBLISH --repo yue-here/rietx`.
 # Then a branch rebuilds the dist itself again, and the checks fail on a stale
-# one.
+# one.  Restore the `src/rietx/gui/static/** -merge -diff` line in
+# .gitattributes too (removed by WP-1313 once main owned the dist), or two
+# branches' bundles can again merge into one app.js without a conflict.
 
 on:
   push:

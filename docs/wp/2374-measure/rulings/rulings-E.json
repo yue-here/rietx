@@ -1,0 +1,156 @@
+[
+ {
+  "id": "1482-01",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "In the refusal for an out-of-range scan= on a GSAS-II .gpx, the message says 'numbered 0 to N+1' instead of 'numbered 0 to N-1'. Only the wording changes; the ValueError is still raised.",
+  "user_sees": "A scientist who asks a two-histogram .gpx for scan=2 is told the valid scans run 0 to 3, so they may try scan=3 and be refused again.",
+  "test_that_would_catch": "Extend the scan=2 refusal on the PbSO4 .gpx to match 'numbered 0 to 1; scan=2 is not one of them' rather than only the tail; files: tests/test_projects_gsas2.py, tests/test_readers.py.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1482-02",
+  "verdict": "equivalent",
+  "effect": "none",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "The faulted 1.0 is the placeholder put into non-finite weight slots so the square root is defined (np.where(finite, w, 1.0)). The outer np.where replaces every such slot with NaN, so the placeholder value never reaches the result; finite weights are untouched.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1482-03",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "For the normal case (payload a non-empty list) data0 becomes {} instead of payload[0], so histTitle is never read and the pattern title always falls back to the GSAS-II tree label. On the vendored PbSO4 fixture histTitle is '' so the original sets no title, while the fault sets metadata title to 'PWDR PBSO4.CWN Bank 1'; a file with a real histTitle loses it. Same observable effect as 1482-06, though a different code change.",
+  "user_sees": "A pattern read from a .gpx shows the GSAS-II tree name as its title instead of the histogram's own title (or gains a title where the file states an empty one).",
+  "test_that_would_catch": "Write a .gpx whose payload[0] carries histTitle='my sample' and assert metadata['title'] == 'my sample', or assert 'title' not in the PbSO4 pattern's metadata; files: tests/test_projects_gsas2.py, tests/test_readers.py, tests/writers_xrd.py.",
+  "checked_by_running": true,
+  "confidence": "high"
+ },
+ {
+  "id": "1482-04",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "Zero-weight points of a .gpx histogram get the Poisson σ = sqrt(max(y, 1.01)) instead of sqrt(max(y, 1)). This differs only at zero-weight points whose intensity is below 1.01; those points are also put in excluded_regions, so the default fit is unchanged, but PatternData.sigma differs there.",
+  "user_sees": "The returned σ of excluded points with near-zero counts is 0.5% larger; a user who clears the excluded regions and fits them would weight those points slightly differently.",
+  "test_that_would_catch": "Read a synthetic .gpx with a zero weight on a point of intensity 0 and assert its σ equals 1.0 exactly; files: tests/test_projects_gsas2.py, tests/test_readers.py.",
+  "checked_by_running": false,
+  "confidence": "medium"
+ },
+ {
+  "id": "1482-05",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "excluded_runs computes the left half-gap of a run that starts at the first point as tt[min(s-1, last)] - tt[s] = tt[-1] - tt[0] (the whole scan span) instead of the first step. For a pattern of three or more points whose first point has zero weight (gpx or pdCIF), the excluded region's lower edge moves from half a step below the data to half the scan span below it, possibly negative. Which channels are masked does not change, because no data lie below tt[0].",
+  "user_sees": "A .gpx or pdCIF whose first point has zero weight reports an excluded region starting tens of degrees below the scan (e.g. -42.5 for a 5-100 degree scan) instead of just below 5, visible in the pattern's excluded_regions and anywhere it is shown.",
+  "test_that_would_catch": "Add a case to the excluded_runs unit test with mask[0] True, e.g. tt=[10.0,10.1,10.2,10.4], mask=[True,False,False,False] expecting [(9.95, 10.05)]; files: tests/test_projects_gsas2.py, tests/test_readers.py.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1482-06",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "When payload[0] is a dict (every real .gpx), the title becomes None and falls back to the tree label, so histTitle is ignored; when data0 is not a dict the fault calls .get on it and raises AttributeError. Same observable effect as 1482-03 on normal files, not the same code.",
+  "user_sees": "A pattern read from a .gpx carries the GSAS-II tree name as its title instead of the histogram title (or gains one where the file's title is empty).",
+  "test_that_would_catch": "Write a .gpx whose payload[0] has histTitle='my sample' and assert metadata['title'] == 'my sample'; files: tests/test_projects_gsas2.py, tests/test_readers.py, tests/writers_xrd.py.",
+  "checked_by_running": true,
+  "confidence": "high"
+ },
+ {
+  "id": "1482-07",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "For a GSAS-II instrument entry [original, current, refine flag] the reader takes entry[0] (the original value) instead of entry[1] (the current value); for a one-element entry it now indexes entry[1] and returns None. Every fixture writes the two values equal ([1.54, 1.54, False]; PbSO4 has [1.909, 1.909, 0]), so no test sees the difference.",
+  "user_sees": "For a .gpx in which the wavelength (Lam, Lam1, Lam2 or the Kα2 ratio) was refined or edited, the pattern's recorded wavelength is the pre-refinement value instead of the current one.",
+  "test_that_would_catch": "Write a .gpx with instrument={'Lam': [1.54, 1.5406, True]} and assert metadata['wavelength'] == '1.5406'; files: tests/test_projects_gsas2.py, tests/test_readers.py, tests/writers_xrd.py.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1607-01",
+  "verdict": "equivalent",
+  "effect": "performance",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "The NXentry search starts at depth len(parts)+1 instead of len(parts)-1. The two extra iterations both address the block dataset itself (a slice past the end gives the whole path), which carries no NX_class='NXentry', so they continue; from len(parts)-1 down the loop is the original. The only divergent input is a dataset that carries NX_class='NXentry', which contradicts NeXus and which no writer produces.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": false,
+  "confidence": "medium"
+ },
+ {
+  "id": "1607-02",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "In the refusal for a short @axes list with no @<axis>_indices, the verb agreement flips: one bare name reads 'are not given' and several read 'is not given'. The ValueError is still raised.",
+  "user_sees": "The refusal message for a malformed NeXus file has a grammar error ('two_theta_indices are not given').",
+  "test_that_would_catch": "In the short-axes refusal test, assert \"'two_theta_indices' is not given\" in the message; files: tests/test_reader_hdf5.py.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1607-03",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "The out-of-range scan= refusal for an HDF5 reel says 'numbered 0 to N+1' instead of 'numbered 0 to N-1'. The error is still raised.",
+  "user_sees": "A scientist asking a three-scan reel for scan=3 is told the scans run 0 to 4, so scan=4 looks valid and is refused too.",
+  "test_that_would_catch": "Extend the reel.nxs out-of-range test to match 'numbered 0 to 2'; files: tests/test_reader_hdf5.py.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1607-04",
+  "verdict": "real",
+  "effect": "behaviour",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "The search tier's 2θ span test becomes hi + lo > 5 instead of hi - lo > 5, so any found axis with lo + hi > 5 counts as 2θ-capable however narrow it is. A narrow window such as 10-12 that was refused as 'Q or a narrow 2θ window' is now read as 2θ with only a warning, and an axis such as 40-42 that qualified as nothing now becomes a candidate axis. The existing narrow-span test uses 0.5-3.0, whose sum is under 5.",
+  "user_sees": "An undeclared HDF5 file whose found axis spans only a couple of degrees (or is a Q axis between about 3 and 30) is read as a 2θ pattern instead of being refused, so the user can fit a pattern at the wrong abscissa.",
+  "test_that_would_catch": "Write a bare HDF5 block with axis linspace(10, 12) and assert the read is refused naming both readings ('cannot say which'); files: tests/test_reader_hdf5.py, tests/test_readers_robust.py.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1607-05",
+  "verdict": "real",
+  "effect": "behaviour",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "The Q span test becomes hi + lo > 1 instead of hi - lo > 1, so a found axis such as 0.6-1.2 now qualifies as a Q axis. Where it is the only line, the refusal changes from 'nothing in it reads as a reel' to a Q refusal; where it matches the block's other dimension beside a real 2θ axis, the search finds two ways to read the file and refuses a file the original reads.",
+  "user_sees": "A bare HDF5 reel that carries a short auxiliary 1-D dataset with values between about 0.5 and 30 is refused as ambiguous instead of being read, or a file is refused with a misleading reason.",
+  "test_that_would_catch": "Write a bare HDF5 block with a 2θ axis on one dimension and a 1-D line linspace(0.6, 1.2) on the other and assert it reads; files: tests/test_reader_hdf5.py, tests/test_readers_robust.py.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2058-01",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "DistortionTotal.primary is inverted: a block whose generic amplitude keeps exactly the child group (a primary order parameter) is reported False, and a secondary block True. No test checks the value of DistortionTotal.primary; the tests only check it is a bool, or None when the action cannot be built.",
+  "user_sees": "The fit result's distortion totals mark the secondary irreps as primary and the primary irrep as secondary, the opposite of what AMPLIMODES reports.",
+  "test_that_would_catch": "On a fit with distortion modes (for example the K3 case already checked on IrrepModes), assert each DistortionTotal.primary equals the IrrepModes.primary of the same irrep; files: tests/test_distortion_totals.py, tests/test_distortion_modes.py, tests/test_distortion_complex_irrep.py.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2102-01",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "The second clause should add the k vectors stated only under the draft tag _magnetic_propagation_vector_kxkykz. Flipped, it selects the 2016-tag k vectors that are not already stated, which is none, so a draft-only k never reaches parent.propagation_vectors. The only test with a draft k states the same k under both tags, where the result is unchanged.",
+  "user_sees": "A magCIF that states its Γ (or integer) propagation vector only under the draft tag reads with no parent k recorded, or no parent record at all, so a write-back loses the k.",
+  "test_that_would_catch": "Read a magCIF stating only _magnetic_propagation_vector_kxkykz '0 0 0' and assert parent.propagation_vectors == (('0','0','0'),); files: tests/test_magcif.py, tests/test_magnetic_supercell.py.",
+  "checked_by_running": false,
+  "confidence": "high"
+ }
+]

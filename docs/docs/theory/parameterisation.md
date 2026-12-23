@@ -167,7 +167,9 @@ covariances, and on average the weights are proportional to $Z_n^2$. Two sites g
 $b_1 = b_2$ identically, so the equation fixes only the product and
 $a_1 = a_2 = \sqrt{b}$. The restrained matrix is then diagonal, and each
 site's esd is that of their difference over $\sqrt{2}$. A direction only one
-site can move along is held as `"hold"` holds it. Where (A5) has no solution,
+site can move along is held as `"hold"` holds it. A phase that one of your
+ties lets slide only together with another phase is refused, since one
+phase's centroid cannot fix a shift of two. Where (A5) has no solution,
 because one site's curvature exceeds the others' combined, that curvature is
 clipped a little below the bound, close to a hold on that site, and the
 diagnostic says so. The rows form a block of their own, so a stage's
@@ -883,5 +885,29 @@ derived-quantity esds of {eq}`est-derived` at $\sigma = w = 1$; a scale leaking
 that far would multiply every reported bond esd by $\sqrt{c_w}$. And $c_w = 0$
 silences the rows without deleting them, so the row count the agreement
 statistics exclude cannot move part-way through a plan.
+
+A joint fit over patterns $h$ with weights $w_h$ holds each restraint once per
+quantity it restrains. A restraint on the shared structure is a prior on that
+structure and no pattern's measurement, so its rows enter once, from pattern 0,
+with no pattern weight. A restraint that reads a per-pattern parameter (a zero
+shift, a per-pattern cell) restrains a different quantity in each pattern, so
+each pattern holds its own row, scaled with that pattern's data:
+
+```{math}
+:label: par-restraint-weight-joint
+
+S \;=\; \sum_h w_h \bigl(S_{y,h} + c_w\, S_{G,h}\bigr) \;+\; c_w\, S_G^{\mathrm{shared}},
+```
+
+{source}`rietx.optimize.least_squares._joint_restraint_layout`
+
+with $S_{y,h}$ pattern $h$'s data rows, $S_{G,h}$ its per-pattern restraint rows
+and $S_G^{\mathrm{shared}}$ the shared ones counted once. Counted once per
+pattern, a shared restraint would weigh $N$ times against the data; carrying no
+$w_h$, a per-pattern one would pull pattern $h$ as the single fit does at
+restraint weight $1/w_h$. With both rules each pattern's own term
+$w_h (S_{y,h} + c_w S_{G,h})$ has the single fit's minimum, and one pattern
+fitted twice at $w_h = \tfrac12$ is the single fit (decided in #1492's review,
+2026-11-13).
 
 A parameter held to a function of each pattern's coordinates has its own chapter, {ref}`par-parametric-section`.

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -85,10 +86,11 @@ def fitted_project(tmp_path_factory, pattern_file):
 def test_a_hold_survives_reopening_the_project(tmp_path, pattern_file):
     """A promise that expires on reopen is worse than no promise (WP-1435).
 
-    The register rides on the history node rather than in ``project.json``,
-    which is the split working as designed: a hold is model state, the
-    document holds settings, and the head *is* the working state. So the
-    assertion is on what the reopened refinement enforces, not on a field.
+    The fix rides on the model in the history node rather than in
+    ``project.json`` (WP-2341), which is the split working as designed: a hold
+    is model state, the document holds settings, and the head *is* the
+    working state. So the assertion is on what the reopened refinement
+    enforces, not on a field.
     """
     project = _create(tmp_path / "held.rex", pattern_file)
     assert project.refinement.hold("phases.0.cell.a") == ["phases.0.cell.a"]
@@ -96,7 +98,7 @@ def test_a_hold_survives_reopening_the_project(tmp_path, pattern_file):
 
     reopened = rx.Project.open(project.path)
     row = {r.path: r for r in reopened.refinement.parameters()}["phases.0.cell.a"]
-    assert row.held and not row.refinable
+    assert row.held and row.vary is False and not row.free
 
     # and it is still enforced, not merely remembered
     result = reopened.fit(plan=SHORT)
@@ -160,8 +162,10 @@ def test_document_round_trip_including_infinite_bounds(tmp_path, pattern_file):
 
     raw = json.loads((project.path / PROJECT_JSON).read_text(encoding="utf-8"))
     # WP-2030: the indexing controls' formula; also #193's
-    # intermediate_lorentz_window_tol on the plan
-    assert raw["format_version"] == "1.7"
+    # intermediate_lorentz_window_tol on the plan; 1.8 for the plan's "auto"
+    # closing window, which 1.14.0 (format 1.7) refuses (#1854)
+    assert raw["format_version"] == "1.8"
+    assert raw["plan"]["closing_window_tol"] == "auto"
     assert raw["patterns"][0]["reader"] == "xy"
 
     reopened = rx.Project.open(project.path)
@@ -222,6 +226,25 @@ def test_save_never_rewrites_the_pattern_or_the_log(tmp_path, pattern_file):
     assert after["history.jsonl"] == before["history.jsonl"]
     assert after[PROJECT_JSON] != before[PROJECT_JSON]
     assert not list(project.path.glob("*.tmp")), "the atomic write left no debris"
+
+
+def test_a_save_waits_for_a_reader_to_close_the_file(tmp_path, pattern_file, monkeypatch):
+    """On Windows a watcher reading ``project.json`` blocks its replacement
+    (WP-2391). Played here by an ``os.replace`` that refuses twice."""
+    project = _create(tmp_path / "s.rex", pattern_file)
+    real, tries = os.replace, []
+
+    def replace(src, dst):
+        tries.append(dst)
+        if len(tries) <= 2:
+            raise PermissionError(13, "Access is denied", str(dst))
+        return real(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    project.doc.ui["zoom"] = [10.0, 20.0]
+    project.save()
+    assert len(tries) == 3
+    assert rx.Project.open(project.path).doc.ui["zoom"] == [10.0, 20.0]
 
 
 # ------------------------------------------------------------- the bindings
@@ -306,6 +329,58 @@ def test_a_project_on_a_gsas_file_from_before_wp_1952_still_opens(
 
     reopened = rx.Project.open(project.path)
     assert reopened.data.in_range_mask().sum() == len(tt) - 2
+
+
+def _ins0_project_from_1_14(tmp_path, factory, pattern, options):
+    """A project over an ``Ins = 0`` file whose last two counts are 0, with the
+    reference and the regions 1.14.0 recorded: σ present, no region."""
+    tt, y = np.asarray(pattern.two_theta), np.round(pattern.intensity)
+    y[-2:] = 0.0
+    path = factory.mktemp("ins0") / "a.dat"
+    path.write_text("! INSTRM_0\n"
+                    f" {tt[0]:.6f} {tt[1] - tt[0]:.6f} {tt[-1]:.6f}\n"
+                    + "\n".join(f"{v:.0f}" for v in y) + "\n", encoding="utf-8")
+    project = _create(tmp_path / "s.rex", path)
+    assert not project.data_ref.has_sigma and len(project.doc.excluded_regions) == 1
+    doc_path = project.path / PROJECT_JSON
+    raw = json.loads(doc_path.read_text(encoding="utf-8"))
+    raw["patterns"][0].update(has_sigma=True, options=options)
+    raw["excluded_regions"] = []
+    doc_path.write_text(json.dumps(raw), encoding="utf-8")
+    return project.path, len(tt)
+
+
+def test_an_ins0_project_from_1_14_gains_the_reader_s_regions_once(
+        tmp_path, tmp_path_factory, pattern):
+    """WP-2337: 1.14.0 kept a count of zero out by σ = 0 and recorded no region.
+    The reader now returns no σ, so on opening, the region joins the project,
+    or the fallback would fit those zeros at σ = 1.  Nothing is written until
+    a save, and a region removed after it stays removed."""
+    path, n = _ins0_project_from_1_14(tmp_path, tmp_path_factory, pattern, {})
+    before = (path / PROJECT_JSON).read_bytes()
+
+    opened = rx.Project.open(path)
+    assert opened.data.in_range_mask().sum() == n - 2
+    assert len(opened.doc.excluded_regions) == 1
+    assert not opened.data_ref.has_sigma
+    assert "PATTERN_ZERO_WEIGHT_EXCLUDED" in {
+        d.code for d in opened.data_diagnostics}
+    assert (path / PROJECT_JSON).read_bytes() == before
+
+    opened.set_excluded_regions([])
+    opened.save()
+    assert rx.Project.open(path).data.in_range_mask().sum() == n
+
+
+def test_an_ins0_project_that_asked_for_poisson_weights_keeps_its_zeros(
+        tmp_path, tmp_path_factory, pattern):
+    """``nonpositive_sigma="poisson"`` under 1.14.0 fitted the zeros at σ = 1,
+    which the fallback still does, so no region is added (WP-2337)."""
+    path, n = _ins0_project_from_1_14(tmp_path, tmp_path_factory, pattern,
+                                      {"nonpositive_sigma": "poisson"})
+    opened = rx.Project.open(path)
+    assert opened.doc.excluded_regions == []
+    assert opened.data.in_range_mask().sum() == n
 
 
 def test_history_recorded_against_another_pattern_is_refused(
@@ -500,6 +575,53 @@ def test_a_log_written_with_transforms_opens_unchanged_in_meaning(
     assert got.model_dump() == want      # every value, and every other bound
     rows = {r.path: r for r in reopened.refinement.parameters()}
     assert (rows["phases.0.atoms.0.occ"].lo, rows["phases.0.atoms.0.occ"].hi) == (0.0, 1.0)
+
+
+def _settings(obj) -> list:
+    """Every refine setting a stored or dumped model holds."""
+    if isinstance(obj, dict):
+        return ([v for k, v in obj.items() if k in ("vary", "rotation_vary")]
+                + [s for v in obj.values() for s in _settings(v)])
+    if isinstance(obj, list):
+        return [s for v in obj for s in _settings(v)]
+    return []
+
+
+def test_a_log_written_before_the_setting_reads_its_flags_as_left_to_the_plan(
+        tmp_path, pattern_file):
+    """WP-2341 A4 (D3, ruled 2026-12-07): before schema 0.64 every model wrote
+    ``vary`` on every parameter and no ``fit()`` read it.  A log of that age
+    opens with every flag ``None``, left to the plan, and fits to the same
+    answer as a project that never stated one."""
+    reference = _create(tmp_path / "ref.rex", pattern_file)
+    want = reference.fit(plan=SHORT)
+    project = _create(tmp_path / "s.rex", pattern_file)
+
+    def edit(state):
+        for key in ("structure", "instrument"):
+            state[key].pop("schema_version", None)
+
+        def stamp(obj, flag=[True]):  # alternate True and False, as old files mixed them
+            if isinstance(obj, dict):
+                if set(obj) == _PARAMETER_KEYS:
+                    obj["vary"] = flag[0] = not flag[0]
+                for value in obj.values():
+                    stamp(value)
+            elif isinstance(obj, list):
+                for value in obj:
+                    stamp(value)
+        stamp(state["structure"])
+        stamp(state["instrument"])
+
+    log = _age_log(project, "0.62", edit)
+    assert '"vary": true' in log.read_text(encoding="utf-8")
+    reopened = rx.Project.open(project.path)
+    ref = reopened.refinement
+    assert set(_settings(ref.structure.model_dump())) == {None}
+    assert set(_settings(ref.instrument.model_dump())) == {None}
+    got = reopened.fit(plan=SHORT)
+    assert ({p.path: p.value for p in got.parameters}
+            == {p.path: p.value for p in want.parameters})
 
 
 def test_a_unit_declared_later_is_no_range_to_restore(tmp_path, pattern_file):
@@ -768,13 +890,14 @@ def test_the_pdcif_block_is_recorded_and_replayed(tmp_path):
 
 # --------------------------------------------------------------- the session
 def test_settings_drive_the_convenience_verbs(tmp_path, pattern_file):
-    """``project.fit()`` runs the project's own plan, mode and limits."""
+    """``project.fit()`` runs under the project's own mode and limits, and
+    its stored plan where the call passes it."""
     one = rx.RefinementPlan(stages=[
         rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"],
                  max_iter=5)])
     project = _create(tmp_path / "s.rex", pattern_file, plan=one,
                       two_theta_limits=(4.0, 20.0))
-    result = project.fit()
+    result = project.fit(plan=project.doc.plan or 'mccusker_default')
 
     assert [s.name for s in result.stages] == ["scale_bkg"]   # no closing stage (WP-2222)
     assert project.refinement._two_theta_limits == (4.0, 20.0)
@@ -872,7 +995,9 @@ def test_an_unrun_edit_is_in_the_log_before_any_save(tmp_path, pattern_file):
     assert [n.action.kind for n in reopened.history.nodes.values()] == \
            ["root", "set_vary", "set_value"]
     assert reopened.refinement.fitted_structure.phases[0].cell.a.value == 4.16
-    assert "instrument.zero_shift" in reopened.refinement._free_paths
+    # the setting rides on the model in the node (WP-2341)
+    row = {r.path: r for r in reopened.refinement.parameters()}["instrument.zero_shift"]
+    assert row.vary is True and row.free
 
 
 def test_reopen_mid_history_resumes_at_head(fitted_project, pattern):
@@ -976,3 +1101,79 @@ def test_a_preset_name_is_stored_through_the_projects_mode(tmp_path, pattern_fil
     want = PlanSpec.from_plan(PLAN_PRESETS[expected]())
     assert project.doc.plan == want
     assert rx.Project.open(project.path).doc.plan == want
+
+
+@pytest.mark.parametrize("name", ["mccusker_default", "magnetic_width"])
+def test_a_project_one_1_13_wrote_keeps_the_null_it_stored(tmp_path, pattern_file, name):
+    """#1854, Yue's ruling of 2026-12-08 ("Accept both"): a project may store
+    ``"auto"``, and one 1.13 wrote keeps the ``null`` it stored.  Opening it
+    rewrites nothing and does not read the ``null`` as ``"auto"``, whatever
+    the preset or the stamp, so a ``magnetic_width`` project of 1.13 opens
+    with the ``None`` it was saved with."""
+    project = _create(tmp_path / "p.rex", pattern_file, plan=name)
+    assert project.doc.plan.closing_window_tol == "auto"
+    doc_path = project.path / PROJECT_JSON
+    for version in ("1.13.0", "1.13.2", "1.14.0.dev0+g51699b58e0da", "1.14.0"):
+        doc = json.loads(doc_path.read_text(encoding="utf-8"))
+        doc["package_version"] = version
+        doc["plan"]["closing_window_tol"] = None
+        doc_path.write_text(json.dumps(doc), encoding="utf-8")
+        before = doc_path.read_text(encoding="utf-8")
+        plan = rx.Project.open(project.path).doc.plan
+        assert plan.closing_window_tol is None, version
+        assert json.loads(doc_path.read_text(encoding="utf-8"))["plan"][
+            "closing_window_tol"] is None and doc_path.read_text(encoding="utf-8") == before
+    # and a stored "auto" opens as itself
+    doc = json.loads(doc_path.read_text(encoding="utf-8"))
+    doc["plan"]["closing_window_tol"] = "auto"
+    doc_path.write_text(json.dumps(doc), encoding="utf-8")
+    assert rx.Project.open(project.path).doc.plan.closing_window_tol == "auto"
+
+
+def test_a_stored_plan_holding_max_iter_0_still_opens(tmp_path, pattern_file):
+    """Every old file opens (WP-1947, the review of #1640).
+
+    ``max_iter=0`` was a legal stage budget until WP-1947: the GUI's field had
+    no minimum and the agent skill taught ``run_stage(turn_on=[], max_iter=0)``
+    for an evaluation.  A project whose ``project.json`` plan, or whose history
+    header's plan, holds one must open as it did.  The refusal meets new input
+    where it enters, so running the stored stage says what to call instead.
+    """
+    one = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"],
+                                             max_iter=5)])
+    root = tmp_path / "old.rex"
+    project = _create(root, pattern_file, plan=one)
+    project.fit(plan=project.doc.plan or 'mccusker_default')
+    project.save()
+    stored = json.loads((project.path / PROJECT_JSON).read_text(encoding="utf-8"))
+    stored["plan"]["stages"][0]["max_iter"] = 0
+    (project.path / PROJECT_JSON).write_text(json.dumps(stored), encoding="utf-8")
+    # the history header carries its own copy of the plan (a PlanSpec too)
+    log = project.path / "history.jsonl"
+    lines = log.read_text(encoding="utf-8").splitlines()
+    first = json.loads(lines[0])
+    assert first["record"] == "header"
+    first["header"]["plan"] = stored["plan"]
+    log.write_text("\n".join([json.dumps(first), *lines[1:]]) + "\n", encoding="utf-8")
+
+    reopened = rx.Project.open(project.path)
+    assert reopened.doc.plan.stages[0].max_iter == 0
+    assert reopened.history.header.plan.stages[0].max_iter == 0
+    # run, the stored stage is refused in rietx's words, before any fit
+    with pytest.raises(ValueError, match=r"max_iter=0.*ref\.evaluate\(data\)"):
+        reopened.fit(plan=reopened.doc.plan)
+
+
+@pytest.mark.parametrize("name, value, how", [
+    ("excluded_regions", [(20.0, 22.0)], r"set_excluded_regions\(regions\)"),
+    ("two_theta_limits", (20.0, 60.0), r"project\.doc\.two_theta_limits ="),
+    ("mode", "lebail", r"project\.doc\.mode ="),
+    ("plan", "mccusker_structural", r"project\.doc\.plan =")])
+def test_a_setting_assigned_to_the_project_is_refused_and_names_the_way(
+        tmp_path, pattern_file, name, value, how):
+    """It made an attribute nothing read, and the next fit ignored it (WP-2398)."""
+    project = _create(tmp_path / "s.rex", pattern_file)
+    before = project.doc.model_dump()
+    with pytest.raises(AttributeError, match=how):
+        setattr(project, name, value)
+    assert project.doc.model_dump() == before and not hasattr(project, name)

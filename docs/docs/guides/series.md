@@ -169,7 +169,8 @@ patterns = [rx.read_pattern("ramp.raw", scan=i) for i in range(68)]
 temperatures = [float(p.metadata["temperature_k"]) for p in patterns]
 ```
 
-As of rietx 1.10, the Bruker `.raw` version 3 reader is the only one that records a specimen temperature, in `PatternData.metadata["temperature_k"]`.
+A reader puts the specimen temperature in `PatternData.metadata["temperature_k"]` when the file states one.
+[`temperature_k`](../reference/pattern-files.md#metadata) lists the formats that can.
 `rietx.io.readers.list_scans` lists a file's scans, with the temperature of each, without reading the patterns.
 For any other format, read the temperatures from your own log.
 

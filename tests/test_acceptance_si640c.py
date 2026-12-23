@@ -1070,3 +1070,257 @@ def test_the_blank_arms_render(blank_held, blank_free):
 
     assert all(p.exists() for p in written), (
         f"missing: {[p.name for p in written if not p.exists()]}")
+
+
+# ------------------------------------------- the manual background (2382) ---
+# The same scan with the background drawn by hand: points placed on troughs as
+# a person clicks them, a natural cubic spline through them, a height refined
+# at each one.  The reference curve is the measured-blank arm above
+# (`blank_free`: run 4736 at its refined scale plus three Chebyshev terms).
+# That curve's level is itself fitted, so every bar here compares two of this
+# package's backgrounds on one scan: it verifies the manual one and validates
+# nothing (`validation_matrix.GAPS` says what would).
+
+#: Twelve evenly spaced positions over the range, as the synthetic probes in
+#: docs/wp/2382-probe/ place them.
+EVEN_POINTS = tuple(float(x) for x in np.linspace(*FULL_LIMITS, 12))
+#: The same, with the one position inside the container halo (6.36°) replaced
+#: by six across it: a person puts points where the background bends.
+HALO_POINTS = tuple(sorted(
+    [x for x in EVEN_POINTS if not 2.3 < x < 7.0]
+    + [2.6, 3.4, 4.2, 5.0, 5.8, 6.6]))
+#: The halo's span, below the Si (111) at 7.6°.
+HALO_RANGE = (2.0, 7.0)
+#: The bin the mismatch is read in.  The blank's own σ/I is 8-17 % a channel,
+#: so a channel-by-channel difference measures the blank's noise; a 1° mean
+#: averages about a thousand channels.
+BIN_DEG = 1.0
+
+
+def _clicked_points(nominal) -> list[tuple[float, float]]:
+    """Where a person clicking troughs near each ``nominal`` 2θ lands.
+
+    The probes' rule (docs/wp/2382-probe/probe3.py, ``user_points``) on this
+    grid: the lowest 41-channel running mean within a third of the gap to the
+    nearer neighbour, at the mean of the 21 channels there.  The two ends stay
+    on the range's ends, since the curve must span the fitted range.
+    """
+    from scipy.ndimage import uniform_filter1d
+
+    data = rx.read_pattern(PATTERN)
+    tt, y = np.asarray(data.two_theta), np.asarray(data.intensity)
+    keep = (tt >= FULL_LIMITS[0]) & (tt <= FULL_LIMITS[1])
+    tt, y = tt[keep], y[keep]
+    smooth = uniform_filter1d(y, 41, mode="nearest")
+    step = float(np.median(np.diff(tt)))
+    points = {}
+    for k, x in enumerate(nominal):
+        if k == 0:
+            i = 0
+        elif k == len(nominal) - 1:
+            i = len(y) - 1
+        else:
+            gap = min(x - nominal[k - 1], nominal[k + 1] - x)
+            half = max(int(gap / 3 / step), 25)
+            c = int(np.searchsorted(tt, x))
+            lo, hi = max(c - half, 0), min(c + half, len(y))
+            i = lo + int(np.argmin(smooth[lo:hi]))
+        a, z = max(i - 10, 0), min(i + 11, len(y))
+        points[float(tt[i])] = float(y[a:z].mean())
+    return sorted(points.items())
+
+
+def _fit_manual(nominal, *, held: bool = False):
+    """The blank arms' schedule with a manual background in the polynomial's
+    place, its heights freed where the polynomial was, or held throughout."""
+    points = _clicked_points(nominal)
+    ins = _instrument(FULL_LIMITS)
+    ins.background = rx.BackgroundManual.from_points(
+        [x for x, _ in points], [h for _, h in points])
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.h*"]),
+        rx.Stage("gauss", ["instrument.profile.w", "instrument.profile.u",
+                           "instrument.profile.v"]),
+        rx.Stage("lorentz", ["phases.0.lor_size", "phases.0.lor_strain"]),
+        rx.Stage("axial", ["instrument.geometry.axial_sl",
+                           "instrument.geometry.axial_hl"]),
+        rx.Stage("zero", ["instrument.zero_shift"]),
+        rx.Stage("lam", ["instrument.source.lines.0.wavelength",
+                         "phases.*.atoms.*.biso"]),
+    ])
+    plan.intermediate_ftol = 1e-6
+    plan.closing_window_tol = 1e-3   # WP-2002: the shipped closing stage, named rather than inherited
+    ref = rx.Refinement(_structure(), ins, history=False)
+    ref.tie_equal(["instrument.geometry.axial_sl",
+                   "instrument.geometry.axial_hl"])
+    if held:
+        ref.hold("instrument.background.h*")
+    return ref.fit(rx.read_pattern(PATTERN), plan=plan,
+                   two_theta_limits=FULL_LIMITS)
+
+
+def _binned_mismatch(res, reference) -> np.ndarray:
+    """Rows of (bin start in °, (manual − reference)/reference) for each
+    :data:`BIN_DEG` bin, both curves read off the results' ``y_background``."""
+    tt = np.asarray(res.two_theta)
+    assert np.array_equal(tt, np.asarray(reference.two_theta)), (
+        "the two arms were fitted over different channels")
+    mine, theirs = np.asarray(res.y_background), np.asarray(reference.y_background)
+    rows = []
+    for lo in np.arange(2.0, 50.0, BIN_DEG):
+        k = (tt >= lo) & (tt < lo + BIN_DEG)
+        rows.append((lo, (mine[k] - theirs[k]).mean() / theirs[k].mean()))
+    return np.array(rows)
+
+
+def _rms(values) -> float:
+    return float(np.sqrt(np.mean(np.square(values))))
+
+
+def _in_halo(rows) -> np.ndarray:
+    return rows[(rows[:, 0] >= HALO_RANGE[0]) & (rows[:, 0] < HALO_RANGE[1]), 1]
+
+
+@pytest.fixture(scope="module")
+def manual_halo():
+    """Seventeen refined points, six of them across the container halo."""
+    _require_the_pair()
+    return _fit_manual(HALO_POINTS)
+
+
+@pytest.fixture(scope="module")
+def manual_even():
+    """Twelve refined points, evenly spaced.  The one placed inside the halo
+    (6.36°) is clicked onto the trough past the (111), at 7.81°, so no point
+    lies in the halo."""
+    _require_the_pair()
+    return _fit_manual(EVEN_POINTS)
+
+
+@pytest.fixture(scope="module")
+def manual_held():
+    """The seventeen points held where they were clicked."""
+    _require_the_pair()
+    return _fit_manual(HALO_POINTS, held=True)
+
+
+def test_refined_points_across_the_halo_follow_the_measured_blank(
+        manual_halo, blank_free):
+    """Refined points draw the container curve the blank measured.
+
+    Seventeen points, six across the halo, follow the measured-blank arm's
+    background to 4.4 % rms in 1° bins over 2-50°, and to within 9 % in every
+    bin of the halo.  Biso moves 0.0027 Å² (0.6 of its esd) and λ 0.2 ppm.
+    The esd of Biso stays the blank arm's: the halo is described, so the
+    residual carries no long misfit for the Bérar-Lelann factor to read.
+    What is left between the two curves swings ±6 % with the points' 5-6°
+    spacing between 14° and 40°, where the blank arm's three Chebyshev terms
+    are the only shape either curve can be judged by.
+    """
+    res, ref = manual_halo, blank_free.result
+    assert res.status == "converged"
+    rows = _binned_mismatch(res, ref)
+    assert _rms(rows[:, 1]) < 0.06, f"rms {_rms(rows[:, 1]):.1%} in 1° bins"
+    halo = _in_halo(rows)
+    assert np.abs(halo).max() < 0.10, f"halo bins {np.round(halo, 3)}"
+
+    b, b_ref = (r.parameter("phases.0.atoms.0.biso") for r in (res, ref))
+    assert abs(b.value - b_ref.value) < b.stderr, (
+        f"Biso {b.value:.4f}({b.stderr:.4f}) against the blank arm's "
+        f"{b_ref.value:.4f}({b_ref.stderr:.4f})")
+    assert b.stderr < 1.5 * b_ref.stderr
+    lam, lam_ref = (_wavelength(r) for r in (res, ref))
+    assert abs(lam[0] - lam_ref[0]) < lam[1], (
+        f"λ {_ppm(lam[0], LAM_NOMINAL):+.1f} ppm against "
+        f"{_ppm(lam_ref[0], LAM_NOMINAL):+.1f} ppm")
+
+
+def test_evenly_spaced_points_miss_the_halo_and_inflate_the_esds(
+        manual_even, manual_halo, blank_free):
+    """The curve follows only what the points sample.
+
+    Twelve even points place one inside the halo, at 6.36°, but its click
+    lands on the trough past the (111), at 7.81°.  So no point lies between
+    2.0° and 7.8°, and the spline through them passes 23 % under the halo's
+    crest at 5°.  Biso does not move: 0.4227
+    against the blank arm's 0.4216.  Its esd grows 4.4×, to 0.019 Å², and
+    the Bérar-Lelann factor grows from 3.1 to 11.6: the halo misfit runs over
+    thousands of neighbouring channels, which is the serial correlation that
+    factor measures.  So a user sees the missed halo in the difference curve
+    and in a wide esd, and not in the value.
+    """
+    even, halo = manual_even, manual_halo
+    assert even.status == "converged"
+    rows_even = _binned_mismatch(even, blank_free.result)
+    rows_halo = _binned_mismatch(halo, blank_free.result)
+    assert np.abs(_in_halo(rows_even)).max() > 0.15
+    assert _rms(_in_halo(rows_even)) > 2.0 * _rms(_in_halo(rows_halo))
+
+    b_even, b_halo, b_ref = (r.parameter("phases.0.atoms.0.biso")
+                             for r in (even, halo, blank_free.result))
+    assert abs(b_even.value - b_ref.value) < b_even.stderr
+    assert b_even.stderr > 3.0 * b_halo.stderr, (
+        f"esd {b_even.stderr:.4f} against {b_halo.stderr:.4f}")
+    assert (even.statistics.esd_inflation
+            > 2.0 * halo.statistics.esd_inflation), (
+        f"Bérar-Lelann {even.statistics.esd_inflation:.2f} against "
+        f"{halo.statistics.esd_inflation:.2f}")
+
+
+def test_held_clicked_points_are_read_and_none_is_named(
+        manual_held, blank_free):
+    """Held clicked points on sharp peaks: every reading near zero.
+
+    On this pattern a trough between Si lines is background, so the clicked
+    heights are right to within the click's own averaging.  The report names
+    all seventeen as held (``BACKGROUND_POINTS_HELD``) and none as above the
+    data: the lowest reading is −0.8 standard errors, against the warning's
+    cut of −15.  Biso lands 0.005 Å² below the blank arm, 0.4 of its own esd.
+    That is the real-data half of the ruling "never a false positive"; the
+    synthetic half is in test_background_manual.py.
+    """
+    from rietx.refine import BACKGROUND_POINT_WINDOW
+
+    res = manual_held
+    assert res.status == "converged"
+    codes = {d.code for d in res.diagnostics}
+    assert "BACKGROUND_POINTS_HELD" in codes
+    assert "BACKGROUND_POINT_ABOVE_DATA" not in codes
+    held = next(d for d in res.diagnostics
+                if d.code == "BACKGROUND_POINTS_HELD")
+    assert held.value == len(HALO_POINTS)
+
+    # each point's reading, from the result's own arrays
+    tt = np.asarray(res.two_theta)
+    z = ((np.asarray(res.y_obs) - np.asarray(res.y_calc))
+         / np.asarray(res.sigma))
+    half = BACKGROUND_POINT_WINDOW // 2
+    readings = []
+    for x, _ in _clicked_points(HALO_POINTS):
+        i = int(np.argmin(np.abs(tt - x)))
+        w = z[max(i - half, 0):i + half + 1]
+        readings.append(float(w.mean() * np.sqrt(w.size)))
+    assert min(readings) > -3.0, f"readings {np.round(readings, 1)}"
+
+    b, b_ref = (r.parameter("phases.0.atoms.0.biso")
+                for r in (res, blank_free.result))
+    assert abs(b.value - b_ref.value) < b.stderr
+
+
+def test_the_manual_arms_render(manual_halo, manual_even, manual_held):
+    """obs/calc/diff for the three manual arms, each with the halo window."""
+    from rietx.viz.plots import plot_result
+    OUT.mkdir(exist_ok=True)
+
+    written = []
+    for res, name in ((manual_halo, "si640c_manual_halo"),
+                      (manual_even, "si640c_manual_even"),
+                      (manual_held, "si640c_manual_held")):
+        full_page = OUT / f"{name}.png"
+        res.plot(path=str(full_page))
+        zoom = OUT / f"{name}_halo.png"
+        plot_result(res, path=str(zoom), two_theta_limits=(2.0, 7.0))
+        written += [full_page, zoom]
+
+    assert all(p.exists() for p in written), (
+        f"missing: {[p.name for p in written if not p.exists()]}")

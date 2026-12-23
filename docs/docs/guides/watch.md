@@ -41,6 +41,53 @@ The `state` column says whether each run is still going:
 | `abandoned` | the run says it is running, but no process is writing it, as after a crash |
 | `unknown` | this machine cannot tell, for example because the run was written on another host |
 
+## Watch one project in the GUI
+
+```console
+$ rietx gui --watch my_sample.rex
+```
+
+This opens the GUI's own window on a project another process refines.
+The graphs, the parameters, the history, the Console and the report follow each stage as it finishes.
+You can start it first: the window waits until the project exists.
+
+The window changes nothing in the project.
+The controls that edit the model or start a run are absent or greyed.
+
+In the History tab, `Show` draws an earlier step in every panel, and `Compare` lays its curve over the one on screen.
+The graph and its key call the curve by that step's number.
+The window then stays at that step while new ones arrive, and `Back to live` follows the newest again.
+Where the other process has changed a value since its last fit, the curve is called `Current values`.
+`Stop` asks first, then stops the fit as below.
+`Open a working copy` starts an ordinary GUI window on a copy of the project as it stands.
+
+The report is recomputed from the history, which keeps each parameter's esd and no covariance.
+So the window shows no correlations, and distances and phase fractions have no esd.
+A fit made without a project is followed in its folder, as below.
+
+## Watch a series, a batch or a fit with no project
+
+```console
+$ rietx gui --watch .
+```
+
+Give `--watch` a folder in place of a project, and the window follows the newest run recorded there.
+It finds the runs a fit leaves in `.rietx/runs/` when it is started from that folder.
+A fit started with `telemetry=` writes into that folder instead, and the window reads runs there too.
+
+A series opens on the Series workflow's own graphs.
+`Patterns` lists each file, its place in the order and its axis value, with the script that gave them.
+`Run` fills as each pattern lands.
+`Trends` plots the values and esds of the patterns that have landed, and `Map` shows every pattern's counts and the difference of the fitted ones.
+A row draws that pattern with its fit.
+All of it stays after the series ends, is stopped or crashes.
+
+Any other run shows its name, its state and the curve of its last finished stage.
+A joint fit records no curve.
+
+A series run inside a project's `live/` folder is shown in that project's window, under `Series`.
+It records its values and no curves, so `Pattern` and `Map` are empty there.
+
 ## Stop a fit from the page
 
 A `running` run has a stop button, which asks you to confirm.
@@ -53,6 +100,7 @@ The stage in flight is abandoned: it records no history node, and the model goes
 
 Only a run being written on this machine can be stopped.
 `rietx watch --read-only` serves the same page without the stop button.
+Use it on a computer you share, because the page asks for no key and anyone with an account there can open it ({ref}`watch-access`).
 
 ## Stop a fit from your own code
 
@@ -104,10 +152,12 @@ An exception raised in your function stops the fit, since the function is yours.
 | `telemetry=False` on a call | that call |
 | `rietx.runs.set_enabled(False)` | this process, until you set it back |
 | `telemetry="/some/dir"` on a call | records, into the directory you name |
+| `RIETX_RUNS_DIR=/some/dir` or `rietx.runs.set_root("/some/dir")` | records, every fit in the process, into the directory you name |
 
-The environment setting wins over `telemetry=`.
+`RIETX_TELEMETRY=0` wins over `telemetry=`.
 Only `rietx.runs.set_enabled(True)` turns recording back on in a process started with `RIETX_TELEMETRY=0`.
 A run that is not recorded can't be watched, and has no stop button.
+Where an application sets these once for itself is in [How to embed rietx in an application](embed.md).
 
 :::{warning}
 A run directory holds every free parameter's value at every recorded evaluation.

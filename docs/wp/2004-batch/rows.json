@@ -1,0 +1,762 @@
+[
+ {
+  "name": "rietx.background.diagnostics.COVERAGE_INFLATION_THRESHOLD",
+  "value": 1.5,
+  "where": "src/rietx/background/diagnostics.py:301",
+  "tier": 3,
+  "class": "B",
+  "route": "background.diagnostics fields (B13 hand-off): to the maintainer",
+  "evidence": "PatternDiagnostics coverage regions, no code (B13); measured on two public NIST BT-1 neutron patterns (diagnostics.py:280-301)",
+  "applied": false
+ },
+ {
+  "name": "rietx.background.diagnostics.COVERAGE_SMOOTH_DEG",
+  "value": 1.0,
+  "where": "src/rietx/background/diagnostics.py:290",
+  "tier": 3,
+  "class": "B",
+  "route": "background.diagnostics fields (B13 hand-off): to the maintainer",
+  "evidence": "PatternDiagnostics coverage regions, no code (B13); measured on two public NIST BT-1 neutron patterns (diagnostics.py:280-301)",
+  "applied": false
+ },
+ {
+  "name": "rietx.background.diagnostics.CUTOFF_FRACTION",
+  "value": 0.25,
+  "where": "src/rietx/background/diagnostics.py:318",
+  "tier": 3,
+  "class": "B",
+  "route": "background.diagnostics fields (B13 hand-off): to the maintainer",
+  "evidence": "PatternDiagnostics signal cutoffs, no code (B13); swept on three private constant-wavelength neutron PSD scans, one technique (diagnostics.py:303-372); CUTOFF_MIN_DEG is also read by dead_channels",
+  "applied": false
+ },
+ {
+  "name": "rietx.background.diagnostics.CUTOFF_INTERIOR_FRACTION",
+  "value": 0.7,
+  "where": "src/rietx/background/diagnostics.py:372",
+  "tier": 3,
+  "class": "B",
+  "route": "background.diagnostics fields (B13 hand-off): to the maintainer",
+  "evidence": "PatternDiagnostics signal cutoffs, no code (B13); swept on three private constant-wavelength neutron PSD scans, one technique (diagnostics.py:303-372); CUTOFF_MIN_DEG is also read by dead_channels",
+  "applied": false
+ },
+ {
+  "name": "rietx.background.diagnostics.CUTOFF_MIN_DEG",
+  "value": 1.0,
+  "where": "src/rietx/background/diagnostics.py:342",
+  "tier": 3,
+  "class": "B",
+  "route": "background.diagnostics fields (B13 hand-off): to the maintainer",
+  "evidence": "PatternDiagnostics signal cutoffs, no code (B13); swept on three private constant-wavelength neutron PSD scans, one technique (diagnostics.py:303-372); CUTOFF_MIN_DEG is also read by dead_channels",
+  "applied": false
+ },
+ {
+  "name": "rietx.background.diagnostics.CUTOFF_ONSET_FRACTION",
+  "value": 0.9,
+  "where": "src/rietx/background/diagnostics.py:334",
+  "tier": 3,
+  "class": "B",
+  "route": "background.diagnostics fields (B13 hand-off): to the maintainer",
+  "evidence": "PatternDiagnostics signal cutoffs, no code (B13); swept on three private constant-wavelength neutron PSD scans, one technique (diagnostics.py:303-372); CUTOFF_MIN_DEG is also read by dead_channels",
+  "applied": false
+ },
+ {
+  "name": "rietx.background.diagnostics.CUTOFF_PLATEAU_DEG",
+  "value": 2.0,
+  "where": "src/rietx/background/diagnostics.py:363",
+  "tier": 3,
+  "class": "B",
+  "route": "background.diagnostics fields (B13 hand-off): to the maintainer",
+  "evidence": "PatternDiagnostics signal cutoffs, no code (B13); swept on three private constant-wavelength neutron PSD scans, one technique (diagnostics.py:303-372); CUTOFF_MIN_DEG is also read by dead_channels",
+  "applied": false
+ },
+ {
+  "name": "rietx.background.diagnostics.CUTOFF_SMOOTH_DEG",
+  "value": 0.5,
+  "where": "src/rietx/background/diagnostics.py:350",
+  "tier": 3,
+  "class": "B",
+  "route": "background.diagnostics fields (B13 hand-off): to the maintainer",
+  "evidence": "PatternDiagnostics signal cutoffs, no code (B13); swept on three private constant-wavelength neutron PSD scans, one technique (diagnostics.py:303-372); CUTOFF_MIN_DEG is also read by dead_channels",
+  "applied": false
+ },
+ {
+  "name": "rietx.optimize.identifiability.EXCHANGE_MIN_LOADING",
+  "value": 0.05,
+  "where": "src/rietx/optimize/identifiability.py:62",
+  "tier": 3,
+  "class": "D",
+  "route": "not a display floor: report.identifiability._assess_exchange takes the most-loaded listed partner with a null, so the floor can decide exchangeable. Tier 1 needs that choice made off every loading",
+  "evidence": "a display floor on a unit vector's components (identifiability.py:57-62); it decides which parameters a soft mode or an exchange row names, and counts nothing it omits",
+  "applied": false
+ },
+ {
+  "name": "rietx.optimize.identifiability.SOFT_MODES_K",
+  "value": 3,
+  "where": "src/rietx/optimize/identifiability.py:55",
+  "tier": 1,
+  "class": "N",
+  "route": "tier 1 in the table, 2026-12-23",
+  "evidence": "the three softest modes, whatever their size; the count left out is the nonzero columns less three, on a whole fit",
+  "applied": true
+ },
+ {
+  "name": "rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING",
+  "value": 0.1,
+  "where": "src/rietx/optimize/identifiability.py:59",
+  "tier": 3,
+  "class": "D",
+  "route": "RefinementResult.for_pattern keeps or drops a mode by its listed loadings, so the floor decides a joint fit's view (the generality judge, 2026-12-23). Tier 1 once the view filters on every loading; the cap half is tested",
+  "evidence": "a display floor on a unit vector's components (identifiability.py:57-62); it decides which parameters a soft mode or an exchange row names, and counts nothing it omits",
+  "applied": false
+ },
+ {
+  "name": "rietx.optimize.identifiability.TOP_CORRELATIONS_K",
+  "value": 5,
+  "where": "src/rietx/optimize/identifiability.py:52",
+  "tier": 1,
+  "class": "N",
+  "route": "the moment-pair test reads this list, so the cap decides which pairs fold: Mike's",
+  "evidence": "a cap on the identifiability carrier's lists (identifiability.py:49-55) that counts nothing it leaves out, so tier 1's cap clause does not hold yet; TOP_CORRELATIONS_K's list also feeds the magnetic moment-pair test. Route to tier 1: an omitted count on the record (a new public field, whose name is the maintainer's); the moment-pair test misses a pair with |rho| >= 0.95 that ranks sixth or lower, which is Mike's",
+  "applied": false
+ },
+ {
+  "name": "rietx.refine.MAGNETIC_TICK_PURITY",
+  "value": 0.05,
+  "where": "src/rietx/refine.py:1478",
+  "tier": null,
+  "class": "M",
+  "route": "Mike's: magnetic, not tiered here",
+  "evidence": "magnetic path: tier and approval are Mike's (docs/rulings.md § Triggers, 2026-11-04 and 2026-12-20); PR #2312 removes MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA; not tiered here",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.body_misfit.MISFIT_ALPHA",
+  "value": 0.001,
+  "where": "src/rietx/report/body_misfit.py:91",
+  "tier": 3,
+  "class": "W",
+  "route": "demote with RIGID_BODY_MISFIT and BodyMisfitRow.fires once PR #2523, which changes the same lines, lands (blind check, 2026-12-23)",
+  "evidence": "defaults of rigid_body_misfit, a verb no default path calls, which set the RIGID_BODY_MISFIT warning (body_misfit.py:88-93, :550-640); a number with a default inside an opt-in verb is tiered on its own (generality.md, Caller); DeltaBIC is read at rietx's own N/f2, so 10 is tier 3 by the SOLVE_K_TIE_DELTA_BIC precedent; Kass & Raftery (1995) and Hamilton (1965) are not held on this machine",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.body_misfit.MISFIT_BIC",
+  "value": 10.0,
+  "where": "src/rietx/report/body_misfit.py:93",
+  "tier": 3,
+  "class": "W",
+  "route": "demote with RIGID_BODY_MISFIT and BodyMisfitRow.fires once PR #2523, which changes the same lines, lands (blind check, 2026-12-23)",
+  "evidence": "defaults of rigid_body_misfit, a verb no default path calls, which set the RIGID_BODY_MISFIT warning (body_misfit.py:88-93, :550-640); a number with a default inside an opt-in verb is tiered on its own (generality.md, Caller); DeltaBIC is read at rietx's own N/f2, so 10 is tier 3 by the SOLVE_K_TIE_DELTA_BIC precedent; Kass & Raftery (1995) and Hamilton (1965) are not held on this machine",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.layer0.LAYER0_MATCH_TOL_DEG",
+  "value": 0.08,
+  "where": "src/rietx/report/layer0.py:319",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "Layer 0 and the impurity call; LAYER0_MATCH_TOL_DEG is also the window of the EXTRA_PEAK_ON_REFLECTION warning (layer0.py LAYER0_MATCH_TOL_DEG comment; WP-1977's judge rated that window weak, unmeasured on both sides); the two shift windows cite the +0.4 % cell state and broad-peak fixtures, measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.layer2.BACKGROUND_INCREASE_CAP",
+  "value": 0.6,
+  "where": "src/rietx/report/layer2.py:787",
+  "tier": 3,
+  "class": "K",
+  "route": "suggestion confidences and caps, the ranking's order: to the maintainer",
+  "evidence": "a suggestion's confidence level or cap, so it sets the ranking's order (the WP's Context: the suggestions are the report's ranking); stated as levels by argument (schemas.py:176-194, layer2.py BACKGROUND_INCREASE_CAP and TEXTURE_AXIS_AMBIGUITY comments); TEXTURE_IMPURITY_MARGIN cites one impurity injection",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.layer2.IMPURITY_SIGMA",
+  "value": 8.0,
+  "where": "src/rietx/report/layer2.py:137",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "Layer 0 and the impurity call; LAYER0_MATCH_TOL_DEG is also the window of the EXTRA_PEAK_ON_REFLECTION warning (layer0.py LAYER0_MATCH_TOL_DEG comment; WP-1977's judge rated that window weak, unmeasured on both sides); the two shift windows cite the +0.4 % cell state and broad-peak fixtures, measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.layer2.TEXTURE_AXIS_AMBIGUITY",
+  "value": 0.8,
+  "where": "src/rietx/report/layer2.py:719",
+  "tier": 3,
+  "class": "K",
+  "route": "suggestion confidences and caps, the ranking's order: to the maintainer",
+  "evidence": "a suggestion's confidence level or cap, so it sets the ranking's order (the WP's Context: the suggestions are the report's ranking); stated as levels by argument (schemas.py:176-194, layer2.py BACKGROUND_INCREASE_CAP and TEXTURE_AXIS_AMBIGUITY comments); TEXTURE_IMPURITY_MARGIN cites one impurity injection",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.localisation.SPLIT_TOLERANCE_DEG",
+  "value": 1e-06,
+  "where": "src/rietx/report/localisation.py:44",
+  "tier": 1,
+  "class": "T1",
+  "route": "landed at tier 1",
+  "evidence": "landed in the table on this branch; the row carries the evidence",
+  "applied": true
+ },
+ {
+  "name": "rietx.report.magnetic._MAGNETIC_WIDTH_FLOOR_DEG",
+  "value": 1e-12,
+  "where": "src/rietx/report/magnetic.py:793",
+  "tier": null,
+  "class": "M",
+  "route": "Mike's: magnetic, not tiered here",
+  "evidence": "magnetic path: tier and approval are Mike's (docs/rulings.md § Triggers, 2026-11-04 and 2026-12-20); PR #2312 removes MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA; not tiered here",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.satellites._FWHM_FALLBACK_DEG",
+  "value": 0.2,
+  "where": "src/rietx/report/satellites.py:107",
+  "tier": null,
+  "class": "M",
+  "route": "Mike's: magnetic, not tiered here",
+  "evidence": "magnetic path: tier and approval are Mike's (docs/rulings.md § Triggers, 2026-11-04 and 2026-12-20); PR #2312 removes MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA; not tiered here",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.BACKGROUND_ABSORPTION_NOTABLE",
+  "value": 0.25,
+  "where": "src/rietx/report/schemas.py:281",
+  "tier": null,
+  "class": "I",
+  "route": "removed 2026-12-23: the report reads BACKGROUND_ABSORPTION_GUARD, whose row is WP-2005's",
+  "evidence": "set equal to rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD (schemas.py:264-281) with no free factor, so it inherits that row's tier (generality.md § The rule); the guard is unaudited and WP-2005's (2002-batch/batch.md:977), and its R2 0.25 cites rietx's own LaB6 fixtures (WP-1055; the 2026-12-20 entry)",
+  "applied": true
+ },
+ {
+  "name": "rietx.report.schemas.COLLECT_DATA_CONFIDENCE",
+  "value": 0.5,
+  "where": "src/rietx/report/schemas.py:194",
+  "tier": 3,
+  "class": "K",
+  "route": "suggestion confidences and caps, the ranking's order: to the maintainer",
+  "evidence": "a suggestion's confidence level or cap, so it sets the ranking's order (the WP's Context: the suggestions are the report's ranking); stated as levels by argument (schemas.py:176-194, layer2.py BACKGROUND_INCREASE_CAP and TEXTURE_AXIS_AMBIGUITY comments); TEXTURE_IMPURITY_MARGIN cites one impurity injection",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.CONTENTS_MAX_TEMPLATE_R2",
+  "value": 0.3,
+  "where": "src/rietx/report/schemas.py:249",
+  "tier": 3,
+  "class": "G",
+  "route": "demote after an agent round: an eval episode's expected answer rests on the sentence (blind check, 2026-12-23)",
+  "evidence": "the contents clause of the summary (schemas.py:234-251); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data (the pore proxy)",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.CONTENTS_MIN_INTENSITY_SHARE",
+  "value": 0.5,
+  "where": "src/rietx/report/schemas.py:248",
+  "tier": 3,
+  "class": "G",
+  "route": "demote after an agent round: an eval episode's expected answer rests on the sentence (blind check, 2026-12-23)",
+  "evidence": "the contents clause of the summary (schemas.py:234-251); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data (the pore proxy)",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.CONTENTS_MIN_REGIONS",
+  "value": 4,
+  "where": "src/rietx/report/schemas.py:250",
+  "tier": 3,
+  "class": "G",
+  "route": "demote after an agent round: an eval episode's expected answer rests on the sentence (blind check, 2026-12-23)",
+  "evidence": "the contents clause of the summary (schemas.py:234-251); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data (the pore proxy)",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.CONTENTS_MIN_SIGN_MINORITY",
+  "value": 0.25,
+  "where": "src/rietx/report/schemas.py:251",
+  "tier": 3,
+  "class": "G",
+  "route": "demote after an agent round: an eval episode's expected answer rests on the sentence (blind check, 2026-12-23)",
+  "evidence": "the contents clause of the summary (schemas.py:234-251); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data (the pore proxy)",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.EXCHANGEABLE_MIN_R2",
+  "value": 0.9,
+  "where": "src/rietx/report/schemas.py:305",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "the exchange sentence (schemas.py:285-306); Prince (2004) Mathematical Techniques in Crystallography and Materials Science, § Correlation: reparameterising is 'usually not worthwhile ... unless ... |rho_ij| > 0.95', a rule about a pair; reading it as a projection R2 of 0.90 onto a span is rietx's; held and transparency columns read 0.9999 and 0.9729, Biso rows 0.65-0.76, measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.EXCHANGE_PARTNER_MIN_SIGNIFICANCE",
+  "value": 5.0,
+  "where": "src/rietx/report/schemas.py:306",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "5 esd from the partner's null (schemas.py:301-306): 127.7 sigma on the compensating partner against 1.2-1.6 sigma on converged controls, measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.IMPURITY_SHIFT_CAP",
+  "value": 0.3,
+  "where": "src/rietx/report/schemas.py:179",
+  "tier": 3,
+  "class": "K",
+  "route": "suggestion confidences and caps, the ranking's order: to the maintainer",
+  "evidence": "a suggestion's confidence level or cap, so it sets the ranking's order (the WP's Context: the suggestions are the report's ranking); stated as levels by argument (schemas.py:176-194, layer2.py BACKGROUND_INCREASE_CAP and TEXTURE_AXIS_AMBIGUITY comments); TEXTURE_IMPURITY_MARGIN cites one impurity injection",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.LEBAIL_GAP_CYCLES",
+  "value": 5,
+  "where": "src/rietx/report/schemas.py:210",
+  "tier": 1,
+  "class": "N",
+  "route": "removed 2026-12-23 (PR #2563): the gap stops where a Le Bail stage does (StageSpec:lebail_tol, lebail_cycles)",
+  "evidence": "failed a stated bar (2026-12-23, scratch probe on simulated data): 5 cycles are converged on LaB6 (23 reflections) but not on an overlapped pattern. On a 447-reflection monoclinic cell with an atom missing the ratio reads 10.8, 6.4 and 3.4 at 5 cycles (Lorentzian size 0, 0.1, 0.5 deg) against 15.9, 11.0 and 6.9 at 60; with no atom missing 0.69, 0.58 and 0.47 against 1.03, 1.01 and 0.96. The gap was understated, never overstated",
+  "applied": true
+ },
+ {
+  "name": "rietx.report.schemas.LEBAIL_GAP_NOTABLE",
+  "value": 1.5,
+  "where": "src/rietx/report/schemas.py:211",
+  "tier": 3,
+  "class": "S",
+  "route": "demote after an agent round: an eval episode's expected answer rests on the sentence (blind check, 2026-12-23)",
+  "evidence": "summary sentence on the Le Bail gap (schemas.py:196-211): 2.36 on the pore proxy against <= 1.00 on four controls, measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.MAGNETIC_WIDTH_MIN_REFLECTIONS",
+  "value": 2,
+  "where": "src/rietx/report/schemas.py:92",
+  "tier": null,
+  "class": "M",
+  "route": "Mike's: magnetic, not tiered here",
+  "evidence": "magnetic path: tier and approval are Mike's (docs/rulings.md § Triggers, 2026-11-04 and 2026-12-20); PR #2312 removes MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA; not tiered here",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA",
+  "value": 1.0,
+  "where": "src/rietx/report/schemas.py:53",
+  "tier": null,
+  "class": "M",
+  "route": "Mike's: magnetic, not tiered here",
+  "evidence": "magnetic path: tier and approval are Mike's (docs/rulings.md § Triggers, 2026-11-04 and 2026-12-20); PR #2312 removes MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA; not tiered here",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.MAGNETIC_WIDTH_PURITY",
+  "value": 0.05,
+  "where": "src/rietx/report/schemas.py:79",
+  "tier": null,
+  "class": "M",
+  "route": "Mike's: magnetic, not tiered here",
+  "evidence": "magnetic path: tier and approval are Mike's (docs/rulings.md § Triggers, 2026-11-04 and 2026-12-20); PR #2312 removes MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA; not tiered here",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.MAGNETIC_WIDTH_SIGMA",
+  "value": 3.0,
+  "where": "src/rietx/report/schemas.py:87",
+  "tier": null,
+  "class": "M",
+  "route": "Mike's: magnetic, not tiered here",
+  "evidence": "magnetic path: tier and approval are Mike's (docs/rulings.md § Triggers, 2026-11-04 and 2026-12-20); PR #2312 removes MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA; not tiered here",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.MAGNETIC_WIDTH_TAIL_FWHM",
+  "value": 2.0,
+  "where": "src/rietx/report/schemas.py:66",
+  "tier": null,
+  "class": "M",
+  "route": "Mike's: magnetic, not tiered here",
+  "evidence": "magnetic path: tier and approval are Mike's (docs/rulings.md § Triggers, 2026-11-04 and 2026-12-20); PR #2312 removes MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA; not tiered here",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.MATURITY_MAX_RWP",
+  "value": 0.35,
+  "where": "src/rietx/report/schemas.py:336",
+  "tier": 3,
+  "class": "G",
+  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "evidence": "a Layer-1 gate or maturity threshold: it decides whether a region's or the report's parameter-level statements are made or withheld; no measurement or source recorded beside it (schemas.py:94-108, :334-343); task 3's eval round and the batch decide keep or demote",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.MATURITY_MIN_EXPLAINED_FRACTION",
+  "value": 0.4,
+  "where": "src/rietx/report/schemas.py:343",
+  "tier": 3,
+  "class": "G",
+  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "evidence": "a Layer-1 gate or maturity threshold: it decides whether a region's or the report's parameter-level statements are made or withheld; no measurement or source recorded beside it (schemas.py:94-108, :334-343); task 3's eval round and the batch decide keep or demote",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.MATURITY_MIN_MISFIT_SHARE",
+  "value": 0.2,
+  "where": "src/rietx/report/schemas.py:340",
+  "tier": 3,
+  "class": "G",
+  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "evidence": "a Layer-1 gate or maturity threshold: it decides whether a region's or the report's parameter-level statements are made or withheld; no measurement or source recorded beside it (schemas.py:94-108, :334-343); task 3's eval round and the batch decide keep or demote",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.MAX_GRAM_CONDITION",
+  "value": 10000.0,
+  "where": "src/rietx/report/schemas.py:108",
+  "tier": 3,
+  "class": "G",
+  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "evidence": "a Layer-1 gate or maturity threshold: it decides whether a region's or the report's parameter-level statements are made or withheld; no measurement or source recorded beside it (schemas.py:94-108, :334-343); task 3's eval round and the batch decide keep or demote",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.MIN_COEF_SIGNIFICANCE",
+  "value": 3.0,
+  "where": "src/rietx/report/schemas.py:110",
+  "tier": 3,
+  "class": "G",
+  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "evidence": "3 sigma on a region coefficient or trend template; every trend action requires it and scales its confidence by it; a bare 3 sigma is rietx's own in the table's precedents (rietx.background.select.PEAK_MASK_SIGMA, the WP-1523 rows)",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.MIN_REGION_CHI2_RED",
+  "value": 1.5,
+  "where": "src/rietx/report/schemas.py:103",
+  "tier": 3,
+  "class": "G",
+  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "evidence": "a Layer-1 gate or maturity threshold: it decides whether a region's or the report's parameter-level statements are made or withheld; no measurement or source recorded beside it (schemas.py:94-108, :334-343); task 3's eval round and the batch decide keep or demote",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.MIN_REGION_R2",
+  "value": 0.5,
+  "where": "src/rietx/report/schemas.py:99",
+  "tier": 3,
+  "class": "G",
+  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "evidence": "a Layer-1 gate or maturity threshold: it decides whether a region's or the report's parameter-level statements are made or withheld; no measurement or source recorded beside it (schemas.py:94-108, :334-343); task 3's eval round and the batch decide keep or demote",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.MOMENT_PAIR_RHO_MIN",
+  "value": 0.95,
+  "where": "src/rietx/report/schemas.py:1602",
+  "tier": null,
+  "class": "M",
+  "route": "Mike's: magnetic, not tiered here",
+  "evidence": "magnetic path: tier and approval are Mike's (docs/rulings.md § Triggers, 2026-11-04 and 2026-12-20); PR #2312 removes MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA; not tiered here",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.MOMENT_SUPPORT_SIGMA",
+  "value": 3.0,
+  "where": "src/rietx/report/schemas.py:1590",
+  "tier": null,
+  "class": "M",
+  "route": "Mike's: magnetic, not tiered here",
+  "evidence": "magnetic path: tier and approval are Mike's (docs/rulings.md § Triggers, 2026-11-04 and 2026-12-20); PR #2312 removes MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA; not tiered here",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.OFF_REGION_CHI2_RED_HIGH",
+  "value": 1.5,
+  "where": "src/rietx/report/schemas.py:282",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "with OFF_REGION_DW_LOW, the stiff-background sentence and increase_background_flexibility (schemas.py:270-283); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data; the same 1.5 as MIN_REGION_CHI2_RED",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.OFF_REGION_DW_LOW",
+  "value": 1.0,
+  "where": "src/rietx/report/schemas.py:283",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "statistic tier 2, threshold ours: Hill & Flack (1987) J. Appl. Cryst. 20, 356-361, p. 1 of the PDF, test d against Q, a function of N and P at a significance level, and set no fixed d; 1.0 is rietx's own, measured d 0.18-0.44 on three under-flexible backgrounds against 1.99-2.04 on controls, measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.REINDEX_MIN_FAR_FRACTION",
+  "value": 0.5,
+  "where": "src/rietx/report/schemas.py:162",
+  "tier": 3,
+  "class": "G",
+  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "evidence": "abstention flavour and reindex_or_recheck_cell (schemas.py:145-163, :213-232); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.REINDEX_MIN_FAR_REGIONS",
+  "value": 3,
+  "where": "src/rietx/report/schemas.py:163",
+  "tier": 3,
+  "class": "G",
+  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "evidence": "abstention flavour and reindex_or_recheck_cell (schemas.py:145-163, :213-232); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.RESOLUTION_LIMITED_MIN_FRACTION",
+  "value": 0.5,
+  "where": "src/rietx/report/schemas.py:230",
+  "tier": 3,
+  "class": "G",
+  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "evidence": "abstention flavour and reindex_or_recheck_cell (schemas.py:145-163, :213-232); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.RESOLUTION_LIMITED_MIN_R2",
+  "value": 0.9,
+  "where": "src/rietx/report/schemas.py:232",
+  "tier": 3,
+  "class": "G",
+  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "evidence": "abstention flavour and reindex_or_recheck_cell (schemas.py:145-163, :213-232); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.RESOLUTION_LIMITED_MIN_REGIONS",
+  "value": 3,
+  "where": "src/rietx/report/schemas.py:231",
+  "tier": 3,
+  "class": "G",
+  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "evidence": "abstention flavour and reindex_or_recheck_cell (schemas.py:145-163, :213-232); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.RIVAL_DECISIVE_MIN_CHI2_RATIO",
+  "value": 1.1,
+  "where": "src/rietx/report/schemas.py:321",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "quoted in the exchange sentence, gates nothing (schemas.py:307-321); the report eval's registered decision band, SRM 660c 1.1679 against tie states 1.0075 and 1.0001; a reading rule the text states, so a judge-approvable constant",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.SEPARABILITY_MIN_SS_RATIO",
+  "value": 2.0,
+  "where": "src/rietx/report/schemas.py:117",
+  "tier": 3,
+  "class": "G",
+  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "evidence": "residual-SS ratio between best and runner-up template (schemas.py:111-117); the comment gives the span 1.0 to 10 on one dataset and no measurement of 2; also read by the indexing shift fit",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG",
+  "value": 1.0,
+  "where": "src/rietx/report/schemas.py:169",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "Layer 0 and the impurity call; LAYER0_MATCH_TOL_DEG is also the window of the EXTRA_PEAK_ON_REFLECTION warning (layer0.py LAYER0_MATCH_TOL_DEG comment; WP-1977's judge rated that window weak, unmeasured on both sides); the two shift windows cite the +0.4 % cell state and broad-peak fixtures, measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.SHIFT_TICK_PROXIMITY_FWHM",
+  "value": 1.0,
+  "where": "src/rietx/report/schemas.py:175",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "Layer 0 and the impurity call; LAYER0_MATCH_TOL_DEG is also the window of the EXTRA_PEAK_ON_REFLECTION warning (layer0.py LAYER0_MATCH_TOL_DEG comment; WP-1977's judge rated that window weak, unmeasured on both sides); the two shift windows cite the +0.4 % cell state and broad-peak fixtures, measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.SOFT_MODE_NOTABLE_EIGENVALUE",
+  "value": 0.003,
+  "where": "src/rietx/report/schemas.py:332",
+  "tier": 3,
+  "class": "S",
+  "route": "removed 2026-12-23 with its summary sentence; Identifiability.soft_modes carries the modes",
+  "evidence": "a summary sentence below a unit-Gram eigenvalue of 3e-3 (schemas.py:322-332), between 1.21e-2 (full-range control) and 6.68e-4 (20-56 deg window), measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
+  "applied": true
+ },
+ {
+  "name": "rietx.report.schemas.STRAIN_MAX_GRAM_CONDITION",
+  "value": 1000.0,
+  "where": "src/rietx/report/schemas.py:143",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "the texture and Stephens screens' detection (detected=False carries no reason) (schemas.py:119-143, strain.py:84-86); no measurement or source recorded beside it",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.STRAIN_MIN_ANISOTROPY",
+  "value": 1.3,
+  "where": "src/rietx/report/schemas.py:141",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "the texture and Stephens screens' detection (detected=False carries no reason) (schemas.py:119-143, strain.py:84-86); no measurement or source recorded beside it",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.STRAIN_MIN_R2",
+  "value": 0.5,
+  "where": "src/rietx/report/schemas.py:140",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "the texture and Stephens screens' detection (detected=False carries no reason) (schemas.py:119-143, strain.py:84-86); no measurement or source recorded beside it",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.STRAIN_MIN_REFLECTIONS",
+  "value": 6,
+  "where": "src/rietx/report/schemas.py:142",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "the texture and Stephens screens' detection (detected=False carries no reason) (schemas.py:119-143, strain.py:84-86); no measurement or source recorded beside it",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.TEXTURE_IMPURITY_MARGIN",
+  "value": 0.05,
+  "where": "src/rietx/report/schemas.py:185",
+  "tier": 3,
+  "class": "K",
+  "route": "removed 2026-12-23: the texture confidence is capped at the impurity call's, and the stable sort breaks the tie",
+  "evidence": "a suggestion's confidence level or cap, so it sets the ranking's order (the WP's Context: the suggestions are the report's ranking); stated as levels by argument (schemas.py:176-194, layer2.py BACKGROUND_INCREASE_CAP and TEXTURE_AXIS_AMBIGUITY comments); TEXTURE_IMPURITY_MARGIN cites one impurity injection",
+  "applied": true
+ },
+ {
+  "name": "rietx.report.schemas.TEXTURE_MIN_R2",
+  "value": 0.5,
+  "where": "src/rietx/report/schemas.py:125",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "the texture and Stephens screens' detection (detected=False carries no reason) (schemas.py:119-143, strain.py:84-86); no measurement or source recorded beside it",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.TEXTURE_MIN_REFLECTIONS",
+  "value": 4,
+  "where": "src/rietx/report/schemas.py:127",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "the texture and Stephens screens' detection (detected=False carries no reason) (schemas.py:119-143, strain.py:84-86); no measurement or source recorded beside it",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.TEXTURE_MIN_STRENGTH",
+  "value": 0.03,
+  "where": "src/rietx/report/schemas.py:126",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "the texture and Stephens screens' detection (detected=False carries no reason) (schemas.py:119-143, strain.py:84-86); no measurement or source recorded beside it",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.schemas.TRAJECTORY_MAX_ACTIONS",
+  "value": 5,
+  "where": "src/rietx/report/schemas.py:1504",
+  "tier": 1,
+  "class": "T1",
+  "route": "landed at tier 1",
+  "evidence": "landed in the table on this branch; the row carries the evidence",
+  "applied": true
+ },
+ {
+  "name": "rietx.report.schemas.VALIDITY_RADIUS_FWHM",
+  "value": 0.4,
+  "where": "src/rietx/report/schemas.py:96",
+  "tier": 3,
+  "class": "G",
+  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "evidence": "a Layer-1 gate or maturity threshold: it decides whether a region's or the report's parameter-level statements are made or withheld; no measurement or source recorded beside it (schemas.py:94-108, :334-343); task 3's eval round and the batch decide keep or demote",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.strain._C",
+  "value": 5.729577951308232e-05,
+  "where": "src/rietx/report/strain.py:82",
+  "tier": 1,
+  "class": "T1",
+  "route": "landed at tier 1",
+  "evidence": "landed in the table on this branch; the row carries the evidence",
+  "applied": true
+ },
+ {
+  "name": "rietx.report.strain._GAUSS_NEWTON_ITERATIONS",
+  "value": 4,
+  "where": "src/rietx/report/strain.py:91",
+  "tier": 1,
+  "class": "N",
+  "route": "numerical settings and listing caps: tier 1 once the named test or count lands; unaudited until then",
+  "evidence": "a numerical setting (generality.md § The rule, tier 1's B10 clause) with no test of its error under a stated bar: LEBAIL_GAP_CYCLES's fixed point is reached by cycle 2 on one LaB6 fixture (schemas.py:196-200); tests/test_report_cost.py:95-100 counts the four Gauss-Newton steps and checks no convergence. Route to tier 1: a stated-bar test over the inputs each claims, which for the Le Bail gap needs a heavily overlapped pattern; if a value fails its bar, the change goes to the maintainer",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.strain._QUOTABLE_WEIGHT_FRAC",
+  "value": 0.01,
+  "where": "src/rietx/report/strain.py:86",
+  "tier": 3,
+  "class": "S",
+  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "evidence": "the texture and Stephens screens' detection (detected=False carries no reason) (schemas.py:119-143, strain.py:84-86); no measurement or source recorded beside it",
+  "applied": false
+ },
+ {
+  "name": "rietx.report.texture._EQUIV_REF_R",
+  "value": 0.5,
+  "where": "src/rietx/report/texture.py:273",
+  "tier": 1,
+  "class": "N",
+  "route": "tier 1 in the table, 2026-12-23",
+  "evidence": "the reference r at which two March axes' orbit-averaged patterns are compared to merge them (texture.py:270-296); the claim that any r other than 1 separates non-equivalent axes is untested. Route to tier 1: a test that the verdicts agree across several r on every Laue class; since it decides a merge, the row is read against the search-heuristic clause's exclusion for merges when written (the generality judge, 2026-12-20)",
+  "applied": true
+ },
+ {
+  "name": "rietx.schemas.suggest.SUGGEST_ABSORPTION_MAX",
+  "value": 0.95,
+  "where": "src/rietx/schemas/suggest.py:39",
+  "tier": 3,
+  "class": "W",
+  "route": "thresholds of a warning or of the suggestion list: to the maintainer",
+  "evidence": "R2 0.95 above which a candidate leaves the ranked list (variance inflated 20x) or two candidates merge into one group (suggest.py comments); no measurement or source recorded beside it",
+  "applied": true
+ },
+ {
+  "name": "rietx.schemas.suggest.SUGGEST_GROUP_R2",
+  "value": 0.95,
+  "where": "src/rietx/schemas/suggest.py:46",
+  "tier": 2,
+  "class": "W",
+  "route": "thresholds of a warning or of the suggestion list: to the maintainer",
+  "evidence": "R2 0.95 above which a candidate leaves the ranked list (variance inflated 20x) or two candidates merge into one group (suggest.py comments); no measurement or source recorded beside it",
+  "applied": true
+ },
+ {
+  "name": "rietx.schemas.suggest.SUGGEST_MIN_GAIN",
+  "value": 9.0,
+  "where": "src/rietx/schemas/suggest.py:33",
+  "tier": 3,
+  "class": "W",
+  "route": "thresholds of a warning or of the suggestion list: to the maintainer",
+  "evidence": "statistic tier 2 (the Rao score gain; Rao 1948, not read here), threshold the 3 sigma point of chi2_1 scaled by max(chi2_red, 1), a 3 sigma that is rietx's own by the table's precedents; calibrated on one LaB6 fixture (suggest.py comment); it gates a ranked list, not a warning, so the blind check routed it to the generality judge, a close call; kept in the batch since the floor decides what the report suggests",
+  "applied": true
+ }
+]

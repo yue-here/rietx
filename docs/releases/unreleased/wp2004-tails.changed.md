@@ -1,0 +1,1 @@
+- `increase_background_flexibility` now says how to tell line tails from a hump (a misfit that decays away from each line is the profile's Lorentzian width; a hump ignores where the lines are), and its `alternatives` name `refine_sample_size_broadening` and `refine_sample_strain_broadening` beside `add_impurity_phase` (WP-2004, from the review of #1917).

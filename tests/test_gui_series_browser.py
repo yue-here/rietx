@@ -1,4 +1,4 @@
-"""WP-2243: the series workflow at ``/next``, driven in chromium with real clicks.
+"""WP-2243: the series workflow, driven in chromium with real clicks.
 
 The Patterns step loads three files of a cell ramp through the file chooser
 Add files… opens, takes a typed coordinate for each, sorts them by it and sets
@@ -52,7 +52,7 @@ def gui(tmp_path_factory, files):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("series-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
@@ -75,8 +75,21 @@ def _rows(page) -> list[list[str]]:
         " (td.querySelector('input')?.value ?? td.textContent).trim()))")
 
 
+def _put_lands(page):
+    """Wait, on leaving the block, for the series PUT an edit inside it sends.
+
+    The page shows a sort, a pasted column or a group's tick before the server
+    answers, and sends the list after (`Series.svelte`'s `put`). So a test that
+    reads the session's own state after such an edit waits for that PUT, never
+    for the screen. Since the PUT saves the series into the project (WP-2376)
+    its answer lands some milliseconds after the screen changes, and a read
+    between the two saw the list before the edit."""
+    return page.expect_response(lambda r: r.url.endswith("/api/series")
+                                and r.request.method == "PUT")
+
+
 def _gap_tails(session) -> list[str]:
-    """What the Run step prints after each pattern's second-walk Rwp: the
+    """What the Run step's Gap column prints for each pattern: the
     record's largest sized walk gap there (`seriesresults.ts:gapAt`), as
     `lib/series.ts:esdText` writes it, or nothing."""
     result = session.series_result()["result"]
@@ -88,7 +101,7 @@ def _gap_tails(session) -> list[str]:
     def esd(v: float) -> str:
         a = abs(v)
         return "0" if a == 0 else "<0.1" if a < 0.1 else f"{a:.1f}"
-    return [f"{esd(top[e['index']])} esd" if e["index"] in top else ""
+    return [esd(top[e['index']]) if e["index"] in top else ""
             for e in result["entries"]]
 
 
@@ -124,9 +137,10 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     assert not _moved(before, page.evaluate(SNAP, NEXT_LANDMARKS))
 
     sort = page.get_by_role("button", name="Sort by index")
-    sort.click()
-    page.wait_for_function(
-        "document.querySelector('table.rows tbody tr td.fname')?.textContent === 'ramp0.xye'")
+    with _put_lands(page):
+        sort.click()
+        page.wait_for_function(
+            "document.querySelector('table.rows tbody tr td.fname')?.textContent === 'ramp0.xye'")
     assert [r[2] for r in _rows(page)] == ["300", "400", "500"]
     assert sort.is_disabled()
     assert [m["label"] for m in session.series()["patterns"]] == ["ramp0", "ramp1", "ramp2"]
@@ -140,10 +154,11 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     boxes = page.locator("table.free input[type=checkbox]")
     assert all(boxes.nth(i).is_checked() for i in range(5))
     for held in (["instrument.zero_shift"], [], ["instrument.zero_shift"]):
-        free.nth(3).locator("td").nth(1).click()
-        page.wait_for_function(
-            "held => document.querySelectorAll('table.free input')[3].checked === !held",
-            arg=bool(held))
+        with _put_lands(page):
+            free.nth(3).locator("td").nth(1).click()
+            page.wait_for_function(
+                "held => document.querySelectorAll('table.free input')[3].checked === !held",
+                arg=bool(held))
         assert session.series()["settings"]["held"] == held
 
     # Run series moves the strip to Run, and the table fills from the events
@@ -155,16 +170,18 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     rows = _rows(page)
     assert [r[1] for r in rows] == ["ramp0", "ramp1", "ramp2"]
     assert all(r[3] for r in rows), rows                      # every Rwp landed
-    assert rows[0][5] == "model" and rows[1][5].startswith("previous"), rows
+    assert rows[0][5] == "starting model" and rows[1][5].startswith("previous"), rows
     # the second walk's Rwp beside the first's, followed live, so every one
     # landed as a number; the record's largest walk gap at the pattern follows
     # it once the record is read (task 3c)
     tails = _gap_tails(session)
     page.wait_for_function(
         "tails => [...document.querySelectorAll('table.rows tbody tr')].every((tr, i) =>"
-        " tr.cells[4].textContent.trim().endsWith(tails[i]))", arg=tails)
+        " tr.cells[6].textContent.trim() === tails[i])", arg=tails)
     rows = _rows(page)
-    second = [r[4].removesuffix(t) for r, t in zip(rows, tails, strict=True)]
+    second = [r[4] for r in rows]
+    # each gap names its value, with no phase number where there is one phase
+    assert all(bool(r[7]) == bool(r[6]) and "LaB6" not in r[7] for r in rows), rows
     assert all(v not in ("", "✓", "…") and float(v) > 0 for v in second), rows
     assert page.locator(".gauge").get_attribute("aria-valuenow") == "100"
     # the unticked group was held on every pattern of both walks
@@ -173,6 +190,29 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     assert not page.errors, page.errors
     page.close()
 
+    # two phases with long names, put on the record: the table says the phase's
+    # number, its key says the name, and no name widens a step's pane
+    result = session._series_run["result"]
+    result.phase_names = ["spinel " * 30, "Tenorite_" * 30]
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.locator("nav.steps button.step", has_text="Run").click()
+    page.wait_for_selector(".phasekey li")
+    assert [k[:7] for k in page.locator(".phasekey li").all_inner_texts()] == ["phase 1", "phase 2"]
+    named = [r[7] for r in _rows(page) if r[7]]
+    assert named and all(n.startswith(("phase 1 ", "instrument ")) for n in named), named
+    for step in ("Run", "Results"):
+        page.locator("nav.steps button.step", has_text=step).click()
+        page.wait_for_selector("nav.steps button.step[aria-current=step] >> text=" + step)
+        wide, room = page.evaluate(
+            "() => { const b = document.querySelector('.wfsteps .body');"
+            " return [b.scrollWidth, b.clientWidth]; }")
+        assert wide <= room, (step, wide, room)
+    assert not page.errors, page.errors
+    page.close()
+    result.phase_names = ["LaB6"]
+
     # a page opened after the run reads the same table off the record
     page = _open_next(browser, url, 1440)
     page.locator("button.mbtn.wf").click()
@@ -180,7 +220,7 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     page.locator("nav.steps button.step", has_text="Run").click()
     page.wait_for_selector(".wfsteps .status >> text=Finished")
     assert [r[3] for r in _rows(page)] == [r[3] for r in rows]
-    assert [r[4] for r in _rows(page)] == ["✓" + t for t in tails]
+    assert [r[4:] for r in _rows(page)] == [r[4:] for r in rows]
     assert page.locator(".gauge").get_attribute("aria-valuenow") == "100"
     assert not page.errors, page.errors
     page.close()
@@ -234,6 +274,90 @@ def test_one_selected_pattern_moves_on_the_graph_and_the_tables(browser, gui):
     page.locator("nav.steps button.step", has_text="Run").click()
     page.wait_for_selector(".wfsteps .status >> text=Finished")
     assert "sel" in (page.locator(".wfsteps table.rows tbody tr").nth(0).get_attribute("class") or "")
+    assert not page.errors, page.errors
+    page.close()
+
+
+
+#: How many pixels of the Pattern graph's canvases each legend line's ink takes.
+INKED = """() => [...document.querySelectorAll('.pattern .legend .key button')].map((b) => {
+  const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  probe.fillStyle = getComputedStyle(b.querySelector('path, line, circle, rect')).stroke;
+  probe.fillRect(0, 0, 1, 1);
+  const [r, g, bl] = probe.getImageData(0, 0, 1, 1).data;
+  let n = 0;
+  for (const c of document.querySelectorAll('.pattern .view canvas')) {
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    for (let i = 0; i < d.length; i += 4)
+      if (d[i + 3] > 200 && Math.abs(d[i] - r) + Math.abs(d[i + 1] - g) + Math.abs(d[i + 2] - bl) < 12) n++;
+  }
+  return [b.textContent.trim(), n];
+})"""
+
+
+def test_several_selected_patterns_are_drawn_together(browser, gui):
+    """A click on a file draws that one; ⌘-click and Shift-click draw several
+    together, their observed counts alone, each line in its legend's ink (the
+    maintainer, 2026-12-16). On the run the tests above left."""
+    url, session = gui
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.locator("nav.steps button.step", has_text="Patterns").click()
+    rows = page.locator("table.rows tbody tr")
+    names = rows.locator("td.fname")
+    title = "t => document.querySelector('.pattern .gtitle')?.textContent.includes(t)"
+    mod = "Meta" if page.evaluate("navigator.platform.startsWith('Mac')") else "Control"
+
+    names.nth(1).click()
+    page.wait_for_function(title, arg="ramp1")
+    names.nth(2).click(modifiers=[mod])
+    page.wait_for_function(title, arg="2 patterns")
+    assert _title(page).endswith("observed, ramp1, ramp2"), _title(page)
+    assert ["sel" in (rows.nth(i).get_attribute("class") or "") for i in range(3)] == [False, True, True]
+    page.wait_for_function("document.querySelectorAll('.pattern .legend .key button').length === 2")
+    _frames(page)
+    # the fixture's patterns nearly coincide, so each line is looked at alone:
+    # a legend switch hides its line and no other
+    switch = page.locator(".pattern .legend .key button")
+    for hide, shown in ((1, 0), (0, 1)):
+        switch.nth(hide).click()
+        _frames(page)
+        inked = page.evaluate(INKED)
+        assert [n for n, _ in inked] == ["ramp1", "ramp2"], inked
+        assert inked[shown][1] > 200 and inked[hide][1] == 0, inked
+        switch.nth(hide).click()
+
+    # a zoom outlives a change of selection, between one pattern and several
+    show_all = page.locator(".pattern").get_by_role("button", name="Show all", exact=True)
+    box = page.locator(".pattern .view canvas").first.bounding_box()
+    page.mouse.move(box["x"] + 0.4 * box["width"], box["y"] + 150)
+    page.mouse.down()
+    page.mouse.move(box["x"] + 0.6 * box["width"], box["y"] + 150, steps=8)
+    page.mouse.up()
+    page.wait_for_function("[...document.querySelectorAll('.pattern button')]"
+                           ".some(b => b.textContent.trim() === 'Show all' && !b.disabled)")
+    for click, words in ((lambda: names.nth(0).click(), "1 of 3"),
+                         (lambda: names.nth(1).click(modifiers=[mod]), "2 patterns"),
+                         (lambda: names.nth(2).click(modifiers=[mod]), "3 patterns")):
+        click()
+        page.wait_for_function(title, arg=words)
+        page.wait_for_timeout(300)
+        assert show_all.is_enabled(), words
+    show_all.click()
+
+    # Shift from the row clicked first, on the Run step's table, selects no text
+    page.locator("nav.steps button.step", has_text="Run").click()
+    names.nth(0).click()
+    names.nth(2).click(modifiers=["Shift"])
+    page.wait_for_function(title, arg="3 patterns")
+    assert page.evaluate("getSelection().toString()") == ""
+
+    # a plain click, and an arrow key, go back to one pattern and its fit
+    names.nth(1).click()
+    page.wait_for_function(title, arg="Rwp")
+    assert "at 400, 2 of 3" in _title(page), _title(page)
+    assert [r for r in range(3) if "sel" in (rows.nth(r).get_attribute("class") or "")] == [1]
     assert not page.errors, page.errors
     page.close()
 
@@ -320,6 +444,40 @@ def _at(page, k: int, n: int) -> tuple[float, float]:
     return box["x"] + (k + 0.5) / n * (box["width"] - 30), box["y"] + box["height"] / 2
 
 
+def test_trends_and_map_save_and_copy_their_picture(browser, gui):
+    """Task 16: a right-click on either graph offers Save image… and Copy
+    image, as the Pattern and Structure graphs do. The picture is opaque and
+    twice the page's pixels. Runs on the run the first test left."""
+    import struct
+
+    url, session = gui
+    assert session.series()["has_result"], "the first test runs the series"
+    page = _open_next(browser, url, 1440)
+    # the copy is caught here, so no test writes the person's clipboard
+    page.evaluate("() => { window.copied = []; navigator.clipboard.write = async (items) => {"
+                  " const b = await items[0].getType('image/png'); window.copied.push(b.size); }; }")
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    for tab, target in (("Trends", ".trends .stack canvas"), ("Map", ".mapgraph canvas")):
+        page.get_by_role("tab", name=tab, exact=True).click()
+        canvas = page.locator(target).first
+        canvas.wait_for()
+        _frames(page)
+        canvas.click(button="right")
+        items = page.get_by_role("menuitem")
+        assert [t.strip() for t in items.all_inner_texts()] == ["Save image…", "Copy image"]
+        with page.expect_download() as got:
+            items.first.click()
+        assert got.value.suggested_filename == f"series-{tab.lower()}.png"
+        data = open(got.value.path(), "rb").read()
+        wide, _ = struct.unpack(">II", data[16:24])
+        assert wide >= 2 * canvas.bounding_box()["width"], wide
+        canvas.click(button="right")
+        page.get_by_role("menuitem", name="Copy image").click()
+        page.wait_for_function("n => window.copied.length === n", arg=1 + (tab == "Map"))
+    page.close()
+
+
 def test_the_strip_moves_the_selection_and_opens_every_number(browser, gui):
     """Task 8 (variant B, ruled 2026-12-04): the strip sits under Pattern, Trends
     and Map; a drag along it moves the selected pattern and the Pattern graph
@@ -368,7 +526,7 @@ def test_the_strip_moves_the_selection_and_opens_every_number(browser, gui):
     page.get_by_role("button", name="Show every number", exact=True).click()
     page.wait_for_selector(".strip .drawer canvas")
     lanes = [" ".join(t.split()) for t in page.locator(".strip .drawer .lab").all_inner_texts()]
-    assert lanes[0] == "index" and lanes[-4:] == ["Iterations", "From model", "Warnings", "Flagged"], lanes
+    assert lanes[0] == "index" and lanes[-4:] == ["Iterations", "Starting model", "Warnings", "Flagged"], lanes
     assert page.locator("section.graphs > .pane").bounding_box() == pane
     drawer = page.locator(".strip .drawer").bounding_box()
     assert drawer["y"] < pane["y"] + pane["height"]      # over the graph, not under it
@@ -391,7 +549,7 @@ def map_gui(tmp_path_factory, files):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("map-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
@@ -514,6 +672,61 @@ def test_the_map_draws_every_pattern_before_and_after_a_run(browser, map_gui, fi
     page.close()
 
 
+def test_a_file_of_several_scans_lists_them_and_adds_the_ticked(browser, tmp_path, files):
+    """Q12 (ruled 2026-12-16): Add files… lists the scans, all ticked, and the
+    series holds nothing until Add is pressed. Cancel leaves the file out and
+    keeps the others chosen with it."""
+    from tests.writers_xrd import write_raw3
+
+    reel = write_raw3(tmp_path / "reel.raw", [
+        dict(start=10.0, step=0.02, intensity=[100.0 + i] * 60, temperature=t)
+        for i, t in enumerate((318.0, 323.0, 333.0, 343.0))])
+    session = GuiSession(_project(tmp_path / "reel.rex", files[0]),
+                         state_dir=tmp_path / "state")
+    httpd = _start(session)
+    try:
+        page = _open_next(browser, httpd.link, 1440)
+        page.locator("button.mbtn.wf").click()
+        page.get_by_role("menuitemradio", name="Series", exact=True).click()
+        page.wait_for_selector(".wfsteps .empty")
+
+        def choose(*paths):
+            with page.expect_file_chooser() as chooser:
+                page.get_by_role("button", name="Add files…").click()
+            chooser.value.set_files([str(p) for p in paths])
+            page.wait_for_selector("[role=dialog]")
+
+        dialog = page.get_by_role("dialog")
+        choose(files[0], reel)
+        ticks = dialog.locator("tbody input")
+        assert [ticks.nth(i).is_checked() for i in range(ticks.count())] == [True] * 4
+        assert session.series()["patterns"] == []
+        page.keyboard.press("Escape")
+        page.wait_for_function("document.querySelectorAll('table.rows tbody tr').length === 1")
+        assert _rows(page)[0][1] == "ramp0.xye"
+
+        # the whole row is the target, and the head box clears and fills all
+        choose(reel)
+        dialog.get_by_label("Every scan").click()
+        assert dialog.get_by_role("button", name="Add 0 scans").is_disabled()
+        dialog.get_by_label("Every scan").click()
+        dialog.locator("tbody tr").nth(1).locator("td").nth(2).click()
+        dialog.get_by_role("button", name="Add 3 scans").click()
+        page.wait_for_function("document.querySelectorAll('table.rows tbody tr').length === 4")
+        assert dialog.count() == 0
+        # the temperatures are the server's, so they land with its answer
+        page.wait_for_function("document.querySelectorAll('input.coord')[3]?.value === '343'")
+        assert [r[1:3] for r in _rows(page)[1:]] == [
+            ["reel.raw, scan 1", "318"], ["reel.raw, scan 3", "333"],
+            ["reel.raw, scan 4", "343"]]
+        assert [m["label"] for m in session.series()["patterns"]][1:] == [
+            "reel scan 1", "reel scan 3", "reel scan 4"]
+        page.close()
+    finally:
+        session.close()
+        httpd.shutdown()
+
+
 def test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom(browser, map_gui):
     """Tasks 9 and 7a. First fit refines the walk's first pattern alone, leaves
     the project where it was, and the series then starts from it ("first fit"
@@ -531,8 +744,7 @@ def test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom(browser, map_
     page.get_by_role("button", name="First fit", exact=True).click()
     page.wait_for_selector("nav.steps button.step[aria-current=step] >> text=First fit")
     kv = page.locator(".wfsteps dl.kv").first
-    assert kv.locator("dt").all_inner_texts() == ["Model", "Plan", "2θ", "Starts from"]
-    assert kv.locator("dd").all_inner_texts()[3] == "the model"
+    assert kv.locator("dt").all_inner_texts() == ["Model", "Plan", "2θ"]
     assert page.get_by_role("button", name="Open in Refinement", exact=True).is_enabled()
     page.get_by_role("button", name="Fit ramp0", exact=True).click()
     page.wait_for_selector(".wfsteps h3 >> text=Result", timeout=180_000)
@@ -591,7 +803,7 @@ def axis_gui(tmp_path_factory, files):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("axis-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
@@ -621,9 +833,10 @@ def test_a_pasted_column_of_any_quantity_and_one_against_for_every_graph(browser
         "document.querySelector('table.rows thead th:nth-child(3)')?.textContent === 'Cell voltage (V)'")
     page.evaluate("navigator.clipboard.writeText('3.9\\n3.4\\n3.1\\n')")
     page.locator("input.coord").first.click()
-    page.keyboard.press("ControlOrMeta+V")
-    page.wait_for_function(
-        "[...document.querySelectorAll('input.coord')].map(b => b.value).join() === '3.9,3.4,3.1'")
+    with _put_lands(page):
+        page.keyboard.press("ControlOrMeta+V")
+        page.wait_for_function(
+            "[...document.querySelectorAll('input.coord')].map(b => b.value).join() === '3.9,3.4,3.1'")
     assert [m["x"] for m in session.series()["patterns"]] == [3.9, 3.4, 3.1]
     # the name keeps both its words
     assert page.get_by_role("button", name="Sort by Cell voltage", exact=True).is_enabled()
@@ -654,7 +867,7 @@ def carry_gui(tmp_path_factory, files):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("carry-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
@@ -679,5 +892,201 @@ def test_a_carry_glob_that_matches_nothing_is_said_in_the_console(browser, carry
         "document.querySelector('section.console')?.textContent"
         ".includes(\"warning: carry moved nothing for 'phases.0.cel.*'\")")
     assert session.series()["settings"]["carry"] == ["phases.0.cel.*", "instrument.*"]
+    assert not page.errors, page.errors
+    page.close()
+
+
+def test_a_run_waits_for_the_last_edit_and_a_long_list_follows(browser, tmp_path):
+    """Run series, pressed while an edit is on its way to the server, runs the
+    edited list, never the one before it (300 files took seconds to be
+    accepted, and the run was refused with none staged).  The row being fitted
+    stays in sight down a list longer than the pane.  In Patterns and Results
+    the list scrolls in its own box, so what follows it stays in sight, and
+    the key of more patterns than fit down the plot is one colour bar (the
+    maintainer, 2026-12-16)."""
+    from tests.test_project import _write_xye
+    from tests.test_sequential import A0, _simulate
+
+    n = 34
+    paths = [_write_xye(tmp_path / f"m{i:02d}.xye", _simulate(A0 * (1 + 2e-5 * i), seed=i))
+             for i in range(n)]
+    session = GuiSession(_project(tmp_path / "long.rex", paths[0]), state_dir=tmp_path / "state")
+    httpd = _start(session)
+    page = _open_next(browser, httpd.link, 1440)
+    try:
+        page.locator("button.mbtn.wf").click()
+        page.get_by_role("menuitemradio", name="Series", exact=True).click()
+        page.route("**/api/series", lambda route: (
+            page.wait_for_timeout(1500) if route.request.method == "PUT" else None,
+            route.continue_())[-1])
+        with page.expect_file_chooser() as chooser:
+            page.get_by_role("button", name="Add files…").click()
+        chooser.value.set_files([str(p) for p in paths])
+        page.wait_for_function(
+            f"document.querySelectorAll('table.rows tbody tr').length === {n}", timeout=60_000)
+        # straight after the files land, while their PUT is held back
+        page.get_by_role("button", name="Run series").click()
+        page.wait_for_selector(".wfsteps .foot >> text=See results", timeout=180_000)
+        assert page.locator(".wfsteps .status").inner_text() == f"Finished, {n} of {n} converged"
+        seen = page.evaluate(
+            "() => { const b = document.querySelector('.wfsteps .body').getBoundingClientRect();"
+            " const r = document.querySelector('.rows tr.sel').getBoundingClientRect();"
+            " return [r.top >= b.top, r.bottom <= b.bottom,"
+            " document.querySelector('.rows tr.sel').rowIndex]; }")
+        assert seen[2] > 25 and seen[:2] == [True, True], seen
+
+        boxed = ("() => { const l = document.querySelector('.wfsteps .list');"
+                 " const b = document.querySelector('.wfsteps .body').getBoundingClientRect();"
+                 " const row = l.querySelector('tr.sel').getBoundingClientRect();"
+                 " const box = l.getBoundingClientRect();"
+                 " const next = l.parentElement.querySelector('.list ~ h3').getBoundingClientRect();"
+                 " return [l.scrollHeight > 2 * l.clientHeight, l.classList.contains('long'),"
+                 " row.top >= box.top && row.bottom <= box.bottom + 1, next.bottom < b.bottom]; }")
+        for step in ("Results", "Patterns"):
+            page.locator("nav.steps button.step", has_text=step).click()
+            page.wait_for_selector("nav.steps button.step[aria-current=step] >> text=" + step)
+            _frames(page)
+            assert page.evaluate(boxed) == [True] * 4, step
+
+        # as many as fit are named, each its line's switch; more are one bar
+        names = page.locator("table.places td.fname")
+        names.nth(0).click()
+        names.nth(4).click(modifiers=["Shift"])
+        page.wait_for_function("document.querySelectorAll('.pattern .key button').length === 5")
+        names.nth(n - 1).click(modifiers=["Shift"])
+        page.wait_for_selector(".pattern .key.bar")
+        assert page.locator(".pattern .key button").count() == 0
+        assert page.locator(".pattern .ends span").all_inner_texts() == ["m00", f"m{n - 1}"]
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+        session.close()
+        httpd.shutdown()
+
+
+@pytest.fixture(scope="module")
+def saved_gui(tmp_path_factory, files):
+    """A series run in one session, then its project served by another (WP-2376).
+
+    Each Map answer replays one saved fit, so the refill takes as many answers
+    as there are patterns."""
+    import rietx as rx
+    import rietx.gui.series as series_mod
+    from tests.test_gui_series_store import _run, _stage
+    from tests.test_gui_server import Client
+
+    root = tmp_path_factory.mktemp("saved-proj") / "ramp.rex"
+    state = tmp_path_factory.mktemp("saved-state")
+    first = GuiSession(_project(root, files[0]), state_dir=state)
+    httpd = _start(first)
+    try:
+        _stage(Client(httpd.server_address[1], httpd.key.value), files)
+        _run(Client(httpd.server_address[1], httpd.key.value))
+    finally:
+        first.close()
+        httpd.shutdown()
+    was = series_mod.MAP_REPLAY_SECONDS
+    series_mod.MAP_REPLAY_SECONDS = 0.0
+    session = GuiSession(rx.Project.open(root), state_dir=state)
+    httpd = _start(session)
+    try:
+        yield httpd.link, session
+    finally:
+        series_mod.MAP_REPLAY_SECONDS = was
+        session.close()
+        httpd.shutdown()
+
+
+def test_a_reopened_project_brings_back_its_series_and_redraws_its_fits(browser, saved_gui):
+    """WP-2376: the Patterns step lists the saved series, the Run step its
+    answer, and the Map, asked with Difference on, fills every fitted row from
+    fits replayed from the saved logs, one an answer."""
+    url, session = saved_gui
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_function("document.querySelectorAll('table.rows tbody tr').length === 3")
+    assert [r[1] for r in _rows(page)] == ["ramp0.xye", "ramp1.xye", "ramp2.xye"]
+    assert page.locator(".foot .muted").first.inner_text() == "3 patterns, one walk"
+
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_function("document.querySelector('.mapgraph .gtitle b')?.textContent === 'T300'")
+    page.get_by_role("button", name="Difference", exact=True).click()
+    canvas = page.locator(".mapgraph canvas").element_handle()
+    frame = page.evaluate(MAP_FRAME, canvas)
+    rh = frame["Hm"] / 3
+    unfit = page.evaluate("getComputedStyle(document.body).getPropertyValue('--hover').trim()")
+    drawn = ("([x, y, unfit]) => { const cv = document.querySelector('.mapgraph canvas');"
+             " const d = devicePixelRatio || 1; const p = cv.getContext('2d')"
+             ".getImageData(Math.round(x * d), Math.round(y * d), 1, 1).data;"
+             " const hex = '#' + [...p].slice(0, 3).map(v => v.toString(16).padStart(2, '0')).join('');"
+             " return hex !== unfit.toLowerCase(); }")
+    for k in range(3):
+        page.wait_for_function(drawn, arg=[(frame["L"] + frame["R"]) / 2,
+                                           frame["T"] + rh * (k + 0.5), unfit])
+    # the count is the status bar's (Yue 2026-12-17), and clears once all are in
+    page.wait_for_function(
+        "!document.querySelector('.statusbar .run')?.textContent.includes('Recomputing')")
+    assert "Recomputing" not in page.locator(".mapgraph .gtitle").inner_text()
+    assert len(session._series_run["replayed"]) == 3
+    assert not page.errors, page.errors
+    page.close()
+
+
+@pytest.fixture(scope="module")
+def refused_gui(tmp_path_factory, files):
+    """A series run in one session, its ``series.json`` then made unreadable,
+    and the project served by another (WP-2376): the saved list is refused,
+    and its answer beside it reads."""
+    import rietx as rx
+    from rietx.gui import series_store as store
+    from tests.test_gui_series_store import _run, _stage
+    from tests.test_gui_server import Client
+
+    root = tmp_path_factory.mktemp("refused-proj") / "ramp.rex"
+    state = tmp_path_factory.mktemp("refused-state")
+    first = GuiSession(_project(root, files[0]), state_dir=state)
+    httpd = _start(first)
+    try:
+        _stage(Client(httpd.server_address[1], httpd.key.value), files)
+        _run(Client(httpd.server_address[1], httpd.key.value))
+    finally:
+        first.close()
+        httpd.shutdown()
+    (root / store.SERIES_DIR / store.SERIES_FILE).write_text("{", encoding="utf-8")
+    session = GuiSession(rx.Project.open(root), state_dir=state)
+    httpd = _start(session)
+    try:
+        yield httpd.link, session
+    finally:
+        session.close()
+        httpd.shutdown()
+
+
+def test_a_refused_saved_series_draws_what_no_series_draws(browser, refused_gui):
+    """WP-2376, a screenshot review's find: with the saved list refused, the
+    Patterns step says so and lists nothing, and the Pattern graph keeps the
+    project's own pattern, as with no series, never the last run's fit of a
+    pattern the list does not show."""
+    url, _ = refused_gui
+    page = _open_next(browser, url, 1440)
+    page.wait_for_function("document.querySelector('.pattern .gtitle b')?.textContent")
+    alone = _title(page)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_function(
+        "document.querySelector('.warn.saved')?.textContent.includes('could not be read')")
+    # above the empty list it would have filled (Yue 2026-12-17, question 5)
+    note = page.locator(".warn.saved").bounding_box()
+    empty = page.locator("p.empty").bounding_box()
+    assert note["y"] + note["height"] <= empty["y"], (note, empty)
+    assert page.locator(".warn.saved").inner_text() == (
+        "The saved series could not be read. Its file series.json is damaged. "
+        "The rest of the project is open. The series files stay on disk unchanged.")
+    # the answer, were it brought back, is read after the list: give it time
+    page.wait_for_timeout(1500)
+    assert page.locator("table.rows tbody tr").count() == 0
+    assert page.get_by_role("button", name="Previous pattern").count() == 0
+    assert _title(page) == alone
     assert not page.errors, page.errors
     page.close()

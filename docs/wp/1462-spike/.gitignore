@@ -6,11 +6,4 @@ viewer.min.js
 lab6.json
 nac.json
 fap.json
-# every run rewrites shots/; only the six the WP cites are kept
-shots/*
-!shots/nac-rings.png
-!shots/engines-nac.png
-!shots/lab6-dpr1-edges.png
-!shots/nac-poly.png
-!shots/engines-nac-poly.png
-!shots/gate-uniaxial-rings.png
+shots/

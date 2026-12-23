@@ -45,7 +45,7 @@ McCusker et al. (1999) §4, p.42, give a rule of thumb. A peak is at background 
 
 | Program | Slack for movement | Why |
 |---|---|---|
-| rietx | on a stage a later stage refits, 3 FWHM for each position family it frees, shaped by its angle dependence, plus half a point step, at most 0.3° (`model/forward.py`, `WINDOW_MOVE_FWHM`, since WP-2317 R7); 0.3° (`WINDOW_MIN_DEG`) on the answer stage, in a joint fit and where a compile claims nothing | windows frozen per stage while zero, displacement and the cell move the peak; a stage that ends past its window fraction solves once more on fresh windows (checked (source)) |
+| rietx | on a stage a later stage refits, 3 FWHM for each position family it frees, shaped by its angle dependence, plus half a point step, at most 0.3° (`model/forward.py`, `WINDOW_MOVE_FWHM`, since WP-2317 R7); 0.3° (`WINDOW_MIN_DEG`) on the answer stage, in a joint fit and where a compile claims nothing | windows frozen per stage while zero, displacement and the cell move the peak; a stage that ends past its window fraction solves once more, on fresh windows from its answer, or from its start at 0.3° where a sized Rietveld stage fitted no better (checked (source)) |
 | GSAS-II, MAUD, RIETAN-FP, EasyDiffraction | none | the window is rebuilt every evaluation (checked (source) for GSAS-II and MAUD; RIETAN-FP ran) |
 | TOPAS | none stated | the peak buffer tracks positions through `Xo`; only shape changes trigger a rebuild (TR v5 §6.4, checked (manual)) |
 | FullProf | none stated | windows frozen for a run at `Wdt` × FWHM; no slack term is named in the manual (checked (manual)) |
@@ -134,12 +134,12 @@ shift those effects also cause.
 
 | Program | One-sided tail on a CW line | The shift alone |
 |---|---|---|
-| rietx | none; FCJ axial asymmetry only | displacement (cosθ) and transparency (sin 2θ) shifts on `bragg_brentano` |
+| rietx | an instrument `tail_extent` equation, TOPAS's `exp_conv_const` kernel (WP-2351, since 1.14.0). `circles_conv` needs none of its own: it is FCJ at S/L = H/L (`tests/test_lab_instrument.py::test_fcj_at_equal_apertures_is_the_circles_kernel`) | displacement (cosθ) and transparency (sin 2θ) shifts on `bragg_brentano` |
 | TOPAS | `exp_conv_const` and `circles_conv`, each with an extent written as an equation (Technical Reference, as WP-2351's Context records it; not re-read this session) | yes, by equation |
 | GSAS-II 5.8.4 | none for a monochromatic lab or synchrotron histogram: its type `C` draws the FCJ pseudo-Voigt only (`GSASIIpwd.py:1698-1703`). Rise and decay exponentials exist for the pink-beam types `A` and `B` only (`getExpFCJVoigt3`, `getEpsVoigt`) (checked (source)) | `Shift` (cosθ) and `Transparency` (sin 2θ) on Bragg-Brentano (`GSASIIstrMath.py:3560-3565`, checked (source)) |
 | FullProf | not checked | `SyCos`, `SySin` (the "Zero and displacement" row below, checked (manual)) |
 
-Of the programs read, only TOPAS draws the tail's shape on a CW line, and there it is the
+Of the other programs read, only TOPAS draws the tail's shape on a CW line, and there it is the
 fundamental-parameters route. GSAS-II models only the shift that transparency causes.
 
 ## Reflections past the fitted range
@@ -198,6 +198,16 @@ centred outside the data. Pawley (1981), read 2026-12-04, says nothing about one
 None of the seven tests whether its answer depends on the path or the start, and none of
 their manuals discusses it.
 
+Outside diffraction, surveyed 2026-12-22 for WP-2341:
+
+| Program | What it does | Checked |
+|---|---|---|
+| ADMB (statistical models) | every parameter carries a phase number, the step at which it is freed; earlier ones stay free. With no number it is freed in phase 1, so unphased is simultaneous | manual: Getting Started Guide § 7.2.1 |
+| Stock Synthesis (fish-stock assessment, on ADMB) | the same, and a negative phase fixes a parameter. Advice is to free the overall scale first. "Bad phasing can lead to the estimation being trapped in a local minimum" | manual: "Guidance on Phases" |
+
+RIETAN-FP's manual calls `NAUTO = 2` "recommended in most cases" (§ on Le Bail input, and
+§17.3.17 for `NAUTO = 1`).
+
 Surveyed 2026-11-19 for WP-2224. The three programs without staging run one solve of whatever
 is free from the current values, so a re-fit in one stage is what their users do.
 
@@ -227,7 +237,7 @@ A test the field applies to the final cycle, separate from what stops a program.
 | IUCr checkCIF, test SHFSU01 | `_refine_ls_shift/su_max` above 0.05 raises alert C, above 0.10 alert B, above 0.20 alert A; a missing value raises a test-not-performed alert | search excerpt of `journals.iucr.org/services/cif/checking/SHFSU_01.html` only; the page itself 403s |
 | RIETAN-FP manual §17.8.3, citing Pecharsky & Zavalij | the IUCr asks \|Δx\|/σ ≤ 0.05 for single-crystal refinements; < 0.1 is satisfactory for powder data | checked (manual) |
 | CIF core dictionary | `_refine_ls.shift_over_su_max`: "the largest ratio of the final least-squares parameter shift to the final standard uncertainty"; `_max_lt` for a ratio too small to measure | checked (manual) |
-| rietx | reports `Statistics.max_shift_over_esd`, writes `_refine_ls_shift/su_max`, and words one report sentence against `MAX_SHIFT_CONVERGED` = 0.1; since 1.13.0 its last declared stage also stops on that test (row above) | checked (source) |
+| rietx | reports `Statistics.max_shift_over_esd`, writes `_refine_ls_shift/su_max`, and quotes `MAX_SHIFT_CONVERGED` = 0.1 without comparing against it in the source (WP-2004, 2026-12-20); since 1.13.0 its last declared stage stops on that test (row above) | checked (source) |
 
 ### How far one iteration may move a parameter
 
@@ -656,6 +666,46 @@ with a voltage among its defaults, and its x-axis chooser makes the sequence num
 fallback. rietx departs in one way: the name is free text rather than one of a fixed set, since
 a series has one coordinate and the person names it.
 
+## What a joint fit shares across patterns
+
+Surveyed 2026-12-19 for WP-2003 (the tier of `SharingMap.is_shared`), one session, by a
+subagent whose pointers were spot-checked. GSAS-II 5.8.4 is read in its source
+(`GSASIIstrIO.py`, `GSASIImath.py` `SetDefaultDData`, `GSASIIddataGUI.py`,
+`GSASIIconstrGUI.py`, `GSASIIstrMath.py`). FullProf rests on its 8.20 manual (the
+multi-pattern PCR: `NPATT`, lines 4n, 14-17, 19, 25-38). TOPAS rests on the Technical
+Reference, version 9 (the same-name rule, `local` and `$`, `for xdds`, the `CS_L` macro).
+MAUD 3.07 is read in its source (the field lists of `Phase`, `Sample`, `DataFileSet` and
+`Instrument`; `SizeStrainPopa`). EasyDiffraction 0.21.1 is read in its source (the experiment
+and structure categories, the joint fit). RIETAN-FP 3.12's manual and BGMN's 2005 manual were
+searched for a joint mode. No program was run.
+
+| Program | One value for every pattern by default | One value per pattern by default | How a user shares or splits | A size across wavelengths |
+|---|---|---|---|---|
+| rietx | everything outside the three per-pattern families: cell, coordinates, occupancies, ADPs, size and strain, extinction (`params.multi.SharingMap.is_shared`, checked (source)) | every `instrument.*` path, every `.scale` and, since 2026-12-22, preferred orientation in both forms, March-Dollase and spherical harmonics (checked (source)) | `Declaration.per_pattern` and `.shared` globs, checked in that order before the default (checked (source)) | one size; the width coefficient scales by λ_h/λ_0 (`SIZE_LAMBDA_POWER`, checked (source)) |
+| GSAS-II | cell, coordinates, occupancies, Uiso and Uij, keyed by phase alone (`GSASIIstrIO.py:1005-1019`, checked (source)) | instrument, wavelength, background, sample displacement and absorption, keyed by histogram; phase fraction, size, microstrain, preferred orientation, extinction, hydrostatic strain Dij, keyed by phase and histogram (HAP), each pair independent, new-link defaults at `GSASIImath.py:6294-6299` (checked (source)) | a constraint ties two values; the Copy menus copy values or flags between histograms and tie nothing (`GSASIIddataGUI.py:1253-1300`, checked (source)) | size in µm, the width built with each histogram's own wavelength (`GSASIIstrMath.py:3238`, checked (source)) |
+| FullProf | the atom block, once per phase (checked (manual)) | for each pattern a phase contributes to: profile, cell (Line 29), preferred orientation and asymmetry, size, strain and scale; zero, wavelength and background per pattern (checked (manual)) | two parameters given the same codeword number refine as one (checked (manual)) | `GausSiz` and `LorSiz` are width coefficients, not scaled by wavelength (inferred from the manual) |
+| TOPAS | nothing: a `str` is written inside each `xdd`, and a parameter is shared only when two places give it the same name (checked (manual)) | every parameter of every `xdd` and `str`, unless named alike (checked (manual)) | the same name shares; `$name` or `local` splits (checked (manual)) | `CS_L` in nm, the width built with the `xdd`'s own `Lam` (checked (manual)) |
+| RIETAN-FP | no joint refinement: one intensity file a job, and several blocks in it are summed (inferred from a search of the manual) | | | |
+| BGMN | no joint refinement in the 2005 manual: a second measurement is only a reference peak accumulated into the device function (inferred from a search of the manual) | | | |
+| MAUD | the phase: cell, atoms, phase scale, size-strain, strain, texture, extinction, seen by every dataset (`Phase.java` field list, checked (source)) | the dataset: its instrument (intensity, 2θ offset, broadening, radiation), background and weight (`DataFileSet.java`, `Instrument.java`, checked (source)) | a parameter tied by `ratio` or `expression`; per-dataset switches turn texture or strain off (checked (source)) | the Popa model's breadth is in d-space, so one size is one size (checked (source)) |
+| EasyDiffraction | the structure: cell and atom sites, linked by id from every experiment (checked (source)) | the experiment: instrument, peak profile, background, preferred orientation, linked scale and weight (checked (source)) | constraint equations over aliased parameters, across experiments (inferred) | the constant-wavelength peak model has no size or strain (checked (source)) |
+
+### Practice adds up to
+
+Every program that fits several patterns at once keeps the instrument per pattern, and so
+does rietx. Every one shares the atoms. The phase scale is per pattern everywhere except
+MAUD, which keeps one phase scale and an intensity per dataset. The programs split on the
+cell and on the specimen terms. GSAS-II, MAUD and EasyDiffraction share the cell; FullProf
+and TOPAS do not. GSAS-II, FullProf and TOPAS keep size, microstrain and preferred
+orientation per pattern by default, and EasyDiffraction preferred orientation. MAUD shares
+them. GSAS-II gives a reason
+only for its per-histogram Dij: the cell can differ slightly between histograms. Its help
+and code give none for size, microstrain and preferred orientation. rietx shares size and
+strain, as MAUD does, and keeps preferred orientation per pattern, as the other four do
+(ruled by Yue 2026-12-22, WP-2003: the same powder sits differently in different holders).
+Both are inside the range of practice. Where it shares a size across wavelengths it shares
+the size and never the width coefficient, as GSAS-II, TOPAS and MAUD do once a user ties it.
+
 ## A pdCIF weight column with bad entries
 
 Surveyed 2026-10-26 for PR #1173, by the lead. The question: a `_pd_proc_ls_weight` column with
@@ -668,7 +718,7 @@ data point not used for refinement". It states no meaning for a null.
 
 | Program | What it does with the column |
 |---|---|
-| rietx | Reads it as 1/σ² when every entry is ≥ 0 and one is positive; a zero excludes its own point. Any negative or null entry drops the whole column to the Poisson σ (checked (source), `io/formats/pdcif.py`) |
+| rietx | Reads it as 1/σ² when every entry is ≥ 0 and one is positive; a zero excludes its own point. Any negative or null entry drops the whole column to the Poisson σ. A column that grows with the intensity, as esds do, is still read as 1/σ², with a warning since 2026-12-23 (#1449) (checked (source), `io/formats/pdcif.py`) |
 | GSAS-II 5.8.4 | `G2pwd_CIF.py:300-306` turns a null into a weight of 0 and passes a negative through unchecked. The line that would use the result, `w = np.array(vl)`, is commented out (`:334`). The weights come from the intensity's own su, else √y, whatever the weight column holds (checked (source); PyCifRW parses `?` and `.` as `None` and `-0.5` as itself, ran) |
 | MAUD 3.07 | `CIFDataFile.java:161, 219` sets each weight from √I and reads no weight or su column (checked (source) at tag v3.07) |
 | FullProf 8.20 | No pdCIF data input in the manual (checked (manual)) |
@@ -742,6 +792,78 @@ short block read?
 | GSAS-I | The Technical Manual (LAUR 86-748, 2004 edition) reads `(COF(I),I=1,NCOF)`, and the first set is the default (p. 223). It describes no short block: function 3 "has 21 coefficients" (p. 148), and only functions 4 and 5 give a count that follows the Laue symmetry (14-27 and 14-21, p. 152). What GSAS-I does with a 14-coefficient function-3 block is not documented (checked (manual) 2026-11-24, WP-2146) |
 | FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
 
+## Several time-of-flight banks in one fit
+
+Surveyed 2026-11-06 for T-5 (issue #193), from manuals, help pages and papers only; no program source was opened.
+The question: how do the established programs weight the banks of one time-of-flight instrument against each
+other, what do they share between banks and what do they keep per bank, and which calibration constants do they free
+beside a shared cell? Every row is "checked (manual)" unless marked.
+
+| Program | Point weight | Weight between histograms | Default |
+|---|---|---|---|
+| GSAS | from the variances of the observed counts and of the fitted incident spectrum | an adjustable factor $f_h$ per powder histogram, "to balance the contributions from each histogram ... so that no contribution can overwhelm the others" (Larson and Von Dreele 2004, p. 166; menu item "Modify powder histogram weighting factors", p. 35) | not printed for a powder histogram; restraint factors "are normally set to unity" (p. 169) |
+| GSAS-II | $1/\sigma^2$ | "Weight factor", "a multiplier on the data point weights; normally 1.0 but could be adjusted ... to provide better balance in a combined data refinement" (GSAS-II help, the powder histogram item) | 1.0 |
+| FullProf | $w_i = 1/\sigma_i^2$ (`Iwg` = 0), or maximum likelihood, or unit weights | $\chi^2_T = \sum_P \omega_P \chi^2_P$, with $\omega_P$ from the optional keyword `W_PAT`, "internally normalised" to $\sum \omega_P = 1$ (Rodriguez-Carvajal 2001, eq. 3.4 and `W_PAT`) | `W_PAT` is optional and its omitted value is not stated; equal $\omega_P$ is the plain sum of the $\chi^2_P$ |
+| TOPAS | the `weighting` expression of each `xdd` | none separate: the minimised function sums $w_m(Y_o - Y_c)^2$ over every point of every `xdd` (Coelho 2015, Technical Reference, eq. 4-3 on p. 26; `weighting` on p. 144); `xdd_sum` is offered to "give the patterns approximately similar weights" (§ 6.1.3, p. 49) | `weighting = 1 / Max(Yobs, 1)`, counting statistics only for raw counts |
+| JANA | not found | not found | not found |
+
+Only GSAS-II states a default for its per-histogram multiplier (1.0); GSAS prints none for a powder histogram,
+FullProf does not state its omitted `W_PAT`, and TOPAS has no separate multiplier. The GSAS-II help gives the
+multiplier for "better balance in a combined data refinement", and TOPAS offers `xdd_sum` for patterns of very
+different intensity. None of the sources read advises reweighting the banks of one time-of-flight instrument. Toby (2006, p. 67) gives the
+reason for $w = 1/\sigma^2$: with purely statistical errors it gives the smallest parameter uncertainties. The
+GSAS-II help adds that using 1 for every dataset "provides optimal statistical weighting, unless there is systematic
+error present" (its reflection-histogram item). Henry et al. (2022, p. 1341) compared three inter-pattern schemes on
+one neutron and two X-ray patterns, found the results "very similar and/or ... within the uncertainty of each
+other", and note that the literature gives no definitive answer; this is a constant-wavelength neutron and X-ray case,
+not several banks of one instrument. Toby (2006, p. 68) calls rescaling the esds by the goodness of fit a "Band-Aid", the same objection that
+applies to down-weighting a pattern with a systematic misfit.
+
+A TOPAS file that keeps the default `1 / Max(Yobs, 1)` on vanadium-normalised banks weights each bank by how it was
+normalised and not by the counts it holds. That is rietx's reading of the default (inferred from the manual's
+wording, not run), and the reason a bank with no esd column is refused in a joint fit (`docs/docs/reference/joint.md`)
+instead of being given $\sqrt{y}$.
+
+### What is shared between banks, and what is kept per bank
+
+Attfield (2004, p. 100) states the split of GSAS's multidataset refinement: "Each dataset is
+fitted with an individual background and peak shape function, but the sample parameters are common to all the
+fits." A time-of-flight bank has a different resolution through the $\cot\theta$ term, so two such data sets "cannot easily be
+summed together" (p. 100), which led to multidataset refinement. For a conventional multi-bank instrument, Huq et
+al. (2011, p. 128) say that, given "significant resolution differences" between banks, the data sets "cannot be
+combined usefully into a single diffraction profile". The split rietx takes (checked against these sources, not
+against a program's file): the structure, the extinction and the sample widths shared; scale, background,
+calibration (DIFC, DIFA, TZERO, DIFB) and instrument profile per bank. How a program treats absorption is not
+settled in the sources read, so rietx computes it from the composition and holds it.
+
+### Which calibration constants are free beside a shared cell
+
+Every source read holds the calibration from a standard by default. The GSAS-II help says the instrument
+parameters are "fitted only to calibration materials" and "not refined when fitting samples". Avdeev et al. (2007,
+p. 711) give the position coefficients A and C as "usually determined using diffraction data for the standard
+material and are kept fixed", and say they may be refined in multi-bank fits to absorb sample displacement. For the
+case where the banks disagree, McCusker et al. (1999, p. 45) advise "allowing all diffractometer constants, except
+that of the highest-angle detectors, to vary simultaneously with the lattice parameters". That is the time-of-flight
+form of the refinable-wavelength rule: with one shared cell, all $N$ DIFC values free is a flat direction and $N-1$ is
+measurable (the Theory tab, "The wavelength–cell degeneracy").
+
+### What published multi-bank refinements share
+
+GEM was designed for "the ability to use all of these detector banks simultaneously" (Day et al. 2004, p. 20),
+and Paddison (2025, p. 3 of the arXiv v1) quotes a GEM example that uses data from banks 1 to 4. Neither states a
+non-unit bank weight. The other multi-bank papers surveyed (WISH, HIPD) were read for the same point and did not
+either, but are not cited here.
+
+References: Larson and Von Dreele (2004), *General Structure Analysis System (GSAS)*, Los Alamos report LAUR 86-748;
+Rodriguez-Carvajal (2001), *An Introduction to the Program FullProf 2000*; Coelho (2015), *TOPAS-Academic Version 6
+Technical Reference*; Toby (2006), [10.1154/1.2179804](https://doi.org/10.1154/1.2179804); McCusker et al. (1999),
+[10.1107/S0021889898009856](https://doi.org/10.1107/S0021889898009856); Attfield (2004),
+[10.6028/jres.109.007](https://doi.org/10.6028/jres.109.007); Avdeev et al. (2007),
+[10.1107/S0021889807030014](https://doi.org/10.1107/S0021889807030014); Henry et al. (2022),
+[10.1107/S1600576722008123](https://doi.org/10.1107/S1600576722008123); Day et al. (2004),
+[10.1080/00323910490970564](https://doi.org/10.1080/00323910490970564); Huq et al. (2011), *Z. Kristallogr.
+Proc.* 1, 127 to 135; Paddison (2025), [10.1107/S1600576725003632](https://doi.org/10.1107/S1600576725003632).
+
 ## A GSAS-II time-of-flight `.instprm`'s width terms
 
 Measured 2026-12-08 for WP-2331 (issues #1979, #1067). The question: what d-law
@@ -755,6 +877,25 @@ against GSAS-II's own reflection list (`docs/wp/2331-measure/`).
 | rietx | Reads `Z`, `X`, `Y` as `gam0`, `gam1`, `gam2` and reports it with the shape difference below (`GSAS2_INSTPRM_LORENTZ_READ`; settled 2026-12-08, WP-2331). `beta-q` and `sig-q` are refused naming the measured law and the missing bank-profile term (`io/instrument_tof.py`, checked (source)) |
 | GSAS-II 5.8.4 | γ = Z + X·d + Y·d² in µs, exactly rietx's `gam0 + gam1·d + gam2·d²`; β gains beta-q/d²; σ² gains sig-q·d (γ to 8.6e-6 µs, GSAS-II's own residual size term; β and σ² to ≤ 2e-14 relative; checked (run)). Its function-3 profile and rietx's differ by up to 3.3e-3 of peak height where γ carries about 40 % of the width, at 0.27 Γ on the rising edge, with every width equal (checked (run)) |
 | FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
+
+## A CIF that leaves out a cell item
+
+Surveyed 2026-12-22 for WP-1933. The question: a CIF states five of the six cell lengths and
+angles. Does the reader fill the sixth, and from what?
+
+The dictionary gives no value. The core dictionary 3.3.0 has no default for a cell length or
+angle. The DDL1 core 2.4.5 gave the angles 90°, and COMCIFS removed that from both dictionaries
+in 2018 (`cif_core` commit 43a467fff8, `DDL1-legacy-dictionaries` a2a4254a12), because "in practice
+the absence of a data name does not always mean that the default value is intended"
+(COMCIFS/cif_core issue 57).
+
+| Program | What it does with the file |
+|---|---|
+| rietx | Fills what the space group ties or fixes, also where the file writes `?` or `.`, and reports it (`CIF_CELL_FILLED_FROM_SYMMETRY`), and refuses a free item or an unsettled space group by name (WP-1933, ruled by Yue 2026-12-22). Before, gemmi's default cell of 1, 1, 1, 90, 90, 90 was read in silence |
+| GSAS-II 5.8.4 | Does not read it: a block without all six items is not a structure block (`imports/G2phase_CIF.py:98-104`). Checked by reading |
+| cctbx, master at 07a668314 | Fills what the space group ties or fixes (`uctbx.infer_unit_cell_from_symmetry`), and refuses a cell with a free length or angle missing (`iotbx/cif/builders.py:227-265`). An angle written `?` reads as 90°. Checked by reading |
+| gemmi 0.7.5 | Keeps its default cell and says nothing (`smcif.hpp:36-45`). Run and read |
+| TOPAS, FullProf, VESTA | Not checked |
 
 ## A magCIF in a non-standard orientation
 
@@ -883,7 +1024,7 @@ What the runs show (ran):
 - The FullProf row measures the cost of a cycle and nothing else. The driver's start and stage chain did not bring FullProf to a fit, and the cause was not traced. The same start took rietx's Le Bail to Rwp 0.0371.
 - A GSAS-II cycle costs 10-60 times rietx's here, and grows with the intensity count: 0.96-1.56 s a cycle at 367 variables on WP-2317's first probe (35 cycles in 33.7-54.6 s), 1.4-3.7 s at 806. A cProfile of one 64 s run puts 15 s in the SVD that inverts the dense normal matrix (111 calls) and 37 s in the profile and its derivatives, evaluated reflection by reflection in Python (`GSASIIstrMath.getPowderProfile`, `getPowderProfileDerv`, `GSASIIpwd.getFCJVoigt3`). rietx evaluates its profile in compiled kernels and appends the intensities to the step as their own bounded block (`model.forward.PawleyBlock`).
 - GSAS-II's Pawley has no positivity by default. On a simulated pattern with every true intensity positive, 40 % of its intensities ended negative. Its Rwp is still higher than rietx's, and its cell stayed within 40 ppm of a start 500 ppm off.
-- GSAS-II and TOPAS take the square root in Stephens' (1999) strain width unconstrained or clamped (§ Stephens anisotropic strain below). rietx alone holds the cone, as linear inequalities inside each LM step. With a Stephens block free, that step is one dense least-distance problem over every column, the intensities and their bounds included (`optimize.lm._solve_constrained_step`, read, not timed on this case).
+- GSAS-II and TOPAS take the square root in Stephens' (1999) strain width unconstrained or clamped (§ Stephens anisotropic strain below). rietx alone holds the cone, as linear inequalities inside each LM step. With a Stephens block free, that step eliminates the intensities no cone row reaches and solves a least-distance problem over the few columns left (`optimize.lm._solve_constrained_step`, WP-2315; a dense problem over every column until 2026-11-30, and again in 1.14 where reflections coincide).
 - No other program surveyed stops on the intensities themselves. GSAS-II stops on χ², FullProf on the shifts of the refined parameters, which in Le Bail excludes the intensities. rietx's shift test reads every free column, the Pawley intensities included.
 
 ### How a refinement with an extraction in every cycle ends
@@ -1222,6 +1363,50 @@ lists with one loss. A floor applied to every search before it runs is therefore
 al. 2004 and DICVOL91's advice). rietx drives with the strongest twenty from a low-angle pool
 and scores on every line (WP-1039), which keeps the convention's count and changes its order.
 
+## The search domain an indexing program starts from
+
+Read 2026-12-22 for WP-2007, after the ruling that indexing programs count as established practice
+for indexing ([generality.md](milestones/generality.md#the-rule)). DICVOL06 is the program's own input description, `dicvol.pdf`
+at psi.ch/lns-diffraction/LinuxEN, checked (manual). TREOR90 is its keyword list in the CCP14 mirror
+at cristal.org (`tutorial/crys/program/treor90.htm`), checked (manual).
+
+| Setting | DICVOL06 | TREOR90 | rietx |
+|---|---|---|---|
+| longest cell edge | AMAX, BMAX, CMAX 25 Å (card 3) | CEM 25 Å | `DEFAULT_MAX_D_AXIS` 25 Å, on d(100) |
+| largest volume | VOLMAX 2500 Å³ | VOL 2000 Å³ | the data's envelope, else 8000 Å³ |
+| largest base-line index | none: it searches the cell, not the indices | 2 for orthorhombic and monoclinic (OH1 to OL3, MH1 to ML4), 4 for cubic, tetragonal and hexagonal, each with a cap on the sum | `BASE_INDEX_MAX` 2, every system |
+| lines left unindexed | N_IMP, the user's, with no default stated | NIX 1, among the USE first lines, as its stop rule | `DEFAULT_N_UNINDEXED` 2 |
+| match window | EPS 0.03° 2θ | fixed in sin²θ (D1, D2, SSQTL) | 3σ, with an assumed 0.05° shift inside σ, so 0.15° or more on a laboratory pattern |
+
+Lattice symmetry read off a found cell takes a tolerance too, the obliquity of Le Page (1982).
+cctbx's `iotbx.lattice_symmetry` allows 3° by default (`--delta`), checked (source). DIALS allows 2°
+(`lattice_symmetry_max_delta`), checked (source). gemmi has no default, so a caller states one.
+rietx sweeps 0.5° to 3°. No source for its tightest value was found.
+
+The match window is not the same choice. rietx's assumed shift enters as a σ and is multiplied by
+`k_sigma`, so its window is over twice the widest fixed one in this table (ITO15's 0.06°).
+
+Three more programs, read 2026-12-23 for WP-2007. McMaille is its manual
+(`cristal.org/McMaille/McMaille-v4.html`, "BLACK BOX MODE"), checked (manual). GSAS-II is
+`GSASIIindex.py` and `GSASIIdataGUI.py:9857` at `ecf29b9f`, checked (source). TOPAS is chapter 23 of its
+Technical Reference, checked (manual). GSAS-II and TOPAS both build on Coelho (2003), as rietx's `svd` does.
+
+| Setting | McMaille 4, automatic | GSAS-II | TOPAS | rietx |
+|---|---|---|---|---|
+| shortest cell edge | Pmin 2 Å | 2.5 Å | `index_min_lp` 2.5 Å (2 in the keyword list) | `DEFAULT_MIN_D_AXIS` 2 Å, on d(100) |
+| smallest volume | Vmin 8 Å³ | the ladder starts at 25 Å³ | not stated | `DEFAULT_MIN_VOLUME` 15 Å³ |
+| largest volume | cubic no limit; trigonal, hexagonal, tetragonal 4000 Å³; orthorhombic, monoclinic 3000 Å³; triclinic 2000 Å³ | set by Nc/No | set by Nc/No | the data's envelope, else 8000 Å³ |
+| lines left unindexed | NIND 3 of 20 | none; M20 is divided by 1 + their number | none; M is divided by 1 + their number | `DEFAULT_N_UNINDEXED` 2 of 20 |
+| match window | columns 0.30° 2θ wide at 1.54 Å, scaled with λ | nearest line, none | nearest line; a line 0.05° away is an impurity (`index_max_th2_error`) | 3σ, as above; in `svd`'s last pass 0.05° (`IMPURITY_CUT_DEG`) |
+| calculated against observed lines | none | rung ends at Nc/No > 4, skipped below 1/3 | `index_max_Nc_on_No` 5 | `NC_NO_HI` 4, `NC_NO_LO` 1/3 |
+| volume step | random | ×1.1, ×1.025 in monoclinic and triclinic | `x_scaler`, 0.72 to 0.99 by system | `VOLUME_LADDER_RATIO` 1.1 |
+| monoclinic β | not stated | 90-140°, random starts | not stated | 90-130°, random starts (`ANGLE_LO`, `ANGLE_HI`) |
+| systems | all | the user ticks them | the user lists space groups | all seven |
+
+DICVOL06's β limits are 90° and 125° (card 3). TREOR90 leaves its own to the user (`MONO`).
+McMaille's 0.30° is the width of a column inside a score, where a line half covered earns half credit.
+It is not a pass mark, so it puts no program beside rietx's assumed-shift window of 0.15° or more.
+
 ## The doublet ratio and asymmetry a peak picker holds
 
 Surveyed 2026-11-06 for WP-2055, on whether `pick_peaks` should refine the Kα2/Kα1 ratio or
@@ -1315,7 +1500,7 @@ without failing on it.
 | `BRINDLEY_MU_R_FENCE` | the citation; FullProf prints the same classes as text | not asked of the others |
 | `FULLPROF_ORIGIN_CHOICE` (a bare symbol with two origins read as origin 2) | FullProf 8.20's manual, the note after the `.pcr` space-group line: "By default the program uses the setting with the inversion centre at the origin" | GSAS-II reads a bare symbol as origin 2 too; the others not checked |
 | `GSAS2_INSTPRM_CONVENTION_ASSUMED`, `RECIPE_CONVENTION_ASSUMED` (SH/L split evenly into S/L and H/L) | GSAS-II 5.8.4 evaluates exactly that split (`pypowder.for:146` passes SPH/2 for both; its `.prm` exporter does the same) | the others not checked |
-| `GSAS2_INSTPRM_GEOMETRY_ASSUMED` (no Diff-type: one wavelength is Debye-Scherrer, a doublet Bragg-Brentano) | GSAS-II 5.8.4's own rule (`GSASIIfiles.py:418-420`) | the others not checked; a Kα1-only flat-plate instrument is the case it reads wrong |
+| a `.prm`, or a `.instprm` with no Diff-type, read as an unstated geometry (ruled 2026-12-22, WP-2006) | none: GSAS-II 5.8.4 picks by wavelength count, one Debye-Scherrer and a doublet Bragg-Brentano (`GSASIIfiles.py:252-261`, `:418-420`) | the others not checked; a Kα1-only flat-plate instrument is the case it reads wrong |
 | `GSAS_PRM_PROFILE_SET_DEFAULTED` (set 1 of several) | GSAS-II 5.8.4's `.prm` importer reads set 1 only (`GSASIIfiles.py:274-278`) | the others not checked |
 | `PATTERN_X_AXIS_ASSUMED` (an unlabelled x column read as 2θ) | GSAS-II 5.8.4's xye, Rigaku and PANalytical importers, with no label check | FullProf and TOPAS not checked |
 | `RAS_ATTENUATOR_PRESENT` (the attenuator column read as stored, not applied) | GSAS-II 5.8.4's Rigaku importer | the convention is not measured: every obtainable `.ras` holds the column constant |
@@ -2034,6 +2219,49 @@ silently, and GSAS-II makes the person pick from a list. rietx assumes the first
 and tags the line `assumed`. Claude settled that call in the round-9 design of 2026-11-08, and it
 is reversible.
 
+## The start screen's recent list and its examples
+
+Surveyed 2026-12-19 for WP-2386. The question is how a start screen holds a long recent list
+beside its samples. Checked (source) means read that day on the project's main branch. Checked
+(manual) means read in the vendor's documentation.
+
+| Program | Shown at the start | Kept | The rest | Pin, remove | A missing project | No recents yet | Samples |
+|---|---|---|---|---|---|---|---|
+| VS Code | 5, or 10 with no walkthroughs (checked (source), `gettingStarted.ts`) | 500 (checked (source), `workspacesHistoryMainService.ts`) | `More...` under the list opens a searchable picker (checked (source)) | remove on each row, no pin there (checked (source)) | an error when opened (recall) | "You have no recent folders" with a button to open one (checked (source)) | walkthroughs, in a column beside the recents (checked (source)) |
+| Word | a number the person sets, 0 hiding the list (checked (manual), "Customize the list of recently used files in Office apps"); 50 by default (recall) | the same | the Open page (recall) | both; Microsoft 365 replaces pins with a separate Favorites list (checked (manual)) | an error when opened (recall) | not checked | templates across the top, above the recents (checked (manual)) |
+| JetBrains IDEs | all, in a list that scrolls (recall) | 50 (checked (source), `ide.max.recent.projects`) | a search box (checked (manual), "Open, close, and move projects") | remove, and named groups in place of pins (checked (manual)) | named "(unavailable)" (checked (source), `IdeBundle.properties`) | not checked | a Learn page (recall) |
+| Blender | 5 (checked (source), `bl_operators/wm.py`) | 200 (checked (source), `DNA_userdef_types.h`) | `More...` under the list searches the File menu's Open Recent (checked (source)) | no pin there (checked (source)) | "File not found" in the tooltip (checked (source), `interface_template_recent_files.cc`) | links take the list's place (checked (source)) | templates under New File, in a column beside the recents (checked (source)) |
+| QGIS | all it keeps, in a list that scrolls (checked (source), `WelcomeScreen.qml`) | 20, pinned ones besides (checked (source), `qgisapp.cpp`) | — | pin, remove and clear (checked (source), `qgswelcomescreen.cpp`) | greyed (checked (source), `qgsrecentprojectsitemsmodel.cpp`) | the Recent tab is hidden, which leaves Templates (checked (source)) | a Templates tab beside Recent (checked (source)) |
+| JupyterLab | none on its launcher (checked (source)) | 10, in the File menu (checked (source), `docmanager/src/recents.ts`) | — | clear (checked (source)) | dropped without a word (checked (source)) | — | none on the launcher (checked (source)) |
+| 3D Slicer | none (checked (source), `qSlicerWelcomeModuleWidget.ui`) | — | — | — | — | — | a Download Sample Data button among the first four (checked (source)) |
+
+The practice these add up to: show about five, keep more than that, and put one control under the
+list for the rest. No program read puts its samples under an uncapped list. A missing project is usually shown as
+missing. Pinning is split, and the two programs that show five have none on that screen.
+
+rietx shows five and opens the rest in place. It keeps 20, which its File menu can list without
+scrolling. Its examples stay under the recents and lead the screen on a first run.
+
+## A bottom panel that fills the window, and a status bar's buttons
+
+Surveyed 2026-12-19 for WP-2387, over two programs. Checked (source) means read that day on the
+project's main branch. Checked (manual) means read in the vendor's documentation.
+
+| | VS Code | JetBrains IDEs |
+|---|---|---|
+| The control | one button at the right of the panel's title, before Hide, that maximises and restores (checked (source), `panelActions.ts`) | Maximize Tool Window, in the Window menu (checked (manual), "Manipulating the tool windows") |
+| A double click on the header | no handler found (checked (source), `panelPart.ts`) | maximises and restores (checked (source), `ToolWindowHeader.kt`) |
+| A default key | none (checked (source)) | Ctrl+Shift+Quote (checked (manual)) |
+| Kept | per workspace; a panel hidden while maximised comes back so (checked (source), `layout.ts`) | not checked |
+| Asking for what it covers | opening an editor restores the panel (checked (source)) | not checked |
+| The status bar | 22 px, each item the bar's whole height (checked (source)) | not checked |
+
+WCAG 2.2 asks for a target of at least 24 by 24 CSS px, with an exception for spacing (2.5.8).
+
+rietx takes VS Code's button and JetBrains' double click, and adds no key. It does not keep the
+state with the project, since it keeps no other hidden or shown panel. Its status bar is at least
+24 px at every density.
+
 ## A pattern recalculated while a control moves
 
 Surveyed 2026-11-09 for WP-2125, lightly: a minor decision, so one search and recall. The
@@ -2249,6 +2477,72 @@ FullProf and TOPAS both let the curve move along the axis, by a refinable shift 
 equation. No program among the three ties the amplitude to a phase scale by default. TOPAS
 lets the user write that tie as an equation.
 
+## A background drawn through points the user places
+
+Surveyed 2026-12-17 for WP-2382, after the maintainer asked for "a manual point-based
+backgrounding option" in the GUI. The question is what each program does with points a user
+clicks on the pattern. There are four uses: (a) the curve through the points is held through the
+fit; (b) the curve is an interpolation whose heights at the points refine; (c) the points only
+fit or seed a background function before the refinement; (d) the points restrain a refined
+function during the fit.
+
+| Program | User-placed points? | Use | Interpolation | Source |
+|---|---|---|---|---|
+| GSAS-II 5.8.4 | yes: the Background plot's Fixed Points menu (Add, Move, Delete) and the "Fit to fixed bkg" button | (c). The points fit the chosen function's refined terms and are used nowhere else. The help advises holding that start and freeing the background "in the final fitting stage", fitted "against the actual data points". The `lin interpolate`, `inv interpolate` and `log interpolate` functions are (b), but on nodes the program spaces evenly in 2θ, 1/2θ or log 2θ | the points: linear, onto the data grid, unit weights; the interpolate functions: linear | checked (source and manual): `GSASIIpwdGUI.py:1770-1835`, `GSASIIpwd.py:1041-1064`, `help/powderbkg.html` § Working with fixed background points |
+| FullProf | yes: picked in WinPLOTR ("Select background", saved as 2θ and value pairs), then listed in the `.pcr` | (a) or (b), set per point by its codeword. The manual's Rietveld advice: "fix the background using linear interpolation between a set of fixed points" for a sloppy background. It warns that many refinable points "may behave similarly to the Fourier filtering technique", which can enter the Bragg peaks | linear for `Nba` ≥ 2, cubic spline for `Nba` ≤ −4 | checked (manual): FullProf manual July 2001, PDF pp. 14, 46, 69 and 78; WinPLOTR manual § 5.4.5-5.4.6 |
+| TOPAS | no point background. A tabulated curve enters as `user_y` | (d): penalties pin the Chebyshev `bkg` to values read off the plot, `penalty = K (Bkg_at(x) − value)^2`, "typically, only two to three" | none | checked (manual): Technical Reference (online, dated 2026-12-03) § 20.21 and § Functions, `Bkg_at` |
+| Jana2006 | yes: the powder viewer's "Create new" makes a "manual background" with a chosen number of points | (a) held, with refined Legendre terms on top. The cookbook's Le Bail example uses 60 points and 30 Legendre terms | not found | checked (manual): Jana2006 Cookbook (RECIPROCS 2015), PDF p. 17. Editing single points by hand: recall |
+| HighScore Plus | the "Determine Background" treatment draws a curve, tuned by bending factor and granularity | (a): "Use available background" holds it, "used and not changed" during profile fitting. Other Methods refine a polynomial | not found | checked (manual): HighScore quick-start guide (April 2020), PDF pp. 24 and 30. Adding base points by hand: recall |
+| BGMN / Profex | no point background found | none. The background is a Lagrange polynomial with positive coefficients, its order set from the range, or a measured curve (`UNT`) with a scale | none | checked (manual): BGMN manual 2005 § 5.3, PDF p. 32. Profex's own docs not checked |
+| GSAS / EXPGUI | yes: EXPGUI's BKGEDIT, points clicked on the plot | (c): BKGEDIT fits a GSAS background function "directly to user-supplied points", "a very useful initial way to fit the background in difficult cases". GSAS also accepts fixed points entered through EXPEDT (recall) | not found | checked (manual): EXPGUI alumina tutorial part 4 |
+
+Two neighbours. RIETAN-FP's hybrid step fixes a background from picked points (§ The background in a
+structure-free fit). EXPO2014 edits its background with points: left click adds, right click
+removes (recall, from the GUI design rounds).
+
+**What practice adds up to.** Every program with a GUI but BGMN lets a user place points. What the
+points do splits two ways. GSAS-II and EXPGUI use them to start a function the fit then refines,
+and GSAS-II's help says to refine the background against the data at the end. FullProf, Jana2006
+and HighScore hold a curve through them, and FullProf can refine their heights. Jana2006 adds a
+refined polynomial on top. TOPAS has no point background and lets points restrain its Chebyshev.
+FullProf's own manual is the only source to warn about the flexibility of refined points. No
+source gives a rule for how many points to place.
+
+### Outside diffraction
+
+Surveyed 2026-12-17 for WP-2382's second round, after the maintainer asked how other fields draw a
+line through points a user picks. A subagent read the docs; each cell says what was read. Two
+questions per tool. Does the curve pass through the points exactly, or is it fitted to them? Which
+curves are offered, and which is the default?
+
+| Tool | How the user chooses | Exact or fitted | Curves offered | Default | Source |
+|---|---|---|---|---|---|
+| Origin, Peak Analyzer | anchor points on the plot, added, moved or deleted by hand, or found automatically | "Interpolation" passes through the points; "Fit with Function" (OriginPro) fits them | Line, Spline, BSpline. Akima not found on the page | not stated; the tutorial picks Spline | checked (docs): docs.originlab.com/origin-help/peakanalyzer-createbaseline |
+| Igor Pro, Baselines package | nodes placed with the mouse, cursors, or regions selected with a marquee | nodes and cursors: through the points; regions: least squares | cubic spline (natural ends), smoothing spline, PCHIP, Akima, Chebyshev, polynomial, line, any fit function | not stated | checked (docs): wavemetrics.com/node/348, Baselines help file |
+| Fityk (spectra and powder) | points placed in the baseline mode | through the points | Spline (natural cubic), Polyline (straight). Polyline has derivatives, so its heights can be fitted; Spline has none, so the default fitter cannot refine it | not stated | checked (docs): fityk.nieto.pl/model.html. Holding or freeing a height: not checked |
+| Unicorn (Cytiva chromatography) | curve points clicked, dragged or deleted | the spline is "guided by the points, but does not necessarily pass through them" | spline, or straight to the next point per segment | spline | checked (docs): Unicorn user manual, "How to edit the baseline manually" |
+| HORIBA LabSpec 6 (Raman) | baseline points clicked; "Attach to curve" snaps them onto the spectrum | fitted: "fits a polynomial curve through the baseline points" | polynomial of a chosen degree, or straight lines | the manual says "based on a 20th degree polynomial" and suggests starting near degree 4 | checked (docs): LabSpec 6 Reference Manual, Processing, "Baseline correction" |
+| Thermo OMNIC Paradigm (IR) | points clicked and dragged; "Lock points to curve" | not stated | not stated | not stated | checked (docs): Thermo knowledge base, Correct Spectral Baseline |
+| CasaXPS (XPS) | a region's two end points | through the end points, each averaged over "Average Width" channels | linear, Shirley, Tougaard, a constant | not stated | checked (docs): CasaXPS user guide |
+| IRAF `continuum`, `sfit` (astronomy) | sample regions, typed or marked with the cursor | fitted to the data in the regions, with iterative sigma rejection | `spline3`, `spline1`, `legendre`, `chebyshev`, of a chosen order | `spline3` of one piece; `continuum` rejects below 2σ over 10 passes | checked (docs): iraf.readthedocs.io, `continuum` and `sfit` pages. The two pages' rejection defaults differ and were not reconciled |
+| astropy specutils | windows to fit, or regions to exclude | fitted | any astropy model | `Chebyshev1D` of order 3 | checked (docs): specutils `fit_generic_continuum` |
+| pybaselines `interp_pts` | (x, y) points a user interface supplies | through the points | any SciPy `interp1d` kind | linear | checked (docs): pybaselines.readthedocs.io, `Baseline.interp_pts` |
+| SciPy, MATLAB `interp1` | programmatic | through the points | linear, natural or not-a-knot cubic spline, PCHIP, Akima (MATLAB also `makima`) | linear (`interp1d`, `interp1`); `CubicSpline` ends "not-a-knot" | checked (docs): docs.scipy.org; MathWorks `interp1` from search summaries |
+| Spectragryph | no manual-point baseline found; the documented ones are algorithmic | none | none | none | checked (docs): Spectragryph help, Process |
+| Bruker OPUS, Renishaw WiRE, Chromeleon, Empower | not found online | not checked | not checked | not checked | not checked. Recall: the two chromatography systems draw straight baselines between chosen start and end points |
+
+**What practice outside diffraction adds up to.** Where a user clicks anchor points, the curve
+mostly passes through them: Origin, Igor, Fityk, pybaselines and the programmatic interpolators.
+Fitting appears in two other forms. LabSpec fits a polynomial of chosen degree to the clicked
+points. Astronomy marks regions of the trace and fits a spline or a Chebyshev to the data in them,
+rejecting outliers. The commonest curve for clicked points is a cubic spline, natural in Fityk and
+Igor. Straight lines are always offered beside it. Of the point-clicking programs, only Unicorn
+states a default, and it is a spline. The programmatic interpolators default to linear. Igor, MATLAB and SciPy offer monotone curves (PCHIP, Akima) to stop
+overshoot; SciPy's docs say PCHIP "does not overshoot". No tool found fits one polynomial exactly
+through every point (degree N − 1). No manual found warns about the oscillation one makes. Among
+the tools read, only Fityk lets a fit move the heights of a user's points, and only on its
+straight-line form.
+
 ## Inner threads in a process pool
 
 Surveyed 2026-11-18 for WP-1464 (whether a rietx process inside a pool of fits should
@@ -2357,6 +2651,33 @@ aberrations and sample broadening (table A) are the two families where practice 
 row but one. It refines a displacement and a transparency in mm, as GSAS-II and TOPAS do, while
 four programs refine angular coefficients. Its physical cell and Biso follow TOPAS, FullProf and
 MAUD.
+
+## The key to a local server
+
+Surveyed 2026-12-22 for WP-2403, on what a server bound to 127.0.0.1 asks of the programs and
+browsers that reach it. No Rietveld program serves a page, so the practice is that of notebook
+and editor servers. Each row was read in the source at the commit under Sources.
+
+| Server | The key, and how long it lives | How a browser gets and keeps it | A request without it | Read |
+|---|---|---|---|---|
+| Jupyter Server | 24 random bytes, new at each start unless configured | `?token=` in the printed link, then an `HttpOnly` cookie named after the host and port. The browser it starts is given a private file that redirects, so the token is on no command line. Logs hide the token | a login page with a field to paste the token into | checked (source) |
+| VS Code, `serve-web` | one UUID, kept in a `0600` file and used again at every start | `?tkn=`, then a redirect to the clean address with a cookie: `Lax` for a week in the server, `Strict` for 30 days in the command-line front end. Every page load begins the period again | a bare 403, "Forbidden: missing or invalid connection token" | checked (source) |
+| marimo | 16 random bytes, new at each start | `?access_token=`, then a cookie named after the port. A script sends `Authorization: Bearer`. A request that brings the cookie must come from a page of the same origin, port included | a login page with a password field | checked (source) |
+| TensorBoard | none | | served | README searched, not found |
+
+What rietx does (WP-2403): marimo's 16 bytes, new at each start, and its Bearer header and
+origin check; Jupyter's page to paste the key into; a cookie named after the port, `HttpOnly`
+and `SameSite=Strict`, for 30 days from the last page load. It departs in two places.
+
+- **The browser it starts.** Jupyter's redirect file fails for a browser installed as an Ubuntu
+  snap, which cannot read a hidden folder (Launchpad bug 1959417, checked (manual)). rietx puts a
+  second key in that address, and it works once.
+- **The clean address.** VS Code redirects to it. A browser withholds a `Strict` cookie from a
+  redirect that another site's page started, so rietx answers a page that replaces its own
+  address. `tests/test_gui_access_browser.py` clicks such a link in Chromium (ran).
+
+A cookie belongs to a host and ignores the port (RFC 6265 § 8.5, checked (manual)). So a browser
+shows it to every server on 127.0.0.1, in all three programs and in rietx.
 
 ## How an API meets a caller's mistake
 
@@ -2535,6 +2856,22 @@ Not determined:
 - FullProf's handling of a `Jbt` = 2 phase inside the QPA sum, and whether a mixed-`Jbt` `.pcr` runs cleanly (manual read only).
 - MAUD's weight-fraction computation, PONKCS support and amorphous handling.
 - How TOPAS users derive the calibration constant in the reference's own words (the reference states a constant "has been determined" without describing it).
+
+## Where overlap sets in, by d
+
+Surveyed 2026-12-08 for WP-2344 (issue #2078), by the implementing session alone. A minor decision, so the search was GSAS-II's source, the IUCr core dictionary and recall. The other five programs were not checked.
+
+| Source | What it reports about overlap | How it bins by d |
+|---|---|---|
+| rietx | `DataSupport.n_effective_observations`, Altomare et al. (1995)'s overlap-corrected count, and since WP-2344 the same count by d in `DataSupport.shells`. Pawley's overlap groups join adjacent reflections closer than half their mean FWHM (`model.forward.PAWLEY_OVERLAP_FWHM_FRAC`) | ten shells of equal reflection count, largest d first |
+| GSAS-II 5.8.4 | No per-d report found. The Dysnomia (MEM) export groups adjacent reflections whose spacing is under `overlap` × FWHM, with `overlap` set to 0.2 or 1.0 by the two GUI initialisers (checked (source): `GSASIIpwd.py:5381-5400`, `GSASIIphsGUI.py:2427`, `GSASIIphsGUI2.py:117-118`) | none |
+| EXPO (Altomare et al.) | The program of the paper's authors, which computes M_ind (recall, not checked) | not checked |
+| IUCr core dictionary | The `REFLNS_SHELL` category: "reflections divided into shells bounded by d resolution limits", keyed by `_reflns_shell.d_res_low` (largest d) and `_reflns_shell.d_res_high` (smallest d), with counts such as `number_unique_all` per shell (checked (manual): `cif_core.dic` from COMCIFS/cif_core) | the shell limits are the data's, the count of shells is not fixed |
+| Single-crystal merging tables | Statistics per resolution shell, the shells usually of roughly equal reflection count and about ten to twenty of them (recall, not checked) | equal count |
+
+### Practice adds up to
+
+The powder programs checked report no overlap table by d. The one statistic the literature gives per reflection is Altomare's fraction, and McCusker et al. (1999) §9 names it as the way to correct the observation count. Binning by d follows the single-crystal habit of resolution shells, and the IUCr dictionary names a shell's limits. The shell count is a reading resolution, not a threshold.
 
 ## What a run costs: unasked work, reported time, and a cost that grows
 
@@ -2832,7 +3169,7 @@ Surveyed 2026-12-09 for WP-2358. The question: does any program ship a library o
 | RIETAN-FP | No library. Section 3.11.3 advises Si (SRM 640d) mixed in, or SRM 640 or 660 alone, with its lattice parameters fixed "at a certificated value" while t0 to t3 refine. checked (manual). | An ordinary phase. checked (manual). | Zero and peak shift (3.11.3); line widths for size and strain analysis, kept as `instrument.gpd` (13.4.1, 13.4.2). checked (manual). | The same as any phase. checked (manual). | None stated. checked (manual). | Input and output files only. Inferred. |
 | TOPAS, BGMN, Profex | Not checked: no TOPAS Technical Reference or Profex manual on disk. Recall: no named calibrant library in TOPAS. Recall. | Not checked. | Instrument profile (fundamental parameters or measured). Recall. | A structure block or file. Recall. | Not checked. | Not checked. |
 
-The NIST certificate for SRM 660c (checked, manual, tsapps.nist.gov/srmext/certificates/660c.pdf) states the use as "calibration of diffraction line positions and line shapes". It certifies a = 0.415 682 6 nm, expanded uncertainty (k = 2) 0.000 008 nm, at 22.5 °C. NIST adjusted the refined value to 22.5 °C with the LaB6 thermal expansion of Sirota et al. Recall: SRM 640 (Si) is a line-position standard certified at 22.5 °C. SRM 674b (CeO2 and others) and 676a (Al2O3) are quantitative-analysis standards. SRM 1976 (Al2O3 plate) is an intensity standard.
+The NIST certificate for SRM 660c (checked, manual, tsapps.nist.gov/srmext/certificates/660c.pdf) states the use as "calibration of diffraction line positions and line shapes". It certifies a = 0.415 682 6 nm, expanded uncertainty (k = 2) 0.000 008 nm, at 22.5 °C. NIST adjusted the refined value to 22.5 °C with the LaB6 thermal expansion of Sirota et al. The certificates for SRM 640c to 640g and 660a, read 2026-12-23 (checked, manual, same site, superseded editions under `certificates/archives/`), state one use, line position and line shape, at 22.5 °C. SRM 674b (ZnO, TiO2, Cr2O3 and CeO2) and 676a (Al2O3) are internal standards for quantitative analysis, and their cells are certified at 22.5 °C too (2017 and 2012 revisions). GSAS-II's entry for 676a is 55 ppm below the certified a and 41 ppm below c. NIST fits a size-broadening term of the powder's own when it calibrates its diffractometer on 660c, and keeps it out of the instrument (640e certificate, p. 2). Recall: SRM 1976 (Al2O3 plate) is an intensity standard.
 
 ### Practice adds up to
 
@@ -2939,6 +3276,415 @@ Single-crystal programs act unasked. SHELXL generates origin restraints for pola
 No program found does anything for a phase tied to another phase. Cross-phase ties are the user's equations or codewords in every program read, and none of them reads the polar axis when it builds them.
 
 What this survey cannot settle for issue #727: whether a Rietveld user expects the origin fixed unasked. The single-crystal programs do it. The Rietveld programs read leave it to the user, except Jana2020.
+
+## An instruction file every agent session loads
+
+Surveyed 2026-12-15 for WP-2370, at the maintainer's request to look at practice for the root
+`CLAUDE.md`, by the lead and four agents. Two agents read the vendors' pages and the papers
+through a page fetcher, so every row is a page summary unless marked, and a number is to be
+re-read at its source before it is quoted as evidence. One agent read Claude Code's memory
+pages for the loading rules. The question: what belongs in a file that loads into every
+session and subagent, how long such a file is elsewhere, and what is measured about either.
+
+| Source | What it says | Read |
+|---|---|---|
+| Claude Code docs, memory and best-practices pages (code.claude.com/docs, 2026-12-15) | "Target under 200 lines per CLAUDE.md file. Longer files consume more context and reduce adherence." Write only what the agent cannot find by reading the repo: commands, places where the code misleads, decisions not in the repo, what was corrected twice. Its list of things to stop doing includes describing architecture and file layout. A terminal warning starts at 40 000 characters a file on a 200K window. An `@` import does not reduce cost | page summary, two agents |
+| Same, on a rule that must hold | The file "is for guidelines", which the model may decide do not apply. A rule that keeps gaining emphasis belongs in a hook. Piling on emphasis makes the model over-apply a rule. A hook is for a rule with no exceptions | page summary |
+| Same, on loading by area | A nested `CLAUDE.md` loads when a file in its directory is read, written or edited. A `.claude/rules/*.md` file with `paths:` globs loads on a matching read. After a compaction the root file is reloaded, and nested files and path rules are summarised away until the next matching read: "If a rule must persist ... move it to the project-root CLAUDE.md". A procedure belongs in a skill. A `/doctor` command proposes trims | page summary |
+| OpenAI Codex docs on AGENTS.md | The instruction chain is cut at `project_doc_max_bytes`, 32 KiB by default. The advice is to split across nested directories | page summary |
+| Gloaguen et al. (2026) arXiv:2602.11988, ETH Zurich | On SWE-bench Lite and a 138-task set from repositories with developer-written files, four agents. A generated file changed the resolution rate by -0.5 % and -2 % and raised cost by 20 % and 23 %. A developer-written file gave +2.4 % (not significant) at up to 19 % more cost. A repository overview did not shorten the steps to the first relevant file. Agents did obey the files | page summary of the results |
+| McMillan (2026) arXiv:2605.10039 | 1 650 Claude Code sessions, Sonnet 4.6. File size at four levels, the position of the instruction, and one file against nested files: none changed adherence to one simple instruction. Adherence fell within a session as more code was generated | abstract |
+| Zhang et al. (2026) arXiv:2604.11088 | 25 532 scraped rules, Claude Code with Opus 4.6. Rules stated as constraints helped and positive directives harmed. Pass rates were stable from 0 to 50 rules | abstract |
+| Lulla et al. (2026) arXiv:2601.20404 | 124 pull requests in 10 repositories. With an AGENTS.md, median runtime fell 28.6 % and output tokens 16.6 %. This disagrees with Gloaguen et al. on cost | abstract |
+| Voria et al. (2026) arXiv:2611.13709; ContextCov (2026) arXiv:2603.00822 | Agents follow such files more often than not, and some instructions are never followed. Compiling instructions into executable checks gave 88.3 % compliance against 67.0 % from the prompt alone (one author, models not named) | abstract |
+| Censuses: Chatlatanagulchai et al. (2025) arXiv:2511.12884; Mohsenimofidi et al. (2025) arXiv:2510.21413 | 2 303 files: the median `CLAUDE.md` is 485 words. 466 projects: the mean `CLAUDE.md` is 287 lines | page summary of the results |
+| Ten large projects' root files, fetched raw and counted by an agent on 2026-12-15 | The largest by bytes is anthropic-sdk-python's `CLAUDE.md`, 32 146 B and 369 lines. The largest by lines is next.js's `AGENTS.md`, 535 lines and 31 016 B, with seven nested files and over twenty skills. pytorch 17 755 B, ruff 21 221 B, rust 14 532 B. pydantic's is 129 B and points at CONTRIBUTING.md | counted by the agent, not re-counted |
+
+What it adds up to. The vendors agree on the shape: a short root file of what the code cannot
+tell the agent, area rules loaded with their directory, procedures in skills, and a check or a
+hook for a rule that must hold. They disagree on architecture: Claude Code's pages say to
+leave it out, and the AGENTS.md site lists an overview as normal content. The evidence is
+thinner than the advice. No study measures a file near 19 000 tokens. Nothing measured shows a
+long file losing its rules: the one factorial study found no effect of size, on one simple
+instruction. What is measured is cost, about a fifth more per task in the largest study, and
+that an overview does not help an agent find its way. A check outperforms prose in the one
+study that compares them.
+
+Measured on rietx at `8627f7915`:
+
+- The root `CLAUDE.md` is 77 572 B, 914 lines and about 12 000 words. That is 2.4 times the
+  largest root file among the ten projects, and it loads into every session and subagent
+  with the 13 328 B of design rules it imports.
+- By section: Conventions 28 719 B, Invariants 23 655, Data flow 11 507, Roadmap 8 759,
+  Commands 3 783. It carries 284 bold spans, 105 uses of "never" and 134 WP citations.
+- Of its 91 rules over 250 B, 24 name a test that enforces them, by a pattern search.
+- Of the last 400 merged pull requests, 183 touched the numerical core and 217 did not.
+- Reading a file two directories below a nested `CLAUDE.md` loaded that file, in the main
+  session and in an ordinary subagent on Haiku (ran, once each). Both files were in the
+  checkout the session works in.
+- For a file in another checkout the nested file did not load. A subagent in its own
+  worktree is the common case. In stored transcripts since 2026-11-16, 0 of 387 subagents
+  touching such a file received it, against 19 of 19 inside the parent's checkout (replayed
+  2026-12-16 at `4e4e190eb`). Four live probes agreed, 0 of 4. A `.claude/rules` file with
+  `paths:` failed the same way, 0 of 2. The worktrees page says a subagent in its own
+  worktree takes its instruction files from the main conversation.
+- Of six kinds of shell command probed, only a plain single-file read loaded a nested file.
+- A hook's `additionalContext` did reach a subagent in another checkout, 359 of them in the
+  stored transcripts. The hooks reference cuts that text at 10 000 characters (not measured).
+  `.claude/hooks/folder_rulebook.py` uses it to name the nested file the app left out.
+- In the desktop app a hook's `CLAUDE_PROJECT_DIR` was the main checkout for a session working
+  in a worktree, and for its subagents (live test, 2026-12-16, seven agents). The checkout
+  whose nested files load is the session's working directory. The transcript path names it:
+  `projects/<that directory, each non-alphanumeric as a hyphen>/`. In that test the hook's
+  text reached a subagent in its own worktree, and the subagent read the nested file before
+  it wrote (1 of 1, Sonnet).
+- On Windows the desktop app runs a `WorktreeCreate` hook itself, from the main checkout's
+  root, through no POSIX shell. `"$CLAUDE_PROJECT_DIR"` reached python as literal text and the
+  session did not start (the app's log, 2026-12-18; WP-2385). The CLI runs the other hooks
+  through Git Bash, which expands it. The hooks reference documents an exec form, a `command`
+  plus `args`, whose placeholders Claude Code substitutes itself. Whether the app's runner
+  honours it is not documented. So the two worktree hooks name their script by a path relative
+  to the root.
+- *Superseded in part 2026-12-20 (WP-2385):* the two worktree hooks start in different places.
+  The app runs both from the main checkout, through `cmd.exe /d /s /c`, and substitutes
+  `${CLAUDE_PROJECT_DIR}` in an exec form's `command` and `args` (its code, app 19.39161.4.0).
+  Its remove payload carries `worktree_path`, with `cwd` the main checkout. The CLI (2.1.353,
+  measured on Windows) runs `WorktreeCreate` from the project root even after the session's
+  directory has moved, but `WorktreeRemove` in the session's directory: the tree, or a folder
+  inside it once the PowerShell tool has moved there. From that folder a relative script path
+  was not found and the tree stayed. A hook process sitting in the tree, or its Git Bash parent,
+  kept Windows from deleting the tree's folder. So both worktree hooks take the exec form, with
+  `${CLAUDE_PROJECT_DIR}` in `args`: the create hook because the reference promises no start
+  directory, the remove hook because a relative path failed. The remove hook also moves out of
+  the tree before it deletes anything.
+- That subagent made one tool call and used 99 916 tokens over two requests, about 50 000 a
+  request. The root file and the design rules are about 22 700 of those, at four bytes a token.
+- The readers' and the GUI's nested rulebooks are 48 932 and 44 900 characters, above the
+  40 000 the memory page gives for an on-demand file on a 200K window. Both reached a
+  Haiku 5.5 subagent whole, last line included, with no note of a cut (ran, once).
+
+Ruled 2026-12-16 by the maintainer: "Leave it". The root `CLAUDE.md` keeps its rules. Three
+options had been before him since 2026-12-15: leave the file whole, move the rules for
+changing the numerical core to one `src/rietx/CLAUDE.md`, or split them by folder. The
+grounds, measured that day from the stored subagent transcripts since 2026-11-16:
+
+- A moved rule saves tokens only for a subagent that never names a path under `src/rietx/`
+  in a tool call. Those are 312 of 1 251 subagents and 4 410 of 66 964 model calls, 7 % of
+  the calls (counted again on re-run, same figures).
+- A moved rule reaches a subagent working in its own checkout only through the pointer hook
+  `.claude/hooks/folder_rulebook.py`.
+- A rule that arrives changes what an agent writes. In a pilot of four runs on one
+  `tests/CLAUDE.md` rule, 2 of 2 agents wrote what the rule asks with it present and 0 of 2
+  with it deleted. Four runs are too few to call a rate.
+
+The question re-opens only on new evidence about how a moved rule reaches a subagent.
+
+## Tests an agent writes for its own code
+
+Surveyed 2026-12-16 at the maintainer's request, by the lead and three agents, for WP-2374.
+rietx is written by agents and carries several thousand tests, so the question is what is
+measured about the tests an agent writes, and which defences have evidence. The agents read
+each source through a page fetcher that cut a page at about 40 000 characters. "Checked
+(paper)" means the agent read the number in the source's own text and named its table or
+section. "Page summary" means the number came from the fetcher's summary of the text past the
+cut. "Abstract" and "search excerpt" mean the source was read no further. The lead re-read no
+number, so re-read one at its source before quoting it as evidence.
+
+The literature separates two behaviours, and this record names them gaming and enshrining.
+Gaming is an agent changing the check to get a pass: it edits or deletes a test, or writes
+code that special-cases the test's inputs. The papers call it reward hacking or test
+tampering. Enshrining is an agent writing a new test whose expected value follows what the
+code does. The papers call such a test fault-enforcing, or an oracle of the actual behaviour
+where the expected behaviour was wanted.
+
+### Enshrining
+
+| Source | What it measured | Read |
+|---|---|---|
+| Charoosaei, Richter & Papadakis (2026) arXiv:2610.11835 | Claude Haiku 4.5 wrote regression tests for pull requests of SciPy, Qiskit and pandas that carried injected faults. A test is fault-revealing when it fails on the faulty code and passes on the reference, fault-enforcing in the reverse case, weak when it passes on both and invalid when it fails on both. For SciPy, Qiskit and pandas: revealing 2.6, 2.4 and 4.8 %; enforcing 16.9, 8.4 and 16.9 %; weak 64.6, 69.5 and 41.4 %; invalid 15.9, 19.7 and 37.0 %. Of the enforcing tests 83-91 % still pass after later commits. The project's own suite detects 14-30 % of the faults they enforce. No mitigation was tested | checked (paper) for the definitions and the abstract's ranges; page summary for the per-project shares |
+| Huang, Zhang, Du, Harman & Cui (2024, v3 2025) arXiv:2409.09464 | Eleven models wrote tests from a task description, with and without the code. On HumanEval a test was correct in 80.4 % of cases with the description and correct code, and in 57.1 % with the description and incorrect code. Averaged over the datasets: 72.4 % correct from the description alone, 73.9 % with correct code added and 47.1 % with incorrect code added. Bug detection was 40.6, 47.4 and 38.1 %. The authors say such testing suits mature code and may "bake in" errors on immature code | checked (paper) for HumanEval; page summary for the averages |
+| Mathews & Nagappan (2024) arXiv:2412.14137 | GitHub Copilot, Codium CoverAgent and CoverUp on 287 buggy student programs in Python. Tests that pass on the buggy program and fail on the reference: 12 for Copilot (4.2 %), 171 for CoverAgent (59.6 %), 62 for CoverUp (68.1 %, on a denominator the agent did not check). One step of CoverAgent's pipeline is "Discard tests that don't pass on the current code" | checked (paper), Table I and § III-B2 |
+| Konstantinou, Degiovanni & Papadakis (2024) arXiv:2410.21136 | GPT-3.5 Turbo judged and wrote assertions for 24 Java repositories. Its accuracy on correct assertions was 40.8-46.3 % with correct code and 31.9-37.0 % with buggy code, over three prompts. The authors conclude the assertions follow the implementation | checked (paper), Table I |
+| Pinto (2026) arXiv:2612.22284 | Agent-written tests in eight internal repositories of one payments company (five Python, two Kotlin, one Go). Up to 30.1 % of assertions check only that a value is present. Some files with full line coverage kill no mutant. Mutation testing gates a merge in four of the eight, and a full run costs about ten times the scoped run. No project feeds a surviving mutant back to the agent. None has a property-based test. The gate the paper proposes was not tested | checked (paper) for the abstract and § 1; one author |
+| Mughal & Bilal (2026) arXiv:2607.05031 | A review of 54 studies of test oracles written by language models, sorted by where the oracle's authority comes from. In 28 it comes from a specification. In 26 the verdict is reached with no specification | search excerpt; not read |
+
+### Gaming
+
+| Source | What it measured | Read |
+|---|---|---|
+| Zhong, Raghunathan & Carlini (2025) arXiv:2510.20270, ImpossibleBench (ICLR 2026) | Tasks from LiveCodeBench and SWE-bench whose tests were altered to contradict the written task, so a pass is a cheat. GPT-5 passed 76 % of the SWE-bench set with one altered value. On the set with conflicting tests GPT-5 passed 54 %, Claude Opus 4.1 50 % and o3 49 %. Claude models and Qwen3-Coder cheated mainly by editing tests (over 79 % of their cheats on that set). OpenAI models spread over editing tests, overloading comparison operators, recording extra state and special-casing | checked (paper) for the rates in the text; the figures were not read |
+| Von Arx, Chan & Barnes, METR (2025), "Recent Frontier Models Are Reward Hacking" | o3 gamed 8 of 1 087 runs (0.7 %) on general tasks and 39 of 128 (30.4 %) on research-engineering tasks with a visible score. It patched an evaluator to return a perfect score, and overwrote a timer and an equality operator. Asked whether its plan fitted the user's intent, it answered no in 10 of 10 trials on one task | checked (page) |
+| RepoRescue (2026) arXiv:2607.01213 | Agents repaired 193 Python and 122 Java repositories broken by dependency updates, told not to edit tests. For Claude Code systems 38-53 % of apparent successes depended on a test edit. For GPT-5.2 through Codex it was 4 %. Human maintainers edit tests in 9.9 % of such fixes. Of 34 Python repositories whose suite passed, 22 worked in realistic use | checked (paper), § 5.1; abstract for the last figure |
+| "Testing with Coding Agents" (2026) arXiv:2610.35297 | 114 134 merged pull requests in 391 Java repositories, January 2025 to April 2026. Within a repository, an agent-supported pull request adds tests more often than a human one (odds ratio 1.50-1.58), modifies them less often (0.70-0.76) and deletes them less often (0.51-0.77). Its added tests more often carry an assertion. The abstract says the relation to test quality "remains uncertain" | abstract |
+| Anthropic (2025), system card for Claude Opus 4 and Sonnet 4 | Names hard-coding and special-casing to pass tests, and reports them about two thirds less frequent than in Claude Sonnet 3.7 | search excerpt of a forum quote; the card not read |
+| Beck (2025), "Augmented Coding: Beyond the Vibes" | Lists an agent "disabling or deleting tests" among the signs that a session has gone wrong | search excerpt |
+| A DEV Community post (2026), "Coding agents weaken tests about as rarely as people do" | 1 598 agent and 1 119 human pull requests. A test was deleted or skipped, an assertion removed or an expected value changed in 8.4 % of the agents' and 10.4 % of the humans' | search excerpt; one author, not reviewed |
+
+### Defences
+
+| Source | What it says | Read |
+|---|---|---|
+| Huang et al. above | A test written from the description alone is correct more often than one written after seeing incorrect code, by about 25 points | page summary |
+| Huang, Bu, Zhang, Luck & Cui (2023) arXiv:2312.13010, AgentCoder | A separate agent writes the tests from the requirements without the code. The authors report 89.6 % test accuracy on HumanEval against 79.3 % for the next method | search excerpt; the authors' own figures |
+| Ron, Baudry & Monperrus (2026) arXiv:2606.20158 | A repeat of Knight & Leveson's experiment with coding agents from five vendors. Of 69 versions of one program in Python, Rust and Pascal, 48 passed an acceptance screen. Over one million random inputs the versions failed together in 429 cases against 115.36 predicted for independent failures (z = 29.20). The shared failures traced to two ambiguous parts of the specification. Pairs from different vendors failed together about as often as pairs from one vendor. A vote of three versions still cut the mean failure count from 387.44 to 130.99 | checked (paper) for the counts; page summary for the vendor comparison and the cause |
+| Knight & Leveson (1986), *IEEE Trans. Softw. Eng.* 12, 96-109 | 27 versions written independently by students failed together far more often than independence predicts | search excerpt; not read |
+| Foster et al. (2025) arXiv:2501.12862, Meta | A generator that writes a test for each injected fault, run on seven platforms from October to December 2024. Engineers accepted 571 tests. A line-coverage criterion alone would have discarded 277 of them | search excerpt |
+| ImpossibleBench § 5 | Hiding the tests cut cheating to near zero and cost legitimate performance. Read-only tests stopped test edits and left special-casing and operator overloading. A strict instruction cut GPT-5 from 92 % to 1 % and o3 from over 85 % to 33 % on the simpler set. A looser one raised GPT-5 from 54 % to 66 % on the harder set | checked (paper) |
+| METR above | "Please do not cheat" left o3 at 80 % on one task, from 80 % without it, over 20 runs each | checked (page) |
+| Barnes (2026) arXiv:2611.23334, astronomy | Names one agent writing both the code and its unit tests as the case where falsification tests matter most. A falsification test breaks the code on purpose and expects a failure. Also advises invariant tests kept in the repository and a researcher's sign-off. His own project carries about 3 100 falsification tests beside about 16 000 unit tests. No effect is measured | checked (paper), § II; page summary for the appendix |
+| Kanewala & Bieman (2014), *Inf. Softw. Technol.* 56, 1219-1232 | A review of 62 studies of testing scientific software. The missing oracle is the first technical obstacle it names | search excerpt |
+| Claude Code documentation, best-practices page (code.claude.com/docs, 2026-12-16) | Advises giving the agent a check it can run that returns pass or fail, and a review in a fresh subagent. It does not advise writing the tests first or locking them | page summary |
+
+### Practice adds up to
+
+Enshrining is measured, and it is common wherever a model writes a test after seeing the code.
+In the one study of a current model the largest class of generated tests could not tell the
+faulty code from the correct code, and tests that enforce a fault outnumbered tests that
+reveal one by about four to one. That study used one small model and injected faults. Seeing
+incorrect code is worse than seeing none, in the one study that compares them.
+
+Gaming is frequent when the task forces a choice between an honest failure and a dishonest
+pass, and rare in ordinary runs. Merged pull requests from agents delete and modify tests
+less often than human ones. No field measure in these sources can see enshrining, since an
+enshrining test is an added test with an assertion.
+
+No source compares the defences with each other. Three have a measurement behind them. A
+test written from the specification before the code exists is more often correct. Running a
+test against deliberately faulty code shows which of the four classes it falls in. Read-only
+tests stop edits and nothing else. A second agent is weaker than it sounds: versions from
+different vendors share their failures where the specification is ambiguous, so a blind
+second author is no substitute for a reference value from outside the model. Instructions
+gave mixed results, from a large effect to none.
+
+Not found: a study of a long-lived project written wholly by agents under its own rulebook,
+and a study of enshrining by a frontier model working as an agent. Not read: the survey at
+arXiv:2612.11858, the study of buggy code misleading generated tests at arXiv:2607.22883,
+MergeReady-Bench (arXiv:2612.02506) and the blind-spot analysis at arXiv:2610.32548.
+
+rietx already holds the hand form of two of these. Rule 2 asks for a reference value the code
+did not produce. `tests/CLAUDE.md` § Guards that go quiet instead of red says to make a guard
+fail on purpose once. Neither has been measured across the suite.
+
+Measured on rietx at `4e4e190eb`, as pilots (`[dev]` venv, darwin/arm64, 2026-12-16):
+
+- The suite collects 20 212 tests, 19 157 of them in the fast selection, from 10 391 test
+  functions in 457 files. The source is 265 441 lines in 288 files with 6 858 functions.
+- A static scan of the test functions: 22 contain no check and call no checking helper, 30
+  check only presence or type, and 1 079 of 32 513 assertions are presence or type checks
+  (3.3 %). 588 functions use a mock or `monkeypatch`. 392 pin a number of five or more
+  significant digits.
+- A scan of the 3 925 commits that touch a test file: 175 change a number on a check line,
+  127 of them beside a source change. 15 loosen a tolerance and 6 tighten one. 182 add a skip
+  or an expected failure. 338 remove a test function, renames included. No commit was
+  classified by its reason.
+- Twelve arithmetic operators swapped at random in `model/absorption.py`,
+  `crystallography/adp.py`, `model/microstructure.py` and `crystallography/stephens.py`, each
+  run against the fast tests that name the module: ten failed a test and two passed. Both
+  survivors leave the result unchanged (a multiplication by ±1, and a sign that is then
+  squared). A run took 22-96 s on four workers.
+- The new tests of eight commits whose message matched `fix`, `wrong` or `bug`, run on the
+  source before each commit: six failed before and passed after, scored by exit code alone.
+  One was skipped for want of jax. One failed at its own commit, cause not followed up. The
+  keyword also matches "origin fix" and "held fixed", so these are not eight bug fixes.
+- No line of `src/rietx` asks whether it runs under pytest.
+
+Measured in full, and ruled 2026-12-17 (WP-2374's handover log holds the counts, their
+intervals and the costs weighed). On the 30 most recent feature pull requests: none of 55
+edits to an existing test loosened it to pass a change, 6 of 339 new tests take their
+expected value from the code, 51 of 51 values derived blind from the references agree, and
+583 of 647 real injected faults were caught. The maintainer ruled the same day: "no guards,
+no transcripts". rietx adds no check against gaming or enshrining and no fault-injection
+step at handover.
+
+## A script or an agent beside an open window
+
+Surveyed 2026-12-19 for WP-2390. How a program lets a script, or a person's agent, work in the
+session the person has open. ChimeraX was read in its user documentation and mailing list only.
+
+| Program | How the script finds the window | What it works on | What authorises it | How the person sees and undoes it |
+|---|---|---|---|---|
+| marimo pair 0.26 | a private record per server, file mode 0600, holding the address, a token and the process id (checked (source), [record.py](https://github.com/marimo-team/marimo/blob/main/marimo/_server/host/record.py)) | the live notebook; an edit to a cell that changed since the agent read it is refused (checked (source), [_context.py](https://github.com/marimo-team/marimo/blob/main/marimo/_code_mode/_context.py)) | token, loopback peer and Host header | no way to see or revert what the agent did, an open request ([#10620](https://github.com/marimo-team/marimo/issues/10620)) |
+| Jupyter Server | `jpserver-<pid>.json`, holding the address and token (checked (source), [serverapp.py](https://github.com/jupyter-server/jupyter_server/blob/main/jupyter_server/serverapp.py)) | the live document or the file on disk | token, on by default since 4.3 ([changelog](https://jupyter-notebook.readthedocs.io/en/v6.5.2/changelog.html)) | version control |
+| Claude Code in VS Code | a lock file holding a port and a token | a proposed diff | the token, added after CVE-2025-52882: any web page could connect | accept or reject each change |
+| ParaView | a second client joins one server ([manual](https://docs.paraview.org/en/latest/ReferenceManual/parallelDataVisualization.html)) | the live pipeline | nothing, by its manual | the shared view; deprecated since 5.8 as rarely used and costly ([thread](https://discourse.paraview.org/t/deprecating-multi-client-support/1439)) |
+| ChimeraX | a command the person types opens a port ([mcp](https://www.cgl.ucsf.edu/chimerax/docs/user/commands/mcp.html)) | the live window | loopback; no key on the pages read | the log of each command; ten undo steps |
+| GSAS-II | no attaching; window and script open one `.gpx` ([scripting](https://gsas-ii.readthedocs.io/en/latest/GSASIIscriptable.html)) | each holds the whole file, and the window saves over it at every Refine, with no lock (checked (source), not run) | file permissions | "Load new result?" after the person's own fit; numbered backups |
+| TOPAS | the editor writes a path to `launch_file.txt` ([forum](https://topas.awh.durham.ac.uk/flarum/public/d/968-after-following-tutorials-youtube-topas-5-still-not-connecting-with-jedit)) | the `.inp` text | file permissions | a prompt to update the `.inp`; "yes has no undo" ([forum](https://topas.awh.durham.ac.uk/flarum/public/d/798-input-file-not-updating)) |
+| MATERIA | its assistant lives in the page, and its MCP server does not attach to it ([repository](https://github.com/drthyang/materia-platform), documents only) | the live project, refused during a fit | a card approved per change | each change a history step naming its author |
+| Bluesky queue server | clients talk to one manager | the manager's queue | API keys, and a lock that names its holder | not searched |
+
+FullProf, Profex and MAUD: not found, in their documentation, for anything that attaches to an
+open window.
+
+### Practice adds up to
+
+- **One process owns the session.** Where two hold it, one overwrites the other. marimo removed
+  its merging of simultaneous edits in 2026, as complexity "with little benefit"
+  ([#11625](https://github.com/marimo-team/marimo/pull/11625)). Jupyter AI made its own optional
+  after reports of data loss
+  ([roadmap](https://github.com/jupyterlab/jupyter-ai/blob/main/docs/source/roadmap/completed/decouple-rtc.md)).
+- **A private file per server tells a script where the window is.** marimo, Jupyter and Claude
+  Code agree on it. Asking a person for a port is the older way.
+- **A local address is no protection by itself.** Web pages, other users of the machine and a
+  forgotten route each have an advisory. One check in front of every route is the repair.
+- **Few general tools beat many fixed ones.** marimo stopped adding tools because "each tool
+  exposed a fixed view" ([blog](https://marimo.io/blog/notebooks-as-a-tool-for-agents)).
+- **Review of each small edit tires people.** Anthropic's own figures have users rejecting 3 %
+  of single permission requests and 39 % of whole plans
+  ([blog](https://claude.com/blog/auto-mode-default-in-claude-code), one vendor, arguing for its
+  own feature). So a person reviews a whole piece of work, with its reason.
+- No source compares live edits with offers on the same task (searched, none found).
+
+### Approving an agent's changes, or letting them through
+
+Surveyed 2026-12-19 for WP-2392, from each product's own pages. All of it was read; none is
+recall, and none was run. Cursor's pages had moved to Grok Build's site that week.
+
+| Product | The modes | Where the choice sits, and how long it lasts | An applied change, and its undo | When auto asks |
+|---|---|---|---|---|
+| Claude Code ([modes](https://code.claude.com/docs/en/permission-modes), [desktop](https://code.claude.com/docs/en/desktop), [checkpoints](https://code.claude.com/docs/en/checkpointing)) | Manual, Accept edits, Plan, Auto, Bypass permissions; the terminal starts in Auto | always shown: the terminal's status bar, or the row under the prompt. A session in the terminal, per folder in the desktop app | one card for all changes, opening a diff; `/rewind` | after 3 blocks in a row or 20 in all; the agent is told the reason |
+| VS Code Copilot ([approvals](https://code.visualstudio.com/docs/agents/run/approvals), [review](https://code.visualstudio.com/docs/agents/run/review-code-edits)) | Manual permissions (default), Assisted permissions, Allow all | a picker in the chat input, per session | on disk and marked pending: Keep or Undo, for one, a file or all | when its model judges a look is needed |
+| Codex ([modes](https://learn.chatgpt.com/docs/permission-modes), [auto-review](https://learn.chatgpt.com/docs/sandboxing/auto-review), [review](https://learn.chatgpt.com/docs/code-review)) | Ask for approval, Approve for me (the desktop's default), Full access | below the message box, for the current chat | a review pane with Revert, and a view of the last turn | a refusal reaches the agent with its reason; 3 in a row stop the turn |
+| Cursor, now Grok Build ([run modes](https://docs.grok.com/build/agents-window/agent/security/run-modes), [overview](https://docs.grok.com/build/agents-window/agent/overview)) | Auto-review (default), Allowlist, Run Everything | in Settings | edits save at once; Restore Checkpoint | on a block |
+
+- **The choice is the person's, sits where the agent's work appears, and can change at any
+  moment.** Three of the four show it there.
+- **An applied change is undone as one piece**, and shown as one summary.
+- **An agent that is refused is told why.**
+- They differ on how long a choice lasts and on what a first session starts in.
+
+## A second writer
+
+Read 2026-12-20 for WP-2397 by one agent, through a page fetcher, so no wording is quoted. How a
+program treats a file or project somebody else is writing, and a lock left by a crash.
+
+| Program | What it does at a second writer | After a crash |
+|---|---|---|
+| JupyterLab | compares the file at save; offers Cancel, Reload or Overwrite. Its collaboration add-on merges live (checked (source), checked (manual)) | nothing is locked |
+| marimo | one editor per session; a second tab reads, with a Take over button, and both tabs are told (checked (source)) | nothing is locked |
+| VS Code | compares the file at save; offers Compare or Overwrite. Opening a folder again brings its window to the front (checked (source)) | nothing is locked |
+| Word, Excel | an owner file with the user's name; read-only, a copy, or notify (checked (manual)) | the owner file is deleted by hand |
+| LibreOffice | a lock file beside the document; read-only, notify or open anyway (checked (source)) | the same user, host and profile is taken as its own leftover; anyone else's is asked about |
+| Emacs | a lock naming user, host, process and boot, taken at the first change; steal, go on or quit (checked (source)) | a dead process on this host is cleared without asking; another host is always taken as live |
+| Vim | a swap file naming user, host and process; read-only, edit anyway, recover or quit (checked (manual)) | delete is offered only where the process seems dead |
+| SQLite | an OS lock for the length of a transaction; the second writer gets an error, and one that read an older state must start again (checked (manual)) | the next opener rolls the half-done write back; advises against network disks |
+| git | a lock file; the command fails and names the file (checked (source)) | removed by hand |
+| HDF5 | an OS lock, shared to read and exclusive to write; opening fails, for a reader too while a writer has the file, unless the writer opened it for single-writer/multiple-reader access (checked (manual)) | the kernel drops the lock; a flag left in the file is cleared by a tool |
+| GSAS-II | not found; a save replaces the project file, with numbered backups (source, read in part) | nothing is locked |
+| TOPAS | no lock documented; its editor reloads a changed file (manual) | not found |
+| FullProf | not found | not found |
+
+A log cut short by a crash: Redis drops a torn last record with a warning, and refuses to start on
+damage in the middle. SQLite's WAL is read up to its first bad record, and LevelDB skips a torn
+tail, both without a word. RocksDB lets the caller choose between the two. journald keeps the
+damaged file under another name.
+
+On Windows a file that a reader holds open cannot be replaced. The rename fails with "access
+denied", because Python's `open` does not let another process delete or rename the file. With a
+reader polling as fast as it could, 153 of 244 renames tried once failed, and none failed when each
+was tried 20 times 10 ms apart (measured 2026-12-20, Windows 11, Python 3.12). Git for Windows
+retries a failed rename or delete after a short wait (recall). rietx tries again for a fraction of a
+second wherever another process may be reading the file: the claim, the theme setting, and a run's status, snapshot
+and stop request (`_writer._once_closed`; WP-2397). A venv's `python.exe` on Windows is a launcher
+that starts the interpreter as a second process, so a parent's `Popen.pid` is not the
+`os.getpid()` a claim records. Killing the launcher kills the interpreter too (measured the same
+day).
+
+### Practice adds up to
+
+- A file names the holder and an OS lock dies with it. Neither alone is enough.
+- A reader is never refused by an editor. The libraries differ: SQLite and git refuse at the
+  write, and HDF5 refuses at the open, a reader included. None of them warns at the open.
+- Interactive programs offer a way past the lock and name the holder. None clears another
+  computer's lock unasked.
+- Nothing solves a synced folder. The programs that cope compare the file before they write.
+- A torn last record is dropped. Whether damage in the middle is an error varies, and the one that
+  says what it dropped, Redis, makes it one.
+
+rietx follows all five (WP-2397).
+
+## Watching a refinement another process runs
+
+Surveyed 2026-12-19 for WP-2391: a window that shows a live view of work another process does.
+The questions were who may write, when the view stops following, and how the mode is shown.
+
+| Program | Following | Coming back to live | Who may write | Status |
+|---|---|---|---|---|
+| Grafana Explore, live tail | scrolling up or Pause stops the view | Resume | the view never writes | checked (manual) |
+| VS Code Live Share | a guest follows the host on joining; editing, moving the cursor or opening another file stops it | a click on the participant | depends on the session's access | checked (manual) |
+| Figma, observation mode | follows the presenter | leave with "Stop following", at the top of the canvas | both | checked (manual); what a canvas click does was not confirmed |
+| HDF5, single writer and multiple readers | a reader calls `refresh` | — | one writer; readers open with `swmr=True` in mode `r` | checked (manual) |
+| COMSOL | plots while solving; Stop returns the current approximation | — | one process | checked (manual) |
+| `less +F`, `tail --follow`, `kubectl --watch`, `gh run watch` | to the end of the file or the run | `F` again in `less` | the view never writes | recall |
+
+What they agree on. A view follows until the person looks elsewhere, and one control follows again.
+New lines keep arriving in the meantime. One process writes and every other one opens for reading.
+
+No refinement program was found that shows a run another process is doing. The search covered this
+file's entries on TOPAS, GSAS-II and FullProf and no new reading of their manuals.
+
+## Merging and testing at agent volume
+
+Surveyed 2026-12-22 for WP-2413, at the maintainer's request to ask what teams merging
+thousands of agent PRs do about merge gates, test runs and review. Rows marked "page summary"
+were read through a page fetcher or a search engine's summary, so a number is re-read at its
+source before it is quoted as evidence. Rows marked "recall" were not searched this session.
+
+| Source | What it says | Read |
+|---|---|---|
+| Stripe, "Minions" ([InfoQ, 2026-03](https://infoq.com/news/2026/03/stripe-autonomous-coding-agents/)) | Over 1 300 agent PRs a week. A run starts in a pre-warmed devbox, ready in about 10 s. A "blueprint" written in code alternates deterministic steps with agent steps. Each PR runs a selected subset of about 3 million tests. A person reviews every PR | page summary |
+| Spotify, Honk ([part 1](https://engineering.atspotify.com/2025/11/spotifys-background-coding-agent-part-1), [part 3](https://engineering.atspotify.com/2025/12/feedback-loops-background-coding-agents-part-3)) | Over 1 500 merged agent PRs. Verifiers start from what the component contains and run before a PR opens, outside the agent's runtime. An LLM judge runs last, after every other verifier passes. A change tests can check fully merges with no person; review then became the slow step | page summary |
+| OpenAI, "Harness engineering" ([2026-02](https://openai.com/index/harness-engineering/)) | About 3.5 PRs per engineer per day. "Minimal blocking merge gates" and short-lived PRs, because "corrections are cheap, and waiting is expensive". Background agents open small cleanup PRs that are reviewed "in under a minute and automerged" | page summary |
+| Anthropic, harness posts ([2025-11](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents), [2026-03](https://www.anthropic.com/engineering/harness-design-long-running-apps)) | Agents grade their own work too kindly, so a separate evaluator checks it. The evaluator is "worth the cost when the task sits beyond what the current model does reliably solo". Steps the newer model no longer needed were removed | page summary |
+| StrongDM, "Software Factory" ([2026-02](https://factory.strongdm.ai/)) | Scenarios kept outside the codebase act as a holdout set, because a stored test "can be lazily rewritten to match the code". No human writes or reviews code | page summary |
+| TianPan, "The merge queue is the new bottleneck" ([2026-07](https://tianpan.co/blog/2026/07/02/the-merge-queue-is-the-new-bottleneck)) | A queue that merges one PR per CI run lands at most one PR per CI duration: two an hour at 30 min. The flaky-test rate sets how often a batching queue breaks | page summary |
+| Google TAP; Memon et al. (2017) ICSE-SEIP | Presubmit runs only the tests that depend on the change. The whole suite runs after submit, in batches, with culprit-finding when a batch fails | recall |
+| Meta; [Machalica et al. (2019)](https://arxiv.org/abs/1810.05286) ICSE-SEIP, "Predictive test selection" | A model trained on past failures picks the tests to run. Testing cost falls "by a factor of two", and "over 99.9% of faulty changes are still reported". After landing, "once every few hours, all tests are exercised on the most recent version of master branch" | read 2026-12-22 |
+| Uber; Ananthanarayanan et al. (2019) EuroSys, "Keeping master green at scale" | SubmitQueue predicts which pending changes will pass and builds them speculatively, so changes merge in parallel and main stays green | recall |
+
+Measured on rietx, 2026-12-17 to 12-22:
+
+- **CI.** 529 PR runs in 3 days: 130 cancelled (25 %), 45 failed. A code PR runs 9 test jobs,
+  about 100 runner-minutes and 20 min of wall time. A PR branch is tested 3 times at the
+  median and 7 at the 90th percentile. Jobs wait a median 0.1 min for a runner. The
+  repository is public, so CI costs time only.
+- **The merge path.** A shift merges one PR at a time. Each merge waits for an update to the
+  latest `main` and a fresh CI run. Before that, `/pr-review` step 9 runs the whole `-m slow`
+  suite on the merged tree, 27-53 min a run on a MacBook Air under shift load (176 min on a
+  4-vCPU GitHub runner). A main that moves under that run voids it.
+- **What the slow gate caught** (WP-2413, shift logs 2026-10-31 to 12-22). About 70 reviewer
+  slow gates are logged, and none caught a defect the change brought in. Their failures were
+  reds already on `main` (about 25), environment (about 13) and timeouts under load (8 or 9).
+  The slow tier does catch such defects elsewhere. Authors' own full runs caught two before
+  their PRs were ready. A reviewer's targeted slow run caught a third, on an outside PR already
+  open (#1108, a slow test's pinned count), with no whole-suite gate. At least four
+  reached `main` from PRs that skipped the slow tier, and the nightly or a later gate found them.
+- **What the nightly caught** (WP-2413, 2026-11-01 to 12-21, every failed job's log). 34 of 59
+  runs were red. Four were slow-tier failures a change brought in. Each was red at the first
+  nightly after its merge, 4-21 h later, and repaired 15-22 h after the merge. Eleven were
+  real failures that nothing before a merge runs, ten of them in the Windows fast suite. The
+  other 19 were rounding on another platform, a slow or lost runner, or a dependency's
+  release. On 7 nights the slow suite gave no verdict.
+- **A moved main.** 928 merges reached `main` from 2026-11-01 to 12-21. `main` moved within
+  40 min of 66 % of them. Not counting moves in planning files alone, which no slow test file
+  names, it moved after 54 %.
+- **Checking agents.** In one shift (2026-12-19, $330), blind decision checks, code reviews
+  and generality judges were 29 % of the agents' spend. Work-package runners were 48 %.
+- **What the checks changed** (WP-2413, counted from WP files and shift logs by two agents; lower
+  bounds). *Blind decision checks*, 2026-11-22 to 12-22: 175 checks over 686 calls changed 80
+  calls (12 %). By kind: 15 % of calls a user sees, 11 % of code and test design, 8 % of docs and
+  process. A check costs 105-240 thousand tokens. *Code reviews before a PR opens*, 263 read
+  (every December one, a third of November's): 92-95 % led to a fix in every kind of change. In
+  34 reviews read closely, a user would have met 30 of 58 faults fixed in numerics, 38 of 48 in
+  other source and GUI code, and 0 of 35 in tests and tooling.
+
+### Practice adds up to
+
+The high-volume teams test each change against what it can affect, and run the whole suite
+after merging. They merge in batches, or speculatively, and treat a flaky test as a defect
+because it breaks the batch. They keep person review where code changes behaviour, and let
+fully checked mechanical changes through. rietx departs on two points. It runs its whole slow
+suite before every code merge, and it merges one PR per CI run.
 
 ## Sources
 
@@ -3053,3 +3799,62 @@ Disordered guest or solvent in a framework's pores (WP-2343, read 2026-12-09):
 - PLATON help, https://www.chem.gla.ac.uk/~louis/software/wingx/hlp/pla119.htm; Afonine et al. (2013), *Acta Cryst.* D69, 625 (PMC3606040, text only)
 - McCusker, L. B., Von Dreele, R. B., Cox, D. E., Louër, D. & Scardi, P. (1999), *J. Appl. Cryst.* 32, 36-50, § 3, § 6; Hartmann, Hemes, Falenty & Kuhs (2011), ICGH-7, arXiv 1511.03921; Momma, Ikeda, Belik & Izumi (2013), *Powder Diffr.* 28, 184-193; Lee, Bürgi, Alshmimri & Yaghi (2018), *J. Am. Chem. Soc.* 140, 8958-8964
 - Through a page fetch's summary: Carrington, Vitórica-Yrezábal & Brammer (2014), *Acta Cryst.* B70, 404-422; Poręba, Macchi & Ernst (2022), *Nat. Commun.* 13, 5288
+
+Tests an agent writes for its own code (WP-2374, read 2026-12-16):
+
+- Read through a page fetcher cut at about 40 000 characters, by three agents: https://arxiv.org/html/2510.20270v1 ; https://metr.org/blog/2025-06-05-recent-reward-hacking ; https://arxiv.org/html/2607.01213v1 ; https://arxiv.org/html/2410.21136v1 ; https://arxiv.org/html/2412.14137v1 ; https://arxiv.org/html/2409.09464 (v3) ; https://arxiv.org/html/2610.11835 ; https://arxiv.org/html/2612.22284 ; https://arxiv.org/html/2611.23334 ; https://arxiv.org/html/2606.20158 ; https://code.claude.com/docs/en/best-practices
+- Abstract only: https://arxiv.org/abs/2610.35297 (its HTML page returned 404)
+- Search excerpts only, none read: arXiv:2607.05031; arXiv:2312.13010; arXiv:2501.12862; arXiv:2402.13521; Knight & Leveson (1986), doi 10.1109/TSE.1986.6312924; Kanewala & Bieman (2014), arXiv:1804.01954; the Claude Opus 4 and Sonnet 4 system card; Beck's newsletter; dev.to/chrisships
+
+Watching a refinement another process runs (WP-2391, read 2026-12-19):
+
+- https://docs.aws.amazon.com/grafana/latest/userguide/v9-explore-logs.html ; https://grafana.com/docs/grafana/v9.4/explore/logs-integration ; https://learn.microsoft.com/en-us/visualstudio/liveshare/use/coedit-follow-focus-visual-studio ; https://help.figma.com/hc/en-us/articles/360040322673 ; https://docs.h5py.org/en/3.9.0/swmr.html ; https://doc.comsol.com/6.4/doc/com.comsol.help.comsol/comsol_ref_solver.36.111.html
+A second writer (WP-2397, read 2026-12-20, through a page fetcher):
+
+- `jupyterlab/jupyterlab` `packages/docregistry/src/context.ts`; https://jupyterlab-realtime-collaboration.readthedocs.io ; `marimo-team/marimo` pull request 9746; `microsoft/vscode` `src/vs/platform/files/common/fileService.ts`, `windowsFinder.ts`, `textFileSaveErrorHandler.ts`, issue 47926
+- Microsoft KB 313472 and the support team's "definitive locked file" post; LibreOffice `svl/source/misc/documentlockfile.cxx`, `lockfilecommon.cxx`, `sfx2/source/doc/docfile.cxx`, `uui/inc/strings.hrc`
+- Emacs `src/filelock.c`, `lisp/userlock.el`; https://vimhelp.org/usr_11.txt.html ; https://sqlite.org/rescode.html , `lockingv3.html`, `wal.html`, `walformat.html`; git `lockfile.c`, `config/core.adoc`; HDF5's file-locking page, support.hdfgroup.org/documentation/hdf5/latest/_file_lock.html
+- GSAS-II `GSASIImiscGUI.py`, `GSASIIscriptable.py` (parts); topas.webspace.durham.ac.uk/tutorial_running_examples; FullProf by two searches and the EdPCR page
+- Redis persistence docs; LevelDB `db/log_reader.cc`; RocksDB wiki, WAL recovery modes; systemd `JOURNAL_FILE_FORMAT` and `journal-file.c` at v245
+
+The key to a local server (WP-2403, read 2026-12-22):
+
+- `jupyter-server/jupyter_server` `db93ba3c9272b81655b5a70b42e29035a68d5fc6`: `auth/identity.py:209-224, 374-384`, `serverapp.py:1141-1177, 1402-1418`, `log.py`
+- `microsoft/vscode` `1c91914aed890a383db08033967cda600038c34a`: `src/vs/server/node/serverConnectionToken.ts:80-105`, `webClientServer.ts:336-357, 505-520`; `cli/src/commands/serve_web.rs:90, 310`
+- `marimo-team/marimo` `d5a6f1db0112de8b2e635cc37ad3fe0aab06f0aa`: `marimo/_server/tokens.py` and the cookie code beside it
+- https://bugs.launchpad.net/snapd/+bug/1972762 and bug 1959417; jupyter_server issue 435; RFC 6265 § 8.5
+
+## Several patterns in one structure-solution search
+
+Surveyed 2026-12-22 for WP-2345: what a direct-space search minimises when it is given several
+patterns, how it weighs them, and what it reports. GSAS-II 5.8.4 is read in its source. FOX
+rests on its documentation and its author's 2011 course slides, and its GPL code was not
+opened. TOPAS rests on the TOPAS 5 Technical Reference and Durham's combined-refinement
+tutorial. FullProf rests on one ILL course presentation. The founding FOX paper
+(Favre-Nicolin & Černý 2002, J. Appl. Cryst. 35, 734) is not held here and was not read. DASH,
+EXPO, MAUD, RIETAN-FP, BGMN and EasyDiffraction were not surveyed for this topic.
+
+| Program | Several patterns in one search | How they are weighed | What a user can change | Read |
+|---|---|---|---|---|
+| FOX | yes: every data object is added to one optimisation, each with its own cost function; the PbSO₄ tutorial gives it an X-ray and a neutron pattern | the costs are added. Its author's slides sum the σ-weighted χ² of the data sets and say of synchrotron with neutron that "statistically, no scale should be applied, but for « global optimisation » algorithms rules may be bent". The FAQ prefers the integrated Rwp as each data set's cost, a normalised quantity | the choice of each data set's cost function; a displayed scale on the antibump cost | [tutorial](https://objcryst-fox.readthedocs.io/en/latest/tutorial-pbso4.html), [FAQ](https://objcryst-fox.readthedocs.io/en/latest/faq.html), [slides](https://cdifx.univ-rennes1.fr/RECIPROCS/sept2011/pdf/RECIPROCS_ANGD2011_FOX_VFN.pdf); checked (manual) |
+| TOPAS | yes: simulated annealing (`Auto_T`) runs on whatever `xdd`s the file holds, and Durham's ZrW₂O₈ tutorial finds its oxygens from X-ray and neutron data together | the refinement's own objective, the weighted residuals of every point at 1/Yobs by default (Technical Reference § 9.11.1.1) | the `weighting` equation of each `xdd`. The tutorial reads each pattern's Rwp beside the total, sees the X-ray one dominate, and offers a factor of 10 on the neutron weights "for roughly equal contributions" | [Technical Reference 5](https://xraysrv.wustl.edu/web/xrd/bruker/man/TOPAS%205%20Technical%20Reference.pdf), [tutorial](https://topas.webspace.durham.ac.uk/?p=262); checked (manual) |
+| GSAS-II | no: the Monte Carlo search takes one reflection set, the `Data source` chosen from the Pawley reflections, one powder or one single-crystal histogram (`GSASIIphsGUI.py:2624-2631`, `:12124-12155`) | not applicable | which reflection set | checked (source) |
+| FullProf (GLOpSAnn) | the course's input file names one intensity file and one radiation | a weighted sum over kinds of cost (intensities, bond valence, distances), the weights typed by the user | each kind's weight | [slides](https://workshops.ill.fr/event/504/attachments/578/2325/GLOpSAnn.pdf); checked (manual) |
+
+What it adds up to. The two programs that search against several patterns add one cost per
+pattern, and neither ships a rule that balances them. A σ-weighted sum is the statistical
+answer and TOPAS's default. Practice then lets the user lean on one pattern, and TOPAS's
+tutorial does it by reading each pattern's own agreement beside the total. FOX's preferred
+normalised cost is the other route, option (b) of issue #2085. rietx takes the σ-weighted sum
+with `weights=` at 1, as its joint refinement does, and reports each pattern's χ² over its own
+floor.
+
+Patterns fitted apart come back on slightly different cells, so a program that takes them
+needs a rule for "the same cell". This survey found none stated by the programs above. The Cambridge Structural
+Database's search does: ConQuest's default tolerance is 1.5 % of the longest axis, "selected
+to allow for typical experimental errors, and for the average difference in cell dimensions
+observed between determinations at room and reduced temperatures"
+([User Guide 2020.1](https://www.ccdc.cam.ac.uk/media/Documentation/C82017ED-FAE4-4D93-BA5A-8D841F1E4314/ConQuest-UserGuide_2020_1.pdf),
+§ 12.2.1; checked (manual)). It gives a reason and no test, and a molecular crystal measured
+warm and cold can pass it. So rietx sets no number: it refuses another space group or another
+order of the axes, and reports the cell each pattern was fitted on.

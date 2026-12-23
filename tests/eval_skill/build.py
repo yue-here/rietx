@@ -197,11 +197,11 @@ def _stage(case: Path, files: Path, python: Path, out: Path) -> None:
 def _scaffold(built: Path, name: str) -> None:
     fixture = built / "fixture.sh"
     fixture.write_text("#!/bin/bash\nset -e\ncp -R "
-                       f"{shlex.quote(str(built / 'files'))}/. .\n", encoding="utf-8")
+                       f"{shlex.quote(str(built / 'files'))}/. .\n", encoding="utf-8", newline="\n")
     fixture.chmod(0o755)
     (built / "case.yaml").write_text(
         f'schema_version: "1.1"\nname: {json.dumps(name)}\ncontext:\n  scaffold_script: fixture.sh\n',
-        encoding="utf-8")
+        encoding="utf-8", newline="\n")
 
 
 def unreachable(python: Path, out: Path) -> list[str]:
@@ -244,7 +244,7 @@ def build(tree: Path, out: Path, *, python: Path | None = None,
     out.mkdir(parents=True)
     # Stamped at once, so a build that fails part-way stays one `_clear` may
     # remove; the full stamp replaces this one at the end.
-    (out / STAMP).write_text(json.dumps({"incomplete": True}) + "\n", encoding="utf-8")
+    (out / STAMP).write_text(json.dumps({"incomplete": True}) + "\n", encoding="utf-8", newline="\n")
     if venv:
         python = _runtime(Path(venv).absolute())
     for why in unreachable(python, out):
@@ -257,7 +257,7 @@ def build(tree: Path, out: Path, *, python: Path | None = None,
     (out / ".claude-plugin").mkdir()
     (out / ".claude-plugin" / "plugin.json").write_text(json.dumps({
         "name": PLUGIN_NAME, "version": "0.0.0",
-        "description": "the rietx agent skill under evaluation (WP-1905)"}, indent=1) + "\n", encoding="utf-8")
+        "description": "the rietx agent skill under evaluation (WP-1905)"}, indent=1) + "\n", encoding="utf-8", newline="\n")
 
     chosen = []
     for case in cases():
@@ -268,7 +268,7 @@ def build(tree: Path, out: Path, *, python: Path | None = None,
         shutil.copytree(case, built, ignore=shutil.ignore_patterns(INPUTS, "__pycache__"))
         prompt = built / "prompt.md"
         prompt.write_text(prompt.read_text(encoding="utf-8").replace(PYTHON_MARK, str(python)),
-                          encoding="utf-8")
+                          encoding="utf-8", newline="\n")
         if (case / INPUTS).exists():
             _stage(case, built / "files", python, out)
             _scaffold(built, case.name)
@@ -278,7 +278,7 @@ def build(tree: Path, out: Path, *, python: Path | None = None,
              "skill_sha256": _sha256(skill / "SKILL.md"),
              "tree_sha256": tree_sha256(skill), "python": str(python),
              "commit": _commit(), "built": date.today().isoformat(), "cases": chosen}
-    (out / STAMP).write_text(json.dumps(stamp, indent=1) + "\n", encoding="utf-8")
+    (out / STAMP).write_text(json.dumps(stamp, indent=1) + "\n", encoding="utf-8", newline="\n")
     return stamp
 
 

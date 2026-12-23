@@ -20,11 +20,11 @@ at every width, which needed no change.
 
    | Before: no preview | After: no preview |
    |---|---|
-   | <img src="q1-none-before-light.png" width="300"> | <img src="q1-none-after-light.png" width="300"> |
+   | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/task5/q1-none-before-light.png" width="300"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/task5/q1-none-after-light.png" width="300"> |
 
    | Before: a preview | After: a preview |
    |---|---|
-   | <img src="q1-preview-before-light.png" width="300"> | <img src="q1-preview-after-light.png" width="300"> |
+   | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/task5/q1-preview-before-light.png" width="300"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/task5/q1-preview-after-light.png" width="300"> |
 
 2. **The key's ground under the pointer.** You asked whether practice turns a see-through
    panel opaque on hover. It does not, for a legend. matplotlib draws its legend at 0.8
@@ -40,22 +40,22 @@ at every width, which needed no change.
 
 | Before | After |
 |---|---|
-| <img src="q1-none-before-dark.png" width="300"> | <img src="q1-none-after-dark.png" width="300"> |
-| <img src="q1-preview-before-dark.png" width="300"> | <img src="q1-preview-after-dark.png" width="300"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/task5/q1-none-before-dark.png" width="300"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/task5/q1-none-after-dark.png" width="300"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/task5/q1-preview-before-dark.png" width="300"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/task5/q1-preview-after-dark.png" width="300"> |
 
 Whole windows, light, no preview then a preview:
 
 | Before | After |
 |---|---|
-| <img src="window-q1-none-before-light.png" width="420"> | <img src="window-q1-none-after-light.png" width="420"> |
-| <img src="window-q1-preview-before-light.png" width="420"> | <img src="window-q1-preview-after-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/task5/window-q1-none-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/task5/window-q1-none-after-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/task5/window-q1-preview-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/task5/window-q1-preview-after-light.png" width="420"> |
 
 Whole windows, dark:
 
 | Before | After |
 |---|---|
-| <img src="window-q1-none-before-dark.png" width="420"> | <img src="window-q1-none-after-dark.png" width="420"> |
-| <img src="window-q1-preview-before-dark.png" width="420"> | <img src="window-q1-preview-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/task5/window-q1-none-before-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/task5/window-q1-none-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/task5/window-q1-preview-before-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/task5/window-q1-preview-after-dark.png" width="420"> |
 
 </details>
 

@@ -100,7 +100,7 @@ describe("the series strip", () => {
   it("opens a drawer with every other number and the key to the flags", () => {
     const t = show({ trends: view(1), open: true });
     const lanes = [...t.querySelectorAll(".drawer .lab")].map((e) => e.textContent!.trim());
-    expect(lanes).toEqual(["ABO3 cell.a", "Rwp%", "GoF", "Iterations", "From model", "Warnings", "Flagged"]);
+    expect(lanes).toEqual(["ABO3 cell.a", "Rwp%", "GoF", "Iterations", "Starting model", "Warnings", "Flagged"]);
     expect(t.querySelector(".drawer .key")!.textContent).toContain("failed");
     expect(t.querySelector("button.expand")!.getAttribute("aria-expanded")).toBe("true");
   });

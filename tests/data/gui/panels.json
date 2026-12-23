@@ -1,5 +1,5 @@
 {
-  "_comment": "Written by gui/src/lib/tabs.test.ts from lib/tabs.ts. Do not edit: edit the strip. Read by tests/test_gui_manual.py, which fails when a GUI chapter of the manual does not name a tab.",
+  "_comment": "Written by gui/src/lib/tabs.test.ts from gui/src/next/tabs.ts and gui/src/lib/workflows.ts. Do not edit: edit the strip. Read by tests/test_gui_manual.py, which fails when a GUI chapter of the manual does not name a tab, a workflow or a step.",
   "tabs": [
     {
       "id": "params",
@@ -14,32 +14,12 @@
       "label": "Plan"
     },
     {
-      "id": "peaks",
-      "label": "Peaks"
-    },
-    {
-      "id": "model",
-      "label": "Model"
-    },
-    {
       "id": "text",
       "label": "Text"
     },
     {
-      "id": "series",
-      "label": "Series"
-    },
-    {
-      "id": "report",
-      "label": "Report"
-    },
-    {
-      "id": "history",
-      "label": "History"
-    },
-    {
-      "id": "build",
-      "label": "Build"
+      "id": "agent",
+      "label": "Agent"
     }
   ],
   "graph_tabs": [
@@ -48,12 +28,65 @@
       "label": "Pattern"
     },
     {
-      "id": "single",
-      "label": "Single peaks"
+      "id": "peaks",
+      "label": "Peaks"
     },
     {
       "id": "background",
       "label": "Background"
+    },
+    {
+      "id": "structure",
+      "label": "Structure"
+    },
+    {
+      "id": "trends",
+      "label": "Trends"
+    },
+    {
+      "id": "map",
+      "label": "Map"
+    }
+  ],
+  "bottom_tabs": [
+    {
+      "id": "console",
+      "label": "Console"
+    },
+    {
+      "id": "history",
+      "label": "History"
+    },
+    {
+      "id": "report",
+      "label": "Report"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "refine",
+      "label": "Refinement",
+      "steps": []
+    },
+    {
+      "id": "index",
+      "label": "Peaks and indexing",
+      "steps": [
+        "Pick peaks",
+        "Fit peaks",
+        "Index",
+        "Judge"
+      ]
+    },
+    {
+      "id": "series",
+      "label": "Series",
+      "steps": [
+        "Patterns",
+        "First fit",
+        "Run",
+        "Results"
+      ]
     }
   ]
 }

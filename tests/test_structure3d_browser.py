@@ -1,9 +1,11 @@
 """WP-1462: the structure viewer's WebGL2 renderer, read in chromium.
 
-jsdom has no WebGL, so ``gui/src/App.test.ts`` asserts the viewer over a
-stand-in that records each scene and view (``gui/src/test-gl3d.ts``). This file
-asks the browser what it painted, by comparing pictures and counting inks —
-never by hashing a screenshot, since a WebGL re-render may differ by a pixel.
+jsdom has no WebGL, so ``gui/src/next/Structure.test.ts`` asserts the viewer
+over a stand-in that records each scene and view (``gui/src/test-gl3d.ts``).
+This file asks the browser what it painted, by comparing pictures and counting
+inks — never by hashing a screenshot, since a WebGL re-render may differ by a
+pixel. It opened the first page's Model tab until the swap, and the Structure
+graph since (WP-2378).
 
 Driven through playwright, which is not a dependency, so the module skips where
 the package or a cached chromium is missing, as its siblings do. That includes
@@ -13,6 +15,8 @@ CI. Headless chromium draws with SwiftShader, a CPU rasteriser.
 from __future__ import annotations
 
 import io
+import re
+import time
 from pathlib import Path
 
 import numpy as np
@@ -50,7 +54,7 @@ def _serve(tmp_path_factory, cif: str, aniso: bool):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("viewer-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/"
+        yield httpd.link
     finally:
         httpd.shutdown()
 
@@ -86,9 +90,9 @@ def _open(browser, url: str):
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.on("request", lambda r: asked.append(r.url))
     page.goto(url)
-    page.get_by_role("button", name="Model", exact=True).click()
-    page.wait_for_selector(".viewer canvas")
-    _settle(page)
+    page.locator("section.graphs .tabs").get_by_role("tab", name="Structure", exact=True).click()
+    page.wait_for_selector(".structgraph .key")
+    _first_drawing(page)
     page.asked = asked
     yield page
     page.close()
@@ -105,17 +109,72 @@ def acridine_page(browser, acridine_gui):
     yield from _open(browser, acridine_gui)
 
 
+#: The Structure graph's canvas.
+CANVAS = ".structgraph .view canvas"
+
+
+def _view_menu(page, item: str) -> None:
+    """Choose ``item`` from the graph's View menu, opened by a real click on its button."""
+    page.locator("[data-structview]").click()
+    page.locator('[role=menu][aria-label="View"] [role^=menuitem]', has_text=item).click()
+
+
+def _mode(page, name: str) -> None:
+    """Draw the atoms as ``Balls`` or ``Ellipsoids``."""
+    page.get_by_role("group", name="Draw atoms as").get_by_role("button", name=name, exact=True).click()
+
+
+def _drawing(page):
+    """The Drawing pop-up, opened from the View menu."""
+    _view_menu(page, "Drawing…")
+    pop = page.get_by_role("dialog", name="Drawing")
+    pop.wait_for()
+    return pop
+
+
+def _save_png(page, *, transparent: bool = False):
+    """Save the picture through View › Save image…, as a person does."""
+    _view_menu(page, "Save image…")
+    pop = page.get_by_role("dialog", name="Save image")
+    box = pop.get_by_label("Transparent background")
+    if box.is_checked() != transparent:
+        box.click()
+    with page.expect_download() as download:
+        pop.get_by_role("button", name="Save", exact=True).click()
+    return download.value
+
+
 def _settle(page, frames: int = 4) -> None:
     """Wait a few animation frames, which is when a paint has happened."""
     page.evaluate("n => new Promise(r => { const f = k => k ? requestAnimationFrame(() => f(k - 1)) : r(); f(n); })",
                   frames)
 
 
+#: a runaway guard, never a timer (``tests/CLAUDE.md`` § Budgets in tests):
+#: the canvas is drawn at the first look on a quiet machine, in 0.2 s
+FIRST_DRAWING_GUARD_S = 30.0
+
+
+def _first_drawing(page) -> None:
+    """Wait until the canvas shows a drawing.
+
+    The key is in the page before the GPU process has put the first frame on
+    screen, and four animation frames were not always enough on a loaded
+    machine: the first row read a blank canvas in ten or more runs and passed
+    alone (WP-2413).  A viewer that never draws runs out the guard, and
+    ``test_the_viewer_draws_the_structure...`` says so.
+    """
+    _settle(page)
+    stop = time.monotonic() + FIRST_DRAWING_GUARD_S
+    while _drawn(_picture(page)) <= DRAWN_FRACTION and time.monotonic() < stop:
+        page.wait_for_timeout(100)
+
+
 def _centre(page) -> tuple[float, float]:
     """The canvas's centre in the viewport, scrolled into view first: in a
     narrow window the model pane stacks and the viewer sits below the fold,
     where a screenshot still finds it and the mouse does not."""
-    canvas = page.locator(".viewer canvas")
+    canvas = page.locator(CANVAS)
     canvas.scroll_into_view_if_needed()
     box = canvas.bounding_box()
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
@@ -123,8 +182,12 @@ def _centre(page) -> tuple[float, float]:
 
 def _picture(page) -> np.ndarray:
     """The canvas as the page shows it, RGB floats in 0..1."""
-    png = page.locator(".viewer canvas").screenshot()
+    png = page.locator(CANVAS).screenshot()
     return np.asarray(imread(io.BytesIO(png)), dtype=float)[..., :3]
+
+
+#: the share of the canvas a drawn structure covers at least; NAC covers 0.155
+DRAWN_FRACTION = 0.05
 
 
 def _drawn(picture: np.ndarray) -> float:
@@ -139,7 +202,7 @@ def _dark_green(picture: np.ndarray) -> int:
 
 
 def test_the_viewer_draws_the_structure_and_asks_for_no_plotly(page):
-    assert _drawn(_picture(page)) > 0.05
+    assert _drawn(_picture(page)) > DRAWN_FRACTION
     assert not [url for url in page.asked if "plotly" in url]
 
 
@@ -153,30 +216,31 @@ def test_a_redraw_keeps_the_view_the_user_rotated_to(page):
     _settle(page)
     rotated = _picture(page)
     # a round trip through the other mode rebuilds the scene twice
-    page.get_by_role("button", name="ellipsoids", exact=True).click()
+    _mode(page, "Ellipsoids")
     _settle(page)
-    page.get_by_role("button", name="balls", exact=True).click()
+    _mode(page, "Balls")
     _settle(page)
     back = _picture(page)
     assert np.abs(back - rotated).mean() < 0.002
     # …and the drag did move the picture, or the comparison proves nothing
-    page.get_by_role("button", name="reset", exact=True).click()
+    _view_menu(page, "Reset view")
     _settle(page)
     assert np.abs(_picture(page) - rotated).mean() > 0.01
 
 
 def test_an_anisotropic_site_shows_its_principal_ellipses(page):
     # four times the 50 % surface and zoomed in, so a ring is pixels wide
-    page.get_by_role("button", name="ellipsoids", exact=True).click()
-    page.get_by_role("button", name="▸ drawing").click()
-    size = page.locator('.drawer input[type="range"][max="4"]')
+    _mode(page, "Ellipsoids")
+    pop = _drawing(page)
+    size = pop.locator('input[type="range"][max="4"]')
     size.evaluate("el => { el.value = '4'; el.dispatchEvent(new Event('input', { bubbles: true })); }")
+    pop.get_by_role("button", name="Done", exact=True).click()
     page.mouse.move(*_centre(page))
     page.mouse.wheel(0, -600)
     _settle(page)
     rings = _dark_green(_picture(page))
     # the same picture in ball mode wears no ring ink
-    page.get_by_role("button", name="balls", exact=True).click()
+    _mode(page, "Balls")
     _settle(page)
     # measured 18 104 against 675 in headless chromium (SwiftShader)
     assert rings > 2000
@@ -194,15 +258,12 @@ def test_the_polyhedra_are_painted_and_give_way_to_their_switch(page, tmp_path):
     in the transparent export, where the background is nothing: the switch
     added 61 347 of them (1.15 % of 5.3 Mpx) and, faces broken, 1 400.
     """
-    page.get_by_role("button", name="▸ drawing").click()
-    page.locator(".drawer label", has_text="transparent PNG").locator("input").check()
-    switch = page.locator(".viewer .legend").nth(1).get_by_role("button", name="polyhedra",
-                                                               exact=True)
+    # a checkbox after the species since round 3's note 8 (#2370)
+    switch = page.get_by_role("group", name="Polyhedra").get_by_role(
+        "checkbox", name="Polyhedra", exact=True)
 
     def translucent(name: str) -> tuple[int, int]:
-        with page.expect_download() as download:
-            page.locator("section.viewer").get_by_role("button", name="PNG", exact=True).click()
-        download.value.save_as(tmp_path / name)
+        _save_png(page, transparent=True).save_as(tmp_path / name)
         alpha = np.asarray(imread(tmp_path / name), dtype=float)[..., 3]
         return int(((alpha > 0.3) & (alpha < 0.9)).sum()), alpha.size
 
@@ -215,6 +276,36 @@ def test_the_polyhedra_are_painted_and_give_way_to_their_switch(page, tmp_path):
     _settle(page)
     assert faces - bare > 0.003 * size
     # and the switch gives the picture back as it was
+    assert float(np.abs(drawn - _picture(page)).mean() * 255) < 0.5
+
+
+def test_the_atoms_switch_off_and_the_polyhedra_stay(page, tmp_path):
+    """Yue, 2026-12-18: "structure viewer: are the atoms toggle-able? aside
+    from balls or ellipsoids, we should also be able to switch them on/off."
+    An Atoms box heads the species in the key. Clearing it takes the balls
+    away, so the picture changes, and leaves NAC's AlF₆ faces painted: the
+    transparent export keeps at least the translucent pixels it had, since
+    no ball covers a face any more."""
+    switch = page.get_by_role("group", name="Atoms").get_by_role(
+        "checkbox", name="Atoms", exact=True)
+    assert switch.is_checked()
+
+    def translucent(name: str) -> int:
+        _save_png(page, transparent=True).save_as(tmp_path / name)
+        alpha = np.asarray(imread(tmp_path / name), dtype=float)[..., 3]
+        return int(((alpha > 0.3) & (alpha < 0.9)).sum())
+
+    drawn = _picture(page)
+    faces = translucent("on.png")
+    switch.click()
+    _settle(page)
+    assert not switch.is_checked()
+    bare = _picture(page)
+    kept = translucent("off.png")
+    switch.click()
+    _settle(page)
+    assert float(np.abs(drawn - bare).mean() * 255) > 2.0
+    assert kept >= faces
     assert float(np.abs(drawn - _picture(page)).mean() * 255) < 0.5
 
 
@@ -246,19 +337,20 @@ def test_the_python_renderer_draws_the_viewers_picture(request, case):
     depth_cue, planar = case == "depth-cued", case == "planar-rings"
     page = request.getfixturevalue("acridine_page" if planar else "page")
     cif, aniso = ("cod_2242872.cif", False) if planar else ("cod_1000236.cif", True)
-    page.add_style_tag(content=".viewer .letters { display: none; }")
+    page.add_style_tag(content=".structgraph .letters { display: none; }")
     if depth_cue or planar:
-        page.get_by_role("button", name="drawing").click()
-        page.get_by_label("depth cue" if depth_cue else "fill planar rings").check()
-        # the drawer opened above the canvas and moved it; close it again
-        page.get_by_role("button", name="drawing").click()
+        pop = _drawing(page)
+        pop.get_by_label("Depth cue" if depth_cue else "Fill planar rings").check()
+        # the pop-up sits over the canvas; close it again
+        pop.get_by_role("button", name="Done", exact=True).click()
+    page.mouse.move(0, 0)
     _settle(page)
-    css_w, css_h, width, height = page.locator(".viewer canvas").evaluate(
+    css_w, css_h, width, height = page.locator(CANVAS).evaluate(
         "c => [c.clientWidth, c.clientHeight, c.width, c.height]")
     # the canvas's box can sit at a fractional CSS position, where the
     # element's screenshot gains a row on the side the canvas is not painted;
     # chromium paints it at the rounded position, so clip exactly that
-    canvas = page.locator(".viewer canvas")
+    canvas = page.locator(CANVAS)
     canvas.scroll_into_view_if_needed()
     box = canvas.bounding_box()
     png = page.screenshot(clip={"x": round(box["x"]), "y": round(box["y"]),
@@ -313,12 +405,81 @@ def test_the_python_renderer_draws_the_viewers_picture(request, case):
         assert near < 0.5 * far, (near, far)
 
 
+def _rasterised(browser, path: Path) -> np.ndarray:
+    """An SVG file as chromium draws it at its own size, 8-bit RGB."""
+    w, h = (int(v) for v in re.search(r'width="(\d+)" height="(\d+)"',
+                                     path.read_text(encoding="utf-8")).groups())
+    page = browser.new_page(viewport={"width": w, "height": h})
+    try:
+        page.goto(path.resolve().as_uri())
+        return np.round(np.asarray(imread(io.BytesIO(page.screenshot())))[..., :3] * 255)
+    finally:
+        page.close()
+
+
+#: The mean difference in 8-bit levels between the SVG as chromium draws it
+#: and the PNG at 16 samples a pixel, worst of the corpus's 21 phases, 500 px
+#: (WP-1536, chromium 1259, macOS): balls 1.64 (median 0.86), with polyhedra
+#: 1.30 (0.80), ellipsoids 2.28 (0.98), all three grossular.  The PNG at its
+#: default 4 samples is 1.48, 1.02 and 2.06 from the same pictures, so what is
+#: left is mostly how edges antialias.  Before issue #1614's repairs the
+#: three scored 4.05, 3.84 and 2.61, and each bar is set to fail that.
+SVG_PARITY_LEVELS = {"ball": 2.2, "polyhedra": 1.8, "ellipsoid": 2.5}
+
+
+@pytest.mark.parametrize("name", list(SVG_PARITY_LEVELS))
+def test_the_svg_is_the_pngs_picture_on_every_measured_phase(browser, tmp_path, name):
+    """The 21 phases of ``polyhedra_phases.json``, the vector file against the
+    picture; the three furthest apart are written side by side, the PNG on the
+    left and three times the difference on the right."""
+    from rietx.viz import render_structure
+    from rietx.viz.figure3d.render import _png
+    from tests.test_structure3d import MEASURED, measured
+
+    kw = {"mode": "ellipsoid"} if name == "ellipsoid" else {"polyhedra": name == "polyhedra"}
+    rows = []
+    for row in MEASURED:
+        path = tmp_path / "phase.svg"
+        fig = render_structure(measured(row), size=500, supersample=4, path=path, **kw)
+        png, svg = fig.image[..., :3].astype(float), _rasterised(browser, path)
+        assert svg.shape == png.shape
+        off = np.abs(svg - png)
+        rows.append((float(off.mean()), row["name"], np.concatenate(
+            [png, svg, 255 - np.clip(3 * off, 0, 255)], axis=1)))
+    rows.sort(key=lambda r: -r[0])
+    out = Path(__file__).parent / "output" / "figure3d"
+    out.mkdir(parents=True, exist_ok=True)
+    for k, (_, _, picture) in enumerate(rows[:3]):
+        rgba = np.concatenate([picture, np.full(picture.shape[:2] + (1,), 255.0)], axis=-1)
+        _png(out / f"svg_parity_{name}_{k + 1}.png", rgba.astype(np.uint8), None)
+    print(f"svg parity {name}: " + ", ".join(f"{n} {v:.2f}" for v, n, _ in rows))
+    assert rows[0][0] < SVG_PARITY_LEVELS[name]
+
+
+@pytest.mark.parametrize("sign", [1.0, -1.0], ids=["behind", "in-front"])
+def test_a_bond_crossing_a_ball_is_drawn_on_its_own_side(browser, tmp_path, sign):
+    """WP-1470's crossing fault, read off the pixels: where the red bond
+    passes the grey ball it is hidden behind it, or drawn over it."""
+    from rietx.viz.figure3d import raster, vector
+    from tests.test_render_structure import _crossing
+
+    scene, geo = _crossing(sign)
+    frame = raster.Frame(width=300, height=300, x0=-3.0, y0=3.0, ppa=50.0, px_scale=1.0)
+    items = vector.joined(vector.display_list(scene, geo, np.eye(3), frame))
+    path = tmp_path / "crossing.svg"
+    path.write_text(vector.svg(items, frame, background=(1.0, 1.0, 1.0)), encoding="utf-8")
+    shown = _rasterised(browser, path)
+    # along the bond's axis, over the ball's 30 px radius and clear of its rim
+    across = shown[149:151, 124:176]
+    red = (across[..., 0] > 2.0 * across[..., 1]).mean()
+    assert red == (0.0 if sign > 0 else 1.0)
+    beside = shown[149:151, 200:230]
+    assert (beside[..., 0] > 2.0 * beside[..., 1]).all()
+
+
 def test_the_png_is_rendered_again_at_3000_pixels(page, tmp_path):
-    with page.expect_download() as download:
-        # the viewer's own: the pattern panel beside it has a PNG export too (WP-1461)
-        page.locator("section.viewer").get_by_role("button", name="PNG", exact=True).click()
     path = tmp_path / "structure.png"
-    download.value.save_as(path)
+    _save_png(page).save_as(path)
     image = np.asarray(imread(path), dtype=float)[..., :3]
     assert max(image.shape[:2]) == 3000
     assert _drawn(image) > 0.02

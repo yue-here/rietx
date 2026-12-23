@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-12 — an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
+Milestone: unscheduled · Status: 🔄 2026-12-23 — the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -386,7 +386,10 @@ above, which come from lab and synchrotron single-phase patterns
   2026-11-05 ruling, and Yue raised no objection. If this WP retires Le Bail from the
   structure-free sites, the joint refusal is already the end state and needs no work.
 
-- **2026-11-08, from the issue triage (#1451): the empty-phase refusal does not name the structure-free route.** `Phase(atoms=[])` raises `phase 'bare' has no atoms` (`schemas/structure.py:1762`). The rule stands (the `lebail_scaffold` docstring: "The dummy atom is mandatory, not a convenience"), but the message names no way out. `rietx.schemas.structure.lebail_scaffold` (`:1974`), which both structure-free modes use, is not a top-level export, and the manual names it once (`docs/docs/start/first-fit.md:230`). An agent needing a bare-cell phase for an approximant Le Bail met only the refusal and wrote a dummy site by hand. Checked against the tree at `63d7c120a`: the issue's snippet raises that `ValidationError` and `hasattr(rietx, "lebail_scaffold")` is `False`. The reporter's suggestion: keep the rule, have the refusal name `lebail_scaffold(space_group, cell)` and say the lebail and pawley modes hold its dummy atom fixed, and export the scaffold beside `Phase`. The message is cheap. A top-level export grows the public surface (`tests/api_surface.py` partition, the skill's API page at its cap), so it is the maintainer's call, best made with decision 3's rename, which keeps `lebail_scaffold`'s name.
+- **2026-11-08, from the issue triage (#1451): whether `lebail_scaffold` is exported beside `Phase`.**
+  The issue's other half is done: the `Phase(atoms=[])` refusal names the function by its full path
+  (PR #2558). A top-level export grows the public surface, so it is the maintainer's call, best made
+  with decision 3's rename. The name says Le Bail, and the function serves both methods.
 
 - **From WP-1542, 2026-11-05: whether a Le Bail result's final compile should
   re-partition. Decide it or retire it with this move.** `_final_compile` carries the
@@ -808,6 +811,22 @@ ruling.
       (§ Inherited 2026-11-28). *(2026-12-12, 14th session: gᵀCg through the solve's
       covariance, quoted in the message; PR #2200.)*
 
+- [x] A Pawley phase beside Rietveld phases: the stage that leaves the Rietveld scale alone
+      crashes, and the Pawley phase reads as unseen after a Rietveld fit (WP-2392's trial).
+      *(2026-12-22, 15th session: two causes in `refine._answer_significance`, both fixed;
+      PR #2503.)*
+- [x] The two missing overlap-group tests of WP-2374 (`PawleyBlock.overlap_groups`, the two
+      suggestion texts). *(2026-12-22, 15th session: four assertions and one hand-built
+      block; each planted error now fails two tests.)*
+- [ ] After PR #2464 merges: `Refinement._run_stage` force-fixes only the paths the stage
+      itself frees, so a column left free by an earlier Rietveld stage stays in θ as a dead
+      column under Pawley and Le Bail. A lifted hold (`refine.py`, the `set_vary(self._held,
+      True)` above it) can bring back structural paths the same way (read, not run). The joint
+      runner fixes every free one (`joint._joint_mode_fixed`). Widen the force-fix to every
+      free path, in its own change, since `n_free_parameters` and so χ²_red move on earlier
+      `run_stage` fits (2.4e-4 relative on the synthetic pair). #2464 edits this block and
+      keeps the caller's setting apart from the plan's, which is what makes the change safe.
+
 ## Acceptance
 
 Decided per site. For each site moved: its own tests and the fast suite
@@ -828,6 +847,92 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-23 (16th session) — the empty-phase refusal names the route for a bare cell
+
+A user fitting a cell with no structure met `phase 'bare' has no atoms` and no way on. The message now
+adds: "For a Pawley or Le Bail fit of a cell with no structure,
+rietx.schemas.structure.lebail_scaffold(space_group, (a, b, c, alpha, beta, gamma)) builds the
+Structure: it holds one placeholder atom, which those fits keep fixed" (PR #2558, ghostshift runner).
+A test runs the route the message names.
+
+*Settled by Claude under Rule 4 (a refusal names the fix)*, a clear call in the blind check. The
+alternatives were a shorter text with the bare name, which nothing exports at the top level, and no
+change. Issue #1451 stays open for the export.
+
+*Next*: unchanged from the 15th session.
+
+### 2026-12-22 (15th session) — a stage may refine a Pawley phase and leave the Rietveld phases beside it alone
+
+A fit can treat one phase by Pawley and the others from their structures. If a stage refined
+only the Pawley phase's cell and width, the fit crashed after it had finished solving. If both
+phases had been fitted from their structures first, it did not crash. It then reported the
+Pawley phase as invisible, held its cell, and advised taking the phase out, however plain its
+lines were. Both now fit. On the 11-BM Na2Ca3Al2F14 pattern where the second fault was first
+seen, CaF2's cell refines to 5.46458(6) Å and Rwp falls from 0.0844 to 0.0777. No fit that ran
+before changed.
+
+*Two causes, one function.* `refine._answer_significance` reads how many esds each phase's scale
+is from zero at a stage's answer.
+1. The crash. Where a stage does not refine a Rietveld phase's scale (WP-2320), or must free a
+   held column to measure it, the function rebuilds the Jacobian. It built it at `table.x0()`,
+   which leaves out the Pawley intensities that follow the table's columns, so
+   `PawleyBlock.expand` raised `IndexError`. It now appends `model.pawley_x0()`, which the solve
+   has set to its answer.
+2. The false 0σ. `_run_stage` force-fixes only the paths the stage newly frees. So the
+   `phases.i.scale` an earlier Rietveld fit freed stays in θ as a column with no gradient, and
+   the function read it as 0σ. It now reads only a phase whose own mode is `rietveld`.
+   This is the trial's symptom, reproduced on the synthetic pair and on the trial's own data.
+
+*Siblings.* Every site that calls `table.x0()` was read, and every read-only verb was run on both
+kinds of mixed fit. Fixed: `staged.stephens_clamp_share` weighed a mixed fit's Pawley phase by
+its placeholder atoms' |F|², and now by its own intensities. Clean: `joint.py` refuses a Pawley
+phase beside Rietveld ones and returns early when every phase is Pawley; `_probe_state`
+(suggest), `identifiability`, `joint`'s form tests and `gui/background.py` already append the
+block; `report._reading_models` uses the solve's own model; `split_site_tests` refuses. Left: the
+dead column itself, a task above.
+
+*Measured* (worktree `.venv`, `[dev]`, darwin/arm64). Si beside Pawley LaB6 reads 279.22σ with its
+scale held at 0.01, 0.5, 1 or 2 times the true value, and 279.22σ with the scale refined. jax and
+torch give the same number to 1e-11. On `156d1d46a` and on this branch, 282 fits in 13 test
+files, 10 of them mixed and 27 Pawley, dump to the same bytes (statistics, parameters, curves,
+diagnostics). So do the eight standards of `rietx compare`. The dead column makes
+`n_free_parameters` 29 against 28 and χ²_red 2.4e-4 higher (relative); the cell does not move.
+
+*Tests.* Five (six cases) in `tests/test_pawley_beside_rietveld.py` and one in
+`tests/test_pawley.py`, with assertions added to three others. On main's source all six cases
+and the Stephens assertion fail. Evaluating at the flat start intensities fails one (275.3σ against 257.0σ), dropping the mode test
+fails one, and restoring the old message fails one. WP-2374's two planted errors each fail two.
+The Pawley, significance, held-phase, Stephens, joint, Le Bail and QPA round-robin files, slow rows included: 616 passed. Fast suite through `serial.py` on this branch before main was merged in: 19506 passed, 590 skipped, 31 xfailed (seven added cases, none skipped). The added tests take 3 s together in that run, none in the slow tail. Main (`bd170509d`) was merged in afterwards without a conflict, and CI runs the fast suite on that tree. No full suite, since
+no earlier fit moves.
+
+*Settled by Claude* (blind `decision-check`; its picks matched the author's on both).
+1. The reading leaves the Pawley intensities' columns out of its step and its esd. Grounds:
+   `_significance_columns` already leaves out a column that only says how intensity splits, and
+   the refined-scale reading of a mixed fit is taken the same way. Checker: clear call.
+   Alternatives: intensities in the step alone, or in both. With no overlap all three agree. With
+   every line overlapped, the step puts the scale at up to 71 times the truth, and the fully
+   marginal reading is 152σ where the refined fit reads 278σ. The price is that under complete
+   overlap the reading follows the scale handed in: 2.6σ for a scale stored at 1 % of the true
+   one. The checker and the code review both found that `PHASE_UNCONSTRAINED` then said the
+   opposite. With a Pawley phase in the fit it now says the intensities were held.
+2. The dead column stays for now. Grounds: fixing it moves χ²_red on Le Bail and Pawley fits that
+   ran before, and PR #2464 is rewriting that block. Checker: clear against a fix for mixed fits
+   alone, a strong lean against the general fix in this change.
+
+*Code review* (`/code-review high --fix`): one finding, the message above, applied.
+*Reader output*: `tests.reader_output` reports no change; the one new sentence is in item 1.
+*Generality*: not dispatched. `_audit.py` is untouched and nothing here is a heuristic.
+
+*Merges.* PR #2397 (`d31acb248`) merges over this branch. PR #2464 (`c6c4942bd`) merges over this
+branch's own commits, and the Pawley, mixed-fit and Stephens tests pass there (156). It conflicts
+with main since main's multi-bank merge: eight hunks in `joint.py`, `refine.py` and
+`tests/test_tof_axis.py`. The same eight appear with this branch, so it adds none.
+
+*Next.* The dead-column task once #2464 merges. The rest of WP-2062 is unchanged: the
+pseudo-symmetric cell field waits on Yue.
+
+PR: #2503.
 
 ### 2026-12-12 (14th session) — #1852: an overlap group's summed intensity carries its esd
 

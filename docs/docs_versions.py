@@ -16,12 +16,15 @@
 # - writes a redirect stub at each page the retired old tree (`docs/manual/`)
 #   published, from RETIRED, so its URLs keep working;
 # - writes a redirect stub in each hosted tree at a page that RENAMED moved
-#   inside the new tree, where that tree no longer holds the page.
+#   inside the new tree, where that tree no longer holds the page;
+# - writes a stub tree at each minor it no longer hosts (retired_minors), so
+#   the help links an installed release prints keep reaching a page.
 #
 # Pruning is the same step: a minor outside the newest KEEP_MINORS is simply
-# not fetched.  One version of the new tree measured 7.4 MB on 2026-10-16, and
-# the full manual is projected at about 21 MB, so eight trees stay far inside
-# Pages' 1 GB.
+# not fetched.  One tree measured 31.9 MB unpacked at v1.13.0 (139 pages,
+# 13.7 MB as its asset), so the eight hosted trees take about 255 MB of Pages'
+# 1 GB.  That limit is why pruning stays, and why a pruned minor gets stubs
+# rather than its tree (WP-2372).
 #
 #     python docs/docs_versions.py site
 
@@ -43,6 +46,11 @@ from rietx._about import DIST_NAME, DOCS_URL, REPO_URL, docs_version  # noqa: F4
 
 #: How many minor releases stay reachable beside dev (WP-1979).
 KEEP_MINORS = 6
+
+#: The first minor whose help links name its own tree, `/docs/X.Y/`
+#: (`rietx._about.docs_base`, WP-1986's 9th session).  An older release links
+#: the retired old tree at the site root, which RETIRED's stubs serve.
+FIRST_VERSIONED = (1, 10)
 
 #: Every page the old tree (`docs/manual/`, retired by WP-1986) published on
 #: 2026-10-16, as a path from the site root, and the one it gained after
@@ -237,6 +245,7 @@ def retired_target(old: str, fragment: str = "") -> str:
 
 
 _TAG = _re.compile(r"v(\d+)\.(\d+)\.(\d+)")
+_MINOR = _re.compile(r"\d+\.\d+")
 #: The start of a markdown link target that is relative to its file.
 _RELATIVE_LINK = _re.compile(r"\]\((?![a-z][a-z0-9+.-]*:|/|#)")
 
@@ -265,6 +274,27 @@ def kept_releases(releases: list[dict]) -> list[tuple[str, str]]:
             newest[major, minor] = (patch, version)
     minors = sorted(newest, reverse=True)[:KEEP_MINORS]
     return [(f"{major}.{minor}", newest[major, minor][1]) for major, minor in minors]
+
+
+def retired_minors(releases: list[dict], kept: list[tuple[str, str]]) -> list[str]:
+    """Each released minor whose help links name `/docs/X.Y/` and that the site
+    does not host, newest first (WP-2372).
+
+    That is every minor from FIRST_VERSIONED on outside `kept`: one pruned by
+    KEEP_MINORS, and one whose tree never reached its release or had its
+    asset deleted (docs/RELEASING.md).  Drafts and prereleases print `dev`
+    links, so they are skipped.
+    """
+    hosted = {minor for minor, _ in kept}
+    found = set()
+    for release in releases:
+        match = _TAG.fullmatch(release["tag_name"])
+        if release["draft"] or release["prerelease"] or not match:
+            continue
+        major, minor, _ = (int(part) for part in match.groups())
+        if (major, minor) >= FIRST_VERSIONED and f"{major}.{minor}" not in hosted:
+            found.add((major, minor))
+    return [f"{major}.{minor}" for major, minor in sorted(found, reverse=True)]
 
 
 def switcher_entries(minors: list[str]) -> list[dict]:
@@ -319,16 +349,22 @@ def redirect_page(url: str, canonical: str, moved: dict[str, str] | None = None)
             f'{_escape(canonical)}</a>.</p>\n')
 
 
-def assemble(site: _Path, kept: list[tuple[str, str]], fetch) -> None:
+def assemble(site: _Path, kept: list[tuple[str, str]], fetch,
+             retired: list[str] | tuple[str, ...] = ()) -> None:
     """Lay out <site>/docs/ around the dev tree already built there.
 
-    `fetch(version)` returns the path of that release's tarball.
+    `fetch(version)` returns the path of that release's tarball.  `retired`
+    lists the minors no longer hosted (`retired_minors`), each of which gets a
+    stub tree.
     """
     docs = site / "docs"
     if not (docs / "dev" / "index.html").is_file():
         raise SystemExit(f"{docs / 'dev'} holds no built tree; build main's first")
+    clash = set(retired) & ({minor for minor, _ in kept} | {"dev", "stable"})
+    if clash or not all(_MINOR.fullmatch(minor) for minor in retired):
+        raise SystemExit(f"a retired minor must be X.Y and not hosted: {sorted(retired)}")
     # A second run over the same site replaces each tree rather than merging into it.
-    for name in [minor for minor, _ in kept] + ["stable"]:
+    for name in [minor for minor, _ in kept] + ["stable", *retired]:
         _shutil.rmtree(docs / name, ignore_errors=True)
     for minor, version in kept:
         with _tarfile.open(fetch(version)) as archive:
@@ -337,10 +373,10 @@ def assemble(site: _Path, kept: list[tuple[str, str]], fetch) -> None:
         _shutil.copytree(docs / kept[0][0], docs / "stable")
     minors = [minor for minor, _ in kept]
     (docs / "switcher.json").write_text(
-        _json.dumps(switcher_entries(minors), indent=1) + "\n", encoding="utf-8")
+        _json.dumps(switcher_entries(minors), indent=1) + "\n", encoding="utf-8", newline="\n")
     target = "stable" if kept else "dev"
     (docs / "index.html").write_text(
-        redirect_page(f"{target}/", f"{DOCS_URL}/docs/{target}/"), encoding="utf-8")
+        redirect_page(f"{target}/", f"{DOCS_URL}/docs/{target}/"), encoding="utf-8", newline="\n")
     # The llms.txt proposal puts the file at the site's root.  It is the hosted
     # tree's own with its links rebased onto that tree, and dev's until a
     # release carries one (WP-1980, docs/markdown_twin.py).
@@ -348,7 +384,7 @@ def assemble(site: _Path, kept: list[tuple[str, str]], fetch) -> None:
     if (docs / tree / "llms.txt").is_file():
         text = (docs / tree / "llms.txt").read_text(encoding="utf-8")
         (site / "llms.txt").write_text(
-            _RELATIVE_LINK.sub(f"](/docs/{tree}/", text), encoding="utf-8")
+            _RELATIVE_LINK.sub(f"](/docs/{tree}/", text), encoding="utf-8", newline="\n")
     def hosted(new: str) -> str:
         page, _, heading = new.partition("#")
         # A page retired on main is in dev at once and in stable only from the next
@@ -364,7 +400,7 @@ def assemble(site: _Path, kept: list[tuple[str, str]], fetch) -> None:
         moved = {fragment: hosted(to) for fragment, to in MOVED_ANCHORS.get(old, {}).items()}
         stub = site / f"{old}.html"
         stub.parent.mkdir(parents=True, exist_ok=True)
-        stub.write_text(redirect_page(path, DOCS_URL + path, moved), encoding="utf-8")
+        stub.write_text(redirect_page(path, DOCS_URL + path, moved), encoding="utf-8", newline="\n")
 
     for tree in ["dev", *(["stable"] if kept else []), *minors]:
         for old, new in RENAMED.items():
@@ -373,21 +409,63 @@ def assemble(site: _Path, kept: list[tuple[str, str]], fetch) -> None:
                 continue
             path = f"/docs/{tree}/{new}.html"
             stub.parent.mkdir(parents=True, exist_ok=True)
-            stub.write_text(redirect_page(path, DOCS_URL + path), encoding="utf-8")
+            stub.write_text(redirect_page(path, DOCS_URL + path), encoding="utf-8", newline="\n")
+
+    # A retired minor's address keeps its pages as stubs into the newest hosted
+    # tree, the reader's fragment carried over (WP-2372).  Its own page list
+    # went with its tree, so the list is every page a hosted release tree
+    # holds, plus RENAMED's old names, less the theme's `_static/` files.  Each
+    # stub sends the reader to a page that tree holds, never to another stub,
+    # so none can loop.  A renamed page goes to its new name, and a page the
+    # tree lacks goes to the tree's front page.  A heading that has since left
+    # its page is in MOVED_ANCHORS, under the old-tree page whose successor that
+    # page is (the estimation chapter's `convergence`, WP-2317 R6), so the stub
+    # tries those rows first, as RETIRED's stubs do.
+    if retired:
+        moved_from: dict[str, dict[str, str]] = {}
+        for old, successor in RETIRED.items():
+            if "#" not in successor:
+                moved_from.setdefault(successor, {}).update(MOVED_ANCHORS.get(old, {}))
+        trees = [target, *minors]
+        pages = {page.relative_to(docs / tree).as_posix()[:-len(".html")]
+                 for tree in trees for page in (docs / tree).rglob("*.html")
+                 if not page.relative_to(docs / tree).as_posix().startswith("_static/")}
+        pages |= set(RENAMED)
+        for page in sorted(pages):
+            # RENAMED first: the hosted tree may hold the old name as a stub.
+            new = RENAMED.get(page, page)
+            if not (docs / target / f"{new}.html").is_file():
+                new = page if (docs / target / f"{page}.html").is_file() else "index"
+            path = f"/docs/{target}/{new}.html"
+            # A renamed page's rows may sit under either of its names.
+            rows = {**moved_from.get(RENAMED.get(page, page), {}), **moved_from.get(page, {})}
+            moved = {fragment: hosted(to) for fragment, to in rows.items()}
+            for minor in retired:
+                stub = docs / minor / f"{page}.html"
+                stub.parent.mkdir(parents=True, exist_ok=True)
+                stub.write_text(redirect_page(path, DOCS_URL + path, moved), encoding="utf-8", newline="\n")
 
 
 def main(site: _Path) -> None:
-    # Newest first, so one page of 100 holds every minor worth keeping.  The
+    # The API lists releases newest first, 100 to a page.  The
     # token only lifts the API's rate limit.  A download goes without it, since
     # it redirects to a storage host that refuses a second credential.
     api = REPO_URL.replace("https://github.com/", "https://api.github.com/repos/")
     headers = {"Accept": "application/vnd.github+json"}
     if _os.environ.get("GITHUB_TOKEN"):
         headers["Authorization"] = f"Bearer {_os.environ['GITHUB_TOKEN']}"
-    request = _request.Request(f"{api}/releases?per_page=100", headers=headers)
-    with _request.urlopen(request) as response:
-        releases = _json.load(response)
+    # Every page, since retired_minors needs every minor ever released.
+    releases: list[dict] = []
+    while True:
+        page = len(releases) // 100 + 1
+        request = _request.Request(f"{api}/releases?per_page=100&page={page}", headers=headers)
+        with _request.urlopen(request) as response:
+            batch = _json.load(response)
+        releases += batch
+        if len(batch) < 100:
+            break
     kept = kept_releases(releases)
+    retired = retired_minors(releases, kept)
     with _tempfile.TemporaryDirectory() as scratch:
         def fetch(version: str) -> _Path:
             path = _Path(scratch) / asset_name(version)
@@ -396,8 +474,9 @@ def main(site: _Path) -> None:
                 _shutil.copyfileobj(response, out)
             return path
 
-        assemble(site, kept, fetch)
-    print("docs/: dev" + "".join(f", {minor} ({version})" for minor, version in kept))
+        assemble(site, kept, fetch, retired)
+    print("docs/: dev" + "".join(f", {minor} ({version})" for minor, version in kept)
+          + "".join(f", {minor} (stubs)" for minor in retired))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # WP-2324 — A constant-wavelength line the pseudo-Voigt cannot draw: a flat top and an empirical asymmetry, measured first and refined only on a standard
 
-Milestone: unscheduled · Status: 🔄 2026-12-13 — the box term's machinery is on main (PR #2025); the maintainer's rulings, the compiled box kernels, the code, the lock, the CW calibration plan and the Bérar–Baldinozzi term remain
+Milestone: unscheduled · Status: 🔄 2026-12-15 — the box term's machinery is on main (PR #2025) and its four calls are settled (2026-12-15 entry); the compiled box kernels, the code, the structured fields, the CW calibration plan and the Bérar–Baldinozzi term remain
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: 2056 soft (its diagnostic, merged in PR #1493, is the low-angle half's first rung)
 Priority: P3 2026-12-01 — a workaround covers it: the misfit shows in the residual and the asymmetry is held at 0 by protocol; no number is silently wrong that a held term would fix, and the cost to coordinates is unmeasured
@@ -73,6 +73,45 @@ measurement of an instrument's true line shape is held.
 
 ### Inherited
 
+- **2026-12-22, from the issue triage:** the width-row issue that the 2026-12-15 entry says is
+  owed is filed as #2473. It is placed in WP-2084's `### Inherited`, so no reminder is due on
+  #2025. A box freed on NAC still ends with Γ_G² under zero near 149° until that WP decides.
+
+- **2026-12-21, from [2056](2056-a-low-angle-asymmetry-cw-neutron-cannot-calibrate.md) (closed):
+  two changes to `LOW_ANGLE_ASYMMETRY_UNCALIBRATED` left owed by PR #2227.** Michael's
+  follow-ups to #1493 merged on 2026-12-20, and WP-2056 is closed, so this work package holds
+  them beside its own task on the warning's structured fields. (1) Ruled by Michael on the PR,
+  2026-12-15, and not built: lines of different phases within `VALIDITY_RADIUS_FWHM` of each
+  other count as one line, whose magnetic fraction decides. Today the warning turns on which of
+  two such lines sorts first, so a nuclear line 1e-5° above a magnetic one anchors it and the
+  same line 1e-5° below silences it. Michael said this comes as his own follow-up PR. (2) Not
+  ruled: whether `report/magnetic.py`'s `_solve_shifts` should fall back to one line at a time
+  on a conditioning criterion. Today the fallback depends on rounding, so at a 1e-5° gap it
+  falls back on macOS and keeps the joint solve on Linux, and the test asserts only what holds
+  on both. A criterion adds a threshold and an audit row; Michael left the call to the
+  maintainer.
+
+- **2026-12-16, from WP-2351 (closed, PR #2311): a compiled tail kernel belongs with the
+  compiled box kernels.** The compiled tier declines a live tail to numpy as it does a box.
+  A residual on a lab pattern takes 0.6-0.9 s with a tail against 3 ms without, and one
+  Pawley fit with a tail took about 25 s. `model/profiles/tail.py` holds the closed form and
+  its small-extent series. Both kernels would ship in one `rietx-kernels` minor release, so
+  build them together, or say here why not.
+
+- **2026-12-15, from WP-2351 (branch `claude/vigilant-rubin-djxgua`).** Two box gaps found
+  while threading the exponential tail through the same seams. (1) Fixed there, not here:
+  `CompiledModel.instrument_equation_partials` gave an instrument `shift` coefficient an
+  exact column carrying ∂pos only, but the box width reads tanθ at the drawn position, so
+  with `box_b ≠ 0` that column was short with no error raised; it now declines its exact
+  form under a live box (and a tail), as `peak_equation_partials` already did for a phase
+  shift. No cross-backend config combines a box with an instrument equation, so add one.
+  *(2026-12-23: the numpy column is checked against finite differences by
+  `test_a_shift_equation_column_carries_the_box`; the jax and torch row is still to add.)*
+  (2) Fixed there too: `report/magnetic.py` `_line_profile` called `_reflection_profile`
+  without `box=`, so a live box on a magnetic phase raised `_need_box`'s AssertionError
+  there (loud, not silent); it now passes the box and WP-2351's `tail=` beside it. No test
+  yet drives the magnetic report with a live box, so add one.
+
 - **2026-12-08, from WP-2338 (PR #2092): the HRPT NAC fixture reads directly once that PR
   merges.** `read_pattern` claims PSI's `.dat` as `fullprof_ins8` and returns the counts with
   the file's own σ, `lambda` as `wavelength` metadata. The NAC8 file is not vendorable (PSI's
@@ -132,11 +171,12 @@ measurement of an instrument's true line shape is held.
       this tree, with the negative and planted arms; record the numbers here.
 - [ ] `PEAK_FLAT_TOP_UNMODELLED`: per isolated line ΔBIC and b with esd, the tan θ trend,
       reported whether or not it fires; `_audit` rows for its bars; help and skill rows.
-- [ ] Decide with the maintainer, before the terms: the width law (absolute b = β(tan θ − t₀),
+- [x] Decide with the maintainer, before the terms: the width law (absolute b = β(tan θ − t₀),
       or a fraction of the Gaussian FWHM); box only, or box and doublet ranked in the
       calibration fit; and the sample-fit lock (raise with a named override, or raise with
-      none). Record each as `Decided YYYY-MM-DD`. *Proposed 2026-12-04, not decided:* see
-      the handover entry of that date.
+      none). Record each as `Decided YYYY-MM-DD`. Decided 2026-12-15 (settled by Claude,
+      checked blind; agreed in the maintainer's posted review of #2025 on 2026-12-07): the
+      absolute law; box only; no lock. Grounds in the 2026-12-15 entry.
 - [x] The box term: closed form, analytic derivatives, a `test_cross_backend.py` config,
       `help.py` entries, the Theory tab's equation; bit-identical at b = 0. (2026-12-04:
       `model/profiles/box.py`, `ProfileTCHZ.box_a`/`box_b`, config `families_box`,
@@ -146,8 +186,8 @@ measurement of an instrument's true line shape is held.
 - [ ] After #1493 merges: structured fields on `LOW_ANGLE_ASYMMETRY_UNCALIBRATED` (#1499 item 2).
 - [ ] Tests: off-state bit-identity; closed forms against numerical convolution; analytic
       Jacobian against finite differences; freeing a term on a sample fit raises. (The
-      box's first three are in `tests/test_monochromator_box.py`, 2026-12-04; the
-      sample-fit refusal waits for the lock decision.)
+      box's first three are in `tests/test_monochromator_box.py`, 2026-12-04. There is no
+      lock, so there is no sample-fit refusal to test: settled 2026-12-15.)
 - [ ] Skill: the code's row in `references/diagnostics.md` and a routing line for the
       calibration route; say at handover if none is needed.
 
@@ -165,6 +205,72 @@ the fast suite's counts move by exactly the tests added; every existing golden u
 
 ## Handover log
 
+- **2026-12-23** — the tests WP-2374 found missing for the box and the tail are written, by a
+  ghostshift runner (PR #2557, tests only). A wrong window around a flat-topped line, a wrong
+  derivative of a peak shift beside a live box or tail, and five errors in the tail's width
+  search would now each fail a test. Nothing was found wrong in the code.
+  *Done.* The note's nine planted errors were planted again on main at `8ca0f1d03`, passed the
+  old tests, and each fails a new one.
+  - Windows (2025-03, -04, -06): `test_the_windows_grow_by_half_the_box_width_each_way`
+    compares a model with a box against the same model without one. Every half-width of
+    `window_sizing` grows by b/2 to 1e-12°, and the compile's window edges move by b/2 to one
+    grid point. The note's own idea, `window_sizing` reproducing `CompiledPhase.win`, was not
+    used: both could carry the same error.
+  - Four siblings outside WP-2374's sample were planted too. The compile's own half-width
+    could lose 1 % of b/2 or change its sign, and `window_sizing` could change the sign of the
+    tail's |m|, with the old tests passing. The test above and
+    `test_the_window_keeps_a_long_tail`, which now reads `window_sizing`, catch them. The
+    compile's tail term was already caught.
+  - The shift column (2278-03): `test_a_shift_equation_column_carries_the_box`, for a phase and
+    for the instrument, and
+    `test_a_phase_shift_column_declines_its_exact_form_under_a_tail`.
+  - `tailed_fwhm` (2286-11, -16): `test_tailed_fwhm_scales_with_the_line`. Scaling Γ and m by a
+    power of two scales the width to the bit.
+  - `_illinois` (2286-01, -05, -12):
+    `test_the_root_finder_bisects_where_the_secant_leaves_the_bracket`, on closed-form roots.
+  *Next:* unchanged. The compiled box and tail kernels, the code, the structured fields, the
+  calibration plan and the Bérar–Baldinozzi term remain.
+
+- **2026-12-15** — a correction to the 2026-12-13 entry, in a bookkeeping PR (#2255) written by
+  a ghostshift runner; it changes no code. That entry said the four calls proposed on
+  2026-12-04 still waited on the maintainer. None of them does. The first three were agreed
+  in the maintainer's posted review of #2025 on 2026-12-07 ("Yue sees these as settled
+  calls"), and he merged #2025 on 2026-12-13 with them in it. The fourth was already answered
+  by his ruling of 2026-10-23. A Claude settlement inside a review is evidence, not a ruling,
+  so calls 1-3 went through the decision funnel's blind check on 2026-12-15, and the checker
+  agreed with each pick. The decision task is ticked. The WP stays open for the tasks below.
+  - **Call 1, the width law: settled by Claude under measurement, the derivation and
+    practice, checked blind.** The width is absolute, b = |box_a + box_b·tan θ| in degrees
+    2θ. On NAC one law reproduces the separate per-line box fits to 0.01-0.03°. The law is
+    derived from Bragg's law at the monochromator, with the tan θ / tan θ_M coupling from
+    Caglioti, Paoletti & Ricci (1958). TOPAS's `hat` convolution also takes a width written
+    as an equation. Alternative weighed: a width as a fraction of the Gaussian FWHM.
+  - **Call 2, box only: settled by Claude under DESIGN-RULES Rule 5 *Direction*, checked
+    blind.** Nothing is built before a case needs it. The two-line doublet at b/2 fits about
+    as well, and no user case asks for it, so it stays a named alternative in the docs.
+    Alternative weighed: build the doublet and rank both in the calibration fit.
+  - **Call 3, no sample-fit lock: settled by Claude under Rule 1's unanimity gate and the
+    2026-12-05 and 2026-12-06 rulings, checked blind.** A refiner with no standard measured
+    at the same setting refines instrument terms on the sample, so a refusal is not an action
+    every competent refiner would take. The 2026-12-05 ruling (the package never frees what
+    someone fixed) and the 2026-12-06 one (a loaded calibration holds its terms, built by
+    WP-2365) leave only the caller's own explicit request to free the box. Alternatives
+    weighed: refuse with a named override, or refuse with none. So the sample-fit refusal
+    test in the Tests task is moot.
+  - **Call 4, the box trading with U: settled by the maintainer's ruling of 2026-10-23**, as
+    the audit row `ProfileTCHZ:u` records. The physical condition Γ_G² ≥ ε is held by the
+    default solver and guarded under TRF by `RESOLUTION_NOT_POSITIVE`. A box changes nothing
+    in that.
+  - **Owed by Mike, not a decision.** Review round 2 of #2025 (2026-12-13) asked him to file
+    the width-row gap as its own issue: the solver's Γ_G² rows sit only at reflection
+    positions, and a row is dropped when the cell has moved it. A search of issues created
+    since 2026-12-13 for `gaussian_width_inequalities` or `RESOLUTION_NOT_POSITIVE` finds
+    none. The next issue batch can remind him on #2025.
+  - **Next**, in order: (1) the kernel crate PR, then its caller PR, by Mike on his branch
+    `wp2324-box-kernel` (issue #2027). (2) `PEAK_FLAT_TOP_UNMODELLED`. (3) Structured fields
+    on `LOW_ANGLE_ASYMMETRY_UNCALIBRATED`, which depends on nothing else. (4) The CW-neutron
+    calibration plan, which frees the box on a standard and holds it on a sample, then the
+    Bérar–Baldinozzi term.
 - **2026-12-13** — PR #2025 merged, as merge commit `a38968482` (head `395ccfcfa`). Close-out
   entry, PR #2214, written by a ghostshift runner; it records the merge and changes no code.
   The box term is now on main. A refiner can give a constant-wavelength instrument a
@@ -207,7 +313,8 @@ the fast suite's counts move by exactly the tests added; every existing golden u
     (`8748de49d`). Checked at `a38968482`: `LOW_ANGLE_ASYMMETRY_UNCALIBRATED` still reports its
     per-line shifts only in message text (`report/magnetic.py`, `low_angle_asymmetry_findings`),
     so the structured-fields task is open and can start.
-  - **Still waiting on the maintainer**, unchanged since the 2026-12-04 entry: the width law,
+  - *(Wrong, corrected by the 2026-12-15 entry: all four were settled.)*
+    **Still waiting on the maintainer**, unchanged since the 2026-12-04 entry: the width law,
     box only or box and doublet, the sample-fit lock, and the box/U trade. No ruling is
     recorded in this file or in `docs/rulings.md`.
   - **Next**, in order: (1) the maintainer's rulings above, since they decide how the

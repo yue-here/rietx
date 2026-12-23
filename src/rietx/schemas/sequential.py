@@ -41,6 +41,17 @@ from .results import (
 )
 
 
+def _pattern_name(index: int, label: str) -> str:
+    """The name a series diagnostic gives one pattern in its ``where``.
+
+    The pattern's label, or its index where it has none.  Every series fence
+    names its pattern this way, and a reader of ``where`` (the GUI's trace)
+    finds the pattern by it, so :class:`SeriesResult` refuses two patterns
+    under one name rather than leave that reader to pick one.
+    """
+    return label or str(index)
+
+
 def _rejected(fit) -> bool:
     """Whether ``fit`` is a fit the chain reads no value from (WP-2003, C2 q5).
 
@@ -184,7 +195,7 @@ class SeriesEntry(Base):
     rwp_warm: float | None = None
     #: Which attempt produced the values on this entry (WP-1051).  The chain
     #: escalates only on failure: ``"warm"`` is the collapsed warm refit
-    #: (``refit="single"``'s first rung), ``"warm_staged"`` the full staged plan
+    #: (the default's first rung), ``"warm_staged"`` the full staged plan
     #: from the warm state, ``"cold"`` the full staged plan from the initial
     #: models.  The **first** pattern of a chain is always ``"cold"`` — it has
     #: no predecessor to warm from — which is why this field says where the
@@ -227,11 +238,11 @@ class SeriesEntry(Base):
     #: The **first** warm attempt's GoF over the GoF of the pattern its warm
     #: start came from (:attr:`seeded_from`), WP-2080: a record, and no
     #: trigger.  Nothing retries a pattern on it (the maintainer's ruling of
-    #: 2026-11-16); a high value is a reason to rerun with ``refit="stages"``.
+    #: 2026-11-16); a high value is a reason to rerun with ``staged=True``.
     #: GoF and not Rwp because it divides the misfit by the pattern's own noise:
     #: issue #1214's first rung sat under the Rwp fence at 2.01 times its seed's
     #: GoF, with a minor phase's ``c`` 0.34 Å off.  Recorded under
-    #: ``refit="stages"`` and ``reseed=False`` too.  ``None`` where there was no
+    #: ``staged=True`` and ``reseed=False`` too.  ``None`` where there was no
     #: warm start, where the first attempt raised, and in a document written
     #: before the field.  Written by ``SequentialRefinement._chain``.
     warm_gof_over_seed: float | None = None
@@ -615,8 +626,9 @@ class DirectionGap(Base):
 
 
 class DirectionCost(Base):
-    """One pattern's least-squares cost in the forward and backward chains
-    (WP-1453, option 1, ruled by the maintainer 2026-11-21).
+    """One pattern's least-squares cost in the forward and backward chains.
+
+    WP-1453, option 1, ruled by the maintainer 2026-11-21.
 
     A row of :attr:`SeriesResult.direction_costs`, written by
     ``sequential._direction_costs`` under ``direction="both"``.  A cost
@@ -695,7 +707,8 @@ class SeriesCodeCount(Base):
     code: str
     #: one ``where`` path of it, read into the series numbering
     #: (:attr:`SeriesResult.phase_names`); ``None`` where the code named no
-    #: path, so a row about the whole fit is never keyed on an empty string
+    #: path, so a row about the whole fit is never keyed on an empty string,
+    #: and where it named a position in its own pattern (a 2θ span, a file line)
     path: str | None = None
     #: the patterns it fired on at this path, each pattern counted once
     count: int
@@ -1168,6 +1181,32 @@ class SeriesResult(Base):
         if isinstance(data, dict) and "discontinuities" in data:
             data = {k: v for k, v in data.items() if k != "discontinuities"}
         return data
+
+    @model_validator(mode="after")
+    def _one_name_per_pattern(self) -> SeriesResult:
+        """Refuse two patterns under one name (#1395's review).
+
+        A series diagnostic names its pattern only by
+        :func:`_pattern_name`, so two patterns sharing one would leave its
+        ``where`` naming either and a mark landing on the wrong point.
+        :func:`rietx.sequential.unique_labels` keeps a run from writing such
+        a series; this refuses one built or edited by hand.
+        """
+        seen: dict[str, tuple[str, int]] = {}
+        rows = [("entries", i, p) for i, p in enumerate(self.entries)]
+        rows += [("failures", i, p) for i, p in enumerate(self.failures)]
+        for field, i, p in rows:
+            name = _pattern_name(p.index, p.label)
+            first = seen.setdefault(name, (f"{field}[{i}]", p.index))
+            if first[1] != p.index:
+                raise ValueError(
+                    f"two patterns are both named {name!r}: {first[0]} (pattern "
+                    f"{first[1]}) and {field}[{i}] (pattern {p.index}). A series "
+                    f"diagnostic names its pattern by its label (its index where "
+                    f"the label is empty), so it could mean either. Give each "
+                    f"pattern its own label; rietx.sequential.unique_labels "
+                    f"makes a list of labels distinct.")
+        return self
 
     def __len__(self) -> int:
         return len(self.entries)

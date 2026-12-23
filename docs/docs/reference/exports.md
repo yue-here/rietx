@@ -11,7 +11,7 @@ This page gives the three export writers, the calculated pattern and tick positi
 | Call | Writes |
 |---|---|
 | `write_refinement_cif` | the refined structure, the fit and the pattern, as a CIF |
-| `write_reflection_table` | one row per emission line and reflection: hkl, d, 2θ, \|F\|² and intensity |
+| `write_reflection_table` | one row per emission line and reflection: hkl, d, 2θ or a bank's flight time, \|F\|² and intensity |
 | `write_qpa_table` | the quantitative phase analysis |
 
 `Refinement.write_cif`, `Refinement.write_reflection_table` and `Refinement.write_qpa_table` write the same files from the last fit.
@@ -37,7 +37,7 @@ Three more fields belong with them.
 
 `RefinementResult.sigma` is copied from the model the last stage compiled.
 It is the pattern's own σ, from the file's esd column or from counting statistics, with one exception.
-A background holding a measured curve with `BackgroundFixedPlusChebyshev.fixed_sigma` adds the curve's counting statistics at compile, so σ there is wider than the pattern's ([Fixed curve plus Chebyshev](instrument.md#fixed-curve-plus-chebyshev)).
+A background holding a measured curve with `BackgroundFixedPlusChebyshev.fixed_sigma` adds the curve's counting statistics at compile, so σ there is wider than the pattern's ([Fixed curve plus Chebyshev](background.md#fixed-curve-plus-chebyshev)).
 
 `RefinementResult.sig` returns the σ to divide by.
 Every weighted residual in the package goes through it: the static figure, the interactive page, the report's Layer 0 and the GUI's windows.
@@ -106,9 +106,51 @@ A twin carrying the fitted values but no fit therefore draws a slightly differen
 On the fluorapatite tutorial under `mccusker_default` the twin's curve differs from `y_calc` on all 5751 channels, by at most 1.4×10⁻³ of the strongest peak and by 9×10⁻⁵ at the median.
 To rebuild a fit's curve from its record alone, pass `window_area_tol=recorded_window_tol(result.stages[-1].window_area_tol)` to `compile_model`.
 
+### The result at the current values
+
+`Refinement.evaluate` returns the `RefinementResult` a fit would report at the values as they stand, with nothing refined.
+It carries the statistics, `y_calc`, `y_background`, the ticks and the diagnostics, and no parameter carries an esd.
+It writes no history node and no run directory, and it leaves the refinement's values, history and `result_` as they were.
+
+<!-- api-doc: no-exec — needs a structure, an instrument and a pattern -->
+```python
+start = refinement.evaluate(data)    # in the refinement's own mode
+print(start.statistics.rwp, start.statistics.gof)
+
+pawley = refinement.evaluate(data, mode="pawley")
+```
+
+Unasked, `mode` is the refinement's own: the last fit's, or Rietveld before one.
+So is `two_theta_limits`: the last fit's range, or the whole pattern before a fit, as `Refinement.run_stage` reads it, so the statistics are comparable with the fit's own.
+To evaluate the whole pattern after a restricted fit, pass its two ends.
+It runs the plan of one stage that frees nothing, `RefinementPlan(stages=[Stage("evaluate", [])])`, on a private copy of the refinement.
+Calling `Refinement.fit` with that plan gives the same answer, but it writes history nodes and replaces `result_`.
+In Le Bail and Pawley mode the intensities are still extracted at the current cell and profile, because nothing else supplies them.
+Under Pawley the intensity block is free during that extraction, so `Statistics.n_free_parameters` counts it.
+
+A stage takes at least one iteration.
+`Stage(..., max_iter=0)` is refused where it is built, and the refusal names `Refinement.evaluate`.
+
+### The background alone
+
+`Refinement.background` returns the background curve at the current values, with the same two forms as `Refinement.predict`.
+It holds the background terms, a measured background and any declared background peaks.
+With no grid it is the curve `RefinementResult.y_background` holds after a fit.
+A grid form equals that curve only on the grid the fit ran on: the Chebyshev terms span the grid's own range, so after a fit with `two_theta_limits` the whole pattern's grid remaps them, as it does for `Refinement.predict`.
+It changes nothing, so it replaces two workarounds.
+One set the phase scales to zero and called `predict`, which writes `set_value` nodes and clears `result_`.
+The other called `predict` on a refinement with no phases, `Refinement(Structure(phases=[]), refinement.instrument)`.
+
+<!-- api-doc: no-exec — needs a structure, an instrument and a pattern -->
+```python
+background = refinement.background(data)
+```
+
 ## The reflection list
 
 `Refinement.reflection_table` returns one row per emission line and reflection of every phase, after a fit.
+Given a pattern, `refinement.reflection_table(data)`, it needs no fit: the rows are those of `Refinement.evaluate` on that pattern, so a tick list before a fit needs no extinction rule of its own.
+It takes the same `mode` and `two_theta_limits` as `Refinement.evaluate`, with the same defaults, so after a fit both forms list the reflections of the fitted range; it writes nothing.
 `reflection_table` is the same table as a function.
 It takes the compiled model, the decoded parameter values and the structure, for a program that holds those instead of a `Refinement`.
 `Refinement.write_reflection_table` writes it to a file, with every column below but `phase_index`.
@@ -128,9 +170,16 @@ It takes the compiled model, the decoded parameter values and the structure, for
 | `ReflectionRow.component` | `"total"`, or `"nuclear"` and `"magnetic"` where a magnetic peak width is active |
 | `ReflectionRow.phase_index` | the phase's index in the structure, which holds where two phases share a name |
 | `ReflectionRow.merged_group` | after a Pawley fit, the group number of a reflection whose d-spacing equals others' in every cell of its space group, or `None` |
+| `ReflectionRow.tof` | on a time-of-flight bank, the flight time in µs the model draws the peak at; `None` on a scan |
 
 `ReflectionRow.two_theta` is the Bragg angle plus the zero shift plus the geometry's own position correction, so it matches `RefinementResult.ticks` rather than the ideal Bragg angle.
 A reflection whose 2θ is non-physical at one line's wavelength (sin θ > 1) is dropped for that line only, so a row missing from one line may be present in another.
+
+On a time-of-flight bank each reflection has one row, placed by `ReflectionRow.tof`.
+`ReflectionRow.wavelength` and `ReflectionRow.two_theta` are `None` there, because a white beam has no emission line, and `ReflectionRow.line` is 0.
+The written table has a `tof` column in place of `line`, `wavelength` and `two_theta`.
+`ReflectionRow.intensity` on a bank is scale × multiplicity × \|F\|² × d⁴ sin θ × absorption × extinction.
+The incident spectrum and the channel width multiply the pattern channel by channel, so they are not in it.
 
 `ReflectionRow.intensity` is the whole modelled contribution under the tick.
 In Rietveld mode it is scale × multiplicity × \|F\|² × preferred orientation × line weight × Lp × extinction × absorption × roughness.
@@ -145,7 +194,7 @@ On a satellite row `ReflectionRow.h`, `ReflectionRow.k` and `ReflectionRow.l` st
 `ReflectionRow.d` is the satellite's own d-spacing.
 `ReflectionRow.f_squared` on a satellite row is 0 in Rietveld mode, since a satellite carries no nuclear structure factor.
 
-`ReflectionRow.component` is `"total"` on every row unless a phase's magnetic contribution is drawn with its own width: `Phase.magnetic_lor_size` or `Phase.magnetic_lor_strain` non-zero, or free in the stage that compiled the model ([Magnetic peak width](magnetic.md#magnetic-peak-width)).
+`ReflectionRow.component` is `"total"` on every row unless a phase's magnetic contribution is drawn with its own width: `Phase.magnetic_lor_size` or `Phase.magnetic_lor_strain` non-zero, or free in the stage that compiled the model ([Magnetic peak width](magnetic-width.md)).
 Such a phase gets two rows per line and reflection, one `"nuclear"` and one `"magnetic"`, because the two are drawn on different profiles.
 Their `ReflectionRow.intensity` values add to the reflection's total.
 `ReflectionRow.f_squared` is each component's own: ⟨\|F<sub>N</sub>\|²⟩ on the nuclear row, and p²⟨\|F<sub>⊥</sub>\|²⟩ on the magnetic one.

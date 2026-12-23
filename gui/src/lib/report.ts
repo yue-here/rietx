@@ -268,9 +268,10 @@ export function orderDiagnostics(list: readonly FitDiagnostic[] | null | undefin
 
 /**
  * What reading the project repaired or assumed, error first (WP-1522): the
- * pattern reader's list, then the history reader's, both off the project
- * document (`data_diagnostics`, `history_diagnostics`).  `Project` holds them
- * in memory only, so the document is their one carrier, and a repair such as
+ * pattern reader's list, the CIF's and the instrument file's, then the history
+ * reader's, all off the project document (`data_diagnostics`,
+ * `file_diagnostics`, `history_diagnostics`).  The first and last `Project`
+ * holds in memory only, so the document is their one carrier, and a repair such as
  * a declared range restored to an old log changes how the next fit moves.
  * The server stamps each with `full` and `warning_under` from the filter the
  * result's rows go through, so a panel folds them as it folds a fit's.
@@ -285,6 +286,7 @@ export function readDiagnostics(project: any,
                                 ): FitDiagnostic[] {
   const said = new Set((fit ?? []).map(noteKey));
   return orderDiagnostics([...(project?.data_diagnostics ?? []),
+                           ...(project?.file_diagnostics ?? []),
                            ...(project?.history_diagnostics ?? [])]
     .filter((d: FitDiagnostic) => !said.has(noteKey(d))));
 }
@@ -294,15 +296,31 @@ function noteKey(d: FitDiagnostic): string {
   return JSON.stringify([d.code, d.message, d.where ?? []]);
 }
 
+export interface FindingCounts { errors: number; warnings: number }
+
 /** How many of a list are findings: its errors and warnings, the status bar's
  *  count (the maintainer's ruling of 2026-11-11). */
-export function countFindings(list: readonly FitDiagnostic[] | null | undefined): number {
-  return (list ?? []).filter((d) => d.level === "error" || d.level === "warning").length;
+export function findingCounts(list: readonly FitDiagnostic[] | null | undefined): FindingCounts {
+  const at = (level: string) => (list ?? []).filter((d) => d.level === level).length;
+  return { errors: at("error"), warnings: at("warning") };
+}
+
+/** The count in words, for a screen reader and the tooltip. */
+export function findingWords({ errors, warnings }: FindingCounts): string {
+  const some = (n: number, word: string) => (n ? [`${n} ${word}${n === 1 ? "" : "s"}`] : []);
+  return [...some(errors, "error"), ...some(warnings, "warning")].join(", ") || "No errors or warnings";
 }
 
 /** A diagnostic's chip tone: the app's vocabulary, `note` for an unknown level. */
 export function diagnosticTone(level: string): "bad" | "warn" | "note" {
   return level === "error" ? "bad" : level === "warning" ? "warn" : "note";
+}
+
+/** The word a note leads with: the diagnostic's own level, as the Report tab
+ *  prints it, and `Note.` for `info` or an unknown level. A note at `error`
+ *  is drawn in the error's ink, so its word must say error too (WP-2253). */
+export function levelWord(level: string): "Error." | "Warning." | "Note." {
+  return level === "error" ? "Error." : level === "warning" ? "Warning." : "Note.";
 }
 
 /** The applied suggestion the `/next` Report tab's toast carries (WP-2247).

@@ -2,10 +2,9 @@
 
 Node ids repeat across projects (``n0000``, ``n0001``, …), so two fresh projects
 share a head. A panel that reloaded on the head alone kept the last project's
-rows after an open, on both pages. Here projects A and B stand at the same
-head and differ in their cell, and each page opens A, then B from its own
-menus, and reads B's cell in the Parameters panel and B's name in the Text
-buffer. Every click is a mouse click and every key a keyboard press
+rows after an open. Here projects A and B stand at the same head and differ
+in their cell, and the page opens A, then B from its File menu, and reads B's
+cell in the Parameters panel and B's name in the Text buffer. Every click is a mouse click and every key a keyboard press
 (gui-checks-use-real-clicks).
 
 Driven through playwright, which is not a dependency, so the module skips where
@@ -47,7 +46,7 @@ def served(tmp_path):
     assert session.project.refinement._head_id == "n0000"
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/"
+        yield httpd.link
     finally:
         session.close()
         httpd.shutdown()
@@ -91,31 +90,8 @@ def _text_buffer(page, tab, name: str) -> str:
     return page.locator(".cm-content").first.inner_text()
 
 
-def test_todays_page_shows_the_next_project_after_an_open(served, browser):
-    page = _page(browser, served, ".actions button.refine")
-    page.wait_for_selector(f".params {CELL}")
-    assert "4.1" in _cell(page, ".params")
-    text_tab = page.get_by_role("button", name="Text", exact=True)
-    assert 'project "a"' in _text_buffer(page, text_tab, "a")
-
-    # the palette's "Open or create a project" lays the start screen over the
-    # project, and b's row opens it in place
-    page.get_by_role("button", name="Parameters", exact=True).click()
-    page.keyboard.press("Meta+k")
-    page.get_by_role("button", name="Open or create a project").click()
-    page.locator('.start button.row[title$="/b.rex"]').click()
-    page.wait_for_selector(".start", state="detached")
-    page.wait_for_function(
-        "() => (document.querySelector('.params " + CELL.replace('"', '\\"')
-        + "')?.textContent ?? '').includes('4.3')")
-    assert "4.3" in _cell(page, ".params")
-    assert 'project "b"' in _text_buffer(page, text_tab, "b")
-    assert not page.errors, page.errors
-    page.close()
-
-
-def test_the_rebuilt_page_shows_the_next_project_after_an_open(served, browser):
-    page = _page(browser, served + "next", "section.model")
+def test_the_page_shows_the_next_project_after_an_open(served, browser):
+    page = _page(browser, served, "section.model")
     page.wait_for_selector(f"section.model {CELL}")
     assert "4.1" in _cell(page, "section.model")
     text_tab = page.locator('section.model [role="tab"]', has_text="Text")

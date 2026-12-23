@@ -38,9 +38,10 @@ from typing import Literal
 from pydantic import Field
 
 from ..schemas.common import Base
+from ..schemas.results import Radiation
 from ..schemas.structure import Phase, Structure
 
-UnitKind = Literal["race", "seed", "control"]
+UnitKind = Literal["race", "seed", "control", "score"]
 SolveStatus = Literal["done", "cancelled", "budget"]
 
 
@@ -103,12 +104,16 @@ class SearchLayout(Base):
 
 
 class PolishedState(Base):
-    """A rung's lowest state after the polish, its terms apart."""
+    """A rung's lowest state after the polish, its terms apart.  ``chi2`` is
+    χ²_data, the weighted sum over the patterns, and ``chi2_patterns`` each
+    pattern's own χ² with its weight not applied; ``None`` in a record written
+    before WP-2345."""
 
     xyz: list[list[float]]
     j: float
     chi2: float
     clash: float
+    chi2_patterns: list[float] | None = None
 
 
 class UnitRecord(Base):
@@ -116,19 +121,22 @@ class UnitRecord(Base):
 
     ``stopped`` is ``None`` for a unit that ran its sweeps, ``"cancelled"`` or
     ``"wall_seconds"`` otherwise.  ``best_j`` is each rung's lowest J; a seed or
-    control unit also carries its rungs' polished states (``polished``)."""
+    control unit also carries its rungs' polished states (``polished``).  A
+    ``score`` unit is a search with no free parameter, evaluated once (#2077):
+    it ran no chain, so ``t_top`` and ``rng_seed`` are ``None``, the per-rung
+    lists are empty, and ``best_j`` and ``polished`` hold its one structure."""
 
     unit: str
     kind: UnitKind
     space_group: str
     assignment: int | None
     seed_index: int
-    rng_seed: int
+    rng_seed: int | None
     round: int | None = None
     sweeps: int
     sweeps_planned: int
     moves: int
-    t_top: float
+    t_top: float | None
     temperatures: list[float]
     move_acceptance: list[float]
     swap_attempts: list[int]
@@ -155,7 +163,9 @@ class RaceRound(Base):
 
 class RaceRecord(Base):
     """The race over one space group's site-class assignments
-    (:func:`~rietx.solve.workflow.race_assignments`)."""
+    (:func:`~rietx.solve.workflow.race_assignments`).  ``n_assignments``
+    counts those with a free parameter: one with none is scored once (a
+    ``score`` unit) and listed, never raced."""
 
     space_group: str
     n_assignments: int
@@ -171,14 +181,21 @@ class StructureCandidate(Base):
     are new, so it carries none of the input's declarations that name atoms
     (restraints, rigid bodies, distortion modes).  ``seeds``
     are the seed indices whose polished states joined the cluster, so
-    ``n_finders`` is how many independent starts reached it, and
+    ``n_finders`` is how many independent starts reached it (0 for the one
+    structure of an assignment with no free parameter, scored once), and
     ``finder_rmsd`` the largest member's RMSD from the leader after alignment
-    (Å).  ``chi2_ratio`` is χ²_data/χ²_floor.  ``margin_to_next`` is
+    (Å).  ``chi2_ratio`` is χ²_data/χ²_floor, and ``pattern_chi2_ratio`` the
+    same ratio for each pattern alone, in the order the costs were given: one
+    entry for a single pattern, ``None`` in an answer written before WP-2345.
+    ``margin_to_next`` is
     (χ²_next − χ²)/χ² to the next candidate of the answer, whatever its space
-    group, ``None`` for the last.  ``control_rmsd_ang`` is the
+    group, ``None`` for the last.  Assignments scored once are each listed, so
+    one structure at another allowed origin is a candidate of its own with the
+    same χ² and a margin of 0 says nothing against either.  ``control_rmsd_ang`` is the
     leader's RMSD (Å) from the prior-off control arm's best leader and
     ``control_chi2_data`` that leader's χ²_data, both ``None`` when the run
-    had no control seeds (:class:`~rietx.solve.cluster.RankedSolution`).
+    had no control seeds or the candidate was scored once
+    (:class:`~rietx.solve.cluster.RankedSolution`).
     ``partial`` is true when the run stopped before its units finished."""
 
     rank: int
@@ -200,6 +217,7 @@ class StructureCandidate(Base):
     control_rmsd_ang: float | None
     control_chi2_data: float | None
     partial: bool
+    pattern_chi2_ratio: list[float] | None = None
 
 
 class SolveEvidence(Base):
@@ -217,6 +235,7 @@ class SolveEvidence(Base):
     control_rmsd_ang: float | None
     control_chi2_data: float | None
     partial: bool
+    pattern_chi2_ratio: list[float] | None = None
 
 
 def candidate_evidence(index: int, c: StructureCandidate) -> SolveEvidence:
@@ -226,7 +245,8 @@ def candidate_evidence(index: int, c: StructureCandidate) -> SolveEvidence:
                          chi2_ratio=c.chi2_ratio, n_finders=c.n_finders,
                          finder_rmsd=c.finder_rmsd, margin_to_next=c.margin_to_next,
                          control_rmsd_ang=c.control_rmsd_ang,
-                         control_chi2_data=c.control_chi2_data, partial=c.partial)
+                         control_chi2_data=c.control_chi2_data, partial=c.partial,
+                         pattern_chi2_ratio=c.pattern_chi2_ratio)
 
 
 class SolveProvenance(Base):
@@ -238,6 +258,22 @@ class SolveProvenance(Base):
     compiled: bool | None = None
 
 
+class SolvePattern(Base):
+    """One pattern a search was scored against: its radiation as the instrument
+    the caller passed declares it, its weight in the sum, its own χ² floor and
+    reflection count, the weight applied to neither, and the ``cell`` its cost
+    was extracted on (a, b, c in Å, α, β, γ in degrees; ``None`` where the cost
+    states none).  One set of coordinates is searched at every pattern's cell,
+    so cells that differ by more than the specimen can are the caller's to
+    see."""
+
+    radiation: Radiation
+    weight: float
+    chi2_floor: float
+    n_reflections: int
+    cell: list[float] | None = None
+
+
 class SolutionResult(Base):
     """A structure-solution run's answer (module docstring).
 
@@ -245,7 +281,13 @@ class SolutionResult(Base):
     ``"budget"`` (the run's ceiling); in the last two ``partial`` is true on
     the result and on every candidate, and ``units_not_run``
     names what the run did not reach.  ``search_complete`` says per unit
-    whether it ran all its sweeps."""
+    whether it ran all its sweeps.
+
+    ``chi2_floor`` is the whole search's, Σ w_k·floor_k over its patterns, and
+    ``n_reflections`` the length of their lists together.
+    ``patterns`` has one :class:`SolvePattern` per cost in the order given,
+    which is the order of every candidate's ``pattern_chi2_ratio``: one for a
+    single pattern, ``None`` in an answer written before WP-2345."""
 
     candidates: list[StructureCandidate] = Field(default_factory=list)
     engines_run: list[str] = Field(default_factory=list)
@@ -264,6 +306,7 @@ class SolutionResult(Base):
     phase: Phase
     n_reflections: int
     chi2_floor: float
+    patterns: list[SolvePattern] | None = None
     timings: dict[str, float] = Field(default_factory=dict)
     provenance: SolveProvenance
 
@@ -279,5 +322,5 @@ class SolutionResult(Base):
 
 
 __all__ = ["PolishedState", "RaceRecord", "RaceRound", "SearchLayout", "SolutionResult",
-           "SolveEvidence", "SolveProvenance", "SolveSpecSpec", "SolvedAtom",
+           "SolveEvidence", "SolvePattern", "SolveProvenance", "SolveSpecSpec", "SolvedAtom",
            "StructureCandidate", "UnitRecord", "candidate_evidence"]

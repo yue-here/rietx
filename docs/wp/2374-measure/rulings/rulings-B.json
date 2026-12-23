@@ -1,0 +1,178 @@
+[
+ {
+  "id": "1806-01",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "cache_artefact",
+  "what_the_fault_does": "computed_curves() parses the bundled computed form-factor file; the fault reads order i from column 1 - i instead of 1 + i. j0 (i=0) is unchanged and j4 (i=2, column -1) happens to land on the right column of a table block, but j2 (i=1) reads column 0, the s grid itself, for every computed table and every Brown tail.",
+  "user_sees": "Every <j2> served from a computed table (17 ions such as Ru4+, Pu3+, Pr3+) and every Brown <j2> past its fitted range is replaced by s itself (values up to 6 instead of near zero), so a g != 2 magnetic fit gets a grossly wrong form factor.",
+  "test_that_would_catch": "tests/test_magnetic_form_factor_range.py::test_each_table_reproduces_its_source_and_interpolates_within_the_spline_bound (its j2 grid rows), and ::test_the_blend_reproduces_the_curve_builders_blend_and_a_wrong_one_does_not; computed_curves is lru_cached, so the coverage map likely charged the line only to the first caller in each worker and these were not selected.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1806-02",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "In past_fitted_range with orders=None, the orders become (0, 2) for a spin-only ion (g = 2) and (0,) for g != 2, the reverse of the rule. The records feed MagneticSites.past_range and the MAGNETIC_FORM_FACTOR_COMPUTED_TAIL message. Whether the diagnostic fires is unchanged, but the listed rows are wrong.",
+  "user_sees": "The info diagnostic for an Fe2+ fit past s = 1.5 says it also used Fe2+ <j2>'s tail (a row the g = 2 form factor never evaluates), and for a rare-earth ion with g != 2 it omits the <j2> row that was used.",
+  "test_that_would_catch": "In test_a_fit_past_browns_range_carries_one_diagnostic, assert that '<j2>' does not appear in the message (or that past_fitted_range('Fe2+', 1.7) has exactly one record).",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1806-03",
+  "verdict": "equivalent",
+  "effect": "none",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "In _form_factor_range_fix the cap on the asin argument becomes 1.01 instead of 1.0. That matters only when (1 - slack)*lam*s_max > 1. The function runs only when the reflection list reaches s > 6 = s_max, and the generator keeps d >= (1 - slack)*lam/(2 sin theta_edge), so reaching s > 6 implies (1 - slack)*lam*6 < sin theta_edge <= 1. The argument is therefore always below 1 when the fix is built, and both caps leave it untouched.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": false,
+  "confidence": "medium"
+ },
+ {
+  "id": "1806-04",
+  "verdict": "equivalent",
+  "effect": "none",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "_smoothstep clips t to [0, 1.01] instead of [0, 1], so for s between s_end + 0.2 and s_end + 0.202 the quintic is evaluated slightly past 1. There it is 1 + 10e^3 + ..., which is >= 1, so the caller's np.where(w < 1.0, ...) takes the tail exactly as before. A short check found the quintic rounds to just below 1 for t within about 1e-6 above 1. In that window of width ~2e-7 1/A, the result is (1 - w)*brown + w*tail with 1 - w ~ 1e-16: a change at the last bit. No user-visible or test-visible quantity can move.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": true,
+  "confidence": "medium"
+ },
+ {
+  "id": "1806-05",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "In lattice_two_theta (the k = 0 reciprocal-lattice positions) the lower d bound becomes d_min/(1 - slack) instead of d_min*(1 - slack). Every lattice point with d within about 0.2 % above d_min is dropped, including points inside the requested 2-theta range just below two_theta_max. Callers are indexing/kvector.py's k-grid, for harmonics whose m*k is a lattice vector, and report/satellites.py's lattice-position check.",
+  "user_sees": "A reciprocal-lattice point within roughly 0.1-0.4 degrees below the top of the range goes missing from the k-vector scoring grid and the k = 0 report positions, so a residual peak there is not attributed to the lattice.",
+  "test_that_would_catch": "Call lattice_two_theta with two_theta_max set a hair (e.g. 0.01 degrees) above a known reflection's 2-theta and assert that the reflection is in the result.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1806-06",
+  "verdict": "equivalent",
+  "effect": "none",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "_smoothstep clips its result to w <= 1, so changing the test from w < 1.0 to w < 1.01 only reroutes w == 1.0 into the blend branch. There it computes (1 - 1)*brown + 1*tail = 0*brown + tail, which equals tail exactly while brown is finite. Brown's rows are finite for s <= 6: the most positive exponent coefficient is 0.609, so the largest factor is e^21.9. Values in (1, 1.01) cannot occur.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": true,
+  "confidence": "high"
+ },
+ {
+  "id": "2218-01",
+  "verdict": "equivalent",
+  "effect": "none",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "In _shift_solves each partner-phase direction gets its own extra column index (n_c increments per direction), and these indices never collide with the parameter columns, so row.get(k, 0.0) is always 0. The fault stores -v instead of v, which negates every entry of that extra column consistently. The extra unknowns are free, so negating a column changes neither the sparsity pattern (the connected components) nor the solvability of the least-squares block; only the sign of the unused solution component flips.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2218-02",
+  "verdict": "real",
+  "effect": "behaviour",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "numbering_moves always returns a NumberingMoves. Under the negation, an edit that renumbers atoms skips the renumbering of the origin-held paths. An edit that renumbers nothing still calls renumber, which is the identity with an empty map. So the only change is when one edit both withdraws a phase's floating_origin declaration and inserts or removes an atom ahead of the held atom: _release_origin_fixed then gets old-numbered paths.",
+  "user_sees": "After edit(structure=...) that drops floating_origin and inserts an atom ahead of the held atom, the formerly held atom's DOF comes back free (not fixed as the rule says), and the atom now at the old index may be removed from the free set instead.",
+  "test_that_would_catch": "Like test_an_edit_that_moves_the_origin_hold_gives_the_old_atom_back, but also set floating_origin=None in the edit; then assert that the renumbered Zn DOF (phases.0.atoms.1.dof.0) is not free and the new atom's DOF is untouched.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2218-03",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "On a stage that is solved twice (stale windows or a Pawley regroup), the merged lebail_settled becomes all([]) = True when no Le Bail partition ran, and None when one did. StageResult.lebail_settled therefore reads True on a Rietveld or Pawley refit stage and None on a Le Bail refit stage. The None also suppresses LEBAIL_CYCLES_AT_CAP when the partition did not settle.",
+  "user_sees": "A Rietveld or Pawley stage that was refitted reports lebail_settled = True (a Le Bail partition that never ran), and an unsettled Le Bail refit stage loses its 'raise lebail_cycles' warning.",
+  "test_that_would_catch": "Run any fit whose stage triggers the window refit (stale_windows) in rietveld mode and assert that every StageResult.lebail_settled is None.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2011-01",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "The negated test reverses the plural in the DISTORTION_LATTICE_SHIFTED message, which then says '1 listed atoms' and '2 listed atom'.",
+  "user_sees": "The lattice-shift info message is ungrammatical ('carry 2 listed atom a lattice translation'); the numbers are unchanged.",
+  "test_that_would_catch": "In test_distortion_wrapped_readout's lattice-shifted case (two atoms listed), assert '2 listed atoms' in info.message.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2011-02",
+  "verdict": "equivalent",
+  "effect": "none",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "The duplicate-image tolerance in _record_cell widens from 1e-5 to 1.01e-5 in child fractions. It matters only for two images of a listed atom between 1e-5 and 1.01e-5 apart. record.base is built from site_orbit positions already snapped onto their special positions (modes.py), so images either coincide to round-off or are separated by a real site distance. The same 1e-5 test elsewhere in the module (the statement's own carry check and amplitude_action's matching) would already break on a near-duplicate pair, so no record the package writes reaches the boundary.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": false,
+  "confidence": "medium"
+ },
+ {
+  "id": "2011-03",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "Flipping == to != in the plural test has the same effect as 2011-01: the DISTORTION_LATTICE_SHIFTED message says 'atoms' for one atom and 'atom' for several.",
+  "user_sees": "The lattice-shift info message has the wrong plural ('2 listed atom'); the numbers are unchanged.",
+  "test_that_would_catch": "In test_distortion_wrapped_readout's lattice-shifted case, assert '2 listed atoms' in info.message.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2011-04",
+  "verdict": "real",
+  "effect": "behaviour",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "fitted_reading pairs each element's images among the atoms of every other species instead of its own. With exactly two species each pass pairs the other species within itself, so the result is identical. That is why LaMnO3-style tests pass. With one species the row set is empty, and cost[r_idx, c_idx].max() raises ValueError on an empty array. With three or more species, atoms are paired across species whenever a fitted atom lies nearer another species' site.",
+  "user_sees": "Building the fit report for a distortion-mode phase of a single element (e.g. a distorted elemental parent) raises a ValueError instead of returning distortion totals; with three or more species a large landing can be read as a spurious lattice shift.",
+  "test_that_would_catch": "Call fitted_reading on a one-element distortion statement at zero amplitude and assert that it returns the parameters unchanged with shifted == {}.",
+  "checked_by_running": false,
+  "confidence": "medium"
+ },
+ {
+  "id": "2011-05",
+  "verdict": "real",
+  "effect": "behaviour",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "The lattice-translation test becomes rint(as_read + field) != 0 instead of rint(as_read - field) != 0. For an unshifted atom field equals as_read, so the test is rint(2u) != 0, which fires whenever any displacement component is >= 0.25 of a child-cell fraction. A genuine shift by n near a half-cell paired field can also be missed. The flagged set decides `listed`, so shifted entries and the diagnostic change.",
+  "user_sees": "A fit whose mode amplitudes move some atom by a quarter of a child-cell edge or more, with no lattice translation, gets a spurious DISTORTION_LATTICE_SHIFTED info naming that atom with a (0, 0, 0) or wrong translation.",
+  "test_that_would_catch": "Call fitted_reading with amplitudes that displace one atom by ~0.3 of a child-cell fraction (no translation) and assert that shifted == {}.",
+  "checked_by_running": false,
+  "confidence": "medium"
+ },
+ {
+  "id": "2011-06",
+  "verdict": "real",
+  "effect": "behaviour",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "_record_cell builds image positions as wrap(R x - t) but still records the translation t for each image, which fitted_reading and amplitude_action use as R x + t. For translations with components 0 or 1/2 (P/C/I/F centring, ordinary glides and 2_1 screws, as in the Pnma tests) -t equals t mod 1 and nothing changes. With 1/3, 1/4 or 1/6 components (R centring, 3_1/4_1/6_n screws, d-glides, origin-choice-2 settings) positions and fitted images are mislabelled, so even a zero-amplitude landing pairs images with other images.",
+  "user_sees": "For a child in a group with third, quarter or sixth translations (e.g. a rhombohedral R-centred child), every fit reports a spurious DISTORTION_LATTICE_SHIFTED and reads A_tau, esd and T2 off a re-paired decomposition; the isotropy 'primary' flag can also go missing.",
+  "test_that_would_catch": "Call fitted_reading on a distortion statement whose child group is R-centred (or has a 4_1 screw) at its stated amplitudes and assert that shifted == {}.",
+  "checked_by_running": false,
+  "confidence": "medium"
+ },
+ {
+  "id": "2011-07",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "The ', paired with another image of its species' note is attached to every shifted atom that was not re-paired, and dropped from those that were.",
+  "user_sees": "The lattice-shift info message says an atom was paired with another image of its species when it was only translated, and omits this for the atom that was.",
+  "test_that_would_catch": "In test_distortion_wrapped_readout's lattice-shifted case, assert that 'paired with another image' is absent from the message when reading.repaired is empty (or present exactly for the repaired atoms).",
+  "checked_by_running": false,
+  "confidence": "high"
+ }
+]

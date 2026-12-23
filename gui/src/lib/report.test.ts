@@ -9,7 +9,8 @@ import { describe, expect, it } from "vitest";
 import {
   actionRows,
   confidenceTone,
-  countFindings,
+  findingCounts,
+  findingWords,
   headline,
   predictionNote,
   readDiagnostics,
@@ -199,6 +200,18 @@ describe("what reading the project repaired (WP-1522)", () => {
       ["X", "PATTERN_SCAN_REVERSED", "DECLARED_RANGE_RESTORED", "PATTERN_SIGMA_CONSTANT"]);
   });
 
+  it("lists the CIF's and the instrument file's between the two (WP-1933)", () => {
+    const project = {
+      data_diagnostics: [d("warning", "PATTERN_SCAN_REVERSED")],
+      file_diagnostics: [d("info", "CIF_SPECIES_NORMALISED"), d("warning", "CIF_CELL_FILLED_FROM_SYMMETRY")],
+      history_diagnostics: [d("warning", "DECLARED_RANGE_RESTORED")],
+    };
+    expect(readDiagnostics(project).map((x) => x.code)).toEqual(
+      ["PATTERN_SCAN_REVERSED", "CIF_CELL_FILLED_FROM_SYMMETRY", "DECLARED_RANGE_RESTORED",
+       "CIF_SPECIES_NORMALISED"]);
+    expect(findingCounts(readDiagnostics(project))).toEqual({ errors: 0, warnings: 3 });
+  });
+
   it("leaves out a reader's note the fit carried into its own list", () => {
     const scaled = { level: "warning", code: "PATTERN_INTENSITY_SCALED", message: "rescaled", where: [] };
     const project = { data_diagnostics: [scaled, d("warning", "PATTERN_SCAN_REVERSED")],
@@ -215,7 +228,14 @@ describe("what reading the project repaired (WP-1522)", () => {
   });
 
   it("counts errors and warnings as findings, never an info", () => {
-    expect(countFindings([d("error", "A"), d("warning", "B"), d("info", "C"), d("note", "D")])).toBe(2);
-    expect(countFindings(undefined)).toBe(0);
+    expect(findingCounts([d("error", "A"), d("warning", "B"), d("info", "C"), d("note", "D")]))
+      .toEqual({ errors: 1, warnings: 1 });
+    expect(findingCounts(undefined)).toEqual({ errors: 0, warnings: 0 });
+  });
+
+  it("says the count in words", () => {
+    expect(findingWords({ errors: 1, warnings: 2 })).toBe("1 error, 2 warnings");
+    expect(findingWords({ errors: 0, warnings: 1 })).toBe("1 warning");
+    expect(findingWords({ errors: 0, warnings: 0 })).toBe("No errors or warnings");
   });
 });

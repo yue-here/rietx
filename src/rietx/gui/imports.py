@@ -40,7 +40,7 @@ import tempfile
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -52,8 +52,19 @@ from .._about import PROJECT_SUFFIX, PROJECTS_DIR_NAME, SERVER_TOKEN
 #: A refusal, not a limit anyone will meet: the largest patterns here are a few
 #: MB and a CIF is smaller.  It exists because ``Content-Length`` is a number the
 #: client chose, and reading it into memory before checking it is how a localhost
-#: server becomes a way to exhaust a machine's RAM.
+#: server becomes a way to exhaust a machine's RAM.  A file over it opens by path
+#: from Python, which :func:`over_upload_limit` says.
 MAX_UPLOAD_BYTES = 64 * 1024 * 1024
+
+
+def over_upload_limit(n: int) -> str:
+    """The refusal's words, for the server and the store: both sizes, and the
+    way to open the file all the same."""
+    return (f"{n} bytes is over the {MAX_UPLOAD_BYTES}-byte upload limit. A file "
+            "this large opens by its path from Python: "
+            "rietx.Project.create('name.rex', pattern='path/to/file', "
+            "instrument=...) makes a project that Open… then opens here")
+
 
 #: The three things a project is made of, and the three upload routes.
 UPLOAD_KINDS = ("pattern", "cif", "instrument")
@@ -120,6 +131,8 @@ class Upload:
     path: Path
     size: int
     sha256: str
+    #: its reads so far, by effective reader options (:func:`read_upload`)
+    reads: dict[tuple, tuple] = field(default_factory=dict, repr=False, compare=False)
 
     def as_dict(self) -> dict:
         # deliberately no ``path``: see the module docstring
@@ -157,9 +170,7 @@ class UploadStore:
                                 "with ?filename=, or ?upload=<token> to re-read "
                                 "one already staged", where=["body"])
         if len(data) > MAX_UPLOAD_BYTES:
-            raise UploadTooLarge(
-                f"{len(data)} bytes is over the {MAX_UPLOAD_BYTES}-byte upload "
-                "limit", where=["body"])
+            raise UploadTooLarge(over_upload_limit(len(data)), where=["body"])
         name = _safe_name(filename)
         token = uuid.uuid4().hex[:16]
         target = self.root / token
@@ -170,6 +181,28 @@ class UploadStore:
                         size=len(data), sha256=hashlib.sha256(data).hexdigest())
         self._items[token] = upload
         return upload
+
+    def adopt(self, kind: str, path: Path, sha256: str) -> Upload:
+        """A file already on this machine, registered under a fresh token.
+
+        A saved series' member files sit in the project (WP-2376), so they
+        are named in place and never copied: :meth:`close` removes only this
+        store's own directory, so it leaves them alone.  ``sha256`` is the
+        digest the caller has checked the bytes against.
+        """
+        token = uuid.uuid4().hex[:16]
+        upload = Upload(token=token, kind=kind, filename=path.name, path=path,
+                        size=path.stat().st_size, sha256=sha256)
+        self._items[token] = upload
+        return upload
+
+    def relocate(self, source: Path, target: Path) -> None:
+        """Follow a folder that moved: each upload :meth:`adopt` named inside
+        ``source`` now sits at the same place under ``target``."""
+        for token, upload in list(self._items.items()):
+            if upload.path.is_relative_to(source):
+                self._items[token] = replace(
+                    upload, path=target / upload.path.relative_to(source))
 
     def get(self, token: str, kind: str | None = None) -> Upload:
         upload = self._items.get(token)
@@ -248,6 +281,22 @@ def _suggested_project(upload: Upload, suggest_in: Path | None) -> str:
                / f"{Path(upload.filename).stem}{PROJECT_SUFFIX}")
 
 
+def read_upload(upload: Upload, options: dict[str, Any]) -> tuple[Any, list]:
+    """A staged pattern read with ``options``, and what the reader said of it.
+
+    Read once: a staged file's bytes never change.  The upload's preview, the
+    series list and the series checks each read the file, so 300 patterns took
+    19 s to accept after 6 s of uploading (measured 2026-12-16, WP-2243).
+    """
+    from ..io.readers import read_pattern
+
+    key = tuple(sorted((k, str(v)) for k, v in options.items()))
+    if key not in upload.reads:
+        notes: list = []
+        upload.reads[key] = (read_pattern(upload.path, diagnostics=notes, **options), notes)
+    return upload.reads[key]
+
+
 def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = None,
                     suggest_in: Path | None = None) -> dict:
     """Read a staged pattern and describe it — reader included.
@@ -279,7 +328,7 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
     import numpy as np
 
     from ..io.formats.base import ScanNotChosen
-    from ..io.readers import identify_format, read_pattern, reader_options_for
+    from ..io.readers import identify_format, reader_options_for
     from ..schemas.pattern import require_two_theta
     from ..viz.compare import decimation_index
 
@@ -295,7 +344,8 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
     facts = {"name": fmt.name, "title": fmt.title, "sniff": fmt.sniff,
              "sigma": fmt.sigma, "options": list(fmt.options)}
     try:
-        data = read_pattern(upload.path, diagnostics=notes, **options)
+        data, said = read_upload(upload, options)
+        notes += said
     except ScanNotChosen as exc:
         return {
             **upload.as_dict(),
@@ -360,7 +410,9 @@ def preview_cif(upload: Upload, *, aniso: bool = False,
     """
     from ..crystallography.cif import structure_from_cif
 
-    structure = _read_cif(upload, aniso=aniso, phase_name=phase_name)
+    notes: list = []
+    structure = _read_cif(upload, aniso=aniso, phase_name=phase_name,
+                          diagnostics=notes)
     aniso_available, aniso_error = False, ""
     if aniso:
         aniso_available = _has_aniso(structure)
@@ -378,6 +430,8 @@ def preview_cif(upload: Upload, *, aniso: bool = False,
     return {
         **upload.as_dict(),
         "structure": structure.model_dump(mode="json"),
+        # what the reader repaired or assumed, as a pattern's preview carries it
+        "diagnostics": [d.model_dump(mode="json") for d in scrubbed(notes, upload)],
         "aniso": bool(aniso),
         "aniso_available": aniso_available,
         "aniso_error": aniso_error,
@@ -390,8 +444,9 @@ def preview_instrument(upload: Upload) -> dict:
     """Read a staged instrument-profile file — frozen, as the loader returns it."""
     from ..io.instrument_profile import load_instrument_profile
 
+    notes: list = []
     try:
-        instrument = load_instrument_profile(upload.path)
+        instrument = load_instrument_profile(upload.path, diagnostics=notes)
     except (ValueError, OSError, KeyError) as exc:
         raise UploadRefused(
             f"{upload.filename} is not a rietx instrument profile: "
@@ -399,18 +454,25 @@ def preview_instrument(upload: Upload) -> dict:
     return {**upload.as_dict(),
             "instrument": instrument.model_dump(mode="json"),
             "summary": instrument_summary(instrument),
+            "diagnostics": [d.model_dump(mode="json") for d in scrubbed(notes, upload)],
             # not a caveat, the loader's contract: a calibration is data, and a
             # fresh background is attached because the old one described another
             # measurement (io.instrument_profile)
             "frozen": True}
 
 
-def _read_cif(upload: Upload, *, aniso: bool, phase_name: str | None):
+def scrubbed(notes: list, upload: Upload) -> list:
+    """``notes`` with the staging path swapped for the filename (:func:`scrub`)."""
+    return [d.model_copy(update={"message": scrub(d.message, upload)}) for d in notes]
+
+
+def _read_cif(upload: Upload, *, aniso: bool, phase_name: str | None,
+              diagnostics: list | None = None):
     from ..crystallography.cif import structure_from_cif
 
     try:
         return structure_from_cif(str(upload.path), aniso=aniso,
-                                  phase_name=phase_name)
+                                  phase_name=phase_name, diagnostics=diagnostics)
     except (ValueError, OSError, RuntimeError) as exc:
         raise UploadRefused(
             f"could not read a structure from {upload.filename}: "
@@ -487,9 +549,12 @@ INSTRUMENT_PRESETS: dict[str, tuple[str, ...]] = {
 
 
 #: How close a file's own wavelength must be to a table value to *be* that
-#: anode.  Loose enough to absorb the ~3 ppm spread between vendor headers and
-#: the package's NIST-scale table (1.540598 and 1.540593 against 1.5405929),
-#: tight enough that no two anodes overlap — the closest pair here differ by 13 %.
+#: anode, where the file prints it to more places than this reaches.  Loose
+#: enough to absorb the ~3 ppm spread between vendor headers and the package's
+#: NIST-scale table (1.540598 and 1.540593 against 1.5405929), tight enough that
+#: no two anodes overlap — the closest pair here, Co Kα2 and Fe Kα1, differ by 8 %.  A header
+#: printed to fewer places is matched to its own printing instead
+#: (:func:`_printed_reach`, WP-2006 Ruling 13), so ``0.71`` reads as Mo.
 WAVELENGTH_RTOL = 5e-4
 
 
@@ -516,12 +581,36 @@ def _number(metadata: dict, key: str) -> float | None:
     return value if value > 0.0 else None
 
 
-def _by_wavelength(wavelength: float | None) -> str | None:
-    """The one anode whose Kα1, Kα2 or weighted mean ``wavelength`` is."""
+def _printed_reach(metadata: dict, key: str) -> float:
+    """Half a unit in the last place the header printed ``key`` to, the
+    reach of its own rounding (``crystallography.cif.CIF_PRINTED_ROUNDING``'s
+    rule): ``"0.71"`` gives 0.005.  Zero where the value is not a printed
+    decimal, and where it prints fewer than two: 0.7 is a synchrotron setting
+    as often as it is Mo Kα, and its half unit spans 7 %.  A text reader hands on the file's own token
+    (``io.formats.base.stated_number``), so ``0.70000`` keeps its digits; a
+    binary header's number arrives as its shortest ``repr``, the decimal its
+    writer most likely entered."""
+    from decimal import Decimal, InvalidOperation
+
+    from ..crystallography.cif import CIF_PRINTED_ROUNDING
+
+    try:
+        exponent = Decimal(str(metadata[key]).strip()).as_tuple().exponent
+    except (KeyError, InvalidOperation):
+        return 0.0
+    if not isinstance(exponent, int) or exponent > -2:
+        return 0.0
+    return CIF_PRINTED_ROUNDING * 10.0 ** exponent
+
+
+def _by_wavelength(wavelength: float | None, reach: float = 0.0) -> str | None:
+    """The one anode whose Kα1, Kα2 or weighted mean ``wavelength`` is, to
+    :data:`WAVELENGTH_RTOL` or to ``reach``, the header's own rounding,
+    whichever is wider."""
     if wavelength is None:
         return None
     hit = [name for name, lines in _anode_candidates().items()
-           if any(abs(wavelength - line) <= WAVELENGTH_RTOL * line
+           if any(abs(wavelength - line) <= max(WAVELENGTH_RTOL * line, reach)
                   for line in lines)]
     return hit[0] if len(hit) == 1 else None
 
@@ -597,7 +686,7 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
         return None
     wavelength = _number(metadata, "wavelength")
     named = _by_name(metadata.get("anode"))
-    matched = _by_wavelength(wavelength)
+    matched = _by_wavelength(wavelength, _printed_reach(metadata, "wavelength"))
 
     # a contradiction, not a default — and "matches no anode at all" is one of
     # them when the file also names one, which is why the test is against

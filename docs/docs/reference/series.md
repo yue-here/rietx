@@ -33,11 +33,17 @@ A chain cannot do it, and a line drawn through a sequential trajectory afterward
 import rietx as rx
 
 series = rx.SequentialRefinement(structure, instrument)
-result = series.fit(patterns, x=temperatures, x_label="T (K)")
+result = series.fit(patterns, plan="mccusker_default", x=temperatures, x_label="T (K)")
 
-result = rx.refine_sequential(patterns, structure, instrument,
+result = rx.refine_sequential(patterns, structure, instrument, plan="mccusker_default",
                               x=temperatures, x_label="T (K)")
 ```
+
+Without `plan`, every pattern refines the parameters set to refine on the models you pass, as a single fit does ([Entry points](refinement.md#entry-points)).
+A `constrain` function can set more on one pattern.
+Where nothing is set to refine, or nobody has set the background or a phase's scale, the series raises a `ValueError`.
+It raises before the first fit, or at the pattern whose `prepare` or `constrain` left the choice open.
+It never quarantines a pattern for this.
 
 Both return a `SeriesResult`.
 The runner keeps more after a fit:
@@ -84,7 +90,7 @@ temperatures = [float(p.metadata["temperature_k"]) for p in patterns]
 `PatternData.metadata` holds strings, so the conversion is yours.
 Read the key with `dict.get` and refuse to go on when it is missing.
 An absent key is a file that recorded nothing, and not a specimen at ambient temperature.
-As of rietx 1.10, the Bruker `.raw` version 3 range header is the only format here with such a field.
+Bruker `.raw` version 3, FullProf `XYDATA` and `Ins = 8`, HDF5 and APS 11-BM headers can hold one.
 A reader does not guess a temperature from an axis named for something else.
 
 `rietx.io.readers.list_scans` answers the same question without reading the patterns.
@@ -102,7 +108,7 @@ The temperature also appears in its `label`, since the scans of a reel are other
 | `labels` | `p000`, `p001`, … | a name per pattern, used in messages, tables and history filenames |
 | `mode` | `"rietveld"` | as for a single fit: `"rietveld"`, `"lebail"` or `"pawley"` |
 | `plan` | `"mccusker_default"` | the plan run on the first pattern and on any pattern refitted from the starting models |
-| `refit` | `"single"` | `"single"` collapses the plan into one stage for a warm-started pattern; `"stages"` walks it again |
+| `staged` | `None` | `None` walks the plan on the first pattern and collapses it into one stage for a warm-started one; `True` walks it on every pattern; `False` refines everything at once on every pattern |
 | `two_theta_limits` | `None` | one fit range, applied to every pattern |
 | `direction` | `"forward"` | `"forward"`, `"backward"` or `"both"` ([Forward and backward chains](#forward-and-backward-chains)) |
 | `reseed`, `reseed_factor` | `True`, `None` | whether a rejected or raised warm start climbs the ladder, and your own Rwp fence as a multiple of the accepted median, none by default ([Restart ladder](#restart-ladder)) |
@@ -115,11 +121,11 @@ The temperature also appears in its `label`, since the scans of a reel are other
 | `on_error` | `"carry"` | what a pattern on which every attempt raised does to the chain: `"carry"` warm-starts its successor from the last accepted pattern, `"skip"` starts it cold, `"raise"` ends the chain in the exception |
 | `events`, `cancel`, `telemetry`, `label`, `progress` | `None` | as on `Refinement.fit`, per pattern ([Events, history and cancellation](#events-history-and-cancellation)) |
 
-`refit` sets the first attempt on each warm-started pattern, and the ladder may use the full plan later ([Restart ladder](#restart-ladder)).
+`staged` sets the first attempt on each warm-started pattern, and the ladder may use the full plan later ([Restart ladder](#restart-ladder)).
 The staged order keeps early stages well conditioned from a poor starting model, and a converged neighbour is not a poor starting model, so the default collapses the plan.
 When the neighbour is not a good start either and the warm fit diverges, the ladder refits it.
 A collapse every pattern shares converges, so nothing refits it, and no Rwp fence would either, because the median rises with it.
-With a plan that frees U, V and W, read `RESOLUTION_UNCONSTRAINED` in the code counts ([Per-pattern codes counted](#per-pattern-codes-counted)): on the round-robin mixtures it named six or seven of eight patterns under `"single"` and none under `"stages"`.
+With a plan that frees U, V and W, read `RESOLUTION_UNCONSTRAINED` in the code counts ([Per-pattern codes counted](#per-pattern-codes-counted)): on the round-robin mixtures it named six or seven of eight patterns under the default and none under `staged=True`.
 
 ## Carried parameters
 
@@ -154,7 +160,8 @@ A series refines every parameter on each pattern, so `per_pattern` changes nothi
 ```python
 instrument.zero_shift.value = 0.00797
 series = rx.SequentialRefinement(structure, instrument)
-result = series.fit(patterns, declare=rx.Declaration(held=["instrument.zero_shift"]))
+result = series.fit(patterns, plan="mccusker_default",
+                    declare=rx.Declaration(held=["instrument.zero_shift"]))
 ```
 
 `shared` and `parametric` raise before any fit and name `rietx.refine_joint`, since one value across the patterns needs one least-squares problem.
@@ -173,7 +180,7 @@ def constrain(index, ref):
                   source="vars.B_site")
     ref.hold("phases.0.cell.*")
 
-result = series.fit(patterns, constrain=constrain)
+result = series.fit(patterns, plan="mccusker_default", constrain=constrain)
 ```
 
 Each pattern has its own parameter table, and `tie_equal` resolves its globs against the live one.
@@ -197,6 +204,7 @@ Leave `vars.*` out of `carry` and the coordinate restarts with its variable.
 `SeriesResult` is the serialisable answer, a few kB of refined values, esds, agreement indices and diagnostics.
 It stores no curves, which for nine patterns come to about 2 MB of JSON already on disk as the input files.
 The curves stay on `SequentialRefinement.results_`.
+[Series result fields](result-fields-series.md) says what each field holds and what it means when it is empty.
 
 | Member | Holds |
 |---|---|
@@ -246,7 +254,7 @@ A series is where one unread warning multiplies: in the in-situ run this diagnos
 | `SeriesEntry.rungs_tried` | every attempt made, in ladder order |
 | `SeriesEntry.rungs_raised` | the attempts among those whose fit raised, each with `repr` of the exception |
 | `SeriesEntry.rwp_over_median` | the kept attempt's Rwp over the median Rwp of the patterns accepted before it in the walk, with no threshold; `None` where no median existed, on the first pattern walked or after every earlier pattern was quarantined |
-| `SeriesEntry.warm_gof_over_seed` | the first warm attempt's GoF over the GoF of the pattern its warm start came from, a record and no trigger: a high value is a reason to rerun that pattern with `refit="stages"` ([Restart ladder](series-ladder.md#restart-ladder)); `None` without a warm start or when that attempt raised |
+| `SeriesEntry.warm_gof_over_seed` | the first warm attempt's GoF over the GoF of the pattern its warm start came from, a record and no trigger: a high value is a reason to rerun that pattern with `staged=True` ([Restart ladder](series-ladder.md#restart-ladder)); `None` without a warm start or when that attempt raised |
 | `SeriesEntry.seeded_from` | the index of the pattern whose fitted state seeded this pattern's warm rungs: the last one accepted before it in the walk, which skips a quarantined pattern; `None` where there was no warm start |
 | `SeriesEntry.floored` | the moment modulus paths that reached the kept attempt at their floor, because the pattern it warm-started from did not support them; empty when the kept attempt started cold |
 | `SeriesEntry.held_values` | each path `declare` or the `constrain` hook held on this pattern, with its value, site coordinate DOFs left out; `None` where nothing was held |
@@ -489,6 +497,7 @@ A per-pattern diagnostic can only say "this pattern", so in a run of 68 it canno
 One `BOUND_HIT` is a pattern that hit a bound, while a `BOUND_HIT` in most patterns is a bound that is wrong.
 `SeriesResult.code_counts` counts each pair of code and parameter over the entries, one `SeriesCodeCount` each, largest count first.
 `SeriesCodeCount.code` and `SeriesCodeCount.path` name the pair, and `path` is `None` for a code that named no parameter.
+A code that names a position in its own pattern, a 2θ span or a line of the file, also has `path` `None`: the positions usually differ from file to file, so they stay on each entry's diagnostic. `rietx.sequential.PLACED_IN_ITS_PATTERN` lists those codes.
 `SeriesCodeCount.count` is the patterns it fired on, `SeriesCodeCount.n_patterns` the patterns in the series, and `SeriesCodeCount.level` the worst level among them.
 The summary prints the three largest in its trajectory block, and the entries still carry every occurrence.
 No count is called persistent, and no diagnostic fires on one.
@@ -512,7 +521,7 @@ Each pair's two patterns are refitted cold and independently, with no warm start
 <!-- api-doc: no-exec — it refines a whole series and then refits the largest steps -->
 ```python
 result = rx.refine_sequential(patterns, structure, instrument, x=temperatures,
-                              verify_steps=3)
+                              plan="mccusker_default", verify_steps=3)
 ```
 
 Near 1 the step is in the data.

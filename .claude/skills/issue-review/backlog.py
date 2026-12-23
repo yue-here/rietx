@@ -517,7 +517,8 @@ def main(argv: list) -> int:
 
     out_dir.mkdir(parents=True, exist_ok=True)
     for row in rows:
-        (out_dir / f"{row.issue.number}.md").write_text(issue_file(row), encoding="utf-8")
+        # bytes keep LF on Windows; macOS's python3 is 3.9, without write_text(newline=)
+        (out_dir / f"{row.issue.number}.md").write_bytes(issue_file(row).encode("utf-8"))
 
     print(table(rows))
     print()

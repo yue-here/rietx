@@ -7,6 +7,7 @@ Every displayed equation carries a source line naming that symbol, and the build
 - [The forward model](forward-model.md) turns a structure, an instrument and a source into a calculated pattern.
 - [Peak positions](peak-positions.md) places each reflection on the 2θ axis.
 - [Peak profiles](profiles.md) gives the shape and width of one peak.
+- [One-sided tail](tail.md) convolves each line with a truncated exponential whose length is an instrument equation.
 - [Intensities](intensities.md) gives the area under each peak.
 - [Intensity corrections](corrections.md) gives each factor that multiplies a reflection's intensity.
 - [Microstructure](microstructure.md) reads the width coefficients as a size and a strain.
@@ -16,6 +17,7 @@ Every displayed equation carries a source line naming that symbol, and the build
 - [Convergence](convergence.md) states when a fit counts as converged, and the shift test that stops a plan's last stage.
 - [Parameterisation and constraints](parameterisation.md) builds the parameter vector and ties its entries.
 - [A parameter as a function of each pattern's coordinates](parametric.md) holds one parameter of a joint fit to a declared function of where each pattern sits.
+- [Restraints on a sum of parameters](restraints.md) states the row for a weighted sum, and the ratio of two element groups, across phases.
 - [Representation analysis](representation-analysis.md) derives the magnetic structures a propagation vector allows.
 - [Superspace groups](superspace.md) describes a crystal modulated along one direction.
 - [Maximal subgroups and Wyckoff splittings](subgroups.md) builds every maximal subgroup of a space group, and how its Wyckoff positions split, from its operations.
@@ -42,8 +44,8 @@ equation. Match the θ-law, the limit and the sign of the effect, not the symbol
 Constant-wavelength X-ray and neutron powder data, and a single neutron
 time-of-flight bank: its calibration ({ref}`sec-tof-positions`), its peak shape
 ({ref}`sec-tof-profiles`) and the corrections that follow the wavelength along
-it ({ref}`sec-tof-spectrum`) are refined today. Several banks as one fit are
-not. Fundamental-parameters profiles are not implemented today. They are
+it ({ref}`sec-tof-spectrum`) are refined today. Several banks as one joint fit are
+refined too. Fundamental-parameters profiles are not implemented today. They are
 planned for v2, behind seams the forward model already carries.
 Spherical-harmonics texture,
 {eq}`corr-sh`, assumes cylindrical sample symmetry: one pattern cannot see a
@@ -92,6 +94,7 @@ generated from the package itself.
 forward-model
 peak-positions
 profiles
+tail
 intensities
 corrections
 microstructure
@@ -101,6 +104,7 @@ esds
 convergence
 parameterisation
 parametric
+restraints
 representation-analysis
 superspace
 subgroups

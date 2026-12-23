@@ -140,7 +140,7 @@ sample_data = rx.PatternData(
 # Start from a default copper instrument, as you would with a real diffractometer, and give it a four-term background.
 # The standard's cell is known.
 # On a real standard it comes from the certificate, and here we set it.
-# [Hold](https://rietx.org/docs/stable/guides/hold.html#hold-the-parameter) the cell, so that no stage of the plan refines it.
+# [Hold](https://rietx.org/docs/stable/guides/hold.html#fix-the-parameter) the cell, so that no stage of the plan refines it.
 # A held cell is what lets the fit separate the zero shift and the specimen displacement from the cell.
 # [How to calibrate an instrument on a standard and reuse it](https://rietx.org/docs/stable/guides/calibrate.html) gives this procedure as a guide.
 
@@ -202,7 +202,7 @@ calibrated_instrument = rx.load_instrument_profile(profile_file)
 calibrated_instrument.profile
 
 # %% [markdown]
-# No term is marked `(vary)`, so no plan will refine them.
+# `load_instrument_profile` fixes each calibration term (`vary=False`), so no plan will refine them.
 #
 # ## Measure the sample
 #
@@ -227,12 +227,14 @@ result.microstructure[0]
 
 # %% [markdown]
 # The Lorentzian size and strain each lie within one esd of `TRUE_SIZE` and `TRUE_STRAIN`.
-# The Gaussian size row has no reading, and [`unavailable`](https://rietx.org/docs/stable/reference/derived.html#esds-and-absent-readings) says why.
-# Its coefficient is at zero.
-# The Gaussian strain reads 0.00036(39), within one esd of zero, which is right for a sample made with none.
+# The Gaussian size's coefficient is at zero, and [`unavailable`](https://rietx.org/docs/stable/reference/derived.html#esds-and-absent-readings) says so.
+# The data cannot tell either Gaussian term from zero, which is right for a sample made with no Gaussian broadening.
+# So each prints a one-sided 95 % bound in place of a value and esd: a size as `≥`, a strain as `≤`.
+# [A width the data cannot tell from zero](https://rietx.org/docs/stable/reference/derived.html#a-width-the-data-cannot-tell-from-zero) says when a term prints as a bound.
 #
 # The last two lines compare readings.
-# [`size_agreement`](https://rietx.org/docs/stable/reference/derived.html#separating-size-from-strain) divides the Gaussian size by the Lorentzian one, and is `None` here because the Gaussian size has no reading.
+# [`size_agreement`](https://rietx.org/docs/stable/reference/derived.html#separating-size-from-strain) divides the Gaussian size by the Lorentzian one.
+# It and `strain_agreement` are `None` here, because a term that reads as a bound has no value to divide.
 # `separable` says whether size and strain can be told apart over the angles fitted.
 # A result does not assess it.
 # `sample.report()` attaches the verdict when its width trend has misfit regions to read, and this fit leaves none.
@@ -266,10 +268,10 @@ uncalibrated.microstructure[0]
 
 # %% [markdown]
 # The instrument's own width has gone into the sample's terms.
-# The Lorentzian size is now many esds below `TRUE_SIZE`, the strain several esds above `TRUE_STRAIN`, and a Gaussian size appears that the sample does not have.
-# `size_agreement` shows the damage without the truth.
-# It is about 8, so the Gaussian size is about eight times the Lorentzian one, and the two readings do not describe one specimen.
-# The Gaussian size reads 2420(840) Å, nearly 3 esds from zero, for a sample made with no Gaussian broadening.
+# The Lorentzian size is now many esds below `TRUE_SIZE`, and the strain several esds above `TRUE_STRAIN`.
+# Nothing else in the block shows it.
+# The Gaussian terms read as bounds, as they did in the calibrated fit, so the two agreement lines compare nothing.
+# On real data there is no `TRUE_SIZE` to compare with, and only the calibration on a standard keeps the instrument's width out of the sample's.
 #
 # ## The calibrated fit
 

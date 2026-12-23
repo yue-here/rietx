@@ -29,21 +29,24 @@ Its keywords are `top_n` (5 groups by default), `include` and `exclude` (dot-pat
 
 | Field | Is | Reads as |
 |---|---|---|
-| `SuggestionResult.groups` | the ranked answer, at most `top_n` `CandidateGroup` entries | descending gain, and only candidates above the noise floor; a converged fit has an empty list, which is the right suggestion |
-| `SuggestionResult.non_separable` | the candidates the absorption gate refused | each one's `ParameterCandidate.absorption` says why; reported, not dropped |
+| `SuggestionResult.groups` | the ranked answer, at most `top_n` `CandidateGroup` entries; the members of a group past `top_n` are in no list | descending gain, and only candidates above the noise floor; a converged fit has an empty list, which is the right suggestion |
+| `SuggestionResult.non_separable` | the candidates the absorption gate refused | each one's `ParameterCandidate.absorption` says why; reported, not dropped; one that is a listed candidate's twin is a member of that group instead |
+| `SuggestionResult.bound_limited` | the separable candidates whose gain clears the floor only with their bounds ignored | a parameter on its bound with the data pushing it through: the data would move it and its box will not; `ParameterCandidate.gain_unbounded` says how far |
+| `SuggestionResult.below_floor` | the other separable candidates, at or below the noise floor, largest gain first | one can still have a positive `delta_bic` where the logarithm of `n_effective` is under 9 or `chi2_red` is under 1; `None` in a result stored before the field |
 | `SuggestionResult.skipped` | dot-paths whose columns are zero at this state | no leverage either way |
 | `SuggestionResult.n_evaluated` | how many candidates were scored | what tells "no suggestion" from "nothing was looked at" |
 | `SuggestionResult.chi2_red` | the current state's reduced χ², seeded candidates excluded | the scale the floor is set from |
 | `SuggestionResult.noise_floor` | the gain a group must exceed to be listed | {{ SUGGEST_MIN_GAIN }} × the larger of `chi2_red` and 1, stored so a serialised result explains its own gate |
 | `SuggestionResult.n_effective` | the observation count every `CandidateGroup.delta_bic` was charged at | the probe's residual rows over the square of their Bérar-Lelann factor (`rietx.optimize.statistics.effective_sample_size`); `None` where no factor was measured, and the ΔBIC is then at the raw count |
 | `SuggestionResult.summary` | one sentence | the whole answer for a reader |
-| `SuggestionResult.best_or_none` | the top group's parameter, or `None` | `None` when no group clears the floor or the top group is a tie; it does not check `delta_bic` |
+| `SuggestionResult.best_or_none` | the top group's parameter, or `None` | `None` when no group clears the floor, the top group is a tie, or the top group's `delta_bic` is not positive; a lower group ΔBIC admits is not promoted |
 
 | Field | Is | Reads as |
 |---|---|---|
 | `CandidateGroup.members` | one or more `ParameterCandidate` | |
 | `CandidateGroup.gain` | the predicted fall in χ² from freeing the whole group | the joint gain the data measures; the members' own gains are near-equal by construction |
 | `CandidateGroup.resolved` | false exactly when the group has more than one member | a tie the data cannot split, merged by pairwise collinearity instead of being reported as a winner |
+| `CandidateGroup.rho2` | how alike the members are: the squared correlation the fit would report for the pair if both were freed | members merge above 0.95; for three or more, the smallest value the group needs to hold together; `None` for one member |
 | `CandidateGroup.delta_bic` | the gain read as a model-selection answer, ΔBIC at `SuggestionResult.n_effective` | Schwarz's ΔBIC {cite}`schwarz1978` at the Gauss-Newton prediction of what freeing the group reaches; positive favours freeing |
 | `CandidateGroup.delta_bic_raw_n` | the same ΔBIC at the raw residual row count | an upper bound on the evidence; where it is positive and `delta_bic` is not, the leverage is real and the serial correlation says it is not independent evidence |
 
@@ -55,24 +58,25 @@ Four synchrotron fits of about 49 500 channels each gave raw-N ΔBIC of +36 to +
 A group can clear the noise floor, the 3σ point of χ²₁ on every pattern, and still be refused by ΔBIC on a long pattern.
 The reading is then "this parameter has leverage, and the leverage does not justify it".
 That is what a pair of nested refits would measure, available before you run them.
-`Refinement.summary` counts the candidates whose own `delta_bic` is positive, and names none.
 
 | Field | Is | Reads as |
 |---|---|---|
 | `ParameterCandidate.path` | the dot-path | what `Refinement.set_vary` takes |
-| `ParameterCandidate.gain` | the exact Gauss-Newton predicted fall in χ² from freeing this parameter alone | in units of Σw·Δ², not divided by N − P; compare it with `SuggestionResult.noise_floor` and nothing else |
+| `ParameterCandidate.gain` | the exact Gauss-Newton predicted fall in χ² from freeing this parameter alone, as far as its bounds let it move | in units of Σw·Δ², not divided by N − P; compare it with `SuggestionResult.noise_floor` and nothing else; 0 on a bound the data push it through |
+| `ParameterCandidate.gain_unbounded` | the same prediction with the bounds ignored | equal to `gain` unless a bound is nearer than the step; `None` on a candidate `suggest` did not build |
 | `ParameterCandidate.gradient` | ∂χ²/∂p in the parameter's physical units, sign included | which way the parameter wants to move |
+| `ParameterCandidate.delta_bic` | the predicted ΔBIC of freeing this parameter alone, charged as its group's is | in a tie one member can be positive where the group is not, because the group is charged for every member |
 | `ParameterCandidate.absorption` | the R² of this column on the span of the free columns | 0.0 when nothing is free; near 1 puts the candidate in `SuggestionResult.non_separable` |
 | `ParameterCandidate.seeded` | whether the score was measured away from the stored value | true for surface roughness at 0, a Stephens block at S ≡ 0 and an FCJ axial ratio at 0, scored where their stage would start the solve; a width at 0 is scored at 0 and never seeded |
 | `ParameterCandidate.seed_value` | where, when it was seeded | a probe point that was assumed must never look like a measured state |
 | `ParameterCandidate.action_kind` | the matching `SuggestedAction.kind`, when `report=` was passed and the paths agree | two independent methods naming the same move |
 
-On the NAC Rietveld fit, `ref.suggest(data)` scores 31 candidates against a noise floor of 112, at N<sub>eff</sub> 349.
-It returns five groups, all resolved, led by the impurity's `phases.1.lor_strain` at a gain of 31 942 and ΔBIC +37.
-Eight candidates are refused as non-separable.
+On the NAC Rietveld fit, `ref.suggest(data)` scores 29 candidates against a noise floor of 112, at N<sub>eff</sub> 349.
+It returns five groups, all resolved, led by the impurity's `phases.1.lor_strain` at a gain of 31 953 and ΔBIC +38.
+Sixteen more groups are past `top_n`.
+Six candidates are refused as non-separable.
 Four are the major phase's sample widths, at absorption values of 0.986 to 0.991, which the free instrument widths already reproduce.
-`phases.1.atoms.0.occ` is refused at 0.973 with a gain of 7529, and `instrument.polarization` at exactly 1.000.
-`instrument.geometry.axial_sl` and `instrument.geometry.axial_hl` are refused at 0.957.
+`phases.1.atoms.0.occ` is refused at 0.973 with a gain of 7840, and `instrument.polarization` at exactly 1.000.
 Nothing is skipped.
 
 ## Measuring a freed parameter
@@ -104,6 +108,7 @@ On a synthetic LaB₆ fit whose model lacks the data's Lorentzian width (21 400 
 |---|---|---|
 | `FreedComparison.freed` | one `FreedParameter` per path the fuller fit frees beyond the restricted one | |
 | `FreedComparison.n_added` | the difference in free-parameter count | the solver's count, so a tied row adds nothing |
+| `FreedComparison.n_charged` | the parameters ΔBIC charges: those the fuller model frees and the restricted one does not | a parameter a fit's last stage held (`StageResult.held`) counts as one that fit frees, because a hold leaves the model as you stated it. A held moment component is the exception: it is not charged. Equal to `n_added` where neither fit held anything |
 | `FreedComparison.n_points` | the channel count both fits saw | |
 | `FreedComparison.chi2_restricted`, `FreedComparison.chi2_full` | each fit's Σw·Δ², its `Statistics.chi2` times N − P | what ΔBIC takes |
 | `FreedComparison.esd_inflation` | the restricted fit's Bérar-Lelann factor f | the residual `suggest` measures f on, so a prediction and its refit are charged alike |
@@ -112,7 +117,7 @@ On a synthetic LaB₆ fit whose model lacks the data's Lorentzian width (21 400 
 | `FreedComparison.delta_bic_raw_n` | the same at the channel count | an upper bound on the evidence, kept so the gap is visible |
 | `FreedComparison.status_restricted`, `FreedComparison.status_full` | each fit's own `status` | a fit not `converged` may not sit at its optimum |
 | `FreedComparison.chi2_ordered` | whether the fuller fit's last `StageResult.cost_final`, the data χ² plus any restraint and penalty rows it minimised, is at or below the restricted fit's plus 2, the absolute margin `rietx.report.layer2.NESTED_COST_MARGIN` in cost units | `False` proves the fuller fit short of its minimum, since a model that contains another cannot fit worse at its optimum |
-| `FreedComparison.n_identified` | the freed parameters with an esd and off their bounds | fewer than `n_added` means some charged columns carried no information; `delta_bic` still charges `n_added` |
+| `FreedComparison.n_identified` | the freed parameters with an esd and off their bounds | fewer than `n_charged` means some charged columns carried no information; `delta_bic` still charges them |
 | `FreedComparison.diagnostics` | [`COMPARISON_UNCONVERGED`](diagnostics-refinement.md#comparison_unconverged) when either status is not `converged` or the ordering fails | read it before quoting `delta_bic` |
 
 | Field | Is | Reads as |
@@ -123,7 +128,7 @@ On a synthetic LaB₆ fit whose model lacks the data's Lorentzian width (21 400 
 | `FreedParameter.esd` | the fuller fit's esd | already inflated by that fit's Bérar-Lelann factor |
 | `FreedParameter.t_ratio` | `(value - held_at) / esd` | how far the parameter moved, in its own esds; `None` where either is |
 | `FreedParameter.at_bound` | the fuller fit's own `RefinedParameter.at_bound` for the row | `True` means a limit carried load, so the t-ratio is no Wald number |
-| `FreedParameter.t_reason` | why `t_ratio` is `None` | `None` wherever `t_ratio` is a number |
+| `FreedParameter.t_reason` | why `t_ratio` is `None` | `None` wherever `t_ratio` is a number; a parameter the fuller fit held says so here |
 
 There is no verdict field.
 A comparison that rests on a fit short of its optimum is flagged and not refused, because a fit stopped on its budget can still sit at its optimum.
@@ -132,7 +137,7 @@ That margin is the lower edge of the "positive evidence" band of Kass and Rafter
 Two converged fits stop about 1e-7 of their cost apart, so above a cost of about 10⁷ a converged pair can read as unordered.
 On the synthetic LaB₆ pattern of `tests/test_compare_freed.py`, freeing La Biso gave ΔBIC +264 when the fuller fit converged.
 Stopped after one iteration from Biso = 4, the same comparison gave −1941, with `status_full` `max_iter`, `chi2_ordered` `False` and `COMPARISON_UNCONVERGED` on `diagnostics`.
-A pair that is not nested raises `ValueError`: a different channel count, different intensities or a different mode, a path the restricted fit frees and the fuller one does not, nothing added, or a free count that moved by other than the added paths.
+A pair that is not nested raises `ValueError`: a different channel count, different intensities or a different mode, a path the restricted fit frees or held and the fuller one neither frees nor held, nothing added, or a free count that moved by other than the free paths.
 A refinement that has not been fitted raises `RuntimeError`.
 
 ### Trying a suggestion
@@ -149,7 +154,7 @@ It accepts the action when the reduced χ² falls by more than `min_improvement`
 | `VerificationOutcome.observed_delta_chi2` | the fall in the reduced χ² the stage achieved |
 | `VerificationOutcome.accepted` | whether that fall passed the `min_improvement` rule; `None` where a fit short of its optimum could flip the rule, so the action was not judged |
 | `VerificationOutcome.reason` | the χ² before and after, as a sentence |
-| `VerificationOutcome.comparison` | the trial's `FreedComparison`; `None` when no trial fit ran, when the action freed nothing new, or when a hold in the stage broke the nesting |
+| `VerificationOutcome.comparison` | the trial's `FreedComparison`; `None` when no trial fit ran, or when every parameter the action freed was already free or held in your fit |
 
 An action with no parameter paths, and a trial whose fit fails, come back rejected with the reason.
 A trial that stopped on its iteration budget and fell short of the rule comes back with `accepted` `None`, since more iterations could only lower its χ².
@@ -254,6 +259,7 @@ It returns a `rietx.report.body_misfit.BodyMisfitResult`, whose `rows` hold one 
 | `BodyMisfitRow.chi2_body`, `BodyMisfitRow.chi2_released` | the data χ² of each refit, restraint rows excluded |
 | `BodyMisfitRow.n_points`, `BodyMisfitRow.n_effective` | the channel count and the effective count both tests used |
 | `BodyMisfitRow.n_free_body`, `BodyMisfitRow.n_added` | the free parameters of the body refit, and how many the released refit adds |
+| `BodyMisfitRow.n_charged` | the parameters both tests charge: `n_added`, with those each refit's stage held counted too |
 | `BodyMisfitRow.f_statistic`, `BodyMisfitRow.p_value` | Hamilton's test |
 | `BodyMisfitRow.delta_bic` | ΔBIC, positive favouring the released atoms |
 | `BodyMisfitRow.fires` | whether both tests prefer the released atoms; `None` where a refit short of its optimum could flip the answer |
@@ -305,3 +311,49 @@ The tie gives the hydrogen its parent's every shift, so at a held cell the paren
 At a refined cell the vector follows the cell, as a fractional offset does.
 The hydrogen does not turn when its neighbours do, which the body's hydrogen does; re-placing it from its neighbours is riding on a free atom, which rietx does not do yet.
 A bond or angle with a riding hydrogen in it is not restrained.
+
+## A split site against one elongated atom
+
+A pair of half atoms at ±d/2 and one atom whose U along the pair is larger by d²/4 have the same first and second moments.
+A pattern tells them apart only at fourth order, so only where its resolution reaches far enough {cite}`bachmann1984`.
+`Refinement.split_site_tests(data)` reports, for each such site of a Rietveld fit, the Δχ² a refit of the other description would show.
+It predicts that Δχ² from one linearised step of each description, inside the parameters' bounds, without refitting, and changes nothing.
+It is not part of `fit`.
+
+Two kinds of site get a row.
+A site the model holds as a split pair is an atom two or more of whose own images lie closer than the pattern's resolution limit, `SplitSiteTest.d_min`, and hold at most one atom between them.
+Its alternative is one anisotropic atom at the images' centre, carrying their whole content and their second moment.
+A site the model holds as one elongated atom is an anisotropic atom on a special position whose largest principal axis its site symmetry reverses.
+Its alternative is the pair at ±d/2 along that axis, with d = 2√(U∥ − U⊥) and each half isotropic at U⊥, the mean of the two smaller principal values.
+The halves match the atom's second moment exactly only when the tensor is uniaxial.
+Inversion reverses every axis, so every anisotropic atom on an inversion centre gets a row: read `bound` beside `delta_chi2`, since a bound of a few hundredths of an ångström is thermal motion.
+Every other site is silent.
+`sites=` limits the test to atom labels, with `*` and `?` as wildcards, and a pattern that matches no qualifying atom warns.
+
+<!-- api-doc: no-exec — it needs a refinement that has run -->
+```python
+for row in ref.split_site_tests(pattern):
+    print(row.label, row.form, row.separation, row.bound, row.delta_chi2, row.lambda_)
+```
+
+It returns a list of `rietx.report.SplitSiteTest`:
+
+| Field | Is |
+|---|---|
+| `SplitSiteTest.phase`, `SplitSiteTest.atom`, `SplitSiteTest.label` | which site |
+| `SplitSiteTest.form` | the description the model holds, `"split"` or `"single"` |
+| `SplitSiteTest.separation` | the distance between the pair's images in Å, the model's or the alternative's |
+| `SplitSiteTest.bound` | 2√(U∥ − U⊥) of the one-atom description in Å: the largest static split its second moment allows |
+| `SplitSiteTest.d_min` | the fitted range's resolution limit in Å: the wavelength over twice the sine of the highest θ fitted |
+| `SplitSiteTest.delta_chi2` | the predicted Δχ², not divided by the number of observations; positive favours the description the model holds |
+| `SplitSiteTest.chi2_red`, `SplitSiteTest.esd_inflation`, `SplitSiteTest.lambda_` | the fit's χ²_red and Bérar-Lelann factor f, and Δχ²/(χ²_red·f²) |
+| `SplitSiteTest.n_free_alternative` | the parameters the alternative's step moved: those the fit refined at its answer, mapped onto the alternative's site |
+| `SplitSiteTest.alternative` | the phase with the site in the other description, at the matched values, ready to fit |
+
+On issue #1010's synthetic toy (`tests/split_site_probe.py`: space group `Pnma`, neutrons at 1.5 Å, a resolution limit of 0.78 Å) the prediction from the split-pair fit read the refit's Δχ² to within 1.5 on all 48 rows.
+The two descriptions were told apart at d = 0.30 Å, where the refit's Δχ² ran from 11 to 32 in favour of the truth.
+At 0.20 Å they were not: no Δχ² exceeded 2.5 either way.
+There is no verdict field.
+A Δχ² near zero says the pattern cannot choose between the two, and never that the site is ordered.
+To compare them by a refit, fit `SplitSiteTest.alternative` yourself.
+Repeat a split-pair refit from several separations: the split and the elongated atom can each hold a stable minimum at nearly the same χ², as in BaTiO₃ {cite}`kwei1993`, and a prediction from one linearised step does not see the second.

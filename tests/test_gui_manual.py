@@ -1,7 +1,8 @@
 """The GUI chapters' anti-divergence guards (WP-1017).
 
-The chapters are `start/gui-quickstart.md`, `reference/gui-guide.md` and
-`reference/gui-power.md`, under `docs/docs/` since WP-1986, with their
+The chapters are `start/gui-quickstart.md`, `reference/gui-guide.md`,
+`reference/gui-menus.md`, `reference/gui-workflows.md`,
+`reference/gui-agent.md` and `reference/gui-power.md`, under `docs/docs/` since WP-1986, with their
 screenshots and the script that takes them beside the tree's pages.
 
 The Theory tab is guarded by injected constants, every page by name resolution
@@ -16,9 +17,9 @@ So the two vocabularies a GUI chapter is *about* are partitioned the way
 
 * every route in the server's table is named in a GUI chapter or excluded with
   a written reason — a new route fails this until one or the other is true;
-* every tab in the live tab strip is named in a GUI chapter, the strip arriving
-  as a committed corpus that vitest writes from the app's own `TABS`
-  (`tests/data/gui/panels.json`, the `test_gui_fnmatch.py` mechanism with the
+* every tab, workflow and step on the page is named in a GUI chapter, the
+  strips arriving as a committed corpus that vitest writes from the page's own
+  data (`tests/data/gui/panels.json`, the `test_gui_fnmatch.py` mechanism with the
   authorities swapped: TypeScript owns the strip, python proves the manual
   states it).
 
@@ -40,7 +41,7 @@ from rietx.gui.session import RESERVED_ROUTES
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOCS_TREE = REPO_ROOT / "docs" / "docs"
-#: Globbed rather than listed, so a fourth GUI page fails the name check below
+#: Globbed rather than listed, so a fifth GUI page fails the name check below
 #: instead of sitting outside the partition.  `_build/` is sphinx output.
 GUI_PAGES = sorted(p for p in DOCS_TREE.rglob("gui-*.md")
                    if not {"_build", "_generated"} & set(p.relative_to(DOCS_TREE).parts))
@@ -95,6 +96,11 @@ def _declared_shots():
     spec.loader.exec_module(module)
     return module.SHOTS, module.THEMES
 
+
+def _shot_file(name: str, theme: str) -> str:
+    """The file `make_screenshots.py` writes for one shot in one theme."""
+    return f"{name}-{theme}{sys.modules['_make_screenshots'].SUFFIX}"
+
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 #: `GET /api/params` inside a code span.  The method is part of the name on
 #: purpose: a GET and a PATCH on one path are two capabilities, and a chapter
@@ -126,8 +132,10 @@ def test_the_gui_chapters_exist():
     """The partition below is vacuous if the pages moved or were renamed."""
     names = {page.relative_to(DOCS_TREE).as_posix() for page in GUI_PAGES}
     assert names == {"start/gui-quickstart.md", "reference/gui-guide.md",
+                     "reference/gui-menus.md", "reference/gui-workflows.md",
+                     "reference/gui-agent.md",
                      "reference/gui-power.md"}, (
-        f"GUI chapters are not the three this suite guards: {sorted(names)}"
+        f"GUI chapters are not the six this suite guards: {sorted(names)}"
     )
 
 
@@ -184,7 +192,7 @@ def test_every_screenshot_a_chapter_shows_is_one_the_script_takes():
     build stays green, and the reader is looking at last month's app.
     """
     shots, themes = _declared_shots()
-    declared = {f"{shot.name}-{theme}.png" for shot in shots for theme in themes}
+    declared = {_shot_file(shot.name, theme) for shot in shots for theme in themes}
     refs = _screenshot_refs()
     assert refs, "no GUI chapter shows a screenshot — has the image syntax moved?"
     for page, target, resolved in refs:
@@ -211,8 +219,11 @@ def test_no_committed_screenshot_is_undeclared():
     if not SHOTS_DIR.exists():
         return
     shots, themes = _declared_shots()
-    declared = {f"{shot.name}-{theme}.png" for shot in shots for theme in themes}
-    orphans = sorted(p.name for p in SHOTS_DIR.glob("*.png") if p.name not in declared)
+    declared = {_shot_file(shot.name, theme) for shot in shots for theme in themes}
+    # every file, not one suffix: a picture left in an older format is an orphan too.
+    # A dotfile is the OS's (Finder's `.DS_Store`), never a picture.
+    orphans = sorted(p.name for p in SHOTS_DIR.iterdir()
+                     if not p.name.startswith(".") and p.name not in declared)
     assert not orphans, (
         f"committed screenshot(s) make_screenshots.py does not produce: {orphans}"
     )
@@ -247,21 +258,21 @@ def test_every_declared_shot_is_committed_and_used():
              if resolved.parent == SHOTS_DIR.resolve()}
     for shot in shots:
         for theme in themes:
-            name = f"{shot.name}-{theme}.png"
+            name = _shot_file(shot.name, theme)
             assert (SHOTS_DIR / name).exists(), (
                 f"{name} is declared but not committed — run {_rel(MAKE_SHOTS)}"
             )
         # The whole filename, not the `<name>-` prefix: `first` would have been
         # covered by a chapter showing `first-fit`, so a shot whose name is
         # another's prefix could go unshown and still pass.
-        assert any(f"{shot.name}-{theme}.png" in shown for theme in themes), (
+        assert any(_shot_file(shot.name, theme) in shown for theme in themes), (
             f"{shot.name} is taken by make_screenshots.py but no chapter shows it"
         )
         assert len(shot.caption.split()) >= 5, f"{shot.name}: caption says nothing"
 
 
 def test_nothing_gitignores_the_screenshots():
-    """The repo-wide `*.png` rule matched them, which is the third committed
+    """The repo-wide `*.png` rule matched them when they were PNGs, the third committed
     image directory it has swallowed (`test_gui_dist`'s `*.html` twin, and
     Part 1's figures before that).
 
@@ -274,7 +285,8 @@ def test_nothing_gitignores_the_screenshots():
     """
     import subprocess
 
-    files = sorted(SHOTS_DIR.glob("*.png"))
+    # a dotfile is the OS's and rightly ignored (`.DS_Store`), never a picture
+    files = sorted(p for p in SHOTS_DIR.iterdir() if not p.name.startswith("."))
     assert files, f"no screenshots committed — run {_rel(MAKE_SHOTS)}"
     result = subprocess.run(
         # --no-index: check-ignore answers for a *tracked* file from the index
@@ -290,24 +302,27 @@ def test_nothing_gitignores_the_screenshots():
 
 
 def test_every_panel_is_named_in_a_chapter():
-    """Every tab in the live strip is named in a GUI chapter.
+    """Every tab, workflow and workflow step of the page is named in a GUI chapter.
 
-    The corpus is written by `gui/src/lib/tabs.test.ts` from the same `TABS`
-    the app renders, so this cannot be satisfied by a stale list: a renamed tab
-    rewrites the corpus, and the chapter that still uses the old word fails
-    here.
+    The corpus is written by `gui/src/lib/tabs.test.ts` from the same strips
+    the page renders (`gui/src/next/tabs.ts`, `gui/src/lib/workflows.ts`), so
+    this cannot be satisfied by a stale list: a renamed tab rewrites the
+    corpus, and the chapter that still uses the old word fails here.
     """
     assert PANELS_CORPUS.exists(), (
         f"{PANELS_CORPUS} missing — run `npm --prefix gui test` to write it"
     )
     panels = json.loads(PANELS_CORPUS.read_text(encoding="utf-8"))
-    # both strips: the panel tabs on the right and, since WP-2123, the graph
-    # tabs over the plot, which a reader meets as tabs just the same
-    labels = [entry["label"] for entry in panels["tabs"] + panels["graph_tabs"]]
+    # the three strips (the graphs, the model's tabs, the bottom panel), then
+    # each built workflow and its steps, which a reader meets as places too
+    labels = [entry["label"] for key in ("graph_tabs", "tabs", "bottom_tabs")
+              for entry in panels[key]]
+    labels += [flow["label"] for flow in panels["workflows"]]
+    labels += [step for flow in panels["workflows"] for step in flow["steps"]]
     assert labels, "the panel corpus carries no tabs"
     prose = "\n".join(page.read_text(encoding="utf-8") for page in GUI_PAGES)
     missing = [label for label in labels if not re.search(rf"\b{re.escape(label)}\b", prose)]
     assert not missing, (
-        f"tab(s) the GUI chapters never name: {missing} — the strip is "
-        f"{labels}"
+        f"tab(s), workflow(s) or step(s) the GUI chapters never name: {missing}"
     )
+

@@ -137,7 +137,14 @@ import numpy as np
 
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import AxisKind, IntensityBasis, PatternData
-from .base import PatternFormat, ascending, head, pattern_data
+from .base import (
+    PatternFormat,
+    ascending,
+    head,
+    out_of_columns,
+    pattern_data,
+    stated_temperature,
+)
 
 #: The bintypes read: a start angle and a step, both in centidegrees.  The
 #: manual's token is ``CONS`` and real files write both spellings; they are the
@@ -251,34 +258,17 @@ _MANTID_BIN_WIDTH_RE = re.compile(
 _SNIFF_BANK_RE = re.compile(
     r"^BANK\s+\d+|^#[ \t]*BANK[ \t]+\d+[ \t]+\d+[ \t]+\d+[ \t]+[A-Za-z]", re.M)
 _BANK_COMMENT_RE = re.compile(r"^#[ \t]*(?=BANK\s)")
-_SNIFF_TIME_MAP_RE = re.compile(r"^TIME_MAP", re.M)
 
-#: A ``TIME_MAP`` step table is written *before* the bank it feeds, and a long
-#: one pushes the first ``BANK`` record past the 4 kB ``head`` window the sniff
-#: reads — a real HIPD@LANSCE file (``vnb5053.dat`` from the GSAS distribution's
-#: own examples) carries a 71-row ``(10I8)`` table and its first bank sits at
-#: byte 6068, so the sniff missed it and the file fell to the ``xy`` catch-all,
-#: which read its fixed-format records as columns and refused with the wrong
-#: cause (a 2θ axis the file never had).  The ``TIME_MAP`` token is itself
-#: GSAS-shaped evidence and it *does* land in the first 4 kB (it opens the
-#: table), so a file showing it is read once more up to this bound to look past
-#: the table for the bank.  This is the ``.chi`` count-check discipline
-#: (``io/CLAUDE.md`` § Dispatch): an extra read only behind a shape gate a random
-#: pattern never trips, never a widened window for every file.  A table larger
-#: than this stays unsniffed — the same bounded tradeoff the 4 kB window itself
-#: makes, one order of magnitude further out.
-_GSAS_TIME_MAP_SCAN_BYTES = 64 * 1024
+#: A ``TIME_MAP`` step table is written *before* the bank it feeds, so a long
+#: one pushes the first ``BANK`` record down the file: a real HIPD@LANSCE file
+#: (``vnb5053.dat`` from the GSAS distribution's own examples) carries a 71-row
+#: ``(10I8)`` table and its first bank sits at byte 6068.  ``HEAD_BYTES`` is
+#: 64 kB so that one window holds it (WP-2006 Ruling 19); a table pushing the
+#: bank past 64 kB, about 800 rows, stays unsniffed.
 
 
 def looks_gsas(p: Path) -> bool:
-    h = head(p)
-    if _SNIFF_BANK_RE.search(h.text):
-        return True
-    # No bank in the first 4 kB, but a TIME_MAP table — which is what pushes the
-    # bank past that window — leaves its own token there.  One more bounded read.
-    if _SNIFF_TIME_MAP_RE.search(h.text):
-        return bool(_SNIFF_BANK_RE.search(head(p, _GSAS_TIME_MAP_SCAN_BYTES).text))
-    return False
+    return bool(_SNIFF_BANK_RE.search(head(p).text))
 
 
 #: The bank record's own header, matched loosely — bank number, channel count,
@@ -633,6 +623,7 @@ def _read_bank(p: Path, lines: list[str],
         _no_basis_diagnostic(p, bintype, type_flag, diagnostics)
     return pattern_data(p, x, y, sig, axis=axis, intensity_basis=basis,
                    source_file=p.name, format=f"gsas-{type_flag.lower()}",
+                   temperature_k=stated_temperature(lines[:data_start]),
                    **_mantid_bank_header(lines[after:start_line]))
 
 
@@ -815,7 +806,7 @@ def _time_map_axis(lines: list[str], bank_line: str, n: int,
             f"TIME_MAP bank's x axis is the map and nothing else, so there is "
             f"no axis to read.")
     values: list[int] = []
-    for raw in lines[i + 1:i + 1 + nrec]:
+    for k, raw in enumerate(lines[i + 1:i + 1 + nrec], start=1):
         line = raw.rstrip()
         for start in range(0, len(line), TIME_MAP_FIELD_CHARS):
             field = line[start:start + TIME_MAP_FIELD_CHARS].strip()
@@ -828,6 +819,12 @@ def _time_map_axis(lines: list[str], bank_line: str, n: int,
                         f"where a clock tick was expected — the table is not "
                         f"the {TIME_MAP_FIELD_CHARS}-character integer format "
                         f"a TIME_MAP record is written in") from None
+        # the ESD record's column rule, at the ESD record's width (WP-2353);
+        # after the fields parse, so a record that is not a table keeps the
+        # message above
+        _refuse_out_of_columns(line, TIME_MAP_FIELD_CHARS, p,
+                               f"record {k} of the TIME_MAP {want} table",
+                               "A TIME_MAP table holds one integer to each")
     if len(values) != nval or nval % 3 != 1:
         raise ValueError(
             f"{p.name}: the TIME_MAP {want} record declares {nval} values in "
@@ -1071,6 +1068,13 @@ def _esd_fields(body: list[str], p: Path) -> list[float]:
     short final record and is skipped rather than read as a Fortran zero —
     there is no obtainable file in which an interior field is blank, and
     inventing a datum for a hole is the one repair a reader may not make.
+
+    A value **out of its columns** is refused (:func:`~.base.out_of_columns`,
+    the PSI HRPT reader's rule; WP-2353).  A fused token that ends on a field
+    boundary is two full-width values, as above.  One that ends inside a later
+    field is a single value written across the boundary: ``1234.5678`` there
+    is 1234.56 and 78 by column and one number by whitespace, and the record
+    states neither reading.
     """
     out: list[float] = []
     for lineno, raw in enumerate(body, start=1):
@@ -1088,7 +1092,32 @@ def _esd_fields(body: list[str], p: Path) -> list[float]:
                     f"ESD bank hold {field!r}, which is not a number — the "
                     f"record is not the {ESD_FIELD_CHARS}-character fixed "
                     "format an ESD bank is written in") from None
+        # after the fields parse, as `fullprof_ins8._row` orders it, so a
+        # record that is not numbers keeps the message above
+        _refuse_out_of_columns(line, ESD_FIELD_CHARS, p,
+                               f"data record {lineno} of the ESD bank",
+                               "An ESD bank holds one value to each")
     return out
+
+
+def _refuse_out_of_columns(line: str, width: int, p: Path, where: str,
+                           layout: str) -> None:
+    """Raise naming the file, the record and the characters where ``line``
+    holds a value out of its ``width``-character columns.
+
+    ``where`` names the record (``data record 3 of the ESD bank``) and
+    ``layout`` opens the sentence saying what the format writes, finished
+    here with the field width.
+    """
+    if (bad := out_of_columns(line, width)) is None:
+        return
+    raise ValueError(
+        f"{p.name}: characters {bad.start + 1}-{bad.end} of {where} hold "
+        f"{bad.token!r}. That value crosses the column boundary after "
+        f"character {bad.boundary} and ends inside a later field. Read by "
+        f"column it is {' and '.join(bad.by_column)}. Read by whitespace it "
+        f"is {bad.token}. {layout} {width}-character field, so the file is "
+        f"refused.")
 
 
 def _std_fields(body: list[str], p: Path) -> tuple[list[float], list[int]]:
@@ -1205,10 +1234,10 @@ GSAS = PatternFormat(
     name="gsas",
     title="GSAS raw powder data (FXYE / ESD / STD)",
     extensions=(".fxye", ".gsas", ".gda", ".xra", ".raw"),
-    sniff="a BANK record in the first 4 kB — by content, not by suffix — or, "
-          "when a TIME_MAP step table (which is what pushes the first bank past "
-          "that window) leaves its token there, one more bounded read further "
-          "in. A bank record behind a '#' counts when it carries the whole "
+    sniff="a BANK record in the first 64 kB — by content, not by suffix; a "
+          "TIME_MAP step table long enough to push the first bank past that "
+          "window leaves the file unclaimed. A bank record behind a '#' counts "
+          "when it carries the whole "
           "header, and is read only where the file has no live one "
           "(GSAS_BANK_COMMENTED). A CONS/CONST bank is a 2θ in centidegrees "
           "and a TIME_MAP, RALF or SLOG bank a flight time in microseconds; "

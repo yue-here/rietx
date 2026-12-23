@@ -1,9 +1,8 @@
 # WP-2053 — a split site the data cannot tell from one elongated atom says so
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: ✅ 2026-12-23 — `Refinement.split_site_tests` says on demand whether the data can tell the two apart (PR #2412), and the manual says how to check it by a refit (PR #2558); the split between calls is WP-2418
 Track: What fires, and what stays silent
 Depends on: 2052 soft (#1088's WP: the stage compile halved a collapsed split pair, which corrupted this WP's d = 0 arm; fixed within one call by PR #1307)
-Priority: P3 2026-10-26 — a diagnostic that would say more than the fit does today, with nothing wrong in the numbers; its first task is the maintainer's ruling on the reporter's two questions
 
 ## Goal
 
@@ -63,20 +62,8 @@ in triage (not checked). FullProf and TOPAS v6 have no built-in anharmonic ADPs 
 the reporter); Jana2020 has Gram-Charlier terms to sixth order (Petříček et al. 2023). Add the
 row to `docs/practice.md` once checked.
 
-### Inherited
-
-- 2026-11-01, from WP-2052 (PR #1307): the dependency is met within one call. `fit()`,
-  `run_stage()` and a joint fit now keep each site's orbit split from start to answer, so a
-  collapsed split pair keeps its atoms, and `SITE_MULTIPLICITY_KEPT` names a site whose
-  returned coordinates a fresh compile would count at fewer positions. The d = 0 arm can be
-  run. Between calls the split is still decided afresh from the stored coordinates, so the
-  halving returns at the next call: a second `run_stage` (the GUI's stage-by-stage path), the
-  next pattern of a series, `replay` of a node, `predict()` on a new grid, `suggest()`'s probe,
-  and the CIF writer's `_multiplicities` (`io/cif/blocks.py`), which then disagrees with the
-  result's weight fractions. The finding says so at the end of every call. The fix that
-  covers them all is to keep the answer's split on the `Refinement` until an edit or a
-  checkout, and record it on the history node for `replay`. The node half is a stored-format
-  change, so it is the maintainer's call. This WP's ruling is the natural place to ask.
+**Between calls.** That question moved to [2418](2418-a-collapsed-split-pair-is-halved-at-the-next-call.md)
+on 2026-12-23.
 
 ## Non-goals
 
@@ -91,19 +78,30 @@ row to `docs/practice.md` once checked.
   answer, validation on request, or nothing), and whether the opt-in two-model comparison
   is wanted. Record it as `Decided YYYY-MM-DD: …`.
   Decided 2026-11-17: on demand, with no verdict band (handover log).
-- [ ] Reproduce the reporter's probe as a committed script, with a positive arm (split) and a
-  negative arm (single atom), after #1088's fix.
-- [ ] The diagnostic as ruled: predicted Δχ² against the moment-matched alternative at the
+- [x] Reproduce the reporter's probe as a committed script, with a positive arm (split) and a
+  negative arm (single atom), after #1088's fix. `tests/split_site_probe.py`.
+- [x] The diagnostic as ruled: predicted Δχ² against the moment-matched alternative at the
   current profile, the verdict word, and the 2√(U∥ − U⊥) bound; its audit row at tier 3.
-- [ ] If ruled in: the opt-in comparison (two fits, a profile over d, a parametric bootstrap
-  with a positive arm, Williams-Kloot λ, bond-valence sums, the alternatives named).
-- [ ] Tests: both arms, plus a site outside the zone that stays silent.
-- [ ] Skill: the reference row for the new code.
+  `Refinement.split_site_tests` → `rietx.report.SplitSiteTest` (`report/split_site.py`).
+  The 2026-11-17 ruling drops the verdict word, and with it the audit row: the verb adds no
+  diagnostic code, default, action field or walked constant (generality-review at handover).
+- [ ] ~~If ruled in: the opt-in comparison (two fits, a profile over d, a parametric bootstrap
+  with a positive arm, Williams-Kloot λ, bond-valence sums, the alternatives named).~~
+  **Not built**, settled by Claude 2026-12-22 (handover log). A named case that the test and an
+  ordinary refit cannot answer reopens it.
+- [x] One sentence in `docs/docs/reference/comparison.md`, beside "To compare them by a refit,
+  fit `SplitSiteTest.alternative` yourself": repeat that refit from several separations,
+  because the two descriptions can each hold a stable minimum at nearly equal χ² (Kwei et al.
+  1993, BaTiO₃) and a prediction from one linearised step cannot see the second.
+- [x] Tests: both arms, plus a site outside the zone that stays silent.
+  `tests/test_split_site_tests.py`.
+- [x] Skill: the reference row for the new code. `references/surprises.md` §8.31 (judging.md
+  had 59 B of budget left).
 
 ## Acceptance
 
 ```sh
-.venv/bin/python -m pytest tests/test_<this WP's file>.py -q
+.venv/bin/python -m pytest tests/test_split_site_tests.py -q
 .venv/bin/python -m pytest tests/test_audit_table.py -q
 .venv/bin/python -m ruff check src tests examples
 ```
@@ -122,6 +120,110 @@ row to `docs/practice.md` once checked.
 - The full list is in issue #1010 and its comment.
 
 ## Handover log
+
+- **2026-12-23** — The manual now tells a user who checks a split site by a refit to start it
+  from several separations, and with that this WP closes (PR #2558, ghostshift runner).
+  - *Built.* One sentence and one citation in `docs/docs/reference/comparison.md`. The claim about
+    BaTiO₃ is as the reporter read it from Kwei et al. (1993), Table V, on issue #1010. The paper is
+    not held on this machine, so this session did not read it.
+  - *Settled by Claude, with a blind check:* the question of a split kept between calls is filed as
+    WP-2418, since no open WP owns it and it came from WP-2052. The runner leaned to keeping this WP
+    open for it. The check's reason decided: under this title the defect is hidden, and it would hold
+    an answered issue open. Issue #1010 closes with the PR, as the 2026-12-22 entry foresaw.
+  - *Next.* None here. WP-2418 has the rest.
+
+- **2026-12-22** — The two-fit comparison of a split site will not be built as a verb. A caller
+  who wants it already has the pieces: `SplitSiteTest.alternative` is the other description
+  ready to fit, and `Refinement.profile_interval` profiles a coordinate. What they lack is a
+  warning to start that refit from several separations, and that becomes one manual sentence.
+  This entry is a decision-funnel pass (PR #2468, ghostshift runner, docs only); no code changed.
+  - **Settled by Claude under DESIGN-RULES Rule 5 *Direction*** ("nothing is built before a case
+    needs it"): task 4 is struck. No user or dataset has asked for the verb. It rests also on
+    the 2026-11-17 ruling's shape, a test on demand whose numbers the caller reads, though
+    that ruling left this task open by name. A blind `decision-check` agent picked no verb plus
+    the one sentence. The runner's own pick was no verb and no sentence, and the checker's was
+    adopted, since the second minimum is a sourced trap that the prediction cannot see.
+    Alternatives: build the six-part verb; keep the task waiting. That Yue had to rule it was
+    this file's label and no written trigger: not building it adds no public name and moves no
+    default or stored format.
+  - *Limit of the evidence.* The prediction agreed with the refit to within 1.5 in χ² on 48 rows
+    of one synthetic family. No measured pattern has tested it.
+  - *Still the maintainer's.* Keeping a split on the history node (§ Context) is a stored-format
+    change.
+  *Next.* The manual sentence. The history-node question then needs its own home, and this WP
+  and issue #1010 can close.
+
+- **2026-12-21** — The split-site test is on `main`. PR #2412 merged at 00:43 UTC as
+  `514b7aaf0`, with the name Yue kept on 12-20, so a caller can now run it from a released
+  tree. This entry records the merge and changes nothing else (ghostshift runner, close-only
+  PR #2448). The WP stays in flight: task 4, the opt-in two-fit comparison, waits on a
+  ruling, and so does the history-node half of § Context. Issue #1010 stays open with the WP,
+  since this file does not say the merge closes it.
+  *Next.* Yue rules task 4 in or out. Out closes the WP and its issue; in makes task 4 the
+  build.
+
+- **2026-12-20** — A refinement can now be asked, after a fit, whether the pattern can tell
+  each disordered site from the other way of describing it: a pair of half atoms, or one atom
+  with a stretched displacement ellipsoid. The answer is the χ² a refit of the other
+  description would reach, predicted in seconds without refitting, with the largest split the
+  ellipsoid allows beside it. It never says which description is right, as ruled on 11-17.
+  On the reporter's toy the two were told apart at 0.30 Å and not at 0.20 Å, and the
+  prediction matched each real refit to within 1.5 in χ². One question waits on Yue: the
+  method's name (below). Ghostshift runner, PR #2412, left in draft until he answers.
+
+  *Done.* `Refinement.split_site_tests(data, *, sites=None)` → list of
+  `rietx.report.SplitSiteTest` (`report/split_site.py`, `report/schemas.py`). A site held as a
+  split pair (two or more own images closer than d_min, at most one atom between them) is
+  compared with one anisotropic atom carrying the cluster's second moment; an anisotropic atom
+  whose major axis its site symmetry reverses is compared with isotropic halves at ±d/2,
+  d = 2√(U∥ − U⊥). Δχ² = bounded one-step min of the alternative minus the same for the fit
+  (theory/intensities.md eq `int-split-delta`). Refused before any work: no fit, a non-Rietveld
+  fit, a Pawley phase, a structure edited since the fit. Manual: comparison.md § A split site
+  against one elongated atom, theory/intensities.md § A split site or one elongated atom
+  (Bachmann & Schulz 1984, Senn et al. 2016 added to the bib). Skill: surprises.md §8.31
+  (judging.md had 59 B of budget). Probe columns "from M1"/"from M0a" print the prediction.
+  Tests: `tests/test_split_site_tests.py`, 14 (both arms, close pairs at d = 0 and 0.1 Å,
+  silent sites and the `sites=` warning, the refusals, the moment match in a hexagonal
+  cluster of three, a β = 105° pair and an elongated atom, the occupancy gate, an atom on −1).
+
+  *Measured* (Windows 11, `[dev]`, Python 3.12). Probe, noise-free and seeds 0-2: split arm
+  at 0.30 Å refit Δχ² +24.4/+32.1/+14.3/+25.4, predicted +23.3/+30.7/+13.1/+24.2; at 0.20 Å
+  every |Δχ²| < 2.5. Single arm at 0.30 Å refit −14.1/−10.8/−21.1/−13.9, predicted from the
+  elongated fit +14.5/+11.2/+21.7/+14.0 (sign: positive favours what the model holds). The
+  fit's own step and the bounds changed no row by more than 0.1. Moment match: quadrupling d
+  multiplies the largest pattern difference by 205-240 for a pair (fourth order) and 61 for
+  three thirds about a 3-fold axis (a third moment no harmonic atom carries). Fast suite: see
+  the PR body.
+
+  *Review.* /code-review high --fix: fixed the Pawley refusal, ties on the site, held paths;
+  the stepped baseline, bounded step and occupancy gate followed. Decision check (blind):
+  calls 2-6 agree with the picks below; call 1 (the name) is routed to Yue, adopted.
+  Generality review: items 1-6 `weak`, 7 `holds`. Answered: the structure-changed fallback
+  now raises; docs state the d_min argument, the −1 case and the uniaxial limit; the skill
+  row names `lambda_` and `bound`; the probe's U⊥ matches. Declined: a `d_min=` override and
+  a count of skipped sites (built before a case needs them); a gate on how prolate an atom
+  is (the 11-17 ruling forbids a band); `SplitSiteTest` in `RECORD_SCHEMAS` (it reports no
+  action). Occupancy slack is the reader's `cif.OCCUPANCY_TOLERANCE` (0.01) by convention,
+  judged `weak` for refined occupancies; a freed pair past 0.505 each gets no row, and a
+  `sites=` call says why.
+
+  *Settled by Claude* (decision-check agreed): the pairing (isotropic halves; free
+  anisotropic halves absorb the signal, measured), the bounded two-sided step (refit
+  contradicts "predicted"; an unstepped alternative overstates 5-10×), the occupancy
+  slack, the skill row's file, and no verdict word or audit row (the ruling dropped the
+  bands; no code, default, action field or walked constant is added).
+
+  *Question for Yue.* The method's name. `Refinement.split_site_tests`, following
+  `distortion_block_tests` (rows, no verdict); `check_` is taken by verbs that warn. "Split
+  site" is the field's term, but the test has no standard name, and the API-naming
+  delegation covers only the series names. Lean: keep `split_site_tests`. *Answered.*
+
+  *Ruled by Yue 2026-12-20:* keep `Refinement.split_site_tests`, the name following its
+  sibling `distortion_block_tests` ("go", answering "keep `Refinement.split_site_tests`, or
+  give another"). Nothing is renamed; PR #2412 is marked ready.
+
+  *Next.* Review and merge PR #2412. Task 4 (the opt-in refit comparison) and the history-node half
+  of the Context stay unruled; the WP closes when Yue rules task 4 out or in.
 
 - **2026-11-17** — Ruled by Yue 2026-11-17: the split-site test runs on demand only, with
   no verdict band. Nothing fires at the answer. The test reports the predicted Δχ² and the

@@ -364,6 +364,33 @@ def test_a_thinned_column_still_paints_its_highest_and_lowest_point(page):
     assert _has(_near(page, "main", low, -200), [0, 0, 0])
 
 
+@pytest.mark.parametrize("module", ["/rxplot.mjs", "/next/rxplot.mjs"])
+def test_a_dense_noisy_pattern_reads_as_one_band(page, module):
+    """The column extremes alone left the middle of a noisy background blank, and
+    one pattern read as two (the maintainer's look, 2026-12-16; WP-2243). Both
+    copies of the chart module fill it."""
+    filled = page.evaluate("""async (path) => {
+        const m = await import(path), c = curves(20000), y = c.arrays.y_obs;
+        for (let i = 0; i < y.length; i++) y[i] = 100 + 60 * (((i * 7919) % 1009) / 1009 - 0.5);
+        window.G?.destroy();
+        window.G = m.pattern(uPlot, host, c, { colors: () => inks, hidden: ["calc", "bkg", "masked"] });
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const u = G.panes.main, b = u.bbox, k = c.arrays.kept, tt = c.arrays.two_theta;
+        const at = (v) => Math.round(u.valToPos(v, "y", true));
+        const x0 = Math.round(u.valToPos(tt[k[2000]], "x", true));
+        const w = Math.round(u.valToPos(tt[k[8000]], "x", true)) - x0;
+        // the middle half of the band, where the extremes never reach
+        const top = at(115), h = at(85) - top;
+        const px = u.ctx.getImageData(x0, top, w, h).data;
+        let dark = 0;
+        for (let i = 3; i < px.length; i += 4) if (px[i] > 60) dark++;
+        return dark / (w * h);
+    }""", module)
+    # 0.025 with the fill taken out. The page's 1 px crosses cover 0.476 here on
+    # Windows, whose Chromium paints a slanted stroke fainter, and over 0.5 on a Mac
+    assert filled > 0.25
+
+
 def test_the_panes_fill_the_host_and_follow_it(page):
     """Panes sized by ``share`` take what the fixed tick band leaves, and a host
     whose height the page changes is filled again in the next frame."""

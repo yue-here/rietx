@@ -9,13 +9,15 @@ moves every phase's peaks.  The expression is written in the grammar of
 ``phases.<i>.peak_equations.<j>.<name>`` and ``instrument.peak_equations.<j>.
 <name>``, so they take bounds, holds, ties and esds like any other entry.
 
-The five targets add where the built-in terms add (root ``CLAUDE.md``,
+The first five targets add where the built-in terms add (root ``CLAUDE.md``,
 Instrument ⊕ sample profile split): a Lorentzian FWHM adds, a Gaussian FWHM adds
 in quadrature, a Gaussian FWHM² adds beside Caglioti's U, V and W, a shift adds
-to the position, and an intensity factor multiplies.  Every value is per
-reflection, so a reflection is the unit the equation is single-valued on: the
-compile evaluates it on every image of the reflection's Laue orbit and refuses
-a disagreement (``model.peak_equations``).
+to the position, and an intensity factor multiplies.  The sixth, the
+instrument's ``tail_extent``, is the signed length m of a one-sided exponential
+the line is convolved with (WP-2351, ``model/profiles/tail.py``).  Every value
+is per reflection, so a reflection is the unit the equation is single-valued
+on: the compile evaluates it on every image of the reflection's Laue orbit and
+refuses a disagreement (``model.peak_equations``).
 
 A peak equation may also call a table of one variable by its name, as in
 ``G(two_theta)`` (WP-2155).  The table is a :class:`Table1D` held in the
@@ -36,20 +38,28 @@ from .common import Base, Parameter
 
 #: target → the unit its value carries.  ``gauss_fwhm`` adds in quadrature,
 #: ``gauss_fwhm_squared`` is a signed term of Γ_G², ``intensity_factor`` is
-#: a pure number multiplying the reflection's intensity.
+#: a pure number multiplying the reflection's intensity, and ``tail_extent``
+#: is the signed extent m of a one-sided exponential tail (m < 0 tails to low
+#: angle; WP-2351).
 PEAK_TARGETS: dict[str, str] = {
     "lor_fwhm": "deg",
     "gauss_fwhm": "deg",
     "gauss_fwhm_squared": "deg^2",
     "shift": "deg",
     "intensity_factor": "1",
+    "tail_extent": "deg",
 }
 PeakTarget = Literal["lor_fwhm", "gauss_fwhm", "gauss_fwhm_squared", "shift",
-                     "intensity_factor"]
+                     "intensity_factor", "tail_extent"]
 
-#: the targets an instrument-level equation may take: it moves every phase's
-#: peaks and reads no reflection, so only a position is the instrument's
-INSTRUMENT_TARGETS = frozenset({"shift"})
+#: the targets an instrument-level equation may take: it acts on every
+#: phase's peaks and reads no reflection, so a position and the line's
+#: one-sided tail are the instrument's (WP-2351, ruled 2026-12-15: the tail's
+#: extent is an equation target, not a profile field)
+INSTRUMENT_TARGETS = frozenset({"shift", "tail_extent"})
+#: the targets only an instrument-level equation may take: a tail is drawn by
+#: the instrument's optics and specimen geometry, one law for every phase
+INSTRUMENT_ONLY_TARGETS = frozenset({"tail_extent"})
 
 #: the names a peak equation binds to the reflection it is evaluated on:
 #: Miller indices, multiplicity, d (Å), the Bragg angle θ in radians, 2θ in
@@ -160,7 +170,12 @@ class PeakEquation(Base):
     * ``gauss_fwhm_squared`` (deg²) is a signed term added to Γ_G² where
       Caglioti's U, V and W add;
     * ``shift`` (° 2θ) adds to the peak position;
-    * ``intensity_factor`` (1) multiplies the reflection's intensity.
+    * ``intensity_factor`` (1) multiplies the reflection's intensity;
+    * ``tail_extent`` (° 2θ, signed, instrument only) is the extent m of a
+      one-sided exponential truncated at 0.001 that the line is convolved
+      with, read at the reflection's drawn 2θ; m < 0 puts the tail on the
+      low-angle side, where transparency and a footprint put it, and m = 0 is
+      no tail (WP-2351, ``model/profiles/tail.py``).
 
     ``expression`` reads the coefficients by name and the reflection through
     ``h``, ``k``, ``l``, ``m`` (multiplicity), ``d`` (Å), ``theta`` (the Bragg
@@ -332,8 +347,10 @@ def check_level(equations: list[PeakEquation], level: str,
 
     ``level`` is ``"phase"`` or ``"instrument"``.  Each level holds at most
     one equation per target, since a sum goes in one expression.  The
-    instrument's takes ``shift`` alone and reads only the angle, because it
-    moves every phase's peaks and a reflection's indices belong to a phase.
+    instrument's takes ``shift`` and ``tail_extent`` and reads only the
+    angle, because it acts on every phase's peaks and a reflection's indices
+    belong to a phase.  A phase's refuses ``tail_extent``: the tail is the
+    instrument's, one law for every phase (WP-2351).
 
     ``field_names`` are the level's own fields.  A coefficient named after one
     is refused, because fnmatch's ``*`` crosses dots: a plan's
@@ -357,12 +374,19 @@ def check_level(equations: list[PeakEquation], level: str,
                 "expression")
         seen.add(eq.target)
         if level != "instrument":
+            if eq.target in INSTRUMENT_ONLY_TARGETS:
+                raise ValueError(
+                    f"{level} peak_equations.{i}: target {eq.target!r} belongs "
+                    "to the instrument. A tail is drawn by the optics and the "
+                    "specimen's geometry, one law for every phase; put it on "
+                    "Instrument.peak_equations")
             continue
         if eq.target not in INSTRUMENT_TARGETS:
             raise ValueError(
                 f"instrument peak_equations.{i}: target {eq.target!r} belongs to "
-                "a phase. The instrument's equation takes 'shift' only, and a "
-                "width or intensity term goes on Phase.peak_equations")
+                "a phase. The instrument's equation takes 'shift' or "
+                "'tail_extent' only, and a width or intensity term goes on "
+                "Phase.peak_equations")
         hkl = [n for n in eq.reads() if n not in INSTRUMENT_NAMES]
         calls = sorted(eq.functions())
         if hkl or calls:

@@ -13,12 +13,12 @@ It is on the [validation page](validation.md#fluorapatite-against-gsas).
 
 ## Differences in concepts
 
-### The plan sets the flags
+### Flags, and the order they join in
 
 In GSAS-II a refine flag stays as you set it, and a recipe such as `do_refinements` sets some and runs a refinement.
-In rietx the plan decides which parameters refine in each stage.
-A flag set by hand before `fit` is replaced by the plan's.
-`Refinement.hold` keeps a parameter fixed through every stage, as a cleared flag does in GSAS-II.
+In rietx `Refinement.set_vary(path, True)` sets a flag, `set_vary(path, False)` clears it, and `Refinement.fit` refines the ones that are set.
+One rietx fit frees the set parameters group by group, where GSAS-II refines every flagged parameter from the first cycle.
+A refinement plan writes that order out, and may also choose the parameters.
 
 This GSAS-II recipe frees the background and scale, then the cell and zero, then the profile, then the atoms.
 It uses the keys of the `GSASIIscriptable` module in GSAS-II 5.8.4, and it has not been run for this page:
@@ -179,6 +179,10 @@ On the fluorapatite pattern of the `LabData` tutorial the factor is 2.17, so `st
 `rx.read_gsas2_instprm` and `rx.write_gsas2_instprm` read and write a GSAS-II `.instprm`.
 `rx.read_gsas_prm` and `rx.write_gsas_prm` do the same for the older GSAS `.prm`.
 
+GSAS-II picks a geometry by wavelength count when the file states none.
+rietx picks none: a `.prm`, and a `.instprm` with no `Diff-type`, comes back with `geometry.kind` at `"unstated"`.
+Set `geometry.kind` on the instrument before you fit ([Instrument files](../reference/instrument-files.md#gsas-i-prm)).
+
 ### A phase
 
 `rx.read_project_model` opens a `.gpx` by its content, and `to_structure` builds the structure from the cell, the atoms and their displacement parameters.
@@ -190,13 +194,13 @@ There is no writer for a `.gpx`.
 ### A GSAS experiment file
 
 GSAS's `.EXP` states a whole experiment, including which parameters the run freed.
-`read_project_model` opens one:
+`read_project_model` opens one.
+The reader parses each atom's refine flags and keeps them on `model.stated`, and the structure it builds leaves every parameter to the plan (`vary=None`):
 
 <!-- api-doc: no-exec — reads FAP.EXP from the working directory; examples/switching.py reads the shipped copy and asserts the output -->
 ```python
 model = rx.read_project_model("FAP.EXP")
 ref = rx.Refinement(model.to_structure(), rx.Instrument.bragg_brentano(radiation="CuKa"))
-free = [row.path for row in ref.parameters() if row.vary]
 ```
 
 ```text
@@ -206,14 +210,17 @@ free = [row.path for row in ref.parameters() if row.vary]
 (28, 5750)
 >>> model.stated.profile().refined_names
 ('LX', 'LY', 'shft')
->>> len(free)
-21
+>>> atom = model.stated.phases[0].atoms[0]
+>>> atom.refine_xyz, atom.refine_u, atom.refine_occupancy
+(True, True, False)
+>>> [row.path for row in ref.parameters() if row.vary is not None]
+[]
 >>> for d in model.diagnostics: print(d.code, "|", d.message)
 GSAS_EXP_BACKGROUND_NOT_CARRIED | FAP.EXP: histogram 1 fitted GSAS background function 5 (reciprocal expansion in Q², for low-angle air scatter) with 3 terms. The coefficients are on model.histograms[...].background.
 ```
 
-The structure carries 21 of the 28 variables: 2 cell parameters, 12 coordinate directions and 7 displacement parameters.
-The other seven are the histogram's scale, three background terms and three profile terms, which belong to the instrument and the pattern.
+Seven of the 28 variables belong to the instrument and the pattern: the histogram's scale, three background terms and three profile terms.
+The rest are on the structure, and a plan decides which of them a rietx fit refines.
 The read reports the background function it did not carry, with its terms, so that you can set an equivalent background.
 
 GSAS's profile coefficients are in centidegrees, and `GsasProfileTerm.degrees` gives them in degrees.

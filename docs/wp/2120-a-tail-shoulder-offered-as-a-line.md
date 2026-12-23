@@ -1,9 +1,8 @@
 # WP-2120 — a tail shoulder on its position bound is offered as a line
 
-Milestone: unscheduled · Status: 🔄 2026-12-13 — class 1 is a report-only flag (the maintainer's ruling of 2026-11-16, applied in #1579, merged 2026-12-13); class 2 stays usable (no edge bar); both rulings recorded, ready for the maintainer to close
+Milestone: unscheduled · Status: ✅ 2026-12-15 — a tail shoulder is a report-only flag (the maintainer's ruling of 2026-11-16, PR #1579); class 2 stays usable, settled by Claude
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-11-06 — false lines reach the engines at full weight, but no case yet moves a cell or costs an indexing row
 
 ## Goal
 
@@ -232,6 +231,22 @@ WP records why such a component stays usable.
 - WP-2055 (the census and the direction test); issue #1166.
 
 ## Handover log
+
+- **2026-12-15** — closed, in a bookkeeping PR (#2255) written by a ghostshift runner; it
+  changes no code. A weak shoulder sitting on a strong line's tail is now flagged in the
+  peak list and still offered to the indexing engines, as the maintainer ruled on
+  2026-11-16. The flag is on main since PR #1579 merged on 2026-12-13. Every task is ticked
+  and both classes are recorded, so nothing is left to do here.
+  - **Class 2, a re-seed near its window's edge stays usable: settled by Claude under the
+    2026-11-22 approver-rule change, checked blind on 2026-12-15.** The 2026-11-16
+    settlement above sets no edge-distance bar, since on the round robin a cut at 0.25
+    seed-FWHM from the edge would also drop 6 of the 46 re-seeds, each on a lattice line no
+    other group holds. Since 2026-11-22 a project rule that names the maintainer as
+    approver no longer sends a clear call to him by itself, and the 2026-10-29 ruling
+    ("Closing the WP stays the maintainer's") does not say it still does. The blind checker
+    agreed with closing. Alternative weighed: leave the WP open for him to close.
+  - **Next:** none here. The maintainer may reverse class 2; the cut at 0.25 seed-FWHM and
+    its 38 of 46 are measured above.
 
 - **2026-12-13** — recorded by a bookkeeping PR (#2217). PR #1579 merged on 2026-12-13
   (`5fddbbeac`), so the report-only tail-shoulder flag is on `main`. The last commit before

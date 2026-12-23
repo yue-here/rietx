@@ -54,7 +54,7 @@ def served(tmp_path):
         session.project_open({"path": str(project.path)})
         httpd = _start(session)
         started.append((session, httpd))
-        return f"http://127.0.0.1:{httpd.server_address[1]}/"
+        return httpd.link
 
     try:
         yield serve, state, project.path
@@ -77,26 +77,31 @@ def browser():
 
 
 def _page(browser, url: str):
-    page = browser.new_page(viewport={"width": 1300, "height": 900})
+    """A tab of a window that stays.  ``browser.new_page()`` makes a window for the one
+    tab and closes it with the tab, and that ends the tab's last request: on Windows the
+    ``keepalive`` write of a closed tab arrived in 0 of 10, and in 10 of 10 this way."""
+    context = browser.contexts[0] if browser.contexts else browser.new_context(
+        viewport={"width": 1300, "height": 900})
+    page = context.new_page()
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     page.goto(url)
-    page.wait_for_selector(".actions button.refine")
+    page.wait_for_selector("section.graphs .tabs button")
     page.evaluate("document.fonts.ready")
     return page
 
 
 def _type_value(page, text: str) -> None:
     """Press the number, type into the editor floating over it, press Enter."""
-    number = page.locator(f'.params .ink[data-path="{PATH}"]')
+    number = page.locator(f'.params [data-path="{PATH}"]').first
     number.evaluate("e => e.scrollIntoView({block: 'center'})")
     number.click()
     page.wait_for_selector("input.editor")
-    page.keyboard.press("Meta+A")
+    page.keyboard.press("ControlOrMeta+A")
     page.keyboard.type(text)
     page.keyboard.press("Enter")
     page.wait_for_function(
-        "() => document.querySelector('.actions .pending')?.textContent === '1 pending edit'")
+        "() => document.querySelector('.actions .pending')?.textContent === '1 pending'")
 
 
 def _until(predicate, timeout=5.0):
@@ -131,8 +136,8 @@ def test_an_edit_survives_a_restarted_server_and_restores(served, browser):
     assert ": 1 edit waiting at Apply." in dialog.inner_text()
     dialog.get_by_role("button", name="Restore", exact=True).click()
     dialog.wait_for(state="detached")
-    assert page.locator(".actions .pending").inner_text() == "1 pending edit"
-    number = page.locator(f'.params .ink[data-path="{PATH}"]')
+    assert page.locator(".actions .pending").inner_text() == "1 pending"
+    number = page.locator(f'.params [data-path="{PATH}"]').first
     # the number is drawn in slots, one element a part
     assert "".join(number.inner_text().split()) == "5.5"
 
@@ -195,13 +200,13 @@ def test_escape_keeps_the_copy_and_the_next_open_offers_it(served, browser):
     page.close()
 
 
-# -- WP-2213: the Text buffer and the Model forms join the copy -----------------
+# -- WP-2213: the Text buffer joins the copy -----------------------------------
 
 NOTE = "# a note of my own"
 
 
 def _tab(page, label: str) -> None:
-    page.locator("nav.tabs").get_by_role("button", name=label, exact=True).click()
+    page.locator("section.model .tabs").get_by_role("tab", name=label, exact=True).click()
 
 
 def test_a_typed_text_buffer_survives_a_closed_tab_and_restores_dirty(served, browser):
@@ -216,17 +221,19 @@ def test_a_typed_text_buffer_survives_a_closed_tab_and_restores_dirty(served, br
     content = page.locator(".text .cm-content")
     content.wait_for()
     page.wait_for_function(
-        "() => document.querySelector('.text .pill')?.textContent === 'in sync'")
+        "() => document.querySelector('.text .sync')?.textContent === 'in sync'")
     content.click()
-    page.keyboard.press("Meta+ArrowDown")
+    page.keyboard.press("ControlOrMeta+ArrowDown")
     page.keyboard.press("Enter")
     page.keyboard.type(NOTE)
     assert _until(lambda: (_kept(state, project) or {}).get("text") is not None)
     kept = _kept(state, project)
     assert NOTE in kept["text"]["buffer"]
-    # uncounted: the Text panel keeps its own Apply
+    # uncounted in the copy, whose count is the Parameters, Interactive and
+    # Plan edits; the action bar counts it, since its Apply applies the Text
+    # tab too (WP-2231)
     assert kept["count"] == 0
-    assert page.locator(".actions .pending").inner_text() == ""
+    assert page.locator(".actions .pending").inner_text() == "1 pending"
     page.close(run_before_unload=True)
 
     page = _page(browser, url)
@@ -240,47 +247,14 @@ def test_a_typed_text_buffer_survives_a_closed_tab_and_restores_dirty(served, br
     content.wait_for()
     # the editor draws only the lines in view, and the note is the last one
     content.click()
-    page.keyboard.press("Meta+ArrowDown")
+    page.keyboard.press("ControlOrMeta+ArrowDown")
     page.wait_for_function(
         f"() => document.querySelector('.text .cm-content')?.textContent.includes({NOTE!r})")
     # dirty against the rendering it was typed at, never stale; a comment
     # alone emits no verb, so the validation answers "no changes"
-    pill = page.locator(".text .pill")
-    assert _until(lambda: pill.inner_text() == "no changes")
-    assert page.locator(".text .banner.bad").count() == 0
-    assert "comment line(s) you added" in page.locator(".text").inner_text()
-    assert page.errors == []
-    page.close()
-
-
-def test_a_typed_model_field_survives_a_restarted_server_and_restores(served, browser):
-    """WP-2213. The Model form's typed name comes back through the form itself."""
-    serve, state, project = served
-    page = _page(browser, serve())
-    _tab(page, "Model")
-    name = page.locator('[data-field="phases.0.name"]')
-    name.wait_for()
-    name.click()
-    page.keyboard.press("Meta+A")
-    page.keyboard.type("renamed")
-    assert _until(lambda: (_kept(state, project) or {}).get("model") is not None)
-    assert _kept(state, project)["model"]["edits"] == {"phases.0.name": "renamed"}
-    page.close()
-
-    page = _page(browser, serve())
-    dialog = page.locator(".rc-dialog")
-    dialog.wait_for()
-    assert ": 1 edit in the Model forms." in dialog.inner_text()
-    dialog.get_by_role("button", name="Restore", exact=True).click()
-    dialog.wait_for(state="detached")
-    _tab(page, "Model")
-    name = page.locator('[data-field="phases.0.name"]')
-    name.wait_for()
-    assert name.input_value() == "renamed"
-    assert page.locator(".model header .muted", has_text="1 edit").count() == 1
-
-    # the form's own Revert is a discard: the copy goes with the edit
-    page.locator(".model header").get_by_role("button", name="Revert", exact=True).click()
-    assert _until(lambda: _kept(state, project) is None)
+    pill = page.locator(".text .sync")
+    assert _until(lambda: pill.inner_text() == "no change")
+    assert page.locator(".text .notice.bad").count() == 0
+    assert "1 comment line you added will not survive Apply." in page.locator(".text").inner_text()
     assert page.errors == []
     page.close()

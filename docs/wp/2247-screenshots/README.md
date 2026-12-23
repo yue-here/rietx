@@ -31,21 +31,21 @@ option B drawn by editing the built page in the screenshot script.
 
 | A | B |
 |---|---|
-| ![Head line under the summary, option A, light](q1-head-line-A-light-crop.png) | ![Head line in the tab strip, option B, light](q1-head-line-B-light-crop.png) |
+| ![Head line under the summary, option A, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q1-head-line-A-light-crop.png) | ![Head line in the tab strip, option B, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q1-head-line-B-light-crop.png) |
 
 <details><summary>Dark, and whole windows</summary>
 
-![Head line, option A, dark](q1-head-line-A-dark-crop.png)
+![Head line, option A, dark](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q1-head-line-A-dark-crop.png)
 
-![Head line, option B, dark](q1-head-line-B-dark-crop.png)
+![Head line, option B, dark](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q1-head-line-B-dark-crop.png)
 
-![Head line, option A, light, whole window](q1-head-line-A-light-window.png)
+![Head line, option A, light, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q1-head-line-A-light-window.png)
 
-![Head line, option A, dark, whole window](q1-head-line-A-dark-window.png)
+![Head line, option A, dark, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q1-head-line-A-dark-window.png)
 
-![Head line, option B, light, whole window](q1-head-line-B-light-window.png)
+![Head line, option B, light, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q1-head-line-B-light-window.png)
 
-![Head line, option B, dark, whole window](q1-head-line-B-dark-window.png)
+![Head line, option B, dark, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q1-head-line-B-dark-window.png)
 
 </details>
 
@@ -53,21 +53,21 @@ option B drawn by editing the built page in the screenshot script.
 
 | A | B |
 |---|---|
-| ![Region lists as tables, option A, light](q2-region-lists-A-light-crop.png) | ![Region lists as rows, option B, light](q2-region-lists-B-light-crop.png) |
+| ![Region lists as tables, option A, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q2-region-lists-A-light-crop.png) | ![Region lists as rows, option B, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q2-region-lists-B-light-crop.png) |
 
 <details><summary>Dark, and whole windows</summary>
 
-![Region lists, option A, dark](q2-region-lists-A-dark-crop.png)
+![Region lists, option A, dark](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q2-region-lists-A-dark-crop.png)
 
-![Region lists, option B, dark](q2-region-lists-B-dark-crop.png)
+![Region lists, option B, dark](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q2-region-lists-B-dark-crop.png)
 
-![Region lists, option A, light, whole window](q2-region-lists-A-light-window.png)
+![Region lists, option A, light, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q2-region-lists-A-light-window.png)
 
-![Region lists, option A, dark, whole window](q2-region-lists-A-dark-window.png)
+![Region lists, option A, dark, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q2-region-lists-A-dark-window.png)
 
-![Region lists, option B, light, whole window](q2-region-lists-B-light-window.png)
+![Region lists, option B, light, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q2-region-lists-B-light-window.png)
 
-![Region lists, option B, dark, whole window](q2-region-lists-B-dark-window.png)
+![Region lists, option B, dark, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q2-region-lists-B-dark-window.png)
 
 </details>
 
@@ -77,21 +77,21 @@ The head line and the fit diagnostics, at 1440 px:
 
 | Before | After |
 |---|---|
-| ![Head line and diagnostics, before, light](q3-type-head-before-light.png) | ![Head line and diagnostics, after, light](q3-type-head-after-light.png) |
+| ![Head line and diagnostics, before, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-head-before-light.png) | ![Head line and diagnostics, after, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-head-after-light.png) |
 
 <details><summary>Dark, and whole windows</summary>
 
-![Head line and diagnostics, before, dark](q3-type-head-before-dark.png)
+![Head line and diagnostics, before, dark](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-head-before-dark.png)
 
-![Head line and diagnostics, after, dark](q3-type-head-after-dark.png)
+![Head line and diagnostics, after, dark](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-head-after-dark.png)
 
-![Head line and diagnostics, before, light, whole window](q3-type-head-before-light-window.png)
+![Head line and diagnostics, before, light, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-head-before-light-window.png)
 
-![Head line and diagnostics, before, dark, whole window](q3-type-head-before-dark-window.png)
+![Head line and diagnostics, before, dark, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-head-before-dark-window.png)
 
-![Head line and diagnostics, after, light, whole window](q3-type-head-after-light-window.png)
+![Head line and diagnostics, after, light, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-head-after-light-window.png)
 
-![Head line and diagnostics, after, dark, whole window](q3-type-head-after-dark-window.png)
+![Head line and diagnostics, after, dark, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-head-after-dark-window.png)
 
 </details>
 
@@ -99,21 +99,21 @@ The suggestions, at 1000 px:
 
 | Before | After |
 |---|---|
-| ![Suggestions, before, light](q3-type-suggestions-before-light.png) | ![Suggestions, after, light](q3-type-suggestions-after-light.png) |
+| ![Suggestions, before, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-suggestions-before-light.png) | ![Suggestions, after, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-suggestions-after-light.png) |
 
 <details><summary>Dark, and whole windows</summary>
 
-![Suggestions, before, dark](q3-type-suggestions-before-dark.png)
+![Suggestions, before, dark](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-suggestions-before-dark.png)
 
-![Suggestions, after, dark](q3-type-suggestions-after-dark.png)
+![Suggestions, after, dark](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-suggestions-after-dark.png)
 
-![Suggestions, before, light, whole window](q3-type-suggestions-before-light-window.png)
+![Suggestions, before, light, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-suggestions-before-light-window.png)
 
-![Suggestions, before, dark, whole window](q3-type-suggestions-before-dark-window.png)
+![Suggestions, before, dark, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-suggestions-before-dark-window.png)
 
-![Suggestions, after, light, whole window](q3-type-suggestions-after-light-window.png)
+![Suggestions, after, light, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-suggestions-after-light-window.png)
 
-![Suggestions, after, dark, whole window](q3-type-suggestions-after-dark-window.png)
+![Suggestions, after, dark, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-suggestions-after-dark-window.png)
 
 </details>
 
@@ -121,21 +121,21 @@ The Advanced section, open, at 1440 px:
 
 | Before | After |
 |---|---|
-| ![Advanced section, before, light](q3-type-advanced-before-light.png) | ![Advanced section, after, light](q3-type-advanced-after-light.png) |
+| ![Advanced section, before, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-advanced-before-light.png) | ![Advanced section, after, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-advanced-after-light.png) |
 
 <details><summary>Dark, and whole windows</summary>
 
-![Advanced section, before, dark](q3-type-advanced-before-dark.png)
+![Advanced section, before, dark](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-advanced-before-dark.png)
 
-![Advanced section, after, dark](q3-type-advanced-after-dark.png)
+![Advanced section, after, dark](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-advanced-after-dark.png)
 
-![Advanced section, before, light, whole window](q3-type-advanced-before-light-window.png)
+![Advanced section, before, light, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-advanced-before-light-window.png)
 
-![Advanced section, before, dark, whole window](q3-type-advanced-before-dark-window.png)
+![Advanced section, before, dark, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-advanced-before-dark-window.png)
 
-![Advanced section, after, light, whole window](q3-type-advanced-after-light-window.png)
+![Advanced section, after, light, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-advanced-after-light-window.png)
 
-![Advanced section, after, dark, whole window](q3-type-advanced-after-dark-window.png)
+![Advanced section, after, dark, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q3-type-advanced-after-dark-window.png)
 
 </details>
 
@@ -143,20 +143,20 @@ The Advanced section, open, at 1440 px:
 
 | Before | After |
 |---|---|
-| ![Worst regions table, before, light](q4-table-rows-before-light.png) | ![Worst regions table, after, light](q4-table-rows-after-light.png) |
+| ![Worst regions table, before, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q4-table-rows-before-light.png) | ![Worst regions table, after, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q4-table-rows-after-light.png) |
 
 <details><summary>Dark, and whole windows</summary>
 
-![Worst regions table, before, dark](q4-table-rows-before-dark.png)
+![Worst regions table, before, dark](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q4-table-rows-before-dark.png)
 
-![Worst regions table, after, dark](q4-table-rows-after-dark.png)
+![Worst regions table, after, dark](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q4-table-rows-after-dark.png)
 
-![Worst regions table, before, light, whole window](q4-table-rows-before-light-window.png)
+![Worst regions table, before, light, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q4-table-rows-before-light-window.png)
 
-![Worst regions table, before, dark, whole window](q4-table-rows-before-dark-window.png)
+![Worst regions table, before, dark, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q4-table-rows-before-dark-window.png)
 
-![Worst regions table, after, light, whole window](q4-table-rows-after-light-window.png)
+![Worst regions table, after, light, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q4-table-rows-after-light-window.png)
 
-![Worst regions table, after, dark, whole window](q4-table-rows-after-dark-window.png)
+![Worst regions table, after, dark, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2247-screenshots/q4-table-rows-after-dark-window.png)
 
 </details>

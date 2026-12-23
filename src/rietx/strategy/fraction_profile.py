@@ -14,10 +14,15 @@ and no converged-point quantity can see past the one the fit reached (issue
 Profiling the scale directly is the textbook object, and #203's own design
 proposed it, but a refit at a pinned scale reaches the hump basin only by
 broadening the phase until it is no longer significant by
-``PHASE_SUPPORT_SIGMA``, which is exactly when WP-1301's collapse rule restores
-and holds the phase's structure: measured on the fixture under the
-pre-WP-1523 strongest-point test, the width was held at 4× and 8× the fitted
-scale and χ² ran away.  At a pinned width the rest of
+``PHASE_SUPPORT_SIGMA``, which is when WP-1301's collapse rule restores and
+holds the phase's structure.  WP-1320 measured that under the pre-WP-1523
+strongest-point test (the width held at 4× and 8× the fitted scale, and χ² ran
+away); WP-2018 (C1) did not reproduce it under WP-1523's significance test.
+Along the width profile of the two-basin fixture the hold keeps the cell
+through the solve at 2 of the 12 grid refits, both in the barrier and outside
+the cut, and moves W by at most 0.013 pp and χ² by at most 0.06; the profile's
+range, excess and admissible flags are identical with ``phase_support_sigma``
+set to ``None``.  At a pinned width the rest of
 the problem is close to linear in the scale, the refit has one answer, and
 the ridge is traversed rather than jumped.  So every free isotropic width term
 of the phase is an axis, each pinned in turn on its own branch.
@@ -48,6 +53,7 @@ from contextlib import contextmanager
 
 import numpy as np
 
+from .. import _writer
 from ..schemas.common import Diagnostic
 from ..schemas.fraction import (
     FRACTION_PROFILE_DCHI2,
@@ -105,21 +111,31 @@ def data_chi2(statistics) -> float:
 
 
 @contextmanager
-def head_restored(refinement):
+def head_restored(refinement, *, writes: bool = True):
     """Put the history's HEAD back where the caller stood, however the block ends.
 
     A branch shares the caller's tree, and every node it commits advances the
     tree's HEAD, which a project reopens at as its working state.  Every
     pinned-refit probe runs inside this (``profile_fraction``, and
     ``parameter_interval.profile_interval``, WP-1929).
+
+    A project is held from the first refit until HEAD is back (WP-2397).  Held
+    by each refit alone, another program could take it between two, and the
+    log would stay at a pinned refit.  ``writes=False`` is a block whose refits
+    record nothing, which needs no hold.
     """
     tree = refinement.history
     head = tree.head if tree is not None else None
+    claim = refinement._hold_project() if writes else None
     try:
         yield
     finally:
-        if tree is not None and head is not None and tree.head != head:
-            tree.set_head(head)
+        try:
+            if tree is not None and head is not None and tree.head != head:
+                tree.set_head(head)
+        finally:
+            if claim is not None:
+                _writer.release(claim)
 
 
 def _phase_index(structure, phase: int | str) -> int:
@@ -177,6 +193,9 @@ def profile_fraction(refinement, data, phase: int | str, *,
             if not axis.startswith(prefix) or axis[len(prefix):] not in WIDTH_TERMS:
                 raise ValueError(f"{axis!r} is not a width term of phase {index}; "
                                  f"axes are {prefix}{{{', '.join(WIDTH_TERMS)}}}")
+    # an axis the caller fixed is not scanned: the refits honour the settings
+    # they copy (WP-2341, A9)
+    refinement._refuse_fixed_scan(axes, "a fraction profile")
     # an axis ``set_values`` would refuse at every grid point is refused here:
     # caught per point, it left no point measured and the profile read as a
     # silent confirmation of the esd
@@ -215,7 +234,7 @@ def profile_fraction(refinement, data, phase: int | str, *,
         for axis in axes:
             term = axis.rsplit(".", 1)[1]
             trial = refinement._trial()
-            trial.set_vary([axis], False)
+            trial._pin([axis])      # this row only (``Refinement._pin``)
             for f in grid:
                 value = width_value(term, f, theta_mid)
                 point = dict(axis=axis, value=value, fwhm=f, admissible=False)
@@ -229,6 +248,8 @@ def profile_fraction(refinement, data, phase: int | str, *,
                                         telemetry=False,
                                         **{**trial._plan_settings,
                                            "shift_over_esd_tol": None})
+                except _writer.ProjectInUseError:
+                    raise             # says nothing about this point
                 except Exception as exc:  # an unmeasurable point, not a crash
                     points.append(FractionProfilePoint(**point, error=str(exc)))
                     continue

@@ -5,10 +5,13 @@
 :func:`~rietx.crystallography.representation.distortion.distortion_basis`.
 What is pinned, and against what:
 
-* **The children.**  Howard & Stokes (1998), *Acta Cryst.* B54, 782: a cubic
-  perovskite's R4+ tilt (a,0,0) → I4/mcm, (a,a,0) → Imma, (a,a,a) → R-3c, and
-  Γ4− (a,0,0) → P4mm.  B cation at the origin, so the tilt is R4+ (Campbell
-  et al. 2006 § 4.7); this package labels it S10 at R and Γ4− S9 at Γ.
+* **The children.**  A cubic perovskite's R4+ tilt (a,0,0) → I4/mcm,
+  (a,a,0) → Imma, (a,a,a) → R-3c, as Howard & Stokes (1998), *Acta Cryst.*
+  B54, 782, Table 1 list them.  B cation at the origin, so the tilt is R4+
+  (Campbell et al. 2006 § 4.7); this package labels it S10 at R.  The Γ4−
+  (S9 at Γ) children (a,0,0) → P4mm, (a,a,a) → R3m, (a,a,0) → Amm2 are not
+  in that tilt paper: they are the point groups m-3m leaves a polar vector
+  along [100], [111] and [110] (4mm, 3m, mm2), on the parent's lattice.
 * **(P, p).**  The child's own operations are symmetries of the parent's
   atoms displaced along its modes, in the child cell; an origin moved by half
   a parent cell is refused by C1's subgroup check (the positive arm).
@@ -124,8 +127,12 @@ def _displaced(child, rng, scale=0.01):
 # the children
 # --------------------------------------------------------------------------
 
-def test_the_perovskite_children_are_howard_and_stokes(at_r, at_gamma):
-    """R4+ (S10): I4/mcm, R-3c, Imma; Γ4− (S9): P4mm, R3m, Amm2 (Howard & Stokes 1998)."""
+def test_the_perovskite_tilt_and_polar_children(at_r, at_gamma):
+    """R4+ (S10): I4/mcm, R-3c, Imma (Howard & Stokes 1998, Table 1); Γ4− (S9): P4mm, R3m, Amm2.
+
+    The Γ4− three are not in Howard & Stokes 1998, which lists tilts only:
+    they are the stabilisers of a polar vector along [100], [111], [110] in m-3m.
+    """
     _, r = at_r
     _, g = at_gamma
     tilt = {_number(c) for c in r if c.irrep == "S10" and "rank 1" in c.direction}
@@ -456,6 +463,78 @@ def test_a_tolerance_at_the_probe_scale_finds_extra_operations(at_gamma, monkeyp
         assert all(n > c.refusal.operations for n in c.refusal.draws), c.refusal.draws
         assert "cannot realise" in c.refusal.message
     assert sorted(_number(c) for c in cands if c.refusal is None) == [38, 99, 160]
+
+
+def _isotropy(basis):
+    """What the mode probe decides, per component: its isotropy group and ``primary``."""
+    return [(c.k, c.irrep, c.isotropy_group, c.primary) for c in basis.components]
+
+
+@pytest.mark.parametrize("probe", [
+    {"_PROBE_SYMPREC": 1e-6}, {"_PROBE_SYMPREC": 2e-3},
+    {"_PROBE_AMPLITUDE": 0.02}, {"_PROBE_AMPLITUDE": 0.5},
+], ids=["symprec-1e-6", "symprec-2e-3", "amplitude-0.02", "amplitude-0.5"])
+def test_the_mode_probe_tolerance_and_scale_decide_no_isotropy_group(
+        at_r, at_gamma, at_x_and_m, monkeypatch, probe):
+    """A tolerance 1000× tighter or 2× looser, a probe 2.5× smaller or 10× larger: the same groups.
+
+    A bound on ``distortion._PROBE_SYMPREC`` and ``_PROBE_AMPLITUDE`` for these
+    children of one perovskite, 5 or 10 atoms a primitive cell: every component
+    of their bases keeps its isotropy group and its ``primary`` flag.  The
+    window is narrow on one side: at 3e-3 Å, or at 0.01 Å, an R-point component
+    reads a supergroup (the next test).  It is no bound for a larger child (the
+    test after that).
+    """
+    for name, value in probe.items():
+        monkeypatch.setattr(D, name, value)
+    for parent, _k, _sites, cands in _every_call(at_r, at_gamma, at_x_and_m):
+        for c in cands:
+            if c.refusal is None:
+                assert _isotropy(D.distortion_basis(parent, c.child, c.transform)) == \
+                    _isotropy(c.basis), c.label
+
+
+@pytest.mark.parametrize("probe", [
+    {"_PROBE_SYMPREC": 3e-3}, {"_PROBE_AMPLITUDE": 0.01},
+], ids=["symprec-3e-3", "amplitude-0.01"])
+def test_a_mode_probe_tolerance_near_its_scale_reads_a_supergroup(at_r, monkeypatch, probe):
+    """The positive arm: the S6 (a,b) child's own S6 component reads I4/mmm, not Fmmm.
+
+    Over the sweep of these children (amplitude 0.01-0.2 Å, tolerance
+    1e-4-1e-2 Å) every group held up to a tolerance of 5 % of the probe
+    amplitude, and this child was among the first to move, from 6 %.
+    """
+    parent, cands = at_r
+    child = next(c for c in cands if c.label == "S6(a,b)")
+    assert ("S6", "Fmmm (69)") in [(c.irrep, c.isotropy_group) for c in child.basis.components]
+    for name, value in probe.items():
+        monkeypatch.setattr(D, name, value)
+    moved = D.distortion_basis(parent, child.child, child.transform)
+    assert ("S6", "I4/mmm (139)") in [(c.irrep, c.isotropy_group) for c in moved.components]
+
+
+def test_the_mode_probe_window_narrows_as_the_child_grows(monkeypatch):
+    """A 2×2×2 child (40 atoms): right at the shipped probe, a supergroup at 2e-3 Å.
+
+    A mode is normalised over the primitive cell, so the probe moves each atom
+    by about 1/√N of its amplitude while spglib's tolerance stays per atom.
+    The tolerance the small children bear is already too loose here.
+    """
+    parent = _perovskite(3.9)
+    child = rx.Phase(name="2x2x2", space_group="P m m m", cell=rx.Cell.cubic(7.8),
+                     atoms=[_atom("Mn", "Mn", 0, 0, 0)])  # a basis reads the group and cell only
+    transform = (np.diag([2.0, 2.0, 2.0]), np.zeros(3))
+    half = ("1/2", "1/2", "1/2")
+
+    def groups(symprec):
+        monkeypatch.setattr(D, "_PROBE_SYMPREC", symprec)
+        return [(c.k, c.irrep, c.isotropy_group)
+                for c in D.distortion_basis(parent, child, transform).components]
+
+    shipped = groups(D._PROBE_SYMPREC)
+    assert (half, "S6", "Fmmm (69)") in shipped
+    assert groups(1e-6) == shipped
+    assert (half, "S6", "I4/mmm (139)") in groups(2e-3)
 
 
 @pytest.mark.parametrize("seed", [1, 2026, *UNLUCKY_SEEDS, UNLUCKY_SEED_AT_M])
@@ -904,3 +983,87 @@ def test_a_chiral_child_keeps_the_parents_handedness():
     assert chiral.refusal is None
     assert chiral.child.space_group == "P 32"
     assert np.linalg.det(chiral.transform[0]) == pytest.approx(2.0)
+
+
+# --------------------------------------------------------------------------
+# #2509: an irrep the parent's atoms carry at Γ only as the uniform
+# translation.  The basis takes the translation out, so the child had no
+# component of its own irrep and the call raised "this is a bug" wherever the
+# other irreps' modes kept the isotropy group and the probe let it through.
+# --------------------------------------------------------------------------
+
+def _hexagonal(space_group, a, c, *sites):
+    return rx.Phase(name="hex", space_group=space_group, cell=_cell(a, a, c, gamma=120.0),
+                    atoms=[_atom(label, label, *xyz) for label, xyz in sites])
+
+
+#: Vibrations of each orbit at Γ by class (A, B, E1, E2 of the sixfold; g, u of
+#: the inversion), acoustic modes included.  Four atoms on a threefold axis
+#: (site group 3, 3m or 32 in class 6/m or 6/mmm): the displacement along the
+#: axis gives each one-dimensional class once and the (x, y) pair each E once.
+#: h.c.p. (2c, 6̄m2):
+#: the one Raman line E2g, B2g, and the acoustic A2u + E1u.  2H-MoS₂ is the sum
+#: of Mo on 2c and S on 4f: A1g + 2A2u + 2B2g + B1u + E1g + 2E1u + 2E2g + E2u,
+#: Verble & Wieting (1970), *Phys. Rev. Lett.* **25**, 362.
+_FOUR = dict(Ag=1, Au=1, Bg=1, Bu=1, E1g=1, E1u=1, E2g=1, E2u=1)
+_TWO = dict(Au=1, Bg=1, E1u=1, E2g=1)
+_MOS2 = {name: _FOUR.get(name, 0) + _TWO.get(name, 0) for name in _FOUR}
+THIRD = (1 / 3, 2 / 3)
+
+
+def _class_names(space_group):
+    """{irrep label: its class} from the characters of the sixfold and the inversion at Γ."""
+    irreps = I._irreps.small_irreps(space_group, K_GAMMA)
+    rotations = irreps[0].little.rotations
+    six = next(i for i, r in enumerate(rotations)
+               if round(np.linalg.det(r)) == 1 and np.trace(r) == 2)
+    inversion = next(i for i, r in enumerate(rotations) if np.array_equal(r, -np.eye(3)))
+    letter = {2: "A", -2: "B", 1: "E1", -1: "E2"}
+    return {ir.label: letter[round(2 * ir.characters[six].real / ir.dimension)]
+            + ("g" if ir.characters[inversion].real > 0 else "u") for ir in irreps}
+
+
+@pytest.mark.parametrize(("space_group", "sites", "k", "expected"), [
+    pytest.param("P 63/m", [("Ca", (*THIRD, 0.00191))], K_GAMMA, _FOUR, id="apatite-4f"),
+    pytest.param("P 63/m", [("Ca", (*THIRD, 0.1))], (0, 0, 1), _FOUR, id="apatite-4f-k001"),
+    pytest.param("P 63/m", [("Ca", (0, 0, 0.1))], K_GAMMA, _FOUR, id="P63m-4e"),
+    pytest.param("P 63/m m c", [("S", (*THIRD, 0.06))], K_GAMMA, _FOUR, id="P63mmc-4f"),
+    pytest.param("P 6/m", [("Ca", (*THIRD, 0.1))], K_GAMMA, _FOUR, id="P6m-4h"),
+    pytest.param("P 63/m c m", [("Ca", (*THIRD, 0.0))], K_GAMMA, _FOUR, id="P63mcm-4d"),
+    pytest.param("P 63/m m c", [("Mg", (*THIRD, 0.25))], K_GAMMA, _TWO, id="hcp"),
+    pytest.param("P 63/m m c", [("Mo", (*THIRD, 0.25)), ("S", (*THIRD, 0.621))], K_GAMMA,
+                 _MOS2, id="MoS2"),
+])
+def test_an_irrep_carried_only_as_a_translation_is_refused(space_group, sites, k, expected):
+    """#2509: refused where the class occurs once and is acoustic; every other class as before.
+
+    The class counts are the factor-group analysis above, written by hand, never
+    this package's.  Main raised on every four-atom orbit; MoS₂ is the control, whose two
+    orbits move against each other, so no class is a translation alone.
+    """
+    cands = I.distortion_candidates(_hexagonal(space_group, 3.2, 12.3, *sites), k)
+    names = _class_names(space_group)
+    assert {names[c.irrep] for c in cands} == set(expected)
+    acoustic = {"Au", "E1u"}
+    for c in cands:
+        name = names[c.irrep]
+        translates = name in acoustic and expected[name] == 1
+        assert (c.refusal is not None and c.refusal.draws == ()) == translates, c.label
+        if translates:
+            assert c.refusal.code == "DISTORTION_CHILD_LARGER" and c.child is None
+            assert "uniform translation" in c.refusal.message
+            assert c.refusal.operations == len(I._colourless_operations(c.candidate.group))
+        elif c.refusal is None:
+            # the general direction keeps every copy but the translation's
+            optical = expected[name] - (name in acoustic)
+            rows = len(c.candidate.direction.subspace)
+            assert optical * rows <= c.driving.n_modes <= optical * (2 if name[0] == "E" else 1)
+
+
+@pytest.mark.parametrize("k", [(0, 0, Fraction(1, 2)), (Fraction(1, 2), 0, 0)], ids=["A", "M"])
+def test_off_gamma_no_irrep_is_a_translation(k):
+    """The siblings of #2509 at the other k of the call's fence: nothing is refused as one."""
+    cands = I.distortion_candidates(_hexagonal("P 63/m", 9.37, 6.89, ("Ca", (*THIRD, 0.1))), k)
+    assert cands
+    for c in cands:
+        assert c.driving.n_modes if c.refusal is None else c.refusal.draws, c.label

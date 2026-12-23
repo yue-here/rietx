@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 
 import type { SeriesEntry, Trajectory } from "../lib/series";
 import {
-  answerOf, countText, gapAt, groupOfPath, largestGap, pathName, seriesWarnings, sizedSteps,
-  valueGroups, warningsOf,
+  answerOf, countText, gapAt, groupOfPath, largestGap, nameParts, pathName, seriesWarnings, sizedSteps,
+  valueGroups, valueTag, warningsOf,
 } from "./seriesresults";
 
 const entry = (index: number, rwp: number | null, diagnostics: SeriesEntry["diagnostics"] = []): SeriesEntry => ({
@@ -61,12 +61,23 @@ describe("the Results step's helpers", () => {
     expect(largestGap(null)).toBeNull();
   });
 
+  it("prints an agreement index in percent, as Rwp is, on every surface", () => {
+    // the record keeps R_Bragg as a fraction and a phase fraction in percent
+    const b = answerOf({ ...payload, trajectories: [
+      ...payload.trajectories, { ...traj("r_bragg.LaB6", ["T0", "T1"], [0.0787521, 0.05], []),
+                                 backward: [0.08, 0.05] }] });
+    const row = valueGroups(b, 0).find((g) => g.key === "r_bragg")!;
+    expect([row.title, row.rows[0].value]).toEqual(["r_bragg (%)", "7.87521"]);
+    expect(b.trajectories.find((t) => t.path === "r_bragg.LaB6")!.backward).toEqual([8, 5]);
+    expect(b.trajectories.find((t) => t.path === "qpa.LaB6")!.value).toEqual([100, 100]);
+  });
+
   it("takes the largest sized gap at one pattern, whatever its sign", () => {
     const g = (path: string, index: number, gap_esd: number | null) => ({
       path, label: `T${index}`, index, forward: 1, backward: 1, gap: 0, gap_esd,
       forward_rung: "warm" as const, backward_rung: "warm" as const });
     const gaps = [g("a", 1, 0.8), g("b", 1, -3.1), g("a", 0, null), g("b", 2, 5)];
-    expect(gapAt(gaps, 1)).toBe(-3.1);
+    expect(gapAt(gaps, 1)).toMatchObject({ path: "b", gap_esd: -3.1 });
     expect(gapAt(gaps, 0)).toBeNull();
     expect(gapAt(gaps, 3)).toBeNull();
     expect(gapAt(null, 1)).toBeNull();
@@ -75,6 +86,19 @@ describe("the Results step's helpers", () => {
   it("names a path by its phase, its atom and its leaf", () => {
     expect(pathName("phases.0.cell.a", a)).toBe("LaB6 cell.a");
     expect(pathName("phases.0.atoms.1.biso", a)).toBe("LaB6 B1 biso");
+    // the phase is the part a narrow place may cut; the rest says which value
+    expect(nameParts("phases.0.atoms.1.biso", a)).toEqual({ owner: "LaB6", rest: "B1 biso" });
+    expect(nameParts("phases.0.cell.a", a)).toEqual({ owner: "LaB6", rest: "cell.a" });
+  });
+
+  it("names a path by its phase's number, counted from 1, whatever the name's length", () => {
+    const two = { phaseNames: ["x".repeat(300), "CuO"], atomLabels: [["Cu1"], []] };
+    expect(valueTag("phases.0.cell.c", two)).toBe("phase 1 cell.c");
+    expect(valueTag("phases.1.cell.beta", two)).toBe("phase 2 cell.beta");
+    expect(valueTag("phases.0.atoms.0.biso", two)).toBe("phase 1 Cu1 biso");
+    expect(valueTag("instrument.profile.v", two)).toBe("instrument profile.v");
+    // one phase alone needs no number
+    expect(valueTag("phases.0.cell.a", a)).toBe("cell.a");
     expect(pathName("instrument.zero_shift", a)).toBe("instrument zero_shift");
     expect(groupOfPath("qpa.LaB6")).toBe("qpa");
     expect(pathName("qpa.LaB6", a)).toBe("qpa LaB6");
@@ -82,7 +106,7 @@ describe("the Results step's helpers", () => {
 
   it("lists every value at the selected pattern, the statistics first, and counts a partial one", () => {
     const groups = valueGroups(a, 0);
-    expect(groups.map((g) => g.title)).toEqual(["Fit", "LaB6", "LaB6 B1", "qpa"]);
+    expect(groups.map((g) => g.title)).toEqual(["Fit", "LaB6", "LaB6 B1", "qpa (%)"]);
     expect(groups[0].rows.map((r) => [r.name, r.value])).toEqual([["Rwp (%)", "4.19"], ["GoF", "1.50"]]);
     expect(groups[1].rows[0]).toMatchObject({ name: "cell.a", value: "4.15692", count: 2, n: 2 });
     // refined on one pattern of two, with no point at the first

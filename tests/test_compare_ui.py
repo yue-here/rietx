@@ -26,6 +26,7 @@ import pytest
 import rietx as rx
 from rietx import compare_app
 from rietx._about import STATE_DIR_ENV
+from rietx.model.forward import compile_model
 from rietx.schemas.instrument import (
     HUMP_FWHM_MIN,
     BackgroundChebyshev,
@@ -334,6 +335,42 @@ def test_hump_variant_declares_a_broad_peak_and_frees_it_late():
         == []
 
 
+@pytest.mark.parametrize("key", ["srm660c", "nac"])
+def test_tail_variant_declares_a_constant_extent_off_zero_and_frees_it_late(key):
+    """A stage of its own, appended for the hump's reason, freeing the one
+    coefficient it declared and nothing a standard already had.
+
+    The seed is the field that matters: at m0 = 0 the tail's column is the
+    zero shift's (a tail moves every centroid by the same 0.14·m to first
+    order), so the variant must start off zero, below the line, at the
+    instrument's own width scale — a synchrotron standard's seed is a tenth
+    of a lab one's.  The compiled model is the check that no refusal (a box,
+    a Voigt shape) meets the declaration on the standards this offers it to.
+    """
+    standard = cmp.STANDARD_BY_KEY[key]
+    if not standard.available(DATA_DIR):
+        pytest.skip(f"{key} data not present")
+    inputs = standard.build(DATA_DIR)
+    n_before = len(inputs.plan.stages)
+    cmp.VARIANT_BY_KEY["tail"].apply(inputs)
+
+    assert len(inputs.plan.stages) == n_before + 1
+    stage = inputs.plan.stages[-1]
+    assert stage.name == "tail"
+    assert stage.turn_on == ["instrument.peak_equations.0.m0"]
+
+    (equation,) = inputs.instrument.peak_equations
+    assert equation.target == "tail_extent"
+    assert equation.expression == "m0"
+    seed = equation.coefficients["m0"].value
+    width = np.sqrt(inputs.instrument.profile.w.value)
+    assert -2.0 * width < seed < -0.5 * width
+
+    compile_model(inputs.structure, inputs.instrument, inputs.data)
+    # the baseline must not carry it — the variant is the only difference
+    assert standard.build(DATA_DIR).instrument.peak_equations == []
+
+
 def test_fixed_curve_scale_variant_covers_the_range_it_will_be_asked_about():
     """The curve is the pattern's own baseline, so it spans the fit by
     construction — and that is the property worth pinning, because a curve
@@ -341,7 +378,7 @@ def test_fixed_curve_scale_variant_covers_the_range_it_will_be_asked_about():
     (WP-1309).  A variant that made ``compile_model`` raise would be a row
     nobody could run.
 
-    The scale is what the row is for: free, seeded at one, floored at zero so a
+    The scale is what the row is for: freed by the plan, seeded at one, floored at zero so a
     double-counted curve cannot reach the s − 1 that would hide it.
     """
     if not (DATA_DIR / "11BM_NAC.fxye").exists():
@@ -351,7 +388,7 @@ def test_fixed_curve_scale_variant_covers_the_range_it_will_be_asked_about():
 
     bkg = inputs.instrument.background
     assert isinstance(bkg, BackgroundFixedPlusChebyshev)
-    assert bkg.scale.vary is True
+    assert bkg.scale.vary is None  # left to the plan, whose background glob frees it (WP-2341)
     assert bkg.scale.value == 1.0 and bkg.scale.min == 0.0
     assert bkg.fixed_source and "arPLS" in bkg.fixed_source
 

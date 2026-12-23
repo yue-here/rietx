@@ -33,21 +33,21 @@ import pytest
 from pydantic import ValidationError
 
 from rietx.crystallography.magnetic.form_factor import (
+    _ICSD_REPORTS,
     J0_ONLY,
     approximation_name,
-    assumed_ion_for_element,
     assumed_lande_g,
+    bare_label_error,
+    carries_moment,
     coefficients,
     has_ion,
     has_j2,
     j0,
     j2,
     lande_g,
-    lisher_coefficients,
     magnetic_form_factor,
     magnetic_ions,
     needs_explicit_g,
-    resolve_assumed_ion,
     resolve_g,
 )
 from rietx.crystallography.magnetic.operators import (
@@ -115,11 +115,13 @@ def test_j0_is_one_at_the_origin_for_every_ion():
     normalised one, so the sum is 1 to about ±0.003 and not to roundoff — the
     tolerance below is the *fit's*, measured over all 96 rows (worst: Cr¹⁺ at
     0.0023).  It is still the check that catches a mistranscribed leading
-    digit, which is the failure mode a transcription actually has.
+    digit, which is the failure mode a transcription actually has.  Since
+    #1691 the table serves 89 Brown rows and 17 computed tables, whose
+    ⟨j₀⟩(0) is 1 to the data file's 5e-8 rounding.
     """
     worst = max((abs(float(j0(ion, 0.0)) - 1.0), ion) for ion in magnetic_ions())
     assert worst[0] < 3e-3, worst
-    assert len(magnetic_ions()) == 96
+    assert len(magnetic_ions()) == 106
 
 
 def test_j2_carries_its_s_squared_factor():
@@ -219,55 +221,35 @@ def test_five_rows_match_both_renderings_of_browns_table(ion, j0_published, j2_p
     assert got_j2 == pytest.approx(j2_published, abs=0.0, rel=0.0)
 
 
-def test_pr3_is_lisher_and_forsyth_in_both_orders():
-    """Pr³⁺, Lisher & Forsyth (1971) *Acta Cryst.* A27, Table 1 p. 545 (⟨j₀⟩)
-    and Table 2 p. 546 (⟨j₂⟩), A a B b C as printed (#626).
+def test_pr3_is_a_computed_dirac_fock_table():
+    """Pr³⁺ is served from the computed Dirac-Fock table (ruled on 2026-11-23,
+    https://github.com/yue-here/rietx/issues/1691#issuecomment-7098289449),
+    the footing of the other rare-earth rows; Lisher & Forsyth's
+    non-relativistic 5-parameter row, held here from #626 until then, retired.
 
-    ITC Vol. C carries no Pr row; the ⟨j₀⟩ held here until 2026-10-01 was the
-    Pr³⁺ row of Brown's data file, the same curve to 0.05 %. Lisher & Forsyth
-    supply the matching ⟨j₂⟩, so a Pr³⁺ moment with g ≠ 2 now refines, and
-    every ion the table carries has both orders. The report names the source,
-    because its non-relativistic footing differs from the other 4f rows.
-    """
-    assert lisher_coefficients("Pr3+") == (
-        (0.2277, 16.11, 0.7923, 5.277, -0.0204),
-        (1.8655, 8.1948, 1.0779, 2.6641, 0.01199))
+    ITC Vol. C carries no Pr row. The table has both orders, so a Pr³⁺ moment
+    with g ≠ 2 refines, and the report names the code and footing.  Its ⟨r²⟩,
+    read off the ⟨j₀⟩ slope, sits between Ce³⁺ and Nd³⁺ as the lanthanide
+    contraction puts it; Lisher's row put it below Nd³⁺ (1.065 a.u.)."""
+    import rietx.crystallography.magnetic.form_factor as ff
     assert all(has_j2(i) for i in magnetic_ions())
-    with pytest.raises(KeyError, match="Lisher & Forsyth"):
+    with pytest.raises(KeyError, match="computed table"):
         coefficients("Pr3+")
-    with pytest.raises(KeyError, match=r"'Fe3\+' is stored in Brown's .* 7-parameter form"):
-        lisher_coefficients("Fe3+")      # the mirror refusal: in the table, in the other form (#630 review)
-    # the 5-parameter form, evaluated as printed, s² factor on <j2>
-    s = 0.3
-    A, a, B, b, C = lisher_coefficients("Pr3+")[0]
-    assert float(j0("Pr3+", s)) == pytest.approx(
-        A * np.exp(-a * s * s) + B * np.exp(-b * s * s) + C, rel=1e-15)
-    A, a, B, b, C = lisher_coefficients("Pr3+")[1]
-    assert float(j2("Pr3+", s)) == pytest.approx(
-        s * s * (A * np.exp(-a * s * s) + B * np.exp(-b * s * s) + C), rel=1e-15)
-    assert abs(float(j0("Pr3+", 0.0)) - 1.0) < 1e-3
-    assert approximation_name("Pr3+", 0.8).endswith("(Lisher & Forsyth 1971)")
-    assert "Lisher" not in approximation_name("Nd3+", 8 / 11)
+    assert not hasattr(ff, "lisher_coefficients")
+    assert float(j0("Pr3+", 0.0)) == pytest.approx(1.0, abs=1e-7)
+    assert float(j2("Pr3+", 0.0)) == 0.0
+    assert "GRASP2018, Dirac-Fock" in approximation_name("Pr3+", 0.8)
+    assert "Lisher" not in approximation_name("Pr3+", 0.8)
     with pytest.raises(ValueError, match="4f/5f ion"):
         magnetic_form_factor("Pr3+", 0.3)
     assert float(magnetic_form_factor("Pr3+", 0.3, g=0.8)) == pytest.approx(
         float(j0("Pr3+", 0.3)) + (2 / 0.8 - 1) * float(j2("Pr3+", 0.3)), rel=1e-15)
-
-
-def test_pr3_sits_on_a_non_relativistic_footing_and_the_docstring_says_so():
-    """⟨r²⟩ from the ⟨j₀⟩ slope, 3(Aa + Bb)/8π² for the 5-parameter form: Pr³⁺
-    is 1.065 a.u., below Nd³⁺'s Dirac-Fock 1.114, where the lanthanide
-    contraction would put it above (≈ 1.2). That is the footing the module
-    docstring states, pinned here so the statement and the row cannot drift."""
-    import rietx.crystallography.magnetic.form_factor as ff
     bohr2 = 0.529177210903 ** 2
-    A, a, B, b, _ = lisher_coefficients("Pr3+")[0]
-    r2_pr = 3 * (A * a + B * b) / (8 * np.pi ** 2) / bohr2
-    A, a, B, b, C, c, _ = coefficients("Nd3+")[0]
-    r2_nd = 3 * (A * a + B * b + C * c) / (8 * np.pi ** 2) / bohr2
-    assert r2_pr == pytest.approx(1.065, abs=2e-3)
-    assert r2_pr < r2_nd
-    assert "non-relativistic" in ff.__doc__ and "10 %" in ff.__doc__
+    s = 0.01
+    r2 = {ion: 6 * (1 - float(j0(ion, s))) / (4 * np.pi * s) ** 2 / bohr2
+          for ion in ("Ce3+", "Pr3+", "Nd3+")}
+    assert r2["Ce3+"] > r2["Pr3+"] > r2["Nd3+"]
+    assert r2["Pr3+"] == pytest.approx(1.203, abs=0.01)
 
 
 def test_ce2_is_retired_with_a_reason_and_ce3_carries_browns_row():
@@ -292,7 +274,8 @@ def test_ce2_is_retired_with_a_reason_and_ce3_carries_browns_row():
 
 def test_the_forward_model_evaluates_the_table_through_j0_and_j2():
     """``scattering._form_factor`` goes through ``j0``/``j2``, the one evaluator,
-    so an ion in either stored form reaches |F_M|² with its own curve."""
+    so an ion from a computed table or a Brown row reaches |F_M|² with its own
+    curve."""
     from types import SimpleNamespace
 
     from rietx.crystallography.magnetic.scattering import _form_factor
@@ -332,7 +315,7 @@ def test_an_absent_ion_is_refused_by_name_never_mapped_to_a_neighbour():
     element the table does carry, which is the reply someone who typed
     ``Fe7+`` or ``Mn3`` needs.
     """
-    with pytest.raises(KeyError, match=r"Fe, Fe1\+, Fe2\+, Fe3\+, Fe4\+"):
+    with pytest.raises(KeyError, match=r"Fe0, Fe1\+, Fe2\+, Fe3\+, Fe4\+"):
         coefficients("Fe7+")
     with pytest.raises(KeyError, match="no Xx at all"):
         coefficients("Xx3+")
@@ -343,59 +326,74 @@ def test_an_absent_ion_is_refused_by_name_never_mapped_to_a_neighbour():
     assert abs(float(j0("Fe2+", 0.3)) - float(j0("Fe3+", 0.3))) > 0.02
 
 
-def test_a_bare_lanthanide_or_actinide_defaults_to_its_majority_magnetic_ion():
-    """WP-1327 D1 / issue-magnetic-form-factor option (b): a bare element
-    symbol this table cannot resolve *neutrally* (every lanthanide and
-    actinide it carries — only ionic ⟨jₙ⟩ curves exist for them) falls back
-    one step further, to the majority oxidation state that is *magnetic*.
+def test_a_bare_label_is_refused_listing_the_ions_and_their_census_shares():
+    """The 2026-12-20 ruling (reversing #1806's reading as the most common
+    ICSD ion): a bare element label leaves the oxidation state open and the
+    moment depends on it, so every evaluator refuses it.  The refusal lists
+    every ion with a moment the table carries for the element, largest census
+    share first, and the neutral spelling, and assumes none of them.
 
-    This is the table-level unit test; :mod:`tests.test_magcif`'s
-    ``test_a_bare_lanthanide_with_no_neutral_row_defaults_to_its_majority_ion``
-    is the same fallback exercised through a magCIF read and its diagnostic.
+    This is the table-level unit test; :mod:`tests.test_magcif`,
+    :mod:`tests.test_magnetic_bare_label` and :mod:`tests.test_magnetic_solve`
+    exercise it through a read, a phase build and the solver.
     """
-    assert has_ion("Mn") and not has_ion("Dy") and has_ion("Ce3+")
+    assert has_ion("Mn0") and not has_ion("Mn") and not has_ion("Dy") and has_ion("Ce3+")
+    fe = bare_label_error("Fe")
+    assert isinstance(fe, ValueError)
+    text = fe.args[0]
+    assert "'Fe' states no oxidation state" in text
+    assert "No ion is assumed" in text
+    # census order, shares from Ding et al. SI Table 1: Fe3+ 14439, Fe2+ 10580 of 25374
+    assert text.index("'Fe3+' (57%)") < text.index("'Fe2+' (42%)")
+    assert "'Fe0' for the neutral atom" in text
+    assert "Ding, Kumagai, Oba & Burton (2020)" in text
+    assert "not which one this site is" in text
+    for evaluator in (j0, j2, magnetic_form_factor):
+        with pytest.raises(ValueError, match="'Fe' states no oxidation state"):
+            evaluator("Fe", 0.3)
+    with pytest.raises(ValueError, match="'Fe' states no oxidation state"):
+        approximation_name("Fe", None)
+    # a stated ion and the stated neutral atom are served, and differ
+    assert float(j0("Fe3+", 0.3)) != float(j0("Fe0", 0.3))
 
-    # the plain Ln3+ rule
-    for element, ion in (("Ce", "Ce3+"), ("Pr", "Pr3+"), ("Nd", "Nd3+"), ("Sm", "Sm3+"),
-                         ("Gd", "Gd3+"), ("Tb", "Tb3+"), ("Dy", "Dy3+"),
-                         ("Ho", "Ho3+"), ("Er", "Er3+"), ("Tm", "Tm3+")):
-        got_ion, reason = resolve_assumed_ion(element)
-        assert got_ion == ion
-        assert has_ion(got_ion)
-
-    # the two elements whose *magnetic* majority ion is not the plain 3+ one
-    assert resolve_assumed_ion("Eu") == (
-        "Eu2+", "Eu3+ is 4f6 (J=0, non-magnetic); Eu2+ (4f7, S=7/2) is the "
-                "state reported for magnetically ordered Eu compounds "
-                "(EuO, EuS, EuTe and similar)")
-    assert resolve_assumed_ion("Yb")[0] == "Yb3+"
-
-    # the actinides this table's own <j0> rows carry a majority ion for
-    assert resolve_assumed_ion("U")[0] == "U4+"
-    assert resolve_assumed_ion("Np")[0] == "Np4+"
-    assert resolve_assumed_ion("Pu")[0] == "Pu3+"
-
-    # an element already resolving neutrally is untouched: no default is
-    # declared for the 3d/4d block this table carries a neutral row for
-    assert resolve_assumed_ion("Mn") is None
-    assert resolve_assumed_ion("Cr") is None
-
-    # an element with no table entry at all (neutral or ionic) has no
-    # sensible default either, and stays exactly as unresolved as before
-    assert resolve_assumed_ion("Re") is None
-    assert resolve_assumed_ion("Ga") is None
+    # an element the table carries no row of keeps its KeyError
+    for element in ("Re", "Ga", "La"):
+        assert isinstance(bare_label_error(element), KeyError)
+        with pytest.raises(KeyError, match="no magnetic form factor"):
+            j0(element, 0.1)
 
 
-def test_ce_declares_ce3_and_it_now_resolves():
-    """Ce is declared as Ce3+ (Ce4+ is 4f0, non-magnetic) for the same reason
-    every other lanthanide is. Until #626 the default did not resolve,
-    because Brown's Ce³⁺ row was keyed by its misprinted label "Ce2+"; it now
-    resolves, and never to Ce2+."""
-    declared_ion, reason = assumed_ion_for_element("Ce")
-    assert declared_ion == "Ce3+"
-    assert has_ion(declared_ion)
-    assert resolve_assumed_ion("Ce") == (declared_ion, reason)
+@pytest.mark.parametrize("element, offered, not_offered", [
+    # the census's commonest ion carries no moment, or has no row: the refusal
+    # still offers the ions that do, which #1806 also did for these
+    ("Ti", "'Ti3+'", "Ti4+"), ("Nb", "'Nb4+'", "Nb5+"), ("Eu", "'Eu2+'", "Eu3+"),
+    ("U", "'U4+'", "U6+"), ("Pd", "'Pd0' for the neutral atom", "Pd2+"),
+    # the commonest ion carries a moment: refused all the same (#1806 read it)
+    ("Mn", "'Mn3+'", "Mn7+"), ("Dy", "'Dy3+'", "Dy2+ ("), ("Ce", "'Ce3+'", "Ce2+"),
+])
+def test_every_bare_label_is_refused_whatever_its_census_ion(element, offered, not_offered):
+    """No element is exempt: whether or not the census's commonest ion carries
+    a moment, a bare label is refused, offering only ions the table serves
+    with a moment (Ce2+ is a retired misprint, Eu3+ is J = 0)."""
+    text = bare_label_error(element).args[0]
+    assert offered in text and not_offered not in text, text
+    with pytest.raises(ValueError, match=f"'{element}' states no oxidation state"):
+        j0(element, 0.1)
+
+
+def test_carries_moment_follows_the_open_shell():
+    for ion in ("Fe3+", "Cu2+", "Ni2+", "Dy3+", "Gd3+", "Eu2+", "U4+", "Np5+", "Pu4+"):
+        assert carries_moment(ion), ion
+    for ion in ("Sc3+", "Ti4+", "Nb5+", "Mo6+", "Cu1+", "Eu3+", "Sm2+", "Yb2+", "U6+", "Am3+"):
+        assert not carries_moment(ion), ion
+
+
+def test_ce3_carries_its_free_ion_g_and_eu3_none():
+    """Brown's Ce³⁺ row was keyed by its misprinted label "Ce2+" until #626;
+    the assumed g is declared for Ce3+, and for J = 0 Eu3+ there is none."""
+    assert has_ion("Ce3+")
     assert assumed_lande_g("Ce3+") == pytest.approx(6 / 7)
+    assert assumed_lande_g("Eu3+") is None
 
 
 def test_assumed_lande_g_matches_the_free_ion_hunds_rule_value():
@@ -432,6 +430,8 @@ def test_assumed_lande_g_matches_the_free_ion_hunds_rule_value():
         ("U4+", 1, 5, 4, Fr(4, 5)),                      # 5f2,  3H4
         ("Np4+", Fr(3, 2), 6, Fr(9, 2), Fr(8, 11)),      # 5f3,  4I9/2
         ("Pu3+", Fr(5, 2), 5, Fr(5, 2), Fr(2, 7)),       # 5f5,  6H5/2
+        ("Np5+", 1, 5, 4, Fr(4, 5)),                     # 5f2,  3H4
+        ("Pu4+", 2, 6, 4, Fr(3, 5)),                     # 5f4,  5I4
     ]
     for ion, S, L, J, g_fraction in cases:
         g_expected = float(g_fraction)
@@ -450,8 +450,8 @@ def test_assumed_lande_g_matches_the_free_ion_hunds_rule_value():
 def test_lande_g_raises_on_a_nonmagnetic_j_equals_zero_ground_state():
     """Sm2+ and Eu3+ (both 4f6) are J = 0 — no orbital-plus-spin moment, so
     g_J is undefined rather than some fallback number. This is also *why*
-    neither is ever the assumed ion for Sm/Eu (`_ASSUMED_ION` picks Sm3+ and
-    Eu2+, the states with an unpaired-electron ground term), so
+    a bare Sm label reads as Sm3+ and a bare Eu label (census Eu3+) is
+    refused (#1806 ruling), so
     :func:`assumed_lande_g` never needs to raise this in practice — it is
     checked directly here rather than through a caller."""
     with pytest.raises(ValueError, match="J = 0"):
@@ -460,18 +460,20 @@ def test_lande_g_raises_on_a_nonmagnetic_j_equals_zero_ground_state():
     assert assumed_lande_g("Eu3+") is None
 
 
-def test_assumed_lande_g_is_declared_only_for_ions_the_ion_default_can_produce():
-    """The g table's keys are exactly the ions :func:`resolve_assumed_ion`
-    can hand back — never wider, since a g declared for an ion nothing ever
-    assumes would be dead code no caller exercises. And every one of them
-    genuinely needs an explicit g, or this default would never fire at all."""
-    produced = {resolve_assumed_ion(e)[0] for e in
-               ("Ce", "Pr", "Nd", "Sm", "Gd", "Tb", "Dy", "Ho", "Er", "Tm",
-                "Eu", "Yb", "U", "Np", "Pu")}
-    assert produced == {"Ce3+", "Pr3+", "Nd3+", "Sm3+", "Gd3+", "Tb3+", "Dy3+",
-                        "Ho3+", "Er3+", "Tm3+", "Eu2+", "Yb3+",
-                        "U4+", "Np4+", "Pu3+"}
-    for ion in produced:
+def test_assumed_lande_g_is_declared_for_every_common_f_ion_with_a_moment():
+    """Every element's most common ICSD ion, where it is a 4f/5f ion with a
+    moment that the table serves, has its g declared (the ions a site's
+    species most often states), and genuinely needs one."""
+    common = set()
+    for e in ("Ce", "Pr", "Nd", "Sm", "Gd", "Tb", "Dy", "Ho", "Er", "Tm",
+              "Eu", "Yb", "U", "Np", "Pu", "Am"):
+        counts = _ICSD_REPORTS[e]
+        ion = f"{e}{max(counts, key=counts.__getitem__)}+"
+        if carries_moment(ion) and has_ion(ion):
+            common.add(ion)
+    assert common == {"Ce3+", "Pr3+", "Nd3+", "Sm3+", "Gd3+", "Tb3+", "Dy3+",
+                      "Ho3+", "Er3+", "Tm3+", "Yb3+", "Np5+", "Pu4+"}
+    for ion in common:
         assert assumed_lande_g(ion) is not None
         assert needs_explicit_g(ion)
     assert assumed_lande_g("Mn3+") is None           # not a 4f/5f default at all
@@ -488,7 +490,7 @@ def test_g_defaults_to_two_for_3d_and_is_refused_absent_for_4f():
     """
     assert resolve_g("Cr3+", None) == 2.0
     assert not needs_explicit_g("Cr3+")
-    assert approximation_name("Cr3+", None) == J0_ONLY
+    assert approximation_name("Cr3+", None).startswith(J0_ONLY + "; ")
 
     assert needs_explicit_g("Ho3+") and needs_explicit_g("U4+")
     with pytest.raises(ValueError, match="4f/5f ion"):
@@ -1715,7 +1717,7 @@ def test_a_flat_moment_direction_is_held_and_named():
     assert "does not determine" in row.note
     assert row.magnitude == pytest.approx(abs(modulus.value), rel=1e-12)
     assert row.magnitude_from_components == pytest.approx(row.magnitude, rel=1e-9)
-    assert row.approximation == J0_ONLY
+    assert row.approximation.startswith(J0_ONLY + "; ")
     # and it round-trips through JSON with the new section
     again = type(report).model_validate_json(report.model_dump_json())
     assert again.magnetic[0].unmeasured_directions == ["polar", "azimuth"]
@@ -1784,7 +1786,7 @@ def test_a_determinable_direction_is_not_held():
     assert report.magnetic[0].unmeasured_directions == ["azimuth"]
 
 
-def _rhombohedral(moment, space_group="R -3 m:R") -> Phase:
+def _rhombohedral(moment, space_group="R -3 m:R", *, vary=True) -> Phase:
     """One Mn at the origin under the identity magnetic group (n = 3), on
     rhombohedral axes (a = 4 Å, α = 70°) — uniaxial about [111] — or, for
     the controls, on the same metric's tetragonal and orthorhombic cousins."""
@@ -1794,7 +1796,7 @@ def _rhombohedral(moment, space_group="R -3 m:R") -> Phase:
     return Phase(
         name="rh", space_group=space_group, cell=cells[space_group],
         atoms=[atom("M", "Mn", (0.0, 0.0, 0.0), biso=0.3,
-                    moment=Moment.from_values(moment, "Mn2+", vary=True))],
+                    moment=Moment.from_values(moment, "Mn2+", vary=vary))],
         magnetic_symmetry=MagneticSymmetry(operations=["x,y,z,+1"]))
 
 
@@ -1853,6 +1855,25 @@ def test_a_flat_rotation_across_two_angles_is_held_and_named():
     assert row.unmeasured_directions == ["azimuth"]
     assert "about [1, 1, 1] (crystal axes)" in row.note, row.note
     assert "cone of equally good ones" in row.note
+
+
+def test_a_held_azimuth_is_not_charged_by_compare_freed():
+    """The powder cannot determine a uniaxial moment's azimuth, so ΔBIC does
+    not charge for it, as `solve_magnetic` does not (WP-2018, Q14 as amended on
+    #2273).  Every other held column is charged: `test_compare_freed.py`."""
+    import rietx as rx
+    from rietx.report import compare_freed
+
+    truth, start = _rhombohedral((1.5, 2.0, 3.0)), _rhombohedral((3.0, 0.2, 0.2))
+    # its plan frees no moment, so the start must not ask for one (WP-2341)
+    unasked = _rhombohedral((3.0, 0.2, 0.2), vary=None)
+    nuclear, _ = _fit(truth, unasked, stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"])])
+    full, result = _fit(truth, start)
+    assert result.stages[-1].held == ["phases.0.atoms.0.moment.dof2"]
+    cmp = compare_freed(nuclear, full)
+    assert (cmp.n_added, cmp.n_charged) == (2, 2)
+    assert "phases.0.atoms.0.moment.dof2" not in [p.path for p in cmp.freed]
 
 
 
@@ -1974,6 +1995,10 @@ def test_an_azimuth_the_caller_holds_is_never_turned():
 
     base = "phases.0.atoms.0.moment"
     start = _rhombohedral((3.0, 0.2, 0.2))
+    # the moment left to the plan (WP-2341), so the stage that names two of its
+    # angles frees those two; set to refine, every one would be free in every stage
+    for name in ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z"):
+        getattr(start.atoms[0].moment, name).vary = None
     stated = rx.Refinement(rx.Structure(phases=[start.model_copy(deep=True)]),
                            rx.Instrument.constant_wavelength_neutron(LAMBDA_CW),
                            history=False)
@@ -1985,6 +2010,387 @@ def test_an_azimuth_the_caller_holds_is_never_turned():
     assert result.stages[-1].moment_turned == []
     assert next(r.value for r in ref.parameters()
                 if r.path == f"{base}.dof2") == pytest.approx(azimuth, abs=1e-12)
+
+
+def _rh_stages(*moment):
+    import rietx as rx
+
+    return [rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
+            rx.Stage("moment", list(moment) or ["phases.*.atoms.*.moment.dof*"])]
+
+
+def _passing_round(result):
+    return next(t for t in result.stages[-1].moment_angle_tests if t.zeroed)
+
+
+@pytest.mark.parametrize("truth, caller", [
+    ((1.5, 2.0, 3.0), "plan"),
+    ((2.0, 2.0, 2.0), "plan"),
+    pytest.param((1.5, 2.0, 3.0), "hold", marks=pytest.mark.xfail(strict=True, reason=(
+        "WP-2341 A8: a moment's modulus and angles share one refine setting, so "
+        "holding the azimuth holds the whole moment; open call for the magnetic path"))),
+    ((1.5, 2.0, 3.0), "turn_off")])
+def test_a_flat_rotation_the_caller_left_free_is_no_symmetry_direction(
+        truth, caller):
+    """#1576 Q6 (ruled by Mike 2026-11-18): the stationary test's own guard.
+
+    #599's fixture with the azimuth left out of the stage, held by
+    ``Refinement.hold``, or turned off: the hold cannot act, so the polar
+    angle sweeps a meridian that never comes within 27.84° of [111] and
+    stops there, whatever the truth (10.2° off, or on [111]).  Its column
+    vanishes at that touch point and the test passes it.  On ``main`` the
+    finding said the angle sat at a direction the site symmetry fixes or the
+    powder cannot tell from its mirror image.  Now the round's flat-rotation
+    check fires (sin ψ = sin 27.84°, the rotation in the free span to
+    roundoff), ``MOMENT_ANGLE_FLAT_ROTATION`` replaces that claim and names
+    the axis, ψ and the caller's act, the intervals are still quoted and
+    called conditional, and nothing the fit reports moves.
+    """
+    import rietx as rx
+
+    base = "phases.0.atoms.0.moment"
+    start = _rhombohedral((3.0, 0.2, 0.2))
+    # left to the plan (WP-2341), as in the azimuth test above
+    for name in ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z"):
+        getattr(start.atoms[0].moment, name).vary = None
+    stages = _rh_stages()
+    if caller == "plan":
+        stages = _rh_stages(f"{base}.dof0", f"{base}.dof1")
+    elif caller == "turn_off":
+        stages[1] = rx.Stage("moment", ["phases.*.atoms.*.moment.dof*"],
+                             turn_off=[f"{base}.dof2"])
+    if caller == "hold":
+        model, _t, values, *_ = _compiled(_rhombohedral(truth))
+        y = np.asarray(model.evaluate(values), dtype=np.float64) + 20.0
+        ref = rx.Refinement(rx.Structure(phases=[start]),
+                            rx.Instrument.constant_wavelength_neutron(LAMBDA_CW))
+        ref.hold(f"{base}.dof2")
+        result = ref.fit(rx.PatternData(two_theta=_grid().tolist(),
+                                        intensity=y.tolist()),
+                         plan=rx.RefinementPlan(
+                             stages=stages, closing_window_tol=CLOSING_WINDOW_TOL))
+    else:
+        ref, result = _fit(_rhombohedral(truth), start, stages=stages)
+    fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
+    assert _angle_to_111(fitted) == pytest.approx(27.84, abs=0.01)
+    (check,) = _passing_round(result).flat_rotation
+    assert check.fired and check.site == "phases.0.atoms.0"
+    assert check.overlap == pytest.approx(1.0, abs=1e-12)
+    assert check.sin_psi == pytest.approx(np.sin(np.radians(27.84)), abs=1e-3)
+    assert check.angles == {f"{base}.dof1": f"{base}.dof1", f"{base}.dof2": None}
+    codes = {d.code: d for d in result.diagnostics}
+    assert "MOMENT_ANGLE_STATIONARY" not in codes
+    finding = codes["MOMENT_ANGLE_FLAT_ROTATION"]
+    assert finding.level == "warning" and finding.where == [f"{base}.dof1"]
+    assert "about [1, 1, 1] (crystal axes)" in finding.message
+    assert "psi 27.84 deg" in finding.message
+    assert {"plan": "is not freed by the stage's plan",
+            "hold": "is held by Refinement.hold",
+            "turn_off": "is fixed by the stage's turn_off"}[caller] in finding.message
+    assert "conditional" in finding.message
+    rows = {p.path: p for p in result.parameters}
+    assert rows[f"{base}.dof1"].stderr is None
+    assert rows[f"{base}.dof1"].interval is not None
+    assert rows[f"{base}.dof0"].interval is not None
+    row = ref.report().magnetic[0]
+    assert row.unmeasured_directions == []
+    assert "27.84° from the axis" in row.note and "conditional" in row.note
+
+
+def test_the_flat_rotation_guard_needs_the_hold_to_have_acted(monkeypatch):
+    """#1576 Q6's pins on #599: the order, and the guard both ways.
+
+    The shipped plan reads the verdict after the hold has turned the moment
+    and held the azimuth: on [111] the polar angle passes the test, and the
+    guard reads the rotation as doing nothing there (sin ψ at roundoff) and
+    out of the free span (the turn's work), so ``MOMENT_ANGLE_STATIONARY``
+    stands.  With the hold switched off, the test reads the same fit before
+    any hold or turn (the reordered arm of WP-2018 C7): a polar angle alone
+    passes 10.2° off the axis, and the guard fires.
+    """
+    import importlib
+
+    refine = importlib.import_module("rietx.refine")
+
+    ref, result = _fit(_rhombohedral((2.0, 2.0, 2.0)),
+                       _rhombohedral((3.0, 0.2, 0.2)))
+    (check,) = _passing_round(result).flat_rotation
+    assert not check.fired and check.sin_psi < refine.FLAT_ROTATION_MOVE_FLOOR
+    assert check.overlap < 0.1
+    codes = {d.code for d in result.diagnostics}
+    assert "MOMENT_ANGLE_STATIONARY" in codes
+    assert "MOMENT_ANGLE_FLAT_ROTATION" not in codes
+
+    # test before hold: the hold acts on nothing, here or at the answer
+    monkeypatch.setattr(refine, "_hold_flat_moments",
+                        lambda model, table: ([], {}, {}, {}))
+    monkeypatch.setattr(refine, "_flat_moment_scan",
+                        lambda model, table, candidates=None, **kw: ([], {}))
+    ref, result = _fit(_rhombohedral((1.5, 2.0, 3.0)),
+                       _rhombohedral((3.0, 0.2, 0.2)))
+    assert result.stages[-1].held == []
+    fired = [c for c in _passing_round(result).flat_rotation if c.fired]
+    assert [c.site for c in fired] == ["phases.0.atoms.0"]
+    assert fired[0].angles == {
+        "phases.0.atoms.0.moment.dof1": "phases.0.atoms.0.moment.dof1",
+        "phases.0.atoms.0.moment.dof2": "phases.0.atoms.0.moment.dof2"}
+    codes = {d.code for d in result.diagnostics}
+    assert "MOMENT_ANGLE_FLAT_ROTATION" in codes
+    assert "MOMENT_ANGLE_STATIONARY" not in codes
+
+    # and on the variable tie: the guard reads the azimuth through the
+    # variable's reach, so ``vars.phi`` counts as its free column
+    import rietx as rx
+
+    base = "phases.0.atoms.0.moment"
+    model, _t, values, *_ = _compiled(_rhombohedral((1.5, 2.0, 3.0)))
+    y = np.asarray(model.evaluate(values), dtype=np.float64) + 20.0
+    ref = rx.Refinement(rx.Structure(phases=[_rhombohedral((3.0, 0.2, 0.2))]),
+                        rx.Instrument.constant_wavelength_neutron(LAMBDA_CW))
+    stated = next(r.value for r in ref.parameters() if r.path == f"{base}.dof2")
+    ref.add_variable("phi", stated, vary=True)
+    ref.tie(f"{base}.dof2", "vars.phi")
+    result = ref.fit(
+        rx.PatternData(two_theta=_grid().tolist(), intensity=y.tolist()),
+        plan=rx.RefinementPlan(
+            stages=_rh_stages(f"{base}.dof0", f"{base}.dof1", "vars.phi"),
+            closing_window_tol=CLOSING_WINDOW_TOL))
+    (check,) = _passing_round(result).flat_rotation
+    assert check.fired and check.angles[f"{base}.dof2"] == "vars.phi"
+    finding = next(d for d in result.diagnostics
+                   if d.code == "MOMENT_ANGLE_FLAT_ROTATION")
+    assert f"{base}.dof2 is driven by vars.phi" in finding.message
+
+
+@pytest.mark.parametrize("dof, name", [("dof2", "phi"), ("dof1", "theta")])
+def test_a_variable_driving_an_angle_does_not_hide_the_flat_rotation(dof, name):
+    """#1576 Q6's hold fix (WP-1342, ruled by Mike 2026-11-18).
+
+    The hold asked which angles were free by their names, so a caller's
+    ``vars.X`` tied to the azimuth or the polar angle hid the combination:
+    on ``main`` nothing was held or turned, one angle came back "stationary"
+    10.2° off [111], and the report named nothing unmeasured.  Read through
+    ``entry_reach``, the hold sees the variable's angle: the moment is turned
+    (through the variable where it drives the azimuth), the azimuth's column
+    is held, the variable's reach rides on ``held_reach``, and the report
+    reads as the shipped plan's.
+    """
+    import rietx as rx
+    from rietx.optimize.least_squares import DEFAULT_SOLVER
+
+    base = "phases.0.atoms.0.moment"
+    truth = (1.5, 2.0, 3.0)
+    model, _t, values, *_ = _compiled(_rhombohedral(truth))
+    y = np.asarray(model.evaluate(values), dtype=np.float64) + 20.0
+    ref = rx.Refinement(rx.Structure(phases=[_rhombohedral((3.0, 0.2, 0.2))]),
+                        rx.Instrument.constant_wavelength_neutron(LAMBDA_CW),
+                        solver=DEFAULT_SOLVER)
+    stated = next(r.value for r in ref.parameters() if r.path == f"{base}.{dof}")
+    ref.add_variable(name, stated, vary=True)
+    ref.tie(f"{base}.{dof}", f"vars.{name}")
+    other = "dof1" if dof == "dof2" else "dof2"
+    result = ref.fit(
+        rx.PatternData(two_theta=_grid().tolist(), intensity=y.tolist()),
+        plan=rx.RefinementPlan(stages=_rh_stages(
+            f"{base}.dof0", f"{base}.{other}", f"vars.{name}"),
+            closing_window_tol=CLOSING_WINDOW_TOL))
+    stage = result.stages[-1]
+    if dof == "dof2":
+        assert stage.held == ["vars.phi"]
+        assert stage.held_reach == {"vars.phi": [f"{base}.dof2"]}
+    else:
+        assert stage.held == [f"{base}.dof2"]
+    assert stage.moment_turned == ["phases.0.atoms.0"]
+    fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
+    assert _angle_to_111(fitted) == pytest.approx(_angle_to_111(truth), abs=0.01)
+    assert not [d for d in result.diagnostics if d.code.startswith("MOMENT_ANGLE")]
+    row = ref.report().magnetic[0]
+    assert row.unmeasured_directions == ["azimuth"]
+    assert "cone of equally good ones" in row.note
+
+
+def _rh_tied(truth, ties, free):
+    """#599's fixture with caller ties declared before the fit: ``ties``
+    is ``[(path, source, kwargs)]``, each ``source`` a variable created at
+    the stated value of the first path tied to it, ``kwargs`` the tie's or a
+    function of the stated values giving them."""
+    import rietx as rx
+
+    model, _t, values, *_ = _compiled(_rhombohedral(truth))
+    y = np.asarray(model.evaluate(values), dtype=np.float64) + 20.0
+    ref = rx.Refinement(rx.Structure(phases=[_rhombohedral((3.0, 0.2, 0.2))]),
+                        rx.Instrument.constant_wavelength_neutron(LAMBDA_CW))
+    for path, source, kwargs in ties:
+        stated = {r.path: r.value for r in ref.parameters()}
+        name = source.removeprefix("vars.")
+        if source not in {r.path for r in ref.parameters()}:
+            ref.add_variable(name, stated[path], vary=True)
+        kwargs = kwargs(stated) if callable(kwargs) else kwargs
+        ref.tie(path, None if "expression" in kwargs else source, **kwargs)
+    result = ref.fit(
+        rx.PatternData(two_theta=_grid().tolist(), intensity=y.tolist()),
+        plan=rx.RefinementPlan(stages=_rh_stages(*free),
+                               closing_window_tol=CLOSING_WINDOW_TOL))
+    return ref, result
+
+
+def test_a_chain_of_variables_on_the_azimuth_is_turned_before_it_is_held():
+    """Review of #2271, item 2: the hold and the turn read one test.
+
+    ``dof2 ← vars.phi ← vars.psi``: the hold read the flattened reach and
+    held ``vars.psi``, while the turn read the raw tie, met a tied source and
+    declined, so the azimuth was held unturned, #599's trap: the polar angle
+    stopped 27.84° from [111] and the guard fired on the package's own hold.
+    Both now read :func:`rietx.refine._angle_source`, so the turn is written
+    through ``vars.psi`` and the fit lands on the truth's 10.2°.
+    """
+    base = "phases.0.atoms.0.moment"
+    truth = (1.5, 2.0, 3.0)
+    ref, result = _rh_tied(
+        truth, [(f"{base}.dof2", "vars.phi", {}), ("vars.phi", "vars.psi", {})],
+        [f"{base}.dof0", f"{base}.dof1", "vars.psi"])
+    stage = result.stages[-1]
+    assert stage.held == ["vars.psi"]
+    assert stage.moment_turned == ["phases.0.atoms.0"]
+    fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
+    assert _angle_to_111(fitted) == pytest.approx(_angle_to_111(truth), abs=0.01)
+    assert not [d for d in result.diagnostics if d.code.startswith("MOMENT_ANGLE")]
+
+
+def test_an_azimuth_whose_turn_cannot_be_written_is_not_held():
+    """Review of #2271, item 2: the azimuth is held only where the turn is
+    written (or not needed).  The polar angle is driven by ``vars.t``, which
+    also moves a Biso, so no single entry sets it and the turn declines.
+    Holding the azimuth anyway left it unturned: the polar angle stopped
+    27.84° from [111] with the truth 10.2° off it.  Left free, the rotation
+    is reported as the flat direction it is, and the angle lands on the truth.
+    """
+    base = "phases.0.atoms.0.moment"
+    truth = (1.5, 2.0, 3.0)
+    ref, result = _rh_tied(
+        truth, [(f"{base}.dof1", "vars.t", {}),
+                ("phases.0.atoms.0.biso", "vars.t", lambda stated: {
+                    "scale": 1e-3, "offset": 0.3 - 1e-3 * stated[f"{base}.dof1"]})],
+        [f"{base}.dof0", f"{base}.dof2", "vars.t"])
+    stage = result.stages[-1]
+    assert stage.held == [] and stage.moment_turned == []
+    fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
+    assert _angle_to_111(fitted) == pytest.approx(_angle_to_111(truth), abs=0.1)
+    assert "FLAT_DIRECTION" in {d.code for d in result.diagnostics}
+
+
+def test_an_azimuth_beside_a_polar_angle_a_formula_sets_is_not_held():
+    """The same rule for a polar angle driven by ``expression=`` (found with
+    issue #2511).  A formula's row carries no tie, so the angle read as untied,
+    its own source.  A value written into it is overwritten from the formula's
+    variable, so the turn did not happen and the azimuth was held anyway.
+    """
+    base = "phases.0.atoms.0.moment"
+    truth = (1.5, 2.0, 3.0)
+    ref, result = _rh_tied(
+        truth, [(f"{base}.dof1", "vars.t", {"expression": "t"})],
+        [f"{base}.dof0", f"{base}.dof2", "vars.t"])
+    stage = result.stages[-1]
+    assert stage.held == [] and stage.moment_turned == []
+    fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
+    assert _angle_to_111(fitted) == pytest.approx(_angle_to_111(truth), abs=0.1)
+    assert "MOMENT_ANGLE_FLAT_ROTATION" in {d.code for d in result.diagnostics}
+
+
+def test_the_flat_rotation_names_the_package_s_own_hold():
+    """Review of #2271, item 2: where the stage's own hold left an angle as
+    it was, the finding names it (``StageResult.held``, through the variable
+    whose ``held_reach`` carries the angle), not the plan."""
+    from types import SimpleNamespace
+
+    from rietx.report.magnetic import _caller_action
+
+    base = "phases.0.atoms.0.moment"
+    stage = SimpleNamespace(
+        held=["vars.psi"], held_reach={"vars.psi": [f"{base}.dof2", "vars.phi"]},
+        moment_flat_axes={"phases.0.atoms.0": [1.0, 1.0, 1.0]},
+        blocked_by_hold=[], fixed=[])
+    assert _caller_action(stage, f"{base}.dof2", None) == (
+        f"{base}.dof2 is held by the flat-moment hold through vars.psi "
+        f"(StageResult.held)")
+    assert _caller_action(stage, f"{base}.dof1", None) == (
+        f"{base}.dof1 is not freed by the stage's plan")
+
+
+def test_a_round_over_two_sites_blames_only_the_site_that_fired():
+    """Review of #2271, item 1: the flat-rotation claim and ``where`` cover
+    the firing site's angles; the other site's angle keeps the
+    ``MOMENT_ANGLE_STATIONARY`` reading, a direction the pattern is even
+    about."""
+    import math
+    from types import SimpleNamespace
+
+    from rietx.report.magnetic import moment_angle_stationary_diagnostics
+    from rietx.schemas.results import FlatRotationCheck, MomentAngleTest
+
+    a, b = "phases.0.atoms.0.moment.dof1", "phases.0.atoms.1.moment.dof1"
+    checks = [FlatRotationCheck(site="phases.0.atoms.0", axis=[1.0, 1.0, 1.0],
+                                sin_psi=0.467, overlap=1.0, fired=True,
+                                angles={a: a, a.replace("dof1", "dof2"): None}),
+              FlatRotationCheck(site="phases.0.atoms.1", axis=[1.0, 1.0, 1.0],
+                                sin_psi=1.0, overlap=0.4, fired=False,
+                                angles={b: b, b.replace("dof1", "dof2"): b.replace(
+                                    "dof1", "dof2")})]
+    test = MomentAngleTest(paths=[a, b], reached=True, statistic=0.01, cut=4.6,
+                           zeroed=True, stationary_at={a: 0.5, b: math.pi / 2},
+                           flat_rotation=checks)
+    (finding,) = moment_angle_stationary_diagnostics(
+        SimpleNamespace(moment_angle_tests=[test]))
+    assert finding.code == "MOMENT_ANGLE_FLAT_ROTATION"
+    assert finding.where == [a]
+    assert finding.message.startswith(f"{a} sits where its column vanishes, but not")
+    assert (f"{b} sits at a direction the pattern is even about"
+            in finding.message)
+    assert f"Each profile interval quoted here for {a} is conditional" in finding.message
+
+
+@pytest.mark.parametrize("columns, fires", [("one", False), ("two", True)])
+def test_one_column_driving_both_angles_spans_one_direction(columns, fires):
+    """Review of #2271, item 4: the guard's span is built per free column.
+
+    At a moment perpendicular to [111] (ψ = 90°, a direction the powder
+    average cannot tell from its mirror image) one ``vars.x`` driving both
+    angles moves the moment along one combination of their tangents, so the
+    rotation about [111] lies in its span only partly (overlap 0.93) and the
+    guard stays quiet; counted per angle, as before, the span was the whole
+    tangent plane and it fired.  Both angles free on their own columns span
+    the plane, and it fires (the positive arm).
+    """
+    import rietx as rx
+    from rietx.refine import _flat_rotation_checks
+    from rietx.schemas.results import MomentAngleTest
+
+    base = "phases.0.atoms.0.moment"
+    phase = _rhombohedral((2.0, -2.0, 0.0))
+    model, *_ = _compiled(phase)
+    ref = rx.Refinement(rx.Structure(phases=[phase]),
+                        rx.Instrument.constant_wavelength_neutron(LAMBDA_CW))
+    stated = {r.path: r.value for r in ref.parameters()}
+    cols = [f"{base}.dof1", f"{base}.dof2"]
+    if columns == "one":
+        ref.add_variable("x", stated[f"{base}.dof1"], vary=True)
+        ref.tie(f"{base}.dof1", "vars.x")
+        ref.tie(f"{base}.dof2", "vars.x",
+                offset=stated[f"{base}.dof2"] - stated[f"{base}.dof1"])
+        cols = ["vars.x"]
+    table = ref._working_table()
+    table.set_vary([e.path for e in table.entries], False)
+    table.set_vary([*cols, f"{base}.dof0"], True)
+    test = MomentAngleTest(paths=cols, reached=True, statistic=0.0, cut=1.0,
+                           zeroed=True)
+    (out,) = _flat_rotation_checks(model, table, table.x0(), [test])
+    (check,) = out.flat_rotation
+    assert check.sin_psi == pytest.approx(1.0, abs=1e-9)
+    assert check.fired is fires
+    if columns == "one":
+        assert check.overlap == pytest.approx(0.9326, abs=1e-3)
+    else:
+        assert check.overlap == pytest.approx(1.0, abs=1e-12)
 
 
 def test_the_null_test_reports_the_moment_unsupported_rather_than_small():
@@ -2088,8 +2494,11 @@ def test_the_report_names_the_approximation_per_ion():
 
     rows = analyse_moments(model, values, structure)
     assert [r.ion for r in rows] == ["Mn2+", "Ho3+"]
-    assert rows[0].approximation == J0_ONLY
-    assert rows[1].approximation == "dipole, <j0> + (2/g - 1)<j2>, g = 1.25"
+    # λ = 2.4 Å to 2θ = 140° reaches s ≈ 0.39 Å⁻¹, inside Brown's range, so no computed tail is named (#1806)
+    assert rows[0].approximation == approximation_name("Mn2+", None, stol_max=0.39)
+    assert "computed tail" not in rows[0].approximation
+    assert rows[0].approximation.startswith(J0_ONLY + "; ")
+    assert rows[1].approximation.startswith("dipole, <j0> + (2/g - 1)<j2>, g = 1.25; ")
     assert model.phases[0].magnetic.named_approximations() == {
         "Mn2+": rows[0].approximation, "Ho3+": rows[1].approximation}
 
@@ -2186,9 +2595,15 @@ def test_the_capability_flag_is_derived_from_the_fields():
     # and WP-1419 C3b's one-parent rule for the two records in the same number,
     # and WP-1419's block-test records (statuses, pre-restart rows, untested
     # list, reduced-child retest, collinearity) in the same number,
+    # and #1395's review's one-name-per-pattern refusal in the same number,
     # and WP-1453's ``SeriesResult.direction_costs`` in the same number,
-    # and WP-1965's ``ParametricEquation.where`` in the same number.
-    assert caps.schema_version == "0.63"
+    # and WP-1965's ``ParametricEquation.where`` in the same number,
+    # and WP-2382's ``BackgroundManual`` bumps it to 0.64, the first change
+    # after 1.14.0 shipped 0.63,
+    # and WP-1998's ``ParameterCandidate.gain_unbounded`` and ``SuggestionResult.bound_limited`` in the same number,
+    # and #1075's ``RefinementResult.magnetic_width_rungs`` rides in that
+    # same 0.64.
+    assert caps.schema_version == "0.64"
 
 
 def test_every_moment_dof_has_a_help_entry():

@@ -46,6 +46,14 @@ argument when this closes.
 - Size: about two sessions; split by section if one runs long. Each section is one commit.
 - Tier: documentation only.
 
+### Inherited
+
+- **From WP-2008 (2026-12-23): five of the eleven Series calls left the everyday page.**
+  `refine_sequential`, `SequentialRefinement`, `refine_joint`, `JointRefinement` and its
+  `report`, with the four `SeriesResult` methods counted under Results, are on the techniques
+  page now, so WP-2026 writes them. The section here is "History, projects". Recount both
+  tables before starting.
+
 ## Non-goals
 
 - Model and dataclass fields on this page (`RefinementResult`, `PatternData` and the other 34):

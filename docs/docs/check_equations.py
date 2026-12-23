@@ -1,6 +1,6 @@
 """Measure every numbered equation against the column it is typeset in (WP-1408).
 
-    uv pip install --python .venv/bin/python playwright     # once, see below
+    uv pip install --python .venv playwright     # once, see below
     .venv/bin/python docs/docs/check_equations.py
 
 `make_screenshots.py`'s rule applied to a *measurement* rather than a picture.

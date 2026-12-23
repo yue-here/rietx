@@ -62,6 +62,7 @@ the search needs both.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -99,9 +100,12 @@ CELL_EQUALITY_CHI2 = 16.8119
 #: an order looser than a synchrotron cell's precision, so it never *tightens* a
 #: comparison the χ² test would have made.
 CELL_EQUALITY_RELATIVE = 5e-3
-#: **Relative** tolerance for every floating-point comparison inside the Niggli
-#: reduction, as ε = ``NIGGLI_EPS_RELATIVE`` · V^(1/3) — Grosse-Kunstleve, Sauter
-#: & Adams (2004), *Acta Cryst.* **A60**, 1-6, eq. (3), and their value.
+#: **Relative** tolerance for every comparison of the Niggli reduction that the
+#: paper puts ε on, as ε = ``NIGGLI_EPS_RELATIVE`` · V^(1/3) — Grosse-Kunstleve,
+#: Sauter & Adams (2004), *Acta Cryst.* **A60**, 1-6, eq. (3), and their value.
+#: Its § 3 exempts the sign tests of Křivý-Gruber steps A5-A7, whose argument
+#: is first compared, with the tolerance, against A or B, which are strictly
+#: positive; whether gemmi exempts them too is not checked.
 #:
 #: **The Křivý-Gruber reduction is not stable in floating point without one**, and
 #: gemmi's default is an *absolute* 1e-9.  That paper's Test 3 — reduce a Niggli
@@ -228,11 +232,41 @@ def reduce_cell(cell: tuple[float, ...], centring: str = "P", *,
     the image (1.1e-7 of max|G|).  The image can sit up to about 2 ε from
     gemmi's vector: 1.65 ε on P and 1.99 ε on I near a right angle (issue
     #1252).  The reduction promises the Niggli conditions at ε, and the
-    image meets them (``tests/test_indexing_reduce.py``'s
-    ``_niggli_violation``).
+    image meets them (:func:`_niggli_violation`).
+
+    **So the image is checked against those conditions, and reduced again
+    from where it stands when it breaks one** (:func:`_complete_niggli`).
+    gemmi's reduction updates its G6 vector step by step, and on an oblique
+    input that running vector drifts from the image by far more than ε:
+    measured, the P-1 cell (10, 12, 12 + δ, −4, −3, −2) in G6, δ =
+    1e-8·V^(1/3), reduced and re-set by rows (−32 5 8; 12 −2 −3; −15 6 4),
+    converged in 25 iterations with its vector's B 0.0095 Å² (285 ε) under
+    the image's, so it ordered B < C
+    where the image has B = C and |η| > |ζ|, and the cell came back with β
+    and γ swapped.  And gemmi stops at its 100-iteration limit without
+    saying so: the reduced cell of a C-centred orthorhombic cell (3.0, 9.8,
+    12.5 Å) re-set by rows (1 0 0; 122 7 −61; −67 −4 35) came back as a
+    41 × 51 Å cell.  A
+    second reduction starts from the exact image, so it reaches the reduced
+    cell in one more pass where the input's own float64 metric fixes it.
+
+    **Raises** ``ValueError`` where the six numbers no longer fix a lattice
+    in float64 (issue #2283), which angles near 0° or 180°, as a re-set by
+    integer matrices with elements in the hundreds gives, can do.  Two ways,
+    each a failure that already happens and neither a bound: the input's
+    volume is not finite and positive (before any work; ε would be NaN and
+    fail every comparison), or the reduction comes back as a cell whose own
+    volume is not (the input's volume can be finite and wrong).  Before this
+    the cell came back unreduced, or as a cell thousands of Å long, with
+    nothing said, and on some oblique cells whose volume gemmi rounds to 0
+    (x86-64) it came back right; the six numbers do not tell which.  The fix is the caller's: give the cell in a less oblique
+    basis, for instance reduce it before the change of basis that made it
+    oblique.
     """
     import gemmi
 
+    cell = tuple(cell)
+    _refuse_lost_lattice(cell, _volume(cell))
     uc = gemmi.UnitCell(*cell)
     eps = NIGGLI_EPS_RELATIVE * uc.volume ** (1.0 / 3.0)
     gv = gemmi.GruberVector(uc, centring, track_change_of_basis=True)
@@ -244,11 +278,139 @@ def reduce_cell(cell: tuple[float, ...], centring: str = "P", *,
     else:
         raise ValueError(f"kind must be 'niggli' or 'delaunay', not {kind!r}")
     gv.normalize(epsilon=eps)
-    triplet = gv.change_of_basis.triplet()
+    op = gv.change_of_basis
+    if kind == "niggli":
+        op, image = _complete_niggli(cell, op, eps)
+    else:
+        image = _metric_image(cell, op.triplet())
+    reduced = _cell_from_metric(image)
+    _refuse_lost_lattice(cell, uc.volume, _volume(reduced), reduced)
     return ReducedCell(
-        cell=_cell_from_metric(_metric_image(cell, triplet)),
-        change_of_basis=triplet, centring=centring, kind=kind,
+        cell=reduced,
+        change_of_basis=op.triplet(), centring=centring, kind=kind,
         already_reduced=already)
+
+
+def _volume(cell) -> float:
+    """gemmi's volume of ``cell``, 0.0 where an angle is straight and NaN where
+    one is not finite.
+
+    An angle whose cosine is ±1 in float64 puts two axes on one line, so the
+    cell spans no volume.  gemmi is not asked there: it reports a volume of
+    1.0 for γ = 0°, and raises its own "Impossible angle" for α or β = 0°.
+    """
+    import gemmi
+
+    if not all(math.isfinite(angle) for angle in cell[3:]):
+        return math.nan
+    if any(abs(math.cos(math.radians(angle))) == 1.0 for angle in cell[3:]):
+        return 0.0
+    return gemmi.UnitCell(*cell).volume
+
+
+def _refuse_lost_lattice(cell, volume: float, reduced_volume: float | None = None,
+                         reduced=None) -> None:
+    """Raise when a volume is not finite and positive (:func:`reduce_cell`, #2283).
+
+    ``volume`` is :func:`_volume`'s for the input; ``reduced_volume``, when
+    given, is its value for the cell the reduction returned.  A lattice has a
+    finite, positive volume in every basis, so either failing means the six
+    numbers have lost the lattice to float64 rounding.  Only the volume
+    refuses; an edge or angle that is no length or angle changes the words,
+    since no change of basis mends it.  No tolerance: this tests only what is already undefined.
+    """
+    def six(c):
+        return "(" + ", ".join(f"{float(x):.6g}" for x in c) + ")"
+
+    fix = ("Give the cell in a less oblique basis: for instance reduce it before the "
+           "change of basis that made it oblique, or compute its six numbers from the "
+           "exact integer change of basis rather than from rounded ones.")
+    if not (np.isfinite(volume) and volume > 0.0):
+        if not (all(math.isfinite(edge) and edge > 0.0 for edge in cell[:3])
+                and all(math.isfinite(angle) for angle in cell[3:])):
+            raise ValueError(
+                f"reduce_cell: cell {six(cell)} has volume {volume:.6g}: it has an edge that is "
+                f"not finite and positive, or an angle that is not finite, so these six numbers "
+                f"describe no lattice. Give the edges in Å and the angles in degrees.")
+        raise ValueError(
+            f"reduce_cell: cell {six(cell)} has volume {volume:.6g}, so these six numbers "
+            f"describe no lattice in float64: either the three angles close no cell, or "
+            f"the basis is so oblique (angles near 0° or 180°, as a re-set by integer "
+            f"matrices with elements in the hundreds gives) that rounding has lost it. {fix}")
+    if reduced_volume is not None and not (np.isfinite(reduced_volume) and reduced_volume > 0.0):
+        raise ValueError(
+            f"reduce_cell: cell {six(cell)} (volume {volume:.6g}) reduced to {six(reduced)}, "
+            f"which has volume {reduced_volume:.6g}: in float64 these six numbers no longer "
+            f"fix the lattice, so no reduced cell can be trusted. {fix}")
+
+
+def _complete_niggli(cell: tuple[float, ...], op, eps: float):
+    """(change of basis, image) once the image of ``cell`` meets the Niggli
+    conditions at ``eps``, from gemmi's first change of basis ``op``.
+
+    While the image breaks a condition, it is reduced again as a primitive
+    cell and the two changes of basis are composed (gemmi's ``op1 * op2``
+    is M₂·M₁ in :func:`_basis_change`'s convention, checked on P and on a
+    fractional C change).  A pass is kept only if it lowers the violation,
+    so the loop ends without a count: on an input whose own float64 metric
+    no longer fixes the lattice (a basis with elements in the hundreds puts
+    the rounding of M·G·Mᵀ above ε; near-0° or 180° angles give a volume of
+    NaN, which :func:`reduce_cell` refuses before this runs) it returns the
+    best image found, and :func:`reduce_cell` refuses that too when its
+    volume is not finite and positive.  Where the first image meets the
+    conditions nothing more runs, and the answer is the one before.
+    """
+    import gemmi
+
+    image = _metric_image(cell, op.triplet())
+    worst = _niggli_violation(image, eps)
+    while worst > 0.0:
+        gv = gemmi.GruberVector(gemmi.UnitCell(*_cell_from_metric(image)), "P",
+                                track_change_of_basis=True)
+        gv.niggli_reduce(epsilon=eps)
+        gv.normalize(epsilon=eps)
+        nxt = op * gv.change_of_basis
+        nxt_image = _metric_image(cell, nxt.triplet())
+        violation = _niggli_violation(nxt_image, eps)
+        if not violation < worst:
+            break
+        op, image, worst = nxt, nxt_image, violation
+    return op, image
+
+
+def _niggli_violation(g: np.ndarray, eps: float) -> float:
+    """By how much the metric ``g`` breaks a Niggli condition at ``eps``; at
+    most 0 when it breaks none.
+
+    The conditions are Gruber (1973), *Acta Cryst.* A29, 433, eq. (3) (the
+    normalisation) and Křivý & Gruber (1976), *Acta Cryst.* A32, 297, steps
+    5-8, each with ε placed as gemmi places it (Grosse-Kunstleve, Sauter &
+    Adams 2004, *Acta Cryst.* A60, 1).  Issue #1252: the property once
+    compared the cell with gemmi's own reduced G6 vector to within ε, but that
+    vector is not the image of anything.  ``normalize`` sets the sign of a
+    parameter within ε of zero and records no change of basis for it, and the
+    later steps carry the error, so the vector drifts from the image under
+    its own recorded basis by up to 1.65 ε (P) and 1.99 ε (I) on cells one
+    angle within 1e-5° of 90°.  These conditions ask what the reference was
+    meant to ask, whether the cell is reduced, without that drift.
+    """
+    A, B, C = g[0, 0], g[1, 1], g[2, 2]
+    xi, eta, zeta = 2 * g[1, 2], 2 * g[0, 2], 2 * g[0, 1]
+    s = A + B + xi + eta + zeta
+    v = [A - B - eps, B - C - eps,
+         # every sign alike within ε: all ≥ −ε (type I) or all ≤ ε (type II)
+         min(max(-xi, -eta, -zeta), max(xi, eta, zeta)) - eps,
+         abs(xi) - B - eps, abs(eta) - A - eps, abs(zeta) - A - eps, -s - eps,
+         # a special condition breaks when both of its halves hold
+         min(xi - B + eps, zeta - 2 * eta - eps), min(-xi - B + eps, -zeta - eps),
+         min(eta - A + eps, zeta - 2 * xi - eps), min(-eta - A + eps, -zeta - eps),
+         min(zeta - A + eps, eta - 2 * xi - eps), min(-zeta - A + eps, -eta - eps),
+         min(eps - s, 2 * (A + eta) + zeta - eps)]
+    if abs(A - B) <= eps:
+        v.append(abs(xi) - abs(eta) - eps)
+    if abs(B - C) <= eps:
+        v.append(abs(eta) - abs(zeta) - eps)
+    return float(max(v))
 
 
 def _metric_image(cell: tuple[float, ...], triplet: str) -> np.ndarray:

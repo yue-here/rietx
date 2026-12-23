@@ -15,6 +15,8 @@
    * it backs out of the form and no further (interaction rule 2). A refusal
    * stays in the form, in the verb's own words, with the typed text kept.
    */
+
+  import { tip } from "../lib/keys";
   let {
     at,
     label,
@@ -86,15 +88,15 @@
     {#each fields as f (f.id)}
       <label>
         <span class="muted">{f.label}</span>
-        <input class:mono={f.mono} bind:value={values[f.id]} disabled={sending}
-          autocomplete="off" spellcheck="false" />
+        <input class="textfield" class:mono={f.mono} bind:value={values[f.id]} disabled={sending}
+          autocomplete="off" spellcheck="false" title={`Type the ${f.label.toLowerCase()}`} />
       </label>
     {/each}
   </div>
   {#if error}<p class="bad">{error}</p>{/if}
   <div class="foot">
-    <button type="button" class="ghost" onclick={onclose}>Cancel</button>
-    <button type="submit" disabled={sending}>{submit}</button>
+    <button type="button" class="ghost" onclick={onclose} title={tip("Close without saving", "close")}>Cancel</button>
+    <button type="submit" disabled={sending} title={tip(submit, "enter")}>{submit}</button>
   </div>
 </form>
 
@@ -131,15 +133,15 @@
     font-size: var(--text-sm);
   }
 
+  /* drawn as every dialog field is (`textfield`, next.css). That box counts
+     its padding and rule in its width, so each width adds them back and the
+     room for the words stays 16ch, or 7ch for a coordinate */
   input {
-    width: 16ch;
-    border: 1px solid var(--line-strong);
-    background: var(--bg);
-    color: var(--fg);
+    width: calc(16ch + 22px);
   }
 
   .fields.row input {
-    width: 7ch;
+    width: calc(7ch + 22px);
   }
 
   .mono {

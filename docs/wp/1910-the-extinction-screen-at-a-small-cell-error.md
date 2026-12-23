@@ -339,9 +339,11 @@ and is not proposed here. No code is ported.
       the caution is not decided.*
 - [x] Land it. If the shared fit changes, the FAP, NAC and corundum rows of
       `tests/test_extinction_symbol.py` must keep their classes.
-- [ ] Maintainer decision on point 2: a new caveat or screen diagnostic for a
-      centring twin in the list (not a wider `bravais_ambiguous`), screening
-      both, or refusing to name a centring. Then land it.
+- [ ] Mike's decision on point 2 (indexing calls are his since the
+      2026-12-15 ruling in `docs/rulings.md`; re-routed by the 2026-12-20
+      issue triage): a new caveat or screen diagnostic for a centring twin in
+      the list (not a wider `bravais_ambiguous`), screening both, or refusing
+      to name a centring. Then land it.
 - [x] Manual Part 1, § The extinction symbol: the contract, and the corundum
       numbers re-measured.
 - [ ] Skill: `references/diagnostics-indexing.md`'s recipe screens the

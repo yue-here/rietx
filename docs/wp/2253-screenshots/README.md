@@ -37,7 +37,7 @@ difference between A and B".
 
    | Before (strings only) | A, as built | B |
    |---|---|---|
-   | <img src="console-before-light.png" width="300"> | <img src="console-after-light.png" width="300"> | <img src="console-alt-light.png" width="300"> |
+   | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/console-before-light.png" width="300"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/console-after-light.png" width="300"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/console-alt-light.png" width="300"> |
 
    "Before" is `main` at 229a13556, from the first pass on 2026-12-09.
 
@@ -48,8 +48,8 @@ difference between A and B".
 
    | Before | A | B |
    |---|---|---|
-   | <img src="console-before-dark.png" width="300"> | <img src="console-after-dark.png" width="300"> | <img src="console-alt-dark.png" width="300"> |
-   | <img src="window-console-before-light.png" width="300"> | <img src="window-console-after-light.png" width="300"> | <img src="window-console-alt-light.png" width="300"> |
+   | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/console-before-dark.png" width="300"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/console-after-dark.png" width="300"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/console-alt-dark.png" width="300"> |
+   | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/window-console-before-light.png" width="300"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/window-console-after-light.png" width="300"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/window-console-alt-light.png" width="300"> |
 
    </details>
 
@@ -91,13 +91,13 @@ now 14 px, while the axis numbers the chart draws on its canvas stay 11 px.
 
 | Before | After |
 |---|---|
-| <img src="params-before-light.png" width="420"> | <img src="params-after-light.png" width="420"> |
-| <img src="atoms-before-light.png" width="420"> | <img src="atoms-after-light.png" width="420"> |
-| <img src="pattern-before-light.png" width="420"> | <img src="pattern-after-light.png" width="420"> |
-| <img src="foot-before-light.png" width="420"> | <img src="foot-after-light.png" width="420"> |
-| <img src="spacegroup-before-light.png" width="420"> | <img src="spacegroup-after-light.png" width="420"> |
-| <img src="index-before-light.png" width="420"> | <img src="index-after-light.png" width="420"> |
-| <img src="judge-before-light.png" width="420"> | <img src="judge-after-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/params-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/params-after-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/atoms-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/atoms-after-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/pattern-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/pattern-after-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/foot-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/foot-after-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/spacegroup-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/spacegroup-after-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/index-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/index-after-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/judge-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/judge-after-light.png" width="420"> |
 
 <details>
 <summary>Dark theme and whole windows</summary>
@@ -106,14 +106,14 @@ Each whole window boxes the region its crop shows.
 
 | Before | After |
 |---|---|
-| <img src="window-params-before-light.png" width="420"> | <img src="window-params-after-light.png" width="420"> |
-| <img src="window-judge-before-light.png" width="420"> | <img src="window-judge-after-light.png" width="420"> |
-| <img src="params-before-dark.png" width="420"> | <img src="params-after-dark.png" width="420"> |
-| <img src="atoms-before-dark.png" width="420"> | <img src="atoms-after-dark.png" width="420"> |
-| <img src="pattern-before-dark.png" width="420"> | <img src="pattern-after-dark.png" width="420"> |
-| <img src="foot-before-dark.png" width="420"> | <img src="foot-after-dark.png" width="420"> |
-| <img src="spacegroup-before-dark.png" width="420"> | <img src="spacegroup-after-dark.png" width="420"> |
-| <img src="index-before-dark.png" width="420"> | <img src="index-after-dark.png" width="420"> |
-| <img src="judge-before-dark.png" width="420"> | <img src="judge-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/window-params-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/window-params-after-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/window-judge-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/window-judge-after-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/params-before-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/params-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/atoms-before-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/atoms-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/pattern-before-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/pattern-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/foot-before-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/foot-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/spacegroup-before-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/spacegroup-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/index-before-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/index-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/judge-before-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2253-screenshots/judge-after-dark.png" width="420"> |
 
 </details>

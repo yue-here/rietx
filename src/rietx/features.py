@@ -177,6 +177,15 @@ FEATURES: dict[str, Feature] = {
         ),
         theory=("profiles § Monochromator box (flat-topped lines)",),
     ),
+    "exponential_tail": Feature(
+        "One-sided tail: the pseudo-Voigt convolved with a truncated exponential whose length is a peak equation",
+        theory=(
+            "tail § The kernel and its extent",
+            "tail § The convolved line",
+            "tail § Near zero extent",
+            "tail § What a tail changes beside the line",
+        ),
+    ),
     "bragg_intensities": Feature(
         "Bragg intensities: structure factor, X-ray f0, occupancy, Lorentz-polarisation, Rietveld mode",
         parameters=(
@@ -206,6 +215,7 @@ FEATURES: dict[str, Feature] = {
         "Anomalous scattering f′ and f″ (Source.dispersion)",
         theory=(
             "intensities § Anomalous scattering and the powder average",
+            "intensities § One structure factor per emission line",
         ),
     ),
     "displacement_parameters": Feature(
@@ -223,6 +233,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "intensities § Debye-Waller factors and ADP representations",
             "intensities § How large a $B$ can be",
+            "intensities § A split site or one elongated atom",
         ),
     ),
     "atomic_coordinates": Feature(
@@ -436,6 +447,15 @@ FEATURES: dict[str, Feature] = {
             "background § A measured background",
         ),
     ),
+    "manual_background": Feature(
+        "A manual background through user-placed points",
+        parameters=(
+            "instrument.background.h*",
+        ),
+        theory=(
+            "background § A manual background",
+        ),
+    ),
     "background_estimation": Feature(
         "Model-free background estimate (auto_background)",
         theory=(
@@ -557,6 +577,8 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "parameterisation § Distortion-mode amplitudes",
             "representation-analysis § The irrep blocks of a child on mode amplitudes",
+            "representation-analysis § Which modes have no first-order term",
+            "representation-analysis § Domains of a child on mode amplitudes",
         ),
     ),
     "subgroup_enumeration": Feature(

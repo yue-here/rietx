@@ -112,8 +112,10 @@ def python_request(host: str) -> str:
 
 
 HOST_ARCH = host_arch()
+# ``--python .venv`` names the venv directory, which uv accepts on every OS; the
+# interpreter is .venv/bin/python on POSIX but .venv\Scripts\python.exe on Windows.
 VENV_FIX = (f'uv venv --python {python_request(HOST_ARCH)} '
-            '&& uv pip install --python .venv/bin/python -e ".[dev]"')
+            '&& uv pip install --python .venv -e ".[dev]"')
 REPAIR_HINT = "repair first (/wp-handover, repair mode)"
 SHARED_HINT = "one session per tree: EnterWorktree before editing (/wp-start step 3)"
 CLAIM_HINT = "pick another WP, or /wp-start step 2 to see the whole table"
@@ -267,9 +269,21 @@ def _session_rows(ps_out: str) -> list[tuple[int, str]]:
     return rows
 
 
-def live_sessions() -> list[Session]:
-    """Every ``claude`` session on this machine, with its shell's cwd."""
-    out = _run("ps", "-axwwo", "pid=,etime=,args=") or ""
+#: What a reader says where ``live_sessions`` could not look (WP-2385).
+UNSEEN = "unknown: this machine's ps cannot list claude sessions"
+
+
+def live_sessions() -> Optional[list[Session]]:
+    """Every ``claude`` session on this machine, with its shell's cwd.
+
+    ``None`` when the process table cannot be read at all: Windows, where the
+    ``ps`` on PATH is Git Bash's and takes none of these flags.  An empty list
+    there would say "no session is in that tree", which nothing measured, and
+    ``wp_claim`` would offer a live session's tree as dormant (WP-2385).
+    """
+    out = _run("ps", "-axwwo", "pid=,etime=,args=")
+    if out is None:
+        return None
     sessions = []
     for pid, age in _session_rows(out):
         cwd = _cwd_of(pid)
@@ -340,7 +354,9 @@ def venv_flag(root: Path) -> Optional[str]:
     if not venv.is_dir():
         return f"no .venv in this tree — fix: {VENV_FIX}"
     targets: list[str] = []
-    for sp in venv.glob("lib/python*/site-packages"):
+    # POSIX venvs keep packages under lib/pythonX.Y/, Windows ones under Lib/.
+    site_dirs = [*venv.glob("lib/python*/site-packages"), *venv.glob("Lib/site-packages")]
+    for sp in dict.fromkeys(site_dirs):
         for pth in sp.glob("*.pth"):
             if "rietx" not in pth.name:
                 continue
@@ -350,7 +366,9 @@ def venv_flag(root: Path) -> Optional[str]:
                     targets.append(line)
         for finder in sp.glob("__editable__*rietx*.py"):
             text = finder.read_text(encoding="utf-8", errors="replace")
-            targets.extend(m.group(1) for m in re.finditer(r"['\"](/[^'\"]+)['\"]", text))
+            # A quoted absolute path: /... on POSIX, C:\\... (repr-escaped) on Windows.
+            targets.extend(m.group(1).replace("\\\\", "\\") for m in
+                           re.finditer(r"['\"]((?:/|[A-Za-z]:[\\/])[^'\"]+)['\"]", text))
     if not targets:
         return f"no editable rietx pointer in .venv — fix: {VENV_FIX}"
     resolved_root = root.resolve()
@@ -565,7 +583,8 @@ def claim_lines(
     ``wp_claim.held_elsewhere`` drops.  No glyph is read here — every row that
     survives it is *held*, and held outranks closed.
     """
-    sessions = live_sessions() if sessions is None else sessions
+    if sessions is None:
+        sessions = live_sessions() or []
     exclude = _ancestors() if exclude is None else exclude
     trees = wp_claim.worktree_branches(root)
     main = wp_claim.main_checkout(trees)
@@ -587,6 +606,9 @@ def render(root: Path) -> str:
     else:
         lines.append(f"⚠ {vflag}")
     sessions, excl = live_sessions(), _ancestors()  # one process scan, two flags
+    if sessions is None:  # on the first line, so a quiet machine still prints one
+        lines[0] += " · other sessions unseen (ps cannot list them here)"
+        sessions = []
     for s in sessions_sharing(root, sessions, worktree_roots(root), excl):
         lines.append(
             f"⚠ another claude session is in this tree (pid {s.pid}, up {s.age}) — {SHARED_HINT}"
@@ -650,4 +672,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # A Windows pipe is cp1252, and these hooks print ⚠ and em dashes (WP-2385).
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     sys.exit(main())

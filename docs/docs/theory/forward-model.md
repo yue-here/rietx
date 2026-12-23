@@ -132,6 +132,14 @@ intensity, 1 on counts. Where $y \approx n$, $H$ is the Poisson information of t
 intensities in counts, so the decrement is the squared distance left in their esds. At $\mathrm{tol} = 0$ the cycles are plain
 {eq}`fm-lebail` and their number is fixed.
 
+The fit report's Le Bail gap reads the partition's $R_{wp}$ and no intensity, so its
+partition can stop earlier. In counts the decrement is the fall in $\chi^2$ still
+to come, and half of it over $\chi^2$ is the relative fall in $R_{wp}$. The gap stops
+once that prediction is under {{ LEBAIL_GAP_TOL }} for {{ LEBAIL_MISFIT_STREAK }}
+Newton iterations running. The prediction can read low while reflections are
+still leaving the floor. On 504 partitions of up to 4 003
+reflections the ratio stopped at most 0.44 % from its settled value.
+
 Two reflections the data barely separate are two variables, and the solve takes
 their split to the maximum of the likelihood. That split is the data's, and its
 esd is large. On fluorapatite one such pair lies $10^{-4}$ Å apart. Plain cycles
@@ -258,6 +266,7 @@ Pawley fit's do. It has no weight fraction,
 since no structure gives its $Z M V$, so the other fractions are relative
 among the phases in $\mathcal R$ {cite}`hill1987`.
 
+(sec-peak-equations)=
 ## Peak equations
 
 A peak equation adds a term written by the user to reflection $k$ of phase $p$
@@ -287,7 +296,9 @@ built-in terms already follow, and $f$ multiplies the intensity of
 Gaussian sum is floored as the built-in one is, so a negative $q$ is legal while
 the total stays above zero. An instrument-level `shift` reads the angle alone and
 is added to every phase's position before the phase's own `shift`, whose
-`two_theta` is that drawn position. Each coefficient $c$ of an equation is a
+`two_theta` is that drawn position. An instrument-level `tail_extent` sets the
+length of the one-sided tail each line is convolved with, read at the drawn
+position ({ref}`the tail <sec-prof-tail>`). Each coefficient $c$ of an equation is a
 parameter, and its Jacobian column is exact: the chain rule through the
 equation's own derivative $\partial v/\partial c$ and the peak function's
 partials in position, Γ and η, with the TCH partials

@@ -1,9 +1,8 @@
 # WP-1986 — Guides and Theory move over, and the old tree retires
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — every task done: all 25 guides written (guide 18, indexing, PR #2169); open only for the maintainer: the 9th session's three declined findings and whether the 240 unlinked old headings get redirect rows
+Milestone: unscheduled · Status: ✅ 2026-12-15 — all 25 guides written, Theory moved, the old tree retired with every old address redirecting; the help-link gap after a minor leaves the site is WP-2372
 Track: The repo's own process
 Depends on: 1978 (the new tree); 1985 (the report text the guides show); 1979 (redirect stubs)
-Priority: P2 2026-10-16 — unblocked: WP-1979 built the redirect stubs (PR #1023)
 
 ## Goal
 
@@ -297,21 +296,6 @@ the tree that day.
 - `start/gui-quickstart.md` § Where to go next links the Guides index where the old page
   linked the Python quickstart. Repoint it when the tutorials render under Start.
 
-### Inherited
-
-- **2026-10-23, from [1510](1510-what-the-chemist-knows-reaches-the-search.md) (closed): guide
-  18's wait on WP-1510 is now a wait on [2030](2030-a-formulas-volume-window-fits-inorganic-cells.md).**
-  The findings guide 18 would document on the shipped fluorapatite pattern are 2030's: the
-  windowed `FAP.XRA` search abstains, and the true cell implies Z = 1.14. Context's two
-  mentions of WP-1510 as the thing guide 18 waits on (around lines 131 and 226) read WP-2030.
-- **2026-10-23, from [1912](1912-a-polar-axis-has-no-origin.md) (closed): the floating-origin behaviour is settled for now, so the polar-origin guide can be written against it.** The maintainer decided on 2026-10-23 that both modes stay opt-in and off by default. `Refinement.hold_floating_origin()` (or `Phase.floating_origin = "hold"`) holds one atom per floating direction. `"centroid"` restrains a weighted centroid of every site (Flack & Schwarzenbach 1988), so every coordinate keeps an esd. `None` is the default. The reference text now lives in `docs/docs/reference/data.md` § Floating origin and `theory/parameterisation.md` (`par-origin-*`), since the old `using/concepts.md` retired. The round-robin zincite numbers are in WP-2029's Context. A guide written now shows the opt-in calls and promises no default. Whether the centroid becomes the default is [WP-2029](2029-whether-the-centroid-fixes-a-polar-origin-by-default.md). If it flips, its manual task updates the guide, or tells this WP if no guide has been written yet.
-- From WP-2021: the Guides menu names each guide without its "How to". So guides 18 and 24
-  each enter `guides/index.md`'s toctree as `Label <doc>`, the label being the H1 less
-  "How to", capitalised; the H1 keeps it.
-  `tests/test_manual.py::test_a_tabs_menu_names_each_page_without_the_prefix_its_tab_says`
-  fails on a bare entry. A new numbered equation re-runs `check_equations.py`, now measured
-  in the manual's own face.
-
 ## Non-goals
 
 - The tutorials themselves (WP-1545 owns them).
@@ -349,6 +333,39 @@ the tree that day.
 ```
 
 ## Handover log
+
+### 2026-12-15 (16th session) — closed; the help-link gap goes to WP-2372
+
+The WP is closed, in a bookkeeping PR (#2255) written by a ghostshift runner that changes no
+code. Every task was already done: the guides, Theory and the GUI chapters live in the new
+manual, and every address of the old one redirects. It stayed open only for three review
+findings the 9th session declined and for the 240 old headings, all labelled "for the
+maintainer" by Claude. A Claude-written label is evidence, not a ruling, and no trigger in
+`docs/rulings.md` holds for any of them, so they were settled here and checked blind on
+2026-12-15; the checker agreed with each pick.
+
+*Settled by Claude under DESIGN-RULES Rule 5 *Direction*, checked blind:*
+
+- **(i) A release's help links 404 once its minor leaves the site** (`KEEP_MINORS = 6`, so
+  v1.10's links break when v1.16 ships). A real defect with a fix shape already in the tree,
+  the redirect stubs `docs_versions.py` writes. Filed as WP-2372, since no open WP owns
+  `docs/docs_versions.py`. Not fixed here. Alternatives weighed: decline, or fix in this close.
+- **(ii) A `.postN` or `+local` build links the `dev` manual**, as the old regex did. Declined
+  as harmless: no release is cut with either suffix, and the `dev` manual exists.
+- **(iii) `kept_releases` parses tags itself beside `docs_version`.** Declined as harmless:
+  the two disagree only on a tag such as `v1.010.0`, which no release carries. Neither (ii)
+  nor (iii) changes what a reader sees.
+- **The 240 old headings get no redirect rows.** Nothing is known to link them, and each row
+  would be a hand judgement of where a rewritten section went. Alternative weighed: write
+  the rows.
+
+*Inherited*, deleted at close. Guide 18's wait on WP-2030 and the Guides menu's labels were
+consumed by the 14th session and guide 24. The floating-origin note asked for no task: the
+polar-origin guide was a candidate outside the 25 and was not written. WP-2029's manual task
+said to tell this WP if the default changes, so a note in WP-2029's `### Inherited` now says
+this WP is closed and the guide is unwritten.
+
+*Next:* none here. WP-2372 owns the help-link gap.
 
 ### 2026-12-10 (15th session) — the indexing guide pins no engine list (PR #2172)
 

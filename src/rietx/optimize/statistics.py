@@ -30,7 +30,8 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from ..backend.linalg64 import require_fp64, to_host_fp64
-from ..schemas.results import DataSupport, Statistics
+from ..crystallography.lattice import d_spacings
+from ..schemas.results import DataSupport, DataSupportShell, Statistics
 from . import lapack
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -1582,10 +1583,10 @@ OBS_PER_PARAMETER_PREFERRED = 5.0
 
 #: The convergence band of McCusker et al. (1999) §7: a refinement has
 #: converged when the maximum shift/esd in the final cycle is ≤ 0.1.  Quoted,
-#: never tuned.  Here it sets the level of one report sentence, and on a fit
-#: that stopped on its iteration budget the measured quantity
-#: (``Statistics.max_shift_over_esd``) says *how far* the solve was still
-#: moving in esd units.  The stop a plan's last stage runs quotes the same
+#: never tuned.  No source module compares against it (WP-2004's inventory,
+#: 2026-12-20); on a fit that stopped on its iteration budget the measured
+#: quantity (``Statistics.max_shift_over_esd``) says *how far* the solve was
+#: still moving in esd units.  The stop a plan's last stage runs quotes the same
 #: number as ``schemas.plan.SHIFT_OVER_ESD_TOL`` (WP-2317 R6), held equal by
 #: test; that one reads the undamped step, this one the damped step taken.
 MAX_SHIFT_CONVERGED = 0.1
@@ -1602,15 +1603,24 @@ EFFECTIVE_OBS_ALPHA = 2.0
 def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
     """Per measured reflection: its interval, and the peaks inside it.
 
-    One entry per reflection over every phase — ``(lo, hi, [(pos, w1, w2,
-    intensity), …])``, the list running over emission lines.  A reflection the
+    One entry per reflection over every phase — ``(lo, hi, [(pos, widths,
+    intensity, kernel), …], d)``, the list running over emission lines,
+    ``kernel`` the line's box or tail keyword for ``profile_at`` and ``d`` the
+    reflection's spacing at the cell in ``values`` (WP-2344, what
+    :func:`_effective_fractions` bins by).  A reflection the
     grid did not measure (:func:`measured_mask`) is left out entirely, so this
     census and :func:`count_unique_reflections` are the same set of
     reflections by construction.
 
     The interval is Altomare et al. (1995) §2(b), ``2θ_k ± α·FWHM_k``, plus
     half a monochromator box's width each way where one is live (the paper's
-    FWHM is the line's, and a box flattens the line that wide; WP-2324),
+    FWHM is the line's, and a box flattens the line that wide; WP-2324).
+    Where the instrument's tail is live the FWHM is the tailed line's own
+    (``CompiledModel.peak_fwhm(..., tail=)``, WP-2351): ±α of it holds about
+    the share of a tailed line's area that the paper's interval holds of an
+    untailed one, where widening by the whole |m| on the tail's side held
+    more (0.96 against 0.84 at η = 1,
+    ``docs/wp/2351-measure/grouping_width.py``).  The interval is
     **widened to cover every line**: a Kα doublet's second lobe is part of the
     same reflection's intensity, and an interval around the primary line alone
     would cut it off.  With one emission line this is exactly the paper's
@@ -1646,35 +1656,54 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
         seen: np.ndarray | None = None
         cooked = []
         # WP-2324: each line's monochromator box widths, None while off; a
-        # flight-time bank has no box (``compile_tof_model`` refuses one)
+        # flight-time bank has no box (``compile_tof_model`` refuses one).
+        # WP-2351: each line's tail extents likewise, and never beside a box
         boxes = ((model.box_widths(values, lines) if getattr(model, "box", False)
                   else None) or [None] * len(lines))
-        for line, box in zip(lines, boxes, strict=True):
+        tails = ((model.tail_extents(values, lines)
+                  if getattr(model, "inst_tail", None) is not None
+                  else None) or [None] * len(lines))
+        for line, box, tail in zip(lines, boxes, tails, strict=True):
             pos = np.asarray(line[0], dtype=np.float64)
             widths = [np.asarray(w, dtype=np.float64) for w in line[1:-1]]
             fwhm = model.peak_fwhm(*widths)
             ok = measured_mask(model.grid, pos, fwhm)
             seen = ok if seen is None else (seen | ok)
+            # the interval reads a tailed line's own FWHM (WP-2351); the
+            # measured mask keeps count_unique_reflections' width
+            span = (fwhm if tail is None
+                    else model.peak_fwhm(*widths, tail=np.asarray(tail, dtype=np.float64)))
             cooked.append((pos, widths,
-                           np.asarray(line[-1], dtype=np.float64), fwhm,
-                           None if box is None else np.asarray(box, dtype=np.float64)))
+                           np.asarray(line[-1], dtype=np.float64), span,
+                           None if box is None else np.asarray(box, dtype=np.float64),
+                           None if tail is None else np.asarray(tail, dtype=np.float64)))
         if seen is None:
             continue
+        # read off ``values`` by name, as ``phase_peaks`` reads it: a
+        # time-of-flight model has no ``_phase_cell`` (axis-blind, above)
+        cell = tuple(values[f"phases.{ip}.cell.{k}"]
+                     for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+        d = np.asarray(d_spacings(model.phases[ip].reflections.index, *cell),
+                       dtype=np.float64)
         for k in np.flatnonzero(seen):
             peaks, edges = [], []
-            for p, ws, i, f, bx in cooked:
+            for p, ws, i, f, bx, tl in cooked:
                 if not (np.isfinite(p[k]) and np.isfinite(f[k])):
                     continue
+                kernel = ({} if bx is None and tl is None
+                          else {"box": float(bx[k])} if bx is not None
+                          else {"tail": float(tl[k])})
                 peaks.append((float(p[k]), tuple(float(w[k]) for w in ws),
-                              float(i[k]), None if bx is None else float(bx[k])))
+                              float(i[k]), kernel))
                 # a box widens the line's flanks by half its width each way,
-                # so the interval does too (WP-2324); 0 while the box is off
+                # so the interval does too (WP-2324); 0 while the box is off.
+                # A tail is already in ``f``, the tailed line's FWHM (WP-2351)
                 half = alpha * float(f[k]) + (0.0 if bx is None else 0.5 * float(bx[k]))
                 edges.append((float(p[k]) - half, float(p[k]) + half))
             if not peaks:
                 continue
             out.append((min(e[0] for e in edges), max(e[1] for e in edges),
-                        peaks))
+                        peaks, float(d[k])))
     return out
 
 
@@ -1702,11 +1731,12 @@ def effective_observations(model: "CompiledModel", values: dict[str, float]
     * **The paper's own caveat, which McCusker et al. (1999) §9 repeats: this
       "may not have a rigorous basis".**  It is an estimate of how much
       information a pattern holds, not a theorem about it.
-    * **An exact tie contributes 2, not 1.**  The comparison is strict, so two
-      reflections whose scaled profiles agree to the last bit are each the
-      maximum and neither is dominated.  It takes identical multiplicity·|F|²
-      as well as identical 2θ, which is why the coincident pairs of a real
-      cubic cell — (300)/(221) at multiplicity 6 against 24 — do not hit it.
+    * **A tie counts once, for the first reflection of the list.**  Coincident
+      reflections a Le Bail or Pawley start gives equal intensities stay equal
+      to rounding, since the data cannot tell them apart, so "stands higher"
+      is decided by the last bit unless a tie is named.  Two profiles within
+      :data:`_TIE_RTOL` of each other are one height, and the earlier one owns
+      it.  In cubic Laue class m-3, (hkl) and (khl) are such a pair.
     * **The integral runs over the fitted channels**, so an excluded region
       removes area from I_k the way it removes a reflection from the count, and
       the shape function is the **symmetric** profile
@@ -1727,9 +1757,7 @@ def effective_observations(model: "CompiledModel", values: dict[str, float]
     against the estimator's own α = 2 → α = 4 spread of 6.5 % average and 13.3 %
     maximum, which the paper reports for the same quantity.  The cost it buys is
     923 ms → 14 ms on the worst of those eight, and quadratic → linear as the
-    pattern gets denser.  The tie semantics survive it exactly: the maximum
-    includes k itself, so ``p_k < max`` is true only where *another* reflection
-    stands strictly higher.
+    pattern gets denser.
 
     ``None`` when no reflection was measured at all.
     """
@@ -1739,13 +1767,114 @@ def effective_observations(model: "CompiledModel", values: dict[str, float]
 def _effective_from_census(model: "CompiledModel", census) -> float | None:
     """:func:`effective_observations` on a census already taken — so
     :func:`data_support` pays for one pass rather than two."""
+    fractions = _fractions_from_census(model, census)
+    return None if fractions is None else _sum_in_order(fractions)
+
+
+def _sum_in_order(terms) -> float:
+    """Left to right, one term at a time: the float M_ind has always been,
+    which neither ``np.sum``'s pairwise sum nor 3.12's compensated ``sum()``
+    reproduces."""
+    total = 0.0
+    for t in terms:
+        total += float(t)
+    return float(total)
+
+
+def _effective_fractions(model: "CompiledModel", values: dict[str, float]
+                        ) -> tuple[np.ndarray, np.ndarray] | None:
+    """Each measured reflection's term of :func:`effective_observations`,
+    with its d-spacing (WP-2344).
+
+    Returns ``(d, fraction)``, one entry per reflection
+    :func:`count_unique_reflections` counts, in the census order (phase by
+    phase, each phase's frozen reflection list in order).  ``fraction`` is
+    Altomare et al. (1995)'s I'_k/I_k: the share of reflection k's area on
+    which no overlapping reflection stands higher, 1 for a reflection
+    standing alone and 0 for the weaker of an exactly coincident pair.  The
+    fractions sum to :func:`effective_observations` exactly, in this order.
+    ``d`` is in Å at the cell in ``values``.  ``None`` where
+    :func:`effective_observations` is ``None``.
+
+    The fraction is a per-reflection reading of an estimate the paper itself
+    says "may not have a rigorous basis" (:func:`effective_observations`).
+    An exact coincidence lowers it at any resolution, so a cubic cell's
+    (300)/(221) pair reads as overlap however sharp the peaks are.
+    """
+    census = _reflection_peaks(model, values)
+    fractions = _fractions_from_census(model, census)
+    if fractions is None:
+        return None
+    return np.array([entry[3] for entry in census], dtype=np.float64), fractions
+
+
+#: How many shells :func:`_effective_shells` cuts a pattern's measured
+#: reflections into, each holding as near an equal share of them as the
+#: count allows.  A report's resolution, never a threshold: nothing reads a
+#: shell to decide anything.  *(Chosen: WP-2344, 2026-12-08 — ten
+#: equal-count shells, the shape of a single-crystal merging table's
+#: resolution shells (docs/practice.md § Where overlap sets in); fine enough
+#: that the shell where the fraction falls brackets the d at which it falls,
+#: coarse enough that each mean is over a tenth of the reflections.)*
+_DATA_SUPPORT_SHELLS = 10
+
+
+def _effective_shells(d: np.ndarray, fraction: np.ndarray, *,
+                     n_shells: int = _DATA_SUPPORT_SHELLS
+                     ) -> list[DataSupportShell]:
+    """:func:`_effective_fractions` binned by d, largest d first (WP-2344).
+
+    The reflections are sorted by d, descending (a stable sort, so equal d
+    keep census order), and split into ``min(n_shells, N)`` shells of equal
+    count as nearly as the count allows (the first ``N mod n`` shells take one
+    more).  Each shell reports its d limits, its count and the sum of its
+    fractions, the shell's share of M_ind.  Coincident reflections can fall
+    either side of a shell boundary, so two adjacent shells may share a limit.
+
+    Gates nothing and cuts nothing: the d at which the mean fraction falls is
+    the reader's to read (``docs/rulings.md`` § Triggers, a verdict on a
+    threshold over a fit quantity).
+    """
+    d = np.asarray(d, dtype=np.float64)
+    fraction = np.asarray(fraction, dtype=np.float64)
+    if int(n_shells) < 1:
+        raise ValueError(f"n_shells must be at least 1, got {n_shells!r}")
+    if d.shape != fraction.shape:
+        raise ValueError(
+            f"d and fraction must be one entry per reflection, got shapes "
+            f"{d.shape} and {fraction.shape}: pass _effective_fractions' pair")
+    if not len(d):
+        return []
+    order = np.argsort(-d, kind="stable")
+    shells = []
+    for idx in np.array_split(order, min(int(n_shells), len(d))):
+        shells.append(DataSupportShell(
+            d_res_low=float(d[idx].max()), d_res_high=float(d[idx].min()),
+            n_unique_reflections=int(len(idx)),
+            n_effective_observations=_sum_in_order(fraction[idx])))
+    return shells
+
+
+#: Two reflections' profiles this close at a channel, relative, are one height
+#: (:func:`effective_observations`, the tie).  Coincident reflections of equal
+#: intensity differ by rounding alone; any value between that and a real
+#: difference of intensity gives the same count.
+_TIE_RTOL = 1e-6
+
+
+def _fractions_from_census(model: "CompiledModel", census) -> np.ndarray | None:
+    """Each census entry's Altomare fraction, in census order.
+
+    A channel belongs to the first reflection that reaches the highest profile
+    there to :data:`_TIE_RTOL`, and is lost to every other one.
+    """
     tt = np.asarray(model.grid, dtype=np.float64)
     if not census or not len(tt):
         return None
 
     profiles: list[tuple[int, int, np.ndarray]] = []
     top = np.full(len(tt), -np.inf)
-    for lo, hi, peaks in census:
+    for lo, hi, peaks, _d in census:
         i0 = int(np.searchsorted(tt, lo, side="left"))
         i1 = int(np.searchsorted(tt, hi, side="right"))
         if i1 - i0 < 2:
@@ -1757,19 +1886,20 @@ def _effective_from_census(model: "CompiledModel", census) -> float | None:
         profiles.append((i0, i1, own))
         np.maximum(top[i0:i1], own, out=top[i0:i1])
 
-    total = 0.0
-    for i0, i1, own in profiles:
+    out = np.ones(len(profiles), dtype=np.float64)
+    owned = np.zeros(len(tt), dtype=bool)
+    for k, (i0, i1, own) in enumerate(profiles):
         if len(own) < 2:
-            total += 1.0
             continue
+        mine = (own >= top[i0:i1] * (1.0 - _TIE_RTOL)) & ~owned[i0:i1]
+        owned[i0:i1] |= mine
         x = tt[i0:i1]
         area = float(np.trapezoid(own, x))
         if area <= 0.0:
-            total += 1.0
             continue
-        dominated = np.where(own < top[i0:i1], own, 0.0)
-        total += 1.0 - float(np.trapezoid(dominated, x)) / area
-    return float(total)
+        dominated = np.where(mine, 0.0, own)
+        out[k] = 1.0 - float(np.trapezoid(dominated, x)) / area
+    return out
 
 
 def _peak_sum(model: "CompiledModel", x: np.ndarray, peaks) -> np.ndarray:
@@ -1780,12 +1910,11 @@ def _peak_sum(model: "CompiledModel", x: np.ndarray, peaks) -> np.ndarray:
     the primary lobe does.
     """
     out = np.zeros(x.shape, dtype=np.float64)
-    for pos, widths, intensity, box in peaks:
-        # the box keyword only where a box is drawn: a flight-time bank's
-        # ``profile_at`` has none (WP-2324)
-        kw = {} if box is None else {"box": box}
+    for pos, widths, intensity, kernel in peaks:
+        # the box or tail keyword only where one is drawn: a flight-time
+        # bank's ``profile_at`` has neither (WP-2324, WP-2351)
         out = out + intensity * np.asarray(
-            model.profile_at(x - pos, *widths, **kw), dtype=np.float64)
+            model.profile_at(x - pos, *widths, **kernel), dtype=np.float64)
     return out
 
 
@@ -1853,11 +1982,17 @@ def data_support(model: "CompiledModel", values: dict[str, float],
     """
     census = _reflection_peaks(model, values)
     n_refl = len(census)
-    m_ind = _effective_from_census(model, census)
+    fractions = _fractions_from_census(model, census)
+    m_ind = shells = None
+    if fractions is not None:
+        m_ind = _sum_in_order(fractions)
+        shells = _effective_shells(
+            np.array([entry[3] for entry in census], dtype=np.float64), fractions)
     n_struct = len(structural_free_paths(table))
     return DataSupport(
         n_unique_reflections=n_refl,
         n_effective_observations=m_ind,
+        shells=shells,
         n_structural_parameters=n_struct,
         observations_per_parameter=(float(n_refl / n_struct) if n_struct
                                     else None),

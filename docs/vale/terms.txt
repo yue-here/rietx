@@ -26,6 +26,7 @@ antisite
 aragonite
 aromaticity
 attenuator
+backscattering
 bcc
 beamline
 beamstop
@@ -192,6 +193,7 @@ Brindley
 Brunner
 Bunge
 Caglioti
+Cheary
 Chebyshev
 Coelho
 Cracknell
@@ -274,6 +276,7 @@ contrapositive
 contravariant
 convolved
 convolves
+convolving
 covariances
 decorrelate
 decorrelates
@@ -351,8 +354,10 @@ unphysical
 unpolarised
 unscaled
 untransposed
+untruncated
 
 # Programs, libraries and formats.
+arXiv
 bintype
 bintypes
 Bruker
@@ -374,6 +379,7 @@ matplotlib
 numpy
 PANalytical
 pydantic
+PyInstaller
 pytest
 rietx
 Rigaku
@@ -425,9 +431,22 @@ ulp
 # People the manual names (start/this-manual.md).
 Yue
 
+# Authors the diagnostics cite (rietx.help).
+Paddison
+
 # Authors the tutorials cite (examples/tutorials).
 Dal
 Negro
 Ungaretti
 Uurtio
 ZrBeSi
+# Magnetic form factors computed for rietx (#1691): the theory page cites them.
+actinide
+actinides
+aspherical
+covalency
+Kobayashi
+Nagao
+# The ICSD oxidation-state census the refusal of a bare magnetic label quotes.
+Kumagai
+Oba

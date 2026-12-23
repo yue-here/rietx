@@ -31,14 +31,14 @@ This page asks nothing. [WP-2215](../2215-the-frame.md) is closed, and its hando
 
 | Light | Dark |
 |---|---|
-| `next-console`<br><img src="next-console-light.png" width="420"> | <img src="next-console-dark.png" width="420"> |
-| `next-filemenu`<br><img src="next-filemenu-light.png" width="420"> | <img src="next-filemenu-dark.png" width="420"> |
-| `next-keys`<br><img src="next-keys-light.png" width="420"> | <img src="next-keys-dark.png" width="420"> |
-| `next-main`<br><img src="next-main-light.png" width="420"> | <img src="next-main-dark.png" width="420"> |
-| `next-newproject`<br><img src="next-newproject-light.png" width="420"> | <img src="next-newproject-dark.png" width="420"> |
-| `next-palette`<br><img src="next-palette-light.png" width="420"> | <img src="next-palette-dark.png" width="420"> |
-| `next-settings`<br><img src="next-settings-light.png" width="420"> | <img src="next-settings-dark.png" width="420"> |
-| `next-start`<br><img src="next-start-light.png" width="420"> | <img src="next-start-dark.png" width="420"> |
-| `next-wfmenu`<br><img src="next-wfmenu-light.png" width="420"> | <img src="next-wfmenu-dark.png" width="420"> |
+| `next-console`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-console-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-console-dark.png" width="420"> |
+| `next-filemenu`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-filemenu-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-filemenu-dark.png" width="420"> |
+| `next-keys`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-keys-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-keys-dark.png" width="420"> |
+| `next-main`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-main-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-main-dark.png" width="420"> |
+| `next-newproject`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-newproject-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-newproject-dark.png" width="420"> |
+| `next-palette`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-palette-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-palette-dark.png" width="420"> |
+| `next-settings`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-settings-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-settings-dark.png" width="420"> |
+| `next-start`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-start-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-start-dark.png" width="420"> |
+| `next-wfmenu`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-wfmenu-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-wfmenu-dark.png" width="420"> |
 
 </details>

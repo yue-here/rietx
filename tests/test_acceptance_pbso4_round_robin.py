@@ -73,6 +73,31 @@ Two of Hill's qualitative findings are asserted on top, each as he states it:
    over every neutron cell edge the participants reported (Table 7's neutron
    range), which spans 1.9108–1.9129 Å.
 
+**The anisotropic arms, against Table 9** (WP-2325).  Table 9 gives each neutron
+β_ij's range over six participants' anisotropic refinements.  β_ij = 2π²a*_i a*_j
+U_ij on every component; ``test_round_robin_pbso4_tables.py`` shows how that is
+known.  The bar is the published range itself, for each of 22 values.
+
+* **The declared arm** is the gated neutron protocol above with every atom
+  anisotropic, each tensor starting as its single-crystal B.  It was fixed before
+  any anisotropic fit was run.  18 of 22 land inside.  The four in
+  ``PLAIN_OUTSIDE`` land above it by 0.04 to 0.4 of the fit's own esd.
+* **The axial arm** adds arm 4's axial model, as a second reading and not a
+  replacement: its result was seen after the first.  22 of 22 land inside.  Two of
+  the six participants (9 and 37) used the physical Simpson's-rule asymmetry, and a
+  third (15) a learned profile (p. 605).  The narrowest inside margin is Pb β₁₃,
+  0.00004 or 0.2 esd above its lower end.
+
+Five ranges span both signs, S, O1, O2 and O3 β₁₃ and O3 β₂₃, the components two
+equivalent sites would state with opposite signs.  Being inside says little there
+beyond the size.  Each row prints Miyake's single-crystal value at Table 7's site
+with its esd and the difference.  Nothing is asserted on it, settled by Claude under
+``docs/DESIGN-RULES.md`` Rule 2: validation asks whether the model matches the
+specimen, against an independent measurement, and Miyake measured another crystal.
+So the row claims no validation.  Rule 2 has a validation report its mismatch with
+both uncertainties, never only a pass, and the printed row does that for a reader
+who wants to weigh it.  The O esds are up to the size of the values.
+
 **Measured on this tree (2026-11-09, darwin/arm64, ``[dev]``)** — neutron:
 Rwp 4.27 %, GoF 2.20, 19/19 inside, worst 1.52 spreads (O3 x); X-ray: Rwp
 9.36 %, GoF 1.94, 19/19 inside, worst 1.26 spreads (B of O1); axial arm: each
@@ -100,13 +125,17 @@ import json
 import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import rietx as rx
+from rietx.joint import JointRefinement
+from rietx.optimize import blocked, statistics
 from rietx.schemas.common import Parameter as P
 from rietx.schemas.instrument import BackgroundChebyshev, Dispersion
-from rietx.schemas.structure import Atom, Cell, Phase, Structure
+from rietx.schemas.structure import AnisoU, Atom, Cell, Phase, Structure
 from rietx.strategy.staged import PLAN_PRESETS, Stage
+from tests.test_round_robin_pbso4_tables import beta_per_uij, single_crystal_betas
 
 DATA = Path(__file__).parent / "data"
 OUT = Path(__file__).parent / "output"
@@ -124,17 +153,21 @@ MONOCHROMATOR_TWO_THETA = 26.6
 BACKGROUND_TERMS = 6                                # Hill p. 607: 3 to 6 terms
 SPREAD_BAR = 3.0                                    # module docstring, bar 2
 
+#: The β the declared anisotropic arm puts outside Table 9's range (WP-2325), each
+#: above it by under half an esd.  A named list, so the bar stays the table's.
+PLAIN_OUTSIDE = {("Pb", "11"), ("S", "11"), ("S", "22"), ("O3", "13")}
+
 ATOMS = ("Pb", "S", "O1", "O2", "O3")
 SPECIES = {"Pb": "Pb", "S": "S", "O1": "O", "O2": "O", "O3": "O"}
 
 pytestmark = [pytest.mark.slow, pytest.mark.xdist_group("pbso4-round-robin")]
 
 
-def _single_crystal_structure() -> Structure:
+def _single_crystal_structure(*, aniso: bool = False) -> Structure:
     """Hill's Table 7 single-crystal column, in P n m a: Pb, S, O1 and O2 on
-    the mirror at y = ¼, O3 general."""
+    the mirror at y = ¼, O3 general.  ``aniso`` states each B as its tensor."""
     sc = {key: row["single_crystal"]["value"] for key, row in TABLE7.items()}
-    return Structure(phases=[Phase(
+    structure = Structure(phases=[Phase(
         name="PbSO4", space_group="P n m a",
         cell=Cell(a=P(value=sc["cell.a"]), b=P(value=sc["cell.b"]),
                   c=P(value=sc["cell.c"]), alpha=P(value=90.0),
@@ -142,6 +175,11 @@ def _single_crystal_structure() -> Structure:
         atoms=[Atom(label=a, species=SPECIES[a], x=P(value=sc[f"{a}.x"]),
                     y=P(value=sc.get(f"{a}.y", 0.25)), z=P(value=sc[f"{a}.z"]),
                     biso=P(value=sc[f"{a}.biso"])) for a in ATOMS])])
+    if aniso:
+        phase = structure.phases[0]
+        for atom in phase.atoms:
+            atom.aniso = AnisoU.isotropic(atom.biso.value / (8.0 * math.pi ** 2), phase.cell)
+    return structure
 
 
 def _seed_widths(instrument: rx.Instrument, data) -> None:
@@ -190,10 +228,10 @@ def _plan(extra: list[Stage] | None = None) -> rx.RefinementPlan:
     return plan
 
 
-def _fit(which: str, *, axial: bool = False):
+def _fit(which: str, *, axial: bool = False, aniso: bool = False):
     data = rx.read_pattern(GPX, scan=0 if which == "neutron" else 1)
     ins = _neutron(data, axial=axial) if which == "neutron" else _xray(data)
-    ref = rx.Refinement(_single_crystal_structure(), ins, history=False)
+    ref = rx.Refinement(_single_crystal_structure(aniso=aniso), ins, history=False)
     extra = None
     if axial:
         # one SH/L, as GSAS-II refines it: S/L and H/L alone are a flat pair
@@ -219,17 +257,46 @@ def neutron_axial():
 
 
 @pytest.fixture(scope="module")
-def joint():
+def neutron_aniso():
+    return _fit("neutron", aniso=True)
+
+
+@pytest.fixture(scope="module")
+def neutron_axial_aniso():
+    return _fit("neutron", axial=True, aniso=True)
+
+
+class _Probe(JointRefinement):
+    """Keeps the last stage's solver outcome, which the result does not carry."""
+
+    def _build_result(self, models, outcome, *args, **kwargs):
+        self.outcome_ = outcome
+        return super()._build_result(models, outcome, *args, **kwargs)
+
+
+def _joint(layout: str | None = None):
     """Both histograms, one structure, the X-ray λ held and the neutron one
     freed in a final stage with the cell and coordinates it trades against
-    (the protocol of ``test_acceptance_wavelength.py``)."""
+    (the protocol of ``test_acceptance_wavelength.py``).  ``layout`` forces
+    the joint Jacobian dense or blocked (``blocked.set_layout``); ``None`` is
+    the size rule, which puts this 3 MiB fit on the dense side.  Returns the
+    result and the last solve's outcome, which records the layout."""
     data = [rx.read_pattern(GPX, scan=0), rx.read_pattern(GPX, scan=1)]
     plan = _plan([Stage("wavelength", [
         "pattern.0.instrument.source.lines.0.wavelength",
         "phases.*.cell.*", "phases.*.atoms.*.dof.*"])])
-    return rx.refine_joint(data, _single_crystal_structure(),
-                           [_neutron(data[0]), _xray(data[1])], plan=plan,
-                           two_theta_limits=[NEUTRON_LIMITS, XRAY_LIMITS])
+    ref = _Probe(_single_crystal_structure(), [_neutron(data[0]), _xray(data[1])])
+    was = blocked.set_layout(layout)
+    try:
+        result = ref.fit(data, plan=plan, two_theta_limits=[NEUTRON_LIMITS, XRAY_LIMITS])
+    finally:
+        blocked.set_layout(was)
+    return result, ref.outcome_
+
+
+@pytest.fixture(scope="module")
+def joint():
+    return _joint()[0]
 
 
 def _path(key: str) -> str:
@@ -316,6 +383,38 @@ def test_an_axial_model_raises_the_neutron_cell_towards_the_xray_cell(
     assert [k for k, _v, _d, ok in rows if not ok] == []
 
 
+@pytest.mark.parametrize("arm,may_be_outside", [
+    ("neutron_aniso", PLAIN_OUTSIDE), ("neutron_axial_aniso", set())])
+def test_the_anisotropic_betas_against_table9(arm, may_be_outside, request):
+    """Each neutron β_ij inside the range six participants reported (Hill 1992,
+    Table 9 p. 604), under both protocols of the module docstring."""
+    result = request.getfixturevalue(arm)
+    _no_error_codes(result)
+    assert "ADP_NOT_POSITIVE_DEFINITE" not in {d.code for d in result.diagnostics}
+    _plot(result, f"pbso4_round_robin_{arm}")
+    cell = [_value(result, f"cell.{n}") for n in "abc"] + [90.0] * 3
+    crystal = single_crystal_betas(HILL)
+    n = N_DETERMINATIONS["neutron_anisotropic"]
+    print(f"{arm}: Rwp {100 * result.statistics.rwp:.2f} %, GoF {result.statistics.gof:.2f}")
+    outside = set()
+    for row in HILL["table9"]:
+        atom, ij, ref = row["atom"], row["ij"], row["neutron"]
+        factor = beta_per_uij(cell, ij)
+        u = result.parameter(_path(f"{atom}.u{ij}"))
+        beta, esd = factor * u.value, factor * u.stderr
+        lo, hi = ref["range"]
+        spread = (beta - ref["mean"]) / (ref["sigma_ext"] * math.sqrt(n))
+        excess = max(lo - beta, beta - hi, 0.0)
+        if excess:
+            outside.add((atom, ij))
+        value, sc_esd = crystal[atom, ij]
+        print(f"{atom:2s} b{ij} {beta:8.5f}({esd:.5f}) [{lo:7.4f}, {hi:7.4f}] "
+              f"{spread:+5.2f} spread {f'OUT by {excess:.5f}' if excess else 'in':14s} "
+              f"single crystal {value:7.4f}({sc_esd:.4f}), {beta - value:+.4f}")
+    print(f"{len(HILL['table9']) - len(outside)} of {len(HILL['table9'])} inside")
+    assert outside <= may_be_outside, f"outside Table 9's range: {outside - may_be_outside}"
+
+
 def test_the_joint_fit_finds_the_wavelength_hill_back_calculated(joint):
     """Hill p. 605: the neutron wavelength is "closer to 1.912 Å" than to the
     1.909 Å the participants were given.  The band is the λ that maps the
@@ -330,3 +429,40 @@ def test_the_joint_fit_finds_the_wavelength_hill_back_calculated(joint):
     print(f"joint λ_N {row.value:.5f}({row.stderr:.1e}) against [{lo:.5f}, {hi:.5f}]")
     assert lo <= row.value <= hi
     assert row.value - LAMBDA_NEUTRON > 10.0 * row.stderr
+
+
+def test_the_blocked_joint_solve_lands_on_the_dense_answer(joint):
+    """WP-2017 group D: ``blocked.DENSE_JACOBIAN_MAX_BYTES`` only chooses how a
+    joint solve holds its Jacobian, assembled dense or in per-pattern blocks.
+    Forced each way, this two-radiation fit lands on one answer: every free
+    parameter within 0.01 esd of the other arm (the bar of
+    ``test_parametric_series.py``'s synthetic library), the esds to 1e-3
+    relative, the same diagnostics.  Measured 5e-8 esd, esds 7e-9 relative,
+    Rwp 2.4e-13 relative and 97 evaluations in each arm (macOS arm64,
+    ``[dev]``); the LaB6 and CuCr2O4 ramps read 2.9e-5 and 7.1e-8 esd
+    (``docs/wp/2017-batch/group_d_summary.md``).
+
+    The claim holds where no direction sits near the pseudo-inverse cut: the
+    blocked path cuts per block, so near it the two can discard different
+    directions (``blocked``'s module docstring).  So the margin is asserted
+    too, on the dense arm's equilibrated normal matrix: its smallest
+    eigenvalue read 5.0e11 times the cut."""
+    dense, dense_out = _joint("dense")
+    block, block_out = _joint("blocked")
+    assert (dense_out.jacobian_layout, block_out.jacobian_layout) == ("dense", "blocked")
+    lam = np.abs(statistics.equilibrated_eigen(dense_out.jac).lam)
+    assert lam.min() > 1e6 * statistics.PINV_RCOND * lam.max(), "a direction sits near the cut"
+    assert dense.status == block.status == "converged"
+    # the size rule's arm is the dense one, so the fixture is this test's dense arm
+    assert joint.statistics.rwp == dense.statistics.rwp
+    rows = {p.path: p for p in block.parameters}
+    measured = [p for p in dense.parameters if p.stderr]
+    assert {p.path for p in measured} == {p.path for p in block.parameters if p.stderr}
+    for p in measured:
+        q = rows[p.path]
+        assert abs(q.value - p.value) <= 0.01 * max(p.stderr, q.stderr), p.path
+        assert q.stderr == pytest.approx(p.stderr, rel=1e-3), p.path
+    assert {d.code for d in block.diagnostics} == {d.code for d in dense.diagnostics}
+    assert block.statistics.rwp == pytest.approx(dense.statistics.rwp, rel=1e-9)
+    for h, name in enumerate(("neutron", "xray")):
+        _plot(block.for_pattern(h), f"pbso4_round_robin_joint_blocked_{name}")

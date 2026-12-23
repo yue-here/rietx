@@ -16,9 +16,22 @@ export type HelpBoxEntry = {
   lead?: string;
   items: string[];
   anchor: string;
+  /** the manual page it is on, where that is not the GUI chapter */
+  page?: string;
 };
 
 export const MODEL_HELP: Record<ModelTab, HelpBoxEntry> = {
+  agent: {
+    title: "Agent",
+    lead: "What you and your coding agent did, oldest first. The agent works in a copy, and its proposals land here.",
+    items: [
+      "Click a row to see its reason and its steps.",
+      "A note goes with the 2θ range you have zoomed to.",
+      "The menu at the top says whether a proposal waits for you.",
+    ],
+    anchor: "working-with-your-agent",
+    page: "gui-agent",
+  },
   params: {
     title: "Parameters",
     items: [
@@ -42,7 +55,7 @@ export const MODEL_HELP: Record<ModelTab, HelpBoxEntry> = {
     items: [
       "Drag the handle to reorder, or focus it and use the arrow keys.",
       "Fix offers only what is free by that stage.",
-      "Refine runs this plan when Staged plan is chosen.",
+      "Run plan runs this. Refine ticked does not.",
     ],
     anchor: "plan",
   },
@@ -78,14 +91,15 @@ export const GRAPH_HELP: Record<GraphTab, HelpBoxEntry> = {
       "‹ and › step to the next one.",
       "The scale stays at the last fit, so a preview that grows a peak runs off the top.",
     ],
-    anchor: "single-peaks",
+    anchor: "the-peaks-graph",
   },
   background: {
     title: "Background",
-    lead: "The shaded band shows where the curve may move in the next fit, given what else is free. “Band drawn” only exaggerates it.",
+    lead: "The shaded band shows where the curve may move in the next fit, given what else is free. A band wider than ±3 esd only exaggerates it.",
     items: [
       "Chebyshev: a held term keeps its value from the last fit.",
       "P-spline: stiffness sets how smooth the curve must be.",
+      "Manual background: click to add a point and drag to move one. Option-click or Delete removes one. A filled point is held at its height.",
     ],
     anchor: "the-background",
   },
@@ -96,7 +110,7 @@ export const GRAPH_HELP: Record<GraphTab, HelpBoxEntry> = {
       "a, b and c look down that axis.",
       "It draws the last fit, or the preview while you move a position or the cell in Interactive.",
     ],
-    anchor: "the-3d-view",
+    anchor: "the-structure-graph",
   },
   trends: {
     title: "Trends",
@@ -140,7 +154,7 @@ export const HISTORY_HELP: HelpBoxEntry = {
 /** What the Report tab's `?` box says (WP-2247). */
 export const REPORT_HELP: HelpBoxEntry = {
   title: "Report",
-  lead: "What the last fit leaves unexplained, and what might explain it.",
+  lead: "What the fit leaves unexplained, and what might explain it.",
   items: [
     "The count in the status bar is the fit's errors and warnings. It opens this tab.",
     "Apply runs one stage for a suggestion. Undo puts the project back where it stood.",
@@ -160,7 +174,7 @@ export const WORKFLOW_HELP: Partial<Record<WorkflowId, HelpBoxEntry>> = {
       "Pick peaks: tick a line to use it in the search, untick it to leave it out. Click a row to frame its line on the pattern.",
       "Picking again replaces the list, and says first how many of your edits it replaces.",
     ],
-    anchor: "peaks",
+    anchor: "peaks-and-indexing",
   },
   series: {
     title: "Series",

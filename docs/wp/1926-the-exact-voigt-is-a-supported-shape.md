@@ -1,9 +1,9 @@
 # WP-1926 — the exact Voigt is a supported shape: its cost, its width, its exports and its bound
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — manual bias, TOPAS test and compare readings landed; the kernel waits on Yue
+Milestone: unscheduled · Status: 🔄 2026-12-15 — every task but the kernel landed; the kernel stays deferred until the compare readings show the shape in use, the maintainer's 2026-10-08 condition
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: — (PR #815 soft: the TOPAS whole-input writer the TOPAS task extends)
-Priority: P3 2026-10-08 — opt-in and correct today; what it lacks is speed, an exact reported width and one writer's statement, and the default stays TCH either way
+Priority: P4 2026-12-15 — was P3: only the compiled kernel is left, and nothing in it can start until the compare readings show `shape="voigt"` in use (the 2026-10-08 condition)
 
 ## Goal
 
@@ -163,6 +163,26 @@ states the shape or refuses it by name.
 
 ## Handover log
 
+- **2026-12-15** — bookkeeping in PR #2255, written by a ghostshift runner; it changes no
+  code. The 2026-12-10 entry asked the maintainer what "in use" means in his 2026-10-08
+  condition for the Voigt kernel. That question no longer needs him: the WP stays open with
+  the kernel task deferred on his own words, "until the compare readings show the shape in
+  use", and nothing here decides what those words mean. The WP's other tasks are done.
+  - **Keep the WP open, the kernel deferred: settled by Claude on the blind checker's pick,
+    2026-12-15.** The author picked closing on the acceptance's second branch ("record the
+    decision not to build one"), since both readings of the condition keep the kernel
+    deferred. The checker picked keeping it open, for a reason the author missed: closing
+    records a decision not to build, and so reads into the 2026-10-08 ruling a meaning its
+    text does not state, which is the maintainer's own trigger. Keeping it open reads
+    nothing into it. Under `docs/rulings.md` step 3 a fact the author missed decides, so the
+    checker's pick is adopted and both are recorded. Alternatives weighed: close the WP
+    (the author's pick), or build the kernel now.
+  - **Re-rated P3 to P4** under `docs/wp/TEMPLATE.md`'s rubric: nothing in the WP can start
+    until its condition is met.
+  - **Next:** none until the compare readings show `shape="voigt"` in use. Then the kernel
+    pair is the last task (a `kernels/src/` module held to rule 3's bar). Nothing measures
+    use yet.
+
 - **2026-12-10** — ghostshift runner (team shift 9db21f), PR #2167. The manual
   now says what the default peak shape costs a whole refinement, not only a
   single peak. On a synthetic LaB6 pattern drawn with the exact Voigt, the
@@ -290,6 +310,7 @@ states the shape or refuses it by name.
   deferred. The alternative the acceptance allows is to record the decision
   not to build one and close the WP.
 
+  *(Superseded 2026-12-15: settled without his answer, see that entry.)*
   Next: Yue's answer on the kernel condition. If the readings meet it, the
   kernel pair is the WP's last task (a `kernels/src/` module, rule 3's bar);
   if not, the WP records the decision not to build one and closes on its

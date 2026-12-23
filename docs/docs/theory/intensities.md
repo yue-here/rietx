@@ -60,10 +60,11 @@ correction {cite}`kissel1990` is applied on top of it, and reaches −1.3 e at
 uranium.
 
 Absorption edges are never interpolated across, since $f''$ jumps by nearly an
-order of magnitude across one grid interval at the Fe K edge. Within
-{{ NEAR_EDGE_EV }} eV of an edge the request is refused outright, because the
-true $f''$ there is the XANES of the compound, which no atomic table knows.
-Supply measured overrides instead.
+order of magnitude across one grid interval at the Fe K edge. A wavelength
+inside the interval that holds the edge is refused. The table's values are
+returned right up to that interval, and they are unreliable within a few tens
+of eV of the edge: the true $f''$ there is the XANES of the compound, which no
+atomic table knows. Supply measured overrides there.
 
 Dispersion is applied by default. It was opt-in through v0.6, so every number
 recorded in `docs/milestones/` up to and including that milestone was measured
@@ -252,6 +253,62 @@ cannot speak about. A genuinely mobile site can also sit above the bound
 honestly, a cavity cation or a superionic sublattice being the usual cases. A
 fit past it reports `BISO_UNUSUALLY_LARGE`.
 
+### A split site or one elongated atom
+
+A site disordered over a pair of positions $\pm\mathbf{d}/2$ from a centre,
+each half carrying a displacement tensor $U$, has the same first and second
+moments of its density as one atom at the centre with
+
+```{math}
+:label: int-split-moments
+
+U_{\mathrm{one}} \;=\; U + \tfrac{1}{4}\,\mathbf{d}\,\mathbf{d}^{\mathsf{T}}
+\qquad [\text{\AA}^2,\ \text{Cartesian}]
+```
+
+{source}`rietx.report.split_site.split_site_tests`
+
+so the two descriptions differ in the structure factor only from fourth order
+{cite}`bachmann1984`. Per reflection of spacing $D$ along $\mathbf{d}$ the
+site's amplitude ratio differs from 1 by
+$\cos x - e^{-x^2/2} \approx -x^4/12$ with $x = \pi d/D$. A cluster of $k$
+images about a centre takes the mean of $R\,U R^{\mathsf{T}} +
+\boldsymbol{\delta}\boldsymbol{\delta}^{\mathsf{T}}$ over the centre's
+site-symmetry operations, $\boldsymbol{\delta}$ each image's offset. Three
+images about a 3-fold axis carry a third moment too, which no harmonic atom
+does. Read the other way, an atom whose largest principal value
+$U_\parallel$ exceeds the mean $U_\perp$ of the other two allows a static split
+of at most $d = 2\sqrt{U_\parallel - U_\perp}$, if the thermal part along the
+split is no smaller than across it. The split halves are isotropic at
+$U_\perp$, so their second moment matches the atom's exactly only when the
+tensor is uniaxial; one with three different principal values leaves a second-order difference that the
+$\Delta\chi^2$ below carries too.
+
+The information matrix of $(d^2, U_\parallel)$ is singular at $d = 0$, since
+$F$ is even in $d$, so Hamilton's test {cite}`hamilton1965` does not apply.
+`Refinement.split_site_tests` predicts instead the $\chi^2$ a refit of the
+other description would reach, by one Gauss-Newton step from the matched
+values:
+
+```{math}
+:label: int-split-delta
+
+\Delta\chi^2 \;=\; \min_{\boldsymbol{\delta}}
+\bigl\lVert \mathbf{r}_{\mathrm{alt}} + J_{\mathrm{alt}}\,\boldsymbol{\delta} \bigr\rVert^2
+\;-\; \min_{\boldsymbol{\delta}}
+\bigl\lVert \mathbf{r} + J\,\boldsymbol{\delta} \bigr\rVert^2
+```
+
+{source}`rietx.report.split_site.split_site_tests`
+
+with $\mathbf{r}$ the fit's weighted residual, $\mathbf{r}_{\mathrm{alt}}$ the
+alternative's at the matched values, and $J$ and $J_{\mathrm{alt}}$ their
+Jacobians over the parameters the fit freed. Both steps keep each parameter
+inside its bounds. The fit takes the same step as the alternative, so a
+residual the fit left unconverged is not credited to the alternative. Ordinary ADPs never show that a site is ordered
+{cite}`senn2016`, so a $\Delta\chi^2$ near zero says only that the pattern
+cannot choose.
+
 ## Anomalous scattering and the powder average
 
 With dispersion on, Friedel's law dies in a non-centrosymmetric group:
@@ -294,6 +351,52 @@ with or without anomalous scattering, but for two different reasons, and
 {eq}`int-friedel` is what keeps one representative per Laue orbit the
 *correct* thing to enumerate, not an approximation.
 
+(int-per-line)=
+### One structure factor per emission line
+
+$f'$ and $f''$ belong to a wavelength, so each emission line $l$ has a structure
+factor of its own:
+
+```{math}
+:label: int-line-f2
+
+\langle |F|^2 \rangle_l \;=\;
+\Bigl|\sum_j \bigl(f_{0,j} + f'_j(\lambda_l)\bigr) S_j\Bigr|^2
++ \Bigl|\sum_j f''_j(\lambda_l)\, S_j\Bigr|^2,
+\qquad
+S_j = \mathrm{occ}_j \sum_m T_{jm}\, e^{2\pi i \mathbf{h}\cdot\mathbf{x}_{jm}}
+```
+
+{source}`rietx.crystallography.dispersion.resolve_lines`
+
+This is {eq}`int-friedel` at each line's $f'$ and $f''$, read from the table of
+{cite}`cromer1981`.
+
+$S_j$ and $f_{0,j}$ depend on the reflection alone, so a second line costs two
+more sums and no second pass over the atoms. The two lines of a Kα doublet are
+so close that $f'$ and $f''$ hardly move, and rietx gives such a line the
+primary's $|F|^2$. The cut-off is a difference of {{ LINE_SHARE_TOL_PC }} % of
+$Z$ in $f'$ or $f''$, for any element of the phase. Sharing below it moves a phase
+scale by at most 0.4 %, which is at most 0.1 wt % of a phase fraction (0.2 where two
+phases move in opposite directions), and a
+$B_\mathrm{iso}$ by at most 0.04 Å². The round robin on PbSO₄ {cite}`hill1992`
+found the $B_\mathrm{iso}$ of its X-ray refinements to scatter by at least
+0.3 Å². The
+bound is computed over $Z$ = 3 to 98 for the six Kα doublets, alone and in six
+host structures, and for a Kβ line at 14 % of its doublet. On a simulated
+pattern with 10 000 counts in its strongest peak nothing moves by 2 esd. The
+scale of Gd₂O₃ moves by 0.9 esd on Cu Kα, that of CoO by 0.6 and that of CeO₂
+by 0.1. Past the cut-off the line gets its own.
+
+A Cu Kβ line is past it for every element heavier than silicon. Ni is the
+extreme case, since its K edge lies between Cu Kα and Cu Kβ. The first shell of
+edges above Cu Kβ is close too: the Cu K edge is only 75 eV away, and the
+compound's own near-edge structure can move $f''$ there.
+
+A structure factor per line has been verified on simulated patterns. It is not
+yet validated, because no measured pattern with a declared Kβ line is among the
+test data.
+
 ## The magnetic structure factor
 
 A neutron carries a moment, so it scatters from the *magnetisation density* of
@@ -323,6 +426,12 @@ where $\mathbf{h}$ transforms by $R^{\mathsf T}$ and a tensor by $R U
 R^{\mathsf T}$. And $p$ is in fm, the unit the bound coherent scattering
 lengths of {ref}`sec-neutron-b` are tabulated in, so $p\,\mathbf{m}$ and $b$
 are commensurable and one phase scale multiplies both contributions.
+
+The Debye-Waller factor $T_j$ is the atom's nuclear isotropic one,
+$\exp(-B_j s^2)$ with the site's $B_\mathrm{iso}$. That the spin density vibrates as the
+nuclei do is an assumption, and almost all magnetic work makes it
+{cite}`izyumov1991` (pp. 265–266). A moment on an anisotropic site is refused,
+since the orbit sum has no per-image anisotropic factor.
 
 Only the component of $\mathbf{F}_m$ perpendicular to $\mathbf{Q}$ scatters
 {cite}`halpern1939`:
@@ -425,6 +534,11 @@ satellites measures them and a $\mathbf{k} = 0$ collinear one generally
 cannot; the report says which happened rather than quoting a number for both
 ({ref}`sec-magnetic-width`).
 
+Freeing a width $w$ beside a moment moves the moment. In the linear regime, with
+$\rho$ their correlation, the shift in units of the held fit's esd is
+$\rho/\sqrt{1-\rho^2}$ times $w/\sigma_w$: it measures how strongly the two are
+correlated, not whether the width is real.
+
 {source}`rietx.model.forward` (`phase_peaks`, `_width_block`)
 
 ### The dipole approximation
@@ -458,25 +572,65 @@ dipole amplitude is $[\langle j_0\rangle\,(L + 2S) + \langle j_2\rangle\,L] /
 $g = 2$, so a spin-only test cannot tell them apart. The output names which
 form was used per species, because a fit that does not say cannot be checked.
 
-Two rare-earth rows need a note. The row Brown's table labels Ce$^{2+}$ is a
-Ce$^{3+}$ calculation: it reproduces Freeman and Desclaux's Dirac-Fock Ce$^{3+}$
-values at Brown's own fit error, and they computed no Ce$^{2+}$
-{cite}`freeman1979`. So rietx keys it `Ce3+` and refuses `Ce2+` by name. Brown
-carries no Pr row of any charge, so Pr$^{3+}$ comes from an older fit with one
-exponential fewer {cite}`lisher1971`:
+Brown fitted {eq}`int-ff-dipole` over a stated range, $s \le$ {{ S_MAX_BROWN_3D_4D }} Å$^{-1}$
+for his 3d and 4d rows, {{ S_MAX_BROWN_ACTINIDE }} Å$^{-1}$ for the actinides and
+{{ S_MAX_BROWN_RARE_EARTH }} Å$^{-1}$ for the rare earths
+{cite}`brown2004`, and past it the fitted form is not a form factor: the
+$\langle j_2\rangle$ rows grow as $D s^2$, and Mn$^{2+}$ $\langle j_0\rangle$,
+whose third exponent is negative, reaches 1.01 at $s = 3$ Å$^{-1}$. So each of
+his rows is his formula up to $s_\text{end}$, then blended onto a free-ion
+curve computed for rietx on the row's own footing (Hartree-Fock for the 3d
+and 4d rows, Dirac-Fock for the rare earths and actinides
+{cite}`freeman1979,desclaux1978`):
 
 ```{math}
-:label: int-ff-lisher
+:label: int-ff-tail
 
-\langle j_0\rangle(s) = A e^{-a s^2} + B e^{-b s^2} + C,
+f(s) = (1 - w)\,f_\text{Brown}(s) + w\,f_\text{computed}(s),
 \qquad
-\langle j_2\rangle(s) = s^2\left[A e^{-a s^2} + B e^{-b s^2} + C\right].
+w = 10t^3 - 15t^4 + 6t^5,\quad
+t = \min\!\left(1, \max\!\left(0, \frac{s - s_\text{end}}{\Delta s}\right)\right).
 ```
 
-{source}`rietx.crystallography.magnetic.form_factor`
+{source}`rietx.crystallography.magnetic.form_factor.TAIL_BLEND_WIDTH`
 
-That fit is to non-relativistic Hartree-Fock values, while every other
-rare-earth row is a fit to Dirac-Fock ones. Its $\langle r^2\rangle$ is about
-10 % smaller than a Dirac-Fock Pr$^{3+}$'s would be, so its form factor falls
-off a little more slowly with $s$. `approximation_name` names the source
-wherever this row is in force.
+The blend is $\Delta s$ = {{ TAIL_BLEND_WIDTH }} Å$^{-1}$ wide. The weight $w$
+has zero first and second derivatives at both ends, so the
+curve stays smooth as a refined cell moves a reflection across the join. Some
+ions are served from a computed curve over the whole range instead: the
+high-charge 4d ions Ru$^{3+}$-Ru$^{6+}$, Rh$^{4+}$, Tc$^{4+}$,
+Mo$^{3+}$-Mo$^{5+}$ and Nb$^{4+}$ (Cowan's relativistic Hartree-Fock, the
+method Kobayashi, Nagao and Ito used for the 5d ions, here on the
+configuration average {cite}`cowan1981,kobayashi2011`); the neutral Mo, Tc, Ru, Rh and Pd
+atoms, since Brown's rows under those labels are singly charged ions' curves (Pd in the
+excited 4d$^9$5s $^3$D, as its 4d$^{10}$ ground state has no open shell to carry a moment);
+and
+Pr$^{3+}$ and Pu$^{3+}$ (Dirac-Fock, GRASP2018 {cite}`froesefischer2019`).
+Brown carries no Pr row, and the older Pr$^{3+}$ fit {cite}`lisher1971` is on a
+non-relativistic footing; his printed Pu$^{3+}$ rows are fits to the Pu$^{5+}$
+curve. Every computed curve is tabulated on $0 \le s \le$ {{ TABLE_S_MAX }} Å$^{-1}$ at
+{{ TABLE_STEP }} Å$^{-1}$ and read with a cubic spline, which errs by at most
+$4\times10^{-6}$ between the points. They are computed for rietx and not
+peer-reviewed, and `approximation_name` says so wherever one is in force.
+Past $s =$ {{ TABLE_S_MAX }} Å$^{-1}$ every row is refused.
+
+A free-ion curve is not a crystal's form factor at high $s$. Beyond about
+$s = 1.2$ Å$^{-1}$ the two part company, for every row, published or computed:
+
+- covalency spreads the magnetisation density onto the ligands; even a crude
+  model of it, a uniform 5 % radial expansion, moves the curve beyond
+  $s = 1.5$ Å$^{-1}$ by 8-93 % of its size (measured on the computed curves);
+- the dipole approximation drops the aspherical term $C_4\langle j_4\rangle$,
+  which for a pure $e_g$ or $t_{2g}$ density in a cubic field exceeds
+  $\langle j_0\rangle$ itself beyond $s \approx 0.3$-$0.8$ Å$^{-1}$ (5.5 times at
+  $s = 0.8$ for Ni$^{2+}$); only high-spin $d^5$ has no such term
+  {cite}`brown2004`;
+- no published measurement of a magnetic form factor found for this manual reaches past
+  $s = 1.157$ Å$^{-1}$ (iron metal {cite}`shull1962`).
+
+So the curves are numerically right to $s =$ {{ TABLE_S_MAX }} Å$^{-1}$, though out there they are a
+free-ion model. Little rests on it: past Brown's ranges $f^2$ is
+$6 \times 10^{-5}$ (Mn$^{2+}$) to $7 \times 10^{-3}$ (Nd$^{3+}$) of its
+low-angle value. A fit whose reflections pass a Brown row's range records it
+once per pattern, as the `info` row
+[`MAGNETIC_FORM_FACTOR_COMPUTED_TAIL`](../reference/diagnostics-refinement.md#magnetic_form_factor_computed_tail).

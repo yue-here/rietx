@@ -30,7 +30,7 @@ at the top of the Report tab, above "Fit diagnostics".
 
    | B: before (`main`) | A: after |
    |---|---|
-   | <img src="before-status-light.png" width="420"> | <img src="after-status-light.png" width="420"> |
+   | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/1522-screenshots/before-status-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/1522-screenshots/after-status-light.png" width="420"> |
 
 2. **What is the section called, and where does it sit?** It uses the row shape of
    the fit's own "Fit diagnostics": level, code (click for its explanation), the
@@ -47,7 +47,7 @@ at the top of the Report tab, above "Fit diagnostics".
 
    | Before (`main`), Report tab | After, Report tab |
    |---|---|
-   | <img src="before-report-light.png" width="420"> | <img src="after-report-light.png" width="420"> |
+   | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/1522-screenshots/before-report-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/1522-screenshots/after-report-light.png" width="420"> |
 
 <details>
 <summary>Dark theme, whole windows, and today's page</summary>
@@ -56,13 +56,13 @@ The red box marks the corner the status bar crops are cut from.
 
 | Before (`main`) | After |
 |---|---|
-| <img src="before-status-dark.png" width="420"> | <img src="after-status-dark.png" width="420"> |
-| <img src="before-report-dark.png" width="420"> | <img src="after-report-dark.png" width="420"> |
-| <img src="before-window-light.png" width="420"> | <img src="after-window-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/1522-screenshots/before-status-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/1522-screenshots/after-status-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/1522-screenshots/before-report-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/1522-screenshots/after-report-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/1522-screenshots/before-window-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/1522-screenshots/after-window-light.png" width="420"> |
 
 Today's page (plain `rietx gui`) gets the same section in its own Report tab, in that
 page's row style, and no count, since it has no status bar:
 
-<img src="today-page-report-light.png" width="640">
+<img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/1522-screenshots/today-page-report-light.png" width="640">
 
 </details>

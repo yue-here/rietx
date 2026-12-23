@@ -44,6 +44,7 @@ from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import Instrument, ProfileTCHZ
 from rietx.schemas.pattern import PatternData
+from rietx.schemas.peak_equation import PeakEquation
 from tests.test_schemas import make_lab6
 from tests.test_v02_core import ANALYTIC_FAMILIES, _lab_state
 
@@ -619,6 +620,54 @@ def test_the_width_census_declines_a_live_box():
     assert [d.code for d in refinement_width_diagnostics(measured, {0: ("LaB6", law)})] \
         == ["PEAK_WIDTH_LAW_MISMATCH"]
     assert _width_census_diagnostics(model, values, structure) == []
+
+
+def test_the_windows_grow_by_half_the_box_width_each_way():
+    """A box of width b spreads each line b/2 to either side, so the windows
+    the compile freezes and the ones ``window_sizing`` answers with both reach
+    exactly b/2 further than the boxless model's, to the grid's point.  The
+    box is wide and the grid fine, so 1 % of b/2 is several points."""
+    from rietx.model.forward import window_sizing
+
+    box, step = (4.0, 0.5), 0.005
+    tt = np.arange(10.0, 160.0, step)
+    grid = PatternData(two_theta=tt.tolist(), intensity=[1.0] * len(tt))
+    edges, halves = {}, {}
+    for key, declared in (("off", None), ("on", box)):
+        structure, ins = _neutron_state(declared)
+        table = ParameterTable(structure, ins)
+        model = compile_model(structure, ins, grid, mode="rietveld")
+        v = table.decode(table.x0())
+        ((win, _nodes, half),) = window_sizing(model, v)
+        edges[key] = {"compile": model.phases[0].win, "window_sizing": win}
+        halves[key] = half
+        pos = np.asarray(model.phase_peaks(0, v)[0][0])
+    grown = 0.5 * box_width(pos, *box)
+    assert np.allclose((halves["on"] - halves["off"])[0], grown, rtol=0.0, atol=1e-12)
+    for who, on in edges["on"].items():
+        off = edges["off"][who]
+        # windows the grid's ends do not clip
+        inner = (on[0, :, 0] > 0) & (on[0, :, 1] < len(tt)) & (off[0, :, 1] > off[0, :, 0])
+        assert inner.sum() >= 10
+        for side, outward in ((0, -1), (1, 1)):
+            moved = outward * (on[0, inner, side] - off[0, inner, side]) * step
+            assert np.max(np.abs(moved - grown[inner])) <= 1.001 * step, (who, side)
+
+
+@pytest.mark.parametrize("on", ["phase", "instrument"])
+def test_a_shift_equation_column_carries_the_box(on):
+    """A ``shift`` equation moves the line, and the box reads tan θ where the
+    line is drawn, so a column carrying ∂position alone is short with a live
+    box.  The exact form declines and the chain's column matches FD."""
+    structure, ins, pattern = _live_lab_state()
+    owner = structure.phases[0] if on == "phase" else ins
+    owner.peak_equations = [PeakEquation(
+        target="shift", expression="z0*cos(theta)",
+        coefficients={"z0": Parameter(value=0.02)})]
+    path = ("phases.0" if on == "phase" else "instrument") + ".peak_equations.0.z0"
+    model, table = _compiled(ins, structure, pattern, [path, *BOX])
+    assert model.box
+    _assert_columns_match_fd(model, table)
 
 
 def test_pawley_overlap_groups_read_the_box():

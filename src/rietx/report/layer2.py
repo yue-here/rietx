@@ -32,14 +32,18 @@ this module made either.
 from __future__ import annotations
 
 import math
+from typing import NamedTuple, get_args
 
 import numpy as np
 
+from .._nearmiss import check_choice
+from .._writer import ProjectInUseError
 from ..model.profiles.caglioti import SCHERRER_K, apparent_size_from_size_coefficient
 from ..schemas.common import Diagnostic
+from ..schemas.instrument import Geometry
 from ..schemas.results import RefinementResult
+from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
 from .schemas import (
-    BACKGROUND_ABSORPTION_NOTABLE,
     COLLECT_DATA_CONFIDENCE,
     IMPURITY_SHIFT_CAP,
     MIN_COEF_SIGNIFICANCE,
@@ -47,7 +51,6 @@ from .schemas import (
     REINDEX_MIN_FAR_REGIONS,
     SHIFT_PAIR_WINDOW_DEG,
     SHIFT_TICK_PROXIMITY_FWHM,
-    TEXTURE_IMPURITY_MARGIN,
     VALIDITY_RADIUS_FWHM,
     ActionKind,
     ExchangeFinding,
@@ -58,6 +61,7 @@ from .schemas import (
     RivalFit,
     SuggestedAction,
     TrendAnalysis,
+    UnidentifiedPhase,
     UnmatchedPeak,
     VerificationOutcome,
 )
@@ -114,6 +118,14 @@ _POSITION_ACTIONS_BY_GEOMETRY: dict[str, dict[str, tuple[ActionKind, str]]] = {
     },
 }
 
+#: a suggested path → the path whose freedom vetoes it (:func:`apply_strategy_
+#: veto`).  One direction only: the ruling holds the zero where the
+#: displacement is freed; whether a plan that frees the zero gains the
+#: displacement is #1409 item 8, unruled.
+_NOT_FREED_BESIDE: dict[str, str] = {
+    "instrument.zero_shift": "instrument.geometry.sample_displacement",
+}
+
 #: the map a caller with no geometry in hand gets — the Bragg-Brentano one,
 #: which is what every caller got before the keying existed
 _POSITION_ACTIONS = _POSITION_ACTIONS_BY_GEOMETRY["bragg_brentano"]
@@ -132,6 +144,17 @@ _WIDTH_ACTIONS: dict[str, tuple[ActionKind, str]] = {
 #: trend still standing at 7σ).
 _INSTRUMENT_WIDTH_PATHS = ["instrument.profile.u", "instrument.profile.v",
                            "instrument.profile.w"]
+
+
+def _shift_alternatives(geometry: str | None) -> list[ActionKind]:
+    """The calibration errors a wrong cell could be mistaken for, per geometry.
+
+    Every row of :data:`_POSITION_ACTIONS_BY_GEOMETRY` but the cell's, so a
+    geometry is never offered an aberration it does not model (WP-2004).
+    ``None`` keeps the Bragg-Brentano map, as in :func:`suggest_actions`.
+    """
+    rows = _POSITION_ACTIONS_BY_GEOMETRY.get(geometry or "", _POSITION_ACTIONS)
+    return [kind for kind, _path in rows.values() if kind != "refine_cell"]
 
 #: an unmatched observed peak this strong is worth proposing a phase for
 IMPURITY_SIGMA = 8.0
@@ -268,21 +291,51 @@ def compare_freed(restricted, full) -> FreedComparison:
     absolute in both fits.  The t-ratio is then right whichever model each
     fit started from.
 
+    ΔBIC charges the parameters ``full`` adds as stated
+    (``FreedComparison.n_charged``), whatever a stage held.  A stage that
+    finds a freed column flat holds it (``StageResult.held``) and drops it from
+    the solver's count, so charging the count would favour whichever fit held
+    a column by ln N_eff (WP-2018, pair C22).  A freed column ``full`` held is
+    listed in ``freed`` with no t-ratio.  A held moment component is the
+    exception, neither charged nor listed (:func:`_stage_held`).
+
     Issue #270 is why the pair travels together.  On four ~49 500-channel
     fits of one occupancy, raw-N ΔBIC read +36 to +211 while each fit's own
     esd put the occupancy within 0.76-1.89σ of zero (pre-1.6 esds: the
     run-sum factor, which #674 replaced).
 
     Raises :class:`ValueError` when the two fits are not nested: different
-    channel counts, intensities or modes, a path ``restricted`` frees that
-    ``full`` does not, nothing added, or a free count that moved by other than
-    the added paths (a Pawley intensity block whose reflection list changed).
+    channel counts, intensities or modes, a path ``restricted`` frees or held
+    that ``full`` neither frees nor held, nothing added, or a free count that
+    moved by other than the free paths (a Pawley intensity block whose
+    reflection list changed).
     """
     for name, ref in (("restricted", restricted), ("full", full)):
         if ref.result_ is None:
             raise RuntimeError(f"run a fit on the {name} refinement before comparing")
     held = {row.path: row.value for row in restricted.parameters()}
     return _freed_comparison(restricted.result_, held, full)
+
+
+def _stage_held(result: RefinementResult) -> list[str]:
+    """The columns ``result``'s last stage held although they had been freed.
+
+    ``StageResult.held``, and the runaway cell ``StageResult.cell_reset`` put
+    back and held for the second solve.  A cell put back after that solve
+    stayed free, so it is in the solver's count already and not here.
+
+    A held moment component is left out, so it is not charged.  Most are
+    directions no powder pattern determines, such as a uniaxial moment's
+    azimuth, and ``solve_magnetic`` does not charge those (WP-2018, Q14 as
+    amended on #2273).  It does charge the moment of a phase too weak to see,
+    which telling apart here needs that function's rank count.
+    """
+    if not result.stages:
+        return []
+    last = result.stages[-1]
+    free = {p.path for p in result.parameters if p.vary}
+    return [p for p in dict.fromkeys((*last.held, *(last.cell_reset or ())))
+            if p not in free and ".moment." not in p]
 
 
 def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
@@ -308,27 +361,42 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
             f"the fits ran in {restricted.mode!r} and {fr.mode!r} mode, so "
             "neither model is the other with parameters added")
     free_r = {p.path for p in restricted.parameters if p.vary}
+    free_f = {p.path for p in fr.parameters if p.vary}
     added = [p for p in fr.parameters if p.vary and p.path not in free_r]
-    dropped = sorted(free_r - {p.path for p in fr.parameters if p.vary})
+    # each model as stated: its free columns and those its last stage held
+    stated_r = free_r.union(_stage_held(restricted))
+    held_f = _stage_held(fr)
+    held_added = [p for p in held_f if p not in stated_r]
+    n_charged = len(free_f - stated_r) + len(held_added)
+    # a column the restricted fit held is one it states, so a fuller fit that
+    # never freed it is no superset: charging the added paths alone would
+    # favour the fit that held by ln N_eff
+    dropped = sorted(stated_r - free_f.union(held_f))
     if dropped:
         raise ValueError(
             f"not nested: the restricted fit frees {dropped[0]!r}"
             + (f" and {len(dropped) - 1} more" if len(dropped) > 1 else "")
+            + ("" if dropped[0] in free_r else " (its last stage held it)")
             + " and the fuller one does not")
     # the solver's own count, as compare_rivals takes it: ``parameters`` also
     # carries tied rows, which are not free columns
     n_added = fs.n_free_parameters - rs.n_free_parameters
-    if n_added <= 0 or not added:
+    if n_charged <= 0:
         raise ValueError(
             f"the fuller fit frees {fs.n_free_parameters} parameters against "
+            f"{rs.n_free_parameters}, and each one it adds the restricted fit "
+            "had freed and held, so there is nothing added to compare"
+            if added else
+            f"the fuller fit frees {fs.n_free_parameters} parameters against "
             f"{rs.n_free_parameters}, so there is nothing added to compare")
-    if n_added != len(added):
+    if n_added != len(free_f) - len(free_r):
         # only an off-table block moves the count without a path: a Pawley
         # intensity set whose reflection list the freed parameter changed
         raise ValueError(
-            f"the free count moved by {n_added} while {len(added)} paths were "
-            "added, so an off-table block changed size between the fits and "
-            "neither count is the parameters the fuller model added")
+            f"the free count moved by {n_added} while the free paths moved by "
+            f"{len(free_f) - len(free_r)}, so an off-table block changed size "
+            "between the fits and neither count is the parameters the fuller "
+            "model added")
 
     table = ParameterTable(full.structure, full.instrument)
     relative = table.anchored_dof_paths
@@ -336,15 +404,19 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
     # Candidates are the DOF's own coordinate rows, never any single-term
     # tie naming it: a user tie of another DOF onto this one is relative too
     through = {}
-    if any(p.path in relative for p in added):
-        ties = {row.path: row.tie for row in full.parameters()}
+    rows = {row.path: row for row in full.parameters()}
+    if any(p in relative for p in (*(q.path for q in added), *held_added)):
+        ties = {path: row.tie for path, row in rows.items()}
         for dof in relative:
             for path, _ in table._anchored_dofs[dof]:
                 tie = ties.get(path)
                 if (tie is not None and len(tie.terms) == 1
                         and tie.terms[0][0] == dof):
                     through.setdefault(dof, (path, tie.terms[0][1]))
-    values = {p.path: p.value for p in fr.parameters}
+    # a held column and its ties are not in the result (WP-1999); the working
+    # table stands where the fit left them
+    values = {path: row.value for path, row in rows.items()}
+    values.update((p.path, p.value) for p in fr.parameters)
 
     def held_at(p) -> float | None:
         if p.path not in relative:
@@ -386,6 +458,11 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
                                     esd=p.stderr, t_ratio=t,
                                     at_bound=p.at_bound,
                                     t_reason=t_reason(p, start)))
+    for path in held_added:
+        freed.append(FreedParameter(
+            path=path, held_at=held_at(rows[path]), value=values[path],
+            t_reason="the fuller fit's last stage held it "
+                     "(StageResult.held or cell_reset), so it did not refine"))
     # ``Statistics.chi2`` is reduced, over N − P, and the two P differ by
     # n_added: its ratio would carry (N − P_f)/(N − P_r), about −n_added of
     # ΔBIC at raw N.  delta_bic wants the sums.
@@ -394,14 +471,15 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
     ordered = _chi2_ordered(restricted, fr)
     short = _comparison_unconverged(
         restricted.status, fr.status, chi2_r, chi2_f, ordered,
-        where=[p.path for p in added])
+        where=[p.path for p in freed])
     return FreedComparison(
-        freed=freed, n_added=n_added, n_points=rs.n_points,
+        freed=freed, n_added=n_added, n_charged=n_charged,
+        n_points=rs.n_points,
         chi2_restricted=chi2_r, chi2_full=chi2_f,
         esd_inflation=rs.esd_inflation, n_effective=n_eff,
-        delta_bic=delta_bic(chi2_r, chi2_f, rs.n_points, n_added,
+        delta_bic=delta_bic(chi2_r, chi2_f, rs.n_points, n_charged,
                             n_effective=n_eff),
-        delta_bic_raw_n=delta_bic(chi2_r, chi2_f, rs.n_points, n_added),
+        delta_bic_raw_n=delta_bic(chi2_r, chi2_f, rs.n_points, n_charged),
         status_restricted=restricted.status, status_full=fr.status,
         chi2_ordered=ordered,
         n_identified=sum(1 for q in freed
@@ -577,9 +655,93 @@ def _trend_actions(trend: TrendAnalysis,
     return actions
 
 
+class _ImpurityEvidence(NamedTuple):
+    """What :func:`layer0_actions` counts before it words an impurity call."""
+
+    strong: list[UnmatchedPeak]     # strong, not inside a shifted region
+    foreign: list[UnmatchedPeak]    # of those, not matched by shift evidence
+    n_flank: int                    # rows over IMPURITY_SIGMA on a drawn flank
+    n_paired: int                   # strong rows paired with an unmatched_calc
+
+
+def _impurity_evidence(unmatched: list[UnmatchedPeak],
+                       attributions: list[RegionAttribution] | None = None,
+                       *, ticks: list[float] | None = None
+                       ) -> _ImpurityEvidence:
+    """The one computation behind ``add_impurity_phase`` (the tests are in
+    :func:`layer0_actions`'s docstring); :func:`unidentified_phase` and that
+    action both read it, so the numbers and the prose cannot disagree."""
+    atts = attributions or []
+    shifted_regions = [
+        a for a in atts
+        if any(c.kind == "position" and c.significant for c in a.coefficients)
+    ]
+    far_regions = [a for a in atts
+                   if any(f.code == "outside_validity_radius"
+                          for f in a.gate_failures)]
+    fwhms = [a.mean_fwhm for a in atts if a.mean_fwhm > 0]
+    fwhm_ref = float(np.median(fwhms)) if fwhms else 0.0
+    tick_arr = np.sort(np.asarray(ticks, dtype=float)) if ticks else None
+    ucalc = np.sort([u.two_theta for u in unmatched
+                     if u.kind == "unmatched_calc"])
+
+    def explained_by_shift(u: UnmatchedPeak) -> bool:
+        # a mispositioned peak leaves a derivative-shaped residual whose lobes
+        # sit up to ~1 FWHM outside the region, so the region is padded before
+        # the containment test
+        for a in shifted_regions:
+            pad = max(a.mean_fwhm, 0.05)
+            if a.two_theta_lo - pad <= u.two_theta <= a.two_theta_hi + pad:
+                return True
+        return False
+
+    def matches_shift_evidence(u: UnmatchedPeak) -> bool:
+        if tick_arr is not None and fwhm_ref > 0 and (
+                np.min(np.abs(tick_arr - u.two_theta))
+                <= SHIFT_TICK_PROXIMITY_FWHM * fwhm_ref):
+            return True
+        return bool(far_regions and len(ucalc) and (
+            np.min(np.abs(ucalc - u.two_theta)) <= SHIFT_PAIR_WINDOW_DEG))
+
+    strong = [u for u in _strong_unmatched(unmatched)
+              if not explained_by_shift(u)]
+    n_flank = sum(1 for u in unmatched
+                  if u.kind == "unmatched_obs"
+                  and u.height_over_sigma > IMPURITY_SIGMA
+                  and _on_drawn_flank(u))
+    foreign = [u for u in strong if not matches_shift_evidence(u)]
+    n_paired = sum(
+        1 for u in strong
+        if far_regions and len(ucalc)
+        and np.min(np.abs(ucalc - u.two_theta)) <= SHIFT_PAIR_WINDOW_DEG)
+    return _ImpurityEvidence(strong, foreign, n_flank, n_paired)
+
+
+def unidentified_phase(unmatched: list[UnmatchedPeak],
+                       attributions: list[RegionAttribution] | None = None,
+                       *, ticks: list[float] | None = None
+                       ) -> UnidentifiedPhase:
+    """Layer 0's impurity evidence as numbers (``FitReport.unidentified_phase``).
+
+    A projection of :func:`_impurity_evidence`, the computation
+    :func:`layer0_actions` words: ``present`` is exactly whether that
+    function emits ``add_impurity_phase`` for the same arguments, and
+    ``strongest_two_theta`` is the position its ``two_theta_range`` names.
+    """
+    ev = _impurity_evidence(unmatched, attributions, ticks=ticks)
+    if not ev.strong:
+        return UnidentifiedPhase(present=False, n_foreign=0, n_shift_matched=0)
+    worst = max(ev.foreign or ev.strong, key=lambda u: u.height_over_sigma)
+    return UnidentifiedPhase(
+        present=True, n_foreign=len(ev.foreign),
+        n_shift_matched=len(ev.strong) - len(ev.foreign),
+        strongest_two_theta=worst.two_theta)
+
+
 def layer0_actions(unmatched: list[UnmatchedPeak],
                    attributions: list[RegionAttribution] | None = None,
-                   *, ticks: list[float] | None = None
+                   *, ticks: list[float] | None = None,
+                   geometry: str | None = None
                    ) -> list[SuggestedAction]:
     """Actions justified by **model-free** evidence alone.
 
@@ -619,51 +781,16 @@ def layer0_actions(unmatched: list[UnmatchedPeak],
     :data:`IMPURITY_SHIFT_CAP` with ``reindex_or_recheck_cell`` first among
     the alternatives: on that evidence a phantom phase is the less likely
     reading (the confident-wrong-singleton rule applied to impurity calls).
+    ``geometry`` picks the calibration errors listed after it
+    (:func:`_shift_alternatives`).
     """
-    atts = attributions or []
-    shifted_regions = [
-        a for a in atts
-        if any(c.kind == "position" and c.significant for c in a.coefficients)
-    ]
-    far_regions = [a for a in atts
-                   if any(f.code == "outside_validity_radius"
-                          for f in a.gate_failures)]
-    fwhms = [a.mean_fwhm for a in atts if a.mean_fwhm > 0]
-    fwhm_ref = float(np.median(fwhms)) if fwhms else 0.0
-    tick_arr = np.sort(np.asarray(ticks, dtype=float)) if ticks else None
-    ucalc = np.sort([u.two_theta for u in unmatched
-                     if u.kind == "unmatched_calc"])
-
-    def explained_by_shift(u: UnmatchedPeak) -> bool:
-        # a mispositioned peak leaves a derivative-shaped residual whose lobes
-        # sit up to ~1 FWHM outside the region, so the region is padded before
-        # the containment test
-        for a in shifted_regions:
-            pad = max(a.mean_fwhm, 0.05)
-            if a.two_theta_lo - pad <= u.two_theta <= a.two_theta_hi + pad:
-                return True
-        return False
-
-    def matches_shift_evidence(u: UnmatchedPeak) -> bool:
-        if tick_arr is not None and fwhm_ref > 0 and (
-                np.min(np.abs(tick_arr - u.two_theta))
-                <= SHIFT_TICK_PROXIMITY_FWHM * fwhm_ref):
-            return True
-        return bool(far_regions and len(ucalc) and (
-            np.min(np.abs(ucalc - u.two_theta)) <= SHIFT_PAIR_WINDOW_DEG))
-
-    strong = [u for u in _strong_unmatched(unmatched)
-              if not explained_by_shift(u)]
+    ev = _impurity_evidence(unmatched, attributions, ticks=ticks)
+    strong, foreign, n_flank = ev.strong, ev.foreign, ev.n_flank
     if not strong:
         return []
-    n_flank = sum(1 for u in unmatched
-                  if u.kind == "unmatched_obs"
-                  and u.height_over_sigma > IMPURITY_SIGMA
-                  and _on_drawn_flank(u))
     flank_note = (f"  ({n_flank} further unmatched peak(s) sit unresolved on "
                   f"the flank of a calculated peak and are not counted here: "
                   f"see UnmatchedPeak.flank.)" if n_flank else "")
-    foreign = [u for u in strong if not matches_shift_evidence(u)]
     n_matched = len(strong) - len(foreign)
 
     if foreign:
@@ -690,10 +817,7 @@ def layer0_actions(unmatched: list[UnmatchedPeak],
             two_theta_range=(worst.two_theta, worst.two_theta))]
 
     worst = max(strong, key=lambda u: u.height_over_sigma)
-    n_paired = sum(
-        1 for u in strong
-        if far_regions and len(ucalc)
-        and np.min(np.abs(ucalc - u.two_theta)) <= SHIFT_PAIR_WINDOW_DEG)
+    n_paired = ev.n_paired
     return [SuggestedAction(
         kind="add_impurity_phase",
         confidence=IMPURITY_SHIFT_CAP,
@@ -707,8 +831,8 @@ def layer0_actions(unmatched: list[UnmatchedPeak],
                    f"zero/displacement error displaces every line and "
                    f"manufactures exactly this signature, so re-check the "
                    f"cell before adding a phase" + flank_note),
-        alternatives=["reindex_or_recheck_cell", "refine_zero_shift",
-                      "refine_sample_displacement"],
+        alternatives=["reindex_or_recheck_cell",
+                      *_shift_alternatives(geometry)],
         two_theta_range=(worst.two_theta, worst.two_theta))]
 
 
@@ -783,7 +907,9 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
 #: background over any of the last three *hides* it while improving every
 #: statistic.  The evidence cannot separate them, so
 #: this direction is never a confident call (the never-a-confident-wrong-
-#: singleton rule; ``add_impurity_phase`` rides in ``alternatives``).
+#: singleton rule; ``add_impurity_phase`` rides in ``alternatives``, and so do
+#: the two sample-width kinds, since a Lorentzian width is theirs to carry:
+#: ``refine_profile_widths`` frees the Gaussian U, V, W only).
 BACKGROUND_INCREASE_CAP = 0.6
 
 
@@ -830,7 +956,7 @@ def background_actions(background) -> list[SuggestedAction]:
     out: list[SuggestedAction] = []
     if too_flexible(background):
         over = sum(1 for r2 in (background.absorption or {}).values()
-                   if r2 >= BACKGROUND_ABSORPTION_NOTABLE)
+                   if r2 >= BACKGROUND_ABSORPTION_GUARD)
         out.append(SuggestedAction(
             kind="decrease_background_flexibility",
             confidence=round(min(0.85, float(background.worst_absorption)), 3),
@@ -840,7 +966,7 @@ def background_actions(background) -> list[SuggestedAction]:
                 f"{background.worst_absorption_path} "
                 f"({over} of {len(background.absorption or {})} screened "
                 f"structural parameters over "
-                f"{BACKGROUND_ABSORPTION_NOTABLE:.0%}), so that parameter is "
+                f"{BACKGROUND_ABSORPTION_GUARD:.0%}), so that parameter is "
                 f"substitutable with the background rather than measured "
                 f"against it.  This is the failure mode that improves every "
                 f"statistic while it biases: ADPs up, scales and hence QPA "
@@ -868,12 +994,18 @@ def background_actions(background) -> list[SuggestedAction]:
                 f"broader than the drawn profile produce exactly this "
                 f"signature, and a background bent over any of them *hides* "
                 f"it while improving every statistic — so check the "
-                f"between-peak shape before adding flexibility.  A hump is "
+                f"between-peak shape before adding flexibility.  A misfit "
+                f"that decays away from each line, on both sides, is line "
+                f"tails, and points at the profile's Lorentzian width, which "
+                f"the sample size and strain terms carry; a hump is broad and "
+                f"ignores where the lines are.  A hump is "
                 f"declared as instrument.extra_components = "
                 f"[HumpComponent(...)], which the plans then free; if you "
                 f"add it anyway, read any QPA from the result as fractions of "
                 f"the crystalline content you did model"),
-            alternatives=["add_impurity_phase"]))
+            alternatives=["add_impurity_phase",
+                          "refine_sample_size_broadening",
+                          "refine_sample_strain_broadening"]))
     return out
 
 
@@ -960,8 +1092,8 @@ def note_background_crosstalk(actions: list[SuggestedAction], background
     return actions
 
 
-def reindex_action(attributions: list[RegionAttribution]
-                   ) -> SuggestedAction | None:
+def reindex_action(attributions: list[RegionAttribution],
+                   *, geometry: str | None = None) -> SuggestedAction | None:
     """The position-family pointer, emitted on widespread validity failure.
 
     One emitter for both branches (WP-1054): before it, the condition lived in
@@ -984,7 +1116,8 @@ def reindex_action(attributions: list[RegionAttribution]
     saturates (measured: 0.03° fitted where the true displacement is 0.18°).
     And the same signature is produced by a wrong cell *and* by a gross
     zero/displacement error, so the action carries the whole family — the
-    calibration candidates ride in ``alternatives`` and the rationale says the
+    calibration candidates of ``geometry`` ride in ``alternatives``
+    (:func:`_shift_alternatives`) and the rationale says the
     data has not chosen.  Re-indexing is still the safe *first* member:
     ``index_pattern`` searches under its own shift allowance
     (``INDEX_SHIFT_ALLOWANCE``), so a calibration offset does not poison it.
@@ -1020,7 +1153,7 @@ def reindex_action(attributions: list[RegionAttribution]
             f"read best_or_none() — it returns None rather than a cell "
             f"whenever the evidence does not choose one (the agent skill §7d)"),
         parameter_paths=["phases.*.cell.*"],
-        alternatives=["refine_zero_shift", "refine_sample_displacement"])
+        alternatives=_shift_alternatives(geometry))
 
 
 def cap_texture_crosstalk(actions: list[SuggestedAction],
@@ -1035,7 +1168,8 @@ def cap_texture_crosstalk(actions: list[SuggestedAction],
     R²=0.66 that outranked the impurity call at 0.40.  When strong unmatched
     observed peaks coexist with a texture detection, the detection therefore
     cannot outrank the impurity action that likely feeds it: its confidence is
-    capped :data:`TEXTURE_IMPURITY_MARGIN` below the impurity call, the
+    capped at the impurity call's, and the tie keeps the emission order, which
+    puts the impurity first (``report._stamped`` sorts stably).  The
     mechanism is stated in the rationale, and the analysis itself is annotated
     (``TextureAnalysis.caveat``).  The evidence — axis, r, R² — is preserved
     untouched; only the verdict layer moves.
@@ -1054,11 +1188,11 @@ def cap_texture_crosstalk(actions: list[SuggestedAction],
             f"impurity can manufacture exactly this texture signature")
     for t in detected:
         t.caveat = note
-    cap = round(max(impurity.confidence - TEXTURE_IMPURITY_MARGIN, 0.0), 3)
+    cap = impurity.confidence
     for action in actions:
-        if action.kind == "refine_preferred_orientation" and action.confidence > cap:
+        if action.kind == "refine_preferred_orientation" and action.confidence >= cap:
             action.confidence = cap
-            action.rationale += ("; capped below add_impurity_phase — " + note)
+            action.rationale += ("; ranked after add_impurity_phase — " + note)
             if "add_impurity_phase" not in action.alternatives:
                 action.alternatives = (["add_impurity_phase"]
                                        + list(action.alternatives))
@@ -1113,7 +1247,9 @@ def suggest_actions(attributions: list[RegionAttribution],
                     ticks: list[float] | None = None,
                     geometry: str | None = None,
                     wavelength: float | None = None,
-                    axial_off: bool = False) -> list[SuggestedAction]:
+                    axial_off: bool = False,
+                    capillary_offsets_held: bool = False
+                    ) -> list[SuggestedAction]:
     """Build the typed action list from Layers 0-1.
 
     ``geometry`` picks the position-action map (:data:`_POSITION_ACTIONS_BY_
@@ -1134,6 +1270,11 @@ def suggest_actions(attributions: list[RegionAttribution],
     (:func:`.layer1.nominal_axial_columns`, WP-2054).  Only a positive one then
     counts, since a negative one asks for less asymmetry than a model that
     draws none, and the rationale says the apertures are 0.
+
+    ``capillary_offsets_held`` says the capillary states no goniometer radius,
+    so its two offsets are locked.  The offset is still a possible cause and
+    one stated number opens it, so the action stands and its rationale names
+    the field (WP-2004).
     """
     actions: list[SuggestedAction] = []
     by_obs = {t.observable: t for t in trends}
@@ -1142,6 +1283,13 @@ def suggest_actions(attributions: list[RegionAttribution],
 
     if "position" in by_obs:
         actions += _trend_actions(by_obs["position"], position_actions, "deg")
+        if capillary_offsets_held:
+            for action in actions:
+                if action.kind in ("refine_capillary_offset_along_beam",
+                                   "refine_capillary_offset_across_beam"):
+                    action.rationale += (
+                        "; held until instrument.geometry.goniometer_radius_mm "
+                        "is set, so set it if you know the diffractometer's")
     if "width" in by_obs:
         width_actions = _trend_actions(by_obs["width"], _WIDTH_ACTIONS, "deg",
                                        wavelength=wavelength)
@@ -1204,13 +1352,14 @@ def suggest_actions(attributions: list[RegionAttribution],
             two_theta_range=(min(a.two_theta_lo for a in low),
                              max(a.two_theta_hi for a in low))))
 
-    actions += layer0_actions(unmatched, attributions, ticks=ticks)
+    actions += layer0_actions(unmatched, attributions, ticks=ticks,
+                              geometry=geometry)
 
     # regions that failed the validity radius: the model is far enough off that
     # linearising is wrong — say so instead of proposing a small correction.
     # One emitter with the abstained branch (WP-1054; the shared condition and
     # its history are in reindex_action's docstring).
-    reindex = reindex_action(attributions)
+    reindex = reindex_action(attributions, geometry=geometry)
     if reindex is not None:
         actions.append(reindex)
 
@@ -1219,7 +1368,8 @@ def suggest_actions(attributions: list[RegionAttribution],
 
 
 def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
-                        free_paths: list[str] | None = None
+                        free_paths: list[str] | None = None,
+                        geometry: str | None = None
                         ) -> list[SuggestedAction]:
     """Mark actions the staged plan already covers.  **The engine wins.**
 
@@ -1229,8 +1379,26 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
     *why* the engine thinks the misfit is explained.  A path the plan frees
     and a ``turn_off`` then fixes (WP-2208) is not refined by it: the last
     stage glob to match decides, the order ``staged.fixed_at_end`` reads.
+
+    A third veto keeps a suggestion from freeing what the plan's own choice
+    rules out (#1405's review): the zero shift is not freed beside a specimen
+    displacement this refinement frees.  On Bragg-Brentano a constant zero
+    shift and the displacement's cos θ shift are near-degenerate (Rowles
+    2021; McCusker et al. 1999, the comment on ``_GEOMETRY_SWAPS``), so the
+    zero stays at the instrument's value; a zero that is wrong is calibrated
+    on a standard (``lab_calibrate``), not freed beside the displacement on
+    the sample.  ``geometry`` is the declared ``Geometry.kind``;
+    a plan's glob counts only on ``bragg_brentano``, the one geometry whose
+    table can free the displacement, while ``free_paths`` is the table's
+    own answer and needs no geometry.  A ``geometry`` that is no
+    ``Geometry.kind`` is refused before any work, since a misspelt one would
+    leave the plan's glob unread in silence.
     """
     import fnmatch
+
+    if geometry is not None:
+        check_choice("geometry", geometry,
+                     get_args(Geometry.model_fields["kind"].annotation))
 
     stages = list(getattr(plan, "stages", []))
     free = set(free_paths or [])
@@ -1248,6 +1416,9 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
                 last = False
         return last
 
+    def frees(path: str) -> bool:
+        return path in free or (geometry == "bragg_brentano" and planned(path))
+
     for action in actions:
         for path in action.parameter_paths:
             if planned(path):
@@ -1255,6 +1426,16 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
                 break
             if any(fnmatch.fnmatchcase(f, path) for f in free):
                 action.vetoed_by = f"already free in this refinement ({path})"
+                break
+            partner = _NOT_FREED_BESIDE.get(path)
+            if partner is not None and frees(partner):
+                action.vetoed_by = (
+                    f"not freed beside {partner}, which this refinement "
+                    "frees: on Bragg-Brentano a constant zero shift and the "
+                    "displacement's cos θ shift are near-degenerate, so the "
+                    "zero stays at the instrument's value; if that value is "
+                    "wrong, calibrate it on a standard (the lab_calibrate "
+                    "plan)")
                 break
     return actions
 
@@ -1281,14 +1462,16 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
             observed_delta_chi2=0.0, accepted=False,
             reason="action carries no refinable parameter paths")
 
-    # read before the trial: without a history it runs in place, and the
-    # values the restricted fit held are then gone
+    # a row the caller fixed is not freed by the trial, which honours the
+    # settings it copies: a literal naming one is refused (WP-2341, A9)
+    refinement._refuse_fixed_scan(action.parameter_paths, "a verify trial")
     restricted = refinement.result_
     held = {row.path: row.value for row in refinement.parameters()}
-    # ``_trial`` is ``branch()`` here, and marks the branch as the package's,
-    # so its stage computes no automatic profile interval (WP-2002).  In place,
-    # the stage is the caller's working state afterwards, and computes one.
-    trial = refinement._trial() if refinement.history is not None else refinement
+    # ``_trial`` is ``branch()`` where there is a history and a copy of the
+    # models where there is none, so the caller's working state is never the
+    # trial's (WP-2341, A9), and marks the tree as the package's, so its stage
+    # computes no automatic profile interval (WP-2002)
+    trial = refinement._trial()
     stage = Stage(f"verify:{action.kind}", list(action.parameter_paths))
     try:
         # ``telemetry=False``: this is a trial the *package* runs, one per
@@ -1300,6 +1483,8 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
         # switched off (``Refinement._plan_settings``, WP-2002 B1)
         result = trial.run_stage(data, stage, telemetry=False,
                                  **trial._plan_settings)
+    except ProjectInUseError:
+        raise                 # nothing was tried, so nothing is rejected
     except Exception as exc:  # a failed trial is a rejection, not a crash
         return VerificationOutcome(
             kind=action.kind, predicted_delta_chi2=action.expected_delta_chi2,
@@ -1311,7 +1496,7 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     passes = observed > min_improvement * abs(before)
     try:
         comparison = _freed_comparison(restricted, held, trial)
-    except ValueError:      # nothing newly freed, or a stage hold moved
+    except ValueError:      # nothing added: each path was already free or held
         comparison = None
     ordered = _chi2_ordered(restricted, result)
     accepted, short = _judged(passes, restricted.status, result.status, ordered,
@@ -1358,11 +1543,9 @@ def _rival_trial(refinement):
     :meth:`~rietx.refine.Refinement._trial`: ``branch()`` where there is a
     history to branch (the default once a fit has run), and a fresh
     ``Refinement`` over copies of the same models, carrying the same ties,
-    variables and holds, where the caller disabled history.
-    :func:`predict_then_verify` can fall back to running in place because it
-    runs *one* trial and judges it by χ²; two rivals run in place would start
-    the second from the first's converged state and leave the caller standing
-    on it.
+    variables and settings, where the caller disabled history.  Two rivals
+    run in place would start the second from the first's converged state and
+    leave the caller standing on it.
     """
     return refinement._trial()
 
@@ -1434,12 +1617,16 @@ def compare_rivals(refinement, data, finding: "ExchangeFinding | tuple[str, str]
                 "on a calibrant, widen the window, measure a standard), not "
                 f"by a swap; nulls are defined for {sorted(NULL_IDENTITY)}")
 
+    # each member is freed in one fit and set at its null in the other, so a
+    # member the caller fixed cannot take part (WP-2341, A9)
+    refinement._refuse_fixed_scan(pair, "a rival comparison")
     fits = []
     for freed, other in (pair, pair[::-1]):
         trial = _rival_trial(refinement)
-        trial.set_vary([other], False)
+        # pinned on its own row, never by the setting the models carry, and
+        # the stage frees ``freed`` as any stage frees a row left to the plan
+        trial._pin([other])
         trial.set_values({other: NULL_IDENTITY[other]})
-        trial.set_vary([freed], True)
         result = trial.run_stage(data, Stage(f"rival:{freed}", [freed]),
                                  telemetry=False,   # a trial, not a run
                                  # the caller's fit's plan settings (WP-2002)

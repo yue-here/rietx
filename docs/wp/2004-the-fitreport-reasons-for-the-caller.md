@@ -1,9 +1,9 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: ⬜
+Milestone: generality · Status: 🔄 2026-12-23 — five more report constants are settled (PR #2555) and the Le Bail gap stops once its ratio has settled (PR #2563); 57 of ours still wait (`2004-batch/rows.json` says for what); an agent round and the batch to the maintainer are next
 Track: The audits
 Depends on: 2002, 2003
-Priority: P2 2026-10-26 — 2003 ruled its batch (its width-growth ruling is in Inherited); 2003 is still open, so the bump waits on its demotions landing
+Priority: P2 2026-12-20 — the inventory is in `2004-batch/`; the tiering and the batch to the maintainer are next, and the version bump waits on this WP's own demotions
 
 ## Goal
 
@@ -24,7 +24,7 @@ constants.
 confident wrong singleton" is right and stays. Its four gates are the question: resolvability
 on the scale-normalised Gram, a 0.4·FWHM validity radius, local-χ²_red significance, and
 share-based global maturity. `report/schemas.py` carries 18 `ActionKind` members, 4
-`GateCode`s, 3 `AbstentionKind`s, and `THRESHOLDS_VERSION = "1.12"` (~line 270) over a
+`GateCode`s, 3 `AbstentionKind`s, and `THRESHOLDS_VERSION = "1.12"` (~line 270; *1.16 on 2026-12-20, and the 1.15 bump already carried 2003's two removals, so the bump this WP owes carries its own demotions only*) over a
 block of constants, some of which (`WIDTH_GROWTH_*` in `sequential.py`) belong to 2003's
 seam. ΔBIC's effective sample size N/f² (~lines 255–262) is rietx's own under a cited
 statistic: tier the statistic 2 and the threshold on its own evidence.
@@ -66,6 +66,47 @@ open under the same track; neither tiers a gate.
 
 ### Inherited
 
+- **2026-12-22, from the issue triage (#2456, a bug): the wrong-cell suggestion prints a fitted
+  offset as a lower bound, and it is not one.** `reindex_or_recheck_cell` (`layer2.py`,
+  `reindex_action`) counts the misfitting regions that fail `outside_validity_radius` and prints
+  "the worst measures ≥N×FWHM — a lower bound". On the reporter's held neutron pattern, whose cell
+  was right, N was 57032587. It came from two regions at 156-162° that fail `gram_condition` as
+  well, with a position coefficient of 6.9e7 ± 3e8.
+  *Checked against the tree at cd0d18090* (Windows, `[dev]`) with planted errors on
+  the LaB₆ fixture of `tests/test_fitreport_layers.py`:
+
+  | planted | misfitting | far | far and ill-conditioned | fitted above the true offset, well- / ill-conditioned |
+  |---|---|---|---|---|
+  | cell × 1.004 | 15 | 8 | 6 | 0 of 2 / 0 of 6 |
+  | cell × 1.002 | 15 | 12 | 8 | not read |
+  | cell × 1.001 | 15 | 10 | 7 | 3 of 3 / 7 of 7 |
+  | zero 0.05° | 15 | 10 | 6 | 3 of 4 / 6 of 6 |
+  | zero 0.1° | 15 | 13 | 8 | 3 of 5 / 6 of 8 |
+
+  The issue offers two fixes. Leaving the ill-conditioned regions out of the count would silence
+  the suggestion in all five rows, where the planted error is real. Counting them and quoting the
+  well-conditioned regions alone still prints a false bound: at cell × 1.001 those three read 0.98,
+  1.99 and 3.73 FWHM where the truth is 0.65, 0.73 and 0.80. The docstring's saturation (0.03°
+  fitted for 0.18°) holds on the × 1.004 row only.
+  **Settled by Claude 2026-12-22** under the 2026-11-22 delegation on report text, checked blind
+  (the picks agreed): the count stays as it is and the sentence prints no offset. It says how many
+  regions have a *fitted* offset beyond 0.4·FWHM. Each region's coefficient, esd and gate failures
+  are already on `report.attribution`. The alternatives were the issue's two. The same change
+  corrects the claim in `reindex_action`'s docstring and in the skill row
+  `references/abstention.md` § `outside_validity_radius` ("the offset is a lower bound"), with its
+  two copies. `abstention_flavour` (`layer1.py`) prints no number and shares the count, so it stays.
+  **Not fixed by this:** the reporter's right-cell fit still gets the suggestion. That is a false
+  firing of the count rule, and it is evidence for class G of this WP's batch
+  (`REINDEX_MIN_FAR_FRACTION`, `REINDEX_MIN_FAR_REGIONS`), which goes to the maintainer. PR #2455
+  (open) edits the same function's `alternatives`, so build on it.
+
+- **2026-12-19, from [2392](2392-approval-and-auto-modes.md) (an agent trial): three places the
+  report slowed an agent.** The summary says "81 observed peak(s) match no reflection", and most
+  of those rows are points on one broad hump near 5° 2θ. The lines that named the missing phase
+  were buried among them, and both agents ran their own peak search. `rx.report.compare_freed`
+  given two results raises `AttributeError: 'RefinementResult' object has no attribute 'result_'`,
+  where it wants refinements. `UnmatchedPeak.flank` is `None` on `unmatched_calc` rows, and skill
+  rule 10 writes `flank.on_flank` without saying so.
 - **2026-12-04, from WP-2334 (a pattern with no counts is refused by name): a
   Layer-0 region with no counts reports a local Rwp of 0.0.** `report/layer0.py`
   (`build_layer0`, the `local_rwp = ... if denom > 0 else 0.0` line) gives a region
@@ -125,6 +166,10 @@ open under the same track; neither tiers a gate.
   *2026-12-08, from the issue triage (#2105):* the cap's empty state moves to WP-2348, which
   reworks the same lines of `analyse_strain`'s verdict step on a planted-anisotropy fixture.
   Tick it here when WP-2348 lands; the reference-page split above stays here.
+  *2026-12-09, WP-2348:* done. A zero width along a quotable direction now leaves
+  `StrainAnalysis.anisotropy` and both hkl fields `None`, and the 10⁶ cap is gone.
+  Where the zero came from a refined Y holding the specimen's strain, the arm reads
+  the whole tanθ width instead (`instrument_y_included`).
 
 - **From WP-2002 (2026-10-23, 8th session, PR #1113): two loose ends of the review.** (1) `docs/docs/reference/refinement.md`'s § Held parameters describes the start-of-stage hold and the release, never the collapse restore that `StageResult.collapsed` now records; three sentences there pushed the built twin to 50 279 characters, over `tests/test_manual.py`'s 50 000 cap, so the page needs splitting before the collapse can be explained on it. (2) `strategy.suggest.SUGGEST_SEED_ROUGHNESS` and `SUGGEST_SEED_STEPHENS` are aliases of `strategy.staged.ROUGHNESS_SEED` and `STRAIN_SEED_PPM` since B14's lift, yet keep rows of their own: the roughness one on `UNAUDITED_BASELINE`, the Stephens one at tier 3 repeating its source's evidence. They seed a suggestion's verify probe, whose own start was never measured; tier them as the probe's, or fold each into its source's row.
 - **From WP-2002 (2026-10-23, 8th session, PR #1113): 2002's rows settled.** The holds the report's rival fits run are settled; `StageResult.collapsed` now tells a collapse restore from a start-of-stage hold, which `PHASE_UNCONSTRAINED`'s message could use. This WP still waits on 2003.
@@ -177,6 +222,15 @@ open under the same track; neither tiers a gate.
   background's bulge above its own hull read 2.3 / 9.8 / 41 / 82 %. Not re-run
   here.
 
+- **2026-12-22, from WP-1998 at its close (found by WP-2102, 2026-11-05): Layer 2 can suggest a
+  parameter the intensity mode force-fixes.** `layer2.py` offers `refine_scale`
+  (`phases.*.scale`) and `refine_biso` (`phases.*.atoms.*.biso`) from an intensity trend, and
+  nothing in `report/` reads the mode's holds. In a Le Bail or Pawley fit both paths are held, so
+  freeing either moves nothing. On 2026-11-05 a Le Bail fit of `two_patterns[0]`
+  (`tests/test_multi_histogram.py`, Rwp 0.042) offered both. At `d3ee6cddd` that fit offers
+  neither, and nor did eleven variants of its plan and mode, so a test has to plant the trend. It
+  is the sibling of the displacement task below, which is keyed by geometry.
+
 ## Non-goals
 
 - The holds the rival fits run: 2002.
@@ -187,7 +241,7 @@ open under the same track; neither tiers a gate.
 
 ## Tasks
 
-- [ ] Inventory: one row per gate, action kind, abstention kind, template and constant
+- [x] Inventory: one row per gate, action kind, abstention kind, template and constant
       under `THRESHOLDS_VERSION`, with what it withholds or asserts and what the caller
       sees without it.
 - [ ] Tier each row per part; for the three quoted screens, open the paper and record
@@ -204,7 +258,7 @@ open under the same track; neither tiers a gate.
       in; the eval fixtures that pin the version updated in the same commit.
 - [ ] Goldens re-pinned only if no further from reference; the FAP report golden and the
       slow NAC golden regenerated once, on the final tree.
-- [ ] A refused `allow` is reported, never dropped (ruled by the maintainer 2026-10-24,
+- [x] A refused `allow` is reported, never dropped (ruled by the maintainer 2026-10-24,
       `docs/milestones/generality.md` § The rule, clause 4). A caller's `levels=` map keeps
       errors unlowerable, but today an `allow` on a diagnostic raised as an error is ignored
       in silence. `schemas.results.diagnostic_view` gives that row `override=None`, and
@@ -215,6 +269,20 @@ open under the same track; neither tiers a gate.
       (Rwp > 0.8 on a well-fitted pattern averaging under about 1.6 counts a channel,
       inferred) is that code's threshold, which WP-2005 owns.
 - [ ] Tests + PNGs; the fast count moved by exactly the tests added.
+- [x] `layer2.py`'s impurity-cap action (~713) and `reindex_or_recheck_cell` (~1022) name
+      `refine_sample_displacement` among their alternatives on every geometry, a parameter
+      force-fixed outside Bragg-Brentano (found by the inventory, 2026-12-20). Key them by
+      geometry as `_POSITION_ACTIONS_BY_GEOMETRY` is, once Mike's PR #2248 (same file) lands.
+- [x] The batch summary's half of task 8: `diagnostics_summary` counted a refused word as
+      "set by levels=" and said nothing of the refusal. The new public field is
+      `DiagnosticsSummary.refused: dict[str, str]`, code to refused word (Yue, 2026-12-22,
+      "go on all", on option (a) of the 2026-12-20 entry's question).
+- [ ] #2456: `reindex_or_recheck_cell` prints no fitted offset; the "lower bound" claim goes from
+      the docstring and the skill row (Inherited, 2026-12-22). A test plants one ill-conditioned
+      far region and reads the sentence.
+- [x] The report's Le Bail gap is measured on a settled partition, and `LEBAIL_GAP_CYCLES` is
+      removed (2026-12-23, from the inventory's route: a stated-bar test on a heavily
+      overlapped pattern, which the five cycles failed).
 - [ ] Skill: none here. List each `references/judging.md` (5 546 words) and
       `diagnostics-reading.md` row that names a demoted gate, for 2008 (DESIGN.md § Rules,
       3; the record § Decisions, the skill's role).
@@ -239,6 +307,408 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-23 (later) — the Le Bail gap stops once its ratio has settled (ghostshift runner, PR #2563)
+
+The entry below ran the comparison until every free peak height had settled. That took 187-250 s on
+a pattern of 2 900 reflections, longer than the rest of the report (123 s). The report prints one
+ratio from it, to two decimals at most. It now stops once that ratio has settled, in 26-39 % of the
+time, and the ratio was within 0.5 % of the settled value on every pattern traced.
+
+**Done.**
+- `CompiledModel.lebail_update(misfit_tol=...)` stops a partition on its Rwp. Only the report's gap
+  asks for it, so no Le Bail fit moves.
+- `report.schemas.LEBAIL_GAP_TOL` = 0.001 and `model.forward.LEBAIL_MISFIT_STREAK` = 3, each with an
+  audit row. The cap and `settled=False` at the cap are unchanged.
+
+**The rule.** The solve already computes how much its next full step would lower χ² (the Newton
+decrement). Half of that over χ² is the relative fall in Rwp still to come. The partition stops when
+this is under 0.1 % for three iterations running. A small step is never read as convergence: on the
+2 903-reflection pattern the ratio stayed 75-78 % low for 45 iterations of tiny steps, and the
+prediction stayed at 50-59 % throughout.
+
+**Measured** (2026-12-23, Windows, Python 3.12, `[dev]`, a loaded PC). 504 partitions, from final fits
+and from the report at each stage, were run on until the solve could move no further:
+
+| Pattern | Reflections | Settled ratio | Stopped, off by | Time to a stage's stop → now |
+|---|---|---|---|---|
+| Standards and round robin, 251 states | 18-329 | – | at most 0.035 % | 105 → 99 s in all |
+| simulated, true structure | 294 | 1.045 | 0.000 % | 0.5 → 0.5 s |
+| simulated, one occupancy 15 % off | 294 | 1.928 | −0.016 % | 0.5 → 0.4 s |
+| simulated, true structure | 1 091 | 1.145 | −0.044 % | 25 → 15 s |
+| simulated, one occupancy 15 % off | 1 091 | 6.037 | −0.074 % | 23 → 16 s |
+| simulated, true structure | 2 904 | 1.361 | −0.44 % | 250 → 66 s |
+| simulated, one occupancy 15 % off | 2 903 | 10.60 | −0.33 % | 187 → 73 s |
+| simulated, true structure | 4 003 | 1.508 | −0.42 % | 316 → 105 s |
+| simulated, one occupancy 15 % off | 4 003 | 13.23 | −0.38 % | 274 → 133 s |
+
+- *What a tighter setting buys.* At 0.02 % and three iterations the worst case is still 0.39 % low.
+- *One iteration is not enough.* It stopped the 4 003-reflection pattern 1.7 % low.
+- *A rigorous bound* on the distance left (the dual of the same convex problem) reads 12 to over
+  1 000 times too large at 294 reflections, so it would save nothing.
+- *The 1.5 sentence.* One simulated fit of 46 sits at 1.50004 and stops just under 1.5.
+- **A true structure can cross 1.5.** The 4 003-reflection one settles at 1.51, which corrects the
+  entry below ("no fit with its true structure crosses 1.5"). The likely cause is that free heights
+  outnumber the 3 500 points and fit noise. `LEBAIL_GAP_NOTABLE` is in the batch to the
+  maintainer, and this belongs beside it.
+
+**Settled by Claude 2026-12-23**, under DESIGN-RULES Rule 5 *Arithmetic accuracy*: the stop, over the
+alternatives above and over leaving a Le Bail stage's own.
+
+**Generality** (the judge's verdicts). `LEBAIL_GAP_TOL`: **holds**. `LEBAIL_MISFIT_STREAK`: **holds**,
+though two iterations would do. The changed evidence of `StageSpec:lebail_tol`: **holds**. It asked
+for a two-sided error, for the choice and check patterns to be told apart, and for no claim of a
+bound. *Author:* all done.
+
+**Tests** (Windows, `[dev]`). One fast test and two slow rows added. Nine touched files, fast: 528
+passed, 1 skipped, and one red on a statistic not set as mathematics in the theory page; fixed, and
+the manual, audit and docs files re-run at 148 passed, 1 skipped. Slow report and Le Bail rows: 16
+passed. The whole suite was not run on this change.
+
+### 2026-12-23 — the Le Bail gap reads a settled partition (ghostshift runner, PR #2563)
+
+The report compares a structural fit with a fit whose peak heights are free, to say whether the
+structure is what is wrong. The free heights were worked out in five passes, which is too few where
+peaks overlap, so the comparison understated a wrong structure. It now runs until the heights stop
+changing. On a simulated pattern with one site's occupancy 15 % off, the ratio goes from 1.17 to 1.93
+and the report now says that the intensities are the problem. The price is a slower report: 2 s more
+on fluorapatite.
+
+**Done.**
+- `report/layer0.lebail_gap` takes `Stage.lebail_cycles` and `Stage.lebail_tol` as its cap and stop.
+  `LEBAIL_GAP_CYCLES` is gone, with its audit row.
+- `LeBailGap.settled` and `StageReport.lebail_gap_settled` read `False` where the cap was met.
+- `THRESHOLDS_VERSION` is 1.23 as landed.
+- `diagnostics-reading.md` is 2 bytes under its budget, from 49 over. No row changed.
+
+**Measured** (2026-12-23, Windows, Python 3.12, `[dev]`, other sessions running, so the times rank
+and do not time). The ratio at 5 cycles, then settled:
+
+| Pattern | Reflections | At 5 | Settled (cycles) | Gap's time | Fit |
+|---|---|---|---|---|---|
+| SRM 660c | 30 | 1.088 | 1.088 (5) | 0.03 s | 1.7 s |
+| corundum | 64 | 0.997 | 1.011 (14) | 0.4 s | 2.0 s |
+| fluorapatite | 329 | 0.980 | 1.058 (22) | 1.9 s | 5.1 s |
+| 11-BM NAC | 140 | 1.163 | 1.163 (8) | 0.3 s | 2.2 s |
+| BT-1 LaMnO₃ | 296 | 1.167 | 1.267 (102) | 0.3 s | 1.5 s |
+| issue #740's pattern | 76 | 0.257 | 1.018 (31) | 0.01 s | 0.5 s |
+| cpd-1a | 111 | 0.549 | 0.634 (23) | 1.2 s | 5.2 s |
+| cpd-1c | 111 | 0.821 | 0.943 (28) | 1.7 s | 6.8 s |
+| simulated, P2₁2₁2₁, true structure | 1 106 | 0.297 | 1.131 (210) | 7 s | 2.5 s |
+| the same, one atom missing | 1 106 | 3.716 | 6.613 (259) | 3 s | 2.7 s |
+
+- *Light, medium and heavy overlap*, simulated: 5 cycles read 0-31 %, 13-51 % and 3-54 % low.
+- *The sentence at 1.5.* It appears on 7 of 36 simulated fits with one occupancy 5, 15 or 30 % off,
+  and goes from none. On the standards, the round-robin patterns, the simulated cells with an atom
+  removed and 333 stage rungs it neither appears nor goes. No fit with its true structure crosses
+  1.5; the largest settled ratio is 1.27.
+- *The cap.* The dearest partition ran 362 cycles of 25 000, and none was cut.
+- *The rest of the report costs more.* At 1 106 reflections it takes 43-63 s without the settled gap
+  (WP-1335's ground). A low cap would fail there: 0.83 at 50 cycles, 0.93 at 100, 1.13 settled.
+- *On main* the two new ratio tests fail.
+
+**Settled by Claude 2026-12-23**, blind-checked by a fresh reviewer.
+- *The stop is a Le Bail stage's own*, under DESIGN-RULES Rule 5 *Convention* and *Arithmetic
+  accuracy*, and the Le Bail delegation of 2026-12-12. Alternatives: a looser 1e-3, 3-5× cheaper and
+  39 % low on #740's pattern; a fixed 20 or 60 cycles, still 18 % and 7 % low on one overlapped
+  pattern; a stop on the ratio's change, which reads a crawl as convergence. The reviewer agreed.
+- *A cut partition shows in a field and prints nothing*, under Rule 5 *Direction* (nothing is built
+  before a case needs it). The draft had a summary sentence and a printed note; the reviewer's
+  pick replaced them.
+- *The corrected number lands now*, with the 1.5 sentence and its threshold untouched. Whether that
+  sentence stays is in the batch to the maintainer. He should know that it speaks on more fits.
+
+**Review.** `/code-review high --fix` changed nothing and raised two points. *Cost:* the settled gap
+can outlast a fit on thousands of reflections (it timed 80-131 s at 2 920). Declined as a change
+here, since the rest of the report costs more at that size (166 s at about 2 500 reflections), and
+the release note now gives the range. *Cancel:* a stop request waits for a stage report to end. That
+was so before, and is filed in WP-1335 with a cheaper Newton step.
+
+**Generality** (the judge's verdicts). `LEBAIL_GAP_CYCLES`, deleted: **holds**, the case for removal
+is stronger; the release note understated the cost. `StageSpec:lebail_tol`, evidence extended:
+**holds**; name the domain of "within 1e-4", and mention the gap in the cap's row. *Author:* all
+three done. It also read that a state with no numbers returns `settled=True`; that state has no
+ratio to trust, and `test_a_gap_at_a_state_with_no_numbers_ends` pins only that it ends.
+
+**Also read: the nightly's "1 xpassed"** (run 51257676105). It is
+`test_qarr_pure_phases_cannot_constrain_roughness[corundum]`, filed in WP-2017.
+
+**Tests.** Whole fast suite before the last sync: 20 324 passed, 619 skipped, 31 xfailed (Windows,
+`[dev]`, 23 min, no red). Three tests added, 14 s as run there (9.3 s, 4.6 s, 0.1 s); the time is a
+294-reflection fit and its reports. After merging main at 9b436537f (#2464, so the new fixture names
+its plan), the report, Le Bail, audit, skill, manual and docs files: 651 passed, 1 skipped. Slow
+report and Le Bail rows before that sync: 25 passed. The reader's printout is unchanged.
+
+Next: (1) the shift lead starts the slow suite on the branch after its sync; (2) the stated-bar tests
+for `texture._EQUIV_REF_R` and `strain._GAUSS_NEWTON_ITERATIONS`; (3) the batch to the maintainer.
+
+### 2026-12-23 — five constants settled, and what each other one waits for (ghostshift runner, PR #2555)
+
+The report's summary no longer says that a combination of parameters is "unconstrained". The number
+that switched the sentence on was set between two readings of one LaB₆ pattern. The three softest
+combinations stay on the result, and the help says how to read them. No fit result moved.
+
+**Done.** `UNAUDITED_BASELINE` goes from 435 to 430, and this WP's own part of it from 63 to 58
+(magnetic rows apart).
+- *Removed, no result depended on it:* `BACKGROUND_ABSORPTION_NOTABLE`, a second name for the stage
+  guard's number, whose row is WP-2005's and still unaudited. `TEXTURE_IMPURITY_MARGIN`: a texture
+  suggestion is now capped at the impurity suggestion's confidence, and the stable sort lists the
+  impurity first.
+- *Demoted to its field:* `SOFT_MODE_NOTABLE_EIGENVALUE`, with its sentence in `summary` and
+  `identifiability_clause`.
+- *Tier 1, with a test:* `_EQUIV_REF_R` (the same axis pairs merge at every r tried from 0.2 to 3, on
+  every Laue class) and `SOFT_MODES_K` (a listing cap).
+
+`THRESHOLDS_VERSION` is 1.18. Open PRs #2523, #2543, #2253 and #2312 plan the same number, so whoever
+lands later takes the next one.
+
+**Found: five Le Bail cycles are too few on an overlapped pattern.** `LeBailGap.ratio` compares the
+Rietveld Rwp with a Le Bail partition's, and a large one says the intensities are at fault. On LaB₆
+(23 reflections) five cycles are converged. On a simulated 447-reflection monoclinic cell with one atom
+missing the ratio reads 10.8, 6.4 and 3.4 at 5 cycles, for Lorentzian size widths of 0, 0.1 and 0.5°,
+and 15.9, 11.0 and 6.9 at 60. With no atom missing it reads 0.69, 0.58 and 0.47 against 1.03, 1.01 and
+0.96. So it understates the gap. The value was left alone, because changing it moves a reported number.
+It needs its own change: stop on convergence, or a count that meets a stated bar.
+
+**Left, and what settles each** (per row in `rows.json`):
+- `CONTENTS_*` (4) and `LEBAIL_GAP_NOTABLE`: demote after an agent round, since an episode's expected
+  answer rests on their sentences. The exchange clause's three and `RESOLUTION_LIMITED_*` (3) with
+  `COLLECT_DATA_CONFIDENCE` state a stopping rule, so they need the round too.
+- `MISFIT_ALPHA`, `MISFIT_BIC`, `RIGID_BODY_MISFIT` and its suggestion: demote once #2523 lands. The
+  row already carries p, ΔBIC and the deviations. Its docstring must then say which way a refit short
+  of its optimum biases both numbers, which `fires=None` says today.
+- `SUGGEST_*` (3): tiered in open PR #2492. `STRAIN_*` (4), `_QUOTABLE_WEIGHT_FRAC` and
+  `_GAUSS_NEWTON_ITERATIONS`: open PR #2123 rewrites that fit.
+- `SOFT_MODE_MIN_LOADING`: `RefinementResult.for_pattern` keeps or drops a mode by its listed loadings,
+  so the floor decides a joint fit's view. `EXCHANGE_MIN_LOADING` decides which partner an exchange
+  names. `TOP_CORRELATIONS_K` decides which moment pairs fold, which is Mike's.
+- The other 31: the Layer-1 gates, maturity, the wrong-cell counts, the detection floors, the
+  confidences and the eight `background.diagnostics` cut-offs. Each is the maintainer's to keep or
+  demote, or needs a known truth on three families.
+
+**Settled by Claude, blind-checked** (`decision-check`, 2026-12-23, four calls; three picks agreed, and
+the checker's was taken on the fourth):
+the soft-mode sentence goes (alternative: keep it at tier 3 for approval); the texture cap ties
+(alternatives: keep 0.05, or no cap); the contents and Le Bail sentences wait for the agent round
+(alternative: remove them now); the rigid-body demotion waits for #2523 (alternative: now, which
+this session had planned until the check; the checker calls its pick a lean). The checker
+asked for the soft modes' meaning in `rietx.help`, which was added, and proposed one round shared with
+the one owed for `HIGH_CORRELATION`.
+
+**Generality.** The `generality-review` judge, 2026-12-23: `_EQUIV_REF_R` holds; the three removals
+hold; `SOFT_MODES_K` and `SOFT_MODE_MIN_LOADING` weak. On its reasons the loading floor went back to
+`unaudited`, `SOFT_MODES_K` gained a zero-column test and a limit to the whole fit, and `_EQUIV_REF_R`'s
+row names the range tried and the pairs a short scan merges. It was not run again on the reworded rows.
+
+**Measured** (`[dev]`, win32, worktree venv, Python 3.12): the fast suite gave 3 failed, 20332
+passed, 619 skipped and 31 xfailed in 28 min, before the last three edits. Two failures were main's stale
+GUI build, cleared by merging main's rebuild. The third was this WP's: a time-of-flight test
+(`test_the_layer_clause_joins_a_summary_that_ends_a_sentence`) needed the removed sentence to end its
+summary, and now supplies one itself. That is Mike's area, so he should see the edit. The files touched
+since pass on a re-run, and the whole suite was not run again. The slow rows of the report loop, texture,
+SRM 660c, NAC and FAP tests pass (22). `tests.reader_output` exits 0, because no sample printout held the
+sentence. The branch nightly was not started: the shift lead starts it.
+
+**Question for the maintainer:** approve the cost of one agent round (`tests/eval_report_agent`) for the
+sentences above, shared with `HIGH_CORRELATION`'s. It unblocks 12 names here.
+
+Next: (1) the Le Bail cycle count; (2) the rigid-body demotion after #2523; (3) the agent round; (4) the
+batch to the maintainer for the gates.
+
+### 2026-12-22 (later) — a batch names the word it refused
+
+A script that sums diagnostics over many fits, and tries to quiet one that a fit raised as an
+error, is now told that the word was refused. The printed header says "1 allow refused: an error
+stays an error", as a single fit's summary does. Before, the header counted that code as one the
+caller had set.
+
+**Done.** `DiagnosticsSummary.refused` (`report/batch.py`), code to the refused word, filled from
+`DiagnosticRow.refused`; `results._refused_text`, the one clause both headers print. Two tests
+added and two extended; the manual's field table; a release note.
+
+**Settled by Claude 2026-12-22**, under DESIGN-RULES Rule 5 *Convention* (the row's own meaning):
+a code raised as an error in one fit and as a warning in another is counted as set and named as
+refused, since the map did both. Alternative: count it as refused alone, which hides that some rows
+moved. The header counts codes, as "N code(s) set by levels=" does; `summary()` counts rows.
+
+### 2026-12-22 — a wrong cell's alternatives belong to the geometry measured (ghostshift runner, PR #2455)
+
+When a fit looks like it has the wrong cell, the report also names the calibration errors that
+would look the same. It named a flat-plate one, sample displacement, whatever the instrument,
+and outside Bragg-Brentano that parameter is locked. The report now names the errors the
+declared geometry has. A capillary fit with no goniometer radius could already be told to
+refine an offset that was locked, with no reason given; the suggestion now says which number
+opens it. No fit result and no threshold moved.
+
+**Done.** `report/layer2.py`: `_shift_alternatives(geometry)` reads the non-cell rows of
+`_POSITION_ACTIONS_BY_GEOMETRY`, and `reindex_action` and the capped branch of `layer0_actions`
+use it. Both take `geometry=None` (the Bragg-Brentano map, as `suggest_actions` does), and
+`build_report` passes the model's on the abstained and the mature branch. The lists after the
+zero shift are now: `bragg_brentano`, displacement and transparency; `debye_scherrer`, the two
+capillary offsets; `flat_plate_transmission` and `unstated`, nothing more.
+`suggest_actions(capillary_offsets_held=)` adds the radius clause to a `refine_capillary_offset_*`
+rationale. `THRESHOLDS_VERSION` is 1.17. Its note also records #2248's change to an
+`alternatives` list, which no version carried. The bump this WP owes for its own demotions is
+still owed. The manual's `report.md`, the skill's indexing reference and a release note follow.
+
+**The sibling, measured.** On the displaced-capillary simulation after the scale and zero
+stages, the report's two highest active suggestions are the along-beam (0.30) and across-beam
+(0.14) offsets, the same with and without a radius. Without one, both are locked.
+
+**Settled by Claude, blind-checked** (`decision-check`, 2026-12-21), under the 2026-11-22
+delegation on what a reader receives. The picks agreed on three calls: a capillary with a
+radius lists both offsets; the held offset keeps its action and gains a clause; the rationale's
+"zero/displacement error" stays, since a displaced specimen is a physical cause on any geometry.
+They differed on two, and the checker's were adopted on facts this session had missed:
+- A capillary with no radius still lists the offsets. This session's pick was the zero shift
+  alone. The manual defines `alternatives` as kinds the same evidence supports, not as what is
+  free now, and `CAPILLARY_OFFSET_UNAVAILABLE` already names the radius on the result.
+- Bragg-Brentano also lists transparency. This session's pick was to leave that list as it was.
+  A light-element specimen can shift a line by about 0.13° (the checker's arithmetic, µ = 1 mm⁻¹,
+  R = 217.5 mm), past the 0.4·FWHM radius of a 0.1° peak.
+
+**Left alone.** `held_because` tells a capillary's locked offset it is "structurally fixed by
+symmetry or by the model", which points at no fix; that wording is every held row's, so it is
+not this task's. `indexing.workflow`'s validation fit already falls back to the zero shift
+outside Bragg-Brentano, and `SHIFT_CAUSE`'s messages are indexing's, which is Mike's. The
+exchangeability scan skips locked paths. Not edited, on the shift lead's instruction:
+`predict_then_verify`, `_rival_trial` and `compare_rivals`, which the WP-2341 session (PR #2129)
+owns. A read of them found no sibling.
+
+**Measured.** Fast suite on this branch before the merge of main `d62432353` (`[dev]`, darwin
+arm64, worktree venv, under ghostshift's serial lock): 19 240 passed, 590 skipped, 31 xfailed and
+1 failed, in 27:54. The failure is
+`test_gui_watching.py::test_the_window_follows_each_stage_of_another_process_and_adds_nothing`,
+which polls another process and saw 3 history steps where it wants more than 3. Its file passed
+alone three times afterwards (29 passed each), and this branch edits nothing under `gui/`, so it reads as a poll
+that a loaded machine starved (inferred). Seven cases were added (5 and 2), 4 s in all; the base
+was not run, so the +7 is off the diff. The slow selection was not run: no fit changes. `tests.reader_output` is unchanged, since its standard fit fires neither
+action. `audit_delta` finds no row changed, and no unlisted heuristic was added, so no generality
+judge was dispatched. CI's lint steps, Vale included, pass here.
+
+**Review.** `/code-review high --fix` found one defect, a stale generated API index still at 1.16,
+now regenerated. Of the three open PRs on `layer2.py`, #2267 and #2129 merge with this branch
+cleanly. #1642 conflicts only in the generated `api.md` and its two copies: regenerate them.
+
+Next, unchanged from the 2026-12-20 third session: (1) the stated-bar tests for the three
+numerical settings; (2) the clash table; (3) the batch to the maintainer; (4) the eval round for
+the contested demotions, after the spend is approved.
+
+### 2026-12-20 (latest) — PR #2248 merged as `3da5828e3` (post-merge bookkeeping, close-only PR #2440)
+
+Mike's PR #2248 merged on 2026-12-20 as `3da5828e3`, after this shift's review and one
+full-suite gate on the five PRs merged together that day. It is the follow-up the review
+of PR #1917 asked for in this WP's report-text pass. That review found the stiff-background
+rationale named line tails as a cause but gave no way to tell tails from a hump, with only
+`add_impurity_phase` among the alternatives. No task here is ticked by it, so the Status is
+unchanged.
+
+*Done.* Three files. (1) The `increase_background_flexibility` rationale (`report/layer2.py`,
+`background_actions`) adds one clause: a misfit that decays away from each line on both sides
+is line tails, and points at the Lorentzian width the sample size and strain terms carry. A
+hump is broad and ignores where the lines are. (2) `alternatives` is now
+`["add_impurity_phase", "refine_sample_size_broadening", "refine_sample_strain_broadening"]`.
+The sample kinds are listed, not `refine_profile_widths`, because instrument and sample
+Lorentzian widths add and `refine_profile_widths` frees the Gaussian U, V, W only. Both kinds
+are listed because tails alone cannot say whether the excess goes as 1/cos θ or tan θ. The
+action still picks none of them (Rule 1, kind 2), and its confidence and the 0.6 cap
+(`BACKGROUND_INCREASE_CAP`) are unchanged. The comment above the cap names the two kinds.
+(3) `test_stiff_background_reports_the_misfit_between_the_peaks` asserts the clause and the
+exact list; it fails on the base. Release note `wp2004-tails.changed.md`. The skill sentence
+an early round carried was dropped in round 2, so the skill is unchanged. No audit row moved,
+and `tests.reader_output` is unchanged (its standard fit does not fire the action).
+
+*Review.* Two rounds (pullrequestreview-6427741488 at `600791d00`; round 2 at `b87448ff4`, no
+findings). *Gate*: the five PRs stacked as `225853c66` on main `e2dbf130e` (macOS arm64,
+`[dev]` venv): lint clean; fast selection 19110 passed, 589 skipped, 31 xfailed; slow
+selection 1036 passed, 34 skipped, 19 xfailed, 1 xpassed. This entry's PR ran only the docs
+checks.
+
+*Unblocked.* The displacement-alternative task waited on #2248 because both edit
+`report/layer2.py`. That wait is over. Three open PRs still touch `layer2.py`
+(PRs #1642, #2129 and #2267), so the task's PR reads them first.
+
+*Gotcha.* PR #2436 also added an entry at the top of this log and rewrote the Status line. It
+merged first, and its entry follows this one: this entry was written after #2248 merged,
+and the entry of #2436 before.
+
+*Next.* The 2026-12-20 entry's list, unchanged, with the displacement-alternative task now free
+to start.
+
+### 2026-12-20 (third session) — the report's 76 unaudited constants each have a proposed tier; three are in the table (ghostshift runner, PR #2436)
+
+Each number the report decides on without a recorded source now has a proposed tier and the evidence behind it, in `2004-batch/rows.json`. Three are plain enough to enter the audit table now at tier 1: a unit conversion in the strain screen, the tolerance at which two reflections count as one position, and the five-suggestion cap on a stage report, which a new test shows keeps the top of the ranking and counts the rest. No value changed. Most of the others are rietx's own choices measured on one family, the LaB₆ fixtures, so they cannot be kept without the maintainer's approval or a demotion: that is the batch this WP still owes. Ten are magnetic and are Mike's to tier.
+
+**Done.**
+- Tier 1 in `_audit.py`: `report.strain._C` (the Stephens width's unit factor), `report.localisation.SPLIT_TOLERANCE_DEG` (a coincidence floor), `report.schemas.TRAJECTORY_MAX_ACTIONS` (a cap on a listing that counts what it drops; pinned by `tests/test_report_apply.py::test_a_trajectory_rung_keeps_the_ranked_head_and_counts_the_rest` at 0, 4, 5, 6 and 9 active suggestions). Their three names left `UNAUDITED_BASELINE`.
+- `2004-batch/rows.json`, one entry per constant, with its class and where it goes. The counts by class:
+  - 18 Layer-1 gates, maturity and abstention thresholds (G), 19 screens and summary-sentence thresholds (S), 5 suggestion confidences and caps (K), 5 thresholds of a warning or of the suggestion list (W), and 8 `background.diagnostics` field thresholds (B). All are tier 3 and go to the maintainer. G and S fall under his trigger of 2026-11-16 (thresholded verdicts over residuals). W sets a warning's threshold.
+  - 5 numerical settings and listing caps (N): `LEBAIL_GAP_CYCLES`, `strain._GAUSS_NEWTON_ITERATIONS`, `texture._EQUIV_REF_R`, `identifiability.SOFT_MODES_K` and `TOP_CORRELATIONS_K`. Each goes to tier 1 once the test or omitted count the row names lands, and stays unaudited until then.
+  - 2 display floors (D), tier 3. 1 inherited row (I): `BACKGROUND_ABSORPTION_NOTABLE` takes `BACKGROUND_ABSORPTION_GUARD`'s tier, and that row is WP-2005's (noted in its Inherited).
+  - 10 magnetic rows (M), not tiered.
+- Two quoted sources were read for this, with the paper-reader. Hill & Flack (1987, p. 1 of the PDF) test the Durbin-Watson d against Q, which depends on N and P. They set no fixed d, so `OFF_REGION_DW_LOW`'s 1.0 is rietx's own. Prince (2004, § Correlation) gives |ρ| > 0.95 as the point where reparameterising a correlated pair is worthwhile. `EXCHANGEABLE_MIN_R2` reads that as a projection R² of 0.90 onto a span, which is rietx's reading. Kass & Raftery (1995), Hamilton (1965) and Rao (1948) are not held on this machine. Their rows quote them as the code does and say so.
+
+**Settled by Claude, blind-checked** (`decision-check`, 2026-12-20; the brief is the runner's scratch, not committed). The checker picked as this session did on 7 of 11 calls: the two tier-1 rows, the two rows with a quoted source kept at tier 3, `MISFIT_*` at tier 3 as a warning's threshold (not the caller class), the inherited row, and the magnetic rows left to Mike. On the inherited row it found a stale premise: `BACKGROUND_ABSORPTION_GUARD` is WP-2005's row, not WP-2002's (`2002-batch/batch.md:977`). The picks differed on four, and three of the checker's were adopted:
+- `_EQUIV_REF_R`, `LEBAIL_GAP_CYCLES` and `_GAUSS_NEWTON_ITERATIONS` go to tier 1 through a stated-bar test, not to tier 3. B10 is their route, and a value that fails its bar goes to the maintainer.
+- `SOFT_MODES_K` and `TOP_CORRELATIONS_K` go to tier 1 once an omitted count is on the record. That count is a new public field, whose name is the maintainer's.
+- *2026-12-22, WP-2350: `SUGGEST_GROUP_R2` (tier 2), `SUGGEST_MIN_GAIN` and `SUGGEST_ABSORPTION_MAX`
+  (tier 3, the judge's approval) are in the table and leave this batch.*
+- `SUGGEST_MIN_GAIN` differs only in routing. The checker sent it to the generality judge, a close call, since it gates a ranked list and not a warning. A difference in judgement goes to the maintainer, so it stays in his batch beside its two siblings.
+
+**Findings for Mike** (magnetic; not posted). The checker found that the top-five correlation list is the only covariance kept after the fit. So the moment-pair test (`MOMENT_PAIR_RHO_MIN`) misses a pair with |ρ| ≥ 0.95 that ranks sixth or lower (`report/magnetic.py:80-84`). The ten magnetic rows' tiers are his under the 2026-12-20 ruling. Mike's #2312 edits the same table.
+
+**Measured.** Fast suite on the final tree (`[dev]`, darwin arm64, worktree venv, run under ghostshift's serial lock after a 1 106 s wait): 19 085 passed, 589 skipped, 31 xfailed in about 9.5 min, no failure. One test was added, parametrised to 5 cases, so passed+skipped should be 5 above the base; the base was not measured here, so that is read off the diff, not off two runs. `tests.added_test_times`: the 5 cases take under 0.01 s together, and `tests/test_report_apply.py` gains under 0.01 s. Main then moved by 27 files (to `071899ebd`) and was merged in; the counts are the branch's before that merge, and CI's matrix runs the merged tree. `test_docs_consistency` and `test_audit_table` pass on the merged tree.
+
+**Generality.** The `generality-review` judge read the three rows and the three baseline removals on 2026-12-20: every one **holds**. `_C`: a unit conversion with nothing to decide; it notes the value is a second copy of `stephens._DEG_PER_RAD*1e-6`, a convention point, not a tier one. `SPLIT_TOLERANCE_DEG`: about six orders of magnitude above the rounding of a tick and three below any resolved width; a real distortion under 1e-6° reads unsplit, its `spread` still stated; it would change if a consumer turned `splits` into a warning or an action. `TRAJECTORY_MAX_ACTIONS`: both halves of the cap clause are now asserted; it would change if a consumer acted on a rung's actions without reading `n_actions_omitted`. On `rows.json` it found no proposal plainly mis-tiered, and asked that `_EQUIV_REF_R`, which decides a merge, be read against the search-heuristic clause's exclusion for merges when its row is written (now in its entry). Tier-1 rows carry no approval date.
+
+**Review.** `/code-review high --fix` on the branch: it judged every finding a nit and fixed nothing. The judge's side note on `_C` (import the forward model's constant rather than copy it) is left: it is the same value, and the task changed no code. The CI lint steps passed locally against `origin/main`: ruff, `audit_delta` (three rows retiered, three baseline names removed), `skill_caps`, `code_references --delta`, `rulebook_limits`, `reader_output` (unchanged, exit 0) and its `--cap`, and Vale over the regenerated manual and tutorial prose (0 errors, 335 warnings, none new to this branch). `skill_surface` lists six `references/magnetic.md` rows to re-read; none names a value this branch changed.
+
+**Fences.** No line of `report/layer2.py` was edited (Mike's #2248), and no magnetic row was touched (#2312). Task 225, the displacement alternative keyed by geometry, still waits on #2248.
+
+Next: (1) the stated-bar tests for the three numerical settings, with a heavily overlapped pattern for the Le Bail gap, then their rows at tier 1; (2) the clash table (task 4); (3) the batch to the maintainer (task 5), built from `rows.json`'s classes G, S, K, W and B, each brief opening with its stakes line; the omitted-count field name and the batch summary's refused-word field name go with it; (4) the eval round for the contested demotions, after the spend is approved.
+
+### 2026-12-20 (later) — the decision funnel (ghostshift runner, docs only, PR #2432)
+
+The batch summary's field (task 8's second half) was re-checked: `DiagnosticsSummary` on main
+(`report/batch.py:72`) still has no field for a refused word, and its header still counts one as
+"set by levels=". It stays with Yue, as a new public name with no standard term (2026-12-02);
+the brief is unchanged and held with the shift's batch. One call this WP's inventory marks was
+settled: Mike's #2312 puts both magnetic-width rungs in `RefinementResult.magnetic_width_rungs`.
+*Settled by Claude under the 2026-11-22 delegation* (result fields are settled in their PR with
+a blind check), on Mike's ruling of 2026-11-25 on #1075 ("keep both rungs in a result field with
+no verdict") and the convention that per-fit technique fields sit on `RefinementResult`
+(`distortion_totals`, `cell_volumes`); a blind `decision-check` agent agreed, a clear call.
+Alternatives: the magnetic report object; a method computing it on demand; no field. The PR's
+deletion of two shipped codes goes to Yue as a deletion.
+
+### 2026-12-20 — the inventory, a refused allow reported, four quoted thresholds read in their papers (ghostshift runner, PR #2406)
+
+The report's decisions are now listed in one place. `2004-batch/` holds 205 items, each saying what the report states or holds back because of it and what a caller would see without it. A caller who passes `levels=` to `summary()` and tries to quiet an error is now told the word was refused, where before it was ignored in silence. Four numbers the report quotes from the literature were read in the papers and are tier 2: the observation-to-parameter band of 3 and 5, the shift/esd bar of 0.1, and the overlap interval of 2 FWHM behind the effective observation count. Nothing was demoted, so `THRESHOLDS_VERSION` stays 1.16. The background-absorption bar of R² 0.25 has no paper behind it: it is rietx's own, and goes to its tier-3 trial.
+
+**Done.**
+- Task 1, the inventory: `2004-batch/` (README, `collate_inventory.py`, `judgements.json`, `inventory.json`). 37 vocabulary items with no audit row, 126 audit rows (76 constants still `unaudited`), 36 numbers the table cannot see, 6 orderings. The README lists which thresholds the report already prints beside their verdict and which flip a verdict silently. The judgements were written by a lane. Ten were read here, and three checked against their code lines; all three held.
+- Task 8: `DiagnosticRow.refused` carries an `allow` or `warn` the view refused on an error; the diagnostics header adds "1 allow refused: an error stays an error"; `usable_under`'s and the summaries' docstrings, the manual's `reference/result.md` and a release note say so. `warn` is reported too: settled by Claude under `docs/rulings.md` (a reported defect's siblings are fixed), blind-checked. `schemas/sequential.py`'s `SeriesResult.summary` docstring was left alone (WP-2003's file); it prints through the same header.
+- Task 2, in part: `EFFECTIVE_OBS_ALPHA` (Altomare et al. 1995 § 2(b), pp. 4 and 6 of the PDF), `MAX_SHIFT_CONVERGED` (McCusker et al. 1999 § 7, p. 11), `OBS_PER_PARAMETER_MIN`/`_PREFERRED` (§ 9, p. 12) at tier 2; `STEPS_PER_FWHM_MIN`/`_MAX`'s evidence now quotes § 2, p. 2. Of the three screens the Context names, the paper sets two bands (the observation count's and the step size's); the background-absorption R² is rietx's own (LaB₆ fixtures, WP-1055).
+- `MAX_SHIFT_CONVERGED` has no reader in `src/`: its comment said it set a report sentence's level, and now says the tests hold the last stage's stop equal to it.
+
+**Measured** (`[dev]`, darwin arm64, worktree venv, other shifts' suites running beside it). Fast suite on the final tree: 18 924 passed, 583 skipped, 31 xfailed in 16 min, no failure (the base's count was not measured here, so the +1 is read off the diff, not off two runs); the added test takes under 0.01 s. One test added (`test_a_refused_allow_is_reported_never_dropped`). The lane's cost could not be measured: `session_usage.py` reads `~/.claude/projects`, and this runner's transcript is a subagent's under another config directory.
+
+**Findings, not acted on** (detail in `2004-batch/README.md`): the displacement alternative on every geometry (now a task; waits on #2248); `report/satellites.py:102-105`'s comment misses `strategy/magnetic.py`'s read of `_FWHM_FALLBACK_DEG` (magnetic, Mike's); an unreachable branch at `report/layer1.py:551`; three unreached defaults; three values spelled twice; `build_report(top_n=15)` bounds every Layer-1 gate and fraction, not only the listing.
+
+**Open PRs and fences.** Mike's #2248 edits `layer2.py`'s stiff-background alternatives and #2312 removes `MAGNETIC_WIDTH_MOVED_MOMENT` with its threshold; the inventory marks both items. Issue #1106 (the noise-only t on `BasisCoefficient`, under Inherited) stays this WP's; another shift's issue triage claimed it on 2026-12-20, so this branch does not touch it. Nothing of WP-2003's was edited.
+
+**Generality.** The `generality-review` judge read the six rows and the four baseline removals on 2026-12-20: every one **holds**. `EFFECTIVE_OBS_ALPHA`: the paper chose 2 and tested 4 against it; the case against, that 2 counts a little high, is the paper's own and is in the manual. `MAX_SHIFT_CONVERGED`: McCusker § 7, checkCIF and RIETAN-FP's manual agree on 0.1; nothing in `src/` decides on it (the judge's finding that `docs/practice.md` still said otherwise is fixed on this branch). `OBS_PER_PARAMETER_MIN`/`_PREFERRED` and `STEPS_PER_FWHM_MIN`: the values hold, and the judge flags that each sets where a warning or info fires (`DATA_SUPPORT_LOW`, `PATTERN_UNDERSAMPLED`), the maintainer's trigger area, whose code rows are WP-2005's. It also notes a case against the warning, not the number: a heavily restrained molecular fit can be well determined below 3 reflections per parameter, since the count has no restraint rows (for WP-2005). `STEPS_PER_FWHM_MAX` is read by nothing. Tier-2 constants carry no approval date, so nothing here is approved by the judge; the maintainer reads the rows.
+
+**Question for the maintainer: the name of the batch summary's refused-word field.**
+1. *Source.* This session's `/code-review` of the branch, on task 8 (your ruling of 2026-10-24).
+2. *The decision.* What to call a new public field on `DiagnosticsSummary`, the batch tally of diagnostics; new public names are yours.
+3. *Why it matters.* `diagnostics_summary(results, levels=…)` counts diagnostics over many fits. Its header says "N code(s) set by levels=" and counts a code whose `allow` was refused as one the map set, and nothing says it was refused: the silence your ruling removes from `summary()`. A batch pipeline that quiets an error sees it still counted as an error with no reason. Minor.
+4. *Aim.* An honest report to a pipeline caller, the one most likely to pass a `levels=` map.
+5. *Options.* (a) `DiagnosticsSummary.refused: dict[str, str]`, code to the refused word, the same name as the row's field; the header prints "1 allow refused: an error stays an error" as `summary()` does. (b) `n_refused: int`, a count only. (c) Do nothing: the batch header keeps miscounting. Each is a small reversible change.
+6. *Practice.* Compilers that take allow/warn/deny levels diagnose a level they cannot apply (recall, not checked). No Rietveld program has the feature.
+7. *Recommendation.* (a), a lean: the crux is whether a pipeline needs to know which code was refused, and a count cannot say. (b) would flip it only if you want the batch view to stay counts-only.
+
+Next: (1) the maintainer names the field, then the batch half lands with a test; (2) task 2's tiers for the 76 unaudited constants, starting with the thresholds the README lists as withheld silently; (3) the clash table; (4) the batch, then the eval round after its spend is approved.
 
 - **2026-12-12** — Mike's PR #1917 merged on 2026-12-12 as `89fbf7437`, and issue #1849 closed with it. It is the text half of the #1849 entry under Inherited, landed ahead of the WP. A flank shoulder now has a fifth listed cause: a class of lines drawn narrower than it is, with Rodríguez-Carvajal (1993) as the published case. That cause is in the help entry, the manual's report page and the skill's `abstention.md` row, tagged there as a hypothesis. The stiff-background action now names line tails broader than the drawn profile as a third thing a bent background hides. That text is in the `increase_background_flexibility` rationale, the comment above `BACKGROUND_INCREASE_CAP` and the skill's `diagnostics.md`. No code path, field, default or diagnostic changed. The PR wrote no handover entry, so this is the record. The Inherited line dated the landing 2026-11-30; it now carries the merge date and sha. No task is ticked and the Status stays ⬜, because the inventory has not started. Post-merge bookkeeping by a ghostshift runner, PR #2193. Next: task 1, the inventory, once WP-2003's demotions land (the Priority line's condition).
 

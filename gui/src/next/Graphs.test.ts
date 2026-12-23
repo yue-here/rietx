@@ -134,14 +134,14 @@ describe("the Background graph (rows 63-68)", () => {
     app = mount(Background, { target: document.body, props: { head: "n1", holds, onhold } });
     await settle(() => document.querySelectorAll(".chips .term").length === 3);
     expect(background).toHaveBeenLastCalledWith(["instrument.background.c1", "phases.0.cell.a"]);
-    expect(titleText()).toBe("Background preview");
+    expect(titleText()).toBe("Preview");
     const chips = [...document.querySelectorAll<HTMLButtonElement>(".chips .term")];
     expect(chips.map((c) => c.getAttribute("aria-pressed"))).toEqual(["false", "true", "false"]);
     // a chip is a pending edit: it asks the shell, and writes nothing itself
     chips[0].click();
     expect(onhold).toHaveBeenCalledWith("instrument.background.c0", true, false);
     expect([...document.querySelectorAll('[aria-label="Type"] button')].map((b) => b.getAttribute("aria-pressed")))
-      .toEqual(["true", "false"]);
+      .toEqual(["true", "false", "false"]);
     expect(document.querySelector<HTMLInputElement>('input[aria-label="Terms"]')!.value).toBe("3");
   });
 
@@ -152,7 +152,7 @@ describe("the Background graph (rows 63-68)", () => {
     expect(background).toHaveBeenLastCalledWith(["instrument.background.*"]);
     expect([...document.querySelectorAll(".chips .term")].map((c) => c.getAttribute("aria-pressed")))
       .toEqual(["true", "true", "true"]);
-    expect(titleText()).toBe("Background preview");
+    expect(titleText()).toBe("Preview");
   });
 
   it("never calls a band drawn without the holds a preview", async () => {
@@ -164,7 +164,7 @@ describe("the Background graph (rows 63-68)", () => {
     app = mount(Background, { target: document.body,
                               props: { head: "n1", holds: new Map([["refused.x", true]]) } });
     await settle(() => titleText().includes("Band refused"));
-    expect(titleText()).toBe("Background at the current values Band refused");
+    expect(titleText()).toBe("Band refused");
   });
 
   it("offers no dimensionless stiffness stop on a λ in intensity units", async () => {
@@ -207,10 +207,116 @@ describe("the Background graph (rows 63-68)", () => {
     app = mount(Background, { target: document.body, props: { head: "n1" } });
     await settle(() => document.querySelectorAll(".chips .term").length === 3);
     expect(background).toHaveBeenLastCalledWith([]);
-    expect(titleText()).toBe("Background at the current values");
+    expect(titleText()).toBe("");
     unmount(app);
     app = mount(Background, { target: document.body, props: { head: "n1", busy: true } });
     flushSync();
-    expect(titleText()).toBe("Background at the current values waiting for the run");
+    expect(titleText()).toBe("waiting for the run");
+  });
+
+  it("carries no title, and writes the band's ± once (Yue, 2026-12-18)", async () => {
+    // "drop the title completely, since it's aleady in the tab. Can we drop
+    // the +- in the band size too? looks cluttered. Either use it once or not
+    // at all."
+    app = mount(Background, { target: document.body, props: { head: "n1" } });
+    await settle(() => document.querySelectorAll(".chips .term").length === 3);
+    expect(titleText()).toBe("");
+    expect(document.querySelector(".bggraph")!.textContent).not.toContain("Background");
+    const choices = () => [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Band"] button')];
+    const choice = (m: string) => choices().find((b) => b.textContent === m)!;
+    // each choice names the half-width it draws (Yue, 2026-12-18: "The total
+    // reads ± 3 ESD, but band drawn is indicated at X1. What does that mean?")
+    expect(choices().map((b) => b.textContent)).toEqual(["3", "15", "60"]);
+    expect(choices().map((b) => b.getAttribute("aria-label"))).toEqual(["±3 esd", "±15 esd", "±60 esd"]);
+    const group = choice("3").closest(".vg")!;
+    expect(group.textContent!.replace(/\s+/g, " ").trim()).toBe("Band ± 31560 esd");
+    expect(group.textContent!.split("±")).toHaveLength(2);
+    expect(group.getAttribute("title")).toContain("±3 esd");
+    expect(choice("3").getAttribute("aria-pressed")).toBe("true");
+    choice("15").click();
+    flushSync();
+    expect(choice("15").getAttribute("aria-pressed")).toBe("true");
+    expect(titleText()).toBe("");
+  });
+
+  it("switches Type to a manual background through the server's seed (WP-2382)", async () => {
+    const lines: string[] = [];
+    const saved = answer.header;
+    answer.header = { ...saved, manual_seed: { two_theta: [10, 15, 20], heights: [90, 80.5, 70] } } as any;
+    try {
+      app = mount(Background, { target: document.body, props: {
+        head: "n1", say: (_kind: string, line: string) => lines.push(line) } });
+      await settle(() => document.querySelectorAll(".chips .term").length === 3);
+      const manual = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Type"] button')]
+        .find((b) => b.textContent === "Manual")!;
+      manual.click();
+      await settle(() => patchInstrument.mock.calls.length > 0);
+      const [sent, label] = patchInstrument.mock.calls[0];
+      expect(label).toBe("background: manual");
+      expect(sent.background).toEqual({
+        kind: "manual", curve: "cubic", two_theta: [10, 15, 20],
+        heights: [90, 80.5, 70].map((value) => ({ value, vary: true })) });
+      await settle(() => lines.length > 1);
+      expect(lines).toContain(
+        "instrument.background = BackgroundManual.from_points([10.0, 15.0, 20.0], [90.0, 80.5, 70.0], vary=True)");
+    } finally {
+      answer.header = saved;
+    }
+  });
+
+  it("offers a manual background's curve and carries a renumbered pending hold (WP-2382)", async () => {
+    const saved = answer.header;
+    const points = [10, 15, 20].map((two_theta, k) => ({
+      path: `instrument.background.h${k}`, two_theta, height: 4, held: k === 1 }));
+    answer.header = { ...saved, kind: "manual", curve: "cubic", points,
+      terms: points.map((p) => ({ path: p.path, value: 4, esd: 0.1, vary: !p.held, held: p.held,
+                                  refinable: true, held_because: null })) } as any;
+    patchInstrument.mockImplementationOnce(async () => ({
+      node_id: "n2", instrument: {}, released: ["instrument.background.h1"], freed: [],
+      held: ["instrument.background.h2"],
+      renamed: { "instrument.background.h1": "instrument.background.h2" },
+      ended: ["instrument.background.h1", "instrument.background.h2"] }) as any);
+    const lines: string[] = [];
+    const onhold = vi.fn();
+    const ondropped = vi.fn();
+    try {
+      app = mount(Background, { target: document.body, props: {
+        head: "n1", holds: new Map([["instrument.background.h1", false]]), onhold, ondropped,
+        say: (_kind: string, line: string) => lines.push(line) } });
+      await settle(() => !!document.querySelector('[aria-label="Curve"]'));
+      // a manual background offers no term chips, and its Type reads Manual
+      expect(document.querySelector(".chips")).toBeNull();
+      const pressed = document.querySelector<HTMLButtonElement>('[aria-label="Type"] [aria-pressed="true"]')!;
+      expect(pressed.textContent).toBe("Manual");
+      const words = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Curve"] button')];
+      expect(words.map((b) => b.textContent)).toEqual(["Cubic spline", "Straight lines"]);
+      expect(words[0].getAttribute("aria-pressed")).toBe("true");
+      words[1].click();
+      await settle(() => onhold.mock.calls.length > 0);
+      const [sent, label] = patchInstrument.mock.calls[0];
+      expect([sent.background.curve, label]).toEqual(["linear", "background: linear curve"]);
+      expect(lines).toEqual(['ref.unhold(["instrument.background.h1"])',
+                             'instrument.background.curve = "linear"',
+                             'ref.hold(["instrument.background.h2"])']);
+      // the pending release on h1 follows its point to h2, after the drop
+      expect(ondropped).toHaveBeenCalledTimes(1);
+      expect(onhold).toHaveBeenCalledWith("instrument.background.h2", false, true);
+    } finally {
+      answer.header = saved;
+    }
+  });
+
+  it("draws no title and offers no band when the answer has none", async () => {
+    const band = answer.arrays.band_esd;
+    (answer.arrays as any).band_esd = null;
+    try {
+      app = mount(Background, { target: document.body, props: { head: "n1" } });
+      await settle(() => document.querySelectorAll(".chips .term").length === 3);
+      expect(titleText()).toBe("");
+      expect([...document.querySelectorAll<HTMLButtonElement>('[aria-label="Band"] button')]
+        .every((b) => b.disabled)).toBe(true);
+    } finally {
+      answer.arrays.band_esd = band;
+    }
   });
 });

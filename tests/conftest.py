@@ -17,7 +17,10 @@ Seven things live here, in the order they have to happen:
    bound, not arithmetic bound; jax keys its on-disk cache by a content hash of
    the computation, so it is safe to share across processes (and across xdist
    workers).  A miss costs exactly what today's run costs.  ``rm -rf
-   tests/.jax_cache`` is a clean reset.
+   tests/.jax_cache`` is a clean reset.  Off on Windows: writing an entry
+   serialises the compiled executable, which overflows the 2 MB stack
+   python.exe reserves there (8 MB is Linux's usual) and kills the process
+   (WP-2385).
 3. **Figure autoclose.**  ``result.plot()`` hands back a live figure; most
    plotting tests never close theirs.  The autouse fixture below closes them
    *only* if pyplot was imported, so the ~700 tests that never plot do not pay
@@ -77,6 +80,9 @@ os.environ.setdefault("MPLBACKEND", "Agg")
 os.environ.setdefault("RIETX_TELEMETRY", "0")
 os.environ.setdefault("JAX_COMPILATION_CACHE_DIR",
                       str(Path(__file__).parent / ".jax_cache"))
+if sys.platform == "win32":
+    # item 2 above: writing the cache overflows the stack on Windows
+    os.environ.setdefault("JAX_ENABLE_COMPILATION_CACHE", "false")
 # The compiled kernels split their rows across threads (WP-1115).  Under
 # ``-n auto`` the suite is already parallel one rank up, so a second layer only
 # oversubscribes: N workers × 8 threads on N cores is slower than N × 1, and it
@@ -198,6 +204,15 @@ def pytest_configure(config: pytest.Config) -> None:
             f"they assert. Both are silent. Pass --dist {REQUIRED_DIST} "
             "(CLAUDE.md § Commands), or -n 0 to run serially."
         )
+    # The BLAS numpy and scipy load is the same second layer as the compiled
+    # kernels' threads above: OpenBLAS starts one thread per logical CPU in each
+    # worker.  It reads the setting once, when it loads, and a plugin has loaded
+    # numpy before a worker reads this file, so the controller sets it here and
+    # the workers inherit it when xdist starts them (WP-2385: 24 workers on 24
+    # logical CPUs ran three slow files 2.75x faster at one BLAS thread).
+    if not os.environ.get("PYTEST_XDIST_WORKER"):
+        for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+            os.environ.setdefault(name, "1")
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

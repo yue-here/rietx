@@ -98,6 +98,62 @@ def interpolate_fixed(two_theta: np.ndarray, fixed_tt: np.ndarray,
     return np.interp(tt, ft, fy)
 
 
+def manual_design_matrix(two_theta: np.ndarray, point_tt: np.ndarray,
+                         curve: str) -> np.ndarray:
+    """A manual background's design matrix, shape (n_points_placed, n_channels).
+
+    Row k is the cardinal curve L_k: the curve drawn through a height of one at
+    point k and zero at every other point.  The background is Σ_k h_k·L_k, so
+    these rows are the exact Jacobian columns of the heights, as the
+    Chebyshev's and the B-spline's rows are.
+
+    ``curve="linear"``: L_k is the hat function, 1 at point k and falling
+    linearly to 0 at its neighbours.  ``curve="cubic"``: L_k is the natural
+    cubic spline through the unit vector e_k (de Boor, *A Practical Guide to
+    Splines*, 1978, ch. IV): cubic between points, continuous to the second
+    derivative at every interior point, second derivative zero at both ends.
+    The natural spline through any heights is linear in them, because its
+    second derivatives at the points solve a linear system whose right-hand
+    side is linear in the heights, so the spline through h is Σ h_k·L_k
+    exactly.  Two points give a straight line under either curve.
+
+    A channel the points do not cover is refused, with a slack of one step
+    of the *data's* median grid (:func:`interpolate_fixed` measures its own
+    slack in the curve's steps instead), so a point placed within one channel
+    of the range's edge covers it; inside the slack the end value is carried.
+    """
+    tt = np.asarray(two_theta, dtype=np.float64)
+    pt = np.asarray(point_tt, dtype=np.float64)
+    n = len(pt)
+    if n < 2:
+        raise ValueError(
+            f"a manual background needs at least 2 points to draw a curve; got {n}")
+    if len(tt):
+        step = float(np.median(np.diff(tt))) if len(tt) > 1 else 0.0
+        lo, hi = float(pt[0]) - step, float(pt[-1]) + step
+        tt_lo, tt_hi = float(tt.min()), float(tt.max())
+        ends = ([] if tt_lo >= lo else ["below"]) + ([] if tt_hi <= hi else ["above"])
+        if ends:
+            raise ValueError(
+                f"the manual background's points span {pt[0]:.4f}-{pt[-1]:.4f}° 2θ "
+                f"and the fit covers {tt_lo:.4f}-{tt_hi:.4f}°: {' and '.join(ends)} "
+                "the points there is no curve, and extending it would invent "
+                "background. Place a point at each end of the fit range, or crop "
+                "the fit range (two_theta_min/two_theta_max)")
+    x = np.clip(tt, pt[0], pt[-1])
+    eye = np.eye(n)
+    if curve == "linear":
+        design = np.stack([np.interp(x, pt, eye[k]) for k in range(n)])
+    elif curve == "cubic":
+        from scipy.interpolate import CubicSpline
+
+        design = CubicSpline(pt, eye, bc_type="natural", extrapolate=False)(x).T
+    else:
+        raise ValueError(
+            f"unknown manual background curve {curve!r}; use 'cubic' or 'linear'")
+    return np.ascontiguousarray(design, dtype=np.float64)
+
+
 def bspline_design_matrix(two_theta: np.ndarray, breakpoints: np.ndarray
                           ) -> np.ndarray:
     """Clamped cubic B-spline design matrix, shape (n_breaks + 2, n_points).

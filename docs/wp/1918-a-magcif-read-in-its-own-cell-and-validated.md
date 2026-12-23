@@ -1,6 +1,6 @@
 # WP-1918 — a magCIF the reader refuses today is read in its own cell, and one validator checks it on the way in and out
 
-Milestone: unscheduled · Status: 🔄 2026-12-13 — I-a: the supercell refusal names its case, #1833 folded in, as PR #2101 (`71b4688d4`); I-b: the parent record on `MagneticSymmetry`, every k kept, as PR #2102 (`42599302e`); FullProf's `_parent_space_group.name_H-M` spelling read, from outside as PR #1193 (`cd1c39ff`); an empty second block skipped and the draft magnetic tags refused, as PR #1257 (`1c55eda6`, #1063 items 1 and 3); its review follow-ups (text fields skipped by every raw-text scan, the draft k tag reaching the supercell refusal) as PR #1284 (`fd5c0bf5`), and #1284's four follow-ups (the k readers) as PR #1378 (`917b7417`); the six decisions recorded; V-a, I-c onwards open, I-d free to start (PR #1108 merged 2026-11-10, I-b 2026-12-13)
+Milestone: unscheduled · Status: 🔄 2026-12-15 — the magnetic form factors' computed tails to s = 6, the #1691 4d and neutral tables and the #1804 Pu³⁺ fix, from outside as PR #1806 (`0f5e2507b`; I-e's 5d table still open); I-a: the supercell refusal names its case, #1833 folded in, as PR #2101 (`71b4688d4`); I-b: the parent record on `MagneticSymmetry`, every k kept, as PR #2102 (`42599302e`); FullProf's `_parent_space_group.name_H-M` spelling read, from outside as PR #1193 (`cd1c39ff`); an empty second block skipped and the draft magnetic tags refused, as PR #1257 (`1c55eda6`, #1063 items 1 and 3); its review follow-ups (text fields skipped by every raw-text scan, the draft k tag reaching the supercell refusal) as PR #1284 (`fd5c0bf5`), and #1284's four follow-ups (the k readers) as PR #1378 (`917b7417`); the six decisions recorded; V-a, I-c onwards open, I-d free to start (PR #1108 merged 2026-11-10, I-b 2026-12-13)
 Track: Coming from another code
 Depends on: 1419 soft (I-d reads through its `Phase.parent_cell`, PR #1108)
 Priority: P2 2026-12-12 — a refusal that fires on readable files; since I-a (PR #2101) it names its case, and the reads that would lift it (I-c, I-d) remain
@@ -126,6 +126,80 @@ source and status where it ships (root CLAUDE.md § Licensing). The existing
 transcriptions were deliberately not copied. TOPAS is a black box.
 
 ### Inherited
+
+- **2026-12-22, from the issue triage (#2466, a bug): a file rietx wrote for a child in an
+  untabulated orientation does not read back, and I-d as planned could not read it either.**
+  `solve_magnetic(cif_dir=...)` writes such a child, and `Structure.from_cif` refuses it in
+  `_correct_symmetry_angles` → `cell_constraints` → `OperatorGroup.closest_type`.
+  *Reproduced at cd0d18090* (Windows, `[dev]`) without the reporter's data: a synthetic
+  `C 1 2/m 1` parent with Ni at the origin gives two children at k = (0, 0, ½), both labelled
+  `C2/m [unnamed in a/2-b/2,a/2+b/2,2c]`, and both refuse on read with the issue's message.
+  Its two k = 0 children read back.
+  **The failing files are exactly the phases that hold `Phase.parent_cell`, nuclear ones
+  included.** Of 26 displacive children of the shipped Pnma LaMnO₃ at five k, `to_cif` wrote all
+  26 and 21 read back. The five that failed are the five with `parent_cell` set. The other
+  unnamed ones read. The phase's JSON kept `parent_cell` in every case, so JSON is the route that
+  works today.
+  **What the file lacks.** I-d reads `_parent_space_group`, or falls back to the inverse of
+  `transform_BNS_Pp_abc`. These files carry neither: the magnetic loops state only
+  `number_BNS`. The parent record is C-f's (WP-1911, draft PR #2224), and that writer covers a
+  magnetic phase alone. So the order is I-c, then C-f, then I-d, and a displacive child stays
+  unreadable until the nuclear block states its parent as well.
+  **Proposed:** I-d's acceptance gains two rows, a magnetic and a displacive child that rietx
+  wrote and reads back with `parent_cell` equal. Until then the writer could say that the file
+  will not read back and name the JSON. Whether it does, and what the nuclear block states, are
+  Mike's (magnetic path and distortion modes, #1075). Mike has claimed I-a to I-c and C-f (#757,
+  2026-12-08).
+  **PR #2513, a CIF whose stated parent contradicts its operations, or states two parents:**
+  refused only where the parent is needed, otherwise read with a warning. Settled by Claude
+  2026-12-23 under the ruling of 2026-12-22 on refusals (Yue decides a refusal of a file main
+  reads today; this keeps reading it) and the stated-site-multiplicity precedent in `cif.py`.
+  Alternative: refuse every such file, as the PR was built. Blind check agreed.
+
+- **2026-12-20, from the issue triage (#1797): the print box is ruled, and
+  none of it is built.** Ruled by Mike on #1797. 2026-11-23: the box is
+  one-way, admitting a number within half a unit of its last printed digit
+  and convicting nothing; uses 1-3 (moment snap, two forms of a moment, a
+  listed copy) refuse at max(box, stated s.u.) with no floor; use 4, the
+  tier-1 gate, is withdrawn; no trailing-zero rule, since MAGNDATA and
+  FullProf pad; the 1e-3 in `_orbit_size` keeps its own tier-3 row (now
+  `_ORBIT_MERGE_TOL`, PR #1636). 2026-11-24: one reading of a printed token,
+  bare integers included (a bare `0` is exact; a bare non-zero moment
+  component that would have to move is refused; a bare integer cell length
+  beside a tied decimal moves within ±0.5 plus the other length's box, with
+  `CIF_CELL_TIE_CORRECTED`). The 2026-11-23 entry below, which waits on these
+  answers, is stale. PR #2166 fixed only the cell-tie band edge.
+  `MOMENT_FORM_AGREEMENT_MU_B` is still live (`cif.py:714`,
+  `_audit.py:4655`). Remains: uses 1-3, the token table, the boundary tests
+  for `INVARIANCE_MOMENT_TOL` and `INVARIANCE_POS_TOL` and the
+  `WITHIN_IRREP_DRAWS` case, and the refusal texts. Open: whether the TOPAS
+  and FullProf project readers' orbit counts take the box (the maintainer's
+  2026-11-23 question, unanswered). Checked at `286820c77`.
+
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): one magCIF read and one lattice position no fast
+  test checks, and one message (PR #2102, PR #1806).** WP-2374 planted small errors, one at
+  a time, in the lines PR #2102 and PR #1806 wrote and ran every fast test that executes
+  each line. Each error below changes a result or a message, and no test fails. These are
+  missing tests: no defect was found in the code. The judge's reading of each, and the test
+  that would catch it, are in `2374-measure/rulings/rulings-*.json` under the fault id. Line
+  numbers are those of `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every
+  faulted line is still there and none is caught by a test changed since (how: WP-2374's
+  handover entry of that date).
+  - `read_parent` (`crystallography/magcif.py`, 2102-01). A parent k-vector stated only
+    under the draft tag `_magnetic_propagation_vector_kxkykz` should reach
+    `parent.propagation_vectors`. With `==` for `!=` it is dropped, and a write-back loses
+    the k. The one test with a draft tag states the same k under both tags. Missing: a
+    magCIF stating only the draft tag, `'0 0 0'`, asserting
+    `parent.propagation_vectors == (('0', '0', '0'),)`.
+  - `lattice_two_theta` (`crystallography/satellites.py`, 1806-05). The lower d bound is
+    d_min·(1 − slack). With `/` for `*` a lattice point within about 0.2 % of the d limit is
+    dropped, 0.1° to 0.4° below `two_theta_max`. Its callers are the k-search grid
+    (`indexing/kvector.py`) and `report/satellites.py`. Missing: `two_theta_max` set 0.01°
+    above a known reflection, asserting the reflection is returned.
+  - Message text (1806-02). `past_fitted_range` (`crystallography/magnetic/form_factor.py`)
+    names which ⟨j_L⟩ rows a fit past s = 1.5 used, and the test asserts only that the
+    diagnostic fires. Missing: no `<j2>` in the Fe²⁺ message.
 
 - **2026-12-13, from WP-2006 (§ Rulings 4 and 18, PR #2205): moot.** The note said
   `supercell.CHILD_SITE_TOL` would become 2e-4 with `symmetry.SITE_TOL`. Yue reversed
@@ -304,6 +378,10 @@ transcriptions were deliberately not copied. TOPAS is a black box.
     data-file format with it (#1691's ruling names both as the maintainer's). The range
     check itself does not wait on it, since a refusal or a warning changes no shipped
     number inside the fitted range.
+  - **Ruled by the maintainer 2026-12-07** (PR #1806, review round 4): yes. The computed
+    tails stay, and so do the computed Dirac-Fock rows replacing the printed Pu³⁺ and Pr³⁺
+    rows. The data-file format (plain text, +438 kB in the wheel) was ruled 2026-11-23.
+    Both landed in PR #1806 (2026-12-15 handover entry).
 
 - **2026-11-23, from the issue triage (issue #1797, mustachefeeling): the magCIF reader's
   "same number?" tolerances become the file's own print.** A proposal implementing Mike's
@@ -467,6 +545,11 @@ transcriptions were deliberately not copied. TOPAS is a black box.
       `transform_BNS_Pp_abc`, at zero strain (untested). Before ticking: a
       `slow` run over the reporter's MAGNDATA mirror counts how many of the
       91 read this way, and each read passes V-a's P1 check.
+      The displacive half is built (2026-12-22, #2466): a child with no moment is
+      written as a nuclear structure naming its parent, and
+      `crystallography/parent_record.py` splits the cell. What is left is the
+      magnetic child, whose file states no parent until WP-1911's C-f lands,
+      and the files with no parent block.
 - [ ] I-e: the 5d ⟨j₀⟩ table with its source row
 - [ ] I-f: the triplet parser
 - [ ] I-g: the two repairs, as decided
@@ -523,6 +606,42 @@ transcriptions were deliberately not copied. TOPAS is a black box.
   the CIF writer.
 
 ## Handover log
+
+- **2026-12-23** — A CIF saved in Latin-1 now reads as the same file in UTF-8 does (issue #2508, PR #2544). A file with an accented author name in one block and the structure in another raised a bare `UnicodeDecodeError` that named no file. The block chooser of PR #1257, recorded here, asks gemmi for every value of every block, and gemmi decodes a value as UTF-8 only when asked.
+  - *Done.* `cif._file_text` decodes a file that is not UTF-8 as Latin-1, and `structure_from_cif` parses that text. So every later read is covered, among them the space-group symbol of a one-block file and the item walk open PR #2334 adds to `magcif.py`. A gzipped file is decompressed first, since gemmi opens one by itself. `read_pattern`'s pdCIF reader asks only for numbers and the block name, and read or refused alike in both encodings.
+  - *Settled by Claude* under the one-block behaviour already on `main`: Latin-1 with no diagnostic, over `errors="replace"`, which merged two labels differing in one accent. A blind check picked the same.
+  - Next: unchanged by this entry, V-a first.
+
+- **2026-12-23** — A magnetic CIF now loses less on the way in, and says more when it is refused.
+  Four of Mike's PRs merged on 2026-12-23 through #2561. An uncertainty given in its own column is
+  read. A superspace group beside ordinary operator loops is refused by name, where it was dropped
+  without a word. A moment on a bare element label (`Mn`) is refused, and the message lists the
+  ions to choose from. No task is ticked. Entry from that merge round, docs only (PR #2567).
+  - *PR #2306.* `tests/test_magcif_dictionary_census.py` holds each of the magnetic dictionary's 179
+    items to one stance: read, ignored with a reason, refused by name, or open with an owner.
+    *Owed by PR #2224:* it drops `_parent_propagation_vector.id` from `IGNORED_TAGS` when it reads
+    that item.
+  - *PR #2334.* The moment components' `_su` columns are read as the inline form is. Superspace-group
+    items, and other spellings of the BNS transform, are refused (`REFUSED_TAGS`,
+    `REFUSED_SPELLINGS`). *Left:* a loop whose only row is `1 ? ?` is refused because of its id. An
+    `_su` column holding `n/a` stops the read without naming the file, and `-1` reads as 1. Mike has
+    taken the last two for another PR.
+  - *PR #2434 reverses one reading of PR #1806, in the 2026-12-15 entry below.* A bare label is no
+    longer read as the element's most common ion, and `MAGNETIC_ION_ASSUMED` is gone. **Ruled by
+    Mike, 2026-12-20.** A project 1.14.0 wrote with a bare ion still opens, and a fit refuses until
+    the ion is stated. *Left:* `to_cif` of such a stored label writes a file the reader refuses.
+  - *PR #2315, the magnetic group typed as a number,* is under
+    [1452](1452-spglib-to-moyo.md)'s `### Inherited`, with the rest of that question.
+  - *Measured.* Each review ran the magnetic test files on the merged tree. They are on the PRs and
+    were not run again here.
+  - *Next:* V-a (PR #2103), then I-c and I-d, as before.
+
+- **2026-12-15** — Mike's PR #1806 merged on 2026-12-15 as `0f5e2507b`, closing issues #1796 and #1804. Three magnetic form-factor fixes this file carried as Inherited notes are now on `main`. Past the range Brown fitted each row over, a form factor now blends onto a computed free-ion curve instead of growing without bound (Mn²⁺ ⟨j₀⟩ at s = 4 Å⁻¹ was 73, and is now about 2 × 10⁻⁵). The ten high-charge 4d ions of #1689 and #1691 read from computed tables, so `Ru4+` no longer raises. The printed `Pu3+` rows, which were a fit to the Pu⁵⁺ curve, are replaced by a computed Dirac-Fock table, and so is the `Pr3+` row. No task is ticked: the 4d rows were folded beside I-e, but I-e's own 5d Kobayashi table is not in the PR.
+  - *Done (PR #1806, from its body and its five review rounds).* The #1796 range check, with Mike's 2026-11-23 refuse-or-warn policy replaced by the computed tails that retire it: each Brown row is unchanged bit for bit up to its s_end (1.5 Å⁻¹ for 3d, 4d and actinides, 1.2 for rare earths), blended over 0.2 Å⁻¹ onto its tail, and every row is refused past s = 6, directly and at a fit's first stage compile. The fit records one `info` diagnostic, `MAGNETIC_FORM_FACTOR_COMPUTED_TAIL`. The #1691 tables: 17 ions on s = 0-6 at 0.01 Å⁻¹ by cubic spline (Ru³⁺-Ru⁶⁺, Rh⁴⁺, Tc⁴⁺, Mo³⁺-Mo⁵⁺, Nb⁴⁺; neutral `Mo0`, `Tc0`, `Ru0`, `Rh0`, `Pd0`; `Pr3+` and `Pu3+`), in `src/rietx/data/mff_computed.dat`, labelled computed for rietx and not peer-reviewed, with the decks and driver in `tools/magnetic_form_factors/`. The #1804 fix: `Pu3+` ⟨j₀⟩ at s = 0.2 moves from 0.6267 to 0.5741. A bare element label on a moment now reads as the element's most common ICSD oxidation state with a `MAGNETIC_ION_ASSUMED` warning (Mike's ruling of 2026-11-24, which reverses the PR's earlier reading of a bare label as the neutral atom; the true neutral rows of his 2026-11-23 ruling above ship under `Mo0` and its siblings); the neutral atom is spelled `Fe0`, and bare `Pu` now reads as Pu⁴⁺.
+  - *Ruled during review.* The maintainer: plain-text data file at +438 kB (2026-11-23); computed tails on ITC rows and the replaced Pu³⁺ and Pr³⁺ rows, yes (2026-12-07, recorded under the #1796 Inherited note). Mike's, as magnetic-path calls: the diagnostic's name and its `info` level, the bare-label reading, and `MAGNETIC_SITE_CHARGE_NOT_STATED`. `TABLE_S_MAX` and `TAIL_BLEND_WIDTH` carry approvals under Mike's #1691 ruling; `symmetry.D_RANGE_SLACK` was stamped by Claude under the 2026-11-22 rule for clear tier-3 constants.
+  - *Measured, by round 5's review on the merge with `main` `bb88db734`* (macOS arm64, Python 3.12.10, `[dev]`): fast suite 18 356 passed, 564 skipped, 31 xfailed, 1 failed, the one failure the `D_RANGE_SLACK` stamp then cleared; the magnetic slow rows 34 passed. This entry ran only the `j0` check below.
+  - *Still open.* #1691 (the user-supplied curve of its Q5, and the maintainer's half of that ruling: field name, schema version, writer tags) and #1689 are open on GitHub, though #1689's `KeyError` no longer reproduces on `main` (`j0("Ru4+", 0.2)` is 0.5250 at `fa65894fb`). #1824 (Kobayashi 5d rows) is I-e. Not in #1806: a ⟨j₄⟩ evaluator (the tables carry ⟨j₄⟩), and magnetic time-of-flight. Post-merge bookkeeping by a ghostshift runner, PR #2272.
+  - Next: V-a (Mike's PR #2103), then I-c and I-d; I-e's 5d table with #1824's questions answered by Mike.
 
 - **2026-12-13** — Mike's PR #2102 merged on 2026-12-13 as `42599302e`. I-b is on `main`: a magnetic phase read from a magCIF keeps the parent the file names, its space group, the child transform and every propagation vector as written. The 2026-12-08 (I-b) entry below records what landed and is left as written. The writer does not put the record back yet (WP-1911's C-f, after I-c). I-d waited on I-b alone, so it can start; its task still asks for V-a's P 1 check on every new read before it is ticked. The Status line says so; the Priority line still holds. Post-merge bookkeeping by a ghostshift runner, PR #2209. Nothing was run here. Mike's open PR #2103 (V-a) edits this file too and was conflicting with `main` before this entry; this branch leaves its hunks alone. Next: V-a (PR #2103), then I-c and I-d.
 

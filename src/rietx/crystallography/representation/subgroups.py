@@ -675,18 +675,128 @@ def _standardise(H: _Group, metric: np.ndarray, index: int = 1, hall_number: int
     the same type (origin choice 2, Parthé & Gelato 1984 rule 2(c), as
     :func:`rietx.crystallography.setting.standard_setting` does) names its Hall
     number, and the exact check is then made against that setting.
+
+    The probe is built in H's own axes first, so every answer that path gives
+    is kept.  Where it cannot be built (the metric is not positive definite in
+    those axes) or spglib names no group for it or the wrong one, it is built
+    again on a reduced basis of H's lattice (:func:`_reduced_probe`) before
+    this raises.
     """
     bound = max(_PROBE_DENOMINATOR_FLOOR, _PROBE_DENOMINATOR_PER_INDEX * index)
-    cell, positions, numbers = _probe(H, metric, _PROBE_POINTS)
+
+    def place(p):
+        return _short_origin(p, H)
+
+    lost = False
     try:
-        data = spglib.get_symmetry_dataset((cell, positions, numbers), symprec=_PROBE_SYMPREC,
+        data = _probe_dataset(_probe(H, metric, _PROBE_POINTS), hall_number)
+    except np.linalg.LinAlgError:  # the metric is not positive definite in H's axes
+        data, lost = None, True
+    if data is None:
+        failure = RuntimeError("no exact standard setting for a subgroup: spglib names no "
+                               "group for the probe; this is a bug")
+    else:
+        try:
+            return _exact_setting(H, data, H.L, bound, place)
+        except _NoExactSetting as error:
+            failure = error
+    try:
+        reduced = _reduced_probe(H, metric, _PROBE_POINTS)
+    except ValueError as error:  # reduce_cell: these float64 numbers no longer fix the lattice
+        raise _NoExactSettingInEitherBasis(f"{failure}; and no reduced basis: {error}") from failure
+    if reduced is not None:
+        axes, probe = reduced
+        data = _probe_dataset(probe, hall_number)
+        if data is not None:
+            try:
+                return _exact_setting(H, data, axes, bound, place)
+            except _NoExactSetting:
+                pass
+        raise _NoExactSettingInEitherBasis(str(failure)) from failure
+    if lost:  # a metric that is not positive definite is no lattice's, in any basis
+        raise _NoExactSettingInEitherBasis(
+            f"{failure}; and the metric is not positive definite") from failure
+    raise failure
+
+
+def _probe_dataset(probe, hall_number: int):
+    """spglib's dataset for a probe ``(cell, positions, numbers)``, or ``None``."""
+    try:
+        return spglib.get_symmetry_dataset(probe, symprec=_PROBE_SYMPREC,
                                            hall_number=int(hall_number))
     except SPGLIB_REFUSALS:
-        data = None
-    if data is None:
-        raise RuntimeError("no exact standard setting for a subgroup: spglib names no group "
-                           "for the probe; this is a bug")
-    return _exact_setting(H, data, H.L, bound, lambda p: _short_origin(p, H))
+        return None
+
+
+def _reduced_probe(H: _Group, metric: np.ndarray, points):
+    """``(axes, probe)``: the probe built on a Niggli-reduced basis of H's lattice.
+
+    :func:`_probe` places its generic points and its cell in H's own axes,
+    the Hermite normal form of H's lattice.  A phase given in an oblique
+    basis makes those axes oblique under the metric, and two things then go
+    wrong, both measured on a C 1 2/m 1 cell (13.912, 2.858, 9.845 Å,
+    β 135.02°) re-set by rows (1 0 0; −2 1 −2; 0 2 −3).  The mirror's plane
+    has coefficients up to 12 in those axes, and the first generic point
+    lands 8.4e-6 Å from its own image, inside ``_PROBE_SYMPREC``.  spglib
+    then sees two atoms in one place and names no group, at any symprec up
+    to 1e-2 Å.  And on a basis with elements in the hundreds, the metric
+    averaged over the point group in those axes keeps rounding of order
+    1e-12 of its largest entry (4.4e6 Å² on one), which is about 1e-5 Å on
+    the reduced cell, so spglib finds only P -1.
+
+    Here the basis is the Niggli-reduced one (``axes``, its columns in H's
+    coordinates), the points are placed generically in it, and the metric
+    is averaged over the point group written in it, where the rotations have
+    small entries.  None of this can change which group or setting is
+    reported: :func:`_exact_setting` still accepts only the exact one.
+    ``None`` when the reduced basis is H's own.  ``ValueError`` where the
+    metric's numbers no longer fix a lattice (#2283): ``reduce_cell`` refuses
+    them, or the metric is not positive definite in the reduced basis.
+    """
+    from ...indexing.reduce import _basis_change, _cell_from_metric, reduce_cell
+
+    cols = np.array([[float(x) for x in col] for col in _columns(H.L)])
+    reduced = reduce_cell(_cell_from_metric(cols @ metric @ cols.T))
+    m = np.rint(_basis_change(reduced.change_of_basis)).astype(int)
+    # reduced basis rows = m · H's basis rows, so the new columns are H.L · mᵀ
+    axes = _mm(H.L, tuple(tuple(int(m[j][i]) for j in range(3)) for i in range(3)))
+    if axes == H.L:
+        return None
+    inverse = _inv(axes)
+    b = np.array([[float(x) for x in row] for row in axes])
+    rots = [np.array([[float(x) for x in row] for row in _mm(_mm(inverse, W), axes)])
+            for W in H.reps]
+    g = b.T @ metric @ b
+    g = sum(r.T @ g @ r for r in rots) / len(rots)
+    try:
+        cell = np.linalg.cholesky(g)
+    except np.linalg.LinAlgError as error:
+        raise ValueError("the metric is not positive definite in the reduced basis") from error
+    positions, numbers = [], []
+    for species, p0 in enumerate(points):
+        x0 = _mv(axes, p0)
+        for W, w in H.reps.items():
+            y = _frac_part(_mv(inverse, _add(_mv(W, x0), w)))
+            positions.append([float(c) for c in y])
+            numbers.append(species + 1)
+    return axes, (cell, positions, numbers)
+
+
+class _NoExactSetting(RuntimeError):
+    """spglib's answer for a probe is not the subgroup's exact standard setting."""
+
+
+class _NoExactSettingInEitherBasis(_NoExactSetting):
+    """:func:`_standardise` failed in the group's own axes and again on a reduced basis
+    of its lattice, or the metric's numbers fix no lattice (it is not positive
+    definite, or no reduced basis can be built from it).
+
+    Raised only on that path, so a caller that reads its metric from a user's
+    phase (:func:`rietx.crystallography.setting.standard_setting`) can tell an
+    input whose float64 cell no longer fixes the lattice (#2283) from a failure
+    on a reduced basis, which stays a bug.  Still a ``RuntimeError`` for every
+    other caller.
+    """
 
 
 def _exact_setting(H: _Group, data, cell, bound: int, place=None):
@@ -715,7 +825,7 @@ def _exact_setting(H: _Group, data, cell, bound: int, place=None):
     except _NotIntegral:  # P carries some W of H to a non-integral matrix: no setting of H
         same = False
     if not same:
-        raise RuntimeError(f"no exact standard setting for a subgroup: spglib's {symbol!r} under "
+        raise _NoExactSetting(f"no exact standard setting for a subgroup: spglib's {symbol!r} under "
                            f"P = {_text(P)}, p = {_text(p)} is not the subgroup's operation "
                            "list; this is a bug")
     return number, symbol, (P, p)

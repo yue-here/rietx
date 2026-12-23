@@ -1,10 +1,8 @@
 # WP-1313 — the GUI dist belongs to main
 
-Milestone: unscheduled · Status: 🔄 2026-12-12 — landed inert in PR #2195; waits on the maintainer's
-§ By hand, then the interim's removal
+Milestone: unscheduled · Status: ✅ 2026-12-14 — main owns the GUI dist; the interim `.gitattributes` line is gone
 Track: The repo's own process
 Depends on: — (the token, environment and switch are the maintainer's to set, § By hand; no branch-protection change)
-Priority: P4 2026-09-23 — CI bookkeeping; a merge conflict on bundler output is the whole cost
 
 ## Goal
 
@@ -118,7 +116,7 @@ The inherited entries were folded here on 2026-12-12 (from WP-1506, 1438, 1461,
       would change: yes/no", never blocks; the useful signal survives.
 - [x] `gui/CLAUDE.md` and the Commands block's rebuild line updated to say
       whose obligation freshness now is.
-- [ ] Remove the interim `.gitattributes` entry once the maintainer has
+- [x] Remove the interim `.gitattributes` entry once the maintainer has
       turned the switch on (§ By hand, step 3). Until then branches still
       commit bundles, and the entry is what stops two builds splicing.
 - [x] The by-hand instruction: exactly which branch-protection settings the
@@ -185,6 +183,36 @@ The shipping PR carries `Closes #159`.
 - `docs/RELEASING.md` — why the wheel path is untouched.
 
 ## Handover log
+
+- **2026-12-14** — The WP is closed. Main now owns the GUI dist. Yue turned
+  the switch on today and ran the workflow on main, and it went green. So a
+  branch that edits the GUI no longer commits a bundle, and main rebuilds
+  after the merge. The interim `.gitattributes` line that refused to merge
+  the dist is removed, as the WP planned. One thing stays unmeasured: the
+  first run found main's dist already current and pushed nothing, so nobody
+  has yet seen the token push past main's required checks.
+
+  *Done.* The `src/rietx/gui/static/** -merge -diff` line and its comment
+  left `.gitattributes`. `gui.yml`'s header no longer promises the removal.
+  Its turn-off note now says to restore the line, since with the switch off
+  two branches' bundles can again merge into one `app.js` without a
+  conflict. Nothing in `tests/`, `.claude/` or `src/` read the line.
+
+  *Measured.* Run 49258134482 (workflow_dispatch on main at `bb88db7`,
+  2026-12-14): `build` passed, its dist tests included. `publish` found the
+  token in the `gui-dist` environment, rebuilt, and printed "Main's dist is
+  already the build of main (bb88db7)". It made no commit. No local suite
+  ran: the change is one attribute line and a YAML comment, and neither can
+  move a measured number.
+
+  *Gotchas.* The push path waits for the first merge that changes a GUI
+  source. If that run's `publish` fails with GH006, the fine-grained token
+  lacks the admin's bypass. `gui.yml`'s header step 3 names the fix: a
+  classic token with the `repo` scope.
+
+  *Next.* Watch `gui.yml`'s `publish` job on the first merge that touches
+  `gui/src/**`. A green run there that pushes "Rebuild the GUI dist from
+  main" is the last unmeasured claim. A red one needs Yue to swap the token.
 
 - **2026-12-12** — Main can now own the GUI dist, behind one switch the
   maintainer turns on. Once the repository variable `GUI_DIST_PUBLISH` is on,

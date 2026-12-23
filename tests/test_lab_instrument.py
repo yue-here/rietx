@@ -359,6 +359,30 @@ def test_fcj_quadrature_matches_direct_singular_integral(sl, hl):
     assert np.max(np.abs(quad - direct)) < 0.01 * np.max(direct)
 
 
+@pytest.mark.parametrize("two_theta", [25.0, 40.0, 65.0, 115.0, 140.0])
+def test_fcj_at_equal_apertures_is_the_circles_kernel(two_theta):
+    """At S/L = H/L = a the FCJ density is √(E/x) − 1 on [0, E], with
+    E = −½·(180/π)·(2a)²/tan 2θ: the trapezoid is then the triangle 2a − ξ,
+    and x ∝ ξ² to first order in ξ² (WP-2351).  It is the kernel TOPAS calls
+    `circles_conv`, so `docs/docs/switching/topas.md` sends that keyword here.
+    Both sides are computed: the kernel by its own quadrature, in x = E·u²,
+    where its weight is 2(1 − u)."""
+    a, gamma, eta = 0.036, 0.1, 0.4
+    extent = -0.5 * np.degrees((2 * a) ** 2) / np.tan(np.radians(two_theta))
+    node, weight = np.polynomial.legendre.leggauss(200)
+    u, weight = 0.5 * (node + 1.0), 0.5 * weight
+    x = np.arange(two_theta - 1.5, two_theta + 1.5, 0.005)
+    circles = (weight * 2.0 * (1.0 - u)) @ pseudo_voigt(
+        x[None, :] - two_theta - extent * u[:, None] ** 2, gamma, eta)
+
+    fcj = _fcj_composite(x, two_theta, gamma, eta, a, a, 256)
+    symmetric = pseudo_voigt(x - two_theta, gamma, eta)
+    gap = np.max(np.abs(fcj - circles)) / circles.max()
+    assert gap < 0.002  # measured 5.5e-4 at 25°, 6e-5 elsewhere
+    # the kernel is doing something the bar can see
+    assert np.max(np.abs(symmetric - circles)) > 0.05 * circles.max()
+
+
 def test_fcj_residual_smooth_in_axial_parameters():
     """The frozen-node design must give a smooth response to S/L (no jumps),
     or FD Jacobians break.  Probe the low-angle tail, where the aberration
@@ -415,7 +439,7 @@ def test_one_aperture_pinned_at_zero_still_sizes_nodes():
 
 
 def _rutile_axial(axial: float, free: bool) -> rx.Refinement:
-    """Synthetic rutile with S/L = H/L = ``axial``, free or fixed (#774)."""
+    """Synthetic rutile with S/L = H/L = ``axial``, set to refine or left to the plan (#774)."""
     P = rx.Parameter
     cell = rx.Cell(a=P(value=4.5937), b=P(value=4.5937), c=P(value=2.9587),
                    alpha=P(value=90.0), beta=P(value=90.0), gamma=P(value=90.0))
@@ -429,7 +453,7 @@ def _rutile_axial(axial: float, free: bool) -> rx.Refinement:
     ins.profile.w.value = 8e-3
     g = ins.geometry
     g.axial_sl.value = g.axial_hl.value = axial
-    g.axial_sl.vary = g.axial_hl.vary = free
+    g.axial_sl.vary = g.axial_hl.vary = True if free else None   # else left to the plan
     return rx.Refinement(st, ins)
 
 
@@ -619,8 +643,7 @@ def test_an_aperture_an_earlier_stage_refined_is_not_lifted_again():
     data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
                           sigma=np.sqrt(y).tolist())
     ref = _rutile_axial(0.0, False)
-    ref.instrument.geometry.axial_hl = rx.Parameter(value=floor, min=floor,
-                                                 vary=False)
+    ref.instrument.geometry.axial_hl = rx.Parameter(value=floor, min=floor)
     ref.structure.phases[0].scale.value *= 1e4
     ref.instrument.background.coefficients[0].value = 50.0
     plan = rx.RefinementPlan(stages=[
@@ -652,8 +675,9 @@ def _suggest_on_zero_apertures(truth, seed, exclude=()):
     """``_noisy_rutile_pair`` converged with the apertures held on zero, its
     weighted SSR, and ``suggest``'s answer there."""
     start, data = _noisy_rutile_pair(truth, seed)
-    start.set_vary(["*"], False)
-    start.set_vary(_SUGGEST_BASE, True)
+    # every row left to the plan, so the stage frees the base and ``suggest``
+    # may score the rest; ``False`` would fix them through any plan (WP-2341)
+    start.set_vary(["*"], None)
     start.run_stage(data, rx.Stage("base", _SUGGEST_BASE, max_iter=60),
                     telemetry=False)
     res = start.suggest(data, top_n=50, exclude=list(exclude))
@@ -693,8 +717,7 @@ def test_suggest_scores_an_aperture_on_zero_from_the_stages_lift(truth, route):
     assert set(top) == set(freed), [m.path for g in res.groups[:2]
                                     for m in g.members]
     refit = rx.Refinement(start.structure, start.instrument)
-    refit.set_vary(["*"], False)
-    refit.set_vary([*_SUGGEST_BASE, *freed], True)
+    refit.set_vary(["*"], None)
     out = refit.run_stage(data, rx.Stage("axial", [*_SUGGEST_BASE, *freed],
                                          max_iter=60), telemetry=False)
     # the probe started where the stage did, and said so

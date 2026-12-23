@@ -22,12 +22,14 @@ pass before, the binaries are already there, and a revision mismatch with the
 installed `playwright` package is not a reason to download a second copy
 (`gui/CLAUDE.md`, "Driving a real browser").
 
+The page is the GUI's one page (`gui/src/next/`), at `PAGE` below.
+
 **Every shot is of a real project**, never a mock.  The server is the real one,
 booted in-process on a thread the way `tests/test_gui_server.py` boots it, and
 it starts with **no project** — so the empty state is photographed as a first
 run of the app actually finds it, and the project is then opened through the
-same route the example row calls.  A fitted shot runs the plan first, so the
-curves in the picture are curves the package produced.
+same route the example row calls.  A fitted shot presses Refine first, so
+the curves in the picture are curves the package produced.
 
 Each shot is written twice, `-light` and `-dark`, and the pages select
 between them with the `only-light` / `only-dark` classes the theme reads
@@ -55,54 +57,70 @@ sys.path.insert(0, str(REPO_ROOT))
 #: any picture here.
 EXAMPLE = "fap"
 
-#: Where the window is measured.  Wide enough that the panel column is at a
-#: comfortable width rather than its floor — the model form stacks below
-#: 1256 px (WP-1216) and the history compare row side-scrolls below about a
-#: 400 px sidebar (WP-1217), so a narrower shot would document the reflow
-#: rather than the panel.
+#: The page photographed, below the server's root: the GUI has one page, at
+#: `/`, since the swap (WP-2378).
+PAGE = ""
+
+#: The committed shots' format.  Lossless WebP of the 256-colour image
+#: `_shrink` makes: the same pixels as the palette PNG it replaced, 40 % fewer
+#: bytes (2.84 MB to 1.71 MB over the 30 shots, measured 2026-12-18).  No
+#: lossy format, since small text is what the shots show.  *(Chosen: WP-2378,
+#: 2026-12-18 — the maintainer asked for better compression that keeps the
+#: quality.)*
+SUFFIX = ".webp"
+
+#: Where the window is measured: the size the maintainer reviews the page at
+#: (WP-2378 precondition 4), wide enough that the model panel opens at its
+#: own width rather than at its floor.
 VIEWPORT = {"width": 1440, "height": 900}
 
 THEMES = ("light", "dark")
+
+#: The three regions of the window a shot crops to, as `Frame.svelte` draws
+#: them.
+GRAPHS = "section.graphs"
+MODEL = "section.model"
+BOTTOM = "section.bottom"
+WINDOW = "body"
 
 
 @dataclass(frozen=True)
 class Shot:
     """One picture, and how it is taken.
 
-    `selector` is the element photographed — a panel rather than the whole
-    window wherever the panel is the subject, because a full-window shot of a
-    360 px column is mostly pattern.  `tab` is the tab *label* to open first
-    (the strip's own word, `gui/src/lib/tabs.ts`), and `fitted` says the plan
-    must have been run before the shot is taken.
+    `selector` is the element photographed: a region rather than the whole
+    window wherever the region is the subject.  `tab` is the tab *label* to
+    open first, in the region's own strip (`gui/src/next/tabs.ts`), and
+    `view` a label pressed after it (History's Graph or Table).
     """
 
     name: str
     caption: str
     selector: str
     tab: str | None = None
-    #: Which state of the session this shot is of.  **One field rather than a
-    #: flag each**: the session passes through these in order and a shot
-    #: belongs to exactly one of them, which three independent booleans could
-    #: not say — the first version of this had `first-run` matching both the
-    #: empty pass and the opened one, and it was photographed twice, the first
-    #: time showing the wrong screen entirely.
+    view: str | None = None
+    #: Which state of the session this shot is of.  One field rather than a
+    #: flag each: the session passes through these in order and a shot
+    #: belongs to exactly one of them, which independent booleans could not
+    #: say (the first version had one shot match two passes, and it was
+    #: photographed twice, the first time showing the wrong screen).
     #:
-    #: ``empty``  — no project open.
-    #: ``opened`` — the project open, nothing run, the checklist still up.
-    #: ``fitted`` — the plan has run and the curves are on the plot.
-    #: ``forked`` — a second lineage exists; the curves are gone with the
-    #:              checkout that made it, so these come last.
+    #: ``empty``    — no project open.
+    #: ``fitted``   — the plan has run, in stages, and the curves are drawn.
+    #: ``refitted`` — Refine pressed again on the converged model, which
+    #:                re-fits it in one stage (WP-2227).
+    #: ``forked``   — a second lineage exists; the curves are gone with the
+    #:                checkout that made it, so these come last.
     when: str = "fitted"
 
 
 #: The session states, in the order the driver walks them.  A `when` outside
-#: this set would silently take no picture at all, which is how the bug above
-#: hid: the file was written by the *other* pass that matched it.
-PHASES = ("empty", "opened", "fitted", "forked")
+#: this set would silently take no picture at all.
+PHASES = ("empty", "fitted", "refitted", "forked")
 
 
-#: The declared set.  A page may reference `../screenshots/<name>-light.png`
-#: and `-dark.png` for any name here and no other; `tests/test_gui_manual.py`
+#: The declared set.  A page may reference `../screenshots/<name>-light.webp`
+#: and `-dark.webp` for any name here and no other; `tests/test_gui_manual.py`
 #: holds the two together.
 SHOTS: tuple[Shot, ...] = (
     Shot(
@@ -110,85 +128,115 @@ SHOTS: tuple[Shot, ...] = (
         "The start screen, with no project open and no recent list yet: New "
         "project, Open and the two links on the left, the included examples on "
         "the right.",
-        selector=".start",
+        selector=WINDOW,
         when="empty",
     ),
     Shot(
-        "first-run",
-        "The checklist a project shows on its first open: four derived steps, "
-        "above the tab strip and dismissible rather than modal.",
-        selector=".side",
-        when="opened",
-    ),
-    Shot(
         "first-fit",
-        "The whole window after one run: the pattern on the left under its "
-        "title line carrying Rwp, the panel column on the right above its "
-        "action bar.",
-        selector="body",
+        "The whole window after one run: the Pattern graph on the left under "
+        "its title line carrying Rwp, the Parameters tab on the right above "
+        "the action bar, the status bar at the foot.",
+        selector=WINDOW,
     ),
     Shot(
-        "plot-readout",
-        "The pattern with its readout strip, the drawing knobs and the "
-        "protocol strip below it.",
-        selector=".plotcol",
-    ),
-    Shot(
-        "background-tab",
-        "The Background graph tab: the data greyed, the background curve, the "
-        "band it may move in, and the per-term holds under it.",
-        selector=".plotcol",
-        tab="Background",
+        "pattern-graph",
+        "The Pattern graph after a staged run: the title line with Rwp, GoF "
+        "and how the run went, the legend at the right, the difference and the "
+        "ticks under the pattern.",
+        selector=GRAPHS,
+        tab="Pattern",
     ),
     Shot(
         "parameters",
-        "The Parameters panel: a band per phase with its space group, the "
-        "cell's held edges folded into one line, and one row per atom.",
-        selector=".side",
+        "The Parameters tab: a band per phase with its space group, the cell's "
+        "held edges folded into one line, and one row per atom.",
+        selector=MODEL,
         tab="Parameters",
     ),
     Shot(
         "interactive",
         "The Interactive tab at rest: a slider per value a person adjusts by "
-        "hand, grouped under the instrument and each phase.",
-        selector=".side",
+        "hand, grouped under each phase and the instrument.",
+        selector=MODEL,
         tab="Interactive",
     ),
     Shot(
         "plan-ladder",
-        "The plan as a recipe — one row per stage, what it frees and what stays held.",
-        selector=".side",
+        "The Plan tab after a staged run: one row per stage, what it frees, "
+        "its count of free parameters and its Rwp, and the closing stage last.",
+        selector=MODEL,
         tab="Plan",
     ),
     Shot(
+        "text-document",
+        "The project as an `.rxt` document in the Text tab, where `@` frees a "
+        "parameter.",
+        selector=MODEL,
+        tab="Text",
+    ),
+    Shot(
         "report",
-        "The fit report: the headline, the worst regions, and the suggested "
-        "actions.",
-        selector=".side",
+        "The Report tab of the bottom panel: the summary, the diagnostics and "
+        "the suggested actions after the first fit.",
+        selector=BOTTOM,
         tab="Report",
     ),
     Shot(
+        "background-graph",
+        "The Background graph: the data greyed, the background curve and the "
+        "band it may move in, the family and band on the title line, the term "
+        "chips under the plot.",
+        selector=GRAPHS,
+        tab="Background",
+    ),
+    Shot(
+        "structure-graph",
+        "The Structure graph: the refined cell drawn in balls, with the colour "
+        "key and the view controls on the title line.",
+        selector=GRAPHS,
+        tab="Structure",
+    ),
+    # Last of the fitted pass's graph shots: it leaves the strip on Peaks.
+    Shot(
+        "peaks-graph",
+        "The Peaks graph: three windows on single reflections at the last "
+        "fit's scale, each with its residual under it.",
+        selector=GRAPHS,
+        tab="Peaks",
+    ),
+    Shot(
+        "refit-pattern",
+        "The Pattern graph after a second Refine: the title line says the run "
+        "was one stage because the model had converged.",
+        selector=GRAPHS,
+        tab="Pattern",
+        when="refitted",
+    ),
+    Shot(
+        "refit-plan",
+        "The Plan tab after a one-stage re-fit: the stand-in row after the "
+        "stages carries the Rwp, and the stage rows keep their counts.",
+        selector=MODEL,
+        tab="Plan",
+        when="refitted",
+    ),
+    Shot(
         "history-graph",
-        "The history after a second strategy was tried from an earlier node: "
-        "two lanes, and the compare table for two selected nodes under them.",
-        selector=".side",
+        "The History tab's Graph view after a second strategy was tried from "
+        "an earlier node: two lanes, one row a node.",
+        selector=BOTTOM,
         tab="History",
+        view="Graph",
         when="forked",
     ),
     Shot(
-        "text-document",
-        "The project as an `.rxt` document, where `@` frees a parameter.",
-        selector=".side",
-        tab="Text",
-    ),
-    # Last of the fitted pass: it switches the graph strip, and every shot of
-    # the graph column above wants the Pattern tab.
-    Shot(
-        "single-peaks",
-        "The Single peaks graph: three windows on single reflections at the "
-        "last fit's scale.",
-        selector=".plotcol",
-        tab="Single peaks",
+        "history-table",
+        "The History tab's Table view of the same tree: one row a node, with "
+        "its Rwp and the change from the row before.",
+        selector=BOTTOM,
+        tab="History",
+        view="Table",
+        when="forked",
     ),
 )
 
@@ -235,107 +283,164 @@ def _serve(state_dir: Path):
     threading.Thread(
         target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
     ).start()
-    return httpd, f"http://127.0.0.1:{httpd.server_address[1]}/"
+    return httpd, httpd.url
 
 
-def _set_theme(page, theme: str) -> None:
-    """Press the header's explicit light or dark button.
+def _set_theme(page, url: str, theme: str) -> None:
+    """Choose the theme through the settings route, then reload.
 
-    Explicit rather than the context's `color_scheme` alone: the app resolves a
-    three-way choice and stamps `data-theme` on the root, and "follow the
-    system" is a third state — a shot taken under it would be documenting the
-    default rather than the theme.
+    The settings route rather than the context's `color_scheme` alone: the
+    page resolves a three-way choice and stamps `data-theme` on the root, and
+    "Match system" is a third state.  A shot taken under it would document
+    the default rather than the theme.  The state directory is this script's
+    own, so the person's choice is not touched.
     """
-    page.click(f'.theme button[aria-label="{theme}"]')
+    page.request.post(f"{url}api/settings", data={"ui": {"theme": theme}})
+    page.reload()
     page.wait_for_function(
-        f'() => document.documentElement.dataset.theme === "{theme}"', timeout=10_000
+        f'() => document.documentElement.dataset.theme === "{theme}"', timeout=30_000
     )
-    page.wait_for_timeout(400)
+    page.wait_for_timeout(600)
 
 
-def _run_once(page) -> None:
-    """Run the plan and wait for the run state to come back to idle.
+def _wait_idle(page, url: str, head_before: str | None) -> None:
+    """Wait for the run the last click started to finish.
 
-    The action bar's primary, with its default choice, the staged plan
-    (WP-2123 retired the header's Run).
+    The server's run state is the authority; the status bar only echoes it.
+    A run that never finishes, or a click that committed no node, raises
+    rather than photographing the page as it stands.
     """
-    page.click(".actions button.refine")
-    pill = 'header .pill[data-state="idle"]'
-    page.wait_for_selector('header .pill[data-state="running"]', timeout=30_000)
-    page.wait_for_selector(pill, timeout=600_000)
-    # the curves arrive on the run's own reload, one fetch after the pill
+    import time
+
+    started = time.monotonic()
+    seen_running = False
+    while True:
+        frame = page.request.get(f"{url}api/run/state").json()
+        seen_running = seen_running or frame["state"] == "running"
+        if frame["state"] != "running" and (
+                seen_running or time.monotonic() - started > 5):
+            break
+        if time.monotonic() - started > 900:
+            raise TimeoutError("the run did not finish within 900 s")
+        page.wait_for_timeout(500)
+    if frame["head"] == head_before:
+        raise RuntimeError("Run plan committed no node: the click did not run a fit")
+    # the curves arrive on the run's own reload, one fetch after the state
     page.wait_for_timeout(2_500)
 
 
-#: The node the second strategy is tried from.  Mid-plan on purpose: forking
-#: at the tip draws a fork nobody would make, and forking at the root redraws
-#: the whole plan in the second lane.
-FORK_FROM = "n0003"
+def _refine(page, url: str) -> None:
+    """Press Run plan in the action bar."""
+    head = page.request.get(f"{url}api/run/state").json()["head"]
+    page.click(".actions button.plan")
+    _wait_idle(page, url, head)
+
+
+#: How tall the bottom panel is drawn for its shots.  It opens at 200 px, a
+#: console's height, which shows three rows of History and the Report's
+#: first lines only; a person reading either drags it up, as here.
+BOTTOM_HEIGHT = 520
+
+
+def _open_bottom(page) -> None:
+    """Show the bottom panel, which the page opens hidden, and drag its sash
+    up to `BOTTOM_HEIGHT`."""
+    if not page.locator(BOTTOM).count():
+        page.click("footer.statusbar button.console")
+        page.wait_for_selector(BOTTOM, timeout=10_000)
+        page.wait_for_timeout(400)
+    grip = page.locator(f"{BOTTOM} > .grip").first.bounding_box()
+    panel = page.locator(BOTTOM).first.bounding_box()
+    x, y = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y - (BOTTOM_HEIGHT - panel["height"]), steps=8)
+    page.mouse.up()
+    page.wait_for_timeout(600)
 
 
 def _fork(page, url: str) -> None:
     """Try a second strategy from an earlier node, so the graph has two lanes.
 
     This is the workflow the History section teaches, so the picture of it
-    should be one — a linear chain photographed as a "lane graph" would be
-    documenting the one case where lanes do not show.  A checkout is what makes
-    the fork: running the plan from a node that already has a child gives the
-    second child a lane of its own.
+    should be one.  A checkout is what makes the fork: running the plan from
+    a node that already has a child gives the second child a lane of its own.
+    The node is the plan's second stage, mid-plan on purpose: forking at the
+    tip draws a fork nobody would make, and forking at the root redraws the
+    whole plan in the second lane.
     """
-    page.request.post(f"{url}api/history/checkout", data={"node_id": FORK_FROM})
-    page.reload()
-    page.wait_for_selector(".tab", timeout=60_000)
+    nodes = page.request.get(f"{url}api/history").json()["nodes"]
+    stages = [n for n in nodes if n["kind"] == "stage"]
+    page.request.post(f"{url}api/history/checkout", data={"node_id": stages[1]["id"]})
+    page.goto(url + PAGE)
+    page.wait_for_selector(f"{GRAPHS} .tab", timeout=60_000)
     page.wait_for_timeout(1_200)
-    _run_once(page)
+    _refine(page, url)
 
 
-def _compare_two(page) -> None:
-    """Select a node and compare another against it, so the table is populated.
+def _region_tab(page, shot: Shot) -> None:
+    """Open the shot's tab in its own region's strip, then its view."""
+    region = shot.selector if shot.selector != WINDOW else GRAPHS
+    if shot.selector == BOTTOM:
+        _open_bottom(page)
+    if shot.tab:
+        page.click(f'{region} .tabs .tab:text-is("{shot.tab}")')
+        page.wait_for_timeout(1_200)
+    if shot.view:
+        page.click(f'{BOTTOM} .hview button:text-is("{shot.view}")')
+        page.wait_for_timeout(900)
+    if shot.tab == "Report":
+        # the report is fetched when its tab first shows
+        page.wait_for_function(
+            "() => !document.querySelector('section.bottom')?.innerText"
+            ".includes('Loading the report')", timeout=120_000)
+        page.wait_for_timeout(600)
 
-    Empty, the panel says `select, ⇄ compare` and shows nothing, which is the
-    resting state rather than what the section is about.
-    """
-    page.click(f'.node:has(.id:text-is("{FORK_FROM}")) button.pick')
-    page.wait_for_timeout(400)
-    last = page.locator(".node").last
-    last.locator("button.ghost").click()
-    page.wait_for_timeout(1_200)
 
-
-def _shrink(path: Path) -> tuple[int, int]:
-    """Quantise the shot to a 256-colour palette, in place.
+def _shrink(raw: Path, out: Path) -> tuple[int, int]:
+    """Quantise the raw screenshot to a 256-colour palette and write it as `out`.
 
     These are committed files, and a screenshot of a user interface is flat
-    colour and antialiased text — which is exactly what a palette encodes well.
+    colour and antialiased text, which is exactly what a palette encodes well.
     Measured over this set: 5.2 MB of truecolour becomes about 2.3 MB with no
-    difference visible at reading size, against 1.3 MB for the whole of Part
-    1's plotted figures. Dithering is off because it defeats PNG's row filters
-    and adds noise to flat panels.
+    difference visible at reading size. Dithering is off because it adds noise
+    to flat panels. The palette image is then written as lossless WebP
+    (:data:`SUFFIX`), which keeps every pixel and takes 40 % fewer bytes than
+    the palette PNG did. The raw file is deleted.
     """
     from PIL import Image
 
-    before = path.stat().st_size
-    # The source handle is closed before the same path is written back: PIL
-    # opens lazily, and rewriting a file it still holds open is a failure on
-    # Windows and a leaked descriptor everywhere else.
-    with Image.open(path) as opened:
+    before = raw.stat().st_size
+    # The source handle is closed before the raw file is deleted: PIL opens
+    # lazily, and removing a file it still holds open is a failure on Windows.
+    with Image.open(raw) as opened:
         image = opened.convert("RGB")
     image.quantize(
         colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE
-    ).save(path, optimize=True)
-    return before, path.stat().st_size
+    ).save(out, lossless=True, method=6, quality=100)
+    raw.unlink()
+    return before, out.stat().st_size
 
 
 def _shoot(page, shot: Shot, theme: str) -> None:
-    if shot.tab:
-        page.click(f'.tab:text-is("{shot.tab}")')
-        page.wait_for_timeout(900)
+    _region_tab(page, shot)
     page.wait_for_timeout(500)
     SHOTS_DIR.mkdir(parents=True, exist_ok=True)
-    out = SHOTS_DIR / f"{shot.name}-{theme}.png"
-    page.locator(shot.selector).first.screenshot(path=str(out))
-    before, after = _shrink(out)
+    out = SHOTS_DIR / f"{shot.name}-{theme}{SUFFIX}"
+    raw = out.with_suffix(".raw.png")
+    page.locator(shot.selector).first.screenshot(path=str(raw))
+    before, after = _shrink(raw, out)
     print(f"  {out.name}  {before // 1024} → {after // 1024} kB")
+    if shot.selector == BOTTOM:
+        # closed again, so the graph shots after it keep the window's height
+        page.click("footer.statusbar button.console")
+        page.wait_for_timeout(400)
+
+
+def _pass(page, phase: str, theme: str) -> None:
+    for shot in SHOTS:
+        if shot.when == phase:
+            _shoot(page, shot, theme)
 
 
 def main() -> int:
@@ -356,68 +461,42 @@ def main() -> int:
                 if httpd is not None:
                     httpd.shutdown()
                 httpd, url = _serve(work / f"state-{theme}")
-                print(f"serving at {url}")
+                print(f"serving at {url}{PAGE}")
                 context = browser.new_context(
                     viewport=VIEWPORT, device_scale_factor=2, color_scheme=theme
                 )
                 page = context.new_page()
 
                 # The empty state, before any project is opened into this
-                # session: its subject is the *absence* of a project, so it
+                # session: its subject is the absence of a project, so it
                 # cannot be taken after the others.
-                page.goto(url)
+                # The key goes in with the first address and the browser keeps
+                # it, so no shot and no later address holds it.
+                page.goto(httpd.link)
                 page.wait_for_selector(".start", timeout=60_000)
-                page.wait_for_timeout(1_200)
-                _set_theme(page, theme)
-                for shot in SHOTS:
-                    if shot.when == "empty":
-                        _shoot(page, shot, theme)
+                _set_theme(page, url, theme)
+                page.wait_for_selector(".start", timeout=60_000)
+                _pass(page, "empty", theme)
 
-                # Then open the example the way its own row does, and run.
+                # Then open the example the way its own row does, and run the
+                # plan: a first Refine has no converged fit to start from, so
+                # it runs in stages.
                 page.request.post(f"{url}api/examples/open", data={"name": EXAMPLE})
-                # The light pass dismissed the checklist and that persisted, so
-                # the dark pass would photograph a screen with no strip on it.
-                # `null` drops a `ui` key (WP-1044's grammar), which is the one
-                # way back to "never dismissed".
-                page.request.post(f"{url}api/project", data={"ui": {"first_run": None}})
-                page.goto(url)
-                page.wait_for_selector(".tab", timeout=60_000)
+                page.goto(url + PAGE)
+                page.wait_for_selector(f"{GRAPHS} .tab", timeout=60_000)
                 page.wait_for_timeout(1_200)
-                _set_theme(page, theme)
+                _refine(page, url)
+                _pass(page, "fitted", theme)
 
-                # Before the run, and before the checklist is dismissed: this
-                # is the one screen that strip is on.
-                for shot in SHOTS:
-                    if shot.when == "opened":
-                        _shoot(page, shot, theme)
+                # A second Refine on the converged model re-fits it in one
+                # stage, and the title line and the Plan tab say so.
+                _refine(page, url)
+                _pass(page, "refitted", theme)
 
-                # Dismissed for every shot after this one — it is a first-run
-                # aid, and leaving it up would put it in eight pictures of
-                # panels it is not about.
-                page.click('.checklist button:text-is("Dismiss")')
-                page.wait_for_timeout(600)
-
-                _run_once(page)
-                for shot in SHOTS:
-                    if shot.when == "fitted":
-                        _shoot(page, shot, theme)
-
-                # The curves die with the checkout, so every shot that shows
-                # them is already taken by here.
+                # The checkout moves the window to another step, so every shot
+                # of the whole fit is already taken by here.
                 _fork(page, url)
-                for shot in SHOTS:
-                    if shot.when != "forked":
-                        continue
-                    # The tab has to be open before the compare row can be
-                    # clicked, so it is opened here as well as in `_shoot` —
-                    # guarded, because a forked shot declaring no tab would
-                    # otherwise click `text-is("None")` and wait out the
-                    # timeout.
-                    if shot.tab:
-                        page.click(f'.tab:text-is("{shot.tab}")')
-                        page.wait_for_timeout(900)
-                    _compare_two(page)
-                    _shoot(page, shot, theme)
+                _pass(page, "forked", theme)
 
                 context.close()
             browser.close()
