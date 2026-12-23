@@ -34,7 +34,7 @@ They differ in which aberrations exist at all, and none of them frees anything.
 
 | Constructor | Geometry | Radiation | Other arguments |
 |---|---|---|---|
-| `Instrument.debye_scherrer` | capillary | one wavelength you pass | `polarization` (default 0.99), goniometer and capillary radii, packing fraction, µR |
+| `Instrument.debye_scherrer` | capillary | one wavelength you pass, or an anode name as `radiation` | `polarization` (default 0.99 with a wavelength, 0.5 with an anode), `ka2_ratio` (default 0.5), goniometer and capillary radii, packing fraction, µR |
 | `Instrument.bragg_brentano` | flat plate, reflection | an anode name (default `"CuKa"`), Kα1 and Kα2 | goniometer radius (default 217.5 mm), `ka2_ratio` (default 0.5), monochromator angle, µt, thickness |
 | `Instrument.flat_plate_transmission` | flat plate, transmission | an anode name (default `"CuKa1"`, Kα1 alone) | µt, thickness, packing fraction, `ka2_ratio` |
 | `Instrument.constant_wavelength_neutron` | capillary | one neutron wavelength | goniometer and capillary radii, µR, `fwhm_deg`, `harmonics` |
@@ -58,6 +58,10 @@ Without a monochromator, K is 0.5.
 
 The anode names are `AgKa`, `CoKa`, `CrKa`, `CuKa`, `FeKa` and `MoKa`, and each has a Kα1-only form such as `CuKa1`, for a beam monochromated before the sample.
 `Capabilities.anodes` lists them for the version you run.
+
+An anode name fixes the wavelength (`vary=False`), because an emission line is a property of the element.
+A wavelength typed as a number stays undecided, even one that equals a tube's line, so a plan that lists λ refines it.
+On a laboratory capillary, name the anode: `Instrument.debye_scherrer(radiation="CuKa1")`.
 
 `Instrument.debye_scherrer` applies no capillary absorption until you give a capillary radius or µR.
 Its capillary offsets can refine only once you give the goniometer radius.
@@ -94,7 +98,7 @@ A file that lists a monochromator before the sample stays `None`.
 | `EmissionLine.wavelength` | `Parameter` | required | λ in Å, positive |
 | `EmissionLine.weight` | `Parameter` | 1.0, at or above 0 | intensity relative to line 0 |
 
-A bare number is accepted for the wavelength, so `EmissionLine(wavelength=1.5406)` builds one bounded below at 1e-3 Å.
+A bare number is accepted for the wavelength, so `EmissionLine(wavelength=1.5406)` builds one bounded below at 1e-3 Å and left to the plan.
 Line 0's weight is locked at 1, because it is degenerate with the phase scales.
 The presets give a Kα2 line a weight of `ka2_ratio`, in [0, 1].
 Each line diffracts at its own Bragg angle, so a doublet's splitting grows with tan θ {eq}`pos-doublet` and is never a fixed 2θ offset.
@@ -133,6 +137,9 @@ except ValueError as exc:
 else:
     raise AssertionError("a free λ beside a free cell was accepted")
 ```
+
+An instrument built from an anode name has a fixed λ, and a plan that lists it reports `HOLD_BLOCKED_PLAN`.
+To refine it anyway, free it first with `Refinement.set_vary("instrument.source.lines.0.wavelength", None)`.
 
 Patterns of one specimen fitted together share one cell, and that breaks the degeneracy too.
 Hold one wavelength and free at most N − 1 of N, holding the wavelength of the pattern that determines the cell best.
