@@ -107,7 +107,27 @@ Amendments from the review:
 
 - Issue #562, #197; WP-1515; `docs/DESIGN.md` § Structure fence revised.
 
+## Design rules
+
+| Rule | Touched how |
+|---|---|
+| Rule 1, an input that leaves a choice open is surfaced | `phase=None` on a multi-phase fit raises listing the phases |
+| Rule 4, a new API | a verb in, a typed result out, raises on failure; the likeliest misuse (no phase on a two-phase fit) named and tested |
+| Generality audit, tier 3 by the judge's check | `GRID_SAMPLES_PER_D_MIN`, `MERGE_GRID_SPACINGS` approved `checked` after `holds` |
+| Provisional by declaration | `rietx.solve` declared, Reference page `{ref}`s it |
+| Physics adds its equation to Part 2 | `theory/fourier.md`, four labelled equations with sources |
+
 ## Handover log
+
+### 2026-12-23 — review round on PR #2134: ordered lists, a short print, the grid on three families
+
+`maps.observed.peaks` and the other three lists are now in order of the height
+they print, and `print(maps)` shows the resolution, each map's σ and its first
+five peaks and holes. The default grid was re-measured with each atom deleted
+and the model refitted: fluorapatite (lab Cu Kα) and the PbSO4 round robin
+(neutron and X-ray) beside 11-BM NAC, with d_min/3 finding the same sites as
+d_min/6 throughout (`rietx._audit`'s row has the numbers). The row is tier 3.
+The viewer panel stays with issue #653.
 
 ### 2026-12-22 — our own defect review of PR #2134: four wrong maps or refusals fixed
 
@@ -258,16 +278,6 @@ a grid twice as fine does. PR #2134.
   What would change the verdict: a default path in the package calling `fourier_maps` without `phase` on a multi-phase fit.
 
   Author's answer: the "fix before approval" on item 1 is applied (the grounds now say about 0.16 Å, LaMnO₃ O3, and name which structures the heavy-atom figure covers).
-
-## Design rules
-
-| Rule | Touched how |
-|---|---|
-| Rule 1, an input that leaves a choice open is surfaced | `phase=None` on a multi-phase fit raises listing the phases |
-| Rule 4, a new API | a verb in, a typed result out, raises on failure; the likeliest misuse (no phase on a two-phase fit) named and tested |
-| Generality audit, tier 3 by the judge's check | `GRID_SAMPLES_PER_D_MIN`, `MERGE_GRID_SPACINGS` approved `checked` after `holds` |
-| Provisional by declaration | `rietx.solve` declared, Reference page `{ref}`s it |
-| Physics adds its equation to Part 2 | `theory/fourier.md`, four labelled equations with sources |
 
 - **2026-12-07** — PR #2050, the four round-2 follow-ups of #1613 described in the entry
   below, merged on 2026-12-06 as `c928ade71` after one review round. This entry records the

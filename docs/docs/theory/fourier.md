@@ -86,7 +86,7 @@ The sum is one fast Fourier transform on a grid. No index may alias, so each
 axis carries at least $2|h_i|_{\max} + 1$ points. On top of that floor the
 default spacing is $d_{\min}$ divided by {{ FOURIER_GRID_SAMPLES }}, with
 $d_{\min}$ the shortest $d$ among the reflections used, and `grid_step` asks
-for any other. That default is rietx's own, measured on one real dataset.
+for any other. That default is rietx's own, measured on three families of real data.
 
 {source}`rietx.solve.fourier.GRID_SAMPLES_PER_D_MIN`
 

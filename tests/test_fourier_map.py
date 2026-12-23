@@ -189,6 +189,36 @@ def test_a_peak_split_by_a_mirror_between_two_grid_points_is_kept():
     assert maps.observed.peaks[0] is la[0]
 
 
+@pytest.mark.parametrize("cif", ["gsas2_bt1_lamno3.cif", "cod_1567181.cif"])
+def test_peaks_and_holes_are_listed_in_order_of_their_height(cif):
+    """``height`` is the value fitted between grid points, so the lists are
+    ordered by it and not by the grid values the search started from (on
+    ``cod_1567181`` 61 of 148 observed peaks were followed by a higher one)."""
+    structure, model, values = _self_partition(cif)
+    maps = fourier_maps_from_model(model, values, structure)
+    for m in (maps.observed, maps.difference):
+        heights = [p.height for p in m.peaks]
+        depths = [p.height for p in m.holes]
+        assert heights == sorted(heights, reverse=True)
+        assert depths == sorted(depths)
+
+
+def test_printing_the_maps_shows_a_few_peaks_and_not_the_lists():
+    """``print(maps)`` is the first thing done with the answer, and the field
+    dump ran to tens of thousands of characters (WP-1544's rule for a result a
+    reader prints)."""
+    structure, model, values = _self_partition("cod_1567181.cif")
+    maps = fourier_maps_from_model(model, values, structure)
+    assert len(maps.observed.peaks) > 100  # the lists a print must not dump
+    text = str(maps)
+    assert len(text) < 3_000
+    assert len(repr(maps)) < 3_000 and len(repr(maps.observed)) < 1_000
+    assert f"d_min = {maps.d_min:.3f} Å" in text
+    assert maps.observed.peaks[0].nearest_atom in text
+    assert maps.difference.holes[0].nearest_atom in text
+    assert maps.caveats[1] in text and maps.caveats[0] not in text
+
+
 def test_a_dispersive_source_states_its_phase_convention():
     """NAC at Cu Kα with f′ and f″ declared: the convention says so, the
     observed map still finds the six sites (the f″ path, otherwise untested),

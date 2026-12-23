@@ -101,6 +101,8 @@ tests pass.
 
 ## Handover log
 
+- **2026-12-23 (close)** — the map step names `rx.fourier_maps`. Done inside PR #2134, so Yue reviews no second PR: `docs/docs/concepts/parameters.md` step 2 names the call and links the reference page, and the `references/judging.md` paragraph names it. A time-of-flight bank is not covered: `fourier_maps` reads `structure_intensity_partition`, which refuses a bank on main, and the reference page already says so. When a bank works, that one line of the page changes.
+
 - **2026-12-10 (build)** — form A built: the manual and the skill name the route. PR #2163.
 
   A user or an agent who meets disordered guests or solvent in a framework's pores now finds
@@ -313,5 +315,3 @@ tests pass.
   the gap. No open WP owns it: WP-1997's tasks are the solver's machinery, and
   no other open WP adds a scattering term for disordered content. Next: the
   survey.
-
-- **2026-12-23 (close)** — the map step names `rx.fourier_maps`. Done inside PR #2134, so Yue reviews no second PR: `docs/docs/concepts/parameters.md` step 2 names the call and links the reference page, and the `references/judging.md` paragraph names it. A time-of-flight bank is not covered: `fourier_maps` reads `structure_intensity_partition`, which refuses a bank on main, and the reference page already says so. When a bank works, that one line of the page changes.

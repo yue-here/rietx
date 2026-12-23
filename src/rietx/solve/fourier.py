@@ -62,6 +62,7 @@ from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
+from .._display import significant, summarise, table_text
 from ..crystallography.lattice import cell_volume, d_spacings, direct_metric_tensor
 from ..crystallography.structure_factor import structure_factors_ab
 from ..crystallography.symmetry import expand_positions, reflection_orbits, resolve_group
@@ -78,8 +79,8 @@ _CELL_KEYS = ("a", "b", "c", "alpha", "beta", "gamma")
 #: Grid points across d_min when the caller names no ``grid_step``: the
 #: default step is d_min divided by this, so many samples across the shortest
 #: fringe the data resolve.  The no-aliasing floor still applies on top of it.
-#: Tier 3, ours: one real dataset (11-BM NAC) and three synthetic
-#: self-partitions (``rietx._audit``'s row, WP-1901).
+#: Tier 3, ours: three real families (11-BM NAC, lab fluorapatite, the PbSO4
+#: round robin) and calculated patterns (``rietx._audit``'s row, WP-1901).
 GRID_SAMPLES_PER_D_MIN = 3
 
 #: The radius, in grid spacings, within which an extremum is dropped as an
@@ -109,7 +110,11 @@ class MapPeak:
     nearest_distance: float | None
 
 
-@dataclass(frozen=True)
+#: Peaks and holes of each map that a printed :class:`FourierMaps` shows.
+_SHOWN = 5
+
+
+@dataclass(frozen=True, repr=False)
 class FourierMap:
     """One synthesis on the grid, with its σ and its extrema.
 
@@ -128,6 +133,11 @@ class FourierMap:
     peaks: tuple[MapPeak, ...]
     holes: tuple[MapPeak, ...]
     n_merged: int
+
+    def __repr__(self) -> str:
+        fields = ", ".join(f"{name}={summarise(value)!r}"
+                           for name, value in vars(self).items())
+        return f"FourierMap({fields})"
 
 
 @dataclass(frozen=True)
@@ -168,6 +178,29 @@ class FourierMaps:
     units: str
     phase_convention: str
     caveats: tuple[str, ...]
+
+    def __str__(self) -> str:
+        """The resolution, and each map's σ and first few peaks and holes."""
+        lines = [f"FourierMaps: {self.phase} ({self.space_group}), {self.units}",
+                 f"  {self.caveats[1]}"]
+        for m in (self.difference, self.observed):
+            lines.append(f"  {m.kind} map: σ {significant(m.sigma)}, "
+                         f"{len(m.peaks)} peaks, {len(m.holes)} holes")
+            rows = [(kind, " ".join(f"{x:.3f}" for x in p.xyz), significant(p.height),
+                     "-" if p.significance is None else significant(p.significance),
+                     "-" if p.nearest_atom is None else
+                     f"{p.nearest_atom} at {p.nearest_distance:.2f} Å")
+                    for kind, listed in (("peak", m.peaks), ("hole", m.holes))
+                    for p in listed[:_SHOWN]]
+            if rows:
+                lines += table_text(("", "x y z", "height", "height/σ", "nearest atom"),
+                                    rows, "    ")
+        lines.append("  .peaks and .holes of each map list the rest, "
+                     ".caveats what the maps rest on")
+        return "\n".join(lines)
+
+    def _repr_pretty_(self, p, cycle) -> None:
+        p.text(str(self))
 
 
 def fourier_maps(refinement: Refinement, phase: int | None = None, *,
@@ -511,4 +544,7 @@ def _extrema(grid: np.ndarray, sigma: float, group, metric: np.ndarray,
                             height=value,
                             significance=value / sigma if sigma > 0.0 else None,
                             nearest_atom=label, nearest_distance=dist))
+    # the search went down the grid values; the listed height is the fitted
+    # one, which can rank two close extrema the other way
+    kept.sort(key=lambda p: -sign * p.height)
     return tuple(kept), n_merged

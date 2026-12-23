@@ -679,9 +679,10 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "Observed and difference Fourier maps",
                 "`rx.fourier_maps(ref, phase)` takes a refinement whose last "
                 "fit was Rietveld and returns the observed and difference "
-                "maps of one phase with the model's structure-factor phases, each peak and "
-                "hole listed by its height over the map's rms and by its nearest "
-                "model atom. A Le Bail or Pawley fit, an unfitted refinement "
+                "maps of one phase with the model's structure-factor phases. Peaks are "
+                "listed highest first and holes deepest first, each with its "
+                "`height`, its `significance` (height over the map's rms) and its "
+                "nearest model atom; `print(maps)` shows the first few. A Le Bail or Pawley fit, an unfitted refinement "
                 "and a fit with several phases and no `phase` all raise. A "
                 "difference peak is a place to look, never evidence for the "
                 "fit that made the map: refit with an atom there and judge "

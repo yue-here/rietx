@@ -8,7 +8,7 @@ The equations, the phase convention and the model bias behind every map are in [
 :::{admonition} Provisional
 :class: warning
 Structure solution is still being built, so `fourier_maps`, `FourierMaps`, `FourierMap` and `MapPeak` (`rietx.solve`) may change in a 1.x release.
-The default grid was measured on one real dataset, and the radius that merges symmetry copies on calculated patterns only, and the viewer and solver still to come read these fields.
+The default grid was measured on three families of real data, and the radius that merges symmetry copies on calculated patterns only, and the viewer and solver still to come read these fields.
 A change is announced in the release notes.
 {ref}`provisional-by-declaration` gives the promise in full.
 :::
@@ -43,7 +43,7 @@ It refuses, before computing anything:
 - a `Refinement` that has not been fitted (`RuntimeError`), or any other object, such as the result `fit` returned or a `JointRefinement` (`TypeError`);
 - a model in Le Bail or Pawley mode, which has no structural partition (`ValueError`);
 - a time-of-flight bank, whose counts are not yet shared out among the reflections (`NotImplementedError`);
-- a phase of a Rietveld fit that was not fitted from its structure, by Pawley or with extracted intensities held (`ValueError`);
+- in a Rietveld fit, a phase whose intensities are not computed from its atoms: a Pawley phase, or one with extracted intensities held (`ValueError`);
 - a fit with several phases and no `phase` (`ValueError`, listing the phases), rather than mapping the first;
 - a `phase` out of range (`IndexError`), or one that is not an integer (`TypeError`);
 - a magnetic or modulated phase, whose intensities carry a term the nuclear phase does not describe (`NotImplementedError`);
@@ -64,7 +64,7 @@ It also raises `ValueError` once the counts are shared out, where no reflection 
 | `FourierMaps.grid_step` | the largest spacing of the grid the maps were drawn on, in Å |
 | `FourierMaps.n_reflections` | the unique reflections with an observed share |
 | `FourierMaps.n_unobserved` | the reflections the partition gave no share, left out of both maps: no profile in the fitted range, or a calculated intensity this model makes exactly zero |
-| `FourierMaps.n_off_data` | the reflections left out of both maps because no fitted channel lies within half a FWHM of their primary line's centre: past an end of the range, in an excluded region, or there only through a harmonic |
+| `FourierMaps.n_off_data` | the reflections left out of both maps because no fitted channel lies within half a FWHM of their primary line's centre: past an end of the range, in an excluded region, or there only through a harmonic. A Kα1 centre inside an excluded region leaves the reflection out even where its Kα2 is fitted |
 | `FourierMaps.units` | `"e/Å³"` for X-rays, `"fm/Å³"` for neutrons |
 | `FourierMaps.phase_convention` | which phase the coefficients carry, and whether it is exact (exact when the source declares no f″) |
 | `FourierMaps.caveats` | the model bias, the resolution and the omitted F(000), each as a sentence; for neutrons also that negative density is real for a species with a negative scattering length |
@@ -81,6 +81,7 @@ Each map is a `FourierMap`:
 | `FourierMap.n_merged` | the local extremes left out of both lists as lying closer to an image of a stronger one kept than `rietx.solve.fourier.MERGE_GRID_SPACINGS` times the grid spacing |
 
 Neither list is cut at a significance: every local extreme is there.
+`print(maps)` shows the resolution, and for each map its σ and the first five peaks and holes.
 Each entry is a `MapPeak`:
 
 | Field | Holds |
@@ -102,3 +103,4 @@ Because σ includes the signal, even a complete model can leave difference peaks
 A map is never evidence for the fit that made it: its phases and its observed magnitudes both come from that model.
 Place the atom, refit, and judge the new fit.
 A refined scale absorbs part of a missing atom's density, so a partial model's map is clearest when its scale is set on the reflections the model already explains; [Fourier maps](../theory/fourier.md) gives the source.
+The calls that hold the scale that way are in [Disordered content in the pores of a framework](../concepts/parameters.md#disordered-content-in-the-pores-of-a-framework).
