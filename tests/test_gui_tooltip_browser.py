@@ -28,7 +28,7 @@ TIP = ".windowtip.placed"
 def gui(tmp_path_factory):
     httpd, _client = _serve(tmp_path_factory, "tooltip")
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/"
+        yield httpd.link
     finally:
         httpd.shutdown()
 
