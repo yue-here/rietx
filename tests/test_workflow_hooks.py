@@ -2596,6 +2596,17 @@ def test_the_slow_suite_job_and_scopes_are_the_workflow_s() -> None:
     assert set(used) == {"slow", "branch"} and set(used) < set(options)
 
 
+def test_the_slow_run_waits_for_the_gui_build_by_its_real_name() -> None:
+    """``workflow_run`` names a workflow by its ``name:``, and a name nothing has
+    is no error: a merge that touches the GUI would then start no slow run."""
+    flows = ROOT / ".github" / "workflows"
+    due = (flows / "slow-due.yml").read_text(encoding="utf-8")
+    waited, = re.findall(r"^    workflows: \[([^\]]*)\]", due, re.M)
+    assert re.search(rf"^name: {re.escape(waited)}$",
+                     (flows / "gui.yml").read_text(encoding="utf-8"), re.M)
+    assert due.index("--workflow gui.yml") < due.index("gh workflow run nightly.yml")
+
+
 @pytest.mark.parametrize(("flow", "scope", "ref", "publish", "want"), [
     ("nightly.yml", "branch", "refs/heads/a-branch", "on", "skip"),
     ("nightly.yml", "branch", "refs/heads/a-branch", "", "fail"),

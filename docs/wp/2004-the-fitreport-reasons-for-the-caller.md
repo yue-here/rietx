@@ -308,6 +308,14 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-23 (3rd) — the gap's early stop is tested by what ends it
+
+`test_the_gap_stops_within_its_bound_where_peaks_crowd[0.85]` failed on GitHub's Linux (run 51412945224):
+172 cycles against a bar of 0.8 × 210. The ratio was 0.07 % off the settled one, against a bound of 0.5 %.
+On Windows the counts are 162 of 240, and 157 of 227 at `occ` 1.0, so the saving depends on the machine. The
+test now holds the bound, and that the partition ended while the stops of a Le Bail stage were not yet
+met. No other test of the partition bars a saving in cycles.
+
 ### 2026-12-23 (later) — the Le Bail gap stops once its ratio has settled (ghostshift runner, PR #2563)
 
 The entry below ran the comparison until every free peak height had settled. That took 187-250 s on

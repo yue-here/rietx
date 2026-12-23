@@ -8,6 +8,14 @@ name: slow suite due
 # day over 2026-12-09 to 12-22.  The nightly stays the backstop for a main that
 # goes quiet inside the six hours.
 #
+# It waits while gui.yml runs on main.  A merge that touches the GUI is followed
+# by the bot's commit of the rebuilt dist, 2 to 26 minutes later on 2026-12-23
+# (gui.yml's header), and a slow run started on the merge commit fails on the
+# stale dist.  So this job starts nothing while such a run is unfinished, and the
+# end of that run starts this workflow again.  By then main carries the rebuilt
+# dist.  A gui.yml run that failed ends too, so a dist that stayed stale is still
+# tested, and still fails.
+#
 # It dispatches nightly.yml rather than running the suite itself, so a run
 # listed under nightly.yml is always one that tested something.  Two merges
 # seconds apart may both start one, which costs a spare run and nothing else.
@@ -16,19 +24,34 @@ name: slow suite due
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows: [GUI frontend]  # gui.yml, by its name
+    types: [completed]
+    branches: [main]
 
 permissions:
   actions: write
 
 jobs:
   due:
+    # a fork's pull request from its own `main` passes the branch filter
+    if: github.event_name == 'push' || github.event.workflow_run.event != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          # the gui.yml run whose end started this one, 0 on a push
+          ENDED: ${{ github.event.workflow_run.id || 0 }}
         run: |
+          building=$(gh run list --workflow gui.yml --branch main --limit 20 \
+            --json databaseId,event,status --jq "[.[] | select(.status != \"completed\"
+              and .event != \"pull_request\" and .databaseId != $ENDED)] | length")
+          echo "unfinished gui.yml runs on main: $building"
+          if [ "$building" -gt 0 ]; then
+            exit 0
+          fi
           recent=$(gh run list --workflow nightly.yml --branch main --limit 20 \
             --json createdAt,conclusion --jq '[.[] | select(.conclusion != "cancelled"
               and (.createdAt | fromdateiso8601) > (now - 6 * 3600))] | length')

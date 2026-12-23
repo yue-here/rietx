@@ -1348,14 +1348,27 @@ def test_the_lebail_gap_is_the_settled_partitions(overlapped, monkeypatch):
 @pytest.mark.slow
 @pytest.mark.parametrize("occ", [1.0, 0.85])
 def test_the_gap_stops_within_its_bound_where_peaks_crowd(occ, monkeypatch):
-    """1 091 reflections, where the ratio settles long before the intensities
-    do: it is within 0.5 % of the settled value, for fewer cycles.  The bound is
-    measured and not proved, so a change to the solve is held to it here."""
+    """1 091 reflections, where the ratio settles before the intensities do: it
+    is within 0.5 % of the settled value, and it is what ends the partition.
+    The bound is measured and not proved, so a change to the solve is held to
+    it here.
+
+    How many cycles that saves is left out, since it depends on the machine.
+    Against the settled partition's it is 162 to 240 on Windows and 172 to 210
+    on GitHub's Linux at ``occ`` 0.85, and 157 to 227 on Windows at 1.0
+    (2026-12-23)."""
+    from rietx.report import lebail_gap
+
     ref = _overlapped(f"wp2004_lebail_gap_crowded_{occ}", scale=1.59, occ=occ)
     gap, fixed_point = _gap_and_fixed_point(ref, monkeypatch)
     assert gap.settled and fixed_point.settled
     assert gap.ratio == pytest.approx(fixed_point.ratio, rel=5e-3)
-    assert gap.n_cycles < 0.8 * fixed_point.n_cycles
+    # without the ratio's own stop, the stops of a Le Bail stage are not met yet
+    monkeypatch.undo()
+    table = ParameterTable(ref.fitted_structure, ref.fitted_instrument)
+    stage = lebail_gap(ref._model, table.decode(table.x0()), n_cycles=gap.n_cycles,
+                       rwp_rietveld=ref.result_.statistics.rwp, misfit_tol=0.0)
+    assert (stage.n_cycles, stage.settled) == (gap.n_cycles, False)
 
 
 def test_a_gap_cut_at_its_cap_says_so(overlapped, monkeypatch):

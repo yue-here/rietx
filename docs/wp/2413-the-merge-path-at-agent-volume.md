@@ -101,6 +101,22 @@ Cutting the CI matrix: CI is free on a public repository and its jobs run in par
 
 ## Handover log
 
+### 2026-12-23 — the slow run on `main` waits for the rebuilt GUI
+
+`slow-due.yml` started the slow suite on the merge commit. A merge that touches the GUI leaves the
+built page stale until the bot commits the new build, 2 to 26 minutes later that day. So run
+51412945224 failed two rows of `test_gui_dist.py`, two minutes before the build landed.
+
+*Done.* `slow-due.yml` starts nothing while a `gui.yml` run on `main` is unfinished, and the end of that
+run starts it again. The slow run then begins on the bot's commit. Nothing is excused: a build that
+failed also ends its run, and the slow suite then fails on the stale page.
+
+*Checked.* The job's script against a stand-in `gh`, in its three cases, and its query on the live
+list. `workflow_run` runs only from `main`, so the chain itself is first seen after the merge.
+
+*Left.* The 06:00 schedule and a run started by hand take `main` as it stands, so either can still
+begin inside that window.
+
 ### 2026-12-22 (3rd session) — the slow suite moves behind the merge
 
 Reviewers no longer run the whole slow suite before a merge. GitHub runs it on `main` within
