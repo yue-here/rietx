@@ -106,7 +106,13 @@ def test_density_and_numbers_move_the_page_and_are_kept(browser, gui):
     assert (reading["text"], reading["top"], reading["status"]) == ("15px", 40, 32), reading
     _choose(page, "Numbers", "Plain")
     assert page.evaluate(LOOK)["powers"] == 0
-    assert client.get("/api/settings")[1]["ui"] == {"density": "reading", "numbers": "plain"}
+    # each choice is drawn at once and saved behind it
+    kept = lambda: client.get("/api/settings")[1]["ui"]  # noqa: E731
+    for _ in range(100):
+        if kept() == {"density": "reading", "numbers": "plain"}:
+            break
+        page.wait_for_timeout(50)
+    assert kept() == {"density": "reading", "numbers": "plain"}
 
     # a new page starts from what was chosen
     page.close()

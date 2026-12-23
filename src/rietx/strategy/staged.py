@@ -267,13 +267,17 @@ class Stage:
 #: default is above its floor, so it starts where it is (issue #499).
 #:
 #: The one 0.3 starts both models' strength, and the two are recorded apart
-#: (WP-2002, the sixth round's Q3, ruled (c)).  Suortti's start does not change
-#: the answer (``tests/test_seed_invariance.py``, five patterns, three families).
-#: Pitschke's does: from c = 0 CPD zincite lands in the model's turned-over
-#: regime, which ``ROUGHNESS_OUTSIDE_REGIME`` flags, and from 0.3 it reaches the
-#: switched-off branch inside the valid range.  No program supplies a Pitschke
-#: start, so 0.3 stays, at tier 3.  A per-model value would need a per-path seed
-#: or a second stage, and an inert stage re-solves everything already freed.
+#: (WP-2002, the sixth round's Q3, ruled (c)).  Neither model's answer depends
+#: on whether its strength starts at 0.3 or at 0 (``tests/test_seed_invariance.py``,
+#: five patterns, three families).  Pitschke's did until WP-2412: at c = 0 the
+#: column of ``tau`` is exactly zero and rounding moved it, to its 0.3 bound on
+#: CPD corundum.  The ruling's own measurement had CPD zincite land in the
+#: model's turned-over regime, which ``ROUGHNESS_OUTSIDE_REGIME`` flags; no run
+#: since has reproduced it.  Of the starts measured since, only ``tau`` at 0.3
+#: reaches either.  No program
+#: supplies a Pitschke start, so 0.3 stays, at tier 3.  A per-model value would
+#: need a per-path seed or a second stage, and an inert stage re-solves
+#: everything already freed.
 ROUGHNESS_SEED = 0.3
 _ROUGHNESS_STAGE = (
     Stage("roughness", ["instrument.geometry.surface_roughness.*"],

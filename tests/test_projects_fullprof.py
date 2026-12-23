@@ -1897,6 +1897,21 @@ def test_a_cell_tie_symmetry_does_not_hold_is_reported_not_dropped(tmp_path, sg)
     assert tie[0].where == ["phases.0.cell"]
 
 
+def test_a_multiplier_one_printed_step_away_is_another_relation(tmp_path):
+    """A codeword is 10 x number + multiplier, printed to five decimals. Two on
+    one parameter that differ in the last place state b = 1.00001 a, which no
+    symmetry holds, and two that agree are one float: nothing lies between."""
+    codes = "51.00000   51.00000   61.00000"
+    same = _phase()
+    assert codes in same
+    model = read_fullprof_pcr(_pcr(tmp_path, "same.pcr", same))
+    assert cell_parameter_ties(model.phases[0]) == (["parameter 5: a(x+1), b(x+1)"], [])
+    off = same.replace(codes, codes.replace("51.00000   61", "51.00001   61"))
+    model = read_fullprof_pcr(_pcr(tmp_path, "off.pcr", off))
+    carried, dropped = cell_parameter_ties(model.phases[0])
+    assert carried == [] and len(dropped) == 1
+
+
 def test_a_scaled_cell_relation_is_dropped_even_under_a_symbol_that_ties(
         tmp_path):
     """`b = 2a` is a multiplier, and symmetry only ever *equates* two edges.
@@ -2059,6 +2074,39 @@ def test_the_r_setting_is_picked_from_the_cell(cell, expected, why):
     rhombohedral cell under ``:H`` is a wrong multiplicity on every site.
     """
     assert normalize_space_group("R -3 c", cell) == expected, why
+
+
+@pytest.mark.parametrize("off, angle_off, axes", [
+    (5e-4, 5e-3, "R -3 c:R"),        # a refined cell printed to its esd
+    (2e-3, 0.0, "R -3 c"),
+    (0.0, 2e-2, "R -3 c"),
+])
+def test_how_far_a_cell_may_stray_and_still_be_rhombohedral_axes(off, angle_off, axes):
+    """The two bounds, each from both sides. A cell past them states neither
+    setting, so it keeps the bare symbol and its own edges or angles are what
+    the parameter table then refuses by name."""
+    a, alpha = 5.206833, 57.38887
+    for edge in "bc":
+        cell = {"a": a, "b": a, "c": a, "alpha": alpha, "beta": alpha, "gamma": alpha}
+        cell[edge] = a * (1.0 + off)
+        cell["beta" if edge == "b" else "gamma"] = alpha + angle_off
+        assert normalize_space_group("R -3 c", cell) == axes
+
+
+def test_no_hexagonal_cell_reads_as_rhombohedral_axes():
+    """gamma = 120 deg beside alpha = 90 deg is 30 deg off, whatever c/a is, so
+    c = a (where the edges alone would say rhombohedral) stays hexagonal. gemmi
+    picks the setting of a CIF's bare R symbol the same way on every cell here."""
+    for ratio in (0.4, 0.9995, 1.0, 1.0005, 1.2247448713915890, 2.6, 8.0):
+        hexagonal = {"a": 5.0, "b": 5.0, "c": 5.0 * ratio,
+                     "alpha": 90.0, "beta": 90.0, "gamma": 120.0}
+        assert normalize_space_group("R -3 c", hexagonal) == "R -3 c"
+        assert gemmi.find_spacegroup_by_name("R -3 c", alpha=90.0, gamma=120.0).ext == "H"
+    for alpha in (33.0, 57.38887, 60.0, 90.0, 109.0):
+        rhombohedral = {"a": 5.0, "b": 5.0, "c": 5.0,
+                        "alpha": alpha, "beta": alpha, "gamma": alpha}
+        assert normalize_space_group("R -3 c", rhombohedral) == "R -3 c:R"
+        assert gemmi.find_spacegroup_by_name("R -3 c", alpha=alpha, gamma=alpha).ext == "R"
 
 
 def test_without_a_cell_the_bare_r_symbol_is_unchanged():
@@ -3069,6 +3117,50 @@ def test_the_reader_reads_a_files_own_dispersion_and_refuses_a_different_one(tmp
     # zeros state f = f0, which a Structure cannot carry (the writer refuses them too)
     with pytest.raises(FullProfPcrError, match=r"f' = 0\.0"):
         read_fullprof_pcr(_xray_pcr(tmp_path, edit="fe 0.0 0.0 2"))
+
+
+def test_the_dispersion_bar_covers_a_printed_pair_and_little_more():
+    """``_DISPERSION_ATOL_E`` in both directions, over every element and anode.
+
+    A pair printed to two decimals or more is rietx's own and reads. What the
+    bar can hide is small: the fit then runs on rietx's pair and not the
+    file's, and a lone atom's |f|² moves by at most 2.5 % (Li), 0.7 % from
+    Na on up to sinθ/λ = 0.6 Å⁻¹ and 1.8 % to back-reflection, where the one FullProf pair on record that differs, Fe's at 1.85 \u00c5,
+    moves it 11 %."""
+    import numpy as np
+
+    from rietx.crystallography.dispersion import dispersion
+    from rietx.crystallography.scattering import f0
+    from rietx.io.projects.fullprof import _DISPERSION_ATOL_E, _dispersion_disagreement
+    from rietx.schemas.instrument import _KA_DOUBLETS
+
+    def moved(el, lam, pair, other, reach=0.6):
+        f = f0(el, np.linspace(0.0, min(1.0 / lam, reach), 40))
+        i = (f + pair[0]) ** 2 + pair[1] ** 2
+        return float((np.abs((f + other[0]) ** 2 + other[1] ** 2 - i) / i).max())
+
+    hidden, far = {}, {}
+    for lines in _KA_DOUBLETS.values():
+        lam = lines[0]
+        for z in range(3, 99):
+            el = gemmi.Element(z).name
+            try:
+                fp, fpp = dispersion(el, lam)
+            except ValueError:
+                continue
+            assert _dispersion_disagreement(el, round(fp, 2), round(fpp, 2), lam) is None
+            for k in (-1, 1):
+                assert _dispersion_disagreement(el, fp + 0.02 * k, fpp, lam)
+                assert _dispersion_disagreement(el, fp, fpp + 0.02 * k, lam)
+            for table, reach in ((hidden, 0.6), (far, np.inf)):
+                table[z] = max([table.get(z, 0.0)] + [
+                    moved(el, lam, (fp, fpp), (fp + i * _DISPERSION_ATOL_E,
+                                               fpp + j * _DISPERSION_ATOL_E), reach)
+                    for i in (-1, 1) for j in (-1, 1)])
+    assert max(hidden.values()) == hidden[3] < 0.025
+    assert max(v for z, v in hidden.items() if z >= 11) < 0.007
+    assert max(v for z, v in far.items() if z >= 11) < 0.018
+    assert moved("Fe", 1.85, dispersion("Fe", 1.85), (-2.095, 0.566)) > 0.1
 
 
 def test_a_neutron_file_writes_a_digitless_ion_as_its_element():
