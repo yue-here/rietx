@@ -1035,8 +1035,9 @@ ROWS: tuple[Row, ...] = (
                   "(the long form P 21/n 21/m 21/a) is said to be unread, and the "
                   "dictionary's _alt item is the one used"),
         response="info",
-        responds=("note that the parent symbol came from a tag no dictionary defines; the "
-                  "phase is the one the _alt tag would have built")),
+        responds=("note that the parent symbol came from a tag no dictionary defines, or "
+                  "that a second symbol was not read; the phase is the one the _alt tag "
+                  "would have built")),
     Row("CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED", "code", tier=1, ambiguity=1,
         evidence=('a record of a value not carried: read the raise site at magcif.py:2010-2020 '
                   "and _components_from_row's docstring (magcif.py:1250-1260); fires exactly "

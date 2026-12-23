@@ -679,7 +679,8 @@ def test_a_contradicting_parent_is_dropped_with_a_warning_where_nothing_needs_it
     # the symbol, the transform and the child's group are all quoted, and any of the three may be wrong
     for quoted in (SYMBOL, TRANSFORM, repr(value.strip("'")), repr(back.space_group)):
         assert quoted in said.message, quoted
-    assert "any of the three" in said.message.lower() and "source" in said.suggestion
+    assert "of the three" in said.message and "source" in said.suggestion
+    assert "unchanged" in said.message
     assert said.suggestion
     assert "CIF_PARENT_NOT_KEPT" not in {d.code for d in found}
     without, silent = _read(_without_parent(path))
@@ -703,7 +704,7 @@ def test_two_stated_parents_that_differ_are_dropped_with_a_warning_where_nothing
     (said,) = _said(found)
     assert "'P n m a'" in said.message and "'P m m m'" in said.message
     assert TRANSFORM in said.message and repr(back.space_group) in said.message
-    assert "any of the three" in said.message.lower()
+    assert "of the three" in said.message and "two parent symbols" in said.suggestion
     assert "CIF_PARENT_NOT_KEPT" not in {d.code for d in found}
     assert back == _read(_without_parent(path))[0]
 

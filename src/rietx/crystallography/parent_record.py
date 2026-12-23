@@ -190,7 +190,7 @@ def stated_parent(block, sg, path: str, diagnostics=None, *,
             f"states two parent space groups that name different groups, "
             f"{' and '.join(f'{tag} {value!r}' for tag, value in symbols)}, "
             f"beside {CHILD_TRANSFORM_TAG} {transform!r}",
-            symbols[0][1], transform, sg, path, diagnostics)
+            symbols[0][1], transform, sg, path, diagnostics, two=True)
     if symbol is None and transform is None:
         return None
     try:
@@ -199,32 +199,37 @@ def stated_parent(block, sg, path: str, diagnostics=None, *,
         if needed:
             raise
         return _dropped(
-            f"states a parent its own operations contradict: carried into the "
-            f"parent's cell by {CHILD_TRANSFORM_TAG} {transform!r}, the operations "
-            f"and cell translations of {sg.xhm()!r} are not all operations of "
-            f"{PARENT_SYMBOL_TAG} {symbol!r}, at any origin or on any axes its type "
-            f"is tabulated on",
+            f"states a parent that is not compatible with its own space group: "
+            f"{sg.xhm()!r}, set on the parent's axes by {CHILD_TRANSFORM_TAG} "
+            f"{transform!r}, has symmetry operations that {PARENT_SYMBOL_TAG} "
+            f"{symbol!r} does not contain (at any origin, on any axes its type is "
+            f"tabulated on), so it cannot be a subgroup of it",
             symbol, transform, sg, path, diagnostics)
 
 
-def _dropped(what: str, symbol, transform, sg, path: str, diagnostics
-             ) -> StatedParent:
+def _dropped(what: str, symbol, transform, sg, path: str, diagnostics,
+             *, two: bool = False) -> StatedParent:
     """The parent a file states and contradicts, dropped and said."""
     from ..schemas.common import Diagnostic
 
     if diagnostics is not None:
+        fix = ("whichever of the two parent symbols does not match the source"
+               if two else "the one that does not match the source")
         diagnostics.append(Diagnostic(
             level="warning", code="CIF_PARENT_CONTRADICTED",
             where=["phases.0.space_group"],
-            message=(f"{path} {what}. Any of the three may be the wrong one: the "
-                     f"parent's symbol, the transform, or the child's space group "
-                     f"{sg.xhm()!r}. The phase was read without the parent, in its "
-                     f"own group, which gives its cell its constraints, so a wrong "
-                     f"space group is the one error here that no parent would have "
-                     f"caught."),
-            suggestion=("Check the space group, the parent's symbol and the "
-                        "transform against the source of the structure before "
-                        "using it, and correct or remove the parent's two items.")))
+            message=(f"{path} {what}. One of the three may be the wrong one, with "
+                     f"nothing here to say which: the parent's symbol, the transform, "
+                     f"or the child's own space group {sg.xhm()!r}. The parent record "
+                     f"was ignored: the cell, the atoms and the symmetry are read from "
+                     f"the child's own space group, {sg.xhm()!r}, unchanged. If that "
+                     f"space group is the wrong one, nothing here checks it, because "
+                     f"the parent was the only thing that could have shown it: check "
+                     f"it first."),
+            suggestion=(f"Compare the space group, the parent's symbol and the "
+                        f"transform with the source of the structure (the paper or "
+                        f"the database entry). If the parent is not needed, delete "
+                        f"the _parent_space_group items; if it is, correct {fix}.")))
     return StatedParent(symbol, transform, dropped=True)
 
 
