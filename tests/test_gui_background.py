@@ -264,6 +264,29 @@ def test_a_pawley_fit_with_its_background_fixed_has_no_band_and_says_why(tmp_pat
     project.fit(plan=_stages("phases.*.cell.*"))
     assert project.refinement.result_.y_background_esd is None
     assert _absent(background.answer(project)) == "no free background term"
+    # ticked since: the reason is about now, and the next Refine draws the band
+    project.refinement.set_vary("instrument.background.*", True)
+    ticked = background.answer(project)
+    assert ticked.header["n_background_free"] > 0
+    assert _absent(ticked) == "no finished fit"
+    project.fit(plan=_stages("instrument.background.*"))
+    assert _absent(background.answer(project)) is None
+
+
+@pytest.mark.parametrize("fitted", ["rietveld", "lebail"])
+def test_a_fit_of_another_mode_is_no_finished_pawley_fit(tmp_path, fitted):
+    """Setting the project's mode to Pawley moves no value, so the fit before it
+    still stands, and it is not the data that lack the band."""
+    project = _pawley_project(tmp_path)
+    session = GuiSession(project, state_dir=tmp_path / "state")
+    session.project_patch({"mode": fitted})
+    project.fit(plan=_stages("instrument.background.*"))
+    assert _absent(background.answer(project)) is None
+    session.project_patch({"mode": "pawley"})
+    assert project.refinement.result_.mode == fitted
+    answer = background.answer(project)
+    assert answer.header["band_from"] == "fit"
+    assert _absent(answer) == "no finished fit"
 
 
 def test_the_header_quotes_the_terms_and_the_statistics(fap):

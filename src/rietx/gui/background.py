@@ -223,11 +223,17 @@ def _standing_fit(project):
     (a checkout, a watching window) ran no solve and carries no background esd.
     And a later fit that was cancelled keeps the stages it completed *and* the
     result before it, so its curve is not the one at the working values: the
-    fit behind the head is then another node than the result's.
+    fit behind the head is then another node than the result's. A fit that
+    refined no Pawley intensities measured no such esd either, and it still
+    stands after the project's mode is set to Pawley, which moves no value.
     """
+    from ..schemas.common import phase_modes
+
     refinement = project.refinement
     result, live = refinement.result_, refinement._answer_covariance
     if result is None or live is None or live[0] is not result:
+        return None
+    if "pawley" not in phase_modes(refinement.structure, result.mode):
         return None
     behind = project.history._fit_behind(refinement._head_id)
     return result if behind is not None and behind.id == result.node_id else None
@@ -244,16 +250,18 @@ def fitted_band(result, model, table, held: bool = False
     for the ones on screen.
     """
     facts = _facts(model, table, "fit")
+    # what the next Refine changes: a term free now gets a band from it
+    until_refine = ("no finished fit" if facts["n_background_free"]
+                    else "no free background term")
     if held or result is None or not np.array_equal(result.x(), model.tt):
-        facts["band_absent"] = ("no finished fit" if facts["n_background_free"]
-                                else "no free background term")
+        facts["band_absent"] = until_refine
         return None, facts
     if result.y_background_esd is None:
         # the fit measured none: nothing in the background was free in it, or
         # it has no covariance
         reads = set(model.bkg_paths).union(*map(set, model.component_paths))
         free = any(p.path in reads for p in result.parameters)
-        facts["band_absent"] = "unmeasured" if free else "no free background term"
+        facts["band_absent"] = "unmeasured" if free else until_refine
         return None, facts
     esd = np.array([np.nan if e is None else e for e in result.y_background_esd],
                    dtype=np.float64)

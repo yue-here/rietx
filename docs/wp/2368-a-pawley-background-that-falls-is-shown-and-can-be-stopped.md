@@ -433,7 +433,8 @@ window that only watches, and in a reopened project. Ticking a parameter keeps i
 moved the curve, so serving `result_` alone would draw the old band round a new curve. The guard compares
 the result's node with `history._fit_behind(head)`. Its test fails without the guard.
 
-**Settled by Claude**, not yet checked blind (`docs/rulings.md`, step 3):
+**Settled by Claude**, checked by a `decision-check` that agreed on the first two (it had met the code of the
+first, so that one was not fully blind; `docs/rulings.md`, step 3):
 - No standing fit draws no band, greys the buttons and gives the reason in the tooltip on `Band`.
   Grounds: the shape `band_absent` already has. The alternative, the old band, is what decision 3 dropped.
 - The dist is not in this PR. Grounds: `gui/CLAUDE.md`, with `GUI_DIST_PUBLISH` on, so `publish`
@@ -442,7 +443,7 @@ the result's node with `history._fit_behind(head)`. Its test fails without the g
 
 **For Yue: three looks**, each built in its plainest form. Source: this task's three absent cases, found by
 the previous Claude session. They come to Yue because a user sees them. The page with
-pictures is ready to push to `rietx-review` as `2368/absent/`, in this session's scratch directory.
+pictures: https://github.com/yue-here/rietx-review/blob/de21d519afed1479f3bddd3f45a7e415e0f38b84/2368/absent/README.md
 1. *No band yet.* Built: grey buttons and a tooltip. Alternative: also the words "No band yet" on the title
    line. Lean: add the words. Without them a reopened crowded fit shows a sunken curve that looks sure, and
    that case is the band's purpose. A longer sentence does not fit at 1440 px.
@@ -465,16 +466,17 @@ Gates on this branch, with `origin/main` at `05b436ec1` merged in:
 - Eight `*_browser.py` files against a fresh local build: 108 passed, 10 skipped, 1 failed. The failure is a
   timing check in `test_gui_refine_browser.py` (a message held 466 ms for 480) with four workers running.
   That file passes alone. The other browser files, the full fast selection and the slow suite did not run.
-- `tests/test_gui_background.py` goes from 32 to 39 test functions, and `test_gui_background_browser.py` is new
+- `tests/test_gui_background.py` goes from 32 to 40 test functions, and `test_gui_background_browser.py` is new
   with one. CI has no browser, so it skips there.
 
-**Review.** Done by the author, on the diff, since this session could start no subagent. It found
-nothing in the code to change. No heuristic
+**Review.** An independent review after the build found no way to draw a stale or misaligned band. It found
+two false reasons in the tooltip, both fixed with tests that fail without the fix. Ticking the background
+after a fit that held it fixed said no term was free. Setting the project's mode to Pawley after another
+fit blamed the data. Both now read `"no finished fit"`. No heuristic
 was added and `_audit.py` is untouched, so no generality check is owed. `tests.reader_output` is unchanged.
 
-*Next.* (1) A blind `decision-check` of the settled calls. (2) Yue's answers on the three looks; each is
-a small change to `Background.svelte` or `lib/background.ts`. (3) The remedy, the first open task of Part B
-(2026-12-20, **Next**).
+*Next.* (1) Yue's answers on the three looks; each is a small change to `Background.svelte` or
+`lib/background.ts`. (2) The remedy, the first open task of Part B (2026-12-20, **Next**).
 
 ### 2026-12-23 (2nd session) — decision 3 ruled: the data-only band
 
