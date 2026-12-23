@@ -36,6 +36,7 @@ A failure raises an exception.
 | `ValueError` | rietx refuses a model, a plan, an argument or a file. A pattern reader's message names the file |
 | `NoPhasesError` | a refining call gets a structure with no phases. It is a subclass of `ValueError` and carries the code `"NO_PHASES"`, so catch it before `ValueError` |
 | `RuntimeError` | a call needs a fit that has not run, such as `Refinement.report` before the first `Refinement.fit` |
+| `ProjectInUseError` | a call would write a project another program is writing, or has written since it was opened. It is a subclass of `RuntimeError`, and [Who may write](project.md#who-may-write) gives its codes |
 | `RefinementCancelled` | a `CancelToken` stopped the fit. It names the stages that completed and the last node committed ([Stop a fit from your own code](../guides/watch.md#stop-a-fit-from-your-own-code)) |
 
 ### Answer types
@@ -151,7 +152,7 @@ A solve's units (a race round, a seed, a control seed, a per-group consensus) ar
 
 | Kind | `data` keys in this version |
 |---|---|
-| `solve_start` | `engine`, `space_groups`, `n_assignments`, `seeds`, `control_seeds`, `replicas`, `sweeps`, `race_sweeps`, `span`, `step`, `swap_every`, `exchange`, `n_random`, `cluster_tol`, `polish_maxiter`, `heartbeat_sweeps`, `total_budget_seconds`, `n_reflections`, `chi2_floor`, `resumed`, `n_stages` |
+| `solve_start` | `engine`, `space_groups`, `n_assignments`, `seeds`, `control_seeds`, `replicas`, `sweeps`, `race_sweeps`, `span`, `step`, `swap_every`, `exchange`, `n_random`, `cluster_tol`, `polish_maxiter`, `heartbeat_sweeps`, `total_budget_seconds`, `n_reflections`, `chi2_floor`, `patterns`, `resumed`, `n_stages` |
 | `solve_step` | `unit`, `unit_kind`, `sweep`, `sweeps`, `moves`, `leader_j`, `leader_chi2_ratio`, `leader_changed`, `sweeps_since_improvement`, `replica_temperatures`, `replica_acceptance`, `swap_acceptance` |
 | `solve_end` | `status`, `partial`, `n_candidates`, `units_not_run` |
 
@@ -221,10 +222,11 @@ A program that reads only the anodes would conclude that the build handles X-ray
 | `RadiationCapability.polarization_refinable` | whether the polarisation factor can refine |
 | `RadiationCapability.harmonic_contamination` | whether the source accepts declared λ/n monochromator harmonics ([Monochromator harmonics](instrument.md#monochromator-harmonics)) |
 | `RadiationCapability.magnetic_scattering` | whether a pattern from this source carries the magnetic scattering of a phase that declares moments |
+| `RadiationCapability.absorption_estimable` | whether a fit estimates µR or µt from the composition when the geometry declares a radius or thickness and leaves `mu_r` or `mu_t` unset ([Absorption](instrument.md#absorption)). A time-of-flight fit estimates a capillary's µR only, as µR(λ) per reflection, and takes no explicit `mu_r` or `mu_t`. `False` means the fit does not estimate µR or µt; an explicit `mu_r` or `mu_t` is still honoured on a constant-wavelength source |
 
 Each flag is computed from the source class, so it changes by itself when the class gains the feature.
 A listed kind is one the schema accepts, which does not mean every fit runs on it.
-A time-of-flight bank refines on its own, and a joint fit or a series over several refuses it ([Time-of-flight bank](instrument.md#time-of-flight-bank)).
+A time-of-flight bank refines on its own or as one pattern of a joint fit, and a series over banks refuses it ([Time-of-flight bank](instrument.md#time-of-flight-bank)).
 
 ### Anodes
 

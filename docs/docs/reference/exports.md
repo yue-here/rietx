@@ -37,7 +37,7 @@ Three more fields belong with them.
 
 `RefinementResult.sigma` is copied from the model the last stage compiled.
 It is the pattern's own σ, from the file's esd column or from counting statistics, with one exception.
-A background holding a measured curve with `BackgroundFixedPlusChebyshev.fixed_sigma` adds the curve's counting statistics at compile, so σ there is wider than the pattern's ([Fixed curve plus Chebyshev](instrument.md#fixed-curve-plus-chebyshev)).
+A background holding a measured curve with `BackgroundFixedPlusChebyshev.fixed_sigma` adds the curve's counting statistics at compile, so σ there is wider than the pattern's ([Fixed curve plus Chebyshev](background.md#fixed-curve-plus-chebyshev)).
 
 `RefinementResult.sig` returns the σ to divide by.
 Every weighted residual in the package goes through it: the static figure, the interactive page, the report's Layer 0 and the GUI's windows.
@@ -187,7 +187,7 @@ On a satellite row `ReflectionRow.h`, `ReflectionRow.k` and `ReflectionRow.l` st
 `ReflectionRow.d` is the satellite's own d-spacing.
 `ReflectionRow.f_squared` on a satellite row is 0 in Rietveld mode, since a satellite carries no nuclear structure factor.
 
-`ReflectionRow.component` is `"total"` on every row unless a phase's magnetic contribution is drawn with its own width: `Phase.magnetic_lor_size` or `Phase.magnetic_lor_strain` non-zero, or free in the stage that compiled the model ([Magnetic peak width](magnetic.md#magnetic-peak-width)).
+`ReflectionRow.component` is `"total"` on every row unless a phase's magnetic contribution is drawn with its own width: `Phase.magnetic_lor_size` or `Phase.magnetic_lor_strain` non-zero, or free in the stage that compiled the model ([Magnetic peak width](magnetic-width.md)).
 Such a phase gets two rows per line and reflection, one `"nuclear"` and one `"magnetic"`, because the two are drawn on different profiles.
 Their `ReflectionRow.intensity` values add to the reflection's total.
 `ReflectionRow.f_squared` is each component's own: ⟨\|F<sub>N</sub>\|²⟩ on the nuclear row, and p²⟨\|F<sub>⊥</sub>\|²⟩ on the magnetic one.

@@ -362,23 +362,23 @@ def test_a_result_carrying_both_abscissae_is_refused():
 
 
 def test_a_histogram_slice_carries_its_own_axis():
-    """A pattern is angular until the joint bank fit (T-5) writes a flight
-    time (#1548 review, item 15: a field nothing writes is dropped), so
-    ``for_pattern`` hands back a 2θ view and never a stale ``tof``; an
-    empty pattern reads as no curve, as a single fit's result does."""
+    """``for_pattern`` must swap *both* fields, or a joint fit over banks of
+    different kinds hands pattern h the previous one's axis."""
     from rietx.schemas.results import PatternResult, Statistics
 
     st = Statistics(rwp=0.1, rp=0.08, rexp=0.09, gof=1.1, chi2=1.2,
                     n_points=100, n_free_parameters=3)
-    assert "tof" not in PatternResult.model_fields
     joint = _bare_result(two_theta=[1.0, 2.0])
     joint.patterns = [
         PatternResult(label="cw", statistics=st, two_theta=[1.0, 2.0]),
-        PatternResult(label="empty", statistics=st),
+        PatternResult(label="bank", statistics=st, tof=[1000.0, 1010.0]),
     ]
-    cw, empty = joint.for_pattern(0), joint.for_pattern(1)
+    cw, tof = joint.for_pattern(0), joint.for_pattern(1)
     assert (cw.axis, cw.two_theta, cw.tof) == ("two_theta", [1.0, 2.0], None)
-    assert (empty.axis, empty.two_theta, empty.tof) == (None, None, None)
+    assert (tof.axis, tof.two_theta, tof.tof) == ("tof", None,
+                                                  [1000.0, 1010.0])
+    assert joint.patterns[1].axis == "tof"
+    assert joint.patterns[1].axis_unit == "microseconds (µs)"
 
 
 def test_the_schema_version_moved_with_the_field():
@@ -393,12 +393,14 @@ def test_the_schema_version_moved_with_the_field():
     γ-polynomial refusal; and an "Also in 0.63" line for the staged
     Lorentzian window tolerance recorded on ``StageResult``/``NodeAction``,
     and another for WP-2329's ``PawleyValidation.predicted_but_absent_hkl``.
+    1.14.0 shipped 0.63, and WP-2382's ``BackgroundManual`` is the 0.63 → 0.64
+    bump after it.
     The number is pinned rather than relaxed on purpose: what this asserts is
     that somebody *noticed*, and a test that accepted any version would assert
     nothing."""
     from rietx.schemas.common import SCHEMA_VERSION
 
-    assert SCHEMA_VERSION == "0.63"
+    assert SCHEMA_VERSION == "0.64"
 
 
 def test_a_result_round_trips_through_json_on_either_axis():
@@ -678,7 +680,8 @@ def test_a_banks_reader_notes_reach_its_fit():
     its own is settled, so it stays with the file; so is the reader's
     undeclared-basis note on a bank whose basis was declared afterwards (the
     refusal's own remedy, ``model_copy``, keeps the note), since a fit that
-    ran was not refused.
+    ran was not refused, and so is the note that σ was derived from a stated
+    count per µs, once that σ was set to ``None``.
     """
     from rietx.schemas.common import Diagnostic
 
@@ -692,8 +695,11 @@ def test_a_banks_reader_notes_reach_its_fit():
                        message="a fit of it is refused until one is declared "
                                "(test note)",
                        where=["intensity_basis"])
+    derived = Diagnostic(level="info", code="PATTERN_SIGMA_FROM_DENSITY",
+                         message="σ was set to √max(y·W, 1)/W (test note)",
+                         where=["sigma"])
     data = _synthetic_pattern().model_copy(
-        update={"diagnostics": [scaled, constant, basis]})
+        update={"diagnostics": [scaled, constant, basis, derived]})
     assert data.sigma is None
     assert data.intensity_basis == "density"
     structure = silicon()
@@ -709,6 +715,7 @@ def test_a_banks_reader_notes_reach_its_fit():
     assert codes.count("PATTERN_INTENSITY_SCALED") == 1
     assert "PATTERN_SIGMA_CONSTANT" not in codes
     assert "PATTERN_INTENSITY_BASIS_UNKNOWN" not in codes
+    assert "PATTERN_SIGMA_FROM_DENSITY" not in codes
 
 
 def test_the_engine_recovers_the_generating_bank(tof_fit):
@@ -1925,3 +1932,38 @@ def test_the_recipe_fit_profile_refuses_a_bank_by_name(tof_fit, tmp_path):
     with pytest.raises(ValueError, match=r"write_recipe_tables\(\) reads a "
                                          r"fit's abscissa as 2θ"):
         _write_fit_profile(ref, result, tmp_path)
+
+
+def test_a_two_phase_bank_builds_its_result():
+    """A bank holding two measured phases reaches the QPA screens, and
+    ``QPA_INTENSITY_FACTOR`` (WP-2107) read the 2θ range (``model.tt``,
+    which raises on a bank) before asking whether any phase carries an
+    ``intensity_factor``, so every two-phase bank fit raised building its
+    result.  A bank builds no peak equation, so the screen is silent there,
+    and the fit returns both fractions."""
+    from rietx.model.forward_tof import compile_tof_model
+
+    def two_phases(s0: float, s1: float) -> Structure:
+        st = silicon()
+        second = silicon(a=5.6).phases[0].model_copy(update={"name": "Si-b"})
+        st.phases.append(second)
+        st.phases[0].scale.value, st.phases[1].scale.value = s0, s1
+        return st
+
+    grid = np.arange(TOF_LO, TOF_HI + 0.5 * TOF_STEP, TOF_STEP)
+    blank = PatternData(intensity_basis="density", tof=grid.tolist(),
+                        intensity=[1.0] * len(grid))
+    gen, ins = two_phases(12.0, 6.0), bank()
+    ins.background.coefficients[0].value = 40.0
+    table = ParameterTable(gen, ins)
+    y = np.asarray(compile_tof_model(gen, ins, blank).evaluate(table.decode(table.x0())))
+    noisy = np.random.default_rng(3).poisson(np.maximum(y, 0.0)).astype(np.float64)
+    pattern = PatternData(intensity_basis="density", tof=grid.tolist(),
+                          intensity=noisy.tolist(),
+                          sigma=np.sqrt(np.maximum(noisy, 1.0)).tolist())
+    result = rx.Refinement(two_phases(8.0, 8.0), bank()).fit(
+        pattern, plan=rx.RefinementPlan(stages=[
+            rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"])]),
+        telemetry=False)
+    assert result.qpa is not None and len(result.qpa.phases) == 2
+    assert "QPA_INTENSITY_FACTOR" not in {d.code for d in result.diagnostics}

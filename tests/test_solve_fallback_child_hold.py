@@ -15,8 +15,8 @@ are tested here.
    quadrature sum**, not on a correlation bar.  On a P-1 truth with two
    sublattices along generic directions, the discarded direction runs through
    both moduli and their angles, so the two modulus columns correlate far
-   from ±1 (measured: ρ = −0.153), and the true class was gated out as
-   unsupported while a nested class solved.
+   from ±1 (measured: ρ = −0.153), and the true class had no supported
+   moment while a nested class solved.
 
 Synthetic trirutile (P 4_2/m n m, the Cr₂WO₆ tutorial setting), k = (0, 1/2,
 1/2), every class on the fallback.  No archive data in the fast tests; the
@@ -140,9 +140,15 @@ def test_a_fallback_child_keeps_the_parents_cell_and_one_biso_per_parent_atom(
     assert row.message.startswith("a trial whose class the parent's group cannot state")
     # the fallback message names the way out: tie_to_parent=False is not it
     assert "tie_to_parent=False does not undo" in row.message
-    assert "nuclear_group='magnetic' ranks the identical child untied" in row.message
-    # the caveat says what is held, not only the coordinates
-    assert any("one Biso per parent atom" in c for c in solution.caveats)
+    # and does not read as already taken: the fallback chose that group, and
+    # passing it yourself is a different call
+    assert "The fallback chose nuclear_group='magnetic'" in row.message
+    assert "yourself ranks the identical child untied" in row.message
+    # the caveat says what is held, not only the coordinates, and the same
+    caveat = next(c for c in solution.caveats if "one Biso per parent atom" in c)
+    assert "the fallback chose nuclear_group='magnetic' for this class" in caveat
+    assert "Passing nuclear_group='magnetic' yourself states the same child " \
+           "and also unties it" in caveat
 
 
 @pytest.mark.xdist_group("magnetic-p1-fallback")
@@ -185,18 +191,18 @@ def test_a_p1_truth_whose_moduli_have_no_esd_folds_and_is_solved(p1_solved):
     assert "rms of the two" in pair.message
 
 
-def test_a_fallback_child_with_one_atom_per_parent_atom_is_held_too():
+I4_K = ("1/2", "1/2", "0")
+
+
+@pytest.fixture(scope="module")
+def i4_case():
     """I 4/m m m at k = (1/2, 1/2, 0), one atom per site: every class falls back
-    to an orthorhombic child in which each parent atom has one child atom.  There
-    is no Biso to tie, and the cell is held all the same, in the trials and in
-    their reference, as the row and the caveat say."""
+    to an orthorhombic child in which each parent atom has one child atom.
+    Returns ``(nuclear refinement, data, statement)``."""
     from rietx.crystallography.magnetic.isotropy import candidates
     from rietx.crystallography.magnetic.supercell import magnetic_supercell
     from rietx.schemas.structure import Atom, Cell, Phase
-    from rietx.strategy import magnetic as m
     from tests.test_magnetic_solve import neutron, nuclear_fit, simulate
-
-    k = ("1/2", "1/2", "0")
 
     def parent():
         p = rx.Parameter
@@ -209,14 +215,20 @@ def test_a_fallback_child_with_one_atom_per_parent_atom_is_held_too():
                         z=p(value=z), biso=p(value=b))
                    for lab, el, z, b in (("Cr1", "Cr", 0.0, 0.4), ("As1", "As", 0.36, 0.6))])
 
-    truth = candidates("I 4/m m m", (0, 0, 0), k).verified_only()[0]
+    truth = candidates("I 4/m m m", (0, 0, 0), I4_K).verified_only()[0]
     statement = magnetic_supercell(
         parent(), truth, magnetic_species=["Cr1"], ion={"Cr1": "Cr3+"},
         magnitude=2.5, nuclear_group="magnetic")
-    assert m._parent_site_ties(statement) == ()              # nothing to tie
     instrument = neutron()
     data = simulate(statement.phase, instrument)
-    ref = nuclear_fit(parent(), data, instrument)
+    return nuclear_fit(parent(), data, instrument), data, statement
+
+
+def _recorded_solve(ref, data, **kw):
+    """``(solution, calls)``, each ``_fit`` recorded as (has a moment, hold,
+    cell before, cell after)."""
+    from rietx.strategy import magnetic as m
+
     calls, real = [], m._fit
 
     def fit(structure, instrument, data_, plan, ties=None, limits=None, hold=()):
@@ -227,12 +239,69 @@ def test_a_fallback_child_with_one_atom_per_parent_atom_is_held_too():
         return r, res
 
     with mock.patch.object(m, "_fit", fit):
-        solution = rx.solve_magnetic(ref, data, sites=["Cr1"], ion="Cr3+", k=k)
-    assert any(d.code == "SOLVE_B_TIED_PER_PARENT_SITE" for d in solution.diagnostics)
+        solution = rx.solve_magnetic(ref, data, sites=["Cr1"], ion="Cr3+",
+                                     k=I4_K, **kw)
+    return solution, calls
+
+
+def _assert_every_fit_held_its_cell(calls):
     assert {moment for moment, *_ in calls} == {True, False}  # trials and reference
     for _moment, hold, before, after in calls:
         assert "phases.*.cell.*" in hold
         assert after == pytest.approx(before, abs=1e-12)
+
+
+@pytest.mark.xdist_group("magnetic-i4-fallback")
+def test_a_fallback_child_with_one_atom_per_parent_atom_is_held_too(i4_case):
+    """There is no Biso to tie, and the cell is held all the same, in the trials
+    and in their reference, as the row and the caveat say."""
+    from rietx.strategy import magnetic as m
+
+    ref, data, statement = i4_case
+    assert m._parent_site_ties(statement) == ()              # nothing to tie
+    solution, calls = _recorded_solve(ref, data)
+    assert any(d.code == "SOLVE_B_TIED_PER_PARENT_SITE" for d in solution.diagnostics)
+    _assert_every_fit_held_its_cell(calls)
+
+
+@pytest.mark.xdist_group("magnetic-i4-fallback")
+def test_a_callers_plan_cannot_free_the_cell_of_a_held_child(i4_case):
+    """The plan check and the trial read one statement of the child: a caller's
+    plan that fits a moment passes the check, and its own spelling of the free
+    cell rows (the parent's, which drive the child's) is held in every fit and
+    named on the stage."""
+    ref, data, _statement = i4_case
+    spelled = "phases.0.parent_cell.cell.*"
+    base = ["phases.0.scale", "instrument.background.c*", spelled]
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("nuclear", base),
+        rx.Stage("moments", [*base, "phases.*.atoms.*.moment.dof*"])])
+    solution, calls = _recorded_solve(ref, data, plan=plan)
+    _assert_every_fit_held_its_cell(calls)
+    refined = [t for t in solution.trials if t.status == "refined"]
+    assert refined, [t.refusal for t in solution.trials]
+    for t in refined:
+        assert any("phases.0.parent_cell.cell.a" in stage.blocked_by_hold
+                   for stage in t._result.stages), t.bns_number
+        assert "HOLD_BLOCKED_PLAN" in {d.code for d in t._result.diagnostics}
+    # the caveat says held, and never that the entry matched nothing
+    said = [c for c in solution.caveats if spelled in c]
+    assert len(said) == len(refined)
+    assert all("holds at the parent-derived cell" in c for c in said), said
+
+
+@pytest.mark.xdist_group("magnetic-i4-fallback")
+def test_a_plan_that_fits_no_moment_is_refused_on_a_held_child_too(i4_case):
+    """Refused before any fit, on a class only the fallback can state."""
+    from rietx.strategy import magnetic as m
+
+    ref, data, _statement = i4_case
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("nuclear", ["phases.0.scale", "phases.*.cell.*"])])
+    with mock.patch.object(m, "_fit") as fit, \
+            pytest.raises(ValueError, match="leaves no moment free at its end"):
+        rx.solve_magnetic(ref, data, sites=["Cr1"], ion="Cr3+", k=I4_K, plan=plan)
+    fit.assert_not_called()
 
 
 def test_the_parent_route_is_still_tied_only_on_request():

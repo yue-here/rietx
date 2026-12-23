@@ -123,6 +123,29 @@ background. Tasks 7 and 8 are outside that ruling.
 
 ### Inherited
 
+- **2026-12-20, from the issue triage (#833): three of the reporter's later
+  comments are recorded nowhere, and none has a reply.** Not re-run here.
+  (a) 2026-11-12 17:30: the absolute `worst_absorption` level follows peak
+  breadth rather than background error (a truth-form background reads 0.23
+  at X = 0.3° and fires at X = 1.0°), and knot spacing mattered more than λ
+  (1° knots sent a Biso negative, 3° knots at λ = 0.01 fitted the hump with
+  χ² 0.99-1.04). Proposed: state the stiffness as the narrowest background
+  feature in peak FWHM and derive knots and λ from it; make the absorption
+  flag relative to a two-term fit; meanwhile a skill rule, `lambda_smooth=0.01`
+  at knots of 3° or wider under a broad hump. (b) 2026-11-12 17:30: the order
+  scan returns its cap because the mask leaves peak tails, and the 11-BM Si
+  640c and NAC files have positively correlated noise (lag-1 −0.56 against
+  white noise's −0.67), which floors the Durbin-Watson statistic at 0.44.
+  Proposed: widen the mask by a FWHM multiple and report the fraction kept;
+  check the noise before trusting the DW stop. (c) 2026-11-16: a relative
+  flag's denominator moves with non-background misfit (on SRM 1976a the ratio
+  goes 1.64 to 2.03 between polarisation K = 1.0 and 0.5), so: report the
+  ratio and the denominator's χ² with no threshold, or keep a threshold with
+  a fixed reference form and a floor? The 2026-11-12 15:24 comment was
+  withdrawn by its author. These change a background default and a report
+  verdict, so they wait on the maintainer with this WP's parking. Checked at
+  `286820c77`.
+
 - **From WP-2368, 2026-12-11.** In Pawley, the esd of the `auto_background` P-spline from the
   data rows alone (penalty rows left out) reads 7.5 to 29 % of the background at the end of three
   real overlapped patterns (PbSO₄ X-ray and neutron, Ba₂FeSbSe₅), against 1.4 to 4.6 %

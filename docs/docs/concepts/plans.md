@@ -38,7 +38,7 @@ On brucite, freeing a March-Dollase block in one stage ended 2.25 esd from the s
 `summary()` says how a re-fit ran: in one stage, or in stages, naming the parameter it released.
 An accepted fit is one with `status="converged"` and no error-level diagnostic.
 A project reopened at a converged fit's answer is a re-fit too.
-The GUI's `Refine` makes the same choice, and its Pattern graph says which way the fit ran ([How a Refine ran](../reference/gui-guide.md#how-a-refine-ran)).
+The GUI's `Refine` makes the same choice, and its Pattern graph says which way the fit ran ([How a Refine ran](../reference/gui-menus.md#how-a-refine-ran)).
 
 If the one stage diverges or carries an error-level diagnostic, rietx discards it.
 The model goes back to where that stage started, the staged plan runs from there, and the result carries `WARM_REFIT_REJECTED`.
@@ -72,7 +72,7 @@ Each preset is a constructor on `RefinementPlan`, and `Refinement.fit` also take
 | `RefinementPlan.series_sample_refine` | each pattern of a series against a calibrated instrument held fixed: scale and background, specimen displacement, cell, then the specimen's size and strain widths; no other instrument parameter, and no displacement parameters ([How to fit a temperature series](../guides/series.md)) |
 | `RefinementPlan.profile_only` | background, zero shift, cell and widths, for a Le Bail fit or a Rietveld fit that leaves the structure alone; in Rietveld mode the first stage refines the scale too |
 | `RefinementPlan.pawley_default` | the same groups for a Pawley fit |
-| `RefinementPlan.magnetic_width` | the magnetic moment with the scale and background, then the magnetic peak widths, then both ([Magnetic peak width](../reference/magnetic.md#magnetic-peak-width)) |
+| `RefinementPlan.magnetic_width` | the magnetic moment with the scale and background, then the magnetic peak widths, then both ([Magnetic peak width](../reference/magnetic-width.md)) |
 
 `fit` runs `mccusker_default` unless you pass another.
 The name follows the geometry the instrument states.
@@ -85,6 +85,7 @@ An instrument built without `Geometry(kind=...)` has an `unstated` geometry, and
 Under it the package applies no displacement, transparency, capillary offset, absorption or texture correction, because each belongs to one geometry.
 The instrument presets `Instrument.bragg_brentano`, `Instrument.debye_scherrer` and `Instrument.flat_plate_transmission` each state theirs.
 `RefinementResult.instrument_at_defaults` lists the instrument values a fit held at a value equal to a package default (a value you typed that equals one is listed too): an unstated geometry, a polarisation of 0.5 or 0.99, a Kα2/Kα1 ratio of 0.5.
+A joint fit lists every pattern's, a pattern's own value under its `pattern.<h>.` path, and `RefinementResult.for_pattern` gives one pattern its own.
 `lab_calibrate` and `lab_sample_refine` are the two halves of separating the instrument's peak width from the specimen's ([Instrument and specimen](parameters.md#instrument-and-specimen)).
 
 ## The order the presets follow

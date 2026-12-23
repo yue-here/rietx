@@ -75,6 +75,7 @@ from ..schemas.instrument import (
     COMPONENT_FIELDS,
     TOF_CONSTANTS,
     BackgroundFixedPlusChebyshev,
+    BackgroundManual,
     BackgroundPSpline,
     Instrument,
     ProfileTOF,
@@ -204,10 +205,9 @@ def check_wavelength_freedom(free_wavelengths: list[str], n_wavelengths: int,
     own surface spells them; ``n_wavelengths`` is how many wavelength rows the
     whole problem has and ``n_patterns`` how many patterns it stacks.
 
-    **Scope: constant-wavelength only.**  The same fence generalises verbatim to
-    a time-of-flight multi-bank fit, where each bank carries its own DIFC
-    calibration and exactly one of them must be held to pin the cell; nothing
-    here implements TOF.
+    **Scope: constant-wavelength only.**  Its time-of-flight form, a bank's
+    DIFC against the shared cell, is
+    :func:`rietx.params.multi.check_calibration_freedom` (T-5b).
     """
     if not free_wavelengths:
         return
@@ -257,6 +257,10 @@ def background_parameters(bkg) -> list[tuple[str, Parameter]]:
         out = [(f"c{n}", p) for n, p in enumerate(bkg.chebyshev.coefficients)]
         out.append(("scale", bkg.scale))
         return out
+    if isinstance(bkg, BackgroundManual):
+        # a height per placed point, named for what it is rather than as a
+        # coefficient (WP-2382's ruling on the kind's names)
+        return [(f"h{n}", p) for n, p in enumerate(bkg.heights)]
     return [(f"c{n}", p) for n, p in enumerate(bkg.coefficients)]
 
 
@@ -1759,8 +1763,8 @@ class ParameterTable:
             # ``gauss_size`` its square in Å⁻²
             # (``model.forward_tof.sample_broadening_terms``).  A mixed fit
             # sharing the column would convert between the two units the way
-            # WP-1131's map does between two wavelengths; that fit is not
-            # written yet (``JointRefinement`` refuses a bank).
+            # WP-1131's map does between two wavelengths; the joint
+            # fit does it (T-5c, ``params.multi.size_value_scales``).
             # registered in the unit the bank holds, never the schema's deg
             # (#1548 review, item 12): K/L in Å⁻¹ and its square in Å⁻²
             self._add(f"{base}.lor_size", phase.lor_size,
@@ -5022,8 +5026,10 @@ class ParameterTable:
         subspace that is guaranteed to give σ²(M) > 0 for every reflection.
 
         Only phases whose *whole* block is still zero are touched, so a
-        deliberate starting model is never overwritten.  Returns the paths
-        actually seeded.
+        deliberate starting model is never overwritten here.  The runner
+        moves one that starts outside the cone under the LM driver, a
+        separate act with its own record (:meth:`move_stephens_onto_ray`).
+        Returns the paths actually seeded.
 
         ``ray_from`` reads the ray off another table's cell, for a joint fit
         sharing one block across patterns whose cells differ
@@ -5033,19 +5039,52 @@ class ParameterTable:
         """
         if microstrain <= 0.0:
             return []
+        return list(self._put_on_stephens_ray(self._stephens_seedable(paths),
+                                              microstrain, ray_from=ray_from))
+
+    def move_stephens_onto_ray(self, bases: list[str], microstrain: float, *,
+                               ray_from: ParameterTable | None = None
+                               ) -> dict[str, float]:
+        """Put each named Stephens block on the isotropic ray at
+        ``microstrain`` (ppm), whatever its values, and return every DOF it
+        wrote at the value it held before.
+
+        The runner's move for a block whose start lies outside the cone under
+        the LM driver (WP-2018 C12, ruled by the maintainer 2026-11-17): the
+        driver holds the cone only from a start inside it, and the ray is the
+        one point of the block guaranteed inside.  ``bases`` are
+        ``phases.i`` paths; unlike :meth:`seed_stephens` it overwrites a
+        nonzero block, so the caller of this decides which blocks are outside.
+        ``ray_from`` is :meth:`seed_stephens`' (a joint fit's shared block).
+        """
+        before = {f"{base}.microstrain.dof.{k}":
+                  self.entries[self._paths[f"{base}.microstrain.dof.{k}"]].value
+                  for base in bases if base in self._strain_unit
+                  for k in range(len(self._strain_unit[base]))}
+        written = self._put_on_stephens_ray(bases, microstrain, ray_from=ray_from)
+        return {p: before[p] for p in written}
+
+    def _put_on_stephens_ray(self, bases: list[str], microstrain: float, *,
+                             ray_from: ParameterTable | None = None) -> dict[str, float]:
+        """Write S = microstrain²·[M²] into each base's DOFs, read off
+        ``ray_from``'s cell (default this table's); every DOF written, at its
+        new value."""
+        if microstrain <= 0.0:
+            return {}
         rays = (self if ray_from is None else ray_from)._strain_unit
-        seeded: list[str] = []
-        for base in self._stephens_seedable(paths):
+        written: dict[str, float] = {}
+        for base in bases:
             unit = rays.get(base)
-            if unit is None or len(unit) != len(self._strain_unit[base]):
+            if (unit is None or base not in self._strain_unit
+                    or len(unit) != len(self._strain_unit[base])):
                 continue
             for k, u in enumerate(unit):
                 i = self._paths[f"{base}.microstrain.dof.{k}"]
                 self.entries[i].value = float(microstrain) ** 2 * float(u)
-                seeded.append(self.entries[i].path)
-        if seeded:
+                written[self.entries[i].path] = self.entries[i].value
+        if written:
             self._rebuild()
-        return seeded
+        return written
 
     def _stephens_seedable(self, paths: list[str]) -> list[str]:
         """The phase bases :meth:`seed_stephens` would seed from ``paths``:

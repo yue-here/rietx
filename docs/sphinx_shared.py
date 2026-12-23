@@ -99,6 +99,7 @@ from rietx.optimize.least_squares import (
 from rietx.optimize.lm import INTERIOR_FRACTION
 from rietx.optimize.qpa import BRINDLEY_MU_R_FENCE
 from rietx.optimize.statistics import (
+    _DATA_SUPPORT_SHELLS,
     EFFECTIVE_OBS_ALPHA,
     HILL_FLACK_Z,
     MAX_SHIFT_CONVERGED,
@@ -112,7 +113,13 @@ from rietx.params.vector import (
     SIZE_CAP_RANGE_FRACTION,
     STRAIN_CAP_RANGE_FRACTION,
 )
-from rietx.refine import SCALE_B_SEPARATION_FLOOR, SIZE_FLAG_SIZE_A, STRAIN_FLAG_WIDTH
+from rietx.refine import (
+    BACKGROUND_POINT_WINDOW,
+    BACKGROUND_POINT_Z,
+    SCALE_B_SEPARATION_FLOOR,
+    SIZE_FLAG_SIZE_A,
+    STRAIN_FLAG_WIDTH,
+)
 from rietx.report.layer0 import LAYER0_MATCH_TOL_DEG, build_layer0
 from rietx.report.layer2 import IMPURITY_SIGMA
 from rietx.report.schemas import (
@@ -258,6 +265,8 @@ MYST_SUBSTITUTIONS = {
     # (WP-2317 R11, ruled 2026-12-05)
     "FACE_ABSENT_SHARE_PCT": f"{_FACE_ABSENT_SHARE * 100:g}",
     "OBS_PER_PARAMETER_MIN": OBS_PER_PARAMETER_MIN,
+    # the equal-count d shells DataSupport.shells cuts a pattern into (WP-2344)
+    "DATA_SUPPORT_SHELLS": _DATA_SUPPORT_SHELLS,
     "OBS_PER_PARAMETER_PREFERRED": OBS_PER_PARAMETER_PREFERRED,
     "VARIANCE_CANCELLATION_FLOOR": VARIANCE_CANCELLATION_FLOOR,
     # the covariance's pinv cut and the scale-B floor derived from it
@@ -280,6 +289,10 @@ MYST_SUBSTITUTIONS = {
     # the parametric form test's level (WP-1325)
     "PARAMETRIC_FORM_LEVEL": FORM_TEST_LEVEL,
     "SCALE_B_SEPARATION_FLOOR": f"{SCALE_B_SEPARATION_FLOOR:.1e}",
+    # the manual background's held-point check: its window in channels and its
+    # cut in standard errors (WP-2382, ruled 2026-12-18)
+    "BACKGROUND_POINT_WINDOW": BACKGROUND_POINT_WINDOW,
+    "BACKGROUND_POINT_Z": f"{BACKGROUND_POINT_Z:.0f}".replace("-", "−"),
     "DEFAULT_N_UNINDEXED": DEFAULT_N_UNINDEXED,
     "DEFAULT_SEARCH_LINES": DEFAULT_SEARCH_LINES,
     "SEARCH_POOL_MULTIPLE": SEARCH_POOL_MULTIPLE,

@@ -474,8 +474,7 @@ def microabsorption_diagnostics(qpa: QuantitativePhaseAnalysis,
                 "composition, so it has no attenuation coefficient: quote the "
                 "fractions uncorrected, with that caveat."
                 if any(r.cell_mass_calibration for r in qpa.phases) else
-                "Supply particle_radius_um on every phase, and use a "
-                "wavelength inside the attenuation tables."),
+                _fallback_advice(structure)),
         ))
         return out
     offenders = [r for r in qpa.phases
@@ -505,6 +504,27 @@ def _radius_advice(structure: Structure | None) -> str:
     if bare:
         return f" Supply particle_radius_um on {', '.join(bare)} too."
     return " The radii were supplied."
+
+
+def _fallback_advice(structure: Structure | None) -> str:
+    """The advice for a skip in :func:`_apply_microabsorption`, keyed on the
+    model rather than on the message (WP-2350).
+
+    Its first test is the radii, so a phase without one is that skip, and the
+    advice names the phase.  With every radius given, the skip is one of the
+    other three: no wavelength (a time-of-flight bank), no attenuation table
+    for the source, or no entry at this wavelength.  No act of the caller's
+    supplies the coefficient in any of them, so the advice is to quote the
+    fractions uncorrected.  ``None`` cannot tell the two apart, so it says
+    both.
+    """
+    if structure is None:
+        return ("Supply particle_radius_um on any phase without one. If every "
+                "phase has one, quote the fractions uncorrected, with that "
+                "caveat.")
+    if _phases_without_radius(structure):
+        return _radius_advice(structure).strip()
+    return "Quote the fractions uncorrected, with that caveat."
 
 
 def _phases_without_radius(structure: Structure) -> list[str]:
@@ -568,7 +588,8 @@ def compute_qpa(structure: Structure, values: dict[str, float],
     ``values`` is the physical value dict from ``ParameterTable.decode`` (refined
     cell, occupancies and scales); ``scale_cov`` is the physical covariance of
     the measured phases' scales in phase order (``None`` when no esds were
-    estimated).
+    estimated); it is kept on the record as ``scale_cov`` with its
+    ``scale_cov_paths``, the shape :meth:`rietx.Refinement.qpa` takes.
 
     ``unmeasured`` are the indices of phases with no reflection in the fitted
     range, or whose scale a stage held (WP-1958); ``held`` is the subset held
@@ -782,6 +803,14 @@ def compute_qpa(structure: Structure, values: dict[str, float],
             if calibrated_measured else
             None if not withheld else _formula_unit_withheld_reason(
                 [(structure.phases[ip].name, zmvs[ip]) for ip in withheld])))
+    if scale_cov is not None:
+        # the covariance the fractions were formed from travels with them, in
+        # the shape Refinement.qpa takes, so a caller can hand it back
+        # (WP-2073, the follow-up on #1477)
+        cov = np.asarray(scale_cov, dtype=np.float64)
+        if cov.shape == (len(measured), len(measured)):
+            qpa.scale_cov = cov.tolist()
+            qpa.scale_cov_paths = [f"phases.{ip}.scale" for ip in measured]
     if skip:
         # Brindley's τ compares each phase's µ with the mixture's volume-mean
         # µ̄, which needs every phase's fraction, the unmeasured one's too
@@ -872,6 +901,13 @@ def _phase_mu_neutron(zmv: ZMV, wavelength: float) -> float:
 #: no table, and every caller declines for it with a reason rather than borrow
 #: another radiation's: X-ray and neutron µ are different quantities, not
 #: coarse and fine versions of one.
+#: A kind missing from this table also skips the Brindley correction in phase
+#: quantification.
+#: ``capabilities.RadiationCapability.absorption_estimable`` reads membership
+#: here (``kind in`` this dict) for a constant-wavelength source, so the arm a
+#: client reads cannot disagree with what the estimators do; the
+#: time-of-flight arm estimates µR(λ) outside this table
+#: (``model.forward_tof.compile_tof_model``) and the flag reads it there.
 LINEAR_ATTENUATION_BY_SOURCE = {
     "xray_cw": _phase_mu_xray,
     "neutron_cw": _phase_mu_neutron,

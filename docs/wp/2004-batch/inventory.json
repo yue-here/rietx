@@ -1,0 +1,3402 @@
+{
+ "counts": {
+  "items": 205,
+  "by_part": {
+   "gate": 4,
+   "action kind": 18,
+   "abstention kind": 3,
+   "basis kind": 5,
+   "template": 7,
+   "code": 12,
+   "action": 2,
+   "constant": 95,
+   "default (seated)": 5,
+   "suggestion": 12,
+   "default (unseated)": 22,
+   "inline literal": 13,
+   "array": 1,
+   "ordering": 6
+  },
+  "tiers_by_part": {
+   "gate": {
+    "no row": 4
+   },
+   "action kind": {
+    "no row": 18
+   },
+   "abstention kind": {
+    "no row": 3
+   },
+   "basis kind": {
+    "no row": 5
+   },
+   "template": {
+    "no row": 7
+   },
+   "code": {
+    "2": 1,
+    "1": 5,
+    "3": 2,
+    "unaudited": 4
+   },
+   "action": {
+    "1": 1,
+    "2": 1
+   },
+   "constant": {
+    "unaudited": 76,
+    "1": 7,
+    "2": 6,
+    "3": 5,
+    "invariant": 1
+   },
+   "default (seated)": {
+    "invariant": 4,
+    "caller": 1
+   },
+   "suggestion": {
+    "1": 7,
+    "2": 1,
+    "unaudited": 3,
+    "3": 1
+   },
+   "default (unseated)": {
+    "no row": 22
+   },
+   "inline literal": {
+    "no row": 13
+   },
+   "array": {
+    "no row": 1
+   },
+   "ordering": {
+    "no row": 6
+   }
+  },
+  "unseen_by_role": {
+   "listing cap": 4,
+   "threshold": 14,
+   "solver setting": 3,
+   "numerical floor": 7,
+   "count": 5,
+   "arithmetic": 3
+  },
+  "thresholds_version": "1.16"
+ },
+ "items": [
+  {
+   "id": "gate:no_significant_misfit",
+   "part": "gate",
+   "name": "no_significant_misfit",
+   "vocabulary": "rietx.report.schemas.GateCode",
+   "emitted_at": [
+    "src/rietx/report/layer1.py:attribute_region"
+   ],
+   "tier": "no row",
+   "asserts": "Marks a Layer-1 region whose local reduced χ² (Σ(wΔ²) over its point count) is at or below MIN_REGION_CHI2_RED, 1.5. It says the region is already fitted to the noise, so its coefficients are not causes and the R², Gram and radius gates are not applied. The region also drops out of the maturity gate's misfitting share.",
+   "without": "A noise-level region would be judged by the R² gate and fail it, since R² reads near 0 on pure noise. The report would then count fitted regions as failed attributions, and the maturity gate could abstain on a converged fit."
+  },
+  {
+   "id": "gate:local_r2",
+   "part": "gate",
+   "name": "local_r2",
+   "vocabulary": "rietx.report.schemas.GateCode",
+   "emitted_at": [
+    "src/rietx/report/layer1.py:attribute_region"
+   ],
+   "tier": "no row",
+   "asserts": "Fires on a misfitting region whose five-term shape basis (intensity, position, width, mixing, asymmetry columns) explains less than MIN_REGION_R2, 0.5, of its weighted residual. The region's coefficients are then printed for transparency but enter no trend and no action.",
+   "without": "Coefficients fitted to a misfit the basis does not describe would feed the angular trends and the actions. The caller would see the region's r2 beside them and have to apply the 0.5 cut by hand."
+  },
+  {
+   "id": "gate:gram_condition",
+   "part": "gate",
+   "name": "gram_condition",
+   "vocabulary": "rietx.report.schemas.GateCode",
+   "emitted_at": [
+    "src/rietx/report/layer1.py:abstention_flavour",
+    "src/rietx/report/layer1.py:attribute_region"
+   ],
+   "tier": "no row",
+   "asserts": "Fires when the condition number of the region's scale-normalised Gram matrix (the correlation matrix of its basis columns) exceeds MAX_GRAM_CONDITION, 1e4. It says the edit directions are too collinear for individual coefficients to be separated. It also feeds the resolution-limited abstention.",
+   "without": "Coefficients from nearly parallel columns would be read as separate causes, for example a shift and a width change on merged peaks. The resolution_limited abstention and its collect_better_data action could not fire."
+  },
+  {
+   "id": "gate:outside_validity_radius",
+   "part": "gate",
+   "name": "outside_validity_radius",
+   "vocabulary": "rietx.report.schemas.GateCode",
+   "emitted_at": [
+    "src/rietx/report/layer1.py:abstention_flavour",
+    "src/rietx/report/layer1.py:attribute_region",
+    "src/rietx/report/layer2.py:layer0_actions",
+    "src/rietx/report/layer2.py:reindex_action"
+   ],
+   "tier": "no row",
+   "asserts": "Fires when a region's fitted position offset exceeds VALIDITY_RADIUS_FWHM (0.4) times its mean FWHM. It says the linearisation is invalid there and the peak should be re-detected. Its count drives reindex_or_recheck_cell, the unreadable abstention and the displaced-pair test for unmatched peaks.",
+   "without": "A saturated linear shift (measured 0.03° fitted against a true 0.18°) would enter the position trend as a small correction. reindex_or_recheck_cell would lose its only trigger, and gross position errors would read as zero-shift or displacement suggestions."
+  },
+  {
+   "id": "action_kind:refine_zero_shift",
+   "part": "action kind",
+   "name": "refine_zero_shift",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:<module>",
+    "src/rietx/report/layer2.py:layer0_actions",
+    "src/rietx/report/layer2.py:reindex_action"
+   ],
+   "tier": "no row",
+   "asserts": "Suggests freeing instrument.zero_shift when the position trend's constant template is significant (|coefficient| > 3 esd), on every geometry. It also rides as an alternative on reindex_or_recheck_cell and on the shift-capped add_impurity_phase. Confidence is template R² × misfit importance × significance, halved for a runner-up template and capped at 0.3 when templates are not separable.",
+   "without": "A constant position trend would appear only as a TrendAnalysis template row with its coefficient and R². The caller would have to map the constant shape to the zero-shift parameter itself."
+  },
+  {
+   "id": "action_kind:refine_sample_displacement",
+   "part": "action kind",
+   "name": "refine_sample_displacement",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:<module>",
+    "src/rietx/report/layer2.py:layer0_actions",
+    "src/rietx/report/layer2.py:reindex_action"
+   ],
+   "tier": "no row",
+   "asserts": "Suggests freeing instrument.geometry.sample_displacement when the cos θ position template is significant on a Bragg-Brentano fit. It also rides as an alternative on reindex_or_recheck_cell and on the shift-capped add_impurity_phase, on every geometry.",
+   "without": "A cos θ position trend would be reported as a template row only. On a Bragg-Brentano fit the caller would name the displacement parameter themselves."
+  },
+  {
+   "id": "action_kind:refine_sample_transparency",
+   "part": "action kind",
+   "name": "refine_sample_transparency",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:<module>"
+   ],
+   "tier": "no row",
+   "asserts": "Suggests freeing instrument.geometry.sample_transparency when the sin 2θ position template is significant on a Bragg-Brentano fit. Confidence follows the shared trend formula.",
+   "without": "A sin 2θ trend on a flat plate would be reported as a template row with no parameter named."
+  },
+  {
+   "id": "action_kind:refine_capillary_offset_along_beam",
+   "part": "action kind",
+   "name": "refine_capillary_offset_along_beam",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:<module>"
+   ],
+   "tier": "no row",
+   "asserts": "Suggests freeing instrument.geometry.capillary_offset_along_beam when the sin 2θ position template is significant on a Debye-Scherrer (capillary) fit.",
+   "without": "A sin 2θ trend on a capillary would be reported as a template row with no parameter named."
+  },
+  {
+   "id": "action_kind:refine_capillary_offset_across_beam",
+   "part": "action kind",
+   "name": "refine_capillary_offset_across_beam",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:<module>"
+   ],
+   "tier": "no row",
+   "asserts": "Suggests freeing instrument.geometry.capillary_offset_across_beam when the cos 2θ position template is significant on a Debye-Scherrer (capillary) fit.",
+   "without": "A cos 2θ trend on a capillary would be reported as a template row with no parameter named."
+  },
+  {
+   "id": "action_kind:refine_cell",
+   "part": "action kind",
+   "name": "refine_cell",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:<module>"
+   ],
+   "tier": "no row",
+   "asserts": "Suggests freeing phases.*.cell.* when the tan θ position template (a Δd/d cell error) is significant, on every geometry.",
+   "without": "A tan θ position trend would be a template row only. The caller would read a cell error off the template name."
+  },
+  {
+   "id": "action_kind:refine_profile_widths",
+   "part": "action kind",
+   "name": "refine_profile_widths",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:_instrument_width_action"
+   ],
+   "tier": "no row",
+   "asserts": "Suggests freeing the instrument Gaussian U, V, W whenever a width template action fires. It is the instrument-side reading of the same width trend, at half the leading sample action's confidence, and is added to each sample action's alternatives.",
+   "without": "A width trend would name only the sample size and strain terms. A Gaussian instrument-width deficit, which the Lorentzian sample terms cannot reach, would have no suggestion."
+  },
+  {
+   "id": "action_kind:refine_sample_size_broadening",
+   "part": "action kind",
+   "name": "refine_sample_size_broadening",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:<module>"
+   ],
+   "tier": "no row",
+   "asserts": "Suggests freeing phases.*.lor_size when the 1/cos θ width template is significant. With a wavelength and a positive coefficient the rationale adds the Scherrer size the missing width implies.",
+   "without": "A 1/cos θ width trend would be a template row in degrees only, with no size in Å and no parameter named."
+  },
+  {
+   "id": "action_kind:refine_sample_strain_broadening",
+   "part": "action kind",
+   "name": "refine_sample_strain_broadening",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:<module>"
+   ],
+   "tier": "no row",
+   "asserts": "Suggests freeing phases.*.lor_strain when the tan θ width template is significant.",
+   "without": "A tan θ width trend would be a template row only, with no parameter named."
+  },
+  {
+   "id": "action_kind:refine_axial_asymmetry",
+   "part": "action kind",
+   "name": "refine_axial_asymmetry",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:suggest_actions"
+   ],
+   "tier": "no row",
+   "asserts": "Suggests freeing instrument.geometry.axial_sl when any gate-passing region below 40° 2θ has a significant asymmetry coefficient. When both apertures are 0 only a positive coefficient counts. Its confidence is fixed at 0.5.",
+   "without": "A low-angle asymmetry coefficient would sit only in the per-region attribution, and nothing would point at the axial aperture."
+  },
+  {
+   "id": "action_kind:refine_biso",
+   "part": "action kind",
+   "name": "refine_biso",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:suggest_actions"
+   ],
+   "tier": "no row",
+   "asserts": "Suggests freeing phases.*.atoms.*.biso when the relative intensity error trends significantly with sin²θ/λ² (the displacement-parameter signature). It names increase_background_flexibility and refine_scale as alternatives.",
+   "without": "An ADP-shaped intensity trend would be a template row only. The caller would map sin²θ/λ² to Biso themselves."
+  },
+  {
+   "id": "action_kind:refine_preferred_orientation",
+   "part": "action kind",
+   "name": "refine_preferred_orientation",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:cap_texture_crosstalk",
+    "src/rietx/report/layer2.py:texture_actions"
+   ],
+   "tier": "no row",
+   "asserts": "Suggests freeing a phase's March-Dollase r when the texture screen detected a single-axis texture. Confidence is min(0.85, R²), cut to 0.4 when a runner-up axis reaches 0.8 of the best R², and capped below a coexisting add_impurity_phase.",
+   "without": "A detected texture would appear only in FitReport.texture with its axis, r and R². No suggestion would tell the caller to declare or free a preferred-orientation block."
+  },
+  {
+   "id": "action_kind:refine_scale",
+   "part": "action kind",
+   "name": "refine_scale",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:suggest_actions"
+   ],
+   "tier": "no row",
+   "asserts": "Suggests freeing phases.*.scale when the intensity trend's constant template is significant (an angle-independent intensity error).",
+   "without": "A uniform intensity error would be a template row only."
+  },
+  {
+   "id": "action_kind:add_impurity_phase",
+   "part": "action kind",
+   "name": "add_impurity_phase",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:background_actions",
+    "src/rietx/report/layer2.py:cap_texture_crosstalk",
+    "src/rietx/report/layer2.py:layer0_actions",
+    "src/rietx/report/layer2.py:note_background_crosstalk"
+   ],
+   "tier": "no row",
+   "asserts": "Advises a missing phase when an observed peak over 8σ has no calculated line nearby, is not on a drawn peak's flank, and is not explained by the position evidence. Confidence is min(0.9, 0.3 + 0.1 per foreign peak), or 0.3 when every such peak matches the position evidence. It survives a Layer-1 abstention.",
+   "without": "Strong unmatched peaks would be listed in FitReport.unmatched with their heights, and nothing would rank a missing phase among the causes."
+  },
+  {
+   "id": "action_kind:increase_background_flexibility",
+   "part": "action kind",
+   "name": "increase_background_flexibility",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:background_actions",
+    "src/rietx/report/layer2.py:note_background_crosstalk",
+    "src/rietx/report/layer2.py:suggest_actions"
+   ],
+   "tier": "no row",
+   "open_prs": [
+    "#2248: Mike: names the sample-width kinds among the stiff-background action's alternatives and adds a clause telling line tails from a hump"
+   ],
+   "asserts": "Advises a more flexible background when the between-peak residual is systematic: off-region χ²_red ≥ 1.5 and Durbin-Watson d < 1.0. Confidence is min(0.6, quality × importance). It is also added to add_impurity_phase's alternatives under the same condition. It carries no parameter paths.",
+   "without": "The off-region statistics would still print in FitReport.background. No suggestion would name a stiff background, and an impurity call built on background-driven noise peaks would carry no rival."
+  },
+  {
+   "id": "action_kind:decrease_background_flexibility",
+   "part": "action kind",
+   "name": "decrease_background_flexibility",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:background_actions"
+   ],
+   "tier": "no row",
+   "asserts": "Advises a stiffer background when the background columns can reproduce a structural parameter's column with R² ≥ 0.25. Confidence is min(0.85, worst R²). It carries no parameter paths.",
+   "without": "The absorption table would still print in FitReport.background. No suggestion would warn that ADPs and phase fractions are biased while Rwp improves."
+  },
+  {
+   "id": "action_kind:reindex_or_recheck_cell",
+   "part": "action kind",
+   "name": "reindex_or_recheck_cell",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:layer0_actions",
+    "src/rietx/report/layer2.py:reindex_action"
+   ],
+   "tier": "no row",
+   "asserts": "Advises re-indexing when at least 3 misfitting regions, and at least half of them, fail the validity radius. Confidence is fixed at 0.4, with refine_zero_shift and refine_sample_displacement as alternatives. It is carried out as an index search, not a stage.",
+   "without": "A wrong cell or a gross calibration error would show only as per-region gate failures. The likely next suggestion would be a small shift correction or a phantom impurity phase."
+  },
+  {
+   "id": "action_kind:collect_better_data",
+   "part": "action kind",
+   "name": "collect_better_data",
+   "vocabulary": "rietx.report.schemas.ActionKind",
+   "emitted_at": [
+    "src/rietx/report/apply.py:<module>",
+    "src/rietx/report/layer2.py:resolution_limited_action"
+   ],
+   "tier": "no row",
+   "asserts": "Advises better data exactly when the abstention is resolution_limited. Confidence is fixed at COLLECT_DATA_CONFIDENCE, 0.5. The rationale names the instrumental-versus-specimen fork the data cannot settle.",
+   "without": "A resolution-limited report would carry the abstention reason and no action. The caller would read the tally in abstained_reason and decide alone."
+  },
+  {
+   "id": "abstention_kind:immature",
+   "part": "abstention kind",
+   "name": "immature",
+   "vocabulary": "rietx.report.schemas.AbstentionKind",
+   "emitted_at": [
+    "src/rietx/report/layer1.py:abstention_flavour"
+   ],
+   "tier": "no row",
+   "asserts": "Set when Rwp exceeds MATURITY_MAX_RWP, 0.35. Layer 1 publishes no trends and Layer 2 keeps only model-free actions.",
+   "without": "A caller branching on the kind would have to read Rwp against 0.35 itself to know the model, not the data, stopped the report."
+  },
+  {
+   "id": "abstention_kind:resolution_limited",
+   "part": "abstention kind",
+   "name": "resolution_limited",
+   "vocabulary": "rietx.report.schemas.AbstentionKind",
+   "emitted_at": [
+    "src/rietx/report/layer1.py:abstention_flavour",
+    "src/rietx/report/layer2.py:resolution_limited_action"
+   ],
+   "tier": "no row",
+   "asserts": "Set when the abstention is not immature and validity failures are not widespread, at least half the failing regions fail the Gram gate, and at least 3 fail only that gate at median local R² ≥ 0.9. It appends a sentence to the reason and triggers collect_better_data.",
+   "without": "Broad-peak specimens that cannot be attributed per kind would read as unreadable. The caller would get no collect_better_data action and no sentence saying the model is not shown wrong."
+  },
+  {
+   "id": "abstention_kind:unreadable",
+   "part": "abstention kind",
+   "name": "unreadable",
+   "vocabulary": "rietx.report.schemas.AbstentionKind",
+   "emitted_at": [
+    "src/rietx/crystallography/magcif.py:magnetic_diagnostics",
+    "src/rietx/report/layer1.py:abstention_flavour"
+   ],
+   "tier": "no row",
+   "asserts": "Set on every abstention that is neither immature nor resolution-limited. That includes widespread validity failure, where reindex_or_recheck_cell carries the story.",
+   "without": "The caller would see an abstained_reason with no kind to branch on, and would have to parse the reason text."
+  },
+  {
+   "id": "basis_kind:intensity",
+   "part": "basis kind",
+   "name": "intensity",
+   "vocabulary": "rietx.report.schemas.BasisKind",
+   "emitted_at": [
+    "src/rietx/io/exporters.py:<module>",
+    "src/rietx/io/formats/gsas.py:_std_counter_diagnostic",
+    "src/rietx/io/formats/ras.py:rigaku_attenuator",
+    "src/rietx/io/formats/xrdml.py:_attenuator",
+    "src/rietx/io/formats/xy.py:_inter_applied",
+    "src/rietx/refine.py:_reader_note_settled",
+    "src/rietx/report/layer1.py:<module>",
+    "src/rietx/report/layer1.py:analyse_trends",
+    "src/rietx/report/layer1.py:contents_signature",
+    "src/rietx/report/layer2.py:suggest_actions",
+    "src/rietx/schemas/indexing.py:_text_lines",
+    "src/rietx/schemas/instrument.py:BackgroundPSpline",
+    "src/rietx/schemas/pattern.py:__str__",
+    "src/rietx/viz/figure3d/scene3d.py:glb",
+    "src/rietx/viz/html.py:page",
+    "src/rietx/viz/indexing.py:plot_peak_list",
+    "src/rietx/viz/indexing.py:plot_validation",
+    "src/rietx/viz/plots.py:plot_for_vlm"
+   ],
+   "tier": "no row",
+   "asserts": "Labels a region's relative intensity-error coefficient (0.05 means the calculated peaks are 5 % too weak). Its values feed the intensity trend (refine_biso, refine_scale) and the incoherent-contents summary clause.",
+   "without": "No region would report an intensity error. The ADP and scale suggestions and the contents clause could not fire."
+  },
+  {
+   "id": "basis_kind:position",
+   "part": "basis kind",
+   "name": "position",
+   "vocabulary": "rietx.report.schemas.BasisKind",
+   "emitted_at": [
+    "src/rietx/indexing/quality.py:shift_template_basis",
+    "src/rietx/optimize/least_squares.py:_batched_chain_columns",
+    "src/rietx/optimize/least_squares.py:_instrument_equation_column",
+    "src/rietx/optimize/least_squares.py:_peak_chain_at",
+    "src/rietx/optimize/least_squares.py:_peak_equation_column",
+    "src/rietx/report/layer1.py:<module>",
+    "src/rietx/report/layer1.py:_templates",
+    "src/rietx/report/layer1.py:analyse_trends",
+    "src/rietx/report/layer1.py:attribute_region",
+    "src/rietx/report/layer2.py:layer0_actions",
+    "src/rietx/report/layer2.py:reindex_action",
+    "src/rietx/report/layer2.py:suggest_actions",
+    "src/rietx/schemas/instrument.py:<module>",
+    "src/rietx/schemas/instrument.py:HumpComponent"
+   ],
+   "tier": "no row",
+   "asserts": "Labels a region's Δ2θ coefficient in degrees. Its value decides the validity-radius gate, feeds the position trend and its actions, and marks regions whose shift explains an unmatched peak.",
+   "without": "Layer 1 could make no position statement. The validity gate, the reindex action and the shift exemption for impurity calls would all go."
+  },
+  {
+   "id": "basis_kind:width",
+   "part": "basis kind",
+   "name": "width",
+   "vocabulary": "rietx.report.schemas.BasisKind",
+   "emitted_at": [
+    "src/rietx/optimize/least_squares.py:_batched_chain_columns",
+    "src/rietx/optimize/least_squares.py:_peak_chain_at",
+    "src/rietx/optimize/least_squares.py:_peak_equation_column",
+    "src/rietx/purposes.py:<module>",
+    "src/rietx/report/__init__.py:_attach_separability",
+    "src/rietx/report/layer1.py:<module>",
+    "src/rietx/report/layer1.py:_templates",
+    "src/rietx/report/layer1.py:analyse_trends",
+    "src/rietx/report/layer2.py:suggest_actions",
+    "src/rietx/strategy/staged.py:nonpositive_resolution",
+    "src/rietx/viz/figure3d/raster.py:_pack",
+    "src/rietx/viz/figure3d/render.py:_repr_mimebundle_",
+    "src/rietx/viz/figure3d/render.py:_repr_png_",
+    "src/rietx/viz/figure3d/render.py:render_structure",
+    "src/rietx/viz/figure3d/scene.py:build_scene",
+    "src/rietx/viz/figure3d/scene3d.py:_line_radius",
+    "src/rietx/viz/figure3d/vector.py:_rings",
+    "src/rietx/viz/figure3d/vector.py:display_list",
+    "src/rietx/viz/figure3d/vector.py:svg",
+    "src/rietx/viz/plots.py:_notebook_bundle",
+    "src/rietx/viz/plots.py:_notebook_png"
+   ],
+   "tier": "no row",
+   "asserts": "Labels a region's ΔΓ coefficient in degrees. It feeds the width trend, its size, strain and instrument-width actions, and the separability caveat copied onto the microstructure blocks.",
+   "without": "No width trend would be fitted, so no size or strain suggestion and no separability caveat on a reported domain size."
+  },
+  {
+   "id": "basis_kind:mixing",
+   "part": "basis kind",
+   "name": "mixing",
+   "vocabulary": "rietx.report.schemas.BasisKind",
+   "emitted_at": [
+    "src/rietx/optimize/least_squares.py:_batched_chain_columns",
+    "src/rietx/optimize/least_squares.py:_peak_chain_at",
+    "src/rietx/optimize/least_squares.py:_peak_equation_column",
+    "src/rietx/report/layer1.py:<module>"
+   ],
+   "tier": "no row",
+   "asserts": "Labels a region's Δη coefficient (the Lorentzian fraction of the pseudo-Voigt). It is fitted and printed with its share, and it counts in the R² and Gram gates. No trend or action reads it.",
+   "without": "Each region would fit four columns instead of five. The R² and Gram gates would move slightly, and no output a caller acts on would change."
+  },
+  {
+   "id": "basis_kind:asymmetry",
+   "part": "basis kind",
+   "name": "asymmetry",
+   "vocabulary": "rietx.report.schemas.BasisKind",
+   "emitted_at": [
+    "src/rietx/report/layer1.py:<module>",
+    "src/rietx/report/layer2.py:suggest_actions"
+   ],
+   "tier": "no row",
+   "asserts": "Labels a region's Δ(S/L) axial-asymmetry coefficient. When the fit's apertures are both 0 the column is borrowed from a twin at the nominal aperture and reduced to what the other four cannot draw. Its significance below 40° triggers refine_axial_asymmetry.",
+   "without": "A one-sided low-angle residual would be read by the position and width columns, and refine_axial_asymmetry could not fire."
+  },
+  {
+   "id": "template:position:constant",
+   "part": "template",
+   "name": "position:constant",
+   "vocabulary": "rietx.report.layer1._templates",
+   "geometries": [
+    "bragg_brentano",
+    "debye_scherrer",
+    "flat_plate_transmission",
+    "unstated"
+   ],
+   "emitted_at": [
+    "src/rietx/_audit.py:<module>",
+    "src/rietx/indexing/diagnostics.py:<module>",
+    "src/rietx/indexing/pairs.py:PairSet",
+    "src/rietx/indexing/pairs.py:enumerate_pairs",
+    "src/rietx/indexing/pairs.py:pair_shift_template",
+    "src/rietx/indexing/pairs.py:shift_template",
+    "src/rietx/indexing/workflow.py:_shift_path",
+    "src/rietx/joint.py:_constant_link_reach",
+    "src/rietx/params/multi.py:_install_linear",
+    "src/rietx/params/parametric.py:resolve_parametric",
+    "src/rietx/report/layer1.py:<module>",
+    "src/rietx/report/layer1.py:_templates",
+    "src/rietx/report/layer2.py:<module>",
+    "src/rietx/report/layer2.py:suggest_actions",
+    "src/rietx/schemas/indexing.py:<module>",
+    "src/rietx/schemas/parametric.py:<module>",
+    "src/rietx/schemas/parametric.py:_check",
+    "src/rietx/schemas/parametric.py:_forbid",
+    "src/rietx/schemas/parametric.py:n_coefficients"
+   ],
+   "tier": "no row",
+   "asserts": "The zero-point error shape, a constant Δ2θ over 2θ. It is offered on every geometry and maps to refine_zero_shift.",
+   "without": "A zero error would be read against the remaining shapes, most often cos θ, and suggest a displacement instead."
+  },
+  {
+   "id": "template:position:cos_theta",
+   "part": "template",
+   "name": "position:cos_theta",
+   "vocabulary": "rietx.report.layer1._templates",
+   "geometries": [
+    "bragg_brentano",
+    "flat_plate_transmission",
+    "unstated"
+   ],
+   "emitted_at": [
+    "src/rietx/indexing/diagnostics.py:<module>",
+    "src/rietx/indexing/pairs.py:shift_template",
+    "src/rietx/indexing/workflow.py:_shift_path",
+    "src/rietx/report/layer1.py:<module>",
+    "src/rietx/report/layer1.py:_templates",
+    "src/rietx/report/layer2.py:<module>",
+    "src/rietx/schemas/indexing.py:<module>"
+   ],
+   "tier": "no row",
+   "asserts": "The specimen-displacement shape. It is offered on unstated, Bragg-Brentano and flat-plate transmission geometries, and maps to an action on Bragg-Brentano only.",
+   "without": "A displacement would be read as the constant or sin 2θ shape, and the trend would suggest a zero shift or transparency instead."
+  },
+  {
+   "id": "template:position:sin_2theta",
+   "part": "template",
+   "name": "position:sin_2theta",
+   "vocabulary": "rietx.report.layer1._templates",
+   "geometries": [
+    "bragg_brentano",
+    "debye_scherrer",
+    "flat_plate_transmission",
+    "unstated"
+   ],
+   "emitted_at": [
+    "src/rietx/indexing/diagnostics.py:<module>",
+    "src/rietx/indexing/pairs.py:shift_template",
+    "src/rietx/indexing/workflow.py:_shift_path",
+    "src/rietx/report/layer1.py:<module>",
+    "src/rietx/report/layer1.py:_templates",
+    "src/rietx/report/layer2.py:<module>",
+    "src/rietx/schemas/indexing.py:<module>"
+   ],
+   "tier": "no row",
+   "asserts": "The transparency shape on a flat plate and the along-beam offset shape on a capillary. It is offered on every geometry and maps to refine_sample_transparency or refine_capillary_offset_along_beam.",
+   "without": "Neither aberration could be named, and its misfit would be scored against the other shapes."
+  },
+  {
+   "id": "template:position:cos_2theta",
+   "part": "template",
+   "name": "position:cos_2theta",
+   "vocabulary": "rietx.report.layer1._templates",
+   "geometries": [
+    "debye_scherrer",
+    "unstated"
+   ],
+   "emitted_at": [
+    "src/rietx/report/layer1.py:<module>",
+    "src/rietx/report/layer1.py:_templates",
+    "src/rietx/report/layer2.py:<module>"
+   ],
+   "tier": "no row",
+   "asserts": "The across-beam capillary offset shape. It is offered on unstated and Debye-Scherrer geometries and maps to refine_capillary_offset_across_beam on Debye-Scherrer.",
+   "without": "An across-beam capillary offset would be read as one of the other shapes."
+  },
+  {
+   "id": "template:position:tan_theta",
+   "part": "template",
+   "name": "position:tan_theta",
+   "vocabulary": "rietx.report.layer1._templates",
+   "geometries": [
+    "bragg_brentano",
+    "debye_scherrer",
+    "flat_plate_transmission",
+    "unstated"
+   ],
+   "emitted_at": [
+    "src/rietx/report/layer1.py:<module>",
+    "src/rietx/report/layer1.py:_templates",
+    "src/rietx/report/layer2.py:<module>"
+   ],
+   "tier": "no row",
+   "asserts": "The cell-error shape, Δd/d. It is offered on every geometry and maps to refine_cell.",
+   "without": "A cell error would be read as a calibration shape and the suggestion would name an aberration instead of the cell."
+  },
+  {
+   "id": "template:width:inv_cos_theta",
+   "part": "template",
+   "name": "width:inv_cos_theta",
+   "vocabulary": "rietx.report.layer1._templates",
+   "geometries": [
+    "all"
+   ],
+   "emitted_at": [
+    "src/rietx/report/layer1.py:_templates",
+    "src/rietx/report/layer2.py:<module>"
+   ],
+   "tier": "no row",
+   "asserts": "The crystallite-size width shape, 1/cos θ. It maps to refine_sample_size_broadening, and its coefficient is the one converted to a Scherrer size in the rationale.",
+   "without": "A size broadening would be scored against tan θ alone, read as strain, and no size would be quoted."
+  },
+  {
+   "id": "template:width:tan_theta",
+   "part": "template",
+   "name": "width:tan_theta",
+   "vocabulary": "rietx.report.layer1._templates",
+   "geometries": [
+    "all"
+   ],
+   "emitted_at": [
+    "src/rietx/report/layer1.py:<module>",
+    "src/rietx/report/layer1.py:_templates",
+    "src/rietx/report/layer2.py:<module>"
+   ],
+   "tier": "no row",
+   "asserts": "The microstrain width shape, tan θ. It maps to refine_sample_strain_broadening.",
+   "without": "A strain broadening would be read as size, and the separability test between size and strain would have nothing to compare."
+  },
+  {
+   "id": "row:ABSORPTION_MU_R_OUT_OF_RANGE",
+   "part": "code",
+   "name": "ABSORPTION_MU_R_OUT_OF_RANGE",
+   "tier": 2,
+   "on_unaudited_baseline": false,
+   "where": [
+    "rietx/refine.py",
+    "rietx/report/tof.py"
+   ],
+   "levels": [
+    "warning"
+   ],
+   "asserts": "Warning when µR exceeds the Rouse (1970) fit's range, at the capillary path and at the long-wavelength end of a bank. It says the transmission factor is an extrapolation there.",
+   "without": "An absorption correction outside its fitted domain would be applied without a word."
+  },
+  {
+   "id": "row:COMPARISON_UNCONVERGED",
+   "part": "code",
+   "name": "COMPARISON_UNCONVERGED",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "rietx/report/layer2.py"
+   ],
+   "levels": [
+    "warning"
+   ],
+   "asserts": "Warning when a nested comparison rests on a fit that stopped short: a status other than converged, or a fuller cost more than 2 units above the restricted one. It says ΔBIC and t-ratios then measure where the fits stopped.",
+   "without": "A ΔBIC between two unconverged arms would read as evidence about the models."
+  },
+  {
+   "id": "row:DISTORTION_LATTICE_SHIFTED",
+   "part": "code",
+   "name": "DISTORTION_LATTICE_SHIFTED",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "rietx/report/distortion.py"
+   ],
+   "levels": [
+    "info"
+   ],
+   "asserts": "Info when a phase's mode amplitudes describe their structure a lattice translation away. It quotes the decomposed amplitudes the totals read against the parameters' own block norms, and the set_values call that starts from them.",
+   "without": "Distortion totals would differ from the parameters' block norms with no explanation."
+  },
+  {
+   "id": "row:LOW_ANGLE_ASYMMETRY_UNCALIBRATED",
+   "part": "code",
+   "name": "LOW_ANGLE_ASYMMETRY_UNCALIBRATED",
+   "tier": 3,
+   "on_unaudited_baseline": false,
+   "where": [
+    "rietx/report/magnetic.py"
+   ],
+   "levels": [
+    "warning"
+   ],
+   "asserts": "Warning when every line the data sees below the first nuclear-only line is magnetic-only, so no nuclear line checks the axial asymmetry where it is largest. It quotes each line's rigid position shift with its esd and what a cot 2θ shape predicts at the first nuclear line. No threshold is applied to those numbers.",
+   "without": "An asymmetry fitted on magnetic lines would land on the moment unseen. The caller would have no record that the lowest lines carry both."
+  },
+  {
+   "id": "row:MAGNETIC_WIDTH_UNMEASURED",
+   "part": "code",
+   "name": "MAGNETIC_WIDTH_UNMEASURED",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "rietx/report/magnetic.py"
+   ],
+   "levels": [
+    "info"
+   ],
+   "asserts": "Info when a magnetic width was free and came back with no esd, or at under 3 esd. It names the checked cause (no magnetic intensity, or the zero floor) and says the width is not measured, which does not make it zero.",
+   "without": "The width would sit in the parameter list as a value with no esd or a large one, and could be quoted as a measurement."
+  },
+  {
+   "id": "row:MAGNETIC_WIDTH_UNMODELLED",
+   "part": "code",
+   "name": "MAGNETIC_WIDTH_UNMODELLED",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "rietx/report/magnetic.py"
+   ],
+   "levels": [
+    "warning"
+   ],
+   "asserts": "Warning when the magnetic peaks' residual is negative at the centre and positive in the tails by more than 3 times its noise beyond the same split at nuclear-only peaks. It says the magnetic peaks are drawn too narrow and the moment is biased low.",
+   "without": "A moment biased low by a missing magnetic width would carry no warning. The residual shape is visible only in the plot."
+  },
+  {
+   "id": "row:MOMENT_ANGLE_STATIONARY",
+   "part": "code",
+   "name": "MOMENT_ANGLE_STATIONARY",
+   "tier": 3,
+   "on_unaudited_baseline": false,
+   "where": [
+    "rietx/report/magnetic.py"
+   ],
+   "levels": [
+    "info"
+   ],
+   "asserts": "Info when a moment-angle test in the answer stage passed, so the covariance left those angles out at a direction the pattern is even about. It quotes each angle's distance from that direction and its profile interval where one exists.",
+   "without": "The angles would carry an esd computed at a direction where linear propagation fails, with no pointer to the interval."
+  },
+  {
+   "id": "row:MOMENT_PAIR_DEGENERATE",
+   "part": "code",
+   "name": "MOMENT_PAIR_DEGENERATE",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "rietx/report/magnetic.py"
+   ],
+   "levels": [
+    "info"
+   ],
+   "asserts": "Info for each moment pair the report folded at |ρ| ≥ 0.95, quoting the quadrature sum √(m_a² + m_b²) with its esd as the one determined number.",
+   "without": "MomentEvidence rows would still carry paired_with, but nothing in result.diagnostics would say the two moduli are one measurement."
+  },
+  {
+   "id": "row:MOMENT_UNSUPPORTED",
+   "part": "code",
+   "name": "MOMENT_UNSUPPORTED",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "rietx/report/magnetic.py"
+   ],
+   "levels": [
+    "warning"
+   ],
+   "asserts": "Warning on the result listing moduli under 3 esd or at the floor. It says the data do not support the moment and that near m = 0 the esd is no interval.",
+   "without": "A caller reading only result.diagnostics would see the modulus and esd and could quote a moment the data do not show."
+  },
+  {
+   "id": "row:RIGID_BODY_MISFIT",
+   "part": "code",
+   "name": "RIGID_BODY_MISFIT",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "rietx/report/body_misfit.py"
+   ],
+   "levels": [
+    "warning"
+   ],
+   "asserts": "Warning per rigid body that fits the data better released as restrained free atoms: Hamilton p below 1e-3 and ΔBIC above 10 at the effective point count, with both arms converged. It names the three largest released deviations from the template in esd units.",
+   "without": "BodyMisfitRow would still carry p and ΔBIC per body. Nothing in the diagnostics would point at a template bond or atom assignment to check."
+  },
+  {
+   "id": "row:SPECIMEN_ABSORPTION_TOF",
+   "part": "code",
+   "name": "SPECIMEN_ABSORPTION_TOF",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "rietx/report/tof.py"
+   ],
+   "levels": [
+    "info"
+   ],
+   "asserts": "Info whenever flight-time absorption was applied, quoting the µR range across the fitted window. It is the only record that the correction ran, since the result's absorption record carries one µR.",
+   "without": "A bank's displacement parameters would be quoted with no record that an absorption correction shaped them."
+  },
+  {
+   "id": "row:TOF_CHANNEL_WIDTH_APPLIED",
+   "part": "code",
+   "name": "TOF_CHANNEL_WIDTH_APPLIED",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "rietx/report/tof.py"
+   ],
+   "levels": [
+    "info"
+   ],
+   "asserts": "Info whenever a bank declared intensity_basis='counts', saying the calculated sum was multiplied by the channel width W(T) and over what range. With a constant W it says the phase scale absorbs it.",
+   "without": "A factor with a shape in flight time would be in the model with no record, and a double application would bias Biso unseen."
+  },
+  {
+   "id": "row:rietx.report.schemas.DistortionBlockTests.restarts",
+   "part": "action",
+   "name": "rietx.report.schemas.DistortionBlockTests.restarts",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [],
+   "asserts": "The automatic restarts compare_distortion_blocks runs when a restricted fit beats the full one: each records the held block, χ² before and after, every block's amplitude change and the ΔBIC-scale jump. Only the final tests stand against the final fit.",
+   "without": "A block test against a full fit short of its optimum would stand as evidence. A truth-zero block can read far above any bar there."
+  },
+  {
+   "id": "row:rietx.report.schemas.DistortionBlockTests.reduced_retests",
+   "part": "action",
+   "name": "rietx.report.schemas.DistortionBlockTests.reduced_retests",
+   "tier": 2,
+   "on_unaudited_baseline": false,
+   "where": [],
+   "asserts": "The default retest of each single block whose final row reads ΔBIC ≤ 0 and Λ p ≥ 0.05, in a reduced child holding the other insignificant blocks. It adds rows and changes none, at two refits per block.",
+   "without": "A block whose intensity other blocks carry would read flat in the full child and have no second test."
+  },
+  {
+   "id": "row:rietx.background.diagnostics.COVERAGE_INFLATION_THRESHOLD",
+   "part": "constant",
+   "name": "rietx.background.diagnostics.COVERAGE_INFLATION_THRESHOLD",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/background/diagnostics.py:301"
+   ],
+   "value": 1.5,
+   "readers": [
+    "src/rietx/background/diagnostics.py:counting_coverage"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": "WP-2002 B13",
+   "asserts": "1.5: how many times the plateau's variance per count a smoothed channel must carry before it is reported as thinly covered in PatternDiagnostics. Measured between a 1.11 to 1.37 drift and a 2.25 step on a BT-1 pattern.",
+   "without": "Coverage regions could not be cut from the variance ratio. The caller would get the ratio curve, not a list of thinly covered ranges."
+  },
+  {
+   "id": "row:rietx.background.diagnostics.COVERAGE_SMOOTH_DEG",
+   "part": "constant",
+   "name": "rietx.background.diagnostics.COVERAGE_SMOOTH_DEG",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/background/diagnostics.py:290"
+   ],
+   "value": 1.0,
+   "readers": [
+    "src/rietx/background/diagnostics.py:counting_coverage"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": "WP-2002 B13",
+   "asserts": "1.0° 2θ: the median-filter width applied to the variance-inflation ratio before regions are cut. Single-channel excursions above the threshold are removed by it.",
+   "without": "One-channel excursions to 2.3 to 2.4 would each be reported as a thinly covered region."
+  },
+  {
+   "id": "row:rietx.background.diagnostics.CUTOFF_FRACTION",
+   "part": "constant",
+   "name": "rietx.background.diagnostics.CUTOFF_FRACTION",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/background/diagnostics.py:318"
+   ],
+   "value": 0.25,
+   "readers": [
+    "src/rietx/background/diagnostics.py:signal_cutoffs"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": "WP-2002 B13",
+   "asserts": "0.25: how far below the interior level an end run must sit to be reported as a signal cutoff rather than a falling background.",
+   "without": "PatternDiagnostics.signal_cutoffs could not separate a dead end of the range from a falling background."
+  },
+  {
+   "id": "row:rietx.background.diagnostics.CUTOFF_INTERIOR_FRACTION",
+   "part": "constant",
+   "name": "rietx.background.diagnostics.CUTOFF_INTERIOR_FRACTION",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/background/diagnostics.py:372"
+   ],
+   "value": 0.7,
+   "readers": [
+    "src/rietx/background/diagnostics.py:signal_cutoffs"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": "WP-2002 B13",
+   "asserts": "0.70: the central fraction of the range whose median level is the interior the cutoff is measured against.",
+   "without": "The interior level would include the dead ends, which drags it down and hides the cutoff."
+  },
+  {
+   "id": "row:rietx.background.diagnostics.CUTOFF_MIN_DEG",
+   "part": "constant",
+   "name": "rietx.background.diagnostics.CUTOFF_MIN_DEG",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/background/diagnostics.py:342"
+   ],
+   "value": 1.0,
+   "readers": [
+    "src/rietx/background/diagnostics.py:dead_channels",
+    "src/rietx/background/diagnostics.py:signal_cutoffs"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": "WP-2002 B13",
+   "asserts": "1.0° 2θ, twice the smoothing width: the shortest collapse reported as a cutoff. dead_channels reads it too.",
+   "without": "A dip or gap in the first channels would be reported as an instrument that stopped."
+  },
+  {
+   "id": "row:rietx.background.diagnostics.CUTOFF_ONSET_FRACTION",
+   "part": "constant",
+   "name": "rietx.background.diagnostics.CUTOFF_ONSET_FRACTION",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/background/diagnostics.py:334"
+   ],
+   "value": 0.9,
+   "readers": [
+    "src/rietx/background/diagnostics.py:signal_cutoffs"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": "WP-2002 B13",
+   "asserts": "0.90: the fraction of the local plateau at which a collapse is declared to begin. This is the 2θ the cutoff reports.",
+   "without": "The reported boundary would sit where the level reaches the floor, about two degrees inside the unfittable transition."
+  },
+  {
+   "id": "row:rietx.background.diagnostics.CUTOFF_PLATEAU_DEG",
+   "part": "constant",
+   "name": "rietx.background.diagnostics.CUTOFF_PLATEAU_DEG",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/background/diagnostics.py:363"
+   ],
+   "value": 2.0,
+   "readers": [
+    "src/rietx/background/diagnostics.py:signal_cutoffs"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": "WP-2002 B13",
+   "asserts": "2.0° 2θ: the window just inside a collapse whose median is the local plateau the onset is measured against.",
+   "without": "The onset would be measured against the interior level, and the reported boundary would move by up to a degree."
+  },
+  {
+   "id": "row:rietx.background.diagnostics.CUTOFF_SMOOTH_DEG",
+   "part": "constant",
+   "name": "rietx.background.diagnostics.CUTOFF_SMOOTH_DEG",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/background/diagnostics.py:350"
+   ],
+   "value": 0.5,
+   "readers": [
+    "src/rietx/background/diagnostics.py:signal_cutoffs"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": "WP-2002 B13",
+   "asserts": "0.5° 2θ: the rolling-median width that turns intensities into a level, so one spike or dropped channel cannot open or close a run.",
+   "without": "A single spike could split a cutoff run or start a false one."
+  },
+  {
+   "id": "row:rietx.optimize.identifiability.EXCHANGE_MIN_LOADING",
+   "part": "constant",
+   "name": "rietx.optimize.identifiability.EXCHANGE_MIN_LOADING",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/optimize/identifiability.py:62"
+   ],
+   "value": 0.05,
+   "readers": [
+    "src/rietx/optimize/identifiability.py:exchangeability_scan"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": "WP-2002 B13",
+   "asserts": "0.05: partner loadings below this magnitude are omitted from an exchange row, so the row names only the parameters that carry the exchange.",
+   "without": "Each exchange row would list every free parameter's loading, most near zero."
+  },
+  {
+   "id": "row:rietx.optimize.identifiability.SOFT_MODES_K",
+   "part": "constant",
+   "name": "rietx.optimize.identifiability.SOFT_MODES_K",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/optimize/identifiability.py:55"
+   ],
+   "value": 3,
+   "readers": [
+    "src/rietx/optimize/identifiability.py:soft_modes"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": "WP-2002 B13",
+   "asserts": "3: how many of the softest modes the fit's identifiability carrier keeps.",
+   "without": "The carrier would keep every eigen-direction or an unstated number of them."
+  },
+  {
+   "id": "row:rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING",
+   "part": "constant",
+   "name": "rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/optimize/identifiability.py:59"
+   ],
+   "value": 0.1,
+   "readers": [
+    "src/rietx/optimize/identifiability.py:soft_modes"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": "WP-2002 B13",
+   "asserts": "0.10: eigenvector components below this magnitude are omitted from a soft mode's loadings, a display floor.",
+   "without": "Each soft mode would list every parameter, most with negligible loadings."
+  },
+  {
+   "id": "row:rietx.optimize.identifiability.TOP_CORRELATIONS_K",
+   "part": "constant",
+   "name": "rietx.optimize.identifiability.TOP_CORRELATIONS_K",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/optimize/identifiability.py:52"
+   ],
+   "value": 5,
+   "readers": [
+    "src/rietx/optimize/identifiability.py:top_correlations"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": "WP-2002 B13",
+   "asserts": "5: how many worst-|ρ| pairs the carrier keeps. The magnetic moment-pair test reads this list, so a degenerate pair outside the top five is not folded.",
+   "without": "The carrier would hold every pair, or an unstated number. The moment-pair fold would see more pairs."
+  },
+  {
+   "id": "row:rietx.optimize.statistics.COLUMN_SAFE_EXPONENT",
+   "part": "constant",
+   "name": "rietx.optimize.statistics.COLUMN_SAFE_EXPONENT",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/optimize/statistics.py:64"
+   ],
+   "value": 400,
+   "readers": [
+    "src/rietx/optimize/blocked.py:column_rescale",
+    "src/rietx/optimize/statistics.py:column_rescale"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "400: a Jacobian column whose largest entry has a binary exponent beyond ±400 is rescaled before anything squares it. An ordinary fit is bit-identical.",
+   "without": "A column near the double range would overflow or underflow when squared, and its esd would read infinite or zero."
+  },
+  {
+   "id": "row:rietx.optimize.statistics.EFFECTIVE_OBS_ALPHA",
+   "part": "constant",
+   "name": "rietx.optimize.statistics.EFFECTIVE_OBS_ALPHA",
+   "tier": 2,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/optimize/statistics.py:1599"
+   ],
+   "value": 2.0,
+   "readers": [
+    "src/rietx/optimize/statistics.py:_reflection_peaks"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "2: the half-width, in a reflection's own FWHMs, of the interval used to count overlap-corrected independent observations (Altomare 1995). It sets n_effective_observations and the observations-per-parameter ratio DATA_SUPPORT_LOW grades.",
+   "without": "The effective-observation count would depend on an unstated interval, and could not be compared with the paper's tabulated values."
+  },
+  {
+   "id": "row:rietx.optimize.statistics.FD_COLUMN_ERROR",
+   "part": "constant",
+   "name": "rietx.optimize.statistics.FD_COLUMN_ERROR",
+   "tier": 3,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/optimize/statistics.py:72"
+   ],
+   "value": 1.0,
+   "readers": [
+    "src/rietx/optimize/statistics.py:resolved_correlation"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "1: the assumed forward-difference error per Jacobian column, in units of FD_STEP. It sets the cut below which resolved_correlation treats a normal-matrix direction as numerically unresolved.",
+   "without": "The resolved correlation would have no floor for finite-difference noise, and noise-level directions could be reported as real correlations."
+  },
+  {
+   "id": "row:rietx.optimize.statistics.HILL_FLACK_Z",
+   "part": "constant",
+   "name": "rietx.optimize.statistics.HILL_FLACK_Z",
+   "tier": 2,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/optimize/statistics.py:1342"
+   ],
+   "value": 3.0902,
+   "readers": [
+    "src/rietx/optimize/statistics.py:durbin_watson_q"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "3.0902, the 0.1 % normal point printed by Hill and Flack (1987): it sets Q, the Durbin-Watson value below which serial correlation in the residual is significant.",
+   "without": "The Durbin-Watson d would be printed without a significance level, and refine's residual-is-noise test (d ≥ Q), which gates holding the instrument for an unseen phase, would have no bar."
+  },
+  {
+   "id": "row:rietx.optimize.statistics.MAX_SHIFT_CONVERGED",
+   "part": "constant",
+   "name": "rietx.optimize.statistics.MAX_SHIFT_CONVERGED",
+   "tier": 2,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/optimize/statistics.py:1591"
+   ],
+   "value": 0.1,
+   "readers": [],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "0.1: McCusker 1999's converged maximum shift/esd. No module in src reads it; only tests do, and they hold it equal to the plan's SHIFT_OVER_ESD_TOL.",
+   "without": "Nothing in a report would change. The comment's report sentence is not built from it in src."
+  },
+  {
+   "id": "row:rietx.optimize.statistics.OBS_PER_PARAMETER_MIN",
+   "part": "constant",
+   "name": "rietx.optimize.statistics.OBS_PER_PARAMETER_MIN",
+   "tier": 2,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/optimize/statistics.py:1580"
+   ],
+   "value": 3.0,
+   "readers": [
+    "src/rietx/refine.py:_data_support_diagnostics"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "3: McCusker 1999's minimum observations per structural parameter. Below it DATA_SUPPORT_LOW is a warning rather than an info.",
+   "without": "DATA_SUPPORT_LOW would carry the ratio at one level. A fit with under three observations per parameter would read the same as one at four."
+  },
+  {
+   "id": "row:rietx.optimize.statistics.OBS_PER_PARAMETER_PREFERRED",
+   "part": "constant",
+   "name": "rietx.optimize.statistics.OBS_PER_PARAMETER_PREFERRED",
+   "tier": 2,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/optimize/statistics.py:1581"
+   ],
+   "value": 5.0,
+   "readers": [
+    "src/rietx/refine.py:_data_support_diagnostics"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "5: McCusker 1999's preferred observations per structural parameter. Below it DATA_SUPPORT_LOW is emitted.",
+   "without": "No diagnostic would flag low data support. The ratio would still sit on DataSupport for a caller to read."
+  },
+  {
+   "id": "row:rietx.optimize.statistics.PINV_RCOND",
+   "part": "constant",
+   "name": "rietx.optimize.statistics.PINV_RCOND",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/optimize/statistics.py:57"
+   ],
+   "value": 1e-15,
+   "readers": [
+    "src/rietx/optimize/blocked.py:_schur",
+    "src/rietx/optimize/lm.py:_max_shift_over_esd",
+    "src/rietx/optimize/statistics.py:discarded_directions",
+    "src/rietx/optimize/statistics.py:normal_factors",
+    "src/rietx/params/parametric.py:<module>",
+    "src/rietx/refine.py:<module>"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "1e-15, numpy's pinv default: eigenvalues of the equilibrated normal matrix below this fraction of the largest are discarded, and their directions have no esd. The scale-B hold derives its separation floor from it.",
+   "without": "Near-singular directions would be inverted, and their esds would come back huge or meaningless rather than absent."
+  },
+  {
+   "id": "row:rietx.refine.MAGNETIC_TICK_PURITY",
+   "part": "constant",
+   "name": "rietx.refine.MAGNETIC_TICK_PURITY",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/refine.py:1478"
+   ],
+   "value": 0.05,
+   "readers": [
+    "src/rietx/refine.py:_tick_rows"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": "WP-2002 B13",
+   "asserts": "0.05: a reflection with magnetic fraction at or above 0.95 draws on the magnetic tick row, at or below 0.05 on the nuclear row, and between them on neither.",
+   "without": "Mixed reflections would be drawn on one row by an arbitrary rule, and a plot would show half-magnetic lines as nuclear or magnetic."
+  },
+  {
+   "id": "row:rietx.report.NOMINAL_AXIAL_APERTURE",
+   "part": "constant",
+   "name": "rietx.report.NOMINAL_AXIAL_APERTURE",
+   "tier": 3,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/report/__init__.py:306"
+   ],
+   "value": 0.02,
+   "readers": [
+    "src/rietx/report/__init__.py:_nominal_axial"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "0.02: the axial aperture S/L = H/L at which the report borrows its asymmetry column when a fit declares both apertures 0. It shapes only that column, not the misfit or any fitted value.",
+   "without": "A fit with zero apertures would have no asymmetry column, and refine_axial_asymmetry could not fire on the fits that lack asymmetry."
+  },
+  {
+   "id": "row:rietx.report.body_misfit.MISFIT_ALPHA",
+   "part": "constant",
+   "name": "rietx.report.body_misfit.MISFIT_ALPHA",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/body_misfit.py:91"
+   ],
+   "value": 0.001,
+   "readers": [
+    "src/rietx/report/body_misfit.py:rigid_body_misfit"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "1e-3: the default significance of the Hamilton F test, the first half of the conjunction that fires RIGID_BODY_MISFIT.",
+   "without": "BodyMisfitRow would still carry the p value. The warning would fire on ΔBIC alone, or the caller would pass alpha themselves."
+  },
+  {
+   "id": "row:rietx.report.body_misfit.MISFIT_BIC",
+   "part": "constant",
+   "name": "rietx.report.body_misfit.MISFIT_BIC",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/body_misfit.py:93"
+   ],
+   "value": 10.0,
+   "readers": [
+    "src/rietx/report/body_misfit.py:rigid_body_misfit"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "10: the default ΔBIC threshold ('very strong', Kass and Raftery 1995), the second half of the RIGID_BODY_MISFIT conjunction.",
+   "without": "BodyMisfitRow would still carry ΔBIC. The warning would fire on the Hamilton test alone, which raw channel counts make easy to pass."
+  },
+  {
+   "id": "row:rietx.report.distortion.EVEN_EXPONENT",
+   "part": "constant",
+   "name": "rietx.report.distortion.EVEN_EXPONENT",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/report/distortion.py:67"
+   ],
+   "value": 4,
+   "readers": [
+    "src/rietx/report/distortion.py:_a_det"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "4: the power of amplitude by which a mode's χ² change grows when the pattern is even in that mode (Δy ∝ A², so λ ∝ A⁴). It converts the one probe predict into the detectable amplitude A_det.",
+   "without": "A_det for an even mode would be computed with the linear exponent and come out far too small, calling the mode detectable where it is not."
+  },
+  {
+   "id": "row:rietx.report.distortion.LINEAR_EXPONENT",
+   "part": "constant",
+   "name": "rietx.report.distortion.LINEAR_EXPONENT",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/report/distortion.py:69"
+   ],
+   "value": 2,
+   "readers": [
+    "src/rietx/report/distortion.py:_a_det"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "2: the same power for every other mode (Δy ∝ A, so λ ∝ A²).",
+   "without": "A_det would have no scaling law for ordinary modes, and the detectability column could not be computed."
+  },
+  {
+   "id": "row:rietx.report.fit_range.CUT_WINDOW_DEG",
+   "part": "constant",
+   "name": "rietx.report.fit_range.CUT_WINDOW_DEG",
+   "tier": 3,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/report/fit_range.py:32"
+   ],
+   "value": 1.0,
+   "readers": [
+    "src/rietx/report/fit_range.py:describe_outside"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "1.0° 2θ: the window beside each cut of the fitted range over which the level ratios and slopes describe_outside reports are read. A reporting window that gates nothing.",
+   "without": "The cut description would have no stated window, and its ratios could not be compared between fits."
+  },
+  {
+   "id": "row:rietx.report.fit_range.STRADDLE_FWHM",
+   "part": "constant",
+   "name": "rietx.report.fit_range.STRADDLE_FWHM",
+   "tier": 3,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/report/fit_range.py:40"
+   ],
+   "value": 3.0,
+   "readers": [
+    "src/rietx/report/fit_range.py:describe_outside"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "3 FWHM: a reflection centred this close inside a cut is listed with the share of its profile past the cut. Beyond 3 FWHM that share is under 6 % for a pure Lorentzian.",
+   "without": "Either every reflection or none would be listed, and a peak cut in half by the range would go unremarked."
+  },
+  {
+   "id": "row:rietx.report.distortion.DISTORTION_REDUCED_RETEST_P",
+   "part": "constant",
+   "name": "rietx.report.distortion.DISTORTION_REDUCED_RETEST_P",
+   "tier": 3,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/report/distortion.py:89"
+   ],
+   "value": 0.05,
+   "readers": [
+    "src/rietx/report/distortion.py:_retest_plan"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "0.05: the Λ p value at or above which a single block whose final ΔBIC ≤ 0 gets the reduced-child retest by default. It selects which blocks get two more refits and gates no output or word.",
+   "without": "Either every flat block would be retested, multiplying the call's time, or none would."
+  },
+  {
+   "id": "row:rietx.report.layer0.LAYER0_MATCH_TOL_DEG",
+   "part": "constant",
+   "name": "rietx.report.layer0.LAYER0_MATCH_TOL_DEG",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/layer0.py:319"
+   ],
+   "value": 0.08,
+   "readers": [
+    "src/rietx/refine.py:_extra_peak_diagnostics",
+    "src/rietx/report/__init__.py:build_report",
+    "src/rietx/report/layer0.py:build_layer0"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "0.08° 2θ: how near a calculated position an observed residual peak must be to count as explained. It decides which peaks enter FitReport.unmatched, and EXTRA_PEAK_ON_REFLECTION reads the same window.",
+   "without": "No unmatched list could be built. With a different window per consumer, a declared peak could sit on a reflection Layer 0 calls unmatched."
+  },
+  {
+   "id": "row:rietx.report.layer2.BACKGROUND_INCREASE_CAP",
+   "part": "constant",
+   "name": "rietx.report.layer2.BACKGROUND_INCREASE_CAP",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/layer2.py:787"
+   ],
+   "value": 0.6,
+   "readers": [
+    "src/rietx/report/layer2.py:background_actions"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "0.6: the ceiling on increase_background_flexibility however strong the evidence. A hump, a broad phase or broad line tails give the same signature, and bending the background over them hides them.",
+   "without": "The stiff-background action could reach full confidence and outrank the rival explanations it cannot exclude."
+  },
+  {
+   "id": "row:rietx.report.layer2.IMPURITY_SIGMA",
+   "part": "constant",
+   "name": "rietx.report.layer2.IMPURITY_SIGMA",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/layer2.py:137"
+   ],
+   "value": 8.0,
+   "readers": [
+    "src/rietx/report/layer2.py:_strong_unmatched",
+    "src/rietx/report/layer2.py:layer0_actions"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "8σ: the residual height an unmatched observed peak needs before add_impurity_phase counts it, and before the texture cap treats it as a likely cause. Layer 0 lists peaks from 5σ.",
+   "without": "Every 5σ unmatched peak would count toward an impurity call, including noise on a raised background."
+  },
+  {
+   "id": "row:rietx.report.layer2.NESTED_COST_MARGIN",
+   "part": "constant",
+   "name": "rietx.report.layer2.NESTED_COST_MARGIN",
+   "tier": 2,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/report/layer2.py:428"
+   ],
+   "value": 2.0,
+   "readers": [
+    "src/rietx/report/layer2.py:_chi2_ordered",
+    "src/rietx/report/layer2.py:_comparison_unconverged"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "2 cost units: how far a fuller nested fit's final cost may exceed the restricted fit's and still read as converged. Past it the comparison raises COMPARISON_UNCONVERGED and an action trial is not judged.",
+   "without": "Every stopping-noise excess would void a comparison, or none would. A fuller fit stuck short of its optimum would give a ΔBIC that measures where the solver stopped."
+  },
+  {
+   "id": "row:rietx.report.layer2.TEXTURE_AXIS_AMBIGUITY",
+   "part": "constant",
+   "name": "rietx.report.layer2.TEXTURE_AXIS_AMBIGUITY",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/layer2.py:719"
+   ],
+   "value": 0.8,
+   "readers": [
+    "src/rietx/report/layer2.py:texture_actions"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "0.8: a runner-up March axis explaining this fraction of the best axis's R² caps the texture action at 0.4 and names both axes, saying the axis is not measured.",
+   "without": "The texture action would name one axis at up to 0.85 confidence when another fits almost as well."
+  },
+  {
+   "id": "row:rietx.report.localisation.SPLIT_TOLERANCE_DEG",
+   "part": "constant",
+   "name": "rietx.report.localisation.SPLIT_TOLERANCE_DEG",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/localisation.py:44"
+   ],
+   "value": 1e-06,
+   "readers": [
+    "src/rietx/report/localisation.py:_position_groups",
+    "src/rietx/report/localisation.py:split_localisation"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "1e-6° 2θ: two child reflections closer than this are one position, so their parent family is not split in split_localisation.",
+   "without": "Float noise between two ticks of one cell could count as a splitting."
+  },
+  {
+   "id": "row:rietx.report.magnetic._MAGNETIC_WIDTH_FLOOR_DEG",
+   "part": "constant",
+   "name": "rietx.report.magnetic._MAGNETIC_WIDTH_FLOOR_DEG",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/magnetic.py:793"
+   ],
+   "value": 1e-12,
+   "readers": [
+    "src/rietx/report/magnetic.py:_width_support_findings"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "1e-12° 2θ: a magnetic width at or below this, freed and returned with no esd, is put down to its zero floor in MAGNETIC_WIDTH_UNMEASURED's message.",
+   "without": "A width on its floor would get the message that names no cause."
+  },
+  {
+   "id": "row:rietx.report.magnetic._SHIFT_STEP_FWHM",
+   "part": "constant",
+   "name": "rietx.report.magnetic._SHIFT_STEP_FWHM",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/report/magnetic.py:1062"
+   ],
+   "value": 0.0001,
+   "readers": [
+    "src/rietx/report/magnetic.py:_phase_lines"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "1e-4 of the drawn FWHM: the central-difference step for a line's position derivative in the low-angle asymmetry finding. It moves no fitted value.",
+   "without": "The quoted line shifts would carry an unstated truncation or round-off error."
+  },
+  {
+   "id": "row:rietx.report.satellites._FWHM_FALLBACK_DEG",
+   "part": "constant",
+   "name": "rietx.report.satellites._FWHM_FALLBACK_DEG",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/satellites.py:107"
+   ],
+   "value": 0.2,
+   "readers": [
+    "src/rietx/report/satellites.py:_radius",
+    "src/rietx/strategy/magnetic.py:magnetic_channels"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "0.2° 2θ: the peak FWHM used for the satellite match radius when no modelled peak is in range to read one from. The magnetic plan's channel selection reads it too.",
+   "without": "The satellite arm would divide by an empty width array on a phase with no peaks in range."
+  },
+  {
+   "id": "row:rietx.report.schemas.BACKGROUND_ABSORPTION_NOTABLE",
+   "part": "constant",
+   "name": "rietx.report.schemas.BACKGROUND_ABSORPTION_NOTABLE",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:281"
+   ],
+   "value": 0.25,
+   "readers": [
+    "src/rietx/report/layer0.py:too_flexible",
+    "src/rietx/report/layer2.py:background_actions"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.25, set equal to the fit-time BACKGROUND_ABSORPTION_GUARD: the block-projection R² at or above which the background can imitate a structural parameter. It decides the summary sentence and decrease_background_flexibility. The section prints every R² either way.",
+   "without": "The absorption table would still print. No summary sentence or action would flag a background biasing ADPs and phase fractions."
+  },
+  {
+   "id": "row:rietx.report.schemas.COLLECT_DATA_CONFIDENCE",
+   "part": "constant",
+   "name": "rietx.report.schemas.COLLECT_DATA_CONFIDENCE",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:194"
+   ],
+   "value": 0.5,
+   "readers": [
+    "src/rietx/report/layer2.py:resolution_limited_action"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.5: the fixed confidence of collect_better_data. It is a level, not a measurement, set above IMPURITY_SHIFT_CAP so the data-quality reading outranks a phantom phase.",
+   "without": "The action's place in the ranking would depend on whatever number replaced it."
+  },
+  {
+   "id": "row:rietx.report.schemas.CONTENTS_MAX_TEMPLATE_R2",
+   "part": "constant",
+   "name": "rietx.report.schemas.CONTENTS_MAX_TEMPLATE_R2",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:249"
+   ],
+   "value": 0.3,
+   "readers": [
+    "src/rietx/report/layer1.py:contents_signature"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.3: the best intensity-template R² below which no angular trend (scale or ADP) explains the intensity misfit, a condition of the contents clause.",
+   "without": "The contents clause could fire beside a scale or ADP suggestion that explains the same misfit."
+  },
+  {
+   "id": "row:rietx.report.schemas.CONTENTS_MIN_INTENSITY_SHARE",
+   "part": "constant",
+   "name": "rietx.report.schemas.CONTENTS_MIN_INTENSITY_SHARE",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:248"
+   ],
+   "value": 0.5,
+   "readers": [
+    "src/rietx/report/layer1.py:contents_signature"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.5: the share of misfit the intensity observable must carry before the summary names incoherent intensity misfit (wrong scattering contents).",
+   "without": "The contents clause could fire on a fit where intensity is a minor part of the misfit."
+  },
+  {
+   "id": "row:rietx.report.schemas.CONTENTS_MIN_REGIONS",
+   "part": "constant",
+   "name": "rietx.report.schemas.CONTENTS_MIN_REGIONS",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:250"
+   ],
+   "value": 4,
+   "readers": [
+    "src/rietx/report/layer1.py:contents_signature"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "4: the fewest significant per-region intensity coefficients the contents clause needs.",
+   "without": "Two or three alternating coefficients would be enough to name un-modelled scatterers."
+  },
+  {
+   "id": "row:rietx.report.schemas.CONTENTS_MIN_SIGN_MINORITY",
+   "part": "constant",
+   "name": "rietx.report.schemas.CONTENTS_MIN_SIGN_MINORITY",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:251"
+   ],
+   "value": 0.25,
+   "readers": [
+    "src/rietx/report/layer1.py:contents_signature"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.25: the minority sign's share among those coefficients. Sign alternation is the structure-factor interference signature that separates wrong contents from a scale error.",
+   "without": "A single-sign set of intensity errors could be called incoherent contents."
+  },
+  {
+   "id": "row:rietx.report.schemas.EXCHANGEABLE_MIN_R2",
+   "part": "constant",
+   "name": "rietx.report.schemas.EXCHANGEABLE_MIN_R2",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:305"
+   ],
+   "value": 0.9,
+   "readers": [
+    "src/rietx/report/identifiability.py:is_exchangeable"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.90: the projection R² of a held parameter's column onto the fitted span needed before it is called exchangeable with a fitted partner. With the partner's significance it fires the summary's exchange sentence.",
+   "without": "Every held column would be listed with its R² in identifiability.exchanges, and no sentence would name a zero/displacement-type exchange."
+  },
+  {
+   "id": "row:rietx.report.schemas.EXCHANGE_PARTNER_MIN_SIGNIFICANCE",
+   "part": "constant",
+   "name": "rietx.report.schemas.EXCHANGE_PARTNER_MIN_SIGNIFICANCE",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:306"
+   ],
+   "value": 5.0,
+   "readers": [
+    "src/rietx/report/identifiability.py:is_exchangeable"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "5: how many esds the fitted partner must stand from its null for the exchange to fire. It separates a compensating partner (127.7σ measured) from converged controls (1.2 to 1.6σ).",
+   "without": "A held column with high R² beside an insignificant partner would be called exchangeable, which is the clean-control case."
+  },
+  {
+   "id": "row:rietx.report.schemas.IMPURITY_SHIFT_CAP",
+   "part": "constant",
+   "name": "rietx.report.schemas.IMPURITY_SHIFT_CAP",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:179"
+   ],
+   "value": 0.3,
+   "readers": [
+    "src/rietx/report/layer2.py:layer0_actions"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.3: the add_impurity_phase confidence when every strong unmatched peak matches the position-error evidence. It is set below the reindex action's 0.4 so the phase ranks second.",
+   "without": "The impurity action would be dropped or keep its count-based confidence. A phantom phase would outrank the cell check."
+  },
+  {
+   "id": "row:rietx.report.schemas.LEBAIL_GAP_CYCLES",
+   "part": "constant",
+   "name": "rietx.report.schemas.LEBAIL_GAP_CYCLES",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:210"
+   ],
+   "value": 5,
+   "readers": [
+    "src/rietx/report/layer0.py:lebail_gap"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "5: the Le Bail partition cycles run at the frozen converged state to measure the gap. The fixed point is reached by cycle 2 on the measured fixture.",
+   "without": "The gap would be measured after an unstated cycle count, and a too-short partition could inflate rwp_lebail."
+  },
+  {
+   "id": "row:rietx.report.schemas.LEBAIL_GAP_NOTABLE",
+   "part": "constant",
+   "name": "rietx.report.schemas.LEBAIL_GAP_NOTABLE",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:211"
+   ],
+   "value": 1.5,
+   "readers": [
+    "src/rietx/report/__init__.py:build_report"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "1.5: the Rietveld-over-Le-Bail Rwp ratio at or above which the summary says positions and profile account for the pattern and the intensity model carries the misfit. Measured 2.36 on a wrong-contents proxy against at most 1.00 on controls.",
+   "without": "FitReport.lebail_gap would still carry the ratio. The summary would stay silent about it, or quote it on every converged fit."
+  },
+  {
+   "id": "row:rietx.report.schemas.MAGNETIC_WIDTH_MIN_REFLECTIONS",
+   "part": "constant",
+   "name": "rietx.report.schemas.MAGNETIC_WIDTH_MIN_REFLECTIONS",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:92"
+   ],
+   "value": 2,
+   "readers": [
+    "src/rietx/report/magnetic.py:magnetic_width_findings"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "2: the fewest magnetic-only reflections MAGNETIC_WIDTH_UNMODELLED needs. One reflection's split has no internal check.",
+   "without": "A single magnetic line beside an impurity or a background hump could fire a width warning."
+  },
+  {
+   "id": "row:rietx.report.schemas.MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA",
+   "part": "constant",
+   "name": "rietx.report.schemas.MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:53"
+   ],
+   "value": 1.0,
+   "readers": [
+    "src/rietx/refine.py:_moved_moment_diagnostics"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "open_prs": [
+    "#2312: Mike: removes MAGNETIC_WIDTH_MOVED_MOMENT, STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT and their threshold under the ruling on #1075"
+   ],
+   "asserts": "1 esd: how far the moment must move between the width-held and width-released fits before MAGNETIC_WIDTH_MOVED_MOMENT says holding the width biased the moment. The yardstick is the smaller of the two fits' moment esds. Open PR #2312 removes it with that code.",
+   "without": "The stage record would still carry both moments and their esds. No diagnostic would say the off-state moment was wrong by more than its own error bar."
+  },
+  {
+   "id": "row:rietx.report.schemas.MAGNETIC_WIDTH_PURITY",
+   "part": "constant",
+   "name": "rietx.report.schemas.MAGNETIC_WIDTH_PURITY",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:79"
+   ],
+   "value": 0.05,
+   "readers": [
+    "src/rietx/report/magnetic.py:_classified_reflections",
+    "src/rietx/report/magnetic.py:low_angle_asymmetry_findings"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.05: a reflection is magnetic-only at a magnetic fraction ≥ 0.95 and nuclear-only at ≤ 0.05. Half-magnetic reflections belong to neither set. Both MAGNETIC_WIDTH_UNMODELLED and LOW_ANGLE_ASYMMETRY_UNCALIBRATED classify lines this way.",
+   "without": "Mixed reflections would enter the nuclear control and subtract part of the magnetic signal being looked for, or anchor the low-angle check on a line that is partly magnetic."
+  },
+  {
+   "id": "row:rietx.report.schemas.MAGNETIC_WIDTH_SIGMA",
+   "part": "constant",
+   "name": "rietx.report.schemas.MAGNETIC_WIDTH_SIGMA",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:87"
+   ],
+   "value": 3.0,
+   "readers": [
+    "src/rietx/report/magnetic.py:magnetic_width_findings"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "3: how many times its measured noise the magnetic-minus-nuclear centre/tails split must exceed before MAGNETIC_WIDTH_UNMODELLED fires, saying the magnetic peaks are drawn too narrow and the moment is biased low.",
+   "without": "The z statistic has no field of its own outside the diagnostic. Without a bar the finding would fire on any positive split, or be gone."
+  },
+  {
+   "id": "row:rietx.report.schemas.MAGNETIC_WIDTH_TAIL_FWHM",
+   "part": "constant",
+   "name": "rietx.report.schemas.MAGNETIC_WIDTH_TAIL_FWHM",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:66"
+   ],
+   "value": 2.0,
+   "readers": [
+    "src/rietx/report/magnetic.py:_line_shifts",
+    "src/rietx/report/magnetic.py:_phase_lines",
+    "src/rietx/report/magnetic.py:_sign_split",
+    "src/rietx/report/magnetic.py:magnetic_width_findings"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "2 FWHM: the outer edge of the tail ring, from 0.4 FWHM out, over which MAGNETIC_WIDTH_UNMODELLED reads the centre-versus-tails residual split. The low-angle asymmetry finding uses it to group drawn lines.",
+   "without": "The split would be read over an unstated ring, and further out the ring is background that dilutes the statistic."
+  },
+  {
+   "id": "row:rietx.report.schemas.MATURITY_MAX_RWP",
+   "part": "constant",
+   "name": "rietx.report.schemas.MATURITY_MAX_RWP",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:336"
+   ],
+   "value": 0.35,
+   "readers": [
+    "src/rietx/report/layer1.py:abstention_flavour",
+    "src/rietx/report/layer1.py:maturity_gate"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.35: the Rwp above which Layer 1 abstains (kind immature) and publishes no trends or parameter-level actions.",
+   "without": "A fit at Rwp 0.5 would get trends and shift suggestions projected onto a basis that cannot represent its misfit."
+  },
+  {
+   "id": "row:rietx.report.schemas.MATURITY_MIN_EXPLAINED_FRACTION",
+   "part": "constant",
+   "name": "rietx.report.schemas.MATURITY_MIN_EXPLAINED_FRACTION",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:343"
+   ],
+   "value": 0.4,
+   "readers": [
+    "src/rietx/report/layer1.py:maturity_gate"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.4: the fraction of the misfitting χ² that must sit in gate-passing regions for Layer 1 to speak. Below it the report abstains, quoting both percentages.",
+   "without": "Layer 1 would publish trends built from a minority of the misfit, while most of what is wrong could not be read."
+  },
+  {
+   "id": "row:rietx.report.schemas.MATURITY_MIN_MISFIT_SHARE",
+   "part": "constant",
+   "name": "rietx.report.schemas.MATURITY_MIN_MISFIT_SHARE",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:340"
+   ],
+   "value": 0.2,
+   "readers": [
+    "src/rietx/report/layer1.py:maturity_gate"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.2: the χ² share carried by misfitting regions at or below which there is nothing worth attributing, so Layer 1 speaks without checking the explained fraction.",
+   "without": "A converged fit with one or two chance misfitting regions could abstain."
+  },
+  {
+   "id": "row:rietx.report.schemas.MAX_GRAM_CONDITION",
+   "part": "constant",
+   "name": "rietx.report.schemas.MAX_GRAM_CONDITION",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:108"
+   ],
+   "value": 10000.0,
+   "readers": [
+    "src/rietx/report/layer1.py:attribute_region"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "1e4: the condition number of the scale-normalised Gram above which a region's coefficients are not separable (gate gram_condition). Gram failures also decide the resolution-limited abstention.",
+   "without": "Collinear coefficients would be read as separate causes. The resolution-limited abstention could not be told from any other, and the caller would read gram_condition per region instead."
+  },
+  {
+   "id": "row:rietx.report.schemas.MIN_COEF_SIGNIFICANCE",
+   "part": "constant",
+   "name": "rietx.report.schemas.MIN_COEF_SIGNIFICANCE",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:110"
+   ],
+   "value": 3.0,
+   "readers": [
+    "src/rietx/report/layer1.py:attribute_region",
+    "src/rietx/report/layer2.py:_significant",
+    "src/rietx/report/layer2.py:_trend_actions",
+    "src/rietx/report/magnetic.py:_phase_lines"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "3: the |value|/esd a region coefficient or a trend template needs before it is called nonzero. Every trend action requires it, and the trend-action confidence scales with |value|/(3 esd).",
+   "without": "Coefficients and templates would carry their values and esds without a significant flag. Every template of a trend would produce an action, ranked only by R² and misfit share."
+  },
+  {
+   "id": "row:rietx.report.schemas.MIN_REGION_CHI2_RED",
+   "part": "constant",
+   "name": "rietx.report.schemas.MIN_REGION_CHI2_RED",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:103"
+   ],
+   "value": 1.5,
+   "readers": [
+    "src/rietx/report/layer1.py:attribute_region"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "1.5: the local reduced χ² at or below which a region counts as fitted to the noise (gate no_significant_misfit). Such a region is skipped by the other gates and by the maturity gate's misfit share.",
+   "without": "Every region would be judged as misfitting, and noise regions would fail the R² gate and could push a converged fit into abstention."
+  },
+  {
+   "id": "row:rietx.report.schemas.MIN_REGION_R2",
+   "part": "constant",
+   "name": "rietx.report.schemas.MIN_REGION_R2",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:99"
+   ],
+   "value": 0.5,
+   "readers": [
+    "src/rietx/report/layer1.py:attribute_region"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.5: the share of a misfitting region's residual the shape basis must explain before its coefficients count as causes. Below it the region fails local_r2.",
+   "without": "Regions whose misfit the basis does not describe would feed trends and actions. The caller would see each region's r2 and apply a cut of their own."
+  },
+  {
+   "id": "row:rietx.report.schemas.MOMENT_PAIR_RHO_MIN",
+   "part": "constant",
+   "name": "rietx.report.schemas.MOMENT_PAIR_RHO_MIN",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:1602"
+   ],
+   "value": 0.95,
+   "readers": [
+    "src/rietx/report/magnetic.py:_pair_degenerate_moments"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.95 (Prince's 'worthwhile' |ρ|): two sites' modulus parameters correlated at or above this are folded into one quadrature sum with its esd. MOMENT_PAIR_DEGENERATE reports the fold.",
+   "without": "Both moduli would be quoted separately with their own esds, although the powder determines only their combination."
+  },
+  {
+   "id": "row:rietx.report.schemas.MOMENT_SUPPORT_SIGMA",
+   "part": "constant",
+   "name": "rietx.report.schemas.MOMENT_SUPPORT_SIGMA",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:1590"
+   ],
+   "value": 3.0,
+   "readers": [
+    "src/rietx/report/magnetic.py:_width_support_findings",
+    "src/rietx/report/magnetic.py:moment_supported",
+    "src/rietx/report/magnetic.py:moment_unsupported_diagnostics",
+    "src/rietx/sequential.py:_moment_diagnostics",
+    "src/rietx/strategy/magnetic.py:pair_supported"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "3 esd: a moment modulus under 3 times its esd (or at the floor) is reported unsupported in MomentEvidence.supported and by MOMENT_UNSUPPORTED. The same bar decides MAGNETIC_WIDTH_UNMEASURED's insignificant-width message, the sequential series check and the magnetic plan's pair test.",
+   "without": "The modulus and esd would print side by side. A near-zero moment whose esd is not an interval would read as a small measured moment."
+  },
+  {
+   "id": "row:rietx.report.schemas.OFF_REGION_CHI2_RED_HIGH",
+   "part": "constant",
+   "name": "rietx.report.schemas.OFF_REGION_CHI2_RED_HIGH",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:282"
+   ],
+   "value": 1.5,
+   "readers": [
+    "src/rietx/report/layer0.py:too_stiff"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "1.5: the reduced χ² between peak regions at or above which there is off-region misfit. With a low Durbin-Watson it decides the stiff-background sentence and increase_background_flexibility.",
+   "without": "The off-region χ²_red would still print. The Durbin-Watson half alone would decide, or nothing would."
+  },
+  {
+   "id": "row:rietx.report.schemas.OFF_REGION_DW_LOW",
+   "part": "constant",
+   "name": "rietx.report.schemas.OFF_REGION_DW_LOW",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:283"
+   ],
+   "value": 1.0,
+   "readers": [
+    "src/rietx/report/layer0.py:too_stiff"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "1.0: the off-region Durbin-Watson d below which that misfit is correlated rather than noise (2 means uncorrelated). It is scale-free, so mis-scaled esds cannot trigger the stiff-background reading.",
+   "without": "A file with optimistic esds would trigger increase_background_flexibility from the χ² magnitude alone."
+  },
+  {
+   "id": "row:rietx.report.schemas.REINDEX_MIN_FAR_FRACTION",
+   "part": "constant",
+   "name": "rietx.report.schemas.REINDEX_MIN_FAR_FRACTION",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:162"
+   ],
+   "value": 0.5,
+   "readers": [
+    "src/rietx/report/layer1.py:abstention_flavour",
+    "src/rietx/report/layer2.py:reindex_action"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.5: the fraction of misfitting regions that must fail the validity radius before reindex_or_recheck_cell fires and the abstention reads unreadable. A count fraction, measured to separate wrong-cell states (0.60 to 0.73) from artefact states (0.33).",
+   "without": "The reindex action would fire on the count floor alone, or not at all. The caller would count far regions in the attribution themselves."
+  },
+  {
+   "id": "row:rietx.report.schemas.REINDEX_MIN_FAR_REGIONS",
+   "part": "constant",
+   "name": "rietx.report.schemas.REINDEX_MIN_FAR_REGIONS",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:163"
+   ],
+   "value": 3,
+   "readers": [
+    "src/rietx/report/layer1.py:abstention_flavour",
+    "src/rietx/report/layer2.py:reindex_action"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "3: the absolute floor on far regions for reindex_or_recheck_cell and for the unreadable abstention arm.",
+   "without": "One or two locally bad regions in a small report could trigger a re-indexing suggestion."
+  },
+  {
+   "id": "row:rietx.report.schemas.RESOLUTION_LIMITED_MIN_FRACTION",
+   "part": "constant",
+   "name": "rietx.report.schemas.RESOLUTION_LIMITED_MIN_FRACTION",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:230"
+   ],
+   "value": 0.5,
+   "readers": [
+    "src/rietx/report/layer1.py:abstention_flavour"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.5: the share of failing regions that must fail the Gram gate before the abstention can read resolution_limited.",
+   "without": "An abstention with a few collinear regions among other failures could be read as the data's limit."
+  },
+  {
+   "id": "row:rietx.report.schemas.RESOLUTION_LIMITED_MIN_R2",
+   "part": "constant",
+   "name": "rietx.report.schemas.RESOLUTION_LIMITED_MIN_R2",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:232"
+   ],
+   "value": 0.9,
+   "readers": [
+    "src/rietx/report/layer1.py:abstention_flavour"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.9: the median local R² those Gram-only regions must carry, so the basis explains the misfit and only its directions are indistinguishable.",
+   "without": "Collinear regions the basis does not explain would also read as resolution-limited."
+  },
+  {
+   "id": "row:rietx.report.schemas.RESOLUTION_LIMITED_MIN_REGIONS",
+   "part": "constant",
+   "name": "rietx.report.schemas.RESOLUTION_LIMITED_MIN_REGIONS",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:231"
+   ],
+   "value": 3,
+   "readers": [
+    "src/rietx/report/layer1.py:abstention_flavour"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "3: the fewest regions failing only the Gram gate for a resolution-limited abstention.",
+   "without": "One or two collinear regions could set the abstention kind and emit collect_better_data."
+  },
+  {
+   "id": "row:rietx.report.schemas.RIVAL_DECISIVE_MIN_CHI2_RATIO",
+   "part": "constant",
+   "name": "rietx.report.schemas.RIVAL_DECISIVE_MIN_CHI2_RATIO",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:321"
+   ],
+   "value": 1.1,
+   "readers": [
+    "src/rietx/report/identifiability.py:identifiability_clause"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "1.10: the χ² ratio between rival fits the exchange sentence quotes as the point where the data has chosen. It gates nothing; it only appears in the text as a 10 % gap.",
+   "without": "The exchange sentence would name the experiment without saying what result settles it. Measured agents then declined or hedged a decided fit."
+  },
+  {
+   "id": "row:rietx.report.schemas.SEPARABILITY_MIN_SS_RATIO",
+   "part": "constant",
+   "name": "rietx.report.schemas.SEPARABILITY_MIN_SS_RATIO",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:117"
+   ],
+   "value": 2.0,
+   "readers": [
+    "src/rietx/indexing/quality.py:fit_shift_model",
+    "src/rietx/report/layer1.py:analyse_trends"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "2: how many times more residual the runner-up template must leave than the best before a trend is called separable. A non-separable trend caps its actions at 0.3 and adds a collinearity sentence. The indexing shift fit reads the same number.",
+   "without": "The trend would carry separability_ratio as a number only. Actions from collinear templates would keep full confidence, and size/strain blocks would get no separable caveat."
+  },
+  {
+   "id": "row:rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG",
+   "part": "constant",
+   "name": "rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:169"
+   ],
+   "value": 1.0,
+   "readers": [
+    "src/rietx/report/layer2.py:layer0_actions",
+    "src/rietx/report/layer2.py:matches_shift_evidence"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "1.0° 2θ: an unmatched observed peak with an unmatched calculated line this close counts as a displaced pair, not an impurity, when validity failures exist.",
+   "without": "Under a gross position error each displaced line would count as a foreign peak and push add_impurity_phase toward 0.9."
+  },
+  {
+   "id": "row:rietx.report.schemas.SHIFT_TICK_PROXIMITY_FWHM",
+   "part": "constant",
+   "name": "rietx.report.schemas.SHIFT_TICK_PROXIMITY_FWHM",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:175"
+   ],
+   "value": 1.0,
+   "readers": [
+    "src/rietx/report/layer2.py:layer0_actions",
+    "src/rietx/report/layer2.py:matches_shift_evidence"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "1 pattern-median FWHM: an unmatched observed peak this close to a calculated position is shape or position misfit of that line, not a new phase.",
+   "without": "On broad-peak data, residual lobes beside their own ticks would count as foreign peaks for add_impurity_phase."
+  },
+  {
+   "id": "row:rietx.report.schemas.SOFT_MODE_NOTABLE_EIGENVALUE",
+   "part": "constant",
+   "name": "rietx.report.schemas.SOFT_MODE_NOTABLE_EIGENVALUE",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:332"
+   ],
+   "value": 0.003,
+   "readers": [
+    "src/rietx/report/identifiability.py:identifiability_clause"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "3e-3: the eigenvalue of the unit-column Gram below which the softest parameter combination earns a summary sentence. The soft-mode list carries the modes whatever their eigenvalues.",
+   "without": "Soft modes would stay in identifiability.soft_modes without a sentence. The u/v/w profile combination on a narrow window would go unremarked."
+  },
+  {
+   "id": "row:rietx.report.schemas.STRAIN_MAX_GRAM_CONDITION",
+   "part": "constant",
+   "name": "rietx.report.schemas.STRAIN_MAX_GRAM_CONDITION",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:143"
+   ],
+   "value": 1000.0,
+   "readers": [
+    "src/rietx/report/strain.py:analyse_strain"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "1e3: the scale-normalised Gram condition beyond which the individual Stephens patterns are reported unresolved (separable False). The headline anisotropy ratio and directions still stand.",
+   "without": "Per-pattern Stephens coefficients would be offered as resolved where they are collinear."
+  },
+  {
+   "id": "row:rietx.report.schemas.STRAIN_MIN_ANISOTROPY",
+   "part": "constant",
+   "name": "rietx.report.schemas.STRAIN_MIN_ANISOTROPY",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:141"
+   ],
+   "value": 1.3,
+   "readers": [
+    "src/rietx/report/strain.py:analyse_strain"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "1.3: the broadest-to-narrowest Λ ratio below which the strain answer is isotropic however good the fit.",
+   "without": "A good Stephens fit with nearly equal widths along every direction would be called anisotropic."
+  },
+  {
+   "id": "row:rietx.report.schemas.STRAIN_MIN_R2",
+   "part": "constant",
+   "name": "rietx.report.schemas.STRAIN_MIN_R2",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:140"
+   ],
+   "value": 0.5,
+   "readers": [
+    "src/rietx/report/strain.py:analyse_strain"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.5: the share of the width misfit, beyond an isotropic strain, a Laue-allowed Stephens model must explain before anisotropic strain is called detected.",
+   "without": "Every phase's Stephens fit would print as an R² and anisotropy ratio, and detected would no longer mark the ones worth a Stephens block."
+  },
+  {
+   "id": "row:rietx.report.schemas.STRAIN_MIN_REFLECTIONS",
+   "part": "constant",
+   "name": "rietx.report.schemas.STRAIN_MIN_REFLECTIONS",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:142"
+   ],
+   "value": 6,
+   "readers": [
+    "src/rietx/report/strain.py:analyse_strain"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "6: the floor on intensity-bearing reflections for the Stephens screen. The effective floor is one more than the Laue class's pattern count, so a triclinic phase needs sixteen.",
+   "without": "A phase with fewer reflections than the low-symmetry classes need could be fitted, with as many parameters as data points."
+  },
+  {
+   "id": "row:rietx.report.schemas.TEXTURE_IMPURITY_MARGIN",
+   "part": "constant",
+   "name": "rietx.report.schemas.TEXTURE_IMPURITY_MARGIN",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:185"
+   ],
+   "value": 0.05,
+   "readers": [
+    "src/rietx/report/layer2.py:cap_texture_crosstalk"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.05: how far below a coexisting add_impurity_phase the texture action is capped. A foreign peak can manufacture the texture signature, so the detection never outranks its likely cause.",
+   "without": "A texture call manufactured by an impurity (measured R² 0.66) would outrank the impurity call (0.40)."
+  },
+  {
+   "id": "row:rietx.report.schemas.TEXTURE_MIN_R2",
+   "part": "constant",
+   "name": "rietx.report.schemas.TEXTURE_MIN_R2",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:125"
+   ],
+   "value": 0.5,
+   "readers": [
+    "src/rietx/report/texture.py:analyse_texture"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.5: the share of a phase's per-reflection intensity misfit a single-axis March model must explain before texture is called detected. Detection is what emits refine_preferred_orientation.",
+   "without": "Every phase's best March axis would print with its R², and no texture suggestion would fire without a caller's own cut."
+  },
+  {
+   "id": "row:rietx.report.schemas.TEXTURE_MIN_REFLECTIONS",
+   "part": "constant",
+   "name": "rietx.report.schemas.TEXTURE_MIN_REFLECTIONS",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:127"
+   ],
+   "value": 4,
+   "readers": [
+    "src/rietx/report/texture.py:analyse_texture"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "4: the fewest intensity-bearing reflections a phase needs before the texture screen points at an axis.",
+   "without": "A phase with two or three reflections could be called textured along an axis those reflections cannot constrain."
+  },
+  {
+   "id": "row:rietx.report.schemas.TEXTURE_MIN_STRENGTH",
+   "part": "constant",
+   "name": "rietx.report.schemas.TEXTURE_MIN_STRENGTH",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:126"
+   ],
+   "value": 0.03,
+   "readers": [
+    "src/rietx/report/texture.py:analyse_texture"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.03: the departure of the fitted March r from 1 needed before texture is detected. An r within 0.03 of 1 is no texture however well it fits.",
+   "without": "A near-1 r with a good R² would be reported as detected texture and suggest refining r."
+  },
+  {
+   "id": "row:rietx.report.schemas.TRAJECTORY_MAX_ACTIONS",
+   "part": "constant",
+   "name": "rietx.report.schemas.TRAJECTORY_MAX_ACTIONS",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:1504"
+   ],
+   "value": 5,
+   "readers": [
+    "src/rietx/report/schemas.py:for_stage"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "5: the active suggestions carried per stage report in a trajectory. What it drops is counted in n_actions_omitted.",
+   "without": "Each stage report would carry every active suggestion, a longer list but no lost information."
+  },
+  {
+   "id": "row:rietx.report.schemas.VALIDITY_RADIUS_FWHM",
+   "part": "constant",
+   "name": "rietx.report.schemas.VALIDITY_RADIUS_FWHM",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/schemas.py:96"
+   ],
+   "value": 0.4,
+   "readers": [
+    "src/rietx/report/layer1.py:attribute_region",
+    "src/rietx/report/layer2.py:reindex_action",
+    "src/rietx/report/magnetic.py:_phase_lines",
+    "src/rietx/report/magnetic.py:_sign_split",
+    "src/rietx/report/satellites.py:_radius",
+    "src/rietx/strategy/magnetic.py:magnetic_channels"
+   ],
+   "under_thresholds_version": true,
+   "handed_by": null,
+   "asserts": "0.4 FWHM: the largest fitted position offset Layer 1 will treat as a linear shift. Past it the region fails outside_validity_radius and its offset is quoted as a lower bound. The magnetic width and satellite screens use it as the inner edge of their tail ring and match radius.",
+   "without": "Every region's position coefficient would be read as a shift however large. The caller would see the offset beside the mean FWHM and have to judge saturation themselves, and the reindex action would have no trigger."
+  },
+  {
+   "id": "row:rietx.report.strain._C",
+   "part": "constant",
+   "name": "rietx.report.strain._C",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/strain.py:82"
+   ],
+   "value": 5.729577951308232e-05,
+   "readers": [
+    "src/rietx/backend/api.py:__torch_function__",
+    "src/rietx/optimize/least_squares.py:_batched_decode",
+    "src/rietx/params/vector.py:_chart_matrix",
+    "src/rietx/params/vector.py:_rebuild",
+    "src/rietx/params/vector.py:_rebuild_derived",
+    "src/rietx/params/vector.py:_refuse_shared_turns",
+    "src/rietx/params/vector.py:_refuse_standin_drift",
+    "src/rietx/params/vector.py:constraint_block",
+    "src/rietx/params/vector.py:decode",
+    "src/rietx/params/vector.py:free_turn_directions",
+    "src/rietx/params/vector.py:local_jacobian",
+    "src/rietx/params/vector.py:unmeasured_rows",
+    "src/rietx/report/strain.py:analyse_strain"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "(180/π)·10⁻⁶, the constant of the Stephens width formula, used to convert widths back to σ²(M). It is a unit conversion.",
+   "without": "The Stephens fit would be done in the wrong units and its anisotropy and directions would be wrong."
+  },
+  {
+   "id": "row:rietx.report.strain._GAUSS_NEWTON_ITERATIONS",
+   "part": "constant",
+   "name": "rietx.report.strain._GAUSS_NEWTON_ITERATIONS",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/strain.py:91"
+   ],
+   "value": 4,
+   "readers": [
+    "src/rietx/report/strain.py:_strain_errors"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "4: Gauss-Newton steps in the per-reflection strain extraction. One step is measurably biased on large width errors; four converge on the injection test.",
+   "without": "The extracted widths, and so the anisotropy ratio, would depend on an unstated step count."
+  },
+  {
+   "id": "row:rietx.report.strain._QUOTABLE_WEIGHT_FRAC",
+   "part": "constant",
+   "name": "rietx.report.strain._QUOTABLE_WEIGHT_FRAC",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/strain.py:86"
+   ],
+   "value": 0.01,
+   "readers": [
+    "src/rietx/report/strain.py:analyse_strain"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "0.01 of the largest leverage: a reflection below it informs the Stephens fit but cannot be named as the broadest or narrowest direction.",
+   "without": "A weak high-angle reflection where the model extrapolates freely could be named as an extreme and inflate the anisotropy ratio."
+  },
+  {
+   "id": "row:rietx.report.texture._BLOCK_ELEMENTS",
+   "part": "constant",
+   "name": "rietx.report.texture._BLOCK_ELEMENTS",
+   "tier": "invariant",
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/report/texture.py:58"
+   ],
+   "value": 2097152,
+   "readers": [
+    "src/rietx/report/texture.py:_score_axis"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "2²¹: how many orbit-member × r values the texture axis scorer evaluates in one block. It bounds memory and changes no number.",
+   "without": "A large pattern would score the whole r grid at once and could run out of memory."
+  },
+  {
+   "id": "row:rietx.report.texture._EQUIV_REF_R",
+   "part": "constant",
+   "name": "rietx.report.texture._EQUIV_REF_R",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/report/texture.py:273"
+   ],
+   "value": 0.5,
+   "readers": [
+    "src/rietx/report/texture.py:_equivalent"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "0.5: the reference March r at which two candidate axes' per-reflection patterns are compared to decide whether they are equivalent. Any r ≠ 1 separates them.",
+   "without": "The runner-up axis could be a symmetry-equivalent copy of the best one, and the texture action would call the axis ambiguous."
+  },
+  {
+   "id": "row:rietx.report.texture._ORDER_RANK_TOL",
+   "part": "constant",
+   "name": "rietx.report.texture._ORDER_RANK_TOL",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/report/texture.py:313"
+   ],
+   "value": 1e-08,
+   "readers": [
+    "src/rietx/report/texture.py:_weighted_fit"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "1e-8: the singular-value cut that decides the rank of the spherical-harmonics order screen. Nothing in src calls that screen yet; only tests do.",
+   "without": "No report output would change today."
+  },
+  {
+   "id": "row:rietx.schemas.results.HIGH_CORRELATION_MAX",
+   "part": "constant",
+   "name": "rietx.schemas.results.HIGH_CORRELATION_MAX",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "src/rietx/schemas/results.py:2028"
+   ],
+   "value": 10,
+   "readers": [
+    "src/rietx/schemas/results.py:_cap_one_code"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "10: the most rows of HIGH_CORRELATION and of FLAT_DIRECTION printed in a result's diagnostics list, worst |ρ| first. An OMITTED row counts the rest. The stored list is never capped.",
+   "without": "A printed result could carry dozens of correlated-pair rows. Nothing would be lost, since the stored list is complete."
+  },
+  {
+   "id": "row:rietx.schemas.suggest.SUGGEST_ABSORPTION_MAX",
+   "part": "constant",
+   "name": "rietx.schemas.suggest.SUGGEST_ABSORPTION_MAX",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/schemas/suggest.py:39"
+   ],
+   "value": 0.95,
+   "readers": [
+    "src/rietx/strategy/suggest.py:build_suggestion"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "0.95: the R² of a candidate's column on the free block above which the candidate is reported non-separable and leaves the ranked list. Its freed value's variance would be inflated 20×.",
+   "without": "Candidates the free parameters can imitate would be ranked by gain with the rest."
+  },
+  {
+   "id": "row:rietx.schemas.suggest.SUGGEST_GROUP_R2",
+   "part": "constant",
+   "name": "rietx.schemas.suggest.SUGGEST_GROUP_R2",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/schemas/suggest.py:46"
+   ],
+   "value": 0.95,
+   "readers": [
+    "src/rietx/strategy/suggest.py:build_suggestion"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "0.95: the pairwise ρ² between two candidates' projected columns above which they merge into one group with a joint gain.",
+   "without": "Two candidates the data cannot tell apart would be ranked one above the other."
+  },
+  {
+   "id": "row:rietx.schemas.suggest.SUGGEST_MIN_GAIN",
+   "part": "constant",
+   "name": "rietx.schemas.suggest.SUGGEST_MIN_GAIN",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "src/rietx/schemas/suggest.py:33"
+   ],
+   "value": 9.0,
+   "readers": [
+    "src/rietx/strategy/suggest.py:build_suggestion"
+   ],
+   "under_thresholds_version": false,
+   "handed_by": null,
+   "asserts": "9 × max(χ²_red, 1), the 3σ point of χ² with one degree of freedom: the predicted χ² gain a candidate needs to be suggested.",
+   "without": "Every held parameter with any positive gain would be suggested, including noise-level gains on a converged fit."
+  },
+  {
+   "id": "row:rietx.refine.Refinement.summary:deliverable",
+   "part": "default (seated)",
+   "name": "rietx.refine.Refinement.summary:deliverable",
+   "tier": "invariant",
+   "on_unaudited_baseline": false,
+   "where": [],
+   "value": null,
+   "asserts": "None: summary() prints the three stop conditions and no purpose-specific rows. Only errors print in full; every other diagnostic is one line naming the purposes it is a warning under.",
+   "without": "A default purpose would choose the deciding rows for the caller, which the docstring refuses to infer."
+  },
+  {
+   "id": "row:rietx.refine.Refinement.summary:plot",
+   "part": "default (seated)",
+   "name": "rietx.refine.Refinement.summary:plot",
+   "tier": "invariant",
+   "on_unaudited_baseline": false,
+   "where": [],
+   "value": null,
+   "asserts": "None: no picture is written, and the last line names the plot_for_vlm call instead.",
+   "without": "Every summary would write a file somewhere."
+  },
+  {
+   "id": "row:rietx.refine.Refinement.summary:plan",
+   "part": "default (seated)",
+   "name": "rietx.refine.Refinement.summary:plan",
+   "tier": "invariant",
+   "on_unaudited_baseline": false,
+   "where": [],
+   "value": null,
+   "asserts": "None: when summary() builds the report itself it builds it with no plan, so the strategy veto marks only actions on already-free parameters.",
+   "without": "A default plan would grey out suggestions for a plan the caller did not run."
+  },
+  {
+   "id": "row:rietx.refine.Refinement.summary:report",
+   "part": "default (seated)",
+   "name": "rietx.refine.Refinement.summary:report",
+   "tier": "invariant",
+   "on_unaudited_baseline": false,
+   "where": [],
+   "value": null,
+   "asserts": "None: summary() builds the report itself, the expensive half of the call.",
+   "without": "A caller would have to build the report first for every summary."
+  },
+  {
+   "id": "row:rietx.refine.Refinement.summary:levels",
+   "part": "default (seated)",
+   "name": "rietx.refine.Refinement.summary:levels",
+   "tier": "caller",
+   "on_unaudited_baseline": false,
+   "where": [],
+   "value": null,
+   "asserts": "None: no per-code override, so each diagnostic prints at its audited level.",
+   "without": "Some codes would be raised or lowered for every caller without their asking."
+  },
+  {
+   "id": "row:ABSORPTION_MU_R_OUT_OF_RANGE.suggestion",
+   "part": "suggestion",
+   "name": "ABSORPTION_MU_R_OUT_OF_RANGE.suggestion",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "rietx/refine.py",
+    "rietx/report/tof.py"
+   ],
+   "value": 2,
+   "asserts": "Tells the caller to dilute the specimen, use a narrower capillary or a shorter wavelength, and to call estimate_mu_r. On a bank it adds shortening the long-flight-time end of the window.",
+   "without": "The warning would say the correction is extrapolated with no next step."
+  },
+  {
+   "id": "row:COMPARISON_UNCONVERGED.suggestion",
+   "part": "suggestion",
+   "name": "COMPARISON_UNCONVERGED.suggestion",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "rietx/report/layer2.py"
+   ],
+   "value": 1,
+   "asserts": "Tells the caller to run the short fit on to convergence, with more iterations or from the other fit's values, and compare again before quoting ΔBIC.",
+   "without": "The warning would void the comparison with no next step."
+  },
+  {
+   "id": "row:DISTORTION_LATTICE_SHIFTED.suggestion",
+   "part": "suggestion",
+   "name": "DISTORTION_LATTICE_SHIFTED.suggestion",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "rietx/report/distortion.py"
+   ],
+   "value": 1,
+   "asserts": "Gives the exact set_values call that seats the decomposed amplitudes, to start a next fit or series step from the same structure.",
+   "without": "The caller would have to build the amplitude dictionary from the message by hand."
+  },
+  {
+   "id": "row:LOW_ANGLE_ASYMMETRY_UNCALIBRATED.suggestion",
+   "part": "suggestion",
+   "name": "LOW_ANGLE_ASYMMETRY_UNCALIBRATED.suggestion",
+   "tier": 2,
+   "on_unaudited_baseline": false,
+   "where": [
+    "rietx/report/magnetic.py"
+   ],
+   "value": 1,
+   "asserts": "Tells the caller to refine one tied S/L = H/L, or take it from a standard, then compare the lowest line's drawn and observed FWHM, η and position before quoting the moment, judging by shape and not Rwp. The text depends on whether the apertures were refined, held at 0 or held nonzero.",
+   "without": "The warning would report the shifts with no procedure for deciding whether to adopt the asymmetry."
+  },
+  {
+   "id": "row:MAGNETIC_WIDTH_UNMEASURED.suggestion",
+   "part": "suggestion",
+   "name": "MAGNETIC_WIDTH_UNMEASURED.suggestion",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "rietx/report/magnetic.py"
+   ],
+   "value": 2,
+   "asserts": "Tells the caller to report the width as not measured, with the checked cause's remedy: refine the moment first, hold the width at zero, or keep it free and quote an upper bound when releasing it moved the moment.",
+   "without": "The caller would know the width is unmeasured but not whether to hold it, free it or quote a bound."
+  },
+  {
+   "id": "row:MAGNETIC_WIDTH_UNMODELLED.suggestion",
+   "part": "suggestion",
+   "name": "MAGNETIC_WIDTH_UNMODELLED.suggestion",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "rietx/report/magnetic.py"
+   ],
+   "value": 1,
+   "asserts": "Tells the caller to run fit(plan='magnetic_width'), which frees the phase's magnetic size width after the moment converges.",
+   "without": "The caller would know the moment is biased low with no named plan to correct it."
+  },
+  {
+   "id": "row:MOMENT_ANGLE_STATIONARY.suggestion",
+   "part": "suggestion",
+   "name": "MOMENT_ANGLE_STATIONARY.suggestion",
+   "tier": 3,
+   "on_unaudited_baseline": false,
+   "where": [
+    "rietx/report/magnetic.py"
+   ],
+   "value": 1,
+   "asserts": "Tells the caller to quote each named angle and its site's modulus by its profile interval, not its esd, and how to get an interval where none was computed.",
+   "without": "The caller would see the angles left out of the covariance with no rule for quoting them."
+  },
+  {
+   "id": "row:MOMENT_UNSUPPORTED.suggestion",
+   "part": "suggestion",
+   "name": "MOMENT_UNSUPPORTED.suggestion",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "rietx/report/magnetic.py"
+   ],
+   "value": 1,
+   "asserts": "Tells the caller to read the moment as unsupported, not small, and to use profile_interval for a limit that stays at m ≥ 0.",
+   "without": "The caller would know the moment is unsupported but could still quote value ± esd as an interval."
+  },
+  {
+   "id": "row:RIGID_BODY_MISFIT.suggestion",
+   "part": "suggestion",
+   "name": "RIGID_BODY_MISFIT.suggestion",
+   "tier": "unaudited",
+   "on_unaudited_baseline": true,
+   "where": [
+    "rietx/report/body_misfit.py"
+   ],
+   "value": 1,
+   "asserts": "Tells the caller to check the named bond and angle values against the template's source, and the atom assignment.",
+   "without": "The caller would know the body misfits with no pointer to the likely cause."
+  },
+  {
+   "id": "row:SPECIMEN_ABSORPTION_TOF.suggestion",
+   "part": "suggestion",
+   "name": "SPECIMEN_ABSORPTION_TOF.suggestion",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "rietx/report/tof.py"
+   ],
+   "value": 1,
+   "asserts": "Tells the caller to quote displacement parameters knowing the correction was in the model, and to check capillary radius and packing fraction.",
+   "without": "The info line would report the µR range with no note on what it affects."
+  },
+  {
+   "id": "row:TOF_CHANNEL_WIDTH_APPLIED.suggestion",
+   "part": "suggestion",
+   "name": "TOF_CHANNEL_WIDTH_APPLIED.suggestion",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [
+    "rietx/report/tof.py"
+   ],
+   "value": 2,
+   "asserts": "Says there is nothing to do unless the export already divided by bin width, in which case declare intensity_basis='density'. It names what applying W twice would bias.",
+   "without": "A caller with a pre-divided export would not learn which declaration avoids a double correction."
+  },
+  {
+   "id": "row:rietx.schemas.results._cap_one_code.suggestion",
+   "part": "suggestion",
+   "name": "rietx.schemas.results._cap_one_code.suggestion",
+   "tier": 1,
+   "on_unaudited_baseline": false,
+   "where": [],
+   "value": 1,
+   "asserts": "On the omitted-count row, tells the caller to read result.diagnostics for every row, since only the printed list is capped.",
+   "without": "A reader of the printed list could take the shown pairs for the whole set."
+  },
+  {
+   "id": "default:src/rietx/report/__init__.py:build_report:top_n",
+   "part": "default (unseated)",
+   "name": "build_report(top_n=)",
+   "value": 15,
+   "where": [
+    "src/rietx/report/__init__.py:367"
+   ],
+   "tier": "no row",
+   "asserts": "15: how many χ²-ranked Layer-0 regions the report keeps. Layer 1 attributes only these, so the gates, trends, maturity test and reindex counts all read the top 15. The summary quotes the χ² share of the rest.",
+   "without": "Every region would be kept and attributed, a longer report and a slower Layer 1. The maturity and reindex fractions would count the small regions too.",
+   "role": "listing cap"
+  },
+  {
+   "id": "default:src/rietx/report/__init__.py:build_report:min_peak_sigma",
+   "part": "default (unseated)",
+   "name": "build_report(min_peak_sigma=)",
+   "value": 5.0,
+   "where": [
+    "src/rietx/report/__init__.py:368"
+   ],
+   "tier": "no row",
+   "asserts": "5σ: the residual height at which Layer 0 lists an unmatched peak, the satellite arm reads a residual peak, and the flank test sets both its apex prominence and its valley depth.",
+   "without": "Layer 0 would have no detection level, and the unmatched list, the flank evidence and the satellite candidates would all move with whatever replaced it.",
+   "role": "threshold"
+  },
+  {
+   "id": "default:src/rietx/report/apply.py:stage_for:max_iter",
+   "part": "default (unseated)",
+   "name": "stage_for(max_iter=)",
+   "value": 100,
+   "where": [
+    "src/rietx/report/apply.py:164"
+   ],
+   "tier": "no row",
+   "asserts": "100: the iteration budget of the stage an applied suggestion runs, the same as StageSpec's own default.",
+   "without": "The stage would take StageSpec's default of 100, so nothing would change.",
+   "role": "solver setting"
+  },
+  {
+   "id": "default:src/rietx/report/body_misfit.py:released_arm:bond_sigma",
+   "part": "default (unseated)",
+   "name": "released_arm(bond_sigma=)",
+   "value": 0.02,
+   "where": [
+    "src/rietx/report/body_misfit.py:217"
+   ],
+   "tier": "no row",
+   "asserts": "0.02 Å: the restraint width on template bonds in the released arm. Both src callers pass their own value, also 0.02.",
+   "without": "No src caller would change, since both pass the width explicitly.",
+   "role": "threshold"
+  },
+  {
+   "id": "default:src/rietx/report/body_misfit.py:released_arm:angle_sigma",
+   "part": "default (unseated)",
+   "name": "released_arm(angle_sigma=)",
+   "value": 2.0,
+   "where": [
+    "src/rietx/report/body_misfit.py:218"
+   ],
+   "tier": "no row",
+   "asserts": "2.0°: the restraint width on template angles in the released arm. Both src callers pass their own value, also 2.0.",
+   "without": "No src caller would change, since both pass the width explicitly.",
+   "role": "threshold"
+  },
+  {
+   "id": "default:src/rietx/report/body_misfit.py:rigid_body_misfit:bond_sigma",
+   "part": "default (unseated)",
+   "name": "rigid_body_misfit(bond_sigma=)",
+   "value": 0.02,
+   "where": [
+    "src/rietx/report/body_misfit.py:470"
+   ],
+   "tier": "no row",
+   "asserts": "0.02 Å: the released arm's bond restraint width, stiff enough to keep the molecule whole and loose enough for the data to name the bond it disagrees with. Deviations are quoted in these units.",
+   "without": "The deviations' σ units and the released arm's freedom would depend on the caller.",
+   "role": "threshold"
+  },
+  {
+   "id": "default:src/rietx/report/body_misfit.py:rigid_body_misfit:angle_sigma",
+   "part": "default (unseated)",
+   "name": "rigid_body_misfit(angle_sigma=)",
+   "value": 2.0,
+   "where": [
+    "src/rietx/report/body_misfit.py:470"
+   ],
+   "tier": "no row",
+   "asserts": "2.0°: the released arm's angle restraint width, with the same role as bond_sigma.",
+   "without": "The angle deviations' σ units would depend on the caller.",
+   "role": "threshold"
+  },
+  {
+   "id": "default:src/rietx/report/body_misfit.py:rigid_body_misfit:max_iter",
+   "part": "default (unseated)",
+   "name": "rigid_body_misfit(max_iter=)",
+   "value": 200,
+   "where": [
+    "src/rietx/report/body_misfit.py:471"
+   ],
+   "tier": "no row",
+   "asserts": "200: the iteration budget of each arm's fit. An arm that hits it is not converged, so the comparison reads 'not judged'.",
+   "without": "Each arm would take the stage default of 100, and more comparisons would come back not judged.",
+   "role": "solver setting"
+  },
+  {
+   "id": "literal:src/rietx/report/body_misfit.py:_template_geometry:5.0",
+   "part": "inline literal",
+   "name": "_template_geometry: 5.0 < ang < 175.0",
+   "value": 5.0,
+   "where": [
+    "src/rietx/report/body_misfit.py:387"
+   ],
+   "tier": "no row",
+   "asserts": "A bonded angle under 5° is not restrained in the released arm.",
+   "without": "A near-zero angle, where the angle's derivative is ill-behaved, would be restrained.",
+   "role": "numerical floor"
+  },
+  {
+   "id": "literal:src/rietx/report/body_misfit.py:_template_geometry:175.0",
+   "part": "inline literal",
+   "name": "_template_geometry: 5.0 < ang < 175.0",
+   "value": 175.0,
+   "where": [
+    "src/rietx/report/body_misfit.py:387"
+   ],
+   "tier": "no row",
+   "asserts": "A bonded angle over 175° is not restrained, since a straight angle is not restrainable by linear propagation.",
+   "without": "A near-straight angle would be restrained where its derivative vanishes.",
+   "role": "numerical floor"
+  },
+  {
+   "id": "literal:src/rietx/report/distortion.py:_is_key:3",
+   "part": "inline literal",
+   "name": "_is_key: len(item) == 3",
+   "value": 3,
+   "where": [
+    "src/rietx/report/distortion.py:472"
+   ],
+   "tier": "no row",
+   "asserts": "A block key is a 3-tuple (irrep, k vector, isotropy group). The test recognises one read back from JSON.",
+   "without": "A block named by a JSON-read list could not be told from another argument.",
+   "role": "count"
+  },
+  {
+   "id": "literal:src/rietx/report/identifiability.py:_delta_r:8",
+   "part": "inline literal",
+   "name": "_delta_r: len(result.y_obs) < 8",
+   "value": 8,
+   "where": [
+    "src/rietx/report/identifiability.py:73"
+   ],
+   "tier": "no row",
+   "asserts": "The δR normal-probability plot's slope and intercept are computed only for 8 or more channels, else None.",
+   "without": "A fit of a handful of points would get a slope and intercept from too few order statistics.",
+   "role": "threshold"
+  },
+  {
+   "id": "default:src/rietx/report/layer0.py:build_layer0:top_n",
+   "part": "default (unseated)",
+   "name": "build_layer0(top_n=)",
+   "value": 15,
+   "where": [
+    "src/rietx/report/layer0.py:353"
+   ],
+   "tier": "no row",
+   "asserts": "15: the same regions cap as build_report's, for a caller of build_layer0 alone.",
+   "without": "A direct caller would keep every region.",
+   "role": "listing cap"
+  },
+  {
+   "id": "default:src/rietx/report/layer0.py:build_layer0:min_peak_sigma",
+   "part": "default (unseated)",
+   "name": "build_layer0(min_peak_sigma=)",
+   "value": 5.0,
+   "where": [
+    "src/rietx/report/layer0.py:355"
+   ],
+   "tier": "no row",
+   "asserts": "5σ: the same detection level as build_report's, for a caller of build_layer0 alone.",
+   "without": "A direct caller would have no detection level.",
+   "role": "threshold"
+  },
+  {
+   "id": "literal:src/rietx/report/layer0.py:build_layer0:0.05",
+   "part": "inline literal",
+   "name": "build_layer0: step > 0.05",
+   "value": 0.05,
+   "where": [
+    "src/rietx/report/layer0.py:378"
+   ],
+   "tier": "no row",
+   "asserts": "A channel step carrying more than 5 % of the total χ² is listed as a cumulative-χ² breakpoint (David 2004).",
+   "without": "cumulative_chi2_breakpoints would be empty or list every channel.",
+   "role": "threshold"
+  },
+  {
+   "id": "literal:src/rietx/report/layer1.py:attribute_region:4",
+   "part": "inline literal",
+   "name": "attribute_region: 4 in live",
+   "value": 4,
+   "where": [
+    "src/rietx/report/layer1.py:178"
+   ],
+   "tier": "no row",
+   "asserts": "4 is the asymmetry column's slot in the five-term basis. The test asks whether the borrowed asymmetry column is live.",
+   "without": "The borrowed column would not be reduced to what the other four cannot draw, and a zero shift could read as asymmetry.",
+   "role": "arithmetic"
+  },
+  {
+   "id": "literal:src/rietx/report/layer1.py:analyse_trends:3",
+   "part": "inline literal",
+   "name": "analyse_trends: len(pts) < 3",
+   "value": 3,
+   "where": [
+    "src/rietx/report/layer1.py:542"
+   ],
+   "tier": "no row",
+   "asserts": "A trend is fitted only over 3 or more gate-passing regions with a coefficient of that kind. Fewer leaves the trend with no templates and no actions.",
+   "without": "A trend through two points would fit every template exactly and report R² near 1.",
+   "role": "threshold"
+  },
+  {
+   "id": "literal:src/rietx/report/layer1.py:attribute_region:4#2",
+   "part": "inline literal",
+   "name": "attribute_region: live == 4",
+   "value": 4,
+   "where": [
+    "src/rietx/report/layer1.py:189"
+   ],
+   "tier": "no row",
+   "asserts": "The same asymmetry slot index, used to find that column's position among the live columns.",
+   "without": "The projection would act on the wrong column.",
+   "role": "arithmetic"
+  },
+  {
+   "id": "default:src/rietx/report/layer2.py:hamilton_justified:alpha",
+   "part": "default (unseated)",
+   "name": "hamilton_justified(alpha=)",
+   "value": 0.05,
+   "where": [
+    "src/rietx/report/layer2.py:166"
+   ],
+   "tier": "no row",
+   "asserts": "0.05: the Hamilton F test's significance when the caller passes none. The extinction-symbol screen relies on it to decide absences_rejected.",
+   "without": "The extinction screen would have to state its level, and other callers would choose their own.",
+   "role": "threshold"
+  },
+  {
+   "id": "default:src/rietx/report/layer2.py:predict_then_verify:min_improvement",
+   "part": "default (unseated)",
+   "name": "predict_then_verify(min_improvement=)",
+   "value": 0.01,
+   "where": [
+    "src/rietx/report/layer2.py:1263"
+   ],
+   "tier": "no row",
+   "asserts": "0.01: an action trial is accepted only if χ² falls by more than 1 % of its value, with both fits converged and ordered.",
+   "without": "Any χ² decrease, including stopping noise, would accept an action.",
+   "role": "threshold"
+  },
+  {
+   "id": "literal:src/rietx/report/layer2.py:suggest_actions:40.0",
+   "part": "inline literal",
+   "name": "suggest_actions: a.mean_two_theta < 40.0",
+   "value": 40.0,
+   "where": [
+    "src/rietx/report/layer2.py:1184"
+   ],
+   "tier": "no row",
+   "asserts": "Only gate-passing regions below 40° 2θ are read for refine_axial_asymmetry, where axial asymmetry is largest.",
+   "without": "High-angle asymmetry coefficients would also trigger the action.",
+   "role": "threshold"
+  },
+  {
+   "id": "default:src/rietx/report/localisation.py:cumulative_delta_chi2:n_quantiles",
+   "part": "default (unseated)",
+   "name": "cumulative_delta_chi2(n_quantiles=)",
+   "value": 10,
+   "where": [
+    "src/rietx/report/localisation.py:91"
+   ],
+   "tier": "no row",
+   "asserts": "10: the equal-count runs of channels into which the Δχ² between two fits is cut, each with its share of the total.",
+   "without": "The caller would choose the number of runs, and the profile's resolution in 2θ would change.",
+   "role": "count"
+  },
+  {
+   "id": "default:src/rietx/report/magnetic.py:_line_profile:shift",
+   "part": "default (unseated)",
+   "name": "_line_profile(shift=)",
+   "value": 0.0,
+   "where": [
+    "src/rietx/report/magnetic.py:1066"
+   ],
+   "tier": "no row",
+   "asserts": "0: the profile is drawn at the fitted positions unless a shift is asked for by the derivative step.",
+   "without": "Every caller would pass a shift.",
+   "role": "arithmetic"
+  },
+  {
+   "id": "literal:src/rietx/report/magnetic.py:low_angle_asymmetry_findings:4",
+   "part": "inline literal",
+   "name": "low_angle_asymmetry_findings: len(low) <= 4",
+   "value": 4,
+   "where": [
+    "src/rietx/report/magnetic.py:1365"
+   ],
+   "tier": "no row",
+   "asserts": "At most 4 magnetic-only lines are named in the low-angle asymmetry message, and the rest are counted.",
+   "without": "Every low magnetic-only line would be listed in the message.",
+   "role": "listing cap"
+  },
+  {
+   "id": "literal:src/rietx/report/magnetic.py:magnetic_width_findings:6",
+   "part": "inline literal",
+   "name": "magnetic_width_findings: len(used_m) <= 6",
+   "value": 6,
+   "where": [
+    "src/rietx/report/magnetic.py:1029"
+   ],
+   "tier": "no row",
+   "asserts": "At most 6 magnetic-only reflections are named in the MAGNETIC_WIDTH_UNMODELLED message, and the rest are counted.",
+   "without": "Every magnetic-only reflection read would be listed in the message.",
+   "role": "listing cap"
+  },
+  {
+   "id": "default:src/rietx/report/strain.py:_degenerate_groups:rtol",
+   "part": "default (unseated)",
+   "name": "_degenerate_groups(rtol=)",
+   "value": 1e-09,
+   "where": [
+    "src/rietx/report/strain.py:144"
+   ],
+   "tier": "no row",
+   "asserts": "1e-9 relative: reflections whose d-spacings agree this closely are one unknown width in the strain extraction.",
+   "without": "Coincident inequivalent reflections would be solved separately, and the iteration would walk along a singular direction.",
+   "role": "numerical floor"
+  },
+  {
+   "id": "default:src/rietx/report/strain.py:_strain_errors:min_reflections",
+   "part": "default (unseated)",
+   "name": "_strain_errors(min_reflections=)",
+   "value": 0,
+   "where": [
+    "src/rietx/report/strain.py:196"
+   ],
+   "tier": "no row",
+   "asserts": "0: no early exit unless the caller passes a floor. analyse_strain always passes its own.",
+   "without": "No src output would change.",
+   "role": "count"
+  },
+  {
+   "id": "default:src/rietx/report/strain.py:analyse_strain:min_weight_frac",
+   "part": "default (unseated)",
+   "name": "analyse_strain(min_weight_frac=)",
+   "value": 1e-06,
+   "where": [
+    "src/rietx/report/strain.py:339"
+   ],
+   "tier": "no row",
+   "asserts": "1e-6 of the largest leverage: reflections below it are excluded from the Stephens fit as having no leverage.",
+   "without": "Reflections with no leverage would enter the count that decides whether the phase clears the reflection floor.",
+   "role": "numerical floor"
+  },
+  {
+   "id": "default:src/rietx/report/texture.py:analyse_texture:max_index",
+   "part": "default (unseated)",
+   "name": "analyse_texture(max_index=)",
+   "value": 2,
+   "where": [
+    "src/rietx/report/texture.py:189"
+   ],
+   "tier": "no row",
+   "asserts": "2: candidate March axes are searched up to Miller index 2.",
+   "without": "The search would cover an unstated set of axes, and a textured axis of higher index would be read as its nearest low-index neighbour.",
+   "role": "count"
+  },
+  {
+   "id": "default:src/rietx/report/texture.py:analyse_texture:min_weight_frac",
+   "part": "default (unseated)",
+   "name": "analyse_texture(min_weight_frac=)",
+   "value": 0.001,
+   "where": [
+    "src/rietx/report/texture.py:189"
+   ],
+   "tier": "no row",
+   "asserts": "1e-3 of the largest calculated area: reflections below it have noise-dominated corrections and are left out of the texture score and its reflection count.",
+   "without": "Near-absent reflections would add noise to the axis score and inflate n_reflections_used.",
+   "role": "threshold"
+  },
+  {
+   "id": "default:src/rietx/report/texture.py:_equivalent:tol",
+   "part": "default (unseated)",
+   "name": "_equivalent(tol=)",
+   "value": 1e-09,
+   "where": [
+    "src/rietx/report/texture.py:283"
+   ],
+   "tier": "no row",
+   "asserts": "1e-9: two axes whose March patterns agree this closely are equivalent and cannot be each other's runner-up.",
+   "without": "Round-off differences would make symmetry-equivalent axes look distinct.",
+   "role": "numerical floor"
+  },
+  {
+   "id": "default:src/rietx/report/texture.py:_order_screen:max_index",
+   "part": "default (unseated)",
+   "name": "_order_screen(max_index=)",
+   "value": 2,
+   "where": [
+    "src/rietx/report/texture.py:432"
+   ],
+   "tier": "no row",
+   "asserts": "2: the order screen's axis range, kept equal to analyse_texture's. Nothing in src calls the order screen.",
+   "without": "No report output would change today.",
+   "role": "count"
+  },
+  {
+   "id": "default:src/rietx/report/texture.py:_order_screen:min_weight_frac",
+   "part": "default (unseated)",
+   "name": "_order_screen(min_weight_frac=)",
+   "value": 0.001,
+   "where": [
+    "src/rietx/report/texture.py:433"
+   ],
+   "tier": "no row",
+   "asserts": "1e-3: the order screen's live-reflection cut, kept equal to analyse_texture's. Nothing in src calls the order screen.",
+   "without": "No report output would change today.",
+   "role": "threshold"
+  },
+  {
+   "id": "literal:src/rietx/report/texture.py:_partitioned:1e-12",
+   "part": "inline literal",
+   "name": "_partitioned: denom > 1e-12",
+   "value": 1e-12,
+   "where": [
+    "src/rietx/report/texture.py:393"
+   ],
+   "tier": "no row",
+   "asserts": "Channels where the total calculated Bragg intensity is at most 1e-12 are skipped when partitioning a residual by calculated share. It avoids a division by zero.",
+   "without": "Empty channels would divide by zero and put NaN into the order screen's corrections.",
+   "role": "numerical floor"
+  },
+  {
+   "id": "literal:src/rietx/report/texture.py:_extracted_corrections:1e-12",
+   "part": "inline literal",
+   "name": "_extracted_corrections: denom > 1e-12",
+   "value": 1e-12,
+   "where": [
+    "src/rietx/report/texture.py:122"
+   ],
+   "tier": "no row",
+   "asserts": "The same floor in the texture extraction behind analyse_texture.",
+   "without": "Empty channels would divide by zero and put NaN into the per-reflection corrections.",
+   "role": "numerical floor"
+  },
+  {
+   "id": "array:src/rietx/report/texture.py:_R_GRID",
+   "part": "array",
+   "name": "_R_GRID = np.geomspace(0.25, 4.0, 121)",
+   "value": [
+    0.25,
+    4.0,
+    121
+   ],
+   "where": [
+    "src/rietx/report/texture.py:53"
+   ],
+   "tier": "no row",
+   "asserts": "121 log-spaced March r values from 0.25 to 4 searched per candidate axis. The reported r is the grid point with the best R².",
+   "without": "The r search would need a solver. The grid also bounds the reported r to 0.25 to 4, so a stronger habit reads as the bound.",
+   "role": "solver setting"
+  },
+  {
+   "id": "ordering:suggestion_rank",
+   "part": "ordering",
+   "name": "suggest_actions",
+   "where": [
+    "src/rietx/report/layer2.py:1217"
+   ],
+   "tier": "no row",
+   "asserts": "suggest_actions sorts its Layer-1 actions by confidence, highest first. build_report then sorts the whole list again, stably, so this order decides only ties among Layer-1 actions.",
+   "without": "Ties between Layer-1 actions would keep their emission order (position, width, intensity, asymmetry, impurity, reindex)."
+  },
+  {
+   "id": "ordering:report_action_rank",
+   "part": "ordering",
+   "name": "_stamped",
+   "where": [
+    "src/rietx/report/__init__.py:214"
+   ],
+   "tier": "no row",
+   "asserts": "build_report sorts suggested_actions by confidence, highest first, after adding texture and background actions. Ties keep emission order. The stage report keeps the first 5 active ones.",
+   "without": "Actions would arrive in emission order, and the 5-action cap per stage would drop by position rather than by confidence."
+  },
+  {
+   "id": "ordering:region_rank",
+   "part": "ordering",
+   "name": "build_layer0",
+   "where": [
+    "src/rietx/report/layer0.py:404"
+   ],
+   "tier": "no row",
+   "asserts": "Layer 0 sorts its regions by χ² share, largest first. The top 15 are kept, and Layer 1 attributes only those.",
+   "without": "The kept regions would be the first 15 in 2θ, and the largest misfits past them would never be attributed."
+  },
+  {
+   "id": "ordering:two_model_reading",
+   "part": "ordering",
+   "name": "_reading_models",
+   "where": [
+    "src/rietx/report/__init__.py:249"
+   ],
+   "tier": "no row",
+   "asserts": "Layer 1 reads the misfit from a model at the closing stage's precision and fits it with shapes from a model at the declared stages' precision. Each precision alone measurably misread a case: an impurity read as texture, a displacement read as axial asymmetry.",
+   "without": "Read from one model, one of those two misreadings would return, with no sign in the report."
+  },
+  {
+   "id": "ordering:flank_test",
+   "part": "ordering",
+   "name": "on_drawn_flank",
+   "where": [
+    "src/rietx/report/layer0.py:118"
+   ],
+   "tier": "no row",
+   "asserts": "From each unmatched observed peak the test walks uphill along the calculated curve to a drawn apex at least 5σ prominent. It marks the row on_flank when the observed curve has no 5σ valley on the way. A row on a flank stays listed but does not count toward add_impurity_phase.",
+   "without": "Every unmatched lobe beside a misdrawn peak would count as a foreign line, and add_impurity_phase would fire on shape and asymmetry misfit."
+  },
+  {
+   "id": "ordering:rival_fits",
+   "part": "ordering",
+   "name": "predict_then_verify",
+   "where": [
+    "src/rietx/report/layer2.py:1262"
+   ],
+   "tier": "no row",
+   "asserts": "predict_then_verify runs one suggested action as a trial stage on a branch, under the caller's plan settings. It keeps the action only if χ² falls by more than 1 % and both fits converged in nested order, rolls it back otherwise, and returns 'not judged' when a fit stopped short.",
+   "without": "An action would be judged by the predicted Δχ² only, or by a trial that could flip on a fit short of its optimum."
+  }
+ ]
+}

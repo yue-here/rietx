@@ -1255,6 +1255,7 @@ def test_the_cr2wo6_hb2a_estimate_matches_the_sears_table_by_hand():
     inst = rx.read_gsas_prm(DATA / "gsas2_hb2a_cr2wo6.prm")
     assert inst.source.kind == "neutron_cw"
     assert inst.source.primary_wavelength == pytest.approx(2.4067)
+    inst.geometry.kind = "debye_scherrer"      # HB-2A's; a .prm states none
     inst.geometry.capillary_radius_mm = CR2WO6_ASSUMED_RADIUS_MM
 
     structure = _cr2wo6_trirutile()

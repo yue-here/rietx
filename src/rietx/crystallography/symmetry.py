@@ -37,6 +37,10 @@ from .lattice import d_spacings, two_theta_deg
 #: below the PiB-scale grids a collapsed cell implies
 MAX_HKL_GRID_POINTS = 30_000_000
 
+#: How a caller gets past that ceiling, closing each refusal that quotes it.
+HKL_GRID_FIX = ("Use a larger d_min (a smaller 2θ_max or a longer wavelength) "
+                "or a smaller cell.")
+
 #: relative slack on the enumerated d range: :func:`generate_reflections`
 #: keeps d ≥ d_min·(1 − D_RANGE_SLACK) and, with a low cutoff,
 #: d ≤ d_max·(1 + D_RANGE_SLACK), so a reflection on the window's edge is
@@ -203,9 +207,11 @@ def restate_in_hexagonal_axes(phase, fmt: str):
     A phase that is not on rhombohedral axes comes back untouched with
     ``restated`` False.  Every restated coordinate and cell edge is held and
     carries no esd, because the ties that made one rhombohedral parameter of
-    several hexagonal ones are not stated in the new setting.  An anisotropic
-    displacement tensor is refused by name rather than rotated: both writers
-    that call this refuse one already.
+    several hexagonal ones are not stated in the new setting.  A March-Dollase
+    axis, a plane normal in integer hkl, is restated in the hexagonal indices
+    of the same plane.  An anisotropic displacement tensor is refused by name
+    rather than rotated: the FullProf writer under ``strict=False`` hands in
+    its isotropic equivalent instead.
     """
     import numpy as np
 
@@ -247,14 +253,31 @@ def restate_in_hexagonal_axes(phase, fmt: str):
         atoms.append(atom.model_copy(update={
             "x": held(atom.x, x[0]), "y": held(atom.y, x[1]),
             "z": held(atom.z, x[2])}))
-    return phase.model_copy(update={
-        "space_group": sg.xhm().replace(":R", ":H"), "cell": new_cell,
-        "atoms": atoms, "scale": scale}), True
+    update = {"space_group": sg.xhm().replace(":R", ":H"), "cell": new_cell,
+              "atoms": atoms, "scale": scale}
+    po = phase.preferred_orientation
+    if po is not None:
+        # The March-Dollase axis is a plane normal, integer hkl: indices
+        # keep h·x invariant, so with x_h = M x_r they go as M^T h_h = h_r,
+        # reduced to the smallest integers on the same direction
+        import math as _math
+        m = np.array(op.rot, dtype=float) / gemmi.Op.DEN
+        h = np.linalg.solve(m.T, np.array(po.axis, dtype=float))
+        hi = np.rint(h).astype(int)   # M^-1 is the integer R→H basis change
+        g = _math.gcd(*(int(abs(v)) for v in hi)) or 1
+        update["preferred_orientation"] = po.model_copy(update={
+            "axis": tuple(int(v) // g for v in hi)})
+    return phase.model_copy(update=update), True
 
 
 def rhombohedral_restated_diagnostic(where: list[str], code: str,
                                      program: str) -> Diagnostic:
     """The report a writer makes for each phase :func:`restate_in_hexagonal_axes` moved."""
+    from ..io.projects.export_loss import record
+
+    for path in where:
+        # the export dialog's line (WP-2378): every value crosses, held
+        record(path, "Rhombohedral axes", "as hexagonal, all held")
     return Diagnostic(
         level="warning", code=code, where=list(where),
         message=(f"{len(where)} phase(s) were on rhombohedral axes and are "
@@ -622,10 +645,11 @@ def setting_alternatives(symbol: str) -> tuple[str, tuple[str, ...]]:
     """The setting a **bare** symbol resolves to, and the ones it passed over.
 
     Returns ``("", ())`` when the caller named a setting (the symbol carries a
-    ``:`` suffix) or when the tables hold only one — so the CIF and TOPAS
-    routes, which both carry a setting, stay silent: ``cif.py`` prefers gemmi's
-    own reading of the file, and the ``.inp`` reader maps TOPAS's trailing
-    ``Z`` to ``:2`` (WP-1118).
+    ``:`` suffix) or when the tables hold only one — so a route that stores a
+    qualified symbol stays silent from then on: ``cif.py`` stores the setting
+    the file's operators or Hall symbol fix, or for a bare two-origin symbol
+    this first setting (and reports at read that it was assumed), and the
+    ``.inp`` reader maps TOPAS's trailing ``Z`` to ``:2`` (WP-1118).
 
     A bare symbol is not an error and this does not make it one — gemmi's
     choice of the first setting has to be made and is defensible.  What it
@@ -1347,10 +1371,14 @@ def expand_positions(sg: gemmi.SpaceGroup, xyz: np.ndarray, *, tol: float = SITE
     return [p for p, _ in expand_orbit(sg, xyz, tol=tol)]
 
 
-#: Two images of one site closer than this are one atom stated twice (Å).  It
-#: now decides only whether a *listed* site is another site's image
+#: How far a *listed* site may sit from an image of another site and still be
+#: that site stated twice, per coordinate, fractional
 #: (``cif._sites_listed_twice``); a site's own twin is :data:`TWIN_COORD_TOL`'s.
-TWIN_DISTANCE = 0.02
+#: Half the last digit of a coordinate typed to two decimals, so a rounded copy
+#: is found in a cell of any size.  Only a same-species pair that overfills the
+#: position is asked, so a split site never is.  Measured on 1358 CIFs
+#: (WP-2006, 2026-12-22): 0.01 reaches 245 pairs of distinct atoms, this none.
+DUPLICATE_COORD_TOL = 5e-3
 
 #: How far a coordinate may sit from a special position and still be taken as
 #: *on* it, per coordinate, fractional (#1014, rounds 4-5).  Under the gate in
@@ -2012,7 +2040,7 @@ def generate_reflections(sg_symbol: str,
             f"±{lmax} span {n_grid:.2e} grid points "
             f"(limit {MAX_HKL_GRID_POINTS:.0e}). A cell this large relative "
             f"to d_min usually means a collapsed or mis-scaled cell, or a "
-            f"wavelength/2θ range implying an unphysical resolution.")
+            f"wavelength/2θ range implying an unphysical resolution. {HKL_GRID_FIX}")
 
     rng_h = np.arange(-hmax, hmax + 1)
     rng_k = np.arange(-kmax, kmax + 1)
