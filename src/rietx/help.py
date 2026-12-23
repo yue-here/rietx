@@ -2802,6 +2802,25 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "amplitudes back, which changes neither the structure nor the pattern."
         ),
     ),
+    "DISTORTION_READING_UNDECIDED": HelpEntry(
+        title="Mode amplitudes with no settled smaller reading",
+        description=(
+            "A child refined on its mode amplitudes converged where the amplitudes move "
+            "some atoms past their nearest reference images, so a smaller amplitude "
+            "vector might describe the structure, but which one is not settled. An atom "
+            "may have two images equally near, as on a mirror or halfway along an edge, "
+            "two atoms of one element may trade places at equal cost, or the nearest "
+            "images, taken atom by atom, may not rebuild the crystal. The fit, the "
+            "structure and the pattern are not in doubt, only the size of the distortion "
+            "quoted from it: the totals are then the refined parameters' own. The message "
+            "says which of these it was, naming the atoms and lattice translations that "
+            "tie, and gives the refined block norms. The caller decides: keep the "
+            "amplitudes, or set another vector and rerun. The suggestion gives one only "
+            "where it rebuilds the same crystal, and that vector, once set, does not "
+            "raise this warning or DISTORTION_LATTICE_SHIFTED. Where it gives none, a "
+            "shorter vector may still exist."
+        ),
+    ),
     "EXTINCTION_CONDITIONS_PARTIAL": HelpEntry(
         title="Reflection conditions list is incomplete",
         description=(
