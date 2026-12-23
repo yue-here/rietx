@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: ⬜
 Track: The repo's own process
 Depends on: 2024 (the format, the renderer, the gate and the page split)
-Priority: P3 2026-11-16 — WP-2024's format and gate are in its PR #1622; the page split comes first
+Priority: P3 2026-11-16 — WP-2024's format, gate and page split are in its PR #1622
 
 ## Goal
 
@@ -48,11 +48,12 @@ argument when this closes.
 
 ### Inherited
 
-- **From WP-2024 (2026-11-16): the everyday page splits in this WP, before its first section
-  lands.** WP-2024 measured the split as not yet owed and left it here. With the Refinement
+- **From WP-2024: the everyday page is already three pages** (made in PR #1622 on 2026-12-12,
+  along the plan below), so this WP starts at its first section. *The measurement behind the
+  plan, 2026-11-16, before the split:* with the Refinement
   section written, `api.md`'s generated body is 46 904 characters and its built twin
   (`reference/api.html.md`, which `test_every_page_has_a_twin_that_keeps_the_contract` holds to
-  `PAGE_CHAR_CAP`) 49 676, **324 under the cap**: one more call on the page fails it. The 78
+  `PAGE_CHAR_CAP`) 49 676, **324 under the cap**. The 78
   Refinement entries cost about 146 characters each in the body; at that rate the 214 everyday
   arguments left in `docs/undocumented_parameters.py` add about 31 000, so the written page is
   about 77 000, two pages at the least. Per section, the body now and with its entries at that

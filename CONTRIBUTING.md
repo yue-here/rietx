@@ -107,6 +107,10 @@ rest of the docstring stays where `help()` and an IDE show it.
   (`docs/undocumented_parameters.py`). Write the entry, delete the line and
   lower `UNDOCUMENTED_CAP` in the same commit; a baseline line whose argument
   is documented or gone fails, and so does a baseline whose size is not its cap.
+  An argument described twice fails too. The test reads one tree, so it cannot
+  see a line added beside a raised cap, or in place of a deleted one: review
+  refuses those. It does not check the register, or a type on the name line,
+  which is dropped when the entry renders.
 
 One worked entry, from `Refinement.fit`:
 
@@ -117,10 +121,10 @@ def fit(self, data, *, ..., telemetry=None, ...):
     Parameters
     ----------
     telemetry
-        Where the run directory is created. ``False`` records nothing;
-        ``None`` uses the project's ``live/`` directory when this
-        refinement came from a project, else ``.rietx/runs`` under the
-        working directory.
+        Where the run's directory is created, for ``rietx watch``. ``False``
+        records nothing. ``None`` is the project's ``live/``, else the directory
+        ``RIETX_RUNS_DIR`` or ``rietx.runs.set_root`` names, else ``.rietx/runs`` in
+        the working directory.
 
     Notes
     -----

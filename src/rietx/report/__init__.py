@@ -381,11 +381,13 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         The refinement result.  With nothing else the report is Layer 0.
     model
         The :class:`~rietx.model.forward.CompiledModel` the fit ran on.  With
-        ``values`` it enables Layers 1-2 (with ``structure`` and ``instrument``,
-        unless the model is Pawley); without it ``layer1_available`` stays False.  ``Refinement.report()`` fills it in for you.
+        ``values`` it enables Layers 1-2, except for a time-of-flight fit; without
+        it ``layer1_available`` stays False.  Unless the model is Pawley it needs
+        ``structure`` and ``instrument`` too, and raises without them.
+        ``Refinement.report()`` fills all of them in for you.
     values
-        The parameter value dict to read ``model`` at, needed with ``model``.
-        ``Refinement.report()`` fills it in for you.
+        The parameter value dict to read ``model`` at.  Without it the report
+        is Layer 0.
     plan
         The plan the fit ran: a plan, its ``PlanSpec`` or a preset name, read
         for ``result.mode`` as the fit read it.  A suggested action that the
@@ -395,12 +397,13 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         one of them is marked inactive.  ``None`` checks no paths.
     structure
         The :class:`~rietx.schemas.structure.Structure` the model was compiled
-        from.  With it, ``FitReport.magnetic`` labels each row with the atom's
-        own label rather than its index, and ``FitReport.satellites`` reports
-        which propagation vector each phase already declares.
+        from, required with ``model`` unless that is Pawley.  It gives
+        ``FitReport.magnetic`` its atom labels and ``FitReport.satellites`` the
+        propagation vector each phase already declares.
     instrument
         The :class:`~rietx.schemas.instrument.Instrument` the model was
-        compiled from.  With ``structure``, Layer 1 and the texture screen
+        compiled from, required with ``model`` unless that is Pawley.  With
+        ``structure``, Layer 1 and the texture screen
         read the misfit at the closing stage's precision and fit it with the
         peak shapes of the declared stages.
     held

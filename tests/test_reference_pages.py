@@ -477,7 +477,8 @@ def test_a_classmethod_says_it_is_one():
 def test_a_name_described_twice_is_indexed_once(monkeypatch):
     """A second description of one object fails a `-W` build, so a name an
     earlier tier already described renders with `:no-index:`."""
-    tiers = [("Everyday calls", [("Reading data", ["rx.read_pattern"])], None),
+    tiers = [("Everyday calls", [("Reading data", ["rx.read_pattern"]), ("Results", []),
+                                 ("Peaks and indexing", [])], None),
              ("A technique", [("Its calls", ["rx.read_pattern", "rx.diagnose"])], None),
              ("Everything else in rx, A to L", [("", ["rx.capabilities"])], None),
              ("Everything else in rx, M to Z", [("", ["rx.refine"])], None)]
@@ -514,6 +515,23 @@ def test_a_section_added_between_the_page_starts_lands_on_the_page_before(monkey
                         lambda: [("Everyday calls", sections, None)])
     assert "## New" in reference_pages.api_everyday()
     assert "## New" not in reference_pages.api_results()
+
+
+@pytest.mark.parametrize("titles", [
+    ["Reading data", "The result", "Peaks and indexing"],
+    ["Reading data", "Results", "Indexing"],
+    ["Reading data", "Peaks and indexing", "Results"],
+    ["Results", "Peaks and indexing"],
+])
+def test_a_page_start_that_is_renamed_or_moved_stops_the_build(monkeypatch, titles):
+    """A renamed or reordered section would leave one everyday page empty and
+    repeat its sections on another, so every page's build refuses it."""
+    monkeypatch.setattr(reference_pages, "api_tiers", lambda: [
+        ("Everyday calls", [(title, ["rx.diagnose"]) for title in titles], None)])
+    for page in (reference_pages.api_everyday, reference_pages.api_results,
+                 reference_pages.api_indexing_export):
+        with pytest.raises(RuntimeError, match="EVERYDAY_PAGE_STARTS"):
+            page()
 
 
 # ----------------------------------------------------------------------
@@ -607,10 +625,16 @@ def _api_calls() -> dict:
 
 
 def _stray_entries(calls: dict) -> list[str]:
-    """Entries naming no argument of their call, or saying nothing."""
-    return [f"{name}: {arg!r}" for name, obj in calls.items()
-            for arg, text in reference_pages.parameter_entries(obj)
-            if arg not in reference_pages.call_arguments(obj) or not text]
+    """Entries naming no argument of their call, saying nothing, or naming an
+    argument an earlier entry already described."""
+    stray = []
+    for name, obj in calls.items():
+        seen = set()
+        for arg, text in reference_pages.parameter_entries(obj):
+            if arg not in reference_pages.call_arguments(obj) or not text or arg in seen:
+                stray.append(f"{name}: {arg!r}")
+            seen.add(arg)
+    return stray
 
 
 def _baseline_problems(calls: dict, baseline: frozenset[str], cap: int) -> list[str]:
@@ -642,7 +666,7 @@ def test_every_parameters_entry_names_an_argument_of_its_call():
     calls = _api_calls()
     assert len(calls) > 90
     stray = _stray_entries(calls)
-    assert not stray, ("Parameters entries naming no argument, or saying nothing:\n"
+    assert not stray, ("Parameters entries naming no argument, saying nothing, or given twice:\n"
                        + "\n".join(stray))
 
 
@@ -679,6 +703,45 @@ def _undocumented_b(a, b):
 
 def test_the_gate_refuses_an_entry_that_says_nothing():
     assert _stray_entries({"f": _empty_entry}) == ["f: 'a'"]
+
+
+def test_the_gate_refuses_an_argument_described_twice():
+    """What a merge that keeps both sides of an entry leaves behind."""
+    def twice(a):
+        """Summary.
+
+        Parameters
+        ----------
+        a
+            Off by default.
+        a
+            On by default.
+        """
+    assert _stray_entries({"f": twice}) == ["f: 'a'"]
+
+
+@pytest.mark.parametrize("doc, message", [
+    ("S.\n\nParameters\n----------\na\n    One.\n\nParameters\n----------\na\n    Two.",
+     "two Parameters sections"),
+    ("Parameters\n----------\na\n    One.", "no summary line"),
+    ("S.\n\nParameters\n----------\na\n    One.\n\n    Notes\n    -----\n    Why.",
+     "the heading 'Notes' is indented"),
+])
+def test_a_section_the_page_would_misprint_is_refused(doc, message):
+    def call(a):
+        pass
+    call.__doc__ = doc
+    with pytest.raises(ValueError, match=message):
+        reference_pages.parameter_entries(call)
+
+
+def test_the_window_tolerance_entry_states_the_code_s_default():
+    """The one entry that restates a number the signature does not show."""
+    from rietx.model.forward import WINDOW_AREA_TOL
+
+    entries = dict(reference_pages.parameter_entries(
+        reference_pages._api_index()._resolve("rx.Refinement.run_stage")))
+    assert f"``None`` takes {WINDOW_AREA_TOL}," in entries["window_area_tol"]
 
 
 @pytest.mark.parametrize("baseline, cap, fragment", [

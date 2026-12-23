@@ -1,6 +1,6 @@
 # API: everyday calls
 
-This page lists the first of the three everyday pages: reading data, the model objects and the `Refinement` calls, each with its signature, its fields and its Parameters.
+This page lists the first of the three everyday pages: reading data, the model objects and the `Refinement` calls, each with its signature, its fields and, where they are written, its Parameters.
 
 Everything is reached as `rx.` after `import rietx as rx`.
 `help(obj)` prints a call's full docstring.

@@ -1491,9 +1491,12 @@ def write_gsas_prm(instrument: Instrument, path: str | Path, *,
     Parameters
     ----------
     strict
-        ``True`` refuses a setting the file cannot state in full. ``False``
-        writes it as its closest equivalent, or leaves it out, and names it in
-        ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it then requires.
+        What to do with a setting this writer refuses because the file cannot
+        state it. ``True`` raises. ``False`` writes its closest equivalent, or
+        leaves it out, and names it in ``diagnostics=``
+        (``EXPORT_SETTING_CHANGED``), which it then requires.
+        Neither changes what the writer only warns about, such as a specimen
+        displacement, or what it always refuses, such as a neutron source.
 
     Notes
     -----

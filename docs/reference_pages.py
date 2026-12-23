@@ -947,15 +947,25 @@ def parameter_entries(obj) -> list[tuple[str, str]]:
     A name line sits at the docstring's own indentation and may carry
     numpydoc's ` : type`, which is dropped (the signature has the type); a
     line `a, b` documents both.  The description is every indented line under
-    it, joined into one paragraph (a blank line inside one is dropped).  The section ends at the next underlined
-    heading, so an unindented line before one reads as another argument,
-    which the gate then reports as a name the signature lacks.
+    it, joined into one paragraph (a blank line inside one is dropped).  The
+    section ends at the next underlined heading, so an unindented line before
+    one reads as another argument, which the gate then reports as a name the
+    signature lacks.
+
+    Raises `ValueError` where the page would print the wrong thing without a
+    word: a second Parameters section (only one would render), a section with
+    no summary line above it (the section would render as the summary), and an
+    underlined heading indented into an entry (its prose would be published).
     """
     lines = _own_doc(obj).splitlines()
     starts = [i for i in range(len(lines) - 1)
               if lines[i] == "Parameters" and _SECTION_RULE.match(lines[i + 1])]
     if not starts:
         return []
+    if len(starts) > 1:
+        raise ValueError(f"{obj!r}: two Parameters sections, and a page renders one")
+    if starts[0] == 0:
+        raise ValueError(f"{obj!r}: a Parameters section with no summary line above it")
     entries: list[tuple[list[str], list[str]]] = []
     for i in range(starts[0] + 2, len(lines)):
         line = lines[i]
@@ -967,6 +977,9 @@ def parameter_entries(obj) -> list[tuple[str, str]]:
         if not line[0].isspace():
             names = line.split(" : ", 1)[0].rstrip(":").strip()
             entries.append(([n.strip() for n in names.split(",")], []))
+        elif _SECTION_RULE.match(line.strip()):
+            raise ValueError(f"{obj!r}: the heading {lines[i - 1].strip()!r} is indented "
+                             "into a Parameters entry")
         elif entries:
             entries[-1][1].append(line.strip())
         else:
@@ -1125,10 +1138,19 @@ EVERYDAY_PAGE_STARTS = ("Results", "Peaks and indexing")
 
 def _everyday_cut(sections: list, page: int) -> list:
     """Page `page` (0-based) of the everyday tier's sections: from the section
-    the previous page's `EVERYDAY_PAGE_STARTS` names to the next one's."""
+    the previous page's `EVERYDAY_PAGE_STARTS` names to the next one's.
+
+    Raises when a named section is missing or out of order: a renamed one
+    would empty its page and repeat its sections on another.
+    """
     titles = [title for title, _ in sections]
-    cuts = [0] + [titles.index(s) if s in titles else len(sections) for s in EVERYDAY_PAGE_STARTS]
-    cuts.append(len(sections))
+    found = [title for title in titles[1:] if title in EVERYDAY_PAGE_STARTS]
+    if found != list(EVERYDAY_PAGE_STARTS):
+        raise RuntimeError(
+            "EVERYDAY_PAGE_STARTS in docs/reference_pages.py must name sections of the "
+            f"everyday tier after its first, in reading order: it names "
+            f"{list(EVERYDAY_PAGE_STARTS)}, the tier has {titles}")
+    cuts = [0, *(titles.index(s) for s in EVERYDAY_PAGE_STARTS), len(sections)]
     return sections[cuts[page]:cuts[page + 1]]
 
 

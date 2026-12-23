@@ -785,9 +785,12 @@ def geometry_table(structure, coordinates=None):
     Parameters
     ----------
     structure
-        A ``Structure`` or a single ``Phase``; a ``Refinement`` is refused, so pass its ``.structure``.
+        A ``Structure`` or a single ``Phase``; a ``Refinement`` is refused, so pass
+        its ``.structure``.
     coordinates
-        Fractional coordinates to measure instead of the stored ones. ``None`` keeps them.
+        Fractional coordinates to measure instead of the stored ones: an
+        ``(n_atoms, 3)`` array for one phase, or a list with one entry per phase, each
+        such an array or ``None`` to keep that phase's own. ``None`` keeps them all.
 
     Notes
     -----

@@ -6177,9 +6177,15 @@ def write_fullprof_pcr(structure: Structure, path: str | Path, *,
     Parameters
     ----------
     strict
-        ``True`` refuses a setting the file cannot state in full. ``False``
-        writes it as its closest equivalent, or leaves it out, and names it in
-        ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it then requires.
+        What to do with a setting this writer refuses because the file cannot
+        state it. ``True`` raises. ``False`` writes its closest equivalent, or
+        leaves it out, and names it in ``diagnostics=``
+        (``EXPORT_SETTING_CHANGED``), which it then requires.
+        A setting FullProf reads exactly and rietx's own reader refuses is
+        written in full under ``False`` (``EXPORT_NOT_READ_BACK``). Neither
+        changes what the file leaves out without refusing, such as a fitted
+        background curve, or what the writer always refuses, such as a
+        time-of-flight bank.
 
     Notes
     -----

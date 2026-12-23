@@ -2817,7 +2817,8 @@ class Instrument(_InheritsDeclaredDefaults):
         ----------
         difc
             The linear term of the time-of-flight relation, in µs/Å. The only
-            required constant, and held by default: it is a calibration.
+            constant of the relation that is required, and held by default: it is
+            a calibration.
         two_theta_bank_deg
             The bank's fixed scattering angle 2θ, in degrees.
         difa

@@ -3398,9 +3398,9 @@ class Refinement:
         The instrument and its source, copied the same way; the refined copy is
         ``fitted_instrument``.
     backend
-        What evaluates the model and its derivatives: ``"numpy"``, ``"jax"``, or the
-        experimental ``"torch"`` and ``"torch-mps"``. ``rx.capabilities()`` says which
-        of them import here.
+        What computes the derivatives: ``"numpy"``, ``"jax"``, or the experimental
+        ``"torch"`` and ``"torch-mps"``. The calculated pattern and the solve are
+        numpy's whichever it is. ``rx.capabilities()`` says which of them import here.
     solver
         The driver: ``"lm"`` (bounded Levenberg-Marquardt) or ``"trf"`` (scipy's TRF).
     history
@@ -4598,8 +4598,10 @@ class Refinement:
             ([parameter map](parameters.md)). A literal path the model
             lacks raises; a glob that matches nothing changes nothing.
         vary
-            ``True`` frees what matches and ``False`` fixes it. A plan's stage may free
-            a fixed parameter again; :meth:`hold` is what keeps one fixed.
+            ``True`` frees what matches and ``False`` fixes it. A locked or tied
+            parameter is not freed, nor a wavelength beside a free cell; a held one is
+            skipped under a glob and refused by its own path. A plan's stage may free a
+            fixed parameter again; :meth:`hold` is what keeps one fixed.
 
         Notes
         -----
@@ -6038,8 +6040,9 @@ class Refinement:
             The mode the next stage would run in. ``None`` is the working state's: the
             last run's, or the checked-out node's.
         two_theta_limits
-            ``(low, high)`` in degrees 2θ. ``None`` uses the working state's: the last
-            run's, or the checked-out node's.
+            ``(low, high)`` in degrees 2θ, or in microseconds for a time-of-flight
+            pattern. ``None`` uses the working state's: the last run's, or the
+            checked-out node's.
         report
             A ``FitReport``, or its ``suggested_actions``: a candidate an action names
             is marked with the action's kind. ``None`` marks none.
@@ -7630,12 +7633,13 @@ class Refinement:
             each reflection's intensity from the pattern instead.
         plan
             The stages to run: a preset name from the [plan presets](plans.md), a
-            ``RefinementPlan`` or its ``PlanSpec``. A preset name is read for the mode,
-            so ``"mccusker_default"`` runs ``profile_only`` under Le Bail and
-            ``pawley_default`` under Pawley.
+            ``RefinementPlan`` or its ``PlanSpec``. ``"mccusker_default"`` is read for the
+            mode and the geometry: it runs ``profile_only`` under Le Bail and
+            ``pawley_default`` under Pawley, and on a Bragg-Brentano instrument it frees
+            the specimen displacement in place of the zero shift.
         two_theta_limits
-            ``(low, high)`` in degrees 2θ: only the channels between them are fitted.
-            ``None`` fits the whole pattern.
+            ``(low, high)``: only the channels between them are fitted, in degrees 2θ, or
+            in microseconds for a time-of-flight pattern. ``None`` fits the whole pattern.
         events
             Per-iteration events: a path (appended as JSON lines), a callable given
             each event as a dict, or an ``EventStream``.
@@ -7645,12 +7649,13 @@ class Refinement:
             ``RefinementCancelled`` is raised. ``None``: no token.
         telemetry
             Where the run's directory is created, for ``rietx watch``. ``False``
-            records nothing; ``None`` is the project's ``live/``, else ``.rietx/runs``
-            in the working directory.
+            records nothing. ``None`` is the project's ``live/``, else the directory
+            ``RIETX_RUNS_DIR`` or ``rietx.runs.set_root`` names, else ``.rietx/runs`` in
+            the working directory.
         label
             What the run is called in ``rietx watch``: the phase, the sample or the
-            candidate it fits. ``None`` names it after its directory or its project. It
-            changes no number the fit produces.
+            candidate it fits. ``None`` names it after its project, else after the
+            working directory. It changes no number the fit produces.
         stage_reports
             Build the report at every stage boundary and keep the reports on
             ``stage_reports_``. Off by default, because each one costs a whole report
@@ -8799,8 +8804,9 @@ class Refinement:
             ``"rietveld"``, ``"lebail"`` or ``"pawley"``. ``None`` is the working
             state's: the last run's, or the checked-out node's.
         two_theta_limits
-            ``(low, high)`` in degrees 2θ. ``None`` uses the working state's: the last
-            run's, or the checked-out node's.
+            ``(low, high)`` in degrees 2θ, or in microseconds for a time-of-flight
+            pattern. ``None`` uses the working state's: the last run's, or the
+            checked-out node's.
         correlation_guard
             The |ρ| above which a pair of free parameters is reported as
             ``HIGH_CORRELATION``.
@@ -8809,10 +8815,13 @@ class Refinement:
             stage to refine the phase's structure. ``None`` holds no phase for that.
         window_area_tol
             The fraction of each peak's area the stage's windows may leave out. ``None``
-            takes the working default ([stage settings](settings.md#stage-settings)).
+            takes 0.02, as a plan's declared stages do. A time-of-flight bank does not
+            use it.
         shift_over_esd_tol
             Stops the stage once no free parameter's undamped shift reaches this
-            fraction of its esd. ``None`` stops on the solver's 1e-9 alone.
+            fraction of its esd. ``None`` stops on the solver's 1e-9 alone. A stage that
+            sets its own ``ftol`` stops on that instead, and ``solver="trf"`` does not
+            use the test.
         events
             As on :meth:`fit`.
         cancel
@@ -8830,8 +8839,14 @@ class Refinement:
         runs a whole plan from wherever the working state currently is.)
 
         ``events``, ``cancel``, ``telemetry`` and ``label`` mean exactly what
-        they mean on :meth:`fit`.  One stage is one run here: a caller driving
-        five stages in a row records five, each with its own directory.
+        they mean on :meth:`fit`, and are here for the same reason the GUI
+        exists:
+        interactive single-stage work was the one path with no telemetry at all,
+        so a client driving stages one at a time was blind to a run it had
+        started.  One stage is one run here — a caller driving five stages in a
+        row records five, each with its own directory and its own picture, which
+        is the honest shape when nothing in the package knows they were meant as
+        one job.
 
         ``correlation_guard`` and ``phase_support_sigma`` are the two plan
         settings a stage reads, taken here as keywords because there is no plan:
@@ -9192,11 +9207,13 @@ class Refinement:
         data
             The pattern to evaluate the model on. It needs a 2θ column.
         mode
-            ``"rietveld"``, ``"lebail"`` or ``"pawley"``. ``None`` takes this
-            refinement's own mode, the last fit's (``"rietveld"`` before one).
+            ``"rietveld"``, ``"lebail"`` or ``"pawley"``. ``None`` is the working
+            state's: the last run's, the checked-out node's, or ``"rietveld"``
+            before any.
         two_theta_limits
-            The (low, high) 2θ range the statistics cover. ``None`` takes the
-            last fit's range, or the whole pattern before a fit.
+            ``(low, high)`` in degrees 2θ, the range the statistics cover. ``None``
+            is the working state's: the last run's, the checked-out node's, or the
+            whole pattern before any.
 
         Notes
         -----
@@ -9266,9 +9283,10 @@ class Refinement:
         Parameters
         ----------
         two_theta
-            The grid: an array of 2θ values in degrees, or a ``PatternData`` whose 2θ
-            column is used. ``None`` evaluates on the grid of the last fit, so it needs
-            one to have run.
+            The grid: a ``PatternData``, whose own axis is used, or an array in degrees
+            2θ, or in microseconds for a time-of-flight instrument, where an array needs
+            a fit to have run. ``None`` evaluates on the grid of the last fit, so it
+            needs one to have run.
 
         Notes
         -----
@@ -9425,7 +9443,8 @@ class Refinement:
         two_theta
             The grid: an array of 2θ values in degrees, or a ``PatternData``
             whose 2θ column is used. ``None`` takes the grid of the last fit,
-            so it needs one to have run.
+            so it needs one to have run; a time-of-flight instrument takes only
+            ``None``.
 
         Notes
         -----
@@ -10113,11 +10132,10 @@ class Refinement:
             no fit needed. ``None`` lists the rows of the last fit.
         mode
             ``"rietveld"``, ``"lebail"`` or ``"pawley"``, read as
-            :meth:`evaluate` reads it. It needs ``data``; ``None`` takes this
-            refinement's own mode.
+            :meth:`evaluate` reads it. It needs ``data``.
         two_theta_limits
-            The (low, high) 2θ range, read as :meth:`evaluate` reads it. It
-            needs ``data``; ``None`` takes the last fit's range.
+            ``(low, high)`` in degrees 2θ, read as :meth:`evaluate` reads it. It
+            needs ``data``.
 
         Notes
         -----
@@ -17182,16 +17200,17 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
         reflection's intensity from the pattern instead.
     plan
         The stages to run: a preset name from the [plan presets](plans.md), a
-        ``RefinementPlan`` or its ``PlanSpec``. A preset name is read for the mode, so
-        ``"mccusker_default"`` runs ``profile_only`` under Le Bail and
-        ``pawley_default`` under Pawley.
+        ``RefinementPlan`` or its ``PlanSpec``. ``"mccusker_default"`` is read for the
+        mode and the geometry: it runs ``profile_only`` under Le Bail and
+        ``pawley_default`` under Pawley, and on a Bragg-Brentano instrument it frees
+        the specimen displacement in place of the zero shift.
     two_theta_limits
-        ``(low, high)`` in degrees 2θ: only the channels between them are fitted.
-        ``None`` fits the whole pattern.
+        ``(low, high)``: only the channels between them are fitted, in degrees 2θ, or
+        in microseconds for a time-of-flight pattern. ``None`` fits the whole pattern.
     backend
-        What evaluates the model and its derivatives: ``"numpy"``, ``"jax"``, or the
-        experimental ``"torch"`` and ``"torch-mps"``. ``rx.capabilities()`` says which
-        of them import here.
+        What computes the derivatives: ``"numpy"``, ``"jax"``, or the experimental
+        ``"torch"`` and ``"torch-mps"``. The calculated pattern and the solve are
+        numpy's whichever it is. ``rx.capabilities()`` says which of them import here.
     solver
         The driver: ``"lm"`` (bounded Levenberg-Marquardt) or ``"trf"`` (scipy's TRF).
     history
@@ -17207,12 +17226,13 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
         ``RefinementCancelled`` is raised. ``None``: no token.
     telemetry
         Where the run's directory is created, for ``rietx watch``. ``False`` records
-        nothing; ``None`` is the project's ``live/``, else ``.rietx/runs`` in the
-        working directory.
+        nothing. ``None`` is the project's ``live/``, else the directory
+        ``RIETX_RUNS_DIR`` or ``rietx.runs.set_root`` names, else ``.rietx/runs`` in
+        the working directory.
     label
         What the run is called in ``rietx watch``: the phase, the sample or the
-        candidate it fits. ``None`` names it after its directory or its project. It
-        changes no number the fit produces.
+        candidate it fits. ``None`` names it after its project, else after the
+        working directory. It changes no number the fit produces.
     refit
         ``"single"`` or ``"stages"``, as in ``Refinement.fit``. It acts only when
         ``history`` is a tree whose head is an accepted fit of ``data`` at these

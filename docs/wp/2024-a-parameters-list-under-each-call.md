@@ -126,7 +126,7 @@ WP-2025 and WP-2026 then write the rest without deciding anything.
   Export and plots (3 703). A page opens at the section `EVERYDAY_PAGE_STARTS` names, so a new section follows
   the one above it. Only the names in the later two pages moved address (`api-results.md#results`,
   `api-indexing-export.md#export-and-plots`); Python cross-references follow by name and no page URL went away,
-  so no `RETIRED` entry is owed. WP-2025's `### Inherited` still describes the split as its own to make; it is made, and WP-2025 is Yue's file, so its note is left for him. The trimmed sentences are WP-2025's to restore, with room now.
+  so no `RETIRED` entry is owed. WP-2025's Priority line and `### Inherited` say so too. The trimmed sentences are WP-2025's to restore, with room now.
 - [x] The Refinement section's 18 calls written (71 parameters), their entries out of the baseline;
   help.py-owned arguments linked or generated, never restated
 - [ ] Tests (above) green; the manual builds `-W`; looked at in chromium, both themes, 390 px
@@ -150,6 +150,23 @@ WP-2025 and WP-2026 then write the rest without deciding anything.
 - Sphinx, *The Python domain*, § Info field lists (`:param:`), sphinx-doc.org.
 
 ## Handover log
+
+- **2026-12-23** — (PR #1622, on a merge of `main` `34159f957`.) Every entry was read again against the
+  code it describes, and the wrong ones were corrected. The commonest mistake was a time-of-flight pattern:
+  its limits and grids are microseconds, and the entries said degrees.
+  - *Entries corrected.* `strict` on the three writers, `backend`, `two_theta_limits`, `predict` and
+    `background`'s grid, `evaluate`'s and `reflection_table`'s `None`, `run_stage`'s `window_area_tol` and
+    `shift_over_esd_tol`, `plan` (the Bragg-Brentano swap), `telemetry`, `label`, `set_vary(vary)`,
+    `geometry_table(coordinates)`, `tof_neutron_bank(difc)`, `build_report`'s `model`, `values`, `structure`
+    and `instrument`. `run_stage`'s Notes have back the telemetry paragraph this branch had cut.
+  - *Gate.* It now refuses an argument described twice, a second Parameters section, a section with no
+    summary line, and a heading indented into an entry. A renamed or reordered page-start section stops the
+    build, where it used to empty a page.
+  - *Counts.* 111 calls on the API pages; 30 have a Parameters section, with 114 entries; the baseline holds
+    397. The Refinement section is 22 calls and 88 arguments.
+  - *Limit.* The test reads one tree, so it cannot tell a baseline line added beside a raised cap from an
+    honest one. `CONTRIBUTING.md` says review refuses those.
+  - Next: as below, the chromium look; then WP-2025, whose page split is already made.
 
 - **2026-11-16** — (ghostshift runner, PR #1622.) A reader of the manual's API pages now sees,
   under every call of the Refinement section, a list naming each argument and saying what it
