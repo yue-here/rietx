@@ -68,6 +68,7 @@ from .localisation import (
     weighted_residual,
 )
 from .magnetic import analyse_moments, flat_rotation_fired
+from .residual_structure import background_bulge, replica_scan, structured_residual
 from .satellites import analyse_satellites
 from .schemas import (
     LEBAIL_GAP_NOTABLE,
@@ -167,6 +168,7 @@ __all__ = [
     "assess_identifiability",
     "attribute_regions",
     "background_actions",
+    "background_bulge",
     "background_clause",
     "block_collinearity",
     "block_comparison",
@@ -194,10 +196,12 @@ __all__ = [
     "predict_then_verify",
     "recipe",
     "reindex_action",
+    "replica_scan",
     "residual_peak_indices",
     "resolution_limited_action",
     "split_localisation",
     "stage_for",
+    "structured_residual",
     "suggest_actions",
     "texture_actions",
     "too_flexible",

@@ -49,6 +49,8 @@ same child metric from the same amplitudes.
 
 from __future__ import annotations
 
+import math
+from dataclasses import dataclass
 from fractions import Fraction
 from itertools import product
 
@@ -320,3 +322,216 @@ def cell_from_metric(g) -> tuple[float, ...]:
                 break
         angles.append(float(np.degrees(np.arccos(np.clip(cosine, -1.0, 1.0)))))
     return (float(lengths[0]), float(lengths[1]), float(lengths[2]), *angles)
+
+
+# --------------------------------------------------------------------------
+# a cell stated for a group, read as that group's
+# --------------------------------------------------------------------------
+
+#: Largest departure of a metric from invariance under its group that is
+#: round-off and not a stated cell: max over the group's rotations of
+#: |RᵀGR − G|_ij / √(G_ii·G_jj), each element against its own axes so a long
+#: axis does not hide a short one's drift.  A metric this close is left as it
+#: is (an exact parent stays bit-identical, and a second reading moves
+#: nothing), and :func:`~rietx.crystallography.magnetic.isotropy.
+#: structure_factors` refuses a lattice past it.  Measured: ``compatible_cell``
+#: over every tabulated setting sits within 7.1e-16 of invariance and every
+#: cell :func:`read_stated_cell` returns within 1.7e-14, while the first
+#: absence count to move on a drifted long cell needs 1.7e-9 (P n m a,
+#: P 6₃/m m c, P 4/m m m with a 30 Å axis); the bound sits between, see
+#: ``tests/test_stated_parent_cell.py``.
+METRIC_ROUNDOFF = 1e-12
+
+_CELL_NAMES = ("a", "b", "c", "alpha", "beta", "gamma")
+
+
+def metric_drift(g, rotations) -> float:
+    """How far a metric is from invariance under ``rotations``: max |RᵀGR − G|_ij / √(G_ii·G_jj).
+
+    ``rotations`` act on fractional coordinates (x′ = R·x), so a length is kept
+    when RᵀGR = G (:func:`invariant_metric_basis`).  Each element is measured
+    against its own two axes, so the drift of a 3 Å axis is not read against
+    a 30 Å one.
+    """
+    g = np.asarray(g, dtype=np.float64)
+    diag = np.sqrt(np.diag(g))
+    norm = np.outer(diag, diag)
+    worst = 0.0
+    for r in rotations:
+        r = np.asarray(r, dtype=np.float64)
+        worst = max(worst, float(np.max(np.abs(r.T @ g @ r - g) / norm)))
+    return worst
+
+
+def metric_from_cell(cell) -> np.ndarray:
+    """The direct metric of (a, b, c, α, β, γ), Å and degrees."""
+    a, b, c, al, be, ga = (float(v) for v in cell)
+    ca, cb, cg = (math.cos(math.radians(v)) for v in (al, be, ga))
+    return np.array([[a * a, a * b * cg, a * c * cb],
+                     [a * b * cg, b * b, b * c * ca],
+                     [a * c * cb, b * c * ca, c * c]], dtype=np.float64)
+
+
+def _cell_of(g) -> tuple[float, ...]:
+    """(a, b, c, α, β, γ) of a metric as it stands, no cosine snapped."""
+    g = np.asarray(g, dtype=np.float64)
+    lengths = np.sqrt(np.diag(g))
+    angles = (float(np.degrees(np.arccos(np.clip(g[i, j] / (lengths[i] * lengths[j]), -1, 1))))
+              for i, j in ((1, 2), (0, 2), (0, 1)))
+    return (*(float(v) for v in lengths), *angles)
+
+
+@dataclass(frozen=True)
+class CellReading:
+    """How a cell stated for a group was read as that group's, and by how much it moved.
+
+    rietx reads a stated parent cell one way: inside the parameter
+    table's band (:data:`~rietx.crystallography.symmetry.SYMMETRY_LENGTH_RTOL`,
+    :data:`~rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG`) the group's
+    metric is imposed, and past it the cell is refused.  ``how`` says which
+    imposition was used:
+
+    * ``"ties"``: a group named by a symbol, read as its parameter table reads
+      it: a tied length set to its source, a symmetry-fixed angle to its value.
+    * ``"projection"``: a group stated by an operation list, read as the
+      Reynolds average ⟨RᵀGR⟩ over its rotations, the nearest metric the list
+      leaves invariant, which needs no symbol.
+    * ``"unchanged"``: the cell was invariant to round-off
+      (:data:`METRIC_ROUNDOFF`) and is kept as stated, bit for bit.
+
+    ``stated`` and ``read`` are (a, b, c, α, β, γ) in Å and degrees.
+    :attr:`moves` gives each parameter's move in the unit its tolerance is
+    stated in: relative for a length, degrees for an angle.  One lattice stated
+    by its symbol and by its own operation list is accepted and refused alike,
+    and the two cells read differ by at most the drift, each reported here.
+    """
+
+    how: str
+    stated: tuple[float, float, float, float, float, float]
+    read: tuple[float, float, float, float, float, float]
+
+    @property
+    def moves(self) -> dict[str, float]:
+        """Each parameter's move: (read − stated)/stated for a length, read − stated (°) for an angle."""
+        out = {}
+        for i, name in enumerate(_CELL_NAMES):
+            before, after = self.stated[i], self.read[i]
+            out[name] = (after - before) / before if i < 3 else after - before
+        return out
+
+    @property
+    def moved(self) -> bool:
+        """Whether any parameter was moved."""
+        return self.how != "unchanged" and any(v != 0.0 for v in self.moves.values())
+
+    def __str__(self) -> str:
+        if not self.moved:
+            return "the stated cell was kept as stated: its group's metric already held"
+        how = ("its group's ties and fixed angles imposed" if self.how == "ties"
+               else "the Reynolds average over its operations imposed")
+        parts = [f"{name} {move:+.3g}" + ("" if i < 3 else "°")
+                 for i, (name, move) in enumerate(self.moves.items()) if move != 0.0]
+        return (f"the stated cell was read with {how}: " + ", ".join(parts)
+                + " (lengths relative, angles in degrees)")
+
+
+def read_stated_cell(group, cell, *, where: str) -> tuple[np.ndarray, CellReading]:
+    """A cell stated for ``group``, read as that group's: (metric, :class:`CellReading`).
+
+    ``cell`` is (a, b, c, α, β, γ) in Å and degrees.  ``where`` names the cell
+    in a refusal (``"parent.cell"``, ``"cell="``).
+
+    The acceptance band is the parameter table's, read the way the table reads
+    a phase of this group (:func:`~rietx.crystallography.symmetry.
+    check_cell_angles`, :func:`~rietx.crystallography.symmetry.check_cell_ties`
+    on its constraints).  A group stated by an operation list is read through
+    the same constraints, those of its closest tabulated setting
+    (:attr:`~rietx.crystallography.symmetry.OperatorGroup.closest_type`), so a
+    lattice stated by a symbol and by that symbol's own operation list is
+    accepted and refused alike, at every drift.  An operation list whose axes
+    have no tabulated setting has no symbol to agree with and no table that
+    reads it; its band is stated on its operations instead: every cell length
+    within ``SYMMETRY_LENGTH_RTOL`` (relative) of the length of its image under
+    each operation, and every angle within ``SYMMETRY_ANGLE_TOL_DEG`` of the
+    projected cell's.  Past the band a ``ValueError`` names the parameter, the
+    size and the fix.
+
+    Inside the band the group's metric is imposed (:class:`CellReading` says
+    how) unless the cell is already invariant to :data:`METRIC_ROUNDOFF`, and
+    the move is returned with the metric.  Rule 1's first kind: no competent
+    refiner reads a cubic cell typed with a 1e-7 disagreement as non-cubic,
+    and the move is recorded with its size.
+    """
+    from .symmetry import (
+        SYMMETRY_ANGLE_TOL_DEG,
+        SYMMETRY_LENGTH_RTOL,
+        OperatorGroup,
+        _closest_type,
+        cell_constraints,
+        check_cell_angles,
+        check_cell_ties,
+    )
+
+    stated = tuple(float(v) for v in cell)
+    values = dict(zip(_CELL_NAMES, stated, strict=True))
+    g = metric_from_cell(stated)
+    rotations = rotations_of(group)
+    listed = isinstance(group, OperatorGroup)
+    if not listed or _closest_type(group.xyz) is not None:
+        check_cell_angles(group, {n: values[n] for n in ("alpha", "beta", "gamma")})
+        check_cell_ties(group, values, prefix=where.rstrip("=") or None)
+    else:
+        _check_list_band(group, rotations, g, reynolds_average(g, rotations), stated, where,
+                         SYMMETRY_LENGTH_RTOL, SYMMETRY_ANGLE_TOL_DEG)
+    if metric_drift(g, rotations) <= METRIC_ROUNDOFF:
+        return g, CellReading("unchanged", stated, stated)
+    if listed:
+        projected = reynolds_average(g, rotations)
+        return projected, CellReading("projection", stated, _cell_of(projected))
+    cons = cell_constraints(group)
+    for name, src in cons.ties.items():
+        values[name] = values[src]
+    values.update({n: float(v) for n, v in cons.fixed_angles.items()})
+    tied = tuple(values[n] for n in _CELL_NAMES)
+    read = metric_from_cell(tied)
+    left = metric_drift(read, rotations)
+    if left > METRIC_ROUNDOFF:  # pragma: no cover - cell_constraints spans every setting's metric
+        raise RuntimeError(
+            f"{getattr(group, 'xhm', lambda: str(group))()!r}: its ties and fixed angles leave "
+            f"the metric {left:.3g} from "
+            f"invariance under its operations; cell_constraints does not span this setting's "
+            f"metric, which is a bug")
+    return read, CellReading("ties", stated, tied)
+
+
+def reynolds_average(g, rotations) -> np.ndarray:
+    """⟨RᵀGR⟩ over ``rotations``: the nearest metric they leave invariant (a projection)."""
+    g = np.asarray(g, dtype=np.float64)
+    mats = [np.asarray(r, dtype=np.float64) for r in rotations]
+    return sum(r.T @ g @ r for r in mats) / len(mats)
+
+
+def _check_list_band(group, rotations, g, projected, stated, where, length_rtol,
+                     angle_tol) -> None:
+    """The band of an operation list whose axes have no tabulated setting (see :func:`read_stated_cell`)."""
+    lengths = np.sqrt(np.diag(g))
+    for r in rotations:
+        r = np.asarray(r, dtype=np.float64)
+        image = np.sqrt(np.diag(r.T @ g @ r))
+        off = np.abs(image - lengths) / lengths
+        i = int(np.argmax(off))
+        if off[i] > length_rtol:
+            raise ValueError(
+                f"the operations of {group.xhm()!r} carry {where.rstrip('=')} axis "
+                f"{_CELL_NAMES[i]} onto a vector of length {image[i]:.8g} Å, but the cell "
+                f"states {_CELL_NAMES[i]} = {lengths[i]:.8g} Å, off by {off[i]:.3g} relative, "
+                f"{length_rtol:g} allowed. State a cell its operations leave unchanged.")
+    projected = _cell_of(projected)
+    for i in range(3, 6):
+        off = abs(projected[i] - stated[i])
+        if off > angle_tol:
+            raise ValueError(
+                f"the operations of {group.xhm()!r} put {where.rstrip('=')} "
+                f"{_CELL_NAMES[i]} at {projected[i]:.8g}°, but the cell states "
+                f"{stated[i]:.8g}°, off by {off:.6g}°, {angle_tol:g}° allowed. State a cell "
+                f"its operations leave unchanged.")

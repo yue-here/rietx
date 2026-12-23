@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from functools import wraps
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
@@ -132,6 +132,7 @@ from .optimize.least_squares import (
     rechart_outcome,
     run_least_squares,
     stationary_columns,
+    strain_cone_outside,
 )
 from .optimize.qpa import (
     LINEAR_ATTENUATION_BY_SOURCE,
@@ -243,6 +244,7 @@ from .strategy.staged import (
     CLOSING_STAGE_NAME,
     CORRELATION_GUARD,
     PLAN_PRESETS,
+    STRAIN_SEED_PPM,
     RefinementPlan,
     Stage,
     check_guards,
@@ -618,6 +620,10 @@ class _StageHold:
     #: decided before the solve, and unrecoverable after it, when the seeded
     #: row has moved.  ``Stage.seed``'s rows and ``Stage.strain_seed``'s.
     seeded: dict[str, float] = dataclasses.field(default_factory=dict)
+    #: ``StageResult.strain_start_moved`` (WP-2018 C12), riding here for the
+    #: same reason: each DOF of a Stephens block the stage moved onto the
+    #: isotropic ray, at the value the block held when the stage first moved it
+    strain_start_moved: dict[str, float] = dataclasses.field(default_factory=dict)
     #: one :class:`CellReset`, ``(path, solved_value, start_value)``, for
     #: every free cell parameter :func:`reset_cell_runaway` put back this
     #: stage, after either solve — empty on every stage that never leaves the
@@ -6669,6 +6675,8 @@ class Refinement:
                 # what the stage did before the refit stays on its record:
                 # its seeds, what it put back, the Le Bail cycles it ran
                 seeded=first_hold.seeded,
+                strain_start_moved={**hold.strain_start_moved,
+                                    **first_hold.strain_start_moved},
                 # the second solve's own fix finds these already fixed, so
                 # it names none of them (``fixed`` counts what left the free set)
                 fixed=list(dict.fromkeys([*first_hold.fixed, *hold.fixed])),
@@ -6862,43 +6870,66 @@ class Refinement:
         # (between-stage refresh; frozen within the stage); the free-path
         # set lets the compiler allocate FCJ nodes for axial parameters
         # that are about to refine from zero
-        self._write_back(table)
-        # the moment frames are frozen per stage like the rest, and from the
-        # cell this stage starts at: a β the last stage moved leaves the table
-        # reading the moment DOFs in the old frame and the compile building a
-        # new one, two moments by one set of numbers (#598).  So the table
-        # rebuilds its frames from the written-back cell, re-seeds the DOFs to
-        # the same components, and hands the compile those frames.
-        table.reframe_moments(self.structure)
-        new_model = _compile_for(
-            self.structure, self.instrument, data, mode=mode,
-            limits=two_theta_limits,
-            moving_paths=set(table.moving_paths),
-            # eq (7)'s c_w for this stage: frozen onto the model here, with the
-            # hkl list and the windows, because a schedule reweights the
-            # restraints *between* stages and never inside one (WP-1074)
-            restraint_weight_scale=stage.restraint_weight_scale,
-            # the stage's declared window capture slack (WP-1112): the same
-            # frozen-at-compile shape as c_w, and None for every plan that
-            # does not state one
-            window_slack=stage.window_slack_deg,
-            # and the area its windows may drop: the closing stage's own, None
-            # for every declared stage (WP-2002, the sixth round's Q1 and Q2),
-            # which compiles at the declared 2 % by name
-            window_area_tol=recorded_window_tol(window_area_tol),
-            # the split this call decided at its start, so a stage that drove
-            # a half-occupied atom onto a mirror keeps its multiplicity
-            orbit_split=self._orbit_split,
-            # the Lorentzian window tolerance the *plan* scheduled for this
-            # stage (RefinementPlan.stage_lorentz_window_tols), passed in like
-            # ftol because only the plan knows which stage is last; a bank's
-            # alone, _compile_for dropping it on a 2θ pattern (issue #193)
-            lorentz_window_tol=lorentz_window_tol,
-            # the movement slack sized from what this stage frees (WP-2317 R7),
-            # on a stage whose answer a later one refits (_run_stage); a bank's
-            # windows have no such slack, _compile_for dropping it there
-            movement_slack=movement_slack)
-        table.push_moment_frames(new_model)
+        # A caller's Stephens block that starts outside its cone moves onto
+        # the isotropic ray before an LM stage solves, and the move is
+        # recorded (WP-2018 C12, Q7b, ruled by the maintainer 2026-11-17): the
+        # driver holds σ²(M) ≥ 0 only from a start inside, so an outside start
+        # had it fit the block with no cone for the whole plan, silently.
+        # Read on the compiled stage, with the drop's own test, since the
+        # cone is the stage's reflection list; the stage then compiles again,
+        # its windows sized from the block it will start at.
+        strain_moved: dict[str, float] = {}
+        while True:
+            self._write_back(table)
+            # the moment frames are frozen per stage like the rest, and from the
+            # cell this stage starts at: a β the last stage moved leaves the table
+            # reading the moment DOFs in the old frame and the compile building a
+            # new one, two moments by one set of numbers (#598).  So the table
+            # rebuilds its frames from the written-back cell, re-seeds the DOFs to
+            # the same components, and hands the compile those frames.
+            table.reframe_moments(self.structure)
+            new_model = _compile_for(
+                self.structure, self.instrument, data, mode=mode,
+                limits=two_theta_limits,
+                moving_paths=set(table.moving_paths),
+                # eq (7)'s c_w for this stage: frozen onto the model here, with the
+                # hkl list and the windows, because a schedule reweights the
+                # restraints *between* stages and never inside one (WP-1074)
+                restraint_weight_scale=stage.restraint_weight_scale,
+                # the stage's declared window capture slack (WP-1112): the same
+                # frozen-at-compile shape as c_w, and None for every plan that
+                # does not state one
+                window_slack=stage.window_slack_deg,
+                # and the area its windows may drop: the closing stage's own, None
+                # for every declared stage (WP-2002, the sixth round's Q1 and Q2),
+                # which compiles at the declared 2 % by name
+                window_area_tol=recorded_window_tol(window_area_tol),
+                # the split this call decided at its start, so a stage that drove
+                # a half-occupied atom onto a mirror keeps its multiplicity
+                orbit_split=self._orbit_split,
+                # the Lorentzian window tolerance the *plan* scheduled for this
+                # stage (RefinementPlan.stage_lorentz_window_tols), passed in like
+                # ftol because only the plan knows which stage is last; a bank's
+                # alone, _compile_for dropping it on a 2θ pattern (issue #193)
+                lorentz_window_tol=lorentz_window_tol,
+                # the movement slack sized from what this stage frees (WP-2317 R7),
+                # on a stage whose answer a later one refits (_run_stage); a bank's
+                # windows have no such slack, _compile_for dropping it there
+                movement_slack=movement_slack)
+            table.push_moment_frames(new_model)
+            outside = ([b.removesuffix(".microstrain")
+                        for b in strain_cone_outside(new_model, table, table.x0())]
+                       if self._solver == "lm" and not strain_moved else [])
+            moved = (table.move_stephens_onto_ray(
+                outside, stage.strain_seed or STRAIN_SEED_PPM) if outside else {})
+            if not moved:
+                break
+            strain_moved.update(moved)
+            # the block now starts where a seed would have put it: ``seeded``
+            # carries the values written, and the support hold drops the
+            # significance it read at the caller's start (WP-1523)
+            seeded.update({p: table.entries[table._paths[p]].value for p in moved})
+            seeded_phases |= _phases_reached(list(moved), table.column_reach())
         # a Pawley phase beside Rietveld ones carries and starts as a Pawley
         # fit's phases do (WP-2321)
         structure_free = any(cp.mode != "rietveld" for cp in new_model.phases)
@@ -7424,7 +7455,7 @@ class Refinement:
             scale_b_held=dict(scale_b_held),
             width_twins_held=width_twins_held,
             blocked_by_hold=blocked_by_hold, unknown_paths=unknown_paths,
-            fixed=list(fixed), seeded=seeded,
+            fixed=list(fixed), seeded=seeded, strain_start_moved=strain_moved,
             cell_runaway=list(cell_runaway),
             cell_reset=list(cell_reset), collapsed=list(collapsed),
             cell_runaway_unresolved=[(d, list(e)) for d, e in cell_runaway_unresolved],
@@ -8369,6 +8400,7 @@ class Refinement:
                 lebail_settled=hold.lebail_settled,
                 termination=outcome.termination or None,
                 seeded=hold.seeded,
+                strain_start_moved=hold.strain_start_moved,
                 cell_reset=hold.cell_reset, collapsed=hold.collapsed,
                 # checked, trivially: one pattern has no elsewhere
                 unreached_patterns={},
@@ -8787,6 +8819,7 @@ class Refinement:
                 lebail_settled=hold.lebail_settled,
                 termination=outcome.termination or None,
                 seeded=hold.seeded, cell_reset=hold.cell_reset,
+                strain_start_moved=hold.strain_start_moved,
                 collapsed=hold.collapsed,
                 moment_angle_tests=outcome.moment_angle_tests,
                 # read off the model the stage ran on, never off the stage
@@ -9243,7 +9276,10 @@ class Refinement:
         and an esd moves by ×0.71 to ×1.15 in both directions.  The record
         says so in :attr:`~rietx.schemas.results.QuantitativePhaseAnalysis.esd_basis`
         whenever ``scale_cov`` was given.  Without it every esd is ``None``:
-        no covariance was supplied, so none was measured.
+        no covariance was supplied, so none was measured.  A fit's block is
+        ``result.qpa.scale_cov``, in this shape (its ``scale_cov_paths`` name
+        the rows), so ``ref.qpa(data, scale_cov=result.qpa.scale_cov)`` at the
+        fit's values gives the fit's own esds.
 
         ``support_sigma`` and ``conditional_on`` stay ``None`` on every row:
         they are measurements of a fit's answer stage and nothing here made one.
@@ -9630,7 +9666,7 @@ class Refinement:
         elif deliverable == "calibration":
             lines += _calibration_lines(result)
         elif deliverable == "magnetic":
-            lines += _magnetic_lines(result)
+            lines += _magnetic_lines(result, self._fitted_structure())
         elif deliverable == "series":
             # A series deliverable is decided one rank up and this is the
             # honest thing one pattern can say about it: no single fit carries
@@ -9650,6 +9686,13 @@ class Refinement:
                 f"unknown deliverable {deliverable!r}; one of "
                 f"{', '.join(repr(d) for d in DELIVERABLES)}")
         return lines
+
+    def _fitted_structure(self) -> Structure | None:
+        """The structure the last fit ended on, as :meth:`report` reads it
+        (:meth:`_freeze_answer`, taken with every result, history or not), or
+        ``None`` before a fit.  Not ``self.structure``: that is the working
+        state, which a later cancelled fit can have moved on."""
+        return None if self._answer is None else self._answer["structure"]
 
     def _plan_line(self) -> str | None:
         """The ``plan:`` line of :meth:`summary`: the stages the last run ran,
@@ -10254,16 +10297,48 @@ def _calibration_lines(result: RefinementResult) -> list[str]:
     return lines
 
 
-def _magnetic_lines(result: RefinementResult) -> list[str]:
-    """``magnetic``: each site's moment rows (the modulus carries the esd) and
-    what the stages held or turned because a powder average cannot see it."""
+def _magnetic_group_lines(fitted: Structure | None) -> list[str]:
+    """One line per phase that carries a magnetic group, naming it by the BNS,
+    OG and serial numbers stored on ``Phase.magnetic_symmetry``.
+
+    A bare integer is read as the serial (``uni_number``, 1 to 1651), so
+    ``136`` is BNS 21.38 and not the 136.499 of a nuclear P4₂/mnm: this line
+    is where that reading becomes visible.  It projects the stored fields and
+    identifies nothing, so a number nothing recorded (an operator list typed by
+    hand, a magCIF spglib did not match) is said to be absent rather than
+    looked up here.
+
+    ``fitted`` is the structure frozen with the result, so the line describes
+    the fit as the rest of the block does, never the working state."""
+    lines = []
+    for i, phase in enumerate(fitted.phases if fitted is not None else ()):
+        ms = phase.magnetic_symmetry
+        if ms is None:
+            continue
+        numbers = (("BNS", ms.bns_number), ("OG", ms.og_number),
+                   ("serial", ms.uni_number))
+        if all(value is None for _, value in numbers):
+            text = "no BNS, OG or serial number recorded"
+        else:
+            text = ", ".join(f"{name} {'not recorded' if value is None else value}"
+                             for name, value in numbers)
+        lines.append(f"    phases.{i}.magnetic_symmetry: {text}")
+    return lines
+
+
+def _magnetic_lines(result: RefinementResult,
+                    fitted: Structure | None) -> list[str]:
+    """``magnetic``: the group each magnetic phase was fitted in, each site's
+    moment rows (the modulus carries the esd) and what the stages held or
+    turned because a powder average cannot see it."""
+    groups = _magnetic_group_lines(fitted)
     rows = [p for p in result.parameters
             if fnmatch.fnmatchcase(p.path, "phases.*.atoms.*.moment.*")
             or fnmatch.fnmatchcase(p.path, "phases.*.magnetic_lor_*")]
     if not any(".moment." in p.path for p in rows):
-        return ["    moment: none refined on this fit "
-                "(no phases.*.atoms.*.moment.* row)"]
-    lines = [f"    {p}" for p in rows]
+        return groups + ["    moment: none refined on this fit "
+                         "(no phases.*.atoms.*.moment.* row)"]
+    lines = groups + [f"    {p}" for p in rows]
     held = ([p for p in result.stages[-1].held if ".moment." in p]
             if result.stages else [])
     if held:
@@ -10396,9 +10471,12 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                     f"the physical cone.{finding.detail}",
             suggestion="Under solver='trf', refit with the default LM "
                        "driver, which holds σ²(M) ≥ 0 at every reflection, "
-                       "in a joint fit too. It holds the cone only from a "
-                       "start inside it. Under LM, this finding means a stage "
-                       "started the block outside, so restart it from inside. "
+                       "in a joint fit too. A stage that frees the block "
+                       "starts it inside the cone, moving a start outside it "
+                       "onto the isotropic ray (StageResult."
+                       "strain_start_moved). So under LM this finding means "
+                       "no stage freed the block, or a later stage's "
+                       "reflections left the cone: free it in the last stage. "
                        "Either refit "
                        "makes the coefficients "
                        "admissible, not measured, so compare a few starts "
@@ -13134,13 +13212,22 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # not a bound (the bound is params.vector.strain_cap, one tier up).
     # Both say "held at" for a path the answer did not move (WP-2073):
     # the answer's ``moving_paths``, the set the parameter rows were read off.
+    # The suggestion names which hold kept it (the maintainer's follow-up).
+    stopped = _answer_stopped(stage_results)
+    refined = _stages_freed(stage_results)
+
+    def still(path: str) -> str | None:
+        return _still_case(path, table, stopped, refined)
+
     diagnostics = diagnostics + _strain_flag_diagnostics(model, values, structure,
-                                                         set(table.moving_paths))
+                                                         set(table.moving_paths),
+                                                         still=still)
 
     # A crystallite smaller than solved refinements normally report — the size
     # twin of the flag above (bound: params.vector.size_cap, one tier up).
     diagnostics = diagnostics + _size_flag_diagnostics(model, values, structure,
-                                                       set(table.moving_paths))
+                                                       set(table.moving_paths),
+                                                       still=still)
 
     # A refined occupancy past a full site (WP-2002): Atom.occ has no ceiling,
     # so this is what meets one.
@@ -14499,6 +14586,8 @@ def _reader_note_settled(note: Diagnostic, model: AnyCompiledModel) -> bool:
     - a withheld σ (any other note in :data:`_WITHHELD_SIGMA_CODES`): the
       caller assigned a σ.  One whose ``where`` names ``intensity`` also
       doubts the intensity scale, which no σ settles, so it stays.
+    - ``PATTERN_SIGMA_FROM_DENSITY``: the derived σ was set to ``None``, its
+      remedy for channels that hold counts.
     - ``PATTERN_INTENSITY_BASIS_UNKNOWN``: the bank's model carries a declared
       ``intensity_basis``.  The refusal's remedy, ``model_copy``, keeps the
       reader's note on the pattern, and every bank that compiles has passed
@@ -14518,6 +14607,8 @@ def _reader_note_settled(note: Diagnostic, model: AnyCompiledModel) -> bool:
                 and model.sigma_rule.n_nonpositive_excluded == 0)
     if note.code in _WITHHELD_SIGMA_CODES and "intensity" not in note.where:
         return bool(model.sigma_measured)
+    if note.code == "PATTERN_SIGMA_FROM_DENSITY":
+        return not model.sigma_measured
     if note.code == "PATTERN_INTENSITY_BASIS_UNKNOWN":
         return getattr(model, "intensity_basis", None) is not None
     return False
@@ -15930,7 +16021,9 @@ STRAIN_FLAG_WIDTH = 1.5
 
 def _strain_flag_diagnostics(model: CompiledModel, values: dict[str, float],
                              structure: Structure,
-                             moving: set[str] | None = None) -> list[Diagnostic]:
+                             moving: set[str] | None = None, *,
+                             still: Callable[[str], str | None] | None = None,
+                             ) -> list[Diagnostic]:
     """``STRAIN_UNUSUALLY_LARGE`` — a strain past what solved refinements use.
 
     **The upper of two tiers, and the two do different jobs.**  One tier down,
@@ -15967,6 +16060,9 @@ def _strain_flag_diagnostics(model: CompiledModel, values: dict[str, float],
     rule of WP-1076 that a message naming its discriminator makes the claim).
     ``None`` makes no claim about which paths moved and keeps the refined
     wording, which is what a caller with no table has always read.
+    ``still`` says which case kept a path (:func:`_still_case`), and
+    the suggestion names that one; ``None``, or a case it cannot settle, keeps
+    the suggestion naming all three.
     """
     # **Runs on both arms**, and the threshold is one number for
     # both because the quantity is: ``lor_strain`` is a tanθ coefficient in
@@ -15995,7 +16091,8 @@ def _strain_flag_diagnostics(model: CompiledModel, values: dict[str, float],
                          + f" a strain broadening of {width:.4g} deg (FWHM "
                          f"coefficient of tanθ), {width / STRAIN_FLAG_WIDTH:.0f}× "
                          f"the flag threshold of {STRAIN_FLAG_WIDTH}."),
-                suggestion=(_HELD_FLAG_SUGGESTION if held else
+                suggestion=(_HELD_FLAG_SUGGESTIONS[still(path) if still else None]
+                            if held else
                             "Check whether BOUND_HIT fired on the same path. "
                             "If the specimen really is this defective, the "
                             "value stands; this flag changes nothing in the fit."),
@@ -16004,15 +16101,81 @@ def _strain_flag_diagnostics(model: CompiledModel, values: dict[str, float],
 
 
 #: The suggestion the two width flags carry when the flagged path did not move
-#: in the answer (WP-2073).  The message says "held at" once and no more (the
-#: maintainer cut a second sentence that repeated it, 2026-11-17); the
-#: suggestion covers the three ways a path is still: a stage hold
-#: (``StageResult.held``), a user hold (``StageResult.blocked_by_hold``), or no
-#: stage freed it.
-_HELD_FLAG_SUGGESTION = ("If StageResult.held names the path, PHASE_UNCONSTRAINED "
-                         "says why the stage held it; otherwise your hold or the "
-                         "plan kept it, and the value is yours. This flag changes "
-                         "nothing in the fit.")
+#: in the answer (WP-2073), keyed by which way a path is still
+#: :func:`_still_case` established: a stage hold (``StageResult.held``), the
+#: caller's hold (:meth:`Refinement.hold`), a plan that never freed it, or a
+#: plan that refined it and then fixed it (``turn_off``).  The
+#: message says "held at" once and no more (the maintainer cut a second
+#: sentence that repeated it, 2026-11-17).  ``None``, a case the records do not
+#: settle (a tied path, or no stage record), keeps the text naming all three.
+_HELD_FLAG_SUGGESTIONS: dict[str | None, str] = {
+    "stage": ("The answer stage held the path (StageResult.held names it), and "
+              "PHASE_UNCONSTRAINED says why. This flag changes nothing in the fit."),
+    "caller": ("Your hold kept the path (Refinement.hold), so the value is yours. "
+               "This flag changes nothing in the fit."),
+    "plan": ("No stage of the plan left the path free, so the value is the one "
+             "handed in. This flag changes nothing in the fit."),
+    "earlier": ("An earlier stage refined the path and the plan then fixed it "
+                "(StageResult.freed and StageResult.fixed), so the value is that "
+                "stage's. This flag changes nothing in the fit."),
+    None: ("If StageResult.held names the path, PHASE_UNCONSTRAINED says why the "
+           "stage held it; otherwise your hold or the plan kept it, and the value "
+           "is yours. This flag changes nothing in the fit."),
+}
+
+
+def _still_case(path: str, table: ParameterTable,
+                stopped: Iterable[str] | None,
+                refined: Iterable[str] = (),
+                ) -> Literal["stage", "caller", "plan", "earlier"] | None:
+    """Which way a path the answer did not move was kept still
+    (WP-2073, the maintainer's follow-up on #1477).
+
+    Read off the answer's own records, each case by a positive test: the
+    caller's hold is :meth:`ParameterTable.held_by` (the table's register,
+    never the verb's), on the path or on a source its tie follows; a stage hold
+    is the path, or a tie source, among ``stopped``, the columns the **answer
+    stage** held and what each stopped (``StageResult.held`` and
+    ``held_reach``, as :func:`_phase_conditions` reads them); an earlier stage
+    is the path, or a tie source, among ``refined``, what the stages freed
+    (:func:`_stages_freed`), so a strain a later ``turn_off`` fixed is not
+    called handed in; and the plan is
+    what is left for an untied, unheld path once these are excluded, which needs
+    the stage record, so ``stopped`` ``None`` never reads as "plan".  ``None``
+    where the records do not settle it (a locked or tied path the two tests
+    miss, a path not in ``table``): the caller gets the text naming all three.
+    """
+    entry = next((e for e in table.entries if e.path == path), None)
+    if entry is None or entry.locked:
+        return None
+    sources = {path, *(s for s, _ in entry.tie.terms)} if entry.tie else {path}
+    if any(table.held_by(q) == "caller" for q in sources):
+        return "caller"
+    if stopped is None:
+        return None
+    if not sources.isdisjoint(stopped):
+        return "stage"
+    if not sources.isdisjoint(refined):
+        return "earlier"
+    if entry.tie is None and not entry.held:
+        return "plan"
+    return None
+
+
+def _answer_stopped(stage_results: list[StageResult] | None) -> set[str] | None:
+    """The paths the answer stage held: its ``held`` columns and every tied
+    entry each stopped (``held_reach``), for :func:`_still_case`; ``None``
+    with no stage record."""
+    if not stage_results:
+        return None
+    last = stage_results[-1]
+    return {*last.held, *(q for reach in last.held_reach.values() for q in reach)}
+
+
+def _stages_freed(stage_results: list[StageResult] | None) -> set[str]:
+    """Every column any stage refined (``StageResult.freed``, which leaves out
+    what the stage held), for :func:`_still_case`."""
+    return {q for sr in stage_results or () for q in sr.freed}
 
 
 def _sqrt_or_none(variance: float | None) -> float | None:
@@ -16214,7 +16377,9 @@ def _unsupported_body_advice(table: ParameterTable, bbase: str,
 
 def _size_flag_diagnostics(model: CompiledModel, values: dict[str, float],
                            structure: Structure,
-                           moving: set[str] | None = None) -> list[Diagnostic]:
+                           moving: set[str] | None = None, *,
+                           still: Callable[[str], str | None] | None = None,
+                           ) -> list[Diagnostic]:
     """``SIZE_UNUSUALLY_SMALL`` — a crystallite past what solved refinements use.
 
     The size twin of :func:`_strain_flag_diagnostics`, and the two do the same
@@ -16291,7 +16456,8 @@ def _size_flag_diagnostics(model: CompiledModel, values: dict[str, float],
                          f"2 nm a crystallite is a few unit cells, and "
                          f"broadened Bragg peaks may not describe its pattern "
                          f"(the Debye scattering equation does)."),
-                suggestion=(_HELD_FLAG_SUGGESTION if held else
+                suggestion=(_HELD_FLAG_SUGGESTIONS[still(path) if still else None]
+                            if held else
                             "Check whether BOUND_HIT fired on the same path. "
                             "If the specimen really is this small, the value "
                             "stands; this flag changes nothing in the fit."),
