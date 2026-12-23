@@ -1775,13 +1775,12 @@ def set_width_tangent(models: list[CompiledModel],
     (:func:`gaussian_width_inequalities`), and the columns must agree with each
     other about the slope or the step along a held row predicts nothing.
 
-    **A lone column keeps the forward difference.**  It has nothing to disagree
-    with: a wrong slope there is a wrong step length, which the damping
-    corrects, so no fit stalls.  The tangent has a cost there.  Every shipped
-    plan with a width stage of its own frees W first and alone, at a time when
-    a fit started from a poor cell may not have found its peaks.  On simulated
-    LaB₆ with the cell 2 % low the tangent in that stage found them on 324 of
-    400 noise draws, against 338 without it and 336 under this rule (WP-2317).
+    **A lone column keeps the forward difference.**  It has no other column to
+    disagree with, and with U and V at zero every reflection's Γ_G² is one
+    number, so the tangent's floor never acts and the two slopes differ by
+    3e-5 of themselves at most.  Whether this form finds the peaks of a poor
+    start more often than the tangent in every stage is still being measured
+    (WP-2317, 2026-12-23, 3rd session).
 
     Read off the free set at the solve, after the stage's holds, and fixed
     until the next one.
