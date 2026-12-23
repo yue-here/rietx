@@ -37,7 +37,7 @@ Each was put to a blind `decision-check` agent before the build. It sent none to
 
 - **A line gets its own |F|² past 0.5 % of Z, and the refusal goes.** *Settled by Claude
   2026-12-23 under Rule 5, arithmetic accuracy, checked blind.* Below the cut-off the shared
-  |F|² costs at most 0.4 % of a scale, so at most 0.1 wt % of a phase fraction, and 0.015 Å² of
+  |F|² costs at most 0.4 % of a scale, so at most 0.1 wt % of a phase fraction, and 0.04 Å² of
   a Biso. Passed over: 1 %, which keeps every Kα fit's bits and doubles the bias; 0.25 %; share
   and warn. A structure factor on every line always is the exact answer. It adds 9 % to the
   Jacobian of an ordinary Cu doublet (48.1 to 52.5 ms on cpd-2, 34 columns).

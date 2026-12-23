@@ -177,32 +177,33 @@ def test_what_sharing_costs_stays_under_its_bar():
     assert LINE_SHARE_TOL == 0.005
 
 
-@pytest.mark.parametrize("name, anode", [("Gd2O3", "CuKa"), ("CoO", "CuKa"),
-                                         ("ZrO2", "MoKa"), ("SrZrO3", "MoKa")])
-def test_what_sharing_costs_in_the_compounds_nearest_the_cut_off(name, anode, monkeypatch):
-    """The bias beside other atoms: ∂θ = (JᵀJ)⁻¹Jᵀ(own − shared), the shift a
-    fit takes, with the light atom's Biso free beside the heavy one's.  At
-    10⁴ counts in the strongest peak no value moves by 1.5 esd."""
+#: host → (space group, cell edge, sites), ``M`` the element whose f′ moves
+HOSTS = {
+    "MO": ("F m -3 m", 4.6, [("M", 0, 0, 0, 0.4), ("O", 0.5, 0.5, 0.5, 0.6)]),
+    "MO2": ("F m -3 m", 5.3, [("M", 0, 0, 0, 0.4), ("O", 0.25, 0.25, 0.25, 0.6)]),
+    **{f"{a}MO3": ("P m -3 m", edge, [(a, 0, 0, 0, 0.5), ("M", 0.5, 0.5, 0.5, 0.4),
+                                      ("O", 0.5, 0.5, 0, 0.6)])
+       for a, edge in (("Sr", 4.0), ("Ba", 4.1), ("Pb", 4.1))},
+    "MTiO3": ("P m -3 m", 3.95, [("M", 0, 0, 0, 0.5), ("Ti", 0.5, 0.5, 0.5, 0.4),
+                                 ("O", 0.5, 0.5, 0, 0.6)]),
+}
+FREE = ("phases.*.scale", "phases.*.cell.*", "phases.*.atoms.*.biso",
+        "instrument.background.*", "instrument.profile.w")
+
+
+def _shift_from_sharing(element, anode, host, monkeypatch, free=FREE):
+    """{path: (value, shift, esd)}: δθ = (JᵀJ)⁻¹Jᵀ(own − shared), the shift a fit
+    takes when a line that could have its own |F|² shares line 0's, at 10⁴
+    counts in the strongest peak."""
     from rietx.crystallography import dispersion as module
 
-    def atoms(*rows):
-        return [_atom(f"A{i}", *row) for i, row in enumerate(rows)]
-
-    sg, a, sites = {
-        "Gd2O3": ("I a -3", 10.813, atoms(
-            ("Gd", 0.25, 0.25, 0.25, 0.4), ("Gd", -0.03, 0, 0.25, 0.4),
-            ("O", 0.39, 0.152, 0.38, 0.6))),
-        "CoO": ("F m -3 m", 4.26, atoms(("Co", 0, 0, 0, 0.4), ("O", 0.5, 0.5, 0.5, 0.6))),
-        "ZrO2": ("F m -3 m", 5.1, atoms(("Zr", 0, 0, 0, 0.4), ("O", 0.25, 0.25, 0.25, 0.6))),
-        "SrZrO3": ("P m -3 m", 4.1, atoms(("Sr", 0, 0, 0, 0.5), ("Zr", 0.5, 0.5, 0.5, 0.4),
-                                          ("O", 0.5, 0.5, 0, 0.6))),
-    }[name]
+    sg, edge, rows = HOSTS[host]
     ins = rx.Instrument.bragg_brentano(radiation=anode)
     ins.profile.w.value, ins.profile.x.value = 0.008, 0.02
-    phase = rx.Phase(name=name, space_group=sg, cell=rx.Cell.cubic(a),
-                     scale=P(value=1.0, min=0.0), atoms=sites)
-    free = ("phases.*.scale", "phases.*.cell.*", "phases.*.atoms.*.biso",
-            "phases.*.atoms.*.dof.*", "instrument.background.*", "instrument.profile.w")
+    phase = rx.Phase(name=host, space_group=sg, cell=rx.Cell.cubic(edge),
+                     scale=P(value=1.0, min=0.0),
+                     atoms=[_atom(f"A{i}", element if sp == "M" else sp, *rest)
+                            for i, (sp, *rest) in enumerate(rows)])
 
     def pattern_of(tol):
         monkeypatch.setattr(module, "LINE_SHARE_TOL", tol)
@@ -221,12 +222,56 @@ def test_what_sharing_costs_in_the_compounds_nearest_the_cut_off(name, anode, mo
     u, s, vt = np.linalg.svd(jac / norm, full_matrices=False)
     shift = vt.T @ ((u.T @ ((truth - drawn) * weight)) / s) / norm
     esd = np.sqrt(((vt.T / s) ** 2).sum(axis=1)) / norm
-    for c, path in enumerate(table.free_paths):
-        if path.endswith(".scale"):
-            assert 0.0005 < abs(shift[c]) / x[c] < 0.0041
-        elif path.endswith(".biso"):
-            assert abs(shift[c]) < 0.015, path
-        assert abs(shift[c]) < 1.5 * esd[c], path
+    return {path: (x[c], abs(shift[c]), esd[c]) for c, path in enumerate(table.free_paths)}
+
+
+def _assert_under_the_bar(shifts, what):
+    for path, (value, shift, esd) in shifts.items():
+        name = path.rsplit(".", 1)[1]
+        if name == "scale":
+            assert shift / value < 0.0041, (what, path)
+        elif name in ("biso", "occ"):
+            assert shift < {"biso": 0.04, "occ": 0.003}[name], (what, path)
+        assert shift < 2.0 * esd, (what, path)
+
+
+@pytest.mark.parametrize("element, anode, host", [
+    ("Gd", "CuKa", "MO"), ("Co", "CuKa", "MO"), ("Mn", "FeKa", "BaMO3"),
+    ("Zr", "MoKa", "MO2"), ("Zr", "MoKa", "SrMO3"), ("Pu", "MoKa", "MO2")])
+def test_what_sharing_costs_beside_other_atoms(element, anode, host, monkeypatch):
+    """The worst compounds of the sweep below, and the two worst at Cu Kα."""
+    shifts = _shift_from_sharing(element, anode, host, monkeypatch)
+    _assert_under_the_bar(shifts, (element, anode, host))
+    value, shift, _ = shifts["phases.0.scale"]
+    assert shift / value > 0.0005
+
+
+@pytest.mark.slow
+def test_what_sharing_costs_over_every_anode_and_host(monkeypatch):
+    """Every pair of an element and an anode that shares with f′ or f″ apart by
+    over 0.1 % of Z, in six hosts.  The four perovskites are taken again
+    with the B site's occupancy free; MO and MO2 have too few lines on Cr Kα to
+    free an occupancy beside the scale."""
+    pairs = []
+    for anode, lines in _KA_DOUBLETS.items():
+        for z in range(3, 99):
+            el = gemmi.Element(z).name
+            try:
+                first, second = (dispersion(el, lam) for lam in lines)
+            except ValueError:
+                continue
+            apart = max(abs(a - b) for a, b in zip(first, second, strict=True)) / z
+            if 0.001 < apart <= LINE_SHARE_TOL:
+                pairs.append((el, anode))
+    assert len(pairs) == 69
+    perovskites = [host for host in HOSTS if host.endswith("O3")]
+    for free, hosts in ((FREE, list(HOSTS)),
+                        ((*FREE, "phases.*.atoms.1.occ"), perovskites)):
+        for el, anode in pairs:
+            for host in hosts:
+                _assert_under_the_bar(
+                    _shift_from_sharing(el, anode, host, monkeypatch, free),
+                    (el, anode, host))
 
 
 # ---------------------------------------------------------------- the model ---

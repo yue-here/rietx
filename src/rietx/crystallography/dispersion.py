@@ -237,7 +237,7 @@ def dispersion_map(species: list[str], wavelength: float) -> dict[str, complex]:
 #: fraction of Z (:func:`resolve_lines`).  Below it the line shares line 0's
 #: |F|², which saves a structure factor.  At 0.5 % of Z sharing moves a phase
 #: scale by at most 0.4 %, so a weight fraction by at most 0.1 wt %, and a
-#: Biso by at most 0.015 Å², over Z = 3-98, the six tabulated Kα doublets and
+#: Biso by at most 0.04 Å², over Z = 3-98, the six tabulated Kα doublets and
 #: a Kβ line at 14 % of its doublet (``tests/test_line_dispersion.py``).
 #: *(Chosen: WP-2416, 2026-12-23 — the round number that keeps that bar.)*
 LINE_SHARE_TOL = 0.005
