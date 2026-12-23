@@ -58,8 +58,8 @@ print([d.code for d in bent.diagnostics if d.code.startswith("PARAMETRIC")])
 
 # guide: held start
 WATCHED = ("PARAMETRIC_FORM_REJECTED", "VARIABLE_NOT_FREED")
-variables = {"a0": rx.Parameter(value=4.16, vary=True),
-             "a1": rx.Parameter(value=0.0)}  # vary=False, the default
+variables = {"a0": rx.Parameter(value=4.16),
+             "a1": rx.Parameter(value=0.0, vary=False)}  # fixed
 formula = rx.ParametricEquation(name="a", target="phases.0.cell.a", basis="expression",
                                 expression="a0 + a1*(T - 600)")
 held = rx.refine_joint(patterns, starting_model()[0], [starting_model()[1] for _ in patterns],
@@ -109,9 +109,7 @@ assert f"{held.statistics.rwp:.3f}" == "0.568" and f"{result.statistics.rwp:.3f}
 assert held.parametric[1].term == "a1" and held.parametric[1].esd is None
 assert held.parametric[1].value == 0.0
 assert [d.code for d in held.diagnostics if d.code in WATCHED] == [
-    "PARAMETRIC_FORM_REJECTED", "VARIABLE_NOT_FREED"]
-rejected = next(d for d in held.diagnostics if d.code == "PARAMETRIC_FORM_REJECTED")
-assert rejected.suggestion.startswith("No stage freed vars.a1")
+    "PARAMETRIC_FORM_REJECTED"]
 # A line on a B that no stage of mccusker_default frees: both coefficients keep
 # their starts, with no esd, while the cell line refines; VARIABLE_NOT_FREED says so.
 b_rows = [c for c in unreached.parametric if c.equation == "b"]

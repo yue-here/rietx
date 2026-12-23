@@ -40,9 +40,3 @@ export function unitText(unit: string): string {
 export function shortTitle(title: string): string {
   return title.replace(/ broadening$/, "");
 }
-
-/** A plan's name as it stands inside `Staged (…)`: a title's own brackets
- *  become a comma, so the line closes one bracket and not two. */
-export function bracketed(name: string): string {
-  return name.replace(/ \(([^()]*)\)$/, ", $1");
-}

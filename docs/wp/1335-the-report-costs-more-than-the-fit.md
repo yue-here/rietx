@@ -1,6 +1,6 @@
 # WP-1335 — the report costs more than the fit
 
-Milestone: unscheduled · Status: 🔄 2026-11-02 — PR #1346 cut a stage report's cost by a third, bit-identically; no further cut (2026-11-02 rulings entry); a joint fit's `stage_reports=` remains
+Milestone: unscheduled · Status: 🔄 2026-12-23 — PR #1346 cut a stage report's cost by a third, bit-identically; no further cut of the stage reports (2026-11-02 rulings entry); a joint fit's `stage_reports=` is not built (settled 2026-11-23, PR #1364); the strain extraction's growth remains
 Track: A long run is not one fit
 Depends on: —
 Priority: P2 2026-12-08 — was P3 (cost only, no user at the wall): the maintainer met the strain extraction's n_refl² growth on a large cell, where a report reaches minutes and a 4 GB design (WP-2347's Inherited entry)
@@ -121,6 +121,43 @@ every fit of a multi-hundred-pattern batch because it seemed the diligent
 choice.
 
 ### Inherited
+
+- **From WP-2004 (2026-12-23): the Le Bail gap now runs until its ratio settles, and a cheaper
+  Newton step would pay for it.** The gap costs 0.03-5 s on the standards, 7-16 s at 1 100
+  reflections and 66-73 s at 2 900, where the rest of the report costs about 123 s (Windows, loaded).
+  - *The stop.* It ends once the solve predicts under 0.1 % of the ratio still to gain, three
+    iterations running (`report.schemas.LEBAIL_GAP_TOL`, `model.forward.LEBAIL_MISFIT_STREAK`). A
+    Le Bail stage's own stop took 187-250 s at 2 900 reflections for a ratio at most 0.44 % away.
+    A tighter setting buys little: at 0.02 % the ratio still stops up to 0.39 % low, because the
+    prediction itself reads low there.
+  - *Where it goes.* On fluorapatite about 65 % of the solve is the sparse product that builds the
+    Hessian, in `model/forward._newton_partition`. A dense BLAS product, timed in a scratch copy,
+    takes fluorapatite from 1.9 to 0.8 s and gives the same ratio to 8 decimals. It is slower
+    where the matrix is sparse (LaMnO₃ at 3 % nonzero: 0.13 to 0.6 s; NAC at 11 %: 0.12 to 0.17 s),
+    so it needs a choice on density. It would move the rounding of every Le Bail fit.
+  - *A start from the Rietveld intensities* reaches the same ratio in 6-17 cycles where the flat
+    start takes 8-28 (NAC, corundum, fluorapatite, cpd-1c). It saves up to a third of the time.
+  - *Against the rest of the report, before that stop* (2026-12-23, Windows, four BLAS threads, a
+    loaded machine; one simulated P 2₁2₁2₁ phase). The gap, then the rest: 0.2 and 1.8 s at 294
+    reflections, 7 and 16 s at 1 030, 93 and 193 s at 2 608. The gap was the dearer half in two cases:
+    186 and 123 s at 2 904 reflections, and 12 and 8 s at 616 with a Lorentzian size width of 0.3°.
+  - *The start from the Rietveld intensities was tried and not taken.* On one BLAS thread it takes
+    66-95 % of the flat start's processor time on six of these patterns, and the ratio agrees to 6
+    parts in 10⁴ or better. The number of cycles can go up: 833 against 745 at 2 608 reflections. So
+    the product that builds the Hessian is the larger saving.
+  - *Cancel.* `fit(stage_reports=True, cancel=...)` reads no token while a stage report is built, so
+    a stop request waits for the whole report. `lebail_update` takes a `check`; `build_report` passes
+    none. Read in the code, not timed.
+- **From WP-2348 (2026-12-09): the strain arm's solve is right first, and its fixture is
+  here.** `_strain_errors` now runs one to four *shared* steps (one Λ and one amplitude
+  for the phase, a two-column solve) before the four per-reflection solves, and every
+  step sits in a halve-or-double trust region. A shared step costs a column build and no
+  dense solve. A faster per-reflection solve (#2104's split by overlap cluster, or any
+  other) is checked against `tests/test_strain_arm_planted.py`: its six rows name h00
+  broadest or abstain, and the two 50° rows (1 146 and 1 154 reflections used, 59-72 s for
+  the arm alone on darwin arm64 under load) are `slow`. Equilibrating the columns before
+  the `rcond` cut was measured there and made the extraction worse (ΔΛ to −617 at 50°
+  with the profile held), so the cut's scaling is not the lever.
 
 - **From WP-2347 (2026-12-08): the strain extraction's solves grow as
   n_refl^2.6, and the report's misfit twin evaluates over windows a third of
@@ -365,6 +402,13 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
   platform, never as a figure.
 
 ## Handover log
+
+- **2026-12-23** — PR #1364 merged as `a4aae64d5` and changes text only: `JointRefinement.fit`'s
+  docstring, `reference/joint.md` and WP-2028's non-goal now say the report's cost is this WP's
+  open work. Nothing got faster. Entry from the 2026-12-23 merge round, docs only. A joint fit's
+  `stage_reports=` stays unbuilt under the settlement of 2026-11-23, and it reopens when someone
+  asks for a joint fit's stage trajectory. *Next:* the strain extraction's growth with the
+  reflection count (`### Inherited`, 2026-12-08), after PR #2123, which edits the same solve.
 
 - **2026-11-02** (rulings, PR #1349) — The stage reports' cost is not
   cut further. The two cuts left were fewer Gauss-Newton steps in the

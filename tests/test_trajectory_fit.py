@@ -92,10 +92,11 @@ def test_a_nonlinear_equation_recovers_its_own_truth():
     assert fit.chi2 < 1e-12 and fit.converged
 
 
-def test_a_held_variable_stays_and_carries_no_esd():
+@pytest.mark.parametrize("vary", [None, False])
+def test_a_held_variable_stays_and_carries_no_esd(vary):
     fit = rx.fit_trajectory(_series(), PATH, "a0 + k*(x - x0)",
                             {"a0": _free(4.16), "k": _free(0.0),
-                             "x0": rx.Parameter(value=600.0)})
+                             "x0": rx.Parameter(value=600.0, vary=vary)})
     held = fit.variables[2]
     assert (held.name, held.value, held.vary) == ("x0", 600.0, False)
     assert held.esd is None and held.esd_unscaled is None and held.at_bound is None

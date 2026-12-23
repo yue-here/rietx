@@ -118,7 +118,7 @@ from ..model.profiles.caglioti import (
     lorentzian_negative_above,
 )
 from ..params.vector import background_parameters, extra_component_parameters
-from ..schemas.common import Diagnostic, Parameter
+from ..schemas.common import Diagnostic, Parameter, leave_to_plan
 from ..schemas.instrument import (
     TCHZ_BOUNDS,
     BackgroundChebyshev,
@@ -348,6 +348,10 @@ def _read_document(doc: dict, diags: list[Diagnostic]) -> Recipe:
     _decline_dispersion_off_table(instrument, structure, diags)
     _seed_scales(structure, instrument, pattern, limits, diags)
     plan = _read_plan(payload, structure, instrument, diags)
+    # the recipe's flags are its plan now, which names each flagged path; on the
+    # model they would read as the caller's own settings (WP-2341)
+    leave_to_plan(structure)
+    leave_to_plan(instrument)
 
     _refuse_single_peak_fitting(payload, diags)
 
@@ -1732,10 +1736,14 @@ def write_recipe_tables(refinement, out_dir: str | Path, *,
     ``dummy.gpx`` and ``dummy.lst`` are GSAS-II artefacts, and a project in
     this package is a ``.rex`` directory (:class:`rietx.Project`).
     """
+    from ..schemas.results import require_two_theta_grid
+
     result = getattr(refinement, "result_", None)
     if result is None:
         raise RuntimeError(
             "write_recipe_tables needs a finished refinement: call fit() first")
+    # before any file is written: a bank's peak list has no 2θ to write
+    require_two_theta_grid(result, "write_recipe_tables()")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     names = phase_names or {}

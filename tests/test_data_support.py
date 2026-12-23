@@ -500,7 +500,8 @@ def nac_extractions():
     out = {}
     for mode in ("lebail", "pawley"):
         ref = Refinement(structure, instrument, history=False)
-        result = ref.fit(data, mode=mode, two_theta_limits=_NAC_LIMITS,
+        result = ref.fit(data, mode=mode, plan="mccusker_default",
+                         two_theta_limits=_NAC_LIMITS,
                          telemetry=False)
         assert result.status == "converged"
         out[mode] = (ref, data, result)
@@ -558,7 +559,8 @@ def test_every_fitted_number_is_identical_without_the_shells(monkeypatch):
 
     def fit():
         result = Refinement(structure, instrument, history=False).fit(
-            data, mode="lebail", two_theta_limits=_NAC_LIMITS, telemetry=False)
+            data, mode="lebail", plan="mccusker_default",
+            two_theta_limits=_NAC_LIMITS, telemetry=False)
         dump = result.model_dump(mode="json")
         dump.pop("provenance", None)
         shells = dump["data_support"].pop("shells")

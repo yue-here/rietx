@@ -306,6 +306,7 @@ def test_the_flag_names_the_phase_and_the_value():
     assert d.where == ["phases.0.lor_strain"]
     assert d.value == pytest.approx(2.2e5)
     assert "mayenite" in d.message and "2.2e+05" in d.message
+    assert "146667× the flag threshold of 1.5" in d.message   # 2.2e5 / 1.5
     assert "BOUND_HIT" in d.suggestion
     assert d.level == "warning"
 

@@ -69,8 +69,9 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
     ``expression`` is text in the expression grammar (``reference/expressions.md``)
     for the value of ``path`` at each pattern.  Its free names are the
     ``variables``, each an :class:`~rietx.schemas.common.Parameter` whose
-    ``value`` is the start, ``vary`` whether it is fitted, and ``min``/``max``
-    its bounds, and the columns of ``coordinates``.  The table is the one
+    ``value`` is the start, ``vary=True`` fits it (``False`` or unset holds it,
+    as in a fit with no plan), and ``min``/``max`` its bounds, and the columns
+    of ``coordinates``.  The table is the one
     :func:`rietx.refine_joint` takes: one row per pattern of the series, in
     the order passed.  Without it the series axis is the one coordinate, named
     ``x`` (:attr:`SeriesResult.x`, the given coordinate or the pattern index).

@@ -26,6 +26,7 @@
   import SpaceGroup from "../SpaceGroup.svelte";
   import { api } from "../api";
   import Browse from "./Browse.svelte";
+  import ReadNotes from "./ReadNotes.svelte";
   import {
     PRESET_FIELDS,
     PRESET_TITLES,
@@ -51,15 +52,19 @@
     type NewPhase,
   } from "../lib/wizard";
   import { tip } from "../lib/keys";
+  import type { HelpCorpus } from "../lib/help";
+  import { shortNotes } from "../lib/readnotes";
 
   let {
     capabilities = null,
+    corpus = null,
     busy = false,
     say = (_line: string) => {},
     onclose = () => {},
     onopened = async (_doc: any) => {},
   }: {
     capabilities?: any;
+    corpus?: HelpCorpus | null;
     busy?: boolean;
     say?: (line: string) => void;
     onclose?: () => void;
@@ -270,6 +275,27 @@
 
 <svelte:window onkeydown={keydown} onclick={away} />
 
+<!-- a reader's whole notes, one paragraph each -->
+{#snippet readerSaid(notes: any[])}
+  {#each notes as note (note.code + note.message)}
+    <p class={note.level === "error" ? "bad" : note.level === "warning" ? "warn" : "muted"}>
+      <span class="mono">{note.code}</span> {note.message}
+    </p>
+  {/each}
+{/snippet}
+
+<!-- what reading a CIF or an instrument file changed: nothing where it changed
+     nothing (Yue, 2026-12-23) -->
+{#snippet fileNotes(notes: any[] | undefined, structure: any = null)}
+  {#if notes?.length}
+    <ReadNotes lines={shortNotes(notes, corpus, structure)} />
+    <details>
+      <summary class="muted" title="Show or hide what the reader changed">How the file was read</summary>
+      {@render readerSaid(notes)}
+    </details>
+  {/if}
+{/snippet}
+
 <div class="backdrop">
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="np-title"
     bind:this={dialog}>
@@ -323,6 +349,7 @@
               <span class="muted">of {scanCount(wiz.pattern)} in this file</span>
             </label>
           {/if}
+          <ReadNotes lines={shortNotes(wiz.pattern.diagnostics, corpus)} />
           <details>
             <summary class="muted" title="Show or hide the reader's settings">How the file was read</summary>
             <p class="muted">
@@ -341,11 +368,7 @@
                     title="Set this for the reader. The file is read again." />
               </label>
             {/each}
-            {#each wiz.pattern.diagnostics ?? [] as note (note.code + note.message)}
-              <p class={note.level === "error" ? "bad" : note.level === "warning" ? "warn" : "muted"}>
-                <span class="mono">{note.code}</span> {note.message}
-              </p>
-            {/each}
+            {@render readerSaid(wiz.pattern.diagnostics ?? [])}
           </details>
         {/if}
       </div>
@@ -368,6 +391,9 @@
           </div>
           {#if phase.kind === "cif" && (phase.preview.phases?.length ?? 0) > 1}
             <p class="muted">and {phase.preview.phases.length - 1} more phase(s) in this file</p>
+          {/if}
+          {#if phase.kind === "cif"}
+            {@render fileNotes(phase.preview.diagnostics, phase.preview.structure)}
           {/if}
           {#if phase.kind === "cif" && phase.preview.aniso_available}
             <label class="inline">
@@ -456,6 +482,7 @@
               >{instrumentOpen ? "Done" : "Change…"}</button>
           {/if}
         </div>
+        {#if wiz.instrument}{@render fileNotes(wiz.instrument.diagnostics)}{/if}
         {#if wiz.source === "header" && !wiz.instrument && wiz.pattern?.instrument_hint?.why}
           <p class="muted">{wiz.pattern.instrument_hint.why}</p>
         {/if}

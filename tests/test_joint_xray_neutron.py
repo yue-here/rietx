@@ -117,7 +117,7 @@ def mnf2() -> rx.Phase:
                      gamma=P(value=90.0)),
         scale=P(value=1.0, min=0.0, transform="softplus"),
         atoms=[atom("Mn", (0.0, 0.0, 0.0),
-                    Moment.from_values((0.0, 0.0, 4.6), "Mn2+", vary=True)),
+                    Moment.from_values((0.0, 0.0, 4.6), "Mn2+")),
                atom("F", (0.3050, 0.3050, 0.0))],
         magnetic_symmetry="136.499")
 

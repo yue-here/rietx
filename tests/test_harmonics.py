@@ -181,8 +181,9 @@ def test_harmonic_wavelength_is_derived_never_stored():
     src.wavelength.value = 3.0
     assert [line.wavelength.value for line in src.lines] == [3.0, 1.5, 1.0]
     # and a derived line is never free: it is λ/n by construction, so a second
-    # free handle on it would be a second name for one number
-    assert [line.wavelength.vary for line in src.lines] == [False, False, False]
+    # free handle on it would be a second name for one number; the fundamental
+    # read from a bare number is left to the plan (WP-2341)
+    assert [line.wavelength.vary for line in src.lines] == [None, False, False]
 
 
 def test_harmonic_weight_is_the_stored_parameter_by_reference():
@@ -231,21 +232,20 @@ def test_duplicate_orders_are_refused_naming_the_flat_direction():
                       harmonics=[Harmonic(order=2), Harmonic(order=2)])
 
 
-def test_xray_harmonics_are_refused_naming_dispersion_and_the_way_round():
+def test_xray_harmonics_are_refused_naming_the_way_round():
     """The refusal has to say *why*, or it is pydantic's 'extra inputs'."""
     with pytest.raises(ValueError) as exc:
         Source(lines=[EmissionLine(wavelength=1.5406)], harmonics=[Harmonic(order=2)])
     msg = str(exc.value)
-    assert "f'" in msg                       # names the shared quantity
-    assert "1 % of Z" in msg                 # names the guard that would fire
-    assert "neutron source" in msg           # names the supported route
-    assert "dispersion = None" in msg        # names the X-ray route that works
+    assert "plain EmissionLine in source.lines" in msg   # the route that works
+    assert "HARMONIC_FRACTION" in msg                    # and what it forgoes
 
 
 def test_the_xray_escape_route_the_refusal_names_actually_works():
     """A λ/2 line declared by hand, with f real, is admissible and exact.
 
     The refusal points at this; if it did not work the message would be wrong.
+    WP-2416 gives such a line its own |F|², so dispersion may stay on too.
     With ``dispersion=None`` there is nothing wavelength-dependent left in the
     structure factor, so one |F|² serves both lines exactly.
     """

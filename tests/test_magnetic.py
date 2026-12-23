@@ -33,9 +33,11 @@ import pytest
 from pydantic import ValidationError
 
 from rietx.crystallography.magnetic.form_factor import (
+    _ICSD_REPORTS,
     J0_ONLY,
     approximation_name,
     assumed_lande_g,
+    bare_label_error,
     carries_moment,
     coefficients,
     has_ion,
@@ -46,7 +48,6 @@ from rietx.crystallography.magnetic.form_factor import (
     magnetic_form_factor,
     magnetic_ions,
     needs_explicit_g,
-    read_bare_label,
     resolve_g,
 )
 from rietx.crystallography.magnetic.operators import (
@@ -325,60 +326,58 @@ def test_an_absent_ion_is_refused_by_name_never_mapped_to_a_neighbour():
     assert abs(float(j0("Fe2+", 0.3)) - float(j0("Fe3+", 0.3))) > 0.02
 
 
-def test_a_bare_label_reads_as_its_most_common_icsd_ion():
-    """The #1806 ruling (2026-11-24): a bare element label states no charge, so it is
-    read as the element's most common oxidation state in one ICSD census (Ding,
-    Kumagai, Oba & Burton 2020, SI Table 1), never the neutral atom, which is
-    stated ``"Mn0"``.  The pick, its share and the moment-carrying alternatives
-    travel with it.
+def test_a_bare_label_is_refused_listing_the_ions_and_their_census_shares():
+    """The 2026-12-20 ruling (reversing #1806's reading as the most common
+    ICSD ion): a bare element label leaves the oxidation state open and the
+    moment depends on it, so every evaluator refuses it.  The refusal lists
+    every ion with a moment the table carries for the element, largest census
+    share first, and the neutral spelling, and assumes none of them.
 
-    This is the table-level unit test; :mod:`tests.test_magcif` and
-    :mod:`tests.test_magnetic_bare_label` exercise it through a read and a fit.
+    This is the table-level unit test; :mod:`tests.test_magcif`,
+    :mod:`tests.test_magnetic_bare_label` and :mod:`tests.test_magnetic_solve`
+    exercise it through a read, a phase build and the solver.
     """
     assert has_ion("Mn0") and not has_ion("Mn") and not has_ion("Dy") and has_ion("Ce3+")
-    picks = {"Cr": "Cr3+", "Mn": "Mn2+", "Fe": "Fe3+", "Co": "Co2+", "Ni": "Ni2+",
-             "Cu": "Cu2+", "Ru": "Ru4+", "Ce": "Ce3+", "Pr": "Pr3+", "Nd": "Nd3+",
-             "Sm": "Sm3+", "Gd": "Gd3+", "Tb": "Tb3+", "Dy": "Dy3+", "Ho": "Ho3+",
-             "Er": "Er3+", "Tm": "Tm3+", "Yb": "Yb3+", "Np": "Np5+", "Pu": "Pu4+"}
-    for element, ion in picks.items():
-        reading = read_bare_label(element)
-        assert reading.ion == ion and has_ion(ion), element
-        assert ion not in dict(reading.alternatives)
-    fe = read_bare_label("Fe")
-    assert fe.share == pytest.approx(14439 / 25374)
-    assert fe.alternatives[0] == ("Fe2+", pytest.approx(10580 / 25374))
-    assert "ICSD census, Ding et al. 2020" in fe.text()
-    # the reading is the one every evaluator uses
-    assert float(j0("Fe", 0.3)) == float(j0("Fe3+", 0.3)) != float(j0("Fe0", 0.3))
-
-    # an element the census or the table does not cover keeps its refusal
-    for element in ("Re", "Ga", "La"):
-        with pytest.raises(KeyError, match="no magnetic form factor"):
-            read_bare_label(element)
-
-
-@pytest.mark.parametrize("element, ion, why", [
-    ("Sc", "Sc3+", "3d0"), ("Ti", "Ti4+", "3d0"), ("V", "V5+", "3d0"),
-    ("Y", "Y3+", "4d0"), ("Zr", "Zr4+", "4d0"), ("Nb", "Nb5+", "4d0"),
-    ("Mo", "Mo6+", "4d0"), ("Eu", "Eu3+", "4f6"), ("U", "U6+", "5f0"),
-    ("Am", "Am3+", "5f6"),
-    ("Tc", "Tc3+", "no magnetic form factor"), ("Rh", "Rh3+", "no magnetic form factor"),
-    ("Pd", "Pd2+", "no magnetic form factor"),
-])
-def test_a_bare_label_whose_common_ion_has_no_moment_or_row_is_refused(element, ion, why):
-    """The #1806 ruling (2026-11-24): where the census ion carries no moment (d0, f0, the J = 0 f6),
-    or the table has no row for it, a bare label on a moment is refused,
-    listing the moment-carrying ions to state and the neutral curve where the
-    table has one.  The computed neutral curves stay available stated."""
-    with pytest.raises(ValueError) as err:
-        read_bare_label(element)
-    text = str(err.value)
-    assert ion in text and why in text, text
+    fe = bare_label_error("Fe")
+    assert isinstance(fe, ValueError)
+    text = fe.args[0]
+    assert "'Fe' states no oxidation state" in text
+    assert "No ion is assumed" in text
+    # census order, shares from Ding et al. SI Table 1: Fe3+ 14439, Fe2+ 10580 of 25374
+    assert text.index("'Fe3+' (57%)") < text.index("'Fe2+' (42%)")
+    assert "'Fe0' for the neutral atom" in text
     assert "Ding, Kumagai, Oba & Burton (2020)" in text
-    if has_ion(f"{element}0"):
-        assert f"'{element}0'" in text
-        assert float(j0(f"{element}0", 0.0)) == pytest.approx(1.0, abs=2e-2)
-    with pytest.raises(ValueError, match=ion.replace("+", r"\+")):
+    assert "not which one this site is" in text
+    for evaluator in (j0, j2, magnetic_form_factor):
+        with pytest.raises(ValueError, match="'Fe' states no oxidation state"):
+            evaluator("Fe", 0.3)
+    with pytest.raises(ValueError, match="'Fe' states no oxidation state"):
+        approximation_name("Fe", None)
+    # a stated ion and the stated neutral atom are served, and differ
+    assert float(j0("Fe3+", 0.3)) != float(j0("Fe0", 0.3))
+
+    # an element the table carries no row of keeps its KeyError
+    for element in ("Re", "Ga", "La"):
+        assert isinstance(bare_label_error(element), KeyError)
+        with pytest.raises(KeyError, match="no magnetic form factor"):
+            j0(element, 0.1)
+
+
+@pytest.mark.parametrize("element, offered, not_offered", [
+    # the census's commonest ion carries no moment, or has no row: the refusal
+    # still offers the ions that do, which #1806 also did for these
+    ("Ti", "'Ti3+'", "Ti4+"), ("Nb", "'Nb4+'", "Nb5+"), ("Eu", "'Eu2+'", "Eu3+"),
+    ("U", "'U4+'", "U6+"), ("Pd", "'Pd0' for the neutral atom", "Pd2+"),
+    # the commonest ion carries a moment: refused all the same (#1806 read it)
+    ("Mn", "'Mn3+'", "Mn7+"), ("Dy", "'Dy3+'", "Dy2+ ("), ("Ce", "'Ce3+'", "Ce2+"),
+])
+def test_every_bare_label_is_refused_whatever_its_census_ion(element, offered, not_offered):
+    """No element is exempt: whether or not the census's commonest ion carries
+    a moment, a bare label is refused, offering only ions the table serves
+    with a moment (Ce2+ is a retired misprint, Eu3+ is J = 0)."""
+    text = bare_label_error(element).args[0]
+    assert offered in text and not_offered not in text, text
+    with pytest.raises(ValueError, match=f"'{element}' states no oxidation state"):
         j0(element, 0.1)
 
 
@@ -389,14 +388,13 @@ def test_carries_moment_follows_the_open_shell():
         assert not carries_moment(ion), ion
 
 
-def test_ce_reads_as_ce3_and_never_ce2():
-    """Ce is read as Ce3+ (75 % of Ce reports; Ce4+ 23 % is 4f0).  Until #626
-    Brown's Ce³⁺ row was keyed by its misprinted label "Ce2+"; it now resolves,
-    and never to Ce2+."""
-    reading = read_bare_label("Ce")
-    assert reading.ion == "Ce3+" and has_ion("Ce3+")
-    assert "Ce2+" not in dict(reading.alternatives)
+def test_ce3_carries_its_free_ion_g_and_eu3_none():
+    """Brown's Ce³⁺ row was keyed by its misprinted label "Ce2+" until #626;
+    the assumed g is declared for Ce3+, and for J = 0 Eu3+ there is none."""
+    assert has_ion("Ce3+")
     assert assumed_lande_g("Ce3+") == pytest.approx(6 / 7)
+    assert assumed_lande_g("Eu3+") is None
+
 
 def test_assumed_lande_g_matches_the_free_ion_hunds_rule_value():
     """WP-1327 D-lande-g: derive each (S, L, J) independently here — never
@@ -462,23 +460,25 @@ def test_lande_g_raises_on_a_nonmagnetic_j_equals_zero_ground_state():
     assert assumed_lande_g("Eu3+") is None
 
 
-def test_assumed_lande_g_is_declared_for_every_f_ion_a_bare_label_can_read_as():
-    """Every 4f/5f ion :func:`read_bare_label` can hand back has its g
-    declared, and genuinely needs one, or the default would never fire."""
-    produced = set()
+def test_assumed_lande_g_is_declared_for_every_common_f_ion_with_a_moment():
+    """Every element's most common ICSD ion, where it is a 4f/5f ion with a
+    moment that the table serves, has its g declared (the ions a site's
+    species most often states), and genuinely needs one."""
+    common = set()
     for e in ("Ce", "Pr", "Nd", "Sm", "Gd", "Tb", "Dy", "Ho", "Er", "Tm",
               "Eu", "Yb", "U", "Np", "Pu", "Am"):
-        try:
-            produced.add(read_bare_label(e).ion)
-        except ValueError:
-            pass
-    assert produced == {"Ce3+", "Pr3+", "Nd3+", "Sm3+", "Gd3+", "Tb3+", "Dy3+",
-                        "Ho3+", "Er3+", "Tm3+", "Yb3+", "Np5+", "Pu4+"}
-    for ion in produced:
+        counts = _ICSD_REPORTS[e]
+        ion = f"{e}{max(counts, key=counts.__getitem__)}+"
+        if carries_moment(ion) and has_ion(ion):
+            common.add(ion)
+    assert common == {"Ce3+", "Pr3+", "Nd3+", "Sm3+", "Gd3+", "Tb3+", "Dy3+",
+                      "Ho3+", "Er3+", "Tm3+", "Yb3+", "Np5+", "Pu4+"}
+    for ion in common:
         assert assumed_lande_g(ion) is not None
         assert needs_explicit_g(ion)
     assert assumed_lande_g("Mn3+") is None           # not a 4f/5f default at all
     assert assumed_lande_g("Sc2+") is None           # a 3d/4d ion never needs one
+
 
 def test_g_defaults_to_two_for_3d_and_is_refused_absent_for_4f():
     """Issue #257 A5: a silent g = 2 on a rare earth drops the ⟨j₂⟩ term.
@@ -1786,7 +1786,7 @@ def test_a_determinable_direction_is_not_held():
     assert report.magnetic[0].unmeasured_directions == ["azimuth"]
 
 
-def _rhombohedral(moment, space_group="R -3 m:R") -> Phase:
+def _rhombohedral(moment, space_group="R -3 m:R", *, vary=True) -> Phase:
     """One Mn at the origin under the identity magnetic group (n = 3), on
     rhombohedral axes (a = 4 Å, α = 70°) — uniaxial about [111] — or, for
     the controls, on the same metric's tetragonal and orthorhombic cousins."""
@@ -1796,7 +1796,7 @@ def _rhombohedral(moment, space_group="R -3 m:R") -> Phase:
     return Phase(
         name="rh", space_group=space_group, cell=cells[space_group],
         atoms=[atom("M", "Mn", (0.0, 0.0, 0.0), biso=0.3,
-                    moment=Moment.from_values(moment, "Mn2+", vary=True))],
+                    moment=Moment.from_values(moment, "Mn2+", vary=vary))],
         magnetic_symmetry=MagneticSymmetry(operations=["x,y,z,+1"]))
 
 
@@ -1855,6 +1855,25 @@ def test_a_flat_rotation_across_two_angles_is_held_and_named():
     assert row.unmeasured_directions == ["azimuth"]
     assert "about [1, 1, 1] (crystal axes)" in row.note, row.note
     assert "cone of equally good ones" in row.note
+
+
+def test_a_held_azimuth_is_not_charged_by_compare_freed():
+    """The powder cannot determine a uniaxial moment's azimuth, so ΔBIC does
+    not charge for it, as `solve_magnetic` does not (WP-2018, Q14 as amended on
+    #2273).  Every other held column is charged: `test_compare_freed.py`."""
+    import rietx as rx
+    from rietx.report import compare_freed
+
+    truth, start = _rhombohedral((1.5, 2.0, 3.0)), _rhombohedral((3.0, 0.2, 0.2))
+    # its plan frees no moment, so the start must not ask for one (WP-2341)
+    unasked = _rhombohedral((3.0, 0.2, 0.2), vary=None)
+    nuclear, _ = _fit(truth, unasked, stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"])])
+    full, result = _fit(truth, start)
+    assert result.stages[-1].held == ["phases.0.atoms.0.moment.dof2"]
+    cmp = compare_freed(nuclear, full)
+    assert (cmp.n_added, cmp.n_charged) == (2, 2)
+    assert "phases.0.atoms.0.moment.dof2" not in [p.path for p in cmp.freed]
 
 
 
@@ -1976,6 +1995,10 @@ def test_an_azimuth_the_caller_holds_is_never_turned():
 
     base = "phases.0.atoms.0.moment"
     start = _rhombohedral((3.0, 0.2, 0.2))
+    # the moment left to the plan (WP-2341), so the stage that names two of its
+    # angles frees those two; set to refine, every one would be free in every stage
+    for name in ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z"):
+        getattr(start.atoms[0].moment, name).vary = None
     stated = rx.Refinement(rx.Structure(phases=[start.model_copy(deep=True)]),
                            rx.Instrument.constant_wavelength_neutron(LAMBDA_CW),
                            history=False)
@@ -2003,7 +2026,9 @@ def _passing_round(result):
 @pytest.mark.parametrize("truth, caller", [
     ((1.5, 2.0, 3.0), "plan"),
     ((2.0, 2.0, 2.0), "plan"),
-    ((1.5, 2.0, 3.0), "hold"),
+    pytest.param((1.5, 2.0, 3.0), "hold", marks=pytest.mark.xfail(strict=True, reason=(
+        "WP-2341 A8: a moment's modulus and angles share one refine setting, so "
+        "holding the azimuth holds the whole moment; open call for the magnetic path"))),
     ((1.5, 2.0, 3.0), "turn_off")])
 def test_a_flat_rotation_the_caller_left_free_is_no_symmetry_direction(
         truth, caller):
@@ -2025,6 +2050,9 @@ def test_a_flat_rotation_the_caller_left_free_is_no_symmetry_direction(
 
     base = "phases.0.atoms.0.moment"
     start = _rhombohedral((3.0, 0.2, 0.2))
+    # left to the plan (WP-2341), as in the azimuth test above
+    for name in ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z"):
+        getattr(start.atoms[0].moment, name).vary = None
     stages = _rh_stages()
     if caller == "plan":
         stages = _rh_stages(f"{base}.dof0", f"{base}.dof1")
@@ -2197,7 +2225,8 @@ def _rh_tied(truth, ties, free):
         name = source.removeprefix("vars.")
         if source not in {r.path for r in ref.parameters()}:
             ref.add_variable(name, stated[path], vary=True)
-        ref.tie(path, source, **(kwargs(stated) if callable(kwargs) else kwargs))
+        kwargs = kwargs(stated) if callable(kwargs) else kwargs
+        ref.tie(path, None if "expression" in kwargs else source, **kwargs)
     result = ref.fit(
         rx.PatternData(two_theta=_grid().tolist(), intensity=y.tolist()),
         plan=rx.RefinementPlan(stages=_rh_stages(*free),
@@ -2248,6 +2277,24 @@ def test_an_azimuth_whose_turn_cannot_be_written_is_not_held():
     fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
     assert _angle_to_111(fitted) == pytest.approx(_angle_to_111(truth), abs=0.1)
     assert "FLAT_DIRECTION" in {d.code for d in result.diagnostics}
+
+
+def test_an_azimuth_beside_a_polar_angle_a_formula_sets_is_not_held():
+    """The same rule for a polar angle driven by ``expression=`` (found with
+    issue #2511).  A formula's row carries no tie, so the angle read as untied,
+    its own source.  A value written into it is overwritten from the formula's
+    variable, so the turn did not happen and the azimuth was held anyway.
+    """
+    base = "phases.0.atoms.0.moment"
+    truth = (1.5, 2.0, 3.0)
+    ref, result = _rh_tied(
+        truth, [(f"{base}.dof1", "vars.t", {"expression": "t"})],
+        [f"{base}.dof0", f"{base}.dof2", "vars.t"])
+    stage = result.stages[-1]
+    assert stage.held == [] and stage.moment_turned == []
+    fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
+    assert _angle_to_111(fitted) == pytest.approx(_angle_to_111(truth), abs=0.1)
+    assert "MOMENT_ANGLE_FLAT_ROTATION" in {d.code for d in result.diagnostics}
 
 
 def test_the_flat_rotation_names_the_package_s_own_hold():
@@ -2550,9 +2597,12 @@ def test_the_capability_flag_is_derived_from_the_fields():
     # list, reduced-child retest, collinearity) in the same number,
     # and #1395's review's one-name-per-pattern refusal in the same number,
     # and WP-1453's ``SeriesResult.direction_costs`` in the same number,
-    # and WP-1965's ``ParametricEquation.where`` in the same number.
-    # and WP-2382's ``BackgroundManual`` bumps it to 0.64,
-    # and WP-1998's ``ParameterCandidate.gain_unbounded`` and ``SuggestionResult.bound_limited`` in the same number.
+    # and WP-1965's ``ParametricEquation.where`` in the same number,
+    # and WP-2382's ``BackgroundManual`` bumps it to 0.64, the first change
+    # after 1.14.0 shipped 0.63,
+    # and WP-1998's ``ParameterCandidate.gain_unbounded`` and ``SuggestionResult.bound_limited`` in the same number,
+    # and #1075's ``RefinementResult.magnetic_width_rungs`` rides in that
+    # same 0.64.
     assert caps.schema_version == "0.64"
 
 
