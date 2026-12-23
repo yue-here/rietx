@@ -1056,6 +1056,31 @@ measured number.
 
 ## Handover log
 
+### 2026-12-23 (follow-up, ghostshift runner): a value a series hook writes wins on a merged site
+
+A coordinate or U^ij that a series' `constrain=` hook writes on a site that merged at a pattern
+boundary is now used. `set_values` lost it, and PR #2566 said so in a message. `Refinement.edit` kept
+it and took the site's other coordinates back to the series' own structure. Both routes now give
+the hook's value, and the other coordinates keep their warm values. PR #TBD.
+
+- **Settled by Claude after a blind check, not ruled by Yue.** The explicit value wins, because the
+  same module already says so for a held value (`_keep_held_values`). The alternative was #2566's:
+  drop it and point to `prepare=`.
+- **What the hook is lent.** The warm site, with only as many coordinates at their declared values as
+  the declared numbering needs. PbSO4's O5 on the mirror is lent its warm x and z and the declared y.
+  It used to be lent all three declared coordinates and the declared tensor.
+- **A `dof.k` step.** It starts from the coordinate the hook reads on `ref`, as `set_values` does
+  everywhere. That is the warm coordinate wherever both positions leave the direction free. So
+  `set_values({dof: 0.02})` and `set_values({dof: target - current})` both mean on a merged pattern
+  what they mean on a clean one. Dropping the step was the alternative. It would have left
+  `set_values` with no way to write a coordinate there, since x, y and z are written through `dof.k`.
+- **What the position does not allow** is dropped and named on the site's finding. Nothing raises.
+  A coordinate the position couples to a written one follows it: on (x, 2x, z), y follows x.
+- **Changed for `edit`.** An edit that moved the site off its merged position, such as y off a
+  mirror, was kept. That y is now dropped and named.
+- **Not generalised.** Only sites that renumbered take this path. A clean pattern runs the hook on
+  the model as built, as before.
+
 ### 2026-12-23 (repair, ghostshift runner) — a series keeps a hold when a site merges
 
 A coordinate held in a series' `constrain=` hook refined on any pattern whose start had merged that
