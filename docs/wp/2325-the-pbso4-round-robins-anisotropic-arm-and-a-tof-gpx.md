@@ -1,9 +1,9 @@
 # WP-2325 — The PbSO₄ round robin's anisotropic arm, and a time-of-flight histogram in a `.gpx`
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-23 — Table 9 arm, private-reader tests and reader gaps done; the time-of-flight histogram is left
 Track: Coming from another code
 Depends on: 1943 (PR #1482: the round-robin fixture and the `gsas2_gpx` pattern reader)
-Priority: P3 2026-12-13 — the rubric's P3 (a reader nobody is waiting for, a validation arm the case does not need); was P4 while #1482 was open, and WP-1943 merged it as `7d6ce811a`
+Priority: P3 2026-12-23 — what is left is a time-of-flight reader nobody is waiting for, and its calls are Mike's
 
 ## Goal
 
@@ -113,7 +113,8 @@ run.
       refusal (-01). Each of the six, planted again, now fails exactly one test. No defect
       was found.
 - [ ] Tests; the fast count moves by exactly the tests added.
-- [ ] Skill: none expected (an acceptance arm and a reader unit); say so at handover.
+- [x] Skill: none expected (an acceptance arm and a reader unit); say so at handover.
+      *2026-12-23:* none for the parts landed.
 
 ## Acceptance
 
@@ -127,6 +128,50 @@ the Table 9 arm reporting each β's distance from its reference.
 - Miyake, M., Minato, I., Morikawa, H. & Iwai, S. (1978). *Am. Mineral.* 63, 506-510.
 
 ## Handover log
+
+- **2026-12-23** — by a ghostshift runner (PR #PRNUM). Hill's PbSO₄ round robin now tests
+  rietx's anisotropic displacements, and what the published β_ij mean is settled. On the
+  neutron pattern, 18 of the 22 values fall inside the range six participants reported. The
+  four others miss by less than half of the fit's own esd. With the peaks' low-angle foot
+  modelled physically, all 22 fall inside. The file that issue #1485 named as the arbiter
+  holds no anisotropic fit, so the convention comes from the paper Hill took his
+  single-crystal values from. The time-of-flight histogram is left.
+
+  *Done.* The convention (§ Findings), with five tests in
+  `tests/test_round_robin_pbso4_tables.py` and Miyake's Table 2 added to the fixture. The two
+  arms of `test_the_anisotropic_betas_against_table9`, one row in the validation matrix. The
+  two `_read_tree` tests. WP-2374's six uncaught faults, whose note was consumed here:
+  two were already covered since PR #2233, four gained an assertion. The code review
+  found one crash, in the envelope test this session had converted, and it is fixed.
+
+  *Measured* (darwin/arm64, `[dev]`, other shifts running). The table in § Findings.
+  Against the single-crystal values, moved to Table 7's sites, the axial arm agrees in sign
+  on 21 of 22, the other being O3 β₁₂, −0.001(2) against +0.0009(2). The one clear
+  difference is Pb β₂₂, 0.0187(5) against 0.0166(3), as Hill's own weighted mean of 0.0187
+  shows. The O values agree only because the single-crystal esds are large (0.001 to
+  0.008). GATES
+
+  *Gotchas.* `XU` in a `.gpx` is a refine flag and says nothing on isotropy; `adp` does. Any
+  comparison of an off-diagonal β needs the site as well as the axes, since an equivalent
+  site can reverse its sign. GSAS-II's scripting interface has no setter for the
+  isotropic/anisotropic switch, so the probe writes the atom record.
+
+  *Settled by Claude, checked blind; both picks agreed.*
+  - Both arms are asserted against Table 9's range, and the declared arm's four misses are a
+    named set. Grounds: the bar stays the table's (Rule 2), and the arm fixed before any fit
+    stays visible. Alternatives: the declared arm alone, or as an expected failure.
+  - The single-crystal value is printed and never asserted, and the matrix row stays a
+    characterisation. Grounds: the ruling of 2026-12-08 (WP-2308) that another specimen's
+    result is no independent measurement. That ruling was on space groups, and the checker
+    read it as covering this. Alternative: assert three combined esds, near vacuous for O.
+
+  *Not done, on purpose.* Hill's cause for the sign reversals stays an inference. Why GSAS-II's
+  Rwp stays at 3.0 % with the flags matched was not looked for. `docs/wp/2368-probe/` still
+  calls `_read_tree`: it is a closed record. No skill row: nothing here changes how rietx is
+  driven.
+
+  **Next:** the `PNT` histogram's abscissa unit, on `gsas2_mn3o4_setting.gpx`. The call on
+  reading it is Mike's (2026-12-09 ruling), so ask on #1485 before building.
 
 - **2026-12-15** — bookkeeping in PR #2255, written by a ghostshift runner; no task started
   and no code changed. WP-1943 left a question here for the maintainer: should the PbSO₄
