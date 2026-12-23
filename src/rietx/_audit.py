@@ -9545,7 +9545,8 @@ ROWS: tuple[Row, ...] = (
                   "At 50 deg, one seed, 0.5 names none; 2 names h00 with the profile free (r2 "
                   "0.46 against 0.35) and none with it held, where 1 names h00. Corundum names no pair and brucite 00l "
                   "at every value"),
-        grounds=("A rare feature, kept at the value it had, as _STEP_AMPLITUDE. The limit keeps "
+        grounds=("A rare feature, as _STEP_AMPLITUDE, kept at the value WP-2348 gave it on "
+                 "2026-12-09, when the limit was new. The limit keeps "
                  "each reflection's width physical; on the 48 runs it buys no better verdict "
                  "than 2 or none, and 0.5 is too tight. It moves no fitted value. No field says "
                  "a step was cut."),
@@ -9564,7 +9565,8 @@ ROWS: tuple[Row, ...] = (
                   "is True there and False at 0.5; 0.75 names none. Corundum names "
                   "no pair and brucite 00l at every value, no limit "
                   "included"),
-        grounds=("A rare feature, kept at the value it had, as _STEP_AMPLITUDE. 0.25 named the "
+        grounds=("A rare feature, as _STEP_AMPLITUDE, kept at the value WP-2348 gave it on "
+                 "2026-12-09, when the limit was new. 0.25 named the "
                  "axis more often and gave the one reversed pair. It was not taken, since these "
                  "runs would then have chosen it. It moves no fitted value. No field says a "
                  "step was cut."),
