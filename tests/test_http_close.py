@@ -42,17 +42,18 @@ def ports(tmp_path_factory):
     for httpd in serving.values():
         threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02},
                          daemon=True).start()
-    yield {name: httpd.server_address[1] for name, httpd in serving.items()}
+    yield ({name: httpd.server_address[1] for name, httpd in serving.items()},
+           serving["gui"].key.value)
     for httpd in serving.values():
         httpd.shutdown()
         httpd.server_close()
 
 
 def late_body(port: int, method: str, path: str, *, declared: int = 4000, early: int = 0,
-              origin: str | None = None) -> int:
+              origin: str | None = None, key: str = "") -> int:
     """The status a client reads that sends its last 4000 bytes after the answer."""
     head = [f"{method} {path} HTTP/1.1", f"Host: 127.0.0.1:{port}",
-            f"Content-Length: {declared}"]
+            f"Content-Length: {declared}", f"Authorization: Bearer {key}"]
     if origin:
         head.append(f"Origin: {origin}")
     with socket.create_connection(("127.0.0.1", port), timeout=30) as sock:
@@ -77,7 +78,8 @@ def late_body(port: int, method: str, path: str, *, declared: int = 4000, early:
 ])
 def test_an_answer_sent_before_the_body_reaches_the_client(ports, server, method, path, kw,
                                                            status):
-    assert late_body(ports[server], method, path, **kw) == status
+    numbers, key = ports
+    assert late_body(numbers[server], method, path, key=key, **kw) == status
 
 
 def test_every_request_handler_in_the_package_closes_this_way():

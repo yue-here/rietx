@@ -196,6 +196,10 @@ On the fluorapatite pattern of the `LabData` tutorial the factor is 2.17, so `st
 `rx.read_gsas2_instprm` and `rx.write_gsas2_instprm` read and write a GSAS-II `.instprm`.
 `rx.read_gsas_prm` and `rx.write_gsas_prm` do the same for the older GSAS `.prm`.
 
+GSAS-II picks a geometry by wavelength count when the file states none.
+rietx picks none: a `.prm`, and a `.instprm` with no `Diff-type`, comes back with `geometry.kind` at `"unstated"`.
+Set `geometry.kind` on the instrument before you fit ([Instrument files](../reference/instrument-files.md#gsas-i-prm)).
+
 ### A phase
 
 `rx.read_project_model` opens a `.gpx` by its content, and `to_structure` builds the structure from the cell, the atoms and their displacement parameters.
