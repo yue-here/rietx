@@ -55,6 +55,10 @@ export const STAGE_WORDS = ["free", "max_iter", "ftol", "lebail_cycles", "lebail
  * stage word, since it takes globs rather than a number. */
 export const STAGE_FIX_WORD = "fix";
 
+/** The word a phase header writes its method after, `intensities pawley`
+ * (`textdoc.INTENSITIES_WORD`, pinned from python; WP-2393). */
+export const INTENSITIES_WORD = "intensities";
+
 /** Of those, the ones `StageSpec` types as `int`. `textdoc.STAGE_INT_KEYS`. */
 export const STAGE_INT_WORDS = ["max_iter", "lebail_cycles"];
 
@@ -154,7 +158,8 @@ function classify(word: string, opening: boolean): Token {
   // `excluded` is both a top-level keyword and a peak flag; `opening` has
   // already separated them by the parser's own dispatch (indentation)
   if (FLAGS.includes(word) || PEAK_FLAGS.includes(word)) return "flag";
-  if (PAIRS.includes(word) || STAGE_WORDS.includes(word) || word === STAGE_FIX_WORD) {
+  if (PAIRS.includes(word) || STAGE_WORDS.includes(word) || word === STAGE_FIX_WORD
+    || word === INTENSITIES_WORD) {
     return "annotation";
   }
   return "path";

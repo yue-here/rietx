@@ -102,8 +102,8 @@ Even in a preview, some parts move more than others, and the ones expected
 to move are declared rather than left to be inferred:
 
 - The GUI's HTTP routes. The application itself is documented in
-  [](../start/gui-quickstart.md), [](gui-guide.md), [](gui-workflows.md) and
-  [](gui-power.md), and stopped
+  [](../start/gui-quickstart.md), [](gui-guide.md), [](gui-menus.md),
+  [](gui-workflows.md), [](gui-agent.md) and [](gui-power.md), and stopped
   being a beta feature when those landed; its wire surface did not. A route may
   be added, renamed or split in any release, and the route table in
   [](gui-power.md) describes the one this release serves. Two things about the
@@ -113,8 +113,13 @@ to move are declared rather than left to be inferred:
 - The `.rxt` text document. It is rendered in-session and never persisted, so
   nothing accumulates in it. If it ever becomes a saved
   file, its `Capabilities.textdoc_format_version` starts moving.
-- A series is session-scoped. `refine_sequential` returns its result and
-  writes one history tree per pattern, but the series itself is not a saved
+- A series saved by the GUI. It lives in the project's `series/` folder,
+  and its document `series.json` carries its own `format_version`, starting at
+  `"1"`, beside the project format, which it does not move. A build meeting a
+  series of another major version opens the project, shows no series, and
+  writes nothing over it. An older rietx, which knows no such folder, opens the
+  project and ignores it. In Python, `refine_sequential` returns its result and
+  writes one history tree per pattern, and the series itself is not a saved
   document.
 - Indexing is provisional as a subsystem. `pick_peaks`, `index_pattern`
   and `determine_extinction_symbol`, the answer types they return

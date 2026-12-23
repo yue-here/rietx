@@ -56,9 +56,13 @@ does not, :func:`limit_readings`), and the analytic backgrounds ``Nba = 0, -1, -
 coefficients read onto :attr:`FullProfModel.background_coefficients`; no
 background is built from a ``.pcr`` of any kind).
 
-**Refused by name, at read:** neutron time-of-flight (``Job = -1``), the
-multi-pattern ``NPATT`` layout (a different grammar throughout, not merely a
-different control-line header), a background held in a companion ``.bac``
+**The multi-pattern ``NPATT`` layout, constant wavelength** (WP-2058): each
+pattern is read as the single-pattern file it would be, onto
+:attr:`FullProfModel.patterns`, and ``to_structure(model, dataset=N)`` builds
+one of them (design decision 2 below). Its phases are nuclear (``Jbt = 0``).
+
+**Refused by name, at read:** neutron time-of-flight (``Job = -1``, in a
+multi-pattern file too), a background held in a companion ``.bac``
 file (``Nba = 1, -2``), single-crystal/integrated-intensity jobs (``Cry``), a
 second wavelength's own widths (``Ratio < 0``), a profile with a shape-parameter
 line (``Npr = 4`` or above 7), and every control-line flag whose non-zero
@@ -88,17 +92,26 @@ The three design decisions, and why
    ``nuclear_only=True``: the omission is then a caller's declared choice, named
    in the refusal message it replaces, rather than a reader's silence.
 
-2. **TOF is refused at read, and so is every multi-bank file.** ``Job = -1``
+2. **TOF is refused at read; a multi-pattern file is read pattern by
+   pattern, and building one is the caller's selection.** ``Job = -1``
    changes the meaning of the abscissa (TOF in µs, not degrees 2θ) and of the
    whole profile block (Sig-2/Sig-1/Sig-0, Gam-2/Gam-1/Gam-0, α₀/β₀/α₁ in place
-   of Caglioti U/V/W and the asymmetry terms), and rietx has neither. The one
-   real TOF file here is additionally ``NPATT 6``: **six patterns**, six
-   independent control lines, six background blocks and six copies of every
-   phase's profile block, sharing one set of atoms. That is a joint refinement
-   over six detector banks — rietx's ``multi.py`` shape, not ``sequential.py``'s
-   — and reading it would mean deciding *which* bank's resolution function to
-   return, which is a question the file does not answer. Refused at the first
-   line that says so (``NPATT``), before any of it is parsed.
+   of Caglioti U/V/W and the asymmetry terms), and this reader has neither, so
+   a pattern stating it is refused, naming the pattern. A constant-wavelength
+   ``NPATT`` file (the manual's multi-pattern format, pp. 65-110) is one set of
+   atoms with, per pattern, a control line, a wavelength, a background, a zero
+   line and a copy of each contributing phase's profile block: a joint
+   refinement, ``rietx.refine_joint``'s shape. It is read as one single-pattern
+   model per pattern, every split line merged back into the single-pattern
+   table so that each pattern meets every check a single-pattern file does.
+   Which pattern to build is a question the file does not answer, so
+   :func:`to_structure` asks for ``dataset=N`` and refuses without it, as the
+   TOPAS reader does for a file stating several datasets. The layout was
+   checked line by line against a public joint neutron and X-ray file (named at
+   :data:`_COMMON_CONTROL_FIELDS`), whose later FullProf writes a few fields
+   the July 2001 manual lacks and the program's release notes define
+   (:data:`_LATER_FIELDS`); each is read at its off value, and refused by
+   name with the fix otherwise.
 
 3. **FullProf's ``Occ`` column is not rietx's ``occ``, and the difference is
    verified rather than assumed.** FullProf writes an occupancy already scaled
@@ -176,6 +189,7 @@ the background points, the zero-shift line and the absorption line carry it
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import itertools
 import math
@@ -389,6 +403,83 @@ _PHASE_INTEGER_FIELDS = (
 #: number with an inert codeword, and never the wavelength.
 _ZERO_FIELDS = ("zero", "sycos", "sysin", "lambda_slot")
 
+# The multi-pattern (``NPATT``) layout splits some single-pattern lines into a
+# common line and one line per pattern (manual pp. 65-67: "LINES 2, 3, 4, 5, 7,
+# 9, 19, 19-1, 19-3, and 19-4"). Each tuple below is one such half, and the
+# reader merges the halves back into the single-pattern tables above, so every
+# check a single-pattern file meets applies to each pattern unchanged. The
+# manual is the July 2001 one; where a later FullProf writes more fields, the
+# public file named is the evidence: ``enhantica/edi``'s
+# ``knowledge/fitting/fullprof/pd-neut-xray-cwl_pbso4-d1a-lab/fit.pcr``
+# (BSD-3), a joint D1A neutron and laboratory X-ray refinement of PbSO4.
+
+#: LINE 4, common: ``!Nph Dum Ias Nre Cry Opt Aut`` (p. 67, and the PbSO4 file's
+#: line 5). The manual's caption says six integers and names seven; the file
+#: writes seven.
+_COMMON_CONTROL_FIELDS = ("nph", "dum", "ias", "nre", "cry", "opt", "aut")
+
+#: LINE 4n, one per pattern: ``!Job Npr Nba Nex Nsc Nor Iwg Ilo Res Ste Uni
+#: Cor`` (p. 67, twelve integers). Later FullProfs write more
+#: (:data:`_PATTERN_CONTROL_EXTRA`, defined at :data:`_LATER_FIELDS`):
+#: ``corpus file 5`` writes ``Anm`` (thirteen fields) and the PbSO4 file
+#: ``Anm Int`` (fourteen).
+_PATTERN_CONTROL_FIELDS = ("job", "npr", "nba", "nex", "nsc", "nor", "iwg",
+                           "ilo", "res", "ste", "uni", "cor")
+_PATTERN_CONTROL_EXTRA = ("anm", "int")
+
+#: LINE 7, common, ``!Mat Pcr Syo Rpa Sym Sho`` (p. 72; the PbSO4 file heads the
+#: third column ``NLI``, as single-pattern files do), and LINE 7n, one per
+#: pattern, ``!Ipr Ppl Ioc Ls1 Ls2 Ls3 Prf Ins Hkl Fou Ana``.
+_COMMON_OUTPUT_FIELDS = ("mat", "pcr", "nli", "rpa", "sym", "sho")
+_PATTERN_OUTPUT_FIELDS = ("ipr", "ppl", "ioc", "ls1", "ls2", "ls3", "prf",
+                          "ins", "hkl", "fou", "ana")
+
+#: LINE 9, common, ``!NCY Eps R_at R_an R_pr R_gl``, and LINE 9n, one per
+#: pattern, ``!Thmin Step Thmax PSD Sent0`` for a 2θ pattern (p. 76).
+_COMMON_CYCLE_FIELDS = ("ncy", "eps", "r_at", "r_an", "r_pr", "r_gl")
+_PATTERN_CYCLE_FIELDS = ("thmin", "step", "thmax", "psd", "sent0")
+
+#: LINE 19 of a multi-pattern file: ``Nat Dis Ang Jbt Isy Str Furth ATZ Nvk
+#: More`` (p. 88). ``Pr1 Pr2 Pr3``, ``Irf`` and ``Npr`` move to the per-pattern
+#: lines below.
+_MULTI_PHASE_FIELDS = ("nat", "dis", "ang_or_mom", "jbt", "isy", "str",
+                       "furth", "atz", "nvk", "more")
+
+#: LINE 19-3n, one per pattern the phase contributes to: ``Irf Npr Jtyp``
+#: (p. 88, three numbers). The PbSO4 file writes two more, ``Nsp_Ref
+#: Ph_Shift`` (:data:`_LATER_FIELDS`).
+_PHASE_PATTERN_FIELDS = ("irf", "npr", "jtyp")
+_PHASE_PATTERN_EXTRA = ("nsp_ref", "ph_shift")
+
+#: The four fields a later FullProf writes that the July 2001 manual lacks:
+#: the name as the file spells it, what a value other than 0 does, and the
+#: edit that lets the file be read. 0 is each one's off value. The definitions
+#: are the program's own release notes, ``fp2k.inf`` (Rodríguez-Carvajal,
+#: shipped with FullProf; entries of 5 March 2003, 7 April, 14 April and 3 May
+#: 2004, 8 January 2007 and 31 August 2022). All but ``Anm`` change which lines
+#: come next, so a value ignored would misread the file.
+_LATER_FIELDS = {
+    "anm": ("Anm", "asks FullProf for anomalous-scattering difference plots",
+            "Set it to 0: it changes only the plot files FullProf writes"),
+    "int": ("Int", "says this pattern is a list of integrated intensities, "
+                   "not a powder profile",
+            "To read the file's powder patterns, remove this one: its lines, "
+            "and its place in the NPATT count and flags, W_PAT and JCONTR"),
+    "nsp_ref": ("Nsp_Ref", "counts the special-reflection lines (an extra "
+                           "broadening and a shift of their own) that follow the phase's "
+                           "profile parameters",
+                "Remove those lines and set it to 0; the reflections then "
+                "take the phase's own widths and positions"),
+    "ph_shift": ("Ph_Shift", "adds this phase's own peak-shift lines "
+                             "(Zero_ph, SyCos_ph, SySin_ph)",
+                 "Remove those lines and set it to 0; the phase then takes "
+                 "only the pattern's zero, displacement and transparency shifts"),
+}
+
+#: LINE 19-4n: ``Pr1 Pr2 Pr3 Brind Rmua Rmub Rmuc`` (p. 88, seven reals).
+_PHASE_ORIENTATION_FIELDS = ("pr1", "pr2", "pr3", "brind", "rmua", "rmub",
+                             "rmuc")
+
 #: ``!  Scale        Shape1      Bov      Str1      Str2      Str3
 #: Strain-Model`` — corpus file 2:97, values on :98, codewords on :99.
 #: Six values plus a trailing integer model selector that has no codeword.
@@ -580,6 +671,9 @@ class FullProfAtom:
     #: The anisotropic β block, where ``N_t = 2`` states one. Keyed by
     #: :data:`_BETA_COLUMNS`.
     betas: dict = field(default_factory=dict)
+    #: Half a unit in the last digit the file printed ``Occ`` to; ``None`` for
+    #: a site built in code.  Read by the occupancy gate only.
+    _occ_rounding: float | None = field(default=None, repr=False, compare=False)
 
     @property
     def n_t(self) -> int:
@@ -713,6 +807,10 @@ class FullProfPhase:
     #: order FullProf lists them in its own output), read where the comment
     #: starts ``Mag``.
     time_reversal: tuple = ()
+    #: A multi-pattern file's LINE 19-2, ``JCONTR``: 1 for each pattern the
+    #: phase contributes to and 0 for each it does not, in pattern order.
+    #: ``None`` in a single-pattern file, which has no such line.
+    contributes: tuple | None = None
 
     @property
     def jbt(self) -> int:
@@ -816,19 +914,49 @@ class FullProfModel:
     #: ``(2θ_low, 2θ_high, pattern)`` — the range actually fitted, from the
     #: trailing ``!  2Th1/TOF1  2Th2/TOF2  Pattern #`` block.
     fitted_range: tuple | None = None
+    #: A multi-pattern (``NPATT``) file's patterns, each read as the
+    #: single-pattern file it would be: its own control, wavelength,
+    #: background and zero lines, and each phase that contributes to it
+    #: (``JCONTR``) with that pattern's profile block and cell. Empty for a
+    #: single-pattern file. :func:`to_structure` builds one with
+    #: ``dataset=N``, counted from 0 (the file's ``Pattern# N + 1``). On the
+    #: file's own model :attr:`control`, :attr:`output` and :attr:`cycles`
+    #: then hold the common lines only, and :attr:`phases` is empty.
+    patterns: list = field(default_factory=list)
+    #: ``W_PAT``'s weights as written (LINE 3, manual p. 66). FullProf
+    #: normalises them to sum to 1; nothing here does. ``None`` where the file
+    #: has no ``W_PAT`` line.
+    pattern_weights: tuple | None = None
+    #: The integers a later FullProf writes after the count on the ``NPATT``
+    #: line, one per pattern: 1 refined, 0 excluded (``fp2k.inf``, 12 October
+    #: 2003; the July 2001 manual has the count alone). Only 1 is read.
+    #: ``None`` where the line has no more.
+    pattern_flags: tuple | None = None
+
+    def _one_pattern(self, what: str) -> None:
+        """Refuse a per-pattern field on a multi-pattern file's own model,
+        whose control line is the common one and states no such field."""
+        if self.patterns:
+            raise FullProfPcrError(
+                f"{self.path or '<model>'}: {what} is stated once per pattern "
+                f"in this multi-pattern file (NPATT {len(self.patterns)}); "
+                f"read it on model.patterns[N], counted from 0")
 
     @property
     def job(self) -> int:
         """0 = X-ray CW, 1 = neutron CW. −1 (neutron TOF) is refused at read."""
+        self._one_pattern("Job")
         return int(self.control["job"])
 
     @property
     def lambda1(self) -> float | None:
         """The refinement's wavelength — **not** :attr:`lambda_slot` (trap 3)."""
+        self._one_pattern("Lambda1")
         return self.pattern.get("lambda1")
 
     @property
     def lambda2(self) -> float | None:
+        self._one_pattern("Lambda2")
         return self.pattern.get("lambda2")
 
     @property
@@ -839,6 +967,7 @@ class FullProfModel:
         of 2.077100, with codeword ``0.00`` so FullProf never used it. Read for
         provenance; :attr:`lambda1` is the wavelength.
         """
+        self._one_pattern("The zero-shift line's lambda slot")
         return self.zero_shift.get("lambda_slot")
 
     @property
@@ -854,6 +983,8 @@ class FullProfModel:
     def parameter_numbers(self) -> frozenset:
         """Every parameter number any codeword in the file references."""
         numbers: set[int] = set()
+        for view in self.patterns:
+            numbers |= view.parameter_numbers
 
         def gather(values) -> None:
             for value in values:
@@ -1013,7 +1144,10 @@ _DISPERSION_NAM = re.compile(r"([a-z]{1,2})(?:[+-]\d*)?")
 #: file's wavelength and still be read as the same model, in electrons. A file
 #: this module wrote carries ``repr`` of rietx's own number, and FullProf prints
 #: its tabulated pairs to three decimals; the pairs the two tables disagree on
-#: are the ones that matter (Fe at 1.85 Å: 0.45 e in f′, #568 review).
+#: are the ones that matter (Fe at 1.85 Å: 0.45 e in f′, #568 review). It reads
+#: every pair printed to two decimals or more, and reading one at the bar moves
+#: a lone atom's |f|² by at most 2.5 % up to sinθ/λ = 0.6 Å⁻¹ (Li; 0.7 % from
+#: Na on). Past it f₀ falls: 1.8 % from Na on at Ag Kα's limit, 36 % for Li.
 _DISPERSION_ATOL_E = 0.01
 
 
@@ -1026,11 +1160,14 @@ def _dispersion_disagreement(element: str, fp: float, fpp: float,
     ``io/CLAUDE.md`` § Project writers): within :data:`_DISPERSION_ATOL_E` of
     plain Cromer-Liberman at ``lam``, and rietx has a value there.
     """
-    from ...crystallography.dispersion import dispersion
+    from ...crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion
     try:
         ours = dispersion(element, lam)
     except (KeyError, ValueError) as exc:
-        return f"rietx has no value for it at {lam} Å ({exc})"
+        # the table's own way out is no advice here: a file's stated pair is
+        # being checked, and its writer refuses `dispersion = None` (WP-1532)
+        reason = str(exc).removesuffix(OUT_OF_BAND_ESCAPE)
+        return f"rietx has no value for it at {lam} Å ({reason})"
     if max(abs(fp - ours[0]), abs(fpp - ours[1])) > _DISPERSION_ATOL_E:
         return f"rietx computes {ours[0]:.4g} / {ours[1]:.4g} at {lam} Å"
     return None
@@ -1155,7 +1292,8 @@ def _read_user_scatterers(cur: _Cursor, path: Path, model: FullProfModel) -> Non
 #: How far a cell may stray from ``a = b = c``/``α = β = γ`` and still be called
 #: rhombohedral axes. Generous on purpose: the discrimination it has to make is
 #: against the *hexagonal* setting of the same R symbol, whose metric is
-#: ``α = β = 90°, γ = 120°`` — thirty degrees away, not a rounding.
+#: ``α = β = 90°, γ = 120°`` — thirty degrees away, not a rounding. So any
+#: angle band from a printed cell's rounding to 30° picks the same setting.
 _RHOMBOHEDRAL_LENGTH_RTOL = 1e-3
 _RHOMBOHEDRAL_ANGLE_ATOL = 1e-2
 
@@ -1485,12 +1623,52 @@ _FILES = re.compile(r"DAT-file:\s*([^,]+?)\s*,\s*PCR-file:\s*(\S+)")
 _PHASE_COMMENT = re.compile(
     r"Data\s+for\s+PHASE\s+number:\s*(\d+).*?R_Bragg[^:]*:\s*([-+0-9.eE]+)")
 
+#: The pattern an R_Bragg comment is for: a multi-pattern file writes one per
+#: phase per pattern (manual p. 87, ``Current R_Bragg for Pattern# n_pat``).
+_COMMENT_PATTERN = re.compile(r"Pattern#\s*(\d+)")
+
+#: A further pattern's R_Bragg for the phase named on the comment line above,
+#: written as a comment line of its own:
+#: ``!                     ==> Current R_Bragg for Pattern#  2:     5.12``.
+#: Read in either spelling, since no FullProf-run multi-pattern file here
+#: settles which one FullProf writes.
+_PATTERN_BRAGG_CONTINUATION = re.compile(
+    r"^\s*!\s*==>\s*Current\s+R_Bragg\s+for\s+Pattern#\s*(\d+)\s*:\s*"
+    r"([-+0-9.eE]+)")
+
+
+def _title_keyword(title: str) -> str | None:
+    """Which of LINE 1's two reserved words opens *title*: ``"COMM"``,
+    ``"TITL"`` or ``None`` (manual p. 66).
+
+    A keyword is a whole word, the line's first whitespace-delimited token,
+    because a free title may open with the same letters (``Comments on run 4``,
+    ``Title: NiO, 2 K``) and a prefix match cut the first to ``ents on run 4``
+    and refused the second as command mode. The two words differ in case
+    because a wrong match costs them differently. ``COMM`` read where it was
+    not meant drops four characters of a title, and #2189 pinned ``comm`` as
+    the keyword, so it matches in any case. ``TITL`` read where it was not
+    meant refuses the file, so it matches only as the manual spells it; a real
+    command-mode file spelled otherwise still fails, at the control line. The
+    sniff calls this too, so the two agree on what line 1 holds.
+    """
+    words = title.split(maxsplit=1)
+    if not words:
+        return None
+    if words[0] == "TITL":
+        return "TITL"
+    if words[0].upper() == "COMM":
+        return "COMM"
+    return None
+
 
 def read_fullprof_pcr(path: str | Path) -> FullProfModel:
     """Parse a ``.pcr``. Raises :class:`FullProfPcrError` naming file and line.
 
-    Handles the single-pattern constant-wavelength layout completely and refuses
-    everything else by name — see the module docstring for the exact boundary.
+    Handles the single-pattern constant-wavelength layout completely, reads a
+    constant-wavelength multi-pattern (``NPATT``) file pattern by pattern onto
+    :attr:`FullProfModel.patterns`, and refuses everything else by name — see
+    the module docstring for the exact boundary.
     """
     path = Path(path)
     try:
@@ -1518,6 +1696,8 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
     # agreement factors and the file references live nowhere else, and the phase
     # index one of them states is trap 1. Nothing structural comes from here.
     r_braggs: list[tuple[int, float]] = []
+    #: The ``Pattern# N`` each R_Bragg comment names, ``None`` where it names none.
+    bragg_patterns: list[int | None] = []
     for text in raw_lines:
         if m := _CHI2.search(text):
             model.chi2 = float(m.group(1))
@@ -1525,6 +1705,14 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
             model.data_file, model.pcr_name = m.group(1), m.group(2)
         if m := _PHASE_COMMENT.search(text):
             r_braggs.append((int(m.group(1)), float(m.group(2))))
+            named = _COMMENT_PATTERN.search(text)
+            bragg_patterns.append(int(named.group(1)) if named else None)
+        elif r_braggs and (m := _PATTERN_BRAGG_CONTINUATION.search(text)):
+            # A later pattern's R_Bragg for the same phase, on a line of its
+            # own without the `Data for PHASE number` prefix: it carries the
+            # phase number the comment above it states.
+            r_braggs.append((r_braggs[-1][0], float(m.group(2))))
+            bragg_patterns.append(int(m.group(1)))
 
     data = [_Line(number=i + 1, text=stripped, raw=raw_lines[i])
             for i, stripped in ((i, _strip(text)) for i, text in enumerate(raw_lines))
@@ -1539,30 +1727,43 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
     # single pattern refinement" (p. 66). ``TITL`` is the other reserved word,
     # the "command mode" the manual says is "not available yet".
     first = cur.take("the title line")
-    if first.text.upper().startswith("TITL"):
+    # Which line is the title is the walk's answer (the first line left after
+    # the cut), but its *text* is read as written: "any 80 characters" may hold
+    # the `!` and `#` that `_strip` cuts at, and `NiO #2, 2 K` came back as
+    # `NiO` (#2189's review, follow-up 3).
+    title_line = first.raw.strip()
+    keyword = _title_keyword(title_line)
+    if keyword == "TITL":
         raise FullProfPcrError(
-            f"{path}: line {first.number} is {first.text!r}, and a title line "
-            f"opening with TITL is FullProf's reserved \"command mode\", which "
+            f"{path}: line {first.number} is {title_line!r}, and a title line "
+            f"opening with the word TITL is FullProf's reserved \"command mode\", which "
             f"its manual says is not available (LINE 1, p. 66). Only the "
             f"positional layout is read; put COMM, or no keyword, before the "
             f"title.")
-    commented = first.text.upper().startswith("COMM")
-    model.title = (first.text[4:] if commented else first.text).strip() or None
+    commented = keyword == "COMM"
+    words = title_line.split(maxsplit=1)
+    if commented:
+        model.title = words[1] if len(words) > 1 else None
+    else:
+        model.title = title_line or None
 
-    # The multi-pattern layout announces itself on the line after COMM, and it
-    # is a different grammar from here down: per-pattern control lines that shed
-    # `Nph` (it moves to a line of its own), per-pattern background and excluded
-    # regions, and one copy of every phase's whole profile block per pattern.
-    # Refused before any of it is parsed — see the module docstring's decision 2.
+    # The multi-pattern layout announces itself on the line after the title,
+    # and it is a different grammar from here down: per-pattern control lines
+    # that shed `Nph` (it moves to a line of its own), per-pattern background
+    # and excluded regions, and one copy of every phase's profile block per
+    # pattern. Each pattern is read as the single-pattern file it would be
+    # (`_read_npatt`); see the module docstring's decision 2.
     if (nxt := cur.peek()) is not None and nxt.text.upper().startswith("NPATT"):
-        count = nxt.text.split()[1] if len(nxt.text.split()) > 1 else "?"
-        raise FullProfPcrError(
-            f"{path}: line {nxt.number} declares NPATT {count} — a joint "
-            f"refinement over {count} patterns. That is a different layout "
-            f"throughout (per-pattern control lines, backgrounds, excluded "
-            f"regions and profile blocks, one set of atoms), and choosing which "
-            f"bank's resolution function to return is a question the file does "
-            f"not answer. Single-pattern .pcr files only.")
+        _read_npatt(cur, path, model, cur.take("the NPATT line"), r_braggs,
+                    bragg_patterns)
+        _read_trailing(cur, path, model)
+        _check_codewords(path, model)
+        for view in model.patterns:
+            # A limit belongs to the pattern whose codewords carry its number.
+            view.parameter_limits = [lim for lim in model.parameter_limits
+                                     if lim.number in view.parameter_numbers]
+            view.control["nre"] = len(view.parameter_limits)
+        return model
 
     try:
         _, control = cur.ints("the Job/Npr/Nph control line",
@@ -1574,13 +1775,132 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
         # not a .pcr at all reaches here rather than failing on its first
         # line; the refusal says which reading failed, not only the count.
         raise FullProfPcrError(
-            f"{path}: line {first.number}, {first.text!r}, was read as the "
+            f"{path}: line {first.number}, {title_line!r}, was read as the "
             f"title (a .pcr's first line, with or without COMM), and the line "
             f"after it is not the {len(_CONTROL_FIELDS)}-field control line: "
             f"this is not a FullProf control file, or its header was edited "
             f"away. {exc}") from exc
     model.control = dict(zip(_CONTROL_FIELDS, control, strict=True))
 
+    _check_control(path, model)
+
+    _, output = cur.ints("the Ipr/Ppl output-control line",
+                         expect=len(_OUTPUT_FIELDS))
+    model.output = dict(zip(_OUTPUT_FIELDS, output, strict=True))
+
+    _read_lambda_line(cur, path, model)
+    _, cycles = cur.floats("the NCY/Eps/Thmin line", at_least=len(_CYCLE_FIELDS))
+    model.cycles = dict(zip(_CYCLE_FIELDS, cycles[:len(_CYCLE_FIELDS)],
+                            strict=True))
+
+    _read_points(cur, path, model)
+
+    _read_user_scatterers(cur, path, model)
+
+    model.refined_parameter_count = _read_count(cur, path)
+
+    _read_zero_line(cur, path, model)
+    _read_background_coefficients(cur, model)
+
+    for index in range(1, model.control["nph"] + 1):
+        model.phases.append(_read_phase(cur, path, index))
+    if len(model.phases) != model.control["nph"]:  # pragma: no cover
+        raise FullProfPcrError(
+            f"{path}: parsed {len(model.phases)} phases from a declared "
+            f"Nph = {model.control['nph']}")
+    # A `Typ` naming a LINE-12 `NAM` scatters with that line's b, which is the
+    # isotope `_read_user_scatterers` resolved; `species_raw` keeps the token.
+    for ph in model.nuclear_phases:
+        for atom in ph.atoms:
+            if (user := model.user_scatterers.get(atom.species_raw.upper())):
+                atom.species = user[1]
+
+    # Trap 1, recorded rather than trusted: the R_Bragg comments are attached in
+    # *file order*, and the index each one claims is kept beside it so a consumer
+    # can see the disagreement instead of inheriting it.
+    #
+    # The count is asserted before the zip, the way the `Nph`/parsed-phase count
+    # above is. `strict=False` here would *truncate* on a mismatch, which is the
+    # one failure this attachment cannot afford: the comments are matched by file
+    # order, so a file carrying four comments for three phases would attach the
+    # first three — silently giving phase 3 the R_Bragg of some other phase. An
+    # agreement factor reported against the wrong phase is worse than none, and
+    # the whole point of "recorded rather than trusted" is that the disagreement
+    # is *visible*. Zero comments is not a mismatch: a `.pcr` that has never been
+    # run through FullProf carries no `R_Bragg` at all, and there is then nothing
+    # to misattribute.
+    if r_braggs:
+        if len(r_braggs) != len(model.phases):
+            raise FullProfPcrError(
+                f"{path}: {len(r_braggs)} '! Data for PHASE number: N ... "
+                f"R_Bragg' comments for {len(model.phases)} phases. They are "
+                f"attached by file order, so an unequal count would report an "
+                f"agreement factor against the wrong phase. The comment's own "
+                f"phase number is trap 1 and cannot be used to re-key them — the "
+                f"third block of one real file is labelled "
+                f"'PHASE number: 1'.")
+        for phase, (labelled, r_bragg) in zip(model.phases, r_braggs,
+                                              strict=True):
+            phase.labelled_index, phase.r_bragg = labelled, r_bragg
+
+    _read_trailing(cur, path, model)
+    _check_codewords(path, model)
+    return model
+
+
+def _read_lambda_line(cur: _Cursor, path, model: FullProfModel) -> None:
+    """LINE 8: the wavelengths and the instrument terms beside them."""
+    lambda_line, pattern = cur.floats("the Lambda1/Lambda2 line",
+                                      at_least=len(_PATTERN_FIELDS) - 1)
+    model.pattern = dict(zip(_PATTERN_FIELDS, pattern[:len(_PATTERN_FIELDS)]))
+    if model.pattern["ratio"] < 0:
+        raise FullProfPcrError(
+            f"{path}: line {lambda_line.number}: Ratio = "
+            f"{model.pattern['ratio']!r}. A negative ratio adds a U2/V2/W2 line "
+            f"for the second wavelength to every phase (LINE 32, manual p. 109), "
+            f"and rietx's emission lines share one Caglioti U/V/W.")
+
+
+def _read_count(cur: _Cursor, path) -> int:
+    """LINE 13: the refined-parameter count the file declares (trap 4)."""
+    count_line, counts = cur.floats("the refined-parameter count", at_least=1)
+    if not float(counts[0]).is_integer():
+        raise FullProfPcrError(
+            f"{path}: line {count_line.number}: refined-parameter count "
+            f"{counts[0]!r} is not an integer")
+    return int(counts[0])
+
+
+def _check_codewords(path, model: FullProfModel) -> None:
+    """Decode every codeword, and refuse a limit on a parameter none refines."""
+    # Decode every codeword now rather than lazily. A garbled one — a truncated
+    # `601.0` reading as `6` — decodes to parameter 0, which is not a number any
+    # FullProf run writes; refusing it here means the refusal names the *file*,
+    # which `io/CLAUDE.md` requires, instead of surfacing from whatever consumer
+    # first touched `Value.code`.
+    try:
+        numbers = model.parameter_numbers
+    except FullProfPcrError as exc:
+        raise FullProfPcrError(f"{path}: {exc}") from exc
+    # A limit on a parameter no codeword refines limits nothing, and is the
+    # signature of a line read in the wrong place (`_parameter_limit`).
+    unrefined = [lim for lim in model.parameter_limits
+                 if lim.number not in numbers]
+    if unrefined:
+        raise FullProfPcrError(
+            f"{path}: Nre limit(s) on parameter "
+            f"{', '.join(str(lim.number) for lim in unrefined)}, which no "
+            f"codeword in the file refines — a limit names a parameter by the "
+            f"number its codewords carry (manual p. 126), so these lines are "
+            f"not limits on this refinement")
+
+
+def _check_control(path, model: FullProfModel) -> None:
+    """Refuse a control line this reader cannot follow, by field name.
+
+    One pattern's merged control line in a multi-pattern file meets the same
+    checks, with ``path`` naming the pattern.
+    """
     job = model.control["job"]
     if job not in (0, 1):
         # The manual's LINE 4 (p. 69): 2 and 3 are FullProf's *pattern
@@ -1640,23 +1960,10 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
                "2011 notes cannot both hold, and no file here settles which."))
     model.background_kind = _background_kind(nba)
 
-    _, output = cur.ints("the Ipr/Ppl output-control line",
-                         expect=len(_OUTPUT_FIELDS))
-    model.output = dict(zip(_OUTPUT_FIELDS, output, strict=True))
 
-    lambda_line, pattern = cur.floats("the Lambda1/Lambda2 line",
-                                      at_least=len(_PATTERN_FIELDS) - 1)
-    model.pattern = dict(zip(_PATTERN_FIELDS, pattern[:len(_PATTERN_FIELDS)]))
-    if model.pattern["ratio"] < 0:
-        raise FullProfPcrError(
-            f"{path}: line {lambda_line.number}: Ratio = "
-            f"{model.pattern['ratio']!r}. A negative ratio adds a U2/V2/W2 line "
-            f"for the second wavelength to every phase (LINE 32, manual p. 109), "
-            f"and rietx's emission lines share one Caglioti U/V/W.")
-    _, cycles = cur.floats("the NCY/Eps/Thmin line", at_least=len(_CYCLE_FIELDS))
-    model.cycles = dict(zip(_CYCLE_FIELDS, cycles[:len(_CYCLE_FIELDS)],
-                            strict=True))
-
+def _read_points(cur: _Cursor, path, model: FullProfModel) -> None:
+    """LINE 10 and LINE 11: the background points, then the excluded regions."""
+    nba = model.control["nba"]
     # The background points carry their codeword *inline* as the third column,
     # unlike the atom and profile blocks. Read as `Nba` lines exactly, and the
     # count is the invariant rather than something the loop is trusted for: a
@@ -1678,15 +1985,9 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
             f"excluded region {i + 1} of {model.control['nex']}", at_least=2)
         model.excluded_regions.append((numbers[0], numbers[1]))
 
-    _read_user_scatterers(cur, path, model)
 
-    count_line, counts = cur.floats("the refined-parameter count", at_least=1)
-    if not float(counts[0]).is_integer():
-        raise FullProfPcrError(
-            f"{path}: line {count_line.number}: refined-parameter count "
-            f"{counts[0]!r} is not an integer")
-    model.refined_parameter_count = int(counts[0])
-
+def _read_zero_line(cur: _Cursor, path, model: FullProfModel) -> None:
+    """LINE 14: zero shift, SyCos, SySin and the λ slot, each with its codeword."""
     # Value and codeword interleaved on one line: zero, SyCos, SySin, Lambda.
     zero_line, zero = cur.floats("the Zero/SyCos/SySin/Lambda line", at_least=8)
     model.zero_shift = {
@@ -1697,71 +1998,286 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
             f"{path}: line {zero_line.number}: MORE = {zero[8]!r} on the "
             f"zero-shift line, which adds instrument lines whose position no "
             f"file here establishes")
-    _read_background_coefficients(cur, model)
+
+
+def _int_fields(cur: _Cursor, line: _Line, what: str, numbers: list) -> list:
+    """*numbers* as integers, or a refusal naming the line (``_Cursor.ints``)."""
+    for value in numbers:
+        if not float(value).is_integer():
+            raise cur._fail(what, f"{value!r} is not an integer in "
+                                  f"{line.text!r}", line)
+    return [int(v) for v in numbers]
+
+
+def _later_fields_zero(label: str, line: _Line, own: dict, names: tuple,
+                       where: str) -> None:
+    """Refuse a field of :data:`_LATER_FIELDS` on *where* that is not off,
+    naming what it does and the edit that lets the file be read."""
+    for name in names:
+        if own.get(name, 0) != 0:
+            spelled, does, fix = _LATER_FIELDS[name]
+            raise FullProfPcrError(
+                f"{label}: line {line.number}: {spelled} = {own[name]!r} on "
+                f"{where}, which {does}. Only {spelled} = 0 is read. {fix}.")
+
+
+def _leading_numbers(tokens: list) -> list[float]:
+    """The numbers *tokens* opens with, up to the first that is not one."""
+    numbers: list[float] = []
+    for token in tokens:
+        try:
+            numbers.append(float(token))
+        except ValueError:
+            break
+    return numbers
+
+
+def _read_npatt(cur: _Cursor, path: Path, model: FullProfModel,
+                npatt_line: _Line, r_braggs: list, bragg_patterns: list) -> None:
+    """The multi-pattern layout: ``NPATT`` patterns sharing one set of phases.
+
+    Each pattern is read as the single-pattern file it would be, onto
+    :attr:`FullProfModel.patterns`: its half of each split line is merged with
+    the common half into the single-pattern table, and the result meets every
+    check a single-pattern file meets, the refusal naming the pattern. The
+    order is the manual's (pp. 65-110): the lines of one pattern loop
+    (``NPATT_Lines``) are written pattern by pattern, and the background points
+    and excluded regions (LINES 10-11), the user scatterers (LINE 12) and the
+    zero line with its background coefficients (LINES 14-17) are each written
+    "for each pattern, in the order they are given in LINE 5". The public PbSO4
+    file named at :data:`_COMMON_CONTROL_FIELDS` agrees at every line.
+    """
+    # The leading numeric run only: FullProf writes an unmarked comment after
+    # the flags, ``<- Flags for patterns (1:refined, 0: excluded)``
+    # (corpus file 5:3), which `_strip` has no marker to cut at.
+    numbers = _leading_numbers(npatt_line.text.split()[1:])
+    if (not numbers or not all(float(x).is_integer() for x in numbers)
+            or numbers[0] < 1):
+        raise FullProfPcrError(
+            f"{path}: line {npatt_line.number}: {npatt_line.text!r} — the NPATT "
+            f"line is the keyword and the number of patterns, at least 1 "
+            f"(LINE 2, manual p. 66)")
+    n = int(numbers[0])
+    flags = tuple(int(x) for x in numbers[1:])
+    if flags:
+        if len(flags) != n or any(f != 1 for f in flags):
+            raise FullProfPcrError(
+                f"{path}: line {npatt_line.number}: {npatt_line.text!r}. After "
+                f"the count comes one flag per pattern, 1 for refined and 0 for "
+                f"excluded; {n} flags, each 1, are read, or none at all. Set "
+                f"every flag to 1 if each pattern's lines are all in the file, "
+                f"or remove an excluded pattern: its lines, and its place in "
+                f"the count, the flags, W_PAT and JCONTR.")
+        model.pattern_flags = flags
+    label = [f"{path} (pattern {k + 1} of NPATT {n})" for k in range(n)]
+
+    if (nxt := cur.peek()) is not None and nxt.text.split()[0].upper() == "W_PAT":
+        line = cur.take("the W_PAT line")
+        weights = _leading_numbers(line.text.split()[1:])
+        if len(weights) != n or not all(math.isfinite(w) and w > 0
+                                        for w in weights):
+            raise FullProfPcrError(
+                f"{path}: line {line.number}: {line.text!r} — W_PAT is one "
+                f"weight per pattern, {n} here, and FullProf normalises them "
+                f"to sum to 1 (LINE 3, manual p. 66), so each must be a "
+                f"positive number")
+        model.pattern_weights = tuple(weights)
+
+    _, common = cur.ints("the common Nph/Dum/Ias control line (LINE 4)",
+                         expect=len(_COMMON_CONTROL_FIELDS))
+    model.control = dict(zip(_COMMON_CONTROL_FIELDS, common, strict=True))
+    views = [FullProfModel(path=model.path, title=model.title, chi2=model.chi2,
+                           pcr_name=model.pcr_name) for _ in range(n)]
+    for k, view in enumerate(views):
+        what = f"pattern {k + 1}'s Job/Npr/Nba control line (LINE 4n)"
+        line, numbers = cur.floats(what, at_least=0)
+        short, long = (len(_PATTERN_CONTROL_FIELDS),
+                       len(_PATTERN_CONTROL_FIELDS) + len(_PATTERN_CONTROL_EXTRA))
+        if not short <= len(numbers) <= long:
+            raise cur._fail(
+                what, f"expected {short} fields (the manual's LINE 4n), or up "
+                      f"to {long} (a later FullProf's, adding Anm and Int), "
+                      f"found {len(numbers)} in {line.text!r}", line)
+        own = dict(zip(_PATTERN_CONTROL_FIELDS + _PATTERN_CONTROL_EXTRA,
+                       _int_fields(cur, line, what, numbers)))
+        _later_fields_zero(label[k], line, own, _PATTERN_CONTROL_EXTRA,
+                           "the pattern's control line")
+        merged = {**model.control, **own}
+        view.control = {name: merged[name] for name in _CONTROL_FIELDS}
+        _check_control(label[k], view)
+
+    for k, view in enumerate(views):
+        view.data_file = cur.take(f"pattern {k + 1}'s data file name (LINE 5)").text
+
+    _, out_common = cur.ints("the common Mat/Pcr output line (LINE 7)",
+                             expect=len(_COMMON_OUTPUT_FIELDS))
+    model.output = dict(zip(_COMMON_OUTPUT_FIELDS, out_common, strict=True))
+    for k, view in enumerate(views):
+        _, own = cur.ints(f"pattern {k + 1}'s Ipr/Ppl output line (LINE 7n)",
+                          expect=len(_PATTERN_OUTPUT_FIELDS))
+        merged = {**model.output,
+                  **dict(zip(_PATTERN_OUTPUT_FIELDS, own, strict=True))}
+        view.output = {name: merged[name] for name in _OUTPUT_FIELDS}
+
+    for k, view in enumerate(views):
+        _read_lambda_line(cur, label[k], view)
+
+    _, cycles = cur.floats("the common NCY/Eps line (LINE 9)",
+                           at_least=len(_COMMON_CYCLE_FIELDS))
+    model.cycles = dict(zip(_COMMON_CYCLE_FIELDS,
+                            cycles[:len(_COMMON_CYCLE_FIELDS)], strict=True))
+    for k, view in enumerate(views):
+        _, span = cur.floats(f"pattern {k + 1}'s Thmin/Step/Thmax line (LINE 9n)",
+                             at_least=len(_PATTERN_CYCLE_FIELDS))
+        view.cycles = {**model.cycles, **dict(zip(
+            _PATTERN_CYCLE_FIELDS, span[:len(_PATTERN_CYCLE_FIELDS)], strict=True))}
+
+    for k, view in enumerate(views):
+        _read_points(cur, label[k], view)
+    for k, view in enumerate(views):
+        _read_user_scatterers(cur, label[k], view)
+
+    count = _read_count(cur, path)
+    model.refined_parameter_count = count
+    for k, view in enumerate(views):
+        view.refined_parameter_count = count
+        _read_zero_line(cur, label[k], view)
+        _read_background_coefficients(cur, view)
 
     for index in range(1, model.control["nph"] + 1):
-        model.phases.append(_read_phase(cur, path, index))
-    if len(model.phases) != model.control["nph"]:  # pragma: no cover
-        raise FullProfPcrError(
-            f"{path}: parsed {len(model.phases)} phases from a declared "
-            f"Nph = {model.control['nph']}")
-    # A `Typ` naming a LINE-12 `NAM` scatters with that line's b, which is the
-    # isotope `_read_user_scatterers` resolved; `species_raw` keeps the token.
-    for ph in model.nuclear_phases:
-        for atom in ph.atoms:
-            if (user := model.user_scatterers.get(atom.species_raw.upper())):
-                atom.species = user[1]
+        _read_npatt_phase(cur, path, index, views)
+    for view in views:
+        # The view is the single-pattern file this pattern would be, which
+        # declares the phases it holds: those whose JCONTR names it.
+        view.control["nph"] = len(view.phases)
+        for ph in view.nuclear_phases:
+            for atom in ph.atoms:
+                if (user := view.user_scatterers.get(atom.species_raw.upper())):
+                    atom.species = user[1]
 
-    # Trap 1, recorded rather than trusted: the R_Bragg comments are attached in
-    # *file order*, and the index each one claims is kept beside it so a consumer
-    # can see the disagreement instead of inheriting it.
-    #
-    # The count is asserted before the zip, the way the `Nph`/parsed-phase count
-    # above is. `strict=False` here would *truncate* on a mismatch, which is the
-    # one failure this attachment cannot afford: the comments are matched by file
-    # order, so a file carrying four comments for three phases would attach the
-    # first three — silently giving phase 3 the R_Bragg of some other phase. An
-    # agreement factor reported against the wrong phase is worse than none, and
-    # the whole point of "recorded rather than trusted" is that the disagreement
-    # is *visible*. Zero comments is not a mismatch: a `.pcr` that has never been
-    # run through FullProf carries no `R_Bragg` at all, and there is then nothing
-    # to misattribute.
+    # One R_Bragg comment per phase per pattern, each naming its pattern; they
+    # attach by file order within a pattern, as a single-pattern file's do.
     if r_braggs:
-        if len(r_braggs) != len(model.phases):
+        if None in bragg_patterns:
             raise FullProfPcrError(
-                f"{path}: {len(r_braggs)} '! Data for PHASE number: N ... "
-                f"R_Bragg' comments for {len(model.phases)} phases. They are "
-                f"attached by file order, so an unequal count would report an "
-                f"agreement factor against the wrong phase. The comment's own "
-                f"phase number is trap 1 and cannot be used to re-key them — the "
-                f"third block of one real file is labelled "
-                f"'PHASE number: 1'.")
-        for phase, (labelled, r_bragg) in zip(model.phases, r_braggs,
-                                              strict=True):
-            phase.labelled_index, phase.r_bragg = labelled, r_bragg
+                f"{path}: an R_Bragg comment names no pattern, and a "
+                f"multi-pattern file states one per phase per pattern ('... "
+                f"R_Bragg for Pattern# N', manual p. 87), so it cannot be "
+                f"attached to a pattern")
+        for k, view in enumerate(views):
+            mine = [rb for rb, p in zip(r_braggs, bragg_patterns, strict=True)
+                    if p == k + 1]
+            if mine and len(mine) != len(view.phases):
+                raise FullProfPcrError(
+                    f"{label[k]}: {len(mine)} R_Bragg comments for the "
+                    f"{len(view.phases)} phases that contribute to it. They "
+                    f"attach by file order, so an unequal count would report an "
+                    f"agreement factor against the wrong phase.")
+            for phase, (labelled, r_bragg) in zip(view.phases, mine):
+                phase.labelled_index, phase.r_bragg = labelled, r_bragg
+    model.patterns = views
 
-    _read_trailing(cur, path, model)
-    # Decode every codeword now rather than lazily. A garbled one — a truncated
-    # `601.0` reading as `6` — decodes to parameter 0, which is not a number any
-    # FullProf run writes; refusing it here means the refusal names the *file*,
-    # which `io/CLAUDE.md` requires, instead of surfacing from whatever consumer
-    # first touched `Value.code`.
-    try:
-        numbers = model.parameter_numbers
-    except FullProfPcrError as exc:
-        raise FullProfPcrError(f"{path}: {exc}") from exc
-    # A limit on a parameter no codeword refines limits nothing, and is the
-    # signature of a line read in the wrong place (`_parameter_limit`).
-    unrefined = [lim for lim in model.parameter_limits
-                 if lim.number not in numbers]
-    if unrefined:
+
+def _read_npatt_phase(cur: _Cursor, path: Path, index: int, views: list) -> None:
+    """One phase of a multi-pattern file, onto each pattern it contributes to.
+
+    LINE 19's shared fields, ``JCONTR`` (LINE 19-2), then LINE 19-3n and 19-4n
+    for each pattern with ``JCONTR = 1``; the space group and atoms once; then
+    one profile block per contributing pattern, in pattern order (manual
+    pp. 87-89). Each pattern's view gets its own copy of the phase, its control
+    line merged into the single-pattern table and checked as one.
+    """
+    n = len(views)
+    name = cur.take(f"the name of phase {index}").text
+    where = f"{path}: phase {index} ({name!r})"
+    what = f"phase {index} ({name}) control line (LINE 19)"
+    control_line, numbers = cur.floats(what, at_least=0)
+    if len(numbers) != len(_MULTI_PHASE_FIELDS):
+        raise cur._fail(
+            what, f"expected {len(_MULTI_PHASE_FIELDS)} fields (Nat Dis Ang Jbt "
+                  f"Isy Str Furth ATZ Nvk More), found {len(numbers)} in "
+                  f"{control_line.text!r}", control_line)
+    shared = dict(zip(_MULTI_PHASE_FIELDS, numbers, strict=True))
+    for name_ in ("jbt", "nvk", "more"):
+        if not float(shared[name_]).is_integer():
+            raise cur._fail(what, f"{shared[name_]!r} is not an integer in "
+                                  f"{control_line.text!r}", control_line)
+    if int(shared["jbt"]) != 0:
         raise FullProfPcrError(
-            f"{path}: Nre limit(s) on parameter "
-            f"{', '.join(str(lim.number) for lim in unrefined)}, which no "
-            f"codeword in the file refines — a limit names a parameter by the "
-            f"number its codewords carry (manual p. 126), so these lines are "
-            f"not limits on this refinement")
-    return model
+            f"{where}: Jbt = {int(shared['jbt'])} in a multi-pattern file. Only "
+            f"nuclear phases (Jbt 0) are read in the NPATT layout: the file this "
+            f"layout was checked against has no other kind, so where such a "
+            f"phase's own lines sit among the per-pattern blocks is not "
+            f"established here.")
+    if int(shared["nvk"]) != 0 or int(shared["more"]) != 0:
+        raise FullProfPcrError(
+            f"{where}: Nvk = {int(shared['nvk'])}, More = "
+            f"{int(shared['more'])}. A non-zero Nvk adds propagation vectors "
+            f"and More = 1 adds LINE 19-1, and this reader reads neither in the "
+            f"NPATT layout. Remove those lines and set both to 0 to read the "
+            f"phase without them.")
+    _, jcontr = cur.ints(f"phase {index} ({name}) pattern contributions "
+                         f"(JCONTR, LINE 19-2)", expect=n)
+    if any(j not in (0, 1) for j in jcontr) or not any(jcontr):
+        raise FullProfPcrError(
+            f"{where}: JCONTR = {' '.join(map(str, jcontr))}. Each is 1 where the "
+            f"phase contributes to that pattern and 0 where it does not "
+            f"(manual p. 89), and a phase contributing to no pattern is the "
+            f"integrated-intensity form (Cry ≠ 0), not a powder phase.")
+    merged: dict[int, dict] = {}
+    for k in range(n):
+        if not jcontr[k]:
+            continue
+        what = f"phase {index} pattern {k + 1}'s Irf/Npr/Jtyp line (LINE 19-3n)"
+        line, numbers = cur.floats(what, at_least=0)
+        short, long = (len(_PHASE_PATTERN_FIELDS),
+                       len(_PHASE_PATTERN_FIELDS) + len(_PHASE_PATTERN_EXTRA))
+        if len(numbers) not in (short, long):
+            raise cur._fail(
+                what, f"expected {short} fields (the manual's LINE 19-3) or "
+                      f"{long} (a later FullProf's, with Nsp_Ref and Ph_Shift), "
+                      f"found {len(numbers)} in {line.text!r}", line)
+        own = dict(zip(_PHASE_PATTERN_FIELDS + _PHASE_PATTERN_EXTRA,
+                       _int_fields(cur, line, what, numbers)))
+        _later_fields_zero(f"{where}, pattern {k + 1}", line, own,
+                           _PHASE_PATTERN_EXTRA, "the phase's per-pattern line")
+        what = (f"phase {index} pattern {k + 1}'s Pr1/Pr2/Pr3/Brind line "
+                f"(LINE 19-4n)")
+        line, numbers = cur.floats(what, at_least=0)
+        if len(numbers) != len(_PHASE_ORIENTATION_FIELDS):
+            raise cur._fail(
+                what, f"expected {len(_PHASE_ORIENTATION_FIELDS)} numbers (Pr1 "
+                      f"Pr2 Pr3 Brind Rmua Rmub Rmuc), found {len(numbers)} in "
+                      f"{line.text!r}", line)
+        # Brind, the Brindley coefficient, is read at any value: it enters only
+        # the weight fractions, never the calculated pattern (manual p. 89),
+        # so a value other than 1 is refused at build (`_brindley`), where the
+        # file's other numbers stay readable (design decision 1).
+        orientation = dict(zip(_PHASE_ORIENTATION_FIELDS, numbers, strict=True))
+        merged[k] = {**shared, **own, **orientation}
+
+    def control_for(k: int) -> dict:
+        row = {name_: merged[k][name_] for name_ in _PHASE_FIELDS}
+        # Recorded beside the single-pattern fields. Jtyp and Rmua-Rmuc act
+        # only on an integrated-intensity list (Irf = 4, refused).
+        row.update({name_: merged[k][name_] for name_ in merged[k]
+                    if name_ not in row})
+        return row
+
+    first = min(merged)
+    phase = FullProfPhase(index=index, name=name, control=control_for(first),
+                          contributes=tuple(jcontr))
+    for k in merged:
+        _check_phase_control(
+            dataclasses.replace(phase, control=control_for(k)),
+            f"{where}, pattern {k + 1}", control_line)
+    _read_phase_sites(cur, phase, where, index)
+    for k in sorted(merged):
+        view_phase = dataclasses.replace(
+            phase, control=control_for(k), atoms=copy.deepcopy(phase.atoms),
+            profile={}, cell={})
+        _read_phase_profile(cur, view_phase, f"{where}, pattern {k + 1}", index)
+        views[k].phases.append(view_phase)
 
 
 def _read_phase(cur: _Cursor, path: Path, index: int) -> FullProfPhase:
@@ -1780,6 +2296,29 @@ def _read_phase(cur: _Cursor, path: Path, index: int) -> FullProfPhase:
     phase.control = dict(zip(_PHASE_FIELDS, control[:len(_PHASE_FIELDS)],
                              strict=True))
     where = f"{path}: phase {index} ({phase.name!r})"
+    _check_phase_control(phase, where, control_line)
+    _read_phase_sites(cur, phase, where, index)
+    _read_phase_profile(cur, phase, where, index)
+
+    # Nvk propagation vectors, one value line and one codeword line each,
+    # positioned after the Pref/Asy block. Evidenced by exactly one file
+    # (`corpus file 4`:129-131, Nvk = 1) whose phase happens to be the last,
+    # so the *position* rests on one observation and is said to.
+    for i in range(phase.nvk):
+        _, k = cur.floats(f"phase {index} propagation vector {i + 1}",
+                          at_least=3, leading=True)
+        _, codes = cur.floats(
+            f"phase {index} propagation vector {i + 1} codewords", at_least=3,
+            leading=True)
+        phase.propagation_vectors.append(
+            (tuple(k[:3]), tuple(Value(value=k[j], codeword=codes[j])
+                                 for j in range(3))))
+    return phase
+
+
+def _check_phase_control(phase: FullProfPhase, where: str,
+                         control_line: _Line) -> None:
+    """Refuse a phase control line this reader cannot follow, by field name."""
     # Every field below that is read through `int()` is checked to *be* one
     # first — the guard `_Cursor.ints` gives a control line, applied field by
     # field because `ATZ` and `Pr1..Pr3` on this same line are genuine floats.
@@ -1839,6 +2378,11 @@ def _read_phase(cur: _Cursor, path: Path, index: int) -> FullProfPhase:
             f"from the atoms — so the model this reader would return is not the "
             f"model that was refined")
 
+
+def _read_phase_sites(cur: _Cursor, phase: FullProfPhase, where: str,
+                      index: int) -> None:
+    """The space group, any magnetic symmetry block, and the ``Nat`` atoms."""
+    jbt = phase.jbt
     sg_line = cur.take(f"phase {index} space-group symbol")
     symbol = sg_line.text
     if phase.is_combined:
@@ -1897,6 +2441,12 @@ def _read_phase(cur: _Cursor, path: Path, index: int) -> FullProfPhase:
         raise FullProfPcrError(
             f"{where}: parsed {len(phase.atoms)} atoms from a declared Nat = {nat}")
 
+
+def _read_phase_profile(cur: _Cursor, phase: FullProfPhase, where: str,
+                        index: int) -> None:
+    """One profile block: scale, widths, cell, then preferred orientation and
+    asymmetry. A multi-pattern file writes one per pattern the phase
+    contributes to."""
     scale, phase.strain_model = _block(
         cur, _SCALE_COLUMNS, f"phase {index} scale/shape line", trailing=1)
     if (phase.strain_model or 0) > 8:
@@ -1927,21 +2477,6 @@ def _read_phase(cur: _Cursor, path: Path, index: int) -> FullProfPhase:
     columns = _ASYM_COLUMNS if npr == 7 else _ASYM_COLUMNS[:6]
     asym, _ = _block(cur, columns, f"phase {index} Pref/Asy line")
     phase.profile = {**scale, **width, **asym}
-
-    # Nvk propagation vectors, one value line and one codeword line each,
-    # positioned after the Pref/Asy block. Evidenced by exactly one file
-    # (`corpus file 4`:129-131, Nvk = 1) whose phase happens to be the last,
-    # so the *position* rests on one observation and is said to.
-    for i in range(phase.nvk):
-        _, k = cur.floats(f"phase {index} propagation vector {i + 1}",
-                          at_least=3, leading=True)
-        _, codes = cur.floats(
-            f"phase {index} propagation vector {i + 1} codewords", at_least=3,
-            leading=True)
-        phase.propagation_vectors.append(
-            (tuple(k[:3]), tuple(Value(value=k[j], codeword=codes[j])
-                                 for j in range(3))))
-    return phase
 
 
 def _labelled(cur: _Cursor, keyword: str, what: str, where: str) -> str:
@@ -2089,7 +2624,8 @@ def _read_nuclear_atom(cur: _Cursor, where: str, i: int, nat: int) -> FullProfAt
         label=tokens[0], species_raw=tokens[1],
         species=normalize_species(tokens[1]),
         values=_row(_ATOM_COLUMNS, numbers, codewords),
-        flags=tuple(numbers[len(_ATOM_COLUMNS):]))
+        flags=tuple(numbers[len(_ATOM_COLUMNS):]),
+        _occ_rounding=_occ_rounding(tokens[2 + _ATOM_COLUMNS.index("occ")]))
     extra = _N_T_EXTRA_LINES.get(atom.n_t)
     if extra is None:
         raise FullProfPcrError(
@@ -2255,7 +2791,9 @@ def _read_combined_atom(cur: _Cursor, where: str, i: int, nat: int) -> FullProfA
     if label and (n_t or numbers[0]):
         species = label.group(2).capitalize()
     return FullProfAtom(label=tokens[0], species_raw=tokens[1], species=species,
-                        values=values, flags=flags)
+                        values=values, flags=flags,
+                        _occ_rounding=_occ_rounding(
+                            tokens[4 + _ATOM_COLUMNS.index("occ")]))
 
 
 def _read_trailing(cur: _Cursor, path: Path, model: FullProfModel) -> None:
@@ -2273,8 +2811,12 @@ def _read_trailing(cur: _Cursor, path: Path, model: FullProfModel) -> None:
     ``Mom`` and the number of lines found are both recorded and neither is
     corrected into the other — they disagree in ``corpus file 1``, which
     declares ``Mom = 1`` and writes two constraints.
+
+    A multi-pattern file writes one fitted-range line per pattern, its third
+    number the pattern's (the PbSO4 file's ``15.025 159.975 2``), and each is
+    attached to that pattern's view.
     """
-    last = model.phases[-1]
+    last = model.phases[-1] if model.phases else None
     ranges: list[tuple] = []
     nre = model.control["nre"]
     for line in cur.remaining():
@@ -2296,7 +2838,7 @@ def _read_trailing(cur: _Cursor, path: Path, model: FullProfModel) -> None:
         try:
             float(tokens[0])
         except ValueError:
-            if len(tokens) < 3:
+            if len(tokens) < 3 or last is None:
                 raise FullProfPcrError(
                     f"{path}: line {line.number}: {line.text!r} follows the "
                     f"last phase and is neither a fitted-range line (three "
@@ -2335,11 +2877,30 @@ def _read_trailing(cur: _Cursor, path: Path, model: FullProfModel) -> None:
         raise FullProfPcrError(
             f"{path}: Nre = {nre} declares {nre} parameter-limit lines after "
             f"the last phase, and the file has {len(model.parameter_limits)}")
+    if model.patterns:
+        _attach_ranges(path, model, ranges)
+        return
     if len(ranges) > 1:
         raise FullProfPcrError(
             f"{path}: {len(ranges)} fitted-range lines follow the last phase, "
             f"and a single-pattern .pcr states one")
     model.fitted_range = ranges[0] if ranges else None
+
+
+def _attach_ranges(path, model: FullProfModel, ranges: list) -> None:
+    """Give each pattern of a multi-pattern file the range line naming it."""
+    n = len(model.patterns)
+    seen: set[int] = set()
+    for numbers in ranges:
+        number = numbers[2] if len(numbers) > 2 else None
+        if (number is None or not float(number).is_integer()
+                or not 1 <= number <= n or int(number) in seen):
+            raise FullProfPcrError(
+                f"{path}: the fitted-range line {numbers!r} after the last "
+                f"phase does not name one of the file's {n} patterns, once: a "
+                f"multi-pattern file writes '2Th1 2Th2 pattern' per pattern")
+        seen.add(int(number))
+        model.patterns[int(number) - 1].fitted_range = tuple(numbers)
 
 
 def _parameter_limit(path: Path, line: _Line, nre: int) -> ParameterLimit:
@@ -2388,12 +2949,48 @@ def _parameter_limit(path: Path, line: _Line, nre: int) -> ParameterLimit:
 # --------------------------------------------------- to_structure
 
 
-#: How far the per-site occupancy ratios may spread and still be called
-#: constant. The corpus states ``Occ`` to five decimals — ``0.16667`` for 1/6 —
-#: so the ratios carry ~2e-5 of rounding; the origin-choice error this gate
-#: exists to catch is a **factor of two**. Anything between is a real partial
-#: occupancy, and a real partial occupancy is refused rather than rounded off.
+#: How far the magnetic Scale x f^2 match (:func:`magnetic_reading`) lets
+#: its ratios spread.  The nuclear occupancy gate has its own number,
+#: :data:`_OCCUPANCY_REFUSED_FROM`.
 _OCCUPANCY_RTOL = 5e-3
+
+#: Where the nuclear occupancy gate starts to refuse: the largest difference
+#: between two sites' ``Occ x M_general/M_site``, over the largest ratio.
+#: Below it a phase is built full, and ``FULLPROF_OCCUPANCY_UNEQUAL`` warns
+#: where the difference is more than the file's own printing allows
+#: (:func:`_occ_rounding`).
+#: *(Chosen: WP-2006, 2026-12-22 — ruled: a file off by less than 0.5 % is read
+#: with a warning, and one off by 0.5 % or more is refused.)*
+_OCCUPANCY_REFUSED_FROM = 5e-3
+
+
+def _occ_rounding(token: str) -> float:
+    """Half a unit in the last digit ``token`` is printed to, the reach of the
+    file's own rounding (``crystallography.cif.CIF_PRINTED_ROUNDING``'s rule):
+    ``0.16667`` gives 5e-6, ``0.2083E-01`` gives 5e-6 too."""
+    from decimal import Decimal, InvalidOperation
+
+    from ...crystallography.cif import CIF_PRINTED_ROUNDING
+
+    try:
+        exponent = Decimal(token).as_tuple().exponent
+    except InvalidOperation:
+        return math.nan
+    return CIF_PRINTED_ROUNDING * 10.0 ** exponent if isinstance(exponent, int) else math.nan
+
+
+@dataclass(frozen=True)
+class _OccupancyCheck:
+    """What :func:`occupancy_factor`'s gate read off one phase's ``Occ`` column."""
+
+    factor: float
+    #: ``Occ x M_general/M_site`` per site, in the file's order.
+    ratios: tuple[float, ...]
+    #: The sites whose ratio lies below another site's by more than the two
+    #: printed roundings together; empty where a site carries no printing.
+    unequal: tuple[int, ...]
+    #: The largest such difference, over ``factor``.
+    spread: float
 
 
 def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
@@ -2413,6 +3010,12 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
     refused, naming the ratios: handing the column through would be a silently
     wrong structure factor.
 
+    A phase whose ratios differ by :data:`_OCCUPANCY_REFUSED_FROM` or more is
+    refused.  A smaller difference reads, since a rounded ``Occ`` and a small
+    vacancy look alike there, and :func:`to_structure` warns where the file's
+    printed digits do not account for it.  A site built in code states no
+    printing, so a phase holding one warns of nothing.
+
     Returns the common factor, for the record.  A site whose own images
     coincide is read on its special position, and the gate that decides whether
     it merges is fed the occupancy *divided by that factor*: the column carries
@@ -2420,6 +3023,12 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
     ``Occ x M/m x F`` decided differently at each F for the same file (#1014
     round 7, item 3).
     """
+    return _check_occupancies(phase, where).factor
+
+
+def _check_occupancies(phase: FullProfPhase,
+                       where: str | None = None) -> _OccupancyCheck:
+    """:func:`occupancy_factor`'s gate, with the ratios it compared."""
     import gemmi
     import numpy as np
 
@@ -2475,9 +3084,13 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
 
     ratios = ratios_under(applied)
     reference = max(ratios, key=abs)
-    if reference == 0.0 or any(
-            abs(r - reference) > _OCCUPANCY_RTOL * abs(reference) for r in ratios):
-        stated = ", ".join(f"{a.label}={r:.4f}"
+    # refused first, whatever the file printed: an Occ spelled ``1.`` prints to
+    # the units place, and its half-unit reach would let the factor-of-two
+    # origin error through.  1e-12 keeps a difference of exactly the limit on
+    # the refused side of the division's own rounding
+    limit = (_OCCUPANCY_REFUSED_FROM - 1e-12) * abs(reference)
+    if reference == 0.0 or any(abs(r - reference) >= limit for r in ratios):
+        stated = ", ".join(f"{a.label}={r:.6f}"
                            for a, r in zip(phase.atoms, ratios, strict=True))
         raise FullProfPcrError(
             f"{where}: FullProf's Occ column does not reduce to one chemical "
@@ -2487,9 +3100,27 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
             f"degenerate with the phase scale, so a partial occupancy is not "
             f"separable from it. Unequal ratios mean either a genuinely "
             f"partially occupied phase, whose chemical occupancies are not in "
-            f"the file, or the wrong origin choice for this symbol. Read "
+            f"the file, or the wrong origin choice for this symbol, or an Occ "
+            f"typed to too few digits (1/48 as 0.021). For the last, write Occ "
+            f"to five decimals (0.02083). Read "
             f"`phase.atoms[i].values['occ']` for what the file does state.")
-    return reference
+    # Each ratio is Occ x M/m, so its rounding is the printed Occ's times M/m,
+    # and two ratios agree when they differ by no more than the two roundings
+    # together (WP-2006 Ruling 7).  A site built in code carries no printing,
+    # so nothing is claimed about one.  Every pair is asked, since one coarsely
+    # printed site (``1.``) agrees with all the others and hides none of them
+    below: dict[int, float] = {}
+    printed = [a._occ_rounding for a in phase.atoms]
+    if all(p is not None and math.isfinite(p) for p in printed):
+        slack = [abs(p * r / o) if (o := a.values["occ"].value) else 0.0
+                 for p, r, a in zip(printed, ratios, phase.atoms, strict=True)]
+        share = [r / reference for r in ratios]
+        for j, k in itertools.permutations(range(len(ratios)), 2):
+            gap = share[k] - share[j]
+            if gap > (slack[j] + slack[k]) / abs(reference) + 1e-12:
+                below[j] = max(gap, below.get(j, 0.0))
+    return _OccupancyCheck(reference, tuple(ratios), tuple(sorted(below)),
+                           max(below.values(), default=0.0))
 
 
 #: How close two numbers the stance below compares must be, and why each is
@@ -3154,12 +3785,6 @@ def atom_tie_recoverability(phase: FullProfPhase) -> dict[str, bool]:
     return out
 
 
-#: Two decoded multipliers count as the same coefficient within this tolerance.
-#: They come off the same ``round(magnitude - 10*number, 6)`` path, so equality
-#: is exact for a well-formed codeword; the tolerance guards the float compare.
-_CELL_TIE_MULTIPLIER_TOL = 1e-6
-
-
 def _symmetry_reproduces(space_group: str, target: str, source: str) -> bool:
     """Would this phase's own symmetry tie cell edge ``target`` to ``source``?
 
@@ -3253,8 +3878,10 @@ def cell_parameter_ties(phase: FullProfPhase, where: str | None = None
             f"{key}(x{multiplier:+g})" for key, multiplier in members)
         text = f"parameter {number}: {described}"
         ref_key, ref_multiplier = members[0]
+        # compared exactly: one parameter number and one multiplier are one
+        # codeword, which decode_codeword turns into one float
         equality_reproduced = all(
-            abs(multiplier - ref_multiplier) < _CELL_TIE_MULTIPLIER_TOL
+            multiplier == ref_multiplier
             and _symmetry_reproduces(phase.space_group, key, ref_key)
             for key, multiplier in members[1:])
         (carried if equality_reproduced else dropped).append(text)
@@ -3497,6 +4124,7 @@ def limit_readings(model: FullProfModel, built=None) -> list[LimitReading]:
     block are those of the phases it built. Without it the file's own space
     group is resolved, and ``Nor = 1`` is taken to build the March block.
     """
+    model._one_pattern("Each Nre limit's landing")
     readings: list[LimitReading] = []
     nuclear = model.nuclear_phases
     for limit in model.parameter_limits:
@@ -3575,6 +4203,30 @@ def _set_bounds(phases: list, reading: LimitReading) -> None:
     for part in rest:
         target = target[int(part)] if part.isdigit() else getattr(target, part)
     target.min, target.max = reading.limit.low, reading.limit.high
+
+
+def _brindley(phase: FullProfPhase, where: str) -> None:
+    """Refuse a stated Brindley coefficient other than 1.
+
+    ``Brind`` is the Brindley particle-absorption contrast factor t of a
+    multi-pattern file's LINE 19-4n (Rodríguez-Carvajal, *An Introduction to
+    the Program FullProf 2000*, July 2001, pp. 41 and 89; Brindley 1945,
+    *Phil. Mag.* 36, 347). It divides the phase's term in the weight fraction
+    W_j = (S_j Z_j M_j V_j / t_j) / Σ_i (S_i Z_i M_i V_i / t_i) and touches
+    nothing else, "required for quantitative phase analysis only". A
+    :class:`~rietx.schemas.Structure` has no slot for a stated t (rietx
+    computes Brindley's correction from a particle radius instead), so a value
+    other than 1 would be dropped from every phase fraction in silence.
+    """
+    brind = phase.control.get("brind", 1.0)
+    if brind != 1.0:
+        raise FullProfPcrError(
+            f"{where}: Brind = {brind!r}, the Brindley coefficient this pattern "
+            f"states for the phase. It corrects the weight fractions for "
+            f"microabsorption and nothing else, and a Structure has no field "
+            f"for a stated value, so building would drop it from every phase "
+            f"fraction. Only Brind = 1 builds; the value stays readable on "
+            f"model.patterns[N].phases[...].control.")
 
 
 def _preferred_orientation(model: FullProfModel, phase: FullProfPhase,
@@ -3668,12 +4320,27 @@ def _preferred_orientation(model: FullProfModel, phase: FullProfPhase,
 def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                                 drop_parameter_ties: bool = False,
                                 cell_limits: bool = True,
+                                dataset: int | None = None,
                                 diagnostics: list[Diagnostic] | None = None):
     """Build a :class:`~rietx.schemas.Structure` from a parsed ``.pcr``.
 
+    A multi-pattern (``NPATT``) file states one pattern's model per pattern:
+    its own scale, profile block and cell for each phase, and only the phases
+    whose ``JCONTR`` names it. ``dataset=N`` builds pattern ``N``, counted
+    from 0 as the TOPAS reader's ``dataset=`` is, so ``dataset=0`` is the
+    file's ``Pattern# 1``. With several patterns and no ``dataset=`` the call
+    is refused and names them, since building them together would be a
+    selection the file does not make (``io/CLAUDE.md``, *a selection, never
+    concatenated*). A file with one pattern needs none.
+
     ``Biso`` is FullProf's B and rietx's ``biso`` is also B — no 8π²
-    conversion. The cell, the coordinates, the displacement parameters and the
-    scale all carry the file's own refine flags, decoded from the codewords.
+    conversion. The codewords' refine flags on the cell, the coordinates, the
+    displacement parameters, the scale and the moments are decoded and not yet
+    carried (WP-2341): every parameter arrives left to the plan
+    (``vary=None``).  ``vary`` is now the caller's setting, and a flag from a
+    file needs a record that it came from one before a plan can replace it,
+    as ruled 2026-12-07 (WP-2341 task B2).  Until then the file's flags would
+    read as the caller's own fixes.
 
     The one repair this reader makes on a value it hands to the ``Structure`` is
     the species spelling: :func:`normalize_species` reads FullProf's ``CR`` as
@@ -3687,6 +4354,10 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     naming the substitution, with ``where`` carrying every affected atom path —
     the same channel and code shape as ``crystallography.cif.structure_from_cif``
     (``CIF_SPECIES_NORMALISED``). A file that needs no rewrite appends nothing.
+
+    ``FULLPROF_OCCUPANCY_UNEQUAL`` warns that a phase was built fully occupied
+    although its ``Occ`` column differs between sites by more than its printed
+    digits allow, and by less than the 0.5 % :func:`occupancy_factor` refuses.
 
     Three more repairs are reported the same way where ``diagnostics=`` is
     passed: ``FULLPROF_ORIGIN_CHOICE`` where :func:`normalize_space_group` added
@@ -3771,6 +4442,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
 
     from ...schemas.structure import MagneticSymmetry as MagneticSymmetry_
 
+    model = _select_pattern(model, dataset)
+
     magnetic = model.magnetic_phases
     #: {index into model.nuclear_phases: (magnetic phase, MagneticReading)}
     merged: dict = {}
@@ -3841,6 +4514,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     #: Bare R symbols read on rhombohedral axes from the cell, where FullProf
     #: itself reads hexagonal axes: (phase path, raw, resolved, cell).
     rhombohedral_axes: list[tuple[str, str, str, dict]] = []
+    #: Phases built full whose ratios differ by more than their printing allows.
+    unequal_occupancy: list[tuple[str, FullProfPhase, _OccupancyCheck]] = []
     #: Phases whose occupancy-ratio cross-check could not discriminate.
     unchecked_occupancy: list[tuple[str, str]] = []
     for structure_index, ph in enumerate(model.nuclear_phases):
@@ -3872,14 +4547,19 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
         # The occupancy check is also what verifies `normalize_space_group`'s
         # origin choice: a wrong origin gives wrong multiplicities, so the
         # ratios stop agreeing and the phase is refused rather than returned.
-        occupancy_factor(ph, where)
+        check = _check_occupancies(ph, where)
+        if check.unequal:
+            unequal_occupancy.append((f"phases.{structure_index}", ph, check))
         # ...but only where it has more than one ratio to compare. With a single
         # site the test compares one number with itself and passes for *every*
         # setting, so the licence it grants the origin choice above is vacuous
         # exactly there. That cannot be repaired by a better test — FullProf's
         # Occ carries one arbitrary common factor per phase, so one site is one
-        # equation in two unknowns — so it is reported rather than fixed.
-        if len(ph.atoms) == 1:
+        # equation in two unknowns — so it is reported rather than fixed, and
+        # only where an origin was chosen: a symbol with one origin setting
+        # leaves the check nothing to license (WP-2006 Ruling 8).
+        if (len(ph.atoms) == 1 and ph.space_group.endswith((":1", ":2"))
+                and ":" not in ph.space_group_raw):
             unchecked_occupancy.append(
                 (f"phases.{structure_index}", ph.space_group))
         # Only the *setting* suffix is reported, not the case repair beside it:
@@ -3953,7 +4633,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
             dropped_cell_ties.append((f"phases.{structure_index}.cell", group))
 
         def _p(value: Value, what: str, **kw):
-            """One rietx Parameter carrying the file's own refine flag.
+            """One rietx Parameter, its file flag checked and left to the plan.
 
             The tri-state is **not** collapsed here. ``vary is None`` means the
             codeword column was absent from the line, so the file states no
@@ -3971,7 +4651,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                     f"slot, so an absent column is a damaged line rather than a "
                     f"held parameter, and reading it as vary=False would make it "
                     f"indistinguishable from one the file genuinely fixed.")
-            return rx.Parameter(value=value.value, vary=free, **kw)
+            del free    # decoded, carried from WP-2341 task B2
+            return rx.Parameter(value=value.value, **kw)
 
         # `rx.Cell` and the atoms are built *inside* the try with the phase: a
         # pydantic refusal on a degenerate cell length or an out-of-bound
@@ -3989,8 +4670,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
             def _moment(atom_index: int):
                 if reading is None or atom_index not in reading.moments:
                     return None
-                components, ion, free = reading.moments[atom_index]
-                return rx.Moment.from_values(components, ion, vary=free)
+                components, ion, _free = reading.moments[atom_index]
+                return rx.Moment.from_values(components, ion, vary=None)
 
             # FullProf names an atom by its place in the list, so a repeated
             # label, or one that cannot be a path segment, is legal there and
@@ -4015,6 +4696,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                                 f"atom {atom.label!r}'s Biso"),
                         moment=_moment(atom_index))
                 for atom_index, atom in enumerate(ph.atoms)]
+            _brindley(ph, where)
             phases.append(rx.Phase(
                 name=ph.name, space_group=ph.space_group, cell=cell, atoms=atoms,
                 preferred_orientation=_preferred_orientation(model, ph, where, _p),
@@ -4179,12 +4861,27 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                          f"α = β = 90°, γ = 120°, so FullProf would refine "
                          f"this file as a different cell."),
                 where=[f"{path}.space_group"]))
+        for path, ph, check in unequal_occupancy:
+            stated = ", ".join(
+                f"{a.label}={r / check.factor:.6f}"
+                for a, r in zip(ph.atoms, check.ratios, strict=True))
+            diagnostics.append(Diagnostic(
+                level="warning", code="FULLPROF_OCCUPANCY_UNEQUAL",
+                message=(f"The Occ column of {path} in {named} gives relative "
+                         f"occupancies [{stated}]. They differ by up to "
+                         f"{100 * check.spread:.3g} %, more than the printed digits "
+                         f"allow. Every site was built fully occupied."),
+                suggestion=("If a site is partly vacant, set its occ. An Occ "
+                            "typed to too few digits, such as 1/48 as 0.0208, "
+                            "needs nothing."),
+                where=[f"{path}.atoms.{j}.occ" for j in check.unequal],
+                value=check.spread))
         for path, sg in unchecked_occupancy:
             diagnostics.append(Diagnostic(
                 level="warning", code="FULLPROF_OCCUPANCY_UNCHECKED",
                 message=(f"The occupancy-ratio check on {path} of {named} "
                          f"compared a single site with itself, so it passed "
-                         f"for {sg!r} without testing the setting."),
+                         f"for {sg!r} without testing the origin choice."),
                 suggestion="Check the setting against the published "
                            "structure.",
                 where=[f"{path}.atoms.0.occ"]))
@@ -4271,6 +4968,46 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     return merged
 
 
+def _select_pattern(model: FullProfModel, dataset: int | None) -> FullProfModel:
+    """The single-pattern model ``dataset=`` selects, or a refusal naming the
+    patterns there are to select from."""
+    where = model.path or "<model>"
+    if not model.patterns:
+        if dataset not in (None, 0):
+            raise FullProfPcrError(
+                f"{where}: dataset={dataset!r}, and this is a single-pattern "
+                f".pcr, whose one pattern is dataset=0 or no dataset= at all")
+        return model
+    n = len(model.patterns)
+    named = "; ".join(
+        f"dataset={k}: Pattern# {k + 1}, {view.data_file or 'no data file named'}"
+        f" ({'neutron' if view.job == 1 else 'X-ray'}, "
+        f"{len(view.phases)} phase{'s' if len(view.phases) != 1 else ''})"
+        for k, view in enumerate(model.patterns))
+    if dataset is None and n == 1:
+        dataset = 0
+    if dataset is None:
+        raise FullProfPcrError(
+            f"{where}: this file refines {n} patterns jointly (NPATT {n}), and "
+            f"each states its own scale, profile block and cell for every "
+            f"phase. Pass dataset=N to build one of them: {named}.")
+    if isinstance(dataset, bool) or not isinstance(dataset, int) or not (
+            0 <= dataset < n):
+        raise FullProfPcrError(
+            f"{where}: dataset={dataset!r} names none of this file's {n} "
+            f"patterns, which are counted from 0: {named}.")
+    view = model.patterns[dataset]
+    if not view.phases:
+        # The single-pattern reader refuses Nph < 1 at read; here the count
+        # is the phases whose JCONTR names this pattern, known only after
+        # every phase is read.
+        raise FullProfPcrError(
+            f"{where}: dataset={dataset} (Pattern# {dataset + 1}) has no phase "
+            f"contributing to it (every phase's JCONTR is 0 there), so it "
+            f"states no model to build: {named}.")
+    return view
+
+
 def _fmt(v: float) -> str:
     return f"{v:.4g}"
 
@@ -4337,7 +5074,9 @@ def _finite(value: float, what: str) -> float:
     return value
 
 
-def _radiation(instrument: Instrument | None) -> tuple[int, float, float, float]:
+def _radiation(instrument: Instrument | None, *, strict: bool = True,
+               diagnostics: list[Diagnostic] | None = None
+               ) -> tuple[int, float, float, float]:
     """``(Job, Lambda1, Lambda2, Ratio)`` for LINE 4 and LINE 8.
 
     No instrument: Cu Kα1/Kα2 at Ratio 0.5 from the package's own anode table,
@@ -4362,14 +5101,19 @@ def _radiation(instrument: Instrument | None) -> tuple[int, float, float, float]
             f"{type(instrument).__name__}: a FullProf time-of-flight file "
             f"(Job = -1) has a different profile block, which this writer "
             f"does not write")
+    from .export_loss import setting_changed
     source = instrument.source
     if source.harmonics:
-        raise ValueError(
-            f"instrument declares harmonics "
-            f"({', '.join(f'n = {h.order}' for h in source.harmonics)}), and "
+        orders = ', '.join(f'n = {h.order}' for h in source.harmonics)
+        setting_changed(
+            strict, diagnostics,
+            f"instrument declares harmonics ({orders}), and "
             f"a .pcr's LINE 8 states at most two wavelengths with one ratio "
             f"and no lambda/n contamination, so the file would compute a "
-            f"different pattern from rietx's")
+            f"different pattern from rietx's",
+            where="instrument.source.harmonics",
+            message=f"Harmonic contamination ({orders}). The file states none.",
+            setting="Harmonic contamination")
     if source.kind == "neutron_cw":
         lam = _finite(source.wavelength.value, "instrument.source.wavelength")
         return 1, lam, lam, 0.0
@@ -4396,48 +5140,109 @@ def _radiation(instrument: Instrument | None) -> tuple[int, float, float, float]
                 f"wavelength follow on later lines, so every line after it "
                 f"would be read as the wrong field")
         return 0, lam1, lam2, w2 / w1
-    raise ValueError(
+    setting_changed(
+        strict, diagnostics,
         f"instrument's source has {len(lines)} emission lines, and a .pcr's "
         f"LINE 8 states at most two (Lambda1, Lambda2 and their intensity "
-        f"Ratio)")
+        f"Ratio)", where="instrument.source.lines",
+        message=f"{len(lines)} emission lines. The file states the first two.",
+        setting="Emission lines", instead="first two only")
+    return _radiation(instrument.model_copy(update={"source": source.model_copy(
+        update={"lines": list(lines[:2]), "harmonics": []})}))
 
 
-def _refuse_dropped_instrument(instrument: Instrument | None, *,
-                               write_zero_shift: bool = False) -> None:
-    """Refuse an instrument term the file drops, wherever it is away from its
-    identity (``io/CLAUDE.md`` § Project writers; the ``.prm`` writer's
-    ``zero_shift`` is the precedent): at its identity the dropped value states
-    the same model, away from it the file would compute a different one.
+def _instrument_terms(instrument: Instrument | None, *,
+                      write_zero_shift: bool = False, strict: bool = True,
+                      diagnostics: list[Diagnostic] | None = None) -> dict:
+    """The ``.pcr`` terms rietx's instrument maps onto, and what it cannot.
 
-    Each of these has a slot in a ``.pcr`` (``Zero``/``SyCos``/``SySin``,
-    ``muR``, ``Cthm``/``Rpolarz``, a background-peak block), but none is mapped
-    here: their sign and unit conventions against rietx's are not measured,
-    and a guessed mapping moves every peak or rescales every intensity.
+    Three map exactly, each measured against FullProf 8.20 (fp2k, February
+    2025) as a black box on the fluorapatite example, its calculated pattern
+    against rietx's within 1.8e-3 of the largest peak, where the comparison's
+    own floor is 1.3e-3 (WP-2378):
+
+    * **sample displacement** s (Bragg-Brentano) as ``SyCos`` =
+      -(2s/R)(180/π), FullProf's "systematic 2θ shift with cos θ dependence"
+      in degrees (manual p. 56, eq. 3.37, and p. 83, LINE 14); rietx's law is
+      Δ2θ = -(2s/R)cos θ rad (Wilson 1963), R the goniometer radius, which a
+      Bragg-Brentano geometry always declares (``Geometry``'s validator).
+      Measured: 1.32e-3, against 0.96
+      with the term left out.
+    * **sample transparency** t (Bragg-Brentano) as ``SySin`` = -t(180/π),
+      the sin 2θ shift in degrees (manual p. 56, eq. 3.38); rietx's law is
+      Δ2θ = -t sin 2θ rad. Measured: 1.32e-3, against 0.82 left out.
+    * **polarisation** K ≠ 1/2 (X-ray) as ``Ilo = 3``, ``Cthm = 1``,
+      ``Rpolarz = 1 - K``. FullProf's Lp is (1 - K' + K' Cthm cos² 2θ)/(2 sin²θ
+      cos θ) with K' = Rpolarz applied under Ilo = 3 (manual p. 53, eq. 3.26;
+      p. 70, Ilo; p. 76, Rpolarz); rietx's is (K + (1 - K) cos² 2θ)/(sin²θ cos θ)
+      (``model.corrections.lorentz_polarization``), so K' = 1 - K gives the
+      same angular dependence and the constant 2 falls into the scale.
+      Measured: 1.75e-3 at K = 0.95 (4.9e-2 unpolarised) and 1.66e-3 at K = 0.3.
+
+    Every other term is refused under ``strict`` (``io/CLAUDE.md`` § Project
+    writers), since the file would compute a different pattern. Under
+    ``strict=False`` it is written at FullProf's identity and named
+    (:mod:`.export_loss`). The zero shift is the caller's
+    (``write_zero_shift``); ``.prm``'s writer is the precedent for refusing it.
+    Returns the LINE-3, LINE-8 and LINE-14 values to write.
     """
+    from .export_loss import setting_changed
+
+    terms = dict(sycos=0.0, sysin=0.0, ilo=0, cthm=1.0, rpolarz=0.0, zero=0.0)
     if instrument is None:
-        return
+        return terms
+
+    def lost(refusal, where, message, setting):
+        setting_changed(strict, diagnostics, refusal, where=where,
+                        message=message, setting=setting)
+
+    from ...help import _setting_words
+
+    def label_of(path):
+        return _setting_words([path])
+
     geometry = instrument.geometry
-    held = [] if write_zero_shift else [
-        ("instrument.zero_shift", instrument.zero_shift.value)]
-    held += [("instrument.geometry.sample_displacement", geometry.sample_displacement.value),
-            ("instrument.geometry.sample_transparency", geometry.sample_transparency.value),
-            ("instrument.geometry.capillary_offset_along_beam",
-             geometry.capillary_offset_along_beam.value),
-            ("instrument.geometry.capillary_offset_across_beam",
-             geometry.capillary_offset_across_beam.value)]
+    if write_zero_shift:
+        terms["zero"] = float(instrument.zero_shift.value)
+    elif instrument.zero_shift.value != 0.0:
+        lost(f"instrument.zero_shift is {instrument.zero_shift.value!r}, and "
+             f"this writer does not map it onto the .pcr's own term, so the "
+             f"file would place every peak where rietx does not; set it to 0 "
+             f"and let FullProf refine its own",
+             "instrument.zero_shift",
+             f"Zero shift {instrument.zero_shift.value:g}°. The file states 0.",
+             label_of("instrument.zero_shift"))
+    bb = geometry.kind == "bragg_brentano"
+    s = geometry.sample_displacement.value
+    t = geometry.sample_transparency.value
+    if bb:
+        # `+ 0.0` writes 0.0 rather than -0.0 at the identity
+        radius = float(geometry.goniometer_radius_mm)
+        terms["sycos"] = -2.0 * s / radius * 180.0 / math.pi + 0.0
+        terms["sysin"] = -t * 180.0 / math.pi + 0.0
+    held = [] if bb else [
+        ("instrument.geometry.sample_displacement", s),
+        ("instrument.geometry.sample_transparency", t)]
+    held += [("instrument.geometry.capillary_offset_along_beam",
+              geometry.capillary_offset_along_beam.value),
+             ("instrument.geometry.capillary_offset_across_beam",
+              geometry.capillary_offset_across_beam.value)]
     for what, value in held:
+        # the words the GUI uses for the parameter (WP-2378)
+        label = label_of(what)
         if value != 0.0:
-            raise ValueError(
-                f"{what} is {value!r}, and this writer does not map it onto "
-                f"the .pcr's own term, so the file would place every peak "
-                f"where rietx does not; set it to 0 and let FullProf refine "
-                f"its own")
+            lost(f"{what} is {value!r}, and this writer does not map it onto "
+                 f"the .pcr's own term, so the file would place every peak "
+                 f"where rietx does not; set it to 0 and let FullProf refine "
+                 f"its own", what,
+                 f"{label} {value:g}. The file states none.", label)
     if geometry.surface_roughness is not None:
-        raise ValueError(
-            f"instrument.geometry.surface_roughness is a "
-            f"{geometry.surface_roughness.kind!r} model, which this writer "
-            f"does not map, so the file would state intensities rietx does "
-            f"not compute")
+        lost(f"instrument.geometry.surface_roughness is a "
+             f"{geometry.surface_roughness.kind!r} model, which this writer "
+             f"does not map, so the file would state intensities rietx does "
+             f"not compute", "instrument.geometry.surface_roughness",
+             f"Surface roughness ({geometry.surface_roughness.kind.capitalize()}). "
+             f"The file states none.", "Surface roughness")
     absorbing = None
     if geometry.kind == "debye_scherrer":
         if geometry.mu_r:
@@ -4452,27 +5257,30 @@ def _refuse_dropped_instrument(instrument: Instrument | None, *,
         absorbing = ("instrument.geometry.mu_t or thickness_mm is declared, so "
                      "rietx applies a finite-thickness reflection correction")
     if absorbing:
-        raise ValueError(
-            f"{absorbing}, and this writer writes muR = 0 with no absorption "
-            f"correction, so the file would state intensities rietx does not "
-            f"compute")
+        lost(f"{absorbing}, and this writer writes muR = 0 with no absorption "
+             f"correction, so the file would state intensities rietx does not "
+             f"compute", "instrument.geometry",
+             "Absorption correction. The file states muR = 0, "
+             "with no absorption correction.", "Absorption correction")
     source = instrument.source
     if source.kind == "xray_cw" and source.polarization.value != 0.5:
-        raise ValueError(
-            f"instrument.source.polarization is {source.polarization.value!r}, "
-            f"and this writer writes Cthm = 1, Rpolarz = 0, FullProf's "
-            f"unpolarised beam (rietx's 0.5), so the file would state "
-            f"different intensities at every angle")
+        k = float(source.polarization.value)
+        terms.update(ilo=3, cthm=1.0, rpolarz=1.0 - k)
     if instrument.extra_components:
-        raise ValueError(
-            f"instrument.extra_components holds "
-            f"{len(instrument.extra_components)} declared hump or peak "
-            f"component(s), which this writer does not write, so the file "
-            f"would state a pattern without them")
+        lost(f"instrument.extra_components holds "
+             f"{len(instrument.extra_components)} declared hump or peak "
+             f"component(s), which this writer does not write, so the file "
+             f"would state a pattern without them",
+             "instrument.extra_components",
+             f"{len(instrument.extra_components)} extra background "
+             f"component(s). The file states none.", "Extra background peaks")
+    return terms
 
 
 def _refuse_unreadable_dispersion(phase, atom, fp: float, fpp: float,
-                                  lam: float) -> None:
+                                  lam: float, *, strict: bool = True,
+                                  diagnostics: list[Diagnostic] | None = None
+                                  ) -> None:
     """Refuse at write a pair :func:`_check_stated_dispersion` would refuse on read.
 
     A ``Structure`` carries no dispersion, so the reader accepts only a pair
@@ -4483,7 +5291,13 @@ def _refuse_unreadable_dispersion(phase, atom, fp: float, fpp: float,
     """
     why = _dispersion_disagreement(atom.species, fp, fpp, lam)
     if why is not None:
-        raise ValueError(
+        from .export_loss import CODE_READ_BACK, setting_changed
+        off = fp == 0.0 and fpp == 0.0
+        if off and not strict and any(
+                d.code == CODE_READ_BACK and d.where == ["instrument.source.dispersion"]
+                for d in diagnostics or ()):
+            return      # one note says dispersion is off, for every species
+        setting_changed(strict, diagnostics, (
             f"phase {phase.name!r}: atom {atom.label!r}: the instrument's "
             f"dispersion for {atom.species} is f' = {fp!r}, f'' = {fpp!r}, and "
             f"{why}. FullProf would compute with the pair the file states, "
@@ -4491,10 +5305,22 @@ def _refuse_unreadable_dispersion(phase, atom, fp: float, fpp: float,
             f"Cromer-Liberman value (a Structure carries no dispersion), so "
             f"the file could not be read back. A measured override or "
             f"`source.dispersion = None` (f' = f'' = 0) cannot be exported "
-            f"yet")
+            f"yet"), where="instrument.source.dispersion",
+            # FullProf computes with the pair LINE 12 states (ITY = 2), so the
+            # file is FullProf's exact statement; only this reader refuses it
+            level="info",
+            message=("Anomalous dispersion is off. The file states f′ = f″ = "
+                     "0 for every species, which FullProf computes with. "
+                     "rietx's own FullProf reader will not read the file back."
+                     if off else
+                     f"Anomalous dispersion of {atom.species} (f′ {fp:g}, "
+                     f"f″ {fpp:g}). The file states these values. rietx's own "
+                     f"FullProf reader will not read the file back."))
 
 
-def _anomalous(phase, atom, typ: str, dispersion, wavelengths: tuple[float, ...]
+def _anomalous(phase, atom, typ: str, dispersion, wavelengths: tuple[float, ...],
+               *, strict: bool = True,
+               diagnostics: list[Diagnostic] | None = None
                ) -> tuple[float, float, int]:
     """LINE 12's ``(DFP, DFPP, 2)`` for an X-ray ``Typ``: rietx's own f′, f″.
 
@@ -4506,9 +5332,10 @@ def _anomalous(phase, atom, typ: str, dispersion, wavelengths: tuple[float, ...]
     FullProf's tabulated sinθ/λ part of f, under the lower-case ``NAM``
     (manual pp. 79–80); measured, it takes the values for an element and an
     ion ``Typ`` alike, and the FeAl spread falls to 0.31 %. rietx applies one
-    f′ + i·f″ per element at the primary line (``dispersion.resolve``, which
-    refuses an edge between the lines), as FullProf does per ``NAM``. With
-    A pair the reader would refuse (an override beyond tolerance, the zeros of
+    f′ + i·f″ per element at the primary line, as FullProf does per ``NAM``.
+    Where rietx gives the second line a pair of its own
+    (``dispersion.resolve_lines``, WP-2416) the file cannot, so that is a
+    changed setting. A pair the reader would refuse (an override beyond tolerance, the zeros of
     ``dispersion=None``) is refused here (:func:`_refuse_unreadable_dispersion`).
     """
     if len(typ) > _NAM_WIDTH:
@@ -4518,21 +5345,47 @@ def _anomalous(phase, atom, typ: str, dispersion, wavelengths: tuple[float, ...]
             f"anomalous dispersion, and FullProf stops on a longer name")
     if dispersion is None:
         fp = fpp = 0.0
-        _refuse_unreadable_dispersion(phase, atom, fp, fpp, wavelengths[0])
+        _refuse_unreadable_dispersion(phase, atom, fp, fpp, wavelengths[0],
+                                      strict=strict, diagnostics=diagnostics)
         return fp, fpp, 2
-    from ...crystallography.dispersion import resolve
+    from ...crystallography.dispersion import OUT_OF_BAND_ESCAPE, resolve_lines
+    from .export_loss import setting_changed
     try:
-        f = resolve([atom.species], wavelengths, dispersion.overrides)[atom.species]
+        lines = resolve_lines([atom.species], wavelengths, dispersion.overrides)
     except (KeyError, ValueError) as exc:
+        # a strict write refuses both ways out the table names (``dispersion =
+        # None``, an override) as unreadable back, so neither is advice there
+        # (WP-1532)
+        reason = str(exc).removesuffix(OUT_OF_BAND_ESCAPE) if strict else str(exc)
         raise ValueError(f"phase {phase.name!r}: atom {atom.label!r}: "
-                         f"{exc}") from None
+                         f"{reason}") from None
+    f, last = lines[0][atom.species], lines[-1][atom.species]
+    if lines[-1] is not lines[0]:
+        setting_changed(
+            strict, diagnostics,
+            f"phase {phase.name!r}: atom {atom.label!r}: rietx computes "
+            f"{atom.species} with f' = {last.real:.3f}, f'' = {last.imag:.3f} at the "
+            f"{wavelengths[-1]} A line and f' = {f.real:.3f}, f'' = {f.imag:.3f} at the "
+            f"{wavelengths[0]} A line, and a .pcr states one pair for both, so "
+            f"FullProf would compute a different pattern. Write it from a "
+            f"single-line instrument, or pass strict=False and "
+            f"diagnostics=[] to write the first line's pair",
+            where="instrument.source.dispersion",
+            message=f"Anomalous dispersion of {atom.species} at the second "
+                    f"emission line. The file states the first line's f\u2032 "
+                    f"and f\u2033 for both.",
+            setting=f"f\u2032, f\u2033 of {atom.species} at line 2",
+            instead="as line 1")
     fp = _finite(f.real, f"the f' of {atom.species}")
     fpp = _finite(f.imag, f"the f'' of {atom.species}")
-    _refuse_unreadable_dispersion(phase, atom, fp, fpp, wavelengths[0])
+    _refuse_unreadable_dispersion(phase, atom, fp, fpp, wavelengths[0],
+                                  strict=strict, diagnostics=diagnostics)
     return fp, fpp, 2
 
 
-def _widths(phase, instrument: Instrument | None) -> list[float]:
+def _widths(phase, instrument: Instrument | None, *, strict: bool = True,
+            diagnostics: list[Diagnostic] | None = None,
+            index: int = 0) -> list[float]:
     """LINE 27's ``U V W X Y GauSiz`` for ``phase``, FullProf's Npr = 7.
 
     FullProf's TCH pseudo-Voigt (Npr = 7; manual eqs 3.24–3.25) is
@@ -4552,43 +5405,57 @@ def _widths(phase, instrument: Instrument | None) -> list[float]:
     issue #557).
     """
     from ...schemas.instrument import ProfileTCHZ, box_in_use, tail_in_use
+    from .export_loss import setting_changed
     profile = ProfileTCHZ() if instrument is None else instrument.profile
+    strain_block = False
     if profile.shape != "tchz_pv":
-        raise ValueError(
+        setting_changed(strict, diagnostics, (
             f"instrument.profile.shape is {profile.shape!r}, the exact "
             f"Gaussian-Lorentzian convolution, and FullProf's constant-"
             f"wavelength profile for these widths is the Thompson-Cox-"
             f"Hastings pseudo-Voigt approximation to it (Npr = 7); FullProf "
             f"has no exact Voigt, so the file would compute a different "
-            f"profile. Write it from a 'tchz_pv' instrument")
+            f"profile. Write it from a 'tchz_pv' instrument"),
+            where="instrument.profile.shape",
+            message="Exact Voigt peak shape. The file states the "
+                    "Thompson-Cox-Hastings pseudo-Voigt with the same widths.",
+            setting="Exact Voigt peak shape", instead="as TCH pseudo-Voigt")
     if box_in_use(profile):
-        raise ValueError(
+        setting_changed(
+            strict, diagnostics,
             "instrument.profile declares the monochromator box "
             "(box_a, box_b), and this writer has no FullProf statement for a "
             "pseudo-Voigt convolved with a box; writing the widths without it "
             "would state narrower, rounder lines than rietx computes. Write "
-            "from an instrument without the box term")
+            "from an instrument without the box term",
+            where="instrument.profile.box_a",
+            message="Monochromator box width. The file states the peak "
+                    "shape without it.", setting="Monochromator box")
     if tail_in_use(instrument):
-        raise ValueError(
+        setting_changed(
+            strict, diagnostics,
             "instrument declares a tail_extent peak equation, and this writer "
             "has no FullProf statement for a pseudo-Voigt convolved with a "
             "one-sided exponential; writing the widths without it would state "
             "symmetric lines where rietx computes tailed ones. Write from an "
-            "instrument without the tail")
+            "instrument without the tail",
+            where="instrument.profile.tail_extent",
+            message="Peak tail. The file states the peak shape without it.",
+            setting="Peak tail")
     if phase.microstrain is not None:
-        raise ValueError(
+        setting_changed(
+            strict, diagnostics,
             f"phase {phase.name!r} carries a Stephens anisotropic-strain "
             f"block, and this writer does not map it onto FullProf's own "
             f"Str = 1 strain model; writing the phase without it would state "
-            f"narrower lines than rietx computes")
-    if instrument is not None and (instrument.geometry.axial_sl.value
-                                   or instrument.geometry.axial_hl.value):
-        raise ValueError(
-            f"instrument carries axial divergence (axial_sl = "
-            f"{instrument.geometry.axial_sl.value!r}, axial_hl = "
-            f"{instrument.geometry.axial_hl.value!r}), and this writer does "
-            f"not map it onto FullProf's S_L/D_L asymmetry pair, so the file "
-            f"would state symmetric lines where rietx computes asymmetric ones")
+            f"narrower lines than rietx computes",
+            where=f"phases.{index}.microstrain",
+            message=f"Anisotropic strain on {phase.name}. The file states no "
+                    f"strain broadening for this phase.",
+            setting="Anisotropic strain")
+        # a block replaces lor_strain, whose stored value rietx then ignores
+        # (CompiledModel.lor_strain_term), so the file states it as zero too
+        strain_block = True
     terms = {name: _finite(param.value, what) for name, param, what in (
         ("u", profile.u, "instrument.profile.u"),
         ("v", profile.v, "instrument.profile.v"),
@@ -4599,6 +5466,8 @@ def _widths(phase, instrument: Instrument | None) -> list[float]:
         ("gauss_size", phase.gauss_size, f"phase {phase.name!r} gauss_size"),
         ("lor_strain", phase.lor_strain, f"phase {phase.name!r} lor_strain"),
         ("lor_size", phase.lor_size, f"phase {phase.name!r} lor_size"))}
+    if strain_block:
+        terms["lor_strain"] = 0.0
     return [terms["u"] + terms["gauss_strain"], terms["v"], terms["w"],
             terms["y"] + terms["lor_strain"], terms["x"] + terms["lor_size"],
             terms["gauss_size"]]
@@ -4641,10 +5510,45 @@ def _limit_not_written(param: Parameter, number: int | None, entry: tuple,
     return None
 
 
+def _limits_not_written(unwritten: list[tuple], structure: Structure) -> list[Diagnostic]:
+    """One ``FULLPROF_LIMITS_NOT_WRITTEN`` per family, phase, bound and reason.
+
+    ``where`` lists every path; the message names them in words
+    (``help._setting_words``), so a phase's three bounded cell lengths are one
+    row reading "the lattice parameter a, b, c of fluorapatite" rather than
+    three rows spelling dot-paths (WP-2378, the export dialog lists these).
+    """
+    from ...help import _setting_words, help_for
+    from .export_loss import record
+
+    groups: dict[tuple, list] = {}
+    for path, param, why in unwritten:
+        parts = path.split(".")
+        key = (id(help_for(path)), parts[1], param.min, param.max, why)
+        groups.setdefault(key, []).append((path, param))
+    out = []
+    for (_, _, lo, hi, why), rows in groups.items():
+        paths = [p for p, _ in rows]
+        words = _setting_words(paths, structure, start=False)
+        several = len(paths) > 1
+        if several and why.startswith("it is held"):
+            why = "they are held" + why[len("it is held"):]
+        record(paths, "Limits on " + _setting_words(paths, start=False,
+                                                    place=False))
+        out.append(Diagnostic(
+            level="info", code="FULLPROF_LIMITS_NOT_WRITTEN", where=paths,
+            value=None if several else rows[0][1].value,
+            message=(f"The bound [{lo:g}, {hi:g}] on the {words} is not "
+                     f"written to the .pcr: {why}. Read back, "
+                     f"{'they have' if several else 'it has'} no bound.")))
+    return out
+
+
 def from_structure(structure: Structure, *,
                    instrument: Instrument | None = None,
                    diagnostics: list[Diagnostic] | None = None,
-                   write_zero_shift: bool = False) -> str:
+                   write_zero_shift: bool = False,
+                   strict: bool = True) -> str:
     """Serialise ``structure`` as a FullProf ``.pcr`` — the inverse of
     :func:`to_structure`.
 
@@ -4696,25 +5600,40 @@ def from_structure(structure: Structure, *,
     their maximum (4.4e-2 at the opposite sign).  :func:`read_fullprof_pcr`
     reads it back as ``FullProfModel.zero_shift["zero"]``.  (#723, first item.)
 
-    What still does not travel, at its identity: the zero shift (unless
-    ``write_zero_shift``), sample displacement and transparency, the capillary offsets, absorption (no
+    Stated in FullProf's own terms, each measured against fp2k 8.20 to the
+    comparison's floor (:func:`_instrument_terms`, WP-2378): a Bragg-Brentano
+    displacement as ``SyCos`` and transparency as ``SySin`` (manual eq. 3.37,
+    3.38), an X-ray polarisation as ``Ilo = 3``, ``Cthm = 1``,
+    ``Rpolarz = 1 - K`` (eq. 3.26), and March-Dollase preferred orientation as
+    ``Nor = 1`` with ``Pref1 = r``. What still does not travel, at its
+    identity: the zero shift (unless ``write_zero_shift``), a displacement or
+    transparency off Bragg-Brentano, the capillary offsets, absorption (no
     ``mu_r``/``mu_t``/specimen dimension, and not a transmission plate),
-    surface roughness, a polarisation other than K = 0.5, declared extra
-    components, preferred orientation (none, or r = 1) and extinction (0).
-    Each is written at FullProf's identity (``Zero = 0``, ``muR = 0``,
-    ``Cthm = 1``, ``Pref = 0``), and each is **refused away from its
-    identity** (:func:`_refuse_dropped_instrument`; the ``.prm`` writer's
-    zero shift is the precedent), because the file would compute a different
-    model. Two things do not travel at any value, because they are the
+    surface roughness, declared extra components, texture and extinction (0).
+    Each is written at FullProf's identity (``Zero = 0``, ``muR = 0``), and
+    each is **refused away from its identity** under ``strict=True`` (the
+    ``.prm`` writer's zero shift is the precedent), because the file would
+    compute a different model; ``strict=False`` writes it at the identity and
+    names it (:mod:`.export_loss`). Two things do not travel at any value, because they are the
     receiving program's to refine against its own data rather than part of
-    the model: the background and the fitted 2θ range. The file carries safe,
-    inert values for those (a two-point flat background, one cycle) purely so
+    the model: the background and the fitted 2θ range. The one exception is a
+    manual background, whose points the user placed and which FullProf states
+    the same way (``Nba`` ≥ 2 points, each with its height and codeword, a
+    held height's codeword 0). Its straight lines are written exactly. Its
+    cubic spline is written as straight lines through the same points, the
+    closest curve the file can state, and ``FULLPROF_BACKGROUND_STRAIGHTENED``
+    says so: the manual's spline ``Nba`` collides with the release notes'
+    ``-4`` and ``-5`` (:func:`read_fullprof_pcr`). Otherwise the file
+    carries safe, inert values (a two-point flat background, one cycle) purely so
     it is *complete* — a ``.pcr`` is positional with no keyword to
     resynchronise on, so every line :func:`read_fullprof_pcr` expects must
-    exist even where a ``Structure`` carries nothing for it. Refused by name,
-    because the file would state a different profile from rietx's: an exact
-    Voigt shape, a Stephens strain block, axial divergence, harmonics, more
-    than two emission lines, a first line of weight 0, a negative second
+    exist even where a ``Structure`` carries nothing for it. Refused by name
+    under ``strict=True``, because the file would state a different profile
+    from rietx's: an exact Voigt shape (TCH pV under ``strict=False``), a
+    Stephens strain block, axial divergence (``S_L``/``D_L`` at
+    ``AsyLim = 180`` under ``strict=False``, within 3.6 % of the largest peak
+    on fap), harmonics, more than two emission lines (the first two under
+    ``strict=False``); and at any ``strict``, a first line of weight 0, a negative second
     weight (a negative ``Ratio`` is FullProf's flag for a second U, V, W
     block), and a non-finite wavelength, weight or width, each by its field.
 
@@ -4725,8 +5644,9 @@ def from_structure(structure: Structure, *,
     limit to, so a ``Structure`` that reader bounded, written and read back,
     has the same bounds (FullProf holds them in least squares too:
     ``docs/practice.md`` § Limits a control file declares). A bound a limit
-    cannot carry is named, one ``FULLPROF_LIMITS_NOT_WRITTEN`` (info) each
-    when ``diagnostics=`` is a list (:func:`_limit_not_written`): on a held
+    cannot carry is named in ``FULLPROF_LIMITS_NOT_WRITTEN`` (info), one row
+    per family, phase, bound and reason, when ``diagnostics=`` is a list
+    (:func:`_limit_not_written`, :func:`_limits_not_written`): on a held
     parameter, which has no codeword number; a one-sided bound; a cell entry
     rietx ties or fixes by the space group, where the reader would bind
     nothing with it; and a rhombohedral cell restated on hexagonal axes. A
@@ -4756,7 +5676,8 @@ def from_structure(structure: Structure, *,
     :func:`occupancy_factor`'s consistency check). That is the fully
     occupied value, so an atom whose ``occ`` is not 1 is **refused**, as the
     ``.prm`` writer refuses it: writing ``occ·m/M`` would not read back
-    (:func:`occupancy_factor` refuses a partial occupancy), and writing
+    (:func:`occupancy_factor` refuses a partial occupancy, or reads one under
+    0.5 % off as full), and writing
     ``m/M`` would state a whole atom where rietx refined a fraction.
 
     Further refusals, each naming what FullProf's grammar cannot state, or
@@ -4798,10 +5719,45 @@ def from_structure(structure: Structure, *,
         refuse_operation_list,
         refuse_parent_cell,
     )
-
-    job, lambda1, lambda2, ratio = _radiation(instrument)
+    from .export_loss import check_strict, setting_changed
+    check_strict(strict, diagnostics)
+    job, lambda1, lambda2, ratio = _radiation(instrument, strict=strict,
+                                              diagnostics=diagnostics)
     neutron = job == 1
-    _refuse_dropped_instrument(instrument, write_zero_shift=write_zero_shift)
+    terms = _instrument_terms(instrument, write_zero_shift=write_zero_shift,
+                              strict=strict, diagnostics=diagnostics)
+    # Axial divergence as S_L, D_L under Npr = 7, which is Finger, Cox &
+    # Jephcoat (1994, J. Appl. Cryst. 27, 892) in FullProf as in rietx
+    # (manual p. 69, Npr = 7; p. 112, S_L and D_L), with AsyLim = 180 since
+    # FullProf applies it only below that angle (manual p. 76) and rietx at
+    # every angle. The two implementations differ: measured against FullProf
+    # 8.20 on the fluorapatite example (S/L 0.03, H/L 0.02, Cu Kα), the
+    # calculated patterns differ by 3.6e-2 of the largest peak at its own
+    # 2θ (31.9°), against 2.7e-1 with the term left out and 1.3e-3 without
+    # axial divergence (WP-2378). So it is the closest equivalent, not an
+    # exact statement: refused under strict, written and named otherwise.
+    axial = (0.0, 0.0)
+    if instrument is not None and (instrument.geometry.axial_sl.value
+                                   or instrument.geometry.axial_hl.value):
+        sl = float(instrument.geometry.axial_sl.value)
+        hl = float(instrument.geometry.axial_hl.value)
+        setting_changed(
+            strict, diagnostics,
+            f"instrument carries axial divergence (axial_sl = {sl!r}, axial_hl "
+            f"= {hl!r}), and FullProf's S_L/D_L asymmetry is the same Finger-"
+            f"Cox-Jephcoat model computed differently: measured, the strongest "
+            f"peak differs by 3.6 % of its height, so the file would state "
+            f"other lines than rietx computes",
+            where="instrument.geometry.axial_sl",
+            message=f"Axial divergence (S/L {sl:g}, H/L {hl:g}). The file "
+                    f"states FullProf's S_L and D_L with these values. "
+                    f"FullProf computes the asymmetry its own way, so peak "
+                    f"heights differ: by up to 3.6 % of the largest peak on "
+                    f"the fluorapatite example, and more at low angle or "
+                    f"wider slits.",
+            setting="Axial divergence", instead="as FullProf's S_L, D_L")
+        axial = (sl, hl)
+    nor = 0
     for phase in structure.phases:
         # A non-finite value is refused before anything else, for all three
         # foreign-format writers at once (WP-1118). `Parameter` does not forbid
@@ -4820,27 +5776,37 @@ def from_structure(structure: Structure, *,
                     f"'{param.value}' and FullProf does not parse — refused "
                     f"here rather than written into a file that fails in "
                     f"another program")
+        ip = structure.phases.index(phase)
         if phase.extinction is not None and phase.extinction.value != 0.0:
-            raise ValueError(
+            setting_changed(
+                strict, diagnostics,
                 f"phase {phase.name!r} has extinction = "
                 f"{phase.extinction.value!r}, and this writer writes no "
                 f"extinction term, so the file would state stronger low-angle "
-                f"lines than rietx computes")
+                f"lines than rietx computes", where=f"phases.{ip}.extinction",
+                message=f"Extinction on {phase.name} "
+                        f"({phase.extinction.value:g}). The file states none.",
+                setting="Extinction")
         po = phase.preferred_orientation
         if po is not None and po.r.value != 1.0:
-            raise ValueError(
-                f"phase {phase.name!r} carries March-Dollase preferred "
-                f"orientation (r = {po.r.value!r} along {po.axis}), and this "
-                f"writer writes Pref = 0 with Nor = 0, so the file would state "
-                f"intensities rietx does not compute")
+            # March-Dollase as Nor = 1, Pref1 = r along Pr1 Pr2 Pr3, the
+            # reciprocal-lattice axis (manual pp. 54-55, eq. 3.32), the mapping
+            # read_fullprof_pcr makes and tests/test_projects_fullprof_flags.py
+            # measured against FullProf 8.20 (orbit-averaged, axis in the
+            # reciprocal basis, to 1.1e-4)
+            nor = 1
         texture = phase.texture
         if texture is not None and any(
                 c.value != 0.0 for c in texture.coefficients.values()):
-            raise ValueError(
+            setting_changed(
+                strict, diagnostics,
                 f"phase {phase.name!r} carries a spherical-harmonics texture "
                 f"(order {texture.order}) away from zero, and this writer "
                 f"writes no texture, so the file would state intensities "
-                f"rietx does not compute")
+                f"rietx does not compute", where=f"phases.{ip}.texture",
+                message=f"Spherical-harmonics texture on {phase.name} (order "
+                        f"{texture.order}). The file states none.",
+                setting="Spherical-harmonics texture")
         if not phase.name.strip():
             raise ValueError(
                 f"phase name {phase.name!r} cannot be written to a FullProf "
@@ -4872,7 +5838,7 @@ def from_structure(structure: Structure, *,
                         f"the line there — the same reason the phase name is "
                         f"refused this marker above")
             if atom.aniso is not None:
-                raise ValueError(
+                setting_changed(strict, diagnostics, (
                     f"phase {phase.name!r}: atom {atom.label!r} carries an "
                     f"anisotropic displacement tensor. FullProf's beta_ij "
                     f"convention (whether the stored off-diagonal already "
@@ -4880,7 +5846,12 @@ def from_structure(structure: Structure, *,
                     f"any file to_structure was written against, so writing "
                     f"one would assume a convention this reader refuses to "
                     f"read back — the same refusal to_structure makes on the "
-                    f"way in.")
+                    f"way in."),
+                    where=f"phases.{ip}.atoms.{phase.atoms.index(atom)}.aniso",
+                    message=f"Anisotropic displacement of {atom.label} in "
+                            f"{phase.name}. The file states its isotropic "
+                            f"equivalent, B = 8π²·U_eq.",
+                    setting="Anisotropic displacement", instead="as isotropic B")
             if any(ch.isspace() for ch in atom.label) or any(
                     ch.isspace() for ch in atom.species):
                 raise ValueError(
@@ -4890,14 +5861,23 @@ def from_structure(structure: Structure, *,
                     f"whitespace-tokenized and a space inside either field "
                     f"desynchronises every column after it")
             if atom.occ.value != 1.0:
-                raise ValueError(
+                setting_changed(strict, diagnostics, (
                     f"phase {phase.name!r}: atom {atom.label!r} has occ = "
                     f"{atom.occ.value!r}. This writer's Occ column is the site "
                     f"multiplicity over the general one, the fully occupied "
-                    f"value, because to_structure's occupancy_factor refuses a "
-                    f"partial occupancy on the way back in; writing occ·m/M "
-                    f"would not read back, and writing m/M would state a full "
-                    f"site. The .prm writer refuses it for the same reason")
+                    f"value, because to_structure reads no partial occupancy back "
+                    f"in (it refuses one, or reads one under 0.5 % off as "
+                    f"full); writing occ·m/M would not read back, and writing m/M would state a full "
+                    f"site. The .prm writer refuses it for the same reason"),
+                    where=f"phases.{ip}.atoms.{phase.atoms.index(atom)}.occ",
+                    # FullProf's Occ is the chemical occupancy times m/M
+                    # (manual p. 102), so occ·m/M is FullProf's own statement
+                    # of it; only this module's reader does not read it back
+                    level="info",
+                    message=f"Occupancy {atom.occ.value:g} of {atom.label} in "
+                            f"{phase.name}. The file states it as FullProf's "
+                            f"Occ = occ·m/M. rietx's own FullProf reader "
+                            f"does not read a partial occupancy back.")
 
     from ...schemas.structure import Structure as _Structure
     from .topas_refined import stored_rows
@@ -4963,9 +5943,8 @@ def from_structure(structure: Structure, *,
     # Structure carries maps onto it, so every value is inert and every
     # codeword held — `lambda_slot`'s own docstring calls it "a stale number
     # with an inert codeword, never the wavelength".
-    zero = (float(instrument.zero_shift.value)
-            if write_zero_shift and instrument is not None else 0.0)
-    body.append(f"{zero!r} 0.0 0.0 0.0 0.0 0.0 1.0 0.0")
+    body.append(f"{terms['zero']!r} 0.0 {terms['sycos']!r} 0.0 "
+                f"{terms['sysin']!r} 0.0 1.0 0.0")
 
     from ...crystallography.symmetry import (
         refuse_propagation_vector,
@@ -4978,6 +5957,20 @@ def from_structure(structure: Structure, *,
         refuse_distortion_modes(phase, "a FullProf `.pcr`")
         refuse_parent_cell(phase, "a FullProf `.pcr`")
         refuse_magnetic_phase(phase, "a FullProf `.pcr`")
+        if any(a.aniso is not None for a in phase.atoms):
+            # strict=False only (refused and named above): each anisotropic
+            # site becomes its isotropic equivalent B = 8π²·U_eq on the cell
+            # it was stated in, before any restatement in hexagonal axes,
+            # which would otherwise refuse the tensor it cannot rotate
+            from ...crystallography.adp import u_equivalent
+            cell6 = phase.cell.lengths_angles()
+            phase = phase.model_copy(update={"atoms": [
+                a if a.aniso is None else a.model_copy(update={
+                    "aniso": None,
+                    "biso": a.biso.model_copy(update={
+                        "value": 8.0 * math.pi ** 2 * u_equivalent(
+                            a.aniso.values(), cell6)})})
+                for a in phase.atoms]})
         phase, restated = restate_in_hexagonal_axes(phase, "a FullProf `.pcr`")
         if restated:
             rhombohedral.append(f"phases.{index}")
@@ -5013,7 +6006,8 @@ def from_structure(structure: Structure, *,
                 f"convention already prefers.")
 
         general = len(list(sg.operations()))
-        widths = _widths(phase, instrument)
+        widths = _widths(phase, instrument, strict=strict,
+                         diagnostics=diagnostics, index=index)
         typs = []
         for atom in phase.atoms:
             try:
@@ -5027,7 +6021,8 @@ def from_structure(structure: Structure, *,
             elif not neutron and typ.lower() not in user_scatterers:
                 try:
                     user_scatterers[typ.lower()] = _anomalous(
-                        phase, atom, typ, dispersion, wavelengths)
+                        phase, atom, typ, dispersion, wavelengths,
+                        strict=strict, diagnostics=diagnostics)
                 except ValueError as exc:
                     if instrument is not None:
                         raise
@@ -5037,8 +6032,11 @@ def from_structure(structure: Structure, *,
                         f"K\u03b1 lines, which the caller never chose; pass "
                         f"`instrument=` with the real source") from None
         body.append(phase.name)
+        po = phase.preferred_orientation
+        textured = po is not None and po.r.value != 1.0
+        pr = tuple(float(h) for h in po.axis) if textured else (0.0, 0.0, 1.0)
         phase_control = dict(nat=len(phase.atoms), dis=0, ang_or_mom=0,
-                             pr1=0.0, pr2=0.0, pr3=1.0, jbt=0, irf=0, isy=0,
+                             pr1=pr[0], pr2=pr[1], pr3=pr[2], jbt=0, irf=0, isy=0,
                              str=0, furth=0, atz=0.0, nvk=0, npr=7, more=0)
         body.append(" ".join(repr(phase_control[k]) for k in _PHASE_FIELDS))
         body.append(bare)
@@ -5046,9 +6044,11 @@ def from_structure(structure: Structure, *,
         for ia, (atom, typ) in enumerate(zip(phase.atoms, typs, strict=True)):
             xyz = np.array([atom.x.value, atom.y.value, atom.z.value], float)
             multiplicity = len(expand_positions(sg, xyz))
-            occ = multiplicity / general
+            occ = multiplicity / general * atom.occ.value
+            # an anisotropic site is already its B_eq (strict=False, above)
+            biso = atom.biso.value
             body.append(f"{atom.label} {typ} {atom.x.value!r} "
-                       f"{atom.y.value!r} {atom.z.value!r} {atom.biso.value!r} "
+                       f"{atom.y.value!r} {atom.z.value!r} {biso!r} "
                        f"{occ!r}")
             # Occ carries no vary state on our side (to_structure discards the
             # column entire), so its own codeword is held.
@@ -5083,8 +6083,11 @@ def from_structure(structure: Structure, *,
                                phase, restated))
             for key, p in zip(("a", "b", "c", "alpha", "beta", "gamma"),
                               cell_params, strict=True)))
-        # Pref/Asy line: preferred orientation and asymmetry, inert.
-        body.append("0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0")
+        # Pref/Asy line: March-Dollase G1 under Nor = 1 (1 is none there,
+        # 0 is none under Nor = 0), then the asymmetry: PA1-PA4 held at 0,
+        # S_L and D_L the axial divergence written above
+        pref1 = (po.r.value if textured else 1.0) if nor else 0.0
+        body.append(f"{pref1!r} 0.0 0.0 0.0 0.0 0.0 {axial[0]!r} {axial[1]!r}")
         body.append("0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0")
 
     # LINE 47 (p. 126): NUMPAR LowLIMIT HighLIMIT Step IBOUND NAMPAR, a hard
@@ -5100,9 +6103,40 @@ def from_structure(structure: Structure, *,
         else:
             unwritten.append((path, param, why))
 
+    # A manual background's points travel (the docstring has why); any other
+    # background is the flat two-point placeholder below.
+    from ...schemas.instrument import BackgroundManual
+
+    manual = (instrument.background if instrument is not None
+              and isinstance(instrument.background, BackgroundManual) else None)
+    if manual is None:
+        # Nba = 2, a flat two-point background — the minimum this reader accepts.
+        point_lines = ["5.0 10.0 0.0", "155.0 10.0 0.0"]
+    else:
+        point_lines = []
+        for k, (tt, height) in enumerate(zip(manual.two_theta, manual.heights)):
+            code = 0.0
+            if height.vary:
+                key = f"background:h{k}"
+                numbers.setdefault(key, len(numbers) + 1)
+                code = 10.0 * numbers[key] + 1.0
+            point_lines.append(f"{float(tt)!r} {float(height.value)!r} {code!r}")
+        if manual.curve == "cubic" and diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="info", code="FULLPROF_BACKGROUND_STRAIGHTENED",
+                where=["instrument.background"],
+                message=(f"The manual background's cubic spline through "
+                         f"{len(point_lines)} points is written as straight "
+                         "lines through the same points (Nba = "
+                         f"{len(point_lines)}). FullProf's code for a spline "
+                         "through points is ambiguous between its manual and "
+                         "its release notes, so the file states the curve it "
+                         "can state exactly. Between points the two curves "
+                         "differ.")))
     lines: list[str] = [f"COMM Written by {DIST_NAME}.io.projects.fullprof.write_fullprof_pcr"]
-    control = dict(job=job, npr=7, nph=len(structure.phases), nba=2, nex=0,
-                   nsc=len(user_scatterers), nor=0, dum=0, iwg=0, ilo=0, ias=0, res=0, ste=0,
+    control = dict(job=job, npr=7, nph=len(structure.phases), nba=len(point_lines), nex=0,
+                   nsc=len(user_scatterers), nor=nor, dum=0, iwg=0, ilo=terms["ilo"],
+                   ias=0, res=0, ste=0,
                    nre=len(limits), cry=0, uni=0, cor=0, opt=0, aut=0)
     lines.append(" ".join(str(control[k]) for k in _CONTROL_FIELDS))
     lines.append(" ".join("0" for _ in _OUTPUT_FIELDS))
@@ -5112,15 +6146,24 @@ def from_structure(structure: Structure, *,
     # Lorentzian tail, because a TCH line is part Lorentzian and a shorter cut
     # would drop intensity rietx's own windows keep.
     pattern = dict(lambda1=lambda1, lambda2=lambda2, ratio=ratio, bkpos=40.0,
-                   wdt=30.0, cthm=1.0, mur=0.0, asylim=50.0, rpolarz=0.0,
+                   wdt=30.0, cthm=terms["cthm"], mur=0.0,
+                   asylim=180.0 if any(axial) else 50.0, rpolarz=terms["rpolarz"],
                    mur2=0.0)
     lines.append(" ".join(repr(pattern[k]) for k in _PATTERN_FIELDS))
     cycles = dict(ncy=1, eps=0.01, r_at=1.0, r_an=1.0, r_pr=1.0, r_gl=1.0,
                  thmin=5.0, step=0.02, thmax=100.0, psd=0.0, sent0=0.0)
     lines.append(" ".join(repr(cycles[k]) for k in _CYCLE_FIELDS))
-    # Nba = 2, a flat two-point background — the minimum this reader accepts.
-    lines.append("5.0 10.0 0.0")
-    lines.append("155.0 10.0 0.0")
+    # A manual background's points travel (Nba = N); any other kind writes a
+    # flat two-point placeholder, the minimum this reader accepts, so the
+    # export dialog lists the background as left out (WP-2378)
+    if instrument is not None:
+        from .export_loss import record
+        if manual is None:
+            record("instrument.background", "Background")
+        elif manual.curve == "cubic":
+            record("instrument.background", "Background curve",
+                   "straight lines through the same points")
+    lines.extend(point_lines)
     # LINE 12 (Nsc > 0), NAM DFP DFPP ITY. Neutron: an isotope's b as a user
     # scattering length, DFP in 10^-12 cm and ITY 0 ("only reads a user
     # defined atomic Fermi length b"); `fullprof_species` says why this is the
@@ -5139,13 +6182,7 @@ def from_structure(structure: Structure, *,
         lines.append("! Limits for selected parameters:")
         lines.extend(limits)
     if diagnostics is not None:
-        for path, param, why in unwritten:
-            diagnostics.append(Diagnostic(
-                level="info", code="FULLPROF_LIMITS_NOT_WRITTEN", where=[path],
-                value=param.value,
-                message=(f"The bound [{param.min:g}, {param.max:g}] on {path} "
-                         f"is not written to the .pcr: {why}. Read back, the "
-                         f"parameter has no bound.")))
+        diagnostics.extend(_limits_not_written(unwritten, structure))
     if diagnostics is not None and rhombohedral:
         diagnostics.append(rhombohedral_restated_diagnostic(
             rhombohedral, code="FULLPROF_RHOMBOHEDRAL_RESTATED", program="FullProf"))
@@ -5162,14 +6199,21 @@ def from_structure(structure: Structure, *,
 def write_fullprof_pcr(structure: Structure, path: str | Path, *,
                        instrument: Instrument | None = None,
                        diagnostics: list[Diagnostic] | None = None,
-                       write_zero_shift: bool = False) -> None:
+                       write_zero_shift: bool = False,
+                       strict: bool = True) -> None:
     """Write a ``.pcr``. ``structure`` goes to ``path``; see
-    :func:`from_structure` for exactly what carries and what does not."""
+    :func:`from_structure` for exactly what carries and what does not.
+
+    ``strict=False`` writes a model the file cannot state in full rather than
+    refusing it: each setting is written as its closest equivalent or left
+    out, and named in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it
+    then requires (:mod:`.export_loss`; provisional name, WP-2378)."""
     from ...schemas.pattern import require_two_theta
 
     if instrument is not None:
         require_two_theta(None, "write_fullprof_pcr()", instrument=instrument)
     Path(path).write_text(from_structure(structure, instrument=instrument,
                                          diagnostics=diagnostics,
-                                         write_zero_shift=write_zero_shift),
+                                         write_zero_shift=write_zero_shift,
+                                         strict=strict),
                           encoding="utf-8")

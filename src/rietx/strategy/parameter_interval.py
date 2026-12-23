@@ -35,7 +35,9 @@ limit, which is reported as that side's end.  Each refit starts where the
 previous one on its side finished.  ``max_refits`` caps each side, and a side
 that runs out, or whose refit raises, has no end and says why.  A first probe
 already past the threshold steps back in instead (:func:`_walk`, WP-2060),
-and every refit keeps the fit's own free set: what the fit held stays held.
+and every refit keeps the fit's own free set: what the fit held stays held,
+and nothing the fit refined is held by a refit's own support hold (WP-2018
+Q8), since a profile likelihood is over one model, the fit's.
 
 **A moment's modulus keeps its sign where the data cannot see it**
 (:func:`_sign_is_unseen`, WP-2060).  The intensity goes as m², so there the
@@ -69,6 +71,7 @@ from __future__ import annotations
 import math
 import re
 
+from .._writer import ProjectInUseError
 from ..optimize.cancel import RefinementCancelled
 from ..schemas.interval import (
     PARAMETER_INTERVAL_BRACKET_GROWTH,
@@ -294,12 +297,20 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
         # stage, and a stage re-decides WP-1301's hold from the values it
         # starts at: a weak phase's scale pinned above the support threshold
         # would free the cell the fit held, and the profile would then measure
-        # a different model from the fit it is quoted for (#1075).  A refit
-        # may still hold more, since a lower pinned scale can hide a phase the
-        # fit saw.  Each refit returns its statistics alone, since χ², the
-        # status and the node are all a point reads (WP-2354, C1a).
-        t = refinement._trial(record=record, statistics_only=True)
-        t.set_vary([path, *frozen], False)
+        # a different model from the fit it is quoted for (#1075).  Nor does
+        # a refit hold more (WP-2018 Q8): a lower pinned scale hid a phase the
+        # fit saw, its stage held the cell and widths, and the upper end
+        # landed 0.45 esd early on the step that hold made.  So no refit
+        # takes a support hold of its own or collapses one at its answer
+        # (``Refinement._fit_holds_only``).  Each refit returns its
+        # statistics alone, since χ², the status and the node are all a
+        # point reads (WP-2354, C1a).
+        t = refinement._trial(record=record, statistics_only=True,
+                              fit_holds_only=True)
+        # Pinned row by row (``Refinement._pin``), never by the setting,
+        # which a moment's modulus shares with its angles and one turn
+        # direction of a rigid body with the other two (WP-2341, A9).
+        t._pin([path, *frozen])
         return t
 
     trial = fresh()
@@ -323,6 +334,8 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
             trial = fresh()
         try:
             trial.set_values({path: v})
+        except ProjectInUseError:
+            raise                     # says nothing about this value
         except Exception as exc:  # a value the model refuses ends the side too
             points.append(ParameterIntervalPoint(value=v, runs=0, error=str(exc)))
             raise _SideStopped("error") from exc
@@ -342,7 +355,7 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
                                     telemetry=False, cancel=cancel,
                                     **{**trial._plan_settings,
                                        "shift_over_esd_tol": None})
-            except RefinementCancelled:
+            except (RefinementCancelled, ProjectInUseError):
                 raise                 # the caller's stop, not this point's
             except Exception as exc:  # an unmeasurable point ends the side
                 error = str(exc)
@@ -444,6 +457,9 @@ def profile_interval(refinement, data, path: str, *,
     if isinstance(max_refits, bool) or not isinstance(max_refits, int) or max_refits < 1:
         raise ValueError(f"max_refits is a whole number of refits per side, at "
                          f"least 1, not {max_refits!r}")
+    # a row the caller fixed is not scanned: the refits honour the settings
+    # they copy, and the profile would describe a model the caller ruled out
+    refinement._refuse_fixed_scan([path], "a profile interval")
     row = _refined_row(refinement, result, path)
     step = row.stderr
     if step is None or not (math.isfinite(step) and step > 0.0):
@@ -511,7 +527,7 @@ def profile_interval(refinement, data, path: str, *,
     frozen = tuple(p for p in (result.stages[-1].held if result.stages else ())
                    if p != path)
     split_turn = _pinned_turn(table, path, frozen)
-    with head_restored(refinement):
+    with head_restored(refinement, writes=record):
         for sign, limit in ((-1, lo), (1, hi)):
             if sign in ends:
                 continue
@@ -612,8 +628,11 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
     (rebuilt,) = moment_angle_stationary_diagnostics(stage, result.parameters,
                                                      withheld=withheld)
     diagnostics = list(result.diagnostics)
+    # the finding is MOMENT_ANGLE_FLAT_ROTATION where the round's own
+    # flat-rotation guard fired (#1576 Q6), and either way one per stage
     at = next((i for i, d in enumerate(diagnostics)
-               if d.code == "MOMENT_ANGLE_STATIONARY"), None)
+               if d.code in ("MOMENT_ANGLE_STATIONARY",
+                             "MOMENT_ANGLE_FLAT_ROTATION")), None)
     if at is None:
         diagnostics.append(rebuilt)
     else:

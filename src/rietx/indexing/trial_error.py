@@ -144,7 +144,8 @@ SOLVE_CHUNK = 200_000
 #: ``seen`` is: a unit that reaches it in its first centring never searches
 #: the later ones (a monoclinic unit capped in ``P`` never reaches ``C``; an
 #: orthorhombic one capped in ``P`` never reaches ``C``, ``I`` or ``F``), so a
-#: centred truth cannot be among a capped unit's candidates.  About 1.7 GB peak
+#: centred truth cannot be among a capped unit's candidates; the unit's
+#: ``reached.<centring>`` stats say which centrings it entered.  About 1.7 GB peak
 #: at the cap (the keys about 1.4 GB of it), some 16 times the largest
 #: finished unit measured (254 344, bethanechol set Ab in manual mode); its
 #: grounds are its ``rietx._audit`` row.
@@ -316,6 +317,7 @@ def search_trial_error(peaks: PeakList, *, spec: SearchSpec | None = None,
     incomplete: list[str] = []
     capped: list[str] = []
     stopped: list[str] = []
+    unentered: dict[str, list[str]] = {}
     for system in systems:
         # not started ⇒ not claimed — the same rule as ``search_dichotomy``,
         # and what keeps "not reached" distinct from "truncated" (WP-1037)
@@ -339,6 +341,13 @@ def search_trial_error(peaks: PeakList, *, spec: SearchSpec | None = None,
         for key, value in stats.items():
             result.stats[f"{system}.{key}"] = value
         if not complete:
+            # the centrings the unit never entered (#1586's ``reached`` keys
+            # at 0.0): a cell with one of them cannot be among its candidates,
+            # which ``INDEX_SEARCH_INCOMPLETE`` names (#2242's follow-up)
+            left = [key[len("reached."):] for key, value in stats.items()
+                    if key.startswith("reached.") and value == 0.0]
+            if left:
+                unentered[system] = left
             # the token (the run's ceiling or the caller) outranks the
             # unit's own clock, and a unit neither stopped hit a size cap,
             # where more time changes nothing (``incomplete_diagnostic``)
@@ -371,7 +380,7 @@ def search_trial_error(peaks: PeakList, *, spec: SearchSpec | None = None,
     if incomplete or capped or stopped:
         result.diagnostics.append(
             incomplete_diagnostic("trial_error", incomplete, spec.budget_seconds,
-                                  capped, stopped))
+                                  capped, stopped, unentered=unentered))
     if probe and not result.candidates \
             and not (cancel is not None and bool(cancel)):
         # the probe explains a silence, so a cancelled run — whose silence the
@@ -416,7 +425,14 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
     seen: set[tuple[object, ...]] = set()
     n_solved = 0
     complete = True
-    for centring in spec.centrings_for(system):
+    centrings = spec.centrings_for(system)
+    reached: list[str] = []
+
+    def stats() -> dict[str, float]:
+        return _unit_stats(n_solved, budget, seen, centrings, reached)
+
+    for centring in centrings:
+        reached.append(centring)
         rows_all, hkl_all_tab, _t = index_table(basis, centring, index_max)
         allowed = _table_rows_allowed(n_dof, len(rows_all))
         rows = rows_all[:allowed]
@@ -434,7 +450,7 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
             if budget.expired():
                 # the clock rides the cut return too: a reader telling a clock
                 # cut from a cap reads it (WP-1449)
-                return found, _unit_stats(n_solved, budget, seen), False
+                return found, stats(), False
             lines = pool[list(base)]
             combos = _combos([per_line[int(i)] for i in lines])
             if not len(combos):
@@ -455,12 +471,12 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
                 # ran one unit 282 s on a 60 s budget.  The read changes no
                 # arithmetic, so a finished search is the same bits
                 if budget.expired():
-                    return found, _unit_stats(n_solved, budget, seen), False
+                    return found, stats(), False
                 # the memory bound (WP-2110): ``seen`` is the structure that
                 # grows, so a unit holding MAX_SEEN stops before adding one more.
                 # ``found`` returns as it stands, every candidate already built
                 if len(seen) >= MAX_SEEN:
-                    return found, _unit_stats(n_solved, budget, seen), False
+                    return found, stats(), False
                 seen.add(key)
                 cand = _score(basis, system, centring, spec, af, hkl_full,
                               dm_full, index_full, q_all, sigma,
@@ -471,15 +487,26 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
                     found.append(cand)
             if len(found) > 2000:
                 found = dedup_candidates(found)
-    return found, _unit_stats(n_solved, budget, seen), complete
+    return found, stats(), complete
 
 
-def _unit_stats(n_solved: int, budget: Budget, seen: set) -> dict[str, float]:
-    """A unit's counters: assignments solved, its clock, and ``len(seen)``, the
+def _unit_stats(n_solved: int, budget: Budget, seen: set,
+                centrings: tuple[str, ...], reached: list[str]
+                ) -> dict[str, float]:
+    """A unit's counters: assignments solved, its clock, ``len(seen)``, the
     count :data:`MAX_SEEN` bounds (as ``dichotomy``'s ``harvest`` rides beside
-    ``MAX_HARVEST``)."""
-    return {"solves": float(n_solved), "seconds": round(budget.elapsed, 3),
-            "seen": float(len(seen))}
+    ``MAX_HARVEST``), and ``reached.<centring>`` for every centring the system
+    searches (#1586): 1.0 for each the unit entered, 0.0 for each it stopped
+    before entering.  The centrings run in ``SearchSpec.centrings_for`` order,
+    so an incomplete unit was cut in the last one it entered, and the ones at
+    0.0 it never searched: an orthorhombic unit capped in ``P`` reads ``P`` 1.0
+    and ``C``, ``I``, ``F`` 0.0, and a centred truth there cannot be among its
+    candidates."""
+    out = {"solves": float(n_solved), "seconds": round(budget.elapsed, 3),
+           "seen": float(len(seen))}
+    for centring in centrings:
+        out[f"reached.{centring}"] = 1.0 if centring in reached else 0.0
+    return out
 
 
 def _scoring_index(spec: SearchSpec, q_all: np.ndarray,

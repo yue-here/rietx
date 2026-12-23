@@ -73,6 +73,59 @@ measurement of an instrument's true line shape is held.
 
 ### Inherited
 
+- **2026-12-22, from the issue triage:** the width-row issue that the 2026-12-15 entry says is
+  owed is filed as #2473. It is placed in WP-2084's `### Inherited`, so no reminder is due on
+  #2025. A box freed on NAC still ends with Γ_G² under zero near 149° until that WP decides.
+
+- **2026-12-21, from [2056](2056-a-low-angle-asymmetry-cw-neutron-cannot-calibrate.md) (closed):
+  two changes to `LOW_ANGLE_ASYMMETRY_UNCALIBRATED` left owed by PR #2227.** Michael's
+  follow-ups to #1493 merged on 2026-12-20, and WP-2056 is closed, so this work package holds
+  them beside its own task on the warning's structured fields. (1) Ruled by Michael on the PR,
+  2026-12-15, and not built: lines of different phases within `VALIDITY_RADIUS_FWHM` of each
+  other count as one line, whose magnetic fraction decides. Today the warning turns on which of
+  two such lines sorts first, so a nuclear line 1e-5° above a magnetic one anchors it and the
+  same line 1e-5° below silences it. Michael said this comes as his own follow-up PR. (2) Not
+  ruled: whether `report/magnetic.py`'s `_solve_shifts` should fall back to one line at a time
+  on a conditioning criterion. Today the fallback depends on rounding, so at a 1e-5° gap it
+  falls back on macOS and keeps the joint solve on Linux, and the test asserts only what holds
+  on both. A criterion adds a threshold and an audit row; Michael left the call to the
+  maintainer.
+
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): the box windows, a shift equation's column and
+  the tail's root-finder each have results no fast test checks (PR #2025, #2278, #2286).**
+  WP-2351, which wrote the tail and the shift-equation change, is closed. This work package
+  owns the box and holds the tail's other note, so all three are filed here. WP-2374 planted
+  small errors, one at a time, in the lines PR #2025, PR #2278 and PR #2286 wrote and ran
+  every fast test that executes each line. Each error below changes a result or a message,
+  and no test fails. These are missing tests: no defect was found in the code. The judge's
+  reading of each, and the test that would catch it, are in
+  `2374-measure/rulings/rulings-*.json` under the fault id (the five in `tail.py` were ruled
+  by WP-2374's first session and have rows in `2374-measure/results/stage1-faults.json`
+  only). Line numbers are those of `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17):
+  every faulted line is still there and none is caught by a test changed since (how:
+  WP-2374's handover entry of that date).
+  - Window sizing with the box live (`model/forward.py`: `window_sizing`, 2025-03 and -04;
+    `compile_model`'s `_size_family`, 2025-06; medium confidence on two). The compile adds
+    half the box width to each window half-width and `window_sizing` repeats the rule. The
+    half can become 0.505, the `+` a `-`, or the term can be dropped when the box is on, and
+    nothing fails: the box fits are checked for recovery within 3 esd and for
+    `loss < WINDOW_AREA_TOL`. Broad high-angle lines then lose tail intensity. Missing: with
+    the box live, `window_sizing` at the compile's values reproduces `CompiledPhase.win`
+    exactly, the box twin of the check in `tests/test_window_slack.py`.
+  - `peak_equation_partials` (`model/forward.py`, 2278-03, medium confidence). No test frees
+    a phase `shift` peak-equation coefficient beside a live box or tail. Its analytic column
+    must also carry the box width or tail extent read at the drawn position, and a short
+    column changes the esd. Missing: that model in the comparison
+    `test_every_analytic_column_matches_fd_with_the_box_live` makes, and its tail twin.
+  - `_illinois` (`model/profiles/tail.py` line 380; 2286-01, -05, -12). No test drives the
+    root-finder into its bisection fallback, `0.5 * (a + b)`, so three errors on that line
+    pass.
+  - `tailed_fwhm` (same file, lines 437 and 452; 2286-11, -16). It is tested at one Γ, so a
+    bracket tolerance of `tol/Γ` in place of `tol·Γ` passes. The tolerance is far under any
+    test's at that Γ either way. Missing: a width at a much smaller Γ, held to the same
+    relative tolerance.
+
 - **2026-12-16, from WP-2351 (closed, PR #2311): a compiled tail kernel belongs with the
   compiled box kernels.** The compiled tier declines a live tail to numpy as it does a box.
   A residual on a lab pattern takes 0.6-0.9 s with a tail against 3 ms without, and one

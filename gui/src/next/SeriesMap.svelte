@@ -41,6 +41,7 @@
   import { fontLoads } from "./fonts";
   import { deliver, IMAGE_ITEMS, IMAGE_SCALE, picture } from "./graphimage";
   import Menu, { type MenuAt } from "./Menu.svelte";
+  import { recomputeWords } from "../lib/statusbar";
   import type { StatusReadout } from "./readout";
   import {
     CUT_WIDTH, DIFF_LIMIT, bandRows, barPart, cividis, columnRanges, countLabel, cutValue, diverging,
@@ -60,6 +61,9 @@
     fitted: boolean[];
     rwp: (number | null)[];
     running: boolean;
+    /** fits a saved series has still to recompute (WP-2376): asked again
+     *  until none is */
+    pending?: number;
   }
   interface MapAnswer {
     header: MapHeader;
@@ -75,6 +79,7 @@
     against = "x",
     onselect = () => {},
     onreadout = () => {},
+    onrecompute = () => {},
     say = () => {},
   }: {
     theme?: string;
@@ -93,6 +98,9 @@
     /** a click chose a row: the Series panel moves the selection */
     onselect?: (row: number) => void;
     onreadout?: (r: StatusReadout | null) => void;
+    /** the recompute's count for the status bar while fits are pending,
+     *  null once none is */
+    onrecompute?: (text: string | null) => void;
     say?: Say;
   } = $props();
 
@@ -155,6 +163,10 @@
   const coords = $derived(!!header && header.x.every((v) => v != null));
   const along = $derived<Against>(coords ? against : "n");
 
+  /** the graph is still mounted, so a pending refill may ask again */
+  let alive = true;
+  $effect(() => () => { alive = false; });
+
   // ask again when the staged list moves, and when a run starts or ends
   $effect(() => {
     void stamp;
@@ -175,6 +187,9 @@
       const n = next.header.n_rows;
       if (band && Math.max(...band) >= n) band = null;
       if (rowWindow && Math.max(...rowWindow) >= n) rowWindow = null;
+      // a saved series' fits arrive a batch an answer (WP-2376 task 3), so
+      // ask again after this one is drawn
+      if (next.header.pending) setTimeout(() => { if (alive && mine === asked) void load(); }, 0);
     } catch (error) {
       if (mine !== asked) return;
       answer = null;
@@ -182,6 +197,18 @@
       failure = empty ? "" : (error as Error).message;
     }
   }
+
+  /** "Recomputing fits (12/200)" while fits are pending, else null: a saved
+   *  series holds no curves, so its differences fill in as the server
+   *  replays each fit (WP-2376 task 3). The status bar says it. */
+  const recomputing = $derived.by(() => {
+    const h = answer?.header;
+    if (!h?.pending) return null;
+    const done = h.fitted.filter(Boolean).length;
+    return recomputeWords(done, done + h.pending);
+  });
+  $effect(() => onrecompute(recomputing));
+  $effect(() => () => onrecompute(null));
 
   function fmtX(x: number): string {
     return String(Number(x.toPrecision(6)));
@@ -808,22 +835,23 @@
     <div class="gctl">
       <span class="segmented" role="group" aria-label="Draw">
         <button class:on={mode === "map"} aria-pressed={mode === "map"}
-          onclick={() => (mode = "map")}>Map</button>
+          onclick={() => (mode = "map")} title="Draw the patterns as a colour map">Map</button>
         <button class:on={mode === "waterfall"} aria-pressed={mode === "waterfall"}
-          onclick={() => (mode = "waterfall")}>Waterfall</button>
+          onclick={() => (mode = "waterfall")} title="Draw the patterns as stacked curves">Waterfall</button>
       </span>
       <span class="segmented" role="group" aria-label="Show">
         <button class:on={show === "obs"} aria-pressed={show === "obs"}
-          onclick={() => (show = "obs")}>Observed</button>
+          onclick={() => (show = "obs")} title="Show the measured intensity">Observed</button>
         <button class:on={show === "diff"} aria-pressed={show === "diff"}
-          onclick={() => (show = "diff")}>Difference</button>
+          onclick={() => (show = "diff")} title="Show observed minus calculated">Difference</button>
       </span>
       <button class="ib" aria-pressed={flip} aria-label="Flip vertically"
         title="Flip vertically: first pattern at the bottom" onclick={() => (flip = !flip)}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path
           d="M5 2.5v11M2.5 5 5 2.5 7.5 5M11 13.5v-11M8.5 11 11 13.5 13.5 11" /></svg>
       </button>
-      <label class="vg"><input type="checkbox" bind:checked={cuts} />Cuts</label>
+      <label class="vg"><input type="checkbox" bind:checked={cuts}
+        title={cuts ? "Hide the cuts through the map" : "Show cuts through the map at the pointer"} />Cuts</label>
       <button class="ghost" disabled={!zoom && !rowWindow} onclick={showAll}
         title="Drag across the map to zoom in; double-click it to show it all">Show all</button>
     </div>
@@ -837,7 +865,8 @@
       {#if fieldAt && cuts && cut != null}
         <label class="width" style:left="{fieldAt.x}px" style:top="{fieldAt.y}px">mean over
           <input class="num" inputmode="decimal" aria-label="Cut width in degrees 2θ"
-            value={String(roundWidth(width, step))} onchange={typed} />°</label>
+            value={String(roundWidth(width, step))} onchange={typed}
+            title="Set how wide a strip of 2θ the cut averages" />°</label>
       {/if}
     </div>
   </div>
@@ -893,11 +922,6 @@
     background: var(--hover);
     border-color: var(--line-strong);
     color: var(--fg);
-  }
-
-  .vg input[type="checkbox"] {
-    margin: 0;
-    accent-color: var(--accent);
   }
 
   .width {

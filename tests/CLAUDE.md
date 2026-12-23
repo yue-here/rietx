@@ -218,7 +218,7 @@ CI leg**, so it reads CI's `junit-*` file when the branch has one (WP-1547).
   signature of getting this wrong is a test that **passes on darwin/arm64 and
   fails on Linux**, whose C library `exp` the symmetric kernels call (x86-64's FCJ
   kernels call SLEEF's, WP-1940) and numpy does not. `conftest.py` also asks for one
-  kernel thread per xdist worker, so a wall-clock budget is not a function of the worker count.
+  kernel and one BLAS thread per xdist worker, so a wall-clock budget does not track the worker count.
 - **A worktree needs its own venv, and quote which one you used.** The main
   checkout's `.venv` resolves `rietx` to the *main checkout's* `src`, so a
   worktree session running it measures the wrong tree — green, and about code
@@ -261,11 +261,11 @@ WP-1506), so a new test reading that set (`PLANNING` in `ci.yml`) joins its
 list, or a docs-only PR skips it until the nightly. Branch protection requires
 `lint` and `ci-ok`, the job that says whether the suite `changes` chose passed.
 **A draft PR runs ruff alone**, the matrix waiting for `gh pr ready` (`ci.yml`'s
-header). Nightly (`nightly.yml`): the full suite `[dev,jax]` on Linux (3.13, not
-a gate), the fast suite on 3.12 and 3.13 and on Windows (the release pre-upload
-gate, `docs/RELEASING.md` step 4), macOS fast plus the informational goldens
-step, and `[torch]`. **Read spend from the Actions usage page or `gh run list`,
-never from comments or this file**: a written total rots (WP-1060).
+header). Nightly (`nightly.yml`): the full suite `[dev,jax]` on Linux, the fast
+suite on 3.12, 3.13 and Windows (all four gate a release, `docs/RELEASING.md`
+step 4), macOS fast plus the goldens step, and `[torch]`. The full suite also
+follows merges to `main` (`slow-due.yml`, WP-2413). **Read spend from
+`gh run list`, never a comment or this file**: a written total rots (WP-1060).
 
 Two consequences for local work:
 

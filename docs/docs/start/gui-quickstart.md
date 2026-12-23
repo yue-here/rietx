@@ -19,35 +19,42 @@ the package, so installing it never needs node.
 ```console
 $ pip install rietx
 $ rietx gui
-rietx gui — http://127.0.0.1:8731/
+rietx gui — http://127.0.0.1:8731/?key=Zt5Rr0mCq3yKx8uWn1VbLg
   no project — open or create one in the app
   Ctrl-C to stop
 ```
 
-A browser opens on that address. `--no-open` suppresses that, `--port` moves it,
+A browser opens the window. `--no-open` suppresses that, `--port` moves it,
 and `rietx gui my_sample.rex` starts with a project already open.
+The end of the printed link is the window's key, new at each start. Another
+browser needs that link the first time ({ref}`gui-key`).
 `rietx gui --help` lists every option.
 
 Everything you do writes to the project as you do it. There is no unsaved state
-and no "are you sure?" on close, because each verb persists as it runs. That
-also means there is no read-only way to look at a project: opening one appends a
-line to its log before you have done anything. To look without changing, use
-`rietx gui my_sample.rex --scratch`, which works on a byte-for-byte copy in a
-temporary directory.
+and no "are you sure?" on close, because each verb persists as it runs. To try
+something without changing the project, use `rietx gui my_sample.rex --scratch`,
+which works on a byte-for-byte copy in a temporary directory.
+
+One program writes a project at a time. If another window or a script has it,
+the window says who and since when, and offers a working copy
+([the File menu](../reference/gui-menus.md#a-project-somebody-else-is-using)).
 
 ## Start with an example
 
 `rietx gui` with no project named reopens the project you had open last, unless
-you closed it from the File menu. Otherwise it shows the start screen. On the
-left are `New project…`, `Open…`, and links to this manual and its tutorials. On
-the right are the projects you opened recently and the example projects included
-in the package. A first run has no recent list, so it shows the examples alone.
+you closed it from the File menu. Otherwise it shows the start screen. The left
+column opens with the rietx name and the version you are running. Under them are
+`New project…`, `Open…`, and links to this manual and its tutorials. On
+the right are the five projects you opened last and the example projects included
+in the package. `Show all` lists the other recent projects, up to 20 in all. A
+first run has no recent list, so it shows the examples alone.
 Start from an example if you have no data of your own.
 
 Each row opens with one click. Its `⋯` button, or a right-click, offers the
 rest: `Remove from list` on a recent project, and `Open a fresh copy` on an
 example you have opened before. A project that has moved since you last opened
-it stays on the list as `Not found`, with `Locate…` to find it again.
+it stays on the list as `Not found`, with `Locate…` to find it again. `In use`
+in place of the date means another window or a script is writing the project.
 
 The package ships {{ N_EXAMPLES }} of them. Each is a real specimen with a
 published reference value, and each carries the refinement protocol its
@@ -59,12 +66,12 @@ Open the fluorapatite example. It is an ordinary laboratory pattern from an
 ordinary diffractometer, with seven atomic sites. At that size a refinement
 starts to need a plan rather than a button.
 
-```{image} ../screenshots/empty-state-light.png
+```{image} ../screenshots/empty-state-light.webp
 :class: only-light
 :alt: The start screen: New project, Open and the Manual and Tutorials links on the left, and the included example projects with their descriptions on the right
 ```
 
-```{image} ../screenshots/empty-state-dark.png
+```{image} ../screenshots/empty-state-dark.webp
 :class: only-dark
 :alt: The start screen: New project, Open and the Manual and Tutorials links on the left, and the included example projects with their descriptions on the right
 ```
@@ -87,7 +94,7 @@ The graphs have four tabs:
 | `Background` | the background on its own, with the band it may move in |
 | `Structure` | the refined cell in 3D |
 
-The model has four tabs:
+The model has five tabs:
 
 | Tab | Holds |
 |---|---|
@@ -95,34 +102,42 @@ The model has four tabs:
 | `Interactive` | sliders that move a value and show the pattern before you apply it |
 | `Plan` | the stages a fit runs, and what each one frees |
 | `Text` | the whole project as one editable text document |
+| `Agent` | your coding agent's work on this project, and your notes to it |
 
-Under the model is the action bar, with `Refine`. Under everything is the
-status bar. Its left end is the `Console` button, which opens the bottom panel.
+Under the model is the action bar, with `Run plan` and `Refine ticked`. Under everything is the
+status bar. The button at its left end, `>_`, opens the bottom panel.
 That panel has three tabs: `Console`, the log of what ran; `History`, every
 state the refinement has passed through; and `Report`, what the package says
 about the last fit.
 
 Each tab strip ends in a `?`. It opens a short note on the tab that is up, with
-a link to the section of this manual about it.
+a link to the section of this manual about it. Rest the pointer on any button,
+and a tooltip says what it does and which key does the same.
+
+In a narrow window the graphs sit above the model, and the tabs become a column
+of icons at the left. Each icon's tooltip names its tab.
 
 ## Run the fit
 
-Press `Refine` in the action bar, or `⌘⏎` (`Ctrl+Enter` off a Mac), or the `r`
-key. With `Staged plan, 6 stages` chosen beside it, a refine runs the project's
-plan.
+Press `Run plan` in the action bar, the solid button while nothing is ticked. The plan chooses which parameters refine,
+and in what order. Its name stands on the button.
+
+The other button, `Refine ticked`, refines the parameters you have ticked and
+nothing else. `⌘⏎` (`Ctrl+Enter` off a Mac) and the `r` key press it.
 
 While it runs, the status bar names the stage and counts them off, and `Stop`
 appears beside it. The Console prints each stage as it starts and finishes,
 and beside each one the Python call that would have done the same thing. That
 echo is the on-ramp described in [](../reference/gui-power.md). You can always
-find out what a button you pressed actually did.
+find out what a button you pressed actually did. When the run ends, the status
+bar keeps a line with the Rwp before and after and the time it took.
 
-```{image} ../screenshots/first-fit-light.png
+```{image} ../screenshots/first-fit-light.webp
 :class: only-light
 :alt: The whole window after a run: the fitted pattern with its difference curve on the left under a title line reading Last fit, Rwp, GoF and In stages, the Parameters tab on the right above the action bar, and the status bar counting two findings
 ```
 
-```{image} ../screenshots/first-fit-dark.png
+```{image} ../screenshots/first-fit-dark.webp
 :class: only-dark
 :alt: The whole window after a run: the fitted pattern with its difference curve on the left under a title line reading Last fit, Rwp, GoF and In stages, the Parameters tab on the right above the action bar, and the status bar counting two findings
 ```
@@ -159,30 +174,30 @@ curve adds up the misfit from left to right, so a flat stretch contributed
 nothing and a step is where the fit is bad. It shows where the worst misfit is,
 which no single number can.
 
-Then press the count at the right of the status bar, such as `2 findings`. It
-opens the Report tab. The Report states what the package is prepared to say
+Then press the count at the right of the status bar, a warning triangle and a
+number. It opens the Report tab. The Report states what the package is prepared to say
 about this fit, and it is built to refuse a confident wrong answer: where two
 explanations fit the misfit equally well it says so and names both, instead of
 picking one. [](../concepts/report.md) is the full account of what those
 statements mean.
 
-```{image} ../screenshots/report-light.png
+```{image} ../screenshots/report-light.webp
 :class: only-light
 :alt: The Report tab in the bottom panel: the summary sentence, the diagnostics, and the suggested actions, each with its Apply button
 ```
 
-```{image} ../screenshots/report-dark.png
+```{image} ../screenshots/report-dark.webp
 :class: only-dark
 :alt: The Report tab in the bottom panel: the summary sentence, the diagnostics, and the suggested actions, each with its Apply button
 ```
 
 ## Refine again
 
-Press `Refine` a second time. The model has converged, so the package re-fits
+Press `Run plan` a second time. The model has converged, so the package re-fits
 it in one stage instead of walking the plan again, and the title line says
 `One stage: the model had converged`. A Refine after you free something the
 last fit held runs the plan in stages again, and the title line names what was
-held. [How a Refine ran](../reference/gui-guide.md#how-a-refine-ran) lists each
+held. [How a Refine ran](../reference/gui-menus.md#how-a-refine-ran) lists each
 case.
 
 ## Then your own data
@@ -212,7 +227,8 @@ four rows:
    the data file until you type in them.
 
 The dialog asks for no intensity mode and no plan. A typed cell has no atoms,
-so a project with one is Pawley and every other project is Rietveld. The plan
+so a project with one is Pawley and every other project is Rietveld. The
+word on a phase's band in the Parameters tab switches it later. The plan
 is the default until you edit it in the Plan tab. Nothing is written until you
 press `Create project`, and the sentence beside the button says what is still
 missing.

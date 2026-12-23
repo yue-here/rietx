@@ -175,19 +175,113 @@ export function shellStacks(width: number): boolean {
  * `.graphs { min-width: min-content }`
  * already holds in `next/Frame.svelte` (WP-2231 § Settled 23), stated as a
  * number so the grip and the threshold can count it; a browser test crosses
- * the two. `model` is the model panel's grip floor, its border included.
+ * the two. `model` is the model panel's floor, its border included, also
+ * **measured**: the widest of what the panel must keep whole, which is the
+ * action bar at its narrowest (Run plan and its arrow, the edits' menu
+ * button, In stages and Refine ticked), with the bar's 24 px of padding
+ * (chromium, 2026-12-22, WP-2341), and about 5 px over for another
+ * platform's fonts. Its tab strip and
+ * `?` box come next, at 354.9 px. The floor was 435 until then, measured before
+ * In stages joined the row, which then broke into three.
  */
-export const FRAME_MIN = { graphs: 382, model: 360 } as const;
+export const FRAME_MIN = { graphs: 382, model: 470 } as const;
 
 /**
- * The stacked frame's two panels and the height each keeps beside the other,
- * the prototype's `MIN_H` (round 11).
+ * The graph strip's floor at each Settings density (`lib/prefs.svelte.ts`),
+ * **measured** as `FRAME_MIN.graphs` is: Refinement's tabs and `?` box at the
+ * stop's word size, plus the strip's 32 px of padding, which does not move
+ * (chromium, 1440 x 900, 2026-12-17: the tabs and box sum to 365.5 px at
+ * Reading's 15 px and 333.3 px at Compact's 13 px). The default stop is
+ * `FRAME_MIN.graphs` itself, so the page is as it was until a person picks
+ * another stop.
+ */
+export const GRAPHS_MIN_BY_DENSITY = {
+  reading: 398, default: FRAME_MIN.graphs, compact: 366,
+} as const;
+
+/**
+ * The model panel's floor at each Settings density, **measured** as
+ * `FRAME_MIN.model` is: the action bar at its narrowest and its padding at the
+ * stop's word size, plus the panel's border (chromium, 2026-12-22). The tab
+ * strip is 369.0 px at Reading and 340.7 at Compact. Buttons keep their
+ * padding at every stop, so the row's width moves with its words alone.
+ */
+export const MODEL_MIN_BY_DENSITY = {
+  reading: 492, default: FRAME_MIN.model, compact: 449,
+} as const;
+
+/**
+ * The height the graphs keep in the stacked frame, the prototype's `MIN_H`
+ * (round 11). It was the model's floor too until WP-2409, when the Agent tab's
+ * list showed no whole row at it; the model's is the table below.
  */
 export const FRAME_MIN_HEIGHT = 200;
 
-/** The window width below which the rebuilt frame's panels cannot sit side by side. */
-export function frameThreshold(): number {
-  return FRAME_MIN.graphs + FRAME_MIN.model;
+/**
+ * The model panel's height floor in the stacked frame at each Settings
+ * density, **measured** as `MODEL_MIN_BY_DENSITY` is (WP-2409; chromium,
+ * 2026-12-21, fluorapatite with one waiting proposal titled in one line). The
+ * Agent tab needs the most of the model's tabs, so the floor is what it must
+ * keep whole: the panel's 1 px top rule, the tab strip (`--tab-h`), the tab's
+ * head line (37), the list's 8 px of padding and one waiting row with its
+ * Compare, Accept and Decline buttons, the note box, and the action bar
+ * (`--actions-h` a row). It is measured at the narrowest width the stacked
+ * frame takes, the graphs' width floor, since a floor holds at every width:
+ * there the row's buttons wrap to a second line and the action bar to three
+ * rows. At the default stop that is 1 + 36 + 37 + 8 + 102.9 + 102.8 + 117 =
+ * 404.7 px; at Reading 414.8 and at Compact 396.6, each rounded up. The tab
+ * strip has since left the panel for the rail (WP-2410), so each is less by
+ * its height, 36, 42 and 32. At 800 px
+ * wide the same parts sum to 295.7, which is room a wider window does not
+ * use. Before WP-2409 the floor was the tab strip, the action bar on two rows
+ * and a parameter row (`next/Frame.svelte`'s stylesheet), and the model took
+ * half the frame, so at 800 x 800 with the Console open the Agent list was
+ * 47 px high and the waiting row was scrolled out of sight.
+ */
+export const MODEL_MIN_HEIGHT_BY_DENSITY = {
+  reading: 373, default: 369, compact: 365,
+} as const;
+
+/** The rail's width (`next/Rail.svelte`): VS Code's activity bar is 48 px
+ *  round a 24 px icon, and these are 16 px. The window's floor stays
+ *  `FRAME_MIN.graphs`, though the rail now has the strip that set it: every
+ *  tab, step and bar was measured whole beside the rail at that width, and the
+ *  History strip is the first to run out, at 360 px (chromium, 2026-12-21).
+ *  *(Chosen: WP-2410, 2026-12-21 — room for the icon and its count.)* */
+export const RAIL_WIDTH = 44;
+
+/** The height of the stacked frame's room under which the graphs and the
+ *  model cannot both keep their floors: the sum of the two. The room is what
+ *  the window leaves between the top bar, the status bar and an open bottom
+ *  panel, so at the default stop a window shorter than 36 + 28 + 1 + 569 =
+ *  634 px holds one pane, and with the Console open at its default 200 px
+ *  one shorter than 834 px does. */
+export function frameShortThreshold(graphs: number = FRAME_MIN_HEIGHT,
+                                    model: number = MODEL_MIN_HEIGHT_BY_DENSITY.default): number {
+  return graphs + model;
+}
+
+/**
+ * Does the stacked frame show one pane at a time?
+ *
+ * The maintainer's ruling of 2026-12-21 (WP-2409): a stacked window too short
+ * for both panes shows one, and the top bar's graphs and model toggles switch
+ * between them, as a side panel in Claude Desktop takes the window when the
+ * window is too small for both. `room` is the frame's height between the bars
+ * and the bottom panel. The threshold is the floors' sum, as `frameStacks`'s
+ * is for the width. Zero means nothing is measurable, and both panes show.
+ */
+export function frameShort(room: number, graphs: number = FRAME_MIN_HEIGHT,
+                           model: number = MODEL_MIN_HEIGHT_BY_DENSITY.default): boolean {
+  return room > 0 && room < frameShortThreshold(graphs, model);
+}
+
+/** The window width below which the rebuilt frame's panels cannot sit side by
+ *  side, for a graph strip of floor `graphs` and a model panel of floor
+ *  `model` (the density's, above). */
+export function frameThreshold(graphs: number = FRAME_MIN.graphs,
+                               model: number = FRAME_MIN.model): number {
+  return graphs + model;
 }
 
 /**
@@ -197,8 +291,9 @@ export function frameThreshold(): number {
  * 2026-11-07 and 2026-12-02). Zero means nothing is measurable, and the frame
  * stays side by side.
  */
-export function frameStacks(width: number): boolean {
-  return width > 0 && width < frameThreshold();
+export function frameStacks(width: number, graphs: number = FRAME_MIN.graphs,
+                            model: number = FRAME_MIN.model): boolean {
+  return width > 0 && width < frameThreshold(graphs, model);
 }
 
 /**

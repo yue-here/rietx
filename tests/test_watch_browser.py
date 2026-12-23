@@ -19,6 +19,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import math
+import os
 import re
 import sys
 import time
@@ -136,6 +137,12 @@ def _make_tree(root: Path, *, n_done: int = 40) -> Path:
         (d / runs.STATUS_FILE).write_text(
             json.dumps({"state": "done", "stage": "biso", "rwp": 0.1 + i / 1000,
                         "gof": 1.4}), encoding="utf-8")
+        # a run's age is its log's mtime, and Windows stamps files from a
+        # clock that ticks every ~16 ms, so files written in one tick tie and
+        # "newest" is any of them; date each old log a second apart, oldest
+        # first, as consecutive writes on a Mac already order them (WP-2385)
+        stamp = time.time() - (n_done - i)
+        os.utime(d / runs.EVENTS_FILE, (stamp, stamp))
     watched = root / "watched"
     watched.mkdir()
     (watched / runs.EVENTS_FILE).write_text(
@@ -927,9 +934,9 @@ def _pinned(browser, base: str, run_id: str):
 
 #: The list pane's floor, read off the page it is drawn on.
 #:
-#: `watch.css` states the rule and the page obeys it: 71ch of declared columns
-#: plus whatever box the pane carries, *measured* rather than added as a
-#: constant. These tests used to add 1 for the border and nothing for a
+#: `watch.mjs` states the rule: 66ch of declared columns, the three letters of
+#: `run` and the 14 px its cell pads with, plus whatever box the pane carries,
+#: *measured* rather than added as a constant. These tests used to add 1 for the border and nothing for a
 #: scrollbar, which is true only where the scrollbar is an overlay — and macOS
 #: decides that from whether a mouse is attached (measured both ways on one
 #: machine within an hour, 1 px and 16). So the bar is the rule, not a number.
@@ -941,7 +948,7 @@ LIST_FLOOR = """() => {
   const ch = probe.getBoundingClientRect().width / 10;
   probe.remove();
   return {ch: ch, chrome: runs.offsetWidth - runs.clientWidth,
-          floor: Math.round(71 * ch) + (runs.offsetWidth - runs.clientWidth)};
+          floor: Math.ceil(69 * ch + 14) + (runs.offsetWidth - runs.clientWidth)};
 }"""
 
 
@@ -1087,7 +1094,7 @@ def test_a_window_too_narrow_for_two_panes_stacks_them(browser, tmp_path):
     578 px, the run pane came out **0 px wide**, and the document scrolled to
     1283 px against a 420 px window (WP-1438).
 
-    The seam could not have saved it. 71ch of columns is 513 px at this font,
+    The seam could not have saved it. The list's floor is 513 px at this font,
     plus the pane's 1 px border, the grip's 5 and the 340 px of picture the
     run pane keeps — 859 px, below which the two panes cannot both meet their
     floors however the seam is dragged. So below it they stack, and the same
@@ -1232,15 +1239,18 @@ def test_a_drag_stops_at_the_floor_the_columns_set(browser, tmp_path):
             "() => { const th = document.querySelectorAll('th')[1];"
             "        return [Math.round(th.getBoundingClientRect().width),"
             "                th.scrollWidth]; }")
+        mac = page.evaluate("navigator.platform.startsWith('Mac')")
         page.close()
 
     assert not errors, errors
-    # 71ch of columns plus the pane's own box, the basis being border-box;
-    # the assertion that matters is the next one. 63ch until WP-1428 gave the
-    # list the launch button's 8ch column. The box is read off the page and
+    # the columns and the heading plus the pane's own box, the basis being
+    # border-box; the assertion that matters is the last one. The box is read off the page and
     # not added as a constant, for the reason `LIST_FLOOR` carries.
     assert floored["list"] == pytest.approx(floor["floor"], abs=2)
-    assert floor["ch"] == pytest.approx(7.225, abs=0.05), floor
+    # 7.225 px is Menlo's ch at 12 px; Windows has no Menlo and draws its
+    # generic monospace, Consolas, at 6.60 px (WP-2385)
+    if mac:
+        assert floor["ch"] == pytest.approx(7.225, abs=0.05), floor
     assert floored["list"] == floored["valuenow"]
     assert head[0] >= head[1], head
 
@@ -1314,7 +1324,7 @@ def test_the_grips_carry_the_aria_splitter_keyboard(browser, tmp_path):
     # End and Home are the seam's stops, and they are the clamp's own numbers
     assert end["list"] == end["valuemax"]
     assert home["list"] < end["list"]
-    # 66ch of declared columns plus 5ch for the run column's own heading, and
+    # 66ch of declared columns plus the run column's own heading, and
     # the pane's own box on top — read off the page rather than added as a
     # constant (`LIST_FLOOR`). 58 + 5 until WP-1428's launch column.
     assert home["list"] == pytest.approx(floor["floor"], abs=2)
@@ -1499,7 +1509,14 @@ def test_a_stage_that_adds_a_legend_entry_does_not_move_the_picture(browser, tmp
                       if r.path == watched)
         page, errors = _pinned(browser, base, run_id)
         # narrow enough that the sixth entry is the one that wraps the row
-        page.set_viewport_size({"width": WRAPS_AT_SIX, "height": 800})
+        width = WRAPS_AT_SIX
+        if not page.evaluate("navigator.platform.startsWith('Mac')"):
+            # WRAPS_AT_SIX is measured in Menlo; Windows draws Consolas, about
+            # 9 % narrower, and six entries fit 1150's row there. So leave the
+            # plot area 24 px past the five entries' own row (WP-2385)
+            g = page.evaluate(PLOT_GEOMETRY)
+            width = page.viewport_size["width"] - g["area"][2] + g["legend"][2] + 24
+        page.set_viewport_size({"width": width, "height": 800})
         page.wait_for_timeout(800)
         page.evaluate(OBSERVE_SHIFT)
         page.wait_for_timeout(300)
@@ -2111,8 +2128,8 @@ def test_clicking_launch_selects_the_run_and_says_what_it_is_doing(browser,
     neither its progress nor its refusal. Selecting the run is what gives the
     notice somewhere to appear, and this is what keeps the two together.
 
-    ``window.open`` is stubbed: a real one is a second browser window in the
-    middle of a test, and what is measured here is the page. The launch itself
+    The page opens no tab of its own: the GUI does, since only it holds the
+    window's key (WP-2403), so ``window.open`` is stubbed to see it unused. The launch itself
     is ``test_a_real_gui_boots_on_a_scratch_copy_and_the_project_is_untouched``
     in ``test_watch_app.py``.
     """
@@ -2141,7 +2158,7 @@ def test_clicking_launch_selects_the_run_and_says_what_it_is_doing(browser,
     assert not errors, errors
     assert after["hash"] == f"#/run/{wanted}"
     assert "65000" in after["notice"], after["notice"]
-    assert after["opened"] == "http://127.0.0.1:65000/"
+    assert after["opened"] is None
 
 
 #: Which cells must fit and which may elide, by what fills them. A cell the

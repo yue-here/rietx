@@ -1,4 +1,4 @@
-"""WP-2243: the series workflow at ``/next``, driven in chromium with real clicks.
+"""WP-2243: the series workflow, driven in chromium with real clicks.
 
 The Patterns step loads three files of a cell ramp through the file chooser
 Add files… opens, takes a typed coordinate for each, sorts them by it and sets
@@ -52,7 +52,7 @@ def gui(tmp_path_factory, files):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("series-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
@@ -73,6 +73,19 @@ def _rows(page) -> list[list[str]]:
     return page.locator("table.rows tbody tr").evaluate_all(
         "trs => trs.map(tr => [...tr.cells].map(td =>"
         " (td.querySelector('input')?.value ?? td.textContent).trim()))")
+
+
+def _put_lands(page):
+    """Wait, on leaving the block, for the series PUT an edit inside it sends.
+
+    The page shows a sort, a pasted column or a group's tick before the server
+    answers, and sends the list after (`Series.svelte`'s `put`). So a test that
+    reads the session's own state after such an edit waits for that PUT, never
+    for the screen. Since the PUT saves the series into the project (WP-2376)
+    its answer lands some milliseconds after the screen changes, and a read
+    between the two saw the list before the edit."""
+    return page.expect_response(lambda r: r.url.endswith("/api/series")
+                                and r.request.method == "PUT")
 
 
 def _gap_tails(session) -> list[str]:
@@ -124,9 +137,10 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     assert not _moved(before, page.evaluate(SNAP, NEXT_LANDMARKS))
 
     sort = page.get_by_role("button", name="Sort by index")
-    sort.click()
-    page.wait_for_function(
-        "document.querySelector('table.rows tbody tr td.fname')?.textContent === 'ramp0.xye'")
+    with _put_lands(page):
+        sort.click()
+        page.wait_for_function(
+            "document.querySelector('table.rows tbody tr td.fname')?.textContent === 'ramp0.xye'")
     assert [r[2] for r in _rows(page)] == ["300", "400", "500"]
     assert sort.is_disabled()
     assert [m["label"] for m in session.series()["patterns"]] == ["ramp0", "ramp1", "ramp2"]
@@ -140,10 +154,11 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     boxes = page.locator("table.free input[type=checkbox]")
     assert all(boxes.nth(i).is_checked() for i in range(5))
     for held in (["instrument.zero_shift"], [], ["instrument.zero_shift"]):
-        free.nth(3).locator("td").nth(1).click()
-        page.wait_for_function(
-            "held => document.querySelectorAll('table.free input')[3].checked === !held",
-            arg=bool(held))
+        with _put_lands(page):
+            free.nth(3).locator("td").nth(1).click()
+            page.wait_for_function(
+                "held => document.querySelectorAll('table.free input')[3].checked === !held",
+                arg=bool(held))
         assert session.series()["settings"]["held"] == held
 
     # Run series moves the strip to Run, and the table fills from the events
@@ -534,7 +549,7 @@ def map_gui(tmp_path_factory, files):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("map-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
@@ -670,7 +685,7 @@ def test_a_file_of_several_scans_lists_them_and_adds_the_ticked(browser, tmp_pat
                          state_dir=tmp_path / "state")
     httpd = _start(session)
     try:
-        page = _open_next(browser, f"http://127.0.0.1:{httpd.server_address[1]}/", 1440)
+        page = _open_next(browser, httpd.link, 1440)
         page.locator("button.mbtn.wf").click()
         page.get_by_role("menuitemradio", name="Series", exact=True).click()
         page.wait_for_selector(".wfsteps .empty")
@@ -788,7 +803,7 @@ def axis_gui(tmp_path_factory, files):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("axis-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
@@ -818,9 +833,10 @@ def test_a_pasted_column_of_any_quantity_and_one_against_for_every_graph(browser
         "document.querySelector('table.rows thead th:nth-child(3)')?.textContent === 'Cell voltage (V)'")
     page.evaluate("navigator.clipboard.writeText('3.9\\n3.4\\n3.1\\n')")
     page.locator("input.coord").first.click()
-    page.keyboard.press("ControlOrMeta+V")
-    page.wait_for_function(
-        "[...document.querySelectorAll('input.coord')].map(b => b.value).join() === '3.9,3.4,3.1'")
+    with _put_lands(page):
+        page.keyboard.press("ControlOrMeta+V")
+        page.wait_for_function(
+            "[...document.querySelectorAll('input.coord')].map(b => b.value).join() === '3.9,3.4,3.1'")
     assert [m["x"] for m in session.series()["patterns"]] == [3.9, 3.4, 3.1]
     # the name keeps both its words
     assert page.get_by_role("button", name="Sort by Cell voltage", exact=True).is_enabled()
@@ -851,7 +867,7 @@ def carry_gui(tmp_path_factory, files):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("carry-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
@@ -896,7 +912,7 @@ def test_a_run_waits_for_the_last_edit_and_a_long_list_follows(browser, tmp_path
              for i in range(n)]
     session = GuiSession(_project(tmp_path / "long.rex", paths[0]), state_dir=tmp_path / "state")
     httpd = _start(session)
-    page = _open_next(browser, f"http://127.0.0.1:{httpd.server_address[1]}/", 1440)
+    page = _open_next(browser, httpd.link, 1440)
     try:
         page.locator("button.mbtn.wf").click()
         page.get_by_role("menuitemradio", name="Series", exact=True).click()
@@ -946,3 +962,131 @@ def test_a_run_waits_for_the_last_edit_and_a_long_list_follows(browser, tmp_path
         page.close()
         session.close()
         httpd.shutdown()
+
+
+@pytest.fixture(scope="module")
+def saved_gui(tmp_path_factory, files):
+    """A series run in one session, then its project served by another (WP-2376).
+
+    Each Map answer replays one saved fit, so the refill takes as many answers
+    as there are patterns."""
+    import rietx as rx
+    import rietx.gui.series as series_mod
+    from tests.test_gui_series_store import _run, _stage
+    from tests.test_gui_server import Client
+
+    root = tmp_path_factory.mktemp("saved-proj") / "ramp.rex"
+    state = tmp_path_factory.mktemp("saved-state")
+    first = GuiSession(_project(root, files[0]), state_dir=state)
+    httpd = _start(first)
+    try:
+        _stage(Client(httpd.server_address[1], httpd.key.value), files)
+        _run(Client(httpd.server_address[1], httpd.key.value))
+    finally:
+        first.close()
+        httpd.shutdown()
+    was = series_mod.MAP_REPLAY_SECONDS
+    series_mod.MAP_REPLAY_SECONDS = 0.0
+    session = GuiSession(rx.Project.open(root), state_dir=state)
+    httpd = _start(session)
+    try:
+        yield httpd.link, session
+    finally:
+        series_mod.MAP_REPLAY_SECONDS = was
+        session.close()
+        httpd.shutdown()
+
+
+def test_a_reopened_project_brings_back_its_series_and_redraws_its_fits(browser, saved_gui):
+    """WP-2376: the Patterns step lists the saved series, the Run step its
+    answer, and the Map, asked with Difference on, fills every fitted row from
+    fits replayed from the saved logs, one an answer."""
+    url, session = saved_gui
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_function("document.querySelectorAll('table.rows tbody tr').length === 3")
+    assert [r[1] for r in _rows(page)] == ["ramp0.xye", "ramp1.xye", "ramp2.xye"]
+    assert page.locator(".foot .muted").first.inner_text() == "3 patterns, one walk"
+
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_function("document.querySelector('.mapgraph .gtitle b')?.textContent === 'T300'")
+    page.get_by_role("button", name="Difference", exact=True).click()
+    canvas = page.locator(".mapgraph canvas").element_handle()
+    frame = page.evaluate(MAP_FRAME, canvas)
+    rh = frame["Hm"] / 3
+    unfit = page.evaluate("getComputedStyle(document.body).getPropertyValue('--hover').trim()")
+    drawn = ("([x, y, unfit]) => { const cv = document.querySelector('.mapgraph canvas');"
+             " const d = devicePixelRatio || 1; const p = cv.getContext('2d')"
+             ".getImageData(Math.round(x * d), Math.round(y * d), 1, 1).data;"
+             " const hex = '#' + [...p].slice(0, 3).map(v => v.toString(16).padStart(2, '0')).join('');"
+             " return hex !== unfit.toLowerCase(); }")
+    for k in range(3):
+        page.wait_for_function(drawn, arg=[(frame["L"] + frame["R"]) / 2,
+                                           frame["T"] + rh * (k + 0.5), unfit])
+    # the count is the status bar's (Yue 2026-12-17), and clears once all are in
+    page.wait_for_function(
+        "!document.querySelector('.statusbar .run')?.textContent.includes('Recomputing')")
+    assert "Recomputing" not in page.locator(".mapgraph .gtitle").inner_text()
+    assert len(session._series_run["replayed"]) == 3
+    assert not page.errors, page.errors
+    page.close()
+
+
+@pytest.fixture(scope="module")
+def refused_gui(tmp_path_factory, files):
+    """A series run in one session, its ``series.json`` then made unreadable,
+    and the project served by another (WP-2376): the saved list is refused,
+    and its answer beside it reads."""
+    import rietx as rx
+    from rietx.gui import series_store as store
+    from tests.test_gui_series_store import _run, _stage
+    from tests.test_gui_server import Client
+
+    root = tmp_path_factory.mktemp("refused-proj") / "ramp.rex"
+    state = tmp_path_factory.mktemp("refused-state")
+    first = GuiSession(_project(root, files[0]), state_dir=state)
+    httpd = _start(first)
+    try:
+        _stage(Client(httpd.server_address[1], httpd.key.value), files)
+        _run(Client(httpd.server_address[1], httpd.key.value))
+    finally:
+        first.close()
+        httpd.shutdown()
+    (root / store.SERIES_DIR / store.SERIES_FILE).write_text("{", encoding="utf-8")
+    session = GuiSession(rx.Project.open(root), state_dir=state)
+    httpd = _start(session)
+    try:
+        yield httpd.link, session
+    finally:
+        session.close()
+        httpd.shutdown()
+
+
+def test_a_refused_saved_series_draws_what_no_series_draws(browser, refused_gui):
+    """WP-2376, a screenshot review's find: with the saved list refused, the
+    Patterns step says so and lists nothing, and the Pattern graph keeps the
+    project's own pattern, as with no series, never the last run's fit of a
+    pattern the list does not show."""
+    url, _ = refused_gui
+    page = _open_next(browser, url, 1440)
+    page.wait_for_function("document.querySelector('.pattern .gtitle b')?.textContent")
+    alone = _title(page)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_function(
+        "document.querySelector('.warn.saved')?.textContent.includes('could not be read')")
+    # above the empty list it would have filled (Yue 2026-12-17, question 5)
+    note = page.locator(".warn.saved").bounding_box()
+    empty = page.locator("p.empty").bounding_box()
+    assert note["y"] + note["height"] <= empty["y"], (note, empty)
+    assert page.locator(".warn.saved").inner_text() == (
+        "The saved series could not be read. Its file series.json is damaged. "
+        "The rest of the project is open. The series files stay on disk unchanged.")
+    # the answer, were it brought back, is read after the list: give it time
+    page.wait_for_timeout(1500)
+    assert page.locator("table.rows tbody tr").count() == 0
+    assert page.get_by_role("button", name="Previous pattern").count() == 0
+    assert _title(page) == alone
+    assert not page.errors, page.errors
+    page.close()

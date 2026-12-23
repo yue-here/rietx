@@ -245,12 +245,12 @@ def test_a_hold_renders_as_an_annotation_and_refuses_the_at_marker(
     delta, errors = td.changes(td.parse(text), project)
     assert (errors, delta.is_empty()) == ([], True)
 
-    # and freeing it by hand is refused with the sentence that names the verb
+    # and the @ marker replaces the fix, as a later set_vary does (WP-2341):
+    # the annotation is read-only, and left as printed it states no opinion
     edited = _edit(text, "cell.a", "  cell.a @ " + f"{rows['phases.0.cell.a'].value}"
                    + "  held")
-    _, errors = _changes(edited, project)
-    assert errors and "cannot be freed" in errors[0].message
-    assert "unhold()" in errors[0].message
+    delta, errors = _changes(edited, project)
+    assert errors == [] and delta.vary == {"phases.0.cell.a": True}
 
 
 def test_a_user_tie_renders_as_a_tie_and_stays_read_only(project):
@@ -406,7 +406,14 @@ def test_a_rendered_number_reads_back_as_no_change(value):
 # ----------------------------------------------------------------------
 # editing
 # ----------------------------------------------------------------------
+def _cell_and_background_free(project) -> None:
+    """Free the cell and the background, as the model's own flags did before
+    WP-2341 left a helper's flags to the plan."""
+    project.refinement.set_vary(["phases.*.cell.*", "instrument.background.*"])
+
+
 def test_values_and_flags_become_the_verbs_a_form_would_have_called(project):
+    _cell_and_background_free(project)
     text = td.render(project)
     edited = _edit(text, "cell.a", "  cell.a        @ 4.15678")
     edited = _edit(edited, "atoms.0.biso", "  atoms.0.biso    @ 0.61")
@@ -518,6 +525,29 @@ def test_a_preset_is_stored_through_the_projects_mode(tmp_path, pattern_file,
     td.apply(project, delta)
     assert project.doc.plan.preset_name() == expected
     assert f"plan {expected}" in td.render(project)
+
+
+# -- the plan block is the plan Run plan runs (WP-2341) -----------------
+def test_the_plan_block_never_depends_on_which_button_was_pressed(project):
+    """A project from before the two buttons kept a choice that hid the block."""
+    text = td.render(project)
+    project.doc.ui["refine"] = "ticked"
+    assert td.render(project) == text and "plan mccusker_default" in text
+
+
+def test_plan_none_is_refused_by_name(project):
+    _, errors = _changes(td.render(project).replace("plan mccusker_default", "plan none"),
+                         project)
+    assert any("unknown plan preset 'none'" in str(e) for e in errors)
+
+
+def test_a_project_with_no_plan_shows_the_one_a_run_uses(tmp_path, pattern_file):
+    project = _project(tmp_path / "bare.rex", pattern_file, plan=None)
+    assert project.doc.plan is None
+    text = td.render(project)
+    assert "plan mccusker_default" in text and "plan none" not in text
+    delta, errors = _changes(text, project)
+    assert errors == [] and delta.is_empty()
 
 
 def test_changing_the_preset_and_the_stages_at_once_is_refused(project):
@@ -727,6 +757,41 @@ def test_the_shift_line_carries_the_stop_and_refuses_nonsense(project):
         assert delta.plan is None, bad
 
 
+def test_the_closing_line_says_auto_and_an_absent_line_means_it(project):
+    """``closing_window_tol`` (#1854): rendered always, ``auto`` on a preset
+    nobody edited, which the fit's table settles (1e-3 where it frees a
+    magnetic width); ``none`` declines the closing stage, and a document with
+    no ``closing`` line reads ``auto``, as an omitted field does in code."""
+    from rietx.schemas.plan import PlanSpec
+
+    text = td.render(project)
+    line = next(ln for ln in text.splitlines() if ln.startswith("closing "))
+    assert line.split()[1] == "auto" and "closing_window_tol" in line
+    assert project.doc.plan.preset_name() == "mccusker_default"
+
+    for typed, stored in (("none", None), ("0.001", 1e-3)):
+        delta, errors = _changes(_edit(text, "closing", f"closing {typed}"), project)
+        assert errors == []
+        assert delta.plan["plan"]["closing_window_tol"] == stored
+
+    # declined, then the line deleted or written as auto: back to the default
+    project.doc.plan = project.doc.plan.model_copy(update={"closing_window_tol": None})
+    declined = td.render(project)
+    assert next(ln for ln in declined.splitlines()
+                if ln.startswith("closing ")).split()[1] == "none"
+    for edit in ("", "closing auto"):
+        delta, errors = _changes(_edit(declined, "closing", edit), project)
+        assert errors == []
+        assert delta.plan["plan"]["closing_window_tol"] == "auto" == \
+            PlanSpec().closing_window_tol
+
+    for bad in ("closing 0", "closing 1", "closing Auto", "closing many", "closing"):
+        delta, errors = _changes(_edit(text, "closing", bad), project)
+        assert errors and errors[0].where == "closing", bad
+        assert "auto" in errors[0].message, bad
+        assert delta.plan is None, bad
+
+
 def test_a_stage_line_round_trips_every_key_stage_spec_has(project):
     """The keys are derived from ``StageSpec``, so this is the whole set at once.
 
@@ -824,6 +889,7 @@ def test_comments_parse_and_do_not_survive_a_re_render(project):
     it are ``project.json`` (a second authority for something nothing else reads)
     or the history (which would make a comment a refinement move).
     """
+    _cell_and_background_free(project)
     text = td.render(project)
     annotated = _edit(text, "cell.a", "  cell.a @ 4.1606  # my note")
     delta, errors = _changes(annotated, project)
@@ -1009,6 +1075,8 @@ def test_the_highlighter_quotes_the_parsers_words():
     assert set(words("STAGE_WORDS")) == stage_keys | {"free"}
     fix = re.search(r'export const STAGE_FIX_WORD = "([^"]+)";', text)
     assert fix and fix.group(1) == td.STAGE_FIX_WORD
+    method = re.search(r'export const INTENSITIES_WORD = "([^"]+)";', text)
+    assert method and method.group(1) == td.INTENSITIES_WORD
     # …and the two properties the plan editor's boxes need of each of them
     # (WP-1208): which take an integer, and which admit an empty box.  Same
     # bargain as the vocabulary above — restated there, pinned from here, so a
@@ -1023,3 +1091,26 @@ def test_the_highlighter_quotes_the_parsers_words():
     # and from both because it is the property the whole design rests on)
     tokens = words("TOKENS")
     assert tokens and "error" not in tokens
+
+
+def test_a_manual_background_renders_its_heights_as_rows(tmp_path, pattern_file):
+    """A manual background's heights reach the document as ordinary rows,
+    and the document round-trips them (WP-2382)."""
+    structure, ins = perturbed_models()
+    ins.background = rx.BackgroundManual.from_points(
+        [3.0, 9.0, 16.0, 24.0], [10.0, 12.0, 11.0, 9.0])
+    project = rx.Project.create(tmp_path / "manual.rex", pattern=pattern_file,
+                                structure=structure, instrument=ins,
+                                plan="mccusker_default")
+    text = td.render(project)
+    rows = {row.path: row for row in td.parse(text).rows}
+    assert [p for p in rows if p.startswith("instrument.background.")] == [
+        f"instrument.background.h{k}" for k in range(4)]
+    delta, errors = td.changes(td.parse(text), project)
+    assert (errors, delta.is_empty()) == ([], True)
+
+    edited = _edit(text, "background.h2", "  background.h2 @ 13.5")
+    delta, errors = _changes(edited, project)
+    assert errors == []
+    td.apply(project, delta)
+    assert project.refinement.instrument.background.heights[2].value == 13.5

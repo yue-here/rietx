@@ -31,8 +31,8 @@ htmlcov/
 # swallowed a committed image. `tests/test_gui_manual.py` now asks
 # `git check-ignore` about them, so a fourth directory fails a test instead of
 # reaching a fresh clone with its pictures missing.  They moved into the new
-# tree with the GUI pages (WP-1986).
-!docs/docs/screenshots/*.png
+# tree with the GUI pages (WP-1986).  Since WP-2378 they are WebP, which no rule
+# here ignores, so they need no un-ignore line; the test still asks.
 # docs/wp/ has no un-ignore, on purpose: a review page's pictures live outside
 # this repository (the maintainer, 2026-12-16, WP-2377), where they had reached
 # 877 files and 108 MB.  From WP-1412 until then an un-ignore here let them in.
@@ -48,8 +48,6 @@ htmlcov/
 # at all.  Found by CI on the first clean-clone build (PR #17), never locally,
 # because the file exists on every machine that has ever run the build.
 !gui/index.html
-# The rebuild's second page (WP-2215), the eighth.
-!gui/next.html
 # The watcher's page is files in the package too (WP-1430), and `*.html` took
 # its `index.html` exactly as it took the two above — the sixth time that one
 # rule has swallowed a committed file.  Here it would have shipped a wheel

@@ -174,6 +174,25 @@ describe("the Pick step", () => {
     expect(document.querySelector("table.lines tbody tr")!.classList.contains("sel")).toBe(true);
   });
 
+  it("hands a hovered row's line to the shell, and lights the row the shell names (row 55)", async () => {
+    stored = listed();
+    const seen: Array<number | null> = [];
+    // a pointer on a lens on the Pattern graph names its line: its row lights
+    app = mount(Indexing, { target: document.body, props: {
+      step: 0, steps: workflow("index").steps!, onpeaks: (p: PeaksPayload | null) => (handed = p),
+      get hovered() { return 1; }, set hovered(v: number | null) { seen.push(v); },
+    } });
+    await settle();
+    const rows = () => [...document.querySelectorAll("table.lines tbody tr")];
+    expect(rows().map((r) => r.classList.contains("lit"))).toEqual([false, false, true]);
+    // a pointer on a row names its line to the shell, and leaving takes it back
+    rows()[0].dispatchEvent(new Event("pointerenter"));
+    rows()[0].dispatchEvent(new Event("pointerleave"));
+    rows()[2].dispatchEvent(new Event("pointerleave"));
+    flushSync();
+    expect(seen).toEqual([0, null]);
+  });
+
   it("says a ticked line was used over rietx's flags, and asks before picking again over edits", async () => {
     stored = listed();
     await boot();

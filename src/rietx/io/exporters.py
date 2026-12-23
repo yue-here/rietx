@@ -43,6 +43,7 @@ from ..params.vector import BANK_SIZE_UNITS
 from ..schemas.instrument import (
     BackgroundChebyshev,
     BackgroundFixedPlusChebyshev,
+    BackgroundManual,
     BackgroundPSpline,
     Instrument,
 )
@@ -180,7 +181,10 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
         group_of = _merged_group_numbers(model, ip, len(hkl))
 
         def _emit(peaks, f2, component: str) -> None:
+            # ``f2`` is a list, one array per line, where the lines each have
+            # their own (WP-2416)
             for il, (pos, _gamma, _eta, intensity) in enumerate(peaks):
+                own = f2[il] if isinstance(f2, list) else f2
                 lam = float(model.line_wavelengths[il])
                 for j in range(len(hkl)):
                     if not np.isfinite(pos[j]):
@@ -190,7 +194,7 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
                         h=int(hkl[j][0]), k=int(hkl[j][1]), l=int(hkl[j][2]),
                         d=float(d[j]), two_theta=float(pos[j]),
                         multiplicity=int(mult[j]),
-                        f_squared=None if f2 is None else float(f2[j]),
+                        f_squared=None if own is None else float(own[j]),
                         intensity=float(intensity[j]),
                         satellite_order=0 if order is None else int(order[j]),
                         component=component, phase_index=ip,
@@ -214,7 +218,9 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
                 # a satellite carries no nuclear structure factor, and this is
                 # the same masked quantity the forward model folded into the
                 # intensity
-                f2 = model._nuclear_f2(ip, d, values, cell)
+                f2 = (model._nuclear_f2(ip, d, values, cell)
+                      if cp.line_sites is None
+                      else model._line_f2(ip, d, values, cell))
             else:  # Le Bail / Pawley: intensity is extracted/refined, not from |F|²
                 f2 = None
             _emit(model.phase_peaks(ip, values), f2, "total")
@@ -468,7 +474,20 @@ def _peak_equation_text(eq) -> str:
                + ", ".join(tables) + " interpolated linearly" if tables else ""))
 
 
-def _background_description(instrument: Instrument) -> str:
+def _manual_refined(instrument: Instrument, result) -> frozenset[str] | None:
+    """A manual background's heights the fit did not hold, read off the one
+    authority that says which it held, ``BACKGROUND_POINTS_HELD``'s ``where``."""
+    bkg = instrument.background
+    if getattr(bkg, "kind", None) != "manual":
+        return None
+    held = {p for d in result.diagnostics if d.code == "BACKGROUND_POINTS_HELD"
+            for p in d.where}
+    return frozenset(f"instrument.background.h{k}" for k in range(len(bkg.heights))
+                     if f"instrument.background.h{k}" not in held)
+
+
+def _background_description(instrument: Instrument,
+                            refined: frozenset[str] | None = None) -> str:
     """The background model as a CIF phrase, **including any explicit peaks**.
 
     A declared background peak is part of the background this fit used, so the
@@ -482,6 +501,10 @@ def _background_description(instrument: Instrument) -> str:
     :class:`~rietx.schemas.instrument.PeakComponent`, which is a declared sharp
     reflection and not background at all; counting it here would deposit a
     sentence saying this fit granted background flexibility it never granted.
+
+    ``refined`` names a manual background's heights the fit did not hold
+    (:func:`_manual_refined`), so the phrase says which it left where the user
+    placed them, since the hold that kept them is not on the schema.
     """
     bkg = instrument.background
     if isinstance(bkg, BackgroundChebyshev):
@@ -503,6 +526,21 @@ def _background_description(instrument: Instrument) -> str:
         # dimensionless one are different stiffnesses (WP-1454)
         base = (f"penalized cubic P-spline, {len(bkg.breakpoints)} knots, "
                 f"lambda_smooth={bkg.lambda_smooth:.4g} ({bkg.lambda_units})")
+    elif isinstance(bkg, BackgroundManual):
+        # A placed point's height is an estimate, never a measurement, so a
+        # held one is called that (WP-2382, the ruling of 2026-12-17); which
+        # heights the fit moved is the result's to say, through ``refined``
+        curve = ("natural cubic spline" if bkg.curve == "cubic"
+                 else "straight lines")
+        n_pt = len(bkg.heights)
+        base = f"manual background: {curve} through {n_pt} user-placed points"
+        if refined is not None:
+            held = sum(1 for k in range(n_pt)
+                       if f"instrument.background.h{k}" not in refined)
+            base += ("; every height refined" if held == 0 else
+                     "; an estimate held at the user-placed heights" if held == n_pt
+                     else f"; {held} of {n_pt} heights an estimate held where "
+                          "the user placed them, the rest refined")
     else:
         base = type(bkg).__name__
     n = sum(1 for c in instrument.extra_components
@@ -675,7 +713,8 @@ def _write_refinement_metadata(block, result: RefinementResult,
                   p.path for p in result.parameters if p.stderr is None)))),
         ("_pd_proc_ls_background_function",
          text("_pd_proc_ls_background_function",
-              _wrapped([_background_description(instrument)]))),
+              _wrapped([_background_description(
+                  instrument, _manual_refined(instrument, result))]))),
     ]
     lines = _wavelengths(instrument)
     for tag, value in pairs:
@@ -897,10 +936,12 @@ _DISPERSION_GIVEN = "given (Dispersion.overrides)"
 
 
 def _dispersion(instrument: Instrument, phase) -> dict[str, tuple[float, float, str]] | None:
-    """{species: (f′, f″, source)} at the source's wavelength, as the fit used them.
+    """{species: (f′, f″, source)} at the primary line, as the fit used them.
 
     :func:`~rietx.crystallography.dispersion.resolve` is the forward model's own
-    call, so the file states the numbers the fit computed with.  ``None`` where
+    call, so the file states the numbers the fit computed with.  The CIF
+    dictionary holds one pair per atom type, so a line whose pair differs (a Kβ
+    line, WP-2416) is on ``RefinementResult.radiation`` and not in the file.  ``None`` where
     the fit applied no dispersion: a neutron source, or ``dispersion=None``.
     Rounded to the four decimals the table states.  Cromer & Liberman (1970,
     1981) for the table.
@@ -913,8 +954,7 @@ def _dispersion(instrument: Instrument, phase) -> dict[str, tuple[float, float, 
         return None
     overrides = source.dispersion.overrides or {}
     species = [a.species for a in phase.atoms]
-    values = resolve(species, tuple(line.wavelength.value for line in source.lines),
-                     overrides)
+    values = resolve(species, source.lines[0].wavelength.value, overrides)
     # four decimals, the table's own precision: an interpolation has no su to
     # state, and its seventeen-digit repr pushed a type row past 80 columns
     return {sp: (round(f.real, 4), round(f.imag, 4),
@@ -982,7 +1022,11 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
                               composition=(result.mode == "rietveld"
                                            and phase.intensities == "structure"),
                               cell_volume_su=volume_su.get(ip),
-                              dispersion=_dispersion(instrument, phase),
+                              # none entered those intensities either (WP-2416)
+                              dispersion=(_dispersion(instrument, phase)
+                                          if result.mode == "rietveld"
+                                          and phase.intensities == "structure"
+                                          else None),
                               undetermined=frozenset(
                                   p.removeprefix(f"phases.{ip}.") for p in no_su
                                   if p.startswith(f"phases.{ip}.")))

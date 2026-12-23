@@ -1,8 +1,7 @@
 # WP-2376 — a series saved with its project
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-16 — task 1, the stored format, proposed in PR #2307; tasks 2-5 wait on Yue's answer
+Milestone: gui-overhaul · Status: ✅ 2026-12-19 — a GUI series and its last answer survive closing the project, in a `series/` folder beside `project.json`; PRs #2307 and #2317; the skill needs no row
 Depends on: 2243 soft (the workflow that stages and shows a series)
-Priority: P2 2026-12-16 — a run of minutes to half an hour is lost on closing the project, and every program surveyed keeps it
 
 ## Goal
 
@@ -61,10 +60,24 @@ departs from that for a single fit, where a history node stores state and never 
 
 ## Questions for the maintainer
 
-- The layout inside the `.rex` directory and its version, with the write-up of what an older
-  rietx does on opening such a project. A stored-format change is Yue's
-  (`docs/rulings.md`), and his ruling above settles only what is stored. Proposed below in
-  § The stored format, proposed (task 1), 2026-12-16; open until he answers.
+- ~~The layout inside the `.rex` directory and its version.~~ Ruled 2026-12-17: option B,
+  in Yue's word "B" (relayed by the shift lead). The layout is § The stored format,
+  proposed (task 1), with its four details as stated there.
+- ~~Where the recompute's count goes (review page question 4).~~ Ruled 2026-12-17, in Yue's
+  words: "Status bar is the right place." The count leaves the Map title for the status bar,
+  in a running series' form.
+- ~~Where the saved-series note goes, and its words (review page question 5).~~ Ruled
+  2026-12-17, in Yue's words: "Whatever your lean is for the position, but this text is very
+  difficult to parse. Can you write it in a much clearer way? use much fewer clauses than you
+  currently do. It's easier to read short sentences than long sentences with lots of
+  clauses." The note sits above the Patterns list (option B, the lean), in sentences of one
+  clause each. Every message this WP adds follows the same rule.
+- ~~(Q1) Keep `run.json`'s `first_fit` flag?~~ Ruled 2026-12-17, in Yue's words: "Q1: A".
+  The flag stays, as built. Without it a reopened answer could not say whether the walk's
+  first pattern started from the First fit's models.
+- ~~(Q2) Keep refusing to write over a `series.json` of another major version?~~ Ruled
+  2026-12-17, in Yue's words: "Q2: A". The refusal stays, as built: an older build never
+  writes over a newer series, and staging a new one there is refused with `SERIES_FOREIGN`.
 
 ## The stored format, proposed (task 1)
 
@@ -286,22 +299,151 @@ reopen there.
 ## Tasks
 
 - [x] 1. The format, proposed with one written example, to Yue.
-- [ ] 2. Write and read it; the series staged and answered again after a reopen.
-- [ ] 3. Curves recomputed on demand for Pattern, and for the Map with a visible wait.
-- [ ] 4. A round trip on a Rietveld, a Le Bail and a Pawley series, each replayed curve against
+- [x] 2. Write and read it; the series staged and answered again after a reopen.
+- [x] 3. Curves recomputed on demand for Pattern, and for the Map with a visible wait.
+- [x] 4. A round trip on a Rietveld, a Le Bail and a Pawley series, each replayed curve against
   the fit's own.
-- [ ] 5. The manual's GUI chapter and the compatibility page.
-- [ ] Skill: none expected; re-check if the Python API gains a verb for it.
+- [x] 5. The manual's GUI chapter and the compatibility page.
+- [x] Skill: none expected; re-check if the Python API gains a verb for it. Re-checked
+  2026-12-19: it gained none.
 
 ## Acceptance
 
 ```sh
-.venv/bin/python -m pytest tests/test_gui_server.py tests/test_gui_series_trace.py tests/test_project.py
+.venv/bin/python -m pytest -n auto --dist loadgroup tests/test_gui_series_store.py tests/test_gui_server.py tests/test_gui_series_trace.py tests/test_project.py
 .venv/bin/python -m pytest tests/test_gui_series_browser.py   # local: CI runs no browser test
 ```
 
 ## Handover log
 
+- **2026-12-19** — closed (a ghostshift runner, close-only batch, PR #2386). Every task had
+  landed in PR #2317, which merged on 2026-12-17, and the maintainer had answered every
+  question. The one line left was the skill re-check, and the Python API gained no verb for a
+  saved series, so the skill needs no row. This close changes only the records. The narrative
+  moved to the v1.15 record.
+
+  *Done.* The skill line re-checked on `origin/main` at `46aab583f`. `series_store` is the
+  GUI's own module: `rietx.gui` does not export it, nor does the top level, and no commit has
+  touched it, `sequential.py`, `project.py` or `rietx/__init__.py` since #2317 merged. A
+  Python user reads a saved answer with a verb that already existed,
+  `SeriesResult.model_validate_json` on `series/answer/result.json`. Status set to ✅ and the
+  `Priority:` line removed. The WP had no `### Inherited` section. WP-1317's `Priority:` line
+  is re-rated, since its annotations now have the saved series to live in.
+
+  *Next:* none here. A stored-format addition to `series.json`, such as WP-1317's annotations,
+  bumps its `format_version` and goes to the maintainer.
+
+- **2026-12-17** — Yue's rulings on the review page's questions 4 and 5, in PR #2317 (a
+  ghostshift runner). The recompute's count is in the status bar now. The saved-series note
+  sits above the Patterns list in short sentences.
+  *Done.* `lib/statusbar.ts:recomputeWords` words the count as a running series does:
+  "Recomputing fits (5/13)". `SeriesMap.svelte` hands it up through `onrecompute`, null once
+  no fit is pending or the graph goes. `Frame.svelte` shows it in the run slot while no run
+  is in flight, and the Map title keeps its own text. `series_store.StoredSeriesRefused`
+  now carries one sentence saying why, about "it". `GuiSession._series_restore` puts it
+  between "could not be read" and what was left open. A newer and an older version get their
+  own words, and no format number is shown. The other new messages were rewritten in the
+  same way: the label refusals, the reader-change refusal, `SERIES_FOREIGN`, the save
+  failures and the replay failure. `gui/STYLE.md` takes both rules.
+  *Measured* (arm64 macOS, worktree `.venv` `[dev]` plus playwright, load average about 75).
+  vitest, full run: 1253 of 1259 passed. The six failures were in files this change does not
+  touch (`App.test.ts`, `menus.test.ts`, `projectSwitch.test.ts`, `structure3d.test.ts`), five
+  of them 5 s timeouts. Those files passed alone with a 30 s timeout (21 and 275 tests). After
+  the last merge of main, the touched files' vitests passed (77). svelte-check 0 errors. ruff
+  clean. vale 0 errors. Reader output unchanged. `test_gui_series_store.py`,
+  `test_gui_series_trace.py`, `test_gui_dist.py` (`RIETX_STALE_DIST=skip`),
+  `test_gui_manual.py` and `test_docs_consistency.py`: 108 passed, 7 skipped.
+  `test_gui_series_browser.py` on a local, uncommitted dist build: 14 passed.
+  *Settled here.* (1) The note has four sentences, one more than the brief's two or three.
+  It must state four facts, and joining any two needs a second clause. (2) A missing or
+  unreadable format version is worded as a damaged file. Its refusal still blocks writes,
+  since Q2 is open. (3) The status-bar rule in `gui/STYLE.md` is widened, marked inferred,
+  to any background work.
+  *Rulings recorded.* Yue answered the two stored-format questions on 2026-12-17, relayed by
+  the shift lead, in his words: "Q1: A Q2: A". `run.json` keeps its `first_fit` flag. An
+  older build keeps refusing to write over a series of another major version. Both were
+  already built that way, so no code changed.
+  Next: close the WP once the PR merges (the skill line needs nothing, since the Python API
+  gained no verb).
+- **2026-12-17** — tasks 2-5, in PR #2317 (a ghostshift runner). A series staged in the GUI
+  now survives closing its project. Opening the project brings back the patterns with their
+  labels and coordinates, the walk's settings and the last run's answer. Each pattern's curves
+  are recomputed from its saved history log, and on Rietveld, Le Bail and Pawley series the
+  recomputed curve equals the fit's own exactly. An older rietx still opens such a project,
+  because nothing in `project.json` changed. Two stored-format details went beyond the ruled
+  proposal and wait on Yue (below).
+  *Done.* `src/rietx/gui/series_store.py` writes and reads the `series/` folder as ruled
+  (`SERIES_FORMAT_VERSION = "1"`): `series.json` on every series PUT, each member file copied
+  once per distinct sha256 under its own name (numbered on a clash), the run's logs written
+  into `answer.new/history` and swapped in as `answer/` once `run.json` (written last),
+  `result.json` and `result.backward.json` are there. A crash mid-swap leaves `answer.old`,
+  which the next read puts back. A file no document names is pruned. On open,
+  `GuiSession._series_restore` registers the member files in place (`UploadStore.adopt`), checks
+  each sha256, and checks the fingerprint on a member's first read
+  (`SERIES_READER_CHANGED` on a mismatch). A saved run has no runner, so `_series_fit` replays
+  each entry's kept node (`refine.replay`) against the file read with the run's own excluded
+  regions, and `_series_tree` loads its log by ladder suffix. The Map replays for
+  `series.MAP_REPLAY_SECONDS` (1 s) per answer, at least one fit, and counts the rest in the
+  header's `pending`; the page asks again until none is and its title reads "Recomputing fits
+  k of N…". `GET /api/series` gains `changed_since_run` (the staged list and walk against the
+  run's, by `series.walk_key`, so it holds across a reopen; `None` with no run) and
+  `saved_note` (why the saved series did not come back, or `None`). A series of another major
+  version is left on disk and every write is refused with `SERIES_FOREIGN`. A label is
+  refused where it cannot name its own log: '/', '\', NUL and Windows' `: * ? " < > |`, over
+  200 bytes, a rung or walk suffix (`a.cold`), or a case-only twin. The manual's Series
+  section, the project pages and the compatibility page say all this; `gui/CLAUDE.md`'s
+  Series rule now names the folder.
+  *Review.* `/code-review high --fix` found nine; all fixed in cc957b8ce (a second run start
+  emptied the running series' logs before its 409; a File-menu move lost the saved series'
+  paths; labels that collide as file names; a disk error failing the open; the pattern view
+  raising on a fit that does not replay; the page overriding the server's "changed"; a log
+  read outside its folder).
+  *Measured* (arm64 macOS, worktree `.venv` `[dev]`, other runners active). Acceptance selection
+  (`test_gui_series_store.py`, `test_gui_server.py`, `test_gui_series_trace.py`,
+  `test_project.py`, `-n 4`): 293 passed. The new file: 15 tests (the round trip ×3 modes,
+  the label refusal ×5). Every `tests/*_browser.py` with playwright installed and a local,
+  uncommitted dist build: 221 passed, including the new
+  `test_a_reopened_project_brings_back_its_series_and_redraws_its_fits`. vitest 1217 tests,
+  1216 passed in the full run; the one failure (`App.test.ts`, the text pane's typed buffer,
+  untouched here) passed alone. svelte-check 0 errors. Reader output unchanged.
+  Fast suite (`-m "not slow"`, through the machine's serial queue, playwright not installed, load
+  average about 60): 4 failed, 18663 passed, 571 skipped, 31 xfailed, 1 error. Two failures were
+  this branch's and are fixed after it: a comment citing `series/series.json` as a path, and the GUI
+  guide over its 50 000-character cap (main stood 11 under it, so the Series paragraph there is now
+  three lines and the detail is in the project reference page); both checks then passed (95 passed,
+  1 skipped with `test_gui_manual.py` and `test_docs_consistency.py`). The two `test_gui_dist.py`
+  failures are the uncommitted dist, which `GUI_DIST_PUBLISH` leaves to main. The error is a manual
+  build timing out at 300 s under that load. Not counted against a baseline, since none was taken.
+  The added tests took 81 s in one xdist group under that load (the round trip 31 s for its three
+  modes); they stay in the fast tier as this WP's acceptance.
+  *Gotchas.* `GUI_DIST_PUBLISH` is on, so the dist is not committed; a browser check of this
+  branch needs `npm --prefix gui run build` first. The browser tests need playwright in the venv,
+  which also adds them to the fast suite's count.
+  *Settled here (a reviewer could have gone the other way).* (1) A colon in a label is refused,
+  so a time label "12:30" must be written "12-30"; the alternative was to allow it and fail the
+  run on Windows. (2) One map answer replays for 1 s; shorter answers cost more full-map
+  transfers (about 20 MB each at 200 patterns). (3) An empty list with the default walk writes
+  no folder, so looking at the panel changes no project.
+  *Questions for Yue* (stored-format details the proposal did not settle; each is built as
+  described, and either answer is a small change). (Q1) `run.json` carries a `first_fit` flag,
+  whether the walk's first pattern started from the First fit's models; dropped, a reopened
+  answer could not say so. Keep it? (Q2) A `series.json` of another major version is never
+  written over: the older build refuses to stage a new series in that project. The alternative
+  lets a newly staged series replace it. Keep the refusal? *Visual, for a review page:* the
+  Map title's "Recomputing fits k of N…" beside the pattern name, and the saved-series note as a
+  warning line above the Patterns step's error line.
+  *Fixed after a screenshot review.* A refused saved list left its readable answer loaded, so the Pattern graph drew
+  the last run's fit; `_series_restore` now leaves the answer unread too, as with no series (tests in both series files).
+  Next: Yue's answers to Q1 and Q2 and the two visual items; then close the WP (the skill line
+  needs nothing, since the Python API gained no verb).
+- **2026-12-17** — ruling. Yue chose option B on 2026-12-17, relayed by the shift lead, in his
+  word: "B". A saved series lives in a `series/` folder in the project: `series.json` holds the
+  members as `DataRef`s and the walk's settings, with its own `format_version` "1" as
+  `peaks.json` has; `data/` holds the files byte for byte; `answer/` holds `run.json`,
+  `result.json`, `result.backward.json` and the library's per-pattern history folder, replaced
+  whole on each rerun. `project.json` stays at format 1.7. The lead's recommendation of B covers
+  the four details as § The stored format, proposed (task 1) states them. Tasks 2-5 start
+  from here (a ghostshift runner).
 - **2026-12-16** — task 1, the format proposal, in PR #2307 (a ghostshift runner; docs only).
   A saved series can now be ruled on with numbers in hand. The proposal puts it in its own
   `series/` folder inside the project, with its own versioned document, beside the files the

@@ -37,10 +37,8 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   (WP-1442, WP-2134).
   Under an older node, rolldown fails at import naming neither node nor a version. After
   switching node, `npm ci` again.
-- **The rebuild is `gui/src/next/`, a second page built in a second pass**
-  (`vite build --mode next`, served at `/next`, WP-2215): one multi-entry pass makes
-  today's page load a shared chunk. A shared panel the new page must change moves
-  into `gui/src/next/` first. `panels.json` carries this page's strips (WP-2378).
+- **The page is `gui/src/next/`, mounted by `gui/index.html` and built in one pass**
+  into `index.html`, `app.js`, `app.css` and chunks (WP-2215, WP-2378).
 - `npm run build` needs `python3`. `vitest` needs `resolve.conditions: ["browser"]`, or
   `mount()` comes from svelte's server build. `@sveltejs/vite-plugin-svelte` must be v7
   for Vite 8 (WP-1010).
@@ -84,6 +82,14 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   layer a Tauri host would replace. Its route table plus `RESERVED_ROUTES` (settled
   paths whose behaviour a later WP owes, a 404 naming it) are the complete wire surface,
   held disjoint by test.
+- **One check in front of every route asks for the window's key** (WP-2403,
+  `gui/access.py`). It sits in `_dispatch`, so a new route cannot skip it, and a test
+  walks the table. The key goes in the private record, the printed link and the cookie.
+  `session.set_url`, the writer's claim and every message take the bare address, because a
+  project's folder is read by other people. A browser this process starts is given
+  `link_once`. A test's page opens `httpd.link`, and its client sends `httpd.key.value`.
+  `rietx watch` and `rietx compare` ask for no key (ruled 2026-12-22, WP-2403), so neither
+  passes this one on.
 - **A mutating verb returns 409 while a run is in flight** (WP-1008). The refusal
   outranks body validation. It enforces frozen-per-stage discreteness structurally.
 - **Settings persist on the verb, never on save** (WP-1008), so closing has nothing to
@@ -132,15 +138,20 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   client knows a run is refused before offering one. `moved()` reloads the document as
   well as the curves.
 - **Opening another project replaces the session's, with no prompt** (WP-1034): nothing
-  is unsaved, and a run in flight is refused by `project_open`'s 409. There is no
-  read-only way to open a project (root § Project); look through `rietx gui --scratch`.
+  is unsaved, and a run in flight is refused by `project_open`'s 409. A project
+  another program writes is refused with 409 `PROJECT_IN_USE`, and the window offers a
+  copy or a take-over (WP-2397, `_writer.py`). Opening writes nothing.
+- **`rietx gui --watch` writes nothing (`Project.open(read_only=True)`): a route that is not a `GET` is refused unless `watching.LOOKING`
+  lists it** (WP-2391), so a new one is refused until someone decides. A test walks the
+  table. In the page `busy` covers watching; what only reads waits on `running`.
+  A watched series is read from the files it leaves beside its run (`viz/series_files.py`).
   `--state-dir` moves the recent list. `*.rex/` is in `.gitignore` (WP-1204).
 - `strategy.staged.resolve_plan` (preset name + mode → plan) is the one resolver the GUI,
   `fit` and `sequential` share (WP-1008).
 
 ## The `.rxt` document
 
-`src/rietx/gui/textdoc.py` (`rxt 1`), `lib/rxt.ts`, `lib/sync.ts`, `panels/Text.svelte`.
+`src/rietx/gui/textdoc.py` (`rxt 1`), `lib/rxt.ts`, `lib/sync.ts`, `next/Text.svelte`.
 
 - **A delta is diffed against the live project, never against the old text** (WP-1009).
   `render` → `parse` → `changes` → `apply`. An untouched document emits no verbs. A
@@ -155,10 +166,12 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   `test_textdoc` against `model_fields`, so a new schema field reaches renderer, parser and
   `lib/rxt.ts`. An added key is no `FORMAT_VERSION` bump. Comments parse and do not survive
   a re-render; storing one would be a second authority.
-- **The head is the reload signal** (WP-1013); there is no third SSE frame type.
+- **The head is the reload signal** (WP-1013); there is no third SSE frame type. Every
+  request that may edit wakes the stream (`GuiSession.wake`), or ⌘Z meets a stale head (WP-2393).
 - **There is no merge and no force-apply** (WP-1013). A stale buffer re-reads and
   re-applies, as the server's 409 `STALE_REVISION` says. Applying a loser's document
-  would revert every row it did not touch.
+  would revert every row it did not touch. Typing done while an Apply is on its way is an edit
+  of the new text only where the server reads the sent text as the project now (WP-2378).
 - **Only the server decides validity** (WP-1013). `lib/rxt.ts` has no `error` token, its
   vocabulary pinned to `textdoc._KEYWORDS` and `StageSpec.model_fields` by
   `test_the_highlighter_quotes_the_parsers_words`. Indentation is the parser's dispatch.
@@ -179,12 +192,11 @@ Each was found in a browser, and jsdom cannot see it.
   making the held value and the drawn one two identities.
 - **A `$derived` off `project` is a new object on every settings PATCH** (WP-1212). Key
   an effect by value (`extent` beside `protocolKey`), or on a boolean `$derived`
-  (`panels/Series.svelte`'s `hasProject`, WP-1027): an effect reading the project object
-  refires on every ui-only PATCH.
+  (WP-1027): an effect reading the project object refires on every ui-only PATCH.
 - **Two `$state` assignments either side of an `await` are two flushes** (WP-1212). Read
-  what both need before publishing either (`gui/src/App.svelte:readPeaks`).
+  what both need before publishing either.
 - **A style read synchronously in an effect races the shell's `applyTheme`** (WP-1027).
-  `lib/pattern.ts`'s `retheme` and `panels/Structure3D.svelte`'s `rebuild` wait one
+  `lib/pattern.ts`'s `retheme` and `next/Structure.svelte`'s `rebuild` wait one
   microtask before `getComputedStyle`.
 - **An effect that owns a resource depends on that resource alone** (WP-1462). The 3D
   mount effect depends on the canvas and calls `rebuild` under `untrack`, or every
@@ -233,8 +245,15 @@ Each was found in a browser, and jsdom cannot see it.
   carries it as data otherwise (`lib/model.ts`). `<Help text=…>` is for the
   server's sentence about one row (`held_because`, a refutation); `for` with `title`
   is one row's one-line summary, keeping the entry's manual link (WP-2240).
-- **`lib/help.test.ts` holds an exact per-file count of `title=`**, failing both ways
-  (WP-1203).
+- **`lib/help.test.ts` holds an exact per-file count of `title=` on what is not a control**,
+  failing both ways (WP-1203).
+- **Every control carries a `title`, and `next/Tooltip.svelte` alone draws it** (WP-2410):
+  `lib/tooltip.test.ts` fails on one without. A shortcut is written once, in `lib/keys.ts`,
+  and joined by `tip(words, id)`. The layer blanks the `title` it is showing, so a test
+  reads one before the pointer is on it.
+- **A strip of tabs takes its arrow keys, its one Tab stop and its icons from
+  `lib/tabstrip.ts`**, and a chord asks `holdsMod`, never `metaKey || ctrlKey`, since a
+  Mac's Ctrl belongs to its text fields (WP-2410).
 - **A term is a `<span role="button">`** (WP-1203): focusable, answers Enter and Space,
   hittable (give a flex item a minimum width), named by its children and never by an
   `aria-label`, with `aria-haspopup="dialog"`. The popover takes focus.
@@ -246,26 +265,27 @@ Each was found in a browser, and jsdom cannot see it.
 
 ## Shell and layout
 
-`gui/src/App.svelte`, `lib/resize.ts`, `lib/tabs.ts`, `panels/Splitter.svelte`.
+`gui/src/next/Frame.svelte`, `lib/resize.ts`, `gui/src/next/tabs.ts`, `panels/Splitter.svelte`.
 
 - **The tab strips are data in `next/tabs.ts`** (`GRAPH_TABS`, `MODEL_TABS`,
   `BOTTOM_TABS`) and the workflows in `lib/workflows.ts`, written into the panel corpus so
-  the manual must name each (WP-1017, WP-2378).
+  the manual must name each (WP-1017, WP-2378). A stacked window draws them in
+  `next/Rail.svelte`, so a new tab adds its icon to `lib/icons.ts` (WP-2410).
 - **The side panels' collapsed state is session-local and unpersisted** (WP-2123): a view
   choice, not a setting.
-- **`Model` is mounted exactly once in `App.svelte`**, never per branch of
-  `{#if project}` (WP-1205), and **every opener settles what is drawn over the project
-  in the shell's `open`/`opened`** (WP-2131).
-- **A stored size is not a settled size** (WP-1029): `fitColumns` re-clamps at render.
+- **Every opener settles what is drawn over the project in the shell's `opened`**
+  (WP-2131).
 - **A splitter reports a size and never writes one** (WP-1029): `onsize(size, done)`,
   persisted to `ProjectDoc.ui` on the verb, with an `inline` flow inside `overflow: auto`.
 - **A chart is sized by the `ResizeObserver` the chart module keeps on its host**
   (`rxplot.panes`, WP-1029). A panel sizes the host, never the chart.
 - **A panel's minimum width is measured, not chosen, and stated once** (WP-1034,
-  WP-1215, WP-1216): `MODEL_MIN` in `lib/resize.ts`. A width written in several places
-  (a table's `min-width`, a column's `flex-basis`, `MODEL_MIN`) is crossed by
-  `lib/resize.test.ts`; `MODEL_MIN.form` is the form's column arithmetic, handed to CSS
-  as `--col-min`. A stacking threshold counts the grips inside the row it measures.
+  WP-1215, WP-1216): `FRAME_MIN` and `MODEL_MIN_BY_DENSITY` in `lib/resize.ts`. A width
+  written in several places (a table's `min-width`, a column's `flex-basis`, the frame's
+  floor) is crossed by `lib/resize.test.ts`. A stacking threshold counts the grips inside
+  the row it measures. The stacked frame's height floors follow the same rule
+  (`FRAME_MIN_HEIGHT`, `MODEL_MIN_HEIGHT_BY_DENSITY`; WP-2409), measured at the narrowest
+  stacked width, and under their sum one pane shows (`lib/resize.ts:frameShort`).
 - **A column that must not lose gets a flex basis, not a share** (WP-1034).
 - **Anything meant to ellipsise needs `flex-basis: 0`** (WP-1034).
 - **A statistic outlives the thing it describes** (WP-1034): the run frame is the Rwp's
@@ -276,14 +296,23 @@ Each was found in a browser, and jsdom cannot see it.
   No panel binds them. A panel with pending edits is watched through its recovery
   `draft()`; a panel with its own stack calls `onedit` for each step it pushes (Plan,
   the peak list); a verb's change is recorded by `WindowUndo.change`. Applied edits leave
-  the history (`next/Frame.svelte:settleUndo`). A text field and the Text editor keep their own.
+  the list as pending steps (`next/Frame.svelte:settleUndo`) and return as the head's
+  move (`WindowUndo.moved`): ⌘Z checks out the node it left, across a run or a merge too
+  (`next/undo.ts:forward`), and past the list walks first parents from the head
+  (`next/undo.ts:stepBack`). A move History makes is marked `jump` and not taken back
+  (the maintainer's ruling (b), 2026-12-17, WP-2378). A press during a step is queued
+  (`presses`), a held key's repeat is not (WP-2406). A text field and the Text editor
+  keep their own.
+- **A panel notes the edits it sent, and an Apply that lands drops only those still as sent**
+  (WP-2378, `lib/pending.ts`): people type while a request is on its way. What sends an edit
+  or moves the head waits on `busy`, which covers a run's request too.
 - **Every menu's rows reach the palette through `lib/palette.ts:menuCommands`**
   (WP-2378): a panel exports its rows and their verb (`menuRows`/`runMenuRow`), and the
   frame lists a graph's while that graph is up. A new menu joins the same way.
 
 ## Plot
 
-`panels/Plot.svelte`, `lib/plot.ts`, `lib/pattern.ts`, `src/rietx/viz/static/rxplot.mjs`.
+`next/Pattern.svelte`, `lib/plot.ts`, `lib/pattern.ts`, `src/rietx/viz/static/rxplot.mjs`.
 
 - **A redraw never moves the axes** (WP-1044, WP-1212). A knob or layer change repaints
   and fetches nothing; a payload over the same channels keeps the view
@@ -309,17 +338,16 @@ Each was found in a browser, and jsdom cannot see it.
   page (WP-1213).
 - **A layer is drawn where it can be edited** (WP-1210): peak markers and their curve
   only while the Peaks tab is up, so `peaksActive` is a drawing input of the repaint.
-- **A peak lens's height is `lib/plot.ts:LENS_HEIGHT`** (WP-2240). Today's Peaks tab keeps
-  WP-1210's shapes until the swap: hollow for unusable, diamond for human-placed.
+- **A peak lens's height is `lib/plot.ts:LENS_HEIGHT`** (WP-2240).
 - **A greyed key entry is `CurveToggle.absent`, its reason the tooltip** (WP-1210);
   `dataOnlyHidden` covers absent ids too.
 - **A hover link never repaints the pattern** (WP-1032): the ring is a DOM mark.
-- **The chart takes neither of uPlot's boxes**, held by `App.test.ts`, and the readout
-  strip's values are sized in `ch` (WP-1213).
+- **The chart takes neither of uPlot's boxes**, a legend and a point at the cursor, and
+  the readout strip's values are sized in `ch` (WP-1213).
 - **The pointer's 2θ is the cursor's pixel through the chart's x** (WP-1213). A curve is
   read at the nearest drawn channel; a nearby thing is hit-tested against the pointer.
-  Hover and the non-destructive verbs use the coarse `PICK_RADIUS_PX`
-  (`panels/Plot.svelte`), so the ring, the lit table row and the strip name one peak; the
+  Hover and the non-destructive verbs use the coarse radius (`lib/plot.ts:peakTolerance`),
+  so the ring, the lit table row and the strip name one peak; the
   move gesture uses `lib/peaks.ts:grabToleranceDeg`.
 - **A masked channel is in no result, so the readout reads two arms** (WP-1213): fitted
   ∪ excluded.
@@ -338,7 +366,8 @@ Each was found in a browser, and jsdom cannot see it.
 
 ## Peaks and indexing
 
-`panels/Peaks.svelte`, `lib/peaks.ts`, `lib/controls.ts`, `src/rietx/gui/peaks.py`.
+`next/Peaks.svelte`, `next/Candidates.svelte`, `lib/peaks.ts`, `lib/controls.ts`,
+`src/rietx/gui/peaks.py`.
 
 - **A peak list is a project artifact** (`peaks.json`, keyed by `data_fingerprint`,
   refused against the wrong pattern; WP-1027). Every edit refits one group through the
@@ -354,9 +383,9 @@ Each was found in a browser, and jsdom cannot see it.
   A cancelled search returns what it has; its status is read off the token. The screen is
   gated on neither the adopt verdict nor a phase.
 - **Any candidate can be adopted** (the maintainer's ruling, WP-2124). The
-  arm's `picked` is the gate's pick; its `why` is written into the `edit_model` node when
-  another row is adopted. Badges follow the server (`adopt`, `best`). The panel enables
-  Adopt on every row, prints `why` under the grade and badges only `picked` (WP-2130).
+  candidate list enables Adopt on every row and prints `why`, its grade and caveats, under the
+  grade; the `edit_model` node carries the same text. No row is badged as a pick, and no route
+  serves one (WP-2007).
 - **What a search covered is said above the list whatever it found** (WP-2130, WP-1042's
   "not reached is loud"): `systems_searched`, `search_complete`, and the run-level
   diagnostics with their `where`.
@@ -368,9 +397,9 @@ Each was found in a browser, and jsdom cannot see it.
   against `index_controls.json` (WP-1045).
 - **A prior cell is parsed locally; a prior space-group symbol is validated by the
   server** in gemmi's words (WP-1045). The form's error field is its own.
-- **Streamed shortlists are the shell's to fold** (WP-1045): `consensus:<system>`
-  `stage_end` frames collect in `App.svelte`, cleared on `index_start`, kept after the
-  run. A streamed grade can rise, never fall.
+- **Streamed shortlists are folded in `next/Candidates.svelte`** (WP-1045):
+  `consensus:<system>` `stage_end` frames collect there, cleared on `index_start`, kept
+  after the run. A streamed grade can rise, never fall.
 - **The peak table's columns** (WP-1209): 2θ at four places
   (`formatPosition`), I as `I/Imax × 100` over the strongest measured line
   (`formatIntensity`, `—` under `no_intensity`/`fit_failed`), and an esd from 1° up is not
@@ -381,7 +410,7 @@ Each was found in a browser, and jsdom cannot see it.
 
 ## Parameters and plan
 
-`panels/Params.svelte`, `lib/table.ts`, `lib/fnmatch.ts`, `panels/Plan.svelte`,
+`next/Params.svelte`, `lib/table.ts`, `lib/fnmatch.ts`, `next/Plan.svelte`,
 `lib/plan.ts`.
 
 - **The filter box is the selection** (WP-1011). A bulk free/fix sends the glob, one
@@ -404,9 +433,11 @@ Each was found in a browser, and jsdom cannot see it.
 - **The plan resolution is the real verb** (WP-1208): `GET /api/plan/resolve` runs
   `ParameterTable.set_vary` on the table `fit` builds. `lib/fnmatch.ts` matches nothing
   here.
-- **A plan replaces the vary flags, it does not continue them** (WP-1208). A staged
-  Refine drops a hand-freed row no stage names; `Run this stage` keeps it. `set_aside`
-  names that difference.
+- **Run plan is refused while a ticked row is freed by no stage of its plan**
+  (WP-2341, `GuiSession._refuse_unfreed`), before the worker and in the page's words.
+  `set_aside` lists those rows. Refine ticked is `{kind: "fit", ticked: true}`: the rows free
+  now, in `plan_from_flags`' order, named `cycle`; `staged: false` frees them at once. Each
+  button is one Python call, and nothing else decides what a click refines.
 - **A stage's Rwp is its history node's** (WP-1208), matched to a rung by position and by
   the stage's name, `turn_on` and `turn_off` (WP-2208), else absent.
 - **An edited plan keeps the facts of the stages above its first change only**
@@ -417,8 +448,8 @@ Each was found in a browser, and jsdom cannot see it.
 
 ## Model: projects, import, structure and forms
 
-`panels/Model.svelte`, `lib/model.ts`, `lib/wizard.ts`, `panels/Browse.svelte`,
-`panels/Start.svelte`, `panels/NewProject.svelte`, `panels/FileMenu.svelte`,
+`next/Instrument.svelte`, `next/Structure.svelte`, `lib/model.ts`, `lib/wizard.ts`,
+`panels/Browse.svelte`, `next/Start.svelte`, `panels/NewProject.svelte`, `panels/FileMenu.svelte`,
 `lib/filemenu.ts`, `src/rietx/gui/imports.py`, `src/rietx/gui/symmetry.py`,
 `src/rietx/examples.py`.
 
@@ -488,20 +519,15 @@ Each was found in a browser, and jsdom cannot see it.
   coincidence relation's connected components; over 1 blocks, and at or under 1 it is a
   legal mixed site. An occupancy the user typed is never rescaled to fit (TOPAS's
   `occ_merge` is declined).
-- **A form's column count is a promise nothing else decides** (WP-1216): three, from
-  `PROFILE_ROWS`; a control whose content is a word takes the row (`.fullrow`).
 - **Which group a field is in is data, never its path's prefix** (WP-1216). A group with
   no field is not drawn, which is why the background is not one.
-- **A cell is a `subgrid` of its group's rows** (WP-1216), spanning by content
-  (`:has(.varyline)`), never by a class on the grid.
 - A rule aimed at a value reaches the control beside it (WP-1214).
 
 ## Structure viewer
 
 `src/rietx/gui/structure3d.py`, `lib/structure3d.ts`, `lib/gl3d.ts`,
-`panels/Structure3D.svelte`, `src/rietx/viz/figure3d/scene.py`.
+`next/Structure.svelte`, `src/rietx/viz/figure3d/scene.py`.
 
-- **The viewer is the Model pane's third column**, never a tab (WP-1015).
 - **Everything hard stays on the server** (WP-1015). The payload is Cartesian points,
   3×3 matrices and index pairs; the browser draws `pos + M·v` over one unit sphere.
 - **`symmetry.expand_orbit` returns the operation with the position** (WP-1015): an image
@@ -544,9 +570,18 @@ Each was found in a browser, and jsdom cannot see it.
 - **A first-show time is read off screenshots, never off the draw call** (WP-1462):
   Firefox presents after compiling the shaders.
 
+## Numbers
+
+- **`lib/numslot.ts` decides how a refined value is written, for every display**
+  (WP-2378). Settings' Numbers choice is read there alone: a display with its own
+  format asks `sciAllowed`/`wantsSci`, or writes through `numText`/`plainFigures`.
+  `lib/numslot.test.ts:OWN_FORMAT` lists each file under `lib/` and `next/` that
+  writes a number itself (`toFixed`, `toPrecision`, `formatValue` …), with a
+  ceiling and the reason its number is not a refined value; a new one fails.
+
 ## History and report
 
-`panels/History.svelte`, `lib/history.ts`, `panels/Report.svelte`,
+`next/History.svelte`, `lib/history.ts`, `next/Report.svelte`,
 `src/rietx/report/apply.py`.
 
 - **An applicable action is one stage** (WP-1012). `stage_for` returns a `StageSpec`, so
@@ -562,25 +597,33 @@ Each was found in a browser, and jsdom cannot see it.
   bounds only the misfit inside the gated regions.
 - **The two `unmatched` kinds are opposite diagnoses** (WP-1012): an observed peak with no
   reflection is an impurity; a calculated peak with no intensity is a mispositioned model.
-- A `checkout` clears the result server-side; the panel redraws from the curves route
-  (WP-1012).
+- **A checkout from the window draws the step it lands on, under the session's lock**
+  (WP-2406, `GuiSession.history_checkout`), so no state frame names a head whose curve is
+  not ready. `/api/result`'s `fitted` is false where no fit gave the values: the page names
+  the curve `next/words.ts:UNFITTED`. An export that states esds or an Rwp is refused
+  there and at a fit redrawn from its node, which keeps no covariance (`_need_own_fit`;
+  the reflection table is `_EXPORT_AT_A_STEP`).
 - **An edge holds a lane for its whole span** (WP-1217, `edgeSegments`); only a second
   parent is dashed.
 - **Lanes are half a palette in each place** (WP-1217): `LANE_HUES` in `lib/history.ts`,
   lightness and chroma per theme in `app.css`, the distance in `test_gui_palette.py`.
 - **A format is declared per family and its width is a promise the formatter keeps**
   (WP-1217). `PLACES` is keyed by `rietx.help.PARAMETER_HELP`'s globs and crossed against
-  `help_keys.json` both ways; `formatSide` goes exponential past `VALUE_CHARS`. The widths
+  `help_keys.json` both ways; `formatSide` goes exponential past `VALUE_CHARS`, and under
+  Settings' Plain it writes plain and the width gives way (WP-2378). The widths
   are stated once in TypeScript as `--w-val`/`--w-pct`/`--w-path`. Below the sidebar's
   clamp the row scrolls; the path column gives, drawn `rtl` so its leaf survives.
 - **The percentage column is `formatPercent`'s**, of |a| (WP-1217).
 
 ## Series
 
-`src/rietx/gui/series.py`, `panels/Series.svelte`, `lib/series.ts`, `lib/stream.ts`.
+`src/rietx/gui/series.py`, `next/Series.svelte`, `lib/series.ts`, `lib/stream.ts`.
 
-- **A series lives beside the project, not inside it** (WP-1016). Its protocol is quoted
-  from `project.json`, never offered. A persisted series needs a document (WP-1003's).
+- **A series lives beside the project's own pattern, never in `project.json`** (WP-1016,
+  WP-2376). Its protocol is quoted from `project.json`, never offered. It is saved on the
+  verb in a folder of the project, its own document versioned apart
+  (`src/rietx/gui/series_store.py`, the maintainer's ruling of 2026-12-17), and a curve is
+  replayed from its log, never stored.
 - **The order is the series** (WP-1016): every edit is a whole-list `PUT`, each new file
   read there; a member already described is not re-read.
 - **The walks' disagreement is the record's number, read and never recomputed** (WP-2003):
@@ -594,10 +637,6 @@ Each was found in a browser, and jsdom cannot see it.
   `series_index`/`series_label`/`series_n`/`series_pass` on every event, and
   `series_rung`/`series_cold` on a restart. `EVENT_SCHEMA_VERSION` does not move.
   `lib/stream.ts` folds them into one `[T300 1/3 ↩]` prefix.
-- **A rotated axis title shares the fixed left margin, so the axis takes the leaf**
-  (WP-1016).
-- **The staged table's floor is per column**, reflowed by `lib/resize.ts:seriesCompact`
-  (WP-1016).
 
 ## The manual
 
@@ -610,5 +649,5 @@ Each was found in a browser, and jsdom cannot see it.
 - **A screenshot is generated by `make_screenshots.py`** (WP-1017), driving this server
   over a shipped example. Its `SHOTS` table is what a chapter may reference. A picture is
   judged by looking.
-- **A first-run aid states what is true** (WP-1017): the checklist's steps are derived
-  from the project; only the dismissal persists.
+- **A first-run aid states what is true** (WP-1017): a first run is the recent list being
+  empty (`next/Start.svelte`), never a remembered flag.

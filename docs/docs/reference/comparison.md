@@ -31,13 +31,14 @@ Its keywords are `top_n` (5 groups by default), `include` and `exclude` (dot-pat
 |---|---|---|
 | `SuggestionResult.groups` | the ranked answer, at most `top_n` `CandidateGroup` entries | descending gain, and only candidates above the noise floor; a converged fit has an empty list, which is the right suggestion |
 | `SuggestionResult.non_separable` | the candidates the absorption gate refused | each one's `ParameterCandidate.absorption` says why; reported, not dropped |
+| `SuggestionResult.bound_limited` | the separable candidates whose gain clears the floor only with their bounds ignored | a parameter on its bound with the data pushing it through: the data would move it and its box will not; `ParameterCandidate.gain_unbounded` says how far |
 | `SuggestionResult.skipped` | dot-paths whose columns are zero at this state | no leverage either way |
 | `SuggestionResult.n_evaluated` | how many candidates were scored | what tells "no suggestion" from "nothing was looked at" |
 | `SuggestionResult.chi2_red` | the current state's reduced χ², seeded candidates excluded | the scale the floor is set from |
 | `SuggestionResult.noise_floor` | the gain a group must exceed to be listed | {{ SUGGEST_MIN_GAIN }} × the larger of `chi2_red` and 1, stored so a serialised result explains its own gate |
 | `SuggestionResult.n_effective` | the observation count every `CandidateGroup.delta_bic` was charged at | the probe's residual rows over the square of their Bérar-Lelann factor (`rietx.optimize.statistics.effective_sample_size`); `None` where no factor was measured, and the ΔBIC is then at the raw count |
 | `SuggestionResult.summary` | one sentence | the whole answer for a reader |
-| `SuggestionResult.best_or_none` | the top group's parameter, or `None` | `None` when no group clears the floor or the top group is a tie; it does not check `delta_bic` |
+| `SuggestionResult.best_or_none` | the top group's parameter, or `None` | `None` when no group clears the floor, the top group is a tie, or the top group's `delta_bic` is not positive; a lower group ΔBIC admits is not promoted |
 
 | Field | Is | Reads as |
 |---|---|---|
@@ -60,7 +61,8 @@ That is what a pair of nested refits would measure, available before you run the
 | Field | Is | Reads as |
 |---|---|---|
 | `ParameterCandidate.path` | the dot-path | what `Refinement.set_vary` takes |
-| `ParameterCandidate.gain` | the exact Gauss-Newton predicted fall in χ² from freeing this parameter alone | in units of Σw·Δ², not divided by N − P; compare it with `SuggestionResult.noise_floor` and nothing else |
+| `ParameterCandidate.gain` | the exact Gauss-Newton predicted fall in χ² from freeing this parameter alone, as far as its bounds let it move | in units of Σw·Δ², not divided by N − P; compare it with `SuggestionResult.noise_floor` and nothing else; 0 on a bound the data push it through |
+| `ParameterCandidate.gain_unbounded` | the same prediction with the bounds ignored | equal to `gain` unless a bound is nearer than the step; `None` on a candidate `suggest` did not build |
 | `ParameterCandidate.gradient` | ∂χ²/∂p in the parameter's physical units, sign included | which way the parameter wants to move |
 | `ParameterCandidate.absorption` | the R² of this column on the span of the free columns | 0.0 when nothing is free; near 1 puts the candidate in `SuggestionResult.non_separable` |
 | `ParameterCandidate.seeded` | whether the score was measured away from the stored value | true for surface roughness at 0, a Stephens block at S ≡ 0 and an FCJ axial ratio at 0, scored where their stage would start the solve; a width at 0 is scored at 0 and never seeded |
@@ -305,3 +307,48 @@ The tie gives the hydrogen its parent's every shift, so at a held cell the paren
 At a refined cell the vector follows the cell, as a fractional offset does.
 The hydrogen does not turn when its neighbours do, which the body's hydrogen does; re-placing it from its neighbours is riding on a free atom, which rietx does not do yet.
 A bond or angle with a riding hydrogen in it is not restrained.
+
+## A split site against one elongated atom
+
+A pair of half atoms at ±d/2 and one atom whose U along the pair is larger by d²/4 have the same first and second moments.
+A pattern tells them apart only at fourth order, so only where its resolution reaches far enough {cite}`bachmann1984`.
+`Refinement.split_site_tests(data)` reports, for each such site of a Rietveld fit, the Δχ² a refit of the other description would show.
+It predicts that Δχ² from one linearised step of each description, inside the parameters' bounds, without refitting, and changes nothing.
+It is not part of `fit`.
+
+Two kinds of site get a row.
+A site the model holds as a split pair is an atom two or more of whose own images lie closer than the pattern's resolution limit, `SplitSiteTest.d_min`, and hold at most one atom between them.
+Its alternative is one anisotropic atom at the images' centre, carrying their whole content and their second moment.
+A site the model holds as one elongated atom is an anisotropic atom on a special position whose largest principal axis its site symmetry reverses.
+Its alternative is the pair at ±d/2 along that axis, with d = 2√(U∥ − U⊥) and each half isotropic at U⊥, the mean of the two smaller principal values.
+The halves match the atom's second moment exactly only when the tensor is uniaxial.
+Inversion reverses every axis, so every anisotropic atom on an inversion centre gets a row: read `bound` beside `delta_chi2`, since a bound of a few hundredths of an ångström is thermal motion.
+Every other site is silent.
+`sites=` limits the test to atom labels, with `*` and `?` as wildcards, and a pattern that matches no qualifying atom warns.
+
+<!-- api-doc: no-exec — it needs a refinement that has run -->
+```python
+for row in ref.split_site_tests(pattern):
+    print(row.label, row.form, row.separation, row.bound, row.delta_chi2, row.lambda_)
+```
+
+It returns a list of `rietx.report.SplitSiteTest`:
+
+| Field | Is |
+|---|---|
+| `SplitSiteTest.phase`, `SplitSiteTest.atom`, `SplitSiteTest.label` | which site |
+| `SplitSiteTest.form` | the description the model holds, `"split"` or `"single"` |
+| `SplitSiteTest.separation` | the distance between the pair's images in Å, the model's or the alternative's |
+| `SplitSiteTest.bound` | 2√(U∥ − U⊥) of the one-atom description in Å: the largest static split its second moment allows |
+| `SplitSiteTest.d_min` | the fitted range's resolution limit in Å: the wavelength over twice the sine of the highest θ fitted |
+| `SplitSiteTest.delta_chi2` | the predicted Δχ², not divided by the number of observations; positive favours the description the model holds |
+| `SplitSiteTest.chi2_red`, `SplitSiteTest.esd_inflation`, `SplitSiteTest.lambda_` | the fit's χ²_red and Bérar-Lelann factor f, and Δχ²/(χ²_red·f²) |
+| `SplitSiteTest.n_free_alternative` | the parameters the alternative's step moved: those the fit refined at its answer, mapped onto the alternative's site |
+| `SplitSiteTest.alternative` | the phase with the site in the other description, at the matched values, ready to fit |
+
+On issue #1010's synthetic toy (`tests/split_site_probe.py`: space group `Pnma`, neutrons at 1.5 Å, a resolution limit of 0.78 Å) the prediction from the split-pair fit read the refit's Δχ² to within 1.5 on all 48 rows.
+The two descriptions were told apart at d = 0.30 Å, where the refit's Δχ² ran from 11 to 32 in favour of the truth.
+At 0.20 Å they were not: no Δχ² exceeded 2.5 either way.
+There is no verdict field.
+A Δχ² near zero says the pattern cannot choose between the two, and never that the site is ordered.
+To compare them by a refit, fit `SplitSiteTest.alternative` yourself.

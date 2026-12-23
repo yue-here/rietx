@@ -57,10 +57,10 @@ Conventions, each of which a caller can get wrong silently:
    child's strained metric the parent point group is not an isometry, the
    irrep subspaces at one k are not orthogonal, and Σ A_τ² ≠ ‖u‖² (0.007 Å
    on the shipped LaMnO₃ fixture).  **The default, ``reference="parent"``,
-   takes G_parent from the parent phase's stated cell**, read with the parent
-   group's ties imposed as its parameter table reads them (``_tied_cell``: a
-   tied edge more than ``SYMMETRY_LENGTH_RTOL`` from its source is refused,
-   ``REFERENCE_CELL_NOT_PARENT_SYMMETRIC``).  That is AMPLIMODES's reference
+   takes G_parent from the parent phase's stated cell**, read as its group's
+   (``metric.read_stated_cell``: a symbol's ties and fixed angles, or an
+   operation list's Reynolds average, imposed within the parameter table's
+   band; past it refused, ``REFERENCE_CELL_NOT_PARENT_SYMMETRIC``).  That is AMPLIMODES's reference
    structure, the parent the user states (Orobengoa 2009 § 2.2, p. 822), and
    under it the printed amplitudes of Perez-Mato 2010's supplementary tables
    are reproduced at their last digit (SrZrO₃ and LaMnO₃ at 300 K; under
@@ -70,10 +70,15 @@ Conventions, each of which a caller can get wrong silently:
    parent with no measured cell.  The two differ by the Γ1 strain between the
    child's parent-symmetric cell and the stated one (Campbell et al. 2006
    § 4.5: strain is a Γ-point order parameter).  For a cubic parent
-   A_τ(parent) = A_τ(average)/(1 + ε) exactly, so a guessed parent cell
-   rescales every A_τ; ``ModeDecomposition.reference_strain`` and
-   :func:`reference_strain` print ε per parent axis.  The reference is fixed
-   for the life of a ``DistortionModes`` record (``reference_cell``): a fit
+   A_τ(parent) = A_τ(average)/(1 + ε) exactly, with 1 + ε = a_rms/a_parent and
+   a_rms = (tr G/3)^½ of the child's metric in the parent frame, a pure scale,
+   so a guessed parent cell rescales every A_τ.  For a lower parent each free
+   edge has its own ratio, one A_τ can mix them, and a free angle moves the
+   amplitudes too.  ``ModeDecomposition.reference_strain`` and
+   :func:`reference_strain` print ε per parent axis, edges only: a parent
+   stated at a wrong free angle reads zero there.  SrZrO₃ (Pnma) read under
+   ``"average"`` is ×0.9890 of the printed amplitudes.  The reference is
+   fixed for the life of a ``DistortionModes`` record (``reference_cell``): a fit
    refines the parent's cell and the amplitudes, never re-decomposes, and
    reports A_τ = ‖A‖ in the stated reference with the strain beside it.
    Test: tests/test_distortion_modes.py::test_the_default_reproduces_the_printed_amplitudes_at_their_last_digit,
@@ -144,7 +149,8 @@ from __future__ import annotations
 import functools
 import itertools
 import math
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from typing import TYPE_CHECKING
 
@@ -165,10 +171,15 @@ if TYPE_CHECKING:
 _RANK_TOL = 1e-8
 
 #: How close (in parent or child fractions) two positions must be to count as
-#: the same atom; also the round-off bound (Å) on the part of a paired
-#: displacement field the child's own modes do not reach, above which the
-#: pairing broke the stated group and is refused.
+#: the same atom, and an operation matrix to integers to keep the child lattice.
 _POSITION_TOL = 1e-6
+
+#: The round-off bound (Å) on the part of a paired displacement field the
+#: child's own modes do not reach, above which the pairing broke the stated
+#: group and is refused (``CHILD_FIELD_UNREACHED``), and within which two
+#: lengths are equal when a reading is checked for ties.  It is a length and
+#: :data:`_POSITION_TOL` a fraction, so each is retuned without moving the other.
+_RESIDUAL_TOL = 1e-6
 
 #: The order-of-magnitude scale (Å) of the generic displacement used to read a
 #: component's isotropy subgroup with spglib, and spglib's tolerance on it.
@@ -285,12 +296,10 @@ def _value(x) -> float:
 
 
 def _cell_metric(cell) -> np.ndarray:
-    a, b, c, al, be, ga = (_value(getattr(cell, n))
-                           for n in ("a", "b", "c", "alpha", "beta", "gamma"))
-    ca, cb, cg = (math.cos(math.radians(v)) for v in (al, be, ga))
-    return np.array([[a * a, a * b * cg, a * c * cb],
-                     [a * b * cg, b * b, b * c * ca],
-                     [a * c * cb, b * c * ca, c * c]], dtype=np.float64)
+    from ..metric import metric_from_cell
+
+    return metric_from_cell([_value(getattr(cell, n))
+                             for n in ("a", "b", "c", "alpha", "beta", "gamma")])
 
 
 def _group(phase):
@@ -336,6 +345,16 @@ def _centrings(rot: np.ndarray, tran: np.ndarray) -> np.ndarray:
     Tables for Crystallography* Vol. A, 6th ed., ch. 1.3, pp. 24–25).
     """
     return tran[np.all(rot == np.eye(3, dtype=np.int64), axis=(1, 2))]
+
+
+def _keeps_lattice(rc: np.ndarray, centrings: np.ndarray) -> bool:
+    """Whether the rotation ``rc`` maps the lattice of ``centrings`` onto itself.
+
+    ``rc`` is in the fractions of the cell the centrings are stated in, and the
+    lattice is that cell's integer vectors plus the centrings, (0, 0, 0) among
+    them.  A rotation keeps volume, so into itself is onto itself.
+    """
+    return all(_is_lattice(rc @ g, centrings) for g in (*np.eye(3), *centrings))
 
 
 def _orth(columns: np.ndarray) -> np.ndarray:
@@ -412,42 +431,46 @@ def _k_text(k) -> tuple[str, str, str]:
 # --------------------------------------------------------------------------
 
 def _stated_parent_metric(parent, *, takes_reference: bool) -> np.ndarray:
-    """The parent's stated cell as its own table reads it, as a metric.
+    """The parent's stated cell as one reading of it gives it, as a metric.
 
-    Ties imposed within ``SYMMETRY_LENGTH_RTOL`` and refused beyond
-    (``_tied_cell``), and the metric checked invariant under the parent group
-    to 1e-9 (relative), the one bound a parent stated by an operator list
-    meets, since it has no symbol to take ties from.  The ``"parent"``
-    reference and ``distortion_candidates`` read the parent's cell here, and
-    ``_from_candidate`` checks a candidate against the same ``_tied_cell``, so
-    the package has one reading of it.
+    :func:`_read_parent_cell` without the record of the move.
+    """
+    return _read_parent_cell(parent, takes_reference=takes_reference)[0]
+
+
+def _read_parent_cell(parent, *, takes_reference: bool, why: str | None = None):
+    """The parent's stated cell read as its group's: (metric, ``metric.CellReading``).
+
+    One reading of a stated parent cell, the same one
+    :func:`~rietx.crystallography.magnetic.isotropy.candidates` gives a
+    ``cell=``: :func:`~rietx.crystallography.metric.read_stated_cell`.
+    Inside the parameter table's band (``SYMMETRY_LENGTH_RTOL``,
+    ``SYMMETRY_ANGLE_TOL_DEG``) a parent named by a symbol has its ties and
+    fixed angles imposed, as its table reads it, and a parent stated by an
+    operator list has the Reynolds average over its operations imposed; past
+    the band it is refused (``REFERENCE_CELL_NOT_PARENT_SYMMETRIC``).  The
+    ``"parent"`` reference, ``distortion_candidates`` and ``_from_candidate``
+    all read the parent's cell here, so the package has one reading of it.
     ``takes_reference`` says whether the caller has a ``reference=`` argument:
     when it has, the refusal also names ``reference='average'``;
     :func:`~rietx.crystallography.magnetic.isotropy.distortion_candidates` has
     none, so its refusal names only the edit to the cell (#2024, item 2).
+    ``why`` replaces the clause saying what the cell is used for.
     """
-    rot, _ = _operations(_group(parent))
-    if takes_reference:
-        why = "the parent's stated cell is the unstrained reference"
-        average = ("reference='average' to take the parent-symmetric part of the child's cell")
-    else:
-        why = ("distortion_candidates builds each child's cell and its mode basis from the "
+    from ..metric import read_stated_cell
+
+    average = "reference='average' to take the parent-symmetric part of the child's cell"
+    if why is None:
+        why = ("the parent's stated cell is the unstrained reference" if takes_reference else
+               "distortion_candidates builds each child's cell and its mode basis from the "
                "parent's stated cell")
+    cell = [_value(getattr(parent.cell, n)) for n in ("a", "b", "c", "alpha", "beta", "gamma")]
     try:
-        metric = _cell_metric(_tied_cell(parent, "parent.cell"))
+        return read_stated_cell(_group(parent), cell, where="parent.cell")
     except ValueError as exc:
         fix = f", or pass {average}" if takes_reference else ""
-        raise ValueError(f"REFERENCE_CELL_NOT_PARENT_SYMMETRIC: {exc}; {why}, so state it in "
-                         f"its group's setting{fix}") from exc
-    drift = max(float(np.max(np.abs(r.T @ metric @ r - metric))) for r in rot)
-    if drift > 1e-9 * float(np.max(np.abs(metric))):
-        head = ("REFERENCE_CELL_NOT_PARENT_SYMMETRIC: the parent phase's cell is not invariant "
-                f"under its own group (R^T G R - G up to {drift:.3g} A^2)")
-        if takes_reference:
-            raise ValueError(f"{head}, so it cannot be the unstrained reference; pass {average}")
-        raise ValueError(f"{head}, and {why}, so state a cell its operations leave unchanged "
-                         "(to 1e-9, relative)")
-    return metric
+        raise ValueError(f"REFERENCE_CELL_NOT_PARENT_SYMMETRIC: {str(exc).rstrip('.')}; {why}, "
+                         f"so state it in its group's setting{fix}") from exc
 
 
 def _parent_metric(parent, child, big, reference: str) -> np.ndarray:
@@ -919,9 +942,9 @@ def mode_amplitudes(parent, child, transform, *, reference: str = "parent",
     :func:`distortion_basis`'s modes.  A_τ is the norm of each projection
     over the child's primitive cell (eqs. 5–7), so Σ A_τ² equals the field's
     own squared norm and no A_τ depends on the basis inside its irrep.  A
-    field the child's own modes do not reach is refused, as
-    :func:`displacive_statement` refuses it: the pairing broke the child's
-    stated group.  How near the pairing came to another choice is
+    field the child's own modes do not reach is refused
+    (``CHILD_FIELD_UNREACHED``), as :func:`displacive_statement` refuses it:
+    the pairing broke the child's stated group.  How near the pairing came to another choice is
     :attr:`ModeDecomposition.pairing_margin`.
 
     The reference is the parent's stated cell by default, AMPLIMODES's
@@ -954,7 +977,7 @@ def mode_amplitudes(parent, child, transform, *, reference: str = "parent",
     total = math.sqrt(max(inner(disp, disp), 0.0))
     left = disp - reached
     residual = math.sqrt(max(inner(left, left), 0.0))
-    _refuse_unreached(residual)
+    _refuse_unreached(residual, margin)
     big, _ = _transform(transform)
     return ModeDecomposition(
         rows=tuple(rows_out), total=total, residual=residual,
@@ -1170,9 +1193,16 @@ def _pair(positions, species, basis: ModeBasis, tolerance: float
     """Pair the child's atoms with the parent's images: (raw field, partner, margin).
 
     ``partner[i]`` is the reference atom child atom i is paired with and
-    ``field[n]`` the minimal-image displacement of reference atom n, child
-    fractions; same element, nearest in the reference metric, at most
-    ``tolerance`` Å apart.  ``margin`` is :attr:`ModeDecomposition.pairing_margin`:
+    ``field[n]`` the displacement of reference atom n to its partner's nearest
+    image in the reference metric (``_nearest_image``), child fractions; same
+    element, the least total distance, at most ``tolerance`` Å apart.  The
+    minimal image in child fractions is not the nearest in Å on a child cell far
+    from reduced, so the cost is taken over the nearest image itself.  Where two
+    images are equally near nothing in the geometry chooses, and the atom's
+    displacement as the coordinates state it is kept, less its nearest integers.
+    That can be longer than the tied images, and ``margin`` is then negative.
+    ``margin``
+    is :attr:`ModeDecomposition.pairing_margin`:
     the nearest other image is searched over every child cell that can hold one
     within the 27-cell window's own nearest distance R (``_nearest_other``), so
     a skewed child cell gives the geometry's margin.
@@ -1192,36 +1222,155 @@ def _pair(positions, species, basis: ModeBasis, tolerance: float
     for element in sorted(set(ref_species)):
         rows = [i for i, s in enumerate(ref_species) if s == element]
         cols = [i for i, s in enumerate(species) if s == element]
-        delta = positions[cols][None, :, :] - ref_pos[rows][:, None, :]
-        delta -= np.rint(delta)
-        cost = np.linalg.norm(delta @ chol, axis=2)
+        delta, cost = _nearest_image(positions[cols][None, :, :] - ref_pos[rows][:, None, :],
+                                     chol)
         r_idx, c_idx = linear_sum_assignment(cost)
-        worst = float(cost[r_idx, c_idx].max())
+        field, length = delta[r_idx, c_idx], cost[r_idx, c_idx]
+        for i, others in enumerate(_images_as_near(field, length, chol)):
+            if others:
+                stated = positions[cols[c_idx[i]]] - ref_pos[rows[r_idx[i]]]
+                field[i] = stated - np.rint(stated)
+                length[i] = float(np.linalg.norm(field[i] @ chol))
+        worst = float(length.max())
         if worst > tolerance:
             raise ValueError(
                 f"CHILD_ATOMS_UNPAIRED: a {element} atom of the child sits {worst:.3f} A from "
                 f"the nearest free parent image, beyond tolerance={tolerance} A; check the "
                 "transform and the origin shift")
-        for r, c in zip(r_idx, c_idx):
-            disp[rows[r]] = delta[r, c]
+        for i, (r, c) in enumerate(zip(r_idx, c_idx)):
+            disp[rows[r]] = field[i]
             partner[cols[c]] = rows[r]
         nearest_other = _nearest_other(delta, chol, r_idx, c_idx)[c_idx]
-        margin = min(margin, float((nearest_other - cost[r_idx, c_idx]).min()))
+        margin = min(margin, float((nearest_other - length).min()))
     return disp, partner, margin
+
+
+def _short_basis(metric) -> np.ndarray:
+    """An integer unimodular M whose rows are a pairwise-reduced basis of the same lattice.
+
+    Gauss's step bᵢ ← bᵢ − q·bⱼ, q = rint(Gᵢⱼ/Gⱼⱼ), is taken while some |Gᵢⱼ| > Gⱼⱼ/2 and it
+    shortens bᵢ; each step shortens a lattice vector, so it stops.  The image searches below
+    are exact in any basis, and this one only keeps their window small: on a cell 0.03 Å high
+    along one axis the child basis needed thousands of cells.  M is the identity on a cell
+    that is already pairwise reduced, so the search there is the child basis's own.
+    """
+    metric = np.asarray(metric, dtype=np.float64)
+    m = np.eye(3, dtype=np.int64)
+    g = metric.copy()
+    changed = True
+    while changed:
+        changed = False
+        for i, j in itertools.permutations(range(3), 2):
+            if abs(g[i, j]) <= 0.5 * g[j, j]:
+                continue
+            trial = m.copy()
+            trial[i] -= int(np.rint(g[i, j] / g[j, j])) * m[j]
+            g_trial = trial @ metric @ trial.T
+            if g_trial[i, i] < g[i, i]:
+                m, g, changed = trial, g_trial, True
+    return m
+
+
+def _in_short_basis(delta, chol):
+    """``delta`` and ``chol`` restated on :func:`_short_basis`'s basis, and M (None if unchanged).
+
+    With the rows L′ = M·L, the image δ·L is δ′·L′ for δ′ = δ·M⁻¹, and an image δ′ + n′ found
+    there is δ + n′·M in the child basis, n′·M an integer vector.
+    """
+    metric = chol @ chol.T
+    m = _short_basis(metric)
+    if np.array_equal(m, np.eye(3, dtype=np.int64)):
+        return delta, chol, None
+    m_inv = np.rint(np.linalg.inv(m))
+    return delta @ m_inv, np.linalg.cholesky(m @ metric @ m.T), m.astype(np.float64)
+
+
+def _nearest_image(delta, chol) -> tuple[np.ndarray, np.ndarray]:
+    """Each displacement's image nearest in the reference metric: (δ + n, its length in Å).
+
+    ``delta`` (…, 3) is in child fractions and ``chol`` the Cholesky factor of the
+    reference metric G = L·Lᵀ.  The minimal image in fractions, δ − rint(δ), is always the
+    nearest only where the axes are orthogonal.  A reduced hexagonal or monoclinic cell can hold
+    a nearer one for an atom well off its site, and on a skewed cell it can lie far out (on a
+    (2a, 7a + b, c) child of a 4 Å cube, an atom 1.2 Å from its site reads 8.089 Å).  The 27
+    cells round the minimal image give each displacement a bound, and R, the largest, bounds
+    them all.  Every image within R has |nᵢ + δᵢ| ≤ R·|aᵢ*| along child axis i (aᵢ* the
+    reciprocal vector, |aᵢ*|² = (G⁻¹)ᵢᵢ), so the integer |nᵢ| ≤ ⌊R·|aᵢ*| + |δᵢ|⌋, and a second
+    pass over those cells, keeping a running minimum, finds every nearest image.  The search
+    runs on :func:`_short_basis`'s basis, where the bound is small; on a reduced cell that is the
+    child basis and the bound usually 1, the 27 cells already run.  Of two images equally near,
+    round-off decides which is returned; :func:`_images_as_near` lists the others, for a caller
+    whose answer depends on which.
+    """
+    delta, chol, m = _in_short_basis(np.asarray(delta, dtype=np.float64), chol)
+    base = delta - np.rint(delta)
+    best = base.copy()
+    dist = np.linalg.norm(base @ chol, axis=-1)
+    if dist.size == 0:
+        return (best if m is None else best @ m), dist
+    inv_len = np.sqrt(np.diag(np.linalg.inv(chol @ chol.T)))
+    frac = np.abs(base).reshape(-1, 3).max(axis=0)
+    reach = (1,) * 3
+    seen = {(0, 0, 0)}
+    for _ in range(2):
+        for n in itertools.product(*(range(-k, k + 1) for k in reach)):
+            if n in seen:
+                continue
+            seen.add(n)
+            trial = base + np.array(n, dtype=np.float64)
+            d = np.linalg.norm(trial @ chol, axis=-1)
+            closer = d < dist
+            if closer.any():
+                best[closer] = trial[closer]
+                dist = np.where(closer, d, dist)
+        radius = float(dist.max())
+        reach = tuple(int(math.floor(radius * x + f)) for x, f in zip(inv_len, frac))
+    return (best if m is None else best @ m), dist
+
+
+def _images_as_near(nearest, dist, chol) -> list[list[tuple[int, int, int]]]:
+    """Per displacement, every lattice vector n ≠ 0 whose image δ + n is as near as δ.
+
+    ``nearest`` (N, 3) and ``dist`` are :func:`_nearest_image`'s answer, and "as near" is within
+    ``_RESIDUAL_TOL`` Å.  The window is that function's own bound, |nᵢ + δᵢ| ≤ R·|aᵢ*|, on
+    :func:`_short_basis`'s basis, so it is exact on a skewed cell too, where a tied image can lie
+    many child cells out.
+    """
+    delta, chol, m = _in_short_basis(np.asarray(nearest, dtype=np.float64), chol)
+    out: list[list[tuple[int, int, int]]] = [[] for _ in range(len(delta))]
+    if not out:
+        return out
+    inv_len = np.sqrt(np.diag(np.linalg.inv(chol @ chol.T)))
+    radius = float(np.max(dist)) + _RESIDUAL_TOL
+    reach = (int(math.floor(radius * x + f)) for x, f in zip(inv_len, np.abs(delta).max(axis=0)))
+    for n in itertools.product(*(range(-k, k + 1) for k in reach)):
+        if not any(n):
+            continue
+        step = np.array(n, dtype=np.float64)
+        near = np.linalg.norm((delta + step) @ chol, axis=-1) <= dist + _RESIDUAL_TOL
+        if near.any():
+            image = tuple(int(v) for v in np.rint(step if m is None else step @ m))
+            for i in np.flatnonzero(near):
+                out[i].append(image)
+    return out
 
 
 def _nearest_other(delta, chol, r_idx, c_idx) -> np.ndarray:
     """Per child atom, the distance (Å) to its nearest reference image other than its partner's.
 
-    ``delta[r, c]`` is the minimal-image displacement (child fractions) of reference atom r
-    from child atom c, ``(r_idx, c_idx)`` the pairing.  The 27 cells round the minimal image
-    give a bound R, which is exact on a reduced cell only: on a skewed one the nearest image
-    can lie further out.  Every image within R has |nᵢ + δᵢ| ≤ R·|aᵢ*| along child axis i
-    (aᵢ* the reciprocal vector, |aᵢ*|² = (G⁻¹)ᵢᵢ), so the second pass runs those cells, keeping a
-    running minimum so memory stays rows × columns.  R is the largest bound over the atoms,
-    which is safe for each of them.
+    ``delta[r, c]`` is the displacement (child fractions) of reference atom r from child atom
+    c, at its nearest image (``_nearest_image``), and ``(r_idx, c_idx)`` the pairing.  The 27
+    cells round it give a bound R, which is exact on a reduced cell only: on a skewed one the
+    nearest image can lie further out.  Every image within R has |nᵢ + δᵢ| ≤ R·|aᵢ*| along child
+    axis i (aᵢ* the reciprocal vector, |aᵢ*|² = (G⁻¹)ᵢᵢ), so the second pass runs the cells with
+    |nᵢ| ≤ ⌊R·|aᵢ*| + |δᵢ|⌋, |δᵢ| at its largest over the atoms, keeping a running minimum so
+    memory stays rows × columns.  R is the largest bound over the atoms, which is safe for each
+    of them.  The search runs on :func:`_short_basis`'s basis, which moves no image: the
+    partner's is still the zero shift.
     """
+    delta, chol, _ = _in_short_basis(delta, chol)
     inv_len = np.sqrt(np.diag(np.linalg.inv(chol @ chol.T)))
+    frac = np.abs(delta).reshape(-1, 3).max(axis=0)
     reach = (1,) * 3
     nearest = np.full(delta.shape[1], math.inf)
     seen: set[tuple[int, int, int]] = set()
@@ -1235,16 +1384,24 @@ def _nearest_other(delta, chol, r_idx, c_idx) -> np.ndarray:
                 d[r_idx, c_idx] = math.inf
             nearest = np.minimum(nearest, d.min(axis=0))
         radius = float(nearest.max())
-        reach = tuple(int(math.ceil(radius * x + 0.5)) for x in inv_len)
+        reach = tuple(int(math.floor(radius * x + f)) for x, f in zip(inv_len, frac))
     return nearest
 
 
-def _refuse_unreached(residual: float) -> None:
-    """Refuse a paired field the child's own modes do not reach (above round-off)."""
-    if residual > _POSITION_TOL:
+def _refuse_unreached(residual: float, margin: float) -> None:
+    """Refuse a paired field the child's own modes do not reach (above round-off).
+
+    A tie (``margin`` zero to round-off, or negative) is named: the image taken can break a
+    symmetry the child has.
+    """
+    if residual > _RESIDUAL_TOL:
+        why = "its atoms do not have the symmetry its group states"
+        if margin <= _RESIDUAL_TOL:
+            why = ("a child atom is equally near two parent images, and the one taken may have "
+                   "broken the symmetry its group states; if not, its atoms do not have it")
         raise ValueError(
-            "the child's displacement field is not reached by its own modes (residual "
-            f"{residual:.3g} A): its atoms do not have the symmetry its group states")
+            "CHILD_FIELD_UNREACHED: the child's displacement field is not reached by its own "
+            f"modes (residual {residual:.3g} A): {why}")
 
 
 def _whitener(basis: ModeBasis) -> np.ndarray:
@@ -1393,12 +1550,37 @@ def _lost_translations(big, centrings) -> list[np.ndarray]:
 
 
 def _parent_actions(parent, ref: _Reference, big, small) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Every operation of G modulo the child lattice, as (child-frame R, permutation).
+    """The parent group's actions on a field over the child cell, as (child-frame R, permutation).
 
     (g·u)_{n'} = R·u_{perm(n')}: the whole parent group, its lost translations
     included, acting on a field over the child cell, the action whose
     invariant subspaces are the modes (Perez-Mato, Orobengoa & Aroyo 2010,
     *Acta Cryst.* A**66**, 558, eqs. 3–4).
+
+    A mode field is periodic on the child lattice, so g·u depends on
+    g = {R|t} only through its coset {R|t + RΔ}, Δ in the child lattice:
+    ``_permutation`` is the same on every operation of one coset, and can
+    differ between {R|t} and {R|t + Δ} when R does not keep the child lattice.
+    The set is every listed parent operation (centrings included) combined
+    with each integer vector modulo the child lattice, one action per distinct
+    (rotation, permutation).  On Fm-3m → P2₁/n that is one action per coset,
+    96 = |G| × |det P| (192 listed operations × ½), all distinct, although 32
+    of the 48 rotations move the child lattice.  The integer vectors are
+    distinct modulo the child lattice but not always modulo its image under R,
+    so where a rotation moves the child lattice some cosets can go unreached,
+    under a primitive or a centred parent (P = diag(2, 1, 1): 64 of 96 for
+    Pm-3m, 128 of 192 for Im-3m).
+
+    Two results read the set.  The ``parent_invariant`` flag does not need the
+    unreached cosets: the set holds every parent lattice translation and at
+    least one operation per rotation, and a field that every translation fixes
+    is periodic on the parent lattice, so one operation decides each rotation.
+    The rotations that move the child lattice are needed: without them the
+    S6 k = 0 field of Fm-3m → P2₁/n is flagged ``parent_invariant``.  The
+    seed's stabiliser order against |H| is counted on the operations that keep
+    the child lattice alone (:func:`_keeps_lattice`): the actions are compared
+    at the child cell's atoms only, so one that moves the child lattice can
+    seem to fix a field it changes.
     """
     inv = np.linalg.inv(big)
     rot_g, tran_g = _operations(_group(parent))
@@ -1423,7 +1605,10 @@ def _stabiliser_order(field: np.ndarray, actions) -> int:
     The order of the field's stabiliser in the parent group's action on the
     child cell, which the seed checks against the child group's order so that
     a seeded field keeps exactly H and no higher symmetry (Perez-Mato,
-    Orobengoa & Aroyo 2010, *Acta Cryst.* A**66**, 558).
+    Orobengoa & Aroyo 2010, *Acta Cryst.* A**66**, 558).  The fields are
+    compared at the child cell's atoms, which decides g·u = u only when g·u
+    repeats on the child lattice too: pass actions that keep that lattice
+    (:func:`_keeps_lattice`).
     """
     scale = max(float(np.abs(field).max()), 1e-300)
     return sum(1 for a in actions if float(np.abs(_act(a, field) - field).max())
@@ -1515,7 +1700,9 @@ def _from_candidate(parent, candidate, reference: str):
         raise ValueError(
             f"candidate {name}'s basis was not built from this parent ({parent.name!r}): "
             "its atoms are not this parent's images in the child cell")
-    carried = big.T @ _cell_metric(_tied_cell(parent, "parent.cell")) @ big
+    carried = big.T @ _read_parent_cell(
+        parent, takes_reference=False,
+        why="the candidate's child was built on the parent's stated cell")[0] @ big
     stated = _cell_metric(candidate.child.cell)
     drift = float(np.max(np.abs(carried - stated))) / float(np.max(np.abs(stated)))
     if drift > _RANK_TOL:
@@ -1537,9 +1724,9 @@ def _parent_cell_of(parent, child, big, small):
     parent point group, ``reference="average"``'s metric), with the parent
     group's ties and fixed angles imposed; the strains are what is left,
     G′ = Pᵀ·(G_parent + 2·L·E·L)·P (``crystallography.metric``), read off in the
-    orthonormal strain basis and held.  A child stated at its parent's metric
-    (a candidate's child, a ``magnetic_supercell`` child) has every strain at
-    exactly zero; a strained child keeps its own cell, now as strains.  The
+    orthonormal strain basis by ``metric.strain_amplitudes`` and held.  A child
+    stated at its parent's metric (a candidate's child, a ``magnetic_supercell``
+    child) has every strain at exactly zero; a strained child keeps its own cell, now as strains.  The
     child cell returned is the derived one, which the parameter table then
     reproduces to the bit.  The child's cell is read with its own group's ties
     and fixed angles imposed, as the parameter table reads it: a tied edge
@@ -1561,7 +1748,6 @@ def _parent_cell_of(parent, child, big, small):
     from ...schemas.common import Parameter
     from ...schemas.structure import Cell, ParentCell
     from .. import metric
-    from ..lattice import direct_metric_tensor
     from ..symmetry import cell_constraints, get_spacegroup
 
     names = ("a", "b", "c", "alpha", "beta", "gamma")
@@ -1580,19 +1766,13 @@ def _parent_cell_of(parent, child, big, small):
         metric.rotations_of(parent_sg),
         metric.in_parent_basis(exact, metric.rotations_of(_group(child))),
         cons.fixed_angles)
-    inv = np.linalg.inv(big)
-    g_parent = np.asarray(direct_metric_tensor(*(values[n] for n in names)), dtype=np.float64)
-    lengths = np.sqrt(np.diag(g_parent))
-    strain = (inv.T @ _cell_metric(tied) @ inv - g_parent) / (2.0 * np.outer(lengths, lengths))
-    frame = np.linalg.inv(metric._normalised_frame(cons.fixed_angles))
-    amps = np.array([metric._inner(frame, strain, e) for e in basis])
-    left = strain - (np.tensordot(amps, basis, axes=1) if len(basis) else 0.0)
-    if float(np.abs(left).max()) > _RANK_TOL:
+    amps, residual = metric.strain_amplitudes(
+        [values[n] for n in names], big, _cell_metric(tied), basis, cons.fixed_angles)
+    if residual > _RANK_TOL:
         raise ValueError(
             f"the child's cell, carried into the parent's basis, is not the parent's "
             f"metric plus a strain its group {child.space_group!r} allows (residual "
-            f"{float(np.abs(left).max()):.3g}): the cell does not have the symmetry its "
-            "group states")
+            f"{residual:.3g}): the cell does not have the symmetry its group states")
     amps[np.abs(amps) < _RANK_TOL] = 0.0
     for n in names:
         bound = getattr(parent.cell, n)
@@ -1719,7 +1899,8 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
 
     A mixed-occupancy parent site is refused (two parent atoms on one site,
     ``_reference``), as are atoms that do not pair one to one
-    (``CHILD_ATOMS_UNPAIRED``).
+    (``CHILD_ATOMS_UNPAIRED``) and a paired field the child's own modes do not
+    reach (``CHILD_FIELD_UNREACHED``).
     """
     from ...schemas.common import Parameter
     from ...schemas.structure import DistortionMode, DistortionModes
@@ -1753,7 +1934,7 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
 
     # the child's own field, paired with the reference
     positions, species, owner, reps = _child_images(child)
-    raw, partner, _ = _pair(positions, species, basis, tolerance)
+    raw, partner, margin = _pair(positions, species, basis, tolerance)
     shift = raw.mean(axis=0)
     disp = raw - shift[None, :]
 
@@ -1764,7 +1945,7 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
     amps[np.abs(amps) < _RANK_TOL] = 0.0
     fields = np.array([v for *_, v in modes]) if modes else np.zeros((0, len(ref.species), 3))
     left = disp - np.tensordot(amps, fields, axes=1)
-    _refuse_unreached(math.sqrt(max(inner(left, left), 0.0)))
+    _refuse_unreached(math.sqrt(max(inner(left, left), 0.0)), margin)
 
     # row D made concrete: the declared group carries each mode onto itself
     rot_h, tran_h = _operations(_group(child))
@@ -1789,10 +1970,17 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
     seeded: dict[str, float] = {}
     if seed > 0.0 and lead and not np.any(amps[broken]):
         n_h = len(rot_h)
+        # Only operations that keep the child lattice, its centrings included, are
+        # counted.  Any other can match at the child cell's atoms and differ in the
+        # next cell.  None that fixes the field is lost to the check: the field
+        # would then also repeat on the moved lattice, so a parent translation
+        # outside the child lattice fixes it, and that translation is counted.
+        centrings = _centrings(rot_h, tran_h)
+        kept = [a for a in actions if _keeps_lattice(a[0], centrings)]
         for direction in _generic_seed(len(lead)):
             trial = amps.copy()
             trial[lead] = seed * direction
-            if _stabiliser_order(np.tensordot(trial, fields, axes=1), actions) == n_h:
+            if _stabiliser_order(np.tensordot(trial, fields, axes=1), kept) == n_h:
                 amps = trial
                 seeded = {f"phases.0.distortion_modes.modes.{i}.amplitude": float(amps[i])
                           for i in lead}
@@ -1817,8 +2005,10 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
         i = reps[j]
         n = int(partner[i])
         xyz = np.array([_value(atom.x), _value(atom.y), _value(atom.z)])
+        # the reference image the paired displacement starts from, so origin + disp[n] is the
+        # stated position; on a skewed cell disp[n] can pass half a cell, so it comes off first
         origin = ref.child_frac[n] + shift
-        origin = origin + np.rint(xyz - origin)
+        origin = origin + np.rint(xyz - disp[n] - origin)
         base_rows.append(tuple(float(c) for c in origin))
         moved = any(np.any(v[n] != 0.0) for *_, v in modes)
         if not moved:
@@ -1930,6 +2120,121 @@ def _vary_reset_diagnostics(held) -> tuple:
 # the parent group on a stated child's amplitudes (WP-1419 C4a)
 # --------------------------------------------------------------------------
 
+class SignPatterns(Sequence):
+    """Sign patterns over the irrep blocks, each made when it is read.
+
+    ``DomainMap.representatives``: a read-only sequence of tuples of +1 and −1,
+    one sign per block in ``DomainMap.blocks``' order, like ``range`` in that
+    nothing is listed or stored.  It can be read any number of times, indexed,
+    and sliced (a slice is a ``SignPatterns`` too).  The blocks in ``free`` take
+    both signs, the last one changing fastest, and every other block is +1, so
+    a domain map gives 2^len(free) patterns.  ``tuple(patterns)`` lists them
+    all, and is what to compare with a tuple or to write as JSON: a
+    ``SignPatterns`` equals only another one with the same blocks, the same
+    ``free`` and the same patterns.  As for ``range``, ``len()`` raises
+    OverflowError at 2^63 patterns and above, where reading (either way),
+    indexing and slicing still work.
+    """
+
+    __slots__ = ("n_blocks", "free", "_numbers")
+
+    def __init__(self, n_blocks: int, free: Sequence[int], _numbers: range | None = None):
+        self.n_blocks = n_blocks
+        self.free = tuple(free)
+        self._numbers = range(2 ** len(self.free)) if _numbers is None else _numbers
+
+    def _pattern(self, number: int) -> tuple[int, ...]:
+        signs = [1] * self.n_blocks
+        for block in reversed(self.free):
+            if number & 1:
+                signs[block] = -1
+            number >>= 1
+        return tuple(signs)
+
+    def __iter__(self):
+        return map(self._pattern, self._numbers)
+
+    def __reversed__(self):
+        return map(self._pattern, reversed(self._numbers))
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return SignPatterns(self.n_blocks, self.free, self._numbers[index])
+        return self._pattern(self._numbers[index])
+
+    def __len__(self) -> int:
+        return len(self._numbers)
+
+    def __bool__(self) -> bool:
+        return bool(self._numbers)  # len() overflows at 2^63
+
+    def _key(self):
+        return self.n_blocks, self.free, self._numbers
+
+    def __eq__(self, other) -> bool:
+        return self._key() == other._key() if isinstance(other, SignPatterns) else NotImplemented
+
+    def __hash__(self) -> int:
+        return hash(self._key())
+
+    def __repr__(self) -> str:
+        r = self._numbers
+        count = r.index(r[-1]) + 1 if r else 0  # len() overflows at 2^63
+        return f"<SignPatterns: {count} over {self.n_blocks} blocks>"
+
+
+@dataclass(frozen=True, eq=False)
+class DomainMap:
+    """The parent group on a stated child's mode amplitudes, block by block.
+
+    From :meth:`AmplitudeAction.domain_map`.  ``blocks`` are the irrep blocks,
+    ``(irrep, k, isotropy_group)`` in the record's order, and ``modes[b]`` the
+    amplitude indices of block b.  ``operations`` are the parent operations
+    (R, perm) whose images of the mode fields stay in their span, and for each
+    one ``actions[g][b]`` is its matrix on block b's amplitudes (A_b ↦ M·A_b,
+    orthogonal) and ``signs[g][b]`` its sign θ_B(g), +1 or −1, where that matrix
+    is ±identity and ``None`` where it is not.
+
+    ``invariant_products`` is a basis of the products of block signs every kept
+    operation leaves unchanged, each a tuple of blocks: every domain shares
+    them, and a product of basis members is invariant too.  Only blocks whose
+    every action is ±identity enter.  ``representatives`` gives one sign
+    pattern per inequivalent block-sign class (A_b ↦ s_b·A_b), the all-+1
+    pattern first, made as it is read (:class:`SignPatterns`): their number
+    doubles with each member of ``invariant_products``, so take the first few of
+    a low-symmetry child's (``representatives[:10]``) rather than all of them.
+    The representatives partition the sign space, and are not a cover of a
+    fit's minima.  It is ``None`` where some block acts by a matrix other than
+    ±identity, ``representatives_reason`` saying which (Perez-Mato, Orobengoa &
+    Aroyo 2010, *Acta Cryst.* A**66**, 558, § 7, p. 570).
+
+    The amplitudes are the whole of what is mapped: the map neglects strain
+    (Orobengoa et al. 2009, p. 822; Perez-Mato, Orobengoa & Aroyo 2010,
+    p. 570).  Every kept operation keeps the reference cell, the parent's
+    restated in the child frame (parent-symmetric under either ``reference``),
+    but not necessarily the phase's own: where the phase's cell is strained away
+    from the operation's symmetry (LaMnO₃ restated in P2₁/m: a ≠ c under an
+    operation swapping a and c, and, once β refines, β under one reversing it),
+    the domain is the pair (R⁻ᵀ·G·R⁻¹, M·A), R = ``operations[g][0]`` and G the
+    phase's metric, and its amplitudes alone in the unchanged cell predict
+    another pattern.  ``invariant_products`` and ``representatives`` are taken
+    the same way, with the cell carried: in a cell held at such a strain, two
+    members of one class can predict different patterns, and a product every
+    cell-keeping operation leaves unchanged can be missing (LaMnO₃'s two
+    P4/mbm blocks at M: listed for Pnma, not for the same structure restated in
+    P2₁/m).
+    """
+
+    blocks: tuple[tuple[str, tuple[str, str, str], str], ...]
+    modes: tuple[tuple[int, ...], ...]
+    operations: tuple[tuple[np.ndarray, np.ndarray], ...]
+    actions: tuple[tuple[np.ndarray, ...], ...]
+    signs: tuple[tuple[int | None, ...], ...]
+    invariant_products: tuple[tuple[tuple[str, tuple[str, str, str], str], ...], ...]
+    representatives: SignPatterns | None
+    representatives_reason: str | None
+
+
 @dataclass(frozen=True, eq=False)
 class AmplitudeAction:
     """The parent group acting on a stated child's mode fields (:func:`amplitude_action`).
@@ -1942,13 +2247,18 @@ class AmplitudeAction:
     H counted the same way, and ``parent_invariant`` is the record's flag per
     mode.  An operation that changes the child lattice is left out: it maps a
     field over the child cell to one with another period, which no list of the
-    cell's atoms can hold.
+    cell's atoms can hold.  ``mode_blocks`` is each mode's irrep block,
+    ``(irrep, k, isotropy_group)`` as ``rietx.report.distortion.distortion_blocks``
+    keys it, and ``metric`` the record's reference metric in the child frame,
+    the inner product the fields are compared in.
     """
 
     fields: np.ndarray
     operations: tuple[tuple[np.ndarray, np.ndarray], ...]
     n_child: int
     parent_invariant: np.ndarray
+    mode_blocks: tuple[tuple[str, tuple[str, str, str], str], ...]
+    metric: np.ndarray
 
     def field(self, amplitudes) -> np.ndarray:
         """The displacement field Σ_ν A_ν·fields[ν] over the child cell."""
@@ -1996,6 +2306,112 @@ class AmplitudeAction:
             mean = sum(self.act(g, f) for g in stab) / len(stab)
             out[j] = float(np.abs(mean).max()) <= _RANK_TOL * scale
         return out
+
+    def domain_map(self) -> DomainMap:
+        """The parent group on the amplitude vector, block by block (:class:`DomainMap`).
+
+        Every operation g of :attr:`operations` whose images of the mode fields
+        stay in their span maps the structure of amplitudes A onto an equivalent
+        one, a domain, of amplitudes M(g)·A; M(g) is block diagonal over the
+        irrep blocks, and where each block's part is ±identity the domain is A
+        with each block's sign multiplied by θ_B(g) = ±1 (Perez-Mato, Orobengoa
+        & Aroyo 2010, *Acta Cryst.* A**66**, 558, § 7, p. 570).  M(g) is read off
+        :meth:`act` in the metric inner product, M(g)_{μν} = ⟨f_μ, g·f_ν⟩ over
+        ⟨f, f⟩.  An operation whose images leave the span is left out.  Numbers
+        only: no verdict and no threshold beyond round-off.
+
+        Displacive now.  A magnetic record needs :meth:`act` to apply the axial
+        law det(R)·R and each primed operation's time-reversal sign, and
+        :attr:`operations` to carry that sign; this method reads no field kind.
+        """
+        fields = self.fields
+        n = len(fields)
+        blocks = tuple(dict.fromkeys(self.mode_blocks))
+        modes = tuple(tuple(i for i, b in enumerate(self.mode_blocks) if b == key)
+                      for key in blocks)
+        gram = np.einsum("ani,ij,bnj->ab", fields, self.metric, fields)
+        scale = max(float(np.abs(fields).max()) if fields.size else 0.0, 1e-300)
+        kept: list[tuple[np.ndarray, np.ndarray]] = []
+        actions: list[tuple[np.ndarray, ...]] = []
+        signs: list[tuple[int | None, ...]] = []
+        for g in self.operations:
+            images = np.stack([self.act(g, f) for f in fields]) if n else fields
+            # images[ν] = Σ_μ M_{μν}·fields[μ]
+            mat = np.linalg.solve(gram, np.einsum("ani,ij,bnj->ab", fields, self.metric, images))
+            residual = images - np.einsum("ab,ani->bni", mat, fields)
+            if n and float(np.abs(residual).max()) > _RANK_TOL * scale:
+                continue  # leaves the mode space
+            inside = np.zeros((n, n), dtype=bool)
+            for idx in modes:
+                inside[np.ix_(idx, idx)] = True
+            if n and float(np.abs(mat[~inside]).max(initial=0.0)) > _RANK_TOL:
+                raise RuntimeError(
+                    "a parent operation that keeps the mode space mixes two irrep blocks; "
+                    "this is a bug")
+            parts = tuple(mat[np.ix_(idx, idx)] for idx in modes)
+            kept.append(g)
+            actions.append(parts)
+            signs.append(tuple(_block_sign(part) for part in parts))
+        return _domain_map(blocks, modes, tuple(kept), tuple(actions), tuple(signs))
+
+
+def _block_sign(part: np.ndarray) -> int | None:
+    """+1 or −1 where a block's action is ±identity to round-off, else ``None``."""
+    eye = np.eye(len(part))
+    for sign in (1, -1):
+        if float(np.abs(part - sign * eye).max()) <= _RANK_TOL:
+            return sign
+    return None
+
+
+def _gf2_rref(rows: np.ndarray) -> tuple[np.ndarray, list[int]]:
+    """Reduced row echelon form over GF(2) and its pivot columns."""
+    m = rows.copy() % 2
+    pivots: list[int] = []
+    r = 0
+    for c in range(m.shape[1]):
+        hit = np.flatnonzero(m[r:, c]) + r
+        if not hit.size:
+            continue
+        m[[r, hit[0]]] = m[[hit[0], r]]
+        for i in np.flatnonzero(m[:, c]):
+            if i != r:
+                m[i] ^= m[r]
+        pivots.append(c)
+        r += 1
+        if r == m.shape[0]:
+            break
+    return m[:r], pivots
+
+
+def _domain_map(blocks, modes, operations, actions, signs) -> DomainMap:
+    """The sign products and class representatives of a block action."""
+    sign_blocks = [j for j in range(len(blocks))
+                   if all(row[j] is not None for row in signs)]
+    rotating = [j for j in range(len(blocks)) if j not in sign_blocks]
+    # θ_B(g) = (−1)^bit: a product over a set S of blocks is invariant under every
+    # kept operation when S lies in the GF(2) null space of the bits
+    bits = np.array([[int(row[j] == -1) for j in sign_blocks] for row in signs],
+                    dtype=np.int8).reshape(len(signs), len(sign_blocks))
+    rref, pivots = _gf2_rref(bits)
+    free = [c for c in range(len(sign_blocks)) if c not in pivots]
+    products = []
+    for f in free:
+        vec = np.zeros(len(sign_blocks), dtype=np.int8)
+        vec[f] = 1
+        for row, p in zip(rref, pivots):
+            vec[p] = row[f]
+        products.append(tuple(blocks[sign_blocks[c]] for c in np.flatnonzero(vec)))
+    if rotating:
+        names = "; ".join(f"{blocks[j][0]} at k = ({', '.join(blocks[j][1])}), "
+                          f"{blocks[j][2]}, {len(modes[j])} modes" for j in rotating)
+        return DomainMap(blocks, modes, operations, actions, signs, tuple(products), None,
+                         f"block-sign classes are undefined: an operation acts on {names} "
+                         "by a matrix other than ±identity")
+    # the sign patterns are the row space of the bits; one representative per coset,
+    # the one zero on every pivot column, both signs on the free ones (all +1 first)
+    reps = SignPatterns(len(blocks), [sign_blocks[c] for c in free])
+    return DomainMap(blocks, modes, operations, actions, signs, tuple(products), reps, None)
 
 
 def amplitude_action(phase) -> AmplitudeAction:
@@ -2049,7 +2465,7 @@ def amplitude_action(phase) -> AmplitudeAction:
     seen: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
     for r, t in zip(rot_g, tran_g):
         rc = inv @ r.astype(np.float64) @ big
-        if float(np.abs(rc - np.rint(rc)).max()) > _POSITION_TOL:
+        if not _keeps_lattice(rc, np.zeros((1, 3))):  # the cell edges' lattice, no centring
             continue  # changes the child lattice
         rc = np.rint(rc)
         for lost in lost_all:
@@ -2062,7 +2478,9 @@ def amplitude_action(phase) -> AmplitudeAction:
             seen.setdefault((rc.astype(np.int64).tobytes(), perm.tobytes()), (rc, perm))
     return AmplitudeAction(
         fields=field, operations=tuple(seen.values()), n_child=len(rot_h),
-        parent_invariant=np.array([m.parent_invariant for m in record.modes], dtype=bool))
+        parent_invariant=np.array([m.parent_invariant for m in record.modes], dtype=bool),
+        mode_blocks=tuple((m.irrep, tuple(m.k), m.isotropy_group) for m in record.modes),
+        metric=metric)
 
 
 @dataclass(frozen=True, eq=False)
@@ -2114,6 +2532,28 @@ def _record_cell(phase) -> _RecordCell:
 
 
 @dataclass(frozen=True, eq=False)
+class UnsettledReading:
+    """Why :func:`fitted_reading` kept the parameters where a lattice-shifted reading exists.
+
+    ``tied`` maps a listed atom (its index in ``Phase.atoms``) with two or more images equally
+    near its reference to the lattice translations that reach them, counted as
+    ``FittedReading.shifted`` counts them (child fractions); the tuple is empty where the tie is
+    about another atom's site.  ``swapped`` lists the atoms a second pairing, as short in total,
+    would pair otherwise.  ``rebuilds`` says whether the reading that was not taken puts the
+    atoms back where the parameters do, modulo the child lattice and one uniform translation.
+    ``amplitudes``, Å, is a vector of the same crystal shorter than the parameters that is
+    itself read as it stands, followed from that reading (:func:`_standing_offer`), or ``None``
+    where none was reached.  Only nearest images are tried, so ``None`` does not say that no
+    shorter vector exists.
+    """
+
+    tied: dict[int, tuple[tuple[int, int, int], ...]]
+    swapped: tuple[int, ...]
+    rebuilds: bool
+    amplitudes: np.ndarray | None
+
+
+@dataclass(frozen=True, eq=False)
 class FittedReading:
     """A stated child's fitted structure read back onto its own modes (:func:`fitted_reading`).
 
@@ -2122,12 +2562,15 @@ class FittedReading:
     (M × M), the map an esd goes through.  Where the structure is the one the
     parameters read directly (``shifted`` empty) both are the parameters
     themselves and the identity, as given.  ``shifted`` names, per listed
-    atom (its index in ``Phase.atoms``) that some image of moved further than
-    half a cell or onto another image of its species, the lattice
-    translation in its own amplitude displacement (child fractions, rounded);
+    atom (its index in ``Phase.atoms``) that some image of moved past its
+    nearest image in the reference metric (past half a cell, on a cell with
+    orthogonal axes) or onto another image of its species, the lattice
+    translation between its own amplitude displacement and that
+    displacement's nearest image, the one the pairing took (child fractions);
     ``repaired`` those of them whose images pair with another image of their
     species.  ``largest_pair_distance`` is the longest paired move, Å in the
-    reference metric.
+    reference metric.  ``unsettled`` is set where a shifted reading exists and
+    was not taken, and says why; the parameters then stand as given.
     """
 
     amplitudes: np.ndarray
@@ -2135,6 +2578,24 @@ class FittedReading:
     shifted: dict[int, tuple[int, int, int]]
     repaired: tuple[int, ...]
     largest_pair_distance: float
+    unsettled: UnsettledReading | None = None
+
+
+def _standing_offer(phase, amps, length: float) -> np.ndarray | None:
+    """``amps``, or the reading it leads to, once :func:`fitted_reading` leaves it as it stands.
+
+    A reading drops the field's uniform translation, which can put an atom past its nearest
+    image again, so the vector is read until nothing changes.  Every step has to be shorter
+    than the one before (``length`` Å to start with), so it ends; ``None`` where one is not.
+    """
+    while float(np.linalg.norm(amps)) < length - _RESIDUAL_TOL:
+        reading = fitted_reading(phase, amps)
+        if reading.unsettled is not None:
+            return reading.unsettled.amplitudes
+        if not reading.shifted:
+            return amps
+        length, amps = float(np.linalg.norm(amps)), reading.amplitudes
+    return None
 
 
 def fitted_reading(phase, amplitudes) -> FittedReading:
@@ -2143,19 +2604,32 @@ def fitted_reading(phase, amplitudes) -> FittedReading:
     The atoms at ``base + Σ A·vectors`` are carried through the phase's own
     group to the whole child cell and paired one to one with the record's
     reference images as :func:`mode_amplitudes` pairs a child with its parent
-    (same element, minimal image, the least total distance in the reference
-    metric), and the paired field is projected on the mode fields by least
+    (same element, nearest image in the reference metric, the least total
+    distance), and the paired field is projected on the mode fields by least
     squares in the record's frozen ``reference_cell`` (Perez-Mato, Orobengoa
     & Aroyo 2010, *Acta Cryst.* A**66**, 558, eqs. 3–7).  A landing whose
     amplitudes move some atom by a lattice translation, or onto another image
-    of its species, describes the same crystal as a smaller amplitude vector,
-    and that vector is the reading.
+    of its species, can describe the same crystal as a smaller amplitude
+    vector.  That vector is the reading only where it is settled:
 
-    Whether the reading differs from the parameters is discrete, so no
-    tolerance enters it: an image paired with another image, or an image
-    whose parameter displacement exceeds its paired one by a nonzero lattice
-    vector (each component rounded to the integer it equals to round-off).
-    Where neither holds the parameters are returned unchanged.  No
+    * no paired atom has a second image equally near;
+    * no second pairing is as short in total;
+    * the decomposed amplitudes rebuild the paired field, up to one uniform
+      translation of the crystal.
+
+    Nearest images are taken atom by atom, so on a mirror or another special
+    line two are equally near by symmetry, round-off picks one, and the pick
+    can break the child's own symmetry, which its modes cannot follow.  Where
+    any of the three fails the parameters are returned unchanged and
+    ``unsettled`` says what was open; choosing is the caller's.  The three are
+    equalities of lengths to round-off, ``_RESIDUAL_TOL``.
+
+    Parameters that are themselves a shortest reading (every atom paired with
+    its own reference, no image or pairing shorter) are returned unchanged
+    with nothing open, whatever ties with them: so a vector the caller chose
+    among tied ones is read as it stands.  Otherwise the reading differs from
+    them by an image paired with another image, or by a nonzero lattice vector
+    (each component rounded to the integer it equals to round-off).  No
     tolerance refuses a pairing: a fit-close reading never aborts the fit
     it describes, and ``largest_pair_distance`` carries the longest move.
     """
@@ -2171,36 +2645,74 @@ def fitted_reading(phase, amplitudes) -> FittedReading:
     metric = _cell_metric_from(record.reference_cell)
     chol = np.linalg.cholesky(metric)
     n = len(cell.positions)
+    as_read = np.tensordot(a, cell.fields, axes=1)
+    own = np.linalg.norm(as_read @ chol, axis=1)
     field = np.zeros_like(cell.positions)
     partner = np.arange(n)
     worst = 0.0
+    stands = True
+    tied: set[int] = set()
+    swapped: set[int] = set()
     for element in sorted(set(cell.species)):
-        rows = [i for i, s in enumerate(cell.species) if s == element]
-        delta = fitted[rows][None, :, :] - cell.positions[rows][:, None, :]
-        delta -= np.rint(delta)
-        cost = np.linalg.norm(delta @ chol, axis=2)
+        rows = np.array([i for i, s in enumerate(cell.species) if s == element], dtype=np.intp)
+        delta, cost = _nearest_image(
+            fitted[rows][None, :, :] - cell.positions[rows][:, None, :], chol)
         r_idx, c_idx = linear_sum_assignment(cost)
         worst = max(worst, float(cost[r_idx, c_idx].max()))
-        for r, c in zip(r_idx, c_idx):
-            field[rows[r]] = delta[r, c]
+        slack = _RESIDUAL_TOL * len(rows)
+        stands &= bool(own[rows].sum() <= cost[r_idx, c_idx].sum() + slack)
+        # a pairing as short as this one wins once this one's pairs each cost a round-off more
+        dearer = cost.copy()
+        dearer[r_idx, c_idx] += _RESIDUAL_TOL
+        other = linear_sum_assignment(dearer)[1]
+        swapped.update(int(cell.owner[rows[c]]) for c in c_idx[other != c_idx])
+        c_idx = np.array(min(c_idx.tolist(), other.tolist()), dtype=np.intp)
+        near = _images_as_near(delta[r_idx, c_idx], cost[r_idx, c_idx], chol)
+        for r, c, others in zip(r_idx, c_idx, near):
+            # of tied images the lexicographically first, so round-off does not choose
+            images = sorted([(0, 0, 0), *others])
+            field[rows[r]] = delta[r, c] + np.array(images[0], dtype=np.float64)
             partner[rows[r]] = rows[c]
-    as_read = np.tensordot(a, cell.fields, axes=1)
+            if others:
+                tied.add(int(cell.owner[rows[c]]))
+    unchanged = FittedReading(amplitudes=a, linear_map=np.eye(len(a)), shifted={},
+                              repaired=(), largest_pair_distance=worst)
     elsewhere = partner != np.arange(n)
     translated = np.any(np.rint(as_read - field) != 0.0, axis=1)
     off = elsewhere | translated
-    if not off.any():
-        return FittedReading(amplitudes=a, linear_map=np.eye(len(a)), shifted={},
-                             repaired=(), largest_pair_distance=worst)
+    if stands or not off.any():
+        return unchanged
     gram = np.einsum("mni,ij,knj->mk", cell.fields, metric, cell.fields)
     amps = np.linalg.solve(gram, np.einsum("mni,ij,nj->m", cell.fields, metric, field))
+    left = field - np.tensordot(amps, cell.fields, axes=1)
+    left -= left.mean(axis=0)
+    rebuilds = float(np.linalg.norm(left @ chol, axis=1).max()) <= _RESIDUAL_TOL
+    disp = moved - np.asarray(record.base, dtype=np.float64)
+    nearest, dist = _nearest_image(disp, chol)
+    if tied or swapped or not rebuilds:
+        # named from the atom's own displacement, which does not depend on the pairing taken
+        near = _images_as_near(nearest, dist, chol)
+        ways = {j: tuple(sorted(tuple(int(v) for v in np.rint(disp[j] - nearest[j] - n))
+                                for n in [(0, 0, 0), *near[j]])) if near[j] else ()
+                for j in sorted(tied)}
+        return replace(unchanged, unsettled=UnsettledReading(
+            tied=ways, swapped=tuple(sorted(swapped)), rebuilds=rebuilds,
+            amplitudes=(_standing_offer(phase, amps, float(np.linalg.norm(a)))
+                        if rebuilds else None)))
     # the paired image partner[n] moves with the parameters as its own field does
     linear = np.linalg.solve(gram, np.einsum("mni,ij,knj->mk", cell.fields, metric,
                                              cell.fields[:, partner, :]))
     listed = sorted({int(j) for j in cell.owner[off]})
-    disp = moved - np.asarray(record.base, dtype=np.float64)
+    shifted: dict[int, tuple[int, int, int]] = {}
+    for j in listed:
+        # the translation the reading took, off an image paired with its own site and carried
+        # back by its rotation: a second search can take the other of two equally near images
+        at = np.flatnonzero((cell.owner == j) & translated & ~elsewhere)
+        step = (np.linalg.solve(cell.rotations[at[0]], as_read[at[0]] - field[at[0]])
+                if len(at) else disp[j] - nearest[j])
+        shifted[j] = tuple(int(v) for v in np.rint(step))
     return FittedReading(
-        amplitudes=amps, linear_map=linear,
-        shifted={j: tuple(int(v) for v in np.rint(disp[j])) for j in listed},
+        amplitudes=amps, linear_map=linear, shifted=shifted,
         repaired=tuple(sorted({int(j) for j in cell.owner[elsewhere]})),
         largest_pair_distance=worst)
 

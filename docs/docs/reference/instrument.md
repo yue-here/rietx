@@ -7,6 +7,7 @@ The [instrument parameter map](parameters-instrument.md#instrument) gives the na
 [Instrument preset fields](settings.md#instrument-preset-fields) describes each constructor argument.
 
 Every object on this page refuses a field it does not know, and checks its bounds when it is built.
+Every `Parameter` default is left to the plan (`vary=None`), and so is a bare number, unless a row says otherwise.
 
 ## Instrument
 
@@ -18,9 +19,10 @@ Every object on this page refuses a field it does not know, and checks its bound
 | `Instrument.geometry` | `Geometry` | a capillary with no aberrations | how the specimen sits in the beam |
 | `Instrument.zero_shift` | `Parameter` | 0.0 deg, unbounded | a constant 2θ offset, the one position error every geometry has |
 | `Instrument.profile` | `ProfileTCHZ` | see [Peak width](#peak-width) | the instrument's contribution to every peak's width |
-| `Instrument.background` | `BackgroundChebyshev`, `BackgroundPSpline` or `BackgroundFixedPlusChebyshev` | four Chebyshev terms, fixed at 0 | the curve under the peaks |
+| `Instrument.background` | `BackgroundChebyshev`, `BackgroundPSpline`, `BackgroundFixedPlusChebyshev` or `BackgroundManual` | four Chebyshev terms at 0 | the curve under the peaks |
 | `Instrument.extra_components` | list of `HumpComponent` and `PeakComponent` | `[]` | declared peaks added on top of the background |
 | `Instrument.peak_equations` | `list[PeakEquation]` | `[]` | a position term in the angle, added to every phase's peaks ([Peak equations](data.md#peak-equations)) |
+| `Instrument.schema_version` | `str` | the running schema version | the schema it was written under; without one, or older than 0.64, every `vary` reads as `None` |
 
 A source and a correction derived for the other radiation are refused together.
 `Geometry.surface_roughness` on a neutron source raises, because a thermal neutron beam penetrates centimetres of the specimen where an X-ray beam penetrates microns.
@@ -92,18 +94,19 @@ A file that lists a monochromator before the sample stays `None`.
 | `EmissionLine.wavelength` | `Parameter` | required | λ in Å, positive |
 | `EmissionLine.weight` | `Parameter` | 1.0, at or above 0 | intensity relative to line 0 |
 
-A bare number is accepted for the wavelength, so `EmissionLine(wavelength=1.5406)` builds a fixed one, bounded below at 1e-3 Å.
+A bare number is accepted for the wavelength, so `EmissionLine(wavelength=1.5406)` builds one bounded below at 1e-3 Å.
 Line 0's weight is locked at 1, because it is degenerate with the phase scales.
 The presets give a Kα2 line a weight of `ka2_ratio`, in [0, 1].
 Each line diffracts at its own Bragg angle, so a doublet's splitting grows with tan θ {eq}`pos-doublet` and is never a fixed 2θ offset.
 
 ### Wavelength refinement
 
-`EmissionLine.wavelength` and `NeutronSource.wavelength` are fixed by default.
+No preset plan frees `EmissionLine.wavelength` or `NeutronSource.wavelength`.
 Bragg's law {eq}`pos-bragg` fixes only the product of λ with the reciprocal cell, so on one pattern a free λ beside a free cell is an exactly flat direction.
 With the cell held, λ refines on one pattern.
 That is how a beamline's wavelength is calibrated: a standard of certified cell, such as NIST SRM 640c silicon, holds the scale the cell would otherwise trade against λ.
 A glob that would free λ beside a free cell skips λ, as a plan's stage does.
+A fit with λ set to refine beside a cell set to refine, or one its plan frees, is refused before the first stage.
 A solve that finds both free refuses, naming the degeneracy:
 
 ```python
@@ -136,12 +139,6 @@ Hold one wavelength and free at most N − 1 of N, holding the wavelength of the
 A free wavelength also needs its pattern's cell shared with a pattern whose wavelength is held.
 [How to fit several patterns of one specimen together](../guides/joint.md) shows the procedure.
 
-The rule has the same shape as the line weights.
-One member of a set is pinned to fix a scale the data cannot set, and the rest are free.
-A line weight's scale lives inside one source, so the table locks line 0.
-A wavelength's scale lives in the cell.
-Several instruments share the cell, so the check runs where the joint fit is assembled.
-
 Only line 0's wavelength can refine.
 The ratio between lines of one source is atomic physics: the Kα1/Kα2 pairs come from one column of the NIST tabulation, known to about 20 ppm.
 A secondary line's wavelength is therefore locked, as line 0's weight is.
@@ -163,6 +160,11 @@ f′ and f″ are constants of the element and the wavelength, looked up once wh
 An override key is a bare element symbol, because f′ and f″ are core-level effects.
 Near an absorption edge the table is wrong in principle, since f″ there depends on the compound.
 A wavelength inside an absorption-edge interval of the table raises, and an override lifts that refusal for its element.
+Each emission line takes f′ and f″ at its own wavelength.
+Two lines that differ by less than 0.5 % of Z, as most Kα doublets do, share one structure factor ([One structure factor per emission line](#int-per-line)).
+A Kβ line declared with `source.lines.append(rx.EmissionLine(...))` therefore scatters with its own.
+An override is one pair for every emission line, so beside a Kβ line it also holds that element's f′ and f″ equal on both.
+`RefinementResult.radiation.dispersion` records the pairs a fit used.
 `dispersion=None` declines the correction, reproduces the numbers of versions before 1.0 exactly, and reports [`DISPERSION_NEGLECTED`](diagnostics-corrections.md#dispersion_neglected).
 
 ## Neutron source
@@ -172,7 +174,7 @@ It is a class of its own because almost every field of an X-ray source has no me
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `NeutronSource.wavelength` | `Parameter` | required | λ in Å, fixed ([Wavelength refinement](#wavelength-refinement)) |
+| `NeutronSource.wavelength` | `Parameter` | required | λ in Å ([Wavelength refinement](#wavelength-refinement)) |
 | `NeutronSource.harmonics` | `list[Harmonic]` | `[]` | declared λ/n monochromator orders ([Monochromator harmonics](#monochromator-harmonics)) |
 | `NeutronSource.kind` | `"neutron_cw"` | `"neutron_cw"` | the discriminator |
 
@@ -250,10 +252,10 @@ A reflection's position comes from its d-spacing through the bank's calibration,
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `TOFSource.difc` | `Parameter` | required | the linear term in µs/Å, fixed, at least 1 |
-| `TOFSource.difa` | `Parameter` | 0, fixed | the quadratic term in µs/Å², usually small and often negative |
-| `TOFSource.tzero` | `Parameter` | 0, fixed | the constant offset in µs |
-| `TOFSource.difb` | `Parameter` | 0, fixed | GSAS-II's 1/d term, in µs·Å |
+| `TOFSource.difc` | `Parameter` | required | the linear term in µs/Å, at least 1 |
+| `TOFSource.difa` | `Parameter` | 0 | the quadratic term in µs/Å², usually small and often negative |
+| `TOFSource.tzero` | `Parameter` | 0 | the constant offset in µs |
+| `TOFSource.difb` | `Parameter` | 0 | GSAS-II's 1/d term, in µs·Å |
 | `TOFSource.two_theta_bank_deg` | `float` | required | the bank's fixed scattering angle, in (0, 180)° |
 | `TOFSource.l1_m` | `float` or `None` | `None` | primary flight path in m, a record of the file |
 | `TOFSource.l2_m` | `float` or `None` | `None` | secondary flight path in m, a record of the file |
@@ -261,7 +263,8 @@ A reflection's position comes from its d-spacing through the bank's calibration,
 | `TOFSource.incident_spectrum` | `IncidentSpectrum` | `ITYP` 0, no spectrum | the moderator spectrum the bank's data still carries |
 | `TOFSource.kind` | `"neutron_tof"` | `"neutron_tof"` | the discriminator |
 
-A bare number is accepted for each of the four constants and becomes a fixed `Parameter`, because a constant read from an instrument-parameter file is a calibration.
+A bare number is accepted for each of the four constants.
+No preset plan frees them, because a constant read from an instrument-parameter file is a calibration.
 The bank angle is a float and never refines, because it is already folded into the refined DIFC.
 
 The GSAS manual writes the offset `ZERO`, GSAS-II writes `Zero`, and Mantid writes `TZERO`.
@@ -284,7 +287,6 @@ A reader of the three-term relation would put the peaks of a GSAS-II project tha
 
 With DIFA or DIFB non-zero the relation has no useful closed-form inverse.
 `d_from_tof` iterates by successive substitution, and raises rather than return an unconverged value.
-On a real calibration, with a small DIFA against a DIFC of thousands, it converges in a few iterations.
 
 ### Time-of-flight peak shape
 
@@ -298,9 +300,9 @@ $$
 \gamma(d) = \gamma_0 + \gamma_1 d + \gamma_2 d^2 .
 $$
 
-All ten default to 0 and fixed, because an instrument-parameter file's profile is a calibration refined against a standard.
+All ten default to 0, and no preset plan frees them, because an instrument-parameter file's profile is a calibration refined against a standard.
 The three `sig` terms are variances and are bounded below at 0.
-A bare number becomes a fixed `Parameter` with the field's unit and bounds.
+A bare number becomes a `Parameter` with the field's unit and bounds.
 A stage frees them like any other parameter in a bank's table.
 The forward model evaluates them ([Time-of-flight: the back-to-back exponentials](../theory/profiles.md#time-of-flight-the-back-to-back-exponentials)).
 While every Lorentzian width is zero and held (the three `gam` terms and each phase's `lor_size` and `lor_strain`), a stage compiles the back-to-back pair convoluted with a Gaussian (GSAS type 1), and otherwise with a pseudo-Voigt (type 3).
@@ -313,7 +315,7 @@ An all-zero profile, and a σ²(d) or γ(d) that goes negative over the fitted r
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `IncidentSpectrum.itype` | `int` | 0 | the GSAS `ITYP` function number; 0 is no spectrum |
-| `IncidentSpectrum.coefficients` | `list[Parameter]` | `[]` | the file's `ICOFF` block, fixed, with the file's esds on `stderr` |
+| `IncidentSpectrum.coefficients` | `list[Parameter]` | `[]` | the file's `ICOFF` block, with the file's esds on `stderr` |
 | `IncidentSpectrum.tof_min_us` | `float` or `None` | `None` | start of the flight-time window the spectrum was fitted over, in µs |
 | `IncidentSpectrum.tof_max_us` | `float` or `None` | `None` | end of that window, in µs |
 
@@ -367,7 +369,7 @@ bt1 = Instrument.constant_wavelength_neutron(
     wavelength=1.54040, fwhm_deg=0.3, harmonics=[2])
 assert [line.wavelength.value for line in bt1.source.lines] == [1.54040, 0.77020]
 # a harmonic's λ is derived, so it is never free even when the fundamental is
-assert [line.wavelength.vary for line in bt1.source.lines] == [False, False]
+assert [line.wavelength.vary for line in bt1.source.lines] == [None, False]
 
 # general in n
 thirds = Instrument.constant_wavelength_neutron(1.54040, harmonics=[2, 3])
@@ -383,7 +385,7 @@ In the diamond structure of Si and Ge, a reflection on all-odd indices has its s
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `Harmonic.order` | `int`, ≥ 2 | none, required | n in λ/n |
-| `Harmonic.weight` | `Parameter` | 0.01, fixed, at or above 0 | intensity relative to line 0, as for any emission line |
+| `Harmonic.weight` | `Parameter` | 0.01, at or above 0 | intensity relative to line 0, as for any emission line |
 | `Harmonic.wavelength_factor` | `float` | derived | 1/n, the factor on the fundamental wavelength |
 
 The weight starts at 1 %, below every value reported for a real beamline, so the fit has to move it to reach one.
@@ -407,7 +409,7 @@ Three declarations are refused.
 
 - An `order` of 1. n = 1 is the fundamental, and a second copy of line 0 is degenerate with the phase scales.
 - A repeated order. Two lines at one wavelength with two weights for one physical component are a flat direction.
-- Any harmonic on an X-ray source. One f′ + if″ is shared across every emission line of a phase. That is exact only while f is real, and λ against λ/2 is a 100 % change in wavelength, usually with absorption edges between. On an X-ray source, declare the λ/n component as a plain `EmissionLine` with `dispersion=None`, where f = f₀ serves both lines. The refusal's message says so.
+- Any harmonic on an X-ray source. Declare the λ/n component as a plain `EmissionLine`, which takes its own f′ and f″. The refusal's message says so.
 
 Whether a monochromator passes a harmonic at all is arithmetic on its reflection.
 Cu(311) doubles to the allowed (622), so the second order passes.
@@ -486,7 +488,7 @@ A declared `mu_r` or `mu_t` is used on every source.
 
 ### Capillary offsets
 
-Both capillary offsets default to zero and fixed.
+Both capillary offsets default to zero, and no preset plan frees them.
 At a synchrotron with a crystal analyser the displacement error is eliminated, so freeing them is a deliberate act.
 Setting or freeing either without `goniometer_radius_mm` is refused, because {eq}`pos-capillary` divides by R.
 
@@ -543,112 +545,8 @@ Both shapes use the same five widths, so switching shape never changes the param
 
 ## Background
 
-Three models describe the curve under the peaks.
-The choice is about what the background is allowed to imitate.
-[Background](../concepts/parameters.md#background) explains why a background flexible enough to follow the peaks biases the displacement parameters and the scales.
-
-`Instrument.background` is a union discriminated on `kind`.
-`BackgroundChebyshev.kind`, `BackgroundPSpline.kind` and `BackgroundFixedPlusChebyshev.kind` make a saved instrument come back as the model it was.
-
-### Chebyshev polynomial
-
-`BackgroundChebyshev` is a shifted Chebyshev polynomial over the fitted range.
-`BackgroundChebyshev.coefficients` is a list of parameters, four fixed zeros by default.
-`BackgroundChebyshev.with_terms` builds n of them, free.
-`rietx.background.select_chebyshev_order` chooses the number of terms for a pattern by BIC.
-
-### P-spline
-
-`BackgroundPSpline` is a cubic spline co-refined with the structure under the second-difference penalty of {eq}`bg-penalty`.
-
-| Field | Type | Default | Meaning |
-|---|---|---|---|
-| `BackgroundPSpline.breakpoints` | `list[float]` | required | the knots in 2θ, at least two, strictly increasing |
-| `BackgroundPSpline.coefficients` | `list[Parameter]` | required | exactly `len(breakpoints) + 2` of them, for the clamped cubic basis |
-| `BackgroundPSpline.lambda_smooth` | `float` | 1.0, ≥ 0 | the penalty weight, a pure number against the data's own weight per coefficient |
-| `BackgroundPSpline.lambda_units` | `"dimensionless"` or `"intensity"` | `"dimensionless"` | `"intensity"` restores the rows of 1.5 and earlier, whose λ moved with the intensity unit |
-| `BackgroundPSpline.air_scatter` | `Parameter` or `None` | `None` | the scale of an additive 1/2θ term for the low-angle air-scatter rise |
-
-One `lambda_smooth` means the same stiffness in counts, in a normalised unit and at any step size.
-It does not make the penalty's cost independent of the counts: on a well-counted pattern with a broad hump, the default of 1 can be stiffer than the data supports ([What the pure number leaves to the counts](../theory/background.md#what-the-pure-number-leaves-to-the-counts)).
-
-The air term is absent unless you declare it, for example with `Parameter(value=1e-3, min=0.0)`, or `auto_background` does.
-`auto_background` declares it only when the pattern diagnostics report the rise.
-Absent, it has no parameter name, so no plan can free it.
-A P-spline fit without it reports [`AIR_SCATTER_UNDECLARED`](diagnostics-corrections.md#air_scatter_undeclared) when its own residual says the term would have lowered χ².
-
-`BackgroundPSpline.for_range` builds uniform knots over a 2θ range, about `knot_step_deg` apart (default 5°), with free coefficients and no air term.
-
-```python
-from rietx.schemas.instrument import BackgroundPSpline
-
-bkg = BackgroundPSpline.for_range(2.0, 40.0, knot_step_deg=5.0)
-assert len(bkg.coefficients) == len(bkg.breakpoints) + 2
-```
-
-`auto_background` sizes a model to a pattern.
-It takes the knot spacing from the amorphous-hump score, and adds the air term only where the diagnostics ask for it.
-With `kind="chebyshev"` it gives a polynomial whose order BIC chose.
-It returns a `BackgroundChoice`, which carries the model and the scores each choice was made on.
-Assign `BackgroundChoice.background` to `Instrument.background`, as in `ins.background = rx.auto_background(data).background`.
-Before 1.10 the call returned the model alone.
-
-| Field | Meaning |
-|---|---|
-| `BackgroundChoice.background` | the model, a P-spline or a Chebyshev |
-| `BackgroundChoice.kind` | `"pspline"` or `"chebyshev"` |
-| `BackgroundChoice.amorphous_hump_score`, `BackgroundChoice.hump_trigger` | the score the knot spacing was chosen on, and the trigger above which the knots are 3° apart rather than 8° |
-| `BackgroundChoice.knot_step_deg` | the knot spacing chosen, in degrees 2θ |
-| `BackgroundChoice.air_scatter_gain`, `BackgroundChoice.air_scatter_trigger` | the score the 1/(2θ) term was chosen on, and the trigger above which it is declared |
-| `BackgroundChoice.air_scatter` | whether the model carries the 1/(2θ) term |
-| `BackgroundChoice.selection` | the Chebyshev order scan: every order tried, with its BIC and Durbin-Watson d, and whether d reached the stop |
-| `BackgroundChoice.seed_level` | the count every coefficient starts at under `seed=True` |
-
-A field the kind made no choice on is `None`: the P-spline fields on a Chebyshev, `selection` on a P-spline, and `seed_level` without `seed=True`.
-
-The order scan is a `BackgroundSelection`, the same object `rietx.background.select_chebyshev_order` returns.
-
-| Field | Meaning |
-|---|---|
-| `BackgroundSelection.method` | `"chebyshev_order"`, or `"arpls_lambda"` from `rietx.background.select_arpls_lambda` |
-| `BackgroundSelection.selected` | the order chosen, the minimum-BIC order of the scan |
-| `BackgroundSelection.n_masked_channels` | the background channels the scan scored, after the peaks were masked |
-| `BackgroundSelection.scores` | one `CandidateScore` per order tried: `CandidateScore.complexity` (the order), `CandidateScore.bic` and `CandidateScore.durbin_watson` |
-| `BackgroundSelection.stopped_by_whiteness` | whether Durbin-Watson d reached the stop, 1.8, and ended the scan |
-| `BackgroundSelection.diagnostics` | `BACKGROUND_ORDER_AT_CAP` when the order is the scan's cap rather than a choice; on an arPLS scan, `BACKGROUND_SMOOTHING_AT_FLEXIBLE_END` when no strength reached the floor and the grid's most flexible end came back |
-
-### Fixed curve plus Chebyshev
-
-`BackgroundFixedPlusChebyshev` holds a fixed curve in the model and refines a polynomial on top of it.
-The curve is normally a measured blank.
-An estimated curve can be held the same way, but this is not recommended. SNIP is the measured case: a held SNIP curve takes intensity from the tails of the reflections and biases Biso high, and the background-absorption screen cannot see a held curve.
-Holding it in the model keeps the counting statistics intact, where subtracting it would not.
-
-| Field | Type | Default | Meaning |
-|---|---|---|---|
-| `BackgroundFixedPlusChebyshev.fixed_two_theta` | `list[float]` | required | the curve's 2θ values |
-| `BackgroundFixedPlusChebyshev.fixed_intensity` | `list[float]` | required | the curve, one value per 2θ |
-| `BackgroundFixedPlusChebyshev.fixed_sigma` | `list[float]` or `None` | `None` | the curve's own esds, non-negative; `None` claims nothing |
-| `BackgroundFixedPlusChebyshev.fixed_source` | `str` or `None` | `None` | where the curve came from, free text |
-| `BackgroundFixedPlusChebyshev.scale` | `Parameter` | 1.0, fixed, ≥ 0 | a multiplier on the curve as stored |
-| `BackgroundFixedPlusChebyshev.chebyshev` | `BackgroundChebyshev` | four fixed terms | the refinable polynomial on top |
-
-`BackgroundFixedPlusChebyshev.from_pattern` builds the model from a blank read with `read_pattern`.
-It takes `n_terms` (default 4, free), `vary_scale` (default `False`), `scale` (default 1.0) and `source`.
-It carries the blank's own σ where the file had one, and leaves out channels in the blank's own excluded regions.
-[How to use a measured blank as the background](../guides/blank.md) is the procedure.
-
-With `fixed_sigma` set, each channel's weight becomes σ² + s²·σ<sub>f</sub>², with s the scale, {eq}`bg-measured-weight`.
-The weight then depends on the scale, so Rwp is not comparable between fits that declare different scales.
-Compare a scan of scales under one σ.
-
-`fixed_source` separates a measurement from an estimate for anything that reads the model back.
-The CIF export calls the background measured only when it is set.
-
-A scale at its floor of 0 comes back as [`FLOOR_HIT`](diagnostics-refinement.md#floor_hit).
-A fitted channel outside the curve's 2θ range, by more than about one of its steps, is refused, naming both ranges.
-Crop the fit range, or supply a curve that covers it.
-A curve of fewer than two points, or one whose 2θ values decrease, is refused when the model compiles.
+`Instrument.background` holds one of four background models, discriminated on `kind`.
+[Background models](background.md) gives each model's fields and how to choose one.
 
 ## Extra components
 
@@ -707,7 +605,7 @@ With `all_lines` set, each emission line's image is scaled by that line's weight
 A declared peak adds no reflections, so it leaves the observation count `effective_observations` unchanged.
 A width bound at 0 is raised to the member's floor when the object is built, because each profile divides by its width.
 
-Every refinable field defaults to fixed, so a declared component is inert until a stage frees it.
+A declared component is inert until a stage frees it.
 A height or area of 0 gives the same pattern as no component at all.
 The parameters are named by place in the list, as `instrument.extra_components.0.position` is the first component's position, so a new label never moves a refined value.
 Most presets free `instrument.background.*` in their first stage, and that pattern does not reach them.

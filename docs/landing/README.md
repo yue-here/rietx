@@ -46,8 +46,8 @@ quickstart reads (below).
 
 - The last step of `pages.yml` adds Cloudflare's visit counter to every page of
   the assembled site (`docs/analytics.py`, which says why the domain is not
-  proxied). The pages here carry only the footer's sentence about it. The
-  manual's footer has none.
+  proxied). A fork's deploy skips it. The pages here carry only the footer's
+  sentence about it. The manual's footer has none.
 - A link meaning "the manual" is `https://rietx.org/docs/`, which sends the
   reader to the newest release's tree. A chapter link names its page under
   `/docs/stable/`, which is that same tree, so the page needs no edit at a

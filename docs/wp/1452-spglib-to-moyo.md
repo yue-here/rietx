@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: ⬜
 Track: The repo's own process
 Depends on: 1327, 1418, 1419 (the v1.6 magnetic PRs carry most of the call sites)
-Priority: P3 2026-11-03 — Yue set the direction (moyopy for everything, at some point) with no date; the round-trip failure that first motivated it is fixed upstream (spglib 2.8.0, now the floor)
+Priority: P3 2026-12-19 — P2's row since #2316 and #2322 (the setting a bare label names, a decision with a named user that PRs #2315 and #2323 and difference 1 wait on), down a rung: nothing here starts until the maintainer answers it. Yue set the direction (moyopy for everything, at some point) with no date
 
 ## Goal
 
@@ -96,6 +96,64 @@ acceptance test and a checklist of every magnetic golden that pins a
 spglib convention, as PRs against the migration branch once it exists.
 
 ### Inherited
+
+- **2026-12-23, from the merge round: PR #2323 merged as `f77e46d80`.** A CIF with a bare
+  two-origin symbol and no operators now reads in origin choice 1 and warns, as Yue ruled on
+  2026-12-20. Item (4) of the 2026-12-19 entry below is done, and so is that entry's "PR #2323
+  (open)". *Owed by whichever change follows it:* the warning's suggestion says CIF's newer DDLm
+  tag names are not read. PR #2474 (Mike's draft) reads them, so when it lands it drops that
+  wording and its two test cases.
+
+- **2026-12-19, from the issue triage (#2316 and #2322, a question of rule with
+  measurements): which setting a bare group label names, on every route.** This WP's
+  difference 1 ("settle which library matches the Stokes & Campbell BNS tables") is #2316's
+  question, so both issues are placed here, combined by the decision they share.
+  - **#2316.** A magnetic number (BNS, OG or UNI, through `magnetic_group(n)` or
+    `MagneticSymmetry`) resolves to spglib's database setting. For 227 of 1651 groups that is
+    not the published reference setting (Campbell, Stokes, Perez-Mato & Rodríguez-Carvajal
+    2022, *Acta Cryst.* A78, 99, SI Table S3): 218 differ by origin choice, and 9
+    orthorhombic groups by an exchange of axes, where the symbol itself reads only in the
+    published setting. Reproduced at `46aab583f` (Windows, `[dev]`): `magnetic_group("27.80")`
+    (Pc′c2′) primes `x,-y,z+1/2`, a glide normal to **b**, where Table S3 primes the glide
+    normal to **a**; `magnetic_group("227.131")` returns origin-choice-1 operators
+    (`-x+1/4,-z+1/4,-y+1/4,-1`). The reporter's evidence for the nine (11 MAGNDATA files in
+    four groups, each equal to the published generators) was not re-run. PR #2315 (open)
+    stores no identity transform for the 227 and refuses a bare number for the nine, in and
+    out of TOPAS; it changes no setting.
+  - **#2322.** A bare two-origin label means different things by route at `dce392764`:
+    origin 1 with `SPACE_GROUP_SETTING_ASSUMED` when typed into `Phase.space_group` (Rule 1),
+    origin 2 silently from a CIF with no operator loop, origin 2 for a superspace basic group
+    and `standard_setting`, origin 1 for `maximal()` and a magnetic number. The CIF row
+    reproduces at `46aab583f`: diamond in origin 1 under a bare `F d -3 m` reads as
+    `F d -3 m:2` with no diagnostic and no warning. The 218 groups of #2316 are exactly the
+    BNS numbers in the 24 two-origin types, and spglib's origin-2 Hall entry gives the
+    published setting for all 218. The reporter ran TOPAS 6 on six inputs (comment of
+    2026-12-18; not re-run here): `mag_space_group` builds the published setting for 27.80,
+    16.3, 227.131 and 48.259, with misses of 30 to 1000-fold against the other setting.
+  - **The proposal, five items.** (1) Write the rule: a phase is held in the setting it was
+    stated in, its operator list is its symmetry, and a number or symbol standing for
+    operators means the reference setting (the IUCr one for space groups, Table S3's
+    generators for magnetic groups). (2) The magnetic number route returns the reference for
+    all 1651 (#2316's option 2); saved projects keep their operators; the reporter measured
+    that mixing a reference-setting magnetic group with an origin-1 nuclear group is refused
+    before a fit in 2894 of 2902 test phases, and asks to make those refusals name the
+    origins. (3) TOPAS magnetic numbers read and written in the reference: a defect against
+    TOPAS's own table. (4) The CIF route warns as the typed route does: this is PR #2323
+    (open, Mike's); WP-1933 owns the CIF reader's setting. (5) A question: keep Rule 1 for
+    typed symbols, or move every bare two-origin label to origin 2, still warning, with the
+    resolved symbol saved. An acceptance test for (2) and (3) would ship per-group digests of
+    Table S3's closed generators in `tests/`, not the table.
+  - **What is already decided, and where it conflicts.** This WP's 2026-09-30 entry chose
+    origin choice 2 for all 24 families on both paths, "the maintainer left it to judgement".
+    DESIGN-RULES Rule 1 (ruled 2026-11-21, WP-2006 § Rulings 23) keeps origin 1 for a bare
+    typed symbol and warns. The tree follows Rule 1 on the typed route only.
+  - **Decision owed, not taken here.** Items (1) and (5) are Yue's: they reach non-magnetic
+    fits and would amend his Rule 1 ruling. Items (2) and (3) are on the magnetic path, which
+    is Mike's under #1075, but (5)'s answer decides whether a typed `"227"` and `"227.131"`
+    end in two origins, so the four are brought to Yue together. The digests in `tests/` are
+    a data question for Yue; the triage's lean is that they may ship, since `tests/` is not
+    the wheel and a digest of a closed operator set does not reproduce the table. Item (3)
+    is a defect fix whatever (5) decides, since it only matches TOPAS's own table.
 
 - **2026-12-01, from WP-2323: spgrep 0.9.0 depends on moyopy, not spglib**, so
   every `[dev]` environment already installs moyopy (MIT OR Apache-2.0), and
@@ -256,6 +314,42 @@ spglib convention, as PRs against the migration branch once it exists.
 - Issue #426 and the maintainer's reply of 2026-09-23.
 
 ## Handover log
+
+- **2026-12-20** — Yue ruled the origin a CIF route takes (given in a ghostshift close-out
+  session; pointer in [rulings.md](../rulings.md) § Promoted, beside Rule 1). The question: a
+  CIF names a two-origin group by a bare symbol, with no operator loop and no Hall symbol.
+  Today the reader takes origin 2 in silence, where a typed symbol takes origin 1 and warns.
+  Three options were put: (a) the CIF route moves to origin 1 and warns, as Rule 1 says;
+  (b) amend Rule 1 so a CIF's bare symbol takes origin 2 and warns, while a typed one keeps
+  origin 1; (c) refuse a bare two-origin symbol in a CIF with no operators. Yue answered
+  "(a)". Rule 1 covers the CIF route as written, and its text does not change. For this
+  route the 2026-09-30 choice of origin 2 no longer holds.
+  - PR #2323 (Mike's, open) carries the code change. It warns today and keeps origin 2; a
+    review posted on it on 2026-12-20 asks for origin 1. WP-1933's task C-e (one resolver
+    for a bare symbol) follows the same answer.
+  - Still open: items (1) to (3) of the 2026-12-19 proposal, and the other routes #2322
+    lists (a superspace basic group and `standard_setting` at origin 2). The ruling was given
+    for the CIF route, so it is not widened to them (rulings.md, 2026-11-22). Recorded in
+    PR #2428; no code changed.
+
+- **2026-12-20** — one sub-question of #2316 settled (ghostshift runner, decision-funnel
+  batch). Mike asked whether `tests/` may hold, per magnetic space group, a digest of the
+  closed generator set in Campbell et al. 2022's Table S3, so a test can check rietx's
+  magnetic settings against the published ones without the table in the repository. No
+  trigger holds: Mike's areas are the magnetic path's physics, names and audit rows, and
+  test-data policy is not among them.
+  - **Settled by Claude under `tests/data/README.md`'s convention for a public file with no
+    redistribution licence, checked blind: yes, digests in `tests/`.** That convention
+    already commits a sha256 per such file (`tests/local_data.py`), and a digest holds none
+    of the table's content. `tests/` ships in neither the wheel nor the sdist. Two
+    conditions: the table's source is registered in `tests/local_data.py` by URL and sha256,
+    and the script that rebuilds the digests from it is committed, so a mismatch traces to
+    its group. If the supplement carries an open licence, the table itself is committed
+    instead, as with the COD file. The blind checker picked the same, as a lean, and added
+    both conditions. Alternatives weighed: a test against the table fetched at test time,
+    which always skips in CI and so verifies nothing on a push; no such test.
+  - The main question of #2316 and #2322, which origin a bare two-origin symbol names, still
+    waits on the maintainer.
 
 - **2026-11-03** — Yue's direction ruling folded in (Context's first
   paragraph, the Priority line and a new first task, the inventory). The

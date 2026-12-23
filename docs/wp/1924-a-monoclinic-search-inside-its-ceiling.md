@@ -1,9 +1,8 @@
 # WP-1924 — A monoclinic search stays inside its ceiling and its memory
 
-Milestone: unscheduled · Status: 🔄 2026-12-07 — memory bounded, stops honoured; the scheduling re-measure (2026-11-03) led to the share rule, accepted 2026-11-17 and built in #1700; open: the two items in `### Inherited` that arrived after (the caps' benchmark rows, WP-2238; trial_error's in-loop dedup and the time share, WP-2110)
+Milestone: unscheduled · Status: ✅ 2026-12-17 — memory bounded, stops honoured, the share rule built in #1700; the last work merged in PRs #1373 and #2049. Two follow-ups moved at the close: the caps' benchmark rows and #780's orthorhombic acceptance to WP-2007, trial_error's unguarded in-loop dedup to WP-2383
 Track: A long run is not one fit
 Depends on: 1959 (the grid compiled, this WP's last task); 1520 soft (the same units' leaf cost)
-Priority: P2 2026-10-08 — a defect that fires wrongly: a declared ceiling overrun and a multi-GB peak on a clean 61-line monoclinic pattern, with the workaround of capping the volume and the systems by hand; the reporter's 9 GB and 25.8 GB are the reason it is not P3
 
 ## Goal
 
@@ -60,55 +59,6 @@ The reporter's figures, not re-run here: the 2026-10-30 pattern is private and g
 
 **The scheduling question after WP-1959** (2026-10-14). At load ~3 the grid cost 57 s of CPU, not the Profile's 157 s (load 110-180). WP-1959 compiled the box test and refused boxes outside the obliquity bound, and on #780 dichotomy now returns the cell at an 8 s CPU ceiling. svd still never starts under such ceilings, because dichotomy holds the whole ceiling until its unit completes, so the run's candidate has no second finder and cannot reach `high`. The reporter's 2026-10-14 measurements (numpy grid, before WP-1959) put the starvation in the per-unit budget equalling the run's ceiling, and propose capping each (engine × system) unit at a share of `total_budget_seconds` (per-engine thirds, or the 30 s slice, which behaved the same on ten lists). A d cut and fewer driving lines left dichotomy's grid unchanged (273 871 survivors under every rule). Two follow-ups they placed outside this WP: the consensus list's 12-cell cap can drop a cell its only finder ranks first (devitrite, COD 1535730), and trial_error's monoclinic unit reached 9.2 GB on glutaric acid-isonicotinamide Form II (COD 1567181). *Superseded in part 2026-11-03* (the re-measure, handover entry of that date): with the unit budget at the ceiling, dichotomy holds it only when the truth's system is searched alone; over all seven systems svd's orthorhombic unit holds it and the run reaches no monoclinic unit. The two follow-ups are #1375 and #1376.
 
-### Inherited
-
-- **2026-11-16, from [2007](2007-indexing-codes-constants-and-gates.md) (part 1, PR #1591): the
-  default-mode benchmark this WP owed.** `python -m tests.bethanechol_benchmark`, whole protocol, on
-  `bc77a934e` (a shared Linux x86_64 workstation, one pinned core, Python 3.12): default **−3** (Bb, E, F
-  rank 1; Db rank 2), manual −2, global −5 over 20 runs, ceiling +8, 3735 s. Against the 2026-10-13
-  default −6 on the same machine class it is no worse, so this WP's 2026-10-31 verdict stands. It was
-  not alone: the machine carried load 12-23 from other sessions, another bethanechol run until about 12:35Z
-  and a test suite, and the budgets are wall-clock, so a quiet machine can only find more.
-
-- 2026-12-05, from the run that fixed #1374's nightly row (PR #2047, merged
-  as `d7e84cac6`). That run read svd's orthorhombic unit at 43.5 s of CPU
-  under a 30 s budget with the share disabled, and filed it as an overrun.
-  Re-measured on `d7e84cac6` (macOS arm64, `[dev]`, CPU clock, one BLAS
-  thread), the 43.5 s is a double count. svd's retry shares its unit's
-  `Budget`, so `svd.<system>.trim.seconds` is the unit's clock since it
-  started and already holds `svd.<system>.seconds`. On #1374's CASES
-  monoclinic list over all seven systems, 30 s ceiling, share disabled: the
-  ladder read 15.8 s, the retry's clock 27.7 s, and the unit's measured CPU
-  27.7 s. `test_1374_cases_monoclinic_all_systems_finds_the_cell` sums the
-  two clocks per unit, which gives 43.5. The unit alone on the same list
-  keeps its budget: 10.26 s of CPU against 10 s, and 30.11 s against 30 s.
-  svd reads its budget once per volume rung and once per perturbation round,
-  200 trials apart at orthorhombic (Coelho's N₁). The longest gap was 0.67 s
-  of CPU at 10 s and 0.92 s at 30 s, and 1.4-1.5 s under a load average of
-  82. So svd meets the Goal's "within one unit's slice". What is wrong is the
-  test's sum. Its `max < ceiling / 2` assertion still separates the two
-  rules, since 27.7 s exceeds 15 s. On a core where the orthorhombic ladder
-  finishes inside its 10 s share and finds nothing, the retry runs to the
-  share and the sum reads up to twice the unit's clock. By that arithmetic,
-  not observed, the row fails wrongly on a core 1.5 to 3 times faster than
-  this Mac. `test_acceptance_indexing._clock_cut` compares each clock with
-  the budget on its own, which is right for a cumulative clock. Probes:
-  `~/.cache/ghostshift/rietx/file-svd-deadline/`.
-- 2026-11-29, from WP-2238: `MAX_HARVEST` and `MAX_GRID_BYTES` are search heuristics
-  under `generality.md` § The rule ("A search heuristic closes on a benchmark"), so the
-  judge's `holds` can approve them in place of the maintainer. Neither passes yet. Each
-  needs a benchmark row: how often each cap fires on cases with known cells, what it saves,
-  a synthetic case that reaches it, and whether the benchmark chose the value (held-out
-  cases if so). The approval dates now on both rows have no ruling text behind them, only
-  this WP's handover lines.
-- 2026-11-16, from WP-2110 (PR #1586, merged 2026-12-05 as `2c44e57e7`), for
-  the time share. On bethanechol set F in manual mode, a trial_error unit on a
-  600 s CPU budget read 617 s. Its in-loop dedup (`len(found) > 2000`, once
-  per base) ran on every base, on up to 17 000 raw candidates, and kept 4 980
-  distinct ones. That step reads no budget, so one base's dedup is a stretch
-  the per-`_score` read cannot cut. Measured on a Linux x86-64 workstation,
-  with `--cpu-clock`. WP-2110's `MAX_SEEN` does not bound `found`.
-
 ## Non-goals
 
 - Shrinking the metric box to buy speed (`indexing/CLAUDE.md`).
@@ -147,6 +97,24 @@ The reporter's figures, not re-run here: the 2026-10-30 pattern is private and g
 - WP-1508, WP-1509, WP-1519 (the unit replay harness), WP-1520.
 
 ## Handover log
+
+### 2026-12-17 — closed; the two late follow-ups go to open owners
+
+A monoclinic search now stays inside its declared ceiling and inside a memory bound on a laptop, and every task this WP set has landed. What kept it open after 2026-12-07 was two notes that reached `### Inherited` after the work was done. Neither is a defect against this WP's Goal, and both now sit with an open WP that will act on them. The caps' missing benchmark rows go to WP-2007, which tiers indexing's constants. So does the maintainer's open question on dichotomy's orthorhombic acceptance, which keeps issue #780 open. trial_error's in-loop dedup, which reads no budget, goes to a new WP-2383. Nothing in the package changed.
+
+*Done.* (Close only, a ghostshift runner on Windows 11; one PR with WP-1950's close, PR #2355.)
+- Premises checked against `origin/main` at `6c39c8298`. All fourteen tasks are ticked. PRs #1373, #1700 and #2049 have merged.
+- `### Inherited` pruned and deleted, and the `Priority:` line with it (P2, a defect that fires wrongly; not P1, so no release is owed).
+  - The 2026-11-16 bethanechol default-mode run (from WP-2007) was consumed. It is this WP's verdict that the default ranking is no worse (2026-12-07 entry).
+  - The 2026-12-05 svd double count was consumed by the clock-reading task (PR #2049).
+  - The 2026-11-29 note from WP-2238 (`MAX_HARVEST` and `MAX_GRID_BYTES` need a benchmark row before the judge's `holds` can approve them) moved to WP-2007's `### Inherited`. WP-2238 had forwarded it here, so it was not WP-2238's to take back. WP-2007's open tier task is where a row's approval is dated.
+  - The 2026-11-16 note from WP-2110 (trial_error's dedup at `len(found) > 2000` reads no budget; one unit read 617 s on a 600 s budget) could not go back to WP-2110, which closed on 2026-12-05. No open WP owns trial_error's budget reads: WP-1520 owns its leaf cost, and WP-2007 fences engine changes out. So it is filed as WP-2383. Re-checked at `6c39c8298`: `trial_error.py` line 472 still dedups with no budget read.
+- The orthorhombic-acceptance question from § Unbounded routes (6 402 lattices accepted in 300 s, best M₂₀ 6.18 against 2243 for the truth) joins WP-2007's note. The acceptance rests on `SearchSpec.miss_budget` and `dichotomy.ACCEPT_SPACING_FRAC`, and both are constants that WP tiers.
+- Narrative moved to `docs/milestones/v1.15.md`. PR #1373 merged on 2026-12-13 with no milestone entry, because the WP stayed open. So v1.14 holds none.
+
+*Not run.* No engine, test or package file changed, so the acceptance's `repro_780` line and its pytest lines were not re-run. The 2026-10-31 and 2026-11-03 entries ran them on the trees that changed the engines.
+
+*Next.* None in this WP. WP-2007 for the caps' rows and the acceptance question. WP-2383 for the dedup's budget read. WP-2112 for #1375.
 
 ### 2026-12-07 — the record brought up to date; the WP stays open
 

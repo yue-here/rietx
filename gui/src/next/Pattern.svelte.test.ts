@@ -164,15 +164,39 @@ describe("‹ › while zoomed (row 49)", () => {
     await frames();
     expect(button("Scroll right").disabled).toBe(true);
   });
+
+  // Yue, 2026-12-17: "in line with the tick labels and sit at the left and
+  // right edge of the plot … it shouldn't sit outside the plot"
+  it("sit inside the plot area's two edges, in line with the tick labels", async () => {
+    await draw();
+    chartMade.fig.setX(15, 20);
+    flushSync();
+    await frames();
+    // the stub's plot area starts at the host's left and is 100 px wide
+    expect(button("Scroll left").style.left).toBe("0px");
+    expect(button("Scroll right").style.left).toBe("72px");
+    expect(button("Scroll left").style.top).toBe(button("Scroll right").style.top);
+  });
+
+  it("blank a tick label only under a shown button", async () => {
+    const { panCovered } = await import("./pattern");
+    const at = [3, 20, 50, 85, 97];
+    const chars = [2, 2, 2, 2, 2];
+    expect(panCovered(at, chars, 100, { left: true, right: true }, 28, 6.6))
+      .toEqual([true, true, false, true, true]);
+    expect(panCovered(at, chars, 100, { left: false, right: true }, 28, 6.6))
+      .toEqual([false, false, false, true, true]);
+    expect(panCovered(at, chars, 100, { left: false, right: false }, 28, 6.6).some(Boolean)).toBe(false);
+  });
 });
 
 describe("the empty state (row 54)", () => {
-  it("offers Refine in its one line", async () => {
+  it("offers Run plan in its one line", async () => {
     fetchCurves = async () => { throw new ApiError(409, { error: { code: "NO_RESULT", message: "none" } }); };
     const onrefine = vi.fn();
     await draw({ onrefine });
     const refine = [...document.querySelectorAll<HTMLButtonElement>(".empty button")]
-      .find((b) => b.textContent === "Refine")!;
+      .find((b) => b.textContent === "Run plan")!;
     expect(refine.disabled).toBe(false);
     refine.click();
     expect(onrefine).toHaveBeenCalledTimes(1);

@@ -48,8 +48,8 @@ would replace a measurement with an assumption.
 Every tie is recorded as a `set_tie` history node and restored by a checkout, so
 a constrained protocol replays as one. Symmetry outranks a user tie: a
 cell axis the space group already ties and a coordinate behind its site-symmetry
-direction are refused by name rather than silently ignored. A `lebail`/`pawley`
-mode-fixed path is refused too, because the mode already fixes it.
+direction are refused by name rather than silently ignored. A path a `lebail` or
+`pawley` fit holds fixed is accepted, and the tie acts in the next Rietveld fit.
 
 ## Step 12 — the esd trio
 

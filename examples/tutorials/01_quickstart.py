@@ -74,7 +74,7 @@ diag
 # The CIF has atoms too. A Pawley fit ignores them.
 # [`rx.Instrument.bragg_brentano`](https://rietx.org/docs/stable/reference/instrument.html#constructors) builds a laboratory instrument for Cu Kα radiation.
 #
-# The background is a six-term [Chebyshev polynomial](https://rietx.org/docs/stable/reference/instrument.html#chebyshev-polynomial).
+# The background is a six-term [Chebyshev polynomial](https://rietx.org/docs/stable/reference/background.html#chebyshev-polynomial).
 # Its constant term starts at the 5th percentile of the counts, and its other five terms at zero.
 # The plots below draw that start, so you can see where the background begins.
 # On this pattern a start at zero ends at the same fit.

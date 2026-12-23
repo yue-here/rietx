@@ -100,9 +100,12 @@ import json
 import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import rietx as rx
+from rietx.joint import JointRefinement
+from rietx.optimize import blocked, statistics
 from rietx.schemas.common import Parameter as P
 from rietx.schemas.instrument import BackgroundChebyshev, Dispersion
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
@@ -218,18 +221,37 @@ def neutron_axial():
     return _fit("neutron", axial=True)
 
 
-@pytest.fixture(scope="module")
-def joint():
+class _Probe(JointRefinement):
+    """Keeps the last stage's solver outcome, which the result does not carry."""
+
+    def _build_result(self, models, outcome, *args, **kwargs):
+        self.outcome_ = outcome
+        return super()._build_result(models, outcome, *args, **kwargs)
+
+
+def _joint(layout: str | None = None):
     """Both histograms, one structure, the X-ray λ held and the neutron one
     freed in a final stage with the cell and coordinates it trades against
-    (the protocol of ``test_acceptance_wavelength.py``)."""
+    (the protocol of ``test_acceptance_wavelength.py``).  ``layout`` forces
+    the joint Jacobian dense or blocked (``blocked.set_layout``); ``None`` is
+    the size rule, which puts this 3 MiB fit on the dense side.  Returns the
+    result and the last solve's outcome, which records the layout."""
     data = [rx.read_pattern(GPX, scan=0), rx.read_pattern(GPX, scan=1)]
     plan = _plan([Stage("wavelength", [
         "pattern.0.instrument.source.lines.0.wavelength",
         "phases.*.cell.*", "phases.*.atoms.*.dof.*"])])
-    return rx.refine_joint(data, _single_crystal_structure(),
-                           [_neutron(data[0]), _xray(data[1])], plan=plan,
-                           two_theta_limits=[NEUTRON_LIMITS, XRAY_LIMITS])
+    ref = _Probe(_single_crystal_structure(), [_neutron(data[0]), _xray(data[1])])
+    was = blocked.set_layout(layout)
+    try:
+        result = ref.fit(data, plan=plan, two_theta_limits=[NEUTRON_LIMITS, XRAY_LIMITS])
+    finally:
+        blocked.set_layout(was)
+    return result, ref.outcome_
+
+
+@pytest.fixture(scope="module")
+def joint():
+    return _joint()[0]
 
 
 def _path(key: str) -> str:
@@ -330,3 +352,40 @@ def test_the_joint_fit_finds_the_wavelength_hill_back_calculated(joint):
     print(f"joint λ_N {row.value:.5f}({row.stderr:.1e}) against [{lo:.5f}, {hi:.5f}]")
     assert lo <= row.value <= hi
     assert row.value - LAMBDA_NEUTRON > 10.0 * row.stderr
+
+
+def test_the_blocked_joint_solve_lands_on_the_dense_answer(joint):
+    """WP-2017 group D: ``blocked.DENSE_JACOBIAN_MAX_BYTES`` only chooses how a
+    joint solve holds its Jacobian, assembled dense or in per-pattern blocks.
+    Forced each way, this two-radiation fit lands on one answer: every free
+    parameter within 0.01 esd of the other arm (the bar of
+    ``test_parametric_series.py``'s synthetic library), the esds to 1e-3
+    relative, the same diagnostics.  Measured 5e-8 esd, esds 7e-9 relative,
+    Rwp 2.4e-13 relative and 97 evaluations in each arm (macOS arm64,
+    ``[dev]``); the LaB6 and CuCr2O4 ramps read 2.9e-5 and 7.1e-8 esd
+    (``docs/wp/2017-batch/group_d_summary.md``).
+
+    The claim holds where no direction sits near the pseudo-inverse cut: the
+    blocked path cuts per block, so near it the two can discard different
+    directions (``blocked``'s module docstring).  So the margin is asserted
+    too, on the dense arm's equilibrated normal matrix: its smallest
+    eigenvalue read 5.0e11 times the cut."""
+    dense, dense_out = _joint("dense")
+    block, block_out = _joint("blocked")
+    assert (dense_out.jacobian_layout, block_out.jacobian_layout) == ("dense", "blocked")
+    lam = np.abs(statistics.equilibrated_eigen(dense_out.jac).lam)
+    assert lam.min() > 1e6 * statistics.PINV_RCOND * lam.max(), "a direction sits near the cut"
+    assert dense.status == block.status == "converged"
+    # the size rule's arm is the dense one, so the fixture is this test's dense arm
+    assert joint.statistics.rwp == dense.statistics.rwp
+    rows = {p.path: p for p in block.parameters}
+    measured = [p for p in dense.parameters if p.stderr]
+    assert {p.path for p in measured} == {p.path for p in block.parameters if p.stderr}
+    for p in measured:
+        q = rows[p.path]
+        assert abs(q.value - p.value) <= 0.01 * max(p.stderr, q.stderr), p.path
+        assert q.stderr == pytest.approx(p.stderr, rel=1e-3), p.path
+    assert {d.code for d in block.diagnostics} == {d.code for d in dense.diagnostics}
+    assert block.statistics.rwp == pytest.approx(dense.statistics.rwp, rel=1e-9)
+    for h, name in enumerate(("neutron", "xray")):
+        _plot(block.for_pattern(h), f"pbso4_round_robin_joint_blocked_{name}")

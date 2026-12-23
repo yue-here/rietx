@@ -170,7 +170,9 @@ Three decisions went to the maintainer before the piece that needs them. The fir
   piece 3 asked for the go-ahead in its WP. Ruled required on 2026-11-09, the mechanism left to
   Claude; WP-2208 built it, merged 2026-11-11 in PR #1520.
 - A background drawn through points the user places. rietx has no such background type; a new
-  one is a stored-format change.
+  one is a stored-format change. Asked for again on 2026-12-17. The maintainer answered the first
+  brief that day (held or refinable points, curved by default); the second brief, on the curves,
+  is in [WP-2382](../wp/2382-a-background-drawn-through-points-the-user-places.md).
 - A text file kept beside the project, which the maintainer deferred to the port on 2026-11-07.
 
 ### Owed to the port

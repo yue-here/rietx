@@ -1,4 +1,5 @@
 name: nightly
+run-name: nightly${{ inputs.scope && inputs.scope != 'all' && format(' ({0})', inputs.scope) || '' }}
 
 # Everything the per-push gate leaves out, once a night.  Until WP-1003's
 # visibility flip this was two workflows on a free-tier budget — weekly.yml
@@ -18,10 +19,8 @@ name: nightly
 #   and the only CI run of the SMILES tests that need RDKit (WP-1813).
 # * `middle` is the fast suite on Python 3.12 and on 3.13, which left ci.yml's
 #   per-push matrix (WP-1547).  A break on a middle version alone shows here,
-#   and these two jobs and `windows` are the release gate (docs/RELEASING.md
-#   step 4).  `full` is not, though it runs 3.13 too: it was red on 27 of 60
-#   nightlies to 2026-10-10, each stretch one acceptance test failing on
-#   every version, and a 3.13 break would hide inside it.
+#   and these two jobs, `windows` and `full` are the release gate
+#   (docs/RELEASING.md step 4; `full` since WP-2413).
 # * `windows` backs the OS classifier row (WP-1002 measured the fast suite
 #   green there after real fixes, guarded by tests/test_portability.py) and
 #   is the pre-upload gate for any release claiming Windows.
@@ -29,8 +28,16 @@ name: nightly
 #   capture machine, and close is all it gets — it reports the golden
 #   comparison and fails only if the goldens skip (see that step's comment).
 #   The fast suite only: the slow acceptance is already covered on Linux.
+# * `frozen` freezes one fit with the PyInstaller hook rietx ships, on
+#   Linux and Windows, the only run of that hook anywhere (WP-2384).
 # * `torch` is an independent opinion in the Jacobian-agreement matrix
 #   (WP-0408), not a supported runtime.
+#
+# `scope` picks the jobs of a dispatched run (WP-2413).  `slow` is `full` alone,
+# which slow-due.yml starts on main after a merge.  `branch` is `full` and
+# `windows`, which a session that changed the package starts on its own branch at
+# the handover.  Those two jobs found every change-caused red from 2026-11-01 to
+# 12-21, and the runners are shared with every pull request's CI.
 
 on:
   schedule:
@@ -42,6 +49,11 @@ on:
         description: "Run the full suite (incl. slow acceptance) on macOS — a release check, or after a change to the peak chain"
         type: boolean
         default: false
+      scope:
+        description: "all: every job; slow: the slow suite; branch: the slow suite and Windows"
+        type: choice
+        options: [all, slow, branch]
+        default: all
 
 env:
   MPLBACKEND: Agg
@@ -96,6 +108,7 @@ jobs:
 
   middle:
     name: fast suite (Linux, Python ${{ matrix.python }})
+    if: ${{ !inputs.scope || inputs.scope == 'all' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -121,6 +134,7 @@ jobs:
 
   windows:
     name: fast suite (Windows)
+    if: ${{ inputs.scope != 'slow' }}
     runs-on: windows-latest
     # raised from 45 (WP-2036): the same suite ran 17-25 min and 40-45 min on
     # runners a few hours apart, 2.2x slower at every point of the timeline
@@ -145,8 +159,57 @@ jobs:
       - name: Fast suite
         run: .venv/Scripts/python -m pytest -n auto --dist loadgroup -m "not slow"
 
+  frozen:
+    name: frozen one-fit (${{ matrix.os }})
+    if: ${{ !inputs.scope || inputs.scope == 'all' }}
+    # rietx ships a PyInstaller hook (src/rietx/__pyinstaller/, WP-1950), and
+    # this job is the only thing that runs it. It builds the wheel, installs
+    # it and PyInstaller into a clean venv (the wheel, never -e, since the
+    # wheel is what an application installs), freezes tests/frozen_fit.py, and runs the frozen app from an empty
+    # directory with RIETX_RUNS_DIR set. The script exits non-zero unless the
+    # compiled kernels ran, the provenance stamps the version this venv
+    # installed, and the one run landed under that root (WP-2384, issue #1651).
+    # PyInstaller is unpinned, as an application freezing rietx today would
+    # install it; the log names the version.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Build the wheel
+        run: uv build --wheel -o dist
+      - name: Install the wheel and PyInstaller into a clean venv
+        run: |
+          uv venv freeze-env --python 3.13
+          uv pip install --python freeze-env dist/rietx-*.whl pyinstaller
+          if [ "$RUNNER_OS" = Windows ]; then bin=freeze-env/Scripts; exe=.exe; else bin=freeze-env/bin; exe=; fi
+          echo "BIN=$bin" >> "$GITHUB_ENV"
+          echo "EXE=$exe" >> "$GITHUB_ENV"
+          "$bin/python" -c "import importlib.metadata as m; print('rietx', m.version('rietx'), 'pyinstaller', m.version('pyinstaller'))"
+      - name: Freeze tests/frozen_fit.py
+        run: |
+          "$BIN/pyinstaller" --noconfirm --onedir --name frozen_fit \
+            --distpath "$RUNNER_TEMP/app" --workpath "$RUNNER_TEMP/build" \
+            --specpath "$RUNNER_TEMP/spec" tests/frozen_fit.py
+          du -sh "$RUNNER_TEMP/app/frozen_fit"
+      - name: Run the frozen fit from an empty directory
+        run: |
+          version=$("$BIN/python" -c "import importlib.metadata as m; print(m.version('rietx'))")
+          mkdir "$RUNNER_TEMP/work" "$RUNNER_TEMP/runs"
+          cd "$RUNNER_TEMP/work"
+          RIETX_RUNS_DIR="$RUNNER_TEMP/runs" "$RUNNER_TEMP/app/frozen_fit/frozen_fit$EXE" \
+            --expect-version "$version"
+
   macos:
     name: macOS (goldens' capture platform)
+    if: ${{ !inputs.scope || inputs.scope == 'all' }}
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
@@ -216,6 +279,7 @@ jobs:
     # in CI and the Apple-GPU evidence for the WP-0403 fp32-column policy stays
     # maintainer-machine-only.  Do not read this job green as "MPS verified".
     name: torch agreement matrix (experimental)
+    if: ${{ !inputs.scope || inputs.scope == 'all' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     continue-on-error: true

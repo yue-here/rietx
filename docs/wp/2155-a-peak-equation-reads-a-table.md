@@ -147,6 +147,21 @@ B3 as XPASS, and `pytest -m today` still passes.
 
 ## Handover log
 
+- **2026-12-22** — The three names were probed on fresh agents, and nothing separates the
+  spellings. The names still wait on the maintainer (decision funnel, PR #2468, a ghostshift
+  runner, docs only).
+  - *Measured.* Four fresh Sonnet agents read a short script without the manual. Two saw
+    `rx.Table1D` with `G(two_theta)`, and two saw `rx.LookupTable` with `table(G, two_theta)`.
+    All four took G for the user's own table, gave the linearly interpolated value at a point
+    between nodes, expected the end value to hold outside the range, wrote a nested call
+    correctly and said that nothing in the table refines. Four readings of one script are a
+    check for a gross misreading and cannot rank the spellings.
+  - *What all four could not see in the script:* the interpolation rule, the out-of-range rule
+    and the units.
+  - *Practice outside diffraction* (documentation read): Modelica `CombiTable1D`, astropy
+    `Tabular1D`. No diffraction program uses either name.
+  *Next.* Unchanged: the maintainer rules on the names (task 2).
+
 - **2026-12-13** — recorded by a bookkeeping PR (#2217). The table call is on `main`: Yue
   merged PR #2147 on 2026-12-11 (`2dcebc7d7`). The merge carried one commit made after the
   2026-12-09 entry, `97cb4e623`, a steward's regeneration of the skill's generated API index

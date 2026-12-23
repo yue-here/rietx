@@ -41,7 +41,11 @@ second item leaves it the same way or not at all.
   2026-11-04. He takes the design decisions on what the package does on a magnetic fit:
   physics, defaults, diagnostics, names, reader output and magCIF reading. His rulings read
   "Ruled by Mike". Yue keeps anything that reaches a non-magnetic fit, releases, stored
-  formats and deletions.
+  formats and deletions. On 2026-12-20 Yue answered "mike signs off magnetic" when asked
+  whether Mike's dated approval covers magnetic-path audit rows, as it covers distortion-mode
+  rows below. So the dated `approved` and the tier on a magnetic-path `rietx._audit` row are
+  Mike's too. The question came from PR #2335, which dates two magnetic refusal thresholds by
+  his rulings. Yue gave the answer in a ghostshift close-out session.
 - **The distortion-mode work is Mike's too.** Yue, 2026-11-21: "let mike own the
   distortion modes work". It covers 1419's child structure refined on its mode amplitudes,
   with `distortion_candidates`, `Phase.parent_cell`, `RefinementResult.distortion_totals`

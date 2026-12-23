@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import fnmatch
+import io
 import math
 import os
 import re
@@ -16,9 +17,10 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime
+from functools import wraps
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
@@ -30,9 +32,9 @@ if TYPE_CHECKING:
     from .schemas.results import QuantitativePhaseAnalysis, Statistics
     from .schemas.suggest import SuggestionResult
 
-from . import runs
+from . import _writer, runs
 from ._about import DIST_NAME
-from ._nearmiss import check_choice, did_you_mean
+from ._nearmiss import check_choice, did_you_mean, refuse_retired
 from .backend.api import backend_dtype_note
 from .background.diagnostics import (
     STEPS_PER_FWHM_MIN,
@@ -58,8 +60,10 @@ from .crystallography.twins import (
     carry_restraints,
     carry_state_constraints,
     coordinate_snapshot,
+    entry_moves,
     merge_site_twins,
     numbering_moves,
+    renumber_entry,
     restraint_images_moved,
     restraint_images_moved_message,
     restraints_dropped_message,
@@ -128,6 +132,7 @@ from .optimize.least_squares import (
     rechart_outcome,
     run_least_squares,
     stationary_columns,
+    strain_cone_outside,
 )
 from .optimize.qpa import (
     LINEAR_ATTENUATION_BY_SOURCE,
@@ -150,12 +155,14 @@ from .optimize.statistics import (
 )
 from .params.multi import _unscoped
 from .params.vector import (
+    _ROTATION_PATH,
     CELL_SAFETY_ANGLE_DEG,
     CELL_SAFETY_FRACTION,
     VAR_PREFIX,
     AffineTie,
     ParameterTable,
     _cell_parameter_name,
+    _follows_not_held,
     _is_wavelength,
     _tie_text,
     cell_window,
@@ -234,14 +241,17 @@ from .schemas.results import (
 )
 from .schemas.sequential import _rejected
 from .schemas.structure import Phase, Structure
-from .strategy.refit import REFIT_MODES, _collapse
+from .strategy.refit import RETIRED_FIT_KEYWORDS, _all_at_once, _collapse, check_staged
 from .strategy.staged import (
     CLOSING_STAGE_NAME,
     CORRELATION_GUARD,
+    PLAN_INFO,
     PLAN_PRESETS,
+    STRAIN_SEED_PPM,
     RefinementPlan,
     Stage,
     check_guards,
+    plan_from_flags,
     refit_later,
     resolve_plan,
 )
@@ -463,8 +473,10 @@ def mode_fixed_path(path: str, mode: "Mode | Sequence[Mode]") -> bool:
 
 def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None,
                    mode: "Mode | Sequence[Mode]",
-                   blocked, reach, owned, origin, carried, path: str | None = None,
-                   lo: float | None = None, hi: float | None = None) -> ParameterRow:
+                   blocked, reach, owned, origin, carried, setting: bool | None,
+                   path: str | None = None,
+                   lo: float | None = None, hi: float | None = None,
+                   value: float | None = None) -> ParameterRow:
     """The one place an ``Entry`` becomes a :class:`ParameterRow` (WP-2028).
 
     ``Refinement.parameters`` and ``JointRefinement.parameters`` both
@@ -474,12 +486,19 @@ def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None,
     added to ``Entry`` alone fails ``ParameterRow`` (``extra="forbid"``) in the
     first call rather than reading as an empty answer.  The keywords are what a
     joint fit respells: ``path``, ``tie`` (its sources under the joint result's
-    paths), and ``lo``/``hi`` (a shared row's intersected window).
+    paths), ``lo``/``hi`` (a shared row's intersected window) and ``value``
+    (a shared size in the column's unit).
+
+    ``vary`` is the row's refine setting (``ParameterTable.setting``,
+    WP-2341), and ``free`` is the entry's own ``vary``: whether the row is free
+    in the working table now (D4(a)).
     """
     kw = {f.name: getattr(e, f.name) for f in dataclasses.fields(e)}
     kw.update(
+        vary=setting, free=e.vary,
         path=e.path if path is None else path,
         lo=e.lo if lo is None else lo, hi=e.hi if hi is None else hi,
+        value=e.value if value is None else value,
         tie=tie, esd=esd,
         mode_fixed=(mode_fixed_column(reach[e.path], mode)
                     if e.path in reach else mode_fixed_path(e.path, mode)),
@@ -526,6 +545,57 @@ def mode_fixed_column(reached: list[str], mode: "Mode | Sequence[Mode]") -> bool
     return bool(moved) and all(mode_fixed_path(p, mode) for p in moved)
 
 
+def _refuse_rows_on_held_values(structure: Structure, table: ParameterTable,
+                                pmodes: "Sequence[Mode]", stages: "Sequence[Stage]"
+                                ) -> None:
+    """Refuse a structure-level restraint (WP-1942) that reads a value this
+    Rietveld run force-fixes on a phase drawn from no structure (WP-2321).
+
+    A phase with ``intensities="pawley"`` keeps the scale and atoms it was
+    given, so a row on them pulls the other phases toward those numbers.  What
+    counts is whether the run refines anything the value follows: a scale that
+    another phase shares, or that is tied to one ``stages`` (or ``table``) frees,
+    moves with the data and its row is kept.  A variable that drives only a held
+    value is as held as the value.  Asked of the whole run before it starts, so
+    that a row only a later stage applies stops it with nothing moved.
+    """
+    if not (structure.restraints
+            and any(s.restraint_weight_scale > 0.0 for s in stages)):
+        return
+    reach = table.entry_reach()
+    # what each stage leaves free: its ``turn_off`` runs after its ``turn_on``,
+    # and leaves a row set to refine free (WP-2341)
+    wanted = set(table.would_free(table.paths_with_setting(True)))
+    freed = {p for s in stages for p in (*table.free_paths, *table.would_free(s.turn_on))
+             if p in wanted
+             or not any(fnmatch.fnmatchcase(p, g) for g in s.turn_off or ())}
+    for k, r in enumerate(structure.restraints):
+        if not r.weight > 0.0:
+            continue
+        for path, c in r.terms:
+            if c == 0.0:
+                continue
+            sources = [s for s, moved in reach.items() if s != path and path in moved
+                       ] or [path]
+            fixed = [s for s in sources if mode_fixed_column(reach.get(s, [s]), pmodes)]
+            held = [p for p in (path, *(p for s in fixed for p in reach.get(s, [s])))
+                    if mode_fixed_path(p, pmodes)]
+            if not held or freed.intersection(sources).difference(fixed):
+                continue
+            ip = int(_PHASE_PATH.match(held[0]).group(1))
+            phase = structure.phases[ip]
+            raise ValueError(
+                f"linear restraint {k} names {path}, which this fit holds where "
+                f"it was given: phase {ip} ({phase.name!r}) has "
+                f"intensities={phase.intensities!r}, so its intensities do not "
+                f"come from its structure, and the row would pull the other "
+                f"phases toward that number. Remove the row "
+                f"(ref.structure.restraints), or, if the phase's atoms are a "
+                f"known structure, fit it from them: replace the phase with "
+                f"phase.model_copy(update={{'intensities': 'structure', "
+                f"'extracted_intensities': None}})")
+
+
 @dataclasses.dataclass(frozen=True)
 class _StageHold:
     """What one stage held, and what it let go again (WP-1301).
@@ -559,10 +629,18 @@ class _StageHold:
     #: ``StageResult.fixed`` (WP-2208), riding here for the same reason: the
     #: paths the stage's ``turn_off`` fixed, decided before the solve
     fixed: list[str] = dataclasses.field(default_factory=list)
+    #: ``StageResult.kept_by_setting`` and ``.fixed_by_mode`` (WP-2341),
+    #: riding here for the same reason: decided before the solve
+    kept_by_setting: list[str] = dataclasses.field(default_factory=list)
+    fixed_by_mode: list[str] = dataclasses.field(default_factory=list)
     #: ``StageResult.seeded`` (WP-1930), riding here for the same reason:
     #: decided before the solve, and unrecoverable after it, when the seeded
     #: row has moved.  ``Stage.seed``'s rows and ``Stage.strain_seed``'s.
     seeded: dict[str, float] = dataclasses.field(default_factory=dict)
+    #: ``StageResult.strain_start_moved`` (WP-2018 C12), riding here for the
+    #: same reason: each DOF of a Stephens block the stage moved onto the
+    #: isotropic ray, at the value the block held when the stage first moved it
+    strain_start_moved: dict[str, float] = dataclasses.field(default_factory=dict)
     #: one :class:`CellReset`, ``(path, solved_value, start_value)``, for
     #: every free cell parameter :func:`reset_cell_runaway` put back this
     #: stage, after either solve — empty on every stage that never leaves the
@@ -684,6 +762,20 @@ def _pawley_relayout(model: CompiledModel,
     A column whose group at the answer differs (joined, left or changed
     partners) or whose peak crossed the data's edge was restrained for a
     peak the model no longer draws there.
+
+    Groups of two phases' columns (``PawleyBlock.cross_groups``) are not
+    read.  They are flagged and never restrained
+    (``CompiledModel.build_pawley_restraint`` takes ``groups`` and
+    ``off_data`` alone), so a change in them cannot move the answer a
+    re-solve is for.  Since WP-2062 the same holds for a phase's own groups
+    at the default overlap weight, ``PAWLEY_OVERLAP_LAMBDA`` = 0, which
+    builds no group rows; only the off-data ridge then binds.  Whether a
+    re-solve on a group change alone still pays there is WP-2317's open
+    measurement.  They reach only the report (``PAWLEY_OVERLAP_UNRESOLVED``
+    and ``PawleyBlock.group_sum_stderr``), which reads them as the stage
+    compiled them.  Nor is the layout read again at the re-solve's own
+    answer: the stage solves once more and never a third time (R10, ruled
+    2026-12-02).
     """
     if start is None:
         return 0
@@ -890,7 +982,7 @@ def _unsupported_phase_paths(model: AnyCompiledModel, table: ParameterTable,
 
     Every currently free structural path, not only the ones this stage turned
     on: staging is cumulative, so a cell freed two stages ago is still refining
-    against nothing, and the ``refit="single"`` collapse — one stage carrying
+    against nothing, and a re-fit's collapse — one stage carrying
     the whole plan — is exactly the shape the ramp that motivated this ran.
 
     ``support`` is the significance vector when a caller has already measured
@@ -969,7 +1061,7 @@ def _lineless_phases(model: CompiledModel) -> set[int]:
 
 def _restrained_scale_phases(model: CompiledModel,
                              table: ParameterTable) -> set[int]:
-    """The phases whose ``scale`` a caller's ``ValueRestraint`` pulls: its row
+    """The phases whose ``scale`` a caller's ``ValueRestraint`` or ``LinearRestraint`` pulls: its row
     gives the scale a column even with no line in range, so the WP-1958 hold
     leaves that scale to the restraint (its fraction stays absent all the
     same, the value being the caller's target and not the data's).
@@ -988,12 +1080,19 @@ def _restrained_scale_phases(model: CompiledModel,
     reach = table.entry_reach()
     out: set[int] = set()
     for it in items:
-        path = getattr(it, "path", None)
-        if not path or not getattr(it, "weight", 1.0) > 0.0:
+        # a value row names one path, a linear row (WP-1942) several: a row
+        # reaches a scale through any term whose coefficient is nonzero
+        paths = ((getattr(it, "path", None),) if not hasattr(it, "paths")
+                 else tuple(p for p, c in zip(it.paths, it.coefficients,
+                                              strict=True) if c != 0.0))
+        if not getattr(it, "weight", 1.0) > 0.0:
             continue
-        for name in (path, *reach.get(path, ())):
-            if (m := _SCALE_PATH.match(name)):
-                out.add(int(m.group(1)))
+        for path in paths:
+            if not path:
+                continue
+            for name in (path, *reach.get(path, ())):
+                if (m := _SCALE_PATH.match(name)):
+                    out.add(int(m.group(1)))
     return out
 
 
@@ -1655,14 +1754,42 @@ def _onto_flat_meridian(model: CompiledModel, values: dict[str, float],
 
 
 def _flat_moment_scan(model: CompiledModel, table: ParameterTable,
-                      candidates: list[str] | None = None
+                      candidates: list[str] | None = None, *,
+                      through_variables: bool = True
                       ) -> tuple[list[str], dict[str, np.ndarray]]:
     """:func:`_flat_moment_paths`, with the flat axis of every site whose
     flat direction is a combination (#599) — ``{site base: axis}``, the axis
     in the site's frame coefficients — for :func:`_hold_flat_moments`, which
-    turns the moment onto it before holding."""
-    paths = [p for p in (table.free_paths if candidates is None else candidates)
-             if _MOMENT_DOF.match(p) and not p.endswith(".dof0")]
+    turns the moment onto it before holding.
+
+    **Columns, read through their reach** (WP-1342, the #1576 Q6 hold fix,
+    ruled by Mike 2026-11-18).  The answer is the *columns* to hold, and a
+    column is asked about by what it moves (:meth:`ParameterTable.entry_reach`,
+    which answers for a held candidate too), never by its name, so a caller's
+    ``vars.X`` driving an angle is seen.  WP-1342's three rules: a column is
+    a direction column only when **all** it moves is moment angles, and flat
+    only when every one of them is; a **variable is dropped** from its own
+    reach before the test, since the forward model never reads one; and the
+    record takes the column, its reach beside it (:func:`_hold_flat_moments`).
+    Before, a ``vars.phi`` tied to the azimuth hid the combination: nothing
+    was held, the polar angle came back "stationary" on #599 at the truth's
+    10.2° from [111], and the report named nothing unmeasured (the #1576 Q6 ruling).
+
+    ``through_variables=False`` is the joint path's reading, by name, until
+    its turn and records write through a variable as this path's do
+    (:func:`_angle_writes`); a variable is then invisible here, as before.
+    """
+    reach = table.entry_reach() if through_variables else {}
+
+    def moved(column: str) -> list[str]:
+        return [p for p in reach.get(column, [column]) if not is_variable_path(p)]
+
+    def is_angle(p: str) -> bool:
+        return bool(_MOMENT_DOF.match(p)) and not p.endswith(".dof0")
+
+    pool = list(table.free_paths if candidates is None else candidates)
+    columns = {c: m for c in pool if (m := moved(c)) and all(map(is_angle, m))}
+    paths = list(dict.fromkeys(p for m in columns.values() for p in m))
     if not paths:
         return [], {}
     values = table.decode(table.x0())
@@ -1690,31 +1817,256 @@ def _flat_moment_scan(model: CompiledModel, table: ParameterTable,
             response(path, sign * MOMENT_PROBE_ANGLE_RAD)
             <= MOMENT_DIRECTION_SUPPORT * scale for sign in (1.0, -1.0))
 
-    flat = [p for p in paths if column_flat(p)]
-    # The combination (#599): a site whose two angles are both live — free,
-    # or asked about — and neither flat on its own.  "Live" rather than
-    # "asked about", because the release question passes only the held
-    # azimuth, and whether it is still flat depends on the polar angle being
-    # free beside it; one angle the caller holds already breaks the
+    flat_paths = {p for p in paths if column_flat(p)}
+    flat = [c for c, m in columns.items() if all(p in flat_paths for p in m)]
+    # The combination (#599): a site whose two angles are both live — moved
+    # by a free column or asked about — and neither flat on its own.  "Live"
+    # rather than "asked about", because the release question passes only the
+    # held azimuth, and whether it is still flat depends on the polar angle
+    # being free beside it; one angle the caller holds already breaks the
     # combination, and the per-column answer above is then the whole answer.
-    live = set(table.free_paths) | set(paths)
+    live = {p for c in (*table.free_paths, *pool) for p in moved(c)}
     axes: dict[str, np.ndarray] = {}
     for base in dict.fromkeys(p.rsplit(".", 1)[0] for p in paths):
         polar, azimuth = f"{base}.dof1", f"{base}.dof2"
         if (polar not in live or azimuth not in live
-                or polar in flat or azimuth in flat
+                or polar in flat_paths or azimuth in flat_paths
                 or (polar not in paths and column_flat(polar))):
             continue
         axis = _flat_rotation_axis(model, values, base)
         if axis is None:
             continue
         axes[base] = axis
-        # the azimuth, always: :func:`_hold_flat_moments` turns the moment
-        # until the azimuth *is* the flat rotation, and a release asked after
-        # it finds the moment still on that meridian
-        if azimuth in paths:
-            flat.append(azimuth)
+        # the azimuth's column, always: :func:`_hold_flat_moments` turns the
+        # moment until the azimuth *is* the flat rotation, and a release asked
+        # after it finds the moment still on that meridian.  A column moving
+        # the azimuth and anything else is not held ("all, never any"): the
+        # stationary-angle test's own guard then reads the rotation as free.
+        # Nor is one whose turn cannot be written (review of #2271, item 2):
+        # the hold and the turn read one test (:func:`_angle_source`), and a
+        # polar angle no single entry sets would leave the azimuth held
+        # unturned, #599's trap, unless the axis is the pole and no turn is
+        # needed.
+        writable = (_angle_source(table, polar, reach) is not None
+                    or _axis_is_pole(axis))
+        column = ((_azimuth_column(table, base, reach) if writable else None)
+                  if through_variables else azimuth)
+        if column in columns and column not in flat:
+            flat.append(column)
     return flat, axes
+
+
+def _angle_source(table: ParameterTable, path: str,
+                  reach: dict[str, list[str]] | None = None
+                  ) -> tuple[str, float, float] | None:
+    """The one entry that sets a moment angle, as ``(source, c, const)`` with
+    ``angle = c·source + const``, or ``None`` where no single entry does.
+
+    The one test of "this entry drives the angle" that the hold
+    (:func:`_azimuth_column`) and the turn (:func:`_angle_writes`) both read
+    (review of #2271, item 2), so the hold never holds a column the turn
+    cannot write through.  An untied angle is its own source.  A tied one is
+    read through its **flattened** tie, as :meth:`ParameterTable.entry_reach`
+    is, so a chain ``angle ← vars.phi ← vars.psi`` resolves to ``vars.psi``:
+    the source is the one untied entry left with a nonzero coefficient, and
+    only when it moves nothing else a model reads (variables dropped,
+    WP-1342), so writing it moves only the moment.
+    """
+    reach = table.entry_reach() if reach is None else reach
+    if path not in reach:
+        return None
+    by_path = {e.path: e for e in table.entries}
+    e = by_path[path]
+    if e.tie is None:
+        return path, 1.0, 0.0
+    terms, const = table._flatten(e.tie, (path,))
+    summed: dict[int, float] = {}
+    for j, coeff in terms:
+        summed[j] = summed.get(j, 0.0) + coeff
+    live = [(j, c) for j, c in summed.items() if c != 0.0]
+    if len(live) != 1:
+        return None
+    source, coeff = table.entries[live[0][0]].path, live[0][1]
+    if [p for p in reach.get(source, [source]) if not is_variable_path(p)] != [path]:
+        return None
+    return source, coeff, const
+
+
+def _axis_is_pole(axis: np.ndarray) -> bool:
+    """Whether a flat axis is the frame's polar row, where the azimuth is the
+    flat rotation already and :func:`_onto_flat_meridian` has nothing to turn
+    (its own test, the in-plane normal's length)."""
+    u = np.asarray(axis, dtype=np.float64)
+    pole = np.array([0.0, 0.0, 1.0])
+    return bool(np.linalg.norm(pole - float(pole @ u) * u) <= 1e-9)
+
+
+def _azimuth_column(table: ParameterTable, base: str,
+                    reach: dict[str, list[str]] | None = None) -> str | None:
+    """The entry whose column moves a site's azimuth and nothing else a
+    model reads (WP-1342), or ``None``: the azimuth itself when nothing
+    drives it, else the one entry that drives it — a caller's ``vars.X`` —
+    when that entry moves no other model path (:func:`_angle_source`)."""
+    source = _angle_source(table, f"{base}.dof2", reach)
+    return None if source is None else source[0]
+
+
+def _angle_writes(table: ParameterTable, targets: dict[str, float]
+                  ) -> dict[str, float] | None:
+    """The entry values that put each moment angle in ``targets`` at its
+    target, or ``None`` where one cannot be written.
+
+    Each angle is written through its :func:`_angle_source`: an untied angle
+    as itself, a tied one through the one untied entry its flattened tie
+    reads — the #599 turn of an angle a caller's ``vars.X`` drives (#1576
+    Q6), a chain of variables included — when that entry moves nothing else
+    a model reads, so the turn moves only the moment.  Anything else
+    declines, and the caller leaves the site unturned.
+    """
+    reach = table.entry_reach()
+    writes: dict[str, float] = {}
+    for path, target in targets.items():
+        found = _angle_source(table, path, reach)
+        if found is None:
+            return None
+        source, coeff, const = found
+        writes[source] = (target - const) / coeff
+    return writes
+
+
+#: |u × s| above which a site's flat rotation moves its moment direction s at a
+#: stationary-angle round's point (#1576 Q6): the guard's floor
+#: (:func:`_flat_rotation_checks`).  On the axis the rotation does nothing,
+#: and a column moving the moment by less than this share of its own turn is
+#: one the stationary test itself calls vanished, so the value is that
+#: test's response floor, :data:`MOMENT_DIRECTION_SUPPORT`, read as a share
+#: of the rotation rather than of the pattern.  Measured on the R-3m:R #599
+#: fixture: 7.0e-9 to 9.2e-9 on every verdict on [111], 0.3 to 0.68 at every
+#: wrong one (with simulated NiO on R-3m:R).
+FLAT_ROTATION_MOVE_FLOOR = MOMENT_DIRECTION_SUPPORT
+
+#: How far below 1 the overlap may read and the flat rotation still count as
+#: lying in the free angles' span (#1576 Q6, ruled "overlap = 1 to roundoff").
+#: The overlap is a geometric 0-or-1 quantity: with both angles of a site
+#: free their tangents span the whole tangent plane, which holds every
+#: rotation's tangent, so it is 1 to the roundoff of a 3 × 2 SVD; with the
+#: azimuth held after the hold's turn it is the polar tangent's share of the
+#: flat rotation, 0 at the turned point.  Measured: every wrong verdict
+#: 1 − overlap ≤ 1.4e-13 (#599 and simulated NiO on R-3m:R); every right one
+#: overlap ≤ 0.594.  A cut at 0.5 fired on 5 of 12
+#: right verdicts on simulated NiO at 90° to the axis.
+FLAT_ROTATION_SPAN_TOL = 1e-9
+
+
+def _angle_tangents(theta: float, phi: float) -> dict[str, np.ndarray]:
+    """∂s/∂θ and ∂s/∂φ of :func:`_direction` — the polar and azimuth
+    columns' own motion of the unit direction on the coefficient sphere."""
+    ct, st = math.cos(theta), math.sin(theta)
+    cp, sp = math.cos(phi), math.sin(phi)
+    return {"dof1": np.array([ct * cp, ct * sp, -st]),
+            "dof2": np.array([-st * sp, st * cp, 0.0])}
+
+
+def _flat_rotation_checks(model: CompiledModel, table: ParameterTable,
+                          x: np.ndarray, tests):
+    """The stationary-angle test's own flat-rotation guard (#1576 Q6, ruled by
+    Mike 2026-11-18): ``tests`` with :attr:`MomentAngleTest.flat_rotation`
+    filled on every round that passed.
+
+    The test reads a vanishing column as a direction the pattern is even
+    about.  On a uniaxial site whose flat rotation (Shirane, G., 1959, *Acta
+    Cryst.* **12**, 282) lies in the
+    span of the free angles, a column also vanishes where sliding along that
+    rotation is tangent to the cone about the axis: the trap of #599, 27.84°
+    from [111], which the hold's turn removes.  The hold acts only on angles
+    the stage frees, so a caller's hold, ``turn_off``, a plan leaving the
+    azimuth out, or a variable driving an angle reach the test with the
+    rotation still free (measured on five caller paths for the ruling).
+
+    At each passing round's point (its ``stationary_at``, the rest at ``x``),
+    for each three-DOF site the round's columns move: the hold's own probe
+    (:func:`_flat_rotation_axis`) finds the axis u; ``sin_psi`` is |u × s|;
+    ``overlap`` is the unit tangent u × s / |u × s| projected on the span of
+    the free columns' own tangents, each Σ c·∂s/∂angle over the site's two
+    angles with c the column's coefficient on the angle
+    (:meth:`ParameterTable.local_jacobian`), so a ``vars.X`` counts, and one
+    column driving both angles counts once, along the combination it moves
+    ("all, never any", WP-1342).  It fires when ``sin_psi`` exceeds
+    :data:`FLAT_ROTATION_MOVE_FLOOR` and the overlap is within
+    :data:`FLAT_ROTATION_SPAN_TOL` of 1.  A site with no flat axis is left
+    out of the list.
+
+    Nothing here moves a value, an esd or the covariance: the round stays
+    zeroed, and its profile intervals are computed as before.  The record is
+    what ``MOMENT_ANGLE_FLAT_ROTATION`` and the moment's note read.
+    """
+    from .schemas.results import FlatRotationCheck
+
+    if not tests or not any(t.zeroed for t in tests):
+        return tests
+    free = list(table.free_paths)
+    index = {p: i for i, p in enumerate(free)}
+    reach = table.column_reach()
+
+    def angles_moved(column: str) -> list[str]:
+        return [p for p in reach.get(column, [column])
+                if not is_variable_path(p) and _MOMENT_DOF.match(p)
+                and not p.endswith(".dof0")]
+
+    mover: dict[str, str] = {}
+    for column in free:
+        for p in angles_moved(column):
+            mover.setdefault(p, column)
+    frames = table.moment_frames()
+    row = {e.path: i for i, e in enumerate(table.entries)}
+    out = list(tests)
+    for i, test in enumerate(tests):
+        if not test.zeroed:
+            continue
+        xs = np.array(np.asarray(x)[:len(free)], dtype=np.float64)
+        for p, v in test.stationary_at.items():
+            if p in index:
+                xs[index[p]] = v
+        values = table.decode(xs)
+        # ∂ entry / ∂ column at the round's point, one row per angle below
+        jac = table.local_jacobian(xs).tocsr()
+        bases = dict.fromkeys(p.rsplit(".", 1)[0] for c in test.paths
+                              for p in angles_moved(c))
+        checks = []
+        for base in bases:
+            polar, azimuth = f"{base}.dof1", f"{base}.dof2"
+            if polar not in values or azimuth not in values:
+                continue
+            axis = _flat_rotation_axis(model, values, base)
+            if axis is None:
+                continue
+            s = _direction(values[polar], values[azimuth])
+            move = np.cross(axis, s)
+            sin_psi = float(np.linalg.norm(move))
+            tangents = _angle_tangents(values[polar], values[azimuth])
+            # one tangent per free column, from its coefficients on the
+            # site's two angles ("all, never any", WP-1342; review of #2271,
+            # item 4): a column driving both angles moves the moment along
+            # one combination of their tangents, never along both
+            column_tangents = (
+                np.outer(jac[row[polar]].toarray().ravel(), tangents["dof1"])
+                + np.outer(jac[row[azimuth]].toarray().ravel(), tangents["dof2"]))
+            span = [t for t in column_tangents if np.any(t)]
+            overlap = 0.0
+            if span and sin_psi > 0.0:
+                u, sv, _ = lapack.svd(np.column_stack(span),
+                                      full_matrices=False)
+                basis = u[:, sv > 1e-12 * float(sv.max())]
+                overlap = float(np.linalg.norm(basis.T @ (move / sin_psi)))
+            checks.append(FlatRotationCheck(
+                site=_site(base),
+                axis=_axis_in_crystal_axes(axis, frames[_site(base)]),
+                sin_psi=sin_psi, overlap=overlap,
+                angles={polar: mover.get(polar), azimuth: mover.get(azimuth)},
+                fired=bool(sin_psi > FLAT_ROTATION_MOVE_FLOOR
+                           and 1.0 - overlap <= FLAT_ROTATION_SPAN_TOL)))
+        out[i] = test.model_copy(update={"flat_rotation": checks})
+    return out
 
 
 def _flat_moment_paths(model: CompiledModel, table: ParameterTable,
@@ -1779,18 +2131,39 @@ def _turn_onto_meridians(model: CompiledModel, table: ParameterTable,
         angles = _onto_flat_meridian(model, values, base, axis)
         if angles is None:
             continue
-        by_path[f"{base}.dof1"].value, by_path[f"{base}.dof2"].value = angles
+        # through a caller's variable where one drives an angle (#1576 Q6),
+        # declined where the write would move anything but the moment
+        writes = _angle_writes(table, dict(zip((f"{base}.dof1", f"{base}.dof2"),
+                                               angles, strict=True)))
+        if writes is None:
+            continue
+        for path, value in writes.items():
+            by_path[path].value = value
         turned[_site(base)] = _axis_in_crystal_axes(axis, frames[_site(base)])
     table.refresh_ties()
     return turned
 
 
 def _asks_moment_angle(free_paths: Iterable[str],
-                       moment_held: Iterable[str]) -> bool:
+                       moment_held: Iterable[str],
+                       reach: dict[str, list[str]] | None = None) -> bool:
     """Whether a stage's answer asks a moment-direction question: a moment
-    angle DOF free, or held by the moment hold."""
+    angle DOF free, or held by the moment hold.
+
+    With ``reach`` (:meth:`ParameterTable.entry_reach`) each column is read
+    by what it moves, variables dropped, as :func:`_flat_moment_scan` reads
+    it (WP-1342; review of #2271, item 3): a site whose angles are driven by
+    ``vars.theta`` and ``vars.phi`` has no angle *name* free or held, yet the
+    hold holds ``vars.phi`` and the answer asks about it.  Without it, the
+    names, as the joint path reads them (``through_variables=False``).
+    """
+    def moved(column: str) -> list[str]:
+        if reach is None:
+            return [column]
+        return [p for p in reach.get(column, [column]) if not is_variable_path(p)]
+
     return any(_MOMENT_DOF.match(p) and not p.endswith(".dof0")
-               for p in (*free_paths, *moment_held))
+               for c in (*free_paths, *moment_held) for p in moved(c))
 
 
 def _reframe_at_answer(model: CompiledModel, table: ParameterTable,
@@ -1821,7 +2194,7 @@ def _reframe_at_answer(model: CompiledModel, table: ParameterTable,
     orthogonal, tetragonal, hexagonal or cubic cell, and a stage that holds
     its angles, is bit-identical.  Returns the atom base paths reframed.
     """
-    if not _asks_moment_angle(table.free_paths, moment_held):
+    if not _asks_moment_angle(table.free_paths, moment_held, table.entry_reach()):
         return []
     moved = table.reframe_moments_at_values()
     if moved:
@@ -1840,23 +2213,67 @@ def _axis_in_crystal_axes(axis: np.ndarray, frame: np.ndarray) -> list[float]:
     return [float(c) for c in np.asarray(axis) @ np.asarray(frame)]
 
 
+def _axes_across_frames(axes: dict[str, np.ndarray],
+                        before: tuple[Mapping[str, np.ndarray], Mapping[str, float]],
+                        after: tuple[Mapping[str, np.ndarray], Mapping[str, float]]
+                        ) -> dict[str, np.ndarray]:
+    """Frame-coefficient axes taken in one frame, restated in another.
+
+    ``before`` and ``after`` are each ``(moment_frames(), decoded values)``.
+    A flat axis is a lattice direction (the [111] a rhombohedral cell is
+    uniaxial about), and a frame-coefficient vector names it only in the frame
+    it was taken in.  So a site whose frame was rebuilt between the scan and
+    the turn (a restore that put its cell back,
+    :meth:`ParameterTable.restore_stage_start`) has its axis carried across as
+    that lattice direction: crystal-axis components divided by the old cell's
+    lengths, multiplied by the new cell's, solved on the new frame's rows and
+    normalised there (the frame is orthonormal in the unit metric of the cell
+    it was built at).  Not the crystal-axis components alone, since those are
+    components on unit vectors and move with the lengths: a supercell's
+    lengths follow its parent's angle, and on NiO's R-3m:R child a restore
+    that moved the child's α by 6e-3° moved b and c by 4e-5 relative, the
+    components by 3e-5, and a turn about that axis missed the flat-direction
+    floor.  A site whose frame did not change keeps its axis as it was, bit
+    for bit.
+    """
+    frames0, values0 = before
+    frames1, values1 = after
+    out: dict[str, np.ndarray] = {}
+    for base, axis in axes.items():
+        site = _site(base)
+        old, new = frames0[site], frames1[site]
+        if np.array_equal(old, new):
+            out[base] = axis
+            continue
+        cell = f"phases.{site.split('.')[1]}.cell."
+        lengths0 = np.array([values0[cell + k] for k in "abc"], dtype=np.float64)
+        lengths1 = np.array([values1[cell + k] for k in "abc"], dtype=np.float64)
+        crystal = np.asarray(_axis_in_crystal_axes(axis, old)) / lengths0 * lengths1
+        coefficients = np.linalg.solve(np.asarray(new, dtype=np.float64).T, crystal)
+        out[base] = coefficients / np.linalg.norm(coefficients)
+    return out
+
+
 def _hold_flat_moments(model: CompiledModel, table: ParameterTable
                        ) -> tuple[list[str], dict[str, list[float]],
-                                  dict[str, list[float]]]:
+                                  dict[str, list[float]], dict[str, list[str]]]:
     """Apply :func:`_flat_moment_paths` to the table.
 
     Returns what it held, the flat axis (crystal-axis components) of every
-    site held as a combination, and which of those it turned
-    (:func:`_turn_onto_meridians`) before holding their azimuth.
+    site held as a combination, which of those it turned
+    (:func:`_turn_onto_meridians`) before holding their azimuth, and the held
+    columns' reach (:func:`_reach_beyond_self`, read while they are still
+    columns: a held ``vars.X`` names the angle it drove only there, WP-1342).
     """
     held, axes = _flat_moment_scan(model, table)
     frames = table.moment_frames()
     found = {_site(b): _axis_in_crystal_axes(a, frames[_site(b)])
              for b, a in axes.items()}
     turned = _turn_onto_meridians(model, table, axes)
+    reach = _reach_beyond_self(table, held)
     if held:
         table.set_vary(held, False)
-    return held, found, turned
+    return held, found, turned, reach
 
 
 def _only_moves(reached: list[str], prefixes: tuple[str, ...],
@@ -2650,6 +3067,41 @@ def _fitted_scale_theta(theta: np.ndarray, jac, resid: np.ndarray,
     return out
 
 
+def _released_stays_fixed(released: list[str]) -> str:
+    """What ``unhold`` says where other rows are set to refine and these are not."""
+    shown = released[:10]
+    return (f"unhold released {', '.join(shown)}"
+            + (f" and {len(released) - 10} more" if len(released) > 10 else "")
+            + ", and nothing sets them to refine: a fit with no plan refines "
+            "the parameters set to refine and leaves these at their values. "
+            f"ref.set_vary({shown!r}, True) refines them.")
+
+
+def _refuse_part_of_a_rotation(targets: list[str], table: ParameterTable) -> None:
+    """Refuse a setting that names some of a rigid body's turn directions only.
+
+    The rotation rows share one setting, ``RigidBody.rotation_vary``
+    (WP-2341), so a setting written on one direction lands on all of them.  A
+    request the call cannot honour raises before any work (DESIGN-RULES Rule
+    4), naming the glob that covers the whole rotation.  A plan's ``turn_on``
+    can still free one direction alone, since a stage is not a setting.
+    """
+    rows: dict[str, list[str]] = {}
+    for e in table.entries:
+        if m := _ROTATION_PATH.match(e.path):
+            rows.setdefault(f"phases.{m['ip']}.rigid_bodies.{m['b']}", []).append(e.path)
+    named = set(targets)
+    for body, paths in rows.items():
+        hit = [p for p in paths if p in named]
+        if hit and len(hit) < len(paths):
+            raise ValueError(
+                f"{hit[0]!r} is one turn direction of rigid body {body!r}, and "
+                "the body's rotation carries one refine setting "
+                "(RigidBody.rotation_vary) for all its directions; set it with "
+                f"{body + '.rotation.*'!r}.  A stage's turn_on can free one "
+                "direction alone")
+
+
 def _lift_user_holds(tables, paths: set[str]) -> list:
     """Clear the user hold (WP-1435) on each entry of ``tables`` at ``paths``,
     returning the entries cleared, for the support test's measurement alone.
@@ -2706,9 +3158,12 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     freeing none, or a user hold) holds the caller's value, so its screen reads that choice:
     it is read instead at the scale one Gauss-Newton step freeing it would
     reach (:func:`_fitted_scale_theta`, WP-2320), with no screen bound and
-    never below zero, where a solve bounded at zero would stop.  The solve's own
-    Jacobian is reused unless a held column must be freed; ``set_vary`` can
-    decline a row, so only what it freed is held again.
+    never below zero, where a solve bounded at zero would stop.  Beside a
+    Pawley phase that step holds the Pawley intensities, as it holds another
+    phase's scale, so where their lines cover the phase's the reading follows
+    the scale handed in, and ``PHASE_UNCONSTRAINED`` says so (WP-2062).  The
+    solve's own Jacobian is reused unless a held column must be freed;
+    ``set_vary`` can decline a row, so only what it freed is held again.
 
     ``sigma`` is the threshold the readers will compare against: the plan's
     ``phase_support_sigma``, or :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`
@@ -2721,7 +3176,11 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     if model.mode != "rietveld":
         return out
     moving = set(table.moving_paths)
+    # a Pawley phase beside Rietveld ones has no measured scale: its intensities
+    # are the block's own columns, so a scale an earlier Rietveld stage left
+    # free is a dead column, and reading it called a plain phase 0σ (WP-2062)
     seen = [ip for ip in range(len(out)) if out[ip] >= sigma
+            and model.phases[ip].mode == "rietveld"
             and f"phases.{ip}.scale" in moving]
     # a scale no stage refines holds the caller's value, so the screen reads
     # the caller's choice rather than the data (WP-2320): its phase is read at
@@ -2762,9 +3221,15 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     unfitted = [ip for ip in unfitted if f"phases.{ip}.scale" in freed]
     try:
         th = table.x0()
+        # what the solver's closures take: a Pawley phase's intensities ride
+        # after the table's columns, at the answer the solve pinned into the
+        # model.  The covariance leaves their columns out, as it does another
+        # phase's scale (:func:`_significance_columns`)
+        x = (th if model.pawley is None
+             else np.concatenate([th, model.pawley_x0()]))
         if freed or outcome.jac is None:
-            jac = np.asarray(_jacobian_for(model, table, backend)(th),
-                             dtype=np.float64)
+            jac = np.asarray(_jacobian_for(model, table, backend)(x),
+                             dtype=np.float64)[:, :len(th)]
         else:
             jac = np.asarray(outcome.jac, dtype=np.float64)
         if not np.all(np.isfinite(jac)):
@@ -2784,7 +3249,7 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
             except np.linalg.LinAlgError:
                 pass  # no covariance: the screen stands
         if unfitted:
-            resid = np.asarray(_make_residual(model, table)(th), dtype=np.float64)
+            resid = np.asarray(_make_residual(model, table)(x), dtype=np.float64)
             index = {p: k for k, p in enumerate(table.free_paths)}
             if not np.all(np.isfinite(resid)):
                 # no step from a non-finite residual (WP-2048): the screen stands
@@ -2858,6 +3323,18 @@ class NoPhasesError(ValueError):
     """
 
     code = "NO_PHASES"
+
+
+def _refuse_read_only(project: str | None, verb: str) -> None:
+    """Raise what Python raises for a write to a read-only file handle, where
+    ``project`` names one opened with ``Project.open(read_only=True)``."""
+    if project is not None:
+        raise io.UnsupportedOperation(
+            f"{project} was opened with read_only=True, so {verb}() cannot "
+            "record in it. To try something while another process refines it, "
+            "copy the project folder and open the copy. To go on with the "
+            "project itself, open it without read_only once no other process "
+            "is refining it.")
 
 
 def _refuse_without_phases(structure: Structure, verb: str) -> None:
@@ -3042,6 +3519,21 @@ def _judge_magnetic_groups(structure: Structure) -> None:
         check_group_is_structure_symmetry(phase)
 
 
+def _one_call(method):
+    """Run a fitting verb with its steps marked as one call's (``CALL_NOTE``).
+
+    A refinement with no tree yet, which is one outside a project, gets no mark
+    on the fit that starts it.
+    """
+    @wraps(method)
+    def marked(self, *args, **kw):
+        if self.history is None:
+            return method(self, *args, **kw)
+        with self.history._one_call():
+            return method(self, *args, **kw)
+    return marked
+
+
 class Refinement:
     """Refine ``structure`` + ``instrument`` against a powder pattern.
 
@@ -3158,11 +3650,25 @@ class Refinement:
         #: starting intervals of their own, and so does every package fit
         #: built without one (``strategy.magnetic._fit``).
         self._auto_intervals = True
+        #: a trial that evaluates and refines nothing (:meth:`_evaluated`)
+        self._evaluating = False
+        #: the rows a package trial holds fixed, each on its own (WP-2341,
+        #: A9; :meth:`_pin`).  Empty on every tree a caller holds.
+        self._pins: tuple[str, ...] = ()
         #: whether ``run_stage`` stops after the statistics and returns a
         #: :class:`_ProfileRefit` in place of a result (WP-2354, C1a).  Only a
         #: trial whose caller reads nothing else sets it, through
         #: :meth:`_trial`; ``fit`` ignores it.
         self._statistics_only = False
+        #: whether a stage leaves the support hold out: no hold at its start
+        #: (:func:`_hold_unsupported_phases`) and no collapse at its answer
+        #: (WP-2018 Q8).  Only the profile interval's refits set it, through
+        #: :meth:`_trial`.  A profile likelihood is over one model, the fit's,
+        #: so its refits hold only what the fit held, which
+        #: ``parameter_interval._walk`` fixes by name; a hold re-decided at a
+        #: pinned value froze a cell the fit refined and put an end on a step
+        #: the hold made.  ``fit`` ignores it.
+        self._fit_holds_only = False
         #: the two plan settings a stage reads, as the last ``fit`` or
         #: ``run_stage`` ran them (WP-2002, B1): the keywords of
         #: :meth:`run_stage`, so a fit the package runs on the caller's behalf
@@ -3187,6 +3693,8 @@ class Refinement:
         self.history: RefinementTree | None = None
         self._history_spec = history
         self._head_id: str | None = None
+        #: the project's name where ``Project.open(read_only=True)`` built this
+        self._read_only: str | None = None
         if isinstance(history, RefinementTree):
             self.history = history
             self._head_id = history.head
@@ -3210,14 +3718,10 @@ class Refinement:
         #: into the change that routes a forward model would make two things
         #: reviewable as one.  It is written down here instead.
         self._two_theta_limits: tuple[float, float] | None = None
+        #: what the last stage left free: the plan's state between fits
+        #: (WP-2341, clause 8).  A row set ``True`` on the models is freed on
+        #: top of it by every table build, and one set ``False`` is held.
         self._free_paths: list[str] = []
-        #: whether ``_free_paths`` is a declaration.  Until something declares a
-        #: free set (``set_vary``, a hold or tie edit, a stage) the models' own
-        #: ``vary`` flags are the caller's declaration; afterwards the list is,
-        #: **including when it is empty**.  Read from the list alone, holding
-        #: the last free path would hand the decision back to the model flags
-        #: and resurrect every parameter the caller had just fixed.
-        self._free_set_declared = False
         #: paths the *last* stage held because the data could not see their
         #: phase (WP-1301).  Carried between stages rather than lifted at the
         #: end of one, because the free set a stage ends with is the set its
@@ -3249,20 +3753,6 @@ class Refinement:
         #: what ``TieSpec.user`` is answered from, so a row names whose tie is
         #: *in force* on it rather than whose was asked for
         self._applied_ties: set[str] = set()
-        #: caller-declared holds (WP-1435), the paths that do not move whatever
-        #: a plan asks for.  The one authority, on ``_ties``' model and for its
-        #: reason: ``vary`` cannot carry the declaration, because a plan
-        #: *replaces* the vary flags rather than continuing them (WP-1208), so
-        #: a pinned certified cell was refined anyway and the model went on
-        #: reading ``vary=False`` (issue #211).
-        #:
-        #: Distinct from :attr:`_held` above, which is WP-1301's and nearly
-        #: shares this name.  That one is the *package's* reading of what this
-        #: stage's data can see, and it is lifted at the start of the next
-        #: stage.  This one is the *caller's* declaration, and only ``unhold``
-        #: lifts it.  They never overlap: ``_hold_unsupported_phases`` holds
-        #: free paths, and a path in here is never free.
-        self._user_holds: set[str] = set()
         #: what :meth:`fit` last ran, for :meth:`summary` alone — nothing
         #: computes from these, only prints them back (WP-1302)
         self._last_plan: RefinementPlan | None = None
@@ -3310,6 +3800,28 @@ class Refinement:
                 parents=[], action=NodeAction(kind="root"), state=self.snapshot())
             self._head_id = root.id
         return self.history
+
+    def _before_write(self) -> None:
+        """Refuse a verb that commits a step, while nothing has moved yet.
+
+        Raises ``ProjectInUseError`` when another program writes this history
+        (:meth:`RefinementTree._check_writer`).  First in every such verb, since
+        each changes the model before it records it (WP-2397).
+        """
+        if self.history is not None:
+            self.history._check_writer()
+
+    def _hold_project(self) -> "_writer.Claim | None":
+        """Claim the project a fit is about to write, until ``_writer.release``.
+
+        ``None`` for a history that is not a project's, which has nobody to
+        tell.  A window's own fit shares the claim its window already has.
+        """
+        self._before_write()
+        tree = self.history
+        root = (None if tree is None or tree.path is None
+                else _writer.project_root_of(tree.path))
+        return None if root is None else _writer.hold(root)
 
     def _project_hint(self) -> Path | None:
         """``<project>.rex/live`` when this refinement was built from a project.
@@ -3396,6 +3908,36 @@ class Refinement:
                 "held": list(self._held),
                 "free_paths": list(self._free_paths)}
 
+    def _recompute_answer(self, data: PatternData) -> None:
+        """Give the head node its result back, without a fit (WP-2391).
+
+        A checkout leaves ``result_`` empty, since a node stores its state and
+        its metrics and no curve.  A window that watches another process's
+        project has only nodes, so it recomputes the head's curves and compiled
+        model by :func:`replay`'s evaluate-only path.  The statistics and each
+        refined value's esd are the ones the fit recorded, where the node
+        still holds a fit's values: a stage measures itself on the windows it
+        started from, so a replay of it can differ (4.84 % for 4.49 % on one
+        intermediate stage).  :meth:`report` then answers as after the fit,
+        less what needs the covariance, which no node keeps.  Writes nothing,
+        and no node.
+        """
+        tree = self._require_history()
+        node = tree["head"]
+        result, model = _replay_parts(tree, node.id, data)
+        fit = tree._fit_behind(node.id)
+        if fit is not None:
+            result.statistics = fit.metrics.statistics.model_copy()
+            for row in result.parameters:
+                row.stderr = fit.metrics.stderr.get(row.path, row.stderr)
+        # an edit in another thread may have moved the head while this compiled,
+        # and dropped the result this would put back beside its values
+        if self._head_id != node.id:
+            return
+        self._model, self._answer_covariance = model, None
+        self._answer = self._freeze_answer()
+        self.result_ = result
+
     def _require_history(self) -> RefinementTree:
         if self.history is None:
             # the tree is built at the first fit (``_ensure_history``), so a
@@ -3418,13 +3960,11 @@ class Refinement:
             instrument=self.instrument.model_copy(deep=True),
             mode=self._mode,
             free_paths=list(self._free_paths),
-            free_declared=self._free_set_declared,
             two_theta_limits=self._two_theta_limits,
             reflections=_extract_reflections(model or self._model),
             ties={p: s.model_copy(deep=True) for p, s in self._ties.items()},
             variables={n: v.model_copy(deep=True)
                        for n, v in self._variables.items()},
-            holds=sorted(self._user_holds),
         )
 
     def _record(self, tree: RefinementTree, action: NodeAction, model: CompiledModel,
@@ -3465,10 +4005,14 @@ class Refinement:
         """Restore the state recorded at ``node_id`` (a node id or a tag).
 
         Mutates this object's working state, like ``git checkout``.  The node
-        itself is untouched.
+        itself is untouched.  A project's log records the move, so it raises
+        ``ProjectInUseError`` while another program writes the project.  To read
+        a step without moving to it, take ``history[node_id].state``.
         """
         tree = self._require_history()
         node = tree[node_id]
+        if node.id != tree.head:    # moving the head is a write; opening is not
+            self._before_write()
         self._restore_state(node.state)
         self._head_id = node.id
         self._refit_key = _node_refit_key(tree, node.id)
@@ -3511,18 +4055,17 @@ class Refinement:
         named in a warning (#1264).  Without it a hold on the atom after a
         removed one held its neighbour.
         """
-        if "_user_holds" not in self.__dict__:
+        if "_ties" not in self.__dict__:
             return            # construction: no constraint has been declared yet
         if isinstance(moves, NumberingMoves) and moves.atoms:
-            self._renumber_atoms(moves)
+            self._renumber_registers(moves.renumber, "an atom")
             moves = moves.in_new_numbering()
         sites = sorted({site_of(path) for path in moves})
         for site in sites:
             site_moves = {p: m for p, m in moves.items() if site_of(p) == site}
-            holds, ties, free, notes = carry_constraints(
-                site_moves, holds=sorted(self._user_holds), ties=self._ties,
+            _, ties, free, notes = carry_constraints(
+                site_moves, holds=[], ties=self._ties,
                 free_paths=self._free_paths)
-            self._user_holds = set(holds)
             self._ties = ties
             self._free_paths = free
             self._held = [new for p in self._held
@@ -3549,31 +4092,32 @@ class Refinement:
                                f"{what.replace(' directions', 's')} against "
                                f"parameters()."))
 
-    def _renumber_atoms(self, moves: NumberingMoves) -> None:
-        """Read every constraint register into ``moves``' new atom numbering.
+    def _renumber_registers(self, renumber: Callable[[str], str | None],
+                            what: str, *, stacklevel: int = 4) -> None:
+        """Read every constraint register through ``renumber``, a new numbering.
 
-        A path on an atom that is gone, whose number another atom now has, is
+        ``renumber`` is :meth:`NumberingMoves.renumber` for atoms and phases,
+        or :func:`~.crystallography.twins.renumber_entry` for the lists whose
+        entries carry no label (a manual background's points, WP-2382).  A
+        path on an item that is gone, whose number another item now has, is
         dropped, and a tie with it when its target or any source is
-        (:func:`~.crystallography.twins.atom_moves`).  A dropped hold or tie is named in one
-        warning, the way ``_apply_ties`` names a tie that stopped applying; a
-        free path is the plan's to re-declare and goes without one.
+        (:func:`~.crystallography.twins.item_moves`).  A dropped tie is named
+        in one warning, ``what`` naming the item, the way ``_apply_ties``
+        names a tie that stopped applying; a free path is the plan's to
+        re-declare and goes without one.  A fix needs no renumbering: it is
+        the item's own refine setting, so it moves with the item and leaves
+        with it (WP-2341).  ``stacklevel`` points the
+        warning at the caller's line: four through :meth:`_carry_twin_moves`,
+        three from :meth:`edit` itself.
         """
         dropped: list[str] = []
-        holds: list[str] = []
-        for p in sorted(self._user_holds):
-            new = moves.renumber(p)
-            if new is None:
-                dropped.append(f"the hold on {p}")
-            else:
-                holds.append(new)
-        self._user_holds = set(holds)
         self._free_paths = list(dict.fromkeys(
-            new for p in self._free_paths if (new := moves.renumber(p))))
-        self._held = [new for p in self._held if (new := moves.renumber(p))]
+            new for p in self._free_paths if (new := renumber(p))))
+        self._held = [new for p in self._held if (new := renumber(p))]
         ties: dict[str, TieSpec] = {}
         for target, spec in self._ties.items():
-            new_target = moves.renumber(target)
-            terms = [(moves.renumber(p), c) for p, c in spec.terms]
+            new_target = renumber(target)
+            terms = [(renumber(p), c) for p, c in spec.terms]
             if new_target is None or any(p is None for p, _ in terms):
                 dropped.append(f"the tie {target} = {spec.describe()}")
                 continue
@@ -3581,9 +4125,9 @@ class Refinement:
         self._ties = ties
         if dropped:
             warnings.warn(
-                f"{len(dropped)} constraint(s) named an atom this model no longer "
+                f"{len(dropped)} constraint(s) named {what} this model no longer "
                 f"has and were dropped: {'; '.join(dropped)}.", UserWarning,
-                stacklevel=4)
+                stacklevel=stacklevel)
 
     def _drain_twin_findings(self) -> list[Diagnostic]:
         """The merges no result has reported yet; each is reported once."""
@@ -3594,26 +4138,23 @@ class Refinement:
     def _restore_state(self, state: RefinementState) -> None:
         """Make ``state`` the working state; ``checkout`` and keep-best share it.
 
-        Whether its free set is a declaration (``_free_set_declared``) is the
-        state's own ``free_declared``; a non-empty set always is one, which is
-        what a document written before the field meant.
+        The refine settings ride on the models.  A state written before they
+        did kept the caller's holds in ``holds`` instead, and each is read here
+        as a ``False`` setting (WP-2341, D3).
         """
         self.structure = state.structure.model_copy(deep=True)
         self.instrument = state.instrument.model_copy(deep=True)
         self._mode = state.mode
         self._two_theta_limits = state.two_theta_limits
         self._free_paths = list(state.free_paths)
-        self._free_set_declared = bool(state.free_paths) or state.free_declared
         # the node's free set is the declared one (``_record_free_paths``), so
         # a checkout starts with no hold and the next stage takes its own
         self._held = []
         self._ties = {p: s.model_copy(deep=True) for p, s in state.ties.items()}
         self._variables = {n: v.model_copy(deep=True)
                            for n, v in state.variables.items()}
-        # unlike ``_held`` above, a user hold is restored: it is a declaration
-        # the node recorded, and a checkout that dropped it would hand back a
-        # state whose pin had quietly expired (WP-1435)
-        self._user_holds = set(state.holds)
+        if state.holds:
+            self._settle_old_holds(state.holds)
         self._pending_reflections = [r.model_copy(deep=True) for r in state.reflections]
         self._merge_twins()
         self._invalidate_fit()
@@ -3632,7 +4173,8 @@ class Refinement:
         return ref
 
     def _trial(self, *, record: bool = True,
-               statistics_only: bool = False) -> "Refinement":
+               statistics_only: bool = False,
+               fit_holds_only: bool = False) -> "Refinement":
         """A private working tree for a fit the *package* runs, never the caller's.
 
         :meth:`branch` where there is a history to branch, and otherwise a
@@ -3648,7 +4190,9 @@ class Refinement:
         WP-2002): the package discards its result, and the interval's own
         refits are trials.  ``statistics_only=True`` is a profile's: its
         ``run_stage`` returns a :class:`_ProfileRefit`, the statistics, stage
-        record and node alone (WP-2354, C1a).
+        record and node alone (WP-2354, C1a).  ``fit_holds_only=True`` is a
+        profile's too: its stages take no support hold of their own
+        (``_fit_holds_only``, WP-2018 Q8).
         """
         if self.history is not None and record:
             ref = self.branch()
@@ -3660,21 +4204,57 @@ class Refinement:
             self._carry_into(ref)
         ref._auto_intervals = False
         ref._statistics_only = statistics_only
+        ref._fit_holds_only = fit_holds_only
         return ref
+
+    def _pin(self, paths: Iterable[str]) -> None:
+        """Hold each of ``paths`` fixed on this trial, and nothing beside it.
+
+        For a tree :meth:`_trial` built (WP-2341, A9).  A trial pins a row it
+        scans or sets at a null, and :meth:`set_vary` would write the setting
+        on the models, where a moment's modulus shares it with its angles and
+        one turn direction of a rigid body with the other two.  A pin is the
+        table's per-row hold (``ParameterTable.set_held``), applied on every
+        build, so a stage's ``turn_on`` and a setting of ``True`` both leave
+        the row where the trial put it.  Literal table paths.  A pin is the
+        trial's alone: a tree built from this one (``_trial``, ``branch``)
+        starts with none, since what it is for decides what it holds.
+        """
+        new = [p for p in paths if p not in self._pins]
+        self._pins = (*self._pins, *new)
+        pinned = set(self._pins)
+        self._free_paths = [p for p in self._free_paths if p not in pinned]
+
+    def _apply_pins(self, table: ParameterTable) -> None:
+        """Mark this trial's pinned rows held on ``table`` (:meth:`_pin`)."""
+        if getattr(self, "_pins", ()):
+            table.set_held(self._pins, True)
+
+    def _refuse_fixed_scan(self, paths: Iterable[str], what: str) -> None:
+        """Refuse a trial asked to move a row the caller fixed (WP-2341, A9).
+
+        A trial honours the settings it copied, so it cannot scan, free or
+        swap a row set ``False``: its answer would describe a model the
+        caller ruled out.  ``ValueError`` naming the first such row and
+        :meth:`set_vary`, before any refit.
+        """
+        table = self._working_table()
+        for path in paths:
+            if table.held_by_setting(path):
+                raise ValueError(
+                    f"{path!r} is fixed by its refine setting (vary=False), so "
+                    f"{what} cannot move it.  ref.set_vary({path!r}, None) "
+                    "returns it to the plan, and ref.set_vary(path, True) "
+                    "refines it; fit again before asking.")
 
     def _carry_into(self, ref: "Refinement") -> None:
         """Copy this working tree's declarations onto a fresh ``ref``."""
         ref._mode = self._mode
         ref._two_theta_limits = self._two_theta_limits
         ref._free_paths = list(self._free_paths)
-        ref._free_set_declared = self._free_set_declared
         ref._ties = {p: s.model_copy(deep=True) for p, s in self._ties.items()}
         ref._variables = {n: v.model_copy(deep=True)
                           for n, v in self._variables.items()}
-        # a rival strategy inherits the caller's declarations, as it inherits
-        # the ties: a branch is a second working tree, and a hold the branch
-        # dropped would make the two rivals answer different questions
-        ref._user_holds = set(self._user_holds)
         ref._pending_reflections = [r.model_copy(deep=True) for r in self._pending_reflections]
         # and the settings the last fit ran under, so a trial's refits hold
         # an absent phase by the caller's rule (WP-2002, B1)
@@ -3751,8 +4331,31 @@ class Refinement:
         changed, by moving its atom onto or off a special position, refuses
         the edit too and names the restraint
         (:func:`~.crystallography.twins.restraint_images_moved`, WP-2140).
+
+        **Holds and ties follow a list entry the same way.**  A manual
+        background's height is named by its point's place in 2θ order
+        (``instrument.background.h3``), and an extra component, a peak
+        equation and an emission line by their place in their lists, so adding
+        or removing one renumbers those after it.  Each hold, tie and free path
+        is read into the new numbering, a point told by its 2θ, a peak equation
+        by its target, line 0 by its role as the primary, and a component or
+        another line by its content
+        (:func:`~.crystallography.twins.entry_moves`, WP-2382).  One on an
+        entry the edit removed, whose number another entry now has, is dropped,
+        and a warning names it.  An edit that both removes or changes an entry
+        and adds another cannot say which went, so a hold or tie on such an
+        entry refuses it: make one change per edit.
         """
+        self._before_write()
         candidate = self.structure if structure is None else structure
+        # every edit writes a node holding the structure, so one that leaves a
+        # stored bare ion in place is a new write of it (an instrument-only
+        # edit included)
+        try:
+            candidate._refuse_unstated_moment_ions()
+        except ValueError as exc:
+            raise ValueError(
+                f"the edit is refused rather than recorded: {exc}") from None
         # a proposed structure meets the twin merge before its table is built,
         # since moving a site changes the symmetry its table is checked against
         merged: list[Diagnostic] = []
@@ -3795,11 +4398,17 @@ class Refinement:
                 f"this model has no parameter table, so the edit is refused "
                 f"rather than recorded: {exc}") from None
         moves = numbering_moves(self.structure, candidate)
+        # the lists whose entries carry no label (WP-2382), in the new phase
+        # numbering; a constraint on an entry they cannot tell is refused here
+        entries = entry_moves(self.structure, candidate, self.instrument,
+                              self.instrument if instrument is None else instrument)
+        if entries.unsure:
+            self._refuse_unsure_entries(entries.unsure, moves)
         origin_before = self._origin_held_now(moves, candidate)
         # the registers the reconciliation below rewrites, put back if the
         # proposed model is refused once the constraints are on its table
         registers = {k: type(self.__dict__[k])(self.__dict__[k]) for k in
-                     ("_user_holds", "_ties", "_free_paths", "_held")
+                     ("_ties", "_free_paths", "_held")
                      if k in self.__dict__}
         # Reconcile the user constraints with the model being accepted, here
         # rather than at the next table build: this is the recorded verb, so the
@@ -3810,21 +4419,20 @@ class Refinement:
         # drops nothing (WP-2029's refusal below).
         with warnings.catch_warnings(record=True) as said:
             self._carry_twin_moves(moves, merged)
+            # the lists whose entries carry no label follow their entries the
+            # same way, in the new phase numbering the carry above left
+            if entries:
+                self._renumber_registers(
+                    lambda p: renumber_entry(p, entries),
+                    "a list entry (a manual background point, an extra "
+                    "component, a peak equation or an emission line)",
+                    stacklevel=3)
             self._declare_variables(table)
             applied = self._apply_ties(table)
             self._ties = {p: s for p, s in self._ties.items() if p in applied}
-            # The holds are reconciled here too, and the outcome is the
-            # opposite one: a tie that stopped applying is *dropped*, because
-            # the model it described is gone and a stale affine relation would
-            # silently reimpose itself.  A hold that stopped applying is
-            # **kept**.  It forbids rather than describes, so there is nothing
-            # in it to go stale, and dropping it at an edit would be the one
-            # way a declaration could lapse without anybody saying so.  The
-            # warning ``_apply_holds`` gives is the saying-so.  A hold on an
-            # atom the edit removed is the one exception, and only where
-            # another atom took its number: kept, it would hold that atom, so
-            # the carry above drops it with its own warning (#1264).
-            self._apply_holds(table)
+            # A fix needs no reconciling: it is the parameter's own refine
+            # setting, so it moves with its atom or entry and leaves with
+            # it (WP-2341).
         try:
             # a "centroid" declaration over phases a caller's tie couples
             # (WP-2029); only on the constrained table, so asked here
@@ -3861,6 +4469,32 @@ class Refinement:
             state=self.snapshot(), label=label)
         self._head_id = node.id
         return node.id
+
+    def _refuse_unsure_entries(self, unsure: set[str], moves) -> None:
+        """Refuse an edit that leaves a tied list entry unidentifiable.
+
+        ``unsure`` is :class:`~.crystallography.twins.EntryMoves`' set: entries
+        with no partner in a list that also gained one, so each was removed or
+        changed into a new entry, and nothing says which.  Dropping a tie on
+        one would drop a constraint its caller declared, if the entry is still
+        there, and carrying it would guess.  So the edit is refused and names
+        the fix, as one that changes a restraint while renumbering its atoms is
+        (WP-2121).  A fix is not asked about: it is the entry's own refine
+        setting, carried in the model the edit supplies (WP-2341).
+        """
+        renumber = (moves.renumber if isinstance(moves, NumberingMoves) and moves.atoms
+                    else (lambda p: p))
+        named = sorted({p for p in [*self._ties,
+                                    *(q for s in self._ties.values() for q, _ in s.terms)]
+                        if (q := renumber(p)) is not None
+                        and any(q == k or q.startswith(k + ".") for k in unsure)})
+        if named:
+            raise ValueError(
+                f"the edit is refused rather than recorded: it removes or changes "
+                f"a list entry and adds another in one go, so it cannot say "
+                f"whether {', '.join(named)} still names the entry it was "
+                f"declared on.  Make one change per edit, or untie those paths "
+                f"first")
 
     def _origin_held_now(self, moves, candidate: Structure) -> list[str]:
         """The paths the working table holds to fix a floating origin, on the
@@ -3901,28 +4535,27 @@ class Refinement:
 
     def _release_origin_fixed(self, table: ParameterTable,
                               before: list[str]) -> None:
-        """An origin hold the new ``table`` no longer makes comes back fixed.
+        """An origin hold the new ``table`` no longer makes leaves its DOF unfree.
+
+        Unfree now, never fixed: no refine setting is written, so the DOF
+        takes the setting it had, and a plan or its own ``True`` frees it
+        again (WP-2341).
 
         :meth:`unhold`'s rule, here where every model edit passes (WP-2029):
         taking back a declaration is not a decision to move the parameter.
         ``before`` holds only the phases whose declaration the edit withdrew
         (:meth:`_origin_held_now`).
         Without this, a DOF a glob had freed before the declaration came back
-        free after ``edit(floating_origin=None)`` and fixed after ``unhold``,
-        and one whose model flag said ``vary=True`` came back free after
-        both.  The free set is the one record either reads, so the released
-        paths leave it, and where none was declared yet it is declared here,
-        as :meth:`_commit_hold_edit` declares one.
+        free after ``edit(floating_origin=None)`` and fixed after ``unhold``.
+        The free set the next ``run_stage`` continues from is the one record
+        either reads, so the released paths leave it (WP-2341: the free set is
+        the plan's, and a row set ``True`` is freed by its own setting).
         """
         released = {p for p in before
                     if p in table._paths and table.held_by(p) is None}
         if not released:
             return
-        if self._free_paths or self._free_set_declared:
-            self._free_paths = [p for p in self._free_paths if p not in released]
-        else:
-            self._free_paths = [p for p in table.free_paths if p not in released]
-            self._free_set_declared = True
+        self._free_paths = [p for p in self._free_paths if p not in released]
 
     def fix_special_positions(self) -> list[str]:
         """Set ``vary=False`` on every coordinate of a fully fixed special position.
@@ -3963,18 +4596,37 @@ class Refinement:
     def _working_table(self) -> ParameterTable:
         """The table describing the current working state.
 
-        After a stage there is a recorded free set to restore; before the first
-        one there is not, and the models' own ``vary`` flags are what the caller
-        set — so a fresh table (which reads them) is the honest answer rather
-        than an all-fixed one.
+        What the last stage left free (``_free_paths``, the plan's state), with
+        every row the models set ``True`` freed on top and every row set
+        ``False`` held (WP-2341).  Before the first stage the plan has freed
+        nothing, so the settings alone decide.
         """
-        if self._free_paths or self._free_set_declared:
-            return self._prepare_table(restore=True)
+        return self._prepare_table(restore=True)
+
+    def _settle_old_holds(self, holds: list[str]) -> None:
+        """Write a state's old hold register onto the models as ``False`` settings.
+
+        A state written before the refine setting rode on the models kept the
+        caller's holds in ``RefinementState.holds`` (WP-1435), and nothing
+        writes that field now (WP-2341, D3).  A held path the models no longer
+        have holds nothing, and is named in one warning, as the register's
+        re-declaration did.
+        """
         table = ParameterTable(self.structure, self.instrument)
         self._declare_variables(table)
-        self._apply_ties(table)
-        self._apply_holds(table)
-        return table
+        known = {e.path for e in table.entries}
+        ties = set(self._ties)
+        rows = [p for p in holds if p in known and table.takes_setting(p, ties)]
+        table.write_setting(self.structure, self.instrument,
+                            [p for p in rows if not is_variable_path(p)], False)
+        for p in rows:
+            if is_variable_path(p):
+                self._variables[p[len(VAR_PREFIX):]].vary = False
+        if missing := sorted(p for p in holds if p not in known):
+            warnings.warn(
+                f"{len(missing)} held path(s) of this state are not in its model "
+                f"and so hold nothing: {missing[:5]}{'…' if len(missing) > 5 else ''}.",
+                UserWarning, stacklevel=4)
 
     def __str__(self) -> str:
         """What this refinement holds, read off its fields: phases, mode, the
@@ -4039,7 +4691,8 @@ class Refinement:
                     if e.tie is not None else None),
             esd=esd.get(e.path), mode=phase_modes(self.structure, mode),
             blocked=blocked, reach=reach,
-            owned=owned, origin=origin, carried=carried) for e in table.entries]
+            owned=owned, origin=origin, carried=carried,
+            setting=table.setting(e.path)) for e in table.entries]
         return self._formula_rows(table, rows)
 
     def _formula_rows(self, table: ParameterTable,
@@ -4072,19 +4725,43 @@ class Refinement:
         return [r.model_copy(update={"tie": over[r.path], "locked": False})
                 if r.path in over else r for r in rows]
 
-    def set_vary(self, path_globs: list[str] | str, vary: bool = True) -> list[str]:
-        """Free (or hold) every parameter matching ``path_globs``.
+    def set_vary(self, path_globs: list[str] | str,
+                 vary: bool | None = True) -> list[str]:
+        """Write the refine setting of matching parameters.
+
+        ``vary`` is the setting (WP-2341): ``True`` refines the row in every
+        fit, ``False`` fixes it, and ``None`` says nothing: a fit with no plan
+        keeps it at its value, and a named plan may free it.  It is
+        written on the models (``Parameter.vary``), so a checkout, a saved
+        project and a trial copy carry it.  A later call replaces an earlier
+        one, for a pattern and a literal path alike, with no warning.
 
         Dot-path globs with fnmatch semantics, exactly as a stage's ``turn_on``
-        (``"phases.*.cell.*"``).  Returns the paths actually changed, and
-        records a ``set_vary`` history node — freeing a parameter is a
-        refinement move, so it belongs in the log beside the stages.
+        (``"phases.*.cell.*"``).  Returns every path whose setting or free
+        state the call changed, in table order, and records a ``set_vary``
+        history node (``NodeAction.turn_on``, ``.turn_off`` and ``.unset`` for
+        ``True``, ``False`` and ``None``).
 
-        Delegates to :meth:`ParameterTable.set_vary`, which is where the rules
-        live: a locked or tied entry never matches, however broad the glob.
-        Paths this mode force-fixes (see :func:`mode_fixed_path`) can be freed
-        here but are dropped again when a stage runs, and
-        :meth:`parameters` reports them as ``mode_fixed``.
+        Rows with no ``Parameter`` of their own take the setting where it lives.
+        A coordinate, ADP or Stephens DOF writes through to the x, y, z, U^ij or
+        S_HKL it moves, one DOF at a time, so fixing one DOF does not fix the
+        site; where two DOFs share a source the return names both.  Those
+        sources take a setting by name although the package ties them to their
+        DOFs, since that tie is a reparameterisation.  A moment DOF writes its
+        three components, a rigid body's rotation rows its ``rotation_vary``
+        (one setting for all its directions, so a call naming some of them is
+        refused, naming ``…rotation.*``), a torsion row its ``vary``, and ``vars.<name>`` the variable's
+        declaration.  A row tied by symmetry (a cubic ``b`` on ``a``) or by the
+        caller's :meth:`tie`, and a locked row, take no setting: a pattern skips
+        them and a literal warns, naming what would free it.
+
+        What the setting does in a fit is the plan's business: a stage's
+        ``turn_on`` frees only rows left to the plan, a row set ``True`` must be
+        freed by some stage of the plan, and the intensity mode's fixes, the
+        floating-origin hold and the package's own holds outrank the setting
+        (:meth:`parameters` names which rule decided each row).  Between fits
+        the free state is the plan's: ``True`` frees the row now and ``False``
+        fixes it now, while ``None`` leaves the row as the last stage left it.
 
         The node is recorded only once the history tree exists — it is created
         on the first ``fit``/``run_stage``, because a tree is pinned to its
@@ -4092,66 +4769,95 @@ class Refinement:
         working state changes either way.
 
         A literal path the model lacks **raises** ``ValueError`` naming the
-        nearest real path, as :meth:`hold`, :meth:`tie`, :meth:`untie` and
-        :meth:`set_values` do (WP-1951).  Every literal is checked before
-        anything is applied, so a list with one typo leaves the model and the
-        history as they were.  An agent reads an exception every time, where a
-        warning can scroll past or show once per call site.  A pattern that
-        matches no parameter **warns** (WP-2303), naming the pattern.  A
-        pattern whose matches were declined or already as asked stays silent.
-        A stage's ``turn_on`` does not come through this verb, so a plan's
-        glob reaching a component the model does not declare stays silent
-        (WP-1414).
+        nearest real path, as :meth:`tie`, :meth:`untie` and :meth:`set_values`
+        do (WP-1951).  Every literal is checked before anything is applied, so
+        a list with one typo leaves the model and the history as they were.  A
+        literal the floating-origin hold owns (``Phase.floating_origin``) is
+        refused when set ``True``.  A pattern that matches no parameter
+        **warns** (WP-2303), naming the pattern; one whose matches were declined
+        or already as asked stays silent.  A stage's ``turn_on`` does not come
+        through this verb, so a plan's glob reaching a component the model does
+        not declare stays silent (WP-1414).
 
-        A request that changes nothing it named also **warns** (issue #896), with
-        the text a stage's ``STAGE_PATH_UNKNOWN`` and ``STAGE_PATH_NOT_FREE``
-        give: a pattern under a retired spelling that matches nothing, with its
-        current one, and, when freeing, a phase literal or a glob naming one
-        site (``phases.0.atoms.0.dof.*``) that the model declines.  A warning
-        rather than a refusal, because a declined row exists and a retired
-        pattern is a pattern, so the return value already says what changed.
+        A request that changes nothing it named also **warns** (issue #896),
+        with the text a stage's ``STAGE_PATH_UNKNOWN`` and
+        ``STAGE_PATH_NOT_FREE`` give: a pattern under a retired spelling that
+        matches nothing, with its current one, and, when setting ``True``, a
+        phase literal or a glob naming one site (``phases.0.atoms.0.dof.*``)
+        that the model declines.
         """
+        if not isinstance(vary, (bool, type(None))):
+            raise ValueError(
+                f"set_vary takes vary=True (refine in every fit), False (fixed) "
+                f"or None (left to the plan), not {vary!r}")
+        self._before_write()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
+        hits, findings = self._write_vary(globs, vary)
+        for message in findings:
+            warnings.warn(message, UserWarning, stacklevel=2)
+        return hits
+
+    def _write_vary(self, globs: list[str], vary: bool | None, *,
+                    record_unchanged: bool = True, release: bool = False
+                    ) -> tuple[list[str], list[str]]:
+        """:meth:`set_vary`'s work, its warnings returned rather than given.
+
+        :meth:`hold` words its own, so it takes them back instead, and passes
+        ``record_unchanged=False``: a hold that changed nothing records no node.
+        ``release`` also takes the rows out of what the last stage left free,
+        which the GUI's cleared box asks for: its ticks are that state.  It
+        passes over a row set ``False``, which has a padlock and no box.
+        """
         table = self._working_table()
         self._refuse_unknown_literals(globs, table)
-        if vary:
-            # A literal path is a claim about one parameter, and a held one
-            # contradicts a declaration this same caller made, so it is
-            # refused with the verb that resolves it.  A *pattern* is a sweep
-            # and its held rows are skipped in silence — the treatment a
-            # symmetry-fixed cell angle gets, for the reason
-            # ``ParameterTable.set_vary`` gives: turning a broad glob into an
-            # error is worse than declining one row of it.
-            #
-            # Only where the hold is the reason that *bites*, which is the
-            # filter ``StageResult.blocked_by_hold`` uses and the order
-            # ``ParameterRow.held_because`` reports in.  A broad
-            # ``hold("phases.*.cell.*")`` marks the symmetry-tied and locked
-            # rows too, and on those the message below would be false advice:
-            # ``unhold`` gives them back no freer than they were, so they keep
-            # ``set_vary``'s older answer of declining in silence.
-            #
-            # Who holds it is the table's answer (``held_by``), so the table's
-            # own floating-origin hold is refused exactly as the caller's is.
+        user_ties = set(self._applied_ties)
+        if vary is True:
+            # the floating-origin hold is the table's, from the phase's own
+            # declaration, and outranks a setting (clause 7); a literal naming
+            # its row is refused with the verb that withdraws it
             by_path = {e.path: e for e in table.entries}
-            blocked = [g for g in globs
-                       if is_literal_path(g) and g in by_path
-                       and by_path[g].tie is None and not by_path[g].locked
-                       and table.held_by(g) is not None]
-            if blocked and table.held_by(blocked[0]) == "origin":
+            if origin := [g for g in globs
+                          if is_literal_path(g) and g in by_path
+                          and by_path[g].tie is None and not by_path[g].locked
+                          and table.held_by(g) == "origin"]:
                 raise ValueError(
-                    f"{blocked[0]!r} is held to fix its phase's floating origin "
+                    f"{origin[0]!r} is held to fix its phase's floating origin "
                     "(Phase.floating_origin) and cannot be freed; unhold it "
                     "first if you mean to refine it, which withdraws that "
                     "phase's declaration")
-            if blocked:
-                raise ValueError(
-                    f"{blocked[0]!r} is held by this refinement and cannot be "
-                    "freed; unhold it first if you mean to refine it")
-        hits = table.set_vary(globs, vary)
+        matched = [e.path for e in table.entries
+                   if any(fnmatch.fnmatchcase(e.path, g) for g in globs)]
+        targets = [p for p in matched if table.takes_setting(p, user_ties)]
+        if release:
+            targets = [p for p in targets if table.setting(p) is not False]
+        if vary is True:
+            # a wildcard skips the box at zero, as a stage's glob does (WP-2324)
+            targets = [p for p in targets
+                       if not table._box_glob_skip(by_path[p], globs)]
+        _refuse_part_of_a_rotation(targets, table)
+        before = {e.path: (table.setting(e.path), e.vary) for e in table.entries}
+        # all or nothing, so the refusal below leaves the models as it found them
+        missed = table.write_setting(self.structure, self.instrument,
+                                     [p for p in targets if not is_variable_path(p)],
+                                     vary, all_or_nothing=True)
+        if missed:  # a table path with no home on the models is a defect here
+            raise RuntimeError(f"set_vary found no model field for {missed[:5]}")
+        for path in targets:
+            if is_variable_path(path):
+                self._variables[path[len(VAR_PREFIX):]].vary = vary
+        named = set(matched)
+        if release:
+            self._free_paths = [p for p in self._free_paths if p not in named]
+        new = self._working_table()
+        hits = [e.path for e in new.entries
+                if before.get(e.path) != (new.setting(e.path), e.vary)
+                and (e.path in named or (e.tie is None and not e.locked))]
         # warned once the call has committed, so a caller turning warnings
-        # into errors loses nothing the call did
-        findings = self._set_vary_findings(table, globs, vary)
+        # into errors loses nothing the call did; a tied source that took the
+        # setting is no longer a literal the model declines
+        tied = {e.path for e in table.entries if e.tie is not None}
+        findings = self._set_vary_findings(table, globs, vary,
+                                           accepted=tied.intersection(targets))
         # A carried hold (WP-1301) is lifted at the start of the next stage, so
         # a path the caller has just declared on must leave it: otherwise the
         # lift re-frees a parameter the caller explicitly fixed, and the
@@ -4159,18 +4865,83 @@ class Refinement:
         if self._held and hits:
             declared = set(hits)
             self._held = [p for p in self._held if p not in declared]
-        self._free_paths = list(table.free_paths)
-        self._free_set_declared = True
-        if self.history is not None:
+        # the plan's free set keeps what the last stage left free that is still
+        # free; a row set True is freed on top of it by every table build, so
+        # it is not written in here (clause 8: the state between fits is the
+        # plan's, and None returns a row to it)
+        free_now = set(new.free_paths)
+        self._free_paths = [p for p in self._free_paths if p in free_now]
+        # recorded even where nothing changed: the call is a move the caller
+        # made, and the history says so (a glob nobody matches included)
+        if self.history is not None and (hits or record_unchanged):
             node = self.history.add(
                 parents=[self._head_id] if self._head_id else [],
                 action=NodeAction(kind="set_vary",
-                                  turn_on=hits if vary else [],
-                                  turn_off=[] if vary else hits),
+                                  turn_on=hits if vary is True else [],
+                                  turn_off=hits if vary is False else [],
+                                  unset=hits if vary is None else []),
                 state=self.snapshot())
             self._head_id = node.id
-        for message in findings:
-            warnings.warn(message, UserWarning, stacklevel=2)
+        return hits, findings
+
+    def use_preset(self, preset: str) -> list[str]:
+        """Set a preset's parameters to refine.
+
+        A preset is a starting set of flags.  This writes ``True`` on the
+        parameters it names, as :meth:`set_vary` would, and the next
+        :meth:`fit` refines them; read them with :meth:`parameters` and change
+        any with :meth:`set_vary` first::
+
+            ref.use_preset("mccusker_default")
+            ref.set_vary("phases.*.atoms.*.biso", True)
+            ref.fit(data)
+
+        A parameter fixed with ``set_vary(path, False)`` stays fixed.  Flags
+        already set stay set, so a second preset adds to the first;
+        ``ref.set_vary("*", None)`` clears every flag, the fixes included.
+        Returns the paths it changed.  :data:`rietx.PLAN_INFO` says what each
+        preset is for.
+
+        ``lab_calibrate`` is refused: it solves to a tighter tolerance than a
+        flag can carry, because every later fit inherits its answer.  Run it
+        as ``ref.fit(data, plan="lab_calibrate")``.
+        """
+        self._before_write()
+        check_choice("preset", preset, tuple(PLAN_PRESETS))
+        plan = resolve_plan(preset, "rietveld", self.instrument.geometry.kind)
+        if not _is_flags_alone(preset):
+            raise ValueError(
+                f"{preset!r} solves to a tighter tolerance than a flag can carry. "
+                f"Run it as a plan: ref.fit(data, plan={preset!r}).")
+        table = self._table_for(self.structure)
+        paths = [p for p in dict.fromkeys(
+                     p for s in plan.stages for p in table.would_free(s.turn_on))
+                 if table.setting(p) is None]
+        return self._write_vary(paths, True)[0] if paths else []
+
+    def _free_again(self, paths: list[str]) -> list[str]:
+        """Put ``paths`` back in the plan's free set, as one ``set_vary`` node.
+
+        For the GUI's switch of a phase back to Rietveld (WP-2393), which
+        returns the rows a staged Pawley run left fixed to where the last
+        Rietveld fit left them.  That free state is the plan's, never a refine
+        setting (WP-2341, clause 8), so the models are untouched and a later
+        ``fit()`` stages them as before.  A path the table declines (fixed,
+        tied, locked) stays as it is.  Returns the paths freed, sorted; no
+        node is recorded when there are none.
+        """
+        self._before_write()
+        before = set(self._working_table().free_paths)
+        self._free_paths = list(dict.fromkeys([*self._free_paths, *paths]))
+        now = set(self._working_table().free_paths)
+        self._free_paths = [p for p in self._free_paths if p in now]
+        hits = sorted(now - before)
+        if hits and self.history is not None:
+            node = self.history.add(
+                parents=[self._head_id] if self._head_id else [],
+                action=NodeAction(kind="set_vary", turn_on=hits),
+                state=self.snapshot())
+            self._head_id = node.id
         return hits
 
     def _refuse_unknown_literals(self, globs, table: ParameterTable | None = None
@@ -4188,24 +4959,30 @@ class Refinement:
             raise _unknown_paths_error(unknown, known, self.instrument)
 
     def _set_vary_findings(self, table: ParameterTable, globs: list[str],
-                           vary: bool) -> list[str]:
+                           vary: bool | None, *,
+                           accepted: set[str] = frozenset()) -> list[str]:
         """What :meth:`set_vary` warns, one sentence pair per path it names.
 
         The stage's own builders asked of the call as if it were a stage, so
         the two surfaces cannot disagree about which requests are claims.
+        ``accepted`` are the rows that took the setting: a coordinate, U^ij or
+        S_HKL named literally is tied to its DOFs and still takes it, so it is
+        no literal the model declines.
         """
         known = [e.path for e in table.entries]
-        verb = "freed" if vary else "fixed"
+        verb = {True: "freed", False: "fixed", None: "left nothing to the plan"}[vary]
         out = []
         reported = table.unknown_paths(globs)
         for path in reported:
             hint = _path_hint(path, known, self.instrument)
-            out.append(f"set_vary {verb} nothing for {path!r}, which matches no "
+            what = (f"set_vary {verb} nothing for {path!r}" if vary is not None
+                    else f"set_vary {verb} for {path!r}")
+            out.append(f"{what}, which matches no "
                        "parameter of this model."
                        + (f" {hint[:1].upper()}{hint[1:]}" if hint else ""))
         answered = set(reported)
-        if vary:
-            request = [Stage("set_vary", globs)]
+        if vary is True:
+            request = [Stage("set_vary", [g for g in globs if g not in accepted])]
             subject = "a set_vary call"
             for d in (_fixed_literal_diagnostics(request, table, self._ties,
                                                  subject=subject)
@@ -4215,7 +4992,8 @@ class Refinement:
                 answered.update(d.where or ())
         # every other pattern naming nothing (WP-2303); a retired one and a
         # site glob were answered above in #896's words
-        out += _empty_match_findings(f"set_vary {verb}",
+        out += _empty_match_findings(
+            f"set_vary {verb}" if vary is not None else "set_vary returned to the plan",
                                      [g for g in globs if g not in answered],
                                      known)
         return out
@@ -4239,6 +5017,7 @@ class Refinement:
         coordinate after its Wyckoff DOF).  Like :meth:`set_vary`, the node is
         recorded only once the history tree exists.
         """
+        self._before_write()
         table = self._working_table()
         by_path = self._refuse_value_edits(table, values)
         for path, value in values.items():
@@ -4453,38 +5232,6 @@ class Refinement:
                 "tie.", UserWarning, stacklevel=3)
         return self._applied_ties
 
-    def _apply_holds(self, table: ParameterTable) -> None:
-        """Re-declare this refinement's holds on a freshly built table.
-
-        The counterpart of :meth:`_apply_ties`, and it runs **after** it, for
-        one reason: :meth:`ParameterTable.set_held` forces ``vary=False``, and
-        a path the space group has since tied is left alone by ``set_tie``
-        anyway, so the order only decides which reason a row reports first.
-
-        Every path in the register is marked, whether or not something else
-        already held it.  A hold on a locked or tied row changes nothing and
-        is not an error: the caller held a glob, the space group had taken
-        some of the rows, and ``held_because`` reports the structural reason
-        first because that is the one ``unhold`` cannot lift.
-
-        A path that has **vanished** is the case worth a word, and it is the
-        one :meth:`_apply_ties` warns about too.  The register keeps it, since
-        a removed phase can come back through a checkout and the caller's
-        declaration about it has not been withdrawn.  What is said out loud is
-        that the hold is not in force on *this* model, because a promise
-        nobody can keep is exactly what this WP exists to stop being silent.
-        """
-        if not self._user_holds:
-            return
-        marked = set(table.set_held(self._user_holds, True))
-        missing = sorted(self._user_holds - marked)
-        if missing:
-            warnings.warn(
-                f"{len(missing)} held path(s) are not in this model and so hold "
-                f"nothing here: {missing[:5]}{'…' if len(missing) > 5 else ''}. "
-                "The declaration is kept, in case a checkout restores them.",
-                UserWarning, stacklevel=3)
-
     def _tie_entry(self, table: ParameterTable, path: str, *, role: str):
         """The entry ``path`` names, refusing with the reason a tie cannot use it.
 
@@ -4492,6 +5239,13 @@ class Refinement:
         wording must not: ``set_values``' sentences are reused verbatim where
         they apply, so two surfaces never disagree about why a parameter is
         held.
+
+        A path the last fit's intensity mode force-fixes is **not** refused,
+        as :meth:`set_vary`, :meth:`set_values` and :meth:`hold` do not refuse
+        it: the tie is for the next fit, whose mode is not known here (#2484).
+        ``_run_stage`` drops a column that moves only force-fixed paths, so the
+        tie waits through a structure-free fit and constrains the Rietveld fit
+        after it.
         """
         by_path = {e.path: e for e in table.entries}
         entry = by_path.get(path)
@@ -4540,17 +5294,9 @@ class Refinement:
             raise ValueError(
                 f"{path!r} already follows {sources} ({kind}); "
                 f"{'untie it first' if kind == 'a user tie' else 'symmetry outranks a user tie'}")
-        pmodes = phase_modes(self.structure, self._mode)
-        if role == "target" and mode_fixed_path(path, pmodes):
-            # the phase's own mode: a Pawley phase beside Rietveld ones (WP-2321)
-            m = _PHASE_PATH.match(path)
-            pmode = pmodes[int(m.group(1))] if m else self._mode
-            raise ValueError(
-                f"{path!r} is force-fixed by the {pmode!r} intensity mode, "
-                "so tying it would reduce a parameter count that is already zero")
         return entry
 
-    def add_variable(self, name: str, value: float, *, vary: bool = False,
+    def add_variable(self, name: str, value: float, *, vary: bool | None = None,
                      min: float = -math.inf, max: float = math.inf,
                      unit: str | None = None) -> str:
         """Declare a named variable other parameters can follow.  Returns its path.
@@ -4582,6 +5328,7 @@ class Refinement:
         with an existing entry, and a redeclaration — :meth:`remove_variable`
         first, so the history records that the old one ended.
         """
+        self._before_write()
         if not name or not name.isidentifier():
             raise ValueError(
                 f"variable name {name!r} must be a single identifier — no dots "
@@ -4599,16 +5346,9 @@ class Refinement:
         self._working_table().add_parameter(
             path, prm.value, vary=prm.vary, lo=prm.min, hi=prm.max,
             unit=prm.unit)
+        # a variable declared ``vary=True`` is freed by every table build, as a
+        # model row set True is (WP-2341), so the plan's free set is not edited
         self._variables[name] = prm
-        if prm.vary and (self._free_paths or self._free_set_declared):
-            # ``_free_paths`` is the *declared* free set, and once a stage has
-            # recorded one it is what ``_prepare_table`` restores — it clears
-            # every vary flag and replays that list.  A variable declared
-            # ``vary=True`` after the first stage would otherwise come back
-            # held, its own declaration silently overruled by a list written
-            # before it existed.  Appended, not inserted: entry order is what
-            # the restore replays and a variable is appended to the table too.
-            self._free_paths.append(path)
         self._commit_variable_edit(declared={name: prm}, removed=[])
         return path
 
@@ -4630,6 +5370,7 @@ class Refinement:
 
         Returns the path removed.
         """
+        self._before_write()
         if name not in self._variables:
             raise ValueError(
                 f"no variable named {name!r}; declared: "
@@ -4692,10 +5433,14 @@ class Refinement:
         path is a typo; a **locked** end is structurally fixed; an
         **already-tied** target names what holds it, and symmetry always
         outranks a user tie; a **tied source** carries no freedom, so the tie
-        would be a chain — name what *it* follows; a **mode-fixed** target
-        would reduce a parameter count that is already zero; ``scale=0`` is
+        would be a chain — name what *it* follows; ``scale=0`` is
         :meth:`set_values` spelled obscurely; and an implied value outside the
         target's own bounds would start the bounded solver infeasible.
+
+        A parameter the last fit's Le Bail or Pawley mode held fixed is
+        accepted, and the tie constrains the next Rietveld fit.  A
+        structure-free fit in between moves the pair only where it refines
+        what drives them, as with a variable that sets a cell edge too.
 
         ``source`` takes **several** sources as well as one — a dict or a list
         of ``(path, coefficient)`` pairs — because the representation underneath
@@ -4734,6 +5479,7 @@ class Refinement:
         Returns ``path``.  Like :meth:`set_vary`, the node is recorded only
         once the history tree exists.
         """
+        self._before_write()
         if expression is not None:
             if source is not None:
                 raise TypeError("tie() takes a source or an expression, not both")
@@ -4784,15 +5530,9 @@ class Refinement:
                     "read a model parameter tie it to that variable"
                     + (f"; {hint}" if hint else ""))
         before = {e.path: e.value for e in table.entries}
-        # a build declares the ties before the holds (``_working_table``), so a
-        # caller's hold on the target cannot refuse here what every rebuild
-        # accepts; a linear tie accepts a held target too
-        held = path in self._user_holds
-        if held:
-            table.set_held([path], False)
+        # a target the caller set False is accepted, since the formula outranks
+        # the setting (WP-2341, clause 7; ``ParameterTable.add_expression``)
         _add_formula(table, path, expr)
-        if held:
-            table.set_held([path], True)
         moved = [e for e in table.entries if e.value != before[e.path]
                  or e.path == path]
         for e in moved:
@@ -4842,6 +5582,7 @@ class Refinement:
         warns when the others tie a group (WP-2303), and nothing matching at
         all raises.
         """
+        self._before_write()
         globs = [paths] if isinstance(paths, str) else list(paths)
         table = self._working_table()
         self._refuse_unknown_literals(globs, table)
@@ -4875,6 +5616,7 @@ class Refinement:
         it, not free: releasing a constraint is not a decision to refine, and
         :meth:`set_vary` is where that decision is spelled.
         """
+        self._before_write()
         globs = [paths] if isinstance(paths, str) else list(paths)
         import fnmatch
 
@@ -4924,45 +5666,33 @@ class Refinement:
     # caller-declared holds (WP-1435)
     # ------------------------------------------------------------------
     def hold(self, path_globs: list[str] | str) -> list[str]:
-        """Declare that these parameters do not move, whatever a plan asks.
+        """Fix these: :meth:`set_vary` with ``False``.
 
-        Dot-path globs with fnmatch semantics, exactly as :meth:`set_vary` and
-        a stage's ``turn_on`` (``"phases.*.cell.*"``).  Returns the paths this
-        call **newly** held, sorted, and records a ``set_hold`` node carrying
-        them.  A second call over the same glob returns ``[]`` and records
-        nothing, having changed nothing.  An unknown literal path raises, and
-        a pattern matching no parameter warns, naming it (WP-2303): a misspelt
-        glob would otherwise hold nothing while the parameter refines.
+        Kept as a thin caller of the setting while the refine setting replaces
+        the hold register.  Returns the paths whose setting or free state the
+        call changed, sorted, and records the ``set_vary`` node; a second call
+        over the same glob returns ``[]`` and records nothing.  An unknown
+        literal path raises, and a pattern matching no parameter warns, naming
+        it (WP-2303).
 
-        **This is not ``set_vary(paths, False)``.**  A plan *replaces* the
-        vary flags rather than continuing them (WP-1208), so a stage whose
-        ``turn_on`` matches a pinned path frees it and refines it.  Before
-        this verb existed there was no way to say otherwise: the value moved
-        while the model still read ``vary=False``, and nothing reported which
-        declaration had won (issue #211).  A hold outranks the glob, and a
-        stage that matched one records it on ``StageResult.blocked_by_hold``
-        and raises ``HOLD_BLOCKED_PLAN``.
+        A fixed row stays fixed whatever a plan asks: a stage whose ``turn_on``
+        matches it records it on ``StageResult.blocked_by_hold``.  The case it
+        is for is calibrate-on-a-certified-standard::
 
-        The case it is for is calibrate-on-a-certified-standard.  Holding the
-        certificate's cell is what decorrelates the zero, the displacement and
-        the profile terms, so a plan that frees that cell leaves a calibration
-        that is worthless and looks clean::
-
-            ref.hold("phases.0.cell.*")
+            ref.hold("phases.0.cell.*")        # set_vary("phases.0.cell.*", False)
             ref.fit(data, plan="lab_calibrate")
 
-        Structurally fixed rows are marked and say so with their own reason
-        first, because ``unhold`` cannot lift a space group.  A held parameter
-        stops being free at once, since a declaration that took effect only at
-        the next stage would be honoured by everything except the solve
-        already running.
+        Two refusals are this verb's own.  A literal naming a row that follows
+        others, as cubic ``b`` follows ``a``, is refused naming them, since a
+        fix on it would stop nothing.  And a rigid body owns its atoms'
+        coordinates as symmetry owns a special position, so a glob reaching a
+        row a body places is refused, naming the body's own origin, rotation and
+        torsions to fix instead.
 
-        A series or a joint fit holds a path on every pattern through
-        ``declare=rietx.Declaration(held=[...])`` (WP-2300).  A hold on some
-        patterns only goes in a series' per-pattern ``constrain`` hook, the
-        way its ties do: a hold lives on the ``Refinement``, and
-        ``refine_sequential`` builds one of those per pattern (WP-1441).
+        A series or a joint fit fixes a path on every pattern through
+        ``declare=rietx.Declaration(held=[...])`` (WP-2300).
         """
+        self._before_write()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
         known = {e.path for e in table.entries}
@@ -4973,9 +5703,9 @@ class Refinement:
         hits = sorted(p for p in known
                       if any(fnmatch.fnmatchcase(p, g) for g in globs))
         # a body owns its atoms' coordinates as symmetry owns a special
-        # position, and the hold that means anything is on the body's own
+        # position, and the fix that means anything is on the body's own
         # DOFs (WP-1805's record); a glob sweeping body rows is refused too,
-        # since holding half of what it names would be a silent partial hold
+        # since fixing half of what it names would be a silent partial hold
         owned = table.body_rows()
         if blocked := [p for p in hits if p in owned]:
             # every body the sweep reached, in the order it reached them, so
@@ -4992,16 +5722,19 @@ class Refinement:
                 + f"; hold {'the' if len(owners) == 1 else 'each'} body's own "
                 "origin, rotation and torsions instead "
                 f"({', '.join(_body_dof_globs(b, table) for b in owners)})")
-        new = [p for p in hits if p not in self._user_holds]
-        empty = _empty_match_findings("hold held", globs, known)
-        if not new:
-            _warn_each(empty)
-            return []
-        self._user_holds.update(new)
-        table.set_held(new, True)
-        self._commit_hold_edit(table, held=new, unheld=[])
-        _warn_each(empty)
-        return new
+        ties = set(self._applied_ties)
+        for path in globs:
+            e = table.entries[table._paths[path]] if path in known else None
+            if (e is not None and e.tie is not None and not e.locked
+                    and not table.takes_setting(path, ties)):
+                raise ValueError(_follows_not_held(path, e))
+        changed, _ = self._write_vary(globs, False, record_unchanged=False)
+        if changed:
+            # an esd measured with the parameter free no longer describes this
+            # state
+            self._invalidate_fit()
+        _warn_each(_empty_match_findings("hold held", globs, known))
+        return sorted(changed)
 
     def hold_floating_origin(self) -> list[Diagnostic]:
         """Fix the origin of every phase whose space group lets it float.
@@ -5080,40 +5813,45 @@ class Refinement:
         table = ParameterTable(structure, self.instrument)
         self._declare_variables(table)
         self._apply_ties(table)
-        self._apply_holds(table)
+        self._apply_pins(table)
         return table
 
     def unhold(self, path_globs: list[str] | str) -> list[str]:
-        """Take back a hold.  Returns the paths released, sorted.
+        """Undo a fix: :meth:`set_vary` with ``None``.
 
-        Globs match against the **declared** holds only, so a sweep such as
-        ``unhold("phases.0.cell.*")`` releases what this refinement held and
-        cannot reach anything the space group fixed.  A literal path that is
-        not held is refused with the reason, exactly as :meth:`untie` refuses
-        one that is not tied: that call meant one parameter, and a silent
-        no-op would read as success.  A pattern matching no parameter of the
-        model warns (WP-2303); one matching parameters none of which is held
-        stays silent, so a repeated sweep says nothing.
+        Kept as a thin caller of the setting while the refine setting replaces
+        the hold register (WP-2341, D6).  Returns the paths released, sorted.
 
-        A released parameter comes back **fixed** at its current value, never
-        free.  Withdrawing a declaration that something must not move is not a
-        decision to move it, and :meth:`set_vary` is where that decision is
-        spelled.
+        Globs match the rows set ``False`` only, so a sweep such as
+        ``unhold("phases.0.cell.*")`` returns what was fixed and leaves a row
+        set ``True`` as it was.  A literal path that is not fixed is refused
+        with the reason, exactly as :meth:`untie` refuses one that is not tied:
+        that call meant one parameter, and a silent no-op would read as
+        success.  A pattern matching no parameter of the model warns
+        (WP-2303); one matching parameters none of which is fixed stays
+        silent, so a repeated sweep says nothing.
+
+        A released parameter stays **fixed** at its current value until
+        ``set_vary(path, True)`` or a stage of a named plan frees it.
+        Withdrawing a fix is not a decision to move the parameter.  Where other
+        parameters are set to refine the call **warns** so, since a fit with no
+        plan refines those and leaves the released one alone.
 
         A DOF the table holds to fix a floating origin (``Phase.floating_origin``,
         WP-1912) is released by setting that field back to ``None``, recorded
         as an ``edit_model`` node, the one node of the call where it releases a
         caller's hold too.  That takes back the phase's whole fix, so
         unholding one of P 1's three held DOFs releases all three, and all three
-        are returned.  Only the table's own hold does that.  A caller's hold on
-        a DOF the fix would otherwise take is the caller's alone: this lifts it,
-        the declaration stays, and the fix holds that DOF again, which its
-        ``held_because`` then says.  Which of the two holds a path is
+        are returned.  Which of the two holds a path is
         ``ParameterTable.held_by``'s answer.
         """
+        self._before_write()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
-        hits = sorted(p for p in self._user_holds
+        ties = set(self._applied_ties)
+        fixed = [p for p in table.paths_with_setting(False)
+                 if table.takes_setting(p, ties)]
+        hits = sorted(p for p in fixed
                       if any(fnmatch.fnmatchcase(p, g) for g in globs))
         # A floating-origin hold is the table's, from the phase's own
         # declaration (WP-1912), so it is lifted by taking that declaration
@@ -5133,81 +5871,73 @@ class Refinement:
             if glob not in known:
                 raise _unknown_path_error(glob, known, self.instrument)
             raise ValueError(f"{glob!r} is not held by this refinement")
-        # against the table rather than the holds, so a repeated unhold
+        # against the table rather than the fixed rows, so a repeated unhold
         # matches and stays silent (WP-2303)
         empty = _empty_match_findings(
-            "unhold released", globs,
-            [*(e.path for e in table.entries), *self._user_holds])
+            "unhold released", globs, [e.path for e in table.entries])
         if not hits and not origin_hits:
             _warn_each(empty)
             return []
-        structure = None
+        # The state the whole call leads to, asked before anything is written:
+        # a fix can be what pins a "centroid" phase's shift with a tied phase,
+        # and so can a floating-origin declaration, so releasing either is
+        # refused here, in this verb's voice, with the models as they were
+        # (WP-2029).  Only a phase declaring a floating origin can meet that
+        # refusal, so no other call pays the probe's table build.
+        on_models = [p for p in hits if not is_variable_path(p)]
+        if table.origin_phases:
+            structure = self.structure.model_copy(deep=True)
+            instrument = self.instrument.model_copy(deep=True)
+            for ip in released:
+                structure.phases[ip].floating_origin = None
+            table.write_setting(structure, instrument, on_models, None)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                probe = ParameterTable(structure, instrument)
+                self._declare_variables(probe)
+                self._apply_ties(probe)
+                self._apply_pins(probe)
+            check_origin_ties(probe)
+        changed: list[str] = []
+        if hits and not origin_hits:
+            changed = self.set_vary(hits, None)
+            self._invalidate_fit()
         if origin_hits:
+            # One call records one node (WP-2029): the settings are written on
+            # the models first, and the edit that takes back the declaration
+            # records both in its snapshot.  The released origin DOFs stay
+            # fixed: ``edit`` takes them out of the free set
+            # (``_release_origin_fixed``).
+            kept = (self.structure.model_copy(deep=True),
+                    self.instrument.model_copy(deep=True),
+                    {k: v.vary for k, v in self._variables.items()})
+            table.write_setting(self.structure, self.instrument, on_models, None)
+            for path in hits:
+                if is_variable_path(path):
+                    self._variables[path[len(VAR_PREFIX):]].vary = None
             structure = self.structure.model_copy(deep=True)
             for ip in released:
                 structure.phases[ip].floating_origin = None
-            # the state the whole call leads to, asked before the hold edit
-            # below lands: a declaration whose hold fixed a "centroid"
-            # phase's shift with a tied phase is refused here, in this verb's
-            # voice, and the caller's holds stay as they were (WP-2029)
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", UserWarning)
-                probe = self._table_for(structure)
-            if hits:
-                probe.set_held(hits, False)
-            check_origin_ties(probe)
-        if hits:
-            # the register first, then the same table: ``set_held`` re-runs the
-            # origin fix, so a DOF it takes over shows as held in the node.
-            # One call records one node (WP-2029): where it also takes back a
-            # declaration, the edit below records both in its snapshot.
-            self._user_holds.difference_update(hits)
-            table.set_held(hits, False)
-            try:
-                # a caller's hold can be what fixes a "centroid" phase's shift
-                # with a tied phase (WP-2029)
-                check_origin_ties(table)
-            except ValueError:
-                self._user_holds.update(hits)
-                raise
-            self._commit_hold_edit(table, held=[], unheld=hits,
-                                   record=not origin_hits)
-        if origin_hits:
-            # released fixed, as a user hold is: ``edit`` takes each origin
-            # hold it ends out of the free set (``_release_origin_fixed``)
             label = "unhold: floating origin"
             if hits:
-                label += f", and the hold on {', '.join(hits)}"
-            self.edit(structure=structure, label=label)
+                label += f", and the fix on {', '.join(hits)}"
+            try:
+                self.edit(structure=structure, label=label)
+            except BaseException:
+                self.structure, self.instrument = kept[0], kept[1]
+                for k, v in kept[2].items():
+                    self._variables[k].vary = v
+                raise
+            if hits:
+                self._held = [p for p in self._held if p not in set(hits)]
+                after = self._working_table()
+                changed = [e.path for e in after.entries
+                           if table.setting(e.path) != after.setting(e.path)]
         _warn_each(empty)
-        return sorted(set(hits) | set(origin_hits))
-
-    def _commit_hold_edit(self, table: ParameterTable, *,
-                          held: list[str], unheld: list[str],
-                          record: bool = True) -> None:
-        """Land a hold edit: the free set follows, a node is added.
-
-        ``record=False`` leaves the node to a verb that records the same call
-        as one node of its own (:meth:`unhold` taking back a declaration too).
-
-        No ``_write_back`` and no ``refresh_ties``, unlike
-        :meth:`_commit_tie_edit`: a hold moves no value, so there is nothing
-        for a dependent to follow and nothing new to write into the models.
-        The free set can move — holding a free parameter fixes it — so it is
-        re-read here, and that is also why the fit is invalidated: an esd
-        measured with the parameter free no longer describes this state.
-        """
-        self._free_paths = list(table.free_paths)
-        self._free_set_declared = True
-        self._invalidate_fit()
-        if self.history is None or not record:
-            return
-        node = self.history.add(
-            parents=[self._head_id] if self._head_id else [],
-            action=NodeAction(kind="set_hold", held=list(held),
-                              unheld=list(unheld)),
-            state=self.snapshot())
-        self._head_id = node.id
+        released_now = sorted(set(hits) | set(origin_hits))
+        if table.paths_with_setting(True) and released_now:
+            warnings.warn(_released_stays_fixed(released_now), UserWarning, stacklevel=2)
+        return sorted(set(hits) | set(changed) | set(origin_hits))
 
     def _declare_ties(self, spec: "dict[str, tuple[list[tuple[str, float]], float]]"
                       ) -> list[str]:
@@ -5307,8 +6037,10 @@ class Refinement:
         check_origin_ties(table)
         table.refresh_ties()  # a new dependent takes its source's value at once
         self._write_back(table)
-        self._free_paths = list(table.free_paths)
-        self._free_set_declared = True
+        # the plan's free set loses what the tie took; a row set True is freed
+        # by every build, so it is not written in (WP-2341, clause 8)
+        free_now = set(table.free_paths)
+        self._free_paths = [q for q in self._free_paths if q in free_now]
         # the fitted curve, its statistics and its esds all described a model
         # with a different parameter count
         self._invalidate_fit()
@@ -5394,7 +6126,10 @@ class Refinement:
         absorption by the free set and grouped by pairwise collinearity, so a
         tie comes back as one unresolved :class:`CandidateGroup`, never a
         confident winner (:meth:`SuggestionResult.best_or_none` returns
-        ``None`` rather than defend one).
+        ``None`` rather than defend one).  Each gain is the one reachable
+        inside the parameter's bounds, so a parameter on its floor whose
+        gradient points through it is not suggested (WP-1998): it is listed
+        in ``bound_limited`` with its unbounded figure beside it.
 
         Read-only means literally: the probe table is applied to **deep
         copies** of the models before compiling, no history node is recorded
@@ -5415,6 +6150,10 @@ class Refinement:
         converged fit — the confident wrong answer this method exists to
         never give.  ``chi2_red`` and ``noise_floor`` are therefore the
         *current state's*, seeds excluded.
+
+        ``two_theta_limits`` is :meth:`fit`'s range, in the pattern's own
+        abscissa unit (degrees 2θ on a scan, µs on a time-of-flight bank);
+        ``None`` uses the last call's.
 
         ``report`` takes a :class:`~rietx.report.FitReport` (or its
         ``suggested_actions``): candidates whose path matches an action's
@@ -5460,9 +6199,12 @@ class Refinement:
 
         import fnmatch
 
+        # a row the caller fixed (its setting ``False``) is no candidate: a
+        # trial honours the settings it copied (WP-2341, A9), and its probe
+        # table would skip the held row without ever freeing it
         cand_paths = [
             row.path for row in rows
-            if row.refinable and not row.vary
+            if row.refinable and not row.free and row.vary is not False
             and any(fnmatch.fnmatchcase(row.path, g) for g in includes)
             and not any(fnmatch.fnmatchcase(row.path, g) for g in excludes)]
         if cand_paths:
@@ -5476,14 +6218,23 @@ class Refinement:
             table.set_vary([p for p in cand_paths if p in lam], True)
             table.set_vary([p for p in cand_paths if p not in lam], True)
 
+        from .optimize.least_squares import (
+            _freeze_cell_windows,
+            _freeze_size_cap,
+            _freeze_strain_cap,
+        )
+
         def probe():
             """Compile the table's state on model copies; return (jac, resid)."""
-            jac, resid, n_data[0], blocks[0] = self._probe_state(
+            jac, resid, n_data[0], blocks[0], model = self._probe_state(
                 table, data, mode, limits)
+            if compiled[0] is None:
+                compiled[0] = model
             return jac, resid
 
         n_data = [0]
         blocks = [()]
+        compiled = [None]
 
         # build 1 — the honest current state: residual, free block, and every
         # candidate column whose physical derivative is quotable there
@@ -5524,9 +6275,23 @@ class Refinement:
         # in Pawley mode the intensity block co-refines with anything, so it
         # belongs to the free block, not to the candidates
         free_idx += list(range(len(fp), jac.shape[1]))
+        # where each column was measured and the box a stage would solve it
+        # in, read after seeding so a seeded row's room starts at its seed:
+        # a gain the bounds cannot reach is not a suggestion (WP-1998).  The
+        # stage's own per-stage bounds are frozen here exactly as
+        # ``run_least_squares`` freezes them, or a sample width already on its
+        # strain/size cap (armed only once reached) scores its full gain
+        # against a box the stage would never give it
+        _freeze_cell_windows(compiled[0], table,
+                             self._plan_settings["phase_support_sigma"])
+        _freeze_strain_cap(compiled[0], table)
+        _freeze_size_cap(compiled[0], table)
+        x_at = table.x0()
+        lo_at, hi_at = table.bounds()
         candidates = [
             Candidate(path=p, index=i, seeded=p in seeded,
-                      seed_value=seeded.get(p))
+                      seed_value=seeded.get(p), value=float(x_at[i]),
+                      lo=float(lo_at[i]), hi=float(hi_at[i]))
             for i, p in enumerate(fp) if p not in free_before]
         chi2_red = float(resid @ resid) / max(len(resid) - len(free_idx), 1)
         actions = () if report is None else getattr(
@@ -5554,9 +6319,10 @@ class Refinement:
                      mode: Mode, limits):
         """``table``'s state compiled on model copies, nothing solved.
 
-        Returns ``(jac, resid, n_data, blocks)``: the solver's weighted rows
-        and their Jacobian over ``table``'s free columns (a Pawley block's
-        appended), the data row count and the row layout.  The one probe
+        Returns ``(jac, resid, n_data, blocks, model)``: the solver's weighted
+        rows and their Jacobian over ``table``'s free columns (a Pawley block's
+        appended), the data row count, the row layout and the compiled model
+        the rows were read on.  The one probe
         :meth:`suggest` and :meth:`_held_shift_over_esd` read, so the two
         cannot disagree about the state they score.
         """
@@ -5605,15 +6371,15 @@ class Refinement:
             x0 = np.concatenate([x0, model.pawley_x0()])
         return (_jacobian_for(model, table, self._backend)(x0),
                 _make_residual(model, table)(x0), model.n_points,
-                row_layout(model))
+                row_layout(model), model)
 
     def _held_shift_over_esd(self, data: PatternData) -> "dict[str, float | None] | None":
         """How far ``data`` would move each held path if it were freed, in esds.
 
         The writer of
         :attr:`~rietx.schemas.sequential.SeriesEntry.held_shift_over_esd`
-        (WP-2336).  At the current state, each path the caller held
-        (:meth:`hold`) is freed alone in a probe table beside the free set a
+        (WP-2336).  At the current state, each path the caller fixed
+        (its setting ``False``, WP-2341) is freed alone in a probe table beside the free set a
         stage would leave free, and scored by
         :func:`~rietx.optimize.statistics.one_parameter_shifts`: one
         Gauss-Newton step with every free column refitted, over the esd that
@@ -5629,16 +6395,22 @@ class Refinement:
         """
         from .optimize.statistics import one_parameter_shifts
 
-        holds = getattr(self, "_user_holds", None)
-        if not holds:
-            return None
         mode = self._mode
         table = self._probe_table(mode)
-        paths = [e.path for e in table.entries if e.path in holds]
+        # the caller's fixes are the rows whose setting is ``False`` (WP-2341)
+        # that could carry one: a locked row the model writes ``False`` on (a
+        # neutron source's polarization, line 0's weight) is the schema's, not
+        # the caller's, so it is left out, as ``sequential._held_values`` leaves
+        # it out.  A tied source (a coordinate on its DOFs) stays, and reads
+        # ``None`` below, since no fit frees it directly
+        paths = [p for p in table.paths_with_setting(False)
+                 if table.held_by_setting(p) or table.takes_setting(p)]
         if not paths:
             return None
         free_before = set(table.free_paths)
-        table.set_held(paths, False)
+        # the probe table is this call's own, so the fix is lifted and never put
+        # back (``set_held`` cannot release a row the model fixed)
+        table._lift_holds(set(paths))
         # a wavelength first, while a held cell is still held: ``set_vary``
         # declines one beside a free cell, and in one call the held cell
         # (earlier in the table) was freed first, so a held wavelength read
@@ -5654,7 +6426,7 @@ class Refinement:
                      and mode_fixed_column(reach.get(p, [p]), pmodes)]:
             table.set_vary([path], False)
         fp = table.free_paths
-        jac, resid, _, _ = self._probe_state(
+        jac, resid, _, _, _ = self._probe_state(
             table, data, mode, self._two_theta_limits)
         free_idx = [i for i, p in enumerate(fp) if p in free_before]
         # a Pawley intensity block co-refines with anything (suggest's reading)
@@ -5761,7 +6533,11 @@ class Refinement:
     @classmethod
     def from_node(cls, tree: RefinementTree, node_id: str, *,
                   backend: str = "numpy", solver: str = DEFAULT_SOLVER) -> "Refinement":
-        """Open a refinement positioned at an existing checkpoint."""
+        """Open a refinement positioned at an existing checkpoint.
+
+        It moves the tree's ``head`` there, as :meth:`checkout` does.  To read a
+        step without moving to it, take ``tree[node_id].state``.
+        """
         node = tree[node_id]
         with _refined_state():
             ref = cls(node.state.structure, node.state.instrument,
@@ -5784,6 +6560,7 @@ class Refinement:
         merging a phase-added branch into a phase-removed one path-by-path is
         not meaningful.  Returns the merge node's id.
         """
+        self._before_write()
         check_choice("prefer", prefer, ("ours", "theirs"))
         tree = self._require_history()
         ours_id = self._head_id
@@ -5885,21 +6662,26 @@ class Refinement:
         # before the free set, not after: a tied entry never matches set_vary,
         # so restoring first would report every tied path as one it declined
         self._apply_ties(table)
-        # and before it for the same reason: a held entry does not match
-        # set_vary either, so a hold declared over a path that was free at the
-        # time would otherwise be reported as a declined parameter
-        self._apply_holds(table)
+        self._apply_pins(table)
+        # A row the caller set to refine is free in every fit (WP-2341,
+        # clause 3), so a stage continuing from the working state finds it
+        # free whether or not a verb ran first.  ``set_vary`` declines a tied,
+        # locked or held one, which outranks the setting (clause 7).
+        wanted = table.paths_with_setting(True) if restore else []
         if restore and self._free_paths:
             # a held path is declined, whoever holds it (``held_by``: the
             # caller, or the floating-origin fix, WP-1912), so it is not a
             # vanished parameter; the register is asked too, for a held path
             # the model no longer has.  One call for the whole set (WP-2355):
             # a call per path rebuilt the table once per free path, and one
-            # call frees in entry order, so the cell is free before λ is asked
+            # call frees in entry order, so the cell is free before λ is asked.
+            # The rows set True join that call: freed in a second call, a cell
+            # set True beside a λ the last stage left free freed both.
             asked = [p for p in self._free_paths
-                     if p not in self._ties and p not in self._user_holds
-                     and table.held_by(p) is None]
-            hits = set(table.set_vary(asked, True)) if asked else set()
+                     if p not in self._ties and table.held_by(p) is None]
+            both = [*asked, *wanted]
+            hits = set(table.set_vary(both, True)) if both else set()
+            wanted = []
             missing = [p for p in asked if p not in hits]
             # set_vary reports no hits for two different things, and dropping
             # either silently would lose refinement state without a trace.  A
@@ -5927,6 +6709,8 @@ class Refinement:
                     f"model but cannot be freed in it, and stay fixed: {said}"
                     f"{'…' if len(declined) > 5 else ''}",
                     UserWarning, stacklevel=3)
+        if wanted:
+            table.set_vary(wanted, True)
         return table
 
     def _record_free_paths(self, table: ParameterTable) -> None:
@@ -5947,7 +6731,6 @@ class Refinement:
         held = set(self._held)
         self._free_paths = [e.path for e in table.entries
                             if e.vary or e.path in held]
-        self._free_set_declared = True
 
     @contextmanager
     def _abandon_on_cancel(self, cancel, stage_name: str, completed: list, stream):
@@ -6029,7 +6812,10 @@ class Refinement:
         equal-split restraint was grouped by the peaks where it compiled, and
         a stage that reshapes the widths ended under groups for peaks it no
         longer draws: on the user's 41° fit the Stephens stage stopped there
-        while a regrouped solve went on to 0.92 of its Rwp.  A declared
+        while a regrouped solve went on to 0.92 of its Rwp (the tree of
+        2026-12-02).  On the tree of 2026-12-10, whose overlap rows are off
+        by default (WP-2062), the re-solve moved its Rwp by 0.9997× (WP-2317's
+        handover of that date).  A declared
         ``window_slack_deg`` does not exempt it, the slack being about windows.
         ``StageResult.pawley_regrouped`` records the count.
         """
@@ -6097,6 +6883,8 @@ class Refinement:
                 # what the stage did before the refit stays on its record:
                 # its seeds, what it put back, the Le Bail cycles it ran
                 seeded=first_hold.seeded,
+                strain_start_moved={**hold.strain_start_moved,
+                                    **first_hold.strain_start_moved},
                 # the second solve's own fix finds these already fixed, so
                 # it names none of them (``fixed`` counts what left the free set)
                 fixed=list(dict.fromkeys([*first_hold.fixed, *hold.fixed])),
@@ -6207,14 +6995,24 @@ class Refinement:
         # ``fixed`` names only what the fix took out of the free set: a row
         # already fixed, or held, matches ``set_vary`` but was not fixed here.
         fixed: list[str] = []
+        kept_by_setting: list[str] = []
         if stage.turn_off:
             was_free = set(table.free_paths)
             fixed = [p for p in table.set_vary(stage.turn_off, False)
                      if p in was_free]
+            # A row the caller set to refine stays free (WP-2341, clause 4):
+            # the plan's fix loses to the setting, as its free loses to a
+            # fixed one, and the stage records it.
+            kept_by_setting = [p for p in fixed if table.setting(p) is True]
+            if kept_by_setting:
+                table.set_vary(kept_by_setting, True)
+                kept = set(kept_by_setting)
+                fixed = [p for p in fixed if p not in kept]
         if fixed:
             gone = set(fixed)
             freed = [p for p in freed if p not in gone]
         pmodes = phase_modes(self.structure, mode)
+        fixed_by_mode: list[str] = []
         if _force_fixes(pmodes):
             # never refine what ``mode_fixed_path`` force-fixes against the
             # intensity model (structure, the phase scale, texture, a magnetic
@@ -6228,11 +7026,19 @@ class Refinement:
             reach = table.column_reach()
             # its own name: ``fixed`` is the turn_off record ``StageResult``
             # carries, and a force-fix is not part of it
-            forced = {p for p in freed
+            # and a row set to refine that is free without this stage's glob
+            # (``run_stage`` frees one from the working state), which the
+            # mode outranks as it outranks a glob (WP-2341, clause 9)
+            asked = set(freed)
+            candidates = [*freed, *(p for p in table.free_paths
+                                    if p not in asked and table.setting(p) is True)]
+            forced = {p for p in candidates
                       if mode_fixed_column(reach.get(p, [p]), pmodes)}
             if forced:
                 table.set_vary(sorted(forced), False)
                 freed[:] = [p for p in freed if p not in forced]
+                fixed_by_mode = sorted(p for p in forced
+                                       if table.setting(p) is True)
         # a body's turn free in two directions of three has no exact re-chart
         # at the commit, so it is refused here, where the stage's globs, the
         # caller's holds and ties and the mode's force-fix have all settled
@@ -6290,43 +7096,66 @@ class Refinement:
         # (between-stage refresh; frozen within the stage); the free-path
         # set lets the compiler allocate FCJ nodes for axial parameters
         # that are about to refine from zero
-        self._write_back(table)
-        # the moment frames are frozen per stage like the rest, and from the
-        # cell this stage starts at: a β the last stage moved leaves the table
-        # reading the moment DOFs in the old frame and the compile building a
-        # new one, two moments by one set of numbers (#598).  So the table
-        # rebuilds its frames from the written-back cell, re-seeds the DOFs to
-        # the same components, and hands the compile those frames.
-        table.reframe_moments(self.structure)
-        new_model = _compile_for(
-            self.structure, self.instrument, data, mode=mode,
-            limits=two_theta_limits,
-            moving_paths=set(table.moving_paths),
-            # eq (7)'s c_w for this stage: frozen onto the model here, with the
-            # hkl list and the windows, because a schedule reweights the
-            # restraints *between* stages and never inside one (WP-1074)
-            restraint_weight_scale=stage.restraint_weight_scale,
-            # the stage's declared window capture slack (WP-1112): the same
-            # frozen-at-compile shape as c_w, and None for every plan that
-            # does not state one
-            window_slack=stage.window_slack_deg,
-            # and the area its windows may drop: the closing stage's own, None
-            # for every declared stage (WP-2002, the sixth round's Q1 and Q2),
-            # which compiles at the declared 2 % by name
-            window_area_tol=recorded_window_tol(window_area_tol),
-            # the split this call decided at its start, so a stage that drove
-            # a half-occupied atom onto a mirror keeps its multiplicity
-            orbit_split=self._orbit_split,
-            # the Lorentzian window tolerance the *plan* scheduled for this
-            # stage (RefinementPlan.stage_lorentz_window_tols), passed in like
-            # ftol because only the plan knows which stage is last; a bank's
-            # alone, _compile_for dropping it on a 2θ pattern (issue #193)
-            lorentz_window_tol=lorentz_window_tol,
-            # the movement slack sized from what this stage frees (WP-2317 R7),
-            # on a stage whose answer a later one refits (_run_stage); a bank's
-            # windows have no such slack, _compile_for dropping it there
-            movement_slack=movement_slack)
-        table.push_moment_frames(new_model)
+        # A caller's Stephens block that starts outside its cone moves onto
+        # the isotropic ray before an LM stage solves, and the move is
+        # recorded (WP-2018 C12, Q7b, ruled by the maintainer 2026-11-17): the
+        # driver holds σ²(M) ≥ 0 only from a start inside, so an outside start
+        # had it fit the block with no cone for the whole plan, silently.
+        # Read on the compiled stage, with the drop's own test, since the
+        # cone is the stage's reflection list; the stage then compiles again,
+        # its windows sized from the block it will start at.
+        strain_moved: dict[str, float] = {}
+        while True:
+            self._write_back(table)
+            # the moment frames are frozen per stage like the rest, and from the
+            # cell this stage starts at: a β the last stage moved leaves the table
+            # reading the moment DOFs in the old frame and the compile building a
+            # new one, two moments by one set of numbers (#598).  So the table
+            # rebuilds its frames from the written-back cell, re-seeds the DOFs to
+            # the same components, and hands the compile those frames.
+            table.reframe_moments(self.structure)
+            new_model = _compile_for(
+                self.structure, self.instrument, data, mode=mode,
+                limits=two_theta_limits,
+                moving_paths=set(table.moving_paths),
+                # eq (7)'s c_w for this stage: frozen onto the model here, with the
+                # hkl list and the windows, because a schedule reweights the
+                # restraints *between* stages and never inside one (WP-1074)
+                restraint_weight_scale=stage.restraint_weight_scale,
+                # the stage's declared window capture slack (WP-1112): the same
+                # frozen-at-compile shape as c_w, and None for every plan that
+                # does not state one
+                window_slack=stage.window_slack_deg,
+                # and the area its windows may drop: the closing stage's own, None
+                # for every declared stage (WP-2002, the sixth round's Q1 and Q2),
+                # which compiles at the declared 2 % by name
+                window_area_tol=recorded_window_tol(window_area_tol),
+                # the split this call decided at its start, so a stage that drove
+                # a half-occupied atom onto a mirror keeps its multiplicity
+                orbit_split=self._orbit_split,
+                # the Lorentzian window tolerance the *plan* scheduled for this
+                # stage (RefinementPlan.stage_lorentz_window_tols), passed in like
+                # ftol because only the plan knows which stage is last; a bank's
+                # alone, _compile_for dropping it on a 2θ pattern (issue #193)
+                lorentz_window_tol=lorentz_window_tol,
+                # the movement slack sized from what this stage frees (WP-2317 R7),
+                # on a stage whose answer a later one refits (_run_stage); a bank's
+                # windows have no such slack, _compile_for dropping it there
+                movement_slack=movement_slack)
+            table.push_moment_frames(new_model)
+            outside = ([b.removesuffix(".microstrain")
+                        for b in strain_cone_outside(new_model, table, table.x0())]
+                       if self._solver == "lm" and not strain_moved else [])
+            moved = (table.move_stephens_onto_ray(
+                outside, stage.strain_seed or STRAIN_SEED_PPM) if outside else {})
+            if not moved:
+                break
+            strain_moved.update(moved)
+            # the block now starts where a seed would have put it: ``seeded``
+            # carries the values written, and the support hold drops the
+            # significance it read at the caller's start (WP-1523)
+            seeded.update({p: table.entries[table._paths[p]].value for p in moved})
+            seeded_phases |= _phases_reached(list(moved), table.column_reach())
         # a Pawley phase beside Rietveld ones carries and starts as a Pawley
         # fit's phases do (WP-2321)
         structure_free = any(cp.mode != "rietveld" for cp in new_model.phases)
@@ -6383,15 +7212,22 @@ class Refinement:
         # values the stage starts from, and all go into ``StageResult.held``
         # so the report can say which and why.  The phase hold also reads the
         # previous answer's significance where a plan hands one in (WP-1523).
-        held, held_reach, unseen = _hold_unsupported_phases(
-            model, table, prior_significance, seeded_phases,
-            sigma=phase_support_sigma, tried=tried)
+        # A profile's refit takes no phase hold of its own (WP-2018 Q8): the
+        # fit's is fixed by name in its free set, and re-decided at a pinned
+        # value it froze a cell the fit refined (``_fit_holds_only``).  Every
+        # phase then counts as seen, as the fit read the ones it left free.
+        held, held_reach, unseen = (
+            ([], {}, set()) if self._fit_holds_only
+            else _hold_unsupported_phases(
+                model, table, prior_significance, seeded_phases,
+                sigma=phase_support_sigma, tried=tried))
         # kept apart, because the release below judges each hold by its own
         # question: a moment DOF the *phase* hold took (every free structural
         # path of an invisible phase, ``moment.dof0`` included) stays with the
         # phase, and only what this probe itself held is asked again as a
         # direction (review of #433, finding 2)
-        moment_hold, flat_axes, moment_turned = _hold_flat_moments(model, table)
+        moment_hold, flat_axes, moment_turned, moment_reach = _hold_flat_moments(
+            model, table)
         # last, on what the other two left free: an invisible phase's B is
         # already the phase hold's.  Kept apart for the moment hold's reason,
         # and more strictly: the ridge rests on the frozen reflection list, so
@@ -6404,6 +7240,7 @@ class Refinement:
         # fact about which columns are free, so it is never asked again
         twin_hold, twin_reach, width_twins_held = _hold_width_twins(table, unseen)
         held = held + moment_hold + ridge_hold + twin_hold
+        held_reach.update(moment_reach)
         held_reach.update(ridge_reach)
         held_reach.update(twin_reach)
         if held:
@@ -6564,15 +7401,17 @@ class Refinement:
         # A turn here is a reason to solve again, as a release is.
         late_turned = _turn_onto_meridians(
             model, table, {b: a for b, a in late_axes.items()
-                           if f"{b}.dof2" in still_flat})
+                           if _azimuth_column(table, b) in still_flat})
         moment_turned.update(late_turned)
         # a stopped stage has no answer to scan, and an axis found at its
         # start would join the record as though the stage had found it
         flat_now, collapse_axes = (([], {}) if stopped
                                    else _flat_moment_scan(model, table))
-        collapsed_phase = _unsupported_phase_paths(model, table, support,
-                                                   sigma=phase_support_sigma,
-                                                   at_answer=True)
+        # and no collapse at a profile refit's answer, for the hold's reason
+        collapsed_phase = ([] if self._fit_holds_only
+                           else _unsupported_phase_paths(
+                               model, table, support,
+                               sigma=phase_support_sigma, at_answer=True))
         collapsed = collapsed_phase + flat_now
         # the support hold's columns once the release and the collapse have
         # acted: taken now, because a late scale-B hold below re-holds some of
@@ -6614,14 +7453,22 @@ class Refinement:
                 # DOF goes back in the frame its start value was taken in,
                 # and a frame rebuilt at the answer is rebuilt again at the
                 # values restored (review of #1908, item 1).
+                answer_values = table.decode(table.x0())
                 if table.restore_stage_start(start_values, collapsed,
                                              start_frames):
                     table.push_moment_frames(model)
                 # a collapsed combination is turned at the restored values,
-                # then held — the stage-start order
+                # then held — the stage-start order.  Its axis was found in
+                # the answer's frame, and a restore that put the phase's cell
+                # back rebuilt that frame at the start cell, so the axis is
+                # carried across as a lattice direction (review of #1908,
+                # round 3)
                 moment_turned.update(_turn_onto_meridians(
-                    model, table, {b: a for b, a in collapse_axes.items()
-                                   if f"{b}.dof2" in collapsed}))
+                    model, table, _axes_across_frames(
+                        {b: a for b, a in collapse_axes.items()
+                         if _azimuth_column(table, b) in collapsed},
+                        (frames, answer_values),
+                        (table.moment_frames(), table.decode(table.x0())))))
                 # read while they are still columns, as at stage start
                 held_reach.update(_reach_beyond_self(table, collapsed))
                 table.set_vary(collapsed, False)
@@ -6658,7 +7505,8 @@ class Refinement:
             # the twin question asked again of the second solve's free set
             # (code review of WP-2002's 9th session): a phase that collapsed
             # pins nothing now, so a pair it pinned at stage start is flat
-            if phase_support_sigma is not None and support is not None:
+            if (phase_support_sigma is not None and support is not None
+                    and not self._fit_holds_only):
                 late_twin, late_twin_reach, late_twins = _hold_width_twins(
                     table, {ip for ip, z in enumerate(support)
                             if z < phase_support_sigma})
@@ -6830,8 +7678,9 @@ class Refinement:
             n_free=count_free_parameters(model, table),
             y_background=y_bkg).rwp
         final_held = set(held)
+        # the azimuth's column, which a caller's variable may be (WP-1342)
         kept_axes = {b: a for b, a in flat_axes.items()
-                     if f"{b}.moment.dof2" in final_held}
+                     if _azimuth_column(table, f"{b}.moment") in final_held}
         return model, outcome, guard, freed, _StageHold(
             held=list(held), released=list(released),
             moment_flat_axes=kept_axes,
@@ -6840,7 +7689,9 @@ class Refinement:
             scale_b_held=dict(scale_b_held),
             width_twins_held=width_twins_held,
             blocked_by_hold=blocked_by_hold, unknown_paths=unknown_paths,
-            fixed=list(fixed), seeded=seeded,
+            fixed=list(fixed), kept_by_setting=list(kept_by_setting),
+            fixed_by_mode=list(fixed_by_mode), seeded=seeded,
+            strain_start_moved=strain_moved,
             cell_runaway=list(cell_runaway),
             cell_reset=list(cell_reset), collapsed=list(collapsed),
             cell_runaway_unresolved=[(d, list(e)) for d, e in cell_runaway_unresolved],
@@ -6853,15 +7704,43 @@ class Refinement:
             lebail_settled=lebail_settled, movement_slack=movement_slack,
             pawley_layout=layout_start)
 
+    @_one_call
     def fit(self, data: PatternData, *, mode: Mode = "rietveld",
-            plan: RefinementPlan | PlanSpec | str = "mccusker_default",
+            plan: RefinementPlan | PlanSpec | str | None = None,
             two_theta_limits: tuple[float, float] | None = None,
             events=None, cancel=None, telemetry=None, label: str | None = None,
             stage_reports: bool = False, progress=None,
-            refit: str = "single") -> RefinementResult:
-        """Run a staged refinement, or one stage on a model it already converged.
+            staged: bool | None = None, **retired) -> RefinementResult:
+        """Refine the parameters you set, or run a named plan.
 
-        ``refit`` — what a **re-fit** runs (WP-2224).  A fit is a re-fit when
+        ``plan`` — ``None`` (the default) refines exactly the parameters set
+        to refine, ``set_vary(paths, True)`` or :meth:`use_preset`, and no
+        others (WP-2341).  They join in groups, in the order the presets free
+        them (:data:`~rietx.strategy.staged.PARAMETER_FAMILY_ORDER`; McCusker
+        et al., 1999), and every group stays free to the end.  With nothing
+        set to refine the call raises, naming the presets.  It raises too for
+        a phase whose scale nobody has set either way, which is how a phase
+        added after the flags were set is caught.  A preset name, a
+        :class:`RefinementPlan` or a :class:`PlanSpec` runs that plan instead:
+        its stages say what refines and when, and a parameter fixed with
+        ``set_vary(paths, False)`` stays fixed under it.
+
+        ``two_theta_limits`` — the ``(low, high)`` fit range, in the pattern's
+        own abscissa unit: degrees 2θ on a scan, µs on a time-of-flight bank.
+        ``None`` fits the whole pattern.
+
+        ``staged`` — ``False`` frees everything the fit refines at once, in one
+        solve.  The default, ``None``, frees it in stages, and repeats a
+        converged fit in one; ``True`` uses the stages there too.  Stages take
+        about twice the time and reach the answer from a poorer start: on eight
+        standards with every parameter set in one call, 24 of 24 staged fits
+        ended within 1 % of the best χ² and 8 of 24 all-at-once fits did
+        (WP-2341 § Measured; data the package was developed on).  A plan's
+        ``Stage.seed`` starts are not applied when everything is freed at once,
+        and a plan with a ``turn_off`` refuses ``False``.  A series and a joint
+        fit take the same argument.
+
+        A fit is a **repeat** (WP-2224) when
         the working state is exactly where an accepted fit of this same
         pattern left it: the same pattern arrays and σ, the same ``mode``, the
         same fitted channels, and no value written since (a ``set_values``,
@@ -6870,8 +7749,8 @@ class Refinement:
         may change, and so may the free set (``set_vary``, ``hold``, ``tie``),
         as long as the plan frees nothing that fit's plan left fixed: a
         parameter the converged fit held starts cold, so a plan releasing one
-        runs in stages, and :meth:`summary` names what it released.  Under
-        ``"single"`` (the default) a re-fit runs the plan
+        runs in stages, and :meth:`summary` names what it released.  By
+        default a repeat runs the plan
         collapsed into one stage, ``warm_refit``, which frees every glob the
         plan frees at once: the staged turn-on order exists to bring a cold
         model into the right basin, and a converged one is already there.
@@ -6881,11 +7760,8 @@ class Refinement:
         one-stage fit is rejected (it diverged or carries an
         ``error``-level code), it is discarded, the models go back to where
         it started, the staged plan runs from there, and the result carries
-        ``WARM_REFIT_REJECTED``.  ``"stages"`` runs the plan as a first fit
-        does.  A first fit, and a plan with a stage that fixes
-        (``Stage.turn_off``), always run the plan.  A series' ``refit=`` is
-        the same choice made per pattern
-        (:meth:`~rietx.sequential.SequentialRefinement.fit`).
+        ``WARM_REFIT_REJECTED``.  A plan with a stage that fixes
+        (``Stage.turn_off``) always runs in stages.
 
         ``events`` — optional per-iteration telemetry: a path (JSONL appended),
         a callable (called per event dict), or an
@@ -6947,17 +7823,27 @@ class Refinement:
         McCusker turn-on order *is* the bootstrap ladder — so prepending one
         reproduced stage 1's report to three decimals.)
         """
+        refuse_retired("fit()", retired, RETIRED_FIT_KEYWORDS)
+        _refuse_read_only(self._read_only, "fit")
+        # a project 1.14.0 saved can hold a bare moment ion and still open; no
+        # ion is picked for it, so the fit waits until one is stated
+        self.structure._refuse_unstated_moment_ions()
         check_mode(mode)
-        plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
-        check_choice("refit", refit, REFIT_MODES)
+        plan = (self._plan_from_flags(mode) if plan is None
+                else resolve_plan(plan, mode, self.instrument.geometry.kind))
+        check_staged(staged, plan)
+        # a refine setting the plan cannot honour is refused here, before
+        # anything moves (WP-2341, clauses 3 and 9)
+        self._refuse_unhonoured_settings(plan, mode)
         # here rather than in ``_fit_pass``: below this line the refit state is
         # dropped, and the Le Bail alternation attaches a run recorder before
         # its first pass, so a refusal there is not "before any work" (WP-2334)
         require_counts(data, "Refinement.fit()",
                        two_theta_limits=two_theta_limits)
+        self._before_write()
         # read before anything moves, then dropped: a fit that raises part way
         # has moved the values, and one that returns writes its own below
-        converged_here = (refit == "single" and self._refit_key is not None
+        converged_here = (staged is None and self._refit_key is not None
                           and self._refit_frees is not None
                           # an empty plan reaches ``_fit_pass``'s own refusal
                           and bool(plan.stages)
@@ -6974,28 +7860,34 @@ class Refinement:
         released = (sorted(self._plan_frees(plan) - self._refit_frees)
                     if converged_here else [])
         is_refit = converged_here and not released
-        self._refit_how = released or None
+        self._refit_how = "asked" if staged is False else released or None
         self._refit_key = None
         self._refit_frees = None
         owns_split = self._decide_orbit_split()
         kw = dict(two_theta_limits=two_theta_limits, events=events,
                   cancel=cancel, telemetry=telemetry, label=label,
                   stage_reports=stage_reports, progress=progress)
+        claim = None
         try:
+            claim = self._hold_project()
             if is_refit:
                 result = self._fit_refit(data, mode=mode, plan=plan, **kw)
+            elif staged is False and plan.stages:
+                result = self._fit_plan(data, mode=mode, plan=_all_at_once(plan), **kw)
             else:
                 result = self._fit_plan(data, mode=mode, plan=plan, **kw)
+            self._refit_plan = plan if is_refit else None
+            if is_refit:
+                self._refit_how = (
+                    "fallback" if any(d.code == "WARM_REFIT_REJECTED"
+                                      for d in result.diagnostics) else "single")
+            self._note_refit_key(result, data, mode, two_theta_limits, plan)
+            return result
         finally:
             if owns_split:
                 self._orbit_split = None
-        self._refit_plan = plan if is_refit else None
-        if is_refit:
-            self._refit_how = (
-                "fallback" if any(d.code == "WARM_REFIT_REJECTED"
-                                  for d in result.diagnostics) else "single")
-        self._note_refit_key(result, data, mode, two_theta_limits, plan)
-        return result
+            if claim is not None:
+                _writer.release(claim)
 
     def _plan_frees(self, plan: RefinementPlan) -> frozenset[str]:
         """The paths ``plan`` leaves free at its end, asked of the table.
@@ -7010,13 +7902,128 @@ class Refinement:
             return frozenset()
         table = self._table_for(self.structure)
         free: set[str] = set()
+        # a row set to refine is free in every fit and no ``turn_off`` takes
+        # it (WP-2341, clauses 3 and 4), so it counts whatever the stages say
+        wanted = set(table.would_free(table.paths_with_setting(True)))
         for stage in plan.stages:
             free.update(table.would_free(stage.turn_on))
             if stage.turn_off:
                 free = {p for p in free
-                        if not any(fnmatch.fnmatchcase(p, g)
+                        if p in wanted
+                        or not any(fnmatch.fnmatchcase(p, g)
                                    for g in stage.turn_off)}
-        return frozenset(free)
+        return frozenset(free | wanted)
+
+    def _plan_from_flags(self, mode: Mode) -> RefinementPlan:
+        """The plan of a fit that named none: the rows set ``True``, in order.
+
+        :func:`_read_flags` says what refines and what nobody decided, and
+        :func:`_refuse_flags` refuses before any work (WP-2341).
+        """
+        _refuse_without_phases(self.structure, "fit")
+        table = self._table_for(self.structure)
+        flags = _read_flags(table, self.structure, self.instrument, mode)
+        _refuse_flags([flags], mode)
+        return _flag_plan(flags.moves, flags.mode_fixed, flags.reach)
+
+    def _plan_from_free(self, mode: Mode) -> RefinementPlan | None:
+        """The rows that stand free now, in a flag-driven fit's order.
+
+        The GUI's Refine ticked: its ticks show the free state, which a named plan
+        writes too, and not the refine setting alone (WP-2341).  ``None`` where
+        nothing free may refine under ``mode``.
+        """
+        table = self._working_table()
+        reach = table.entry_reach()
+        pmodes = phase_modes(self.structure, mode)
+        forced = _force_fixes(pmodes)
+        free = [p for p in table.free_paths
+                if not (forced and mode_fixed_column(reach[p], pmodes))]
+        return plan_from_flags(
+            free, _flag_reach(table, self.structure, self.instrument)) if free else None
+
+    def _refuse_unhonoured_settings(self, plan: RefinementPlan, mode: Mode) -> None:
+        """Refuse, before any work, a refine setting ``plan`` cannot honour (WP-2341).
+
+        Two refusals, both ``ValueError``, in this order.
+
+        - Clause 9: a wavelength set ``True`` beside a cell row that is set
+          ``True`` or that a stage frees.  ``d = λ/(2 sin θ)`` fixes only the
+          product, and the solve would refuse it after earlier stages ran
+          (:meth:`ParameterTable.check_wavelength_against_cell`).
+        - Clause 3 (D1, ruled 2026-12-07): a row set ``True`` that no stage of
+          the plan, its closing stage included, frees.  The package never
+          chooses a stage for it.  The message names the rows and the two
+          fixes: a plan with a stage that frees them, or
+          ``set_vary(paths, None)``.
+
+        A row a tie, a lock or a hold outranks is not asked about (clause 7),
+        nor one the intensity mode fixes, which the stage records instead
+        (``StageResult.fixed_by_mode``).  A plan with no stages is refused by
+        the runner, in its own words.
+        """
+        missing = self._unfreed_settings(plan, mode)
+        if missing:
+            shown = ", ".join(missing[:10])
+            more = f" and {len(missing) - 10} more" if len(missing) > 10 else ""
+            listed = repr(missing if len(missing) <= 10 else missing[:10])
+            raise ValueError(
+                f"{len(missing)} parameter(s) set to refine (vary=True) are "
+                f"freed by no stage of this plan: {shown}{more}.  A row set to "
+                "refine is refined in every fit, and the package does not "
+                "choose the stage it joins.  Either fit with a plan that has a "
+                "stage freeing it (a custom RefinementPlan, or a preset whose "
+                "stages name it), or leave it to the plan: "
+                f"ref.set_vary({listed}, None).  "
+                "rietx.strategy.staged.PARAMETER_FAMILY_ORDER lists where the "
+                "presets free each family, as advice for writing that plan.")
+
+    def _unfreed_settings(self, plan: RefinementPlan, mode: Mode) -> list[str]:
+        """The rows set to refine that no stage of ``plan`` frees.
+
+        Raises on a wavelength beside a cell, the first refusal of
+        :meth:`_refuse_unhonoured_settings`.  The GUI asks this one, to refuse
+        in its own words before a run starts.
+        """
+        if not plan.stages or self._evaluating:
+            return []
+        # most fits set nothing to refine, and the models' own text says so
+        # without the table build the derived rows need
+        if (not any(p.vary is True for p in self._variables.values())
+                and 'vary":true' not in self.structure.model_dump_json()
+                and 'vary":true' not in self.instrument.model_dump_json()):
+            return []
+        table = self._table_for(self.structure)
+        wanted = table.would_free(table.paths_with_setting(True))
+        if not wanted:
+            return []
+        frees: set[str] = set()
+        for stage in plan.run_stages(paths=[e.path for e in table.entries]):
+            frees.update(table.would_free(stage.turn_on))
+        lam = table._wavelength_paths()
+        lam_set = [p for p in wanted if p in lam]
+        if lam_set:
+            asked = set(wanted) | frees
+            cell = [p for p in (e.path for e in table.entries) if p in asked
+                    and ".cell." in p
+                    and p.rsplit(".", 1)[-1] in ParameterTable._CELL_SUFFIXES]
+            if cell:
+                how = ("is set to refine" if cell[0] in wanted
+                       else "is freed by the plan")
+                raise ValueError(
+                    f"{lam_set[0]} is set to refine (vary=True) and {cell[0]} "
+                    f"{how}, and the two cannot both be free: d = λ/(2 sin θ) "
+                    "fixes only the product, so scaling λ and every reciprocal "
+                    "lattice length together leaves every computed position "
+                    "unchanged.  Fix the cell (vary=False, what a certified "
+                    "standard is for, and how a wavelength is calibrated), or "
+                    "set the wavelength's vary to None or False.")
+        pmodes = phase_modes(self.structure, mode)
+        if _force_fixes(pmodes):
+            reach = table.entry_reach()
+            wanted = [p for p in wanted
+                      if not mode_fixed_column(reach.get(p, [p]), pmodes)]
+        return [p for p in wanted if p not in frees]
 
     def _fit_plan(self, data: PatternData, *, mode: Mode, plan: RefinementPlan,
                   **kw) -> RefinementResult:
@@ -7036,7 +8043,7 @@ class Refinement:
         design 3).  A rejected one-stage fit is discarded: its nodes stay in
         the tree, marked ``refit_discarded``, and the head, the models and the
         free set go back to where it started, so the staged plan runs from the
-        same converged state a first-fit-style ``refit="stages"`` would.
+        same converged state a first-fit-style ``staged=True`` would.
 
         **One run directory for the job** (WP-1403), as the Le Bail
         alternation does it: the stream and recorder are built here and each
@@ -7309,13 +8316,25 @@ class Refinement:
         require_matched_axis(data, "Refinement.fit()",
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.fit()")
+        if mode == "rietveld" and self.structure.restraints:
+            table = self._table_for(self.structure)
+            table.set_vary(["*"], False)      # a fit frees what its stages name
+            _refuse_rows_on_held_values(self.structure, table,
+                                        phase_modes(self.structure, mode),
+                                        plan.run_stages())
         self._mode = mode
         self._two_theta_limits = two_theta_limits
+        # each plan starts from nothing free among the rows left to it (WP-2341,
+        # clause 8); the models' settings free and fix the rest
         self._free_paths = []
-        # the fit's stages declare the free set; until the first one does, the
-        # models' flags are it again, as for a fresh refinement
-        self._free_set_declared = False
         self._held = []
+        # The plan's "auto" closing window is settled from this fit's own table
+        # (Yue, #1854, 2026-12-07): the stages' globs, matched as ``set_vary``
+        # matches them, either reach a magnetic width or do not, so the table
+        # is built before anything records the plan.  Held for the whole fit:
+        # the record, the events and every stage read the settled plan.
+        table = self._prepare_table(restore=False)
+        plan = plan._settled_for(table.would_free(plan._stage_globs()))
         # state summary() reads for the "protocol actually run" section —
         # nothing computes from these, they are only ever printed back
         self._last_plan = plan
@@ -7365,10 +8384,10 @@ class Refinement:
             # measured it — `set_vary("phases.*.atoms.*.biso")` then
             # `fit(plan="profile_only")` refines no biso — and the GUI's plan panel
             # now names the difference, since nothing a user could read said it.
-            table = self._prepare_table(restore=False)
             # a "centroid" phase a tie couples to another (WP-2029), refused
             # before any stage writes a seed: a state restored from history
-            # can carry one the verbs would have refused
+            # can carry one the verbs would have refused.  ``table`` is the one
+            # built above for the plan's closing window (#1854).
             check_origin_ties(table)
             # the phases before any stage moves an atom, whose contacts inside
             # r₀ RESTRAINT_PAIRS_STALE needs to tell a drifted pair from one
@@ -7391,7 +8410,6 @@ class Refinement:
                 + _species_fallback_diagnostics(self.structure, self.instrument)
                 + _charge_not_stated_diagnostics(self.structure,
                                                  self.instrument)
-                + _bare_magnetic_ion_diagnostics(self.structure)
                 # WP-1343: the one check in the package that reads a *plan*
                 # rather than a solved state, and it is here because that is
                 # the only place it can be true to its own claim — the
@@ -7756,6 +8774,7 @@ class Refinement:
                 ftol=ftol,
                 window_area_tol=_recorded_stage_window_tol(model, window_tol),
                 shift_over_esd_tol=shift_tol,
+                shift_over_esd=outcome.shift_over_esd,
                 held=hold.held, released=hold.released,
                 held_reach=hold.reach,
                 scale_b_held=hold.scale_b_held,
@@ -7764,6 +8783,8 @@ class Refinement:
                 moment_turned=hold.moment_turned,
                 blocked_by_hold=hold.blocked_by_hold,
                 unknown_paths=hold.unknown_paths, fixed=hold.fixed,
+                kept_by_setting=hold.kept_by_setting,
+                fixed_by_mode=hold.fixed_by_mode,
                 window_loss=hold.window_loss,
                 window_refit_loss=hold.window_refit_loss,
                 pawley_regrouped=hold.pawley_regrouped, rwp=hold.rwp,
@@ -7771,6 +8792,7 @@ class Refinement:
                 lebail_settled=hold.lebail_settled,
                 termination=outcome.termination or None,
                 seeded=hold.seeded,
+                strain_start_moved=hold.strain_start_moved,
                 cell_reset=hold.cell_reset, collapsed=hold.collapsed,
                 # checked, trivially: one pattern has no elsewhere
                 unreached_patterns={},
@@ -7989,6 +9011,7 @@ class Refinement:
                               covariance=covariance)
         return report.for_stage(name)
 
+    @_one_call
     def run_stage(self, data: PatternData, stage: Stage, *,
                   mode: Mode | None = None,
                   two_theta_limits: tuple[float, float] | None = None,
@@ -8003,6 +9026,10 @@ class Refinement:
         This is the incremental verb: after ``checkout``, it continues down a
         new branch.  (``fit`` is the other verb — it resets the free set and
         runs a whole plan from wherever the working state currently is.)
+
+        ``two_theta_limits`` is :meth:`fit`'s range, in the pattern's own
+        abscissa unit (degrees 2θ on a scan, µs on a time-of-flight bank);
+        ``None`` reuses the last call's.
 
         ``events``, ``cancel``, ``telemetry`` and ``label`` mean exactly what
         they mean on :meth:`fit`, and are here for the same reason the GUI
@@ -8045,6 +9072,7 @@ class Refinement:
         (issue #193).  ``StageResult.lorentz_window_tol`` records what it ran
         at.
         """
+        _refuse_read_only(self._read_only, "run_stage")
         if mode is not None:
             check_mode(mode)
         _refuse_without_phases(self.structure, "run_stage")
@@ -8069,6 +9097,7 @@ class Refinement:
         mode = mode or self._mode
         ttl = two_theta_limits if two_theta_limits is not None else self._two_theta_limits
         require_counts(data, "Refinement.run_stage()", two_theta_limits=ttl)
+        self._before_write()
         self._mode = mode
         self._two_theta_limits = ttl
         # the trajectory belongs to the last *fit*: one stage on top of it
@@ -8084,10 +9113,15 @@ class Refinement:
         sinks = _snapshot_sinks(stream, events, recorder)
 
         owns_split = False
+        claim = None
         try:
+            claim = self._hold_project()
             owns_split = self._decide_orbit_split()
             table = self._prepare_table(restore=True)
             check_origin_ties(table)   # before the stage writes (WP-2029)
+            if mode == "rietveld":
+                _refuse_rows_on_held_values(self.structure, table,
+                                            phase_modes(self.structure, mode), [stage])
             stale_since = _anti_bump_start_phases(self.structure, mode)
             # the constructed (or last-edited) λ, not the value the previous stage
             # left behind: a second λ-freeing stage reports cumulatively, matching
@@ -8102,7 +9136,7 @@ class Refinement:
             # by hand.
             order = _stage_order_diagnostics(
                 RefinementPlan(stages=[stage]), table,
-                phase_modes(self.structure, mode))
+                phase_modes(self.structure, mode), plan_free=self._free_paths)
             order += _fixed_literal_diagnostics([stage], table, self._ties)
             order += _site_glob_diagnostics([stage], table, self._ties)
             try:
@@ -8165,6 +9199,7 @@ class Refinement:
                 ftol=stage.ftol,
                 window_area_tol=_recorded_stage_window_tol(model, window_area_tol),
                 shift_over_esd_tol=shift_over_esd_tol,
+                shift_over_esd=outcome.shift_over_esd,
                 held=hold.held, released=hold.released,
                 held_reach=hold.reach,
                 scale_b_held=hold.scale_b_held,
@@ -8173,6 +9208,8 @@ class Refinement:
                 moment_turned=hold.moment_turned,
                 blocked_by_hold=hold.blocked_by_hold,
                 unknown_paths=hold.unknown_paths, fixed=hold.fixed, unreached_patterns={},
+                kept_by_setting=hold.kept_by_setting,
+                fixed_by_mode=hold.fixed_by_mode,
                 window_loss=hold.window_loss,
                 window_refit_loss=hold.window_refit_loss,
                 pawley_regrouped=hold.pawley_regrouped, rwp=hold.rwp,
@@ -8180,6 +9217,7 @@ class Refinement:
                 lebail_settled=hold.lebail_settled,
                 termination=outcome.termination or None,
                 seeded=hold.seeded, cell_reset=hold.cell_reset,
+                strain_start_moved=hold.strain_start_moved,
                 collapsed=hold.collapsed,
                 moment_angle_tests=outcome.moment_angle_tests,
                 # read off the model the stage ran on, never off the stage
@@ -8315,6 +9353,8 @@ class Refinement:
         finally:
             if owns_split:
                 self._orbit_split = None
+            if claim is not None:
+                _writer.release(claim)
             if recorder is not None:
                 recorder.close()
 
@@ -8413,6 +9453,8 @@ class Refinement:
         mode and the limits are this refinement's own, the last fit's.
         """
         trial = self._trial(record=False)
+        # it frees nothing, so no setting is asked of it
+        trial._evaluating = True
         trial.fit(data, mode=mode or self._mode,
                   two_theta_limits=(two_theta_limits if two_theta_limits is not None
                                     else self._two_theta_limits),
@@ -8491,6 +9533,11 @@ class Refinement:
         ``compile_model(...,
         window_area_tol=recorded_window_tol(result.stages[-1].window_area_tol))``
         rebuilds a fit's curve from its record alone.
+
+        A moment's ion always states its oxidation state (``"Mn3+"``, or
+        ``"Mn0"`` for the neutral atom): a bare ``Moment(ion="Mn")`` is
+        refused when the phase is built, so no predicted magnetic intensity
+        rests on an assumed ion.
         """
         table = ParameterTable(self.structure, self.instrument)
         if two_theta is None:
@@ -8626,7 +9673,10 @@ class Refinement:
         and an esd moves by ×0.71 to ×1.15 in both directions.  The record
         says so in :attr:`~rietx.schemas.results.QuantitativePhaseAnalysis.esd_basis`
         whenever ``scale_cov`` was given.  Without it every esd is ``None``:
-        no covariance was supplied, so none was measured.
+        no covariance was supplied, so none was measured.  A fit's block is
+        ``result.qpa.scale_cov``, in this shape (its ``scale_cov_paths`` name
+        the rows), so ``ref.qpa(data, scale_cov=result.qpa.scale_cov)`` at the
+        fit's values gives the fit's own esds.
 
         ``support_sigma`` and ``conditional_on`` stay ``None`` on every row:
         they are measurements of a fit's answer stage and nothing here made one.
@@ -8744,6 +9794,28 @@ class Refinement:
                             held=list(answer["held"]),
                             free_paths=list(answer["free_paths"]), **kw)
 
+    def split_site_tests(self, data: PatternData, *, sites=None):
+        """Whether ``data`` can tell each split site from one elongated atom (WP-2053).
+
+        For a Rietveld fit on ``data``.  Every site held as a pair of images
+        closer than the pattern's d_min, and every anisotropic atom on a
+        special position whose major axis its site symmetry reverses, gets
+        one :class:`~rietx.report.SplitSiteTest`: the moment-matched other
+        description (Bachmann & Schulz 1984), the Δχ² a refit of it would
+        show, predicted by one linearised step without refitting, and the
+        2√(U∥ − U⊥) bound on a static split.  ``sites`` limits the test to
+        atom labels (fnmatch patterns); one that matches no qualifying atom
+        warns.  No verdict is read, and nothing changes: this refinement, its
+        history and its result are left as they are.  Not run inside
+        :meth:`fit`.  The physics and the pairings:
+        :mod:`rietx.report.split_site`.
+        """
+        from .report.split_site import split_site_tests
+
+        require_two_theta(data, "Refinement.split_site_tests()",
+                          instrument=self.instrument)
+        return split_site_tests(self, data, sites=sites)
+
     def check_rigid_bodies(self, data: PatternData, **kw):
         """Test each rigid body against the data (``RIGID_BODY_MISFIT``).
 
@@ -8819,8 +9891,9 @@ class Refinement:
         ``levels`` is the caller's per-code override,
         ``{code: "allow" | "warn" | "deny"}`` (WP-2037 clause 4,
         :func:`~rietx.schemas.results.diagnostic_view`): the caller's word
-        replaces the audited level, and never lowers an error.  Its default,
-        ``None``, overrides nothing.  An unknown code or word is refused before
+        replaces the audited level, and never lowers an error: an ``allow``
+        or ``warn`` on an error is refused, and the diagnostics header counts
+        it.  Its default, ``None``, overrides nothing.  An unknown code or word is refused before
         anything is built, as an unknown deliverable is.
 
         ``plot`` writes :func:`~rietx.viz.plots.plot_for_vlm` to that path and
@@ -8863,9 +9936,14 @@ class Refinement:
         # the report's own sentences, one a line; its abstention sentence
         # names the kind, so it is printed here once (WP-1985)
         lines = ["  report:"] + [f"    {line}" for line in report.summary.splitlines()]
-        worst = sorted(report.regions, key=lambda r: r.chi2_share, reverse=True)[:3]
+        # one of the two lists is empty: a bank's regions are in µs (#1978)
+        worst = sorted([*report.regions, *report.tof_regions],
+                       key=lambda r: r.chi2_share, reverse=True)[:3]
         for r in worst:
-            lines.append(f"    region {r.two_theta_lo:.1f}-{r.two_theta_hi:.1f}°: "
+            ends = (f"{r.tof_lo:.0f}-{r.tof_hi:.0f} µs"
+                    if self.result_.axis == "tof" else
+                    f"{r.two_theta_lo:.1f}-{r.two_theta_hi:.1f}°")
+            lines.append(f"    region {ends}: "
                          f"{r.chi2_share:.0%} of χ², "
                          f"max|Δ|/σ={r.max_abs_delta_over_sigma:.1f}")
         stats = self.result_.statistics
@@ -8932,7 +10010,9 @@ class Refinement:
         result = self.result_
         lines = [f"  deliverable: {deliverable}"]
         if deliverable == "phase_id":
-            n_unmatched_obs = sum(1 for u in report.unmatched
+            # a bank's rows are in tof_unmatched (#1978), a scan's in unmatched
+            n_unmatched_obs = sum(1 for u in [*report.unmatched,
+                                              *report.tof_unmatched]
                                   if u.kind == "unmatched_obs")
             lines.append(f"    unmatched obs peaks: {n_unmatched_obs}")
             if report.lebail_gap is not None:
@@ -8990,7 +10070,7 @@ class Refinement:
         elif deliverable == "calibration":
             lines += _calibration_lines(result)
         elif deliverable == "magnetic":
-            lines += _magnetic_lines(result)
+            lines += _magnetic_lines(result, self._fitted_structure())
         elif deliverable == "series":
             # A series deliverable is decided one rank up and this is the
             # honest thing one pattern can say about it: no single fit carries
@@ -9011,6 +10091,13 @@ class Refinement:
                 f"{', '.join(repr(d) for d in DELIVERABLES)}")
         return lines
 
+    def _fitted_structure(self) -> Structure | None:
+        """The structure the last fit ended on, as :meth:`report` reads it
+        (:meth:`_freeze_answer`, taken with every result, history or not), or
+        ``None`` before a fit.  Not ``self.structure``: that is the working
+        state, which a later cancelled fit can have moved on."""
+        return None if self._answer is None else self._answer["structure"]
+
     def _plan_line(self) -> str | None:
         """The ``plan:`` line of :meth:`summary`: the stages the last run ran,
         and whether in one stage or in stages and why (WP-2224), or ``None``
@@ -9022,8 +10109,11 @@ class Refinement:
         if how == "single" and self._refit_plan is not None:
             return (f"plan: one stage ({', '.join(s.name for s in plan.stages)}), "
                     f"because the model had already converged on this pattern. "
-                    f"refit=\"stages\" runs "
+                    f"staged=True runs "
                     f"{', '.join(s.name for s in self._refit_plan.stages)} in turn.")
+        if how == "asked":
+            return (f"plan: one stage ({', '.join(s.name for s in plan.stages)}), "
+                    "because staged=False frees everything at once.")
         if how == "fallback":
             return (f"plan: {', '.join(s.name for s in plan.stages)}, in stages, "
                     f"after the one-stage re-fit was discarded.")
@@ -9051,7 +10141,7 @@ class Refinement:
         held: dict[str, list[str]] = {"mode_fixed": [], "symmetry-locked": [],
                                       "user-fixed": [], "wavelength-blocked": []}
         for row in rows:
-            if row.tie is not None or row.vary:
+            if row.tie is not None or row.free:
                 continue
             if row.mode_fixed:
                 held["mode_fixed"].append(row.path)
@@ -9111,12 +10201,8 @@ class Refinement:
 
             plot_for_vlm(self.result_, report, path=plot)
             return f"  visual check written: {plot}"
-        # a bank has no misfit regions (Layer 0 abstains on a flight-time
-        # axis), so what the montage draws there is the overview and Δ/σ
-        drawn = ("the fit and its Δ/σ" if self.result_.axis == "tof"
-                 else "these regions")
         return ("  visual check: call summary(plot='fit.png') or "
-                f"plot_for_vlm(result, report) to draw {drawn}")
+                "plot_for_vlm(result, report) to draw these regions")
 
     # ------------------------------------------------------------------
     # exporters (WP-0309): reflection table, refinement CIF, QPA table
@@ -9614,16 +10700,48 @@ def _calibration_lines(result: RefinementResult) -> list[str]:
     return lines
 
 
-def _magnetic_lines(result: RefinementResult) -> list[str]:
-    """``magnetic``: each site's moment rows (the modulus carries the esd) and
-    what the stages held or turned because a powder average cannot see it."""
+def _magnetic_group_lines(fitted: Structure | None) -> list[str]:
+    """One line per phase that carries a magnetic group, naming it by the BNS,
+    OG and serial numbers stored on ``Phase.magnetic_symmetry``.
+
+    A bare integer is read as the serial (``uni_number``, 1 to 1651), so
+    ``136`` is BNS 21.38 and not the 136.499 of a nuclear P4₂/mnm: this line
+    is where that reading becomes visible.  It projects the stored fields and
+    identifies nothing, so a number nothing recorded (an operator list typed by
+    hand, a magCIF spglib did not match) is said to be absent rather than
+    looked up here.
+
+    ``fitted`` is the structure frozen with the result, so the line describes
+    the fit as the rest of the block does, never the working state."""
+    lines = []
+    for i, phase in enumerate(fitted.phases if fitted is not None else ()):
+        ms = phase.magnetic_symmetry
+        if ms is None:
+            continue
+        numbers = (("BNS", ms.bns_number), ("OG", ms.og_number),
+                   ("serial", ms.uni_number))
+        if all(value is None for _, value in numbers):
+            text = "no BNS, OG or serial number recorded"
+        else:
+            text = ", ".join(f"{name} {'not recorded' if value is None else value}"
+                             for name, value in numbers)
+        lines.append(f"    phases.{i}.magnetic_symmetry: {text}")
+    return lines
+
+
+def _magnetic_lines(result: RefinementResult,
+                    fitted: Structure | None) -> list[str]:
+    """``magnetic``: the group each magnetic phase was fitted in, each site's
+    moment rows (the modulus carries the esd) and what the stages held or
+    turned because a powder average cannot see it."""
+    groups = _magnetic_group_lines(fitted)
     rows = [p for p in result.parameters
             if fnmatch.fnmatchcase(p.path, "phases.*.atoms.*.moment.*")
             or fnmatch.fnmatchcase(p.path, "phases.*.magnetic_lor_*")]
     if not any(".moment." in p.path for p in rows):
-        return ["    moment: none refined on this fit "
-                "(no phases.*.atoms.*.moment.* row)"]
-    lines = [f"    {p}" for p in rows]
+        return groups + ["    moment: none refined on this fit "
+                         "(no phases.*.atoms.*.moment.* row)"]
+    lines = groups + [f"    {p}" for p in rows]
     held = ([p for p in result.stages[-1].held if ".moment." in p]
             if result.stages else [])
     if held:
@@ -9756,9 +10874,12 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                     f"the physical cone.{finding.detail}",
             suggestion="Under solver='trf', refit with the default LM "
                        "driver, which holds σ²(M) ≥ 0 at every reflection, "
-                       "in a joint fit too. It holds the cone only from a "
-                       "start inside it. Under LM, this finding means a stage "
-                       "started the block outside, so restart it from inside. "
+                       "in a joint fit too. A stage that frees the block "
+                       "starts it inside the cone, moving a start outside it "
+                       "onto the isotropic ray (StageResult."
+                       "strain_start_moved). So under LM this finding means "
+                       "no stage freed the block, or a later stage's "
+                       "reflections left the cone: free it in the last stage. "
                        "Either refit "
                        "makes the coefficients "
                        "admissible, not measured, so compare a few starts "
@@ -9874,8 +10995,10 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                         "off the pattern, and free it in a stage. Until then "
                         "do not report these peak parameters as measured."
                         if finding.detail else
-                        # a bank's Layer 0 abstains (TOF_LAYER0_ABSTENTION), so
-                        # it has no unmatched-peak report to read (#1548 round 6)
+                        # a bank's census is FitReport.tof_unmatched (#1978),
+                        # not the Layer 0 report this sentence names on a scan,
+                        # and the width comparison asks the hump question
+                        # directly (#1548 round 6)
                         "Add a second phase for a real unindexed line, or "
                         "compare the hump's width in µs with the narrowest "
                         "reflection near it in the pattern. Do not report "
@@ -9930,7 +11053,9 @@ def _left_free(freed: list[str], stage: Stage) -> list[str]:
 
 
 def _stage_order_diagnostics(plan, table,
-                             mode: "Mode | Sequence[Mode]") -> list[Diagnostic]:
+                             mode: "Mode | Sequence[Mode]", *,
+                             plan_free: "Iterable[str] | None" = None
+                             ) -> list[Diagnostic]:
     """``STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT`` — the ordering rule, checked
     against the plan **before the first stage runs** (WP-1343).
 
@@ -9959,9 +11084,14 @@ def _stage_order_diagnostics(plan, table,
     a moment that has already converged is the third step, which is fine.  The
     globs are expanded against the table's real paths rather than matched as
     text, so a plan written with ``phases.*.…`` is read exactly as the stage
-    runner will read it.  What ``table`` already has free counts as freed
+    runner will read it.  What an earlier stage left free counts as freed
     before the first stage: ``fit`` hands it a table with everything held,
-    ``run_stage`` one carrying the working state's free set.  And ``mode``
+    ``run_stage`` one carrying the working state's free set, and passes that
+    set as ``plan_free``.  A row the table has free beyond it is one set to
+    refine that no stage has freed yet (WP-2341): it is free from this call's
+    first stage, so it joins there, and a moment set ``True`` beside a width
+    that stage frees is the cold start this reports.  ``None`` reads the
+    whole free set as the plan's.  And ``mode``
     is read as the stage runner reads it: under Le Bail and Pawley both the
     moment (an ``.atoms.`` path) and the widths are force-fixed after
     ``set_vary`` has matched them, so a stage naming both frees neither there.
@@ -9976,9 +11106,12 @@ def _stage_order_diagnostics(plan, table,
     # restores the free set the working state carries, so a hand-driven third
     # stage — the moment and the widths together after the moment's own stage
     # converged — reads as the step the order prescribes, not as a cold start.
-    seen: set[str] = set(table.free_paths)
+    free_now = set(table.free_paths)
+    seen: set[str] = free_now if plan_free is None else free_now & set(plan_free)
+    joining = [e.path for e in table.entries
+               if e.path in free_now and e.path not in seen]
     start = table.decode(table.x0())
-    for stage in plan.stages:
+    for i_stage, stage in enumerate(plan.stages):
         # asked of the table, never restated here: ``would_free`` is
         # ``set_vary``'s own matcher, so a tied, locked or **held** row
         # (WP-1435) is skipped by the same predicate the stage runner uses,
@@ -9987,6 +11120,8 @@ def _stage_order_diagnostics(plan, table,
         # empties.  A hold the data decides later (``_hold_unsupported_phases``,
         # the flat-moment hold) is not seen here.
         freed = _left_free(table.would_free(stage.turn_on), stage)
+        if i_stage == 0 and joining:
+            freed = [*freed, *(p for p in joining if p not in set(freed))]
         if _force_fixes(mode):
             reach = table.column_reach()
             freed = [p for p in freed
@@ -10048,7 +11183,12 @@ def _held_moment_diagnostics(plan, table, structure: Structure,
     if mode != "rietveld":
         return []
     sites: dict[str, list[str]] = {}
+    held = {e.path for e in table.entries if e.held}
     for e in table.entries:
+        # a tied DOF takes no setting (WP-2341), so one whose every source is
+        # held is held with them, as the hold register held it before
+        if e.tie is not None and e.tie.terms and {s for s, _ in e.tie.terms} <= held:
+            continue
         if _MOMENT_DOF.match(e.path) and not e.held and not e.locked:
             bases = sites.setdefault(e.path.split(".")[1], [])
             base = e.path.rsplit(".", 1)[0]
@@ -10620,7 +11760,11 @@ def _hold_diagnostics(stage_results: list[StageResult],
                  f"{', '.join(repr(s) for s in stages)} and stayed fixed: "
                  f"{', '.join(where[:5])}{'…' if n > 5 else ''}."),
         where=where, value=float(n),
-        suggestion="Call unhold() on them first if you meant the plan to refine them.",
+        # a row the model fixes (vary=False, WP-2341) is held the same way,
+        # and unhold() does not release it
+        suggestion=("If you meant the plan to refine them, call unhold() on one "
+                    "held with hold(), or set the vary of one the model fixes "
+                    "(vary=False) to None or True."),
     )]
 
 
@@ -10825,8 +11969,8 @@ def _variable_not_freed_diagnostics(stage_results: list[StageResult],
     """``VARIABLE_NOT_FREED`` — a variable other parameters follow that no
     stage of the plan freed (WP-2101, ruled by the maintainer 2026-11-19).
 
-    A plan replaces the vary flags (WP-1208), and in a single fit no stage
-    frees a ``vars.`` row unless its ``turn_on`` names it: a stage reaching a
+    In a single fit no stage frees a ``vars.`` row unless its ``turn_on``
+    names it: a stage reaching a
     tied parameter skips it, since the freedom sits with the variable.  So a
     tie onto a variable, linear or a formula (WP-2118), under a preset plan
     ends the fit with the variable at its start and everything following it
@@ -10840,11 +11984,11 @@ def _variable_not_freed_diagnostics(stage_results: list[StageResult],
     has no freedom of its own and is left out too: its sources are the ones
     named.  So is one setting only what ``mode`` force-fixes
     (:func:`mode_fixed_column`): ``_run_stage`` drops it from every stage, so
-    no ``turn_on`` could free it.  So is one the caller holds
-    (``Refinement.hold``, read off the table through
-    :meth:`ParameterTable.held_by`): the hold says the start is meant, and a
-    variable at ``vary=False`` without one still warns (ruled by the
-    maintainer 2026-11-19, option (a)).  "Freed" is every stage's ``freed``
+    no ``turn_on`` could free it.  So is one the caller fixed (``vary=False``,
+    which ``Refinement.hold`` writes too, read off the table through
+    :meth:`ParameterTable.held_by`): that says the start is meant.  The 2026-11-19
+    ruling kept the warning where ``False`` was also the default; an
+    undecided variable is ``None`` now and still warns (WP-2341).  "Freed" is every stage's ``freed``
     and ``held`` together, as the joint reading counts it.  A report with no
     action (DESIGN.md Rule 4).
     """
@@ -11813,9 +12957,11 @@ def _geometry_unstated_diagnostics(model: CompiledModel) -> list[Diagnostic]:
         message=("The instrument states no geometry, so no displacement, "
                  "transparency, capillary offset or absorption correction "
                  "was applied or refined."),
-        suggestion=("Set instrument.geometry.kind, or build the instrument "
-                    "with Instrument.bragg_brentano, "
-                    "Instrument.debye_scherrer or "
+        suggestion=("Set instrument.geometry.kind, which keeps the widths and "
+                    "axial divergence an instrument file gave; "
+                    "\"bragg_brentano\" needs geometry.goniometer_radius_mm set "
+                    "first. Or build the instrument with "
+                    "Instrument.bragg_brentano, Instrument.debye_scherrer or "
                     "Instrument.flat_plate_transmission."))]
 
 
@@ -11834,14 +12980,17 @@ def _instrument_at_defaults(model: CompiledModel,
 
     Read off the table's entries rather than off the instrument, so a value
     the plan refined is not listed (it was measured), and a locked entry (a
-    neutron source's polarisation, force-fixed at 1) is not either.
+    neutron source's polarisation, force-fixed at 1) is not either.  "Refined"
+    is :attr:`~rietx.params.vector.ParameterTable.moving_paths`, not
+    ``free_paths``: a Kα2 weight tied to a free variable is no column of θ yet
+    moves with it, so it is measured too.
     """
     out: dict[str, float | str] = {}
     if model.geometry_kind == "unstated":
         out["instrument.geometry.kind"] = "unstated"
-    free = set(table.free_paths)
+    moving = set(table.moving_paths)
     for e in table.entries:
-        if e.locked or e.path in free:
+        if e.locked or e.path in moving:
             continue
         if (e.path == "instrument.polarization"
                 and e.value in _SUPPLIED_POLARIZATION):
@@ -11936,10 +13085,17 @@ def _phase_agreement(model: CompiledModel, values: dict[str, float],
 def _radiation(model: CompiledModel, values: dict[str, float]) -> Radiation:
     """The source a result's curves were fitted with (WP-2042): the compiled
     kind and each line's λ at ``values``, so a refined wavelength is recorded
-    as refined.  One builder for both result writers, the single fit's and
+    as refined, and the f′, f″ each phase was compiled with.  One builder for both result writers, the single fit's and
     the joint fit's per pattern."""
     return Radiation(kind=model.source_kind,
-                     wavelengths=[float(lam) for lam in model.line_lambdas(values)])
+                     wavelengths=[float(lam) for lam in model.line_lambdas(values)],
+                     dispersion=[] if _is_tof(model) else [
+                         [] if cp.sites.f_anom is None else [
+                             {sp: (float(f.real), float(f.imag))
+                              for sp, f in zip(sites.species, sites.f_anom, strict=True)}
+                             for sites in cp.line_sites
+                             or (cp.sites,) * len(model.line_wavelengths)]
+                         for cp in model.phases])
 
 
 
@@ -12338,6 +13494,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     if model.restraints is not None:
         # compile-time findings about the declared rows (WP-1814 C1)
         diagnostics = diagnostics + model.restraints.findings
+        diagnostics = diagnostics + _linear_stale_diagnostics(structure, values)
 
     # Bonding geometry, with esds through the *whole* covariance (WP-1072,
     # McCusker §10) — built here because that covariance is read off the final
@@ -12475,7 +13632,8 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         _range_text(model), list(table.free_paths), structure,
         stage_results, decided=decided, sigma=support_sigma,
         quantified=model.mode == "rietveld", unmeasured=unmeasured_now,
-        read_at_data=_scales_read_at_the_data([model], [table], decided))
+        read_at_data=_scales_read_at_the_data([model], [table], decided),
+        pawley_held=model.pawley is not None)
 
     # A phase whose scale and B the range cannot separate (WP-1534), and what
     # its fraction is conditional on.  Read off the stage records, which carry
@@ -12487,13 +13645,22 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # not a bound (the bound is params.vector.strain_cap, one tier up).
     # Both say "held at" for a path the answer did not move (WP-2073):
     # the answer's ``moving_paths``, the set the parameter rows were read off.
+    # The suggestion names which hold kept it (the maintainer's follow-up).
+    stopped = _answer_stopped(stage_results)
+    refined = _stages_freed(stage_results)
+
+    def still(path: str) -> str | None:
+        return _still_case(path, table, stopped, refined)
+
     diagnostics = diagnostics + _strain_flag_diagnostics(model, values, structure,
-                                                         set(table.moving_paths))
+                                                         set(table.moving_paths),
+                                                         still=still)
 
     # A crystallite smaller than solved refinements normally report — the size
     # twin of the flag above (bound: params.vector.size_cap, one tier up).
     diagnostics = diagnostics + _size_flag_diagnostics(model, values, structure,
-                                                       set(table.moving_paths))
+                                                       set(table.moving_paths),
+                                                       still=still)
 
     # A refined occupancy past a full site (WP-2002): Atom.occ has no ceiling,
     # so this is what meets one.
@@ -12547,6 +13714,10 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # reflection, and auto_background's trigger reads the envelope (#636).
     diagnostics = diagnostics + _air_scatter_undeclared_diagnostics(
         model, values, y_calc, stats)
+
+    # A manual background's held heights: what the absorption screen left out,
+    # and each held point read against the data (WP-2382).
+    diagnostics = diagnostics + _background_point_diagnostics(model, table, y_calc)
 
     # What a declared sharp peak did, once the fit has an answer about it
     # (WP-1103).  Built after ``ticks`` because "is this component sitting on a
@@ -13088,47 +14259,14 @@ def _form_factor_range_diagnostics(model: CompiledModel) -> list[Diagnostic]:
                     "intensity."))]
 
 
-def _bare_magnetic_ion_diagnostics(structure: Structure) -> list[Diagnostic]:
-    """``MAGNETIC_ION_ASSUMED``: a moment whose ion is a bare element label
-    (``Moment(ion="Fe")``), which the form-factor table reads as the
-    element's most common ICSD oxidation state (the #1806 ruling,
-    :func:`~.crystallography.magnetic.form_factor.read_bare_label`).  A
-    warning, one row per site: the moment depends on the pick.  A label the
-    census cannot read was refused when the phase was built, so every bare
-    label here has a reading.  The CIF reader and ``solve_magnetic`` state the
-    ion they read on the site and report it themselves, so they never reach
-    this.
-    """
-    from .crystallography.magnetic.form_factor import is_bare, read_bare_label
-
-    out: list[Diagnostic] = []
-    for ip, phase in enumerate(structure.phases):
-        for j, atom in enumerate(phase.atoms):
-            if atom.moment is None or not is_bare(atom.moment.ion):
-                continue
-            reading = read_bare_label(atom.moment.ion)
-            out.append(Diagnostic(
-                level="warning", code="MAGNETIC_ION_ASSUMED",
-                where=[f"phases.{ip}.atoms.{j}.moment.ion"],
-                message=(f"site {atom.label!r} states its moment's ion as the "
-                         f"bare {atom.moment.ion!r}, so its form factor is "
-                         f"{reading.text()}. The moment depends on that "
-                         f"pick."),
-                suggestion=(f"State the ion before quoting the moment: "
-                            f"Atom.moment.ion = '{reading.ion}', another "
-                            f"charge, or '{atom.moment.ion}0' for the "
-                            f"neutral atom.")))
-    return out
-
-
 def _charge_not_stated_diagnostics(structure: Structure,
                                    instrument: Instrument) -> list[Diagnostic]:
     """``MAGNETIC_SITE_CHARGE_NOT_STATED``: on an X-ray histogram, a site that
     carries a moment and whose species is a bare element.  Its X-ray
     scattering factor is the neutral atom's, as every program and the
     International Tables read a bare label, while its magnetic form factor
-    (on a neutron histogram) is read as the most common ICSD ion (the
-    #1806 ruling).  An ``info`` record: the X-ray reading is the standard one and
+    (on a neutron histogram) is the moment's own stated ion (a bare one is
+    refused).  An ``info`` record: the X-ray reading is the standard one and
     nothing is owed.  Read narrowly (moment sites only), since a row on every
     bare species would fire on nearly every X-ray fit (WP-2037, "Attention
     is a cost", clause 1).
@@ -13612,7 +14750,7 @@ def _restraint_tension_diagnostics(report, structure: Structure) -> list[Diagnos
             k += 1
             found = (None if abs(row.deviation_over_sigma) <= RESTRAINT_TENSION_SIGMA
                      else (_restraint_where(row, structure),
-                           f"The {row.kind} restraint deviates "
+                           f"The {_restraint_name(row, structure)} deviates "
                            f"{row.deviation_over_sigma:+.1f}σ from its target "
                            f"({row.computed:.4g} vs {row.target:.4g})."))
         if found is None:
@@ -13848,6 +14986,8 @@ def _reader_note_settled(note: Diagnostic, model: AnyCompiledModel) -> bool:
     - a withheld σ (any other note in :data:`_WITHHELD_SIGMA_CODES`): the
       caller assigned a σ.  One whose ``where`` names ``intensity`` also
       doubts the intensity scale, which no σ settles, so it stays.
+    - ``PATTERN_SIGMA_FROM_DENSITY``: the derived σ was set to ``None``, its
+      remedy for channels that hold counts.
     - ``PATTERN_INTENSITY_BASIS_UNKNOWN``: the bank's model carries a declared
       ``intensity_basis``.  The refusal's remedy, ``model_copy``, keeps the
       reader's note on the pattern, and every bank that compiles has passed
@@ -13867,6 +15007,8 @@ def _reader_note_settled(note: Diagnostic, model: AnyCompiledModel) -> bool:
                 and model.sigma_rule.n_nonpositive_excluded == 0)
     if note.code in _WITHHELD_SIGMA_CODES and "intensity" not in note.where:
         return bool(model.sigma_measured)
+    if note.code == "PATTERN_SIGMA_FROM_DENSITY":
+        return not model.sigma_measured
     if note.code == "PATTERN_INTENSITY_BASIS_UNKNOWN":
         return getattr(model, "intensity_basis", None) is not None
     return False
@@ -14268,6 +15410,103 @@ def _air_scatter_undeclared_diagnostics(model: CompiledModel,
     )]
 
 
+#: Channels in the window the held-point check averages over, centred on the
+#: channel nearest each held point of a manual background: the width a
+#: person's click averages over in WP-2382's probe (21 channels at 0.01°).
+BACKGROUND_POINT_WINDOW = 21
+
+#: The held-point check's threshold, in standard errors of the window's mean
+#: of (obs − calc)/σ.  At or below it the held curve sits above the data
+#: there.  The maintainer ruled that the check never fire on a correct point
+#: (2026-12-18), so the cut sits below every correct held point measured on
+#: WP-2382's synthetic LaB₆ (``probe5.py``, 16 seeds): the lowest read −12.6,
+#: with the Lorentzian width held 30 % too wide.  On broad peaks it still
+#: names 5 or 6 of 12 clicked points.  *(Chosen: WP-2382, 2026-12-18 — the
+#: worst correct reading less more than two standard errors, rounded to 15.)*
+BACKGROUND_POINT_Z = -15.0
+
+
+def _background_point_diagnostics(model, table, y_calc) -> list[Diagnostic]:
+    """``BACKGROUND_POINTS_HELD`` and ``BACKGROUND_POINT_ABOVE_DATA``: the
+    heights of a manual background that the fit left where the user put them.
+
+    A placed point is an estimate, and holding it is the user's act (WP-2382,
+    the maintainer's ruling of 2026-12-17).  Whether the point is background
+    depends on facts outside the pattern, so the package reports and acts on
+    nothing (Rule 1, the third kind).
+
+    A height is held here when the last stage could not move it
+    (``ParameterTable.moving_paths``): a hold, or a plan that never freed it.
+    ``BACKGROUND_POINTS_HELD`` names every one, because the background-
+    absorption screen measures only refined background terms and so left them
+    out.  ``BACKGROUND_POINT_ABOVE_DATA`` reads each held point against the
+    data: the mean of (obs − calc)/σ over :data:`BACKGROUND_POINT_WINDOW`
+    channels centred on it, in standard errors of that mean (√n times the
+    mean, the channels being independent), and names each at or below
+    :data:`BACKGROUND_POINT_Z`.  It sees only the points; a curve wrong between
+    them shows in the difference curve and in Rwp.
+    """
+    points = getattr(model, "bkg_points", None)
+    if not points:
+        return []
+    # held means the user's hold on the height (``Entry.held``), never "not
+    # free in the last stage": a lone run_stage freeing the zero shift leaves
+    # every height still but holds none (code review, WP-2382)
+    by_path = {e.path: e for e in table.entries}
+    held = [(k, float(tt)) for k, tt in enumerate(points)
+            if getattr(by_path.get(f"instrument.background.h{k}"), "held", False)]
+    if not held:
+        return []
+    tt = np.asarray(model.tt, dtype=np.float64)
+    z = (np.asarray(model.y_obs, dtype=np.float64)
+         - np.asarray(y_calc, dtype=np.float64)) / np.asarray(model.sigma)
+    half = BACKGROUND_POINT_WINDOW // 2
+    readings = []
+    for k, x in held:
+        i = int(np.argmin(np.abs(tt - x)))
+        w = z[max(i - half, 0):i + half + 1]
+        readings.append((k, x, float(w.mean() * np.sqrt(w.size))))
+    # every held point's reading rides on the info line, so one the warning
+    # passes over still leaves its statistic (DESIGN-RULES Rule 1)
+    out = [Diagnostic(
+        level="info", code="BACKGROUND_POINTS_HELD",
+        where=[f"instrument.background.h{k}" for k, _ in held],
+        value=float(len(held)),
+        message=(
+            f"The fit held {len(held)} of the manual background's "
+            f"{len(points)} heights where they were placed: "
+            + ", ".join(f"{x:.2f}° 2θ reads {r:.1f}" for _, x, r in readings)
+            + f" (the mean of (obs − calc)/σ over the {BACKGROUND_POINT_WINDOW} "
+            "channels around the point, in standard errors). The "
+            "background-absorption screen measures only refined background "
+            "terms, so it left these heights out. The warning fires at "
+            f"{BACKGROUND_POINT_Z:.0f} or below. A point reading several units "
+            "below zero but above that is not named, and it can still raise "
+            "Biso. The difference curve between peaks shows it."))]
+    low = [(k, x, r) for k, x, r in readings if r <= BACKGROUND_POINT_Z]
+    if low:
+        out.append(Diagnostic(
+            level="warning", code="BACKGROUND_POINT_ABOVE_DATA",
+            where=[f"instrument.background.h{k}" for k, _, _ in low],
+            value=min(r for _, _, r in low),
+            message=(
+                f"{len(low)} held point{'s' if len(low) > 1 else ''} of the "
+                "manual background sit above the data: "
+                + ", ".join(f"{x:.2f}° 2θ reads {r:.1f}" for _, x, r in low)
+                + " (the mean of (obs − calc)/σ over the "
+                f"{BACKGROUND_POINT_WINDOW} channels around the point, in "
+                "standard errors). Either the held curve sits above the "
+                "background there, which lowers the scale and raises Biso, or "
+                "the calculated peak tails run above the data there; the "
+                "difference curve between peaks tells which."),
+            suggestion=(
+                "Refine these heights ("
+                + ", ".join(f"instrument.background.h{k}" for k, _, _ in low)
+                + ": release a hold with unhold, or free them in a stage) and "
+                "refit, or move the points down to the background.")))
+    return out
+
+
 def _pawley_phase_indices(model, structure=None) -> set[int]:
     """The phases with no Z·M·V (WP-2321): fitted by Pawley beside Rietveld
     ones, or holding extracted intensities with no calibrated cell mass."""
@@ -14393,12 +15632,19 @@ def _qpa_intensity_factor_diagnostics(structure: Structure,
                 if ip not in set(unmeasured)]
     if len(measured) < 2:
         return []
+    # only a phase carrying the factor is read, and only then the 2θ range:
+    # a time-of-flight bank builds no ``peq`` (``compile_tof_model`` refuses
+    # a peak equation) and its ``tt`` raises, so a two-phase bank is silent
+    # here rather than failing its result build
+    carriers = [ip for ip in measured
+                if getattr(model.phases[ip], "peq", None) is not None
+                and model.phases[ip].peq.has("intensity_factor")]
+    if not carriers:
+        return []
     lo, hi = float(np.min(model.tt)), float(np.max(model.tt))
     out: list[Diagnostic] = []
-    for ip in measured:
+    for ip in carriers:
         cp = model.phases[ip]
-        if cp.peq is None or not cp.peq.has("intensity_factor"):
-            continue
         cell = model._phase_cell(ip, values)
         d, tt_lines = model._cell_block(cp, cell, model.line_lambdas(values))
         tt = np.asarray(tt_lines[0], dtype=np.float64)
@@ -14743,18 +15989,23 @@ def _instrument_held(stage_results: list[StageResult]
 def _range_text(*models) -> str:
     """The fitted range of one or more compiled models, **in their own unit**.
 
-    Its one consumer is :func:`_phase_support_diagnostics`, whose ``no_lines``
-    message quotes it.  A formatted string rather than a pair of floats,
-    because the unit is a property of the model.  Several models report the
-    span that covers them all: the joint path's patterns, which share an
-    axis because ``JointRefinement`` refuses a bank by name.  The
-    constant-wavelength spelling is byte-identical to the one this replaced.
+    Quoted by :func:`_phase_support_diagnostics`' ``no_lines`` message and by
+    the scale-displacement one.  A formatted string rather than a pair of
+    floats, because the unit is a property of the model.  Several models on
+    one axis report the span that covers them all: the joint path's
+    patterns.  A bank beside a scan (T-5) has two axes, and each gets its own
+    span in its own unit, since one span across degrees and µs means nothing.
+    The constant-wavelength spelling is byte-identical to the one this
+    replaced.
     """
-    lo = min(m.x_min for m in models)
-    hi = max(m.x_max for m in models)
-    if not any(is_tof_model(m) for m in models):
-        return f"{lo:.4g}-{hi:.4g}°"
-    return f"{lo:.4g}-{hi:.4g} µs"
+    def span(group, unit: str) -> str:
+        lo = min(m.x_min for m in group)
+        hi = max(m.x_max for m in group)
+        return f"{lo:.4g}-{hi:.4g}{unit}"
+
+    scans = [m for m in models if not is_tof_model(m)]
+    banks = [m for m in models if is_tof_model(m)]
+    return " and ".join(span(g, u) for g, u in ((scans, "°"), (banks, " µs")) if g)
 
 
 def _phase_support_diagnostics(support_by_phase: np.ndarray,
@@ -14769,6 +16020,7 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                                quantified: bool = False,
                                unmeasured: set[int] | None = None,
                                read_at_data: Collection[int] = (),
+                               pawley_held: bool = False,
                                ) -> list[Diagnostic]:
     """``PHASE_UNCONSTRAINED`` — a phase the data cannot see, and what was done.
 
@@ -14836,7 +16088,10 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
     ``read_at_data`` names the phases whose reading took the scale the data
     give, because no stage refined it (:func:`_scales_read_at_the_data`), and
     the message says so: the value beside it is the one handed in (WP-2320,
-    ruled 2026-12-07).
+    ruled 2026-12-07).  ``pawley_held`` says the fit has a Pawley phase, whose
+    intensities that reading holds: they have absorbed what the handed-in
+    scale left under their lines, so the message does not claim the reading
+    is free of that value (WP-2062).
     """
     n_phases = len(support_by_phase)
     held_paths, held_stages = _held_by_phase(stage_results or [], n_phases)
@@ -14889,8 +16144,14 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
         clauses = []
         if ip in read_at_data and not (no_lines or scale_only):
             # the stored scale is the caller's, so the reading is not of it
-            clauses.append("No stage refined its scale, so it was read at the "
-                           "scale the data give rather than the value handed in.")
+            clauses.append(
+                "No stage refined its scale, so it was read at the scale the "
+                "data give with the Pawley intensities held. Where Pawley "
+                "lines cover this phase's lines, that scale follows the value "
+                "handed in."
+                if pawley_held else
+                "No stage refined its scale, so it was read at the "
+                "scale the data give rather than the value handed in.")
         # a phase with no line in range has its scale held too (WP-1958), and
         # the scale is not a structural parameter, so it is named on its own
         # (a joint fit's per-pattern scale is scoped ``pattern.h.``).  A held
@@ -15160,7 +16421,9 @@ STRAIN_FLAG_WIDTH = 1.5
 
 def _strain_flag_diagnostics(model: CompiledModel, values: dict[str, float],
                              structure: Structure,
-                             moving: set[str] | None = None) -> list[Diagnostic]:
+                             moving: set[str] | None = None, *,
+                             still: Callable[[str], str | None] | None = None,
+                             ) -> list[Diagnostic]:
     """``STRAIN_UNUSUALLY_LARGE`` — a strain past what solved refinements use.
 
     **The upper of two tiers, and the two do different jobs.**  One tier down,
@@ -15197,6 +16460,9 @@ def _strain_flag_diagnostics(model: CompiledModel, values: dict[str, float],
     rule of WP-1076 that a message naming its discriminator makes the claim).
     ``None`` makes no claim about which paths moved and keeps the refined
     wording, which is what a caller with no table has always read.
+    ``still`` says which case kept a path (:func:`_still_case`), and
+    the suggestion names that one; ``None``, or a case it cannot settle, keeps
+    the suggestion naming all three.
     """
     # **Runs on both arms**, and the threshold is one number for
     # both because the quantity is: ``lor_strain`` is a tanθ coefficient in
@@ -15225,7 +16491,8 @@ def _strain_flag_diagnostics(model: CompiledModel, values: dict[str, float],
                          + f" a strain broadening of {width:.4g} deg (FWHM "
                          f"coefficient of tanθ), {width / STRAIN_FLAG_WIDTH:.0f}× "
                          f"the flag threshold of {STRAIN_FLAG_WIDTH}."),
-                suggestion=(_HELD_FLAG_SUGGESTION if held else
+                suggestion=(_HELD_FLAG_SUGGESTIONS[still(path) if still else None]
+                            if held else
                             "Check whether BOUND_HIT fired on the same path. "
                             "If the specimen really is this defective, the "
                             "value stands; this flag changes nothing in the fit."),
@@ -15234,15 +16501,81 @@ def _strain_flag_diagnostics(model: CompiledModel, values: dict[str, float],
 
 
 #: The suggestion the two width flags carry when the flagged path did not move
-#: in the answer (WP-2073).  The message says "held at" once and no more (the
-#: maintainer cut a second sentence that repeated it, 2026-11-17); the
-#: suggestion covers the three ways a path is still: a stage hold
-#: (``StageResult.held``), a user hold (``StageResult.blocked_by_hold``), or no
-#: stage freed it.
-_HELD_FLAG_SUGGESTION = ("If StageResult.held names the path, PHASE_UNCONSTRAINED "
-                         "says why the stage held it; otherwise your hold or the "
-                         "plan kept it, and the value is yours. This flag changes "
-                         "nothing in the fit.")
+#: in the answer (WP-2073), keyed by which way a path is still
+#: :func:`_still_case` established: a stage hold (``StageResult.held``), the
+#: caller's hold (:meth:`Refinement.hold`), a plan that never freed it, or a
+#: plan that refined it and then fixed it (``turn_off``).  The
+#: message says "held at" once and no more (the maintainer cut a second
+#: sentence that repeated it, 2026-11-17).  ``None``, a case the records do not
+#: settle (a tied path, or no stage record), keeps the text naming all three.
+_HELD_FLAG_SUGGESTIONS: dict[str | None, str] = {
+    "stage": ("The answer stage held the path (StageResult.held names it), and "
+              "PHASE_UNCONSTRAINED says why. This flag changes nothing in the fit."),
+    "caller": ("Your hold kept the path (Refinement.hold), so the value is yours. "
+               "This flag changes nothing in the fit."),
+    "plan": ("No stage of the plan left the path free, so the value is the one "
+             "handed in. This flag changes nothing in the fit."),
+    "earlier": ("An earlier stage refined the path and the plan then fixed it "
+                "(StageResult.freed and StageResult.fixed), so the value is that "
+                "stage's. This flag changes nothing in the fit."),
+    None: ("If StageResult.held names the path, PHASE_UNCONSTRAINED says why the "
+           "stage held it; otherwise your hold or the plan kept it, and the value "
+           "is yours. This flag changes nothing in the fit."),
+}
+
+
+def _still_case(path: str, table: ParameterTable,
+                stopped: Iterable[str] | None,
+                refined: Iterable[str] = (),
+                ) -> Literal["stage", "caller", "plan", "earlier"] | None:
+    """Which way a path the answer did not move was kept still
+    (WP-2073, the maintainer's follow-up on #1477).
+
+    Read off the answer's own records, each case by a positive test: the
+    caller's hold is :meth:`ParameterTable.held_by` (the table's register,
+    never the verb's), on the path or on a source its tie follows; a stage hold
+    is the path, or a tie source, among ``stopped``, the columns the **answer
+    stage** held and what each stopped (``StageResult.held`` and
+    ``held_reach``, as :func:`_phase_conditions` reads them); an earlier stage
+    is the path, or a tie source, among ``refined``, what the stages freed
+    (:func:`_stages_freed`), so a strain a later ``turn_off`` fixed is not
+    called handed in; and the plan is
+    what is left for an untied, unheld path once these are excluded, which needs
+    the stage record, so ``stopped`` ``None`` never reads as "plan".  ``None``
+    where the records do not settle it (a locked or tied path the two tests
+    miss, a path not in ``table``): the caller gets the text naming all three.
+    """
+    entry = next((e for e in table.entries if e.path == path), None)
+    if entry is None or entry.locked:
+        return None
+    sources = {path, *(s for s, _ in entry.tie.terms)} if entry.tie else {path}
+    if any(table.held_by(q) == "caller" for q in sources):
+        return "caller"
+    if stopped is None:
+        return None
+    if not sources.isdisjoint(stopped):
+        return "stage"
+    if not sources.isdisjoint(refined):
+        return "earlier"
+    if entry.tie is None and not entry.held:
+        return "plan"
+    return None
+
+
+def _answer_stopped(stage_results: list[StageResult] | None) -> set[str] | None:
+    """The paths the answer stage held: its ``held`` columns and every tied
+    entry each stopped (``held_reach``), for :func:`_still_case`; ``None``
+    with no stage record."""
+    if not stage_results:
+        return None
+    last = stage_results[-1]
+    return {*last.held, *(q for reach in last.held_reach.values() for q in reach)}
+
+
+def _stages_freed(stage_results: list[StageResult] | None) -> set[str]:
+    """Every column any stage refined (``StageResult.freed``, which leaves out
+    what the stage held), for :func:`_still_case`."""
+    return {q for sr in stage_results or () for q in sr.freed}
 
 
 def _sqrt_or_none(variance: float | None) -> float | None:
@@ -15423,19 +16756,25 @@ def _unsupported_body_advice(table: ParameterTable, bbase: str,
     Holding the blind DOFs alone, unless that leaves the body's turn free in
     some of its directions but neither one nor all, the shape a stage refuses
     (``ParameterTable.refuse_partial_turns``); then the whole turn with them.
-    The whole turn is every free column reaching the body's rotation rows: a
-    turn shared with another body (``RIGID_BODY_SHARED_TURN``, WP-2114) may be
-    carried by that body's DOFs, which the body's own ``rotation.*`` glob
-    would not hold.
+    On a single fit a hold is the rotation's one refine setting (WP-2341), so
+    a blind turn direction always names the whole turn there.  The whole turn
+    is every free column reaching the body's rotation rows: a turn shared with
+    another body (``RIGID_BODY_SHARED_TURN``, WP-2114) may be carried by that
+    body's DOFs, which the body's own ``rotation.*`` glob would not hold.
     """
     _, free, k = table.free_turn_directions(without=paths)[bbase]
-    if free in (0, 1, k):
+    one_setting = verb == "Refinement" and any(_ROTATION_PATH.match(p) for p in paths)
+    if free in (0, 1, k) and not one_setting:
         return f"Hold them ({verb}.hold) and refit."
     own = f"{bbase}.rotation."
     turn = [c for c, reach in table.column_reach().items()
             if any(p.startswith(own) for p in reach)]
     whole = (f"{bbase}.rotation.*" if all(c.startswith(own) for c in turn)
              else ", ".join(turn))
+    if one_setting:
+        return (f"Hold them and the body's whole turn ({whole}) with "
+                f"{verb}.hold, and refit: the turn's directions share one "
+                "refine setting.")
     return (f"Hold them and the body's whole turn ({whole}) with "
             f"{verb}.hold, and refit: holding them alone would leave {free} "
             f"free turn directions of {k}, which a stage refuses "
@@ -15444,7 +16783,9 @@ def _unsupported_body_advice(table: ParameterTable, bbase: str,
 
 def _size_flag_diagnostics(model: CompiledModel, values: dict[str, float],
                            structure: Structure,
-                           moving: set[str] | None = None) -> list[Diagnostic]:
+                           moving: set[str] | None = None, *,
+                           still: Callable[[str], str | None] | None = None,
+                           ) -> list[Diagnostic]:
     """``SIZE_UNUSUALLY_SMALL`` — a crystallite past what solved refinements use.
 
     The size twin of :func:`_strain_flag_diagnostics`, and the two do the same
@@ -15521,7 +16862,8 @@ def _size_flag_diagnostics(model: CompiledModel, values: dict[str, float],
                          f"2 nm a crystallite is a few unit cells, and "
                          f"broadened Bragg peaks may not describe its pattern "
                          f"(the Debye scattering equation does)."),
-                suggestion=(_HELD_FLAG_SUGGESTION if held else
+                suggestion=(_HELD_FLAG_SUGGESTIONS[still(path) if still else None]
+                            if held else
                             "Check whether BOUND_HIT fired on the same path. "
                             "If the specimen really is this small, the value "
                             "stands; this flag changes nothing in the fit."),
@@ -15772,6 +17114,57 @@ def _restraint_pairs_stale_diagnostics(structure: Structure,
     return out
 
 
+def _linear_stale_diagnostics(structure: Structure, values: dict) -> list[Diagnostic]:
+    """A ``LinearRestraint`` whose coefficients the fit made stale (WP-1942).
+
+    ``elemental_ratio_restraint`` reads each phase's occupancies once and
+    records them with the row (``occupancies``), so a fit whose occupancies
+    now differ from those, whichever stage moved them or whichever pattern
+    of a series carried them in, was held to a row computed for another
+    composition.  Read off the values, never off the stage's free set, which
+    sees only the last stage.  A tied occupancy comes back from the table as
+    1 - 0.9 = 0.09999999999999998 where the row recorded 0.1, so "differ" is
+    past float rounding.  A row of weight 0 held nothing and is left out.
+    Nothing is changed; the finding says so, once per row, naming each
+    occupancy with its declared and current value.
+    """
+    out: list[Diagnostic] = []
+    for k, r in enumerate(structure.restraints):
+        if not r.weight > 0.0:
+            continue
+        moved = sorted(p for p, v in r.occupancies.items()
+                       if p in values and not math.isclose(
+                           float(values[p]), v, rel_tol=1e-12, abs_tol=1e-12))
+        if not moved:
+            continue
+        name = f"restraints.{k}" + (f" ({r.label})" if r.label else "")
+        out.append(Diagnostic(
+            level="warning", code="LINEAR_RESTRAINT_STALE",
+            where=[f"restraints.{k}", *moved],
+            message=(f"The linear restraint {name} has coefficients computed from "
+                     f"occupancies that have since moved ("
+                     + ", ".join(f"{p} {r.occupancies[p]:.4g} -> {float(values[p]):.4g}"
+                                 for p in moved)
+                     + "), so the fit was held to a row for the occupancies it was "
+                       "declared at."),
+            suggestion=("Rebuild the row with elemental_ratio_restraint from the "
+                        "refined occupancies and refit, or hold those occupancies "
+                        "in the stages the row is on."),
+        ))
+    return out
+
+
+def _restraint_name(row, structure: Structure) -> str:
+    """How a tension message names its restraint: the kind, and for a
+    structure-level linear row (WP-1942) its key and the caller's label."""
+    if row.kind != "linear":
+        return f"{row.kind} restraint"
+    k = int(row.path.rsplit(".", 1)[1])
+    label = (structure.restraints[k].label
+             if k < len(structure.restraints) else None)
+    return f"linear restraint {row.path}" + (f" ({label})" if label else "")
+
+
 def _body_contacts_unchecked_diagnostics(structure: Structure,
                                           since: list) -> list[Diagnostic]:
     """``RESTRAINT_BODY_CONTACTS_UNCHECKED`` — a torsion turned inside a body
@@ -15885,6 +17278,13 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     the extracted intensities in place — inspecting a checkpoint must not
     change it.
     """
+    return _replay_parts(tree, node_id, data)[0]
+
+
+def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData,
+                  ) -> tuple[RefinementResult, CompiledModel]:
+    """:func:`replay`'s answer with the model it compiled, which
+    :meth:`Refinement._recompute_answer` keeps for the report."""
     node = tree[node_id]
     expected = tree.header.data_fingerprint
     if expected:
@@ -15960,7 +17360,7 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
         warnings.warn(
             f"{len(dropped)} user tie(s) recorded on this node no longer apply "
             f"to its model and were dropped: {'; '.join(dropped)}.",
-            UserWarning, stacklevel=2)
+            UserWarning, stacklevel=3)  # past replay(), at its caller
     table.refresh_ties()
     # one call, as ``Refinement._prepare_table`` restores (WP-2355): a call
     # per path rebuilt the table once per free path
@@ -15997,7 +17397,7 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
         held_scales=set(node.metrics.held_scale_phases))
     result.node_id = node.id
     result.tree_id = tree.header.tree_id
-    return result
+    return result, model
 
 
 def estimate_mu_r(structure: Structure, instrument: Instrument) -> float | None:
@@ -16041,15 +17441,204 @@ def estimate_mu_r(structure: Structure, instrument: Instrument) -> float | None:
     return mu_r
 
 
+#: The row a peak equation's coefficients refine beside, by what the equation
+#: acts on: a flag-driven fit places them with the term they add to.
+_EQUATION_ACTS_AS = {
+    "gauss_fwhm": "instrument.profile.w", "gauss_fwhm_squared": "instrument.profile.w",
+    "lor_fwhm": "instrument.profile.y", "shift": "instrument.zero_shift",
+    "tail_extent": "instrument.geometry.axial_sl",
+    "intensity_factor": "phases.0.preferred_orientation.r"}
+
+
+@dataclasses.dataclass(frozen=True)
+class _Flags:
+    """What the refine settings on one table ask a fit that named no plan for."""
+
+    #: the free rows set ``True`` that this fit's intensity mode lets move
+    moves: list[str]
+    #: the rows set ``True`` that the mode fixes, recorded on the last stage
+    mode_fixed: list[str]
+    #: undecided row → the rows it decides (itself, or what follows it)
+    undecided: dict[str, list[str]]
+    #: every row → the rows it moves, for the order they are freed in
+    reach: dict[str, list[str]]
+    #: the rows set ``False``, which a preset leaves alone
+    fixed: list[str]
+    names: list[str]
+
+
+def _flag_reach(table: ParameterTable, structure: Structure,
+                instrument: Instrument) -> dict[str, list[str]]:
+    """Row → the rows that say where :func:`plan_from_flags` places it.
+
+    The rows it moves, and for a peak equation's coefficient the term it adds to.
+    """
+    acts_as = {f"{at}.peak_equations.{j}.{name}": _EQUATION_ACTS_AS[eq.target]
+               for at, owner in [("instrument", instrument),
+                                 *((f"phases.{i}", ph)
+                                   for i, ph in enumerate(structure.phases))]
+               for j, eq in enumerate(owner.peak_equations)
+               for name in eq.coefficients}
+    return {p: [*rows, *(acts_as[r] for r in rows if r in acts_as)]
+            for p, rows in table.entry_reach().items()}
+
+
+def _read_flags(table: ParameterTable, structure: Structure,
+                instrument: Instrument, mode: Mode,
+                carriers: Iterable[str] = ()) -> _Flags:
+    """Read a table's refine settings for a fit that named no plan (WP-2341).
+
+    Three kinds of row need an answer from the caller, and one nobody decided
+    is ``undecided``.  Each is asked of what drives the row, so a scale tied to
+    a named variable asks for the variable.
+
+    - The scale of a phase fitted by its structure.  At the value it was built
+      with, every intensity is wrong and the fit still reports ``converged``.
+      It is how a phase added after the flags were set is caught, and a
+      Rietveld fit after ``use_preset("pawley_default")``.
+    - The background, for the same reason.  It is how a background replaced
+      after the flags were set is caught.
+    - A row set to refine that follows another one, by a tie or a formula.  It
+      cannot move by itself, so its setting would be ignored.
+
+    ``carriers`` are undecided rows a joint fit counts as set to refine: what
+    an equation or a tie put a flagged row on.
+    """
+    reach = table.entry_reach()
+    by_path = {e.path: e for e in table.entries}
+    pmodes = phase_modes(structure, mode)
+    forced = _force_fixes(pmodes)
+    flagged = table.paths_with_setting(True)
+    wanted = table.would_free([*flagged, *carriers])
+    fixed_now = [p for p in wanted if forced and mode_fixed_column(reach[p], pmodes)]
+    moves = [p for p in wanted if p not in set(fixed_now)]
+    drivers: dict[str, list[str]] = {}
+    for source, rows in reach.items():
+        for row in rows:
+            if row != source:
+                drivers.setdefault(row, []).append(source)
+    asked = [p for p in by_path
+             if p.startswith("instrument.background.")
+             or (p.startswith("phases.") and p.endswith(".scale")
+                 and p.count(".") == 2)]
+    asked += [p for p in flagged if p in drivers]
+    undecided: dict[str, list[str]] = {}
+    moving = set(moves)
+    for row in dict.fromkeys(asked):
+        if forced and mode_fixed_column([row], pmodes):
+            continue
+        # a formula's target is locked with no tie, so the tie alone misses it
+        sources = drivers.get(row, [row])
+        sources = [q for q in sources if by_path[q].tie is None]
+        if moving.intersection(sources):
+            continue
+        for q in sources:
+            if (table.setting(q) is None and not by_path[q].locked
+                    and not by_path[q].held):
+                undecided.setdefault(q, []).append(row)
+    box = [p for p in moves if p in ParameterTable._BOX_PATHS]
+    if box and all(by_path[p].value == 0.0 for p in ParameterTable._BOX_PATHS
+                   if p in by_path):
+        raise ValueError(
+            f"{', '.join(box)} set to refine with box_a = box_b = 0: a centred "
+            "box is even in its width, so no step can leave zero.  Start one of "
+            "them off zero, e.g. ref.set_values({"
+            f"{box[0]!r}: 0.1}}), or fix it with ref.set_vary({box!r}, False)")
+    return _Flags(moves, fixed_now, undecided, _flag_reach(table, structure, instrument),
+                  table.paths_with_setting(False), [ph.name for ph in structure.phases])
+
+
+def _refuse_flags(patterns: "Sequence[_Flags]", mode: Mode, *,
+                  row: "Callable[[int, str], str]" = lambda h, path: path) -> None:
+    """Refuse a fit with no plan whose refine settings leave a choice open.
+
+    ``patterns`` is one table's :class:`_Flags`, or one per pattern of a joint
+    fit, whose ``row`` spells a pattern's row as the joint table does.
+    """
+    if not any(f.moves for f in patterns):
+        names = [n for n, info in PLAN_INFO.items() if _is_flags_alone(n)
+                 and (mode in info.modes or n == "mccusker_default")]
+        what = (f"every parameter set to refine is fixed by mode={mode!r}"
+                if any(f.mode_fixed for f in patterns)
+                else "no parameter is set to refine")
+        fixed = len({row(h, p) for h, f in enumerate(patterns) for p in f.fixed})
+        # a structure-free fit with every row fixed still has its intensities to
+        # extract, which only a named plan asks for (WP-2341, F7)
+        alone = {"pawley": "pawley_default", "lebail": "profile_only"}.get(mode)
+        raise ValueError(
+            f"{what}, and fit() refines only those. Set the parameters to "
+            "refine, ref.set_vary([...], True), or start from a preset, "
+            f"ref.use_preset(preset) with one of {names}, or name a plan, "
+            f"plan={alone or 'mccusker_default'!r}. "
+            + (f"To extract the intensities alone, fix every parameter, "
+               f'ref.set_vary("*", False), and name plan={alone!r}. '
+               if alone else "")
+            + (f"A preset leaves the {fixed} parameter(s) you fixed as they "
+               'are; ref.set_vary("*", None) clears every setting first. '
+               if fixed else "")
+            + "ref.parameters() lists every parameter.")
+    follows: dict[str, str] = {}
+    paths: list[str] = []
+    for h, f in enumerate(patterns):
+        background = [p for p in f.undecided if p.startswith("instrument.background.")]
+        whole = len(background) > 3 and len(background) == sum(
+            p.startswith("instrument.background.") for p in f.reach)
+        for q, rows in f.undecided.items():
+            name = row(h, q)
+            if whole and q in background:
+                name = row(h, "instrument.background.*")
+            elif q.startswith("phases.") and q.endswith(".scale") and q in rows:
+                follows[name] = f" ({f.names[int(q.split('.')[1])]})"
+            elif q not in rows:
+                follows[name] = f", which {row(h, rows[0])} follows"
+            paths.append(name)
+    paths = list(dict.fromkeys(paths))
+    if not paths:
+        return
+    who = "; ".join(p + follows.get(p, "") for p in paths)
+    raise ValueError(
+        f"nobody has said whether to refine {who}. A fit needs an answer for "
+        "the background, for the scale of each phase, and for whatever a "
+        "parameter set to refine follows. Refine them, "
+        f"ref.set_vary({paths!r}, True), or keep the values they have, "
+        f"ref.set_vary({paths!r}, False). With no refinement object, set vary on "
+        "the models or name a plan. A phase or a background added after "
+        "the flags were set has none of its own: check its other parameters "
+        "too, or call ref.use_preset(\"mccusker_default\") again.")
+
+
+def _flag_plan(moves: list[str], mode_fixed: list[str],
+               reach: "Mapping[str, Sequence[str]]") -> RefinementPlan:
+    """:func:`plan_from_flags`, with the flags the mode fixes on its last stage.
+
+    Such a flag frees nothing, so it earns no stage of its own; named in the
+    last one, it is dropped there and recorded (``StageResult.fixed_by_mode``).
+    """
+    plan = plan_from_flags(moves, reach)
+    plan.stages[-1].turn_on += mode_fixed
+    return plan
+
+
+def _is_flags_alone(name: str) -> bool:
+    """Does the preset ``name`` differ from the default plan by its stages alone?
+
+    ``lab_calibrate`` does not: it also tightens the stops every later fit
+    inherits, which a refine setting has no place for (WP-2341).
+    """
+    return (dataclasses.replace(PLAN_PRESETS[name](), stages=[])
+            == RefinementPlan(stages=[]))
+
+
 def refine(data: PatternData, structure: Structure, instrument: Instrument,
            *, mode: Mode = "rietveld",
-           plan: RefinementPlan | PlanSpec | str = "mccusker_default",
+           plan: RefinementPlan | PlanSpec | str | None = None,
            two_theta_limits: tuple[float, float] | None = None,
            backend: str = "numpy", solver: str = DEFAULT_SOLVER,
            history: bool | str | Path | RefinementTree = False,
            events=None, cancel=None, telemetry=None,
-           label: str | None = None, refit: str = "single") -> RefinementResult:
-    """One-shot functional API: ``refine(data, structure, instrument)``.
+           label: str | None = None, staged: bool | None = None,
+           **retired) -> RefinementResult:
+    """One-shot fit: ``refine(data, structure, instrument)``.
 
     History defaults to *off* here: this call discards the ``Refinement``, so
     an in-memory tree would be unreachable.  Pass a path to keep one.
@@ -16062,9 +17651,13 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
     so a batch written as a loop over ``refine`` is the case with nothing else
     to tell its runs apart.
 
-    ``refit`` is :meth:`Refinement.fit`'s too.  A new ``Refinement`` has no
-    fit behind it, so it acts only when ``history`` is a tree whose head is
-    an accepted fit of ``data`` at exactly these models' values (WP-2224).
+    ``two_theta_limits`` is :meth:`Refinement.fit`'s: degrees 2θ on a scan,
+    µs on a time-of-flight bank.
+
+    ``staged`` is :meth:`Refinement.fit`'s too: ``False`` frees everything at
+    once.  A new ``Refinement`` has no fit behind it, so it repeats one only
+    when ``history`` is a tree whose head is an accepted fit of ``data`` at
+    exactly these models' values (WP-2224).
 
     Telemetry matters more here than anywhere, for the same reason history
     defaults off: this call discards the ``Refinement``, so **the run directory
@@ -16072,9 +17665,10 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
     derive a project from, so the run lands under the working directory unless
     ``telemetry=`` names somewhere else.
     """
+    refuse_retired("refine()", retired, RETIRED_FIT_KEYWORDS)
     check_mode(mode)
     ref = Refinement(structure, instrument, backend=backend, solver=solver,
                      history=history)
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=two_theta_limits,
                    events=events, cancel=cancel, telemetry=telemetry, label=label,
-                   refit=refit)
+                   staged=staged)

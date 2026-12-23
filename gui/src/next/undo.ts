@@ -18,7 +18,53 @@
  * step, so a slider's drag or a value retyped is undone in one go. Changes
  * made together (the action bar's Revert across panels) are one step when the
  * caller says so with `join`.
+ *
+ * Past the pending edits, ⌘Z reaches the history nodes (the maintainer's
+ * ruling (b) of 2026-12-17, which replaced (c) the same day). Each move of
+ * the head is a step of the `HEAD` owner, in the order it was made, and
+ * taking it back is a checkout of the node the head left. An Apply, a run, a
+ * merge and an adopted cell are each one step (`forward`). A move made in
+ * History is not taken back (`moved`'s `jump`): ⌘Z steps back from where it
+ * left the head. Once this list holds no step, ⌘Z walks the tree from the
+ * head (`stepBack`), one node at a time, so a node made before the page
+ * loaded is reached too. At a merge it takes the first parent, the head the
+ * merge was made on, as git's `HEAD^` does. Every node stays in the history:
+ * a step back is a checkout.
  */
+
+/** The owner of a head move: its states are node ids. */
+export const HEAD = "head";
+
+/** The two facts of a history node ⌘Z reads (`GET /api/history`'s nodes). */
+export interface NodeFacts {
+  id: string;
+  kind: string;
+  parents: string[];
+}
+
+/** ⌘Z on the tree, from `head`: the node's first parent, which for a merge
+ *  is the head it was made on (`Refinement.merge` records `[ours, theirs]`).
+ *  The root, or a node the tree does not hold, has nothing behind it. */
+export function stepBack(nodes: readonly NodeFacts[], head: string): string | null {
+  const node = nodes.find((n) => n.id === head);
+  return node?.parents[0] ?? null;
+}
+
+/** Whether `after` lies ahead of `before` along first parents: the head
+ *  moved by making nodes (an Apply, a run, a merge), so ⌘Z checks `before`
+ *  out. A move to a node elsewhere in the tree (a branch, the report's Undo)
+ *  is not such a move. */
+export function forward(nodes: readonly NodeFacts[], before: string, after: string): boolean {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  let at = byId.get(after);
+  for (let hops = 0; at && hops < nodes.length; hops++) {
+    const parent = at.parents[0];
+    if (parent === undefined) return false;
+    if (parent === before) return true;
+    at = byId.get(parent);
+  }
+  return false;
+}
 
 /** A state to put back, or a stack owner's turn (no `state`). */
 export interface Turn {
@@ -30,6 +76,11 @@ interface Entry {
   owner: string;
   before?: string;
   after?: string;
+  /** a head move made in History */
+  jump?: true;
+  /** the edits an Apply left pending, and the Apply's own node, whose head
+   *  move is still to be reported */
+  over?: string;
 }
 
 /** The keys whose values differ between two states, as one comparable string:
@@ -108,6 +159,49 @@ export class WindowUndo {
     this.future = [];
   }
 
+  /** The head moved from `before` to `after`, by anything but this history's
+   *  own step: one step, never merged with another. `jump` marks a move made
+   *  in History, which ⌘Z does not take back. */
+  moved(before: string, after: string, jump = false): void {
+    const entry: Entry = { owner: HEAD, before: JSON.stringify(before), after: JSON.stringify(after) };
+    if (jump) entry.jump = true;
+    // the Apply's own node reported after the edits it left pending were
+    // recorded goes under them, since a pending edit is taken back first
+    const over: Entry[][] = [];
+    while (!jump && this.past.at(-1)?.[0].over) over.unshift(this.past.pop()!);
+    this.push(entry, false);
+    this.past.push(...over);
+    // a move past the Apply's node, or one that jumps, ends the wait for it
+    for (const [e] of this.past) if (jump || e.over === entry.after) delete e.over;
+    this.last = { owner: "", keys: "", at: -Infinity };
+  }
+
+  /** The latest step, a head move to `after`, was made in History: mark it a
+   *  jump. The run frame can report History's checkout before History says
+   *  it made it, so `moved` has already recorded the move unmarked. */
+  markJump(after: string): void {
+    const top = this.past.filter((step) => !step[0].over).at(-1);
+    if (top?.length === 1 && top[0].owner === HEAD && top[0].after === JSON.stringify(after)) {
+      top[0].jump = true;
+    }
+  }
+
+  /** ⌘Z took the head back from `after` to `before` by walking the tree,
+   *  past every step this history holds: ⇧⌘Z brings it forward again. */
+  walked(before: string, after: string): void {
+    this.future.push([{ owner: HEAD, before: JSON.stringify(before), after: JSON.stringify(after) }]);
+    this.last = { owner: "", keys: "", at: -Infinity };
+  }
+
+  /** The head step just taken back was a move made in History, or a move
+   *  elsewhere in the tree: drop it, and every step older than it, which
+   *  belong to where the head was before it. */
+  forgetBehind(): void {
+    this.future.pop();
+    this.past = [];
+    this.last = { owner: "", keys: "", at: -Infinity };
+  }
+
   /** Take `state` as the owner's baseline and drop its steps: its edits were
    *  applied and are history nodes now, or another project opened. */
   reset(owner: string, state?: unknown): void {
@@ -118,6 +212,17 @@ export class WindowUndo {
     this.past = keep(this.past);
     this.future = keep(this.future);
     this.last = { owner: "", keys: "", at: -Infinity };
+  }
+
+  /** An Apply took the owner's edits and `state` is what it left pending, made
+   *  while it was on its way: one step, whatever the steps before it were.
+   *  `node` is the head the Apply made, where that move is not recorded yet. */
+  applied(owner: string, state: unknown, at: number, node: string | null = null): void {
+    this.reset(owner, null);
+    if (state == null) return;
+    this.now.set(owner, JSON.stringify(state));
+    this.record(owner, "null", JSON.stringify(state), at, false);
+    if (node) this.past[this.past.length - 1][0].over = JSON.stringify(node);
   }
 
   /** Take `state` as what a state owner now holds, recording nothing: the
@@ -172,6 +277,12 @@ export class WindowUndo {
       this.last = { owner: "", keys: "", at: -Infinity };
       // a step joined across owners is put back last first
       return [...step].reverse().map((e) => {
+        // a head step carries both nodes: which one to check out depends on
+        // where the head stands when the step is taken
+        if (e.owner === HEAD) {
+          const state = { before: JSON.parse(e.before!), after: JSON.parse(e.after!) };
+          return { owner: HEAD, state: e.jump ? { ...state, jump: true } : state };
+        }
         const text = e[side];
         if (text === undefined) return { owner: e.owner };
         if (this.now.has(e.owner)) this.now.set(e.owner, text);

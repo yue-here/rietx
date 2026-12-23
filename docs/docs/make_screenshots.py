@@ -22,7 +22,7 @@ pass before, the binaries are already there, and a revision mismatch with the
 installed `playwright` package is not a reason to download a second copy
 (`gui/CLAUDE.md`, "Driving a real browser").
 
-The page is the rebuilt GUI (`gui/src/next/`), at `PAGE` below.
+The page is the GUI's one page (`gui/src/next/`), at `PAGE` below.
 
 **Every shot is of a real project**, never a mock.  The server is the real one,
 booted in-process on a thread the way `tests/test_gui_server.py` boots it, and
@@ -57,9 +57,17 @@ sys.path.insert(0, str(REPO_ROOT))
 #: any picture here.
 EXAMPLE = "fap"
 
-#: The page photographed.  The rebuilt page is served at `/next` until the
-#: swap (WP-2378), and at `/` from then on: the swap's PR sets this to "".
-PAGE = "next"
+#: The page photographed, below the server's root: the GUI has one page, at
+#: `/`, since the swap (WP-2378).
+PAGE = ""
+
+#: The committed shots' format.  Lossless WebP of the 256-colour image
+#: `_shrink` makes: the same pixels as the palette PNG it replaced, 40 % fewer
+#: bytes (2.84 MB to 1.71 MB over the 30 shots, measured 2026-12-18).  No
+#: lossy format, since small text is what the shots show.  *(Chosen: WP-2378,
+#: 2026-12-18 — the maintainer asked for better compression that keeps the
+#: quality.)*
+SUFFIX = ".webp"
 
 #: Where the window is measured: the size the maintainer reviews the page at
 #: (WP-2378 precondition 4), wide enough that the model panel opens at its
@@ -111,8 +119,8 @@ class Shot:
 PHASES = ("empty", "fitted", "refitted", "forked")
 
 
-#: The declared set.  A page may reference `../screenshots/<name>-light.png`
-#: and `-dark.png` for any name here and no other; `tests/test_gui_manual.py`
+#: The declared set.  A page may reference `../screenshots/<name>-light.webp`
+#: and `-dark.webp` for any name here and no other; `tests/test_gui_manual.py`
 #: holds the two together.
 SHOTS: tuple[Shot, ...] = (
     Shot(
@@ -275,7 +283,7 @@ def _serve(state_dir: Path):
     threading.Thread(
         target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
     ).start()
-    return httpd, f"http://127.0.0.1:{httpd.server_address[1]}/"
+    return httpd, httpd.url
 
 
 def _set_theme(page, url: str, theme: str) -> None:
@@ -316,15 +324,15 @@ def _wait_idle(page, url: str, head_before: str | None) -> None:
             raise TimeoutError("the run did not finish within 900 s")
         page.wait_for_timeout(500)
     if frame["head"] == head_before:
-        raise RuntimeError("Refine committed no node: the click did not run a fit")
+        raise RuntimeError("Run plan committed no node: the click did not run a fit")
     # the curves arrive on the run's own reload, one fetch after the state
     page.wait_for_timeout(2_500)
 
 
 def _refine(page, url: str) -> None:
-    """Press Refine in the action bar, with its default choice."""
+    """Press Run plan in the action bar."""
     head = page.request.get(f"{url}api/run/state").json()["head"]
-    page.click(".actions button.refine")
+    page.click(".actions button.plan")
     _wait_idle(page, url, head)
 
 
@@ -389,37 +397,39 @@ def _region_tab(page, shot: Shot) -> None:
         page.wait_for_timeout(600)
 
 
-def _shrink(path: Path) -> tuple[int, int]:
-    """Quantise the shot to a 256-colour palette, in place.
+def _shrink(raw: Path, out: Path) -> tuple[int, int]:
+    """Quantise the raw screenshot to a 256-colour palette and write it as `out`.
 
     These are committed files, and a screenshot of a user interface is flat
-    colour and antialiased text — which is exactly what a palette encodes well.
+    colour and antialiased text, which is exactly what a palette encodes well.
     Measured over this set: 5.2 MB of truecolour becomes about 2.3 MB with no
-    difference visible at reading size, against 1.3 MB for the whole of Part
-    1's plotted figures. Dithering is off because it defeats PNG's row filters
-    and adds noise to flat panels.
+    difference visible at reading size. Dithering is off because it adds noise
+    to flat panels. The palette image is then written as lossless WebP
+    (:data:`SUFFIX`), which keeps every pixel and takes 40 % fewer bytes than
+    the palette PNG did. The raw file is deleted.
     """
     from PIL import Image
 
-    before = path.stat().st_size
-    # The source handle is closed before the same path is written back: PIL
-    # opens lazily, and rewriting a file it still holds open is a failure on
-    # Windows and a leaked descriptor everywhere else.
-    with Image.open(path) as opened:
+    before = raw.stat().st_size
+    # The source handle is closed before the raw file is deleted: PIL opens
+    # lazily, and removing a file it still holds open is a failure on Windows.
+    with Image.open(raw) as opened:
         image = opened.convert("RGB")
     image.quantize(
         colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE
-    ).save(path, optimize=True)
-    return before, path.stat().st_size
+    ).save(out, lossless=True, method=6, quality=100)
+    raw.unlink()
+    return before, out.stat().st_size
 
 
 def _shoot(page, shot: Shot, theme: str) -> None:
     _region_tab(page, shot)
     page.wait_for_timeout(500)
     SHOTS_DIR.mkdir(parents=True, exist_ok=True)
-    out = SHOTS_DIR / f"{shot.name}-{theme}.png"
-    page.locator(shot.selector).first.screenshot(path=str(out))
-    before, after = _shrink(out)
+    out = SHOTS_DIR / f"{shot.name}-{theme}{SUFFIX}"
+    raw = out.with_suffix(".raw.png")
+    page.locator(shot.selector).first.screenshot(path=str(raw))
+    before, after = _shrink(raw, out)
     print(f"  {out.name}  {before // 1024} → {after // 1024} kB")
     if shot.selector == BOTTOM:
         # closed again, so the graph shots after it keep the window's height
@@ -460,7 +470,9 @@ def main() -> int:
                 # The empty state, before any project is opened into this
                 # session: its subject is the absence of a project, so it
                 # cannot be taken after the others.
-                page.goto(url + PAGE)
+                # The key goes in with the first address and the browser keeps
+                # it, so no shot and no later address holds it.
+                page.goto(httpd.link)
                 page.wait_for_selector(".start", timeout=60_000)
                 _set_theme(page, url, theme)
                 page.wait_for_selector(".start", timeout=60_000)
@@ -481,8 +493,8 @@ def main() -> int:
                 _refine(page, url)
                 _pass(page, "refitted", theme)
 
-                # The curves die with the checkout, so every shot that shows
-                # them is already taken by here.
+                # The checkout moves the window to another step, so every shot
+                # of the whole fit is already taken by here.
                 _fork(page, url)
                 _pass(page, "forked", theme)
 

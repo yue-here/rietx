@@ -1,4 +1,4 @@
-"""WP-2253: a canvas at ``/next`` draws its text again once a web font arrives.
+"""WP-2253: a canvas on the page draws its text again once a web font arrives.
 
 The page sets its words in Instrument Sans and its numbers in IBM Plex Mono,
 both served by the app. A canvas names its face in ``ctx.font``, and a face
@@ -63,7 +63,7 @@ def gui(tmp_path_factory):
     """A project with one fitted stage, served as ``rietx gui`` serves it."""
     httpd, client = _serve(tmp_path_factory, "fonts")
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/next", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 

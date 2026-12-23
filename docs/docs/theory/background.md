@@ -7,9 +7,10 @@ This chapter gives the background models, how flexible each should be, and the b
 
 The background is part of the model in {eq}`fm-ycalc`, and is never subtracted
 from the data. A measured curve is held additively under the refined
-polynomial, or the background is co-refined under a smoothness penalty. Three
-models refine: Chebyshev polynomials, a fixed curve plus Chebyshev, and a P-spline
-{cite}`eilers1996`. The P-spline is a B-spline basis whose coefficients $c$ are
+polynomial, or the background is co-refined under a smoothness penalty. Four
+models refine: Chebyshev polynomials, a fixed curve plus Chebyshev, a P-spline
+{cite}`eilers1996`, and a manual background drawn through points the user places
+({ref}`a-manual-background`). The P-spline is a B-spline basis whose coefficients $c$ are
 disciplined by second-difference penalty rows appended to the residual
 {eq}`fm-rows`:
 
@@ -129,6 +130,62 @@ container's scattering reaches the detector through the specimen in the sample
 scan and through nothing in the blank scan, so the exact multiplier follows the
 specimen transmission of {eq}`corr-rouse`. A single scale is therefore right per
 pattern, and not as one constant across a temperature or atmosphere series.
+
+(a-manual-background)=
+## A manual background
+
+A manual background is a curve through points the user places on the pattern,
+at positions $x_k$ in 2θ with heights $h_k$. The curve passes through every
+height. It is either the natural cubic spline through them, the default, or
+straight lines between neighbouring points. FullProf states a background
+through points in both forms, with a refine code per height
+{cite}`fullprof2001`. Both curves are linear in the heights:
+
+```{math}
+:label: bg-manual
+
+y_{\mathrm{bkg}}(2\theta) \;=\; \sum_k h_k\, L_k(2\theta),
+\qquad L_k(x_j) = \delta_{kj}.
+```
+
+{source}`rietx.background.models.manual_design_matrix`
+
+$L_k$ is the curve drawn through a height of one at point $k$ and zero at every
+other point. For straight lines it is the hat function, falling linearly to zero
+at the neighbouring points. For the cubic it is the natural cubic spline through
+those heights {cite}`deboor1978`: a cubic between points, continuous to its
+second derivative at every interior point, with zero second derivative at both
+ends. Its second derivatives at the points solve a linear system whose
+right-hand side is linear in the heights, so the spline through any heights is
+the sum above exactly. Each $L_k$ is therefore the exact Jacobian column of
+$h_k$, and the heights join the background's linear block like Chebyshev
+coefficients. Two points give a straight line under either curve. A fitted
+channel outside the points is refused rather than extrapolated, as for a
+measured curve.
+
+A placed point is an estimate of the background, so refine it.
+Each height may be held on its own, but a held curve takes the error of the
+placement with it. In the troughs between broad peaks the placed level still
+holds peak tails. On a synthetic LaB₆ with broad peaks, twelve held points sat
+27 % above the true background on average, and the fit put La's Biso 0.6 Å² high
+and the scale 6 % low. Twelve refined points left both Biso within 0.02 Å² of
+the truth. No curve through the same held heights cures this, since the error
+is in the heights.
+
+The report reads each held point against the data, as the mean of
+$(y_{\mathrm{obs}} - y_{\mathrm{calc}})/\sigma$ over the {{ BACKGROUND_POINT_WINDOW }}
+channels around it, in standard errors of that mean. A reading of
+{{ BACKGROUND_POINT_Z }} or below is reported as `BACKGROUND_POINT_ABOVE_DATA`.
+The cut is set so that a correct point never fires. Calculated peak tails that
+run above the data also read low under a correct point. On the same LaB₆ with
+the Lorentzian width held 30 % too wide, correct points read as low as −12.6. On
+broad peaks the warning names five or six of the twelve placed points. A held
+curve half-way between the true background and the placed heights fires
+nowhere, and it still puts La's Biso up to 0.29 Å² high. Such a curve shows as a run
+of readings well below zero in `BACKGROUND_POINTS_HELD`, which gives every held
+point's reading. The background-absorption screen, in the last
+section of this chapter, measures only refined background terms, so it cannot see
+a held height, and `BACKGROUND_POINTS_HELD` names the heights it left out.
 
 (explicit-humps)=
 ## Explicit humps

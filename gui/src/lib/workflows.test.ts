@@ -19,6 +19,23 @@ describe("the workflows", () => {
     expect(panelWidth("index", Infinity, 785, 360)).toBe(952);
   });
 
+  it("open wide enough for the project's atom table, never narrower than the default", () => {
+    // fluorapatite at Reading wants 823 px (WP-2378, "panel width")
+    expect(panelWidth("refine", 1440, 785, 360, 823)).toBe(823);
+    // a table that fits at 785 changes nothing
+    expect(panelWidth("refine", 1440, 785, 360, 700)).toBe(785);
+    // the graphs keep their floor, and the default holds below it
+    expect(panelWidth("refine", 1100, 785, 360, 823)).toBe(785);
+    expect(panelWidth("refine", 1170, 785, 360, 823)).toBe(810);
+    // a workflow's own width and the table's: the wider
+    expect(panelWidth("index", 1440, 785, 360, 823)).toBe(952);
+    // the room for refined coordinates, from graphs that can spare it
+    expect(panelWidth("refine", 1440, 785, 382, 793, 843)).toBe(843);
+    expect(panelWidth("refine", 1280, 785, 382, 793, 843)).toBe(793);
+    expect(panelWidth("refine", 1350, 785, 382, 793, 843)).toBe(815);
+    expect(panelWidth("index", 1440, 785, 360, 1000)).toBe(1000);
+  });
+
   it("mark every one not built in the rebuilt page, and only those", () => {
     expect(WORKFLOWS.filter((w) => isNotBuilt(w.id)).map((w) => w.id))
       .toEqual(["solve", "rigid"]);

@@ -133,7 +133,8 @@ def test_the_wp_index_is_the_generators_output():
     docs/VALIDATION.md's (test_validation_matrix.py).
     """
     index = ROOT / wp_index.INDEX
-    assert index.read_text(encoding="utf-8") == wp_index.generate(ROOT), (
+    # The bytes: `read_text` folds CRLF to LF, and `* -text` ships them as is.
+    assert index.read_bytes().decode("utf-8") == wp_index.generate(ROOT), (
         f"{wp_index.INDEX} is stale: run {wp_index.COMMAND}"
     )
 

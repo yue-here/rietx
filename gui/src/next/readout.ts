@@ -49,6 +49,8 @@ export interface StatusInputs {
   kind: ResidualKind;
   /** the source's emission lines, primary first: d is the primary's */
   wavelengths?: readonly number[] | null;
+  /** what the fit's curve is called, where it is not the last fit */
+  fit?: string | null;
   /** the curves switched off: the readout names what is drawn */
   hidden?: readonly string[];
   /** what a cumulative χ² drawn from the view's left edge has subtracted */
@@ -124,7 +126,7 @@ export function statusReadout(w: Window | null, x: number | null,
   }
   if (!w.raw) {
     if (shows(hidden, "calc")) {
-      items.push({ id: "calc", label: CURVE_WORDS.calc, value: fit(w.y_calc?.[k]),
+      items.push({ id: "calc", label: inputs.fit ?? CURVE_WORDS.calc, value: fit(w.y_calc?.[k]),
         slot: slotOf(w, "calc", w.y_calc, 0) });
     }
     if (w.y_background?.length && shows(hidden, "bkg")) {

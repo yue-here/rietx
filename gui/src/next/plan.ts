@@ -33,6 +33,7 @@ export const GROUPS: readonly { glob: string; name: string }[] = [
   { glob: "phases.*.distortion_modes.modes.*.amplitude", name: "Distortion modes" },
   { glob: "instrument.background.*", name: "Background" },
   { glob: "instrument.background.c*", name: "Background" },
+  { glob: "instrument.background.h*", name: "Background" },
   { glob: "instrument.profile.*", name: "Peak shape" },
   { glob: "instrument.geometry.axial_*", name: "Axial divergence" },
   { glob: "instrument.geometry.surface_roughness.*", name: "Surface roughness" },
@@ -105,10 +106,12 @@ export function pickOptions(rows: readonly PlanRow[], corpus: HelpCorpus | null,
   const reach = (glob: string) => live.filter((r) => fnmatch(r.path, glob)).length;
   const groups: PickOption[] = [];
   const taken = new Set<string>();
-  const offer = (glob: string, name: string) => {
+  // one offer per name, except that each phase's own groups are kept apart by
+  // index: two phases may carry one name
+  const offer = (glob: string, name: string, key: string = name) => {
     const count = reach(glob);
-    if (count < 2 || taken.has(name)) return;
-    taken.add(name);
+    if (count < 2 || taken.has(key)) return;
+    taken.add(key);
     groups.push({ glob, name, detail: "", count });
   };
   const families = [...new Set(live.map((r) => r.help_key).filter((k): k is string => !!k))];
@@ -122,7 +125,8 @@ export function pickOptions(rows: readonly PlanRow[], corpus: HelpCorpus | null,
       for (const glob of generals) {
         if (!glob.startsWith("phases.*.")) continue;
         const name = generalName(glob, corpus);
-        if (name !== null) offer(`phases.${i}.${glob.slice("phases.*.".length)}`, `${title}: ${name}`);
+        if (name !== null) offer(`phases.${i}.${glob.slice("phases.*.".length)}`, `${title}: ${name}`,
+                                 `${i}:${name}`);
       }
     });
   }
@@ -183,4 +187,49 @@ export function freeBy(stages: readonly Stage[], index: number): (path: string) 
 /** A percentage at two places with a thin space, as the graph title prints Rwp. */
 export function pct(value: number): string {
   return `${(value * 100).toFixed(2)} %`;
+}
+
+/** A built-in plan as `GET /api/plans` lists it (`rietx.gui.plan_menu`). */
+export interface PresetRow {
+  name: string;
+  title: string;
+  description: string;
+  modes?: string[];
+  /** general, lab, series or magnetic; the route lists them in that order */
+  group?: string;
+  /** why the open project cannot use it, or null */
+  unavailable?: string | null;
+}
+
+/** What the Plan menu does with a built-in plan the open project cannot use.
+ *  "dim" greys it and keeps it in reach; its hover and a click give the
+ *  reason. "hide" leaves it out, unless the project holds it. One switch, so a
+ *  later ruling is a one-line change (WP-2378, plan menu: Yue asked on
+ *  2026-12-18 whether to auto-hide such plans, then ruled "dim unavailable
+ *  items"). */
+export const UNAVAILABLE_PLANS: "dim" | "hide" = "dim";
+
+/** Why the Plan menu refuses preset `name`, or null. The preset the project
+ *  holds is never refused, edited or not: the project already uses it. */
+export function presetRefusal(presets: readonly PresetRow[], name: string, held: string | null) {
+  return name === held ? null : presets.find((p) => p.name === name)?.unavailable ?? null;
+}
+
+/** The Plan menu's rows for the built-in plans, in the route's order.
+ *  `current` is the preset the project holds unedited, or null; `held` is the
+ *  preset it holds, edited or not, which is never greyed or hidden. */
+export function presetItems(presets: readonly PresetRow[], {
+  mode, busy, current, held = current, show = UNAVAILABLE_PLANS,
+}: {
+  mode: string; busy: boolean; current: string | null; held?: string | null; show?: "dim" | "hide";
+}) {
+  return presets
+    .map((p) => ({ p, why: presetRefusal(presets, p.name, held) }))
+    .filter(({ why }) => !(show === "hide" && why))
+    .map(({ p, why }) => ({
+      id: `preset:${p.name}`, label: p.title, radio: true,
+      checked: p.name === current, disabled: busy, dimmed: !!why,
+      title: why ? why
+        : !p.modes || p.modes.includes(mode) ? p.description : `Not for ${mode}: ${p.description}`,
+    }));
 }

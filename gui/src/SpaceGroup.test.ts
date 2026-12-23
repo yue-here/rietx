@@ -10,10 +10,10 @@ import { describe, expect, it } from "vitest";
 
 import SpaceGroup from "./SpaceGroup.svelte";
 
-// a jsdom test's module URL is vite's `/@fs/…`, so drop that prefix
+// a jsdom test's module URL is vite's `/@fs/…`, `/@fs/C:/…` on Windows, so drop that prefix
 const CORPUS: { space_groups: string[]; extinction_symbols: string[] } = JSON.parse(readFileSync(
   decodeURIComponent(new URL("../../tests/data/gui/space_group_symbols.json", import.meta.url).pathname)
-    .replace(/^\/@fs/, ""), "utf8"));
+    .replace(/^\/@fs(?:\/(?=[A-Za-z]:\/))?/, ""), "utf8"));
 
 function markup(symbol: string): string {
   const target = document.createElement("div");

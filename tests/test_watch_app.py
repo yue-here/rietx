@@ -302,6 +302,29 @@ def test_events_tail_is_incremental(tmp_path):
         assert more["events"][0]["data"]["stage"] == "cell"
 
 
+def test_the_log_inode_survives_a_javascript_number(tmp_path, monkeypatch):
+    """An NTFS file id passes 2**53, where a JSON number loses digits in the
+    page; sent as a string it comes back exact and the tail does not reset (WP-2385)."""
+    _make_run(tmp_path / "r", events=_event_line("fit_start"))
+    big = 187180859512616039  # measured on NTFS; float(big) != big
+    asked = []
+
+    def tail(path, offset=0, *, inode=None, **kw):
+        asked.append(inode)
+        return runs.EventTail([], offset, big)
+
+    monkeypatch.setattr(runs, "tail_events", tail)
+    with _served(tmp_path) as base:
+        (row,) = _json(base + "/api/runs")["runs"]
+        stem = f"{base}/api/run/{row['run_id']}/events"
+        # the page echoes what it parsed, as `watch.mjs` does, and a browser
+        # parses a JSON integer into a double
+        first = json.loads(_get(stem + "?offset=0"),
+                           parse_int=lambda s: int(float(s)))
+        _get(f"{stem}?offset=0&inode={first['inode']}")
+    assert asked == [None, big]
+
+
 def test_a_truncated_log_tells_the_client_to_clear_its_pane(tmp_path):
     directory = _make_run(tmp_path / "r",
                           events=_event_line("fit_start") * 4)
@@ -899,9 +922,40 @@ def test_a_gui_that_will_not_boot_reports_why_it_would_not(tmp_path,
     assert "not a project directory" in payload["error"]
 
 
+def test_the_static_fallback_serves_the_runs_and_nothing_beside_them(tmp_path):
+    """WP-2403: any program on the machine may ask, and a reader started at home
+    has the GUI's keys under the folder it scans."""
+    run = _make_run(tmp_path / "live" / "20260917-120000-1234",
+                    events=_event_line("fit_start"))
+    keys = tmp_path / ".rietx" / "servers"
+    keys.mkdir(parents=True)
+    (keys / "1.json").write_text("{}", encoding="utf-8")
+    beside = run.with_name(run.name + "-notes")
+    beside.mkdir()
+    (beside / "notes.txt").write_text("mine", encoding="utf-8")
+    with _served(tmp_path) as base:
+        assert b"fit_start" in _get(f"{base}/live/{run.name}/{runs.EVENTS_FILE}")
+        for path in (".rietx/servers/1.json", ".rietx/servers/", ".rietx/", "live/",
+                     f"live/{beside.name}/notes.txt",
+                     f"live/{run.name}/%2e%2e/%2e%2e/.rietx/servers/1.json"):
+            for method in ("GET", "HEAD"):
+                with pytest.raises(urllib.error.HTTPError) as refused:
+                    urllib.request.urlopen(
+                        urllib.request.Request(f"{base}/{path}", method=method), timeout=5)
+                assert refused.value.code == 404, (method, path)
+    # the scanned folder is a run itself, as `LiveSession(".")` leaves it
+    (tmp_path / runs.EVENTS_FILE).write_text(_event_line("fit_start"), encoding="utf-8")
+    (tmp_path / ".secret").write_text("mine", encoding="utf-8")
+    with _served(tmp_path) as base:
+        assert b"fit_start" in _get(f"{base}/{runs.EVENTS_FILE}")
+        for path in (".rietx/servers/1.json", ".secret", f"live/{beside.name}/notes.txt"):
+            with pytest.raises(urllib.error.HTTPError):
+                _get(f"{base}/{path}")
+
+
 @pytest.mark.slow
 def test_a_real_gui_boots_on_a_scratch_copy_and_the_project_is_untouched(
-        tmp_path):
+        tmp_path, monkeypatch, capsys):
     """The acceptance (WP-1428), with a real project and a real spawn.
 
     Everything above fakes :func:`~rietx.watch._launch_gui`, so nothing above
@@ -912,8 +966,9 @@ def test_a_real_gui_boots_on_a_scratch_copy_and_the_project_is_untouched(
     Three things are asserted and each was a way this could be wrong. The boot
     line names a ``project`` that is **not** the source, which is the copy
     doing its job. The source's ``history.jsonl`` is byte-identical afterwards,
-    which is the promise the button makes. And the url serves, so the port in
-    the boot line is the port the GUI is on rather than the one it asked for.
+    which is the promise the button makes. And the window opens its own tab at
+    an address that serves, while the one this route answers with has no key in
+    it, since any program may post here (WP-2403).
     """
     import hashlib
 
@@ -928,6 +983,16 @@ def test_a_real_gui_boots_on_a_scratch_copy_and_the_project_is_untouched(
     before = hashlib.sha256(log.read_bytes()).hexdigest()
     _make_run(project.live_dir / "20260917-120000-1234",
               events=_event_line("fit_start"))
+    # the person's browser: it reads the page before it exits, as a text
+    # browser does, and writes down the address it was given
+    browser, opened = tmp_path / "browser.py", tmp_path / "opened"
+    browser.write_text(
+        "import sys, urllib.request\n"
+        "assert b'<title>' in urllib.request.urlopen(sys.argv[1], timeout=60).read()\n"
+        f"open({str(opened)!r}, 'w', encoding='utf-8').write(sys.argv[1])",
+        encoding="utf-8")
+    monkeypatch.setenv(
+        "BROWSER", f'"{Path(sys.executable).as_posix()}" "{browser.as_posix()}" %s')
 
     with _served(tmp_path) as base:
         (row,) = _json(base + "/api/runs")["runs"]
@@ -946,15 +1011,22 @@ def test_a_real_gui_boots_on_a_scratch_copy_and_the_project_is_untouched(
         assert Path(boot["project"]) != project.path
         assert Path(boot["project"]).name == project.path.name
         assert Path(boot["scratch_of"]) == project.path
-        # The copy carries the source's history and then grows: `Project.open`
-        # appends a head annotation before any verb runs, which is the whole
-        # reason a copy has to exist. That the extra bytes are *here* and not
-        # in the source is the feature, asserted rather than described.
+        # the copy carries the source's history, and opening it adds nothing
         copied = (Path(boot["project"]) / "history.jsonl").read_bytes()
-        assert copied.startswith(log.read_bytes())
-        assert len(copied) > len(log.read_bytes())
-        served = urllib.request.urlopen(boot["url"], timeout=20).read()
-        assert served
+        assert copied == log.read_bytes()
+        with pytest.raises(urllib.error.HTTPError) as bare:
+            urllib.request.urlopen(boot["url"], timeout=20)
+        assert bare.value.code == 403
+        deadline = time.monotonic() + 20
+        while not (opened.exists() and opened.read_text(encoding="utf-8")):
+            assert time.monotonic() < deadline, "no tab was opened"
+            time.sleep(0.05)
+        link = opened.read_text(encoding="utf-8")
+        assert link.startswith(boot["url"] + "?key=")
+        # and the watcher's terminal has the way in for another browser
+        printed = re.search(r"rietx gui — (\S+)", capsys.readouterr().out)[1]
+        assert printed.startswith(boot["url"] + "?key=") and printed != link
+        assert urllib.request.urlopen(printed, timeout=20).read()
     finally:
         os.kill(boot["pid"], signal.SIGTERM)
 
@@ -974,6 +1046,20 @@ def _launch_with(monkeypatch, script: Path, project: Path) -> dict:
     monkeypatch.setattr(watch, "_gui_argv",
                         lambda _project: [sys.executable, str(script)])
     return watch._launch_gui(project)
+
+
+def test_only_a_caller_behind_the_key_is_handed_the_link(tmp_path, monkeypatch):
+    """WP-2403: this server asks for no key, so it answers without one."""
+    script = tmp_path / "gui.py"
+    script.write_text(
+        "import json, sys\n"
+        "print(json.dumps({'url': 'http://127.0.0.1:9/?key=k', 'port': 9, 'pid': 1,"
+        " 'project': str(sys.argv[1:]), 'scratch_of': None}))", encoding="utf-8")
+    monkeypatch.setattr(watch, "_gui_argv", lambda _project: [sys.executable, str(script)])
+    told, linked = (watch._launch_gui(tmp_path, link=link) for link in (False, True))
+    # whoever is not handed the link leaves the window to open its own tab
+    assert (told["url"], told["project"]) == ("http://127.0.0.1:9/", "[]")
+    assert (linked["url"], linked["project"]) == ("http://127.0.0.1:9/?key=k", "['--no-open']")
 
 
 def test_a_warning_before_the_boot_line_is_not_read_as_a_failure(tmp_path,

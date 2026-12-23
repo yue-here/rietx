@@ -22,12 +22,52 @@
      2026-12-03, WP-2246 § Rulings) */
   --text-band: 17px;
   --frame-h: 36px;
-  --status-h: 24px;
+  --status-h: 28px;
   --tab-h: 36px;
+  /* a graph's title bar and the action bar under the model (the
+     prototype's --barh, a step of 4 px a stop, from the page's own 40 and
+     44 at the default) */
+  --bar-h: 40px;
+  --actions-h: 44px;
+  /* a parameter row (the prototype's --row) */
+  --row-h: 32px;
+  /* the words' face, Greek from Plex Sans (`gui/STYLE.md` § Type) */
+  --sans-family: "Instrument Sans", "IBM Plex Sans", system-ui, sans-serif;
   /* Greek in a number or a path takes Plex Sans, as it does in words */
   --mono-family: "IBM Plex Mono", "IBM Plex Sans", ui-monospace, "SF Mono", Menlo, monospace;
   /* the bars' ground: a step off the panel, as the prototype's frame is */
   --bar: color-mix(in srgb, var(--fg) 4%, var(--bg));
+}
+
+/* Settings' Density (`gui/STYLE.md` § Spacing and density, Yue 2026-11-06;
+   `lib/prefs.svelte.ts`): three stops, the default between the other two.
+   The type steps, the parameter rows, the top and status bars, the graph
+   title bar, the action bar and the tab strips move together, at the
+   prototype's values for each stop. The default stop is the `:root` values
+   above, so nothing changes until a person picks another. A step below the words moves with them. A number in a ring keeps
+   its size, since the ring does not grow. */
+:root[data-density="reading"] {
+  --text: 15px;
+  --text-sm: 14px;
+  --text-band: 18px;
+  --frame-h: 40px;
+  --status-h: 32px;
+  --tab-h: 42px;
+  --bar-h: 44px;
+  --actions-h: 48px;
+  --row-h: 40px;
+}
+
+:root[data-density="compact"] {
+  --text: 13px;
+  --text-sm: 12px;
+  --text-band: 16px;
+  --frame-h: 32px;
+  --status-h: 24px;
+  --tab-h: 32px;
+  --bar-h: 36px;
+  --actions-h: 40px;
+  --row-h: 24px;
 }
 
 /* The frame's height is the window's less any scrollbar. 100vh counts a
@@ -39,7 +79,7 @@ html {
 
 body {
   height: 100%;
-  font: 400 var(--text) / 1.35 "Instrument Sans", "IBM Plex Sans", system-ui, sans-serif;
+  font: 400 var(--text) / 1.35 var(--sans-family);
   letter-spacing: normal;
 }
 
@@ -63,7 +103,9 @@ h3 {
    sets them a step down for today's page, and nothing set their ink, so the
    light theme drew a typed value in the browser's black beside the page's
    ink. A placeholder is a word in the muted ink (`gui/STYLE.md` § Numbers
-   and words on screen). */
+   and words on screen), so it takes the words' face. A number box sets its
+   value in mono, and a placeholder inherits its box's face, so without this
+   "default" or "none" in a number box was drawn in mono (Yue, 2026-12-17). */
 input,
 select,
 textarea {
@@ -74,6 +116,35 @@ textarea {
 input::placeholder,
 textarea::placeholder {
   color: var(--muted);
+  font-family: var(--sans-family);
+}
+
+/* A dialog field (`gui/STYLE.md` § Components): a bordered box, because it
+   is a control, drawn as the Parameters filter box is (the strong rule, the
+   button's radius, the panel ground) and as tall as a button, so a field
+   and its Browse… line up. A form opts in by the class, so a dialog that
+   draws its own fields never gets half of this drawing. The New project and
+   export dialogs' fields took the browser's own box until Yue asked whether
+   they matched (2026-12-18: "are the text fields for project consistent
+   with our other text field formats?"). */
+textarea.textfield {
+  height: auto;
+  padding: 5px 10px;
+  font: inherit;
+}
+
+input.textfield,
+select.textfield {
+  height: 30px;
+}
+
+.textfield {
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--fg);
 }
 
 /* Buttons at the prototype's size: 30 px, at the words' size and weight, the
@@ -115,9 +186,24 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   font-weight: 400;
 }
 
-.statusbar .ib {
+.statusbar .ib,
+.statusbar button.ghost {
+  position: relative;
   height: calc(var(--status-h) - 4px);
   color: var(--fg);
+}
+
+/* a button in the status bar takes a click over the bar's whole height, as
+   VS Code's does: 2 px past the button's border each way (WP-2387) */
+.statusbar button::after {
+  content: "";
+  position: absolute;
+  inset: -3px -1px;
+}
+
+/* and the Console's from the window's corner, past the bar's 8 px */
+.statusbar button.console::after {
+  left: -9px;
 }
 
 @media (hover: hover) {
@@ -127,6 +213,63 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
 }
 
 .ib:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* A tickbox: one drawing on every panel (`gui/STYLE.md` § Components,
+   principle 3). A ticked box is a pale accent tint with an accent tick, the
+   Parameters panel's (`input.vary`), drawn rather than left native: a native
+   box fills itself in the platform's blue, as the peak-picking settings'
+   did until Yue asked why they differed (2026-12-17). */
+:root {
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  box-sizing: border-box;
+  border: 1.5px solid var(--muted);
+  border-radius: 4px;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+input[type="checkbox"]::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: var(--accent-ink);
+  -webkit-mask: var(--tick) center / 12px 12px no-repeat;
+  mask: var(--tick) center / 12px 12px no-repeat;
+  visibility: hidden;
+}
+
+input[type="checkbox"]:checked,
+input[type="checkbox"]:indeterminate {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+}
+
+input[type="checkbox"]:checked::before {
+  visibility: visible;
+}
+
+input[type="checkbox"]:indeterminate::before {
+  -webkit-mask-image: var(--dash);
+  mask-image: var(--dash);
+  visibility: visible;
+}
+
+input[type="checkbox"]:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -192,7 +335,9 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   border-color: var(--line-strong);
 }
 
-.mbtn .chev {
+.mbtn .chev,
+.topbar .proj .fm-name .chev {
+  flex: none;
   width: 12px;
   height: 12px;
   fill: none;
@@ -201,14 +346,18 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
 }
 
 /* Tabs: a word over a rule, the current word ink over the accent underline
-   and at the same weight (`gui/STYLE.md` § Components and § Type). */
+   and at the same weight (`gui/STYLE.md` § Components and § Type).
+
+   A strip with a 1 px rule under it takes a pixel of padding above it. Its
+   contents are then centred on a whole pixel, where an icon and a word round
+   the same way (WP-2387). */
 .tabs {
   flex: none;
   display: flex;
   align-items: stretch;
   gap: 4px;
   height: var(--tab-h);
-  padding: 0 8px;
+  padding: 1px 8px 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -221,6 +370,30 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   border-bottom-width: 2px;
 }
 
+/* a tab's icon, there only while the strip has room for all of them
+   (`lib/tabstrip.ts`); the padding gives back part of what it takes */
+.tabs:not(.iconed) .icon {
+  display: none;
+}
+
+.tabs.iconed .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+}
+
+/* one pixel up at Compact, onto the middle of the words' capitals: chromium
+   puts an icon on a whole pixel, so half a one does nothing */
+:root[data-density="compact"] .tabs.iconed .icon {
+  margin-bottom: 2px;
+}
+
+/* what stands beside the tabs is centred over the underline, as their words are */
+.tabs > :not(.tab) {
+  margin-bottom: 2px;
+}
+
 .tabs .tab[aria-selected="true"],
 .tabs .tab[aria-current="step"] {
   color: var(--fg);
@@ -231,6 +404,22 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   cursor: default;
 }
 
+/* In a window too narrow for the History tab's strip, the bottom panel's
+   words close up, so its maximise button stays inside the window (WP-2387). */
+@media (max-width: 480px) {
+  .bottom > .tabs {
+    gap: 0;
+  }
+
+  .bottom > .tabs > .tab {
+    padding: 0 4px;
+  }
+
+  .bottom > .tabs .segmented > button {
+    padding: 0 4px;
+  }
+}
+
 /* A workflow's step strip, across the model panel (the prototype's, round 4
    and round 11): each step a borderless button holding its number in a ring
    and its name, the current one raised on the hover ground in the text ink,
@@ -239,10 +428,12 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
 .steps {
   flex: none;
   display: flex;
+  /* a second row where the panel is too narrow for one (WP-2410) */
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  height: var(--tab-h);
-  padding: 0 10px;
+  min-height: var(--tab-h);
+  padding: 1px 10px 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -310,7 +501,7 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 40px;
+  min-height: var(--bar-h);
   padding: 2px 16px;
 }
 

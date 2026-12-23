@@ -1,7 +1,8 @@
 """The GUI chapters' anti-divergence guards (WP-1017).
 
-The chapters are `start/gui-quickstart.md`, `reference/gui-guide.md` and
-`reference/gui-power.md`, under `docs/docs/` since WP-1986, with their
+The chapters are `start/gui-quickstart.md`, `reference/gui-guide.md`,
+`reference/gui-menus.md`, `reference/gui-workflows.md`,
+`reference/gui-agent.md` and `reference/gui-power.md`, under `docs/docs/` since WP-1986, with their
 screenshots and the script that takes them beside the tree's pages.
 
 The Theory tab is guarded by injected constants, every page by name resolution
@@ -95,6 +96,11 @@ def _declared_shots():
     spec.loader.exec_module(module)
     return module.SHOTS, module.THEMES
 
+
+def _shot_file(name: str, theme: str) -> str:
+    """The file `make_screenshots.py` writes for one shot in one theme."""
+    return f"{name}-{theme}{sys.modules['_make_screenshots'].SUFFIX}"
+
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 #: `GET /api/params` inside a code span.  The method is part of the name on
 #: purpose: a GET and a PATCH on one path are two capabilities, and a chapter
@@ -126,8 +132,10 @@ def test_the_gui_chapters_exist():
     """The partition below is vacuous if the pages moved or were renamed."""
     names = {page.relative_to(DOCS_TREE).as_posix() for page in GUI_PAGES}
     assert names == {"start/gui-quickstart.md", "reference/gui-guide.md",
-                     "reference/gui-workflows.md", "reference/gui-power.md"}, (
-        f"GUI chapters are not the four this suite guards: {sorted(names)}"
+                     "reference/gui-menus.md", "reference/gui-workflows.md",
+                     "reference/gui-agent.md",
+                     "reference/gui-power.md"}, (
+        f"GUI chapters are not the six this suite guards: {sorted(names)}"
     )
 
 
@@ -184,7 +192,7 @@ def test_every_screenshot_a_chapter_shows_is_one_the_script_takes():
     build stays green, and the reader is looking at last month's app.
     """
     shots, themes = _declared_shots()
-    declared = {f"{shot.name}-{theme}.png" for shot in shots for theme in themes}
+    declared = {_shot_file(shot.name, theme) for shot in shots for theme in themes}
     refs = _screenshot_refs()
     assert refs, "no GUI chapter shows a screenshot — has the image syntax moved?"
     for page, target, resolved in refs:
@@ -211,8 +219,11 @@ def test_no_committed_screenshot_is_undeclared():
     if not SHOTS_DIR.exists():
         return
     shots, themes = _declared_shots()
-    declared = {f"{shot.name}-{theme}.png" for shot in shots for theme in themes}
-    orphans = sorted(p.name for p in SHOTS_DIR.glob("*.png") if p.name not in declared)
+    declared = {_shot_file(shot.name, theme) for shot in shots for theme in themes}
+    # every file, not one suffix: a picture left in an older format is an orphan too.
+    # A dotfile is the OS's (Finder's `.DS_Store`), never a picture.
+    orphans = sorted(p.name for p in SHOTS_DIR.iterdir()
+                     if not p.name.startswith(".") and p.name not in declared)
     assert not orphans, (
         f"committed screenshot(s) make_screenshots.py does not produce: {orphans}"
     )
@@ -247,21 +258,21 @@ def test_every_declared_shot_is_committed_and_used():
              if resolved.parent == SHOTS_DIR.resolve()}
     for shot in shots:
         for theme in themes:
-            name = f"{shot.name}-{theme}.png"
+            name = _shot_file(shot.name, theme)
             assert (SHOTS_DIR / name).exists(), (
                 f"{name} is declared but not committed — run {_rel(MAKE_SHOTS)}"
             )
         # The whole filename, not the `<name>-` prefix: `first` would have been
         # covered by a chapter showing `first-fit`, so a shot whose name is
         # another's prefix could go unshown and still pass.
-        assert any(f"{shot.name}-{theme}.png" in shown for theme in themes), (
+        assert any(_shot_file(shot.name, theme) in shown for theme in themes), (
             f"{shot.name} is taken by make_screenshots.py but no chapter shows it"
         )
         assert len(shot.caption.split()) >= 5, f"{shot.name}: caption says nothing"
 
 
 def test_nothing_gitignores_the_screenshots():
-    """The repo-wide `*.png` rule matched them, which is the third committed
+    """The repo-wide `*.png` rule matched them when they were PNGs, the third committed
     image directory it has swallowed (`test_gui_dist`'s `*.html` twin, and
     Part 1's figures before that).
 
@@ -274,7 +285,8 @@ def test_nothing_gitignores_the_screenshots():
     """
     import subprocess
 
-    files = sorted(SHOTS_DIR.glob("*.png"))
+    # a dotfile is the OS's and rightly ignored (`.DS_Store`), never a picture
+    files = sorted(p for p in SHOTS_DIR.iterdir() if not p.name.startswith("."))
     assert files, f"no screenshots committed — run {_rel(MAKE_SHOTS)}"
     result = subprocess.run(
         # --no-index: check-ignore answers for a *tracked* file from the index

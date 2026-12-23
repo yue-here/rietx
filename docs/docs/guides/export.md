@@ -16,7 +16,7 @@ This refines the fluorapatite pattern that ships with rietx and writes both file
 Both methods write what the last fit left, and raise if no fit has run.
 A suffix of `.tsv` or `.tab` makes the reflection table tab-separated.
 
-In a project, the GUI's File › Export writes the same files into a folder you choose, starting with the folder that holds the project ([The File menu](../reference/gui-guide.md#the-file-menu)).
+In a project, the GUI's File › Export writes the same files into a folder you choose, starting with the folder that holds the project ([The File menu](../reference/gui-menus.md#the-file-menu)).
 
 ## Read the CIF
 

@@ -19,12 +19,15 @@ from ..schemas.structure import (
     Cell,
     Phase,
     Structure,
+    label_segment_fault,
 )
 from . import magcif
 from .magnetic.scattering import check_group_is_structure_symmetry
 from .symmetry import (
-    TWIN_DISTANCE,  # noqa: F401  (re-export; the constant and its audit row live in .symmetry)
+    DUPLICATE_COORD_TOL,
     OperatorGroup,
+    setting_alternatives,
+    setting_diagnostics,
     site_orbit,
     snap_diagnostics,
     split_group_label,
@@ -394,7 +397,8 @@ def _number_fault(path: str, block, tags, label: str | None = None) -> None:
     gemmi returns NaN for a number it cannot parse (``5.12(3`` with the
     parenthesis unclosed, ``8.6l(2)`` with a letter for a digit), and the NaN
     then reached the schema as "value nan lies outside bounds" with no file,
-    tag or value in the message.  Called only once a NaN has been found.
+    tag or value in the message.  Called only once a NaN has been found, or,
+    for the cell, a null token that gemmi read as no number at all.
 
     A CIF null is refused the same way, by tag and site (issue #913, item 1).
     ``?`` means the value is unknown and ``.`` that it is inapplicable; neither
@@ -538,11 +542,14 @@ OCCUPANCY_TOLERANCE = 0.01
 DUPLICATE_U_TOLERANCE = 2e-4
 
 
-def _cartesian_gap(cell, d) -> float:
-    """|d| in Å for a fractional difference, taken to the nearest lattice image."""
+def _coordinate_gap(d) -> float:
+    """The largest |component| of a fractional difference, to the nearest lattice image.
+
+    Rounded to 1e-9, so a coordinate exactly on a bar is inside it whatever its
+    last bits are (0.335 - 0.33 is 5.0000000000000044e-3).
+    """
     d = np.asarray(d, dtype=np.float64)
-    d = d - np.round(d)
-    return float(np.linalg.norm(np.asarray(cell.orthogonalize(gemmi.Fractional(*d)).tolist())))
+    return round(float(np.max(np.abs(d - np.round(d)))), 9)
 
 
 def _merge_twins(path: str, sg, cell, atoms, diagnostics) -> list:
@@ -614,15 +621,15 @@ def _merge_twins(path: str, sg, cell, atoms, diagnostics) -> list:
     return out
 
 
-def _sites_listed_twice(sg, cell, atoms) -> list[tuple[int, int]]:
-    """``(i, j)``: site j within :data:`TWIN_DISTANCE` of an image of site i, overfilling it.
+def _sites_listed_twice(sg, atoms) -> list[tuple[int, int]]:
+    """``(i, j)``: site j within :data:`DUPLICATE_COORD_TOL` of an image of site i, overfilling it.
 
     Same species, occupancies summing above 1 by more than
     :data:`OCCUPANCY_TOLERANCE`: one orbit listed twice, which the forward
     model would count twice.  Site j is on the orbit of site i when some
     operation of the space group (International Tables vol. A; Grosse-Kunstleve
-    & Adams 2002, Acta Cryst. A58, 60) carries i within :data:`TWIN_DISTANCE`
-    of j.
+    & Adams 2002, Acta Cryst. A58, 60) carries i within
+    :data:`DUPLICATE_COORD_TOL` of j on every axis.
     """
     ops = [(np.asarray(op.rot, dtype=np.float64) / gemmi.Op.DEN,
             np.asarray(op.tran, dtype=np.float64) / gemmi.Op.DEN)
@@ -635,7 +642,7 @@ def _sites_listed_twice(sg, cell, atoms) -> list[tuple[int, int]]:
             if a.species != b.species or a.occ.value + b.occ.value <= 1.0 + OCCUPANCY_TOLERANCE:
                 continue
             xa = np.array([a.x.value, a.y.value, a.z.value])
-            if any(_cartesian_gap(cell, rot @ xa + tran - xb) <= TWIN_DISTANCE
+            if any(_coordinate_gap(rot @ xa + tran - xb) <= DUPLICATE_COORD_TOL
                    for rot, tran in ops):
                 pairs.append((i, j))
     return pairs
@@ -662,7 +669,7 @@ def _distinguishing_field(a, b) -> str | None:
     return None
 
 
-def _drop_listed_twice(path, cell, atoms, twice, moment_labels, diagnostics,
+def _drop_listed_twice(path, atoms, twice, moment_labels, diagnostics,
                        moments=None, group=None, repeats=None) -> set[int]:
     """Indices of sites that repeat another site's orbit, and are dropped.
 
@@ -685,8 +692,8 @@ def _drop_listed_twice(path, cell, atoms, twice, moment_labels, diagnostics,
         has_moment = a.label in moment_labels or b.label in moment_labels
         if has_moment != (moments is not None):
             continue
-        what = (f"{path}: site {b.label!r} lies within {TWIN_DISTANCE} Å of an "
-                f"image of site {a.label!r}")
+        what = (f"{path}: site {b.label!r} lies within {DUPLICATE_COORD_TOL:g} "
+                f"of a cell edge, on every axis, of an image of site {a.label!r}")
         if abs(a.occ.value - b.occ.value) > OCCUPANCY_TOLERANCE:
             raise ValueError(
                 f"{what}, with occupancies {a.occ.value:g} and "
@@ -704,15 +711,15 @@ def _drop_listed_twice(path, cell, atoms, twice, moment_labels, diagnostics,
             xb = np.array([b.x.value, b.y.value, b.z.value])
             agree = False
             if mi is not None and mj is not None:
-                for op in group.all_operations():
-                    if _cartesian_gap(cell, np.asarray(op.act_on_site(xa),
-                                                       dtype=np.float64) - xb
-                                      ) > TWIN_DISTANCE:
-                        continue
+                # the closest operation: a site just off a special position has
+                # several within the bar, and only one of them is the copy's
+                gap, op = min(((_coordinate_gap(np.asarray(
+                    op.act_on_site(xa), dtype=np.float64) - xb), op)
+                    for op in group.all_operations()), key=lambda pair: pair[0])
+                if gap <= DUPLICATE_COORD_TOL:
                     image = op.moment_matrix() @ np.asarray(mi[0].values())
                     agree = bool(np.all(np.abs(image - np.asarray(
                         mj[0].values())) <= magcif.MOMENT_FORM_AGREEMENT_MU_B))
-                    break
             if not agree:
                 raise magcif.MagCifError(
                     f"{what}, and its moment is not that image's moment: one "
@@ -930,6 +937,163 @@ def _structure_block(doc, path: str, diagnostics: list[Diagnostic] | None):
         f"supported: write the structure to a file of its own.")
 
 
+#: The core dictionary's item for an origin choice, in both spellings.  Its
+#: values are ``1``/``2`` (tetragonal or cubic) and ``1abc``, ``2cab``, ...
+#: (orthorhombic): the leading digit is the origin choice.
+_COORDINATE_CODE_TAGS = ("_space_group_IT_coordinate_system_code",
+                         "_space_group.IT_coordinate_system_code")
+
+
+#: The legacy core tag for the H-M symbol.  gemmi's small-structure read takes it
+#: only where ``_space_group_name_H-M_alt`` is absent.
+_LEGACY_HM_TAG = "_symmetry_space_group_name_H-M"
+
+#: The tags gemmi's small-structure read takes operators and a Hall symbol from.
+_OPERATOR_TAGS = ("_space_group_symop_operation_xyz", "_symmetry_equiv_pos_as_xyz")
+_HALL_TAGS = ("_space_group_name_Hall", "_symmetry_space_group_name_Hall")
+
+
+def _setting_fixed(block) -> bool:
+    """Whether the block's operators or Hall symbol fix a tabulated setting.
+
+    Asked of gemmi rather than of the text, because gemmi falls back on the H-M
+    symbol for an entry it cannot use: a template's
+    ``_space_group_symop_operation_xyz ?``, an operator it cannot parse, or a
+    Hall symbol the tables do not hold.  Such a file states no origin.
+    """
+    small = gemmi.make_small_structure_from_block(block)
+    small.determine_and_set_spacegroup("SH")   # operators, then Hall, never the H-M
+    return small.spacegroup is not None
+
+
+def _bare_two_origin(block, small, sg) -> tuple[str, ...] | None:
+    """The two origin choices of a CIF's bare symbol, first first, or ``None``.
+
+    ``None`` unless neither the file's operators nor its Hall symbol fix the
+    setting, its H-M symbol names no setting, and the group's two settings are
+    origin choices.  A bare rhombohedral symbol is read on the axes its cell
+    states (``:H`` or ``:R``), so nothing is open there.
+    """
+    if not isinstance(sg, gemmi.SpaceGroup) or _setting_fixed(block):
+        return None
+    stated = (small.spacegroup_hm or "").strip().strip("'\"")
+    try:
+        first, others = setting_alternatives(stated)
+    except ValueError:
+        return None
+    settings = (first, *others)
+    if sg.xhm() not in settings or not all(s.endswith((":1", ":2")) for s in settings):
+        return None
+    return settings
+
+
+def _legacy_origin(block, settings: tuple[str, ...]) -> str | None:
+    """The one of ``settings`` the legacy H-M tag names, or ``None``.
+
+    A file can carry ``_symmetry_space_group_name_H-M 'F d -3 m:2'`` beside a
+    bare ``_space_group_name_H-M_alt 'F d -3 m'``.  The two agree on the group
+    and one of them names the origin, so nothing is assumed.
+    """
+    legacy = (block.find_value(_LEGACY_HM_TAG) or "").strip().strip("'\"")
+    if ":" not in legacy:
+        return None
+    sg = gemmi.find_spacegroup_by_name(legacy)
+    return sg.xhm() if sg is not None and sg.xhm() in settings else None
+
+
+def _unusable_statements(block) -> list[str]:
+    """The operator and Hall entries of a block whose setting they do not fix.
+
+    Placeholders (``?``, ``.``) state nothing and are left out.
+    """
+    def value(tag):
+        values = [v.strip().strip("'\"").strip() for v in block.find_values(tag)]
+        return next((v for v in values if v not in ("", "?", ".")), None)
+
+    said = [f"lists operators in {tag} that this reader cannot use"
+            for tag in _OPERATOR_TAGS if value(tag) is not None]
+    said += [f"states {tag} {value(tag)!r}, which names no tabulated setting"
+             for tag in _HALL_TAGS if value(tag) is not None]
+    return said
+
+
+def _origin_assumed(path: str, block, small, sg, cell, atoms) -> list[Diagnostic]:
+    """``SPACE_GROUP_SETTING_ASSUMED`` for a bare two-origin symbol a CIF leaves open.
+
+    The core CIF dictionary's ``_space_group.name_H-M_alt`` "may contain
+    information on the choice of basis, but not on the choice of origin"; the
+    Hall symbol or the operators fix the setting.  A file stating neither
+    leaves the origin open, and ``structure_from_cif`` reads it in origin
+    choice 1, as a symbol typed into a ``Phase`` is read: a choice made for
+    the caller, which DESIGN-RULES Rule 1 says is surfaced, through the
+    builder the typed route uses.
+
+    The suggestion names what the file does state about its origin, so it never
+    claims the file is silent where it is not.  A file that states its
+    operators or Hall symbol only under the DDLm spellings
+    (``_space_group_symop.operation_xyz``, ``_space_group.name_Hall``) reaches
+    here, since gemmi's small-structure read does not take them.  So does one
+    that states ``_space_group_IT_coordinate_system_code``: the core dictionary
+    says that item "is not computer-interpretable and cannot be used to define
+    the coordinate system", so it is named and not read.
+    """
+    settings = _bare_two_origin(block, small, sg)
+    if settings is None or _legacy_origin(block, settings) is not None:
+        return []
+    stated = (small.spacegroup_hm or "").strip().strip("'\"")
+    found = setting_diagnostics(
+        stated, source=path, where=["phases.0.space_group"], cell=cell,
+        sites=[(a.species, a.x.value, a.y.value, a.z.value, a.occ.value)
+               for a in atoms])
+    taken = sg.xhm()
+    other = next(s for s in settings if s != taken)
+    tags = {t.lower() for t in _block_tags(block)}
+    unread = [t for t in ("_space_group_symop.operation_xyz", "_space_group.name_Hall")
+              if t.lower() in tags]
+    unusable = _unusable_statements(block)
+    said = list(unusable)
+    if unread:
+        said.append(f"states {' and '.join(unread)} only in the DDLm spelling, "
+                    f"which this reader does not take")
+    named = None
+    for tag in _COORDINATE_CODE_TAGS:
+        code = ((block.find_value(tag) or "").strip().strip("'\"")
+                if tag.lower() in tags else "")
+        named = next((s for s in settings if code[:1] in ("1", "2")
+                      and s.endswith(":" + code[:1])), None)
+        if named is not None:
+            said.append(f"states origin choice {code[:1]} in {tag}, which the "
+                        f"core dictionary says cannot define the coordinate "
+                        f"system, so this reader does not take it")
+            break
+    head = ("The file " + "; it ".join(said) if said else
+            "The file states no _space_group_symop_operation_xyz loop and no "
+            "_space_group_name_Hall")
+    if named == taken:
+        tail = (f"It was read as {taken!r}, the origin the file states there. "
+                f"To state that origin in an item that is read, write {taken!r} "
+                f"as the symbol or add its operator loop or Hall symbol.")
+    elif named is not None:
+        tail = (f"If {named!r} is meant, add its operator loop or Hall symbol, "
+                f"or write {named!r} as the symbol; otherwise write {taken!r}.")
+    elif unusable:
+        it = "it" if len(unusable) == 1 else "them"
+        tail = (f"Correct {it} to have {it} decide the origin, or write the "
+                f"setting meant as the symbol: {taken!r} (the one taken) or "
+                f"{other!r}.")
+    elif unread:
+        it = "it" if len(unread) == 1 else "them"
+        tail = (f"Restate {it} as _space_group_symop_operation_xyz or "
+                f"_space_group_name_Hall to have {it} decide the origin, or "
+                f"write the setting meant as the symbol: {taken!r} (the one "
+                f"taken) or {other!r}.")
+    else:
+        tail = (f"If {other!r} is meant, add its operator loop or Hall symbol, "
+                f"or write {other!r} as the symbol; otherwise write {taken!r}.")
+    return [d.model_copy(update={"suggestion": (
+        f"{head}, and an H-M symbol carries no origin. {tail}")}) for d in found]
+
+
 def _magnetic_content(text: str) -> bool:
     """Whether a CIF's text states a magnetic construct of any kind.
 
@@ -946,6 +1110,48 @@ def _magnetic_content(text: str) -> bool:
     if re.search(r"(?m)^\s*_space_group_(?:symop_)?magn[._]", text):
         return True
     return bool(re.search(r"(?m)^\s*_space_group\.magn_", text))
+
+
+def _bare_moment_sites_refusal(path, unstated: dict[str, str],
+                               stated_g: dict[str, float | None]) -> str:
+    """The refusal of every moment site whose type symbol is a bare element,
+    named together rather than one site per try: each element's
+    ions to choose from (:func:`~.magnetic.form_factor.bare_label_error`) and
+    the ``moment_ions=`` (and, for a 4f/5f site with no g, ``moment_g=``)
+    entries that state them.  An element the table has no row of has no entry
+    to offer, and the refusal says so."""
+    from .magnetic import form_factor
+
+    sites = ", ".join(f"{k!r} ({v})" for k, v in unstated.items())
+    errors = {k: form_factor.bare_label_error(v) for k, v in unstated.items()}
+    reasons = " ".join(dict.fromkeys(
+        e.args[0].rstrip(".") + "." for e in errors.values()))
+    stateable = {k: v for k, v in unstated.items() if not isinstance(errors[k], KeyError)}
+    rowless = [k for k in unstated if k not in stateable]
+    ions = ", ".join(f"{k!r}: '<ion>'" for k in stateable)
+    fix = f" Pass moment_ions={{{ions}}} to Structure.from_cif." if stateable else ""
+    need_g = [k for k, v in stateable.items()
+              if stated_g.get(k) is None and form_factor.needs_explicit_g(v)]
+    if stateable:
+        # the way through where the call cannot be made (the GUI's import reads
+        # a file and passes no moment_ions).  The loop rietx writes states the
+        # ion, the neutral atom and a Lande g; a charged ion also reads as the
+        # site's own type symbol, which then becomes its species too (Yue,
+        # review of #2434; the defect review of the answer)
+        fix += (f" Or state it in the file, which also reads where moment_ions= "
+                f"cannot be passed (the GUI): a `_rietx_atom_site_moment` loop "
+                f"with `.label`, `.ion` and, for a 4f/5f ion, `.g` rows for "
+                f"{', '.join(map(repr, stateable))}, or a charged ion as that "
+                f"site's `_atom_site_type_symbol` (as `Cr3+`), which also makes it "
+                f"the site's species, so its X-ray scattering factor reads that ion.")
+    if rowless:
+        fix += (f" No moment_ions= entry reads {', '.join(map(repr, rowless))}: the file "
+                f"reads only without the _atom_site_moment row(s) of those site(s).")
+    g_note = (" A 4f/5f ion also needs its Landé g: moment_g={"
+              + ", ".join(f"{k!r}: <g>" for k in need_g) + "}."
+              if need_g else "")
+    return (f"{path}: the moment site(s) {sites} carry a moment, and a "
+            f"site's type symbol is the ion it scatters with. {reasons}{fix}{g_note}")
 
 
 def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None = None,
@@ -1017,10 +1223,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     scatters with (``{"Mn1": "Mn3+"}``) and the Landé g a 4f moment needs.
     Where ``moment_ions`` says nothing the site's own type symbol is used.  A
     bare one (MAGNDATA writes ``Mn`` for a site that is chemically Mn³⁺) is
-    read as its element's most common ICSD oxidation state and reported as
-    ``MAGNETIC_ION_ASSUMED``, a warning naming the alternatives (the #1806 ruling);
-    one whose common ion carries no moment (``Ti``: Ti⁴⁺) is refused, naming
-    the ions to state.  A key of either that names no ``_atom_site_moment`` row is
+    refused, naming the ions to choose from and the ``moment_ions=`` entry
+    that states one: the moment depends on the oxidation state, and no ion is
+    assumed (the magnetic-path owner's ruling of 2026-12-20, reversing the
+    #1806 reading as the most common ICSD ion).  A key of either that names no ``_atom_site_moment`` row is
     refused (:class:`~rietx.crystallography.magcif.MagCifError`), since a
     misspelled label would leave its site on that default in silence.
 
@@ -1061,6 +1267,17 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     magcif.refuse_draft_tags(text, path)
     source = _structure_block(doc, path, diagnostics)
     renames = _rename_labels(source, path)
+    # a caller keys moment_ions and moment_g by the file's own label; a label
+    # stated once and renamed for being no path segment (``Mn(1)`` to
+    # ``Mn_1_``) is the one site under either spelling (WP-2140)
+    spelled = [old for _, old, _ in renames]
+    respelled = {old: new for _, old, new in renames
+                 if spelled.count(old) == 1 and label_segment_fault(old) is not None}
+    if respelled:
+        moment_ions = ({respelled.get(k, k): v for k, v in moment_ions.items()}
+                       if moment_ions else moment_ions)
+        moment_g = ({respelled.get(k, k): v for k, v in moment_g.items()}
+                    if moment_g else moment_g)
     small = _gemmi_or_value_error(
         lambda: gemmi.make_small_structure_from_block(source), path,
         "could not be read as a small-molecule CIF")
@@ -1068,11 +1285,16 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         raise ValueError(f"no atom sites found in {path}")
     cell_values = (small.cell.a, small.cell.b, small.cell.c,
                    small.cell.alpha, small.cell.beta, small.cell.gamma)
-    if any(math.isnan(v) for v in cell_values):
-        _number_fault(path, source,
-                      [f"_cell_{n}" for n in ("length_a", "length_b",
-                                              "length_c", "angle_alpha",
-                                              "angle_beta", "angle_gamma")])
+    cell_tags = [f"_cell_{n}" for n in ("length_a", "length_b", "length_c",
+                                        "angle_alpha", "angle_beta",
+                                        "angle_gamma")]
+    # A null cell *length* reaches gemmi as no cell at all, so it keeps its
+    # default (1, 1, 1, 90, 90, 90) and no NaN shows; the tokens are read too,
+    # or the file builds a 1 Å cell in silence (#913 item 1's refusal, which a
+    # null angle already met through its NaN).
+    if (any(math.isnan(v) for v in cell_values)
+            or any(source.find_value(t) in ("?", ".") for t in cell_tags)):
+        _number_fault(path, source, cell_tags)
     for site in small.sites:
         if any(math.isnan(v) for v in (site.fract.x, site.fract.y,
                                        site.fract.z, site.occ)):
@@ -1081,7 +1303,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                            "_atom_site_fract_z", "_atom_site_occupancy"],
                           label=site.label)
 
-    # The magnetic arm's two refusals run **before** anything is built and
+    # The magnetic arm's refusals run **before** anything is built and
     # whether or not the file also states an ordinary space group: a magCIF
     # from ISODISTORT can carry both, and a refusal that fires only on the
     # branch where the nuclear symbol is missing is a construct dropped
@@ -1090,8 +1312,9 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     magnetic_symmetry = None
     if _magnetic_content(text):
         block = source
-        magcif.refuse_modulation(text, path)
+        magcif.refuse_modulation(block, text, path)
         magcif.refuse_a_magnetic_supercell(block, text, path)
+        magcif.refuse_other_transform_spellings(block, path)
         magnetic_symmetry = magcif.read_magnetic_symmetry(
             block, text, path, diagnostics=diagnostics)
 
@@ -1104,6 +1327,16 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                                          [str(op) for op in small.symops])
     sg = (OperatorGroup(label=small.spacegroup_hm.strip(), xyz=tuple(listed))
           if listed else small.spacegroup)
+    # A bare two-origin symbol that neither the operators nor a Hall symbol
+    # settle leaves the origin open, and gemmi's small-structure read takes
+    # origin choice 2.  Where the legacy H-M tag names the origin, that is the
+    # one read.  Otherwise it is read in origin choice 1, as the same symbol
+    # typed into a Phase is (DESIGN-RULES Rule 1), and reported at read by
+    # _origin_assumed.
+    if block is None and listed is None:
+        bare = _bare_two_origin(source, small, sg)
+        if bare is not None:
+            sg = gemmi.SpaceGroup(_legacy_origin(source, bare) or bare[0])
     if sg is None:
         # fall back on the raw H-M string in the file, then on the magCIF
         # parent symbol: a magCIF states no ordinary H-M symbol at all — the
@@ -1216,11 +1449,11 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     if diagnostics is not None:
         diagnostics.extend(stated_diagnostics)
     atoms = _merge_twins(path, sg, cell, atoms, diagnostics)
-    twice = _sites_listed_twice(sg, cell, atoms)
+    twice = _sites_listed_twice(sg, atoms)
     moment_labels = (set(magcif._column(block, "_atom_site_moment.label"))
                      if block is not None else set())
     atoms_listed = atoms
-    dropped = _drop_listed_twice(path, cell, atoms, twice, moment_labels,
+    dropped = _drop_listed_twice(path, atoms, twice, moment_labels,
                                  diagnostics, repeats=repeats)
     atoms = [a for k, a in enumerate(atoms) if k not in dropped]
 
@@ -1242,7 +1475,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                                       g_factors=g_factors)
         if twice and magnetic_symmetry is not None:
             gone = {atoms_listed[k].label for k in _drop_listed_twice(
-                path, cell, atoms_listed, twice, moment_labels, diagnostics,
+                path, atoms_listed, twice, moment_labels, diagnostics,
                 moments=moments, group=magnetic_symmetry.group(),
                 repeats=repeats)}
             for label in gone:
@@ -1284,9 +1517,8 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                 f"operator list is not optional here.")
         from .magnetic import form_factor
 
-        assumed_ions: dict[str, tuple[str, str]] = {}
-        assumed_g: dict[str, float] = {}
         group = magnetic_symmetry.group()
+        unstated: dict[str, str] = {}
         for label, (moment, row) in moments.items():
             j, atom = by_label[label]
             # A moment the operators constrain, printed to fewer decimals than
@@ -1320,44 +1552,26 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                         suggestion=None))
             # The ion is the one quantity a magCIF cannot state (there is no
             # such item in ``cif_mag.dic``), so it falls back on the site's own
-            # type symbol. A bare one is read as its element's most common
-            # ICSD oxidation state (the #1806 ruling) and ``magnetic_diagnostics``
-            # reports MAGNETIC_ION_ASSUMED; one whose common ion carries no
-            # moment, or has no row, is refused here, naming the ions to state.
+            # type symbol. A bare one leaves the oxidation state open, and the
+            # moment depends on it, so it is refused, every such site in one
+            # message with the ions to state (the 2026-12-20 ruling, reversing
+            # #1806's most-common-ion reading).
             ion = moment.ion or atom.species
             g = moment.g
             if not moment.ion and form_factor.is_bare(ion):
-                try:
-                    reading = form_factor.read_bare_label(ion)
-                except (KeyError, ValueError) as exc:
-                    raise magcif.MagCifError(
-                        f"{path}: site {label!r} carries a moment and its "
-                        f"type symbol {ion!r} states no charge. {exc.args[0]} "
-                        f"Pass moment_ions={{{label!r}: '<ion>'}} to "
-                        f"Structure.from_cif.") from exc
-                assumed_ions[label] = (reading.ion, reading.text())
-                ion = reading.ion
-                # g is the second quantity magCIF cannot state, and the
-                # same reasoning applies one step further: an ion this
-                # module *assumed* (never one a caller stated) that turns
-                # out to need an explicit g (every lanthanide/actinide
-                # here does) gets its free-ion Hund's-rule g_J defaulted
-                # too, rather than refusing on a quantity the file could
-                # never have carried either way (WP-1327 D-lande-g).
-                if g is None and form_factor.needs_explicit_g(ion):
-                    default_g = form_factor.assumed_lande_g(ion)
-                    if default_g is not None:
-                        assumed_g[label] = default_g
-                        g = default_g
+                unstated[label] = ion
+                continue
             atoms[j] = atom.model_copy(update={
                 "moment": moment.model_copy(update={"ion": ion, "g": g})})
+        if unstated:
+            raise magcif.MagCifError(_bare_moment_sites_refusal(
+                path, unstated, {k: m.g for k, (m, _r) in moments.items()}))
         if diagnostics is not None and magnetic_symmetry is not None:
             diagnostics.extend(magcif.magnetic_diagnostics(
                 path, {k: (atoms[by_label[k][0]].moment, row)
                        for k, (_m, row) in moments.items()},
                 magnetic_symmetry,
-                {a.label: (j, a) for j, a in enumerate(atoms)}, cell6,
-                assumed_ions=assumed_ions, assumed_g=assumed_g))
+                {a.label: (j, a) for j, a in enumerate(atoms)}, cell6))
 
     if aniso:
         # after the last site is merged, dropped or snapped: the stabiliser
@@ -1393,6 +1607,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         diagnostics.extend(snap_diagnostics(
             sg, [(a.label, (a.x.value, a.y.value, a.z.value)) for a in atoms],
             source=path, prefix="phases.0"))
+        if block is None and listed is None:
+            diagnostics.extend(_origin_assumed(
+                path, source, small, sg, (*lengths.values(), *angles.values()),
+                atoms))
         # the loop's tensors are dropped here, so the reader says how many
         # (WP-1468, #1056): an ellipsoid figure of this structure is spheres
         collapsed_labels = set(collapsed)

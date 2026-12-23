@@ -83,7 +83,14 @@ combines the two size readings is not a package surface; if it becomes one, it n
 
 ### Inherited
 
-None yet.
+- **From WP-2072 (2026-12-19).** The SRM 660c row this WP copies landed as a
+  `certificate` row, not as `prediction` with `reference_kind="independent_measurement"`.
+  A `prediction` is written down before the measurement (`validation_matrix.TIERS`), and
+  `test_the_predictions_that_verify_rather_than_validate` enumerates the validating
+  predictions, so a new one edits that ruled set. The cell had been measured first.
+  Choose the tier by the reference: a round-robin spread is the `spread` tier, which
+  validates too (`VALIDATING_TIERS`). Keep `prediction` only for a number written down
+  before the first fit.
 
 ## Non-goals
 

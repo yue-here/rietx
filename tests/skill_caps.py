@@ -108,6 +108,17 @@ SKILL_BUDGET_BYTES = 17_000
 #: ``SKILL.md`` did not grow. ``diagnostics.md`` went to 33 789 B and
 #: ``series.md`` from 25 685 to 29 545 B; one pointer row stays where the
 #: rows stood.
+#:
+#: **The magnetic split** (2026-12-07) applied it to ``magnetic.md``, which
+#: stood at 34 596 B, 4 B under its budget, so open pull requests kept losing
+#: rows to it.  The ``## Interchange codes`` section (13 896 B) moved, whole and
+#: byte for byte, to ``references/magnetic-interchange.md``: those codes are
+#: about a magnetic structure read from a file, fire at import and never reach
+#: ``result.diagnostics``, a shape the rest of the page (a fit's or a solve's
+#: magnetic readings) does not have.  ``magnetic.md`` went from 34 596 to
+#: 20 969 B and the new file is 14 412 B; one pointer line stays where the
+#: section stood.  ``SKILL.md`` did not grow (it was 3 B under its budget): the
+#: §7j routing row still names ``magnetic.md``, which points on.
 REFERENCE_MAX_BYTES = 36_600
 #: The gap below `REFERENCE_MAX_BYTES` that concurrent pull requests may fill
 #: (module docstring: twice the worst measured day close to a cap).
@@ -121,7 +132,7 @@ REFERENCE_BUDGET_BYTES = REFERENCE_MAX_BYTES - REFERENCE_GAP_BYTES
 #: A file not listed, a new shape's, takes the shared budget.  Lower a number
 #: when a cut shrinks its file.
 REFERENCE_BUDGETS: dict[str, int] = {
-    "abstention.md": 26_900, "batch-operating.md": 5_800, "batch.md": 7_300,
+    "abstention.md": 13_600, "batch-operating.md": 5_800, "batch.md": 7_000,
     "diagnostics-gsas.md": 22_600, "diagnostics-indexing.md": 30_600,
     "diagnostics-projects.md": 20_900, "diagnostics-reading.md": 22_100,
     "diagnostics.md": 34_100, "history.md": 7_300, "judging.md": 14_200,
@@ -164,8 +175,14 @@ REFERENCE_BUDGETS: dict[str, int] = {
 #: before the truncation, never 200 B.  One number, so a pull request that
 #: creates an `api-<shape>.md` edits no list.  `api.md` grew 2 719 B in the
 #: 16 days to 2026-10-07, all but 151 B of it in the everyday types that
-#: stayed, so the 5 708 B of room is about a month.  The next seam is a shape
-#: too: series, history and projects, 3.3 kB, routed by §9 and §9b.
+#: stayed, so the 5 708 B of room is about a month.
+#:
+#: **The second split** (WP-2008, 2026-12-23), when `api.md` stood at 38 966 B
+#: and a pull request adding 97 B failed here.  The calls that take several
+#: patterns, a chain or one joint fit, and the types a chain returns went to
+#: `api-series.md`, which §9b's row routes; `api.md` went to 34 408 B.  The
+#: history verbs, `rx.Project` and `rx.CancelToken` (1 762 B) stayed: a fit of
+#: one pattern may use each, and §9 and §9d route them, never §9b.
 API_INDEX_MAX_BYTES = 39_000
 
 

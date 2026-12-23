@@ -119,7 +119,8 @@
             </div>
           {/each}
           {#if e.events.length}
-            <button class="ln fold pick" aria-expanded={open.has(e.id)} onclick={() => toggle(e.id)}><span
+            <button class="ln fold pick" aria-expanded={open.has(e.id)} onclick={() => toggle(e.id)}
+              title={open.has(e.id) ? "Fold this entry" : "Show the whole entry"}><span
               class="pr chev" aria-hidden="true">{open.has(e.id) ? "▾" : "▸"}</span>{foldSummary(e.events)}</button>
             {#if open.has(e.id)}
               {#each e.events as line, k (k)}

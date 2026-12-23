@@ -234,7 +234,7 @@ def main(argv: list[str]) -> int:
     directory = Path(argv[0])
     source = argv[1] if len(argv) == 2 else directory.name
     out = record(directory, source)
-    RECORD.write_text(json.dumps(out, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    RECORD.write_text(json.dumps(out, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     for name in (DOCS_RUN, DOCS_SKIPPED):
         print(f"{name}: {len(out[name])} files, {math.fsum(out[name].values()):.0f} s")
     return 0

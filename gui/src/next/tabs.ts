@@ -22,6 +22,7 @@ export const MODEL_TABS = [
   { id: "interactive", label: "Interactive" },
   { id: "plan", label: "Plan" },
   { id: "text", label: "Text" },
+  { id: "agent", label: "Agent" },
 ] as const;
 
 export const BOTTOM_TABS = [

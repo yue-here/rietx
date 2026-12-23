@@ -225,6 +225,35 @@ def test_the_veto_outranks_every_other_reason():
     assert describe_action(action, held={})["stage"] is None
 
 
+@pytest.mark.parametrize("n_active", [0, 4, 5, 6, 9])
+def test_a_trajectory_rung_keeps_the_ranked_head_and_counts_the_rest(n_active):
+    """``TRAJECTORY_MAX_ACTIONS`` is a cap on a listing, so it is tier 1 only
+    while the rung is complete inside it and counts what lies outside it
+    (generality.md § The rule, tier 1; WP-2004).  A vetoed suggestion is
+    counted apart and never takes a place under the cap."""
+    from types import SimpleNamespace
+
+    from rietx.report.schemas import TRAJECTORY_MAX_ACTIONS, FitReport
+
+    kinds = ["refine_zero_shift", "refine_cell", "refine_profile_widths",
+             "refine_scale", "refine_biso", "refine_preferred_orientation",
+             "refine_sample_displacement", "add_impurity_phase",
+             "refine_axial_asymmetry"]
+    active = [_action(k) for k in kinds[:n_active]]
+    vetoed = [_action("refine_cell", vetoed_by="already refined")]
+    report = SimpleNamespace(
+        suggested_actions=active[:2] + vetoed + active[2:], rwp=0.1, gof=1.0,
+        summary="", abstained_reason=None, abstained_kind=None, unmatched=[],
+        tof_unmatched=[],
+        lebail_gap=None, background=None)
+    rung = FitReport.for_stage(report, "s")
+    kept = min(n_active, TRAJECTORY_MAX_ACTIONS)
+    assert [a.kind for a in rung.actions] == [a.kind for a in active[:kept]]
+    assert rung.n_actions_omitted == n_active - kept
+    assert len(rung.actions) + rung.n_actions_omitted == n_active
+    assert rung.n_actions_vetoed == 1
+
+
 def test_unreachable_globs_separate_absent_from_held():
     """Two failure modes a panel must not merge, each quoting the table.
 
@@ -278,15 +307,17 @@ def _models(delta_a: float = 0.0005):
 class Client:
     """The same tiny client ``test_gui_server`` uses; kept local, not shared."""
 
-    def __init__(self, port: int) -> None:
+    def __init__(self, port: int, key: str) -> None:
         self.port = port
+        self.key = key
 
     def request(self, method: str, path: str, body: dict | None = None):
         from http.client import HTTPConnection
 
         conn = HTTPConnection("127.0.0.1", self.port, timeout=120)
         payload = None if body is None else json.dumps(body).encode()
-        head = {"Host": f"127.0.0.1:{self.port}"}
+        head = {"Host": f"127.0.0.1:{self.port}",
+                "Authorization": f"Bearer {self.key}"}
         if payload is not None:
             head["Content-Type"] = "application/json"
         try:
@@ -329,7 +360,7 @@ def _serve(root: Path, state_dir: Path, plot: str = ""):
     httpd = build_server(session, port=0)
     threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02},
                      daemon=True).start()
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     assert client.post("/api/run", {"kind": "fit"})[0] == 200
     state = _wait_idle(client)
     assert state["run"]["status"] == "converged", state

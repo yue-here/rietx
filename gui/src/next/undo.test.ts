@@ -2,7 +2,7 @@
 // in the order the edits were made.
 import { describe, expect, it } from "vitest";
 
-import { WindowUndo, changedKeys } from "./undo";
+import { HEAD, WindowUndo, changedKeys, forward, stepBack } from "./undo";
 
 const yes = () => true;
 
@@ -81,6 +81,38 @@ describe("the window's undo", () => {
     expect(u.undo(yes)).toEqual([{ owner: "params", state: null }]);
   });
 
+  it("makes one step of the edits an Apply left, above the Apply's own node (WP-2378)", () => {
+    for (const nodeFirst of [true, false]) {
+      const u = new WindowUndo();
+      u.observe("params", null, 0);
+      u.observe("params", { edits: { a: "1" } }, 10);
+      u.observe("params", { edits: { a: "1", b: "2" } }, 5000);   // typed while it was on its way
+      if (nodeFirst) u.moved("n0", "n1");
+      u.applied("params", { edits: { b: "2" } }, 5100, nodeFirst ? null : "n1");
+      u.observe("params", { edits: { b: "2" } }, 5101);
+      if (!nodeFirst) u.moved("n0", "n1");
+      expect(u.undo(yes)).toEqual([{ owner: "params", state: null }]);
+      expect(u.undo(yes)).toEqual([{ owner: HEAD, state: { before: "n0", after: "n1" } }]);
+      expect(u.undo(yes)).toBeNull();
+    }
+    // only the Apply's own node goes under: the next move is a step above it
+    const later = new WindowUndo();
+    later.observe("params", null, 0);
+    later.applied("params", { edits: { b: "2" } }, 10, "n2");
+    later.moved("n0", "n1");                                  // its first node of two
+    later.moved("n1", "n2");
+    later.moved("n2", "n3");
+    expect(later.undo(yes)).toEqual([{ owner: HEAD, state: { before: "n2", after: "n3" } }]);
+    expect(later.undo(yes)).toEqual([{ owner: "params", state: null }]);
+    expect(later.undo(yes)).toEqual([{ owner: HEAD, state: { before: "n1", after: "n2" } }]);
+    // an Apply that left nothing leaves no step
+    const u = new WindowUndo();
+    u.observe("params", null, 0);
+    u.observe("params", { edits: { a: "1" } }, 10);
+    u.applied("params", null, 20);
+    expect(u.undo(yes)).toBeNull();
+  });
+
   it("records no step when a restored state comes back short, and keeps redo", () => {
     const u = new WindowUndo();
     u.observe("params", null, 0);
@@ -106,5 +138,85 @@ describe("the window's undo", () => {
     expect(changedKeys(JSON.stringify({ edits: { a: "1", b: "2" } }),
                        JSON.stringify({ edits: { a: "1", b: "3" }, vary: {} }))).toBe("edits/b");
     expect(changedKeys("null", JSON.stringify({ values: { s: 1 } }))).toBe("values/s");
+  });
+});
+
+// The maintainer's ruling (b) of 2026-12-17, which replaced (c): past the
+// pending edits, ⌘Z checks out the parent of any node, a run's and a merge's
+// too, and ⇧⌘Z the child again. Nothing stops it but the root.
+const node = (id: string, kind: string, ...parents: string[]) => ({ id, kind, parents });
+// root ← fit (a run) ← v1 (a value) ← v2 (a vary flag) ← m (a model edit);
+// a branch at v1: v1 ← s2 (a stage run from it); and m merged with s2
+const TREE = [node("n0", "root"), node("n1", "stage", "n0"), node("n2", "set_value", "n1"),
+              node("n3", "set_vary", "n2"), node("n4", "edit_model", "n3"),
+              node("n5", "stage", "n2"), node("n6", "merge", "n4", "n5")];
+
+describe("⌘Z past the pending edits: the history nodes", () => {
+  it("walks back to the first parent of any node, and stops only at the root", () => {
+    expect(stepBack(TREE, "n4")).toBe("n3");
+    expect(stepBack(TREE, "n3")).toBe("n2");
+    expect(stepBack(TREE, "n2")).toBe("n1");
+    expect(stepBack(TREE, "n1")).toBe("n0");          // across a run
+    expect(stepBack(TREE, "n5")).toBe("n2");          // across a run on a branch
+    expect(stepBack(TREE, "n6")).toBe("n4");          // a merge: the head it was made on
+    expect(stepBack(TREE, "n0")).toBeNull();
+    expect(stepBack(TREE, "gone")).toBeNull();
+  });
+
+  it("takes a recorded head move back when the head moved ahead along first parents", () => {
+    expect(forward(TREE, "n2", "n4")).toBe(true);     // one Apply, two nodes
+    expect(forward(TREE, "n3", "n4")).toBe(true);
+    expect(forward(TREE, "n0", "n2")).toBe(true);     // a run, then an Apply
+    expect(forward(TREE, "n2", "n5")).toBe(true);     // a run
+    expect(forward(TREE, "n4", "n6")).toBe(true);     // a merge, made on n4
+    expect(forward(TREE, "n5", "n6")).toBe(false);    // n5 is the merge's second parent
+    expect(forward(TREE, "n4", "n2")).toBe(false);    // a move back in History
+    expect(forward(TREE, "n5", "n4")).toBe(false);    // a move across a branch
+    expect(forward(TREE, "n4", "n4")).toBe(false);
+  });
+
+  it("marks a move made in History, so ⌘Z does not take it back", () => {
+    const u = new WindowUndo();
+    u.moved("n2", "n4");
+    u.moved("n4", "n5", true);
+    expect(u.undo(yes)).toEqual([{ owner: HEAD, state: { before: "n4", after: "n5", jump: true } }]);
+    u.forgetBehind();
+    expect(u.canUndo(yes)).toBe(false);               // the Apply belongs to where the head was
+  });
+
+  it("marks a History move the run frame reported before History did", () => {
+    const u = new WindowUndo();
+    u.moved("n2", "n4");
+    u.moved("n4", "n5");                              // recorded unmarked
+    u.markJump("n3");                                 // not the latest move: no mark
+    u.markJump("n5");
+    expect(u.undo(yes)).toEqual([{ owner: HEAD, state: { before: "n4", after: "n5", jump: true } }]);
+  });
+
+  it("orders head moves with the panels' steps, and carries both nodes", () => {
+    const u = new WindowUndo();
+    u.edited("plan");
+    u.moved("n2", "n4");
+    expect(u.undo(yes)).toEqual([{ owner: HEAD, state: { before: "n2", after: "n4" } }]);
+    expect(u.redo(yes)).toEqual([{ owner: HEAD, state: { before: "n2", after: "n4" } }]);
+    expect(u.undo(yes)).toEqual([{ owner: HEAD, state: { before: "n2", after: "n4" } }]);
+    expect(u.undo(yes)).toEqual([{ owner: "plan" }]);
+  });
+
+  it("takes a run back and keeps the steps before it, and redoes a step walked off the tree", () => {
+    const u = new WindowUndo();
+    u.edited("plan");
+    u.moved("n2", "n5");                              // a run
+    expect(u.undo(yes)).toEqual([{ owner: HEAD, state: { before: "n2", after: "n5" } }]);
+    expect(u.redo(yes)).toEqual([{ owner: HEAD, state: { before: "n2", after: "n5" } }]);
+    u.undo(yes);
+    expect(u.undo(yes)).toEqual([{ owner: "plan" }]); // the plan edit made before the run
+    expect(u.canUndo(yes)).toBe(false);
+    u.walked("n3", "n4");
+    expect(u.redo(yes)).toEqual([{ owner: HEAD, state: { before: "n3", after: "n4" } }]);
+    // a new edit after a step back drops the way forward: a new branch
+    u.undo(yes);
+    u.edited("plan");
+    expect(u.canRedo(yes)).toBe(false);
   });
 });
