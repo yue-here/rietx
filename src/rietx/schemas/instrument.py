@@ -1176,8 +1176,8 @@ class Geometry(_InheritsDeclaredDefaults):
     1994, J. Appl. Cryst. 27, 892): ``axial_sl`` and ``axial_hl`` are the
     FCJ S/L and H/L ratios — sample and receiving-slit axial half-lengths
     over the goniometer radius.  Both zero → symmetric profile (FCJ off).
-    S/L and H/L enter the aberration nearly symmetrically and are strongly
-    correlated; refining only one (or tying them equal) is common practice.
+    Swapping S/L and H/L gives the same profile, so no pattern can say which
+    is which.  Refine one, with H/L held at the slit's value or tied to S/L.
 
     ``surface_roughness`` is an **opt-in** block (default ``None``) carrying the
     third Bragg-Brentano sample aberration: unlike displacement and

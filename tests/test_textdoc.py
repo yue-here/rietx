@@ -807,7 +807,7 @@ def test_a_stage_line_round_trips_every_key_stage_spec_has(project):
     non_default = {"max_iter": 40, "ftol": 1e-06, "lebail_cycles": 5, "lebail_tol": 0.0,
                    "seed": 0.0001, "strain_seed": 1e-06,
                    "restraint_weight_scale": 25.0, "window_slack_deg": 2.5,
-                   "lorentz_window_tol": 0.003}
+                   "lorentz_window_tol": 0.003, "tie_axial_ratios": "auto"}
     assert set(non_default) == set(td.STAGE_KEYS), "a key has no value to try"
 
     line = "stage every  free phases.*.cell.*   " + "   ".join(
@@ -1075,6 +1075,12 @@ def test_the_highlighter_quotes_the_parsers_words():
     assert set(words("STAGE_WORDS")) == stage_keys | {"free"}
     fix = re.search(r'export const STAGE_FIX_WORD = "([^"]+)";', text)
     assert fix and fix.group(1) == td.STAGE_FIX_WORD
+    # the keys that take a word, and the words the editor's list offers (WP-2012)
+    listed = re.search(r"export const STAGE_WORD_KEYS[^=]*= \{(.*?)\};", text, re.S)
+    assert listed and {
+        key: tuple(re.findall(r'"([^"]+)"', body))
+        for key, body in re.findall(r"(\w+): \[(.*?)\]", listed.group(1))
+    } == td.STAGE_WORD_KEYS
     method = re.search(r'export const INTENSITIES_WORD = "([^"]+)";', text)
     assert method and method.group(1) == td.INTENSITIES_WORD
     # …and the two properties the plan editor's boxes need of each of them

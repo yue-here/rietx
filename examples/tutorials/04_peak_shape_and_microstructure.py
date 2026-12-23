@@ -154,7 +154,8 @@ calibration.hold(["phases.0.cell.*"])
 # `hold` returns the paths it now holds.
 #
 # The `lab_calibrate` plan refines the instrument's position corrections, widths and the axial-divergence ratio S/L, one group a stage.
-# It holds the other ratio, H/L, at the value you set, because swapping the two gives the same pattern.
+# Swapping S/L with the other ratio, H/L, gives the same pattern, so the plan refines one number.
+# H/L is 0 here, which declares no receiving slit, so it follows S/L. An H/L you set stays at its value.
 # [Plan presets](https://rietx.org/docs/stable/reference/plans.html#lab-calibrate) draws its stages.
 # The synthetic instrument has no axial divergence, so expect a warning about S/L.
 

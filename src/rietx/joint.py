@@ -2442,7 +2442,9 @@ class JointRefinement:
 
         :meth:`Refinement.use_preset <rietx.refine.Refinement.use_preset>` on
         the joint table: a parameter already set keeps its setting, and
-        ``lab_calibrate`` is refused.  Returns the rows it changed.
+        ``lab_calibrate`` is refused.  ``lab_bragg_brentano`` also ties H/L to
+        S/L in every pattern that declares no slit height, and :meth:`untie`
+        releases it.  Returns the rows it changed, the tied ones included.
         """
         check_choice("preset", preset, tuple(PLAN_PRESETS))
         if not _is_flags_alone(preset):
@@ -2453,6 +2455,8 @@ class JointRefinement:
         paths = self.mtable.would_free([g for s in plan.stages for g in s.turn_on])
         changed = (self.mtable.write_settings(paths, True, undecided_only=True)
                    if paths else [])
+        if any(s.tie_axial_ratios for s in plan.stages):
+            changed = [*changed, *self.mtable.tie_axial_ratios()]
         if changed:
             self._invalidate_fit()
         return changed
@@ -2648,14 +2652,17 @@ class JointRefinement:
             # instruments and the declaration: it carries neither a Pawley
             # answer's intensities nor the caller's ties and variables, so
             # either would be dropped without a word and the shifts read
-            # against another model
+            # against another model.  The axial pair refined as one number is
+            # the exception: a plan makes that tie, and each refit makes it
+            # again (``_leave_one_out``, WP-2012)
             if mode == "pawley":
                 raise NotImplementedError(
                     "leave_one_out=True is not built for mode='pawley': each "
                     "refit is a Rietveld refit from the answer's structure and "
                     "does not carry the answer's intensities, so its shifts would "
                     "not be this fit's. Fit with leave_one_out=False")
-            own = sorted({*self.mtable.user_ties,
+            own = sorted({*(self.mtable.user_ties.keys()
+                            - self.mtable.axial_ties().keys()),
                           *(q for t in self.mtable.tables for q in t._paths
                             if q.startswith("vars."))})
             if own:
@@ -3264,6 +3271,10 @@ class JointRefinement:
                 for tab in self.mtable.tables:
                     tab.refuse_partial_turns(joint=True)
                     tab.refuse_free_internals(joint=True)
+                # the axial pair as one number, pattern by pattern, before the
+                # lift (``Refinement._tie_axial_ratios``, WP-2012)
+                tied = self.mtable.tie_axial_ratios() if stage.tie_axial_ratios else {}
+                freed = [p for p in freed if p not in tied]
                 seeded: dict[str, float] = {}
                 # the single-pattern runner's lift (``_run_stage``,
                 # WP-1955): an FCJ aperture this stage frees on zero starts
@@ -3646,7 +3657,7 @@ class JointRefinement:
                     moment_flat_axes=kept_axes,
                     moment_turned=[b for b in kept_axes if b in moment_turned],
                     unknown_paths=unknown_paths, unreached_patterns=unreached,
-                    seeded=seeded, strain_start_moved=strain_moved,
+                    seeded=seeded, tied=tied, strain_start_moved=strain_moved,
                     blocked_by_hold=blocked_by_hold, fixed=fixed,
                     kept_by_setting=kept_by_setting,
                     moment_angle_tests=outcome.moment_angle_tests,
@@ -4546,6 +4557,21 @@ class JointRefinement:
             # else, so a row set to refine that the answer held (an unseen
             # phase's) does not refuse the refit (WP-2341)
             sub.mtable.write_settings(["*"], None)
+            # the answer's one-number axial pair, or H/L would stay put while
+            # its S/L moved (WP-2012); the dropped pattern's goes with it
+            ties = {}
+            for target, source in mt.axial_ties().items():
+                pair = []
+                for p in (target, source):
+                    if p.startswith("pattern."):
+                        _, h, rest = p.split(".", 2)
+                        p = (None if int(h) == drop
+                             else f"pattern.{index[int(h)]}.{rest}")
+                    pair.append(p)
+                if None not in pair:
+                    ties[pair[0]] = ([(pair[1], 1.0)], 0.0)
+            if ties:
+                sub.mtable.tie(ties)
             plan = RefinementPlan(stages=[Stage(
                 "leave_one_out", turn_on, max_iter=tof_banks.LEAVE_ONE_OUT_MAX_ITER)],
                 closing_window_tol=None)

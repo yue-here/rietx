@@ -367,8 +367,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         description=(
             "The Finger-Cox-Jephcoat axial-divergence ratio S/L. It is the illuminated "
             "specimen length divided by the goniometer radius. It sets how strongly "
-            "low-angle peaks lean toward low 2θ. Refine it on a standard and hold "
-            "`axial_hl`: swapping the two gives the same pattern. Refined from zero (or "
+            "low-angle peaks lean toward low 2θ. Refine it on a standard, with "
+            "`axial_hl` held at the slit's value or tied to this one: swapping the two "
+            "gives the same pattern. Refined from zero (or "
             "from a positive lower bound it sits on), it starts at 0.02, or at 0.01 "
             "when `axial_hl` already sits at 0.02, where the fit can see which way to "
             "move it (see `axial_hl`). `Refinement.suggest` scores it from that start "
@@ -384,7 +385,12 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "The Finger-Cox-Jephcoat axial-divergence ratio H/L. It is the "
             "receiving-slit height divided by the goniometer radius. It is the second "
             "half of the axial asymmetry. Swapping it with `axial_sl` gives the same "
-            "pattern, so set it from the instrument and hold it, as the lab plans do. "
+            "pattern, so no fit can measure the two apart. Set it from the instrument "
+            "and it stays held. Left at 0, no slit height is declared, and the "
+            "`lab_calibrate` and `lab_bragg_brentano` plans tie it to `axial_sl` and "
+            "refine one number. An instrument taken from such a fit carries the fitted "
+            "value here, and a new fit reads it as one you set: put it back to 0 to tie "
+            "the pair again. "
             "One ratio alone still smears the peaks. Only both at zero switch the "
             "asymmetry off. "
             "With both at zero and either refined, the peaks are computed with windows "
@@ -3023,7 +3029,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "parameter being right. Where the data do not move their difference at "
             "all, neither has an esd. Fix one at an independently known value and refine "
             "the other, or free them in separate stages. A wider range or a second "
-            "pattern can separate them."
+            "pattern can separate them. The two axial-divergence ratios are an "
+            "exception: swapping them gives the same pattern, so no data say which is "
+            "which. Fix `axial_hl` at the slit's value, or tie the two. A pair started "
+            "at one value also stays there, so refit from unequal values before you "
+            "tie them."
         ),
     ),
     "FLAT_DIRECTION_OMITTED": HelpEntry(
@@ -6450,6 +6460,21 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
         default="null",
         typical="leave empty; 1e-4 to force a stage to the answer tolerance",
     ),
+    "tie_axial_ratios": HelpEntry(
+        title="Tie the axial ratios",
+        description=(
+            "`auto` ties the axial-divergence ratio H/L to S/L before this stage "
+            "solves, so the pair refines as one number. It does so only where H/L is 0, "
+            "which means no receiving-slit height is declared, and S/L refines in the "
+            "stage. A ratio you fixed, held or tied, or an H/L you set to a value, to "
+            "refine or to a tighter bound than S/L, stays as you left it. The tie stays after the stage, and "
+            "`StageResult.tied` records it. `Refinement.untie` removes it. `False` "
+            "makes no tie."
+        ),
+        default="false",
+        typical="auto on the stage that refines S/L",
+        anchor="theory/profiles.html#finger-cox-jephcoat-axial-divergence",
+    ),
 }
 
 #: One entry per ``io.formats.base.READER_OPTIONS`` key.  ``ReaderOption.help``
@@ -7762,6 +7787,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "Stephens block is put on its isotropic ray by `strain_seed`, as is a block "
             "moved there because it started outside its cone (`strain_start_moved`). An "
             "empty mapping lifted nothing; `None` means a result stored before the field."
+        ),
+    ),
+    "StageResult.tied": HelpEntry(
+        title="Ties the stage made",
+        description=(
+            "Each parameter this stage tied before solving, with the one it now "
+            "follows. Only a stage with `tie_axial_ratios=\"auto\"` makes one: the "
+            "axial-divergence ratio H/L onto S/L, where no slit height is declared. The "
+            "tie stays for later stages and later fits, which record an empty mapping. "
+            "`None` means a result stored before the field."
         ),
     ),
     "StageResult.strain_start_moved": HelpEntry(

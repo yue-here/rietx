@@ -2014,6 +2014,17 @@ class StageResult(Base):
     #: a mapping, and an empty one is a stage that lifted nothing.  A result
     #: stored before B14 lacks the Stephens rows of a stage that seeded them.
     seeded: dict[str, float] | None = None
+    #: each parameter this stage **tied** to another before solving, and the
+    #: one it follows (WP-2012).  One writer: a stage at
+    #: :attr:`~rietx.strategy.staged.Stage.tie_axial_ratios` ``"auto"`` makes the
+    #: axial ratio H/L follow S/L where no slit height is declared.  The tie
+    #: stands after the stage, among the refinement's own
+    #: (``Refinement.untie`` releases it), so a later stage or a second fit
+    #: that finds it standing records nothing here.  A joint fit names the
+    #: pattern, ``pattern.N.``.  ``None`` means a result stored before the
+    #: field; every runner writes a mapping, and an empty one is a stage that
+    #: tied nothing.
+    tied: dict[str, str] | None = None
     #: each DOF of a Stephens block this stage **moved onto the isotropic
     #: ray** before solving, at the value the block held when the stage first
     #: moved it (WP-2018 C12, ruled by the maintainer 2026-11-17).  That is

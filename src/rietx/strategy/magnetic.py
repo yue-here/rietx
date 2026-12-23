@@ -2743,9 +2743,14 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         # compares trials against a fit with a different free set
         turn_off = [p for p in stage.turn_off if _MOMENT_GLOB not in p]
         if (nuclear_stages and turn_on == nuclear_stages[-1].turn_on
-                and turn_off == nuclear_stages[-1].turn_off):
+                and turn_off == nuclear_stages[-1].turn_off
+                and stage.tie_axial_ratios in (False, nuclear_stages[-1].tie_axial_ratios)):
             continue
-        nuclear_stages.append(Stage(stage.name, turn_on, turn_off=turn_off))
+        # and its axial tie, or the trials' H/L follows S/L and the
+        # reference's stays at 0 (WP-2012).  A tie outlives its stage, so a
+        # repeat that asks for none is still a repeat
+        nuclear_stages.append(Stage(stage.name, turn_on, turn_off=turn_off,
+                                    tie_axial_ratios=stage.tie_axial_ratios))
     # the trials' absent-phase hold and correlation guard, so the reference a
     # ΔBIC compares them with is fitted under the same rule (WP-2002, B1)
     nuclear_plan = RefinementPlan(stages=nuclear_stages,

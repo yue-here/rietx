@@ -150,6 +150,7 @@ The `.instprm` states U = −1.59458 centidegrees², and rietx's own value is �
 GSAS-II states one axial divergence, `SH/L`, as the sum of the specimen and detector terms.
 rietx has two, `axial_sl` and `axial_hl`.
 Reading a file splits `SH/L` evenly between them, and writing sums them.
+With both left at 0, the `lab_bragg_brentano` and `lab_calibrate` plans tie the two and refine one number, as GSAS-II does.
 [Names in other programs](../reference/foreign-names.md) lists the rest, among them Uiso against B = 8π²·Uiso, and the GSAS-II polarisation against rietx's K.
 
 ### A hump is a declared component

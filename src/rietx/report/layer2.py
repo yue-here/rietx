@@ -1347,7 +1347,9 @@ def suggest_actions(attributions: list[RegionAttribution],
             kind="refine_axial_asymmetry", confidence=0.5,
             rationale=rationale,
             # S/L alone: the FCJ weight is symmetric under S/L <-> H/L, so
-            # freeing both reaches one of two mirrored minima (WP-2012).
+            # freeing both reaches one of two mirrored minima (WP-2012).  The
+            # stage ties H/L to it where no slit height is declared
+            # (``apply.stage_for``), as the lab presets' stage does.
             parameter_paths=["instrument.geometry.axial_sl"],
             two_theta_range=(min(a.two_theta_lo for a in low),
                              max(a.two_theta_hi for a in low))))
@@ -1452,6 +1454,7 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     (:func:`_judged`, WP-2220).
     """
     from ..strategy.staged import Stage
+    from .apply import tie_axial_ratios_for
 
     if refinement.result_ is None:
         raise RuntimeError("run a fit before verifying an action")
@@ -1472,7 +1475,8 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     # trial's (WP-2341, A9), and marks the tree as the package's, so its stage
     # computes no automatic profile interval (WP-2002)
     trial = refinement._trial()
-    stage = Stage(f"verify:{action.kind}", list(action.parameter_paths))
+    stage = Stage(f"verify:{action.kind}", list(action.parameter_paths),
+                  tie_axial_ratios=tie_axial_ratios_for(action.kind))
     try:
         # ``telemetry=False``: this is a trial the *package* runs, one per
         # candidate action, and a recorder here writes a run directory for each

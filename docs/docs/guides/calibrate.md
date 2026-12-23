@@ -45,7 +45,22 @@ The two are interchangeable in the Finger-Cox-Jephcoat profile: swapping their v
 Refined together on this standard, they came back as S/L 0.01542(87) and H/L 0.02476(78), the pattern's 0.025 and 0.015 exchanged.
 The exchanged pair gives the same pattern, so nothing in the data chose this order, and no finding names the pair.
 H/L is the receiving slit's height over the goniometer radius, 3 mm over 200 mm here, so take it from the instrument's dimensions.
-Left at 0, it gives a model with one axial ratio.
+
+### Where the plan ties the two ratios
+
+Where you do not know the slit's height, leave H/L at 0.
+A slit of no height passes no signal, so rietx reads 0 as "not declared", and `lab_calibrate` then ties H/L to S/L and refines one number.
+GSAS-II's single `SH/L` is the same model.
+On this standard the tied pair came back as 0.020223(99) each, half the sum of the 0.025 and 0.015 that made the data.
+`StageResult.tied` records the tie. It stays for later fits until `Refinement.untie` removes it.
+The `lines_axial` stage of `lab_calibrate` and `lab_bragg_brentano` asks for the tie with `Stage.tie_axial_ratios="auto"`, and a stage of your own can ask the same way.
+It makes no tie where you fixed, held or tied either ratio, or set H/L to refine or to a tighter bound than S/L.
+The fitted instrument carries the tied value in H/L, and a new fit from that instrument reads it as a height you set.
+Put H/L back to 0 to tie the pair again.
+
+Declare the height when you can.
+On calculated patterns the tie fitted better than H/L held at 0 wherever the true H/L was at least a third of S/L ([issue #1910](https://github.com/yue-here/rietx/issues/1910)).
+With a much shorter slit the tied sum was 8 to 22 esd off, and no finding said so.
 
 ## Check the calibration before saving it
 

@@ -264,6 +264,13 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
 - Refining the polarisation fraction.
 - Neutron line shapes: WP-2324.
 
+### Inherited
+
+- **2026-12-23, from WP-2012.** The plan channel this WP waits on is built:
+  `Stage.tie_axial_ratios="auto"` ties H/L to S/L where H/L is 0, and does nothing where a height is
+  declared. A stage of `instrument_calibrate` asks for it the way `lab_calibrate`'s
+  `lines_axial` does. The maintainer named the option on 2026-12-23.
+
 ## Tasks
 
 - [x] Practice survey: how TOPAS, FullProf and GSAS-II calibrate λ, zero and
