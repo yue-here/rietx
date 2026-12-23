@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { nodeLabel } from "../lib/history";
-import { refineChoice } from "../lib/refine";
-import { planBlock } from "../lib/rxt";
+import { inStages, planCall, tickedCall } from "../lib/refine";
 import type { RunState } from "../lib/stream";
-import { initial, reduce } from "../lib/sync";
 import { lastRun, seconds, shiftText } from "./lastrun";
-import { bracketed } from "./words";
 
 const MOVES = { rwp_before: 0.1041, n_free: 23, n_moved: 23, cycles: 3,
                 max_shift: { esd: 4.21, path: "phases.0.cell.a" } };
@@ -21,25 +18,25 @@ function frame(run: Record<string, unknown>, state = "idle"): RunState {
 describe("the last run's line", () => {
   it("gives what ran, Rwp before and after, the largest shift, the cycles and the time", () => {
     expect(lastRun(frame({}))).toEqual({
-      text: "Refined together: Rwp 10.41 → 9.25 %, largest shift 4.2 esd, 3 cycles, 0.20 s",
+      text: "Refined ticked: Rwp 10.41 → 9.25 %, largest shift 4.2 esd, 3 cycles, 0.20 s",
       detail: "The largest shift is phases.0.cell.a", failed: false });
   });
 
   it("gives one Rwp where the one before compares with nothing", () => {
     expect(lastRun(frame({ kind: "fit", name: "", completed_stages: ["a", "b"],
                            moves: { ...MOVES, rwp_before: null, cycles: 1 } }))!.text)
-      .toBe("Staged, 2 stages: Rwp 9.25 %, largest shift 4.2 esd, 1 cycle, 0.20 s");
+      .toBe("Ran plan, 2 stages: Rwp 9.25 %, largest shift 4.2 esd, 1 cycle, 0.20 s");
   });
 
   it("says when nothing changed, and when nothing was free", () => {
     const still = { ...MOVES, rwp_before: 0.0925, n_moved: 0, max_shift: null, cycles: 0 };
-    expect(lastRun(frame({ kind: "fit", how: { ran: "one_stage" }, moves: still }))!.text)
-      .toBe("Staged, in one stage: no value changed. The fit had already converged. Rwp 9.25 %, 0.20 s");
+    expect(lastRun(frame({ kind: "fit", name: "", how: { ran: "one_stage" }, moves: still }))!.text)
+      .toBe("Ran plan, in one stage: no value changed. The fit had already converged. Rwp 9.25 %, 0.20 s");
     expect(lastRun(frame({ moves: { ...still, n_free: 0 } }))!.text)
-      .toBe("Refined together: no parameter is free, so nothing was refined.");
+      .toBe("Nothing is ticked, so nothing was refined. Tick parameters, or press Run plan.");
     // at its limit of cycles the fit has not converged, whatever moved
     expect(lastRun(frame({ status: "max_iter", moves: still }))!.text)
-      .toBe("Refined together: stopped at its limit of cycles, Rwp 9.25 → 9.25 %, 0 cycles, 0.20 s");
+      .toBe("Refined ticked: stopped at its limit of cycles, Rwp 9.25 → 9.25 %, 0 cycles, 0.20 s");
   });
 
   it("never says nothing was refined where intensities were", () => {
@@ -47,9 +44,9 @@ describe("the last run's line", () => {
     const still = { ...MOVES, rwp_before: 0.0925, n_free: 0, n_moved: 0, max_shift: null,
                     cycles: 1, intensities: true };
     expect(lastRun(frame({ moves: still }))!.text)
-      .toBe("Refined together: Rwp 9.25 → 9.25 %, 1 cycle, 0.20 s");
+      .toBe("Refined ticked: Rwp 9.25 → 9.25 %, 1 cycle, 0.20 s");
     expect(lastRun(frame({ moves: { ...still, n_free: 4 } }))!.text)
-      .toBe("Refined together: Rwp 9.25 → 9.25 %, 1 cycle, 0.20 s");
+      .toBe("Refined ticked: Rwp 9.25 → 9.25 %, 1 cycle, 0.20 s");
   });
 
   it("says what a stop kept", () => {
@@ -63,7 +60,7 @@ describe("the last run's line", () => {
   it("gives a failure its reason, for every kind of run", () => {
     const error = { message: "ValueError: no reflection in range" };
     expect(lastRun(frame({ status: "failed", error, moves: null }))).toEqual({
-      text: "Refining together failed after 0.20 s: no reflection in range", detail: "", failed: true });
+      text: "Refine ticked failed after 0.20 s: no reflection in range", detail: "", failed: true });
     expect(lastRun(frame({ kind: "index", status: "failed", error }))!.text)
       .toMatch(/^Indexing failed/);
   });
@@ -82,72 +79,40 @@ describe("the last run's line", () => {
   });
 });
 
-describe("the Refine choice", () => {
-  it("is Staged unless the project says otherwise", () => {
-    expect(refineChoice(null)).toBe("staged");
-    expect(refineChoice({ doc: { ui: { refine: "ticked" } } })).toBe("ticked");
+describe("a run of Refine ticked, which is a fit", () => {
+  const fit = { kind: "fit", name: "cycle", n_stages: 6, completed_stages: ["scale_bkg", "cell"],
+                how: { ran: "stages" } };
+  it("is named by the choice, finished, failed or stopped", () => {
+    expect(lastRun(frame(fit))!.text).toMatch(/^Refined ticked: Rwp/);
+    expect(lastRun(frame({ ...fit, status: "failed", error: { message: "ValueError: no line" } }))!.text)
+      .toBe("Refine ticked failed after 0.20 s: no line");
+    expect(lastRun(frame({ ...fit, status: "cancelled" }))!.text)
+      .toBe("Stopped after 0.20 s. The model keeps the first 2 stages of 6.");
   });
-
-  it("turns a title's own brackets into a comma", () => {
-    expect(bracketed("Standard (profile only)")).toBe("Standard, profile only");
-    expect(bracketed("my plan")).toBe("my plan");
-  });
-
-  it("names a run of the first choice in History by the bar's word", () => {
-    const node = (name: string, turn_on: string[]) =>
-      ({ id: "n1", kind: "stage", name, action: { kind: "stage", name, turn_on, turn_off: [] }, turn_on }) as any;
-    expect(nodeLabel(node("cycle", []))).toBe("Together");
-    expect(nodeLabel(node("cycle", ["phases.*"]))).toBe("cycle");
+  it("is never Run plan", () => {
+    expect(lastRun(frame({ ...fit, name: "" }))!.text).toMatch(/^Ran plan/);
   });
 });
 
-describe("the plan block follows the choice in an edited buffer", () => {
-  const ON = "rxt 1\nmode rietveld\n\nplan custom\nstage a  free x\n\nphase 0\n  scale 1\n";
-  const OFF = "rxt 1\nmode rietveld\n\n# Together refines.\nplan none\n# plan custom\n# stage a  free x\n\nphase 0\n  scale 1\n";
-  const at = (text: string, buffer: string) => reduce(
-    reduce(initial(), { kind: "rendered", text, revision: "r1" }), { kind: "edited", text: buffer });
-  const turned = (text: string, replace = false) =>
-    ({ kind: "replanned", text, revision: "r2", replace }) as const;
-
-  it("finds the block, its note included", () => {
-    expect(planBlock(OFF.split("\n"))).toEqual({ from: 3, to: 7 });
-    expect(planBlock(["rxt 1"])).toBeNull();
+describe("the two runs", () => {
+  it("walks the stages unless the project says otherwise", () => {
+    expect(inStages(null)).toBe(true);
+    expect(inStages({ doc: { ui: {} } })).toBe(true);
+    expect(inStages({ doc: { ui: { in_stages: false } } })).toBe(false);
   });
 
-  it("keeps an edit elsewhere", () => {
-    const next = reduce(at(ON, ON.replace("scale 1", "scale 2")), turned(OFF));
-    expect(next.buffer).toBe(OFF.replace("scale 1", "scale 2"));
-    expect([next.phase, next.stale, next.revision]).toEqual(["dirty", false, "r2"]);
+  it("is one Python call each", () => {
+    expect(tickedCall(true)).toBe("p.fit()");
+    expect(tickedCall(false)).toBe("p.fit(staged=False)");
+    expect(tickedCall(false, false)).toBe("p.fit(plan=rx.PlanSpec(…the ticked parameters), staged=False)");
+    expect(planCall({ doc: { plan: { stages: [] } } })).toBe("p.fit(plan=p.doc.plan)");
+    expect(planCall({ doc: {} })).toBe('p.fit(plan="mccusker_default")');
   });
 
-  it("never drops an edit to the plan itself", () => {
-    const typed = ON.replace("free x", "free y");
-    const next = reduce(at(ON, typed), turned(OFF));
-    expect([next.buffer, next.stale]).toEqual([typed, true]);
-  });
-
-  it("takes back a choice that was only typed", () => {
-    const typed = OFF.replace("# plan custom\n# stage", "plan custom\nstage");
-    const next = reduce(at(OFF, typed), turned(OFF, true));
-    expect([next.buffer, next.phase]).toEqual([OFF, "clean"]);
-  });
-
-  it("puts back a block deleted whole, around an edit elsewhere", () => {
-    const typed = "rxt 1\nmode rietveld\n\nphase 0\n  scale 2\n";
-    const next = reduce(at(ON, typed), turned(ON, true));
-    expect([next.buffer, next.stale]).toEqual([ON.replace("scale 1", "scale 2"), false]);
-  });
-
-  it("leaves a comment of the person's own that opens as a plan line does", () => {
-    const note = "rxt 1\n# plan: cell first\nmode rietveld\nlimits 10 90\n";
-    const typed = note + OFF.slice(OFF.indexOf("\n\n") + 1).replace("plan none", "plan custom\nstage a  free x");
-    const next = reduce(at(OFF, typed), turned(OFF, true));
-    expect(next.buffer).toBe(note + OFF.slice(OFF.indexOf("\n\n") + 1));
-  });
-
-  it("takes a block with a blank line typed inside it as one", () => {
-    const typed = OFF.replace("# plan custom\n# stage", "\nplan custom\nstage");
-    const next = reduce(at(OFF, typed), turned(OFF, true));
-    expect([next.buffer, next.phase]).toEqual([OFF, "clean"]);
+  it("names a run of the first choice in History by its button", () => {
+    const node = (name: string, turn_on: string[]) =>
+      ({ id: "n1", kind: "stage", name, action: { kind: "stage", name, turn_on, turn_off: [] }, turn_on }) as any;
+    expect(nodeLabel(node("cycle", []))).toBe("Refine ticked");
+    expect(nodeLabel(node("cycle", ["phases.*"]))).toBe("cycle");
   });
 });

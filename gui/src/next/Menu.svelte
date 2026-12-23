@@ -59,8 +59,9 @@
   export const hasTicks = (list: readonly MenuLine[]): boolean =>
     list.some((e) => e !== "-" && ("heading" in e || e.checked !== undefined));
   let menus = 0;
-  /** Where the menu opens: `x` is its left edge, or its right edge under `align: "right"`. */
-  export type MenuAt = { x: number; y: number; align?: "left" | "right" };
+  /** Where the menu opens: `x` is its left edge, or its right edge under `align: "right"`.
+   *  `y` is its top edge, or its bottom edge under `up`, for a button at the window's foot. */
+  export type MenuAt = { x: number; y: number; align?: "left" | "right"; up?: boolean };
 </script>
 
 <script lang="ts">
@@ -143,7 +144,7 @@
   /** The top edge: below the point, or above it where the window has no room
    * below, as a desktop's context menu turns (a History row sits at the
    * window's foot, WP-2211). */
-  const top = $derived(at.y + height + 4 > window.innerHeight
+  const top = $derived(at.up || at.y + height + 4 > window.innerHeight
     ? Math.max(4, at.y - height) : at.y);
 
   function choose(item: MenuItem, row?: HTMLElement) {

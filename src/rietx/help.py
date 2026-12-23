@@ -597,7 +597,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "The linear term of the flight-time relation, `TOF = DIFC·d + DIFA·d² + "
             "TZERO + DIFB/d`. It equals `(m_N/h)(L1 + L2)·2 sin θ_bank`, so it holds "
             "the whole flight path and the bank angle. To leading order d = TOF/DIFC. "
-            "It is fixed by default because it is a calibration, refined against a "
+            "No preset plan frees it, because it is a calibration, refined against a "
             "standard. Freeing it beside a free lattice parameter is the time-of-flight "
             "form of the wavelength-cell degeneracy. Free one of the two and hold the "
             "other."
@@ -903,7 +903,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "It has no default value and no default bounds. It is not a Bragg "
             "position, so only the data "
             "constrain it. Set min and max if you know the fitted range. A declared "
-            "term is inert (`vary=False`, height 0) until a stage frees it, and nothing "
+            "term is inert (height 0) until a stage frees it, and nothing "
             "in the package adds one on its own. Freeing position, height and width "
             "together amounts to a reflection with no cell behind it. `HUMP_TOO_NARROW` "
             "flags a fitted width near the instrumental resolution."
@@ -962,7 +962,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "d-spacing from it. Unlike a hump's position, it needs finite min and max. "
             "The evaluation window is frozen when the stage starts and is sized from "
             "those bounds. That freezing lets the centre refine without leaving its "
-            "window. A declared peak is inert (`vary=False`, area 0) until a stage "
+            "window. A declared peak is inert (area 0) until a stage "
             "frees it. Of the presets only `mccusker_structural` frees it, in its "
             "`extra_components` stage. Nothing adds a peak that you did not declare."
         ),
@@ -6094,15 +6094,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "No stage of the plan freed a variable, so it kept its starting value. In "
             "a joint fit the variable is a coefficient of a parametric equation. A "
-            "stage that frees the equation's target frees its coefficients. A "
-            "formula's variable declared `vary=False` is freed only by a stage naming "
-            "its `vars.<name>` path. In a single fit a variable that other parameters "
-            "are tied to is freed only by a stage naming its `vars.<name>` path. The "
+            "stage that frees the equation's target frees its coefficients. In a "
+            "single fit a variable that other parameters are tied to is freed only by "
+            "a stage naming its `vars.<name>` path. The "
             "parameters that follow the variable are set from its start, and the data "
             "did not measure them. The result has no row for the variable in "
-            "`parameters`. Add a stage that frees it before you quote what it sets. In a "
-            "single fit, hold the variable with `Refinement.hold` to say the start is "
-            "meant, and it is not named."
+            "`parameters`. Add a stage that frees it before you quote what it sets. "
+            "To say the start is meant, fix the variable with `set_vary(path, False)`, "
+            "and it is not named."
         ),
     ),
     "WARM_REFIT_REJECTED": HelpEntry(
@@ -6114,7 +6113,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the message names. It was discarded, the model went back to where it "
             "started, and the staged plan ran from there. The result is the staged "
             "plan's answer, so nothing needs redoing. No ordinary fit has been seen to "
-            "fire it. `refit=\"stages\"` skips the one-stage attempt."
+            "fire it. `staged=True` skips the one-stage attempt."
         ),
     ),
     "WAVELENGTH_CALIBRATION": HelpEntry(
@@ -6208,7 +6207,9 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "starts. For example, `phases.*.cell.*` frees every lattice parameter of "
             "every phase. Staging is cumulative, so a parameter freed here keeps "
             "refining in every later stage unless a later stage's `turn_off` fixes it. Paths contain no square brackets, because "
-            "the matching reads brackets as a character class."
+            "the matching reads brackets as a character class. The order the presets free "
+            "each parameter family in is listed on the plans page, as advice for writing "
+            "a plan."
         ),
         default="[]",
         typical="one or two patterns per stage",
@@ -6222,8 +6223,9 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "the profile a Pawley fit settled while the structure refines. A fixed "
             "parameter stays fixed in later stages until a later stage frees it again, "
             "and the closing stage keeps it fixed too. The `.rxt` document writes the "
-            "patterns as a `fix` clause. To keep a parameter fixed in every plan, "
-            "use `Refinement.hold` instead."
+            "patterns as a `fix` clause. A parameter set to refine stays free. To keep "
+            "a parameter fixed in every plan, use `Refinement.set_vary(path, False)` "
+            "instead."
         ),
         default="[]",
         typical="empty; one pattern where a stage takes back what an earlier one freed",
@@ -7588,9 +7590,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "StageResult.blocked_by_hold": HelpEntry(
         title="Blocked by a hold",
         description=(
-            "Paths this stage's `turn_on` matched and did not free, because the caller "
-            "declared a hold on them with `Refinement.hold`. A hold outranks a plan's "
-            "pattern and lasts until `Refinement.unhold`. It feeds `HOLD_BLOCKED_PLAN`."
+            "Paths this stage's `turn_on` matched and did not free, because the "
+            "parameter is fixed (`vary=False` on the model, or `Refinement.set_vary` "
+            "with `False`). A fix outranks a plan's pattern and lasts until a later "
+            "`set_vary` changes it. It feeds `HOLD_BLOCKED_PLAN`."
         ),
     ),
     "StageResult.fixed": HelpEntry(
@@ -7599,6 +7602,22 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "The parameter paths this stage's `turn_off` patterns fixed after its "
             "frees: the free paths they took, never a row that was already fixed. "
             "Empty when the stage declares no `turn_off`."
+        ),
+    ),
+    "StageResult.kept_by_setting": HelpEntry(
+        title="Kept by a setting",
+        description=(
+            "Paths this stage's `turn_off` patterns matched and left free, because the "
+            "parameter is set to refine (`vary=True` on the model). A parameter set to "
+            "refine is refined in every fit, so a plan's fix does not take it."
+        ),
+    ),
+    "StageResult.fixed_by_mode": HelpEntry(
+        title="Fixed by the mode",
+        description=(
+            "Paths set to refine (`vary=True` on the model) that this stage's intensity "
+            "mode fixed. Le Bail and Pawley fit no structure, so they fix every atom "
+            "row, the phase scale and texture whatever the setting says."
         ),
     ),
     "StageResult.unknown_paths": HelpEntry(
@@ -7842,10 +7861,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "misfit do: compare the counts before reading a jump as a worse fit. A warm "
             "fit that kept a minor phase's c 0.34 Å off read about 2.0, where a right fit "
             "reads about 1. A high ratio is a reason to rerun that pattern with "
-            "`refit=\"stages\"`. Under a caller's `first_rung_factor`, a first rung "
+            "`staged=True`. Under a caller's `first_rung_factor`, a first rung "
             "the bound cut short still sets it, so a high ratio there can be an early "
             "stop rather than a wrong basin; the ladder climbs that rung anyway, and "
-            "`rungs_tried` shows it. Recorded under `refit=\"stages\"` and "
+            "`rungs_tried` shows it. Recorded under `staged=True` and "
             "`reseed=False` too. `None` without a warm start or when the first attempt "
             "raised."
         ),

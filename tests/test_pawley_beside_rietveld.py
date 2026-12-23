@@ -73,7 +73,7 @@ def _overlapped_pattern() -> PatternData:
 def mixed_fit():
     s, ins = _models(a_lab6=4.1580, a_si=5.4295)
     ref = Refinement(s, ins)
-    result = ref.fit(_pattern(), mode="rietveld")
+    result = ref.fit(_pattern(), mode="rietveld", plan="mccusker_default")
     _save(result, "pawley_beside_rietveld.png")
     return ref, result
 
@@ -112,7 +112,7 @@ def test_a_pawley_phases_atoms_can_be_tied_before_and_after_a_fit():
     paths = ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
     ref = Refinement(*_models())
     assert ref.tie_equal(paths) == paths[1:]
-    first = ref.fit(_pattern(), mode="rietveld")
+    first = ref.fit(_pattern(), mode="rietveld", plan="mccusker_default")
     assert not set(paths) & {p.path for p in first.parameters}
     assert ref.untie(paths[1]) == paths[1:]
     assert ref.tie_equal(paths) == paths[1:]
@@ -189,7 +189,7 @@ def test_a_pawley_phase_in_a_lebail_fit_is_refused_before_any_work():
     with pytest.raises(ValueError, match=r"\['LaB6'\].*mode='lebail'"):
         phase_modes(s, "lebail")
     with pytest.raises(ValueError, match="Le Bail and Pawley do not mix"):
-        Refinement(s, ins, history=False).fit(_pattern(), mode="lebail")
+        Refinement(s, ins, history=False).fit(_pattern(), mode="lebail", plan="mccusker_default")
 
 
 def test_the_fit_mode_still_governs_every_phase():
@@ -218,7 +218,7 @@ def test_a_joint_fit_refuses_a_pawley_phase_beside_rietveld_ones():
     s, ins = _models()
     joint = JointRefinement(s, [ins, ins.model_copy(deep=True)])
     with pytest.raises(NotImplementedError, match="joint fit"):
-        joint.fit([_pattern(), _pattern(2)], mode="rietveld")
+        joint.fit([_pattern(), _pattern(2)], mode="rietveld", plan="mccusker_default")
 
 
 def test_a_report_reads_a_mixed_fit(mixed_fit):

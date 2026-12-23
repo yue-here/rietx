@@ -358,7 +358,7 @@ def test_a_linear_formula_meets_the_matrix_tie_to_rounding(ref):
 def test_a_debye_formula_recovers_its_temperature_within_two_esd():
     """WP-2118's acceptance: a nonlinear formula's variable, recovered."""
     ref = rx.Refinement(*perturbed_models())
-    ref.add_variable("thD", 800.0, vary=False, min=200.0, max=3000.0)
+    ref.add_variable("thD", 800.0, min=200.0, max=3000.0)       # left to the plan
     ref.tie(B_BISO, expression=debye_text(300.0))
     result = ref.fit(synthesize_at(300.0, 7), plan=PLAN)
     _plot(result, "debye")
@@ -380,10 +380,12 @@ def test_a_variable_no_stage_frees_is_named_with_what_follows_it():
     """WP-2101, ruled 2026-11-19: a plan frees a single fit's variable only where a
     stage names it, so without the ``vars.*`` stage the formula and the linear tie
     both follow a start the data never moved.  One warning names the variable,
-    its start and its followers; a variable nothing follows is not named."""
+    its start and its followers; a variable nothing follows is not named.  Both
+    are left to the plan: one set to refine is refused by a plan that frees it at
+    no stage (WP-2341)."""
     ref = rx.Refinement(*perturbed_models())
-    ref.add_variable("thD", 800.0, vary=True, min=200.0, max=3000.0)
-    ref.add_variable("spare", 1.0, vary=True)
+    ref.add_variable("thD", 800.0, min=200.0, max=3000.0)
+    ref.add_variable("spare", 1.0)
     ref.tie(B_BISO, expression=debye_text(300.0))
     ref.tie(LA_BISO, "vars.thD", scale=1e-3)
     result = ref.fit(synthesize_at(300.0, 7),
@@ -403,11 +405,12 @@ def test_a_variable_no_stage_frees_is_named_with_what_follows_it():
 
 def test_a_held_variable_is_not_named_and_an_unheld_fixed_one_still_is():
     """WP-2101, ruled by the maintainer 2026-11-19, option (a): a hold says the
-    start is meant, so the warning leaves a held variable out.  A variable at
-    ``vary=False`` without a hold is no such statement and is still named."""
+    start is meant, so the warning leaves a held variable out.  A variable left
+    to the plan is no such statement and is still named.  Since WP-2341 a hold
+    is the setting ``vary=False``, so only a variable left to the plan is named."""
     ref = rx.Refinement(*perturbed_models())
-    ref.add_variable("thD", 800.0, vary=False, min=200.0, max=3000.0)
-    ref.add_variable("k", 1e-3, vary=False)
+    ref.add_variable("thD", 800.0, min=200.0, max=3000.0)
+    ref.add_variable("k", 1e-3)
     ref.tie(B_BISO, expression=debye_text(300.0))
     ref.tie(LA_BISO, expression="k * 500")
     assert ref.hold("vars.thD") == ["vars.thD"]
