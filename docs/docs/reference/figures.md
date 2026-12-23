@@ -247,18 +247,22 @@ three cases:
 ### Vector output
 
 A `path` ending `.svg` writes the same picture as vector shapes.
-Each atom is an ellipse, each stick a run of short pieces, each polyhedron face a polygon at the viewer's translucency, and the letters are text.
+Each atom is an ellipse, each stick an outline, each polyhedron face a polygon at the viewer's translucency, and the letters are text.
 Every element carries a class naming its kind and its site (`atom Ca1`, `stick Ca1`, `cell`, and `face` with the polyhedron's formula), so a CSS rule such as `.Ca1` or a search by class finds every element of one site.
 User units are the PNG's pixels, so `.atoms` and `.letters` hold for both files, and `dpi=` sets the printed size.
 The returned figure's `.image` and `.report` are the PNG's either way.
 
 The shapes are sorted back to front rather than depth-tested.
-Sticks and lines are cut into pieces so that a bond passing behind an atom is hidden where it passes, but where a translucent face cuts an atom, or two large ellipsoids overlap, one is drawn whole in front of the other.
-Shading is a gradient per atom and per stick, so a depth-cued picture fades each element as a whole rather than each pixel.
+A stick is one shape unless something passes between its ends or `depth_cue=True` fades it along its length, and then it is cut into pieces.
+A bond passing behind an atom is hidden where it passes, a line of the cell frame running through an atom is hidden inside it, and a face starts where it leaves the atoms at its corners.
+Two large ellipsoids that overlap are each drawn whole, the nearer centre in front.
+Shading and the depth cue are gradients within each shape.
+The letters are set in the reader's own sans-serif font, and the PNG's are drawn strokes, so letters are where the two files differ most.
 
 ### Limits
 
-There is no PDF writer: the SVG is the vector form, and a vector editor converts it.
+There is no PDF writer.
+`rsvg-convert -f pdf -o figure.pdf figure.svg` turns the SVG into a PDF that keeps the shapes and gradients as vectors and embeds the letters' font.
 Perspective, shadows and ambient occlusion are not drawn either; a ray tracer draws the last two from the scene `render_structure` writes for it.
 The function follows the GUI's viewer, and the viewer is still changing, so its look and its keywords are {ref}`provisional <provisional-by-declaration>`.
 For a picture in another program's style, `Structure.to_cif` writes each phase with its anisotropic displacement loop, which VESTA and Jmol both read.
