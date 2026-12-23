@@ -563,6 +563,14 @@ def test_a_fit_of_a_phase_in_error_is_refused(m1_planted):
     assert message.rstrip().endswith("https://github.com/yue-here/rietx/issues.")
 
 
+def test_the_issue_address_is_the_projects_own(m1_planted, monkeypatch):
+    """The suggestion's address is ``_about.REPO_URL``'s and not a second copy
+    (review of #2103, item 6)."""
+    monkeypatch.setattr(validate, "REPO_URL", "https://example.test/project")
+    (d,) = validate_magnetic_phase(primitive_in_body_centred())
+    assert d.suggestion.endswith("an issue at https://example.test/project/issues.")
+
+
 def test_a_fit_of_a_consistent_phase_is_not_refused():
     structure = rx.Structure(phases=[primitive_in_body_centred(), fcc_type_one()])
     rx.Refinement(structure, _instrument())

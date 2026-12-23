@@ -67,6 +67,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..._about import REPO_URL
 from ...schemas.common import Diagnostic
 
 #: The d-spacing, in Å, down to which the two statements' reflection
@@ -426,8 +427,7 @@ def _p1_mismatch(phase, snapped, p1, prefix: str, dmin: float) -> Diagnostic | N
             "Do not fit or export this phase until the cause is found: the two "
             "statements are one structure, so one side's bookkeeping is wrong. "
             "restate_in_p1() gives the every-atom list to compare by hand, and "
-            "a file that reads this way is worth an issue at "
-            "https://github.com/yue-here/rietx/issues."),
+            f"a file that reads this way is worth an issue at {REPO_URL}/issues."),
         value=gap)
 
 
