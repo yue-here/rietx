@@ -122,16 +122,17 @@ reflections on the data. $p$ is any parameter that moves $\Gamma_G^2$: $U$, $V$,
 $W$, $U_s$, $P$, a peak equation's coefficient, the cell or the wavelength. The
 calculated pattern uses the root itself, so $f$ changes the path of a fit and
 not the χ² of a given set of parameters. Without this rule four
-acceptance fits stopped 0.2 to 1.2 esd short in the axial divergence ratio and
-still read `converged`.
+acceptance fits stopped short of their minimum, by 0.1 to 0.4 of the reported
+esd of the axial divergence ratio, and still read `converged`.
 
 An esd that rests on such a reflection rests on $f$, which is a convention. At
 the answer the fit takes the Jacobian once more with the floor lowered tenfold,
 the test {ref}`ch-microstructure` describes for the anisotropic strain. A
 width coefficient has no esd in the result (`stderr` is `None`) where the floor
 sets more than {{ FACE_ABSENT_SHARE_PCT }} % of the esd's variance. A joint fit
-does the same. The widths themselves stand, and say that the data ask for no
-Gaussian width at those reflections.
+does the same, and `CONSTRAINT_ACTIVE` names each such row. The widths
+themselves stand, and say that the data ask for no Gaussian width at those
+reflections.
 
 ```{math}
 :label: prof-caglioti-l

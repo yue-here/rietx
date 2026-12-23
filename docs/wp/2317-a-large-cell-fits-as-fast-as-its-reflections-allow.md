@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — the Gaussian width floor stalls four acceptance fits, 0.2-1.2 esd in the axial ratio, the fix waits on the maintainer (PR #2556); before it, loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), R11 in a joint fit and the joint re-solve (wait on #2018), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
+Milestone: unscheduled · Status: 🔄 2026-12-23 — a fit that ends on the Gaussian width floor reaches its minimum, and an esd the floor sets is absent (R12, PR #2556); before it, loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), R11 in a joint fit and the joint re-solve (wait on #2018), Mike's #1730 questions on R6; R0-R7 and R9-R12 ruled, R4 settled by Claude
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -577,6 +577,17 @@ what it costs here.
     variance (a ratio under 0.332). On brucite (c) moves dof.2 (ratio
     0.63) from marked to absent; the three esds at 0.89-0.94 keep their
     numbers with the mark.
+- **R12 — a fit that stops early on the Gaussian width's floor.** The brief was the options A to E of
+  the 2026-12-23 handover entry (PR #2556).
+  - **Ruled by Yue, 2026-12-23: option A.** In Yue's words: "Yes, build it". He was shown that no
+    cell, Biso or scale moves by more than 0.1 of its reported esd, and that 25 test fits end
+    lower and 6 higher.
+  - *The reported esd is the yardstick for that 0.1.* Settled by the shift's lead. It is the
+    number a user reads. The uncorrected esd (`stderr_uncorrected`, no Bérar-Lelann factor) is
+    two to three times smaller, and 20 fits move by more than 0.1 of it.
+  - *The fraction is 1e-3, and a Gaussian width whose esd rests on the floor shows none.* Settled
+    by Claude under Rule 4 ("an unmeasured value is `None`") and checked blind. Alternatives:
+    3e-4 to 1e-2, which nothing measured separates; printing the number with a mark.
 
 **Angles beyond the three WPs** (kept open, not yet measured):
 
@@ -985,13 +996,11 @@ what it costs here.
       their places: R11's two codes in `references/abstention.md`, the shift
       test's `None` in `references/surprises.md`, `pawley_regrouped` in
       `help.py`. The interim advice stays out.*
-- [ ] The Gaussian width floor's cusp (the handover entry of 2026-12-23 has the evidence and
-      options A-E). Γ_G = √max(Γ_G², 1e-8 deg²) has the same corner the Stephens cone had. Where a
-      fit ends on it, a width column stops describing the width, and the solve crawls or freezes
-      and still reports `converged`. Recommended: the cone's fix, a tangent with a floor relative
-      to the phase's largest Γ_G² (option A). It moves answers and the esds of widths on the
-      floor, so it waits on the maintainer. Do it before #2531 widens the reflection list, which
-      puts more fits on the floor.
+- [x] The Gaussian width floor's cusp, built as ruled (R12; the two handover entries of 2026-12-23).
+      Γ_G = √max(Γ_G², 1e-8 deg²) had the corner the Stephens cone had: a fit that ended on it
+      crawled or froze and still reported `converged`. The width columns now take the root's
+      tangent, read no closer to the corner than 1e-3 of the phase's largest Γ_G². An esd the
+      floor sets is absent, in a joint fit too.
 
 ## Acceptance
 
@@ -1015,14 +1024,127 @@ what it costs here.
 
 ## Handover log
 
-### 2026-12-23 — a fit that ends on the Gaussian width floor can crawl or freeze and still read `converged`: measured, not changed (solver-stall runner; PR #2556)
+### 2026-12-23 (2nd session) — the Gaussian width floor's fix, built as ruled (solver-stall runners; PR #2556)
+
+**What a user sees.** An ordinary fit gives the same answer. A fit that ends with a reflection on the
+Gaussian width's floor now runs on to its minimum. Its Gaussian size, strain or W then shows no esd
+and no 95 % bound, and `CONSTRAINT_ACTIVE` names each such row.
+
+**What was built.**
+- `caglioti.gaussian_tangent_variance`: the width columns take the tangent of √Γ_G², read no closer
+  to the corner than 1e-3 of the phase's largest Γ_G² (`_GAUSS_TANGENT_FLOOR`). The scalar, batched,
+  joint, jax and torch column builders all take it. The calculated pattern and χ² of a given θ are
+  bit-identical.
+- `least_squares._gauss_floor_columns`: one more Jacobian at the answer, with the floor lowered
+  tenfold, finds the esds the floor sets. Those rows report `stderr=None`. It runs only where a
+  drawn reflection reads the floor.
+- `Refinement.profile_interval` still answers for such a row, and now for a Stephens coefficient with
+  a withheld esd too, which it refused on main with a false reason.
+- `CONSTRAINT_ACTIVE` lists every row left with no esd. `size_agreement` and `strain_agreement` read
+  `None` beside one. The blind check found both gaps.
+
+**What moved.** 351 distinct test fits, main against the branch, with two fits of a flat pattern left
+out (below). 25 end lower by over 0.01 joint esd² and 6 end higher. 11 move some parameter by over 0.1 of
+its reported esd, and none moves a cell, Biso or scale by that much. The esds here are the reported ones.
+
+| Fit | Quantity | main | branch | esd | move, esd |
+|---|---|---|---|---|---|
+| cpd-1h in the chained series | V | −0.00826 | −0.00751 | 0.0013 | 0.58 |
+| brucite, harmonics order 6 | `axial_sl` | 0.03678 | 0.03741 | 0.0015 | 0.44 |
+| brucite, March-Dollase | `axial_sl` | 0.03634 | 0.03687 | 0.0016 | 0.35 |
+| brucite, harmonics order 4 | `axial_sl` | 0.02992 | 0.02920 | 0.0022 | 0.33 |
+| cpd-1c in the carry-everything series | `axial_sl` | 0.04195 | 0.04254 | 0.0023 | 0.26 |
+| brucite with a Stephens block | S₂₀₂ | −2.5e3 | −8.4e3 | 4.9e4 | 0.16 |
+| brucite, harmonics order 6 | brucite cell a, Å (the largest cell move) | 3.14701 | 3.14706 | 0.00047 | 0.09 |
+
+Weight fractions move by 0.04 wt% at most. Three move by more than 0.1 of the uncorrected esd, away
+from the weighed value:
+
+| Fit | Phase | main | branch | weighed | move, reported esd | move, uncorrected esd |
+|---|---|---|---|---|---|---|
+| cpd-2, harmonics order 6 | corundum | 22.193 | 22.222 | 21.27 | 0.047 | 0.133 |
+| cpd-1c, carry-everything series | corundum | 6.417 | 6.442 | 5.04 | 0.036 | 0.110 |
+| cpd-1c, carry-everything series | zincite | 91.830 | 91.803 | 93.59 | 0.037 | 0.113 |
+
+**The six that end higher** are early stops in a shallow valley and no second minimum. Each was
+restarted from both trees' answers, on both trees, with the shift test at 1e-3.
+
+| Fit | main χ²_red | branch χ²_red | where all four restarts end |
+|---|---|---|---|
+| cpd-1e | 1.695315 | 1.695321 | 1.695284 |
+| cpd-1e's place in the chained series | 1.715787 | 1.715791 | 1.715783 to 1.715786 |
+| PONKCS, two fits | — | 0.015 and 0.029 joint esd² higher | 1.57723 to 1.57724; 1.66160 to 1.66161 |
+| SRM 676a Le Bail | 2.597159 | 2.597100 (lower; its last solve's cost was 0.019 higher) | — |
+| PowderLine LaB₆ recipe | 0.459508 | 0.459517 | 0.455725 |
+
+The LaB₆ fit needs about 4100 evaluations to end, and all four restarts end at 0.4557246, with costs
+within 5e-7 of each other. Neither tree is lower. Both ordinary fits stop 31 joint esd² above that
+end, so the 0.07 between them says nothing about the change. No scale or width moves by more than
+0.09 uncorrected esd on the way.
+
+**The withheld esds and bounds.** 38 of the 351 fits lose at least one: 96 Gaussian sizes, 96
+strains, 33 W and 5 U. Most are round-robin mixtures, where the plan frees both terms for every phase.
+Each such esd moved to 0.13-0.21 of itself with the floor lowered, so the floor set it. Main's
+printed 95 % bound against the one refitting gives:
+
+| Fit | Row | printed on main | from refits | wrong by |
+|---|---|---|---|---|
+| zincite | size | ≥ 39 Å | ≥ 2007 Å | 52× |
+| cpd-1d | four size and strain rows | e.g. ≥ 339 Å | ≥ 1190 Å | 2.7× to 4.5× |
+| cpd-2 | four size and strain rows | e.g. ≥ 1309 Å | ≥ 1140 Å | up to 1.35×, some on the unsafe side |
+
+**The two flat-pattern fits.** One joint test fits noiseless data with no peaks in it. Its X-ray
+background constant lands at 1.0 or at −4156, by which side of a noise test the first solve's
+residual falls. Over 951 starts nudged by 1e-14, main lands at 1.0 in 119 and the branch in 76, so
+the rates differ (Fisher p 0.0014). The phase is held as unseen in 951 and 950 of them. The test pins that
+decision, and it passes.
+
+**Goldens.** Six `backend_goldens` files moved, in their width columns alone. `y_calc`, the residual and θ
+are bit-identical. The reference is a Richardson extrapolation of central differences, good to
+1e-11. Relative error of each column:
+
+| File | W, old | W, new | U and V |
+|---|---|---|---|
+| srm660c | 2.24e-7 | 5.2e-8 | U 2.74e-7 to 2.80e-7, V 5.52e-7 to 5.50e-7 |
+| nac | 1.99e-7 | 9.2e-8 | not free |
+| toy_lebail | 2.48e-7 | 4.6e-9 | not free |
+| toy_pawley | 2.48e-7 | 7.0e-9 | not free |
+| toy_rich | 2.38e-7 | 2.8e-8 | U 4.37e-6 to 4.44e-6, V 3.04e-6 to 3.04e-6 |
+| toy_capillary | 2.42e-7 | 1.9e-8 | not free |
+
+U ends further from the reference on two files, by 6e-9 and 7e-8. That is the rounding of one forward
+difference, which grows as the step shrinks. Averaged over 400 steps within 5 % of the package's, U
+reads 9.03e-8 on main and 8.88e-8 on the branch for srm660c, and 2.49e-6 and 2.46e-6 for toy_rich. V improves
+too. So the change moved U the right way, and no fault was left to fix.
+
+**Pictures.** The four cured fits (cpd-1d, cpd-1f and the two brucite ones) were drawn whole, at the
+strongest peak and past 125°. The branch's curve is within 0.13 σ of main's on the first two and 0.6 σ on
+the others, all of it at the brucite 001 peak, where obs − calc is many σ on both trees.
+
+**Settled by Claude**
+- *The fraction, 1e-3.* Grounds: the window measured in the row of `_audit.py`, 3e-4 to 1e-2. The blind check
+  picked it as a lean. Alternative: any value in the window.
+- *No esd and no bound for such a row.* Grounds: Rule 4, and `CLAUDE.md`'s rule that a direction
+  the data does not move has no esd. The blind check called it clear. Alternative: the number with a mark.
+- *The rows are named in `CONSTRAINT_ACTIVE`, with no new code.* The blind check's own option.
+  Alternative: a code of its own, as the Stephens coefficients have.
+
+GENERALITY_PLACEHOLDER
+
+GATES_PLACEHOLDER
+
+**Next.** #2531 (reflections further past the data) can rest on this. The Stephens esd in a joint fit stays
+open above.
+
+### 2026-12-23 — a fit that ends on the Gaussian width floor can crawl or freeze and still read `converged`: the mechanism, the survey and the options (solver-stall runner; PR #2556)
 
 Raised by the runner on #2531 (list reflections further past the data). With a wider list, one of
 two starts of `test_seed_invariance.py`'s corundum fit stopped after 106 evaluations, read
 `converged`, and sat 0.6 esd from the other's scale. The cause is the floor under the Gaussian
 width, the same kind of corner PR #1944 fixed on the Stephens cone. It reaches fits on main today.
 Four acceptance fits stop between 0.2 and 1.2 esd from a lower-cost answer, all in the axial
-divergence ratio. No code changed for this. The fix moves answers, so it waits on the maintainer.
+divergence ratio. The fix moves answers, so it went to the maintainer, who ruled it built (R12). The
+entry above records the build. Every esd in this entry is the uncorrected one.
 
 **Mechanism.**
 - Γ_G = √max(Γ_G², ε) with ε = 1e-8 deg². `gaussian_width_inequalities` holds each line's
@@ -1119,7 +1241,7 @@ changed for this item (CI runs the fast one when the PR leaves draft). `test_acc
 joint fits, the jax and torch columns, and any data outside the acceptance set. The survey's nudged
 starts cover the first two fits of each dataset.
 
-**Next.** The maintainer's answer on A, then the task above, before #2531.
+**Next.** The entry above.
 
 ### 2026-12-22 — PR #2410 merged
 
