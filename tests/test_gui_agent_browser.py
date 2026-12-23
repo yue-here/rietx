@@ -583,11 +583,13 @@ def test_the_head_adds_the_age_of_its_words_after_a_minute(window):
 
 
 def _view_is(state, **fields):
-    """Wait for the page's report, which follows the screen as it settles."""
+    """Wait for the page's report, which follows the screen as it settles. A
+    field given as ``any`` waits for something in it."""
     end = time.monotonic() + 5
     while True:
         view = attach(state_dir=state).view
-        if view is not None and all(getattr(view, k) == v for k, v in fields.items()):
+        if view is not None and all(
+                bool(getattr(view, k)) if v is any else getattr(view, k) == v for k, v in fields.items()):
             return view
         assert time.monotonic() < end, (view, fields)
         time.sleep(0.05)
@@ -612,7 +614,7 @@ def test_an_agent_reads_the_zoom_and_the_row_the_person_has(window):
              selected_peak=None, pattern_label=None)
     _drag(page, 0.3, 0.5)
     time.sleep(1)
-    lo, hi = _view_is(state, graph="pattern").two_theta
+    lo, hi = _view_is(state, graph="pattern", two_theta=any).two_theta
     assert 30 < lo < hi < 100
 
     atom = page.locator("tr[data-atom='phases.0.atoms.0']")
@@ -673,7 +675,7 @@ def test_an_agent_reads_the_atom_the_point_and_the_peak_picked_on_a_graph(window
         if bar.count():
             break
     assert bar.count(), "no atom under any click"
-    atom, = _view_is(state, graph="structure").selected
+    atom, = _view_is(state, graph="structure", selected=any).selected
     assert atom.startswith("phases.0.atoms.") and f"{atom}.x" in paths
     label = session.project.refinement.structure.phases[0].atoms[int(atom.split(".")[-1])].label
     assert label in bar.inner_text()
@@ -681,7 +683,7 @@ def test_an_agent_reads_the_atom_the_point_and_the_peak_picked_on_a_graph(window
     page.locator("button.mbtn.wf").click()
     page.get_by_role("menuitemradio", name="Peaks and indexing", exact=True).click()
     page.locator(".foot").get_by_role("button", name="Pick peaks", exact=True).click()
-    page.wait_for_selector("table.lines tbody tr")
+    page.wait_for_selector("table.lines tbody tr", timeout=180_000)  # 10 s of work, 39 s on a busy Mac
     page.locator("table.lines tbody tr").nth(1).locator("td.num").first.click()
     expect(page.locator("table.lines tbody tr").nth(1)).to_have_class(re.compile(r"\bsel\b"))
     peaks = [p["two_theta"] for p in session.peaks()["peaks"]]
