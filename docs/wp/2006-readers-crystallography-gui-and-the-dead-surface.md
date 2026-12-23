@@ -378,7 +378,10 @@ reading defaults.
   [magnetic.md](../milestones/magnetic.md) say the tier of a magnetic or distortion-mode row is
   Mike's as well as its date. The eight tiers above follow the rows already at tier 1 there with
   no date, `LINE_ATOL` among them. They have not been put to Mike.
-  *Tests*: the audit-table tests 23 passed and the new file 45 passed (win32, Python 3.12, [dev]); the fast suite is *pending*.
+  *Tests*: the fast suite gave 20362 passed, 619 skipped and 3 failed (win32, Python 3.12, `[dev]`).
+  The three fail the same way on the base `cde427922`: two say the committed GUI build is older
+  than its sources, and one says `diagnostics-reading.md` in the skill is 49 bytes over its budget.
+  The new file with its slow arms gives 45 passed. `tests.reader_output` exits 0.
   Next: open the pull request when #2524 has merged, then put the eight tiers and the seven waiting
   rows to Mike in one list. `INTENSITY_RTOL` goes first, because its repair is a scale-free floor in
   `_fit_residual` and that changes printed classes.
