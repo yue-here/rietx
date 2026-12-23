@@ -171,8 +171,6 @@ On the NAC Rietveld fit it reads:
 ```text
 53 misfit regions. The top 15 carry 74% of χ² and the other 38 carry 15%.
 50 observed peak(s) match no reflection (11 on a drawn flank: see UnmatchedPeak.flank).
-Between the peak regions the residual is systematic (χ²_red=2.5 over 12275 channels, Durbin-Watson d=0.40 where 2 is uncorrelated).
-No region entry covers this misfit.
 Layer 1 read 9 of 14 regions.
 2 suggestion(s) are active.
 ```
