@@ -111,8 +111,9 @@ class ReflectionRow:
     TZERO included, matching the tick list), and ``wavelength`` and
     ``two_theta`` are ``None``, since a white beam has no emission line and
     every reflection reaches the bank's one angle.  ``line`` is 0, the one
-    "line" :meth:`CompiledTOFModel.phase_peaks` returns.  ``intensity`` is
-    scale·multiplicity·|F|²·L·absorption·extinction, the factor the unit-area
+    "line" :meth:`CompiledTOFModel.phase_peaks` returns.  ``intensity`` is, in
+    Rietveld mode, scale·multiplicity·|F|²·L·absorption·extinction, and under
+    Pawley the refined area: in both the factor the unit-area
     profile is multiplied by.  The incident spectrum and the channel-width
     factor are per *channel* rather than per reflection
     (:meth:`CompiledTOFModel.phase_component`), so they are not in it: on a
