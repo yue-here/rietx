@@ -57,6 +57,25 @@ def test_each_instrument_width_is_held_against_its_own_twin():
         assert path in table.free_paths
 
 
+@pytest.mark.parametrize("how", ["linear", "formula"])
+def test_a_twin_a_variable_drives_is_still_a_twin(how):
+    """``vars.s`` sets ``gauss_strain``, through a linear tie or a formula.
+
+    Two ways to miss it, both found with issue #2511.  The variable's own
+    entry moves with it, and was read as something the pattern sees, so it
+    pinned the pair.  A formula's row is empty in C, so read there U had no
+    twin.  Either way U and the strain both walked the flat direction."""
+    table = _table(make_lab6(), ["instrument.profile.u"])
+    table.add_parameter("vars.s", 0.2, vary=True)
+    if how == "linear":
+        table.set_tie("phases.0.gauss_strain", AffineTie(terms=(("vars.s", 0.5),)))
+    else:
+        table.add_expression("phases.0.gauss_strain", "s^2", variables={"s": "vars.s"})
+    held, _, twins = _hold_width_twins(table, set())
+    assert held == ["instrument.profile.u"]
+    assert twins == {"instrument.profile.u": ["vars.s"]}
+
+
 def test_an_instrument_width_alone_is_not_held():
     table = _table(make_lab6(), ["instrument.profile.u", "phases.*.lor_strain"])
     assert _hold_width_twins(table, set()) == ([], {}, {})

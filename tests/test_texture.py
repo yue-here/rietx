@@ -257,6 +257,13 @@ def test_the_inequality_rows_reproduce_p_at_the_start():
     p = np.asarray(model._texture_factors(0, values, cell))
     assert np.allclose(block.T @ x0 + block.c, p, rtol=0, atol=1e-12)
 
+    # a formula's row is written after C, so a row here would hold that
+    # coefficient at its start value: none is built (found with issue #2511)
+    path = model.phases[0].tex_paths[0]
+    table.add_parameter("vars.t", 1.0, vary=True)
+    table.add_expression(path, f"{values[path]!r} * t^2", variables={"t": "vars.t"})
+    assert texture_positivity_inequalities(model, table, table.x0()) == []
+
 
 def _negative_density_case(solver):
     """A strongly platy specimen (March-Dollase r = 0.4 along c) fitted at order 2.

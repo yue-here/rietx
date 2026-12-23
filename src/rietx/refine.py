@@ -1326,7 +1326,8 @@ def _width_twin_flats(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
     pattern sees one total per angular term, so a move of the free columns is
     flat when it changes none of those totals and no other entry.  That is the
     null space of a matrix read off **C**, so a tie, a ``vars.X`` and a joint
-    fit's λ factor all enter as coefficients.  The pairs U with
+    fit's λ factor all enter as coefficients.  A width a formula sets enters by
+    its slope at the stage's start (``ParameterTable.local_jacobian``).  The pairs U with
     ``gauss_strain``, X with ``lor_size`` and Y with ``lor_strain`` are flat
     this way, and ``gauss_size`` with U and W together, of which only U is
     held (:data:`WIDTH_TERMS`).  Two consequences follow without a rule of
@@ -1359,7 +1360,8 @@ def _width_twin_flats(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
     # the instrument columns the hold may take: W's total is a row, never a hold
     holdable: set[int] = set()
     families: list[set[int]] = []
-    Cs = [table.constraint_block()[0].tocsr() for table, _, _ in parts]
+    # C itself on a table with no derived row
+    Cs = [table.local_jacobian(table.x0()).tocsr() for table, _, _ in parts]
     for (table, col_map, unseen), C in zip(parts, Cs, strict=True):
         pos = table._paths
         family: set[int] = set()
@@ -1401,12 +1403,13 @@ def _width_twin_flats(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
     in_cand = np.zeros(n_columns, dtype=bool)
     in_cand[cand] = True
     # every other entry those columns move must stay still too: a column
-    # driving a twin and a cell is pinned by the cell
+    # driving a twin and a cell is pinned by the cell.  A variable's own entry
+    # is dropped first (WP-1342): no model reads it, so it pins nothing
     others = []
-    for (_, col_map, _), family, C in zip(parts, families, Cs, strict=True):
+    for (table, col_map, _), family, C in zip(parts, families, Cs, strict=True):
         touched = np.flatnonzero(in_cand[col_map])
         for i in np.unique(C[:, touched].nonzero()[0]):
-            if int(i) not in family:
+            if int(i) not in family and not is_variable_path(table.entries[i].path):
                 others.append(row(C, col_map, int(i)))
     A = np.array([r[cand] for r in (*sums, *others) if r[cand].any()],
                  dtype=np.float64).reshape(-1, len(cand))
@@ -1792,13 +1795,17 @@ def _angle_source(table: ParameterTable, path: str,
     is, so a chain ``angle ← vars.phi ← vars.psi`` resolves to ``vars.psi``:
     the source is the one untied entry left with a nonzero coefficient, and
     only when it moves nothing else a model reads (variables dropped,
-    WP-1342), so writing it moves only the moment.
+    WP-1342), so writing it moves only the moment.  An angle a formula sets
+    has no such entry: it carries no tie, and a value written into it is
+    overwritten from the formula's variables.
     """
     reach = table.entry_reach() if reach is None else reach
     if path not in reach:
         return None
     by_path = {e.path: e for e in table.entries}
     e = by_path[path]
+    if path in table.derived_paths():
+        return None
     if e.tie is None:
         return path, 1.0, 0.0
     terms, const = table._flatten(e.tie, (path,))
