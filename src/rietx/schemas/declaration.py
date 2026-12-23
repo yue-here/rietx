@@ -81,11 +81,15 @@ class Declaration(Base):
         target computed from the pattern's coordinates.  The joint call only.
 
     Undeclared parameters keep each call's default.  The series call refines
-    them on each pattern.  The joint call refines an ``instrument.`` path or a
-    ``.scale`` on each pattern and shares everything else, since the patterns
-    are one specimen.  ``per_pattern`` is read before ``shared``, so
-    ``shared=["phases.0.*"], per_pattern=["phases.0.preferred_orientation.*"]``
-    gives each pattern its own texture and shares the rest of the phase.
+    them on each pattern.  The joint call refines an ``instrument.`` path, a
+    ``.scale`` and a phase's preferred orientation
+    (``phases.N.preferred_orientation.*``, ``phases.N.texture.*``) on each
+    pattern and shares everything else, since the patterns are one specimen in
+    different mounts.  Patterns taken on one mount pool their orientation with
+    ``shared=["phases.*.preferred_orientation.*", "phases.*.texture.*"]``.
+    ``per_pattern`` is read before ``shared``, so
+    ``shared=["phases.0.*"], per_pattern=["phases.0.scale"]`` shares the whole
+    phase but its scale.
     A parametric target is refined per pattern through its equation, whatever
     either list says.
     """

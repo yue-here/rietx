@@ -59,14 +59,15 @@ _NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
 _NUMERIC_ROW = re.compile(
     rf"^\s*{_NUMBER}(?:[\s,;]+{_NUMBER}){{1,2}}(?:[\s,;]*|[\s,;]+[#!].*)$")
 
-#: How many such rows before the head is a profile rather than a coincidence.
-#: Low on purpose: the gate's job is to let a real profile *out*, and a peak
-#: list is excluded by its header long before this number matters.
+#: How many such rows before the file is a profile.  Low on purpose: the gate's
+#: job is to let a real profile *out*, and no scan is shorter.  A peak list is
+#: excluded by its header or its hkl columns; one with neither opens as a scan
+#: from this many rows, since nothing in it says otherwise.
 _MIN_ROWS = 8
 
 
 def _reads_as_plain_columns(p: Path) -> bool:
-    """Whether every non-comment line in the bounded head is a numeric row."""
+    """Whether the bounded head's first 200 non-comment lines are numeric rows."""
     h = head(p)
     if looks_binary(h):
         return False
@@ -78,6 +79,8 @@ def _reads_as_plain_columns(p: Path) -> bool:
     # refused an eight-row profile for being seven rows long
     truncated = len(h.raw) >= HEAD_BYTES
     rows = lines[:-1] if truncated and len(lines) > 1 else lines
+    # the first 200 rows decide: a footer below them is no peak list's header
+    rows = rows[:200]
     if len(rows) < _MIN_ROWS:
         return False
     return all(_NUMERIC_ROW.match(s) for s in rows)

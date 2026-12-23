@@ -5,10 +5,25 @@ patterns at once — different wavelengths, geometries or temperatures — each 
 its own :class:`~rietx.schemas.instrument.Instrument`.  The patterns are
 stacked into one residual (Von Dreele, 1997, J. Appl. Cryst. 30, 517): shared
 structural parameters (cell, coordinates, occupancies, ADPs …) draw information
-from every pattern, while each pattern keeps its own scale, background, zero and
-resolution.  See :mod:`rietx.params.multi` for the parameter-sharing map and
+from every pattern, while each pattern keeps its own scale, preferred
+orientation, background, zero and resolution.  See :mod:`rietx.params.multi`
+for the parameter-sharing map and
 :func:`rietx.optimize.least_squares.run_multi_least_squares` for the stacked
 solve.
+
+**Time-of-flight banks included (T-5).**  A time-of-flight experiment is
+several detector banks of one sample, each with its own calibration, angle,
+resolution and channel width, and one structure, so a pattern here is a
+(pattern, instrument) pair compiled through :func:`rietx.refine._compile_for`,
+the single fit's routing point, and a list may mix banks with constant-wavelength
+scans.  Per bank: scale, background, calibration, ``ProfileTOF``; shared: the
+structure, extinction and the sample widths, a size converted between a bank's
+Å⁻¹ and a scan's degrees (``params.multi.size_unit``).  A bank DIFC is free
+only where something holds the d scale: another bank's held DIFC (at most
+N − 1 free beside a free cell), a phase with a held cell seen in that bank,
+or a scan (``params.multi.check_calibration_freedom``), and
+:mod:`rietx.report.tof_banks` says which bank determined which number and
+whether the banks agree.
 
 Rietveld and Pawley modes (WP-2104).  A Pawley joint fit keeps one intensity
 block per pattern, each pattern's own, and couples the patterns only through
@@ -16,6 +31,8 @@ what they share: a cell, an instrument parameter, a parametric equation's
 coefficients.  With nothing shared it would be N single Pawley fits, and it is
 refused saying so.  Le Bail is not built here: its alternation partitions
 between solves, and the joint solve has no seam for it yet.
+A bank refuses Pawley at its own compile (``compile_tof_model``), naming
+the pattern.
 """
 
 from __future__ import annotations
@@ -42,7 +59,6 @@ from .model.forward import (
     apertures_to_lift,
     axial_lift_start,
     axial_partner,
-    compile_model,
     orbit_split_of,
     recorded_window_tol,
     window_loss,
@@ -65,6 +81,7 @@ from .optimize.least_squares import (
     rechart_outcome,
     run_multi_least_squares,
     stationary_columns,
+    strain_cone_outside,
 )
 from .optimize.statistics import (
     background_absorption,
@@ -81,6 +98,7 @@ from .params.multi import (
     _longest_wavelength,
     _unscoped,
     row_shared,
+    size_value_scales,
 )
 from .params.parametric import (
     FORM_TEST_LEVEL,
@@ -101,6 +119,7 @@ from .refine import (
     _absorption_diagnostics,
     _absorption_record,
     _air_scatter_undeclared_diagnostics,
+    _answer_stopped,
     _anti_bump_start_phases,
     _asks_moment_angle,
     _axis_in_crystal_axes,
@@ -113,6 +132,7 @@ from .refine import (
     _charge_not_stated_diagnostics,
     _check_declaration,
     _column_separation,
+    _compile_for,
     _constraint_diagnostics,
     _covariance_diagnostics,
     _data_support_diagnostics,
@@ -135,8 +155,10 @@ from .refine import (
     _harmonic_diagnostics,
     _held_scale_phases,
     _hold_diagnostics,
+    _instrument_at_defaults,
     _instrument_held,
     _instrument_width_held_diagnostics,
+    _is_tof,
     _judge_magnetic_groups,
     _lift_user_holds,
     _lineless_phases,
@@ -180,11 +202,15 @@ from .refine import (
     _size_flag_diagnostics,
     _slow_descent_diagnostics,
     _species_fallback_diagnostics,
+    _stages_freed,
     _start_support,
+    _still_case,
     _strain_flag_diagnostics,
     _symmetry_silence_diagnostics,
     _tick_rows,
     _tie_terms,
+    _tof_absorption_diagnostics,
+    _tof_intensity_basis_diagnostics,
     _uncorrected,
     _unknown_path_diagnostics,
     _unmeasured_phases,
@@ -197,6 +223,7 @@ from .refine import (
     mode_fixed_column,
     mode_fixed_path,
 )
+from .report import tof_banks
 from .report.magnetic import moment_angle_stationary_diagnostics
 from .report.schemas import THRESHOLDS_VERSION
 from .schemas.common import (
@@ -218,7 +245,7 @@ from .schemas.parametric import (
     RefinedParametricEquation,
 )
 from .schemas.params import ParameterRow, TieSpec
-from .schemas.pattern import PatternData, require_counts, require_two_theta
+from .schemas.pattern import PatternData, require_counts, require_matched_axis
 from .schemas.plan import PlanSpec, check_phase_support_sigma
 from .schemas.results import (
     Identifiability,
@@ -227,10 +254,12 @@ from .schemas.results import (
     RefinementResult,
     StageResult,
 )
-from .schemas.structure import Structure
+from .schemas.structure import BANK_SIZE_UNITS, Structure
+from .sequential import _SeriesStream
 from .strategy.staged import (
     BACKGROUND_ABSORPTION_GUARD,
     ROUGHNESS_ABSORPTION_GUARD,
+    STRAIN_SEED_PPM,
     GuardFinding,
     GuardReport,
     RefinementPlan,
@@ -463,6 +492,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_peak_equation_sharing_diagnostics": (
         (FIT,), "joint-only (WP-2107): a peak equation's coefficient shared "
                 "across patterns of different λ"),
+    "_size_unit_diagnostics": (
+        (FIT,), "joint-only, T-5c: the same statement where a bank holds the size "
+                "in Å⁻¹ beside a scan's degrees"),
     "_unreached_pattern_diagnostics": (
         (FIT,), "joint-only, and the plan's (WP-1414): a stage's reach is "
                 "decided before any pattern is compiled"),
@@ -608,9 +640,10 @@ GUARD_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                      "directions: a phase is named once, from the first "
                      "pattern whose reflections leave the cone"),
     "nonpositive_texture": (
-        (SPECIMEN,), "one coefficient set, sampled at each pattern's own ψ: "
-                     "a phase is named once, from the first pattern where "
-                     "P leaves the physical set (WP-1960)"),
+        (SPECIMEN,), "the texture's coefficients, asked of every pattern at "
+                     "its own ψ: a per-pattern block is named pattern.h, and "
+                     "one the caller shared once, from the first pattern "
+                     "where P leaves the physical set (WP-1960, _specimen_once)"),
     "nonpositive_peak_width": (
         (SPECIMEN,), "a phase's width equations, evaluated at each pattern's "
                      "own reflections and angles: an equation is named once, "
@@ -622,6 +655,26 @@ GUARD_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                                      "off the joint solve's covariance"),
     "at_bounds": ((FIT,), "the joint θ's bounds"),
 }
+
+
+def _refuse_one_window_across_axes(ttl, data: list[PatternData]) -> None:
+    """One ``(lo, hi)`` over patterns that do not share an abscissa (T-5c).
+
+    The window is on each pattern's own axis, degrees on a scan and µs on a
+    bank, so a single pair applied to both would ask for 10-90 µs of a bank.
+    Refused rather than broadcast: the alternative fits an empty grid.
+    """
+    if not (isinstance(ttl, tuple) and len(ttl) == 2
+            and all(isinstance(x, (int, float)) for x in ttl)):
+        return
+    axes = sorted({d.axis for d in data})
+    if len(axes) > 1:
+        raise ValueError(
+            f"two_theta_limits={ttl!r} is one window and these patterns do not "
+            f"share an abscissa ({', '.join(axes)}): each window is on its "
+            f"pattern's own axis, degrees on a scan and microseconds on a bank. "
+            f"Pass one window per pattern (a list of {len(data)}, None to fit "
+            f"one whole).")
 
 
 def _normalize_limits(ttl, n: int) -> list[tuple[float, float] | None]:
@@ -1388,7 +1441,10 @@ def _flat_moments_multi(models, mtable, candidates: list[str] | None = None
         names = {e.path for e in table.entries}
         asked = (None if candidates is None
                  else [p for p in candidates if p in names])
-        flat, found = _flat_moment_scan(model, table, asked)
+        # by name: the joint turn and records do not yet write through a
+        # caller's variable (#1576 Q6's hold fix is the single path's)
+        flat, found = _flat_moment_scan(model, table, asked,
+                                        through_variables=False)
         flat_sets.append(set(flat))
         carried.append(names)
         for base, axis in found.items():
@@ -1751,9 +1807,124 @@ def _hold_declared(mtable: MultiParameterTable, declare: Declaration) -> None:
     mtable._rebuild_columns()
 
 
+def _compile_pattern(h: int, n: int, structure, instrument, data, **kw):
+    """``refine._compile_for`` for pattern ``h`` of ``n``, a refusal named.
+
+    A compiler's refusal (an all-zero ``ProfileTOF``, a negative variance law,
+    a window holding no channel) is about one (pattern, instrument) pair, and a
+    joint fit holds several, so the message gains the pattern's address and
+    keeps the compiler's own words verbatim, the original chained as
+    ``__cause__``.
+    """
+    try:
+        return _compile_for(structure, instrument, data, **kw)
+    except ValueError as exc:
+        raise ValueError(f"JointRefinement.fit(), pattern {h} of {n}: "
+                         f"{exc}") from exc
+
+
+def _refuse_sigma_less_banks(data: list[PatternData],
+                             weights: list[float] | None) -> None:
+    """A time-of-flight bank with no esd column, in a joint fit (T-5).
+
+    The banks' χ² are summed with unit weights, each point weighted by 1/σ²
+    from the file's propagated counting statistics: the default in GSAS-II and
+    FullProf (equal ``W_PAT``), each program's documented default being in
+    ``docs/practice.md`` ("Several time-of-flight banks in one fit").  So the inter-bank balance *is*
+    the σ column.  A bank without one falls back to √max(y, 1), which on
+    vanadium-normalised data is a number in the units the normalisation chose:
+    on the HRPD banks it moved the 30° bank's share of the Bragg weight from
+    about 1 % to 14-16 % (measured 2026-11-06).  One bank alone is
+    weighted the same way and is not refused: a single pattern's weights
+    scale its esds by one factor, the reduced χ², and rank nothing against
+    anything else.  A caller who passes ``weights`` has stated the balance and
+    is not refused either; the weights are recorded in provenance.
+    """
+    if weights is not None or len(data) < 2:
+        return
+    bare = [h for h, d in enumerate(data) if d.axis == "tof" and d.sigma is None]
+    if not bare:
+        return
+    raise ValueError(
+        f"JointRefinement.fit(): pattern"
+        f"{'' if len(bare) == 1 else 's'} {', '.join(str(h) for h in bare)} "
+        f"{'is a' if len(bare) == 1 else 'are'} time-of-flight bank"
+        f"{'' if len(bare) == 1 else 's'} with no esd column. A joint fit "
+        f"weights each point by 1/σ² and sums the banks' χ², so σ is what "
+        f"balances one bank against another; the √y fallback on normalised "
+        f"data would make that balance depend on how each bank was "
+        f"normalised rather than on the counts it holds. Read the bank with "
+        f"its esd column (a GSAS reader returns None when every esd is 0), or "
+        f"pass weights= to state the balance yourself.")
+
+
+_PATTERN_INDEX = re.compile(r"\bpattern([ .])(\d+)\b")
+_FIRST_CLAUSE = re.compile(r";\s|\.(?:\s|$)")
+
+
+def _refit_refusal_reason(exc: BaseException, keep: Sequence[int]) -> str:
+    """Why a leave-one-out refit was refused, in the caller's terms (#2018 round 6).
+
+    The refusal was raised over the shortened list, so its ``pattern N`` and
+    ``pattern.N.`` name the refit's patterns: each is mapped back through
+    ``keep`` to the caller's index.  Only the first clause is quoted (up to
+    the first ``;`` or sentence end): that is the reason; what follows is
+    advice addressed to a refit the caller does not run, and acting on it in
+    the caller's own fit would change a fit that ran.
+    """
+    text = str(exc).strip()
+    cut = _FIRST_CLAUSE.search(text)
+    if cut is not None:
+        text = text[:cut.start()]
+    return _PATTERN_INDEX.sub(
+        lambda m: f"pattern{m.group(1)}{keep[int(m.group(2))]}"
+        if int(m.group(2)) < len(keep) else m.group(0), text)
+
+
+def _declaration_of(sharing) -> Declaration:
+    """The :class:`Declaration` a table's :class:`SharingMap` was built from."""
+    return Declaration(per_pattern=list(sharing.per_histogram),
+                       shared=list(sharing.shared))
+
 
 def _globs(paths: "list[str] | str") -> list[str]:
     return [paths] if isinstance(paths, str) else list(paths)
+
+
+def _column_starts(mt, keep: list[int]) -> list[Structure]:
+    """Copies of the kept patterns' structures that a :class:`JointRefinement`
+    over those patterns reads as the joint answer.
+
+    Each copy holds a shared size in its own pattern's unit (WP-1131, T-5c),
+    but a constructor reads every start's shared size in the **column's**
+    unit and multiplies it by its pattern's factor.  Handed the copies as they
+    stand, it would scale them twice, then refuse them as starts that
+    disagree.  So each shared size is put back into the unit of the column
+    the new list will have: a bank's K/L whenever a bank is kept (D154), else
+    the first kept scan's.  Every copy gets the one value, its window and the
+    column's unit name, which the constructor renames per arm.
+    """
+    starts = [copy.deepcopy(mt.structures[h]) for h in keep]
+    paths = sorted(set().union(*(set(sc) for sc in mt.value_scales)))
+    if not paths:
+        return starts
+    ins = [mt.instruments[h] for h in keep]
+    factors = size_value_scales(starts[0], ins, mt.sharing)[0]
+    bank = any(getattr(i.source, "kind", None) == "neutron_tof" for i in ins)
+    for path in paths:
+        _, ip, term = path.split(".")
+        first = getattr(starts[0].phases[int(ip)], term)
+        f = factors.get(path, 1.0)
+        value, lo, hi = first.value / f, first.min / f, first.max / f
+        unit = BANK_SIZE_UNITS[term] if bank else first.unit
+        for start in starts:
+            param = getattr(start.phases[int(ip)], term)
+            param.min, param.max = -math.inf, math.inf
+            param.value = value
+            param.min, param.max = lo, hi
+            param.unit = unit
+    return starts
+
 
 class JointRefinement:
     """Joint Rietveld refinement of a shared structure against several patterns.
@@ -1763,11 +1934,13 @@ class JointRefinement:
     which parameters each pattern refines on its own (``per_pattern``), which
     are one value for every pattern (``shared``), which are held at the value
     the models carry (``held``) and which an equation computes
-    (``parametric``).  Undeclared, an ``instrument.`` path or a ``.scale`` is
-    per pattern and everything else is shared.  After :meth:`fit`, :attr:`fitted_structures`
+    (``parametric``).  Undeclared, an ``instrument.`` path, a ``.scale`` or a
+    phase's preferred orientation (``preferred_orientation.*``, ``texture.*``)
+    is per pattern and everything else is shared.  After :meth:`fit`,
+    :attr:`fitted_structures`
     and :attr:`fitted_instruments` hold the per-pattern refined models (their
-    shared parameters are identical; scale, background, zero and resolution
-    differ).
+    shared parameters are identical; scale, preferred orientation, background,
+    zero and resolution differ).
 
     ``structure`` may be a list, one per pattern (WP-1325): the same model
     with each pattern's own starting values, agreeing on every shared path
@@ -1831,12 +2004,12 @@ class JointRefinement:
         structure = starts[0] if isinstance(structure, Structure) else starts
         for start in {id(s): s for s in starts}.values():
             _judge_magnetic_groups(start)       # a caller's statement (issue #597)
-        for i, ins in enumerate(instruments):
-            # Same reason as ``Refinement.__init__``: MultiParameterTable is
-            # built on the next line and reaches for a wavelength a TOF bank
-            # does not carry.
-            require_two_theta(None, f"JointRefinement(), instrument "
-                                    f"{i} of {len(instruments)}", instrument=ins)
+        # No axis refusal here (T-5): ``MultiParameterTable`` registers a
+        # bank's own DIFC/DIFA/TZERO/DIFB and ``ProfileTOF`` rows, as the single
+        # table does.  The pair (this instrument against *this* pattern) is
+        # checked at :meth:`fit`, where the pattern exists, by
+        # :func:`~rietx.schemas.pattern.require_matched_axis` naming the
+        # pattern.
         self.mtable = MultiParameterTable(
             structure, instruments,
             sharing=SharingMap(per_histogram=list(declare.per_pattern),
@@ -1975,8 +2148,9 @@ class JointRefinement:
         # a shared row's window is what the solver holds: the **intersection**
         # of every pattern's own, each in the shared column's units (a size
         # cap is divided by that pattern's value scale, ``params/multi.py``'s
-        # column build).  Pattern 0's scale is 1, so the row's value and
-        # window are in the same units.  Stored bounds only, as the single fit
+        # column build).  The row's value is divided by pattern 0's
+        # (``column_scale``, D154), so value and window are in the column's
+        # units.  Stored bounds only, as the single fit
         # lists them: a stage's solver windows are not facts about the row.
         window: dict[str, tuple[float, float]] = {}
         for h, table in enumerate(mt.tables):
@@ -2015,7 +2189,8 @@ class JointRefinement:
                 rows.append(_parameter_row(
                     e, tie=tie, esd=esd.get(path), mode=mode,
                     blocked=blocked, reach=reach, owned=owned, origin=origin,
-                    carried=carried, path=path, lo=lo, hi=hi))
+                    carried=carried, path=path, lo=lo, hi=hi,
+                    value=e.value / mt._scale(h, e.path) if path == e.path else None))
         return rows
 
     # ------------------------------------------------------------------
@@ -2146,7 +2321,8 @@ class JointRefinement:
         joint table.  Bare globs match a pattern's own paths, in table order,
         and the group is tied in every pattern, each to its own source when
         the rows are per pattern: one equality group per pattern, never one
-        across them (that is ``declare=``).  Globs scoped to one pattern
+        across them (that is ``declare=``).  A bare glob matching different
+        rows in two patterns raises.  Globs scoped to one pattern
         (``pattern.<h>.…``) tie that pattern's alone.  The first match carries
         the freedom unless ``source`` names another.  Returns the targets.  An
         unknown literal path raises, whatever else the globs match, as
@@ -2171,8 +2347,21 @@ class JointRefinement:
         if not 0 <= h0 < self.n_patterns:
             raise ValueError(f"no pattern {h0} in this {self.n_patterns}-pattern fit")
         self.mtable._refuse_unknown_literals(globs)
-        matched = [e.path for e in self.mtable.tables[h0].entries
-                   if any(fnmatch.fnmatchcase(e.path, g) for g in bare)]
+        per_table = [[e.path for e in table.entries
+                      if any(fnmatch.fnmatchcase(e.path, g) for g in bare)]
+                     for table in self.mtable.tables]
+        matched = per_table[h0]
+        if not scoped:
+            # one pattern may lack a row another has (a preferred orientation
+            # only the plate declares), and pattern 0's list would leave the
+            # other's rows untied without a word
+            for h, mine in enumerate(per_table):
+                if odd := sorted(set(mine) ^ set(matched)):
+                    raise ValueError(
+                        f"{globs} matches different rows in pattern 0 and pattern "
+                        f"{h} ({odd[0]} is in one only), so it is not one group "
+                        "for every pattern; tie each pattern's own rows with "
+                        "globs scoped to it, 'pattern.<h>.…'")
         if not matched:
             raise ValueError(f"no parameter matches {globs}")
         src = source if source is not None else prefix + matched[0]
@@ -2332,8 +2521,20 @@ class JointRefinement:
             plan: RefinementPlan | PlanSpec | str = "mccusker_default",
             two_theta_limits=None, weights: list[float] | None = None,
             events=None, cancel=None, telemetry=None, label: str | None = None,
-            progress=None) -> RefinementResult:
+            progress=None, leave_one_out: bool = False) -> RefinementResult:
         """Run a staged joint refinement.
+
+        ``leave_one_out=True`` (T-5, off by default: it costs one refit per
+        pattern) refits the answer's free set without each pattern in
+        turn, from the answer, and reports how far each shared parameter moves
+        in units of its joint esd (``BANK_LEAVE_ONE_OUT``): which pattern the
+        joint answer compromises with (Fujioka et al. 2014's "compromises").
+        Each refit is capped, its events reach ``events`` and ``progress``
+        stamped ``refit="leave_one_out"``, and ``cancel`` stops it and the
+        ones after it, keeping the answer.  Refused at entry, before any
+        stage runs, on a parametric fit, with ``mode="pawley"``, and while a
+        tie or a variable of the caller's is declared: a refit carries none
+        of those.
 
         ``events``, ``cancel``, ``telemetry``, ``label`` and ``progress`` mean
         what they mean on :meth:`Refinement.fit <rietx.refine.Refinement.fit>`
@@ -2362,14 +2563,53 @@ class JointRefinement:
         no history.
 
         **No** ``stage_reports=``.  A rung would be one report per pattern
-        per stage, and a report build costs a fixed ~0.36 s (issue #245), so
-        the trajectory would multiply the solo tax by the pattern count.
-        WP-1335 owns that cost.  Until it lands, the stage trajectory of a
-        joint fit is its event log, and :meth:`report` builds the answer's
-        report per pattern.
+        per stage, and a report build's cost grows with the reflection count
+        on a large cell (WP-2347), so a rung per pattern multiplies it by the
+        pattern count.  WP-1335 owns that cost and is open.  Rungs are not
+        built and nothing is filed for them (settled 2026-11-23,
+        DESIGN-RULES Rule 5, Direction: nothing is built before a case needs
+        it); the option reopens when a user or an agent asks for a joint fit's
+        stage trajectory.  Until then the stage trajectory of a joint fit is its
+        event log, and :meth:`report` builds the answer's report per pattern.
         """
         check_mode(mode)
         _refuse_without_phases(self.mtable.structures[0], "refine_joint")
+        if leave_one_out:
+            # refused at entry, before any stage runs: the table knows it is
+            # parametric now, and a refit without one pattern cannot keep the
+            # coordinates an equation was resolved on
+            if self.mtable.parametric:
+                raise NotImplementedError(
+                    "leave_one_out=True is not built for a parametric joint fit: "
+                    "dropping a pattern changes the coordinates its equations "
+                    "were resolved on. Fit with leave_one_out=False")
+            # each refit is a Rietveld refit built from the structures, the
+            # instruments and the declaration: it carries neither a Pawley
+            # answer's intensities nor the caller's ties and variables, so
+            # either would be dropped without a word and the shifts read
+            # against another model
+            if mode == "pawley":
+                raise NotImplementedError(
+                    "leave_one_out=True is not built for mode='pawley': each "
+                    "refit is a Rietveld refit from the answer's structure and "
+                    "does not carry the answer's intensities, so its shifts would "
+                    "not be this fit's. Fit with leave_one_out=False")
+            own = sorted({*self.mtable.user_ties,
+                          *(q for t in self.mtable.tables for q in t._paths
+                            if q.startswith("vars."))})
+            if own:
+                raise NotImplementedError(
+                    "leave_one_out=True is not built for a joint fit with ties or "
+                    f"variables of the caller's ({', '.join(own[:4])}"
+                    f"{', …' if len(own) > 4 else ''}): each refit is built from "
+                    "the structures and the declaration and would drop them, so a "
+                    "tied row would stay put while its source moved. Fit with "
+                    "leave_one_out=False, or untie them first")
+            if self.n_patterns == 1:
+                warnings.warn(
+                    "leave_one_out=True does nothing for one pattern: there is no "
+                    "other pattern to compare it with, so no BANK_LEAVE_ONE_OUT "
+                    "row is written", UserWarning, stacklevel=2)
         # WP-2321: a Pawley phase beside Rietveld phases is wired for one
         # pattern; the joint path keys its Pawley block on the fit's mode
         mixed = sorted({ph.name for s in self.mtable.structures for ph in s.phases
@@ -2398,8 +2638,11 @@ class JointRefinement:
         # it is about.
         for i, (d, ins) in enumerate(zip(data, self.mtable.instruments,
                                          strict=True)):
-            require_two_theta(d, f"JointRefinement.fit(), pattern "
-                                 f"{i} of {n}", instrument=ins)
+            require_matched_axis(d, f"JointRefinement.fit(), pattern "
+                                    f"{i} of {n}", instrument=ins)
+        _refuse_sigma_less_banks(data, weights)
+        # whether each pattern's σ is the file's (``BANK_SIGMA_SUSPECT``)
+        self._sigma_measured = [d.sigma is not None for d in data]
         _refuse_joint_mode(self.mtable, mode)
         # the one crossing of the plan mirror (WP-1110, WP-2102): a preset
         # name, a ``PlanSpec`` or a plan, read as ``Refinement.fit`` reads it
@@ -2416,6 +2659,7 @@ class JointRefinement:
             raise ValueError("a plan with no stages refines nothing: every "
                              "stage is a group of parameters to free, so an "
                              "empty list frees none")
+        _refuse_one_window_across_axes(two_theta_limits, data)
         limits = _normalize_limits(two_theta_limits, n)
         # every pattern, since each has its own Rwp beside the pooled one
         for i, (d, lim) in enumerate(zip(data, limits, strict=True)):
@@ -2440,10 +2684,10 @@ class JointRefinement:
                           for d, lim in zip(data, limits, strict=True)]
                 stream.emit("fit_start", mode=mode,
                             stages=[s.name for s in plan.run_stages()],
-                            n_points=sum(len(d.two_theta) for d in data),
+                            n_points=sum(len(d.intensity) for d in data),
                             n_fitted=sum(fitted), n_patterns=n,
                             patterns=[{"pattern_index": h,
-                                         "n_points": len(d.two_theta),
+                                         "n_points": len(d.intensity),
                                          "n_fitted": fitted[h]}
                                         for h, d in enumerate(data)])
             try:
@@ -2468,6 +2712,10 @@ class JointRefinement:
                                                plan.phase_support_sigma,
                                                significance=significance,
                                                curves=curves)
+            if leave_one_out and n > 1:
+                self.result_ = self.result_.model_copy(update={
+                    "diagnostics": self.result_.diagnostics
+                    + self._leave_one_out(data, limits, weights, stream, cancel)})
             self._restart_from = self.result_
             self._answer = self._freeze_answer()
             if stream is not None:
@@ -2613,8 +2861,9 @@ class JointRefinement:
 
         The specimen has one crystallite size (WP-1131), and the report says
         it once.  Its microstructure block is the joint result's, read off the
-        shared column at pattern 0's wavelength, so every pattern's report
-        quotes the same size.  The separability caveat beside it is the
+        shared column (a bank's K/L in Å⁻¹ when a bank is listed, otherwise
+        pattern 0's wavelength; D154), so every pattern's report quotes the
+        same size.  The separability caveat beside it is the
         report's own, from this pattern's 2θ range.
 
         The background section reads this pattern's own absorption screen,
@@ -2812,12 +3061,13 @@ class JointRefinement:
         n_stages = len(stages)
         # what an earlier stage left free: the aperture lift's gate (WP-1955)
         refined_before: set[str] = set()
-        for index, (stage, ftol, shift_tol, window_tol) in enumerate(
+        for index, (stage, ftol, shift_tol, window_tol, lorentz_tol) in enumerate(
                 zip(stages, plan.stage_ftols(),
                     # only the LM driver runs the shift test (WP-2317 R6)
                     plan.stage_shift_tols() if self._solver == "lm"
                     else [None] * len(stages),
-                    plan.stage_window_tols(), strict=True), start=1):
+                    plan.stage_window_tols(), plan.stage_lorentz_window_tols(),
+                    strict=True), start=1):
             with self._abandon_on_cancel(cancel, stage.name, stage_results, stream):
                 freed = self.mtable.set_vary(stage.turn_on, True)
                 # what the glob matched and a hold refused (WP-1435): here only
@@ -2899,22 +3149,47 @@ class JointRefinement:
                     seeded.update(_seeded_values(
                         self.mtable,
                         self.mtable.seed_stephens(freed, stage.strain_seed)))
-                self.mtable.apply_to_models()
-                # the single-pattern runner's rule (``_run_stage``, #598): the
-                # moment frames follow the cell this stage starts from, and the
-                # compile reads the DOFs in the table's frames, not its own
-                self.mtable.reframe_moments()
                 previous = models
-                models = [
-                    compile_model(s, ins, d, mode=mode, two_theta_limits=lim,
-                                  moving_paths=set(tab.moving_paths),
-                                  restraint_weight_scale=stage.restraint_weight_scale,
-                                  window_area_tol=recorded_window_tol(window_tol),
-                                  orbit_split=split)
-                    for s, ins, d, lim, tab, split in zip(
-                        self.mtable.structures, self.mtable.instruments, data, limits,
-                        self.mtable.tables, orbit_splits, strict=True)]
-                self.mtable.push_moment_frames(models)
+                # the single runner's move (``_run_stage``, WP-2018 C12, ruled
+                # by the maintainer 2026-11-17): under LM a Stephens block
+                # that starts outside any pattern's cone, on that pattern's
+                # compiled reflections, moves onto the isotropic ray, the
+                # move recorded, and the stage compiles again from there
+                strain_moved: dict[str, float] = {}
+                while True:
+                    self.mtable.apply_to_models()
+                    # the single-pattern runner's rule (``_run_stage``, #598): the
+                    # moment frames follow the cell this stage starts from, and the
+                    # compile reads the DOFs in the table's frames, not its own
+                    self.mtable.reframe_moments()
+                    # one compiler per pattern, chosen by the (pattern,
+                    # instrument) pair at the single fit's one routing point
+                    # (``refine._compile_for``, T-5), so a bank compiles here as
+                    # it does there; ``lim`` is on each pattern's own axis
+                    models = [
+                        _compile_pattern(
+                            h, len(data), s, ins, d, mode=mode, limits=lim,
+                            moving_paths=set(tab.moving_paths),
+                            restraint_weight_scale=stage.restraint_weight_scale,
+                            window_area_tol=recorded_window_tol(window_tol),
+                            orbit_split=split, lorentz_window_tol=lorentz_tol)
+                        for h, (s, ins, d, lim, tab, split) in enumerate(zip(
+                            self.mtable.structures, self.mtable.instruments, data,
+                            limits, self.mtable.tables, orbit_splits,
+                            strict=True))]
+                    self.mtable.push_moment_frames(models)
+                    outside = ({h: [b.removesuffix(".microstrain") for b in
+                                    strain_cone_outside(m, tab, tab.x0())]
+                                for h, (m, tab) in enumerate(
+                                    zip(models, self.mtable.tables, strict=True))}
+                               if self._solver == "lm" and not strain_moved else {})
+                    moved = (self.mtable.move_stephens_onto_ray(
+                        outside, stage.strain_seed or STRAIN_SEED_PPM)
+                        if any(outside.values()) else {})
+                    if not moved:
+                        break
+                    strain_moved.update(moved)
+                    seeded.update(_seeded_values(self.mtable, list(moved)))
                 if mode == "pawley":
                     _seed_joint_pawley(models, previous)
                 pawley_start = ([None if m.pawley is None else m.pawley_x0()
@@ -3217,6 +3492,7 @@ class JointRefinement:
                     n_lapack_fallbacks=outcome.n_lapack_fallbacks,
                     ftol=ftol, window_area_tol=window_tol,
                     shift_over_esd_tol=shift_tol,
+                    shift_over_esd=outcome.shift_over_esd,
                     held=held, released=released,
                     held_reach={c: v for c, v in held_reach.items() if c in still},
                     scale_b_held=dict(scale_b_held),
@@ -3224,7 +3500,8 @@ class JointRefinement:
                     moment_flat_axes=kept_axes,
                     moment_turned=[b for b in kept_axes if b in moment_turned],
                     unknown_paths=unknown_paths, unreached_patterns=unreached,
-                    seeded=seeded, blocked_by_hold=blocked_by_hold, fixed=fixed,
+                    seeded=seeded, strain_start_moved=strain_moved,
+                    blocked_by_hold=blocked_by_hold, fixed=fixed,
                     moment_angle_tests=outcome.moment_angle_tests,
                     cell_reset=cell_reset, collapsed=restored,
                     window_loss=max(losses) if losses else None, rwp=rwp,
@@ -3287,11 +3564,12 @@ class JointRefinement:
             self.mtable.tables, self.mtable.split(outcome.theta), strict=True)]
         # each at the solve's orbit split, as the single runner's (WP-2052)
         fresh = [
-            compile_model(s, ins, d, mode="rietveld", two_theta_limits=lim,
-                          moving_paths=set(tab.moving_paths),
-                          restraint_weight_scale=old.restraint_weight_scale,
-                          window_area_tol=recorded_window_tol(window_tol),
-                          orbit_split=orbit_split_of(old))
+            _compile_for(s, ins, d, mode="rietveld", limits=lim,
+                         moving_paths=set(tab.moving_paths),
+                         restraint_weight_scale=old.restraint_weight_scale,
+                         window_area_tol=recorded_window_tol(window_tol),
+                         orbit_split=orbit_split_of(old),
+                         lorentz_window_tol=getattr(old, "lorentz_window_tol", None))
             for s, ins, d, lim, tab, old in zip(
                 self.mtable.structures, self.mtable.instruments, data, limits,
                 self.mtable.tables, models, strict=True)]
@@ -3344,10 +3622,10 @@ class JointRefinement:
                     freed=list(freed), n_free=len(self.mtable.free_paths),
                     free_paths=list(self.mtable.free_paths), held=list(held),
                     unknown_paths=list(unknown_paths),
-                    n_points=sum(len(m.tt) for m in models),
+                    n_points=sum(m.n_points for m in models),
                     index=index, n_stages=n_stages,
                     n_patterns=self.n_patterns,
-                    patterns=[{"pattern_index": h, "n_points": len(m.tt),
+                    patterns=[{"pattern_index": h, "n_points": m.n_points,
                                  "unreached": list(unreached.get(h, []))}
                                 for h, m in enumerate(models)],
                     **extra)
@@ -3367,7 +3645,7 @@ class JointRefinement:
         thetas = mt.split(outcome.theta)
         stderr = outcome.stderr_internal
         corr = outcome.correlation
-        n_data = [len(m.tt) for m in models]
+        n_data = [m.n_points for m in models]
         data_off = np.concatenate([[0], np.cumsum(n_data)]).astype(int)
 
         # each pattern's physical esds, then the one bound test ------------------
@@ -3541,6 +3819,15 @@ class JointRefinement:
                                             self._mu_r_skipped[h], values)
             if absorption is not None:
                 diags.extend(_absorption_diagnostics(absorption))
+            # a bank's own two statements (T-5), per pattern as in the single
+            # fit: µR at both ends of its window, and whether its channel width
+            # was applied.  Silent on a constant-wavelength pattern.
+            diags.extend(_tof_absorption_diagnostics(model))
+            diags.extend(_tof_intensity_basis_diagnostics(model))
+            if _is_tof(model) and n > 1:
+                # whether this bank's σ can carry the weight a joint fit gives it
+                diags.extend(tof_banks.sigma_suspect(
+                    h, model, y_calc, measured=self._sigma_measured[h]))
             # A joint fit's shared cell draws from every pattern, so a
             # capillary that could not express its eq (4) offsets folds them
             # into that one cell — the misreading WP-1073 exists to name, at its
@@ -3586,8 +3873,26 @@ class JointRefinement:
             # reads one pattern's diagnostics and must not have to know that
             # this one row lives somewhere else.
             moving_h = set(table.moving_paths)
-            diags.extend(_strain_flag_diagnostics(model, values, struct, moving_h))
-            diags.extend(_size_flag_diagnostics(model, values, struct, moving_h))
+            # which hold kept a still path (WP-2073): the answer stage's held
+            # columns cut to this pattern's own names, as the origin findings
+            # cut ``freed`` (``_joint_origin_findings``), and this pattern's
+            # table for the caller's hold
+            def own(names, prefix=f"pattern.{h}."):
+                return {_unscoped(q) for q in names
+                        if q.startswith(prefix) or not q.startswith("pattern.")}
+
+            stopped_h = _answer_stopped(stage_results)
+            if stopped_h is not None:
+                stopped_h = own(stopped_h)
+
+            def still_h(path, table=table, stopped=stopped_h,
+                        refined=own(_stages_freed(stage_results))):
+                return _still_case(path, table, stopped, refined)
+
+            diags.extend(_strain_flag_diagnostics(model, values, struct, moving_h,
+                                                  still=still_h))
+            diags.extend(_size_flag_diagnostics(model, values, struct, moving_h,
+                                                still=still_h))
             # The data-side width check (WP-1336), per pattern for the same
             # reason: its comparator is this instrument's fitted widths on this
             # pattern's channels, the one place a too-narrow declared profile
@@ -3618,8 +3923,11 @@ class JointRefinement:
             # the measurement's half only: support=None withholds the ratio,
             # which has no joint definition (DIAGNOSTIC_SCOPES says why)
             diags.extend(_data_support_diagnostics(None, model))
-            diags.extend(_low_angle_diagnostics(model, values, y_calc, stats,
-                                                ticks, tick_support))
+            if not _is_tof(model):
+                # reads the Caglioti profile a bank does not carry (the single
+                # fit's abstention, ``refine._build_result``)
+                diags.extend(_low_angle_diagnostics(model, values, y_calc, stats,
+                                                    ticks, tick_support))
             diags.extend(_air_scatter_undeclared_diagnostics(model, values,
                                                              y_calc, stats))
             # this pattern's copy of the structure against every restraint
@@ -3641,7 +3949,11 @@ class JointRefinement:
             per_pattern.append(PatternResult(
                 label=model.meta.get("label", "") or f"pattern{h}",
                 weight=float(weights[h]), statistics=stats,
-                two_theta=model.tt.tolist(), y_obs=model.y_obs.tolist(),
+                # this pattern's own abscissa, as a matched pair: a
+                # microsecond never reaches a member called ``two_theta``
+                two_theta=None if _is_tof(model) else model.grid.tolist(),
+                tof=model.grid.tolist() if _is_tof(model) else None,
+                y_obs=model.y_obs.tolist(),
                 y_calc=y_calc.tolist(), y_background=y_bkg.tolist(),
                 sigma=model.sigma.tolist(),
                 ticks=ticks, tick_hkl=tick_hkl,
@@ -3668,14 +3980,17 @@ class JointRefinement:
 
         # Pattern 0's physical esds, built once above the loop and read by
         # two consumers (WP-1131): the shared rows of ``_parameters``, and the
-        # microstructure block, which reads pattern 0 because its value scale
-        # is exactly 1.0.  With a correlation matrix this is a dense n x n, so
+        # microstructure block, which reads pattern 0's coefficients in its
+        # own unit.  With a correlation matrix this is a dense n x n, so
         # a second build here would double the cost for the same dict.
         esd_hist0 = per_esds[0] if per_esds else {}
         parameters = self._parameters(at_bounds, per_esds, answer_runaway,
                                       outcome.esd_inflation)
         diagnostics = list(opening_diags) + self._top_diagnostics(
             outcome, correlation_guard, top_bg, at_bounds, models)
+        # which bank determined what, and whether the banks agree (T-5, FIT)
+        diagnostics = diagnostics + self._bank_diagnostics(
+            models, outcome, weights, per_ycalc, per_ybkg)
         # what a parametric declaration did to each pattern's dependent that
         # no bound the solve saw could stop (WP-1325, FIT)
         diagnostics = diagnostics + _parametric_range_diagnostics(mt)
@@ -3839,7 +4154,8 @@ class JointRefinement:
             stages=stage_results, diagnostics=diagnostics, provenance=provenance,
             # top-level arrays mirror pattern 0 so .plot() and existing
             # consumers keep working; the real per-pattern data is in patterns.
-            two_theta=per_pattern[0].two_theta, y_obs=per_pattern[0].y_obs,
+            two_theta=per_pattern[0].two_theta, tof=per_pattern[0].tof,
+            y_obs=per_pattern[0].y_obs,
             y_calc=per_pattern[0].y_calc, y_background=per_pattern[0].y_background,
             sigma=per_pattern[0].sigma, ticks=per_pattern[0].ticks,
             radiation=per_pattern[0].radiation,
@@ -3851,10 +4167,10 @@ class JointRefinement:
             # restraint is the joint residual's, and each pattern's own
             # rows are in its PatternResult (WP-1995)
             restraints=per_pattern[0].restraints,
-            # WP-1131: one block per phase, read off **pattern 0** — the
-            # reference wavelength, whose value scale is exactly 1.0, so its
-            # coefficients *are* the shared column and the size behind them is
-            # the specimen's one number.  Reading any other pattern would
+            # WP-1131: one block per phase, read off **pattern 0**, its
+            # coefficients in its own unit at its own λ (a bank's K/L, or a
+            # scan's (180/π)·K·λ/L), so the size behind them is the
+            # specimen's one number whichever unit the column is in (D154).  Reading any other pattern would
             # give the same size from a different coefficient; reading none
             # would leave every joint fit reporting an empty list, which says
             # "no microstructure" about the fits this correction exists for.
@@ -3862,12 +4178,15 @@ class JointRefinement:
                 mt.structures[0], per_values[0],
                 wavelength=_longest_line_wavelength(models[0]),
                 esds=esd_hist0,
-                floors=per_floors[0]),
+                floors=per_floors[0], tof=_is_tof(models[0])),
             # each pattern's background screen, ``pattern.<h>.``-scoped, so
             # ``for_pattern`` hands a report its own (WP-1341); ``None``
             # where nothing was screened, the single fit's empty state
             identifiability=_joint_identifiability(
                 outcome, mt.free_paths, absorption_table, peak_table),
+            # every pattern's held package defaults, keyed as the rows
+            # above: ``pattern.<h>.`` for a pattern's own (WP-2369)
+            instrument_at_defaults=_joint_instrument_at_defaults(models, mt),
             # the declared coefficients in user units at the reference, read
             # off pattern 0's slice of the joint covariance (a coefficient
             # is shared, so its marginal is the joint one), and each equation with
@@ -4013,10 +4332,14 @@ class JointRefinement:
         for e in mt.tables[0].entries:
             if _row_shared(mt, e) and e.path in moving[0]:
                 sd = None if e.path in withheld[0] else esd0.get(e.path)
+                # pattern 0's copy over the column: 1 but for a shared size
+                # with a scan listed before a bank (D154)
+                s0 = mt.column_scale(e.path)
+                sd = None if sd is None else sd / s0
                 # the single fit's rule (``refine._uncorrected``, WP-2002 B4):
                 # the joint solve's own factor, read off its weighted residual
                 params.append(RefinedParameter(
-                    path=e.path, value=e.value, vary=e.vary, stderr=sd,
+                    path=e.path, value=e.value / s0, vary=e.vary, stderr=sd,
                     stderr_uncorrected=_uncorrected(sd, esd_inflation),
                     at_bound=(e.path in on_bound) if e.path in tested else None,
                     equations=equations.get(e.path, [])))
@@ -4033,6 +4356,137 @@ class JointRefinement:
                         equations=equations.get(row, [])))
         return params
 
+    def _leave_one_out(self, data, limits, weights, stream,
+                       cancel) -> list[Diagnostic]:
+        """``BANK_LEAVE_ONE_OUT``: each pattern's pull on the shared answer.
+
+        One refit per pattern, of the others, from the joint answer (every
+        table holds it), freeing the answer's free set with each per-pattern
+        row re-addressed to its pattern's new index; ``telemetry=False``, an
+        internal trial.  A shared parameter's shift is read in units of its
+        joint esd.  Each refit is one stage, no closing stage, capped at
+        ``tof_banks.LEAVE_ONE_OUT_MAX_ITER``; its
+        events go to ``stream`` stamped ``refit="leave_one_out"`` and
+        ``left_out``, the dropped pattern's index; ``cancel`` stops it and
+        every refit after it, keeping the answer, each such pattern's row
+        saying so.  A refit that stops short of convergence (its cap, or a
+        divergence) settles nothing: the row
+        carries ``value=None`` and says so, its shifts quoted as where it
+        stopped (#2018 round 2).
+        """
+        res = self.result_
+        mt = self.mtable
+        shared = list(mt.free_paths[:mt.n_shared])
+        esd = {p.path: p.stderr for p in res.parameters}
+        value = {p.path: p.value for p in res.parameters}
+        n = mt.n_patterns
+        out: list[Diagnostic] = []
+        for drop in range(n):
+            keep = [h for h in range(n) if h != drop]
+            index = {h: i for i, h in enumerate(keep)}
+            turn_on = list(shared)
+            for p in mt.free_paths[mt.n_shared:]:
+                _, h, rest = p.split(".", 2)
+                if int(h) != drop:
+                    turn_on.append(f"pattern.{index[int(h)]}.{rest}")
+            sub = JointRefinement(
+                _column_starts(mt, keep),
+                [copy.deepcopy(mt.instruments[h]) for h in keep],
+                declare=_declaration_of(mt.sharing), backend=self._backend, solver=self._solver)
+            plan = RefinementPlan(stages=[Stage(
+                "leave_one_out", turn_on, max_iter=tof_banks.LEAVE_ONE_OUT_MAX_ITER)],
+                closing_window_tol=None)
+            cancelled = Diagnostic(
+                level="info", code="BANK_LEAVE_ONE_OUT", where=[f"pattern.{drop}"],
+                message=f"Without pattern {drop} the refit was cancelled: no shift read.")
+            if cancel is not None and cancel.is_set():
+                out.append(cancelled)
+                continue
+            try:
+                r = sub.fit([data[h] for h in keep], plan=plan,
+                            two_theta_limits=[limits[h] for h in keep],
+                            weights=[weights[h] for h in keep],
+                            events=None if stream is None else _SeriesStream(
+                                stream, refit="leave_one_out", left_out=drop),
+                            cancel=cancel, telemetry=False)
+            except RefinementCancelled:
+                out.append(cancelled)
+                continue
+            except (ValueError, NotImplementedError) as exc:
+                out.append(Diagnostic(
+                    level="info", code="BANK_LEAVE_ONE_OUT", where=[f"pattern.{drop}"],
+                    message=(f"Without pattern {drop} the refit did not run, so no "
+                             f"shift is read: {_refit_refusal_reason(exc, keep)}. "
+                             f"That refusal is the refit's alone; this fit's own "
+                             f"answer stands.")))
+                continue
+            shifts = []
+            refined = {q.path for q in r.parameters}
+            held = []
+            for p in shared:
+                e = esd.get(p)
+                if not e:
+                    continue
+                if p not in refined:
+                    # the refit held it: a phase seen only in the dropped
+                    # pattern is unseen there, and its rows are left out of
+                    # the result (WP-1301, WP-1999).  No shift to read.
+                    held.append(p)
+                    continue
+                # the refit's column may be in another unit (a list without
+                # its bank, or a scan list with a new first λ): read both at
+                # the first kept pattern's coefficient, then in this column
+                to_ours = sub.mtable.column_scale(p) / mt._scale(keep[0], p)
+                shifts.append(((r.parameter(p).value * to_ours - value[p]) / e, p))
+            shifts.sort(key=lambda t: -abs(t[0]))
+            read = ", ".join(f"{p} {z:+.2g}σ" for z, p in shifts[:4])
+            unread = (f" Held without pattern {drop}, so no shift is read: "
+                      f"{', '.join(held)}." if held else "")
+            n_eval = sum(s.n_iterations for s in r.stages)
+            cap = tof_banks.refit_cap()
+            ran = (f"joint esds; refit {r.status}, "
+                   f"{n_eval} evaluation{'' if n_eval == 1 else 's'}, cap "
+                   f"{cap} evaluation{'' if cap == 1 else 's'}")
+            if r.status != "converged":
+                # a refit stopped short of its minimum (the cap, or a
+                # divergence) settles nothing: its shift follows where it
+                # stopped, so it is no reading of the pull
+                out.append(Diagnostic(
+                    level="info", code="BANK_LEAVE_ONE_OUT", where=[f"pattern.{drop}"],
+                    value=None,
+                    message=(f"Without pattern {drop} the refit settled nothing: "
+                             f"it stopped at {read or 'no shared shift'} ({ran})."
+                             + unread)))
+                continue
+            worst = abs(shifts[0][0]) if shifts else None
+            out.append(Diagnostic(
+                level="info", code="BANK_LEAVE_ONE_OUT", where=[f"pattern.{drop}"],
+                value=worst,
+                message=((f"Without pattern {drop}, the shared parameters move by "
+                          + read + f" ({ran}). A shift of several σ "
+                          f"names the pattern the joint answer compromises with."
+                          if shifts else
+                          f"Without pattern {drop} no shared parameter moved to "
+                          f"read a shift from ({ran}).") + unread)))
+        return out
+
+    def _bank_diagnostics(self, models, outcome, weights, per_ycalc,
+                          per_ybkg) -> list[Diagnostic]:
+        """The joint statements about banks (``report.tof_banks``), T-5.
+
+        Raised when the list holds a time-of-flight bank and at least two
+        patterns; a constant-wavelength joint fit gets none of them.
+        """
+        if len(models) < 2 or not any(_is_tof(m) for m in models):
+            return []
+        mt = self.mtable
+        n_free = [mt.n_shared + len(mt.per_hist_paths[h]) for h in range(len(models))]
+        return (tof_banks.weight_shares(models, mt, per_ycalc, per_ybkg,
+                                        outcome.jac, weights)
+                + tof_banks.misfit_above_others(models, per_ycalc, per_ybkg, n_free,
+                                             weights)
+                + tof_banks.reference_not_highest(models, mt))
+
     def _top_diagnostics(self, outcome, correlation_guard, bg_scoped,
                          at_bounds, models) -> list[Diagnostic]:
         mt = self.mtable
@@ -4047,7 +4501,8 @@ class JointRefinement:
         report.large_biso = _large_biso_once(mt, models)
         report.negative_biso = _specimen_once(mt, models, check_biso_negative)
         report.nonpositive_strain = _stephens_once(mt, models)
-        report.nonpositive_texture = _texture_once(mt, models)
+        report.nonpositive_texture = _specimen_once(
+            mt, models, check_texture_positive)
         report.nonpositive_peak_width = _first_per_path(
             mt, models, check_peak_width_positive)
         if outcome.correlation is not None and len(free) > 1:
@@ -4128,11 +4583,15 @@ def _refuse_restart_shape(result: RefinementResult, n: int,
     if "two_theta_limits" in kw or len(data) != n:
         return  # the caller's limits, or fit()'s refusal of the data
     for h, (hist, d) in enumerate(zip(result.patterns, data, strict=True)):
-        kept = len(hist.two_theta)
+        # a bank's result carries ``tof`` and no ``two_theta``: read the
+        # abscissa it has, and print the range in its own unit
+        x = hist.x()
+        kept = len(x)
         if kept and kept < int(d.in_range_mask().sum()):
+            unit = "µs" if hist.axis == "tof" else "deg 2θ"
             raise ValueError(
                 f"result= fitted pattern {h} on {kept} channels, "
-                f"{hist.two_theta[0]:g}-{hist.two_theta[-1]:g} deg 2θ, and this "
+                f"{x[0]:g}-{x[-1]:g} {unit}, and this "
                 "pattern has more: a result keeps its weights but not its "
                 "two_theta_limits, so pass the ones it was fitted with")
 
@@ -4323,16 +4782,49 @@ def _specimen_path(mtable, h: int, path: str) -> str:
     finding names its site (``phases.0.atoms.1``), which is no table entry:
     the site is the pattern's own when **any** entry that moves it is
     (``adp.k`` is the column a joint fit frees, ``u11`` only its follower).
+    A texture finding names its block (``phases.0.texture``) the same way, and
+    the entries that move it are the block's coefficients.
     """
-    if not _ADP_SITE.fullmatch(path):
+    if _ADP_SITE.fullmatch(path):
+        moved = [f"{path}.{leaf}" for leaf in _ADP_LEAVES]
+    elif _TEXTURE_BLOCK.fullmatch(path):
+        moved = [e.path for e in mtable.tables[h].entries
+                 if e.path.startswith(f"{path}.")]
+    else:
         return mtable._canonical(h, path)
-    shared = all(mtable.sharing.is_shared(f"{path}.{leaf}")
-                 for leaf in _ADP_LEAVES)
+    shared = all(mtable.sharing.is_shared(q) for q in moved)
     return path if shared else f"pattern.{h}.{path}"
 
 
 #: an ADP finding's subject: a site, not an entry
 _ADP_SITE = re.compile(r"phases\.\d+\.atoms\.\d+")
+#: a texture finding's subject: a phase's block, not a coefficient
+_TEXTURE_BLOCK = re.compile(r"phases\.\d+\.texture")
+
+
+def _joint_instrument_at_defaults(models, mtable) -> dict[str, float | str]:
+    """Each pattern's held package defaults, as the joint result spells them.
+
+    :func:`~rietx.refine._instrument_at_defaults` asked of each pattern's own
+    model and table, since each pattern has its own instrument (WP-2369,
+    #1409 item 6).  A per-pattern row is ``pattern.h.``-scoped and a shared
+    one bare, listed once, by the first pattern whose table holds it: a held
+    shared row need not be in pattern 0's table (a Kα2 weight declared shared
+    where pattern 0 has one line), and reading pattern 0 alone dropped it.
+    The geometry is no table entry, so no declaration can share it, and its
+    key is always scoped.  :meth:`RefinementResult.for_pattern` hands
+    pattern ``h`` its own keys, unscoped.
+    """
+    out: dict[str, float | str] = {}
+    for h, (model, table) in enumerate(zip(models, mtable.tables, strict=True)):
+        entries = {e.path: e for e in table.entries}
+        for path, value in _instrument_at_defaults(model, table).items():
+            entry = entries.get(path)
+            if entry is not None and _row_shared(mtable, entry):
+                out.setdefault(path, value)
+            else:
+                out[f"pattern.{h}.{path}"] = value
+    return out
 
 
 def _specimen_once(mtable, models, check) -> list[GuardFinding]:
@@ -4468,23 +4960,9 @@ def _stephens_once(mtable, models) -> list[GuardFinding]:
     return list(seen.values())
 
 
-def _texture_once(mtable, models) -> list[GuardFinding]:
-    """``TEXTURE_NOT_POSITIVE`` for the joint fit, one per phase (WP-1960).
-
-    :func:`_stephens_once`'s shape: the coefficients are shared, each
-    pattern samples them at its own ψ, and a phase is named from the first
-    pattern where P leaves the physical set.
-    """
-    seen: dict[tuple[str, ...], GuardFinding] = {}
-    for table, model in zip(mtable.tables, models, strict=True):
-        for finding in check_texture_positive(table, model):
-            seen.setdefault(tuple(finding.paths), finding)
-    return list(seen.values())
-
-
 def _first_per_path(mtable, models, check) -> list[GuardFinding]:
     """``check(table, model)`` on every pattern, one finding per path tuple:
-    :func:`_texture_once`'s shape for a guard that reads the compile."""
+    :func:`_stephens_once`'s shape for a guard that reads the compile."""
     seen: dict[tuple[str, ...], GuardFinding] = {}
     for table, model in zip(mtable.tables, models, strict=True):
         for finding in check(table, model):
@@ -4514,6 +4992,8 @@ def _size_sharing_diagnostics(mtable) -> list[Diagnostic]:
     scales = getattr(mtable, "value_scales", None)
     if not scales or not any(scales):
         return []
+    if any(ins.source.kind == "neutron_tof" for ins in mtable.instruments):
+        return _size_unit_diagnostics(mtable, scales)
     lams = [_longest_wavelength(ins) for ins in mtable.instruments]
     out: list[Diagnostic] = []
     ref = lams[0]
@@ -4612,6 +5092,43 @@ def _peak_equation_sharing_diagnostics(mtable) -> list[Diagnostic]:
                 + ", ".join(f'"{prefix}.{n}"' for n in names) + "]). "
                 "A term that reads no λ, such as a strain's tan(theta), can "
                 "stay shared."),
+        ))
+    return out
+
+
+def _size_unit_diagnostics(mtable, scales) -> list[Diagnostic]:
+    """``SIZE_NORMALISED_ACROSS_WAVELENGTHS`` on a list holding a bank (T-5c).
+
+    The same statement in each pattern's own unit: K/L in Å⁻¹ on a bank,
+    (180/π)·K·λ/L in degrees on a scan (``params.multi.size_unit``)."""
+    out: list[Diagnostic] = []
+    units = ["Å⁻¹" if ins.source.kind == "neutron_tof"
+             else f"deg at λ = {_longest_wavelength(ins):.5g} Å"
+             for ins in mtable.instruments]
+    for path in sorted(set().union(*(set(sc) for sc in scales))):
+        values = [t.entries[t._paths[path]].value for t in mtable.tables
+                  if path in t._paths]
+        if not any(v != 0.0 for v in values):
+            continue
+        factors = [sc.get(path, 1.0) for sc in scales]
+        square = path.rsplit(".", 1)[-1].startswith("gauss")
+        out.append(Diagnostic(
+            level="info", code="SIZE_NORMALISED_ACROSS_WAVELENGTHS",
+            where=[path], value=float(max(factors) / min(factors)),
+            message=(
+                f"{path} is one specimen size held in each pattern's own unit: "
+                f"K/L in Å⁻¹ on a time-of-flight bank, (180/π)·K·λ/L on a scan. "
+                f"The shared column is a bank's (Å⁻¹"
+                f"{', squared' if square else ''}), whatever the list order; "
+                f"each pattern carries "
+                f"{', '.join(f'{f:.4g}' for f in factors)}× it: "
+                + ", ".join(f"{v:.6g} ({u})" for v, u in zip(values, units, strict=True))
+                + "."),
+            suggestion=(
+                "Read the size off the result's microstructure block. To refine "
+                "an independent size per pattern, use "
+                'Declaration(per_pattern=["phases.*.lor_size", '
+                '"phases.*.gauss_size"]).'),
         ))
     return out
 

@@ -21,6 +21,7 @@ from tests.test_gui_inventory_browser import (  # noqa: E402
     _edit_a_value,
     _frames,
     _open,
+    _run_answered,
     _serve,
     _wait_idle,
     browser,  # noqa: F401 - the shared fixture
@@ -53,7 +54,7 @@ def served(tmp_path_factory):
     httpd, client = _serve(tmp_path_factory, "refine", phases=1, region=False,
                            fit={"kind": "fit"})
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -247,7 +248,8 @@ def test_the_next_run_need_not_wait_for_the_words(browser, served):  # noqa: F81
     page = _open(browser, url)
     try:
         refine = page.locator("button.refine")
-        refine.click()
+        with _run_answered(page):
+            refine.click()
         _wait_idle(client)
         # idle and perhaps still saying Refining…: the button takes a press
         playwright.sync_api.expect(refine).to_be_enabled(timeout=400)

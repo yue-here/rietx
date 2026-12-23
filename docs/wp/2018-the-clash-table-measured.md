@@ -1,6 +1,6 @@
 # WP-2018 — The clash table: actions that read or move the same parameter, measured both ways
 
-Milestone: generality · Status: 🔄 2026-12-22 — the corundum seed row restated after a red nightly (PR #2459); follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; groups (1), (2), (3) and the Q6 half of (6) are open PRs #2268-#2271; C35 and the ramp halves of C3 and C18 wait on WP-2003's series harness
+Milestone: generality · Status: 🔄 2026-12-22 — the corundum seed row restated after a red nightly (PR #2459); follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; of PRs #2268-#2271, which carry groups (1), (2), (3) and the Q6 half of (6), #2270 and #2271 are merged and #2268 and #2269 open; C35 and the ramp halves of C3 and C18 wait on WP-2003's series harness
 Track: The audits
 Depends on: —
 Priority: P3 2026-10-20 — split from WP-2002 by the maintainer; 38 candidate pairs found and none measured, and one past clash (WP-1320) changed a design
@@ -472,6 +472,8 @@ outside the regime from both starts, and both agree); both corundum answers conv
 *Superseded in part, 2026-12-22.* From c = 0 corundum does not always reach the ceiling.
 Rounding picks between that answer and the off one, and zincite's turned-over answer exists
 too, reached from τ = 0.3. The handover entry of that date has the mechanism and the counts.
+Since WP-2412 (the same day) the start at 0 reaches the off answer on corundum too, so C20's seed
+is no longer load-bearing there.
 
 **C21, extinction and roughness free together** (`extinction_roughness.py`; macOS arm64,
 `[dev]`). The same five protocols (no closing stage) with neither correction, primary
@@ -883,7 +885,7 @@ of 2026-12-09 gives each answer's grounds.
    suggestion to stop telling an LM fit to switch to LM; (c) put an infeasible start back on
    the isotropic ray (as `seed_stephens` does for a zero block, and as the `*_seeded` arms show
    holds the cone), which changes a caller's starting values and so is a default flip?
-   *Answer.* Settled by Claude (2026-11-16): a clash, and (b) the suggestion is fixed. Ruled by the maintainer (2026-11-17): (c) the start moves onto the isotropic ray, and the move is recorded.
+   *Answer.* Settled by Claude (2026-11-16): a clash, and (b) the suggestion is fixed. Ruled by the maintainer (2026-11-17): (c) the start moves onto the isotropic ray, and the move is recorded. The ruling names no magnitude on that ray; that part is settled by Claude (2026-12-22, handover log).
 8. **C2.** On the trace the hold acts inside the interval's refits and narrows the upper end
    by 0.56 esd (14 % of the width), and that end sits on a step the hold made rather than a
    crossing of the cut. On cpd-1a's corundum (1.15 wt % weighed) no refit holds anything
@@ -1005,6 +1007,46 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 - `docs/milestones/generality.md`, the plan review's clash-table requirement.
 
 ## Handover log
+
+- **2026-12-22 (PR #2271 merged, docs only)** — A fit no longer calls a moment's azimuth fixed
+  by symmetry where the powder average simply cannot see it. The Q6 half of group (6) is on
+  `main` (`bc30dd5f6`, reviewed at `0df0c55ac`, all seven earlier findings fixed).
+  - *Ran on the merged tree `dfa15b62f`.* CI green. The slow tests of 31 files covering
+    magnetism, distortion modes and joint fits, on Windows: exit 0. `ruff`, `audit_delta` (0 new
+    at `unaudited`) and `reader_output` clean.
+  - *Follow-ups, on the PR for Mike:* `reference/magnetic.md` still says a passing angle "is named
+    by `MOMENT_ANGLE_STATIONARY`"; a second free column on a fired angle, and an untied angle that
+    also moves another site, stay as they are.
+  - *#2312 is not merged.* Its review (2026-12-22) found that `magnetic_width_rungs` reads
+    `free_paths`, so a width driven by a variable counts as held, and that `freed_between` misses a
+    path refined, fixed and freed again. It takes #2271 and #2495 first.
+- **2026-12-22 (later)** (Yue's answers, docs only) — Yue approved three of Mike's PRs ("go on
+  all"): #2269's audit row for the moved Stephens start, dated 2026-12-22; #2271's stored field
+  `MomentAngleTest.flat_rotation`; and #2312's removal of `MAGNETIC_WIDTH_MOVED_MOMENT` and
+  `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT`, both shipped in 1.14.0. The approvals cover those
+  choices, and each PR still takes its review and gate. The question whether the distortion-mode
+  block test charges ΔBIC for held columns (Q14's third path) was posted to Mike on #1075 the
+  same day.
+- **2026-12-22** (decision funnel, PR #2468, a ghostshift runner, docs only) — Where a caller's impossible
+  anisotropic-strain start is moved to is settled as PR #2269 builds it: the stage's own
+  `strain_seed`, and `STRAIN_SEED_PPM` (1000 ppm) where the stage names none. The PR still waits
+  on Yue's dated approval of its audit row.
+  - **Settled by Claude under DESIGN-RULES Rule 5 *Convention***: the same seed already serves a
+    block that starts at zero. A blind `decision-check` agent picked the same, a clear call.
+    What decides it: an isotropic magnitude can be close to nothing (brucite's fitted isotropic
+    strain is 0.35 ppm, `_audit.py`), and there the width's square root has unbounded slope. Alternatives: that
+    magnitude; the nearest allowed point and a refusal, both excluded by the 2026-11-17 ruling.
+  - *Not settled here:* the row `StageResult.strain_start_moved` is a tier-3 action, so
+    `CONTRIBUTING.md` § A heuristic needs its tier keeps its date for Yue. The 2026-11-17 ruling
+    covers the move and names no magnitude.
+  - *For #2269 before it merges.* The row's grounds call it the ruling of exactly this action;
+    they should say that Claude settled the magnitude. The `STRAIN_SEED_PPM` row and comment
+    describe an all-zero block only, and should name this second use. The brucite result (0 of 43
+    reflections at a negative variance, 19 before) used the plan's 800 ppm stage seed; the
+    1000 ppm fallback is tested on a synthetic case alone.
+
+- **2026-12-22** — #2270 (Q8, the profile interval's refits), approved by Yue, lands in the
+  stack on PR #2410.
 
 - **2026-12-22** — The nightly's one failing slow test is repaired, and the reason it differed
   between machines is known. On one corundum pattern the Pitschke surface-roughness correction

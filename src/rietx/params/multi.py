@@ -4,9 +4,10 @@ A joint refinement fits one **shared** :class:`~rietx.schemas.structure.Structur
 against several patterns, each measured on its **own**
 :class:`~rietx.schemas.instrument.Instrument` (different wavelength, geometry,
 resolution, background).  Physically the split is instrument-vs-sample: the
-crystal (cell, coordinates, occupancies, ADPs, size/strain, extinction, texture)
-is one object seen by every pattern, while the instrument and the per-pattern
-scale (incident flux × illuminated volume) differ.
+crystal (cell, coordinates, occupancies, ADPs, size/strain, extinction)
+is one object seen by every pattern, while the instrument, the per-pattern
+scale (incident flux × illuminated volume) and the preferred orientation (how
+the powder sits in its holder) differ.
 
 :class:`MultiParameterTable` owns one ordinary :class:`ParameterTable` per
 pattern — so each keeps its crystal-system cell ties, Wyckoff DOFs and
@@ -30,6 +31,7 @@ from __future__ import annotations
 import copy
 import fnmatch
 import math
+import re
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -39,7 +41,7 @@ from ..schemas.common import Parameter, refuse_retired_scope
 from ..schemas.instrument import Instrument
 from ..schemas.parametric import CoordinateTable, ParametricEquation
 from ..schemas.params import TieSpec
-from ..schemas.structure import Phase, Structure
+from ..schemas.structure import BANK_SIZE_UNITS, SCAN_SIZE_UNITS, Phase, Structure
 from .expression import RESERVED, Expression, ExpressionError, names_in
 from .parametric import (
     GlobExpansion,
@@ -77,8 +79,8 @@ def _unscoped(path: str) -> str:
 #: WP-1131 found wrong with the sharing map, written as data so a new size term
 #: joins it in one line.  ``lor_size`` is a FWHM coefficient and goes as λ
 #: (Scherrer, ``(180/π)·K·λ/L``); ``gauss_size`` is a *variance* coefficient and
-#: goes as λ².  Everything else a phase carries — strain (both), Stephens Λ(hkl),
-#: extinction, texture, cell, coordinates, ADPs — is λ-free and stays shared as
+#: goes as λ².  Everything else a phase shares — strain (both), Stephens Λ(hkl),
+#: extinction, cell, coordinates, ADPs — is λ-free and stays shared as
 #: it always was, which is what makes the strain control of WP-1131 § Finding 2
 #: bit-identical across this change.
 #: ``magnetic_lor_size`` (WP-1343) joins in that one line and carries λ¹ for
@@ -118,9 +120,215 @@ def _longest_wavelength(instrument: Instrument) -> float | None:
     package attributes a coefficient to the longest line, so a Kα2 offset can
     never move an attribution on its own.
     """
-    lams = [line.wavelength.value for line in instrument.source.lines
+    # a time-of-flight bank declares no line (T-5): every d is measured at its
+    # own λ = 2d·sinθ_bank, so the bank has no wavelength to normalise by
+    lams = [line.wavelength.value
+            for line in getattr(instrument.source, "lines", None) or ()
             if line.wavelength.value > 0.0]
     return max(lams) if lams else None
+
+
+#: The bank calibration term whose scale is the cell's: TOF = DIFC·d + …,
+#: so DIFC·(1 + ε) against d/(1 + ε) leaves every DIFC·d position unchanged.
+DIFC_PATH = "instrument.source.difc"
+
+
+def _is_cell_length(path: str) -> bool:
+    return ".cell." in path and path.rsplit(".", 1)[-1] in ("a", "b", "c")
+
+
+def _metric_paths(k: int) -> tuple[str, str]:
+    """The path prefixes that set phase ``k``'s d scale: its cell, or a parent's."""
+    return (f"phases.{k}.cell.", f"phases.{k}.parent_cell.")
+
+
+def _moves_d_scale(tail: str) -> bool:
+    """Whether the unscoped path ``tail`` moves a phase's d scale: a length of
+    its cell, or any row of a parent cell it is derived from."""
+    parts = tail.split(".")
+    if len(parts) < 4 or parts[0] != "phases":
+        return False
+    return parts[2] == "parent_cell" or (parts[2] == "cell" and _is_cell_length(tail))
+
+
+def _metric_free(free: set[str], h: int, k: int) -> bool:
+    """Whether a free column moves phase ``k``'s d scale in pattern ``h``.
+
+    A shared column arrives bare and moves it in every pattern; a
+    per-pattern one arrives as ``pattern.{h}.…`` and moves it in that one only.
+    """
+    prefixes = _metric_paths(k)
+    scoped = f"pattern.{h}."
+    for p in free:
+        if p.startswith("pattern.") and not p.startswith(scoped):
+            continue
+        tail = _unscoped(p)
+        if tail.startswith(prefixes) and _moves_d_scale(tail):
+            return True
+    return False
+
+
+def _metric_held(table: ParameterTable, k: int) -> bool:
+    """Whether phase ``k``'s cell lengths are **held** in ``table``: its d scale is known.
+
+    Every cell-length row is fixed, and none is set from outside the cell: a
+    tie to anything but the phase's own cell (a cubic b ← a stays inside it),
+    or a derived block's output (a parent cell, a formula), leaves the scale to
+    something else, which this function does not chase and so does not count.
+    """
+    own = f"phases.{k}.cell."
+    derived = {p for block in table.derived for p in block.outputs}
+    rows = [e for e in table.entries
+            if e.path.startswith(own) and _is_cell_length(e.path)]
+    if not rows:
+        return False
+    for e in rows:
+        if e.vary or e.path in derived:
+            return False
+        if e.tie is not None and not all(src.startswith(own) for src, _ in e.tie.terms):
+            return False
+    return True
+
+
+def _present(mtable: "MultiParameterTable", free: set[str], h: int, k: int) -> bool:
+    """Whether phase ``k`` contributes to pattern ``h``: a non-zero or a free scale.
+
+    A joint fit of a standard and a sample lists every phase in every
+    pattern and holds the absent one's scale at zero.
+    """
+    phase = mtable.structures[h].phases[k]
+    return (phase.scale.value != 0.0 or f"pattern.{h}.phases.{k}.scale" in free
+            or f"phases.{k}.scale" in free)
+
+
+def check_calibration_freedom(mtable: "MultiParameterTable",
+                              combined_paths: list[str], *,
+                              cell_shared: bool = True) -> None:
+    """Refuse a bank DIFC free when nothing in the fit holds its d scale (T-5b).
+
+    The time-of-flight form of :func:`~rietx.params.vector.check_wavelength_freedom`.
+    A bank measures TOF = DIFC·d + DIFA·d² + TZERO + DIFB/d, so on one bank
+    DIFC and the d scale of every phase it sees enter as one product:
+    DIFC·(1 + ε) against d/(1 + ε) leaves every position unchanged.  The scale
+    is **pinned** in a bank by anything there whose d spacings are known:
+
+    * a held DIFC, or
+    * a phase present in the bank whose cell is held (a certified standard),
+      whose peaks then measure the DIFC, as in a single-bank calibration.
+
+    A free cell shared across patterns carries a pinned scale to every bank
+    that phase appears in, and that bank's DIFC is then measurable against it.
+    A constant-wavelength scan pins the phases it sees, because
+    ``check_wavelength_freedom`` guarantees a held λ whenever the list has one.
+
+    **The rule:** link each bank's DIFC to the free cell of every phase present
+    in it (one DIFC column when the DIFC is shared, one cell column per phase
+    when the cell is shared, else per pattern).  A set of linked columns that
+    reaches no pinned bank and no scan can be scaled together, DIFCs by
+    1/(1 + ε) and cells by 1 + ε, with every position unchanged: an exactly
+    flat direction, refused by name.  Any other free DIFC is a measurement.
+
+    Across N banks of one specimen sharing one cell, with no standard, this is
+    the N − 1 rule: "allowing all diffractometer constants, except that of the
+    highest-angle detectors, to vary simultaneously with the lattice
+    parameters" (McCusker et al. 1999, *J. Appl. Cryst.* 32, 36, p. 45).  With
+    a standard's cell held, every DIFC of a bank that sees the standard is
+    free to refine beside a sample's free cell, the standard-plus-sample joint
+    fit.  DIFA and DIFB break the flat direction only through the curvature of
+    the calibration, which is the near-flat direction this rule exists to keep
+    out of an answer, so only DIFC is counted; TZERO is an offset and no scale,
+    and every bank may free one.  A phase whose cell is set by a tie or a
+    derived block is neither a pin nor a link here.
+    """
+    kinds = [ins.source.kind for ins in mtable.instruments]
+    banks = [h for h, k in enumerate(kinds) if k == "neutron_tof"]
+    if not banks:
+        return
+    free = set(combined_paths)
+    # what ``_metric_free`` counts below: a free cell length, or a free parent
+    # cell, which moves a subgroup phase's d scale as its own cell would
+    if not any(_moves_d_scale(_unscoped(p)) for p in combined_paths):
+        return
+    difc_shared = mtable.sharing.is_shared(DIFC_PATH)
+
+    def difc_free(h: int) -> bool:
+        return (DIFC_PATH in free and difc_shared) or f"pattern.{h}.{DIFC_PATH}" in free
+
+    free_banks = [h for h in banks if difc_free(h)]
+    if not free_banks:
+        return
+
+    parent: dict[tuple, tuple] = {}
+
+    def find(x: tuple) -> tuple:
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a: tuple, b: tuple) -> None:
+        parent[find(a)] = find(b)
+
+    pinned = ("pinned",)
+
+    def difc_col(h: int) -> tuple:
+        return ("difc",) if difc_shared else ("difc", h)
+
+    def cell_col(h: int, k: int) -> tuple:
+        return ("cell", k) if cell_shared else ("cell", h, k)
+
+    free_cells: set[tuple] = set()
+    for h, kind in enumerate(kinds):
+        bank_h = kind == "neutron_tof"
+        if bank_h and not difc_free(h):
+            union(difc_col(h), pinned)
+        for k in range(len(mtable.structures[h].phases)):
+            if not _present(mtable, free, h, k):
+                continue
+            if _metric_free(free, h, k):
+                free_cells.add(cell_col(h, k))
+                union(cell_col(h, k), difc_col(h) if bank_h else pinned)
+            elif bank_h and _metric_held(mtable.tables[h], k):
+                union(difc_col(h), pinned)
+
+    root_pinned = find(pinned)
+    flat = [h for h in free_banks if find(difc_col(h)) != root_pinned
+            and any(find(c) == find(difc_col(h)) for c in free_cells)]
+    if not flat:
+        return
+    names = {k: mtable.structures[0].phases[k].name or f"phase {k}"
+             for c in free_cells for k in [c[-1]]
+             if any(find(c) == find(difc_col(h)) for h in flat)}
+    standard = ("or include a phase with a held cell (a certified standard) in "
+                "one of these banks")
+    if not cell_shared:
+        raise ValueError(
+            f"pattern.{flat[0]}.{DIFC_PATH} cannot vary while the cell is "
+            f"per-pattern and free: TOF = DIFC·d, so a bank's DIFC beside its "
+            f"own free cell is one product, an exactly flat direction. Share the "
+            f"cell (SharingMap's default does), hold the DIFC, {standard}")
+    angles = {h: mtable.instruments[h].source.two_theta_bank_deg for h in banks}
+    ref = max(flat, key=lambda h: angles[h])
+    if len(flat) == len(banks) and len(banks) == len(kinds):
+        raise ValueError(
+            f"{len(free_banks)} of {len(banks)} bank DIFCs are free beside a free "
+            f"cell; hold one. TOF = DIFC·d, so scaling every DIFC and the cell "
+            f"together leaves every position unchanged: across banks sharing one "
+            f"cell, one held DIFC pins the scale and the other N − 1 are measurable "
+            f"against it. Hold pattern.{ref}.{DIFC_PATH} (the highest-angle bank, "
+            f"2θ = {angles[ref]:g}°, least sensitive to the sample position: "
+            f"McCusker et al. 1999, p. 45) and leave the others free, hold the "
+            f"cell, {standard}.")
+    paths = ", ".join(f"pattern.{h}.{DIFC_PATH}" for h in flat)
+    raise ValueError(
+        f"{paths} {'is' if len(flat) == 1 else 'are'} free beside the free cell "
+        f"of {', '.join(sorted(names.values()))}, and no held DIFC, held cell or "
+        f"held-wavelength scan shares a phase with "
+        f"{'that bank' if len(flat) == 1 else 'those banks'}: TOF = DIFC·d, so "
+        f"scaling {'it' if len(flat) == 1 else 'them'} and that cell together "
+        f"leaves every position unchanged. Hold pattern.{ref}.{DIFC_PATH}, hold the "
+        f"cell, {standard}.")
 
 
 def size_value_scales(structure: Structure, instruments: list[Instrument],
@@ -128,10 +336,13 @@ def size_value_scales(structure: Structure, instruments: list[Instrument],
     """Per-pattern factors that turn a shared size column into one specimen.
 
     One entry per pattern, each mapping a size path to the factor between
-    **that pattern's** coefficient and the shared column's, which is carried
-    in pattern 0's wavelength (so pattern 0's map is empty and its numbers
-    are unchanged, and a reader of ``phases.0.lor_size`` is reading the
-    coefficient at λ₀).
+    **that pattern's** coefficient and the shared column's.  On a list of scans
+    the column is carried in pattern 0's wavelength (so pattern 0's map is
+    empty and its numbers are unchanged, and a reader of
+    ``phases.0.lor_size`` is reading the coefficient at λ₀).  When a
+    time-of-flight bank is listed the column is a bank's K/L in Å⁻¹
+    whichever pattern comes first, and :func:`_mixed_size_scales` builds the
+    map (D154).
 
     **The physics, and why the Scherrer constant is not in it** (WP-1131).  A
     size coefficient is (180/π)·K·λ/L, so for one crystallite size L two
@@ -147,6 +358,9 @@ def size_value_scales(structure: Structure, instruments: list[Instrument],
     there is no λ to normalise by; and equal wavelengths, where every factor is
     exactly 1.0 — which is every joint fit that existed before this change.
     """
+    banks = [getattr(ins.source, "kind", None) == "neutron_tof" for ins in instruments]
+    if any(banks):
+        return _mixed_size_scales(structure, instruments, sharing, banks)
     lams = [_longest_wavelength(ins) for ins in instruments]
     if len(lams) < 2 or any(lam is None for lam in lams):
         return [{} for _ in instruments]
@@ -167,17 +381,110 @@ def size_value_scales(structure: Structure, instruments: list[Instrument],
     return scales
 
 
+#: The two preferred-orientation blocks of a phase, March-Dollase and spherical
+#: harmonics: per pattern by default, since they describe the powder in its
+#: mount (ruled by Yue 2026-12-22, WP-2003).
+_ORIENTATION = re.compile(r"phases\.\d+\.(?:preferred_orientation|texture)(?:\.|$)")
+
+
+def size_unit(instrument: Instrument) -> float | None:
+    """One size coefficient's unit, per specimen K/L in Å⁻¹ (T-5c).
+
+    A time-of-flight bank holds ``lor_size`` as K/L in Å⁻¹ (T-3c,
+    :func:`~rietx.model.forward_tof.sample_broadening_terms`): 1.  A
+    constant-wavelength pattern holds (180/π)·K·λ/L in degrees (WP-1131): its
+    unit is (180/π)·λ, at the longest declared line.  ``None`` for a source
+    with no declared line, which has no unit to convert by.
+    """
+    if getattr(instrument.source, "kind", None) == "neutron_tof":
+        return 1.0
+    lam = _longest_wavelength(instrument)
+    return None if lam is None else math.degrees(lam)
+
+
+def _mixed_size_scales(structure, instruments, sharing, banks) -> list[dict[str, float]]:
+    """:func:`size_value_scales` for a list holding a time-of-flight bank (T-5c).
+
+    WP-1131's map with each pattern's own unit: the factor between pattern
+    h's coefficient and the shared column is u_h^p with :func:`size_unit`'s u
+    and ``SIZE_LAMBDA_POWER``'s p.  The column is a **bank's** unit, K/L in
+    Å⁻¹, whichever pattern is listed first (D154, #2018 round 2): a bank's copy
+    is the column and a scan's at λ carries it times (180/π)·λ.  Pattern 0's
+    unit, the scan-only rule, would make the printed number depend on the list
+    order, about 88× at λ = 1.54 Å.  Every bank alone (all units 1) needs no
+    factor, nor does a source without a line, whose size the column cannot
+    convert (the pre-T-5 empty answer).
+    """
+    if all(banks):
+        return [{} for _ in instruments]
+    units = [size_unit(ins) for ins in instruments]
+    if any(u is None for u in units):
+        return [{} for _ in instruments]
+    scales: list[dict[str, float]] = []
+    for u in units:
+        ratio = u            # over a bank's unit, which is 1 (D154)
+        one: dict[str, float] = {}
+        if ratio != 1.0:
+            for ip, ph in enumerate(structure.phases):
+                for term, power in SIZE_LAMBDA_POWER.items():
+                    if not _phase_carries(ph, term):
+                        continue
+                    path = f"phases.{ip}.{term}"
+                    if sharing.is_shared(path):
+                        one[path] = ratio ** power
+        scales.append(one)
+    return scales
+
+
+def _name_size_units(start: Structure, structures: list[Structure],
+                     instruments: list[Instrument],
+                     scales: list[dict[str, float]]) -> None:
+    """Each copy's shared size in its own pattern's unit **name** (T-5c).
+
+    :func:`_mixed_size_scales` puts a shared ``lor_size``/``gauss_size`` into
+    each pattern's unit by value; since #1942 the parameter also states its
+    unit (``deg`` on a scan, ``1/A`` on a bank), and each compiler refuses a
+    non-zero size stated in the other arm's.  So the copies a scaled path
+    reaches take their own arm's name.  The column is a bank's unit whenever
+    a bank is listed (D154), and pattern 0's on a list of scans, so the
+    caller states it in that unit: where the start says otherwise (non-zero),
+    nothing is renamed, and the first pattern of the other arm refuses it by
+    name with the conversion, the single fit's message.
+    """
+    scaled = sorted(set().union(*(set(sc) for sc in scales)))
+    if not scaled:
+        return
+    arms = [BANK_SIZE_UNITS if getattr(ins.source, "kind", None) == "neutron_tof"
+            else SCAN_SIZE_UNITS for ins in instruments]
+    column = BANK_SIZE_UNITS if BANK_SIZE_UNITS in arms else arms[0]
+    for path in scaled:
+        _, ip, term = path.split(".")
+        if term not in BANK_SIZE_UNITS:
+            continue
+        stated = getattr(start.phases[int(ip)], term)
+        if stated.value != 0.0 and stated.unit != column[term]:
+            continue
+        for struct, arm in zip(structures, arms, strict=True):
+            getattr(struct.phases[int(ip)], term).unit = arm[term]
+
+
 @dataclass
 class SharingMap:
     """Which parameter paths are shared across patterns vs. per-pattern.
 
-    Default rule: a path is **per-pattern** iff it starts with ``instrument.``
-    or ends with ``.scale``; everything else (cell, coordinates, occupancies,
-    ADPs, size/strain, extinction, preferred orientation) is **shared** — one
-    specimen, one crystal.  ``per_histogram`` / ``shared`` are override glob
+    Default rule: a path is **per-pattern** iff it starts with ``instrument.``,
+    ends with ``.scale`` or is a preferred orientation
+    (``phases.N.preferred_orientation.*``, ``phases.N.texture.*``); everything
+    else (cell, coordinates, occupancies, ADPs, size/strain, extinction) is
+    **shared** — one specimen, one crystal.  Orientation is the mount's: the
+    same powder sits differently in a flat plate and in a capillary, and an
+    X-ray and a neutron pattern always come from two mounts.  GSAS-II, FullProf
+    and TOPAS keep it per pattern too (``docs/practice.md``).
+    ``per_histogram`` / ``shared`` are override glob
     lists (fnmatch on the bare unscoped path, no brackets), checked in that
-    order before the default, so a caller can e.g. give each pattern its own
-    preferred-orientation axis (``per_histogram=["phases.*.preferred_orientation.*"]``)
+    order before the default, so a caller can e.g. pool the orientation of
+    patterns taken on one mount
+    (``shared=["phases.*.preferred_orientation.*"]``)
     or tie a sample-displacement across mounts.
     """
 
@@ -191,7 +498,8 @@ class SharingMap:
             return False
         if any(fnmatch.fnmatchcase(path, g) for g in self.shared):
             return True
-        return not (path.startswith("instrument.") or path.endswith(".scale"))
+        return not (path.startswith("instrument.") or path.endswith(".scale")
+                    or _ORIENTATION.match(path))
 
 
 def row_shared(sharing: SharingMap, entry) -> bool:
@@ -591,6 +899,8 @@ class MultiParameterTable:
                 param.min, param.max = -math.inf, math.inf
                 param.value = param.value * factor
                 param.min, param.max = lo, hi
+        _name_size_units(starts[0], self.structures, self.instruments,
+                         self.value_scales)
         self.tables: list[ParameterTable] = [
             ParameterTable(s, ins, joint=True)
             for s, ins in zip(self.structures, self.instruments, strict=True)]
@@ -701,11 +1011,11 @@ class MultiParameterTable:
         off the nearest enclosing part of the model that holds table paths
         (:func:`_enclosed_paths`): a preferred-orientation axis shapes
         ``phases.i.preferred_orientation.r``; a magnetic symmetry or a
-        restraint, holding none of their own, shapes the phase.  Two axes under
-        one shared ``r`` are two models under one column, refused naming the
-        field.  Under ``Declaration(per_pattern=["phases.*.preferred_orientation.*"])``
-        each pattern has its own ``r`` and the axes may differ, as GSAS-II
-        keeps texture per pattern (``docs/practice.md``).
+        restraint, holding none of their own, shapes the phase.  By default each
+        pattern has its own ``r``, so the axes may differ, and one pattern may
+        declare the correction where another does not.  Two axes under one
+        ``r`` the caller shared are two models under one column, refused naming
+        the field.
 
         A shared path is one column, so it has one starting value: the column
         map writes each pattern's into it and keeps the last, which would
@@ -1493,6 +1803,15 @@ class MultiParameterTable:
         """Pattern ``h``'s unit factor on ``path`` (WP-1131), 1 elsewhere."""
         return self.value_scales[h].get(path, 1.0) if h < len(self.value_scales) else 1.0
 
+    def column_scale(self, path: str) -> float:
+        """Pattern 0's factor on a shared ``path``: its copy over the column.
+
+        1 except for a shared size beside a bank with a scan listed first
+        (D154), where the column is a bank's K/L in Å⁻¹ and pattern 0's copy
+        is (180/π)·λ times it.  A shared row read off pattern 0's table is
+        divided by it, value and esd alike, to print the column."""
+        return self._scale(0, path)
+
     def set_values(self, values: dict[str, float]) -> None:
         """Set values by joint row name, every refusal made before any write.
 
@@ -2115,14 +2434,8 @@ class MultiParameterTable:
         def base(p: str) -> str:
             return p.rpartition(".microstrain.dof.")[0]
 
-        def per_histogram(b: str) -> bool:
-            # every DOF of the block, freed or not, is each pattern's own
-            n = max(len(t._strain_unit.get(b, ())) for t in self.tables)
-            return n > 0 and not any(
-                self.sharing.is_shared(f"{b}.microstrain.dof.{k}") for k in range(n))
-
         bases = {base(p) for w in wants for p in w}
-        own = {b for b in bases if per_histogram(b)}
+        own = {b for b in bases if self._stephens_per_pattern(b)}
         shared = bases - own
         declined = {b for b in shared for h, table in enumerate(self.tables)
                     if b not in table._stephens_seedable(
@@ -2139,6 +2452,41 @@ class MultiParameterTable:
         if seeded:
             self._rebuild_columns()
         return seeded
+
+    def _stephens_per_pattern(self, b: str) -> bool:
+        """Whether every DOF of phase base ``b``'s Stephens block, freed or
+        not, is each pattern's own (:meth:`seed_stephens`)."""
+        n = max(len(t._strain_unit.get(b, ())) for t in self.tables)
+        return n > 0 and not any(
+            self.sharing.is_shared(f"{b}.microstrain.dof.{k}") for k in range(n))
+
+    def move_stephens_onto_ray(self, outside: dict[int, list[str]],
+                               microstrain: float) -> dict[str, float]:
+        """Put each Stephens block that starts outside a pattern's cone on
+        the isotropic ray; see the single-pattern
+        :meth:`ParameterTable.move_stephens_onto_ray` (WP-2018 C12).
+
+        ``outside`` maps a pattern to the ``phases.i`` bases whose cone its
+        start violates.  :meth:`seed_stephens`' sharing rule holds: a block
+        with any DOF shared moves in every pattern, on pattern 0's ray, since
+        its shared column holds one value and that ray is inside every
+        pattern's cone; a block each pattern has whole moves in the pattern
+        whose cone it left, from that pattern's own cell.  Returns each joint
+        column written, at its value before the move.
+        """
+        shared = sorted({b for bases in outside.values() for b in bases
+                         if not self._stephens_per_pattern(b)})
+        moved: dict[str, float] = {}
+        for h, table in enumerate(self.tables):
+            mine = [b for b in outside.get(h, ()) if self._stephens_per_pattern(b)]
+            before = {**table.move_stephens_onto_ray(shared, microstrain,
+                                                     ray_from=self.tables[0]),
+                      **table.move_stephens_onto_ray(mine, microstrain)}
+            for p, v in before.items():
+                moved.setdefault(self._canonical(h, p), v)
+        if moved:
+            self._rebuild_columns()
+        return moved
 
     # -- combined column layout ----------------------------------------
     def _rebuild_columns(self) -> None:
@@ -2238,6 +2586,8 @@ class MultiParameterTable:
         check_wavelength_freedom(
             [p for p in combined_paths if _is_wavelength(_unscoped(p))],
             n_wavelengths, len(self.tables), cell_shared=cell_shared)
+        # its time-of-flight form, where a bank's DIFC is the d-scale (T-5b)
+        check_calibration_freedom(self, combined_paths, cell_shared=cell_shared)
 
         self.shared_paths = shared_order
         self.per_hist_paths = per_hist_paths
@@ -2292,14 +2642,17 @@ class MultiParameterTable:
 
         :meth:`ParameterTable.free_values` across the stack (WP-1341).  Each
         combined path is read from the pattern that owns it, and a shared
-        one from pattern 0, whose value scale is 1 (WP-1131), which is
-        where the joint result reads a shared row's value too.
+        one from pattern 0 in the shared column's unit (:meth:`column_scale`),
+        which is where the joint result reads a shared row's value too.
         """
         decoded = self.decode(np.asarray(theta, dtype=np.float64))
         out = []
         for p in self.free_paths:
-            h = self._owner(p) or 0
-            out.append(float(decoded[h][self._unscope(h, p)]))
+            h = self._owner(p)
+            if h is None:
+                out.append(float(decoded[0][p]) / self.column_scale(p))
+            else:
+                out.append(float(decoded[h][self._unscope(h, p)]))
         return out
 
     def commit(self, theta: np.ndarray) -> np.ndarray | None:

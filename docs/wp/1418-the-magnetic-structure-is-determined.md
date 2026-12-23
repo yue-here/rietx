@@ -125,6 +125,48 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-22, from the issue triage (#2467, a bug): `solve_magnetic` never checks that `data` is
+  the pattern the nuclear fit saw.** M-9's verb. The solve takes its mask of magnetic channels from
+  `refinement.result_` and fits every class to `data`. *Reproduced at cd0d18090* (Windows, `[dev]`)
+  on the committed Cr₂WO₆ 4 K pattern, from the nuclear stages of `tests/test_acceptance_magnetic.py`:
+
+  | what changed after the nuclear fit | verdict |
+  |---|---|
+  | nothing | solved, class 4 (58.395) |
+  | 5° excluded at the top of the range | abstained, all 6 classes refused: "1749 channels and this fit has 1680 … This is a bug" |
+  | the 150 K pattern handed in instead | abstained, the same way |
+  | an excluded 2° moved from 20-22° to 100-102° | **solved, and nothing said** |
+  | a copy with every count doubled | **solved, and nothing said** |
+
+  The issue reports the second row. The last two are worse, because the only guard compares channel
+  *counts* (`r_magnetic`). With the exclusion moved, the winner's R_mag reads 0.108 where a nuclear
+  fit on the same exclusions gives 0.159, and the nuclear R_mag beside it belongs to the other set
+  of channels. A series on one detector grid meets the last row whenever the wrong pattern is
+  passed. Refitting the nuclear model over the changed pattern first solves, so a caller has a way
+  through that no message names.
+  **Proposed:** one `ValueError` before any class is built, when the channels and counts `data`
+  gives under `project.fitted_mask` are not the ones on `refinement.result_`. It names
+  `data.excluded_regions` where only they differ, and says to refit the nuclear model first. The
+  reporter would rather the solve refit the nuclear model over `data` as it stands. Which of the
+  two is Mike's (magnetic path, #1075). Either way "This is a bug" stops reaching a caller.
+
+- **2026-12-22, from the issue triage (#2457, a wording defect and a design question): one stray
+  peak sends the k step to the satellite ranking, and nothing says k = 0 went untested.**
+  `_k_from_the_report` (`strategy/magnetic.py`) weighs `excess_on_nuclear_lines` only where
+  `n_unexplained` is 0. *Checked at cd0d18090* by calling it with the reporter's counts, 5 residual
+  peaks on nuclear lines and 1 unexplained. With one candidate matching, the reason is "1 unexplained
+  peak(s); the top candidate (1/2 1/2 1/2) accounts for 1 of them". A sibling the issue does not
+  name: with no candidate matching, the route is "no candidate k", and that reason is silent on the
+  five as well. The reporter's pattern is held, so the abstention that followed was not re-run.
+  There, k = (0, 0, 0) passed by hand solved.
+  **Proposed, text only:** whenever `excess_on_nuclear_lines` > 0, both reasons add that so many
+  residual peaks sit on nuclear lines, that this is a nuclear misfit or a k = 0 structure, and that
+  k = 0 was not tested, with `k=(0, 0, 0)` as the call that tests it.
+  **The question, Mike's** (magnetic path, #1075; the issue calls it "a design call for you", so it
+  goes back to him on the issue): whether k = 0 also joins the tested k's in that case. WP-1326's
+  reason against it stands, that such an excess alone cannot tell a nuclear misfit from a k = 0
+  structure.
+
 - **2026-12-20, from the issue triage (#724): the default question has a
   ruling from Mike, and the 2026-10-08 entry's "Open" line is stale.** On #724
   (2026-11-23) Mike ruled, as his position with `main` left to the maintainer:
@@ -1168,6 +1210,9 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
       diagnostic. Names, defaults and diagnostics are Mike's (magnetic path).
       Added 2026-12-20 by the issue triage, which found the box the
       2026-10-21 entry asked for missing.
+- [ ] #2467: `solve_magnetic` refuses, or refits for, a `data` that is not the pattern the
+      nuclear fit saw; #2457: the k step's reasons name an untested k = 0 (Inherited,
+      2026-12-22; the choices are Mike's).
 - [ ] Manual Part 2: the projection operator, the return-vector phase, the
       powder-equivalence criterion, each with a *Source* line; Part 1 chapter
       under the magnetic one.
