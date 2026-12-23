@@ -896,11 +896,17 @@ class CompiledTOFModel:
         # properties of the specimen, so they are per phase where α, β and the
         # instrument's σ², γ are per bank.
         alpha, beta, sigma, gamma = self.shape_parameters(d, values, ip)
-        if ip < len(self.past_margin) and self.past_margin[ip].any():
-            # no row holds γ(d) ≥ 0 out here, so a stage may step past it, as
-            # σ² may: read as zero, the next compile drops the line
-            gamma = xp.where(xp.asarray(self.past_margin[ip]) & (gamma < 0.0),
-                             0.0, gamma)
+        far = self.outside(ip)
+        if far.any():
+            # no row holds the laws out here, so a stage may step a far line's
+            # γ below zero, read as zero as σ² is, or its α or β to where the
+            # pulse's area αβ/(α+β) has gone: it then draws nothing.  The next
+            # compile drops the line.
+            far = xp.asarray(far)
+            gone = far & ((alpha <= _MIN_RATE) | (beta <= _MIN_RATE))
+            gamma = xp.where(far & (gamma < 0.0), 0.0, gamma)
+            alpha = xp.where(gone, 1.0, alpha)
+            beta = xp.where(gone, 1.0, beta)
 
         if self.mode in ("lebail", "pawley"):
             intensity = cp.hkl_intensity if hkl_intensity is None else hkl_intensity
@@ -934,6 +940,8 @@ class CompiledTOFModel:
                     f2, self.wavelength_of(d), cell_volume(*cell),
                     self.two_theta_bank_deg,
                     values[f"phases.{ip}.extinction"], neutron=True)
+        if self.outside(ip).any():
+            intensity = xp.where(gone, 0.0, intensity)
         return [(pos, alpha, beta, sigma, gamma, intensity)]
 
     def _site_values(self, ip: int, values: dict[str, float], cell: tuple):
@@ -1116,11 +1124,20 @@ class CompiledTOFModel:
             out[ip] = float(np.max(y / sigma)) if len(y) else 0.0
         return out
 
+    def outside(self, ip: int) -> np.ndarray:
+        """Which of phase ``ip``'s lines :attr:`past_margin` marks, all False
+        on a model that carries no mark."""
+        if ip < len(self.past_margin):
+            return self.past_margin[ip]
+        return np.zeros(len(self.phases[ip].reflections.hkl), dtype=bool)
+
     def phase_line_counts(self) -> np.ndarray:
-        """How many frozen windows of each phase cover a point at all."""
+        """How many frozen windows of each phase cover a point at all, the
+        lines past the margin left out."""
         out = np.zeros(len(self.phases), dtype=np.int64)
         for ip, cp in enumerate(self.phases):
-            out[ip] = int(np.count_nonzero(cp.win[:, :, 1] > cp.win[:, :, 0]))
+            out[ip] = int(np.count_nonzero(
+                (cp.win[:, :, 1] > cp.win[:, :, 0]) & ~self.outside(ip)))
         return out
 
     def scalar_chain_supported(self, path: str) -> bool:
@@ -1178,50 +1195,73 @@ def _window_halves(alpha, beta, resolution, slack, efolds=TAIL_EFOLDS
             efolds / np.maximum(beta, _MIN_RATE) + resolution + slack)
 
 
-def _line_reach(src, phase: Phase, ip: int, d, window_slack_us: float | None,
-                share=1.0) -> tuple[np.ndarray, ...]:
-    """``(makes_a_peak, pos, half_lo, half_hi)``: how far lines at ``d`` carry.
-
-    The window arithmetic of :func:`compile_tof_model` at the stored values,
-    with the Lorentzian component held to the scan's
-    :data:`~rietx.model.forward.WINDOW_AREA_TOL`.  ``share`` is each line's
-    intensity against one at the data's end: a line at 1 % of it may drop 100
-    times the fraction of its own area.  ``makes_a_peak`` is False where the
-    bank's laws, read past the range they were fitted over, give no peak: a
-    rate that is not positive, a negative variance or Lorentzian width, or a
-    calibration that has turned over, so that T no longer rises with d.
-    """
-    d = np.asarray(d, dtype=np.float64)
+def _stored_laws(src, d) -> tuple[np.ndarray, ...]:
+    """``(pos, α, β, σ², γ)`` of the instrument alone at ``d``, stored values."""
     prof = src.profile_tof
-    pos = np.asarray(src.tof_from_d(d), dtype=np.float64)
-    alpha = np.asarray(tof_alpha(d, prof.alpha0.value, prof.alpha1.value))
-    beta = np.asarray(tof_beta(d, prof.beta0.value, prof.beta1.value))
-    var = np.asarray(tof_sigma_sq(d, prof.sig0.value, prof.sig1.value,
-                                  prof.sig2.value))
-    gam = np.asarray(tof_gamma(d, prof.gam0.value, prof.gam1.value,
-                               prof.gam2.value))
-    rising = (src.difc.value + 2.0 * src.difa.value * d
-              - src.difb.value / d ** 2) > 0.0
-    ok = ((alpha > _MIN_RATE) & (beta > _MIN_RATE) & (var >= 0.0)
-          & (gam >= 0.0) & rising)
+    return (np.asarray(src.tof_from_d(d), dtype=np.float64),
+            np.asarray(tof_alpha(d, prof.alpha0.value, prof.alpha1.value)),
+            np.asarray(tof_beta(d, prof.beta0.value, prof.beta1.value)),
+            np.asarray(tof_sigma_sq(d, prof.sig0.value, prof.sig1.value,
+                                    prof.sig2.value)),
+            np.asarray(tof_gamma(d, prof.gam0.value, prof.gam1.value,
+                                 prof.gam2.value)))
+
+
+def _with_sample(src, phase: Phase, ip: int, d, var, gam) -> tuple[np.ndarray, np.ndarray]:
+    """``(σ², γ)`` with the specimen's own widths added, stored values."""
     size_l, strain_l, size_var, strain_var = sample_broadening_terms(
         ip, {f"phases.{ip}.lor_size": phase.lor_size.value,
              f"phases.{ip}.gauss_size": phase.gauss_size.value,
              f"phases.{ip}.lor_strain": phase.lor_strain.value,
              f"phases.{ip}.gauss_strain": phase.gauss_strain.value})
-    gam = np.maximum(gam, 0.0) + np.asarray(
-        tof_sample_gamma(d, src.difc.value, size_l, strain_l))
-    var = np.maximum(var, 0.0) + np.asarray(
-        tof_sample_sigma_sq(d, src.difc.value, size_var, strain_var))
+    return (var + np.asarray(tof_sample_sigma_sq(d, src.difc.value,
+                                                 size_var, strain_var)),
+            gam + np.asarray(tof_sample_gamma(d, src.difc.value,
+                                              size_l, strain_l)))
+
+
+def _movement_slack(pos) -> np.ndarray:
+    return WINDOW_MIN_US + WINDOW_SLACK_FRAC * np.abs(pos)
+
+
+def _on_face(law) -> float:
+    """The floor a width law may round to: a stage its ≥ 0 rows held on zero
+    hands back a rounding either side of it (``optimize.lm._ON_FACE``)."""
+    from ..optimize.lm import _ON_FACE
+
+    return -_ON_FACE * max(1.0, float(np.max(np.abs(law))) if np.size(law) else 0.0)
+
+
+def _line_reach(src, phase: Phase, ip: int, d, share=1.0) -> tuple[np.ndarray, ...]:
+    """``(makes_a_peak, pos, half_lo, half_hi)``: how far lines at ``d`` carry.
+
+    The window arithmetic of :func:`compile_tof_model` at the stored values,
+    with the Lorentzian component held to the scan's
+    :data:`~rietx.model.forward.WINDOW_AREA_TOL` and the movement slack always
+    the shipped one: a caller's ``window_slack_us`` widens windows and never
+    changes which lines exist.  ``share`` is each line's intensity against one
+    at the data's end: a line at 1 % of it may drop 100 times the fraction of
+    its own area.  ``makes_a_peak`` is False where the bank's laws, read past
+    the range they were fitted over, give no peak: a rate that is not positive,
+    a negative variance or Lorentzian width, or a calibration that has turned
+    over, so that T no longer rises with d.
+    """
+    d = np.asarray(d, dtype=np.float64)
+    pos, alpha, beta, var, gam = _stored_laws(src, d)
+    rising = (src.difc.value + 2.0 * src.difa.value * d
+              - src.difb.value / d ** 2) > 0.0
+    ok = ((alpha > _MIN_RATE) & (beta > _MIN_RATE) & rising
+          & (var >= _on_face(var)) & (gam >= _on_face(gam)))
+    var, gam = _with_sample(src, phase, ip, d, np.maximum(var, 0.0),
+                            np.maximum(gam, 0.0))
     fwhm_pv, eta, _s = tof_pseudovoigt_widths(np.sqrt(var), gam)
     resolution = (window_fwhm_mult_split(np.asarray(eta),
                                          2.0 * TOF_WINDOW_AREA_TOL / share,
                                          WINDOW_AREA_TOL / share)
                   * np.asarray(fwhm_pv))
-    slack = (WINDOW_MIN_US + WINDOW_SLACK_FRAC * np.abs(pos)
-             if window_slack_us is None else float(window_slack_us))
     efolds = np.maximum(TAIL_EFOLDS + np.log(share), 0.0)
-    return ok, pos, *_window_halves(alpha, beta, resolution, slack, efolds)
+    return ok, pos, *_window_halves(alpha, beta, resolution,
+                                    _movement_slack(pos), efolds)
 
 
 def _margin_d_range(src, tof_min: float, tof_max: float) -> tuple[float, float]:
@@ -1241,8 +1281,10 @@ def listed_extent(structure: Structure, src: TOFSource, tof_min: float,
     for ip, phase in enumerate(structure.phases):
         refl, past = _generate_bank_reflections(
             src, phase, ip, phase.cell.lengths_angles(), d_lo, d_hi,
-            tof_min, tof_max, None)
-        if past.any():
+            tof_min, tof_max)
+        _ok, own, lo, hi = _line_reach(src, phase, ip, refl.d[~past])
+        # a phase with no line of its own in range lists no far one either
+        if past.any() and ((own - lo <= tof_max) & (own + hi >= tof_min)).any():
             pos = np.asarray(src.tof_from_d(refl.d[past]), dtype=np.float64)
             before = max(before, tof_min - float(pos.min()))
             after = max(after, float(pos.max()) - tof_max)
@@ -1251,8 +1293,7 @@ def listed_extent(structure: Structure, src: TOFSource, tof_min: float,
 
 def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
                                d_lo: float, d_hi: float,
-                               tof_min: float, tof_max: float,
-                               window_slack_us: float | None):
+                               tof_min: float, tof_max: float):
     """``(reflections, past_margin)``: every line in ``d_lo``-``d_hi``, and
     every line past it whose own width and tail reach the data (#2531).
 
@@ -1279,7 +1320,7 @@ def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
     """
     def reaches_from_below(d):
         share = np.minimum(np.asarray(d, dtype=np.float64) / d_lo, 1.0) ** 4
-        ok, pos, _lo, hi = _line_reach(src, phase, ip, d, window_slack_us, share)
+        ok, pos, _lo, hi = _line_reach(src, phase, ip, d, share)
         return ok & (pos + hi >= tof_min)
 
     def grid_points(d):
@@ -1308,7 +1349,7 @@ def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
     d = refl.d
     below = d < d_lo * (1.0 - D_RANGE_SLACK)
     above = d > d_hi * (1.0 + D_RANGE_SLACK)
-    ok, pos, lo, _hi = _line_reach(src, phase, ip, d, window_slack_us)
+    ok, pos, lo, _hi = _line_reach(src, phase, ip, d)
     keep = np.where(above, ok & (pos - lo <= tof_max),
                     np.where(below, reaches_from_below(d), True))
     past = (above | below)[keep]
@@ -1631,7 +1672,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     for ip, phase in enumerate(structure.phases):
         cell = phase.cell.lengths_angles()
         refl, past = _generate_bank_reflections(
-            src, phase, ip, cell, d_lo, d_hi, tof_min, tof_max, window_slack_us)
+            src, phase, ip, cell, d_lo, d_hi, tof_min, tof_max)
         # A time-of-flight bank scatters off the same nuclei a constant-
         # wavelength neutron bank does, so the neutron scattering-length table
         # is the one that resolves — the branch T-1 already widened in
@@ -1642,13 +1683,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
 
         n = len(refl)
         d = d_spacings(refl.hkl, *cell)
-        pos = np.asarray(src.tof_from_d(d), dtype=np.float64)
-        alpha = np.asarray(tof_alpha(d, prof.alpha0.value, prof.alpha1.value))
-        beta = np.asarray(tof_beta(d, prof.beta0.value, prof.beta1.value))
-        var = np.asarray(tof_sigma_sq(d, prof.sig0.value, prof.sig1.value,
-                                      prof.sig2.value))
-        gam = np.asarray(tof_gamma(d, prof.gam0.value, prof.gam1.value,
-                                   prof.gam2.value))
+        pos, alpha, beta, var, gam = _stored_laws(src, d)
         _require(n == 0 or (np.all(alpha > _MIN_RATE) and np.all(beta > _MIN_RATE)),
                  f"compile_tof_model(): the bank's ProfileTOF gives a "
                  f"non-positive α or β over the fitted d range "
@@ -1710,15 +1745,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         # what covers a size or strain that moves inside the stage.  A phase
         # with rietx's default of no sample broadening adds an exact ±0 and
         # leaves ``gam`` and ``var`` bit for bit.
-        size_l, strain_l, size_var, strain_var = sample_broadening_terms(
-            ip, {f"phases.{ip}.lor_size": phase.lor_size.value,
-                 f"phases.{ip}.gauss_size": phase.gauss_size.value,
-                 f"phases.{ip}.lor_strain": phase.lor_strain.value,
-                 f"phases.{ip}.gauss_strain": phase.gauss_strain.value})
-        gam = gam + np.asarray(tof_sample_gamma(d, src.difc.value,
-                                                size_l, strain_l))
-        var = var + np.asarray(tof_sample_sigma_sq(d, src.difc.value,
-                                                   size_var, strain_var))
+        var, gam = _with_sample(src, phase, ip, d, var, gam)
 
         fwhm_pv, eta, _s = tof_pseudovoigt_widths(np.sqrt(np.maximum(var, 0.0)),
                                                   gam)
@@ -1735,7 +1762,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                                        2.0 * TOF_WINDOW_AREA_TOL,
                                        2.0 * lorentz_tol)
                 * np.asarray(fwhm_pv), dtype=np.float64)
-        slack = (WINDOW_MIN_US + WINDOW_SLACK_FRAC * np.abs(pos)
+        slack = (_movement_slack(pos)
                  if window_slack_us is None
                  else np.full(n, float(window_slack_us)))
         half_lo, half_hi = _window_halves(alpha, beta, resolution, slack)

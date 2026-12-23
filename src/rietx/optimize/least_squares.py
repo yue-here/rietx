@@ -3794,7 +3794,7 @@ def _tof_polynomial_inequalities(model, table: ParameterTable, x0: np.ndarray,
         # not the lines past the margin: the laws are measured on the data, and
         # a tail from outside must not bound them (#2531)
         ds.append(np.asarray(d_spacings(cp.reflections.hkl, *cell),
-                             dtype=np.float64)[~model.past_margin[ip]])
+                             dtype=np.float64)[~model.outside(ip)])
     if not ds:
         return []
     d = np.unique(np.concatenate(ds))

@@ -15824,8 +15824,8 @@ def _intensity_weighted_s2(models: list[CompiledModel], ip: int,
     for model, values in zip(models, per_values, strict=True):
         cp = model.phases[ip]
         inside = cp.win[:, :, 1] > cp.win[:, :, 0]
-        if _is_tof(model) and ip < len(model.past_margin):
-            inside = inside & ~model.past_margin[ip]   # tails from outside
+        if _is_tof(model):
+            inside = inside & ~model.outside(ip)   # tails from outside
         if not inside.any():
             continue
         s2 = np.broadcast_to(

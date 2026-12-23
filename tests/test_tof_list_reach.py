@@ -193,6 +193,28 @@ def test_a_width_law_that_turns_negative_mid_stage_keeps_the_far_line_finite():
     _pos, _a, _b, sigma, gamma, _i = model.phase_peaks(0, v)[0]
     assert sigma[k] == gamma[k] == 0.0
     assert np.isfinite(model.evaluate(v)).all()
+    # α positive to the data's end and negative at (1 0 0): no peak, not a
+    # negative one
+    v[p + "gam1"], v[p + "gam2"], v[p + "sig2"] = 3.645, 0.0, 0.0
+    v[p + "alpha1"] = 0.08866
+    v[p + "alpha0"] = -0.08866 / (0.999 * A0)
+    assert model.phase_peaks(0, v)[0][5][k] == 0.0
+    assert np.min(model.phase_component(0, v)) >= 0.0
+
+
+def test_a_law_resting_on_zero_keeps_its_far_line():
+    """A stage its γ(d) ≥ 0 rows held on zero returns a rounding below it."""
+    inst = bank(dict(WIDE, sig1=2000.0, gam1=0.0))
+    inst.source.profile_tof.gam1 = P(value=-1e-17, min=-np.inf)
+    model, _ = compiled(cubic(), inst, pattern(6000.0, T100 / 1.0095))
+    assert (1, 0, 0) in listed(model)
+
+
+def test_a_wider_window_slack_does_not_change_the_list():
+    s, i, data = cubic(), bank(WIDE), pattern(6000.0, T100 / 1.0095)
+    lists = [listed(compile_tof_model(s, i, data, window_slack_us=us))
+             for us in (None, 0.0, 500.0)]
+    assert lists[0] == lists[1] == lists[2]
 
 
 def test_a_phase_with_no_line_in_range_stays_unseen():
@@ -201,7 +223,7 @@ def test_a_phase_with_no_line_in_range_stays_unseen():
     model, v = compiled(cubic(), bank(WIDE), pattern(T110 + 300.0, T100 - 300.0))
     refl, past = ftof._generate_bank_reflections(
         bank(WIDE).source, cubic().phases[0], 0, (A0, A0, A0, 90.0, 90.0, 90.0),
-        *model.d_range, model.tof_min, model.tof_max, None)
+        *model.d_range, model.tof_min, model.tof_max)
     assert past.all() and len(refl) >= 2
     assert listed(model) == margin_list(model) == []
     assert model.phase_line_counts().tolist() == [0]
@@ -220,6 +242,9 @@ def test_the_topas_export_generates_as_far_as_the_list():
     pos = np.asarray(model.reflection_positions(0, v)[0])
     left, right = _extra_x(inst.source, x, broad)
     assert pos.min() >= x[0] - left and pos.max() <= x[1] + right
+    # a phase with no line of its own in range asks for nothing
+    gap = (T110 + 300.0, T100 - 300.0)
+    assert _extra_x(bank(WIDE).source, gap, cubic()) == _extra_x(bank(WIDE).source, gap)
     # and an export nothing lies outside of keeps the range it had
     sharp, ends = bank(NARROW).source, (3000.0, 24000.0)
     assert _extra_x(sharp, ends, cubic()) == _extra_x(sharp, ends)
