@@ -389,7 +389,7 @@ free swap under LM.
 
 ## Handover log
 
-### 2026-12-23 (9th session) — Angle 7 does not pay, and a strain fit on coincident reflections loses its dense fallback (ghostshift runner; PR @@PR@@)
+### 2026-12-23 (9th session) — Angle 7 does not pay, and a strain fit on coincident reflections loses its dense fallback (ghostshift runner; PR #2539)
 
 A Pawley fit of a large cell with an anisotropic strain block had become slow again in
 1.14.0. Where two reflections sit at the same angle the data cannot say how they share their
@@ -443,7 +443,12 @@ it, so CPU time or instructions decide and wall is a range).
 *Tests*: 25 cases added (`tests/test_bccg.py` 4, `tests/test_lm_solver.py` 21). Two older
 checks moved from bit-for-bit or 1e-9 to 1e-7 against the dense route, because the dense
 route is the less exact of the two there. Each now also asserts the optimality conditions to
-1e-12. No golden moved. @@GATES@@
+1e-12. No golden moved. On main `b8232a77a` merged in
+(macOS arm64, `[dev]`): the fast suite gives 19740 passed, 592 skipped, 31 xfailed. The
+solver, Pawley, cross-backend, compiled-kernel, golden, manual and audit files were run with
+their slow rows, the FAP.XRA, NAC and Stephens acceptance suites among them: 1073 passed, 347
+skipped, 4 xfailed, and one failure on this entry's own headings, fixed and re-run (60
+passed, 1 skipped). The added and renamed tests take 3.1 s together in the fast run.
 
 *Settled by Claude* (under Rule 5, *Arithmetic accuracy*, and the maintainer's instruction of
 2026-11-27 in WP-2317; the first five checked blind, all agreed).
