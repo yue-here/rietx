@@ -1,6 +1,6 @@
 # WP-2073 — The QPA record says what its fraction rests on, and QPA at given values has a route
 
-Milestone: unscheduled · Status: 🔄 2026-12-14 — held-at wording, docs, the record fields, the trajectory flag and `Refinement.qpa` are built and merged (#1477, 2026-12-14); one acceptance clause has no test yet (a supplied scale covariance reproducing a fit's own esd), and it needs a public scale-covariance accessor
+Milestone: unscheduled · Status: 🔄 2026-12-23 — every task done and the acceptance tested (#1477, 2026-12-14; #2263, 2026-12-23); the `### Inherited` entries remain: two writers without the molar and calibration columns, three missing tests, and #1600's five pieces
 Track: Render what the fit already knows
 Depends on: — (2060 soft: a one-sided limit for a sub-3σ phase is its profile interval)
 Priority: P3 2026-10-31 — a view over what the fit already knows: `PHASE_UNCONSTRAINED` fires on the unseen phase, but the QPA row, the exported table and the series trajectory carry none of it
@@ -75,34 +75,6 @@ The 1b docs recipe rests on one synthetic family and says so.
 
 ### Inherited
 
-- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
-  measurement of the agent-written tests): three results of PR #1477 and PR #1598 no fast
-  test checks, and three messages.** WP-2374 planted small errors, one at a time, in the
-  lines PR #1477 and PR #1598 wrote and ran every fast test that executes each line. Each
-  error below changes a result or a message, and no test fails. These are missing tests: no
-  defect was found in the code. The judge's reading of each, and the test that would catch
-  it, are in `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are
-  those of `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is
-  still there and none is caught by a test changed since (how: WP-2374's handover entry of
-  that date).
-  - `conditional_on` away from a direct single fit (1477-05, -06). `refine._build_result` on
-    the replay path and `joint._build_result` each choose the flagged paths a QPA row is
-    conditional on. `!=` for `==` in either passes, because the tests assert the list on a
-    direct single fit only. The row then lists unrelated flagged paths and drops the bound.
-    Missing: replay the answer node of the issue-1213 `absorbed` fit and assert
-    `qpa.phases[1].conditional_on` is the `BOUND_HIT` paths; and a joint twin of
-    `test_a_bound_is_a_condition_and_a_floor_is_not`.
-  - `partial_occupancy_sites` (`optimize/qpa.py`, 1598-01). It came with PR #1598, whose
-    WP-1340 is closed, so it is filed with the open QPA work package. The full-occupancy
-    window can move from [0.98, 1.02] to [0.99, 1.03] and nothing fails: no test puts an
-    occupancy in either edge band. A site at 0.985 would then cost its phase the
-    per-formula-unit mole fractions. Missing: 0.985 reads as full and 1.025 as partial.
-  - Message text (1477-01 and -04, 1477-02, 1477-07). Each test checks that the message
-    fires and not what it says: the pattern's label on the `PHASE_UNCONSTRAINED` line of
-    `str()` of a `QPATrajectory`, the "N× the flag threshold" figure in
-    `_strain_flag_diagnostics`, and the "have none" clause of `Refinement.qpa`'s
-    shape-mismatch error.
-
 - **2026-11-16, from [1340](1340-qpa-on-a-molar-basis.md).** `PhaseQuantity` now
   carries `mole_fraction` (per unit cell), `mole_fraction_formula_unit` (per
   formula unit, `None` on every row unless every measured phase's Z is
@@ -126,7 +98,9 @@ The 1b docs recipe rests on one synthetic family and says so.
   calibrated phase is now a third.
 
 - **2026-11-21, issue triage (#1653 items 1 and 2): two more fields the table and the
-  trajectory do not carry.** WP-1942 (PR #1642, open on 2026-11-21) adds
+  trajectory do not carry.** *Unblocked 2026-12-23: PR #1642 merged, so both fields are on `main`,
+  and neither writer reads them yet. Item 3 is done too: that PR refuses a list member that carries
+  its own `restraints`. As filed:* WP-1942 (PR #1642, open on 2026-11-21) adds
   `PhaseQuantity.element_counts` and `QuantitativePhaseAnalysis.weight_fraction_covariance`.
   Neither reaches `write_qpa_table` (`io/exporters.py:302`) or `SeriesResult.qpa_trajectory`
   (`schemas/sequential.py:1104`), the two writers this WP already extends. Checked at
@@ -187,6 +161,9 @@ The 1b docs recipe rests on one synthetic family and says so.
       why its esds are `None`, the `run_stage` trap, the values on `ref.structure`).
 - [x] The QPA-at-values API as ruled, documented in the manual partition.
 - [x] Tests (the issue's four cases as fixtures) + obs/calc/diff PNGs to `tests/output/`.
+- [ ] `refine._build_result`'s fallback for `conditional_on`, the recorded `BOUND_HIT` paths
+      where no guard ran, is reached by no caller in the package (2026-12-23 entry). Remove it,
+      or have `replay` use it.
 - [x] Skill: the `QPA_FRACTION_RANGE` row is unchanged (`diagnostics.md` is at its size budget; the unmodelled-background reading rides the code's `suggestion=` and its `help.py` entry); the `PHASE_UNCONSTRAINED` row (`abstention.md`) gets the QPA-row pointer.
 
 ## Acceptance
@@ -209,6 +186,57 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   numbers. Not re-read in triage.
 
 ## Handover log
+
+- **2026-12-23** — the tests WP-2374 found missing for the QPA rows are written, by a ghostshift
+  runner (PR #2557, tests only). A joint fit's statement of what each fraction rests on, the
+  window inside which an occupancy counts as full, and the wording of three messages are now
+  checked. One of the note's gaps is not a gap: the line it names cannot run in a fit or a
+  replay. Nothing was found wrong in a number.
+  *Done.* The note's seven planted errors were planted again on main at `8ca0f1d03` and passed
+  the old tests. Six now fail one.
+  - `conditional_on` in a joint fit (1477-06):
+    `test_a_joint_rows_conditions_are_the_bounds_and_never_a_floor`.
+  - The full-occupancy window (1598-01):
+    `test_an_occupancy_within_two_percent_of_one_is_a_full_site`.
+  - Messages: the pattern's label (1477-01 and -04), in
+    `test_a_qpa_trajectory_keeps_a_rows_none_and_marks_a_held_variable`; the "have none" clause
+    (1477-07), in `test_refinement_qpa_forms_fractions_at_the_held_values_with_no_fit`; the
+    multiple of the flag threshold (1477-02), in `tests/test_strain_cap.py`. The trajectory's
+    other caveat, for a phase not measured at a point, dropped its label the same way with no
+    test failing. The same test now reads it.
+  *Not testable (1477-05).* The note asks for a replay whose row lists the `BOUND_HIT` paths.
+  `replay` hands `_build_result` neither a guard nor a stage record, and then `conditional_on`
+  is `None` by design. The planted line needs a stage record with no guard. Every fit passes
+  both, and only a test calling `_build_result` itself reaches it
+  (`test_a_tied_row_inherits_a_withheld_esd`). It is a new task above.
+  Replaying the issue-1213 `absorbed` fit shows the effect: the result carries `BOUND_HIT` on
+  `phases.1.lor_strain`, and its perovskite phase reads `conditional_on` `None` where the fit's
+  own row read `["phases.1.lor_strain"]`.
+  *Next:* decide that task, then read the remaining `### Inherited` items against the tree.
+
+- **2026-12-23** — A fit now hands over the covariance its phase fractions were computed from,
+  and the last acceptance clause has its test. PR #2263 (Michael Gaultois) merged as `f3da0fb2d`.
+  Entry from the 2026-12-23 merge round, docs only.
+  - *Done.* `QuantitativePhaseAnalysis.scale_cov` and `scale_cov_paths` hold the block, `None`
+    where no covariance reached the fractions. `Refinement.qpa(data, scale_cov=...)` given that
+    block returns the fit's own esds bit for bit
+    (`test_a_fits_own_scale_covariance_gives_its_esds_through_refinement_qpa`). The issue's
+    0.3649 % was on its own pattern, so the test pins the clause on the fixture. The
+    `STRAIN_UNUSUALLY_LARGE` and `SIZE_UNUSUALLY_SMALL` suggestions now name which hold kept a
+    held width.
+  - *Not closed.* Every task is ticked and the acceptance holds. The `### Inherited` entries are
+    open work that no other WP carries. Read against `95fc17323`:
+    1. `write_qpa_table` (`QPA_COLUMNS`) and `qpa_trajectory` carry no mole fraction and no
+       `cell_mass_calibration` with its esd share, which the QPA record has. The other two
+       fields asked for, `element_counts` and `weight_fraction_covariance`, wait for PR #1642.
+    2. The three missing tests and three message checks of the 2026-12-17 entry. #2263 added none
+       of the three tests.
+    3. The five pieces of #1600. Not re-read here.
+  - *Follow-ups from the review, wording only.* "The answer stage" is rietx's own term, and "the
+    last stage" says it to any reader. "The value is yours" can read as "you typed this number",
+    where a hold keeps whatever value was there.
+  - *Next:* item 1, one change to the two writers. Then items 2 and 3, or a WP for item 3, and
+    this one closes.
 
 - **2026-12-14** — a repair of this log, by a maintainer session. PR #1477 merged today
   as `7f8a6113c`, and the log had no entry for its commits after 2026-12-07. The entry

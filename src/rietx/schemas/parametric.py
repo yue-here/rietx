@@ -397,9 +397,11 @@ class ParametricCoefficient(Base):
 
 
 class ParametricFormReading(Base):
-    """One reading of a form test (:class:`ParametricFormTest`), or of every
-    tested declaration at once (:attr:`RefinementResult.parametric_form_joint
-    <rietx.schemas.results.RefinementResult.parametric_form_joint>`).
+    """One reading of a form test, or of every tested declaration at once.
+
+    A form test is :class:`ParametricFormTest`; the joint reading is
+    :attr:`RefinementResult.parametric_form_joint
+    <rietx.schemas.results.RefinementResult.parametric_form_joint>`.
 
     The alternative frees the declaration's target in each pattern of the
     subset, in place of its coefficients, and one linear least-squares step
@@ -547,7 +549,9 @@ class ParametricValue(Base):
 
 class RefinedParametricEquation(Base):
     """One parametric declaration as the fit resolved it, with what a reader
-    needs to evaluate it anywhere (WP-1325).
+    needs to evaluate it anywhere.
+
+    WP-1325.
 
     * ``equation`` — the declaration with its reference and scale filled in, the
       form to pass back for a refit or a grown campaign.

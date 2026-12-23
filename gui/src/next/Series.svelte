@@ -55,6 +55,9 @@
   import { stageProgress, type EngineEvent, type RunState } from "../lib/stream";
   import type { Step } from "../lib/workflows";
   import { warned } from "../lib/py";
+  import type { HelpCorpus } from "../lib/help";
+  import { filesNotes } from "../lib/readnotes";
+  import ReadNotes from "../panels/ReadNotes.svelte";
   import type { Say } from "./console";
   import {
     answerOf, countText, gapAt, largestGap, nameParts, pathName, seriesWarnings, sizedSteps, valueGroups,
@@ -81,6 +84,7 @@
   let {
     step = 0,
     steps,
+    corpus = null,
     busy = false,
     watch = null,
     run = null,
@@ -98,6 +102,8 @@
   }: {
     step?: number;
     steps: readonly Step[];
+    /** the help entries, whose titles say what a reader changed */
+    corpus?: HelpCorpus | null;
     busy?: boolean;
     /** another process runs the series and this window only looks (WP-2391):
      *  the list and the settings are read, and nothing here starts a run */
@@ -170,8 +176,10 @@
   const axis = $derived(settings?.x_label ?? "index");
   const span = $derived(spanOf(patterns));
   const sorted = $derived(inOrder(patterns));
-  /** the run in flight, which `busy` says for good in a window that watches */
-  const inFlight = $derived(watch ? run?.state !== "idle" : busy);
+  /** `run` describes a run in flight. `busy` says more: it is true for good in a
+   *  window that watches, and while the next run is only asked for. */
+  const inFlight = $derived(watch ? run?.state !== "idle"
+    : run?.state === "running" || run?.state === "cancelling");
   const running = $derived(inFlight && run?.run?.kind === "series");
   const editable = $derived(!busy && !reading && !watch);
   const walks = $derived(walksOf(settings?.direction ?? "forward"));
@@ -189,7 +197,7 @@
   const ffFit = $derived(ff?.fit ?? null);
   /** the held fit seeds the next run */
   const ffDone = $derived(seeds(ff));
-  const fitting = $derived(busy && run?.run?.kind === "series_first");
+  const fitting = $derived(inFlight && run?.run?.kind === "series_first");
   const heading = $derived(patterns.length
     ? `${patterns.length} file${patterns.length === 1 ? "" : "s"}`
       + (span ? `, ${span[0].toFixed(1)}–${span[1].toFixed(1)}° 2θ` : "") : "");
@@ -890,6 +898,18 @@
         </div>
         {#if setup?.sigma_mixed}
           <p class="warn">Some files carry esds and some do not, so the series is fitted under two weightings.</p>
+        {/if}
+        <!-- what reading the files changed, before the run (Yue, 2026-12-23) -->
+        <ReadNotes lines={filesNotes(patterns, corpus)} />
+        {#if patterns.some((p) => p.diagnostics?.length)}
+          <details class="notes">
+            <summary title="Show or hide what the reader changed">How the files were read</summary>
+            {#each patterns as p, i (p.upload + ":" + i)}
+              {#each p.diagnostics ?? [] as d, k (k)}
+                <p class="dg"><b>{d.code}</b> {#if !d.message.includes(p.filename)}{p.filename}: {/if}{d.message}</p>
+              {/each}
+            {/each}
+          </details>
         {/if}
         {#each agreementLines(setup?.agreement) as line (line)}
           <p class="warn agree">{line}</p>

@@ -66,7 +66,7 @@ def _fit(data: rx.PatternData, background=None):
     ins = _instrument()
     ins.background = background if background is not None else rx.auto_background(data).background
     ref = rx.Refinement(_structure(), ins, history=False)
-    return ins.background, ref.fit(data)
+    return ins.background, ref.fit(data, plan="mccusker_default")
 
 
 def _share(result):
@@ -198,7 +198,7 @@ def test_one_sided_the_bounded_term_cannot_take_a_negative_direction():
     ins = _instrument()
     ins.background = rx.auto_background(data).background
     ref = rx.Refinement(_structure(), ins, history=False)
-    result = ref.fit(data)
+    result = ref.fit(data, plan="mccusker_default")
     model = compile_model(ref.fitted_structure, ref.fitted_instrument, data,
                           mode="rietveld")
     table = ParameterTable(ref.fitted_structure, ref.fitted_instrument)

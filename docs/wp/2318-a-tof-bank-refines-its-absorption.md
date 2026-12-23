@@ -1,9 +1,9 @@
 # WP-2318 — a time-of-flight bank refines its absorption factor
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — built by the reporter on his fork (`feat/tof-absorption-factor`); his PR waits on #2018; no runner builds it
+Milestone: unscheduled · Status: 🔄 2026-12-22 — built by the reporter on his fork (`feat/tof-absorption-factor`); #2018, which his PR waited on, has merged, and his PR is not open yet; no runner builds it
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: #1548 (merged 2026-12-01, `bf76c1009`)
-Priority: P2 2026-12-08 — a bank fit can bias Biso and occupancies with nothing to free (a P2 row, a path few fits run); the work is the reporter's PR to review once #2018 lands, never a runner's build
+Priority: P2 2026-12-08 — a bank fit can bias Biso and occupancies with nothing to free (a P2 row, a path few fits run); the work is the reporter's PR to review once it opens, never a runner's build
 
 ## Goal
 
@@ -144,6 +144,9 @@ same bank without the factor shows the long-d misfit, and both misuses raise.
 
 ## Handover log
 
+- **2026-12-22** — PR #2018, the joint fit over several banks, merged at 19:43 UTC as `6d442fb57`.
+  The reporter's PR for this WP waited on it, and no such PR is open yet. Next: unchanged, review
+  his PR when it opens. Recorded by a ghostshift runner in PR #2518.
 - **2026-12-08 (second)** — the entry below reached `main` by the rulings PR, docs-only.
   Settled by Claude under the root CLAUDE.md's rule that a contributor's fork branch is
   invisible to `wp_claim.py`, so only an edit on `main` stops the next runner from building

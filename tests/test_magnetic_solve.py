@@ -35,6 +35,7 @@ so each block below turns on something specific:
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import numpy as np
@@ -982,6 +983,16 @@ def test_a_moment_tied_to_a_variable_is_charged_only_when_the_plan_frees_it():
     assert count("vars.m").k == 1
     assert count().k == 0
     assert count().caller_fixed == ()      # a tied row is not a row of the model
+    # the same tie written as a formula is outside C, and is charged the same
+    ref.untie(row)
+    ref.tie(row, expression="2 * m")
+    assert count("vars.m").k == 1
+    assert count().k == 0
+    # no finite slope at the stated value: counted as a zero moment is, no raise
+    ref.untie(row)
+    ref.set_values({"vars.m": 0.0})
+    ref.tie(row, expression="sqrt(m)")
+    assert count("vars.m").k == 0
 
 
 def test_a_counted_singular_value_near_the_floor_is_said():
@@ -1060,9 +1071,10 @@ def test_a_widened_tie_of_equally_free_classes_is_an_abstention(a_type, a_type_s
 # with no g and no ion-inference at all, so a 4f/5f site abstained on every
 # candidate class regardless of what structure_from_cif's own g/ion defaults
 # would have done for it (WP-1327; found on a MAGNDATA sweep, where most
-# 4f/5f entries abstained this way).  These tests are the positive arm (both
-# the direct ion-in-species shape the sweep measured, and the bare-element read_bare_label fallback
-# the CIF reader already had) and the negative controls: a caller-stated ion
+# 4f/5f entries abstained this way).  These tests are the positive arm (the
+# direct ion-in-species shape the sweep measured; a bare element is refused
+# until its ion is stated, the 2026-12-20 ruling, as the CIF reader refuses
+# it) and the negative controls: a caller-stated ion
 # still needs an explicit g (issue #257 A5, carried over unchanged), a
 # caller-stated g always wins, and a 3d ion's behaviour never moves.
 
@@ -1105,24 +1117,12 @@ DY_G = assumed_lande_g("Dy3+")  # Hund's rule, 4f9 6H15/2: g_J = 4/3
 def dy_charged_type():
     """A 4f site whose nuclear species already states its charge (``"Dy3+"``)
     — the shape most of the sweep's g-abstentions took: the
-    ion needs no ``read_bare_label`` fallback at all, only a Landé g."""
+    ion is stated, and only a Landé g is missing."""
     instrument = neutron()
     truth = candidate_named("P n m a", MN_SITE, (0, 0, 0), A_TYPE_BNS)
     data = simulate(
         stated_re("Dy3+", "Dy3+", truth, (3.5, 0.0, 0.0), DY_G), instrument)
     return nuclear_fit(perovskite_re(species="Dy3+"), data, instrument), data, truth
-
-
-@pytest.fixture(scope="module")
-def dy_bare_element():
-    """A 4f site whose nuclear species is the bare element (``"Dy"``, no
-    neutral-atom ⟨j0⟩ row at all) — needs both the ``read_bare_label``
-    fallback and the Landé g default."""
-    instrument = neutron()
-    truth = candidate_named("P n m a", MN_SITE, (0, 0, 0), A_TYPE_BNS)
-    data = simulate(
-        stated_re("Dy", "Dy3+", truth, (3.5, 0.0, 0.0), DY_G), instrument)
-    return nuclear_fit(perovskite_re(species="Dy"), data, instrument), data, truth
 
 
 @pytest.mark.slow
@@ -1145,31 +1145,236 @@ def test_a_charged_rare_earth_species_defaults_g_and_recovers_the_moment(
     assert not any("neutral-atom" in c for c in solution.caveats), solution.caveats
     codes = {d.code for d in solution.diagnostics}
     assert "LANDE_G_ASSUMED" in codes
-    assert "MAGNETIC_ION_ASSUMED" not in codes  # the ion was already stated
     lande = next(d for d in solution.diagnostics if d.code == "LANDE_G_ASSUMED")
     assert lande.value == pytest.approx(DY_G)
     assert "Dy1" not in lande.message  # the label is RE1, not a stale copy
 
 
-@pytest.mark.slow
-@pytest.mark.xdist_group("magnetic-solve-dy-bare")
-def test_a_bare_rare_earth_element_resolves_through_the_cif_readers_own_fallback(
-        dy_bare_element):
-    """The sweep's second shape: a bare 4f element with no neutral-atom row
-    at all resolves through the same ``read_bare_label`` the CIF reader
-    already applies at read, and its Landé g defaults alongside it."""
-    ref, data, truth = dy_bare_element
-    solution = rx.solve_magnetic(ref, data)
+def test_a_bare_species_that_could_carry_a_moment_is_refused_until_its_ion_is_stated():
+    """A bare ``Dy`` (or ``Mn``) species states no oxidation state, and the
+    moment depends on it, so the site pick refuses before any candidate is
+    built, naming every such site with the ions to choose from (the 2026-12-20
+    ruling, reversing #1806's reading as the census's Dy3+).  Stating the ion
+    selects it, and a bare species of an element with no form-factor row
+    (La, O) is not a magnetic site and stays silent."""
+    from rietx.strategy.magnetic import _magnetic_sites
 
-    assert solution.verdict == "solved", solution.reason
-    assert solution.best.bns_number == truth.bns_number
-    assert solution.best.moments[0].ion == "Dy3+"
-    codes = {d.code for d in solution.diagnostics}
-    assert {"MAGNETIC_ION_ASSUMED", "LANDE_G_ASSUMED"} <= codes
-    ion_diag = next(d for d in solution.diagnostics if d.code == "MAGNETIC_ION_ASSUMED")
-    assert "Dy3+" in ion_diag.message
-    assert "moment_ions" not in ion_diag.message  # solve_magnetic's own route
-    assert "ion={'RE1'" in ion_diag.suggestion.replace('"', "'")
+    phase = perovskite_re(species="Dy")
+    with pytest.raises(ValueError) as err:
+        _magnetic_sites(phase, None, None, None)
+    text = str(err.value)
+    for part in ("'RE1' (Dy) have a bare element as species", "'Dy3+'",
+                 "ion={label: ion}", "sites=[...]"):
+        assert part in text, (part, text)
+    assert "'A1'" not in text and "'O1'" not in text
+    # Yue's follow-up 2 on #2434: the two halves of the message did not each say it
+    assert text.count("no oxidation state") == 1, text
+    with pytest.raises(ValueError, match="'RE1' \\(Dy\\) have a bare element as species"):
+        _magnetic_sites(phase, ["RE1"], None, None)
+    with pytest.raises(ValueError, match="ion='Dy' for 'RE1'.*'Dy' states no oxidation state"):
+        _magnetic_sites(phase, ["RE1"], None, "Dy")
+    chosen, g_map, g_assumed = _magnetic_sites(phase, None, None, {"RE1": "Dy3+"}, DY_G)
+    assert chosen == [(1, "RE1", "Dy3+")] and g_map == {"RE1": DY_G} and g_assumed == {}
+    # a species that states its ion is used, and only then is a g assumed
+    chosen, g_map, g_assumed = _magnetic_sites(perovskite_re(species="Dy3+"), None, None, None)
+    assert chosen == [(1, "RE1", "Dy3+")] and g_assumed == {"RE1": DY_G}
+
+
+def test_a_bare_spectator_with_no_ion_that_carries_a_moment_is_not_refused():
+    """YMnO3's bare Y: the table carries Y as the neutral atom alone (Y3+ is d0),
+    so the site is no magnetic one and stating the Mn ion is enough, as before
+    the 2026-12-20 ruling.  Naming the Y site still asks for its ion."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    phase = Phase(name="p", space_group="P 1", cell=_cell(4.9, 5.1, 5.3), atoms=[
+        _atom("Y1", "Y", (0.0, 0.0, 0.0)), _atom("Mn1", "Mn", (0.5, 0.5, 0.5)),
+        _atom("O1", "O", (0.3, 0.3, 0.0))])
+    chosen, _, _ = _magnetic_sites(phase, None, None, {"Mn1": "Mn3+"})
+    assert chosen == [(1, "Mn1", "Mn3+")]
+    with pytest.raises(ValueError) as err:
+        _magnetic_sites(phase, None, None, None)
+    assert "'Mn1' (Mn)" in str(err.value) and "'Y1'" not in str(err.value)
+    with pytest.raises(ValueError, match="'Y1' \\(Y\\) have a bare element as species.*'Y0'"):
+        _magnetic_sites(phase, ["Y1"], None, None)
+
+
+def test_one_ion_with_no_site_named_is_refused_as_that():
+    """``ion="Dy3+"`` is read for the sites the caller names.  With none named the
+    refusal says so; it said the site \"was not given one\", and before the
+    2026-12-20 ruling the string was ignored and the census ion used.  With the
+    site named, as the refusal asks, it is read."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    phase = perovskite_re(species="Dy")
+    with pytest.raises(ValueError) as err:
+        _magnetic_sites(phase, None, None, "Dy3+", DY_G)
+    text = str(err.value)
+    for part in ("ion='Dy3+' was not read", "'RE1' (Dy)", "'Dy3+' (97%)", "sites=[...]",
+                 "ion={label: ion}"):
+        assert part in text, (part, text)
+    assert "g={label: g}" not in text  # it was passed
+    with pytest.raises(ValueError, match="needs its Landé g: g={label: g}"):
+        _magnetic_sites(phase, None, None, None)
+    chosen, _, _ = _magnetic_sites(phase, ["RE1"], None, "Dy3+", DY_G)
+    assert chosen == [(1, "RE1", "Dy3+")]
+
+
+def _two_ions(*species) -> Phase:
+    """One general site per species, labelled by element and position in the list."""
+    where = [(0.0, 0.0, 0.0), (0.5, 0.5, 0.5), (0.3, 0.3, 0.0)]
+    return Phase(name="p", space_group="P 1", cell=_cell(4.9, 5.1, 5.3), atoms=[
+        _atom(f"{sp.rstrip('0123456789+')}{i + 1}", sp, where[i])
+        for i, sp in enumerate(species)])
+
+
+def test_one_ion_that_a_species_contradicts_is_refused_and_not_dropped():
+    """``ion="Mn3+"`` with no site named, on a site whose species states Mn2+:
+    the string was dropped in silence and the moment came from the Mn2+ form
+    factor.  The caller and the structure disagree, so the call refuses, naming
+    the site and both ions, and each fix it names selects what it says."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    phase = _two_ions("Mn2+", "O")
+    with pytest.raises(ValueError) as err:
+        _magnetic_sites(phase, None, None, "Mn3+")
+    text = str(err.value)
+    for part in ("ion='Mn3+' names no site", "'Mn1' ('Mn2+')", "ion={'Mn1': 'Mn3+'}",
+                 "sites=['Mn1']"):
+        assert part in text, (part, text)
+    assert "g={label: g}" not in text  # a 3d ion needs none
+    want = [(0, "Mn1", "Mn3+")]
+    assert _magnetic_sites(phase, None, None, {"Mn1": "Mn3+"})[0] == want
+    assert _magnetic_sites(phase, ["Mn1"], None, "Mn3+")[0] == want
+    # where the caller and the species agree nothing changes, a defaulted g included
+    assert _magnetic_sites(phase, None, None, "Mn2+") == _magnetic_sites(phase, None, None, None)
+    dy = _two_ions("Dy3+", "O")
+    assert _magnetic_sites(dy, None, None, "Dy3+") == _magnetic_sites(dy, None, None, None)
+
+
+def test_the_contradicted_ion_is_offered_for_the_sites_of_its_own_element():
+    """GdFeO3 with both ions stated: ``ion="Fe3+"`` contradicts the Gd site, and
+    the fix is about the Fe one.  Two Fe sites are both offered.  An ion of an
+    element the phase does not have is offered for no site."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    phase = _two_ions("Gd3+", "Fe3+", "O")
+    with pytest.raises(ValueError) as err:
+        _magnetic_sites(phase, None, None, "Fe3+")
+    text = str(err.value)
+    for part in ("'Gd1' ('Gd3+')", "ion={'Fe2': 'Fe3+'}", "sites=['Fe2']"):
+        assert part in text, (part, text)
+    assert _magnetic_sites(phase, None, None, {"Fe2": "Fe3+"})[0] == [
+        (0, "Gd1", "Gd3+"), (1, "Fe2", "Fe3+")]
+    assert _magnetic_sites(phase, ["Fe2"], None, "Fe3+")[0] == [(1, "Fe2", "Fe3+")]
+
+    with pytest.raises(ValueError) as err:
+        _magnetic_sites(_two_ions("Fe2+", "Fe3+", "O"), None, None, "Fe3+")
+    text = str(err.value)
+    for part in ("'Fe1' ('Fe2+')", "ion={'Fe1': 'Fe3+', 'Fe2': 'Fe3+'}",
+                 "sites=['Fe1', 'Fe2']"):
+        assert part in text, (part, text)
+    assert "'Fe2' ('Fe3+')" not in text  # it agrees
+
+    with pytest.raises(ValueError, match="'Mn1' \\('Mn2\\+'\\).*No site of 'p' is Cr.*ion={label: 'Cr3\\+'}"):
+        _magnetic_sites(_two_ions("Mn2+", "O"), None, None, "Cr3+")
+    # V5+ carries no moment and has no row, so it is not a site to state V4+ for
+    with pytest.raises(ValueError, match="ion={'V1': 'V4\\+'} to state it"):
+        _magnetic_sites(_two_ions("V3+", "V5+", "O"), None, None, "V4+")
+    # a 4f ion the caller states needs its g, so the fix says so
+    with pytest.raises(ValueError, match="'Er3\\+'.*needs its Landé g: g={label: g}"):
+        _magnetic_sites(_two_ions("Er2+", "O"), None, None, "Er3+")
+
+
+def test_one_ion_the_table_cannot_serve_is_refused_before_it_is_compared():
+    """A bare or mistyped ``ion=`` beside a species that states its ion: neither
+    way of naming the site would accept it, so the refusal is about the ion."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    phase = _two_ions("Mn2+", "O")
+    with pytest.raises(ValueError, match="ion='Mn' for 'Mn1'.*'Mn' states no oxidation state"):
+        _magnetic_sites(phase, None, None, "Mn")
+    with pytest.raises(ValueError, match="ion='Mn3' for 'Mn1'.*is not a magnetic-ion spelling"):
+        _magnetic_sites(phase, None, None, "Mn3")
+    # with a bare site beside it, too: "Mn" states no other ion than Mn2+
+    beside = _two_ions("Mn2+", "Fe", "O")
+    for ion, why in (("Mn", "states no oxidation state"), ("Mn7+", "no magnetic form factor")):
+        with pytest.raises(ValueError) as err:
+            _magnetic_sites(beside, None, None, ion)
+        assert f"ion={ion!r} for 'Mn1': " in str(err.value) and why in str(err.value)
+        assert "states another ion" not in str(err.value)
+    with pytest.raises(ValueError, match="no magnetic form factor for 'Mn7\\+'"):
+        _magnetic_sites(phase, None, None, "Mn7+")
+
+
+def test_the_contradicted_ion_is_offered_for_its_element_even_with_no_row():
+    """``Ti4+`` has no form-factor row, so it is no magnetic site by itself; it is
+    still the site ``ion="Ti3+"`` is about, not the Cr one.  ``160Gd`` is Gd."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    for species, ion, label in ((("Cr3+", "Ti4+", "O"), "Ti3+", "Ti2"),
+                                (("Fe3+", "160Gd"), "Gd3+", "Gd2")):
+        phase = _two_ions(*species)
+        if species[1] == "160Gd":
+            phase.atoms[1].label = label
+        with pytest.raises(ValueError) as err:
+            _magnetic_sites(phase, None, None, ion)
+        assert f"ion={ {label: ion} }" in str(err.value), str(err.value)
+        assert _magnetic_sites(phase, None, None, {label: ion})[0][1] == (1, label, ion)
+
+
+def test_the_g_a_restated_rare_earth_needs_is_named_unless_it_was_passed():
+    """A stated 4f ion takes no default g, so the fix is incomplete without one:
+    asked for with no ``g`` and with a mapping that leaves the site out."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    phase = _two_ions("Er2+", "Fe3+", "O")
+    for g, asked in ((None, True), ({"Fe2": 2.0}, True), ({"Er1": 1.2}, False),
+                     ({"Er2+": 1.2}, False), (1.2, False)):
+        with pytest.raises(ValueError) as err:
+            _magnetic_sites(phase, None, None, "Er3+", g)
+        assert ("g={label: g}" in str(err.value)) is asked, (g, str(err.value))
+
+
+def test_whitespace_around_one_ion_is_no_disagreement():
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    phase = _two_ions("Mn3+", "O")
+    assert _magnetic_sites(phase, None, None, " Mn3+ ") == _magnetic_sites(
+        phase, None, None, None)
+    with pytest.raises(ValueError, match="ion={'Mn1': 'Mn2\\+'}"):
+        _magnetic_sites(phase, None, None, " Mn2+")
+
+
+def test_one_ion_no_site_could_read_is_said_to_be_unread():
+    """``Tb4+`` has no row, so the phase has no magnetic site and the call is
+    refused; the refusal says what became of the ion it was given."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    with pytest.raises(ValueError, match="no site of this phase.*ion='Tb3\\+' was not read"):
+        _magnetic_sites(_two_ions("Tb4+", "O"), None, None, "Tb3+")
+
+
+def test_a_bare_site_beside_a_contradicted_one_names_both():
+    """The refusal of the bare Fe would leave the Mn site's own Mn2+ to be used
+    in silence once the caller moved to a mapping, so it names that site too."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    with pytest.raises(ValueError) as err:
+        _magnetic_sites(_two_ions("Mn2+", "Fe", "O"), None, None, "Mn3+")
+    text = str(err.value)
+    for part in ("'Fe2' (Fe)", "ion='Mn3+' was not read", "'Mn1' ('Mn2+')"):
+        assert part in text, (part, text)
+
+
+@pytest.mark.xdist_group("magnetic-solve-dy-charged")
+def test_solve_magnetic_refuses_a_contradicted_ion_before_any_fit(
+        dy_charged_type, monkeypatch):
+    """The likeliest call, on the verb itself: no reference and no trial is fitted."""
+    ref, data, _ = dy_charged_type
+    monkeypatch.setattr(rx.Refinement, "fit",
+                        lambda *a, **k: pytest.fail("a fit ran before the refusal"))
+    with pytest.raises(ValueError, match="names no site.*'RE1' \\('Dy3\\+'\\)"):
+        rx.solve_magnetic(ref, data, ion="Dy2+")
 
 
 @pytest.mark.slow
@@ -1177,7 +1382,7 @@ def test_a_bare_rare_earth_element_resolves_through_the_cif_readers_own_fallback
 def test_a_caller_stated_ion_still_needs_an_explicit_g_issue_257_a5(dy_charged_type):
     """A caller who names the ion explicitly gets the pre-existing refusal,
     unchanged: the g default is only for an ion this call inferred itself
-    (from the table or from ``read_bare_label``), never for one the
+    (from the site's own species), never for one the
     caller stated — mirroring issue #257 A5's rule for
     ``structure_from_cif``'s ``moment_ions=``.  Every candidate class fails
     to build (the g requirement is a validation error, not a raise from this
@@ -1226,7 +1431,6 @@ def test_a_3d_ion_never_sees_the_g_default_bit_identical(a_type, a_type_solution
     solution = a_type_solution
     codes = {d.code for d in solution.diagnostics}
     assert "LANDE_G_ASSUMED" not in codes
-    assert "MAGNETIC_ION_ASSUMED" not in codes
 
 
 @pytest.mark.slow
@@ -1235,8 +1439,8 @@ def test_the_g_default_also_threads_through_the_k_nonzero_supercell_route():
     (``magnetic_supercell``) are two different code paths threading g into
     the candidate's ``Moment`` — this exercises the second one, mirroring
     ``test_a_class_the_powder_cannot_separate_is_refined_once_and_named``'s
-    own P4/mmm, k = (0,0,½) fixture with the site's ion swapped for a bare
-    4f element."""
+    own P4/mmm, k = (0,0,½) fixture with the site's species swapped for a
+    charged 4f ion and no g stated."""
     from rietx.crystallography.magnetic.supercell import magnetic_supercell
 
     instrument = neutron()
@@ -1253,13 +1457,13 @@ def test_the_g_default_also_threads_through_the_k_nonzero_supercell_route():
                                    magnetic_species=["RE1"], ion={"RE1": "Dy3+"},
                                    g=DY_G, magnitude=3.0)
     data = simulate(statement.phase, instrument)
-    ref = nuclear_fit(dy_tetragonal(species="Dy"), data, instrument)
+    ref = nuclear_fit(dy_tetragonal(species="Dy3+"), data, instrument)
     solution = rx.solve_magnetic(ref, data)
 
     assert solution.k == ("0", "0", "1/2")
     assert solution.verdict == "solved", solution.reason
     codes = {d.code for d in solution.diagnostics}
-    assert {"MAGNETIC_ION_ASSUMED", "LANDE_G_ASSUMED"} <= codes
+    assert "LANDE_G_ASSUMED" in codes
 
 
 # ======================================================== the unnamed parent
@@ -1529,6 +1733,47 @@ def test_every_dbic_of_a_solve_charges_its_restricted_fits_n_over_f_squared(monk
         assert n_points == n and charged == n_eff
     assert any(f"ΔBIC charges {n_eff:.0f} observations, not the {n} " in c
                for c in solution.caveats), solution.caveats
+
+
+@pytest.mark.xdist_group("magnetic-k-trials-true-k")
+def test_the_nuclear_reference_closes_at_the_number_the_trials_settle_to(monkeypatch):
+    """#1854 round 5: a caller's plan whose stages free a magnetic width leaves
+    ``closing_window_tol`` at ``"auto"``, which a trial's table settles to
+    ``CLOSING_WINDOW_TOL``.  The bare nuclear reference has no width row, so
+    left ``"auto"`` it settled to ``None`` and ΔBIC compared a χ² without the
+    closing stage with one measured with it.  The reference is fitted at the
+    trials' number; a plan that frees no width gives both ``None``."""
+    from rietx.schemas.plan import CLOSING_WINDOW_TOL
+    from rietx.strategy.magnetic import _reference_closing
+    from tests.test_magnetic_k_trials import true_k_and_data
+
+    ref, data, _truth = true_k_and_data.__wrapped__()
+    base = [rx.Stage("moment", ["phases.*.scale", "phases.*.atoms.*.moment.*"])]
+    with_width = rx.RefinementPlan(stages=[
+        *base, rx.Stage("width", ["phases.*.magnetic_lor_size"])])
+    assert with_width.closing_window_tol == "auto"
+    seen = []
+    real_fit = _magnetic_module._fit
+
+    def fit(structure, instrument, data_, plan, *args, **kw):
+        seen.append((all(a.moment is None for a in structure.phases[0].atoms),
+                     plan.closing_window_tol))
+        return real_fit(structure, instrument, data_, plan, *args, **kw)
+
+    monkeypatch.setattr(_magnetic_module, "_fit", fit)
+    solution = rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+",
+                                 k=(0, 0, "1/2"), plan=with_width)
+    refs = [tol for nuclear, tol in seen if nuclear]
+    assert len(refs) == 1 and refs[0] == CLOSING_WINDOW_TOL, (refs, solution.reason)
+    # the negative arm: no width freed, so the trials and the reference both settle to None
+    no_width = rx.RefinementPlan(stages=base)
+    child = ref.structure
+    assert _reference_closing(no_width, no_width, child, ref.instrument
+                              ).closing_window_tol is None
+    # a value the caller set is never overridden
+    off = rx.RefinementPlan(stages=base, closing_window_tol=None)
+    assert _reference_closing(off, with_width, child, ref.instrument
+                              ).closing_window_tol is None
 
 
 def test_the_reported_nuclear_numbers_are_the_leading_trials_reference():
@@ -2016,6 +2261,235 @@ def test_an_ordinary_row_is_not_pair_supported():
     row = MomentRow(label="Mn1", ion="Mn3+", magnitude=3.0, esd=0.1,
                     crystalaxis=(3.0, 0.0, 0.0), supported=True)
     assert row.pair_supported is False
+
+
+def test_a_pair_with_no_esd_was_not_tested_and_cannot_win():
+    """A quadrature sum with no esd was never put to the null test, so its
+    verdict is ``None``, the row's own convention (``moment_supported``), and
+    it must not make the class supported: before this, ``esd is None`` read as
+    "supported" and a pair nothing had measured could win the solve."""
+    trial = _paired_trial(0, delta_bic=500.0, m=0.42, esd=2.0,
+                          pair_m=2.83, pair_esd=None)
+    assert all(r.pair_supported is None for r in trial.moments)
+    assert trial.supported is False
+    _o, tied, verdict, _reason = _rank([trial], SOLVE_TIE_DELTA_BIC)
+    assert verdict == "abstained" and tied == ()
+
+
+def test_a_modulus_with_no_esd_keeps_none_on_its_row(monkeypatch):
+    """``_moment_rows`` copies the report's verdict as it is: a modulus with no
+    esd (stated and held, or a discarded direction, WP-2219) carries
+    ``supported=None``, "not tested", never ``False``, which reads as a
+    measured absence.  The printed trial table and the reason sentence say "not tested" for it rather than "unsupported"."""
+    from dataclasses import replace
+
+    from rietx.report import magnetic as report_magnetic
+    from rietx.report.schemas import MomentEvidence
+
+    untested = MomentEvidence(
+        phase="p", atom="Mn1", ion="Mn3+",
+        path="phases.0.atoms.0.moment.dof0", magnitude=2.5,
+        magnitude_esd=None, crystalaxis=[2.5, 0.0, 0.0],
+        approximation="test", supported=None)
+    monkeypatch.setattr(report_magnetic, "analyse_moments",
+                        lambda *a, **k: [untested])
+    monkeypatch.setattr(_magnetic_module, "_values_of", lambda ref: {})
+    monkeypatch.setattr(_magnetic_module, "_moment_correlations",
+                        lambda ref, result: [])
+    monkeypatch.setattr(_magnetic_module, "_live_covariance",
+                        lambda ref, result: None)
+
+    class _Result:
+        parameters = ()
+        stages = ()
+
+    class _Ref:
+        _model = None
+
+    rows, _n, _pairs = _magnetic_module._moment_rows(_Ref(), _Result(), None)
+    assert [r.supported for r in rows] == [None]
+
+    trial = replace(_trial(0, delta_bic=-5.0, r_mag=0.1, free=1), moments=rows)
+    assert trial.supported is False
+    _o, tied, verdict, reason = _rank([trial], SOLVE_TIE_DELTA_BIC)
+    assert verdict == "abstained" and tied == ()
+    assert "unmagnetised" not in reason and "at its floor" not in reason, reason
+    table = str(_solution((trial,), (), verdict, reason))
+    assert "(not tested)" in table and "(unsupported)" not in table, table
+
+
+@pytest.mark.parametrize("m, esd", [(2.83, math.nan), (math.nan, 0.045)])
+def test_a_ratio_that_is_not_a_number_is_untested(m, esd):
+    """Every comparison with NaN is false, so "not below the bar" let a NaN
+    modulus or esd through as supported.  It is no measurement: ``None``."""
+    from rietx.report.magnetic import moment_supported
+
+    assert moment_supported(m, esd) is None
+    trial = _paired_trial(0, delta_bic=500.0, m=0.42, esd=2.0,
+                          pair_m=m, pair_esd=esd)
+    assert all(r.pair_supported is None for r in trial.moments)
+    assert _rank([trial], SOLVE_TIE_DELTA_BIC)[2] == "abstained"
+    # an infinite esd is an answer: the data say nothing about the modulus
+    assert moment_supported(2.83, math.inf) is False
+
+
+def test_nothing_to_solve_is_said_only_of_moments_that_were_tested():
+    """The sentence reads "what an unmagnetised pattern looks like" only where
+    every moment was tested, and where none was the verdict is an abstention
+    (ruled on #2487): a modulus with no esd is no answer about the specimen."""
+    from dataclasses import replace
+
+    def rank_of(*rows):
+        trial = replace(_trial(0, delta_bic=-5.0, r_mag=0.1, free=1), moments=rows)
+        _o, tied, verdict, reason = _rank([trial], SOLVE_TIE_DELTA_BIC)
+        assert tied == ()
+        return verdict, reason
+
+    def row(m, esd, supported):
+        return MomentRow(label="Mn1", ion="Mn3+", magnitude=m, esd=esd,
+                         crystalaxis=(m, 0.0, 0.0), supported=supported)
+
+    untested, failed = row(2.0, None, None), row(0.1, 1.0, False)
+    verdict, reason = rank_of(failed)
+    assert verdict == "nothing to solve"
+    assert "every modulus (and" in reason and "unmagnetised" in reason
+
+    verdict, reason = rank_of(untested, failed)
+    assert verdict == "nothing to solve"
+    assert "1 of the 2 moments had no esd" in reason, reason
+    assert "unmagnetised" not in reason, reason
+
+    # each modulus of a pair has an esd, the sum the powder measures has none
+    pair = _paired_trial(0, delta_bic=500.0, m=0.42, esd=2.0,
+                         pair_m=2.83, pair_esd=None).moments
+    for rows in ((untested,), pair):
+        verdict, reason = rank_of(*rows)
+        assert verdict == "abstained", reason
+        assert "none was put to the support test" in reason, reason
+        assert "not a result about the specimen" in reason, reason
+        for claim in ("unmagnetised", "at its floor"):
+            assert claim not in reason, reason
+
+
+#: two sites of Pnma whose classes do not all put a moment on both: Mn on 4b
+#: orders in four of the eight one-dimensional irreps, Fe on 4c in all eight
+def _mn_fe() -> Phase:
+    return Phase(name="mn fe", space_group="P n m a", cell=_cell(5.74, 7.70, 5.54),
+                 atoms=[_atom("Mn1", "Mn", MN_SITE),
+                        _atom("Fe1", "Fe", (0.05, 0.25, 0.99))])
+
+
+#: two sites with one site symmetry, so every class puts a moment on both
+def _two_mn() -> Phase:
+    return Phase(name="two mn", space_group="P n m a", cell=_cell(5.74, 7.70, 5.54),
+                 atoms=[_atom("Mn1", "Mn", MN_SITE),
+                        _atom("Mn2", "Mn", (0.0, 0.0, 0.0))])
+
+
+def _solve_with_plan(phase, plan, *, sites=("Mn1",), k=(0, 0, 0), **kw):
+    """``solve_magnetic`` from a scale-only nuclear fit of ``phase``."""
+    instrument = neutron()
+    data = simulate(phase, instrument)
+    ref = rx.Refinement(rx.Structure(phases=[phase]), instrument)
+    ref.fit(data, plan=_plan())
+    ions = {label: {"Mn": "Mn3+", "Fe": "Fe3+"}[label[:2]] for label in sites}
+    return rx.solve_magnetic(ref, data, sites=list(sites), ion=ions, k=k,
+                             plan=plan, **kw)
+
+
+def _turned_off():
+    plan = _plan(PACKAGE_MOMENTS)
+    return rx.RefinementPlan(stages=[*plan.stages, rx.Stage(
+        "last", ["phases.*.scale"], turn_off=[PACKAGE_MOMENTS])])
+
+
+@pytest.mark.parametrize("plan, k, tie", [
+    (_plan(), (0, 0, 0), False),                                  # no moment stage
+    (_plan("phases.*.atoms.*.moments.dof*"), (0, 0, 0), False),   # matches nothing
+    (_plan("phases.*.atoms.0.moment.dof*"), (0, 0, 0), False),    # not a magnetic atom
+    (_turned_off(), (0, 0, 0), False),                            # freed, then fixed
+    (_plan(), (0, 0, "1/2"), True),                               # a child cell, tied
+], ids=["no stage", "typo", "other atom", "turned off", "k and tie_to_parent"])
+def test_a_plan_that_fits_no_moment_is_refused_before_any_fit(
+        monkeypatch, plan, k, tie):
+    """A magnetic solve with no moment to fit contradicts itself (ruled on
+    #2487): it answered "nothing to solve" on a pattern with a real moment."""
+    monkeypatch.setattr(_magnetic_module, "_fit",
+                        lambda *a, **kw: pytest.fail("a fit ran"))
+    phase = tetragonal() if tie else perovskite()
+    with pytest.raises(ValueError, match="plan= leaves no moment free") as err:
+        _solve_with_plan(phase, plan, k=k, tie_to_parent=tie)
+    # true of a plan that fits the moments and then fixes them too
+    assert "its last stage would fit no moment" in str(err.value)
+    assert PACKAGE_MOMENTS in str(err.value)
+
+
+def test_a_plan_that_fits_a_moment_in_some_classes_only_is_refused(monkeypatch):
+    """A class held at its starting moments cannot win and would be ranked, a
+    guess, beside fits.  The refusal names those classes and no other."""
+    monkeypatch.setattr(_magnetic_module, "_fit",
+                        lambda *a, **kw: pytest.fail("a fit ran"))
+    with pytest.raises(ValueError, match="candidate classes: class") as err:
+        _solve_with_plan(_mn_fe(), _plan("phases.*.atoms.0.moment.dof*"),
+                         sites=("Mn1", "Fe1"))
+    text = str(err.value)
+    on_mn = {c.bns_number for c in candidates("P n m a", MN_SITE, (0, 0, 0))}
+    on_fe = {c.bns_number for c in candidates("P n m a", (0.05, 0.25, 0.99), (0, 0, 0))}
+    assert on_fe - on_mn and on_fe & on_mn
+    for bns in on_fe | on_mn:
+        assert (f"({bns} " in text) is (bns not in on_mn), (bns, text)
+    assert PACKAGE_MOMENTS in text
+
+
+@pytest.mark.parametrize("phase, sites, plan", [
+    (perovskite, ("Mn1",), None),
+    (_mn_fe, ("Mn1", "Fe1"), None),
+    (perovskite, ("Mn1",), _plan(PACKAGE_MOMENTS)),
+    (_mn_fe, ("Mn1", "Fe1"), _plan(PACKAGE_MOMENTS)),
+    (perovskite, ("Mn1",), _plan("phases.*.atoms.*.moment.dof0")),
+    (_two_mn, ("Mn1", "Mn2"), _plan("phases.*.atoms.0.moment.dof*")),
+], ids=["built-in", "built-in, two sites", "every moment", "every moment, two sites",
+        "angles held", "one site held"])
+def test_a_plan_that_fits_some_moment_of_every_class_reaches_the_fits(
+        monkeypatch, phase, sites, plan):
+    """The controls: the built-in plan, and a plan that holds some of a class's
+    moments, which is a stated constraint and not a contradiction."""
+    ran = []
+
+    def fit(*_a, **_kw):
+        ran.append(1)
+        raise RuntimeError("stop at the first fit")
+
+    monkeypatch.setattr(_magnetic_module, "_fit", fit)
+    solution = _solve_with_plan(phase(), plan, sites=sites)
+    assert len(ran) == len(solution.trials) > 0
+    assert all("stop at the first fit" in t.refusal for t in solution.trials)
+
+
+def test_a_class_the_plan_check_cannot_read_is_left_to_its_trial(monkeypatch):
+    """A class whose table cannot be built is that class's refusal, listed with
+    the others as it is without ``plan=``, and never the end of the call."""
+    real, ran = _magnetic_module._trial_refinement, []
+
+    def broken_once(*args, **kw):
+        ran.append(1)
+        if len(ran) == 1:
+            raise RuntimeError("no table for this class")
+        return real(*args, **kw)
+
+    monkeypatch.setattr(_magnetic_module, "_trial_refinement", broken_once)
+    monkeypatch.setattr(_magnetic_module, "_fit",
+                        lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("stop")))
+    solution = _solve_with_plan(perovskite(), _plan(PACKAGE_MOMENTS))
+    assert len(solution.trials) == 4 and len(ran) == 4
+
+
+def test_a_site_that_allows_no_moment_keeps_its_own_answer(monkeypatch):
+    """No class can be stated, so the plan was never the reason."""
+    monkeypatch.setattr(_magnetic_module, "_state_k0", lambda *a, **kw: None)
+    solution = _solve_with_plan(perovskite(), _plan())
+    assert solution.verdict == "abstained"
+    assert "forbids a moment on every named site" in solution.reason
 
 
 #: Cr₂WO₆ at 150 K on the pre-#527 tree (review of #592, the tree's tutorial

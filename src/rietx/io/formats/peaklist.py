@@ -59,9 +59,10 @@ _NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
 _NUMERIC_ROW = re.compile(
     rf"^\s*{_NUMBER}(?:[\s,;]+{_NUMBER}){{1,2}}(?:[\s,;]*|[\s,;]+[#!].*)$")
 
-#: How many such rows before the head is a profile rather than a coincidence.
-#: Low on purpose: the gate's job is to let a real profile *out*, and a peak
-#: list is excluded by its header long before this number matters.
+#: How many such rows before the file is a profile.  Low on purpose: the gate's
+#: job is to let a real profile *out*, and no scan is shorter.  A peak list is
+#: excluded by its header or its hkl columns; one with neither opens as a scan
+#: from this many rows, since nothing in it says otherwise.
 _MIN_ROWS = 8
 
 

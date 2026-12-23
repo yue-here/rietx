@@ -635,6 +635,10 @@ class EngineResult:
     search_complete: dict[str, bool] = field(default_factory=dict)
     stats: dict[str, float] = field(default_factory=dict)
     diagnostics: list[Diagnostic] = field(default_factory=list)
+    #: how many leading ``candidates`` an earlier pass over the same systems
+    #: returned: the inlier retry puts the first pass's list ahead of its own,
+    #: and each pass ranked its own
+    n_first_pass: int = 0
 
     @property
     def complete(self) -> bool:
@@ -1337,7 +1341,7 @@ def shift_allowance_diagnostic(allowance_deg: float) -> Diagnostic:
                  f"from {sized} was added in quadrature to every line's "
                  "fitted σ."),
         where=[f"σ_sys = {allowance_deg:.3f}° 2θ (assumed)"],
-        suggestion=("Refine the winning cell with a shift template "
+        suggestion=("Refine a candidate with a shift template "
                     "(refine_candidate(..., shift_template=...), or "
                     "shift_template in the SearchSpec) and quote that cell. "
                     "Pass reference positions to assess_peak_list if you have "
@@ -1361,9 +1365,9 @@ def inlier_retry_diagnostic(n_first: int) -> Diagnostic:
                  "shoulders"),
         where=[f"n_unindexed = {INLIERS!r} (retry)"],
         suggestion=("read each candidate's n_search_unindexed and "
-                    "unindexed_two_theta: a cell that leaves the weak lines is "
-                    "the phase and the residue is a second phase or the "
-                    "picker's junk; declare n_unindexed='inliers' to search "
+                    "unindexed_two_theta: lines left out can be a second "
+                    "phase, the picker's junk or a wrong cell's misses; "
+                    "declare n_unindexed='inliers' to search "
                     "this way from the start, or an int to forbid the retry"))
 
 
@@ -1445,7 +1449,8 @@ def shift_from_pairs_diagnostic(shift) -> Diagnostic:
                  f"replicates, p = {p.p_value:.3f})." + named),
         where=[f"allowance = {shift.allowance_deg:.4f}° 2θ (measured)",
                f"best template = {shift.best}"],
-        suggestion="Extend the 2θ range if the cause matters.")
+        suggestion=("If the cause matters, pass reference positions from an "
+                    "internal standard or a known cell to assess_peak_list."))
 
 
 def refine_with_shift(fit, spec: SearchSpec, system: str, q_all: np.ndarray,
@@ -2374,10 +2379,13 @@ def incomplete_diagnostic(engine: str, systems: Sequence[str],
 
 def candidates_truncated_diagnostic(n_merged: int, n_reported: int,
                                     pool_capped: Sequence[str] = (),
-                                    pool: int = 0) -> Diagnostic:
+                                    pool: int = 0, *,
+                                    unreported_firsts: Sequence[
+                                        tuple[str, bool]] = (),
+                                    ) -> Diagnostic:
     """``INDEX_CANDIDATES_TRUNCATED`` — what the reported list left out.
 
-    Two clauses, and they are different kinds of statement.  The **merge**
+    Three clauses.  The **merge**
     truncation is exact: consensus ranked ``n_merged`` distinct lattices and
     reports the first ``n_reported``, so the difference is a count.  The
     **pool** clause is a flag, not a count: a unit that returned a full
@@ -2389,6 +2397,19 @@ def candidates_truncated_diagnostic(n_merged: int, n_reported: int,
     a direct multi-system engine call truncates one pooled harvest and names
     every system it searched, because attributing the cut to one of them would
     be a guess.
+
+    The **first-cell** clause (WP-2112) names each ``engine:system`` unit whose
+    own rank 1 is not in the reported list, as ``unreported_firsts`` pairs of
+    label and "found by that engine alone", one pair a unit.  ``where`` holds
+    the union of both clauses' labels, pool-capped units first, each unit once.
+    The count
+    cannot say this,
+    because corroboration sorts every cell one engine found below every cell
+    two found (:func:`corroborated`): a list filled by corroborated cells cuts
+    a whole tier, and the tier is where an engine's lone first choice sits.  It
+    names and does not seat: a seat would outrank the corroboration key, and on
+    the indexing acceptance lists and bethanechol none of the 72 cells it would
+    have seated was a published lattice (WP-2112's handover).
 
     Info, not a warning.  A bounded reported list is the design (a whole-pattern
     validation is priced per candidate), and this exists because a cap that
@@ -2407,10 +2428,26 @@ def candidates_truncated_diagnostic(n_merged: int, n_reported: int,
         parts.append(f"{', '.join(pool_capped)} returned a full pool of "
                      f"{pool}, so more may have been found there than were "
                      "handed to the merge.")
+    alone = [label for label, sole in unreported_firsts if sole]
+    shared = [label for label, sole in unreported_firsts if not sole]
+    if alone:
+        parts.append(
+            f"The first cell of {', '.join(alone)} was found by that engine "
+            "alone and is not in the list." if len(alone) == 1 else
+            f"The first cells of {', '.join(alone)} were each found by their "
+            "engine alone and are not in the list.")
+    if shared:
+        parts.append(
+            f"The first cell of {', '.join(shared)}, found by another engine "
+            "too, is not in the list." if len(shared) == 1 else
+            f"The first cells of {', '.join(shared)}, each found by another "
+            "engine too, are not in the list.")
+    where = list(pool_capped)
+    where += [label for label, _sole in unreported_firsts if label not in where]
     return Diagnostic(
         level="info", code="INDEX_CANDIDATES_TRUNCATED",
         message=" ".join(parts) if parts else "Nothing was truncated.",
-        where=list(pool_capped),
+        where=where,
         suggestion=("Raise max_candidates to report more of the ranking. It "
                     "also raises the per-unit pool."))
 

@@ -52,8 +52,19 @@ from .._about import PROJECT_SUFFIX, PROJECTS_DIR_NAME, SERVER_TOKEN
 #: A refusal, not a limit anyone will meet: the largest patterns here are a few
 #: MB and a CIF is smaller.  It exists because ``Content-Length`` is a number the
 #: client chose, and reading it into memory before checking it is how a localhost
-#: server becomes a way to exhaust a machine's RAM.
+#: server becomes a way to exhaust a machine's RAM.  A file over it opens by path
+#: from Python, which :func:`over_upload_limit` says.
 MAX_UPLOAD_BYTES = 64 * 1024 * 1024
+
+
+def over_upload_limit(n: int) -> str:
+    """The refusal's words, for the server and the store: both sizes, and the
+    way to open the file all the same."""
+    return (f"{n} bytes is over the {MAX_UPLOAD_BYTES}-byte upload limit. A file "
+            "this large opens by its path from Python: "
+            "rietx.Project.create('name.rex', pattern='path/to/file', "
+            "instrument=...) makes a project that Open… then opens here")
+
 
 #: The three things a project is made of, and the three upload routes.
 UPLOAD_KINDS = ("pattern", "cif", "instrument")
@@ -159,9 +170,7 @@ class UploadStore:
                                 "with ?filename=, or ?upload=<token> to re-read "
                                 "one already staged", where=["body"])
         if len(data) > MAX_UPLOAD_BYTES:
-            raise UploadTooLarge(
-                f"{len(data)} bytes is over the {MAX_UPLOAD_BYTES}-byte upload "
-                "limit", where=["body"])
+            raise UploadTooLarge(over_upload_limit(len(data)), where=["body"])
         name = _safe_name(filename)
         token = uuid.uuid4().hex[:16]
         target = self.root / token
@@ -401,7 +410,9 @@ def preview_cif(upload: Upload, *, aniso: bool = False,
     """
     from ..crystallography.cif import structure_from_cif
 
-    structure = _read_cif(upload, aniso=aniso, phase_name=phase_name)
+    notes: list = []
+    structure = _read_cif(upload, aniso=aniso, phase_name=phase_name,
+                          diagnostics=notes)
     aniso_available, aniso_error = False, ""
     if aniso:
         aniso_available = _has_aniso(structure)
@@ -419,6 +430,8 @@ def preview_cif(upload: Upload, *, aniso: bool = False,
     return {
         **upload.as_dict(),
         "structure": structure.model_dump(mode="json"),
+        # what the reader repaired or assumed, as a pattern's preview carries it
+        "diagnostics": [d.model_dump(mode="json") for d in scrubbed(notes, upload)],
         "aniso": bool(aniso),
         "aniso_available": aniso_available,
         "aniso_error": aniso_error,
@@ -431,8 +444,9 @@ def preview_instrument(upload: Upload) -> dict:
     """Read a staged instrument-profile file — frozen, as the loader returns it."""
     from ..io.instrument_profile import load_instrument_profile
 
+    notes: list = []
     try:
-        instrument = load_instrument_profile(upload.path)
+        instrument = load_instrument_profile(upload.path, diagnostics=notes)
     except (ValueError, OSError, KeyError) as exc:
         raise UploadRefused(
             f"{upload.filename} is not a rietx instrument profile: "
@@ -440,18 +454,25 @@ def preview_instrument(upload: Upload) -> dict:
     return {**upload.as_dict(),
             "instrument": instrument.model_dump(mode="json"),
             "summary": instrument_summary(instrument),
+            "diagnostics": [d.model_dump(mode="json") for d in scrubbed(notes, upload)],
             # not a caveat, the loader's contract: a calibration is data, and a
             # fresh background is attached because the old one described another
             # measurement (io.instrument_profile)
             "frozen": True}
 
 
-def _read_cif(upload: Upload, *, aniso: bool, phase_name: str | None):
+def scrubbed(notes: list, upload: Upload) -> list:
+    """``notes`` with the staging path swapped for the filename (:func:`scrub`)."""
+    return [d.model_copy(update={"message": scrub(d.message, upload)}) for d in notes]
+
+
+def _read_cif(upload: Upload, *, aniso: bool, phase_name: str | None,
+              diagnostics: list | None = None):
     from ..crystallography.cif import structure_from_cif
 
     try:
         return structure_from_cif(str(upload.path), aniso=aniso,
-                                  phase_name=phase_name)
+                                  phase_name=phase_name, diagnostics=diagnostics)
     except (ValueError, OSError, RuntimeError) as exc:
         raise UploadRefused(
             f"could not read a structure from {upload.filename}: "

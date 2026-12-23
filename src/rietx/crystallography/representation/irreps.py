@@ -177,14 +177,15 @@ from ..symmetry import get_spacegroup
 #: (conventional reciprocal cell for the space-group entry points).
 KVector = tuple[Fraction, Fraction, Fraction]
 
-#: Largest denominator :func:`as_kvector` will read out of a float.  A
-#: commensurate magnetic structure has a k with a small denominator by
-#: definition (it is what makes the magnetic cell finite); 64 admits every
+#: Largest denominator :func:`as_kvector` will read out of a **decimal**, a
+#: float or a string such as ``"0.3354"``.  It bounds that reading alone, and is
+#: no limit on a ratio: ``"1677/5000"`` and ``Fraction(1677, 5000)`` are exact
+#: at any denominator (#1851, ruled by Mike 2026-12-15).  64 admits every
 #: supercell anyone refines and still refuses a genuinely irrational component
 #: rather than snapping it to a nearby fraction.
 K_MAX_DENOMINATOR = 64
 
-#: How far a float k-component may sit from the rational
+#: How far a decimal k-component may sit from the rational
 #: :data:`K_MAX_DENOMINATOR` reads out of it.  1/3 as a float is 1.8e-17 from
 #: ``Fraction(1, 3)``, so this is nine orders of slack on the arithmetic and
 #: still refuses 0.3123 (nearest denominator-64 rational is 3.9e-4 away).
@@ -213,37 +214,68 @@ _EYE3 = np.eye(3, dtype=np.int64)
 # --------------------------------------------------------------------------
 
 def _as_fraction(value, *, what: str) -> Fraction:
-    """One exact rational from an int, a Fraction, a "p/q" string or a float."""
+    """One exact rational from an int, a Fraction, a "p/q" string or a decimal.
+
+    A ratio is taken exactly.  A decimal, a float or a string such as
+    ``"0.3354"``, goes through :func:`_decimal_as_fraction`, so the two
+    spellings of one number have one outcome.
+    """
     if isinstance(value, Fraction):
         return value
     if isinstance(value, (int, np.integer)):
         return Fraction(int(value))
     if isinstance(value, str):
         try:
-            return Fraction(value)
-        except ValueError as exc:
+            exact = Fraction(value)
+        except (ValueError, ZeroDivisionError) as exc:
             raise ValueError(f"{what} component {value!r} is not a rational") from exc
+        if "/" in value or exact.denominator == 1:
+            return exact
+        return _decimal_as_fraction(exact, value.strip(), what=what)
     if isinstance(value, (float, np.floating)):
-        f = Fraction(float(value)).limit_denominator(K_MAX_DENOMINATOR)
-        if abs(float(f) - float(value)) > K_FLOAT_TOL:
-            raise ValueError(
-                f"{what} component {float(value)!r} is not a rational with denominator "
-                f"<= {K_MAX_DENOMINATOR}. This entry point is for a commensurate k; for an "
-                "incommensurate one declare its line and use little_group_on_line(space_group, "
-                "q, lambdas) with q a superspace.ModulationVector such as '(0,0,γ)'. Pass an "
-                "exact Fraction if the value is rational."
-            )
-        return f
+        if not np.isfinite(value):
+            raise ValueError(f"{what} component {float(value)!r} is not a rational")
+        return _decimal_as_fraction(Fraction(float(value)), repr(float(value)), what=what)
     raise TypeError(f"{what} component of type {type(value).__name__} is not a rational")
+
+
+def _decimal_as_fraction(exact: Fraction, text: str, *, what: str) -> Fraction:
+    """The rational a decimal is read as, or a refusal naming the ratio to write.
+
+    ``exact`` is the decimal's own value and ``text`` how it was written.  A
+    decimal says no denominator, so it is read only where one of at most
+    :data:`K_MAX_DENOMINATOR` lies within :data:`K_FLOAT_TOL`.
+    """
+    f = exact.limit_denominator(K_MAX_DENOMINATOR)
+    away = abs(float(f) - float(exact))
+    if away <= K_FLOAT_TOL:
+        return f
+    # a decimal of up to four places is offered as its own ratio; a longer one
+    # is usually too long to code (satellites._check_code_width) and is not
+    ratio = Fraction(text)
+    own = (f'"{ratio}" or Fraction({ratio.numerator}, {ratio.denominator}) for '
+           f"this decimal exactly" if ratio.denominator <= 10**4
+           else '"p/q" or Fraction(p, q)')
+    raise ValueError(
+        f"{what} component {text} is a decimal that no rational of denominator "
+        f"<= {K_MAX_DENOMINATOR} matches. If it is rational, write the ratio it "
+        f'stands for: "{f}" if that was rounded ({away:.2g} away), or {own}. A '
+        f"ratio is exact at any denominator. This entry point is for a commensurate k; for an "
+        f"incommensurate one declare its line and use little_group_on_line("
+        f"space_group, q, lambdas) with q a superspace.ModulationVector such as "
+        f"'(0,0,γ)'."
+    )
 
 
 def as_kvector(k) -> KVector:
     """Three exact rationals from any accepted spelling of a propagation vector.
 
-    Accepts ints, ``Fraction``s, ``"1/2"``-style strings and floats that are
-    exactly a rational of denominator at most :data:`K_MAX_DENOMINATOR`.  A
-    float that is not — an incommensurate k — is refused by name: that case is
-    a superspace problem, not a small-irrep one.
+    Accepts ints, and ``Fraction``s and ``"1/2"``-style strings at any
+    denominator.  A decimal, whether a float or a string, is read as the
+    rational of denominator at most :data:`K_MAX_DENOMINATOR` it equals within
+    :data:`K_FLOAT_TOL`.  One that equals none is refused, and the message says
+    how to write it as a ratio; an incommensurate k is a superspace problem,
+    not a small-irrep one.
     """
     items = list(k)
     if len(items) != 3:
@@ -1053,23 +1085,45 @@ def _declared_items(values) -> tuple:
     """
     if (isinstance(values, (str, bytes, Mapping))
             or not isinstance(values, Iterable)
-            or (isinstance(values, np.ndarray) and values.ndim == 0)):
+            or getattr(values, "ndim", None) == 0):
         return (values,)
     return tuple(values)
 
 
-def _declared_lambdas(lambdas, where: str) -> tuple:
-    """The λ_j as a tuple, one per free direction in the order of ``q.free``.
+def _declared_lambdas(q, lambdas, where: str) -> tuple:
+    """The λ_j as a tuple, one per free direction of the line ``q`` in the order
+    of ``q.free``; ``where`` is the call the refusals name.  Every reader of λ
+    reads it here (:func:`little_group_on_line` and
+    ``satellites._declared_values``).
 
-    A set of one value is that value; a set of several is refused, because a
-    set has no order to pair its values with the free directions.
+    A λ is an int, a ``Fraction``, a float or a numpy integer or float.  Any
+    other item is refused, never converted: a 0-d array too, since what an
+    object holds can carry a unit, a mask or a type its bare number drops.  The
+    type is checked first, then the count, then the order: a set of several, as
+    many as q has free directions, has no order to pair them by.
     """
-    if isinstance(lambdas, Set) and len(lambdas) > 1:
+    n = len(q.free)
+    vals = _declared_items(lambdas)
+    for x in vals:
+        if (not isinstance(x, (int, Fraction, float, np.integer, np.floating))
+                or isinstance(x, (bool, np.timedelta64))):
+            raise TypeError(
+                f"{where}: lambdas value {x!r} (type {type(x).__name__}) is not "
+                "an int, a Fraction, a float or a numpy integer or float; pass "
+                "float(x) for each value, or a Fraction for a commensurate one, "
+                "as a 1-d sequence in the order of q.free")
+    if len(vals) != n:
+        raise ValueError(
+            f"{where}: q={q.label()} has {n} free parameter(s), and "
+            f"lambdas gives {len(vals)} value(s) {vals[:6]!r}"
+            f"{' and more' if len(vals) > 6 else ''}; pass one per free "
+            "direction, in the order of q.free")
+    if isinstance(lambdas, Set) and n > 1:
         raise ValueError(
             f"{where}: lambdas={lambdas!r} is a set, and a set has no order to "
             "pair its values with the free directions; pass a tuple, one value "
             "per free direction in the order of q.free")
-    return _declared_items(lambdas)
+    return vals
 
 
 def _line_members(space_group, q, *, extended: bool):
@@ -1093,9 +1147,7 @@ def _line_group(sg, cens, keep, q, lambdas, where: str) -> LittleGroup:
     ops = sg.operations().sym_ops
     lam = None
     if lambdas is not None:
-        lam = tuple(float(x) for x in _declared_lambdas(lambdas, where))
-        if len(lam) != len(q.free):
-            raise ValueError(f"{len(q.free)} λ value(s) needed for q = {q.label()}")
+        lam = tuple(float(x) for x in _declared_lambdas(q, lambdas, where))
     return LittleGroup(
         k=tuple(Fraction(c) for c in q.rational),  # type: ignore[arg-type]
         rotations=np.array([_op_rotation(ops[i]) for i in keep],
@@ -1109,8 +1161,12 @@ def little_group_on_line(space_group, q, lambdas=None) -> LittleGroup:
 
     ``q`` is a :class:`~rietx.crystallography.superspace.ModulationVector` or
     its text (``"(0,0,γ)"``, ``"(1/2,0,γ)"``, ``"(α,α,0)"``), r and d in the
-    conventional reciprocal basis; ``lambdas`` the λ_j, needed only for the
-    irreps' matrices (G_k itself does not depend on them).  An operation is
+    conventional reciprocal basis; ``lambdas`` the λ_j, one int, ``Fraction``,
+    float or numpy integer or float per free direction in the order of
+    ``q.free`` (any other type is refused, as
+    :func:`~rietx.crystallography.satellites.satellite_positions` refuses it),
+    needed only for the irreps' matrices (G_k itself does not
+    depend on them).  An operation is
     kept iff d R = d for every free direction and Rᵀr − r ∈ L*
     (:func:`~rietx.crystallography.superspace.line_rule`; Bradley & Cracknell
     1972 § 3.4 for the little group).  The λ_j are taken rationally

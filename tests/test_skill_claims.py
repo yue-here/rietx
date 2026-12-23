@@ -172,7 +172,7 @@ CLAIMS: dict[str, Callable[[], None]] = {
     "Above 0.1 under `converged`": _shift_band,
     "If max(r, 1/r) of its `chi2_ratio` r (held over partner) is at least "
     "`rx.report.RIVAL_DECISIVE_MIN_CHI2_RATIO` (1.10)": _rival_ratio,
-    "Rietveld Rwp over Le Bail Rwp: ≫ 1": _lebail_gap_orientation,
+    "Rietveld over Le Bail Rwp: ≫ 1": _lebail_gap_orientation,
 }
 
 #: fragment of the body -> why its number is not the package's to pin.

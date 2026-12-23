@@ -248,3 +248,24 @@ list ``pick_peaks`` offers are unchanged, and no threshold here moved.  On the
 16 IUCr round-robin lab patterns eight components carry the flag; seven of them
 are 0.070-0.142 degrees from every lattice line.  Two carry it on SRM 1976a and
 one on #916's flat synthetic silicon (0.095 degrees off its line).
+
+1.14 (issue #2283, Mike's ruling of 2026-12-22), the first change after 1.14.0
+shipped 1.13: ``reduce_cell`` raises ``ValueError`` where the input's volume,
+or that of the cell the reduction comes back as, is not finite and positive; a
+0° or 180° angle counts as no volume.  It returned a cell there, unchanged,
+thousands of Å long, with NaN in it, or, on some oblique cells whose volume
+gemmi rounds to 0 (x86-64), the right one, and on some 0° and 180° angles
+raised gemmi's own ``RuntimeError``.  Candidate dedup
+(``engines.dedup_groups``) drops a candidate whose reduction raises, as it
+already did, so a candidate that meets the new refusal now leaves the
+ranking.  No flag, caveat or threshold moved.
+
+1.15 (WP-2007), after 1.14: two codes are
+withdrawn and one is narrowed; no threshold, grade or rank moves.
+``INDEX_IMPURITY_LINES`` fired on most correct cells of real patterns (10-188
+lines, 0 on SRM 660c), so its count is read from
+``PawleyValidation.unmatched_observed``.
+``INDEX_CELL_SYSTEMATIC_UNQUANTIFIED`` fired on every Bragg-Brentano run, and
+quoted one pattern's 85 ppm as every cell's error.
+``PEAK_POSITION_PRECISION`` now fires on an assumed σ only, at ``info``; a
+fitted list's precision is ``DataQualityReport``'s own fields.

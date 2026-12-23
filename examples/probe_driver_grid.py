@@ -166,7 +166,7 @@ def _nac(f: float):
     data, structure, instrument = m.build_nac_inputs()
     _nudge([structure, instrument], f)
     lebail = rx.Refinement(structure, instrument)
-    lebail.fit(data, mode="lebail", two_theta_limits=m.LIMITS)
+    lebail.fit(data, mode="lebail", plan="profile_only", two_theta_limits=m.LIMITS)
     structure2 = lebail.fitted_structure.model_copy(deep=True)
     instrument2 = lebail.fitted_instrument.model_copy(deep=True)
     structure2.phases[0].scale.value = 1e-6

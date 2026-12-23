@@ -22,7 +22,7 @@ capillary.extra_components = [rx.HumpComponent(
     position=rx.Parameter(value=5.0, unit="deg"),
     height=rx.Parameter(value=50.0, min=0.0, unit="counts"),
     fwhm=rx.Parameter(value=2.0, min=HUMP_FWHM_MIN, unit="deg"))]
-assert capillary.extra_components[0].height.vary is False
+assert capillary.extra_components[0].height.vary is None
 ```
 
 `position` and `fwhm` are in degrees 2θ, and `height` is the peak value in counts.
@@ -30,7 +30,7 @@ Keep the `min` bounds: a height of zero switches the hump off, and the width is 
 `label` is free text and never part of a parameter's name.
 
 The parameters are named `instrument.extra_components.0.position`, `.height` and `.fwhm`, numbered by the hump's place in the list.
-All three start fixed, and a declared hump at zero height changes nothing.
+All three are left to the plan (`vary=None`), and a declared hump at zero height changes nothing.
 
 ## Free it after the peak widths
 

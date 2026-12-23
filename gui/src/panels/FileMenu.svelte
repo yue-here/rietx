@@ -320,7 +320,8 @@
       fullprof: `rx.write_fullprof_pcr(ref.structure, "${to}", instrument=ref.instrument, `
         + `write_zero_shift=True, strict=False, diagnostics=notes)`,
       gsas2: `rx.write_gsas2_phase_cif(ref.structure, "${to}"); `
-        + `rx.write_gsas2_instprm(ref.instrument, "${to.replace(/\.cif$/, ".instprm")}")`,
+        + `rx.write_gsas2_instprm(ref.instrument, "${to.replace(/\.cif$/, ".instprm")}", `
+        + `strict=False, diagnostics=notes)`,
       gsas: `rx.write_gsas_exp(ref.structure, "${to}"); `
         + `rx.write_gsas_prm(ref.instrument, "${to.replace(/\.EXP$/, ".prm")}", `
         + `strict=False, diagnostics=notes)`,

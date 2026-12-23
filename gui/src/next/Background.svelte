@@ -567,7 +567,7 @@
     ctx.clearRect(0, 0, W, H);
     const style = getComputedStyle(document.body);
     const ink = curveColors((n) => style.getPropertyValue(n));
-    const muted = style.getPropertyValue("--muted").trim() || "#888";
+    const muted = style.getPropertyValue("--muted").trim();
     const tt = a.arrays.two_theta, obs = a.arrays.y_obs, bg = a.arrays.y_background;
     if (!tt.length) return;
     const L = 52, R = 10, T = 8, B = 22;
@@ -645,9 +645,9 @@
    *  shows where a click would add one (rule 9). */
   function drawPoints(ctx: CanvasRenderingContext2D, g: Geom, colour: string,
                       style: CSSStyleDeclaration) {
-    const fg = style.getPropertyValue("--fg").trim() || "#000";
-    const panel = style.getPropertyValue("--panel").trim() || "#fff";
-    const bad = style.getPropertyValue("--bad").trim() || "red";
+    const fg = style.getPropertyValue("--fg").trim();
+    const panel = style.getPropertyValue("--panel").trim();
+    const bad = style.getPropertyValue("--bad").trim();
     ctx.globalAlpha = 1;
     for (let k = 0; k < points.length; k++) {
       const { x, y } = spot(g, k);
