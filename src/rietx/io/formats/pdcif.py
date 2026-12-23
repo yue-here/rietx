@@ -4,6 +4,13 @@ Spec: IUCr pdCIF dictionary; Toby (2003), "CIF applications. XIII. CIFtbx and
 pdCIF", J. Appl. Cryst. **36**, 1240.  Parsed through gemmi, so the CIF grammar
 is not this package's problem; what is, is which of the alternative tags to
 prefer and how a weight becomes a σ.
+
+**The format is claimed on content as well as on the suffix** (issue #1449).
+IUCr journals deposit Rietveld profiles as pdCIF under ``.rtv``, and a pdCIF is
+as often saved ``.txt``.  Such a file fell to the ASCII catch-all, whose first
+column is then ``_pd_proc_point_id``: the point number was read as 2θ and 2θ as
+the intensity.  :func:`_looks_pdcif` is the content half.  The tags name the
+columns, so reading by them repairs nothing and there is nothing to report.
 """
 
 from __future__ import annotations
@@ -15,7 +22,7 @@ import numpy as np
 
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import PatternData
-from .base import PatternFormat, ascending, excluded_runs, pattern_data
+from .base import PatternFormat, ascending, excluded_runs, head, pattern_data
 
 #: pdCIF tag alternatives, in preference order.  A refinement CIF this build
 #: writes states one grid and one intensity, the measured ones
@@ -41,6 +48,37 @@ _PDCIF_BKG_CALC = "_pd_proc_intensity_bkg_calc"
 NET_BACKGROUND_MIN_SIGMA = 5.0
 #: an su column is the intensity column's own: ``<intensity tag>`` + one of these
 _PDCIF_SU_SUFFIXES = ("_su", "_esd")
+
+
+def _looks_pdcif(path: Path) -> bool:
+    """A file whose text is a pdCIF profile, whatever its suffix.
+
+    Two clauses, both read in the bounded head.  The first line that is neither
+    blank nor a comment opens a data block (``data_``, which a CIF must start
+    with).  And one ``loop_`` names a 2θ item and an intensity item this reader
+    takes (:data:`_PDCIF_TT`, :data:`_PDCIF_Y`).  A structure CIF has no such
+    loop, and neither has a fixed-step profile, which states its 2θ range as
+    three single values and which :func:`read_pdcif` cannot read, so neither is
+    claimed only to be refused.  CIF keywords and data names are
+    case-insensitive.
+    """
+    text = head(path).text.lower()
+    opening = next((s for line in text.splitlines()
+                    if (s := line.strip()) and not s.startswith("#")), "")
+    if not opening.startswith("data_"):
+        return False
+    names: set[str] | None = None      # the open loop_ header's data names
+    for line in text.splitlines():
+        for word in line.partition("#")[0].split():
+            if word == "loop_":
+                names = set()
+            elif names is not None and word.startswith("_"):
+                names.add(word)
+                if not (names.isdisjoint(_PDCIF_TT) or names.isdisjoint(_PDCIF_Y)):
+                    return True
+            else:
+                names = None
+    return False
 
 
 def read_pdcif(path: str | Path, *, block: str | None = None,
@@ -84,7 +122,15 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     import gemmi
 
     p = Path(path)
-    doc = gemmi.cif.read(str(p))
+    h = head(p)
+    if h.bom:
+        # gemmi stops at a byte-order mark, and a .txt saved on Windows has one
+        try:
+            doc = gemmi.cif.read_string(p.read_text(encoding=h.encoding))
+        except ValueError as err:
+            raise ValueError(f"{p}: {err}") from err
+    else:
+        doc = gemmi.cif.read(str(p))
     chosen = None
     for b in doc:
         if block is not None and block not in b.name:
@@ -254,14 +300,16 @@ _SU = re.compile(r"[+-]?\d*(?:\.(?P<frac>\d*))?\((?P<su>\d+)\)(?:[eE](?P<exp>[+-
 PDCIF = PatternFormat(
     name="pdcif",
     title="Powder CIF (pdCIF)",
-    extensions=(".cif",),
-    sniff="the .cif suffix, then a recognised 2θ + intensity loop",
+    extensions=(".cif", ".rtv"),
+    sniff="the .cif suffix, or under any other suffix a text that opens with a "
+          "data_ block and has a loop of a pdCIF 2θ item and intensity item; then a "
+          "recognised 2θ + intensity loop",
     sigma=("an explicit …_su/…_esd loop on the intensity column read "
            "(_pd_proc_intensity_net, the last choice, included), else the su "
            "in parentheses on every intensity, else _pd_proc_ls_weight read "
            "as w = 1/σ² (a zero weight excludes its point, per the "
            "dictionary), else the Poisson fallback"),
-    matches=lambda p: p.suffix.lower() == ".cif",
+    matches=lambda p: p.suffix.lower() == ".cif" or _looks_pdcif(p),
     read=read_pdcif,
     options=("block", "nonpositive_sigma"),
 )

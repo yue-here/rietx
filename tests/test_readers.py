@@ -4514,6 +4514,55 @@ def test_a_net_column_reads_with_its_weights_and_is_reported(tmp_path):
     assert pat.metadata["intensity_item"] == "_pd_proc_intensity_net"
 
 
+def _deposit(point_ids=range(1, 7)) -> str:
+    """Issue #1449's shape: an IUCr profile whose first column is the point id."""
+    return ("# deposited profile\n\ndata_demo_profile\nloop_\n _pd_proc_point_id\n"
+            " _pd_proc_2theta_corrected\n _pd_proc_intensity_total\n"
+            " _pd_calc_intensity_total\n"
+            + "".join(f"{i} {t:.2f} {y:.1f} {0.98 * y:.1f}\n"
+                      for i, t, y in zip(point_ids, _TT, _Y, strict=True)))
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16"])
+@pytest.mark.parametrize("suffix", [".rtv", ".txt", ".TXT", ".dat", ""])
+def test_a_pdcif_profile_is_read_as_one_whatever_its_suffix(tmp_path, suffix, encoding):
+    """Issue #1449.  Read as plain columns the point id is 2θ and 2θ is the
+    intensity, and with ids under 180 nothing refuses it.  The ``block`` option
+    is honoured, so no ``READER_OPTION_IGNORED`` either."""
+    p = tmp_path / f"demo{suffix}"
+    p.write_text(_deposit(), encoding=encoding)
+    found: list = []
+    pat = rx.read_pattern(p, block="profile", diagnostics=found)
+    assert identify_format(p).name == pat.metadata["format"] == "pdcif"
+    assert pat.two_theta == _TT and pat.intensity == _Y
+    assert found == []
+
+
+@pytest.mark.parametrize("text", [
+    # a structure CIF names no profile
+    "data_s\n_cell_length_a 5.0\nloop_\n_atom_site_label\n_atom_site_occupancy\nC1 1.0\n",
+    # columns under a title that mentions the items without being a CIF
+    "from _pd_proc_2theta_corrected _pd_proc_intensity_net\n10 1\n11 2\n",
+    # a fixed-step profile states its 2θ as a range, which the reader cannot read
+    "data_r\n_pd_meas_2theta_range_min 10\n_pd_meas_2theta_range_max 11\n"
+    "_pd_meas_2theta_range_inc 0.1\nloop_\n_pd_meas_counts_total\n"
+    + "".join(f"{100 + i}\n" for i in range(11)),
+    # a CIF-looking title over two plain columns
+    "data_run3\n" + "".join(f"{10 + 0.1 * i:.1f} {100 + i}\n" for i in range(12)),
+])
+def test_text_that_is_no_pdcif_profile_is_not_claimed_as_one(tmp_path, text):
+    p = tmp_path / "a.txt"
+    p.write_text(text, encoding="utf-8")
+    assert identify_format(p).name == "xy"
+
+
+def test_the_pdcif_claim_is_case_blind_as_cif_is(tmp_path):
+    p = tmp_path / "upper.txt"
+    p.write_text(_deposit().replace("_pd_proc", "_PD_PROC")
+                 .replace("data_", "DATA_").replace("loop_", "LOOP_"), encoding="utf-8")
+    assert rx.read_pattern(p).two_theta == _TT
+
+
 def test_the_same_values_as_a_total_column_read_identically_and_say_nothing(tmp_path):
     """T2, the control: only the item's name differs, so only the report may."""
     net = _write_pdcif(tmp_path / "net.cif", {
