@@ -49,7 +49,7 @@ pub(crate) struct Consts<'a> {
 
 /// `pseudovoigt.pseudo_voigt_basis`: pV in `_components`' arithmetic.
 #[inline(always)]
-fn pvb(x: f64, g: f64, e: f64, srp: f64) -> f64 {
+pub(crate) fn pvb(x: f64, g: f64, e: f64, srp: f64) -> f64 {
     let u = x / g;
     let lor = (2.0 / (PI * g)) / (1.0 + 4.0 * u * u);
     let gau = (2.0 / g) * srp * ((-K4LN2 * u) * u).exp();
@@ -58,7 +58,7 @@ fn pvb(x: f64, g: f64, e: f64, srp: f64) -> f64 {
 
 /// `pseudovoigt.pseudo_voigt_derivs`: (pV, ∂/∂x, ∂/∂Γ, ∂/∂η).
 #[inline(always)]
-fn pvd(x: f64, g: f64, e: f64, srp: f64) -> [f64; 4] {
+pub(crate) fn pvd(x: f64, g: f64, e: f64, srp: f64) -> [f64; 4] {
     let u = x / g;
     let den = 1.0 + 4.0 * u * u;
     let lor = (2.0 / (PI * g)) / den;

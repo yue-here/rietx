@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import functools
 import importlib.util
+import math
 import platform
 import sys
 import tomllib
@@ -1101,6 +1102,394 @@ def test_the_box_bound_sees_a_dropped_branch(monkeypatch):
     want, bound = _box_oracle(a, False)
     assert _worst_share(got["omega"], want["omega"], bound["omega"]) > 10.0
     assert _worst_share(got["d_box"], want["d_box"], bound["d_box"]) > 10.0
+
+
+# -- the one-sided exponential tail (rietx-kernels 1.6.0, WP-2351) -----------
+#: The tail's four kernels, the twins of the four profile kernels above.
+TAIL_KERNELS = ("omega_sym_tail", "omega_fcj_tail", "bases_sym_tail", "bases_fcj_tail")
+TAIL_PLANES = ("omega", "d_pos", "d_gamma", "d_eta", "d_tail")
+
+
+def _tail_wheel():
+    import rietx_kernels
+
+    if not all(hasattr(rietx_kernels, n) for n in (*TAIL_KERNELS, "tail_special")):
+        pytest.skip(f"rietx-kernels {rietx_kernels.__version__} predates the "
+                    "one-sided tail's kernels (1.6.0)")
+    return rietx_kernels
+
+
+def _tail_consts() -> tuple:
+    """The numpy modules' constants as the tail kernels take them."""
+    from rietx.model.profiles import faddeeva, tail, tof
+
+    return (tail.TAIL_SERIES_RATIO, tail.TAIL_TRUNCATION, tail.TAIL_DECAY,
+            np.array(tail._GAUSS_T), np.array(tail._GAUSS_W), tof.SQRT_8LN2,
+            (float(faddeeva._WEIDEMAN_L), np.array(faddeeva._WEIDEMAN_A, dtype=np.float64),
+             float(faddeeva._INV_SQRT_PI)),
+            (tof._EULER_GAMMA, tof._SERIES_WEDGE, tof._SERIES_RADIUS, tof._SERIES_TERMS,
+             tof._LENTZ_STEPS, tof._LENTZ_TOL, tof._LENTZ_TINY))
+
+
+def _tail_bar() -> float:
+    """What the closed form is held to, as a share of the terms it adds:
+    3·ε·e^wedge, 1.99e-12.  Its one ill-conditioned step is the E₁ series,
+    whose terms cancel by up to e^:data:`~rietx.model.profiles.tof._SERIES_WEDGE`
+    inside its wedge, so two honest transcriptions part by a small multiple of
+    ε times that.  It is the bar #2140 set for the time-of-flight profile, whose
+    E₁ this is, and it moves with the wedge."""
+    from rietx.model.profiles.tof import _SERIES_WEDGE
+
+    return 3.0 * _EPS * float(np.exp(_SERIES_WEDGE))
+
+
+def _tail_bound(x, g, e, m):
+    """The five planes' bounds on |kernel − numpy|, element by element, in
+    ``pv_tail_derivs``' order: :func:`_tail_bar` of the magnitudes of every term
+    ``tail.py``'s closed form adds, with S = e^Q·E₁(Q) one term at its modulus.
+    The Gauss rule's rows have no E₁, only ``exp``: 1e-14 of the plain profile's
+    terms over the nodes."""
+    from rietx.model.profiles import tail
+
+    x, g, e, m = np.broadcast_arrays(x, g, e, m)
+    small = np.abs(m) < tail.TAIL_SERIES_RATIO * g
+    a = np.where(small, tail.TAIL_SERIES_RATIO * g, np.abs(m))
+    kap = tail.TAIL_DECAY / a
+    y0 = np.where(m < 0.0, -1.0, 1.0) * x
+
+    def terms(y):
+        _, e_g, sq, q, sig = tail._one_sided(y, g, kap)
+        _, _, lor, gau = _pv_parts(y, g)
+        s2, s = sig * sig, np.abs(sq)
+        # the reflected erfcx branch adds 2e^v and −g·erfcx
+        v = 0.5 * kap * (kap * s2 - 2.0 * y)
+        t_g = np.abs(e_g) + np.where(kap * s2 < y, 2.0 * kap * np.exp(np.minimum(v, 0.0)), 0.0)
+        t_l = kap / np.pi * s
+        return (t_l, t_g,
+                kap * (e * (lor + t_l) + (1.0 - e) * (gau + t_g)),
+                e * (t_l / kap + np.abs(q) * s / np.pi)
+                + (1.0 - e) * (t_g / kap + np.abs(kap * s2 - y) * t_g + kap * s2 * gau),
+                e * kap * kap / (2.0 * np.pi) * (s + 1.0 / np.abs(q))
+                + (1.0 - e) * (kap * kap * sig * (t_g + gau) + kap * np.abs(y) * gau / sig)
+                / tail.SQRT_8LN2)
+
+    t = tail.TAIL_TRUNCATION
+    zero, far = terms(y0), terms(y0 - a)
+    l_, g_, y_, k_, w_ = ((p + t * q) / tail._TAIL_MASS for p, q in zip(zero, far, strict=True))
+    closed = (e * l_ + (1.0 - e) * g_, y_, w_, l_ + g_,
+              k_ * kap / a + t * far[2] / tail._TAIL_MASS)
+    nodes = [0.0] * 5
+    for tk, wk in ((0.0, 1.0), *zip(tail._GAUSS_T, tail._GAUSS_W, strict=True)):
+        pv = [p for p, _ in _pvd_terms(x - np.where(small, m, 0.0) * tk, g, e)]
+        nodes = [n + 2.0 * wk * p for n, p in zip(nodes, [*pv, pv[1]], strict=True)]
+    bar = _tail_bar()
+    return [np.where(small, 1e-14 * n, bar * c) for n, c in zip(nodes, closed, strict=True)]
+
+
+#: |m|/Γ on both branches, a part in 1e6 either side of the switch, no tail at
+#: all, and tails far longer than a line.
+_TAIL_OVER_GAMMA = (0.0, 1e-9, 1e-3, 0.1, 0.15 * (1.0 - 1e-6), 0.15 * (1.0 + 1e-6), 0.3,
+                    1.0, 3.0, 10.0, 100.0, 1000.0)
+
+
+def _tail_rows(fcj: bool):
+    """Kernel rows over η (the pure lines and a mixture), Γ, |m|/Γ
+    (:data:`_TAIL_OVER_GAMMA`) and both signs, each window 30Γ + 1.5|m| either
+    side.  The width is no multiple of the kernels' eight lanes.  ``fcj`` adds
+    four nodes a row, as :func:`_box_rows`."""
+    grid = np.array([(eta, gamma, sign * r * gamma) for eta in (0.0, 0.3, 1.0)
+                     for gamma in (1e-3, 0.02, 0.3, 2.0) for r in _TAIL_OVER_GAMMA
+                     for sign in (1.0, -1.0)])
+    e, g, m = grid.T
+    n, w = len(grid), 203
+    x = np.linspace(-1.0, 1.0, w)[None, :] * (30.0 * g + 1.5 * np.abs(m))[:, None]
+    args = dict(x=np.ascontiguousarray(x), rows=np.arange(n, dtype=np.int64),
+                pos=np.zeros(n), w1=g.copy(), w2=e.copy(),
+                width=np.full(n, w, dtype=np.int64), tm=m.copy())
+    if fcj:
+        rng = np.random.default_rng(2351)
+        om = rng.uniform(0.1, 1.0, (n, 4))
+        args.update(phi=np.linspace(-1.0, 1.0, 4)[None, :] * g[:, None],
+                    om=om / om.sum(axis=1, keepdims=True),
+                    **{k: rng.standard_normal((n, 4)) for k in (
+                        "dphi", "dom", "dphi_sl", "dom_sl", "dphi_hl", "dom_hl")})
+    return args
+
+
+def _call_tail(wheel, a, fcj: bool, bases: bool, ranges=None, fill=0.0):
+    """One raw kernel call over every row, or one for each of ``ranges``; the
+    planes it wrote, ``fill`` wherever it did not."""
+    shape = a["x"].shape
+    names = (TAIL_PLANES + (("d_sl", "d_hl") if fcj else ())) if bases else ("omega",)
+    planes = {k: np.full(shape, fill) for k in names}
+    kernel = getattr(wheel, f"{'bases' if bases else 'omega'}_{'fcj' if fcj else 'sym'}_tail")
+    args = [a["x"], a["rows"], *([] if fcj else [a["pos"]]), a["w1"], a["w2"], a["width"],
+            a["tm"]]
+    if fcj:
+        args += [a["phi"], a["om"]]
+        if bases:
+            args += [a[k] for k in ("dphi", "dom", "dphi_sl", "dom_sl", "dphi_hl", "dom_hl")]
+            args.append(True)
+    for lo, hi in ranges or ((0, len(a["rows"])),):
+        kernel(*planes.values(), *args, _tail_consts(), lo, hi)
+    return planes
+
+
+def _tail_oracle(a, fcj: bool):
+    """The numpy builder's planes for the same rows, an FCJ bucket's nodes
+    summed in the kernel's order, and each plane's bound: its nodes' bounds
+    through the same weights, and in a bucket a rounding of every node term."""
+    from rietx.model.profiles.tail import pv_tail_derivs
+
+    g, e, m = (a[k][:, None] for k in ("w1", "w2", "tm"))
+    if not fcj:
+        xs = a["x"] - a["pos"][:, None]
+        want = dict(zip(TAIL_PLANES, pv_tail_derivs(xs, g, e, m), strict=True))
+        want["d_pos"] = -want["d_pos"]
+        return want, dict(zip(TAIL_PLANES, _tail_bound(xs, g, e, m), strict=True))
+    x3 = a["x"][:, None, :] - a["phi"][:, :, None]
+    g, e, m = g[:, :, None], e[:, :, None], m[:, :, None]
+    # a bucket's rows broadcast over its nodes, as derivative_bases calls it
+    vals, bnds = pv_tail_derivs(x3, g, e, m), _tail_bound(x3, g, e, m)
+    want, bound = {}, {}
+
+    def mix(weights, plane):
+        total = np.zeros_like(a["x"])
+        for k in range(weights.shape[1]):
+            total = total + weights[:, k, None] * plane[:, k]
+        return total
+
+    slack = 2 * a["phi"].shape[1] * _EPS
+    om, aom = a["om"], np.abs(a["om"])
+    for name, k in (("omega", 0), ("d_gamma", 2), ("d_eta", 3), ("d_tail", 4)):
+        want[name] = mix(om, vals[k])
+        bound[name] = mix(aom, bnds[k] + slack * np.abs(vals[k]))
+    for name, dp, dw in (("d_pos", "dphi", "dom"), ("d_sl", "dphi_sl", "dom_sl"),
+                         ("d_hl", "dphi_hl", "dom_hl")):
+        wdp = om * a[dp]
+        want[name] = mix(a[dw], vals[0]) - mix(wdp, vals[1])
+        bound[name] = (mix(np.abs(a[dw]), bnds[0] + slack * np.abs(vals[0]))
+                       + mix(np.abs(wdp), bnds[1] + slack * np.abs(vals[1])))
+    return want, bound
+
+
+def _call_special(wheel, z, x):
+    """(e^z·E₁(z), erfcx(|x|)) by the kernels' own routines, in ``z``'s and
+    ``x``'s shapes."""
+    z, x = np.asarray(z, dtype=np.complex128), np.asarray(x, dtype=np.float64)
+    re, im, cx = np.empty(z.size), np.empty(z.size), np.empty(x.size)
+    wheel.tail_special(re, im, cx, z.real.reshape(-1).copy(), z.imag.reshape(-1).copy(),
+                       x.reshape(-1).copy(), _tail_consts())
+    return (re + 1j * im).reshape(z.shape), cx.reshape(x.shape)
+
+
+def _e1_arguments():
+    """The Q the tail asks of E₁: Im Q = κΓ/2 from a long tail's 3e-3 to the
+    switch's 23, and Re Q across the wedge, both its edges and far outside."""
+    im = np.geomspace(3e-3, 24.0, 25)
+    re = np.concatenate([np.linspace(-75.0, 12.0, 349), [-700.0, -61.0, 30.0, 700.0]])
+    return (re[:, None] + 1j * im[None, :]).reshape(-1)
+
+
+def test_the_tail_special_functions_are_numpys():
+    """The kernels' ``e^z·E₁(z)`` within :func:`_tail_bar` of ``tof.py``'s, in
+    the wedge and out of it, and their ``erfcx`` its to 4 ulp.  On darwin/arm64
+    the worst are 0.17 of the bar and the bit."""
+    from rietx.model.profiles.tof import _erfcx_abs, _scaled_exp1_numpy
+
+    wheel = _tail_wheel()
+    z, x = _e1_arguments(), np.concatenate([np.linspace(0.0, 40.0, 4001), [1e3, 1e8]])
+    got_s, got_x = _call_special(wheel, z, -x)
+    want_s, want_x = _scaled_exp1_numpy(z), _erfcx_abs(x)
+    share = np.abs(got_s - want_s) / (_tail_bar() * np.abs(want_s))
+    assert share.max() <= 1.0, (z[share.argmax()], share.max())
+    assert np.all(np.abs(got_x - want_x) <= 4.0 * np.spacing(want_x))
+
+
+def test_the_e1_series_stops_early_on_the_full_sums_bits():
+    """The kernels stop the series once its terms can move no bit, where numpy
+    sums all :data:`~rietx.model.profiles.tof._SERIES_TERMS`.  Held to a
+    transcription that sums them all, on the C library both sides call."""
+    from rietx.model.profiles import tof
+
+    if (sys.platform, platform.machine()) != _MEASURED_PLATFORM:
+        pytest.skip("the two sides' C library was measured the same only on darwin/arm64")
+    wheel = _tail_wheel()
+
+    def full(z, n_terms):
+        zr, zi = z.real, z.imag
+        tr, ti, ar, ai = zr, zi, zr, zi
+        for n in range(2, n_terms + 1):
+            inv = 1.0 / n
+            pr, pi = -tr, -ti
+            tr, ti = (pr * zr - pi * zi) * inv, (pr * zi + pi * zr) * inv
+            ar, ai = ar + tr * inv, ai + ti * inv
+        lr = -tof._EULER_GAMMA - math.log(abs(z)) + ar
+        li = -math.atan2(zi, zr) + ai
+        er, ei = math.exp(zr) * math.cos(zi), math.exp(zr) * math.sin(zi)
+        return complex(er * lr - ei * li, er * li + ei * lr)
+
+    z = _e1_arguments()
+    z = z[(np.abs(z) + z.real <= tof._SERIES_WEDGE) & (np.abs(z) <= tof._SERIES_RADIUS)]
+    got = _call_special(wheel, z, np.zeros(1))[0].view(np.float64)
+    assert _bits_equal(got, np.array([full(complex(v), tof._SERIES_TERMS)
+                                      for v in z]).view(np.float64))
+    # the positive arm: a sum cut short is seen
+    assert not _bits_equal(got, np.array([full(complex(v), 60) for v in z]).view(np.float64))
+
+
+@pytest.mark.parametrize("bases", [False, True])
+@pytest.mark.parametrize("fcj", [False, True])
+def test_the_tail_kernels_hold_their_bound_on_every_plane(fcj, bases):
+    """Each tail kernel against the numpy builder (``profiles/tail.py``), plane
+    by plane and element by element, within :func:`_tail_bound`, over
+    :func:`_tail_rows`: both branches and a part in 1e6 either side of their
+    switch, no tail, both signs, the pure lines and tails 1000Γ long.  The
+    forward's Ω is the bases' to the bit, ``tail.py``'s one spelling."""
+    wheel = _tail_wheel()
+    a = _tail_rows(fcj)
+    got = _call_tail(wheel, a, fcj, bases)
+    want, bound = _tail_oracle(a, fcj)
+    shares = {name: _worst_share(got[name], want[name], bound[name]) for name in got}
+    assert max(shares.values()) <= 1.0, shares
+    if bases:
+        assert _bits_equal(got["omega"], _call_tail(wheel, a, fcj, False)["omega"])
+
+
+def _kernel_special_behind_tail(monkeypatch, wheel) -> dict:
+    """Put the kernels' own E₁ and ``erfcx`` (``tail_special``) behind
+    ``profiles/tail.py`` for one test; returns the calls each took, which the
+    caller checks are not zero."""
+    from rietx.model.profiles import tail
+
+    calls = {"e1": 0, "erfcx": 0}
+
+    def e1(z):
+        calls["e1"] += 1
+        return _call_special(wheel, z, np.zeros(1))[0]
+
+    def erfcx(x):
+        calls["erfcx"] += 1
+        return _call_special(wheel, np.ones(1), x)[1]
+
+    monkeypatch.setattr(tail, "scaled_exp1", e1)
+    monkeypatch.setattr(tail, "_erfcx_abs", erfcx)
+    return calls
+
+
+def _tail_moved(a, got, want, bound) -> set:
+    """The planes off the builder's bits, once the kernels' own E₁ and ``erfcx``
+    are behind it.  One allowance: ``tail.py`` forms Q·S(Q) and 1/Q as numpy
+    complex arithmetic, which numpy fuses where the machine can and a kernel
+    built for every machine does not.  They reach ∂/∂Γ and ∂/∂m alone, times η,
+    so on the closed form's rows with η > 0 those two are held to 2ε of the
+    terms they add (0.75ε measured), and every other value to the bit."""
+    from rietx.model.profiles.tail import TAIL_SERIES_RATIO
+
+    fused = (a["w2"] > 0.0) & (np.abs(a["tm"]) >= TAIL_SERIES_RATIO * a["w1"])
+    moved = _off_the_bits({k: v[~fused] for k, v in got.items()},
+                          {k: v[~fused] for k, v in want.items()})
+    for name in got:
+        g, w = got[name][fused], want[name][fused]
+        if name in ("d_gamma", "d_tail"):
+            tight = bound[name][fused] * (2.0 * _EPS / _tail_bar())
+            if _worst_share(g, w, tight) > 1.0:
+                moved.add(name)
+        elif not _bits_equal(g, w):
+            moved.add(name)
+    return moved
+
+
+@pytest.mark.parametrize("fcj", [False, True])
+def test_the_tail_kernels_keep_numpys_associations(monkeypatch, fcj):
+    """**Associations as written**, which the bound is too wide to see.  With
+    the kernels' own E₁ and ``erfcx`` behind ``tail.py``, only ``exp`` is left to
+    differ, and on darwin/arm64 it does not: every plane must be the builder's
+    bits, but for :func:`_tail_moved`'s one allowance.  Elsewhere the bound
+    holds instead, as for the box."""
+    wheel = _tail_wheel()
+    a = _tail_rows(fcj)
+    got = _call_tail(wheel, a, fcj, True)
+    bound = _tail_oracle(a, fcj)[1]
+    calls = _kernel_special_behind_tail(monkeypatch, wheel)
+    want = _tail_oracle(a, fcj)[0]
+    assert calls["e1"] and calls["erfcx"], f"the seam did not reach tail.py: {calls}"
+    if (sys.platform, platform.machine()) == _MEASURED_PLATFORM:
+        moved = _tail_moved(a, got, want, bound)
+        assert not moved, f"{sorted(moved)} moved off the builder's bits"
+    else:
+        for name in got:
+            assert _worst_share(got[name], want[name], bound[name]) <= 1.0, name
+
+
+def test_the_tail_checks_see_a_regrouped_and_a_wrong_line(monkeypatch):
+    """The positive arms.  A regrouped Ω in the oracle leaves the bits, on Ω
+    alone; and an oracle that forgets the kernel's truncation, 0.1 % of the
+    line, falls outside the bound on every plane."""
+    from rietx.model.profiles import tail
+
+    wheel = _tail_wheel()
+    a = _tail_rows(False)
+    got = _call_tail(wheel, a, False, True)
+    bound = _tail_oracle(a, False)[1]
+    real = tail._closed_derivs
+    if (sys.platform, platform.machine()) == _MEASURED_PLATFORM:
+        with monkeypatch.context() as mp:
+            _kernel_special_behind_tail(mp, wheel)
+
+            def regrouped(x, gamma, eta, m):
+                _, dx, dg, de, dm = real(x, gamma, eta, m)
+                _, dl, dgau = tail._closed(x, gamma, eta, m)
+                return dgau + eta * (dl - dgau), dx, dg, de, dm
+
+            mp.setattr(tail, "_closed_derivs", regrouped)
+            assert _tail_moved(a, got, _tail_oracle(a, False)[0], bound) == {"omega"}
+    monkeypatch.setattr(tail, "TAIL_TRUNCATION", 0.0)
+    want = _tail_oracle(a, False)[0]
+    for name in got:
+        assert _worst_share(got[name], want[name], bound[name]) > 10.0, name
+
+
+@pytest.mark.parametrize("fcj", [False, True])
+def test_a_tail_value_never_depends_on_its_lane(fcj):
+    """The kernels take eight points at once.  A point's five values are the
+    same bits whatever shares its lanes: in a window of one, in windows of
+    every width up to 17, and in rows split across calls in any order; and
+    nothing past a window's end is written."""
+    wheel = _tail_wheel()
+    a = _tail_rows(fcj)
+    n, w = a["x"].shape
+    whole = _call_tail(wheel, a, fcj, True)
+    split = _call_tail(wheel, a, fcj, True, ranges=((n // 3, n), (0, n // 3)))
+    for name in whole:
+        assert _bits_equal(whole[name], split[name]), name
+    for start, width in ((90, 1), (95, 7), (99, 17), (0, w)):
+        widths = np.minimum(np.arange(n) % 18, width) if width == 17 else np.full(n, width)
+        b = dict(a, x=np.ascontiguousarray(a["x"][:, start:start + width]),
+                 width=widths.astype(np.int64))
+        got = _call_tail(wheel, b, fcj, True, fill=-7.0)
+        inside = np.arange(b["x"].shape[1])[None, :] < widths[:, None]
+        for name in whole:
+            want = whole[name][:, start:start + b["x"].shape[1]]
+            assert _bits_equal(got[name][inside], want[inside]), (name, width)
+            assert np.all(got[name][~inside] == -7.0), (name, width)
+
+
+def test_the_tail_kernels_refuse_constants_that_do_not_pair():
+    """The constants cross as one tuple; a Gauss rule whose nodes and weights
+    do not pair, or fewer than two Weideman coefficients, is refused rather
+    than read past."""
+    wheel = _tail_wheel()
+    x = np.zeros((1, 3))
+    head = (np.zeros((1, 3)), x, np.zeros(1, dtype=np.int64), np.zeros(1), np.ones(1),
+            np.zeros(1), np.full(1, 3, dtype=np.int64), np.zeros(1))
+    good = _tail_consts()
+    wheel.omega_sym_tail(*head, good, 0, 1)
+    with pytest.raises(ValueError, match="gauss_t has 5 nodes, gauss_w 6"):
+        wheel.omega_sym_tail(*head, (*good[:3], good[3][:5].copy(), *good[4:]), 0, 1)
+    short = (good[6][0], good[6][1][:1].copy(), good[6][2])
+    with pytest.raises(ValueError, match="weideman_a has 1 coefficients"):
+        wheel.omega_sym_tail(*head, (*good[:6], short, good[7]), 0, 1)
 
 
 # -- a whole fit --------------------------------------------------------------

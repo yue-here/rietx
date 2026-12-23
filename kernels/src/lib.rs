@@ -77,6 +77,9 @@
 //! the box twins of the four profile kernels above, with the same checks.
 //! They call `erf` and `erfc` from the `libm` crate, which std lacks, so their
 //! bar is the relaxed rule's, a bound per plane that `boxk.rs` states.
+//! The one-sided exponential tail's four joined in 1.6.0 (`tailk.rs`, WP-2351),
+//! again the twins of the four profile kernels with the same checks.  Their
+//! `e^z·E₁(z)` and `erfcx` are `special.rs`'s, transcribed from rietx's own.
 
 use numpy::{
     Element, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2,
@@ -91,11 +94,14 @@ mod dichotomy;
 mod fcj;
 mod raster;
 mod solve;
+mod special;
+mod tailk;
 #[cfg(target_arch = "x86_64")]
 mod sleef;
 
 use boxk::Consts;
 use fcj::{bases_fcj_loop, exp as fcj_exp, omega_fcj_loop};
+use special::{E1, L, Weideman, erfcx_abs, scaled_exp1};
 
 pub(crate) const K4LN2: f64 = 4.0 * LN_2;
 
@@ -806,6 +812,282 @@ fn box_erf(py: Python<'_>, out: &Bound<'_, PyArray1<f64>>, x: PyReadonlyArray1<'
     Ok(())
 }
 
+// --- the one-sided tail's kernels (1.6.0, WP-2351; `tailk.rs`) --------------
+
+/// The numpy modules' constants as `compiled._tail_consts` packs them:
+/// (`TAIL_SERIES_RATIO`, `TAIL_TRUNCATION`, `TAIL_DECAY`, `_GAUSS_T`,
+/// `_GAUSS_W`, `SQRT_8LN2`, (`_WEIDEMAN_L`, `_WEIDEMAN_A`, `_INV_SQRT_PI`),
+/// (`_EULER_GAMMA`, `_SERIES_WEDGE`, `_SERIES_RADIUS`, `_SERIES_TERMS`,
+/// `_LENTZ_STEPS`, `_LENTZ_TOL`, `_LENTZ_TINY`)).
+type TailConsts<'py> = (
+    f64, f64, f64, PyReadonlyArray1<'py, f64>, PyReadonlyArray1<'py, f64>, f64,
+    WeidemanConsts<'py>, E1Consts,
+);
+type WeidemanConsts<'py> = (f64, PyReadonlyArray1<'py, f64>, f64);
+type E1Consts = (f64, f64, f64, usize, usize, f64, f64);
+
+fn weideman<'a>(w: &'a WeidemanConsts<'_>) -> PyResult<Weideman<'a>> {
+    let a = sl(&w.1)?;
+    if a.len() < 2 {
+        return err(format!("weideman_a has {} coefficients, at least 2 needed", a.len()));
+    }
+    Ok(Weideman { l: w.0, a, inv_sqrt_pi: w.2 })
+}
+
+fn e1(e: &E1Consts) -> E1 {
+    E1 { euler: e.0, wedge: e.1, radius: e.2, terms: e.3, steps: e.4, tol: e.5, tiny: e.6 }
+}
+
+/// The constants, checked: the Gauss rule's nodes and weights pair up.
+fn tail_consts<'a>(k: &'a TailConsts<'_>) -> PyResult<tailk::Consts<'a>> {
+    let (t, w) = (sl(&k.3)?, sl(&k.4)?);
+    if t.len() != w.len() {
+        return err(format!("gauss_t has {} nodes, gauss_w {} weights", t.len(), w.len()));
+    }
+    Ok(tailk::Consts { ratio: k.0, trunc: k.1, decay: k.2, t, w, s8: k.5,
+                       weideman: weideman(&k.6)?, e1: e1(&k.7) })
+}
+
+/// Ω under the one-sided tail on symmetric rows `rows[lo..hi]`; `tm` is each
+/// row's signed extent.  The tail has one spelling, so there is no `spell`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+fn omega_sym_tail(
+    py: Python<'_>,
+    out: &Bound<'_, PyArray2<f64>>,
+    x: PyReadonlyArray2<'_, f64>,
+    rows: PyReadonlyArray1<'_, i64>,
+    pos: PyReadonlyArray1<'_, f64>,
+    w1: PyReadonlyArray1<'_, f64>,
+    w2: PyReadonlyArray1<'_, f64>,
+    width: PyReadonlyArray1<'_, i64>,
+    tm: PyReadonlyArray1<'_, f64>,
+    consts: TailConsts<'_>,
+    lo: usize,
+    hi: usize,
+) -> PyResult<()> {
+    let (x, [n, xw]) = pl("x", &x)?;
+    let (o, os) = out2("out", out, [n, xw])?;
+    let (rows, pos, w1, w2, width, tm) =
+        (sl(&rows)?, sl(&pos)?, sl(&w1)?, sl(&w2)?, sl(&width)?, sl(&tm)?);
+    let k = tail_consts(&consts)?;
+    per_row(n, "x", &[("pos", pos.len()), ("w1", w1.len()), ("w2", w2.len()),
+                      ("width", width.len()), ("tm", tm.len())])?;
+    check_rows(rows, width, lo, hi, n, xw)?;
+    disjoint(&[os], &[span(x), span(rows), span(pos), span(w1), span(w2), span(width),
+                      span(tm), span(k.t), span(k.w), span(k.weideman.a)])?;
+    py.detach(|| unsafe {
+        tailk::omega_sym_tail_loop(o.get(), xw, x, xw, rows, pos, w1, w2, width, tm, k, lo, hi)
+    });
+    Ok(())
+}
+
+/// Node-weighted Ω under the tail on one FCJ bucket's rows `rows[lo..hi]`;
+/// `phi` and `om` are bucket-local, `tm` per row of `x`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+fn omega_fcj_tail(
+    py: Python<'_>,
+    out: &Bound<'_, PyArray2<f64>>,
+    x: PyReadonlyArray2<'_, f64>,
+    rows: PyReadonlyArray1<'_, i64>,
+    w1: PyReadonlyArray1<'_, f64>,
+    w2: PyReadonlyArray1<'_, f64>,
+    width: PyReadonlyArray1<'_, i64>,
+    tm: PyReadonlyArray1<'_, f64>,
+    phi: PyReadonlyArray2<'_, f64>,
+    om: PyReadonlyArray2<'_, f64>,
+    consts: TailConsts<'_>,
+    lo: usize,
+    hi: usize,
+) -> PyResult<()> {
+    let (x, [n, xw]) = pl("x", &x)?;
+    let (o, os) = out2("out", out, [n, xw])?;
+    let (rows, w1, w2, width, tm) = (sl(&rows)?, sl(&w1)?, sl(&w2)?, sl(&width)?, sl(&tm)?);
+    let ((phi, sp), (om, so)) = (pl("phi", &phi)?, pl("om", &om)?);
+    let k = tail_consts(&consts)?;
+    per_row(n, "x", &[("w1", w1.len()), ("w2", w2.len()), ("width", width.len()),
+                      ("tm", tm.len())])?;
+    per_row(rows.len(), "rows", &[("phi", sp[0])])?;
+    same_shape(sp, &[("om", so)])?;
+    check_rows(rows, width, lo, hi, n, xw)?;
+    disjoint(&[os], &[span(x), span(rows), span(w1), span(w2), span(width), span(tm),
+                      span(phi), span(om), span(k.t), span(k.w), span(k.weideman.a)])?;
+    let nn = sp[1];
+    py.detach(|| unsafe {
+        tailk::omega_fcj_tail_loop(o.get(), xw, x, xw, rows, w1, w2, width, tm, phi, om, nn,
+                                      k, lo, hi)
+    });
+    Ok(())
+}
+
+/// Ω under the tail and its four partials, ∂Ω/∂m the fifth, on symmetric rows
+/// `rows[lo..hi]`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+fn bases_sym_tail(
+    py: Python<'_>,
+    omega: &Bound<'_, PyArray2<f64>>,
+    d_pos: &Bound<'_, PyArray2<f64>>,
+    d_gamma: &Bound<'_, PyArray2<f64>>,
+    d_eta: &Bound<'_, PyArray2<f64>>,
+    d_tail: &Bound<'_, PyArray2<f64>>,
+    x: PyReadonlyArray2<'_, f64>,
+    rows: PyReadonlyArray1<'_, i64>,
+    pos: PyReadonlyArray1<'_, f64>,
+    w1: PyReadonlyArray1<'_, f64>,
+    w2: PyReadonlyArray1<'_, f64>,
+    width: PyReadonlyArray1<'_, i64>,
+    tm: PyReadonlyArray1<'_, f64>,
+    consts: TailConsts<'_>,
+    lo: usize,
+    hi: usize,
+) -> PyResult<()> {
+    let (x, [n, xw]) = pl("x", &x)?;
+    let s = [n, xw];
+    let ((a, sa), (b, sb), (c, sc), (d, sd), (f, sf)) =
+        (out2("omega", omega, s)?, out2("d_pos", d_pos, s)?, out2("d_gamma", d_gamma, s)?,
+         out2("d_eta", d_eta, s)?, out2("d_tail", d_tail, s)?);
+    let (rows, pos, w1, w2, width, tm) =
+        (sl(&rows)?, sl(&pos)?, sl(&w1)?, sl(&w2)?, sl(&width)?, sl(&tm)?);
+    let k = tail_consts(&consts)?;
+    per_row(n, "x", &[("pos", pos.len()), ("w1", w1.len()), ("w2", w2.len()),
+                      ("width", width.len()), ("tm", tm.len())])?;
+    check_rows(rows, width, lo, hi, n, xw)?;
+    disjoint(&[sa, sb, sc, sd, sf], &[span(x), span(rows), span(pos), span(w1), span(w2),
+                                      span(width), span(tm), span(k.t), span(k.w),
+                                      span(k.weideman.a)])?;
+    py.detach(|| unsafe {
+        tailk::bases_sym_tail_loop([a.get(), b.get(), c.get(), d.get(), f.get()], xw, x, xw,
+                                      rows, pos, w1, w2, width, tm, k, lo, hi)
+    });
+    Ok(())
+}
+
+/// Every basis plane under the tail for one FCJ bucket's rows `rows[lo..hi]`,
+/// ∂Ω/∂m among them.  Without `has_ax` the four axial node planes and the two
+/// axial outputs are placeholders, neither read nor written nor checked.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+fn bases_fcj_tail(
+    py: Python<'_>,
+    omega: &Bound<'_, PyArray2<f64>>,
+    d_pos: &Bound<'_, PyArray2<f64>>,
+    d_gamma: &Bound<'_, PyArray2<f64>>,
+    d_eta: &Bound<'_, PyArray2<f64>>,
+    d_tail: &Bound<'_, PyArray2<f64>>,
+    d_sl: &Bound<'_, PyArray2<f64>>,
+    d_hl: &Bound<'_, PyArray2<f64>>,
+    x: PyReadonlyArray2<'_, f64>,
+    rows: PyReadonlyArray1<'_, i64>,
+    w1: PyReadonlyArray1<'_, f64>,
+    w2: PyReadonlyArray1<'_, f64>,
+    width: PyReadonlyArray1<'_, i64>,
+    tm: PyReadonlyArray1<'_, f64>,
+    phi: PyReadonlyArray2<'_, f64>,
+    om: PyReadonlyArray2<'_, f64>,
+    dphi: PyReadonlyArray2<'_, f64>,
+    dom: PyReadonlyArray2<'_, f64>,
+    dphi_sl: PyReadonlyArray2<'_, f64>,
+    dom_sl: PyReadonlyArray2<'_, f64>,
+    dphi_hl: PyReadonlyArray2<'_, f64>,
+    dom_hl: PyReadonlyArray2<'_, f64>,
+    has_ax: bool,
+    consts: TailConsts<'_>,
+    lo: usize,
+    hi: usize,
+) -> PyResult<()> {
+    let (x, [n, xw]) = pl("x", &x)?;
+    let s = [n, xw];
+    let ((a, sa), (b, sb), (c, sc), (d, sd), (f, sf)) =
+        (out2("omega", omega, s)?, out2("d_pos", d_pos, s)?, out2("d_gamma", d_gamma, s)?,
+         out2("d_eta", d_eta, s)?, out2("d_tail", d_tail, s)?);
+    let mut outs = vec![sa, sb, sc, sd, sf];
+    let (sl_o, hl_o) = if has_ax {
+        let ((p, sp), (q, sq)) = (out2("d_sl", d_sl, s)?, out2("d_hl", d_hl, s)?);
+        outs.extend([sp, sq]);
+        (p, q)
+    } else {
+        (P(std::ptr::null_mut()), P(std::ptr::null_mut()))
+    };
+    let (rows, w1, w2, width, tm) = (sl(&rows)?, sl(&w1)?, sl(&w2)?, sl(&width)?, sl(&tm)?);
+    let ((phi, sp), (om, so), (dphi, sdp), (dom, sdo)) =
+        (pl("phi", &phi)?, pl("om", &om)?, pl("dphi", &dphi)?, pl("dom", &dom)?);
+    let ((dphi_sl, s1), (dom_sl, s2), (dphi_hl, s3), (dom_hl, s4)) =
+        (pl("dphi_sl", &dphi_sl)?, pl("dom_sl", &dom_sl)?, pl("dphi_hl", &dphi_hl)?,
+         pl("dom_hl", &dom_hl)?);
+    let k = tail_consts(&consts)?;
+    per_row(n, "x", &[("w1", w1.len()), ("w2", w2.len()), ("width", width.len()),
+                      ("tm", tm.len())])?;
+    per_row(rows.len(), "rows", &[("phi", sp[0])])?;
+    same_shape(sp, &[("om", so), ("dphi", sdp), ("dom", sdo)])?;
+    let mut ins = vec![span(x), span(rows), span(w1), span(w2), span(width), span(tm),
+                       span(phi), span(om), span(dphi), span(dom), span(k.t), span(k.w),
+                       span(k.weideman.a)];
+    if has_ax {
+        same_shape(sp, &[("dphi_sl", s1), ("dom_sl", s2), ("dphi_hl", s3), ("dom_hl", s4)])?;
+        ins.extend([span(dphi_sl), span(dom_sl), span(dphi_hl), span(dom_hl)]);
+    }
+    check_rows(rows, width, lo, hi, n, xw)?;
+    disjoint(&outs, &ins)?;
+    let nn = sp[1];
+    py.detach(|| unsafe {
+        tailk::bases_fcj_tail_loop(
+            [a.get(), b.get(), c.get(), d.get(), f.get(), sl_o.get(), hl_o.get()], xw, x, xw,
+            rows, w1, w2, width, tm, phi, om, dphi, dom, dphi_sl, dom_sl, dphi_hl, dom_hl, nn,
+            has_ax, k, lo, hi)
+    });
+    Ok(())
+}
+
+/// The tail kernels' own special functions, so their bound can be measured on
+/// each wheel's own platform and a test can put them behind `tail.py`:
+/// `re[i] + i·im[i] = e^z·E₁(z)` at `z = zr[i] + i·zi[i]`, and
+/// `cx[i] = erfcx(|x[i]|)`.  No kernel of rietx calls it.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+fn tail_special(
+    py: Python<'_>,
+    re: &Bound<'_, PyArray1<f64>>,
+    im: &Bound<'_, PyArray1<f64>>,
+    cx: &Bound<'_, PyArray1<f64>>,
+    zr: PyReadonlyArray1<'_, f64>,
+    zi: PyReadonlyArray1<'_, f64>,
+    x: PyReadonlyArray1<'_, f64>,
+    consts: TailConsts<'_>,
+) -> PyResult<()> {
+    let borrow = |name: &str, e: numpy::BorrowError| PyValueError::new_err(format!("{name}: {e}"));
+    let mut re = re.try_readwrite().map_err(|e| borrow("re", e))?;
+    let mut im = im.try_readwrite().map_err(|e| borrow("im", e))?;
+    let mut cx = cx.try_readwrite().map_err(|e| borrow("cx", e))?;
+    let flat = |e: numpy::AsSliceError| PyValueError::new_err(e.to_string());
+    let (re, im, cx) = (re.as_slice_mut().map_err(flat)?, im.as_slice_mut().map_err(flat)?,
+                        cx.as_slice_mut().map_err(flat)?);
+    let (zr, zi, x) = (sl(&zr)?, sl(&zi)?, sl(&x)?);
+    let k = tail_consts(&consts)?;
+    per_row(zr.len(), "zr", &[("zi", zi.len()), ("re", re.len()), ("im", im.len())])?;
+    per_row(x.len(), "x", &[("cx", cx.len())])?;
+    disjoint(&[span(re), span(im), span(cx)],
+             &[span(zr), span(zi), span(x), span(k.t), span(k.w), span(k.weideman.a)])?;
+    py.detach(|| {
+        for at in (0..zr.len()).step_by(L) {
+            let own = L.min(zr.len() - at);
+            let (mut a, mut b) = ([1.0; L], [1.0; L]);
+            a[..own].copy_from_slice(&zr[at..at + own]);
+            b[..own].copy_from_slice(&zi[at..at + own]);
+            let (r, i) = scaled_exp1(&a, &b, &k.e1);
+            re[at..at + own].copy_from_slice(&r[..own]);
+            im[at..at + own].copy_from_slice(&i[..own]);
+        }
+        for (o, v) in cx.chunks_mut(L).zip(x.chunks(L)) {
+            let mut a = [0.0; L];
+            a[..v.len()].copy_from_slice(v);
+            o.copy_from_slice(&erfcx_abs(&a, k.weideman)[..v.len()]);
+        }
+    });
+    Ok(())
+}
+
 /// `out[i] = e^x[i]` through the FCJ kernels' exponential, so that its bound
 /// can be measured on each wheel's own platform.  No kernel of rietx calls it.
 #[pyfunction]
@@ -845,6 +1127,11 @@ fn rietx_kernels(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(bases_sym_box, m)?)?;
     m.add_function(wrap_pyfunction!(bases_fcj_box, m)?)?;
     m.add_function(wrap_pyfunction!(box_erf, m)?)?;
+    m.add_function(wrap_pyfunction!(omega_sym_tail, m)?)?;
+    m.add_function(wrap_pyfunction!(omega_fcj_tail, m)?)?;
+    m.add_function(wrap_pyfunction!(bases_sym_tail, m)?)?;
+    m.add_function(wrap_pyfunction!(bases_fcj_tail, m)?)?;
+    m.add_function(wrap_pyfunction!(tail_special, m)?)?;
     m.add_function(wrap_pyfunction!(exp, m)?)?;
     m.add_function(wrap_pyfunction!(force_baseline, m)?)?;
     m.add_function(wrap_pyfunction!(raster::render_rows, m)?)?;

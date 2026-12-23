@@ -49,7 +49,8 @@ name: Kernels
 # to numpy oracles written in the test, and the fogged rasteriser (1.5.0),
 # whose cases test_raster_kernels.py skips without it, and the monochromator
 # box's four kernels (1.6.0), which test_compiled_kernels.py holds to
-# src/rietx/model/profiles/box.py and skips without them.  It asserts too that
+# src/rietx/model/profiles/box.py and skips without them, and the one-sided
+# tail's four (1.6.0), held there to tail.py likewise.  It asserts too that
 # the wheel ships kernels/LICENSE-3RD-PARTY.md, the licences of the crates it links.
 # On the macOS x86_64 runner numpy and SciPy are swapped for the same
 # versions built on OpenBLAS before the checks: under Accelerate the numpy
@@ -83,6 +84,11 @@ on:
       - 'tests/test_solve_kernels.py'
       # the monochromator box's kernels, and the numpy builder they are held to
       - 'src/rietx/model/profiles/box.py'
+      # the one-sided tail's kernels, their numpy builder, and the two modules
+      # its special functions come from
+      - 'src/rietx/model/profiles/tail.py'
+      - 'src/rietx/model/profiles/tof.py'
+      - 'src/rietx/model/profiles/faddeeva.py'
       - '.github/workflows/kernels.yml'
   workflow_dispatch:
 
@@ -212,6 +218,9 @@ jobs:
           assert all(hasattr(k, n) for n in ("omega_sym_box", "omega_fcj_box", "bases_sym_box",
                                              "bases_fcj_box", "box_erf")), \
               "this run's wheel has no box kernels, so test_compiled_kernels.py would skip them"
+          assert all(hasattr(k, n) for n in ("omega_sym_tail", "omega_fcj_tail", "bases_sym_tail",
+                                             "bases_fcj_tail", "tail_special")), \
+              "this run's wheel has no tail kernels, so test_compiled_kernels.py would skip them"
           shipped = [str(f) for f in md.distribution("rietx-kernels").files or ()]
           assert any(f.endswith("licenses/LICENSE-3RD-PARTY.md") for f in shipped), \
               "this run's wheel does not ship the linked crates' licences, LICENSE-3RD-PARTY.md"

@@ -71,8 +71,9 @@ Three measurements:
    :data:`OUTPUTS` shadows was called, every call met its bar, and each case's
    twins reproduced the numpy path.  ``kernels.yml``'s ``test`` job runs it on
    each wheel's own platform.  The shadowed kernels are the model's five plain
-   ones.  The monochromator box's four (1.6.0) are not among them: no case
-   here draws a box, and their bar is a bound per element that
+   ones.  The monochromator box's four and the one-sided tail's four (1.6.0)
+   are not among them: no case here draws either, and their bar is a bound per
+   element that
    ``tests/test_compiled_kernels.py`` builds and asserts on every wheel, in the
    same job.
 2. **End to end.**  Three arms, interleaved (bench_refinement rule 2), on the
