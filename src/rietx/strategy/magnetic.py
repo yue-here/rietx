@@ -150,6 +150,7 @@ from ..schemas.structure import (
     Moment,
     Structure,
 )
+from .left_out import RivalDifference, rival_differences
 from .staged import RefinementPlan, Stage
 
 #: ΔBIC below which two classes are **tied** and the workflow abstains rather
@@ -522,6 +523,13 @@ class MagneticTrial:
     #: "solved" — so a trial against one is treated exactly like a trial whose
     #: own fit stopped short (:func:`_converged`).  ``None`` on a refused trial.
     reference_status: str | None = None
+    #: how far this class's calculated pattern is from the leading class's, in
+    #: the channels the fit left out and in the fitted ones (issue #2542).
+    #: ``None`` on the leader itself and on a refused trial, and on every trial
+    #: when no channel was left out or no class was eligible to lead.  Ranks
+    #: nothing; a small number does not show that a cut was harmless
+    #: (:class:`~rietx.strategy.left_out.RivalDifference`)
+    from_leader: RivalDifference | None = None
     _structure: Structure | None = field(default=None, repr=False, compare=False)
     _result: object | None = field(default=None, repr=False, compare=False)
     #: the winning start's refinement and the plan it ran, which
@@ -790,6 +798,26 @@ class MagneticSolution:
                         f"  class {trial.class_index}, {m.label}: the powder "
                         f"average does not determine "
                         f"{', '.join(m.unmeasured_directions)}")
+        apart = [t for t in self.trials if t.from_leader is not None]
+        if apart:
+            first = apart[0].from_leader
+            rows.append(
+                f"  {first.n_left_out} channels were left out of the fit. "
+                f"Difference from class {first.leader}'s calculated phases, "
+                f"sum of (difference/sigma)^2:")
+            for trial in apart:
+                d = trial.from_leader
+                line = (f"    class {trial.class_index}: {d.left_out:.4g} in the "
+                        f"channels left out, {d.fitted:.4g} in the fitted")
+                if d.reflections:
+                    line += "; largest left out: " + ", ".join(
+                        f"({' '.join(str(h) for h in r.hkl)}) at "
+                        f"{r.two_theta:.2f} deg ({r.left_out:.4g})"
+                        for r in d.reflections[:3])
+                rows.append(line)
+            rows.append("    a small number does not show that the cut was "
+                        "harmless: a line every class gets wrong in the same "
+                        "way is not in it")
         if self.nuclear_rwp is not None:
             line = f"  nuclear reference: Rwp {self.nuclear_rwp:.5f}"
             if self.nuclear_r_magnetic is not None:
@@ -2906,6 +2934,21 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 parent, winner_trial, winner_candidate, winner_classes,
                 magnetic, g_map, plan, instrument, data, limits, tie_width,
                 zero)
+    # what the channels left out could have said, read before the winner's
+    # closing stage so that every class is compared as it was ranked (#2542)
+    eligible = _eligible_trials(ordered)
+    if eligible:
+        leader = max(eligible, key=lambda t: t.delta_bic)
+        try:
+            apart = rival_differences(ordered, leader, data, limits)
+        except Exception as exc:      # noqa: BLE001 - reported, never swallowed
+            caveats.append(
+                f"how far the classes differ in the channels left out of the "
+                f"fit could not be computed ({type(exc).__name__}: {exc}), so "
+                f"every trial's from_leader is None")
+        else:
+            ordered = tuple(replace(t, from_leader=apart.get(t.class_index))
+                            for t in ordered)
     if package_plan and verdict == "solved" and ordered:
         try:
             closed = _close(ordered[0], data, limits, mask)
