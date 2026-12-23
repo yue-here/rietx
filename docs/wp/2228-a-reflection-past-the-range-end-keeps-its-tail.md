@@ -282,8 +282,26 @@ and the carried Pawley chain within 0.1 esd of its closing-stage answer.
   ridge constants' rows gained the wider width, the weight sweep and the known growth of such an
   intensity (2.1e3 to 2.0e4). The judge held `PAWLEY_OFF_DATA_SCALE_FLOOR`.
 
-  *Next:* the maintainer's yes or no on the frozen position (§ Context), then the merge. The
-  carried-Pawley closing-stage rule (§ Tasks) is untouched. Whether D lets it go is unmeasured.
+  *Tests* (macOS arm64, `[dev,jax,torch]`, compiled tier on). `tests/test_off_data_peaks.py` 28
+  passed with its slow rows. The slow rows of 9 related files, 75 rows. Run by
+  name: `test_lebail_cycles.py` 14 passed; `test_sequential.py`, `test_acceptance_fap.py` and
+  `test_off_data_peaks.py` 14 passed, 1 xfailed. The NAC, SRM 660c, cross-backend and
+  `test_acceptance_sequential.py` rows: 42 passed, 1 skipped, 2 xfailed. That is 74 of 75.
+
+  *Open: one slow row has not finished, and this branch is slower on it than main.*
+  `test_lebail_alternation.py::test_the_state_the_loop_keeps_is_the_state_a_hand_loop_would_continue_from`
+  starts 2 % off on purpose and wanders. It ran past an hour here without ending. Its first fit alone,
+  started on both trees together on a loaded machine, ended on main in 688 s (pass 1 of 2 kept, Rwp 90.6 %
+  then 115.7 %). On this branch it was still running past 1840 s. The branch holds up to seven off-data
+  peaks there and its cell takes another path (4.184 and 3.883 Å at the runs main spent at 4.625 and
+  3.952 Å). Whether the time is that path or a dearer partition is unmeasured.
+  `python -m tests.reader_output`: no change. Trial merge with
+  `rehearsal/s1-final-trial` (b97a654ad): no conflict. No pinned number moved in what has run.
+
+  *Next:* the slow row above, its cause and its cost against main. The fast suite on the final tree,
+  which the shift postponed. Then the maintainer's yes or no
+  on the frozen position (§ Context), and the merge. The carried-Pawley closing-stage rule (§ Tasks)
+  is untouched. Whether D lets it go is unmeasured.
 
 - **2026-12-23** (ghostshift runner, measurements for draft PR #1843, docs and three test lines
   only) — The maintainer's words of today (§ Context) are the criterion: a tail does not determine
