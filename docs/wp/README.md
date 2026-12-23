@@ -85,13 +85,13 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2350](2350-the-audit-rows-2002-handed-to-nobody.md) | The audit rows WP-2002 handed to nobody | 2026-12-22 | — | [generality](#generality-the-audits) |
 | [2354](2354-what-a-fit-does-after-its-answer.md) | What a fit does after its answer, and what it costs | 2026-12-20 | P2 | [Unscheduled](#unscheduled-a-long-run-is-not-one-fit) |
 | [2358](2358-one-preset-calibrates-every-instrument.md) | One preset calibrates every instrument on a calibrant, and refines λ where a monochromator sets it | 2026-12-23 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
-| [2368](2368-a-pawley-background-that-falls-is-shown-and-can-be-stopped.md) | A Pawley background that falls is shown, and a caller can stop it | 2026-12-20 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
+| [2368](2368-a-pawley-background-that-falls-is-shown-and-can-be-stopped.md) | A Pawley background that falls is shown, and a caller can stop it | 2026-12-23 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2369](2369-the-geometry-picked-plan-after-its-first-cut.md) | The geometry-picked plan after its first cut: joint fits, importers and the open questions | 2026-12-22 | P2 | [generality](#generality-the-audits) |
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 2026-12-23 | P2 | [gui-overhaul](#gui-overhaul) |
 | [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 2026-12-20 | P3 | [gui-overhaul](#gui-overhaul) |
 | [2384](2384-a-frozen-fit-runs-in-ci-on-linux-and-windows.md) | A frozen one-fit script runs in CI on Linux and Windows | 2026-12-19 | P3 | [Unscheduled](#unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement) |
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-22 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
-| [2394](2394-the-hdf5-readers-follow-ups.md) | The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused | 2026-12-20 | P3 | [Unscheduled](#unscheduled-one-file-many-patterns) |
+| [2394](2394-the-hdf5-readers-follow-ups.md) | The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused | 2026-12-23 | P3 | [Unscheduled](#unscheduled-one-file-many-patterns) |
 | [2413](2413-the-merge-path-at-agent-volume.md) | The merge path at agent volume | 2026-12-22 | P2 | [Unscheduled](#unscheduled) |
 
 ## Next, by priority
@@ -814,7 +814,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2352](2352-a-le-bail-fit-stalled-in-a-false-minimum-says-so.md) | A Le Bail fit stalled in a false minimum reaches the right one or says so | ✅ 2026-12-13 | — | — ([2062](2062-pawley-is-the-structure-free-default.md) soft) |
 | [2357](2357-a-declined-path-is-not-a-vanished-one.md) | A restored path the model still has is declined, not vanished | ✅ 2026-12-09 | — | — |
 | [2366](2366-a-cell-tie-on-its-band-edge-is-read-either-side.md) | A tied cell value on its band's edge is read alike on either side of its source | ✅ 2026-12-11 | — | — |
-| [2368](2368-a-pawley-background-that-falls-is-shown-and-can-be-stopped.md) | A Pawley background that falls is shown, and a caller can stop it | 🔄 2026-12-20 | P2 | — ([2062](2062-pawley-is-the-structure-free-default.md) soft) |
+| [2368](2368-a-pawley-background-that-falls-is-shown-and-can-be-stopped.md) | A Pawley background that falls is shown, and a caller can stop it | 🔄 2026-12-23 | P2 | — ([2062](2062-pawley-is-the-structure-free-default.md) soft) |
 | [2373](2373-a-reader-diagnostics-where-stays-readable.md) | A reader diagnostic's `where` is as long as a reader can use | ✅ 2026-12-15 | — | — ([2337](2337-a-sigma-a-reader-computed-says-so.md) soft) |
 | [2412](2412-a-parameter-with-a-zero-column-takes-no-step.md) | A parameter whose column is exactly zero takes no step | ✅ 2026-12-23 | — | — |
 | [2414](2414-a-refusal-reaches-the-client-that-sent-it.md) | A refusal reaches the client that sent it | ✅ 2026-12-22 | — | — |
@@ -857,7 +857,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 |---|---|---|---|---|
 | [1315](1315-zip-collection-reader.md) | A zip of patterns is N scans | ✅ 2026-12-09 | — | — |
 | [1316](1316-hdf5-multiscan-reader.md) | A NeXus/HDF5 multi-scan reader, behind an extra | ✅ 2026-12-19 | — | — |
-| [2394](2394-the-hdf5-readers-follow-ups.md) | The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused | 🔄 2026-12-20 | P3 | — |
+| [2394](2394-the-hdf5-readers-follow-ups.md) | The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused | 🔄 2026-12-23 | P3 | — |
 | [2395](2395-a-mantid-bank-read-as-time-of-flight.md) | One bank of a Mantid NeXus workspace read as a time-of-flight pattern | ⬜ | P3 | #2328 |
 | [2396](2396-the-hdf5-reader-counted-over-the-archive.md) | The HDF5 reader counted over the maintainer's archive | ⬜ | P3 | — |
 
