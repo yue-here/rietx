@@ -1,6 +1,6 @@
 # WP-2368 — a Pawley background that falls is shown, and a caller can stop it
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — Part A built as `y_background_esd`; Part B's penalty rows built, no caller yet; decision 3 (the GUI band) waits on the maintainer, pictures up 2026-12-23; the remedy next
+Milestone: unscheduled · Status: 🔄 2026-12-23 — Part A built as `y_background_esd`; Part B's penalty rows built, no caller yet; decision 3 (the GUI band) ruled (a) 2026-12-23, its build next; then the remedy
 Track: What fires, and what stays silent
 Depends on: — (2062 soft: Pawley as the structure-free default widens who meets this)
 Priority: P2 2026-12-10 — a silent wrong answer on a path fewer fits run: on a crowded pattern the extracted intensities come out 1.4 to 57 times the truth at high angle, `usable`, Rwp unchanged
@@ -322,7 +322,8 @@ Each comes with its measurement, at the task that needs it.
    the second entry of that date): the field is `y_background_esd`, the penalty's argument
    `pawley_intensity_penalty`.
 3. **The GUI's Background tab**, whose band looks confident on a fallen P-spline: what it draws
-   (asked 2026-12-20; the brief is in that day's entry).
+   (asked 2026-12-20, the brief in that day's entry; ruled (a) 2026-12-23: on a Pawley fit it draws
+   `y_background_esd`, the esd from the data alone, and no second band).
 4. **Real crowded data** (asked 2026-12-11; ruled "go" 2026-12-11, fetched, neither crowded: see
    the second 2026-12-11 entry). Two real crowded patterns and one low-count one,
    public, each with a structure. None is on this machine, and fetching one needs the
@@ -360,7 +361,11 @@ Each comes with its measurement, at the task that needs it.
       (`PawleyBlock.penalty_cols`/`penalty_scale`), row `pawley_penalty` (§ Part B rows)
 - [ ] The remedy, recorded on the result: that it ran, its weight, what was held. Its esds by
       coverage of cell and intensity over at least 50 seeds
-- [ ] Decision 3. It waits on the maintainer: [the review page](https://github.com/yue-here/rietx-review/blob/03c9054f136c384a3abb163e2162f2f7119f1bfe/2368/README.md), 2026-12-23
+- [ ] Decision 3's build (ruled (a) 2026-12-23): on a fit with refined Pawley intensities the
+      Background graph's band draws the result's `y_background_esd`. Every other fit keeps today's
+      band. Serve the field and do not recompute it. Settle first what the graph shows where the
+      field is absent: a reopened project before its next Refine, a channel whose element is
+      `None`, and a pending hold. [The review page](https://github.com/yue-here/rietx-review/blob/03c9054f136c384a3abb163e2162f2f7119f1bfe/2368/README.md) has the pictures
 - [ ] Manual: the equation with its source and its limits. `_audit` rows. One skill reference row.
       Part A's half landed 2026-12-12: equation `est-background` in `theory/esds.md`, the field and
       its two blind spots in `reference/derived.md` § The background of a Pawley fit, one row in
@@ -402,6 +407,23 @@ Each comes with its measurement, at the task that needs it.
 - `docs/practice.md` § The background in a structure-free fit.
 
 ## Handover log
+
+### 2026-12-23 (2nd session) — decision 3 ruled: the data-only band
+
+The shaded band on a Pawley fit's Background graph will show only what the data can fix, so a
+background that has sunk under crowded peaks looks as uncertain as it is. Yue ruled option (a) on
+2026-12-23 ("go with your leans"), after asking what the band measures and why today's is narrow,
+and called the warning on the crowded fit useful. Option (c), both bands, is dropped: it keeps the
+narrow band that misleads. Nothing is built.
+
+What the answer rested on, for the manual's paragraph: the band is ±3 esd of the curve, a
+precision and not a distance from the truth. Today's counts the smoothness penalty as evidence, and
+on a crowded pattern the penalty alone holds the curve. The data-only band is wide where the data
+do not fix the background. Its width is no estimate of the error, and a narrow one is no proof the
+curve is right (PbSO₄: 16-17 % low at an esd of 4.5-6.3 %).
+
+*Next.* Decision 3's build, starting with the three absent cases its task names. A choice among
+visible options there goes to Yue with pictures. Then the remedy.
 
 ### 2026-12-23 — decision 3 drawn: a review page with today's band, (a) and (c)
 
