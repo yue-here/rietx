@@ -1329,7 +1329,7 @@ def refuse_a_magnetic_supercell(block, text: str, path: str) -> None:
       cell and the file states a k that is not Γ.  Whether k repeats in that
       cell is computed exactly, with no tolerance: k in the child cell's basis,
       Pᵀk (:func:`_k_in_child_basis`), is integral or it is not (ruled by Mike,
-      2026-12-10, D140).  Integral, k is commensurate with that cell, and a k
+      2026-12-10).  Integral, k is commensurate with that cell, and a k
       written as decimals (``0.5``) is quoted as written and not called
       incommensurate (#1833, item 1).  Not integral with k written as
       rationals, the file contradicts itself, and the refusal names k, the
@@ -1441,7 +1441,7 @@ def refuse_a_magnetic_supercell(block, text: str, path: str) -> None:
                            f"cell's basis it is Pᵀk = {shown}, integral, "
                            f"however its components are written.")
             else:
-                # D140: a decimal misfit claims nothing the code did not check
+                # a decimal misfit claims nothing the code did not check
                 settled = (f"The file states this k with a supercell of {size} "
                            f"parent cells, so it is treated as commensurate "
                            f"with that cell.")

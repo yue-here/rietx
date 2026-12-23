@@ -34,7 +34,7 @@ from ..schemas.common import Diagnostic
 
 #: ``BANK_MISFIT_ABOVE_OTHERS`` fires on a bank whose reduced χ² is more than this
 #: factor above the other banks' median; the bank's share of the excess χ² and
-#: of the Bragg weight are reported, and gate nothing (#2018, D160).
+#: of the Bragg weight are reported, and gate nothing (#2018).
 #: A sharper or better-counted bank legitimately shows a larger χ²_red (Toby
 #: 2006, *Powder Diffr.* 21, 67, p. 69), so the factor keeps the ordinary spread
 #: of reduced χ² across banks out.  Set on ISIS development data (the HRPD Si

@@ -382,7 +382,7 @@ def size_value_scales(structure: Structure, instruments: list[Instrument],
     ``phases.0.lor_size`` is reading the coefficient at λ₀).  When a
     time-of-flight bank is listed the column is a bank's K/L in Å⁻¹
     whichever pattern comes first, and :func:`_mixed_size_scales` builds the
-    map (D154).
+    map.
 
     **The physics, and why the Scherrer constant is not in it** (WP-1131).  A
     size coefficient is (180/π)·K·λ/L, so for one crystallite size L two
@@ -448,7 +448,7 @@ def _mixed_size_scales(structure, instruments, sharing, banks) -> list[dict[str,
     WP-1131's map with each pattern's own unit: the factor between pattern
     h's coefficient and the shared column is u_h^p with :func:`size_unit`'s u
     and ``SIZE_LAMBDA_POWER``'s p.  The column is a **bank's** unit, K/L in
-    Å⁻¹, whichever pattern is listed first (D154, #2018 round 2): a bank's copy
+    Å⁻¹, whichever pattern is listed first (#2018 round 2): a bank's copy
     is the column and a scan's at λ carries it times (180/π)·λ.  Pattern 0's
     unit, the scan-only rule, would make the printed number depend on the list
     order, about 88× at λ = 1.54 Å.  Every bank alone (all units 1) needs no
@@ -462,7 +462,7 @@ def _mixed_size_scales(structure, instruments, sharing, banks) -> list[dict[str,
         return [{} for _ in instruments]
     scales: list[dict[str, float]] = []
     for u in units:
-        ratio = u            # over a bank's unit, which is 1 (D154)
+        ratio = u            # over a bank's unit, which is 1
         one: dict[str, float] = {}
         if ratio != 1.0:
             for ip, ph in enumerate(structure.phases):
@@ -486,7 +486,7 @@ def _name_size_units(start: Structure, structures: list[Structure],
     unit (``deg`` on a scan, ``1/A`` on a bank), and each compiler refuses a
     non-zero size stated in the other arm's.  So the copies a scaled path
     reaches take their own arm's name.  The column is a bank's unit whenever
-    a bank is listed (D154), and pattern 0's on a list of scans, so the
+    a bank is listed, and pattern 0's on a list of scans, so the
     caller states it in that unit: where the start says otherwise (non-zero),
     nothing is renamed, and the first pattern of the other arm refuses it by
     name with the conversion, the single fit's message.
@@ -1857,8 +1857,8 @@ class MultiParameterTable:
     def column_scale(self, path: str) -> float:
         """Pattern 0's factor on a shared ``path``: its copy over the column.
 
-        1 except for a shared size beside a bank with a scan listed first
-        (D154), where the column is a bank's K/L in Å⁻¹ and pattern 0's copy
+        1 except for a shared size beside a bank with a scan listed first,
+        where the column is a bank's K/L in Å⁻¹ and pattern 0's copy
         is (180/π)·λ times it.  A shared row read off pattern 0's table is
         divided by it, value and esd alike, to print the column."""
         return self._scale(0, path)

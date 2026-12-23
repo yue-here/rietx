@@ -1351,8 +1351,7 @@ class RowBlock:
       phase with **no** reflection rows in the pattern's range, where
       ``width`` is (0, k) and names nothing, it still says which families
       were built, so :meth:`draws` and every reader of it agree with the
-      windows ``compile_model`` built (decided by the desktop coordinator on
-      Mike's delegation, MDD D206).
+      windows ``compile_model`` built (WP-2380).
     """
     harmonic: np.ndarray
     contributions: tuple[RowContribution, ...]
@@ -2971,7 +2970,7 @@ class CompiledModel:
         col = np.broadcast_to(np.asarray(width, dtype=np.int64),
                               (len(cp.reflections),))
         # the declared families, not the rows': on a phase with no rows the
-        # declaration is all ``RowBlock.draws`` reads (MDD D206)
+        # declaration is all ``RowBlock.draws`` reads (WP-2380)
         fams = np.unique(np.asarray(width, dtype=np.int64))
         if np.any(fams == 1) and cp.batch_mag is None:
             raise ValueError(
@@ -3388,7 +3387,7 @@ class CompiledModel:
         ``compile_model`` declares it only where it built the family.  The
         declaration is the block's ``families``, kept apart from the rows, so
         a phase with no reflection rows in range still reads the family it
-        was built with, as ``batch_mag`` does (MDD D206).
+        was built with, as ``batch_mag`` does.
         """
         return self._rows(ip).draws(1)
 

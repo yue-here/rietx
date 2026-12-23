@@ -1890,7 +1890,7 @@ def _column_starts(mt, keep: list[int]) -> list[Structure]:
     unit and multiplies it by its pattern's factor.  Handed the copies as they
     stand, it would scale them twice, then refuse them as starts that
     disagree.  So each shared size is put back into the unit of the column
-    the new list will have: a bank's K/L whenever a bank is kept (D154), else
+    the new list will have: a bank's K/L whenever a bank is kept, else
     the first kept scan's.  Every copy gets the one value, its window and the
     column's unit name, which the constructor renames per arm.
     """
@@ -2137,7 +2137,7 @@ class JointRefinement:
         # of every pattern's own, each in the shared column's units (a size
         # cap is divided by that pattern's value scale, ``params/multi.py``'s
         # column build).  The row's value is divided by pattern 0's
-        # (``column_scale``, D154), so value and window are in the column's
+        # (``column_scale``), so value and window are in the column's
         # units.  Stored bounds only, as the single fit
         # lists them: a stage's solver windows are not facts about the row.
         window: dict[str, tuple[float, float]] = {}
@@ -2986,7 +2986,7 @@ class JointRefinement:
         The specimen has one crystallite size (WP-1131), and the report says
         it once.  Its microstructure block is the joint result's, read off the
         shared column (a bank's K/L in Å⁻¹ when a bank is listed, otherwise
-        pattern 0's wavelength; D154), so every pattern's report quotes the
+        pattern 0's wavelength), so every pattern's report quotes the
         same size.  The separability caveat beside it is the
         report's own, from this pattern's 2θ range.
 
@@ -4302,7 +4302,7 @@ class JointRefinement:
             # WP-1131: one block per phase, read off **pattern 0**, its
             # coefficients in its own unit at its own λ (a bank's K/L, or a
             # scan's (180/π)·K·λ/L), so the size behind them is the
-            # specimen's one number whichever unit the column is in (D154).  Reading any other pattern would
+            # specimen's one number whichever unit the column is in.  Reading any other pattern would
             # give the same size from a different coefficient; reading none
             # would leave every joint fit reporting an empty list, which says
             # "no microstructure" about the fits this correction exists for.
@@ -4465,7 +4465,7 @@ class JointRefinement:
             if _row_shared(mt, e) and e.path in moving[0]:
                 sd = None if e.path in withheld[0] else esd0.get(e.path)
                 # pattern 0's copy over the column: 1 but for a shared size
-                # with a scan listed before a bank (D154)
+                # with a scan listed before a bank (#2018 round 2)
                 s0 = mt.column_scale(e.path)
                 sd = None if sd is None else sd / s0
                 # the single fit's rule (``refine._uncorrected``, WP-2002 B4):
