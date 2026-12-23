@@ -81,15 +81,15 @@ from rietx import _about  # noqa: E402
 #: measures it by name
 FIRST_RUNG_FACTOR = 3.0
 
-#: ``(key, setup builder, refit)`` — the two harness series cases, each in the
+#: ``(key, setup builder, staged)`` — the two harness series cases, each in the
 #: mode its own baseline won in (WP-1127 § Findings 1), plus the trigger case in
 #: the other mode, where the bound must be provably inert because the first rung
 #: is the answer plan rather than a bet.
 CASES = {
     "trigger": (lambda: _trigger_series(), "single"),
-    "trigger-stages": (lambda: _trigger_series(refit="stages"), "stages"),
+    "trigger-stages": (lambda: _trigger_series(staged=True), "stages"),
     "cpd": (lambda: _cpd_series(), "single"),
-    "cpd-stages": (lambda: _cpd_series(refit="stages"), "stages"),
+    "cpd-stages": (lambda: _cpd_series(staged=True), "stages"),
 }
 
 
@@ -130,7 +130,7 @@ def _run_arm(setup, factor: float | None, direction: str) -> ArmRun:
         series = refine_sequential(setup.patterns,
                                    setup.structure.model_copy(deep=True),
                                    setup.instrument.model_copy(deep=True),
-                                   plan=setup.plan, refit=setup.refit,
+                                   plan=setup.plan, staged=setup.staged,
                                    direction=direction,
                                    first_rung_factor=factor, events=collect)
         wall = time.perf_counter() - t0

@@ -2058,12 +2058,14 @@ ROWS: tuple[Row, ...] = (
     Row("HOLD_BLOCKED_PLAN", "code", tier='caller', ambiguity=1,
         response="info",
         responds="nothing: the held paths stayed where the caller held them",
-        evidence=("opt-in: Refinement.hold(), nothing held by default "
-                  "(StageResult.blocked_by_hold's row, caller); the package calls hold only "
-                  "at strategy/magnetic.py:1369, under solve_magnetic(tie_to_parent=True), "
-                  "default False; refine.py:4184 and sequential.py:1412 are docstrings "
-                  "(searched 2026-11-17); reports which turn_on glob met the caller's hold "
-                  "and moves no value")),
+        evidence=("opt-in: Parameter.vary=False (the model, set_vary or hold), None by "
+                  "default (StageResult.blocked_by_hold's row, caller); a False also arrives "
+                  "from a calibration the caller loads (load_instrument_profile, "
+                  "read_gsas_prm, read_gsas2_instprm: its terms fixed on load, Yue's Q3 "
+                  "ruling of 2026-12-06), which is the caller asking by name; the package's own "
+                  "trials pin rows on a copy of the models (Refinement._pin, WP-2341 A9), "
+                  "so a pin reaches only the trial's result; reports which turn_on glob "
+                  "met the caller's fix and moves no value")),
     Row("HUMP_TOO_NARROW", "code"),
     Row("INDEX_ABSTAINED", "code"),
     Row("INDEX_BRAVAIS_AMBIGUOUS", "code"),
@@ -4145,8 +4147,18 @@ ROWS: tuple[Row, ...] = (
                  "Ruled by Mike on PR #1916."),
         approved="2026-12-04"),
     Row("rietx.schemas.results.StageResult.blocked_by_hold", "action", tier="caller", ambiguity=1,
-        evidence=("opt-in: Refinement.hold(), nothing held by default; the caller's hold outranks a"
-                  " plan glob (WP-1435)")),
+        evidence=("opt-in: Parameter.vary=False (the model, set_vary or hold), None by "
+                  "default, or a loaded calibration's terms (Q3, ruled 2026-12-06); the "
+                  "caller's fix outranks a plan glob (WP-1435, WP-2341); the floating-origin "
+                  "hold lands here too, from the phase's own Phase.floating_origin "
+                  "declaration (WP-1912)")),
+    Row("rietx.schemas.results.StageResult.kept_by_setting", "action", tier="caller", ambiguity=1,
+        evidence=("opt-in: Parameter.vary=True, None by default; the caller's setting outranks a "
+                  "plan's turn_off (WP-2341 clause 4, D6 call 6, checked blind 2026-12-07)")),
+    Row("rietx.schemas.results.StageResult.fixed_by_mode", "action", tier=1, ambiguity=1,
+        evidence=("physics: a structure-free mode has no |F|^2 for an atom, phase-scale or "
+                  "texture row to move, so the column is dead (mode_fixed_path, WP-1342); the "
+                  "row is recorded only where the caller set it to refine (WP-2341 clause 9)")),
     Row("rietx.schemas.results.StageResult.seeded", "action", tier=3, ambiguity=1,
         evidence=("the one shipped seed of a stage's own is _ROUGHNESS_STAGE's 0.3, recorded per "
                   "model; the runner also writes a row here itself, an FCJ axial ratio a stage "
@@ -4404,7 +4416,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: the first warm attempt's GoF over the GoF of the pattern its "
                   "warm start came from (sequential.py _gof_over_seed), recorded on every warm "
                   "pattern and read by nothing: no threshold, no trigger, so a high value is "
-                  "the caller's to rerun with refit='stages' (WP-2080, the maintainer's ruling "
+                  "the caller's to rerun with staged=True (WP-2080, the maintainer's ruling "
                   "of 2026-11-16: a record, no automatic retry)")),
     Row("rietx.schemas.sequential.SeriesResult.code_counts", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: every per-pattern (code, where path) pair counted once per "
@@ -10092,7 +10104,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("off until declared by name, like box_a (WP-2324); declared, 0.0 is the off state "
                   "and [-180, 180] deg is TCHZ_CEILING_DEG either side, since a box narrowing towards "
                   "a focusing angle has b < 0")),
-    Row("rietx.schemas.instrument.ProfileTCHZ:u", "default", tier=3, ambiguity=1, value={"value": 0.0, "vary": False, "min": -32400.0, "max": 32400.0, "unit": "deg^2", "stderr": None},
+    Row("rietx.schemas.instrument.ProfileTCHZ:u", "default", tier=3, ambiguity=1, value={"value": 0.0, "vary": None, "min": -32400.0, "max": 32400.0, "unit": "deg^2", "stderr": None},
         evidence=("TCHZ_DEFAULTS' seed 0 and TCHZ_BOUNDS' box, dicts the constant walk cannot see; the "
                   "seed is start-invariant for a freed width (tests/test_seed_invariance.py, LaB6, CPD "
                   "and 11-BM NAC within 1.3e-4 esd) and is the held value of an uncalibrated one; the "
@@ -10103,14 +10115,15 @@ ROWS: tuple[Row, ...] = (
                   "under TRF by RESOLUTION_NOT_POSITIVE; GSAS-II 5.8.4 and FullProf bound none of U, V, "
                   "W, X, Y (docs/wp/2002-batch/rulings.md, fourth round); the walk along its specimen "
                   "twin, which the floor bounded, is held instead (StageResult.width_twins_held)"),
-        grounds=("The floor went on the maintainer's ruling of 2026-10-23 ('remove the per-coefficient "
+        grounds=("``vary`` None, undecided, is the design the maintainer approved 2026-12-07 (WP-2341). "
+                 "The floor went on the maintainer's ruling of 2026-10-23 ('remove the per-coefficient "
                  "floors'; B9, no chosen limit on a quantity that stays physical); the far bound and "
                  "the ceiling are TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21). "
                  "Rulings: WP-2002, docs/wp/2002-the-single-fit-actions.md § Handover log, "
                  "2026-10-23 (8th session); docs/wp/2002-batch/rulings.md "
                  "§ Sixth round's answers (2026-10-21)."),
-        approved="2026-10-23"),
-    Row("rietx.schemas.instrument.ProfileTCHZ:v", "default", tier=3, ambiguity=1, value={"value": 0.0, "vary": False, "min": -32400.0, "max": 32400.0, "unit": "deg^2", "stderr": None},
+        approved="2026-12-07"),
+    Row("rietx.schemas.instrument.ProfileTCHZ:v", "default", tier=3, ambiguity=1, value={"value": 0.0, "vary": None, "min": -32400.0, "max": 32400.0, "unit": "deg^2", "stderr": None},
         evidence=("TCHZ_DEFAULTS' seed 0 and TCHZ_BOUNDS' box, as ProfileTCHZ:u; the public D1B Co3O4 "
                   "model's V = -0.501, under the old X-ray floor of -0.5, now builds on every preset, "
                   "which retired TCHZ_BOUNDS_COARSE; no per-coefficient floor: a finite bound at -180^2 "
@@ -10119,25 +10132,27 @@ ROWS: tuple[Row, ...] = (
                   "LM (optimize.least_squares.gaussian_width_inequalities), guarded under TRF by "
                   "RESOLUTION_NOT_POSITIVE; GSAS-II 5.8.4 and FullProf bound none of U, V, W, X, Y "
                   "(docs/wp/2002-batch/rulings.md, fourth round)"),
-        grounds=("The floor went on the maintainer's ruling of 2026-10-23 ('remove the per-coefficient "
+        grounds=("``vary`` None, undecided, is the design the maintainer approved 2026-12-07 (WP-2341). "
+                 "The floor went on the maintainer's ruling of 2026-10-23 ('remove the per-coefficient "
                  "floors'; B9, no chosen limit on a quantity that stays physical); the far bound and "
                  "the ceiling are TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21). "
                  "Rulings: WP-2002, docs/wp/2002-the-single-fit-actions.md § Handover log, "
                  "2026-10-23 (8th session); docs/wp/2002-batch/rulings.md "
                  "§ Sixth round's answers (2026-10-21)."),
-        approved="2026-10-23"),
-    Row("rietx.schemas.instrument.ProfileTCHZ:w", "default", tier=3, ambiguity=1, value={"value": 0.001, "vary": False, "min": 1e-08, "max": 32400.0, "unit": "deg^2", "stderr": None},
+        approved="2026-12-07"),
+    Row("rietx.schemas.instrument.ProfileTCHZ:w", "default", tier=3, ambiguity=1, value={"value": 0.001, "vary": None, "min": 1e-08, "max": 32400.0, "unit": "deg^2", "stderr": None},
         evidence=("TCHZ_DEFAULTS' seed 1e-3 deg^2, start-invariant for a freed width from 1e-6 "
                   "to 1.0 on LaB6 (tests/test_seed_invariance.py), a start too wide losing NAC's "
                   "phase at w = x = 1e-2; the floor is caglioti._MIN_GAMMA_G2 and the ceiling "
                   "TCHZ_CEILING_DEG squared, each tiered on its own row"),
-        grounds=("Its floor and ceiling are tier 3 on their own rows (_MIN_GAMMA_G2 under B10; "
+        grounds=("``vary`` None, undecided, is the design the maintainer approved 2026-12-07 (WP-2341). "
+                 "Its floor and ceiling are tier 3 on their own rows (_MIN_GAMMA_G2 under B10; "
                  "TCHZ_CEILING_DEG, the sixth round's Q7, ruled 2026-10-21); the seed is "
                  "start-invariant on the side the default sits on. "
                  "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19), § Sixth round's answers (2026-10-21)."),
-        approved="2026-10-21"),
-    Row("rietx.schemas.instrument.ProfileTCHZ:x", "default", tier=3, ambiguity=1, value={"value": 0.001, "vary": False, "min": 0.0, "max": 180.0, "unit": "deg", "stderr": None},
+        approved="2026-12-07"),
+    Row("rietx.schemas.instrument.ProfileTCHZ:x", "default", tier=3, ambiguity=1, value={"value": 0.001, "vary": None, "min": 0.0, "max": 180.0, "unit": "deg", "stderr": None},
         evidence=("TCHZ_DEFAULTS' seed 1e-3 deg: start-invariant on LaB6 except starts at x = "
                   "0.02-0.03, which land 0.38 esd away in u on a mirrored S/L-H/L minimum (WP-2012); "
                   "FAP's GSAS protocol holds x at it, and x = 0 instead moves lor_size 0.69 esd at "
@@ -10145,13 +10160,14 @@ ROWS: tuple[Row, ...] = (
                   "and Y lost theirs: at theta -> 0 the tan term vanishes and the instrument's "
                   "Lorentzian FWHM is X itself; the ceiling TCHZ_CEILING_DEG; GSAS-II 5.8.4 and "
                   "FullProf bound none of U, V, W, X, Y (docs/wp/2002-batch/rulings.md, fourth round)"),
-        grounds=("Its ceiling is TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21); its "
+        grounds=("``vary`` None, undecided, is the design the maintainer approved 2026-12-07 (WP-2341). "
+                 "Its ceiling is TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21); its "
                  "floor is a width's own, which the ruling of 2026-10-23 kept. "
                  "Rulings: WP-2002, docs/wp/2002-the-single-fit-actions.md § Handover log, "
                  "2026-10-23 (8th session); docs/wp/2002-batch/rulings.md "
                  "§ Sixth round's answers (2026-10-21)."),
-        approved="2026-10-23"),
-    Row("rietx.schemas.instrument.ProfileTCHZ:y", "default", tier=3, ambiguity=1, value={"value": 0.0, "vary": False, "min": -180.0, "max": 180.0, "unit": "deg", "stderr": None},
+        approved="2026-12-07"),
+    Row("rietx.schemas.instrument.ProfileTCHZ:y", "default", tier=3, ambiguity=1, value={"value": 0.0, "vary": None, "min": -180.0, "max": 180.0, "unit": "deg", "stderr": None},
         evidence=("TCHZ_DEFAULTS' seed 0, start-invariant for a freed width "
                   "(tests/test_seed_invariance.py); the ceiling TCHZ_CEILING_DEG; a negative Y is "
                   "physical as a coefficient: a constant positive Lorentzian width projected onto "
@@ -10165,13 +10181,14 @@ ROWS: tuple[Row, ...] = (
                   "under TRF by RESOLUTION_NOT_POSITIVE; GSAS-II 5.8.4 and FullProf bound none of U, V, "
                   "W, X, Y (docs/wp/2002-batch/rulings.md, fourth round); the walk along its specimen "
                   "twin, which the floor bounded, is held instead (StageResult.width_twins_held)"),
-        grounds=("The floor went on the maintainer's ruling of 2026-10-23 ('remove the per-coefficient "
+        grounds=("``vary`` None, undecided, is the design the maintainer approved 2026-12-07 (WP-2341). "
+                 "The floor went on the maintainer's ruling of 2026-10-23 ('remove the per-coefficient "
                  "floors'; B9, no chosen limit on a quantity that stays physical); the far bound and "
                  "the ceiling are TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21). "
                  "Rulings: WP-2002, docs/wp/2002-the-single-fit-actions.md § Handover log, "
                  "2026-10-23 (8th session); docs/wp/2002-batch/rulings.md "
                  "§ Sixth round's answers (2026-10-21)."),
-        approved="2026-10-23"),
+        approved="2026-12-07"),
     Row("rietx.schemas.plan.SHIFT_OVER_ESD_TOL", "constant", tier=2, value=0.1,
         evidence=("McCusker et al. 1999 J. Appl. Cryst. 32, 36-50, 7: a refinement has converged when "
                   "the largest shift/esd of the final cycle is 0.1 or less, the band "
@@ -10462,15 +10479,16 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-27"),
     Row("rietx.schemas.instrument.Source:kind", "default", tier=1, ambiguity=1, value="xray_cw",
         evidence="arithmetic: a union tag, no value judgement"),
-    Row("rietx.schemas.instrument.Source:polarization", "default", tier=3, ambiguity=3, value={"value": 0.5, "vary": False, "min": 0.0, "max": 1.0, "unit": None, "stderr": None},
+    Row("rietx.schemas.instrument.Source:polarization", "default", tier=3, ambiguity=3, value={"value": 0.5, "vary": None, "min": 0.0, "max": 1.0, "unit": None, "stderr": None},
         evidence=("physics: K = 0.5 is the unpolarised beam (docstring; GSAS POLA convention); a "
                   "monochromated lab beam or a synchrotron (K ~ 0.99) built without K is fitted at "
                   "0.5, and a wrong K moved Biso by 12 sigma at near-unchanged Rwp (WP-1311); "
                   "recorded as assumed in RefinementResult.instrument_at_defaults (WP-2015)"),
-        grounds=("The beam's polarisation is a fact about the caller's instrument, outside the "
+        grounds=("``vary`` None, undecided, is the design the maintainer approved 2026-12-07 (WP-2341). "
+                 "The beam's polarisation is a fact about the caller's instrument, outside the "
                  "pattern; 0.5 stays the held start and the result records it as assumed (B9, "
                  "ruled 2026-10-19)."),
-        approved="2026-10-19"),
+        approved="2026-12-07"),
     Row("rietx.schemas.instrument.Source:kbeta", "default", tier=1, ambiguity=1, value=None,
         evidence=("arithmetic: None is 'no claim made', never 'no filter'; the contamination screen"
                   " runs unchanged (docstring, WP-1445)")),
@@ -10488,37 +10506,28 @@ ROWS: tuple[Row, ...] = (
         evidence=("GSAS-II 5.8.4 GSASIIphsGUI.py:9404: a phase-histogram's 'LeBail' defaults False,"
                   " i.e. Rietveld (checked)"
                   "; seven programs, 2026-10-21 (docs/practice.md): none defaults to Le Bail; FullProf, RIETAN-FP and TOPAS make the user state it")),
-    Row("rietx.refine.Refinement.fit:plan", "default", tier=3, ambiguity=3, value="mccusker_default",
-        evidence=("McCusker et al. (1999) J. Appl. Cryst. 32, 36, the order only (docstring); no "
-                  "program ships a default plan; it frees the zero, and on bragg_brentano the "
-                  "specimen displacement in its place, never both (staged._GEOMETRY_SWAPS, WP-2015; "
-                  "Yue's ruling of 2026-11-16 on the first version, which freed both), leaving the Ka2 "
-                  "ratio and axial terms held. Measured (WP-2015, three Bragg-Brentano families, "
-                  "cell against reference, zero only -> displacement in its place): NIST SRM 660c "
-                  "a +70 -> -12 ppm (3.2 ppm esd), displacement -0.066 mm against NIST's -0.079; "
-                  "IUCr CPD corundum a -329 -> -130 and c -297 -> -105 ppm, c/a +32 -> +26 ppm "
-                  "(Le Bail c/a -73 -> -82 ppm); GSAS-II LabData fluorapatite (cross-code) a "
-                  "-6 -> +96 ppm and c -9 -> +94 ppm from GSAS's fit, 0.8 -> 12.8 esd: GSAS refined "
-                  "the displacement with the zero held at 0 (FAP.EXP), this plan's protocol, and "
-                  "rietx under GSAS's whole protocol lands +116/+113 ppm (tests/test_acceptance_fap.py), "
-                  "so the new cell sits inside rietx's recorded cross-code offset and the old -6 "
-                  "was the zero-only plan landing near GSAS's number by another route. SRM 660c, the "
-                  "corundum and fluorapatite are all development data. Freeing both "
-                  "raised HIGH_CORRELATION on all three (cell esd 2.7x to 13x) and FLAT_DIRECTION on "
-                  "fluorapatite. Literature: GSAS-II 5.8.4 (displacement, never with the zero), "
-                  "Cline et al. 2015 §6, Rowles 2021 §3.4.1, McCusker et al. 1999 §5. Dissent: MAUD's "
-                  "wizard frees the zero and not the displacement (docs/practice.md)"),
-        grounds=("A default must be some plan, and the one run is recorded; it frees nothing "
-                 "geometry-specific on an unstated, capillary or transmission geometry, and on a "
-                 "stated bragg_brentano frees its displacement and holds the zero (Yue, 2026-11-16, "
-                 "after B7 of 2026-10-19). Kind 3: which of zero and displacement is the "
-                 "instrument's error is a fact outside the pattern (freeing both is not separable "
-                 "on the three families), and MAUD's wizard is a named dissent. Ruled 2026-12-09 "
-                 "on #1405: the Bragg-Brentano default stands on the three families measured "
-                 "(SRM 660c and the corundum move toward their certificates, fluorapatite lands "
-                 "where rietx lands under GSAS's own protocol), all development data."),
-        approved="2026-12-09"),
-    Row("rietx.refine.Refinement.fit:refit", "default", tier=2, ambiguity=1, value="single",
+    Row("rietx.refine.Refinement.fit:plan", "default", tier="caller", ambiguity=3, value=None,
+        evidence=("None refines exactly the parameters the caller set to refine, and raises "
+                  "when there are none, so the default chooses no parameter (WP-2341, Yue "
+                  "2026-12-21). The tier covers that choice alone. The order "
+                  "(staged.PARAMETER_FAMILY_ORDER; McCusker et al. 1999, J. Appl. Cryst. 32, "
+                  "36) and the last stage's restart of an S/L at zero are the package's, tier "
+                  "3, approved by the maintainer 2026-12-22 ('Go with your leans'); the places in "
+                  "ParameterFamily.joins have no source and no measurement (F6). Measured on "
+                  "the eight comparison standards from three starting cells, development "
+                  "data, against the comparison harness's own plan for each: "
+                  "24 of 24 free the plan's set, and seven standards land "
+                  "within 0.07 esd of it, where freeing every parameter at "
+                  "once missed in 5 of 24 (docs/wp/2341-measure/2026-12-21/extend/"
+                  "flagstd_shipped.txt, order.txt). The restart is there because an earlier "
+                  "stage can strand S/L at zero, where its column vanishes: every second "
+                  "point of fluorapatite stopped at chi-squared 2.718 against 2.694 for the "
+                  "same model and parameters. It moves brucite too, to a lower minimum of a "
+                  "fit no route makes quotable, cell esd 0.09 A at best "
+                  "(extend/brucite_lift.txt)"),
+        grounds=("the maintainer approved PR 2464's merge 2026-12-23, told that a fit naming no plan refines only what is set to refine"),
+        approved="2026-12-23"),
+    Row("rietx.refine.Refinement.fit:staged", "default", tier=2, ambiguity=1, value=None,
         evidence=("TOPAS, GSAS-II and FullProf run one solve of whatever is free from the "
                   "current values and stage nothing; a user stages a first approach by hand "
                   "(docs/practice.md § Staging and what a stage holds), so a re-fit in one "
@@ -10536,7 +10545,9 @@ ROWS: tuple[Row, ...] = (
                   "fit held starts cold, and one stage freeing brucite's March-Dollase "
                   "block ended 2.25 esd off the staged answer, so a plan releasing one runs "
                   "staged (ruled by the maintainer 2026-11-19, 'it is a cold start'). Ruled "
-                  "by the maintainer 2026-11-19, 'Yes, by default'")),
+                  "by the maintainer 2026-11-19, 'Yes, by default'. The argument was refit= until "
+                  "WP-2341; the maintainer ruled a run of the ticked parameters staged by default 2026-12-22, "
+                  "'Staged by default', with staged=False the way to free everything at once")),
     Row("rietx.refine.Refinement.fit:two_theta_limits", "default", tier=2, ambiguity=1, value=None,
         evidence=("GSAS-II 5.8.4 GSASIIdataGUI.py:2192-2201: a histogram's Limits default to the "
                   "full data range on import (checked)"
@@ -10628,37 +10639,28 @@ ROWS: tuple[Row, ...] = (
         evidence=("GSAS-II 5.8.4 GSASIIphsGUI.py:9404: a phase-histogram's 'LeBail' defaults False,"
                   " i.e. Rietveld (checked)"
                   "; seven programs, 2026-10-21 (docs/practice.md): none defaults to Le Bail; FullProf, RIETAN-FP and TOPAS make the user state it")),
-    Row("rietx.refine.refine:plan", "default", tier=3, ambiguity=3, value="mccusker_default",
-        evidence=("McCusker et al. (1999) J. Appl. Cryst. 32, 36, the order only (docstring); no "
-                  "program ships a default plan; it frees the zero, and on bragg_brentano the "
-                  "specimen displacement in its place, never both (staged._GEOMETRY_SWAPS, WP-2015; "
-                  "Yue's ruling of 2026-11-16 on the first version, which freed both), leaving the Ka2 "
-                  "ratio and axial terms held. Measured (WP-2015, three Bragg-Brentano families, "
-                  "cell against reference, zero only -> displacement in its place): NIST SRM 660c "
-                  "a +70 -> -12 ppm (3.2 ppm esd), displacement -0.066 mm against NIST's -0.079; "
-                  "IUCr CPD corundum a -329 -> -130 and c -297 -> -105 ppm, c/a +32 -> +26 ppm "
-                  "(Le Bail c/a -73 -> -82 ppm); GSAS-II LabData fluorapatite (cross-code) a "
-                  "-6 -> +96 ppm and c -9 -> +94 ppm from GSAS's fit, 0.8 -> 12.8 esd: GSAS refined "
-                  "the displacement with the zero held at 0 (FAP.EXP), this plan's protocol, and "
-                  "rietx under GSAS's whole protocol lands +116/+113 ppm (tests/test_acceptance_fap.py), "
-                  "so the new cell sits inside rietx's recorded cross-code offset and the old -6 "
-                  "was the zero-only plan landing near GSAS's number by another route. SRM 660c, the "
-                  "corundum and fluorapatite are all development data. Freeing both "
-                  "raised HIGH_CORRELATION on all three (cell esd 2.7x to 13x) and FLAT_DIRECTION on "
-                  "fluorapatite. Literature: GSAS-II 5.8.4 (displacement, never with the zero), "
-                  "Cline et al. 2015 §6, Rowles 2021 §3.4.1, McCusker et al. 1999 §5. Dissent: MAUD's "
-                  "wizard frees the zero and not the displacement (docs/practice.md)"),
-        grounds=("A default must be some plan, and the one run is recorded; it frees nothing "
-                 "geometry-specific on an unstated, capillary or transmission geometry, and on a "
-                 "stated bragg_brentano frees its displacement and holds the zero (Yue, 2026-11-16, "
-                 "after B7 of 2026-10-19). Kind 3: which of zero and displacement is the "
-                 "instrument's error is a fact outside the pattern (freeing both is not separable "
-                 "on the three families), and MAUD's wizard is a named dissent. Ruled 2026-12-09 "
-                 "on #1405: the Bragg-Brentano default stands on the three families measured "
-                 "(SRM 660c and the corundum move toward their certificates, fluorapatite lands "
-                 "where rietx lands under GSAS's own protocol), all development data."),
-        approved="2026-12-09"),
-    Row("rietx.refine.refine:refit", "default", tier=2, ambiguity=1, value="single",
+    Row("rietx.refine.refine:plan", "default", tier="caller", ambiguity=3, value=None,
+        evidence=("None refines exactly the parameters the caller set to refine, and raises "
+                  "when there are none, so the default chooses no parameter (WP-2341, Yue "
+                  "2026-12-21). The tier covers that choice alone. The order "
+                  "(staged.PARAMETER_FAMILY_ORDER; McCusker et al. 1999, J. Appl. Cryst. 32, "
+                  "36) and the last stage's restart of an S/L at zero are the package's, tier "
+                  "3, approved by the maintainer 2026-12-22 ('Go with your leans'); the places in "
+                  "ParameterFamily.joins have no source and no measurement (F6). Measured on "
+                  "the eight comparison standards from three starting cells, development "
+                  "data, against the comparison harness's own plan for each: "
+                  "24 of 24 free the plan's set, and seven standards land "
+                  "within 0.07 esd of it, where freeing every parameter at "
+                  "once missed in 5 of 24 (docs/wp/2341-measure/2026-12-21/extend/"
+                  "flagstd_shipped.txt, order.txt). The restart is there because an earlier "
+                  "stage can strand S/L at zero, where its column vanishes: every second "
+                  "point of fluorapatite stopped at chi-squared 2.718 against 2.694 for the "
+                  "same model and parameters. It moves brucite too, to a lower minimum of a "
+                  "fit no route makes quotable, cell esd 0.09 A at best "
+                  "(extend/brucite_lift.txt)"),
+        grounds=("the maintainer approved PR 2464's merge 2026-12-23, told that a fit naming no plan refines only what is set to refine"),
+        approved="2026-12-23"),
+    Row("rietx.refine.refine:staged", "default", tier=2, ambiguity=1, value=None,
         evidence=("TOPAS, GSAS-II and FullProf run one solve of whatever is free from the "
                   "current values and stage nothing; a user stages a first approach by hand "
                   "(docs/practice.md § Staging and what a stage holds), so a re-fit in one "
@@ -10676,7 +10678,9 @@ ROWS: tuple[Row, ...] = (
                   "fit held starts cold, and one stage freeing brucite's March-Dollase "
                   "block ended 2.25 esd off the staged answer, so a plan releasing one runs "
                   "staged (ruled by the maintainer 2026-11-19, 'it is a cold start'). Ruled "
-                  "by the maintainer 2026-11-19, 'Yes, by default'")),
+                  "by the maintainer 2026-11-19, 'Yes, by default'. The argument was refit= until "
+                  "WP-2341; the maintainer ruled a run of the ticked parameters staged by default 2026-12-22, "
+                  "'Staged by default', with staged=False the way to free everything at once")),
     Row("rietx.refine.refine:two_theta_limits", "default", tier=2, ambiguity=1, value=None,
         evidence=("GSAS-II 5.8.4 GSASIIdataGUI.py:2192-2201: a histogram's Limits default to the "
                   "full data range on import (checked)"
@@ -10850,28 +10854,26 @@ ROWS: tuple[Row, ...] = (
                   "(docs/practice.md): none defaults to Le Bail; FullProf, RIETAN-FP and TOPAS "
                   "make the user state it. GSAS-II fits each histogram of a series by RefineCore, "
                   "the single fit's solver (docs/practice.md § Sequential refinement, checked)")),
-    Row("rietx.sequential.SequentialRefinement.fit:plan", "default", tier=3, ambiguity=3,
-        value="mccusker_default",
-        evidence=("the first pattern's plan and, collapsed, every warm refit's; the same "
-                  "value as Refinement.fit:plan, whose row carries the evidence (McCusker et "
-                  "al. 1999, the order only; no program ships a default plan). WP-2081 "
-                  "measured the alternatives: held setups carry frame 0's calibration "
-                  "error to every frame, outside every esd (synthetic LaB6, -1.83 ppm), and "
-                  "on the CuCr2O4 ramp holding every width put the transition near 60 K, "
-                  "230 K or nowhere, where this default closes it between 111 and 123 K. "
-                  "The calibrated-instrument route is the caller's opt-in preset "
-                  "series_sample_refine (WP-2301), which closes it between 111.4 and "
-                  "122.7 K and which no default path selects"),
-        grounds=("the maintainer kept today's default on 2026-11-16 (docs/milestones/"
-                 "series.md § Ruled after the open; WP-2081 question 1, option a). The "
-                 "traditional sequential, which calibrates the instrument and holds it "
-                 "through the series, is a named dissent (WP-2081 § How a human expert "
-                 "runs a series), so the unanimity gate fails; whether the setup held "
-                 "still is a fact outside the pattern (series rule 4). Tier 3 with the "
-                 "plan kept, ruled 2026-11-22."),
-        approved="2026-11-22"),
-    Row("rietx.sequential.SequentialRefinement.fit:refit", "default", tier=2, ambiguity=1,
-        value="single",
+    Row("rietx.sequential.SequentialRefinement.fit:plan", "default", tier="caller",
+        ambiguity=3, value=None,
+        evidence=("None refines on every pattern the parameters the caller set to refine on "
+                  "the models or in a constrain hook, so the default chooses no parameter "
+                  "(WP-2341, F5; the single fit's rule, Yue 2026-12-21). It raises before the "
+                  "first fit when there are none, or at the pattern whose own hook leaves a "
+                  "setting open. It reverses the maintainer's rulings of 2026-11-16 and "
+                  "2026-11-22, which kept mccusker_default (docs/milestones/series.md § Ruled "
+                  "after the open) and which he was told "
+                  "before he approved the merge. That plan's measurements are in "
+                  "docs/wp/2341-measure/2026-12-21/series-default-plan.md: a caller who flags "
+                  "no width loses the CuCr2O4 transition it closes at 111 to 123 K. The "
+                  "preset's rows set as flags give its answer on that ramp, 17 patterns, "
+                  "0.03 esd at most (extend/ramp_flags.txt). "
+                  "GSAS-II and EasyDiffraction fit every pattern "
+                  "of a series with one vary list (docs/practice.md § Sequential refinement)"),
+        grounds=("the maintainer approved PR 2464's merge 2026-12-23, told that it replaces the series default he kept in November"),
+        approved="2026-12-23"),
+    Row("rietx.sequential.SequentialRefinement.fit:staged", "default", tier=2, ambiguity=1,
+        value=None,
         evidence=("a warm rung fits in one stage freeing the set its neighbour's fit "
                   "converged; GSAS-II and EasyDiffraction fit every pattern of a series with "
                   "one vary list (checked in source), FullProf reuses one set of codes for "
@@ -10881,7 +10883,7 @@ ROWS: tuple[Row, ...] = (
                   "compositions (one family, development data): 904 iterations against "
                   "1623 staged and 2863 unchained, RMS |dW| 2.26 against 2.27 wt % "
                   "(SequentialRefinement.fit docstring). Against: under a plan freeing U, V "
-                  "and W the round-robin chain sat 1.04-1.29x above 'stages' in Rwp with no "
+                  "and W the round-robin chain sat 1.04-1.29x above staged=True in Rwp with no "
                   "reseed, a collapse every pattern shares (same docstring; Rwp, so a worse "
                   "minimum and not a measured accuracy loss); on cost the trigger series "
                   "stages cheaper, 1253 against 1603 nfev (WP-1127; 2003-batch/rows.json); "
@@ -10894,7 +10896,7 @@ ROWS: tuple[Row, ...] = (
                   "Settled by Claude 2026-11-21 under established practice "
                   "(docs/milestones/generality.md § Decisions); agrees with the maintainer's "
                   "2026-11-19 ruling on WP-2224 that a re-fit stages only when it frees what "
-                  "the converged fit left fixed")),
+                  "the converged fit left fixed. The argument was refit= until WP-2341")),
     Row("rietx.sequential.SequentialRefinement.fit:two_theta_limits", "default", tier=2,
         ambiguity=1, value=None,
         evidence=("the single fit's default (rietx.refine.Refinement.fit:two_theta_limits), "

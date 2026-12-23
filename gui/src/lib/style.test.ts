@@ -252,8 +252,10 @@ describe("one filled primary per view", () => {
       "panels/Recovery.svelte": 1,
       // The page's own (WP-2246, measured in a browser: a bare button there
       // is the accent fill, and every classed one this test lets through
-      // draws no fill).  Its action bar's Refine and its start screen's New
-      // project… are the two the ruling names.  The rest are
+      // draws no fill).  Its action bar and its start screen's New
+      // project… are the two the ruling names.  The bar's three are its two
+      // runs, one of them in two halves, and `pale` unfills one run or the
+      // other (WP-2341; `ActionBar.test.ts` counts what is filled).  The rest are
       // a step's or a form's own primary, each in a branch of its own:
       // Ask's send, Candidates' Judge ›, Index, Apply and Adopt as a Pawley
       // start, Indexing's Pick peaks twice, Instrument's Apply, Plan's
@@ -262,7 +264,7 @@ describe("one filled primary per view", () => {
       // Change and Structure's Save.  Whether each may stand beside the
       // action bar's filled Refine is the maintainer's look, not this
       // test's; the table holds the count so a new one is seen.
-      "next/ActionBar.svelte": 1,
+      "next/ActionBar.svelte": 3,
       "next/Ask.svelte": 1,
       "next/Candidates.svelte": 4,
       // a dialog over the window, one in each of its branches (WP-2397)

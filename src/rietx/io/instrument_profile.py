@@ -140,8 +140,8 @@ def save_instrument_profile(instrument: Instrument, path: str | Path) -> None:
 
     require_two_theta(None, "save_instrument_profile()", instrument=instrument)
     ins = instrument.model_copy(deep=True)
-    ins.geometry.sample_displacement.value = 0.0
-    ins.geometry.sample_transparency.value = 0.0
+    for per_sample in _per_sample_parameters(ins):
+        per_sample.value, per_sample.vary = 0.0, None
     ins.geometry.surface_roughness = None
     ins.geometry.mu_r = ins.geometry.capillary_radius_mm = None
     ins.geometry.mu_t = ins.geometry.thickness_mm = None
@@ -161,12 +161,13 @@ def load_instrument_profile(path: str | Path, *,
     """Read a profile file back as a **frozen** instrument.
 
     Every stored parameter comes back with ``vary=False`` — the calibration
-    is data, not a starting guess.  That covers every parameter the file
-    holds: the widths, the zero, the axial ratios, the emission lines'
-    weights and wavelengths, the capillary offsets, a neutron source's
-    harmonic weights and a peak equation's coefficients.  The background is a
-    fresh default (attach the model the new measurement needs); displacement
-    and transparency are 0 and refinable per the sample plan.  Surface
+    is data, not a starting guess, and no plan frees it (WP-2341, ruled
+    2026-12-06).  That covers every parameter the file holds: the widths, the
+    zero, the axial ratios, the emission lines' weights and wavelengths, the
+    capillary offsets, a neutron source's harmonic weights and a peak
+    equation's coefficients.  The background is a fresh default (attach the
+    model the new measurement needs); displacement and transparency are 0 and
+    left to the plan (``vary=None``), which refines them per sample.  Surface
     roughness and specimen absorption are absent from a file
     :func:`save_instrument_profile` wrote (declare them per specimen if the fit
     needs them); a hand-written file that carries them gets them back held.
@@ -205,9 +206,31 @@ def load_instrument_profile(path: str | Path, *,
     from ..schemas.pattern import require_two_theta
 
     require_two_theta(None, f"{path}: load_instrument_profile()", instrument=ins)
-    for p in _iter_parameters(ins):
+    for p in _calibration_parameters(ins):
         p.vary = False
+    # a file states the setting it was saved with; the per-sample pair is the
+    # next specimen's, so a hand-written or older file's ``True`` is not kept
+    for p in _per_sample_parameters(ins):
+        p.vary = None
     return ins
+
+
+def _calibration_parameters(ins: Instrument):
+    """The parameters a loaded calibration fixes (WP-2341, Q3 ruled 2026-12-06).
+
+    Every stored parameter but the sample displacement and transparency,
+    which refine per sample and arrive left to the plan (``vary=None``), so
+    ``lab_sample_refine``'s displacement stage still frees them.
+    """
+    per_sample = {id(p) for p in _per_sample_parameters(ins)}
+    for p in _iter_parameters(ins):
+        if id(p) not in per_sample:
+            yield p
+
+
+def _per_sample_parameters(ins: Instrument):
+    """The sample displacement and transparency: one specimen's, never the goniometer's."""
+    return (ins.geometry.sample_displacement, ins.geometry.sample_transparency)
 
 
 #: Each stated geometry in the words a message uses.
@@ -850,7 +873,7 @@ def _build_instrument(icons: GsasIcons,
             f"slot, so the calibration is refused here, naming the file, "
             f"rather than arriving later as a schema error that names none: "
             f"{exc}") from exc
-    for param in _iter_parameters(instrument):
+    for param in _calibration_parameters(instrument):
         param.vary = False
     return instrument
 
@@ -1784,7 +1807,7 @@ def _instprm_instrument(items: dict[str, str], p: Path,
             f"naming the file, rather than arriving later as a schema error "
             f"that names none: {exc}") from exc
 
-    for param in _iter_parameters(instrument):
+    for param in _calibration_parameters(instrument):
         param.vary = False
 
     if diagnostics is not None:

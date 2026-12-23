@@ -196,8 +196,8 @@ describe("the Parameters panel's menus", () => {
     expect(named("Free 2")).toBeUndefined();
     named("Free or fix")!.click();
     flushSync();
-    expect(menuLabels()).toEqual(["Free all 3", "Fix all 1"]);
-    named("Fix all 1")!.click();
+    expect(menuLabels()).toEqual(["Free all 3", "Stop refining all 1"]);
+    named("Stop refining all 1")!.click();
     for (let i = 0; i < 4; i++) await tick();
     expect(patchParams).toHaveBeenCalledWith({ vary: { "*": false } });
   });
@@ -465,41 +465,6 @@ describe("the Parameters panel's menus", () => {
     for (let i = 0; i < 8; i++) await tick();
     const sent = patchStructure.mock.calls[0][0] as any;
     expect(sent.phases[0].atoms.map((a: any) => a.label)).toEqual(["F1"]);
-  });
-
-  it("puts the stage that frees a group in place of its box, in plan mode (row 97)", async () => {
-    const ongostage = vi.fn();
-    const planResolved = { stages: [
-      { name: "scale", frees: ["phases.0.scale"], fixes: [] },
-      { name: "biso", frees: ["phases.0.atoms.1.biso"], fixes: [] },
-      { name: "tidy", frees: [], fixes: ["phases.0.atoms.1.biso"] }] };
-    app = mount(Params, { target: document.body,
-      props: { head: "n1", onmoved, staged: true, planResolved, ongostage } });
-    await settle();
-    const head = document.querySelector(".atomtab thead")!;
-    // the Biso column's group: the earliest stage freeing any of its atoms
-    const biso = head.querySelector<HTMLButtonElement>('button.badge[data-stage-badge="2"]')!;
-    expect(biso.textContent).toBe("2");
-    expect(biso.title).toBe("Freed at stage 2, biso; fixed again at stage 3, tidy. Click to see the plan.");
-    expect(head.querySelector('input[aria-label="refine every Biso"]')).toBeNull();
-    biso.click();
-    expect(ongostage).toHaveBeenCalledWith(1);
-    // a single row keeps its box: the badge stands in for a group's alone
-    expect(document.querySelector('[data-row="phases.0.scale"] input.vary')).not.toBeNull();
-  });
-
-  it("draws a dash where no stage frees the group, and the box as ticked", async () => {
-    app = mount(Params, { target: document.body, props: { head: "n1", onmoved, staged: true,
-      planResolved: { stages: [{ name: "scale", frees: ["phases.0.scale"], fixes: [] }] } } });
-    await settle();
-    expect(document.querySelector('.atomtab thead .badge.none')!.textContent).toBe("–");
-    unmount(app!);
-    document.body.innerHTML = "";
-    app = mount(Params, { target: document.body, props: { head: "n1", onmoved, staged: false,
-      planResolved: { stages: [] } } });
-    await settle();
-    expect(document.querySelector(".atomtab thead .badge")).toBeNull();
-    expect(document.querySelector('input[aria-label="refine every Biso"]')).not.toBeNull();
   });
 
   it("selects an atom row on a click, and Delete deletes that atom (row 131)", async () => {

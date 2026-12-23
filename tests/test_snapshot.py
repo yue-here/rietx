@@ -56,7 +56,7 @@ def last_stage(synthetic_pattern):
     structure, ins = perturbed_models()
     cap = _Capture()
     rx.Refinement(structure, ins, history=False).fit(
-        synthetic_pattern, events=cap)
+        synthetic_pattern, events=cap, plan="mccusker_default")
     assert cap.calls, "no stage handed the sink a snapshot"
     return cap.calls[-1]
 
@@ -139,7 +139,7 @@ def test_ticks_carry_every_emission_line(synthetic_pattern):
     one_line = len(ins.source.lines)
     cap = _Capture()
     rx.Refinement(structure, ins, history=False).fit(
-        synthetic_pattern, events=cap)
+        synthetic_pattern, events=cap, plan="mccusker_default")
     model, table, outcome, name = cap.calls[-1]
     values = table.decode(outcome.theta)
 
@@ -251,7 +251,7 @@ def test_the_result_pairs_them_too_and_by_the_same_rule(synthetic_pattern):
     """
     structure, ins = perturbed_models()
     result = rx.Refinement(structure, ins, history=False).fit(
-        synthetic_pattern)
+        synthetic_pattern, plan="mccusker_default")
     assert result.tick_hkl, "no indices on the result"
     assert set(result.tick_hkl) <= set(result.ticks)
     for name, positions in result.ticks.items():
@@ -285,7 +285,7 @@ def test_weighted_reports_whether_sigma_was_measured(synthetic_pattern):
     for label, data in (("fallback", synthetic_pattern), ("file", with_sigma)):
         structure, ins = perturbed_models()
         cap = _Capture()
-        rx.Refinement(structure, ins, history=False).fit(data, events=cap)
+        rx.Refinement(structure, ins, history=False).fit(data, events=cap, plan="mccusker_default")
         model, table, outcome, name = cap.calls[-1]
         seen[label] = snap.build_snapshot(model, table, outcome, name)
 
@@ -339,7 +339,7 @@ def test_a_pawley_snapshot_counts_the_intensity_block():
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)  # perturbed start
     ref = rx.Refinement(s, ins)
     sink = _Built()
-    result = ref.fit(pattern, mode="pawley", events=sink)
+    result = ref.fit(pattern, mode="pawley", events=sink, plan="mccusker_default")
     _save(result, "snapshot_pawley")
     # paired by order, never by name: a plan may run two stages of one name
     nodes = [n for n in ref.history.nodes.values() if n.action.kind == "stage"]
@@ -532,7 +532,7 @@ def test_a_decorated_stream_still_gets_the_picture(tmp_path,
     live = tmp_path / "live"
     lines = tmp_path / "progress.txt"
     rx.Refinement(structure, ins, history=False).fit(
-        synthetic_pattern, events=LiveSession(live), progress=str(lines))
+        synthetic_pattern, events=LiveSession(live), progress=str(lines), plan="mccusker_default")
 
     assert (live / "snapshot.json").is_file()
     assert lines.read_text(encoding="utf-8").strip(), "progress wrote nothing"
