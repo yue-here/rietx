@@ -420,7 +420,9 @@ def gaussian_tangent_variance(g2_lines: list, used_lines: list) -> list:
 
     ``_GAUSS_FLOOR_FACTOR`` lowers the floor for the esd test, for the
     reflections that read it.  Their height above ε is what is kept, so one
-    lying on ε reads the lowered floor even where the floor is ε itself.
+    lying on ε reads the lowered floor even where the floor is ε itself; the
+    solver holds a row on its face to ``lm._ON_FACE``, so that much above ε
+    is on it.
     """
     xp = get_backend()
     top = None
@@ -434,7 +436,10 @@ def gaussian_tangent_variance(g2_lines: list, used_lines: list) -> list:
     f = _GAUSS_FLOOR_FACTOR.get()
     if f == 1.0:
         return [xp.where(g2 > face, g2, face) for g2 in g2_lines]
-    return [xp.where(g2 > face, g2,
+    from ...optimize.lm import _ON_FACE
+
+    top_of_face = xp.maximum(face, _MIN_GAMMA_G2 + _ON_FACE)
+    return [xp.where(g2 > top_of_face, g2,
                      xp.maximum(g2 - (1.0 - f) * _MIN_GAMMA_G2, f * face))
             for g2 in g2_lines]
 

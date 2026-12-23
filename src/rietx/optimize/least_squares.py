@@ -3293,10 +3293,13 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
     hump_reach, peak_cols = _component_columns(model, table, identities)
 
     def chain_ok(path: str, extra: list[str]) -> bool:
-        """Whether the peak chain's forward difference covers this column."""
+        """Whether the peak chain's forward difference covers this column.  A
+        named variable following it moves no row of its own, so it is no
+        reason to leave the chain (WP-2317)."""
         return model.scalar_chain_supported(path) and all(
-            model.scalar_chain_supported(p) and p not in bkg_cols
-            and p not in axial_paths for p in extra)
+            is_variable_path(p)
+            or (model.scalar_chain_supported(p) and p not in bkg_cols
+                and p not in axial_paths) for p in extra)
 
     fixed_intens = _lebail_snapshot(model)
     # the origin rows are linear in the coordinates, so their physical

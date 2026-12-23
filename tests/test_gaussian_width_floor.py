@@ -440,3 +440,126 @@ def test_constraint_active_names_the_block_that_bound():
     assert "phases.0.microstrain: 1" in d.message
     assert "STEPHENS_STRAIN_NOT_POSITIVE" in d.suggestion
     assert "Γ_G² floor" not in d.suggestion
+
+
+# ----------------------------------------------------------------------
+# the esd of a Gaussian width on the floor (WP-2317)
+# ----------------------------------------------------------------------
+W = "instrument.profile.w"
+#: X, W and the scale from the floor's own answer, W starting off the floor
+FLOOR_PLAN = rx.RefinementPlan(stages=[
+    rx.Stage(name="scale", turn_on=_B),
+    rx.Stage(name="profile", turn_on=_B + [W, "instrument.profile.x"])])
+
+
+def _lorentzian_pattern(wavelength: float = WAVELENGTH, seed: int = 11) -> PatternData:
+    """LaB₆ whose peaks are Lorentzian and a little sharper than one: W moved
+    2e-5 deg² below zero along its own effect on the pattern, so the best fit
+    is on W's floor and not a count of the noise away from it."""
+    structure, ins = _models(true=True)
+    ins.source.lines[0].wavelength.value = wavelength
+    ins.profile.u.value = ins.profile.v.value = 0.0
+    ins.profile.w.value = _MIN_GAMMA_G2
+    ins.profile.x.value = 2e-2
+    tt = np.arange(3.0, 24.0, 0.005)
+    blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
+    model = compile_model(structure, ins, blank, mode="rietveld")
+    values = ParameterTable(structure, ins).decode(
+        ParameterTable(structure, ins).x0())
+    y = model.evaluate(values)
+    y = 2.0 * y - model.evaluate({**values, W: 2e-5})
+    y = np.random.default_rng(seed).poisson(np.maximum(y, 1.0)).astype(float)
+    return PatternData(two_theta=model.tt.tolist(), intensity=y.tolist())
+
+
+def _floor_start():
+    structure, ins = _models(true=False)
+    ins.profile.x.value = 1e-2
+    return structure, ins
+
+
+def test_a_width_on_the_floor_reports_no_esd(monkeypatch):
+    """The data ask for no Gaussian width, so W ends on its floor and every
+    reflection's slope there is the convention's.  Its esd would be a hundred
+    or a hundred thousand times another convention's, so the row carries none,
+    and every other row keeps its number.  Turning the test off changes that
+    one esd and no value."""
+    data = _lorentzian_pattern()
+
+    def fit():
+        return Refinement(*_floor_start(), history=False).fit(data, plan=FLOOR_PLAN)
+
+    result = fit()
+    _draw(result, "gaussian_width_floor_no_esd")
+    rows = {p.path: p for p in result.parameters}
+    assert rows[W].value == _MIN_GAMMA_G2 and rows[W].at_bound
+    assert rows[W].stderr is None and rows[W].stderr_uncorrected is None
+    assert all(p.stderr is not None for q, p in rows.items() if q != W)
+
+    monkeypatch.setattr(ls, "_gauss_floor_columns", lambda *a, **k: [])
+    unmarked = {p.path: p for p in fit().parameters}
+    assert unmarked[W].stderr > 0.0
+    for path, row in rows.items():
+        assert unmarked[path].value == row.value
+        if path != W:
+            assert unmarked[path].stderr == row.stderr
+
+
+def test_a_joint_fit_reports_no_esd_for_a_width_on_the_floor():
+    """The same rule in the stacked solve, for the pattern whose W is there
+    and not for the other's."""
+    sharp, (structure, ins) = _lorentzian_pattern(), _models(true=True)
+    model = compile_model(structure, ins, sharp, mode="rietveld")
+    table = ParameterTable(structure, ins)
+    y = np.random.default_rng(5).poisson(
+        model.evaluate(table.decode(table.x0()))).astype(float)
+    ordinary = PatternData(two_theta=model.tt.tolist(), intensity=y.tolist())
+    structure, first = _floor_start()
+    joint = rx.JointRefinement(structure, [first, _models(true=True)[1]])
+    result = joint.fit([sharp, ordinary], plan=FLOOR_PLAN)
+    OUT.mkdir(exist_ok=True)
+    rows = {p.path: p for p in result.parameters}
+    on, off = (rows[f"pattern.{h}.{W}"] for h in (0, 1))
+    assert on.value == _MIN_GAMMA_G2 and on.stderr is None
+    assert off.value > 100 * _MIN_GAMMA_G2 and off.stderr > 0.0
+
+
+def test_the_esd_test_reads_the_floors_own_square_root():
+    """The column is named with W on the floor, from one Jacobian at a lowered
+    floor.  Off the floor it is not, and no second Jacobian is taken."""
+    data = _lorentzian_pattern()
+    for w, named in ((_MIN_GAMMA_G2, True), (1e-3, False)):
+        structure, ins = _floor_start()
+        ins.profile.w.value = w
+        table = ParameterTable(structure, ins)
+        table.set_vary(["*"], False)
+        table.set_vary(["phases.0.scale", W, "instrument.profile.x"], True)
+        model = compile_model(structure, ins, data, mode="rietveld",
+                              moving_paths=set(table.moving_paths))
+        x, taken = table.x0(), []
+        built = ls._make_jacobian(model, table)
+        fun = ls._make_residual(model, table)(x)
+        own = ls._guarded_covariance(built(x), fun, len(x), n_data=model.n_points)[0]
+
+        def jacobian(theta, built=built, taken=taken):
+            taken.append(1)
+            return built(theta)
+
+        found = ls._gauss_floor_columns([model], [table], [np.arange(len(x))],
+                                        jacobian, x, fun, [], model.n_points, own)
+        assert [table.free_paths[c] for c in found] == ([W] if named else [])
+        assert len(taken) == (1 if named else 0)
+
+
+def test_a_tie_carries_the_missing_esd():
+    """A row that follows W has W's own answer about its esd."""
+    structure, ins = _floor_start()
+    ref = Refinement(structure, ins, history=False)
+    ref.add_variable("width", 1e-4, min=_MIN_GAMMA_G2, max=1.0)
+    ref.tie_equal(["vars.width", W])
+    result = ref.fit(_lorentzian_pattern(), plan=rx.RefinementPlan(stages=[
+        rx.Stage(name="scale", turn_on=_B),
+        rx.Stage(name="profile", turn_on=_B + ["vars.width", W,
+                                               "instrument.profile.x"])]))
+    rows = {p.path: p for p in result.parameters}
+    assert rows["vars.width"].stderr is None and rows[W].stderr is None
