@@ -200,40 +200,60 @@ def projected_ellipse(shape_view: np.ndarray, ppa: float):
     return rx, ry, angle
 
 
-#: Directions round a stick's rim tried when trimming it at its atom.
+#: Directions round a stick's rim tried when finding where it is inside an atom.
 RIM_SAMPLES = 16
 
 
-def trim_length(inverse: np.ndarray, axis: np.ndarray, radius: float = 0.0) -> float:
-    """How far along the unit ``axis`` from an ellipsoid's centre a tube of
-    ``radius`` round it first leaves the surface: the least ``t`` over the rim
-    with ``|M⁻¹·(t·axis + radius·d)| = 1``, ``d`` perpendicular to the axis.
+class _Solids:
+    """The drawn ellipsoids as arrays, for asking what a segment passes inside."""
 
-    At ``radius=0`` it is where the axis itself leaves.  Past the returned
-    ``t`` some of the rim is outside, so a stick cut there leaves no gap
-    against its ball; a rim wider than the ellipsoid is never inside, and 0
-    is returned.  Exact for a sphere, √(R² − r²).
-    """
-    minv = np.asarray(inverse, dtype=np.float64).reshape(3, 3)
-    w = np.asarray(axis, dtype=np.float64)
-    a = minv @ w
-    aa = float(a @ a)
-    if aa < _EPS:
-        return 0.0
-    if radius <= 0.0:
-        return 1.0 / math.sqrt(aa)
-    e1 = _unit(np.cross(w, [1.0, 0.0, 0.0] if abs(w[0]) < 0.9 else [0.0, 1.0, 0.0]))
-    e2 = np.cross(w, e1)
-    best = math.inf
-    for k in range(RIM_SAMPLES):
-        phi = 2.0 * math.pi * k / RIM_SAMPLES
-        b = minv @ (radius * (math.cos(phi) * e1 + math.sin(phi) * e2))
-        ab, bb = float(a @ b), float(b @ b)
-        disc = ab * ab - aa * (bb - 1.0)
-        if disc < 0.0:
-            return 0.0                      # this side of the rim is never inside
-        best = min(best, (-ab + math.sqrt(disc)) / aa)
-    return max(best, 0.0)
+    def __init__(self, atoms: Sequence[Mapping]):
+        self.pos = np.array([a["pos"] for a in atoms], dtype=np.float64).reshape(-1, 3)
+        self.inverse = np.array([a["inverse"] for a in atoms], dtype=np.float64).reshape(-1, 3, 3)
+
+    def shown(self, start: np.ndarray, axis: np.ndarray, length: float,
+              radius: float = 0.0) -> list[tuple[float, float]]:
+        """The runs of ``start + t·axis``, ``t`` from 0 to ``length``, outside
+        every atom: what a stick or line of ``radius`` along the unit ``axis``
+        shows.
+
+        A run ends where the last of the tube's rim goes in and starts where
+        the first of it comes out, so a stick cut there leaves no gap against
+        its ball; for a stick from a sphere's centre that is √(R² − r²).  A
+        tube wider than an atom is never inside it.
+        """
+        q = np.einsum("nij,nj->ni", self.inverse, start - self.pos)
+        a = self.inverse @ axis
+        aa = (a * a).sum(axis=1)
+
+        def crossing(c, a, aa):
+            ab = (a * c).sum(axis=-1)
+            disc = ab * ab - aa * ((c * c).sum(axis=-1) - 1.0)
+            root = np.sqrt(np.maximum(disc, 0.0))
+            return disc > 0.0, (-ab - root) / aa, (-ab + root) / aa
+
+        hit, lo, hi = crossing(q, a, aa)
+        near = np.flatnonzero(hit & (hi > 0.0) & (lo < length))
+        if len(near) and radius > 0.0:
+            e1 = _unit(np.cross(axis, [1.0, 0.0, 0.0] if abs(axis[0]) < 0.9 else [0.0, 1.0, 0.0]))
+            e2 = np.cross(axis, e1)
+            phi = 2.0 * math.pi * np.arange(RIM_SAMPLES) / RIM_SAMPLES
+            rim = radius * (np.cos(phi)[:, None] * e1 + np.sin(phi)[:, None] * e2)
+            c = q[near, None, :] + np.einsum("nij,kj->nki", self.inverse[near], rim)
+            hit, lo, hi = crossing(c, a[near, None, :], aa[near, None])
+            lo, hi, whole = lo.max(axis=1), hi.min(axis=1), hit.all(axis=1)
+        else:
+            lo, hi, whole = lo[near], hi[near], np.ones(len(near), dtype=bool)
+        at, out = 0.0, []
+        for k in np.argsort(lo):
+            if not whole[k] or hi[k] <= lo[k]:
+                continue
+            if lo[k] > at:
+                out.append((at, min(float(lo[k]), length)))
+            at = max(at, float(hi[k]))
+        if at < length:
+            out.append((at, length))
+        return [(p, q) for p, q in out if q - p > 1e-9]
 
 
 def _at(pos) -> tuple:
@@ -241,12 +261,18 @@ def _at(pos) -> tuple:
     return tuple(round(float(v), 8) for v in pos)
 
 
-def _trim_at(by_pos: Mapping, point, axis: np.ndarray, radius: float) -> float:
-    """Where a stick or line from ``point`` along ``axis`` leaves the atoms
-    drawn there: the largest :func:`trim_length` of them, since every one of
-    a mixed site's atoms sits at the one position; 0 where none is drawn."""
-    return max((trim_length(a["inverse"], axis, radius) for a in by_pos.get(_at(point), ())),
-               default=0.0)
+def _pieces(runs, step: float):
+    """Each run cut into pieces no longer than ``step``: ``(number, from, to,
+    continues before, continues after)``, the numbers skipping one between
+    runs so that no two pieces with an atom between them are neighbours."""
+    number = 0
+    for lo, hi in runs:
+        n = max(1, math.ceil((hi - lo) / step))
+        for k in range(n):
+            yield (number, lo + (hi - lo) * (k / n), lo + (hi - lo) * ((k + 1) / n),
+                   k > 0, k < n - 1)
+            number += 1
+        number += 1
 
 
 def _site_of(geometry: Mapping, index: int) -> str:
@@ -267,25 +293,108 @@ def piece_length(scene: Mapping) -> float:
     return max(min(smallest, default=PIECE_FLOOR), PIECE_FLOOR)
 
 
-def _hull(points: np.ndarray) -> np.ndarray:
-    """The 2D convex hull, counter-clockwise in a y-up frame (monotone chain)."""
-    pts = sorted(set(map(tuple, np.round(points, 9))))
-    if len(pts) <= 2:
-        return np.asarray(pts)
+def _hull(points: np.ndarray) -> list[int]:
+    """Which points are the 2D convex hull's corners, counter-clockwise in a
+    y-up frame (monotone chain)."""
+    pts = np.round(points, 9)
+    order = sorted(range(len(pts)), key=lambda k: tuple(pts[k]))
 
-    def cross(o, a, b):
-        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    def turn(o, a, b):
+        (ox, oy), (ax, ay), (bx, by) = pts[o], pts[a], pts[b]
+        return (ax - ox) * (by - oy) - (ay - oy) * (bx - ox)
 
-    lower, upper = [], []
-    for p in pts:
-        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
-            lower.pop()
-        lower.append(p)
-    for p in reversed(pts):
-        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
-            upper.pop()
-        upper.append(p)
-    return np.asarray(lower[:-1] + upper[:-1])
+    def chain(indices):
+        out: list[int] = []
+        for k in indices:
+            while len(out) >= 2 and turn(out[-2], out[-1], k) <= 0:
+                out.pop()
+            out.append(k)
+        return out[:-1]
+
+    return chain(order) + chain(order[::-1])
+
+
+#: The angle between the points a face's corner is cut back along, in radians.
+CORNER_STEP = math.radians(10.0)
+
+
+def _corner_reach(atom: Mapping, R: np.ndarray, w: np.ndarray) -> float:
+    """How far along the unit view direction ``w`` from an atom's centre the
+    atom hides what lies there.
+
+    Leaving through the front of the surface, it is in sight from there on.
+    Leaving through the back it is behind the atom until it is past the
+    outline."""
+    minv = np.asarray(atom["inverse"], dtype=np.float64).reshape(3, 3) @ R.T
+    u = minv @ w
+    if float(minv[:, 2] @ u) > 0.0:
+        return 1.0 / math.sqrt(float(u @ u))
+    a = (R @ np.asarray(atom["shape"], dtype=np.float64).reshape(3, 3))[:2]
+    s = np.linalg.solve(a @ a.T, w[:2])
+    return 1.0 / math.sqrt(max(float(w[:2] @ s), _EPS))
+
+
+def _edge_reach(radii: tuple[float, float], w: np.ndarray, p: np.ndarray) -> float:
+    """How far into a face, along its unit in-plane normal ``p`` to an edge
+    along ``w``, the stick or line on that edge hides it: ``radii`` is how far
+    in sight of the front it is from the axis, and how far across the screen
+    where the face goes in behind it."""
+    if p[2] > 0.0:
+        return radii[0]
+    side = _unit(np.array([w[1], -w[0], 0.0]))
+    return radii[1] / max(abs(float(p @ side)), 0.1)
+
+
+def _cut_back(corners: np.ndarray, R: np.ndarray, by_pos: Mapping, along: Mapping) -> np.ndarray:
+    """A face's outline in the view, ``corners`` in order round it, less what
+    its own corner atoms and the sticks or lines along its edges hide.
+
+    A face runs through the centre of each atom at its corners, and a painter
+    puts all of it over the atom or none.  The raster's depth test shows it
+    from where it comes out of the ball, so that is where it is cut: each edge
+    moves in by what lies along it and each corner becomes the arc it leaves
+    its atom by.
+    """
+    n = len(corners)
+    v = corners @ R.T
+    keys = [_at(c) for c in corners]
+    inset = []
+    for i in range(n):
+        j = (i + 1) % n
+        w = _unit(v[j] - v[i])
+        away = v.mean(axis=0) - v[i]
+        p = _unit(away - (away @ w) * w)
+        radii = along.get(frozenset((keys[i], keys[j])))
+        inset.append(0.0 if radii is None else _edge_reach(radii, w, p))
+    out = []
+    for i in range(n):
+        after, before = v[(i + 1) % n] - v[i], v[i - 1] - v[i]
+        u = _unit(after)
+        cos = float(u @ _unit(before))
+        omega = math.acos(min(max(cos, -1.0), 1.0))
+        q = _unit(_unit(before) - cos * u)
+        d1, d2 = inset[i], inset[i - 1]
+        # past the middle of an edge its other end's atom answers
+        limit = 0.5 * math.sqrt(min(float(after @ after), float(before @ before)))
+        atoms = by_pos.get(keys[i], ())
+
+        def reach(phi):
+            w = math.cos(phi) * u + math.sin(phi) * q
+            return min(max((_corner_reach(a, R, w) for a in atoms), default=0.0), limit)
+
+        lo, hi = 0.0, omega
+        for _ in range(6):                  # where the arc meets each edge, moved in
+            lo = math.asin(min(d1 / max(reach(lo), _EPS), 1.0)) if d1 else 0.0
+            hi = omega - (math.asin(min(d2 / max(reach(hi), _EPS), 1.0)) if d2 else 0.0)
+        if not atoms or lo >= hi:
+            sin = max(math.sin(omega), 1e-6)
+            out.append(v[i] + (d2 * u + d1 * (math.cos(omega) * u + math.sin(omega) * q)) / sin)
+            continue
+        steps = max(1, math.ceil((hi - lo) / CORNER_STEP))
+        for k in range(steps, -1, -1):      # in from the edge before, out by the next
+            phi = lo + (hi - lo) * k / steps
+            out.append(v[i] + reach(phi) * (math.cos(phi) * u + math.sin(phi) * q))
+    return np.asarray(out)[:, :2]
 
 
 def display_list(scene: Mapping, geometry: Mapping, rotation, frame: Frame, *,
@@ -309,10 +418,10 @@ def display_list(scene: Mapping, geometry: Mapping, rotation, frame: Frame, *,
     items: list[dict] = []
     fog_colour = None if fog is None else tuple(fog[3])
     disc = _disc()
+    drawn = [a for a in scene["atoms"] if a["inverse"] is not None]
+    solids = _Solids(drawn)
     by_pos: dict[tuple, list] = {}
-    for order, a in enumerate(scene["atoms"]):
-        if a["inverse"] is None:
-            continue
+    for order, a in enumerate(drawn):
         by_pos.setdefault(_at(a["pos"]), []).append(a)
         c = R @ np.asarray(a["pos"], dtype=np.float64)
         shape = np.asarray(a["shape"], dtype=np.float64).reshape(3, 3)
@@ -345,33 +454,37 @@ def display_list(scene: Mapping, geometry: Mapping, rotation, frame: Frame, *,
 
     step = piece_length(scene)
     for number, h in enumerate(scene["halves"]):
-        items += _stick_pieces(h, number, geometry, by_pos, R, px, ppa, step, fog)
+        items += _stick_pieces(h, number, geometry, solids, R, px, ppa, step, fog)
 
     for number, line in enumerate(scene["lines"]):
-        # a line ending at an atom (a polyhedron's vertex, a cell corner) is
-        # trimmed at its surface, as a stick is, or its pieces near the
-        # centre would sort in front of the ball they pass inside
+        # hidden inside every atom it ends in or passes through (a polyhedron's
+        # vertex, an atom on a cell edge), or its pieces nearer than the atom's
+        # centre would sort in front of the ball they are inside
         a = np.asarray(line["a"], dtype=np.float64)
         b = np.asarray(line["b"], dtype=np.float64)
         length = math.sqrt(float((b - a) @ (b - a)))
         if length < 1e-9:
             continue
         w = (b - a) / length
-        half_width = 0.5 * line["width"] * frame.px_scale / ppa
-        lo = _trim_at(by_pos, a, w, half_width)
-        hi = _trim_at(by_pos, b, -w, half_width)
-        if lo + hi >= length:
-            continue
-        A, B = R @ (a + w * lo), R @ (b - w * hi)
-        n = max(1, math.ceil((length - lo - hi) / step))
+        runs = solids.shown(a, w, length, 0.5 * line["width"] * frame.px_scale / ppa)
         cls = "cell" if line["width"] == CELL_WIDTH_PX else "edge"
-        for k in range(n):
-            p, q = A + (B - A) * (k / n), A + (B - A) * ((k + 1) / n)
+        A, wv = R @ a, R @ w
+        for k, t0, t1, _, _ in _pieces(runs, step):
+            p, q = A + wv * t0, A + wv * t1
             z = float(p[2] + q[2]) / 2
             items.append({"kind": "line", "depth": z, "cls": cls, "a": px(p), "b": px(q),
                           "of": ("line", number), "piece": k,
                           "width": line["width"] * frame.px_scale,
                           "color": tuple(_fogged(line["color"], z, fog))})
+
+    # the sticks and lines drawn from corner to corner of a face
+    along: dict[frozenset, tuple[float, float]] = {}
+    for line in scene["lines"]:
+        along[frozenset((_at(line["a"]), _at(line["b"])))] = (
+            0.0, 0.5 * line["width"] * frame.px_scale / ppa)
+    for h in scene["halves"]:
+        bond = geometry["bonds"][h["bond"]]
+        along[frozenset((_at(bond["a"]), _at(bond["b"])))] = (h["radius"], h["radius"])
 
     light = _light()
     polys = geometry.get("polyhedra", [])
@@ -380,7 +493,7 @@ def display_list(scene: Mapping, geometry: Mapping, rotation, frame: Frame, *,
             cls = f"face {_token(polyhedron_formula(geometry, polys[face['index']]))}"
         else:
             cls = f"fill {face['kind']}"
-        items += _faces(face, R, px, light, cls, fog)
+        items += _faces(face, R, px, light, cls, fog, by_pos, along)
 
     for text, x, y, is_axis, *_ in labels:
         # a site label's text is its site's label, so it carries the site's
@@ -441,6 +554,9 @@ def joined(items: Sequence[dict]) -> list[dict]:
                 out[k] = {**it, "piece": min(lo, it["piece"]), "last": max(hi, it["piece"]),
                           "a": it["a"] if before else last["a"],
                           "b": last["b"] if before else it["b"]}
+                if "continues" in it:
+                    ends = (it, last) if before else (last, it)
+                    out[k]["continues"] = (ends[0]["continues"][0], ends[1]["continues"][1])
                 out[run[-1]] = None
                 runs[it["of"]] = [*run, k]
                 continue
@@ -497,8 +613,8 @@ def _runs(mask: np.ndarray) -> list[list[int]]:
     return [r for r in runs if len(r) >= 2]
 
 
-def _stick_pieces(h, number, geometry, by_pos, R, px, ppa, step, fog) -> list[dict]:
-    """A bond half, trimmed at its atom's surface and cut into pieces."""
+def _stick_pieces(h, number, geometry, solids, R, px, ppa, step, fog) -> list[dict]:
+    """A bond half, left out inside the atoms it meets and cut into pieces."""
     # a half's end is its atom's centre, or an image of it the bond reaches
     # across a cell face: the site is the bond's, the atom whatever is drawn there
     bond = geometry["bonds"][h["bond"]]
@@ -509,17 +625,14 @@ def _stick_pieces(h, number, geometry, by_pos, R, px, ppa, step, fog) -> list[di
     if length < 1e-9:
         return []
     w = (B - A) / length
-    start = _trim_at(by_pos, A, w, h["radius"])
-    if start >= length:
-        return []                           # wholly inside its own atom
-    Av, Bv = R @ (A + w * start), R @ B
+    runs = solids.shown(A, w, length, h["radius"])
+    Av, Bv = R @ A, R @ B
     wv = R @ w
     side = np.array([wv[1], -wv[0], 0.0])  # across the axis, in the screen
     if float(side @ side) < 1e-18:
         return []                           # seen end on: its atom covers it
     side = side / math.sqrt(float(side @ side))
     r = h["radius"] * ppa
-    n = max(1, math.ceil((length - start) / step))
     site = _site_of(geometry, own)
     mid = (Av + Bv) / 2
     centre = px(mid)
@@ -533,32 +646,35 @@ def _stick_pieces(h, number, geometry, by_pos, R, px, ppa, step, fog) -> list[di
         s = -1.0 + 2.0 * k / (GRADIENT_STOPS - 1)
         normal = s * side + math.sqrt(max(0.0, 1.0 - s * s)) * f
         stops.append((k / (GRADIENT_STOPS - 1), shade(h["color"], normal)))
-    # each piece but the first reaches back half a pixel over the one before,
-    # and the last half a pixel past the bond's middle, so no antialiased seam
-    # shows where two pieces or two halves meet
+    # a piece reaches half a pixel over each piece it continues, and over the
+    # other half at the bond's middle, so no antialiased seam shows there
     lap = wv * (0.5 / (ppa * max(math.hypot(wv[0], wv[1]), 1e-9)))
     out = []
-    for k in range(n):
-        p, q = Av + (Bv - Av) * (k / n), Av + (Bv - Av) * ((k + 1) / n)
+    for k, t0, t1, before, after in _pieces(runs, step):
+        after = after or t1 >= length
+        p, q = Av + wv * t0, Av + wv * t1
         z = float(p[2] + q[2]) / 2
         out.append({"kind": "stick", "depth": z, "cls": f"stick {site}",
-                    "a": px(p - lap if k else p), "b": px(q + lap), "r": r,
+                    "a": px(p - lap if before else p),
+                    "b": px(q + lap if after else q), "r": r,
                     "across": (float(across[0]), float(across[1])), "color": tuple(h["color"]),
                     "minor": r * abs(float(wv[2])),
                     "bulge": h["radius"] / math.hypot(wv[0], wv[1]), "gradient": (g0, g1, stops),
-                    "of": ("half", number), "piece": k, "toward": float(wv[2]), "fog": _fog_factor(z, fog),
+                    "of": ("half", number), "piece": k,
+                    "continues": (before, after), "toward": float(wv[2]), "fog": _fog_factor(z, fog),
                     "fog_colour": None if fog is None else tuple(fog[3])})
     return out
 
 
-def _faces(face, R, px, light, cls, fog) -> list[dict]:
+def _faces(face, R, px, light, cls, fog, by_pos, along) -> list[dict]:
     """A face entry's triangles, merged into one polygon per plane.
 
     A fill (a ring, or a named face) whose triangles all face one way is an
     open fan over a convex polygon (:func:`.rings.ring_fills`,
     :func:`.rings.face_fill`) and is one polygon whatever its deviation from
     a plane; a closed hull always holds triangles facing apart, and is split
-    by plane as a polyhedron is."""
+    by plane as a polyhedron is.  Each is cut back where the atoms at its
+    corners, and the sticks between them, hide it (:func:`_cut_back`)."""
     tri = np.asarray(face["triangles"], dtype=np.float64).reshape(-1, 3, 3)
     nrm = np.asarray(face["normals"], dtype=np.float64).reshape(-1, 3)
     base = np.asarray(face["color"], dtype=np.float64)
@@ -572,7 +688,8 @@ def _faces(face, R, px, light, cls, fog) -> list[dict]:
     out = []
     for members in planes.values():
         # each corner once: a fan repeats its first vertex in every triangle
-        verts = np.unique(np.round(tri[members].reshape(-1, 3), 9), axis=0) @ R.T
+        corners = np.unique(np.round(tri[members].reshape(-1, 3), 9), axis=0)
+        verts = corners @ R.T
         nv = R @ _unit(nrm[members].sum(axis=0))
         if abs(nv[2]) < 1e-12:
             continue                        # seen edge on
@@ -581,11 +698,11 @@ def _faces(face, R, px, light, cls, fog) -> list[dict]:
         d = max(float(nv @ light), 0.0)
         col = base * (LOOK["ambient"] + LOOK["face_diffuse"] * d)
         z = float(verts[:, 2].mean())
-        hull = _hull(verts[:, :2])
-        if len(hull) < 3:
+        ring = _hull(verts[:, :2])
+        if len(ring) < 3:
             continue
         out.append({"kind": "face", "depth": z, "cls": cls,
-                    "points": [px(p) for p in hull],
+                    "points": [px(p) for p in _cut_back(corners[ring], R, by_pos, along)],
                     "color": tuple(_fogged(np.clip(col, 0.0, 1.0), z, fog))})
     return out
 
@@ -774,13 +891,13 @@ def _stick_path(it: dict, gid: str, outline) -> str:
         q = r - 0.5 * ink                   # inside the stick's sides, as an atom's rim is
         # the far end's rim bulges back over the piece behind and covers its
         # sides' ink there, so these sides start as far back as it reaches;
-        # not at the atom, where the stick starts
+        # not where the stick leaves an atom
         over = it["minor"] * math.sqrt(max(0.0, 1.0 - (1.0 - ink / r) ** 2))
         run = max(math.hypot(dx, dy), _EPS)
         ux, uy = dx / run * over, dy / run * over
-        if it["toward"] < 0.0:
+        if it["toward"] < 0.0 and it["continues"][1]:
             bx, by = bx + ux, by + uy
-        elif it["piece"]:
+        elif it["toward"] > 0.0 and it["continues"][0]:
             ax, ay = ax - ux, ay - uy
         sides = " ".join(f"M{_num(ax + s * nx * q)},{_num(ay + s * ny * q)} "
                          f"L{_num(bx + s * nx * q)},{_num(by + s * ny * q)}" for s in (1, -1))
