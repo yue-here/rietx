@@ -1046,6 +1046,7 @@ def test_a_joint_correlation_matrix_reads_the_rows_a_restraint_adds(layout):
     one, both = (r.identifiability.correlation for r in (single, joint))
     assert None not in one.lower
     assert None not in both.lower
+    # measured 2026-12-23, macOS arm64: 1.3e-8 apart (dense), 2.6e-8 (blocked)
     assert both.rho(size, strain) == pytest.approx(one.rho(size, strain), abs=1e-6)
 
 
