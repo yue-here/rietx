@@ -4336,7 +4336,8 @@ class ParameterTable:
                            "0, so it is not in the pattern.")
             elif any(p in self._stage_moved for p in fixed):
                 out[ip] = (f"Phase {ip}'s cell ({where}) was refined by an earlier "
-                           "stage of this fit, so it is no standard.")
+                           "stage of this fit, so it is no standard.  To use it as one, "
+                           "set the value you know, then fix it.")
             else:
                 # a cell that follows a variable is fixed at the variable
                 to_fix = list(dict.fromkeys(
@@ -4346,7 +4347,8 @@ class ParameterTable:
                 who = ("you fixed only part of it"
                        if any(self._fixed_by_caller(e) for e in rows)
                        else "nobody fixed it")
-                out[ip] = (f"Phase {ip}'s cell stays where it is ({where}) and "
+                follows = "" if own else f", follows {' and '.join(to_fix)}"
+                out[ip] = (f"Phase {ip}'s cell stays where it is ({where}{follows}) and "
                            f"{who}, so it does not count: if you know it, call "
                            + " and ".join(f'hold("{p}")' for p in calls) + ".")
         return out

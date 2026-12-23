@@ -1750,6 +1750,8 @@ def test_a_cell_an_earlier_run_stage_refined_is_no_standard(cu_mixture):
     assert "WAVELENGTH_CALIBRATION" not in _codes(last)
     said = next(d for d in last.diagnostics if d.code == "WAVELENGTH_NOT_FREED")
     assert "was refined by an earlier stage of this fit" in said.message
+    # held as it stands, the drifted value would be the standard
+    assert "set the value you know, then fix it" in said.message
 
 
 def test_the_note_names_what_would_fix_the_cell():
@@ -1764,6 +1766,7 @@ def test_the_note_names_what_would_fix_the_cell():
         return table.unpinned_notes()
 
     [note] = notes()
+    assert "phases.0.cell.a = 5.431195 A, follows vars.a_si)" in note
     assert 'call hold("vars.a_si").' in note and "nobody fixed it" in note
     ref.hold("vars.a_si")
     assert notes() == []
