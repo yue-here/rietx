@@ -171,7 +171,7 @@ describe("every display of a refined value follows the Numbers choice (WP-2378)"
  * file that writes more than its count. The count may fall.
  */
 const OWN_FORMAT: Record<string, [number, string]> = {
-  "lib/background.ts": [3, "a background's misfit in counts, and tick steps"],
+  "lib/background.ts": [1, "tick steps"],
   "lib/controls.ts": [2, "an indexing form's prior cell, typed by the person"],
   "lib/gl3d.ts": [1, "a shader constant"],
   "lib/history.ts": [4, "a family's fixed places, asking sciAllowed first"],

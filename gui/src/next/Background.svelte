@@ -6,7 +6,10 @@
    *
    * The band is the server's (`GET /api/background`, `gui/background.py`): the
    * curve's esd at each channel through the whole covariance, so this graph
-   * computes no statistic. It draws the band at `BAND_LEVEL` esd times the
+   * computes no statistic. On a Pawley fit it is the finished fit's own esd,
+   * from the data alone (WP-2368), so it is gone until the next Refine once
+   * that fit no longer describes the curve, a pending hold included, and the
+   * control's tooltip says why. It draws the band at `BAND_LEVEL` esd times the
    * multiplier chosen on the title line ("Band ± 3 15 60 esd": the ± once,
    * so the choices read as half-widths without the sign on each, Yue,
    * 2026-12-18: "Either use it once or not at all"), and says both apart in
@@ -64,6 +67,7 @@
   import {
     BAND_LEVEL,
     BAND_MULTIPLIERS,
+    bandRuns,
     bandTitle,
     coefficientTerms,
     columnExtremes,
@@ -614,13 +618,12 @@
       ctx.fillStyle = ink.bkg;
       ctx.globalAlpha = 0.3;
       ctx.beginPath();
-      for (let i = 0; i < tt.length; i++) {
-        const x = px(tt[i]), y = py(bg[i] + half[i]);
-        if (i) ctx.lineTo(x, y);
-        else ctx.moveTo(x, y);
+      for (const [first, last] of bandRuns(half)) {
+        ctx.moveTo(px(tt[first]), py(bg[first] + half[first]));
+        for (let i = first + 1; i <= last; i++) ctx.lineTo(px(tt[i]), py(bg[i] + half[i]));
+        for (let i = last; i >= first; i--) ctx.lineTo(px(tt[i]), py(bg[i] - half[i]));
+        ctx.closePath();
       }
-      for (let i = tt.length - 1; i >= 0; i--) ctx.lineTo(px(tt[i]), py(bg[i] - half[i]));
-      ctx.closePath();
       ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -713,7 +716,7 @@
            total reads ± 3 ESD, but band drawn is indicated at X1. What does
            that mean?"), the ± written once before them (Yue, 2026-12-18:
            "Either use it once or not at all") -->
-      <span class="vg" title={header ? bandTitle(header, esd) : null}>Band ±
+      <span class="vg" title={header ? bandTitle(header, esd, watching) : null}>Band ±
         <span class="segmented" role="group" aria-label="Band">
           {#each BAND_MULTIPLIERS as m (m)}
             <button class:on={multiplier === m} aria-pressed={multiplier === m} disabled={!esd}

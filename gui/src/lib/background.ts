@@ -3,7 +3,9 @@
  * `GET /api/background` sends the observed pattern, the background curve at
  * the working state's values and `band_esd`, the curve's esd at each fitted
  * channel through the whole covariance of the free parameters (the server's
- * `gui/background.py` has the derivation). Everything here is drawing: the
+ * `gui/background.py` has the derivation). On a fit with refined Pawley
+ * intensities it is the finished fit's own esd, from the data alone
+ * (`band_from`, WP-2368). Everything here is drawing: the
  * band's level and multiplier, the y frame, the per-pixel extremes of the
  * data, and which terms a hold can reach.
  *
@@ -13,6 +15,8 @@
  * band "may be exaggerated" (2026-11-07); a held Chebyshev term keeps its value
  * from the previous cycle, which is `Refinement.hold` (2026-11-07).
  */
+
+import { plainFigures } from "./numslot";
 
 /** The band is drawn at this many esds, before any exaggeration. The
  *  prototype's level, and the pattern residual's own ±3 band. */
@@ -53,6 +57,9 @@ export interface BackgroundHeader {
   n_other_free: number;
   chi2_red: number | null;
   esd_inflation: number | null;
+  /** whose esd the band is: the finished Pawley fit's own, from the data
+   *  alone, or the one the server computes at the working state */
+  band_from: "fit" | "working state";
   band_absent: string | null;
 }
 
@@ -140,16 +147,49 @@ export function bandSize(esd: ArrayLike<number>): { typical: number; largest: nu
            largest: BAND_LEVEL * sorted[sorted.length - 1] };
 }
 
+/** The runs of channels, first to last inclusive, that have an esd. A Pawley
+ *  fit leaves NaN where the data do not fix the curve: a gap in the band. */
+export function bandRuns(esd: ArrayLike<number>): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < esd.length; i++) {
+    if (!Number.isFinite(esd[i])) continue;
+    const last = out[out.length - 1];
+    if (last && last[1] === i - 1) last[1] = i;
+    else out.push([i, i]);
+  }
+  return out;
+}
+
 /** The tooltip on the band's control: what the band is, at what level, and how
- *  big, so no line under the plot has to say it (sixth review, 2026-11-07). */
-export function bandTitle(header: BackgroundHeader, esd: ArrayLike<number> | null): string {
-  if (!esd) return header.band_absent === "unmeasured"
-    ? "No band: a free parameter the background depends on is one the data do not constrain"
-    : "No band: no background term is free, so the curve cannot move";
+ *  big, so no line under the plot has to say it (sixth review, 2026-11-07).
+ *  A window that only watches has steps drawn from the history alone, which
+ *  keep no Pawley band, so it is promised none. */
+export function bandTitle(header: BackgroundHeader, esd: ArrayLike<number> | null,
+                          watching = false): string {
+  if (!esd) {
+    if (header.band_absent === "no finished fit") return watching
+      ? "No band: a Pawley fit measures it as it finishes, and the history does not keep it"
+      : "No band until the next Refine. A Pawley fit measures it as it finishes, and "
+        + "a changed value, a hold, another fit range or a reopened step drops it";
+    return header.band_absent === "unmeasured"
+      ? "No band: a free parameter the background depends on is one the data do not constrain"
+      : "No band: no background term is free, so the curve cannot move";
+  }
   const { typical, largest } = bandSize(esd);
+  const size = `±${plainFigures(typical, 2)} counts typically and `
+    + `±${plainFigures(largest, 2)} at most`;
+  if (header.band_from === "fit") {
+    const gaps = Array.from(esd).filter((e) => !Number.isFinite(e)).length;
+    return `How firmly the data alone fix the curve, from the last fit: ±${BAND_LEVEL} esd, `
+      + `${size}. `
+      + (gaps ? `The data do not fix it at all at ${gaps} of ${esd.length} points, `
+        + "where the band has a gap. " : "")
+      + "A narrow band does not say the curve is right. "
+      + `A band wider than ±${BAND_LEVEL} exaggerates the drawing only.`;
+  }
   const others = header.n_other_free;
   return `Where the curve may move when the free parameters refine: ±${BAND_LEVEL} esd, `
-    + `±${typical.toPrecision(2)} counts typically and ±${largest.toPrecision(2)} at most, `
+    + `${size}, `
     + `with ${header.n_background_free} background and ${others} other parameter`
     + `${others === 1 ? "" : "s"} free. Linearised at the current values. `
     + `A band wider than ±${BAND_LEVEL} exaggerates the drawing only.`;
