@@ -1821,7 +1821,8 @@ def test_descend_reports_a_subgroup_and_does_not_let_it_win_on_noise():
 
     audits, note, diagnostics = _descend(
         cubic(), winner_trial, winner_candidate, classes, magnetic, {},
-        plan, instrument, data, None, SOLVE_TIE_DELTA_BIC, True)
+        plan, instrument, data, None, SOLVE_TIE_DELTA_BIC, True,
+        reference_counts={0: 1000.0})
 
     assert len(audits) == 1, audits
     assert audits[0].bns_number == "12.62"
@@ -1836,7 +1837,7 @@ def test_descend_reports_a_subgroup_and_does_not_let_it_win_on_noise():
 def test_descend_is_not_attempted_off_k_equals_zero():
     audits, note, diagnostics = _descend(
         None, None, None, [], [], {}, None, None, None, None,
-        SOLVE_TIE_DELTA_BIC, False)
+        SOLVE_TIE_DELTA_BIC, False, reference_counts={})
     assert audits == ()
     assert "only a k = 0 statement is warm-started" in note
     assert diagnostics == ()

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import re
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -144,6 +145,18 @@ def test_the_two_site_winner_measures_the_sum_and_difference(monkeypatch):
                          "phases.0.atoms.1.moment.dof0"]
     assert 0.0 <= tie.value <= solution.tie_width
     assert tie.message.count(" μ_B (from ") == 2, tie.message
+    assert "N/f² of this class's own fit" in tie.message
+    # a class the solve rejects keeps its places on the record and in the
+    # caveat, and warns of nothing: two of them stop at two places here
+    assert solution.verdict == "solved" and solution.tied == (0,)
+    others = [t for t in solution.trials if t.class_index != 0
+              and (t.n_minima or 0) > 1]
+    assert others, [t.n_minima for t in solution.trials]
+    assert [d for d in solution.diagnostics
+            if d.code == "MOMENT_MINIMA_TIED"] == [tie]
+    for t in others:
+        assert any(f"class {t.class_index}:" in c and "stopped at" in c
+                   for c in solution.caveats)
     # the printed solution says so, and marks the one |m| its table shows
     printed = str(solution)
     assert tie.message in printed
@@ -312,48 +325,94 @@ def test_distinct_minima_are_counted_by_moduli_in_esds_not_by_rwp(
     assert count(truth, swap, {"Mn1": 3.49, "Mn2": 0.70}) == [("s0", "s2"), ("s1",)]
 
 
-@pytest.mark.slow
-def test_two_sites_apart_in_biso_are_no_tie():
-    """The tie row's must-not-fire set (#1424, ruled 2026-11-12): the two-site
-    set with B(Mn2) = 1.2 against Mn1's 0.4, so swapping the moduli no longer
-    leaves the magnetic intensity unchanged and the truth leads by thousands of
-    χ² (3530-3870 on 8 of 8 draws when the call was prepared)."""
+def _two_site_solve(m1, m2, *, b_mn2=0.4, seed=20260906):
+    """``solve_magnetic`` on the synthetic two-site P n m a set (Mn1 4b, Mn2 4a,
+    c/2 apart) with moments ``m1`` and ``m2`` μ_B along **a**."""
     from tests import test_magnetic_solve as T
 
     instrument = T.neutron()
     truth = T.candidate_named("P n m a", T.MN_SITE, (0, 0, 0), T.A_TYPE_BNS)
     ops, cent = truth.group.xyz_strings()
     data = T.simulate(T.two_site(
-        m1=Moment.from_values((3.5, 0.0, 0.0), "Mn3+"),
-        m2=Moment.from_values((0.7, 0.0, 0.0), "Mn3+"),
+        m1=Moment.from_values((m1, 0.0, 0.0), "Mn3+"),
+        m2=Moment.from_values((m2, 0.0, 0.0), "Mn3+"),
         magnetic=MagneticSymmetry(operations=list(ops), centerings=list(cent)),
-        b_mn2=1.2), instrument)
-    ref = T.nuclear_fit(T.two_site(b_mn2=1.2), data, instrument)
+        b_mn2=b_mn2), instrument, seed=seed)
+    ref = T.nuclear_fit(T.two_site(b_mn2=b_mn2), data, instrument)
     solution = rx.solve_magnetic(ref, data, sites=["Mn1", "Mn2"], ion="Mn3+")
+    assert solution.verdict == "solved" and solution.best.class_index == 0
+    return solution, [d for d in solution.diagnostics
+                      if d.code == "MOMENT_MINIMA_TIED"]
 
-    winner = next(t for t in solution.trials if t.class_index == 0)
-    assert solution.best is not None and solution.best.class_index == 0
-    assert not [d for d in solution.diagnostics if d.code == "MOMENT_MINIMA_TIED"
-                and d.message.startswith("class 0:")], solution.diagnostics
+
+@pytest.mark.slow
+@pytest.mark.parametrize("b_mn2", [0.50, 0.55, 1.2])
+def test_two_sites_apart_in_biso_are_no_tie(b_mn2):
+    """The tie row's must-not-fire sets (#1424): with B(Mn2) apart from Mn1's
+    0.4, swapping the moduli no longer leaves the magnetic intensity unchanged.
+    At 1.2 the truth leads by thousands of χ² (ruled 2026-11-12); at 0.50 and
+    0.55 by 39-145, which the nuclear reference's N/f² called a tie and the
+    class's own does not (ruled 2026-12-23)."""
+    solution, ties = _two_site_solve(3.5, 0.7, b_mn2=b_mn2)
+
+    assert ties == []
     (row,) = [x for x in str(solution).splitlines() if x.startswith("0  ")]
     assert "(not unique)" not in row, row
     # the truth's assignment won, and any other place the starts stopped is
     # outside the tie width
-    moduli = {row.label: row.magnitude for row in winner.moments}
+    moduli = {row.label: row.magnitude for row in solution.best.moments}
     assert moduli == pytest.approx({"Mn1": 3.5, "Mn2": 0.7}, abs=0.05)
+
+
+@pytest.mark.slow
+def test_two_stops_of_one_assignment_are_not_announced_as_two():
+    """0.7 / 0.5 μ_B at equal Biso, seed 1: the starts stop at three places, two
+    of them (0.500, 0.710) and (0.513, 0.700), 4.2 and 3.1 combined esds apart
+    on the two sites, where a tilt the pattern barely sees adds to |m| and is in
+    no esd.  The pattern accepts the moduli in between, so there are two
+    assignments, not three."""
+    solution, (tie,) = _two_site_solve(0.7, 0.5, seed=1)
+
+    # the record still holds what the esds say
+    assert solution.best.n_minima == 3, solution.best.minima
+    assert tie.message.startswith("class 0: 2 assignments"), tie.message
+    assert tie.message.count(" μ_B (from ") == 2
+    assert "1 more stop of a listed assignment is left out" in tie.message
+
+
+@pytest.mark.slow
+def test_a_swap_of_nearly_equal_moments_is_still_a_tie():
+    """1.0 / 0.9 μ_B: the two moduli differ by a tenth, and the pattern rejects
+    0.95 / 0.95 between the swap and the truth."""
+    _solution, (tie,) = _two_site_solve(1.0, 0.9)
+
+    assert tie.message.startswith("class 0: 2 assignments"), tie.message
+    assert "|m(Mn1) + m(Mn2)| = 1.9" in tie.message
+
+
+def _rejects(_labels):
+    """A halfway fit far above either stop."""
+    return 2000.0, "converged"
+
+
+def _accepts(_labels):
+    """A halfway fit no worse than the lowest stop."""
+    return 1000.0, "converged"
 
 
 def _tie(*places, esd=0.01, owners=("Mn1", "Mn2", "Mn3"), width=6.0,
          cell=(5.74, 7.70, 5.54, 90.0, 90.0, 90.0), status="converged",
-         degenerate=()):
-    """``_minima_tie`` at N_eff = 250 (N = 1000) on constructed places, each
-    ``(start, chi2, {label: moment})`` with a moment a component along **a** or
-    three components.  ``esd`` is every site's, a mapping by label, or a
-    function of the modulus."""
+         degenerate=(), halfway=_rejects, inflation=2.0, reference_count=100.0,
+         **kw):
+    """``_minima_tie`` at N_eff = 250 (N = 1000, f = 2) on constructed places,
+    each ``(start, chi2, {label: moment})`` with a moment a component along
+    **a** or three components.  ``esd`` is every site's, a mapping by label, or
+    a function of the modulus.  ``halfway`` answers for the fit between two
+    stops, given the labels it pins; by default the pattern rejects it."""
     from types import SimpleNamespace as NS
 
     from rietx.crystallography.magnetic.operators import moment_magnitude
-    from rietx.strategy.magnetic import MomentMinimum, _minima_tie
+    from rietx.strategy.magnetic import MomentMinimum, _ClassStops, _minima_tie
 
     minima, stops = [], {}
     for name, chi2, moments in places:
@@ -371,8 +430,9 @@ def _tie(*places, esd=0.01, owners=("Mn1", "Mn2", "Mn3"), width=6.0,
             atoms=[NS(label=k, moment=Moment.from_values(v, "Mn3+"))
                    for k, v in vectors.items()])
         stops[name] = (NS(phases=[phase]), status)
-    return _minima_tie(tuple(minima), stops, owners, 1000, 250.0, width,
-                        degenerate)
+    return _minima_tie(_ClassStops(
+        tuple(minima), stops, owners, 1000, reference_count, inflation,
+        lambda _low, _high, labels: halfway(labels), degenerate, **kw), width)
 
 
 _TRUTH, _SWAP = {"Mn1": 3.5, "Mn2": 0.7}, {"Mn1": 0.7, "Mn2": 3.5}
@@ -384,7 +444,7 @@ def test_minima_within_the_tie_width_are_reported_as_a_set():
     starts stopped, within the tie width of each other in ΔBIC at N/f², are
     a tie named as a set, with |m_a ± m_b| from signed components; outside the
     width, or with one place, nothing.  The width is the caller's, and ΔBIC
-    counts N_eff = 250 here, not the 1000 points."""
+    counts N_eff = 250 here, not the 1000 points or the reference's 100."""
     def tie(gap, *, truth=_TRUTH, swap=_SWAP, **kw):
         return _tie(("flat", 1000.0, truth),
                     ("Mn1 only, then released",
@@ -416,35 +476,158 @@ def test_minima_within_the_tie_width_are_reported_as_a_set():
     assert "stopped at" not in found.message
 
 
-def test_stops_of_one_assignment_are_not_counted_as_assignments():
-    """Every pair of the listed assignments differs on two or more sites, so a
-    second stop of a listed one is not a third."""
-    # two stops of one assignment (measured on the B(Mn2) = 1.2 set: Mn2 0.701
-    # against 0.714, ΔBIC 0.02, with esds of 0.001)
-    assert _tie(("flat", 1000.0, _TRUTH),
-                ("b", 1000.1, {"Mn1": 3.5, "Mn2": 0.71}), esd=0.001) is None
-    # a stop split beside a real swap, on either side of it: two assignments,
+def test_the_gap_is_read_at_the_class_s_own_count_and_the_message_says_so():
+    """The gap charges N/f² of the class's own lowest fit (ruled 2026-12-23),
+    not the nuclear reference's, whose f carries the magnetic misfit.  Where
+    that fit gave no f the reference's count stands, and the message says which."""
+    swap = ("swap", 1000.0 * math.exp(5.0 / 250.0), _SWAP)
+    found = _tie(("flat", 1000.0, _TRUTH), swap)
+    assert found.value == pytest.approx(5.0)
+    assert ("ΔBIC here counts 250 observations, N/f² of this class's own fit, "
+            "not the 100 of the dBIC column") in found.message
+    # 2 % worse is ΔBIC 7.5 at 375 and 2 at 100
+    assert _tie(("flat", 1000.0, _TRUTH), swap, inflation=math.sqrt(1000 / 375)
+                ) is None
+    found = _tie(("flat", 1000.0, _TRUTH), swap, inflation=None)
+    assert found.value == pytest.approx(2.0)
+    assert ("counts 100 observations, as the dBIC column does: this class's fit "
+            "gave no esds") in found.message
+
+
+@pytest.mark.parametrize("mn2,esd", [((0.701, 0.714), 0.001),
+                                     ((0.700, 0.707), None)])
+def test_two_stops_the_pattern_joins_are_one_assignment(mn2, esd):
+    """Two stops of one assignment whose moduli differ on both sites by their
+    esds, or carry none, were announced as two (the review of #2231).  They are
+    one unless the pattern rejects the moduli between them."""
+    places = (("flat", 1000.0, {"Mn1": 3.500, "Mn2": mn2[0]}),
+              ("b", 1000.1, {"Mn1": 3.494 if esd else 3.507, "Mn2": mn2[1]}))
+    assert _tie(*places, esd=esd, halfway=_accepts) is None
+    # the rise is read above the *higher* stop, at the same width and count
+    for rise, tied in ((6.0, False), (6.01, True)):
+        chi2 = 1000.1 * math.exp(rise / 250.0)
+        found = _tie(*places, esd=esd, halfway=lambda _x: (chi2, "converged"))
+        assert (found is not None) == tied, rise
+
+
+def test_the_halfway_fit_runs_only_where_a_tie_is_about_to_be_reported():
+    """Each costs a fit: none for one place, a gap past the width, or stops
+    that differ on one site only."""
+    asked = []
+
+    def halfway(labels):
+        asked.append(sorted(labels))
+        return 2000.0, "converged"
+
+    assert _tie(("flat", 1000.0, _TRUTH), halfway=halfway) is None
+    assert _tie(("flat", 1000.0, _TRUTH), ("b", 1100.0, _SWAP),
+                halfway=halfway) is None
+    assert _tie(("flat", 1000.0, _TRUTH), ("b", 1000.1, {"Mn1": 3.5, "Mn2": 0.8}),
+                halfway=halfway) is None
+    assert asked == []
+    # only the moduli that differ are pinned
+    assert _tie(("flat", 1000.0, _TRUTH | {"Mn3": 2.0}),
+                ("b", 1000.1, _SWAP | {"Mn3": 2.0}), halfway=halfway)
+    assert asked == [["Mn1", "Mn2"]]
+
+
+def test_a_halfway_fit_that_does_not_converge_joins_nothing():
+    """A failed refit is no evidence that two stops are one: they stay apart,
+    whatever χ² it stopped at, and the message says the check did not run."""
+    places = (("flat", 1000.0, {"Mn1": 3.500, "Mn2": 0.701}),
+              ("b", 1000.1, {"Mn1": 3.494, "Mn2": 0.714}))
+
+    def raises(_labels):
+        raise ValueError("no such fit")
+
+    for halfway, why in ((lambda _x: (1000.0, "max_iter"), "(max_iter)"),
+                         (raises, "(ValueError: no such fit)")):
+        found = _tie(*places, esd=0.001, halfway=halfway)
+        assert found.message.startswith("class 0: 2 assignments")
+        assert ("The fit with the moduli halfway between two places did not "
+                f"converge for 'flat' and 'b' {why}") in found.message
+        assert "without that check" in found.message
+    assert "without that check" not in _tie(("flat", 1000.0, _TRUTH),
+                                            ("b", 1000.1, _SWAP)).message
+
+
+def test_every_assignment_is_listed_and_the_lowest_first():
+    """Any two that differ on two sites raise the warning, whichever is lowest,
+    and the lowest, whose moments the solution prints, is always on the list."""
+    # a second stop beside a real swap, on either side of it: two assignments,
     # and ``value`` is the swap's gap, not the split's
     for split in ({"Mn1": 3.5, "Mn2": 0.75}, {"Mn1": 0.75, "Mn2": 3.5}):
         found = _tie(("flat", 1000.0, _TRUTH),
                      *sorted([("b", 1000.0 + (0.1 if split["Mn1"] > 1 else 2.0),
                                split), ("swap", 1001.0, _SWAP)],
-                             key=lambda p: p[1]))
-        assert found.message.startswith("2 assignments"), found.message
+                             key=lambda p: p[1]),
+                     halfway=lambda x: (1000.0 if len(x) == 1 else 2000.0,
+                                        "converged"))
+        assert found.message.startswith("class 0: 2 assignments"), found.message
         assert found.value == pytest.approx(250.0 * math.log(1.001))
         assert "'b'" not in found.message
-        assert "holds 1 more within the width" in found.message
-    # which place is lowest is noise's choice: A and B differ on two sites and
-    # C from each on one, and A and B are listed whichever is lowest
+        assert "1 more stop of a listed assignment is left out" in found.message
+    # A and B differ on two sites and C from each on one
     a, b, c = ({"Mn1": 3.5, "Mn2": 0.7}, {"Mn1": 3.0, "Mn2": 1.2},
                {"Mn1": 3.0, "Mn2": 0.7})
     for order in ("abc", "bca", "cab"):
         found = _tie(*((name, 1000.0 + 0.1 * k, dict(a=a, b=b, c=c)[name])
                        for k, name in enumerate(order)))
-        assert "'a'" in found.message and "'b'" in found.message
-        assert "'c'" not in found.message
-        # the table prints the lowest place, so a list without it says so
-        assert ("the lowest among them" in found.message) == (order[0] == "c")
+        assert found.message.startswith("class 0: 3 assignments")
+        listed = re.findall(r"from '(\w)'", found.message)
+        assert listed == list(order)
+        assert f"from '{order[0]}', the lowest)" in found.message
+    # two that differ on one site only are one open modulus, and stay unreported
+    assert _tie(("a", 1000.0, a), ("c", 1000.1, c)) is None
+
+
+def test_the_halfway_fit_pins_the_differing_moduli_along_the_lower_stop(
+        monkeypatch):
+    """``_halfway_fit`` states the lower stop's model with the named moduli
+    halfway and along that stop's own directions (two mirror domains' middle
+    would cancel), holds them, and leaves the rest free."""
+    from rietx.strategy import magnetic as solve
+    from tests import test_magnetic_solve as T
+
+    ops, cent = T.candidate_named(
+        "P n m a", T.MN_SITE, (0, 0, 0), T.A_TYPE_BNS).group.xyz_strings()
+    group = MagneticSymmetry(operations=list(ops), centerings=list(cent))
+
+    def stop(m1, m2):
+        return rx.Structure(phases=[T.two_site(
+            m1=Moment.from_values(m1, "Mn3+"),
+            m2=Moment.from_values(m2, "Mn3+"), magnetic=group)])
+
+    seen = {}
+
+    def fit(structure, instrument, data, plan, ties, limits, hold):
+        seen.update(structure=structure, ties=ties, hold=hold)
+        return None, SimpleNamespace(status="converged", statistics=None)
+
+    monkeypatch.setattr(solve, "_fit", fit)
+    monkeypatch.setattr(solve, "_chi2_absolute", lambda _s: 123.0)
+
+    def run(low, high, labels, **kw):
+        assert solve._halfway_fit(low, high, labels, instrument=None, data=None,
+                                  plan=None, **kw) == (123.0, "converged")
+        return [a.moment.values() for a in seen["structure"].phases[0].atoms
+                if a.moment is not None]
+
+    # opposite signs: the vectors' middle would be (0.5, 0, 0)
+    m1, m2 = run(stop((3.0, 0, 0), (0, 0, 1.0)), stop((-2.0, 0, 0), (0, 0, 1.0)),
+                 {"Mn1"}, hold=("phases.*.cell.*",))
+    assert m1 == pytest.approx((2.5, 0.0, 0.0)) and m2 == pytest.approx((0, 0, 1.0))
+    assert seen["hold"] == ("phases.*.cell.*", "phases.0.atoms.0.moment.dof0")
+    # a moment the lower stop removed has no direction there, and takes the other's
+    m1, m2 = run(stop((3.5, 0, 0), (0.0, 0, 0)), stop((0.5, 0, 0), (0, 3.0, 0)),
+                 {"Mn1", "Mn2"})
+    assert m1 == pytest.approx((2.0, 0, 0)) and m2 == pytest.approx((0, 1.5, 0))
+    # an atom tied to another is held through its source, and both are moved
+    path = "phases.0.atoms.{}.moment.dof0".format
+    m1, m2 = run(stop((3.0, 0, 0), (-3.0, 0, 0)), stop((1.0, 0, 0), (-1.0, 0, 0)),
+                 {"Mn2"}, ties=[(path(1), path(0), 1.0, 0.0)])
+    assert m1 == pytest.approx((2.0, 0, 0)) and m2 == pytest.approx((-2.0, 0, 0))
+    assert seen["hold"] == (path(0),)
 
 
 def test_a_degenerate_pair_is_quoted_no_sum_or_difference():
@@ -471,7 +654,7 @@ def test_a_swap_is_reported_where_a_site_has_no_esd():
                 esd={"Mn1": 0.01, "Mn2": None}) is None
     for esd in (None, {"Mn1": 0.01, "Mn2": None}):
         found = _tie(("flat", 1000.0, _TRUTH), ("b", 1000.0, _SWAP), esd=esd)
-        assert found.message.startswith("2 assignments")
+        assert found.message.startswith("class 0: 2 assignments")
         # with no esd there is nothing to judge agreement by
         assert "|m(" not in found.message
     # two sizes 0.0002 apart either side of a rounding edge are one size, and
@@ -485,7 +668,7 @@ def test_a_swap_is_reported_where_a_site_has_no_esd():
     found = _tie(("flat", 1000.0, {"Mn1": 3.5, "Mn2": 0.0}),
                  ("b", 1000.0, {"Mn1": 0.0, "Mn2": 3.5}),
                  esd=lambda m: 0.01 if m else None)
-    assert found.message.startswith("2 assignments")
+    assert found.message.startswith("class 0: 2 assignments")
     assert "|m(Mn1) + m(Mn2)| = 3.50" in found.message
 
 
@@ -502,13 +685,13 @@ def test_the_sum_and_difference_are_quoted_only_where_every_assignment_has_them(
     found = _tie(("a", 1000.0, {"Mn1": (3.0, 0, 2.0), "Mn2": (1.0, 0, 0)}),
                  ("b", 1000.1, {"Mn1": (1.0, 0, 2.0), "Mn2": (3.0, 0, 0)}),
                  ("c", 1000.2, {"Mn1": (1.0, 0, 0), "Mn2": (3.0, 0, 2.0)}))
-    assert found.message.startswith("3 assignments")
+    assert found.message.startswith("class 0: 3 assignments")
     assert "| = 4.47 and " in found.message and "| = 2.83 μ_B" in found.message
     # sizes that agree only within wide esds are given as the range they span,
     # and never with an instruction to quote them: they carry no esd
     found = _tie(("flat", 1000.0, _TRUTH),
                  ("b", 1000.2, {"Mn1": 1.0, "Mn2": 3.5}), esd=0.2)
-    assert ("Within their esds they agree on the vector sum |m(Mn1) + m(Mn2)| = 4.20 to 4.50 "
+    assert ("Within 3 combined esds they agree on the vector sum |m(Mn1) + m(Mn2)| = 4.20 to 4.50 "
             "and difference |m(Mn1) − m(Mn2)| = 2.50 to 2.80 μ_B" in found.message)
     assert "No esd is given" in found.message
     # two components that swap apart, as above
@@ -564,6 +747,10 @@ def test_a_tie_counts_parent_sites_not_the_atoms_k_splits_them_into():
                  ("swap", 1000.1, child(0.7, 3.5) | {"Mn1_2": -2.0}),
                  owners=("Mn1", "Mn2"))
     assert "|m(" not in found.message
+    # a known limit: a swap between two children of one parent site is silent
+    assert _tie(("flat", 1000.0, {"Mn1_1": 3.5, "Mn1_2": 0.7}),
+                ("swap", 1000.1, {"Mn1_1": 0.7, "Mn1_2": 3.5}),
+                owners=("Mn1",)) is None
     # an esd missing on one child at one place raises nothing
     assert _tie(("flat", 1000.0, child(3.5, 0.7)),
                 ("swap", 1000.1, child(0.7, 3.5)),
@@ -572,3 +759,141 @@ def test_a_tie_counts_parent_sites_not_the_atoms_k_splits_them_into():
                      "Mn2_2": 0.01}) is not None
     assert _tie(("flat", 1000.0, child(3.5, 1.0)),
                 ("b", 1000.1, child(3.0, 1.0)), owners=("Mn1", "Mn2")) is None
+
+
+# ------------------------------------------- which classes the row speaks for
+
+def test_only_the_classes_the_solve_leaves_in_play_are_judged():
+    """``_in_play`` (ruled 2026-12-23): the winner and what is tied with it, or
+    on a budget abstention the leader and the rivals its reason names."""
+    from rietx.strategy.magnetic import SOLVE_TIE_DELTA_BIC, _in_play, _rank
+    from tests.test_magnetic_solve import _short, _trial
+
+    def classes(*trials):
+        _ordered, tied, _verdict, reason = _rank(list(trials), SOLVE_TIE_DELTA_BIC)
+        found = [t.class_index for t in
+                 _in_play(list(trials), tied, SOLVE_TIE_DELTA_BIC)]
+        return sorted(found), reason
+
+    def trial(index, bic, **kw):
+        return _trial(index, delta_bic=bic, r_mag=0.1, free=1, bns=f"1.{index}",
+                      **kw)
+
+    # solved: the winner alone, not a rejected or an unsupported class
+    assert classes(trial(0, 900.0), trial(1, 40.0),
+                   trial(2, 950.0, supported=False))[0] == [0]
+    # a tie: every class in it
+    assert classes(trial(0, 900.0), trial(1, 898.0), trial(2, 40.0))[0] == [0, 1]
+    # a budget abstention: the leader and the rival named, not one far behind
+    found, reason = classes(trial(0, 900.0), trial(3, 895.0),
+                            _short(trial(1, 1200.0)), _short(trial(2, 100.0)))
+    assert found == [0, 1] and "class 1" in reason and "class 2" not in reason
+    # a rival with no eligible leader; and nothing to solve
+    assert classes(_short(trial(1, 1200.0)))[0] == [1]
+    assert classes(trial(0, -30.0))[0] == []
+
+
+@pytest.mark.slow
+def test_a_preferred_subgroup_s_refit_is_judged(monkeypatch):
+    """``MAGNETIC_SUBGROUP_PREFERRED`` tells the caller to choose between two
+    groups, so a tie among the places the subgroup's own refit stopped is
+    reported, and is said to be that refit's.  The audit is run on the two-site
+    set with the class standing in for its own subgroup, and a winner whose χ²
+    is raised by 20 % so that the refit beats it."""
+    from rietx.strategy import magnetic as solve
+    from tests import test_magnetic_solve as T
+
+    instrument = T.neutron()
+    truth = T.candidate_named("P n m a", T.MN_SITE, (0, 0, 0), T.A_TYPE_BNS)
+    ops, cent = truth.group.xyz_strings()
+    data = T.simulate(T.two_site(
+        m1=Moment.from_values((3.5, 0.0, 0.0), "Mn3+"),
+        m2=Moment.from_values((0.7, 0.0, 0.0), "Mn3+"),
+        magnetic=MagneticSymmetry(operations=list(ops),
+                                  centerings=list(cent))), instrument)
+    fitted = T.nuclear_fit(T.two_site(), data, instrument)
+    solution = rx.solve_magnetic(fitted, data, sites=["Mn1", "Mn2"], ion="Mn3+")
+    winner = solution.best
+    stats = winner._result.statistics
+    worse = winner._result.model_copy(update={"statistics": stats.model_copy(
+        update={"chi2": 1.2 * stats.chi2})})
+    winner = replace(winner, _result=worse)
+    monkeypatch.setattr(solve, "_maximal_subgroups",
+                        lambda _w, _c: [(4, (truth.label,), truth, "Mn1")])
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage(name, list(paths)) for name, paths in
+        zip(solve.SOLVE_STAGE_NAMES, solve.SOLVE_STAGE_PATHS)],
+        closing_window_tol=None)
+    _audits, _note, diagnostics = solve._descend(
+        T.two_site(), winner, truth, [], [(0, "Mn1", "Mn3+"), (1, "Mn2", "Mn3+")],
+        {}, plan, solution._instrument, data, None, solve.SOLVE_TIE_DELTA_BIC,
+        True, reference_counts={4: 100.0})
+
+    preferred, tie = diagnostics
+    assert preferred.code == "MAGNETIC_SUBGROUP_PREFERRED"
+    assert tie.code == "MOMENT_MINIMA_TIED"
+    assert tie.message.startswith("class 4: 2 assignments"), tie.message
+    assert "the refit MAGNETIC_SUBGROUP_PREFERRED compares" in tie.message
+    assert "The trial's moments" not in tie.message
+
+
+@pytest.mark.slow
+def test_an_unseparated_k_s_best_class_is_judged(monkeypatch):
+    """Where ``K_VECTOR_UNSEPARATED`` leaves the runner-up k open, its best class
+    is in play too.  A c/2 pair in P 4/m m m, true at k = (0, 0, 1/2), with the
+    satellite arm made to offer (1/2, 1/2, 0) beside it; ``k_tie_width`` decides
+    whether the two k's count as separated."""
+    import rietx.report.satellites as satellites
+    from rietx.crystallography.magnetic.isotropy import candidates
+    from rietx.crystallography.magnetic.supercell import magnetic_supercell
+    from rietx.report.schemas import SatelliteCandidate, SatelliteEvidence
+    from tests import test_magnetic_solve as T
+
+    def pair() -> rx.Phase:
+        return rx.Phase(
+            name="pair", space_group="P 4/m m m", cell=T._cell(4.0, 4.0, 6.2),
+            atoms=[T._atom("Mn1", "Mn", (0.0, 0.0, 0.0)),
+                   T._atom("Mn2", "Mn", (0.0, 0.0, 0.5)),
+                   T._atom("O1", "O", (0.5, 0.5, 0.21))])
+
+    instrument = T.neutron()
+    truth = candidates("P 4/m m m", (0.0, 0.0, 0.0), (0, 0, "1/2"))[0]
+    child = magnetic_supercell(pair(), truth, magnetic_species=["Mn1", "Mn2"],
+                               ion={"Mn1": "Mn3+", "Mn2": "Mn3+"},
+                               magnitude=1.0).phase
+    child = child.model_copy(update={"atoms": [
+        a if a.moment is None else a.model_copy(update={
+            "moment": Moment.from_values(
+                tuple((3.5 if a.label.startswith("Mn1") else 0.7) * v
+                      for v in a.moment.values()), "Mn3+")})
+        for a in child.atoms]})
+    data = T.simulate(child, instrument)
+    fitted = T.nuclear_fit(pair(), data, instrument)
+    offers = [SatelliteCandidate(
+        k=list(k), name=name, vector=f"({', '.join(k)})", n_satellites=11,
+        matched=11, matched_fraction=1.0, worst_offset_deg=offset)
+        for name, k, offset in (("k1", ("0", "0", "1/2"), 0.100),
+                                ("k2", ("1/2", "1/2", "0"), 0.181))]
+    evidence = SatelliteEvidence(
+        phase_index=0, radiation="neutron", n_residual_peaks=20,
+        n_unexplained=20, excess_on_nuclear_lines=0,
+        excess_on_absent_lattice_lines=0, generator="test_fake",
+        candidates=offers, note="two k's offered for the test")
+    monkeypatch.setattr(satellites, "analyse_satellites",
+                        lambda *a, **k: [evidence])
+
+    def warned(**kw):
+        solution = rx.solve_magnetic(fitted, data, sites=["Mn1", "Mn2"],
+                                     ion="Mn3+", **kw)
+        assert solution.k == ("0", "0", "1/2") and solution.verdict == "solved"
+        return solution, [d.message.split(": ")[0] for d in solution.diagnostics
+                          if d.code == "MOMENT_MINIMA_TIED"]
+
+    solution, names = warned()
+    best = f"class {solution.best.class_index} (k = (0, 0, 1/2))"
+    assert "K_VECTOR_UNSEPARATED" not in [d.code for d in solution.diagnostics]
+    assert names == [best]
+    solution, names = warned(k_tie_width=1e6)
+    assert "K_VECTOR_UNSEPARATED" in [d.code for d in solution.diagnostics]
+    assert len(names) == 2 and names[0] == best
+    assert names[1].endswith("(k = (1/2, 1/2, 0))"), names
