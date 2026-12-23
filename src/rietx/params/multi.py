@@ -2415,7 +2415,11 @@ class MultiParameterTable:
         return list(changed)
 
     def would_free(self, path_globs: list[str]) -> list[str]:
-        """The joint rows :meth:`set_vary` would free, with nothing touched."""
+        """The joint rows :meth:`set_vary` would free, with nothing touched.
+
+        ``JointRefinement.fit`` also reads it, to settle a plan's ``"auto"``
+        closing window (#1854).
+        """
         coupled = self._parametric_reached(path_globs)
         out: dict[str, None] = {}
         for h, table in enumerate(self.tables):
