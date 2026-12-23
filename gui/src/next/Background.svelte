@@ -495,9 +495,9 @@
   });
   const barPoint = $derived(selected !== null ? points[selected] ?? null : null);
 
-  /** The selected point's path, for the agent (WP-2401). */
-  export function selectedPaths(): string[] {
-    return barPoint ? [barPoint.path] : [];
+  /** The selected point, for the agent (WP-2401). */
+  export function selectedItems(): Picked[] {
+    return barPoint ? [{ path: barPoint.path, words: `point at ${barPoint.x.toFixed(2)}°` }] : [];
   }
   const barTerm = $derived(barPoint ? terms.find((t) => t.path === barPoint.path)
     ?? header?.terms.find((t) => t.path === barPoint.path) ?? null : null);

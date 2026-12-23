@@ -44,6 +44,18 @@ CHANNELS = {"two_theta_limits", "excluded_regions"}
 #: its next wait comes after a round of its own.
 WAIT_GRACE = 5.0
 
+#: The fields of a view that name what the person chose, which their × withholds.
+#: Which graph is up is not a choice of data, so an agent always reads it.
+CHOSEN = ("two_theta", "selected", "selected_peak", "pattern_label")
+
+#: The person's setting, a key of the app's own ``ui`` settings: whether an
+#: agent may read what is on their screen.
+AGENT_VIEW = "agent_view"
+
+#: What an agent reads while the person's setting is off: no field says a thing.
+VIEW_OFF = {"graph": None, **dict.fromkeys(CHOSEN),
+            "withheld": ["graph", *CHOSEN], "turned_off": True}
+
 
 class AgentDesk:
     """The messages between the person and their agent, in this window's memory.
@@ -57,9 +69,12 @@ class AgentDesk:
         #: what the person sent, oldest first, and how many the agent was given
         self.sent: list[dict] = []
         self.n_read = 0
-        #: what the person has on screen, as their page last said (WP-2401):
-        #: the fields of :class:`~rietx.gui.attached.View`, or ``None``
+        #: what an agent may read of the person's screen, as their page last
+        #: said it (WP-2401): the fields of :class:`~rietx.gui.attached.View`,
+        #: or ``None``.  What they withheld is not in it.
         self.view: dict | None = None
+        #: what they withheld, by field, kept to know it when a page says it again
+        self.withheld: dict = {}
         #: which page said it, since a project can be open in two browser tabs
         self.view_page: str | None = None
         #: what the agent says it is doing, ``None`` when it has said nothing
@@ -87,6 +102,40 @@ class AgentDesk:
         """The person's notes, each saying whether the agent has been given it."""
         return [{**i, "read": i["id"] < self.n_read}
                 for i in self.sent if i["kind"] == "note"]
+
+    def shows(self, view: dict | None, page: str | None, *, withhold: bool = False) -> None:
+        """Keep what a page says is on screen, less what the person withholds.
+
+        ``withhold`` is the person's ×: what this view has chosen is withheld.
+        It stays so while a page goes on saying the same, over a visit to
+        another tab too, until the person chooses something else in that field.
+        A path is withheld on its own, so adding a second value to a withheld
+        one tells of the second alone.
+        """
+        if view is None:
+            if page == self.view_page:
+                self.view = self.view_page = None
+            return
+        if withhold:
+            self.withheld |= {k: view[k] for k in CHOSEN if view[k]}
+        said, kept_back = dict(view), []
+        for name in CHOSEN:
+            now, was = view[name], self.withheld.get(name)
+            if not now or was is None:
+                continue
+            if name == "selected":
+                shown = [path for path in now if path not in was]
+                if shown:
+                    was = self.withheld[name] = [path for path in was if path in now]
+                hidden = len(shown) < len(now)
+            else:
+                shown, hidden = now, now == was
+            if hidden:
+                said[name] = shown if name == "selected" and shown else None
+                kept_back.append(name)
+            else:
+                del self.withheld[name]
+        self.view, self.view_page = {**said, "withheld": kept_back, "turned_off": False}, page
 
     # -- the agent's side --------------------------------------------------
     def unread(self) -> list[dict]:

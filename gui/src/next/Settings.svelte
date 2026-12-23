@@ -17,19 +17,24 @@
     choice,
     density = "default",
     numbers = "sci",
+    agentView = true,
     version = "",
     onchoose,
     ondensity = () => {},
     onnumbers = () => {},
+    onagentview = () => {},
     onclose,
   }: {
     choice: ThemeChoice;
     density?: Density;
     numbers?: NumberFormat;
+    /** an attached agent may read what is on screen (WP-2401) */
+    agentView?: boolean;
     version?: string;
     onchoose: (choice: ThemeChoice) => void;
     ondensity?: (density: Density) => void;
     onnumbers?: (format: NumberFormat) => void;
+    onagentview?: (on: boolean) => void;
     onclose: () => void;
   } = $props();
 
@@ -88,6 +93,13 @@
         {/each}
       </div>
     </div>
+    <div class="row">
+      <span class="label">Agent</span>
+      <label class="check"
+        ><input type="checkbox" checked={agentView} onchange={(e) => onagentview(e.currentTarget.checked)}
+          title="Let an attached agent read the graph, the 2θ range and the selection you have on screen" />
+        Sees your 2θ range and selection</label>
+    </div>
     <div class="foot">
       <span class="about">rietx <span class="num">{version}</span></span>
       <button class="ghost" bind:this={done} onclick={onclose} title={tip("Close", "close")}>Done</button>
@@ -131,6 +143,12 @@
   .label {
     flex: 0 0 92px;
     color: var(--muted);
+  }
+
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s2);
   }
 
   .foot {
