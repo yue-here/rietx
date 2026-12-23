@@ -574,6 +574,37 @@ def test_no_value_moves_by_more_than_its_su_without_saying_so(tmp_path):
     assert said
 
 
+@pytest.mark.parametrize("style", ["{:.2f}", "{:.3f}", "{:.4f}(2)"])
+@pytest.mark.parametrize("case", FIVE)
+def test_lengths_printed_beside_exact_angles_read_back_near_the_planted_cell(
+        case, style, tmp_path):
+    """rietx prints the angles at full precision, so a cell whose lengths were
+    rounded (or given an su) has exact values beside coarse ones, weights many
+    orders of magnitude apart.  The read still lands within the rounding."""
+    phase = _strained(_child(*case).phase, 0.004)
+    path = _write(phase, tmp_path / "r.cif")
+    _edit(path, **{f"_cell_length_{n}": style.format(getattr(phase.cell, n).value)
+                   for n in "abc"})
+    back, _ = _read(path)
+    for n in "abc":
+        assert abs(getattr(back.cell, n).value - getattr(phase.cell, n).value) < (
+            0.006 if style == "{:.2f}" else 0.0006)
+    for got, planted in zip(back.parent_cell.strain, phase.parent_cell.strain, strict=True):
+        assert got.value == pytest.approx(planted.value, abs=2e-3)
+
+
+@pytest.mark.parametrize("case", FIVE)
+def test_a_length_off_its_symmetry_beside_exact_values_is_refused(case, tmp_path):
+    """One length edited by a part in a thousand, everything else exact: no cell
+    with the operations' symmetry lies within the printed digits, and the read
+    says so, as it did before the cell was weighted."""
+    phase = _strained(_child(*case).phase, 0.004)
+    path = _write(phase, tmp_path / "x.cif")
+    _edit(path, _cell_length_b=repr(phase.cell.b.value * 1.001))
+    with pytest.raises(ValueError, match="contradict each other"):
+        _read(path)
+
+
 def test_a_value_printed_without_an_su_is_held_to_half_a_unit_of_its_last_digit(tmp_path):
     """Two decimals and no su: the move to the symmetric cell stays inside the
     digits, so nothing is said, and the cell is the symmetric one to the print."""

@@ -220,7 +220,7 @@ def _cell_through_the_parent(sg, cell: dict[str, float], source, parent, path: s
         known = _token_of(token, cell[name])
         half[name] = 0.0 if known is None else float(_printed_half(known))
         su = _su_of(source, name)
-        su = su if su else None            # an su of zero weighs nothing
+        su = su or None                   # an su of 0 says nothing: its last digit weighs it
         half_with_su[name] = half[name] if su is not None else 0.0
         precision[name] = half[name] if su is None else su
     record, derived, moved = parent_record.parent_cell_from_file(
@@ -228,18 +228,20 @@ def _cell_through_the_parent(sg, cell: dict[str, float], source, parent, path: s
     if diagnostics is not None:
         for name, (was, now) in moved.items():
             unit = " Å" if name in ("a", "b", "c") else "°"
-            shift, scale = now - was, precision[name]
+            shift = now - was
+            scale = precision[name] or abs(shift)
             own = ("its su" if half_with_su[name] else
-                   "half a unit of its last digit, it printed no su")
+                   "half a unit of its last printed digit")
             diagnostics.append(Diagnostic(
                 level="warning", code="CIF_CELL_TIE_CORRECTED",
                 where=[f"phases.0.cell.{name}"],
                 message=(f"{path} stores {name} = {was}{unit}, and the operations of "
                          f"{sg.xhm()!r} tie it to the other cell parameters at "
-                         f"{now:.6g}{unit}, an average over those operations. The two "
-                         f"agree within the digits the file prints, so {name} was read "
-                         f"as {now:.6g}{unit}: a shift of {shift:+.3g}{unit}, "
-                         f"{abs(shift) / scale:.1f} times {own} ({scale:.3g}{unit})."),
+                         f"{now:.6g}{unit}, the value nearest the printed six that has "
+                         f"their symmetry (each weighted by its printed precision). "
+                         f"That is a shift of {shift:+.3g}{unit}, {abs(shift) / scale:.1f} "
+                         f"times {own} ({scale:.3g}{unit}). The digits of the other "
+                         f"parameters allow it, so {name} was read as {now:.6g}{unit}."),
                 suggestion=(f"If {name} differs from that in the specimen, give the "
                             f"phase the operations of the lower symmetry it has."),
             ))

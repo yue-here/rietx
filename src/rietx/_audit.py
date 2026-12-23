@@ -908,9 +908,10 @@ ROWS: tuple[Row, ...] = (
                   "reported. Past the band the value is left and the table refuses it "
                   "(WP-2150, issue #1669; tests/test_cell_ties.py). A cell stated through its "
                   "parent (issue #2466) is held to its operations by the same digits, and "
-                  "there the value read is an average over the operations: the symmetric "
-                  "cell nearest the printed six, each value weighted by 1/su^2 (its su where "
-                  "printed, else half a unit of its last digit). A value that still moves by "
+                  "there the value read is a precision-weighted fit over the operations (the "
+                  "average of the metric over them where every value weighs alike): the "
+                  "symmetric cell nearest the printed six, each value weighted by 1/su^2 (its "
+                  "su where printed, else half a unit of its last digit). A value that moves by "
                   "more than that precision is reported, naming the shift in su; past the "
                   "digits the read refuses (tests/test_cif_parent.py)")),
     Row("CIF_EMPTY_BLOCK_SKIPPED", "code", tier=1, ambiguity=1,

@@ -115,8 +115,11 @@ def parent_items(phase) -> list[tuple[str, str]]:
     elif modes is not None:
         try:
             symbol = get_spacegroup(modes.parent_space_group).xhm()
-        except ValueError:
-            symbol = modes.parent_space_group     # match_parent says it was not read
+        except ValueError as exc:
+            raise ValueError(
+                f"phase {phase.name!r}: distortion_modes.parent_space_group "
+                f"{modes.parent_space_group!r} is not a space group rietx reads "
+                f"({exc}), so no parent can be written") from exc
         transform = modes.transform
     elif phase.magnetic_symmetry is not None and phase.magnetic_symmetry.parent:
         symbol = phase.magnetic_symmetry.parent.space_group
@@ -376,7 +379,7 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
     pairs = ((0, 1), (0, 2), (1, 2))
 
     def unvec(v) -> np.ndarray:
-        m = np.diag(v[:3]).astype(float)
+        m = np.diag(v[:3]).astype(np.result_type(v, float))
         for k, (i, j) in enumerate(pairs):
             m[i, j] = m[j, i] = v[3 + k] / np.sqrt(2.0)
         return m
@@ -394,43 +397,94 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
     # reported move is taken from; one printed with no digits to weigh it by is
     # held to the parameter table's own tolerance.
     resolved = {n: 16 * float(np.spacing(max(abs(float(cell[n])), 1.0))) for n in CELL_NAMES}
+    floor = np.array([resolved[n] for n in CELL_NAMES])
     sigma = np.array([
         max(precision[n] if precision[n] > 0.0 else
             cell_tie_tolerance(n) * (abs(float(cell[n])) if n in ("a", "b", "c") else 1.0),
             resolved[n]) for n in CELL_NAMES])
 
+    def cell_of(g) -> np.ndarray:
+        """The child's six cell values of a parent-axes metric, cosines unsnapped."""
+        child = p.T @ unvec(g) @ p
+        lengths = np.sqrt(np.diag(child))
+        cosines = [child[1, 2] / (lengths[1] * lengths[2]),
+                   child[0, 2] / (lengths[0] * lengths[2]),
+                   child[0, 1] / (lengths[0] * lengths[1])]
+        cosines = np.array(cosines)
+        if not np.iscomplexobj(cosines):
+            cosines = np.clip(cosines, -1.0, 1.0)
+        return np.concatenate([lengths, np.arccos(cosines) * (180.0 / np.pi)])
+
     def symmetric(values, g0) -> np.ndarray:
-        """The metric of the child's symmetry nearest ``values``, by weighted
-        least squares on the six cell values (Gauss-Newton from the average)."""
-        def made(c):
-            return sum(ck * b for ck, b in zip(c, invariant, strict=True))
+        """The metric of the child's symmetry nearest ``values``: the minimiser
+        of Σ((xᵢ(G) − valueᵢ)/σᵢ)² over G in the invariant subspace, by
+        Gauss-Newton from the metric's plain average.
 
-        def off(c):
-            return (np.array(cell_from_metric(p.T @ made(c) @ p)) - values) / sigma
+        The weights differ by many orders of magnitude (a cell printed to a
+        double beside one printed to a degree).  A plain solve of the weighted
+        rows loses everything the small weights carry, so each step's rows are
+        sorted by size and factored with column pivoting, which is stable
+        whatever the weights (Powell & Reid 1969, *Proc. IFIP Congress 68*,
+        122; Cox & Higham 1998, *SIAM J. Matrix Anal. Appl.* **20**, 297).  A
+        step is halved until the weighted misfit does not grow, and the
+        iteration stops when the step is below the arithmetic's own resolution.
+        """
+        from scipy.linalg import qr, solve_triangular
 
-        def cost(c):
-            r = off(c)
-            return float(r @ r) if np.isfinite(r).all() else np.inf
+        def misfit(c):
+            r = (cell_of(columns @ c) - values) / sigma
+            return r if np.isfinite(r).all() else None
 
-        c = np.linalg.lstsq(columns, vec(average(g0, child_floats)), rcond=None)[0]
-        for _ in range(12):
-            r = off(c)
-            jac = np.empty((6, len(c)))
-            for k in range(len(c)):
-                h = 1e-7 * max(abs(c[k]), 1.0)
-                step = np.zeros(len(c))
-                step[k] = h
-                jac[:, k] = (off(c + step) - off(c - step)) / (2 * h)
-            step = np.linalg.lstsq(jac, r, rcond=None)[0]
-            # weights a double apart in size make a full step overshoot: halve it
-            # until the weighted misfit falls
-            now, t = cost(c), 1.0
-            while t > 1e-6 and not cost(c - t * step) < now:
-                t /= 2.0
-            if t <= 1e-6:
-                break
-            c = c - t * step
-        return made(c)
+        def jacobian(here):
+            # complex step: exact to rounding, which the constraint rows' weights need
+            jac = np.empty((6, 6))
+            for k in range(6):
+                step = np.zeros(6, dtype=complex)
+                step[k] = 1e-30j
+                jac[:, k] = cell_of(here + step).imag / 1e-30
+            return jac
+
+        def rows_at(here):
+            return (jacobian(here) @ columns) / sigma[:, None]
+
+        def solve(rows, rhs):
+            order = np.argsort(-np.linalg.norm(rows, axis=1), kind="stable")
+            q, upper, pivot = qr(rows[order], mode="economic", pivoting=True)
+            out = np.zeros(rows.shape[1])
+            out[pivot] = solve_triangular(upper, q.T @ rhs[order])
+            return out
+
+        def descend(c):
+            for _ in range(40):
+                r = misfit(c)
+                if r is None:
+                    break
+                move = -solve(rows_at(columns @ c), r)
+                t = 1.0
+                while t > 1e-4:
+                    trial = misfit(c + t * move)
+                    if trial is not None and trial @ trial <= r @ r:
+                        break
+                    t /= 2.0
+                else:
+                    break
+                c = c + t * move
+                if np.abs(t * move).max() <= 1e-15 * max(np.abs(c).max(), 1.0):
+                    break
+            r = misfit(c)
+            return c, np.inf if r is None else float(r @ r)
+
+        # The plain average lies in the subspace; a cell that already has the
+        # symmetry stays exactly where it is, whatever the weights.
+        average_c = np.linalg.lstsq(columns, vec(average(g0, child_floats)), rcond=None)[0]
+        if (np.abs(cell_of(columns @ average_c) - values) <= floor).all():
+            return unvec(columns @ average_c)
+        # Two starts, since the misfit is not convex: the average, and the
+        # solution of the problem linearised at the printed cell itself.
+        g_here = vec(g0)
+        starts = [average_c, solve(rows_at(g_here), (jacobian(g_here) @ g_here) / sigma)]
+        best = min((descend(c) for c in starts), key=lambda pair: pair[1])
+        return unvec(columns @ best[0])
 
     def split(values) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         carried = symmetric(np.asarray(values, dtype=float),
@@ -445,6 +499,15 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
 
     stated = np.array([float(cell[n]) for n in CELL_NAMES])
     six, strains, averaged = split(stated)
+    if not (np.isfinite(six).all() and np.isfinite(strains).all()
+            and np.isfinite(averaged).all()):
+        raise ValueError(
+            f"{path}: the cell and the operation list of {sg.label!r} contradict each "
+            f"other. The operations, read through the parent {group.xhm()!r} and "
+            f"{parent.transform!r}, allow no cell near the one the file states, "
+            f"{', '.join(f'{n} = {v:g}' for n, v in zip(CELL_NAMES, stated, strict=True))}. "
+            f"The reader cannot tell which is wrong: correct the cell, or state the "
+            f"operations of the lower symmetry it has.")
 
     def reach(halves) -> tuple[np.ndarray, np.ndarray]:
         """How far that rounding can move each strain and each averaged value."""
