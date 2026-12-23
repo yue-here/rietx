@@ -3307,9 +3307,9 @@ def _free_row_rank(structure, instrument, data, ref, plan, *,
             if e.path in moving and dof.match(e.path)]
     if not rows:
         return _MomentCount(0, caller_fixed, None)
-    reach = table._C.tocsr()[[i for i, _p in rows], :].toarray()
-    cols = np.flatnonzero(np.any(reach != 0.0, axis=0))
-    reach = reach[:, cols]
+    index = [i for i, _p in rows]
+    cols = np.flatnonzero(np.any(
+        table.reach_block().tocsr()[index, :].toarray() != 0.0, axis=0))
     model = compile_model(structure, instrument, data, mode="rietveld",
                           two_theta_limits=limits)
     where = [(int(p.split(".")[1]), int(p.split(".")[3]),
@@ -3335,6 +3335,8 @@ def _free_row_rank(structure, instrument, data, ref, plan, *,
             scale = table._value_scale.get(path)
             theta[c] = value if scale is None else value / scale
         values = table.decode(theta)
+        # C on an affine table; a moment a formula sets has its row only here
+        reach = table.finite_slopes(theta).tocsr()[index, :].toarray()[:, cols]
         blocks = []
         for ip in sorted({w[0] for w in where}):
             grads = model.moment_f2_grads(ip, values)

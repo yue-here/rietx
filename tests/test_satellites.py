@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from fractions import Fraction
 
 import numpy as np
@@ -33,12 +34,14 @@ import rietx as rx
 from rietx.crystallography.representation.irreps import star
 from rietx.crystallography.satellites import (
     KCandidate,
+    as_propagation_vector,
     check_candidate_denominators,
     check_propagation_vector,
     format_kvector,
     merge_satellites,
     minus_k_is_k,
     reciprocal_lattice_mask,
+    satellite_d_spacings,
     satellite_orbit,
     satellite_reflections,
     zone_boundary_candidates,
@@ -1007,10 +1010,64 @@ def test_a_generator_that_returns_an_unusable_k_is_refused():
                        origin="test"),)
     with pytest.raises(ValueError, match="k = 0"):
         check_candidate_denominators(zero)
-    wild = (KCandidate(k=(Fraction(1, 97), Fraction(0), Fraction(0)),
-                       name="k1", vector="(1/97, 0, 0)", origin="test"),)
-    with pytest.raises(ValueError, match="commensurate only"):
+    wild = (KCandidate(k=(0.3123, Fraction(0), Fraction(0)),
+                       name="k1", vector="(0.3123, 0, 0)", origin="test"),)
+    with pytest.raises(ValueError, match="candidate k1 = .*3123/10000"):
         check_candidate_denominators(wild)
+    # a ratio is exact at any denominator (#1851)
+    check_candidate_denominators(
+        (KCandidate(k=(Fraction(1, 97), Fraction(0), Fraction(0)),
+                    name="k1", vector="(1/97, 0, 0)", origin="test"),))
+
+
+_K_CELL = (5.0, 6.0, 7.0, 90.0, 90.0, 90.0)
+
+
+@pytest.mark.parametrize("spelling", ["1677/5000", Fraction(1677, 5000)])
+def test_a_ratio_is_exact_at_any_denominator(spelling):
+    kk = as_propagation_vector((spelling, 0, 0))
+    assert kk == (Fraction(1677, 5000), 0, 0)
+    assert len(satellite_reflections("P m m m", _K_CELL, 1.54, 60.0, kk))
+
+
+@pytest.mark.parametrize("value, written", [
+    (0.3354, "1677/5000"), ("0.3354", "1677/5000"),
+    ("0.333", "333/1000"), (0.333, "333/1000"), ("0.333333", "p/q"),
+])
+def test_a_decimal_has_one_reading_whichever_way_it_is_typed(value, written):
+    """#1851: the float 0.3354 was refused while the string "0.3354" was kept
+    as 1677/5000, and "0.333" was kept as 333/1000.  Both are refused, and the
+    message is the call that works."""
+    with pytest.raises(ValueError, match="write the ratio") as err:
+        as_propagation_vector((value, 0, 0))
+    assert str(value) in str(err.value) and f'"{written}"' in str(err.value)
+    if written != "1677/5000":              # a rounded 1/3 is offered as 1/3 too
+        assert '"1/3"' in str(err.value)
+
+
+@pytest.mark.parametrize("value, read", [
+    (0.5, Fraction(1, 2)), ("0.5", Fraction(1, 2)), (1 / 3, Fraction(1, 3)),
+    (repr(1 / 3), Fraction(1, 3)), ("1.0", Fraction(1)), ("-0.25", Fraction(-1, 4)),
+])
+def test_a_decimal_that_is_a_small_rational_is_read_as_it(value, read):
+    assert as_propagation_vector((value, 0, "1/2"))[0] == read
+
+
+@pytest.mark.parametrize("value", [float("inf"), float("nan"), "1/0", "inf"])
+def test_a_component_that_is_no_number_is_refused_by_name(value):
+    with pytest.raises(ValueError, match=f"component {re.escape(repr(value))}"):
+        as_propagation_vector((value, 0, 0))
+
+
+@pytest.mark.parametrize("call", [
+    lambda k: satellite_reflections("P m m m", _K_CELL, 1.54, 60.0, k),
+    lambda k: satellite_d_spacings("P m m m", _K_CELL, 1.54, 60.0, [k]),
+])
+def test_a_ratio_too_long_to_code_is_refused_by_name(call):
+    """``Fraction(0.3354)`` is exact and has denominator 2**54, which reached
+    the int64 orbit codes as a raw ``OverflowError``."""
+    with pytest.raises(ValueError, match=r"\(0\.3354, 0, 0\).*too large to code"):
+        call((Fraction(0.3354), 0, 0))
 
 
 # ================================================================== the report arm

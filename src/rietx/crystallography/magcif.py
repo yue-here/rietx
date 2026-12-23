@@ -1513,18 +1513,28 @@ def refuse_a_magnetic_supercell(block, text: str, path: str) -> None:
 PARENT_HM_UNDEFINED = "_parent_space_group.name_H-M"
 
 
-def _same_symbol(one: str, two: str) -> bool:
-    """Whether two H-M symbols name one setting: the same text up to spacing,
-    or one gemmi entry, looked up as :func:`resolve_nuclear_symmetry` does."""
+def _setting_of(symbol: str) -> str | None:
+    """The Hall symbol of the gemmi entry a symbol names, looked up as
+    :func:`resolve_nuclear_symmetry` does, or ``None`` where gemmi cannot read
+    it (it reads no long symbol such as ``P 21/n 21/m 21/a``)."""
     from .symmetry import get_spacegroup
 
+    try:
+        return get_spacegroup(symbol.replace("_", "")).hall
+    except ValueError:
+        return None
+
+
+def _same_symbol(one: str, two: str) -> bool | None:
+    """Whether two H-M symbols name one setting: the same text up to spacing,
+    or one gemmi entry.  ``None`` where either cannot be read, which is no
+    difference: the caller says which one was not read."""
     if "".join(one.split()) == "".join(two.split()):
         return True
-    try:
-        return (get_spacegroup(one.replace("_", "")).hall
-                == get_spacegroup(two.replace("_", "")).hall)
-    except ValueError:
-        return False
+    first, second = _setting_of(one), _setting_of(two)
+    if first is None or second is None:
+        return None
+    return first == second
 
 
 def parent_space_group(block, path: str, *,
@@ -1543,7 +1553,10 @@ def parent_space_group(block, path: str, *,
     absent that tag is read and ``CIF_MAGNETIC_PARENT_TAG_UNDEFINED`` (info)
     names it.  Where both are present and name different settings the file
     contradicts itself, and the reader cannot tell which is wrong, so it
-    raises :class:`MagCifError` quoting both.
+    raises :class:`MagCifError` quoting both.  Two symbols differ only if both
+    can be read: one gemmi cannot read (a long symbol such as
+    ``P 21/n 21/m 21/a``) is named as unread and the file is not refused for
+    it; the dictionary's item is the one used.
     """
     stated = _value(block, "_parent_space_group.name_H-M_alt")
     other = _value(block, PARENT_HM_UNDEFINED)
@@ -1563,13 +1576,33 @@ def parent_space_group(block, path: str, *,
                          f"it was read as _parent_space_group.name_H-M_alt, "
                          f"the item that tag can only mean.")))
         return other
-    if not _same_symbol(stated, other):
+    same = _same_symbol(stated, other)
+    if same is False:
         raise MagCifError(
             f"{path} names two parent space groups: "
             f"_parent_space_group.name_H-M_alt {stated!r} and "
             f"{PARENT_HM_UNDEFINED} {other!r}. The file contradicts itself and "
             f"the reader cannot tell which is wrong; remove the one that does "
             f"not describe the structure.")
+    if same is None:
+        # two symbols differ only where both can be read: one that cannot is
+        # said to be unread and is no difference.  The dictionary's item is
+        # always the one taken, never the undefined tag's over it, so no side
+        # is picked here; an unreadable ``_alt`` is then said to be unread
+        # where the symbol is looked up.
+        unread = [f"{tag} {value!r}" for tag, value in
+                  (("_parent_space_group.name_H-M_alt", stated),
+                   (PARENT_HM_UNDEFINED, other)) if _setting_of(value) is None]
+        if diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="info", code="CIF_MAGNETIC_PARENT_TAG_UNDEFINED",
+                where=["phases.0.space_group"],
+                message=(f"{path} names its parent space group twice, "
+                         f"_parent_space_group.name_H-M_alt {stated!r} and "
+                         f"{PARENT_HM_UNDEFINED} {other!r}. Not read: "
+                         f"{' and '.join(unread)}. The two are not taken to "
+                         f"differ, and the dictionary's item, "
+                         f"_parent_space_group.name_H-M_alt, is the one used.")))
     return stated
 
 
@@ -2472,7 +2505,10 @@ def write_magnetic_block(block, phase, *,
       *modulus*, which is where WP-1327 puts a moment's uncertainty (the
       component ``stderr`` of a refined moment is ``None`` by design, because
       the components are written back from the DOFs and the DOF that carries
-      the esd is the modulus).  Keyed by site label;
+      the esd is the modulus).  Keyed by site label.  Where symmetry fixes
+      the site's moment direction, each component's ``_su`` is its exact
+      share of it, |u_i|·su(|m|) (:func:`_fixed_direction_sus`); everywhere
+      else a component with no ``stderr`` is written ``.``;
     * the ion and the Landé g under :data:`PRIVATE_TAGS`, which no magnetic
       dictionary defines and without which a round trip loses which form factor
       the refinement used.
@@ -2501,16 +2537,20 @@ def write_magnetic_block(block, phase, *,
     esds = magnitude_esds or {}
     axes = ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z")
     rows, private = [], []
+    group = magnetic.group() if sites else None
     for atom in sites:
         m, where = atom.moment, atom.label
         components = [getattr(m, n) for n in axes]
+        magnitude = moment_magnitude(m.values(), cell6)
+        shares = _fixed_direction_sus(group, atom, magnitude,
+                                      esds.get(atom.label))
         rows.append(
             [text("_atom_site_moment.label", where)]
             + [_moment_number(f"_atom_site_moment.{n}", p.value, where)
                for n, p in zip(axes, components, strict=True)]
-            + [_number_or_dot(p.stderr) for p in components]
-            + [_moment_number("_atom_site_moment.magnitude",
-                              moment_magnitude(m.values(), cell6), where),
+            + [_number_or_dot(p.stderr if p.stderr is not None else share)
+               for p, share in zip(components, shares, strict=True)]
+            + [_moment_number("_atom_site_moment.magnitude", magnitude, where),
                _number_or_dot(esds.get(atom.label))])
         private.append([
             text("_rietx_atom_site_moment.label", where),
@@ -2593,6 +2633,46 @@ def _printed_cell(block, phase) -> tuple[float, ...]:
     if any(v is None for v in values):
         return phase.cell.lengths_angles()
     return tuple(gemmi.cif.as_number(v) for v in values)
+
+
+def _fixed_direction_sus(group, atom, magnitude: float,
+                         magnitude_su: float | None) -> list[float | None]:
+    """Each crystal-axis component's su where symmetry fixes the moment's
+    direction, else ``None`` for all three.
+
+    Where the site's allowed moment basis
+    (:meth:`~rietx.crystallography.magnetic.operators.MagneticGroup.allowed_moment_basis`,
+    the construction the parameter table builds the moment's DOFs from) is one
+    vector, the direction is fixed and the modulus is the moment's one degree
+    of freedom, so each component is a fixed multiple of it:
+    m_i = u_i·|m|, with u = m/|m| the unit direction in the file's own
+    crystal-axis components and |m| computed under the cosine metric
+    ``cif_mag.dic`` defines (the ``magnitude`` written beside them).  Then
+    su(m_i) = |u_i|·su(|m|) exactly, with no covariance needed: symmetry fixes
+    the metric ratios the shares depend on.  A component the basis fixes at
+    zero has no su (``None``, written ``.``).
+
+    Every other site keeps ``None``: two or three free directions need the
+    full covariance, and a direction the *fit* held (a cubic collinear moment,
+    whose direction the powder cannot see; Shirane 1959, *Acta Cryst.* **12**,
+    282, p. 284) is where the fit started, not a measurement, so its components
+    stated to the modulus's precision would be two files contradicting each
+    other from one dataset.  No modulus su, a zero modulus or a setting whose
+    integer action is not the crystal-axis action (the basis refuses it) also
+    give ``None``: the file then says what it said before.
+    """
+    if magnitude_su is None or group is None or not magnitude:
+        return [None, None, None]
+    xyz = (atom.x.value, atom.y.value, atom.z.value)
+    try:
+        basis = group.allowed_moment_basis(xyz)
+    except ValueError:
+        return [None, None, None]
+    if len(basis) != 1:
+        return [None, None, None]
+    values = atom.moment.values()
+    return [None if basis[0][i] == 0
+            else abs(values[i]) / magnitude * magnitude_su for i in range(3)]
 
 
 def _number_or_dot(value: float | None) -> str:

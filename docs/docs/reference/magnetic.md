@@ -5,6 +5,7 @@ This page gives the magnetic side of a refinement: the satellite test for intens
 The magnetic term is a neutron term.
 It enters a constant-wavelength neutron pattern and nothing else.
 [Patterns and structures](data.md#propagation-vector) gives the phase fields that declare a propagation vector, a magnetic space group and a moment, and [Structure files](structure-files.md) gives what a magnetic CIF reads and writes.
+[Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md) gives how one crosses to those programs.
 The magnetic structure factor and the dipole approximation are in [Intensities](../theory/intensities.md#the-magnetic-structure-factor).
 
 ## Satellite evidence

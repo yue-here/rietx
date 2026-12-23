@@ -4,6 +4,13 @@ Spec: IUCr pdCIF dictionary; Toby (2003), "CIF applications. XIII. CIFtbx and
 pdCIF", J. Appl. Cryst. **36**, 1240.  Parsed through gemmi, so the CIF grammar
 is not this package's problem; what is, is which of the alternative tags to
 prefer and how a weight becomes a σ.
+
+**The format is claimed on content as well as on the suffix** (issue #1449).
+IUCr journals deposit Rietveld profiles as pdCIF under ``.rtv``, and a pdCIF is
+as often saved ``.txt``.  Such a file fell to the ASCII catch-all, whose first
+column is then ``_pd_proc_point_id``: the point number was read as 2θ and 2θ as
+the intensity.  :func:`_looks_pdcif` is the content half.  The tags name the
+columns, so reading by them repairs nothing and there is nothing to report.
 """
 
 from __future__ import annotations
@@ -15,7 +22,7 @@ import numpy as np
 
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import PatternData
-from .base import PatternFormat, ascending, excluded_runs, pattern_data
+from .base import PatternFormat, ascending, excluded_runs, head, pattern_data
 
 #: pdCIF tag alternatives, in preference order.  A refinement CIF this build
 #: writes states one grid and one intensity, the measured ones
@@ -34,13 +41,51 @@ _PDCIF_BKG_CALC = "_pd_proc_intensity_bkg_calc"
 #: reported as carrying a background.  The pdCIF dictionary defines the item as
 #: the intensities "after background subtraction", and a subtracted pattern
 #: returns to within a few σ of zero between its peaks; one that never does
-#: still holds its background.  5 is far below what four unrelated deposits
-#: labelled net show (minimum y/σ 14 to 6 000, COD 2242872, 2017714,
-#: 2242532, 2310780; see ``_audit.ROWS``) and far above where a true zero
+#: still holds its background.  5 is below what four unrelated deposits
+#: labelled net show (minimum y/σ 14 to 32, COD 2242872, 2017714,
+#: 2242532, 2310780; see ``_audit.ROWS``) and above where a true zero
 #: baseline sits (|y|/σ of order 1).
 NET_BACKGROUND_MIN_SIGMA = 5.0
+#: A weight column whose :func:`weight_slope` exceeds this is reported as
+#: probably holding esds (issue #1449).  1/4 is midway between 0, a weight that
+#: does not depend on the intensity, and 1/2, the esd of a count; a weight
+#: 1/σ² of counts has −1.
+#: *(Chosen: WP-1933, 2026-12-23 — Yue, "Warn and read it"; none of 81 real
+#: deposited patterns lies between −0.228 and 0.296.)*
+WEIGHT_ESD_MIN_SLOPE = 0.25
 #: an su column is the intensity column's own: ``<intensity tag>`` + one of these
 _PDCIF_SU_SUFFIXES = ("_su", "_esd")
+
+
+def _looks_pdcif(path: Path) -> bool:
+    """A file whose text is a pdCIF profile, whatever its suffix.
+
+    Two clauses, both read in the bounded head.  The first line that is neither
+    blank nor a comment opens a data block (``data_``, which a CIF must start
+    with).  And one ``loop_`` names a 2θ item and an intensity item this reader
+    takes (:data:`_PDCIF_TT`, :data:`_PDCIF_Y`).  A structure CIF has no such
+    loop, and neither has a fixed-step profile, which states its 2θ range as
+    three single values and which :func:`read_pdcif` cannot read, so neither is
+    claimed only to be refused.  CIF keywords and data names are
+    case-insensitive.
+    """
+    text = head(path).text.lower()
+    opening = next((s for line in text.splitlines()
+                    if (s := line.strip()) and not s.startswith("#")), "")
+    if not opening.startswith("data_"):
+        return False
+    names: set[str] | None = None      # the open loop_ header's data names
+    for line in text.splitlines():
+        for word in line.partition("#")[0].split():
+            if word == "loop_":
+                names = set()
+            elif names is not None and word.startswith("_"):
+                names.add(word)
+                if not (names.isdisjoint(_PDCIF_TT) or names.isdisjoint(_PDCIF_Y)):
+                    return True
+            else:
+                names = None
+    return False
 
 
 def read_pdcif(path: str | Path, *, block: str | None = None,
@@ -80,11 +125,24 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     :data:`NET_BACKGROUND_MIN_SIGMA` σ of zero the label and the numbers
     disagree, and ``PATTERN_NET_HAS_BACKGROUND`` (warning) says so; y is never
     shifted.
+
+    A weight column that grows with the intensity probably holds esds, and it
+    is read as the dictionary defines it all the same:
+    ``PATTERN_WEIGHT_SCALES_AS_ESD`` (warning) reports it, see
+    :func:`_esd_like_weights`.
     """
     import gemmi
 
     p = Path(path)
-    doc = gemmi.cif.read(str(p))
+    h = head(p)
+    if h.bom:
+        # gemmi stops at a byte-order mark, and a .txt saved on Windows has one
+        try:
+            doc = gemmi.cif.read_string(p.read_text(encoding=h.encoding))
+        except ValueError as err:
+            raise ValueError(f"{p}: {err}") from err
+    else:
+        doc = gemmi.cif.read(str(p))
     chosen = None
     for b in doc:
         if block is not None and block not in b.name:
@@ -105,6 +163,7 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     # both a measured and a processed intensity has an su for each
     y_tag = next(t for t in _PDCIF_Y if len(chosen.find_loop(t)) > 0)
     sigma = None
+    esd_like = False
     su = _first_loop(chosen, tuple(y_tag + s for s in _PDCIF_SU_SUFFIXES))
     stated = _parenthesised_su(chosen, (y_tag,))
     if su is not None and len(su) == len(y):
@@ -119,6 +178,10 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
                 # reverse or thin the columns; it never reaches the pattern
                 with np.errstate(divide="ignore"):
                     sigma = 1.0 / np.sqrt(wt)
+                finding = _esd_like_weights(p, y, wt)
+                esd_like = finding is not None
+                if esd_like and diagnostics is not None:
+                    diagnostics.append(finding)
             elif diagnostics is not None:
                 # a column with no positive weight would exclude every point,
                 # a negative one has no σ and a CIF null (``?`` or ``.``,
@@ -158,7 +221,8 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     if net and diagnostics is not None:
         diagnostics.extend(_net_findings(p, tt[used], y[used],
                                          None if sigma is None else sigma[used],
-                                         len(chosen.find_loop(_PDCIF_BKG_CALC)) > 0))
+                                         len(chosen.find_loop(_PDCIF_BKG_CALC)) > 0,
+                                         esd_like))
     data = pattern_data(p, tt, y, sigma,
                         source_file=p.name, format="pdcif", block=chosen.name,
                         intensity_item=y_tag if net else None)
@@ -167,9 +231,63 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     return data
 
 
+def weight_slope(y: np.ndarray, w: np.ndarray) -> float | None:
+    """The exponent b of w ∝ y^b, by least squares of ln w on ln y.
+
+    A weight w = 1/σ² of counts has b = −1 and an esd σ = √y has b = 1/2
+    (Poisson: the variance of a count is its mean).  Rescaling y or w moves only
+    the intercept, so b needs no intensity scale.  Points with y ≤ 0 or w ≤ 0
+    have no logarithm and are left out.  ``None`` where every point left has the
+    same y, which says nothing about b.
+    """
+    ok = (y > 0) & (w > 0) & np.isfinite(y) & np.isfinite(w)
+    if not ok.any() or np.ptp(y[ok]) == 0:
+        return None
+    x = np.log(y[ok])
+    x -= x.mean()
+    return float(x @ np.log(w[ok]) / (x @ x))
+
+
+def _esd_like_weights(p: Path, y: np.ndarray, w: np.ndarray) -> Diagnostic | None:
+    """A ``_pd_proc_ls_weight`` column that grows with the intensity as an esd
+    does, reported and never converted (issue #1449).
+
+    Read as w = 1/σ², a column of esds gives σ = 1/√σ_true: the strong points
+    get the most weight and every esd and χ² is wrong.  Which of the two the
+    depositor wrote is a fact about the file's history, so the dictionary's
+    definition stands and the caller decides.  Silent where the intensity
+    hardly varies, and where a subtracted background carried most of the
+    variance, since an esd is then nearly constant.
+    """
+    b = weight_slope(y, w)
+    if b is None or b <= WEIGHT_ESD_MIN_SLOPE:
+        return None
+    ok = (y > 0) & (w > 0)
+    root = np.sqrt(y[ok])
+    as_weight = float(np.median(1.0 / (np.sqrt(w[ok]) * root)))
+    as_esd = float(np.median(w[ok] / root))
+    return Diagnostic(
+        level="warning", code="PATTERN_WEIGHT_SCALES_AS_ESD",
+        message=(f"{p.name}: the _pd_proc_ls_weight column grows with the "
+                 f"intensity, as y^{b:.2f}. For counts a weight 1/σ² falls as "
+                 f"y^-1 and an esd grows as y^0.5, so the column probably holds "
+                 f"esds. It is read as the pdCIF dictionary defines it, 1/σ², "
+                 f"which gives a median σ of {as_weight:.3g}·√y. The column's "
+                 f"own median is {as_esd:.3g}·√y."),
+        value=b, where=["_pd_proc_ls_weight"],
+        suggestion=(
+            "compare the column with √y before fitting, or with "
+            "√(y + background) if a background was subtracted. If it holds esds, "
+            "write 2θ, intensity and the right σ to a three-column .xye file "
+            "and read that. Setting pattern.sigma is not enough for a "
+            "project, which reads the original file again. If it holds "
+            "weights, the σ read is right"))
+
+
 def _net_findings(p: Path, tt: np.ndarray, y: np.ndarray,
                   sigma: np.ndarray | None,
-                  has_bkg_calc: bool = False) -> list[Diagnostic]:
+                  has_bkg_calc: bool = False,
+                  esd_like: bool = False) -> list[Diagnostic]:
     """What reading a ``_pd_proc_intensity_net`` column says, and whether its
     numbers agree with its label.
 
@@ -177,6 +295,10 @@ def _net_findings(p: Path, tt: np.ndarray, y: np.ndarray,
     Poisson fallback √max(y, 1) that ``PatternData.sig()`` applies.  A file that
     also states ``_pd_proc_intensity_bkg_calc`` has a background curve of its
     own, which the suggestion names as one of the two fixes.
+
+    ``esd_like`` says the weight column was reported as probably holding esds.
+    y over the σ read would then be wrong by orders of magnitude, so the column
+    itself is the σ of this one check and the message says so.
     """
     out = [Diagnostic(
         level="info", code="PATTERN_INTENSITY_NET",
@@ -187,6 +309,8 @@ def _net_findings(p: Path, tt: np.ndarray, y: np.ndarray,
                  f"background still needs refining is the caller's call."),
         where=[_PDCIF_NET])]
     s = sigma if sigma is not None else np.sqrt(np.maximum(y, 1.0))
+    if esd_like:
+        s = 1.0 / s ** 2      # the weight column as the file states it
     z = y / s
     i = int(np.argmin(z))
     if z[i] >= NET_BACKGROUND_MIN_SIGMA:
@@ -195,10 +319,12 @@ def _net_findings(p: Path, tt: np.ndarray, y: np.ndarray,
             message=(f"{p.name}: the {_PDCIF_NET} column is labelled "
                      f"background-subtracted but never comes within "
                      f"{NET_BACKGROUND_MIN_SIGMA:g}σ of zero (minimum "
-                     f"y = {y[i]:.6g} at 2θ = {tt[i]:.6g}°, {z[i]:.3g}σ). "
-                     f"Either a background was left in, or the fitted range "
-                     f"holds no empty baseline. The intensities are read as "
-                     f"the file states them."),
+                     f"y = {y[i]:.6g} at 2θ = {tt[i]:.6g}°, {z[i]:.3g}σ"
+                     + (", with the weight column taken as σ" if esd_like else "")
+                     + "). "
+                     "Either a background was left in, or the fitted range "
+                     "holds no empty baseline. The intensities are read as "
+                     "the file states them."),
             value=float(z[i]), where=[_PDCIF_NET],
             suggestion=(
                 "tell the two readings apart before choosing a background: "
@@ -254,14 +380,17 @@ _SU = re.compile(r"[+-]?\d*(?:\.(?P<frac>\d*))?\((?P<su>\d+)\)(?:[eE](?P<exp>[+-
 PDCIF = PatternFormat(
     name="pdcif",
     title="Powder CIF (pdCIF)",
-    extensions=(".cif",),
-    sniff="the .cif suffix, then a recognised 2θ + intensity loop",
+    extensions=(".cif", ".rtv"),
+    sniff="the .cif suffix, or under any other suffix a text that opens with a "
+          "data_ block and has a loop of a pdCIF 2θ item and intensity item; then a "
+          "recognised 2θ + intensity loop",
     sigma=("an explicit …_su/…_esd loop on the intensity column read "
            "(_pd_proc_intensity_net, the last choice, included), else the su "
            "in parentheses on every intensity, else _pd_proc_ls_weight read "
            "as w = 1/σ² (a zero weight excludes its point, per the "
-           "dictionary), else the Poisson fallback"),
-    matches=lambda p: p.suffix.lower() == ".cif",
+           "dictionary; a column that grows as an esd does is still read so, "
+           "with PATTERN_WEIGHT_SCALES_AS_ESD), else the Poisson fallback"),
+    matches=lambda p: p.suffix.lower() == ".cif" or _looks_pdcif(p),
     read=read_pdcif,
     options=("block", "nonpositive_sigma"),
 )

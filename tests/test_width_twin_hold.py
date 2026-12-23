@@ -4,7 +4,8 @@ free is held for the stage.
 U and ``gauss_strain`` both multiply tan²θ in Γ_G², Y and ``lor_strain`` tanθ
 in Γ_L, X and ``lor_size`` 1/cosθ in Γ_L, so a pattern sees each pair only as
 a sum.  With both free the pair walks along a flat direction, which the U, V
-and Y floors used to bound.  The test is a null space read off **C**
+and Y floors used to bound.  The test is a null space read off the table's
+local Jacobian, **C** where no formula is declared
 (``refine._width_twin_flats``), so the cases below are the ones where the
 answer is not "both free, so hold": a second phase that pins the instrument, an
 unseen phase that does not, a Stephens block, and a joint fit.
@@ -55,6 +56,42 @@ def test_each_instrument_width_is_held_against_its_own_twin():
                  "phases.0.gauss_strain", "phases.0.lor_strain",
                  "phases.0.lor_size"):
         assert path in table.free_paths
+
+
+@pytest.mark.parametrize("how", ["linear", "formula"])
+def test_a_twin_a_variable_drives_is_still_a_twin(how):
+    """``vars.s`` sets ``gauss_strain``, through a linear tie or a formula.
+
+    Two ways to miss it, both found with issue #2511.  The variable's own
+    entry moves with it, and was read as something the pattern sees, so it
+    pinned the pair.  A formula's row is empty in C, so read there U had no
+    twin.  Either way U and the strain both walked the flat direction."""
+    table = _table(make_lab6(), ["instrument.profile.u"])
+    table.add_parameter("vars.s", 0.2, vary=True)
+    if how == "linear":
+        table.set_tie("phases.0.gauss_strain", AffineTie(terms=(("vars.s", 0.5),)))
+    else:
+        table.add_expression("phases.0.gauss_strain", "s^2", variables={"s": "vars.s"})
+    held, _, twins = _hold_width_twins(table, set())
+    assert held == ["instrument.profile.u"]
+    assert twins == {"instrument.profile.u": ["vars.s"]}
+
+
+@pytest.mark.parametrize("target, twin", [
+    ("phases.0.lor_size", "vars.s"),
+    ("phases.0.atoms.0.biso", "phases.0.lor_size"),
+])
+def test_a_formula_with_no_finite_slope_at_the_start_does_not_stop_the_stage(target, twin):
+    """``sqrt(s)`` at s = 0 has slope inf, and nan in every other column of its
+    row, which stopped the fit in the SVD.  The row is read as what it reaches:
+    a width it sets is still X's twin, and a Biso it sets pins nothing."""
+    table = _table(make_lab6(), ["instrument.profile.x"]
+                   + ([twin] if not twin.startswith("vars.") else []))
+    table.add_parameter("vars.s", 0.0, vary=True, lo=0.0)
+    table.add_expression(target, "sqrt(s)", variables={"s": "vars.s"})
+    held, _, twins = _hold_width_twins(table, set())
+    assert held == ["instrument.profile.x"]
+    assert twins == {"instrument.profile.x": [twin]}
 
 
 def test_an_instrument_width_alone_is_not_held():
