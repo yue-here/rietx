@@ -347,6 +347,8 @@ The equation is python syntax, read with python's own parser, which runs nothing
 Each spelling the table below names is rewritten, and any other is refused by name: another function, `np.exp` or any other attribute, a conditional, a comparison, `%`, `//`, and `^`, which python reads as exclusive or.
 A refused equation stays on the model with its reason, and [`GSAS2_GPX_ITEM_NOT_READ`](diagnostics-projects.md#gsas2_gpx_item_not_read) names it.
 A label that is a reserved word of the grammar, such as `exp` or `min`, is refused too, since renaming it is yours.
+So is an equation with two labels for one fitted GSAS-II variable, a label it both fits and reads, or a stored variable its text does not use, since `fit_trajectory` would misread it or refuse it.
+Where a label reads a pseudo-variable, the read names that column's own equation, because its values are GSAS-II's to compute and yours to give.
 
 | GSAS-II | rietx | Why |
 |---|---|---|

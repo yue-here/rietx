@@ -110,6 +110,27 @@ its code. Any reader takes the stored format from a file's contents.
 
 ## Handover log
 
+- **2026-12-23 (a defect review of our own, on `main` merged in)** — Twelve defects in the code, the
+  messages and the docs, each reproduced by a probe; the code ones have a test that failed first.
+  *The fit.* A Z-matrix dihedral (`SeriesResult.dihedral_paths`) is refused as an angle path is.
+  The solve runs in each variable's own esd at its start, since scipy's gradient stop is an
+  absolute number: a bulk modulus fitted in Pa stopped on its start, up to 10 esd from the same
+  fit in GPa, with `converged` true. A derivative that is not finite raises, naming the variable,
+  the pattern and its coordinates. A coordinate column named `pi` is refused, since the grammar
+  reads the number. Four messages now name the cause that applied.
+  *The `.gpx`.* An integer too large for a float, a text nested past python's recursion limit and a
+  pseudo-variable whose labels are not a mapping each refuse their own equation, where each had
+  stopped the whole read. An equation is also refused with two labels for one fitted GSAS-II
+  variable, a label it both fits and reads, a stored variable its text does not use, or a
+  dependent that is a stored distance. A label that reads a pseudo-variable is reported with that
+  column's equation.
+  *Said in `reference/trajectory.md`, not changed:* `qpa.<phase>` is in percent and its basis can
+  change along a series; a point that stopped at the iteration limit is fitted; an unsupported
+  moment on `magnetic.<site>` has no esd and is left out. The milestone section moved from
+  v1.13's record, which was cut without this, to v1.15's.
+  *Left:* `x^n` with `n` free has the limit 0 for its derivative at x = 0, which the grammar
+  returns as NaN; that is `params/expression.py`, for the joint fit as well.
+
 - **2026-11-25 (the maintainer's review of #1491, items 1-7)** — The WP is open again: closing
   it is the maintainer's, after the merge. `TrajectoryVariable.at_bound` is `None` on every
   variable, since scipy's active set reads proximity and the package's test asks whether the

@@ -10,7 +10,9 @@ Its free names are the keys of `variables`, each an `rx.Parameter` whose `value`
 `coordinates=` takes the `rx.CoordinateTable` that `refine_joint` takes, one row per pattern of the series.
 Without it the series axis, `SeriesResult.x`, is the one coordinate, and the expression calls it `x`.
 `path` is any name `SeriesResult.resolve_trajectory` takes, `qpa.<phase>` included.
-A step path (`SeriesResult.relative_paths`) is refused, since its values are displacements from where each fit began, and so is an angle path (`SeriesResult.angle_paths`), whose values wrap at a turn.
+A step path (`SeriesResult.relative_paths`) is refused, since its values are displacements from where each fit began, and so is an angle path (`SeriesResult.angle_paths` and `SeriesResult.dihedral_paths`), whose values wrap at a turn.
+The values of a `qpa.<phase>` trajectory run from 0 to 100, not 0 to 1, so an equation written for a fraction needs a factor of 100.
+Where the phases a pattern measured change along the series ([`QPATrajectory.basis_changes`](series.md)), its points are fractions of different sets of phases, and the fit does not say so: read that property first.
 
 Under `direction="both"` you name the chain: `chain="forward"`, or `chain="backward"` for `SeriesResult.backward`.
 The gap between the two is path dependence, which `SeriesResult.direction_gaps` reports and nothing resolves, so the fit does not pick one.
@@ -19,6 +21,11 @@ A one-way series has only the chain it ran, and asking for the other raises.
 Two kinds of point are left out, and `TrajectoryFit.skipped` names each as a `TrajectorySkip`, with `TrajectorySkip.position`, `TrajectorySkip.label` and `TrajectorySkip.reason`.
 The reason `"quarantined"` is a pattern the chain [quarantined](series.md#quarantine), which joins no median either.
 The reason `"no_value"` is a point whose value is not finite, and `"no_esd"` a point with no positive, finite esd, which has no weight.
+On `magnetic.<site>` the esd is withheld where the moment is not supported, so those points are left out as `"no_esd"`; the moment's own parameter path keeps each one that was refined.
+A pattern whose fit stopped at its iteration limit is not quarantined, and its point is fitted like any other: check `SeriesEntry.status`.
+
+An equation that is not finite at its start, or whose derivative stops being finite on the way, raises and names the pattern, its coordinates and the variable.
+On the default axis the first index is 0, where `x^n` with `n` free has no finite derivative, so give such an equation a coordinate that starts above 0.
 
 | Field | Meaning |
 | --- | --- |

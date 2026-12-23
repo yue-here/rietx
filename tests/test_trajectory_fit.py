@@ -286,6 +286,10 @@ def test_a_step_path_and_an_angle_path_are_refused():
     series.relative_paths, series.angle_paths = [], [PATH]
     with pytest.raises(ValueError, match="an angle, whose values wrap"):
         rx.fit_trajectory(series, PATH, "a0 + k*x", {"a0": _free(4.0), "k": _free(0.0)})
+    # a Z-matrix dihedral wraps too, and the series lists it apart
+    series.angle_paths, series.dihedral_paths = [], [PATH]
+    with pytest.raises(ValueError, match="an angle, whose values wrap.*dihedral_paths"):
+        rx.fit_trajectory(series, PATH, "a0 + k*x", {"a0": _free(4.0), "k": _free(0.0)})
 
 
 def test_a_point_with_no_finite_value_is_named_as_such():
@@ -315,3 +319,84 @@ def test_a_cancelled_chain_takes_the_full_coordinate_table():
                             coordinates=rx.CoordinateTable(columns={"T": TEMPS}))
     coef, _, _ = _weighted_line(TEMPS[:5], VALUES[:5], ESDS[:5])
     assert [v.value for v in fit.variables] == pytest.approx(list(coef), rel=1e-8)
+
+
+# ------------------------------------------- where the solver stops, and what it says
+
+def _trajectory(x, y, s) -> SeriesResult:
+    return _series(list(y), list(s), list(x))
+
+
+@pytest.mark.parametrize("x, y, expression, variables, name, pattern, where", [
+    # d(x^n)/dn is 0^n·log 0 on the default axis, whose first index is 0
+    ([0.0, 1.0, 2.0, 3.0, 4.0], [4.0, 4.01, 4.03, 4.05, 4.08], "a0 + k*x^n",
+     {"a0": (4.0, {}), "k": (0.01, {}), "n": (1.5, {})}, "n", 0, "x = 0"),
+    # an order parameter with Tc started on the last temperature
+    ([100.0, 200.0, 300.0, 400.0], [3.0, 2.5, 1.7, 0.1], "m0*(1 - x/Tc)^beta",
+     {"m0": (3.0, {}), "Tc": (400.0, {}), "beta": (0.35, {})}, "Tc", 3, "x = 400"),
+])
+def test_a_derivative_that_is_not_finite_names_its_variable_and_pattern(
+        x, y, expression, variables, name, pattern, where):
+    """The value is finite, so the start test passes; the solver would stop on
+    numpy's "array must not contain infs or NaNs", which names nothing."""
+    series = _trajectory(x, y, [0.01] * len(x))
+    with pytest.raises(ValueError) as caught, np.errstate(all="ignore"):
+        rx.fit_trajectory(series, PATH, expression,
+                          {k: _free(v, **kw) for k, (v, kw) in variables.items()})
+    message = str(caught.value)
+    assert f"no finite derivative in {name!r} at pattern {pattern}" in message
+    assert where in message and expression in message
+
+
+@pytest.mark.parametrize("start", [150.0, 157.0, 170.0])
+def test_the_answer_does_not_depend_on_the_coordinates_unit(start):
+    """scipy's gradient stop is an absolute number, so a bulk modulus in Pa
+    stopped on its start, up to 10 esd off, and said it had converged."""
+    gpa = np.linspace(0.0, 10.0, 11)
+    y = 71.8 * (1.0 + 4.0 * gpa / 161.0) ** -0.25
+    y = y + 2e-3 * np.array([0.4, -1.1, 0.8, 0.2, -0.6, 1.3, -0.9, 0.1, 0.7, -1.2, 0.5])
+    expression = "V0*(1 + 4*x/K0)^(-0.25)"
+    fits = [rx.fit_trajectory(_trajectory(gpa * unit, y, [2e-3] * 11), PATH, expression,
+                              {"V0": rx.Parameter(value=71.8), "K0": _free(start * unit)})
+            for unit in (1.0, 1e9)]
+    here, there = (f.variables[1] for f in fits)
+    assert all(f.converged for f in fits)
+    assert abs(there.value / 1e9 - here.value) < 1e-4 * here.esd_unscaled
+    assert fits[1].chi2 == pytest.approx(fits[0].chi2, rel=1e-8)
+
+
+def test_a_coordinate_with_a_constants_name_is_refused():
+    """The grammar reads ``pi`` as the number, so the column was ignored."""
+    table = rx.CoordinateTable(columns={"pi": TEMPS})
+    with pytest.raises(ValueError, match="coordinate 'pi' has the name of a constant"):
+        rx.fit_trajectory(_series(), PATH, "a0 + k*pi",
+                          {"a0": _free(4.0), "k": _free(0.0)}, coordinates=table)
+
+
+def test_a_coordinate_that_is_the_cause_is_named():
+    """No start of ``b`` makes ``b/x`` finite at x = 0, so the message shows the
+    coordinate; a NaN on the series axis is named as one."""
+    start = {"a0": _free(4.0), "b": _free(1.0)}
+    with pytest.raises(ValueError, match="pattern 0 .*where x = 0.*another coordinate"), \
+            np.errstate(all="ignore"):
+        rx.fit_trajectory(_series(x=[0.0, *TEMPS[1:]]), PATH, "a0 + b/x", start)
+    with pytest.raises(ValueError, match="pattern 1 .*'p1'.* has the value nan for coordinate 'x'"):
+        rx.fit_trajectory(_series(x=[300.0, float("nan"), *TEMPS[2:]]), PATH, "a0 + b*x", start)
+
+
+def test_a_path_the_series_does_not_carry_says_why():
+    """A phase name is answered with phases, and a parameter the series held is
+    called no refined parameter before a near miss is offered."""
+    two = {"a0": _free(4.0), "k": _free(0.0)}
+    with pytest.raises(ValueError, match="no phase named 'CuOO' carries a weight fraction"):
+        rx.fit_trajectory(_series(), "qpa.CuOO", "a0 + k*x", two)
+    with pytest.raises(ValueError, match="not a refined parameter of any entry"):
+        rx.fit_trajectory(_series(), "phases.0.atoms.0.biso", "a0 + k*x", two)
+
+
+def test_too_few_points_names_the_reasons_that_applied():
+    series = _series(VALUES[:3], ESDS[:3], TEMPS[:3])
+    series.entries[1].parameters[0].value = float("nan")
+    series.entries[2].parameters[0].stderr = None
+    with pytest.raises(ValueError, match=r"1 usable point.*2 left out \(no_esd, no_value\)"):
+        rx.fit_trajectory(series, PATH, "a0 + k*x", {"a0": _free(4.0), "k": _free(0.0)})

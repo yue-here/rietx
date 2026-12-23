@@ -1493,6 +1493,83 @@ def test_equations_sharing_a_variable_name_it_and_the_read_says_so(tmp_path, mon
     assert third.text not in note.message
 
 
+def _one_equation(tmp_path, monkeypatch, *, pseudo=None, **attrs):
+    """One stored equation read back, with the read's lines about it."""
+    stored = _expression_obj(monkeypatch, **{"depVar": "pos0", **attrs})
+    sound = _expression_obj(monkeypatch, expression="s*x", depVar="pos0",
+                            freeVars={"s": ["s", 1.0, True]}, assgnVars={"x": "load"})
+    model = read_gsas2_gpx(_write_gpx(
+        tmp_path / "one.gpx", _sequential_project(monkeypatch, stored, sound, pseudo=pseudo)))
+    first, second = model.sequential_equations
+    assert second.refused is None and second.expression == "s * x"  # the other still reads
+    return first, [line for line in model.unsupported if "the equation" in line]
+
+
+@pytest.mark.parametrize("text, fragment", [
+    ("a*x/1" + "0" * 400, "an integer too large for a float"),
+    ("a*x" + " + x" * 3000, "nested too deeply"),
+], ids=["integer", "long-sum"])
+def test_a_text_python_cannot_hold_refuses_its_equation_and_no_other(
+        tmp_path, monkeypatch, text, fragment):
+    equation, notes = _one_equation(tmp_path, monkeypatch, expression=text,
+                                    freeVars={"a": ["a", 1.0, True]}, assgnVars={"x": "load"})
+    assert equation.expression is None and fragment in equation.refused
+    assert len(notes) == 1
+
+
+@pytest.mark.parametrize("attrs, fragment", [
+    ({"expression": "x*2", "assgnVars": ["x"]}, "are not stored as this reader knows them"),
+    ({"expression": "x*2", "assgnVars": {"x": "pos1"}, "distance_atoms": [1, 2]},
+     "a distance or angle between atoms"),
+], ids=["bindings-not-a-dict", "a-distance"])
+def test_a_dependent_pseudo_variable_that_cannot_be_read_refuses_its_equation(
+        tmp_path, monkeypatch, attrs, fragment):
+    equation, _ = _one_equation(
+        tmp_path, monkeypatch, expression="a*x", depVar="PV",
+        freeVars={"a": ["a", 1.0, True]}, assgnVars={"x": "load"},
+        pseudo={"PV": _expression_obj(monkeypatch, **attrs)})
+    assert equation.expression is None
+    assert "pseudo-variable 'PV'" in equation.refused and fragment in equation.refused
+
+
+@pytest.mark.parametrize("free, bound, fragment", [
+    # one GSAS-II variable under two labels would come back as two
+    ({"a": ["a", 1.0, True], "b": ["alpha", 2e-3, True], "c": ["alpha", 2e-3, True]},
+     {"x": "load"}, "labels 'b' and 'c' are one variable, 'alpha'"),
+    ({"a": ["a", 1.0, True], "b": ["b", 1.0, True], "c": ["c", 1.0, True], "x": ["x", 1.0, True]},
+     {"x": "load"}, "label 'x' is both a variable it fits and a column it reads"),
+    ({"a": ["a", 1.0, True], "b": ["b", 1.0, True], "c": ["c", 1.0, True], "k": ["k", 1.0, True]},
+     {"x": "load"}, "variable 'k', which its text does not use"),
+], ids=["one-variable-two-labels", "fitted-and-read", "unused"])
+def test_an_equation_fit_trajectory_would_misread_or_refuse_is_refused(
+        tmp_path, monkeypatch, free, bound, fragment):
+    equation, notes = _one_equation(tmp_path, monkeypatch, expression="a*(1 + b*x) + c*x**2",
+                                    freeVars=free, assgnVars=bound)
+    assert equation.expression is None and fragment in equation.refused
+    assert any(fragment in line for line in notes)
+
+
+def test_two_labels_of_one_held_variable_are_two_constants(tmp_path, monkeypatch):
+    equation, _ = _one_equation(
+        tmp_path, monkeypatch, expression="a*(1 + b*x) + c*x**2", assgnVars={"x": "load"},
+        freeVars={"a": ["a", 1.0, True], "b": ["alpha", 2e-3, False],
+                  "c": ["alpha", 2e-3, False]})
+    assert equation.refused is None
+
+
+def test_a_column_that_is_a_pseudo_variable_is_named_with_its_equation(tmp_path, monkeypatch):
+    """The label reads values GSAS-II computes, so the caller has to be told what
+    they are: here the file's own temperature column is in Celsius."""
+    kelvin = _expression_obj(monkeypatch, expression="t+273.15", assgnVars={"t": "Temperature"})
+    equation, notes = _one_equation(
+        tmp_path, monkeypatch, expression="a + k*x", assgnVars={"x": "Tkelvin"},
+        freeVars={"a": ["a", 1.0, True], "k": ["k", 0.0, True]}, pseudo={"Tkelvin": kelvin})
+    assert equation.refused is None and equation.bindings == {"x": "Tkelvin"}
+    (line,) = notes
+    assert "'x'" in line and "'Tkelvin'" in line and "'t+273.15'" in line
+    assert "'Temperature'" in line
+
+
 def test_a_project_with_no_stored_equation_reads_none(tmp_path, monkeypatch):
     model = read_gsas2_gpx(_write_gpx(
         tmp_path / "none.gpx", _sequential_project(monkeypatch, item="Sequential results")))

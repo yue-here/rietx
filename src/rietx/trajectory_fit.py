@@ -39,7 +39,7 @@ from typing import Literal
 import numpy as np
 
 from ._nearmiss import check_choice, did_you_mean
-from .params.expression import RESERVED, Expression
+from .params.expression import CONSTANTS, RESERVED, Expression
 from .schemas.common import Parameter
 from .schemas.parametric import CoordinateTable
 from .schemas.sequential import (
@@ -48,6 +48,7 @@ from .schemas.sequential import (
     TrajectorySkip,
     TrajectoryVariable,
     _rejected,
+    _unservable,
 )
 
 #: the name the series axis takes in an equation when no coordinate table is passed
@@ -82,13 +83,16 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
     :meth:`SeriesResult.resolve_trajectory` takes, ``qpa.<phase>`` included,
     bar a step path (:attr:`SeriesResult.relative_paths`), whose values are
     displacements from where each fit began, and an angle path
-    (:attr:`SeriesResult.angle_paths`), whose values wrap at a turn.
+    (:attr:`SeriesResult.angle_paths`, :attr:`SeriesResult.dihedral_paths`),
+    whose values wrap at a turn.  ``qpa.<phase>`` is in percent, as
+    :meth:`SeriesResult.qpa_trajectory` gives it.
 
     Raises ``ValueError`` naming the cause: an unknown name in the
     expression, a variable that shadows a column or is never used, no free
     variable, fewer usable points than free variables, a pattern with no
-    value for a coordinate the expression uses, or an equation that is not
-    finite at its start.  A malformed expression raises
+    value for a coordinate the expression uses, an equation that is not finite
+    at its start, or one whose derivative stops being finite on the way.  A
+    malformed expression raises
     :class:`~rietx.params.expression.ExpressionError`.
     """
     if not isinstance(series, SeriesResult):
@@ -98,7 +102,9 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
                         "a position (SeriesResult.relative_paths); fit the coordinate "
                         "rows it drives"),
                        (read.angle_paths, "an angle, whose values wrap at a turn "
-                        "(SeriesResult.angle_paths)")):
+                        "(SeriesResult.angle_paths)"),
+                       (read.dihedral_paths, "an angle, whose values wrap at a turn "
+                        "(SeriesResult.dihedral_paths)")):
         if path in (paths or ()):
             raise ValueError(f"{path!r} is {why}")
     expr = Expression(expression)
@@ -108,10 +114,8 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
 
     traj = read.resolve_trajectory(path)
     if not traj.value:
-        hint = did_you_mean(path, read.paths())
-        raise ValueError(
-            f"{path!r} has no point in the {which} chain's trajectory"
-            + (f"; {hint}" if hint else "; list the paths with series.paths()"))
+        hint = None if read.is_derived_path(path) else did_you_mean(path, read.paths())
+        raise ValueError(_unservable(read, path) + (f"; {hint}" if hint else ""))
     points: list[tuple[int, float, float]] = []
     skipped: list[TrajectorySkip] = []
     for value, esd, pos, label in zip(traj.value, traj.stderr, traj.positions,
@@ -141,8 +145,9 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
     if len(points) < len(varied):
         raise ValueError(
             f"{len(points)} usable point(s) of {path!r} for {len(varied)} free "
-            f"variable(s) ({len(skipped)} left out: quarantined or with no esd); "
-            "free fewer variables")
+            "variable(s)" + (f", {len(skipped)} left out "
+                             f"({', '.join(sorted({s.reason for s in skipped}))})"
+                             if skipped else "") + "; free fewer variables")
 
     positions = [pos for pos, _, _ in points]
     y = np.array([v for _, v, _ in points], dtype=np.float64)
@@ -163,26 +168,58 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
         return env, np.broadcast_to(np.asarray(expr.evaluate(env), dtype=np.float64),
                                     y.shape)
 
+    def at(row: int, theta: np.ndarray) -> str:
+        """Which point ``row`` is, its coordinates and the variables there."""
+        entry = read.entries[positions[row]]
+        coords = ", ".join(f"{n} = {bindings[n][row]:g}" for n in expr.names if n in columns)
+        values = ", ".join(f"{n} = {t:g}" for n, t in zip(varied, theta, strict=True))
+        return (f"at pattern {positions[row]} ({entry.label!r}), "
+                + (f"where {coords}, " if coords else "") + f"with {values}")
+
     def residual(theta: np.ndarray) -> np.ndarray:
         return (evaluate(theta)[1] - y) / sig
 
     def jacobian(theta: np.ndarray) -> np.ndarray:
         env, _ = evaluate(theta)
         _, partials = expr.gradient(env, varied)
-        return np.column_stack([np.broadcast_to(d, y.shape) for d in partials]) / sig[:, None]
+        jac = np.column_stack([np.broadcast_to(d, y.shape) for d in partials]) / sig[:, None]
+        # the solver would stop on numpy's own message, which names nothing
+        bad = np.argwhere(~np.isfinite(jac))
+        if len(bad):
+            row, col = (int(i) for i in bad[0])
+            raise ValueError(
+                f"{expression!r} has no finite derivative in {varied[col]!r} "
+                f"{at(row, theta)}; start the variables elsewhere or bound them away "
+                "from there (min, max), or, where the coordinate is the cause, as in "
+                "x^n at x = 0, fit against another coordinate")
+        return jac
 
     start = residual(x0)
     if not np.all(np.isfinite(start)):
-        bad = positions[int(np.flatnonzero(~np.isfinite(start))[0])]
+        row = int(np.flatnonzero(~np.isfinite(start))[0])
         raise ValueError(
-            f"{expression!r} is not finite at its start at pattern {bad} "
-            f"({read.entries[bad].label!r}); start the variables where it is")
+            f"{expression!r} is not finite at its start {at(row, x0)}; choose starts "
+            "that make it finite, or, where the coordinate is the cause, as in 1/x at "
+            "x = 0, fit against another coordinate")
 
     from scipy.optimize import least_squares
 
-    solution = least_squares(residual, x0, jac=jacobian, bounds=(lo, hi),
-                             method="trf", x_scale="jac")
-    theta = np.asarray(solution.x, dtype=np.float64)
+    # Solved for each variable's distance from its start in its own esd there
+    # (the one it has with the others held).  scipy's gradient and step stops
+    # compare absolute numbers, so in the variables' own units a pressure in Pa
+    # stopped on its start where the same fit in GPa moved 10 esds.
+    norms = np.linalg.norm(jacobian(x0), axis=0)
+    scale = 1.0 / np.where(norms > 0.0, norms, 1.0)
+
+    def moved(u: np.ndarray) -> np.ndarray:
+        return np.clip(x0 + scale * u, lo, hi)
+
+    solution = least_squares(lambda u: residual(moved(u)), np.zeros(len(varied)),
+                             jac=lambda u: jacobian(moved(u)) * scale,
+                             bounds=((lo - x0) / scale, (hi - x0) / scale),
+                             method="trf", x_scale="jac",
+                             ftol=1e-12, xtol=1e-12, gtol=1e-8)
+    theta = moved(np.asarray(solution.x, dtype=np.float64))
     resid = residual(theta)
     jac = jacobian(theta)
     chi2 = float(resid @ resid)
@@ -284,6 +321,11 @@ def _columns(read: SeriesResult, coordinates: CoordinateTable | None
 def _check_names(expr: Expression, variables: dict[str, Parameter],
                  columns: dict[str, list[float | None]]) -> None:
     """Refuse a name the expression cannot bind, or a variable it cannot use."""
+    for name in columns:
+        if name in CONSTANTS:
+            raise ValueError(
+                f"coordinate {name!r} has the name of a constant of the expression "
+                "grammar, which reads the number and not the column; rename it")
     for name, param in variables.items():
         if not isinstance(param, Parameter):
             raise ValueError(f"variable {name!r} is a {type(param).__name__}: declare "
@@ -316,9 +358,10 @@ def _column_values(name: str, column: list[float | None], positions: list[int],
     for k, pos in enumerate(positions):
         entry = read.entries[pos]
         v = column[entry.index] if entry.index < len(column) else None
-        if v is None:
+        if v is None or not math.isfinite(v):
+            has = "no value" if v is None else f"the value {v}"
             raise ValueError(
-                f"pattern {entry.index} ({entry.label!r}) has no value for "
+                f"pattern {entry.index} ({entry.label!r}) has {has} for "
                 f"coordinate {name!r}, which the expression uses; give it one")
         out[k] = float(v)
     return out

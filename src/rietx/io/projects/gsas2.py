@@ -840,7 +840,7 @@ def _float(value: Any) -> float | None:
     """A stored number as a plain float, or ``None`` where it is not one."""
     try:
         return float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -1431,8 +1431,8 @@ def lower_gsas2_expression(text: str, names: set[str]) -> tuple[str, tuple[str, 
     line each.  Raises :class:`ValueError` naming the first construct
     :data:`GSAS2_EXPRESSION_REWRITES` does not carry: an unknown function,
     python's ``^`` (exclusive or), a conditional, an attribute such as
-    ``np.exp``, a name the equation does not bind, or a label that is a
-    reserved word of the grammar.
+    ``np.exp``, a name the equation does not bind, a label that is a reserved
+    word of the grammar, or a text nested too deeply to read.
     """
     from ...params.expression import (
         RESERVED,
@@ -1449,6 +1449,8 @@ def lower_gsas2_expression(text: str, names: set[str]) -> tuple[str, tuple[str, 
         tree = ast.parse(text.strip(), mode="eval")
     except SyntaxError as exc:
         raise ValueError(f"it is not python syntax ({exc.msg})") from exc
+    except (RecursionError, MemoryError):
+        raise ValueError("it is nested too deeply to read") from None
     functions = _functions()
     rewrites: list[str] = []
 
@@ -1456,9 +1458,13 @@ def lower_gsas2_expression(text: str, names: set[str]) -> tuple[str, tuple[str, 
     # the parentheses its precedence needs and nests no deeper than python's.
     def walk(node: ast.AST):
         if isinstance(node, ast.Constant) and type(node.value) in (int, float):
-            if not math.isfinite(node.value):
-                raise _Unlowerable(f"it holds the number {node.value!r}, which is not finite")
-            return Num(float(node.value))
+            try:
+                value = float(node.value)
+            except OverflowError:
+                raise _Unlowerable("it holds an integer too large for a float") from None
+            if not math.isfinite(value):
+                raise _Unlowerable(f"it holds the number {value!r}, which is not finite")
+            return Num(value)
         if isinstance(node, ast.Name):
             if node.id in names:
                 return Name(node.id)
@@ -1507,11 +1513,15 @@ def lower_gsas2_expression(text: str, names: set[str]) -> tuple[str, tuple[str, 
         lowered = Expression(to_text(walk(tree.body))).to_text()
     except _Unlowerable as exc:
         raise ValueError(str(exc)) from None
+    except RecursionError:
+        raise ValueError("it is nested too deeply to read") from None
     return lowered, tuple(dict.fromkeys(rewrites))
 
 
 def _sequential_equation(source: str, stored: Any, pseudo: dict) -> Gsas2SequentialEquation:
     """One stored equation, lowered onto the grammar or refused by name."""
+    from ...params.expression import Expression
+
     text = str(getattr(stored, "expression", "") or "")
     blank = Gsas2SequentialEquation(source=source, text=text, expression=None)
     if not isinstance(stored, ExpressionObj):
@@ -1539,11 +1549,21 @@ def _sequential_equation(source: str, stored: Any, pseudo: dict) -> Gsas2Sequent
     dependent = getattr(stored, "depVar", None)
     found = {"variables": variables, "names": names, "bindings": bindings,
              "dependent": dependent if isinstance(dependent, str) else None}
+    misread = _misread_labels(variables, names, bindings)
+    if misread:
+        return _refused(Gsas2SequentialEquation(source=source, text=text, expression=None,
+                                                **found), misread)
     try:
         expression, rewrites = lower_gsas2_expression(text, set(variables) | set(bindings))
     except ValueError as exc:
         return _refused(Gsas2SequentialEquation(source=source, text=text, expression=None,
                                                 **found), str(exc))
+    used = Expression(expression).names
+    idle = [label for label in variables if label not in used]
+    if idle:
+        return _refused(Gsas2SequentialEquation(source=source, text=text, expression=None,
+                                                **found),
+                        f"it stores the variable {idle[0]!r}, which its text does not use")
     if not isinstance(dependent, str):
         return _refused(Gsas2SequentialEquation(source=source, text=text, expression=None,
                                                 **found),
@@ -1554,20 +1574,71 @@ def _sequential_equation(source: str, stored: Any, pseudo: dict) -> Gsas2Sequent
     if pv is None:
         return out
     pv_text = str(getattr(pv, "expression", "") or "")
-    pv_bound = {str(k): str(v) for k, v in (getattr(pv, "assgnVars", None) or {}).items()}
+    pv_bound = _bound_columns(pv)
     try:
+        if getattr(pv, "distance_atoms", None) or getattr(pv, "distance_dict", None):
+            raise ValueError("it is a distance or angle between atoms, which GSAS-II "
+                             "computes from the structure")
+        if pv_bound is None:
+            raise ValueError("its variables are not stored as this reader knows them")
         if getattr(pv, "freeVars", None):
             raise ValueError("it fits variables of its own")
         pv_expression, pv_rewrites = lower_gsas2_expression(pv_text, set(pv_bound))
     except ValueError as exc:
         return _refused(Gsas2SequentialEquation(
             source=source, text=text, expression=None, dependent_text=pv_text,
-            dependent_bindings=pv_bound, **found),
+            dependent_bindings=pv_bound or {}, **found),
             f"its dependent is the pseudo-variable {dependent!r}, and {exc}")
     return Gsas2SequentialEquation(
         source=source, text=text, expression=expression, dependent_text=pv_text,
         dependent_expression=pv_expression, dependent_bindings=pv_bound,
         rewrites=tuple(dict.fromkeys(rewrites + pv_rewrites)), **found)
+
+
+def _bound_columns(stored: Any) -> dict[str, str] | None:
+    """A stored expression's labels and the column each reads; ``None`` where
+    they are not stored as a mapping."""
+    bound = getattr(stored, "assgnVars", None) or {}
+    return {str(k): str(v) for k, v in bound.items()} if isinstance(bound, dict) else None
+
+
+def _misread_labels(variables: dict[str, Parameter], names: dict[str, str],
+                    bindings: dict[str, str]) -> str | None:
+    """Why an equation's labels cannot be variables of their own, or ``None``.
+
+    GSAS-II keys a variable by its name, so two labels of one fitted name are
+    one variable, where :func:`rietx.fit_trajectory` would fit two.  Labels of
+    a name the equation holds are constants either way."""
+    both = sorted(set(variables) & set(bindings))
+    if both:
+        return f"its label {both[0]!r} is both a variable it fits and a column it reads"
+    labels: dict[str, list[str]] = {}
+    for label, name in names.items():
+        labels.setdefault(name, []).append(label)
+    for name, same in labels.items():
+        if len(same) > 1 and any(variables[label].vary for label in same):
+            return (f"its labels {' and '.join(map(repr, same))} are one variable, {name!r}, "
+                    "which GSAS-II fits as one; write one label for it")
+    return None
+
+
+def _pseudo_columns(equation: Gsas2SequentialEquation, payload: dict) -> list[str]:
+    """One line per label of ``equation`` whose column is a pseudo-variable,
+    with that column's own equation: its values are GSAS-II's to compute."""
+    pseudo = payload.get("SeqPseudoVars") or {}
+    if equation.refused or not isinstance(pseudo, dict):
+        return []
+    lines = []
+    for label, column in (*equation.bindings.items(), *equation.dependent_bindings.items()):
+        if column in pseudo:
+            text = str(getattr(pseudo[column], "expression", "") or "")
+            reads = _bound_columns(pseudo[column]) or {}
+            lines.append(
+                f"the equation {equation.text!r} reads {label!r} from the pseudo-variable "
+                f"{column!r}, which GSAS-II computes as {text!r}"
+                + (f" ({', '.join(f'{k} is {v!r}' for k, v in reads.items())})" if reads else "")
+                + f"; give {label!r} those values.")
+    return lines
 
 
 def _refused(equation: Gsas2SequentialEquation, why: str) -> Gsas2SequentialEquation:
@@ -1692,6 +1763,7 @@ def read_gsas2_gpx(path: str | Path, *,
                     reported.append(
                         f"the equation {equation.text!r} stored in {label!r} is not "
                         f"read into rietx's grammar: {equation.refused}.")
+                reported.extend(_pseudo_columns(equation, payload))
             for name, texts in _shared_names(read).items():
                 reported.append(
                     f"the equations {', '.join(map(repr, texts))} stored in {label!r} "
