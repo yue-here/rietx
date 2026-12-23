@@ -205,6 +205,24 @@ def test_snap_is_reported_with_site_shift_and_multiplicity() -> None:
     assert "multiplicity 18" in d.message  # what it bought
 
 
+def test_a_long_snap_list_is_cut_in_the_message_and_whole_in_where() -> None:
+    """``_SNAP_MESSAGE_SITES``: the message names the first four sites and counts
+    the rest, ``where`` carries every one, and the largest shift is taken over
+    all of them, the unnamed fifth included."""
+    sg = get_spacegroup("P m -3 m")
+    offs = [1e-5, 2e-5, 1e-5, 2e-5, 4e-5]
+    sites = [(f"X{k}", (0.1 + 0.05 * k, 0.5 + off, 0.5))
+             for k, off in enumerate(offs)]
+    [four] = snap_diagnostics(sg, sites[:4], source="phase 'p'", prefix="phases.0")
+    assert "more" not in four.message and "X3" in four.message
+
+    [d] = snap_diagnostics(sg, sites, source="phase 'p'", prefix="phases.0")
+    assert d.where == [f"phases.0.atoms.{k}" for k in range(5)]
+    assert d.message.startswith("5 site(s)")
+    assert "X3" in d.message and "X4" not in d.message and ", and 1 more" in d.message
+    assert "The largest shift is 4.00e-05" in d.message
+
+
 def test_a_structure_already_on_its_positions_says_nothing() -> None:
     sg = get_spacegroup("R -3 m:H")
     assert snap_diagnostics(sg, [("B", (R3M_X, 2 * R3M_X, R3M_Z))],

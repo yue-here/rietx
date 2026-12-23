@@ -27,6 +27,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+import rietx as rx
 from rietx import Instrument, PatternData, fit_peaks, pick_peaks
 from rietx.crystallography.lattice import d_spacings
 from rietx.indexing.diagnostics import peak_diagnostics
@@ -719,6 +720,111 @@ def test_contamination_line_is_flagged_not_subtracted():
     assert all(not p.usable for p in ghosts)
     assert ghosts[0] not in peaks.usable()
     assert "PEAK_CONTAMINATION_LINE" in {d.code for d in peaks.diagnostics}
+
+
+@pytest.fixture(scope="module")
+def leaking():
+    """CPD fluorite with a Kβ image of the whole pattern at 12 %."""
+    from tests.test_acceptance_qpa_roundrobin import DATA as QARR
+    from tests.test_background_auto import _dope_ghost
+
+    path = QARR / "fluorite.prn"
+    if not path.exists():
+        pytest.skip("IUCr QPA round-robin dataset not present")
+    doped, _ = _dope_ghost(rx.read_pattern(path), 1.54056, 1.3922340, height=0.12)
+    return doped, rx.Instrument.bragg_brentano(radiation="CuKa")
+
+
+def _contamination(diagnostics):
+    return [d for d in diagnostics if d.code == "PEAK_CONTAMINATION_LINE"]
+
+
+def _cubic():
+    from rietx.indexing import SearchSpec
+    # a small box round fluorite (163 Å³): the claims here are about the lines
+    return SearchSpec(systems=("cubic",), centrings={"cubic": ("F",)},
+                      max_volume=200.0)
+
+
+def test_the_left_out_lines_come_with_evidence_and_the_way_back(leaking):
+    """An agent reading only the output can say which lines went, on what
+    evidence, and which call keeps them (Yue, 2026-12-22, WP-2007)."""
+    data, instrument = leaking
+    peaks = pick_peaks(data, instrument)
+    ghosts = [p for p in peaks.peaks if "ghost_kbeta" in p.flags]
+    assert len(ghosts) >= 5
+    (d,) = _contamination(peaks.diagnostics)
+    assert len(d.where) == len(ghosts)
+    assert all("Kβ copy of" in w and "of its intensity" in w for w in d.where)
+    assert "strongest reflections searched carry one" in d.message
+    assert "flag_contamination=False" in d.suggestion
+    assert "kbeta = 'monochromator'" in d.suggestion
+
+    result = rx.index_pattern(data=data, instrument=instrument, spec=_cubic(),
+                              validate=False)
+    assert _contamination(result.diagnostics) == [d]
+
+
+def test_flag_contamination_false_keeps_every_line_on_every_entry_point(leaking):
+    data, instrument = leaking
+    kept = pick_peaks(data, instrument, flag_contamination=False)
+    assert not _contamination(kept.diagnostics)
+    flagged = pick_peaks(data, instrument)
+    assert len(kept.usable()) > len(flagged.usable())
+
+    named = [p.two_theta for p in flagged.usable()]
+    named += [p.two_theta for p in flagged.peaks if "ghost_kbeta" in p.flags]
+    assert _contamination(rx.fit_peaks(data, instrument, named).diagnostics)
+    assert not _contamination(rx.fit_peaks(
+        data, instrument, named, flag_contamination=False).diagnostics)
+
+    result = rx.index_pattern(data=data, instrument=instrument, spec=_cubic(),
+                              engines=["dichotomy"], validate=False,
+                              flag_contamination=False)
+    assert not _contamination(result.diagnostics)
+    assert result.candidates[0].n_lines == len(kept.usable())
+
+    mono = instrument.model_copy(deep=True)
+    mono.source.kbeta = "monochromator"
+    assert not _contamination(pick_peaks(data, mono).diagnostics)
+    # the declaration reaches a pick and never a list already picked, so the
+    # suggestion says to pick again
+    stale = rx.index_pattern(flagged, data=data, instrument=mono, spec=_cubic(),
+                             engines=["dichotomy"], validate=False)
+    (d,) = _contamination(stale.diagnostics)
+    assert "pick the peaks again" in d.suggestion
+
+
+def test_the_switch_beside_a_picked_list_is_refused(leaking):
+    """The likeliest misuse: the list already carries the choice."""
+    data, instrument = leaking
+    peaks = pick_peaks(data, instrument)
+    with pytest.raises(ValueError, match=r"pick_peaks\(data, instrument, "
+                                         r"flag_contamination=False\)"):
+        rx.index_pattern(peaks, flag_contamination=False)
+
+
+def test_a_line_flagged_with_no_parent_is_named_by_its_position():
+    """An edited list, or a hand flag, has no matching copy to quote."""
+    from rietx.indexing.diagnostics import contamination_diagnostics
+
+    peaks = rx.PeakList.from_positions([21.07, 26.22, 27.22], 1.5406)
+    peaks.peaks[1].flags.append("ghost_kbeta")
+    (d,) = contamination_diagnostics(peaks)
+    assert len(d.where) == 1 and "26.2200" in d.where[0]
+    assert "Kβ copy" in d.where[0] and "copy of" not in d.where[0]
+
+
+def test_a_line_that_copies_two_reflections_is_counted_once():
+    """One line can sit at one parent's Kβ position and another's W Lα one."""
+    from rietx.indexing.diagnostics import contamination_diagnostics
+
+    peaks = rx.PeakList.from_positions([21.07, 26.22, 27.22], 1.5406)
+    peaks.peaks[1].flags += ["ghost_kbeta", "ghost_tungsten"]
+    (d,) = contamination_diagnostics(peaks)
+    assert len(peaks.peaks) - len(peaks.usable()) == 1
+    assert d.message.startswith("1 line(s) are left out")
+    assert len(d.where) == 2, "each copy keeps its own evidence"
 
 
 def test_unmodelled_axial_asymmetry_is_flagged():

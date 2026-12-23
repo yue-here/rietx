@@ -379,9 +379,24 @@
   function expectOpen(): () => void {
     measureOpen = true;
     measuring = undefined;
+    awaited = true;
     return () => {
       if (measuring === undefined) measureOpen = false;
+      arrive();
     };
+  }
+
+  /** An open is on its way, and the next project's newest run frame, kept until
+   *  `opened` publishes the project. Handed on at once, the frame's head made
+   *  the panels load the next project, which `opened` then started over: the
+   *  tables drew, went back to "Loading the table…" and drew again (WP-2378). */
+  let awaited = false;
+  let keptFrame: (() => void) | null = null;
+  function arrive() {
+    awaited = false;
+    const take = keptFrame;
+    keptFrame = null;
+    take?.();
   }
 
   function takeTable(need: number, fitted: number) {
@@ -1224,12 +1239,19 @@
    *  tab and workflow choices, the refine choice, the Console. */
   async function opened(doc: any) {
     aimAt(doc);
-    // after the edits are kept, so a pending value is saved for the project
-    // it was typed in before its panel goes
-    await leaveEdits();
-    // the next project's fit is read before anything is published, so the
-    // keyed graphs mount on it in the same flush and fetch their curves once
-    const fit = await readResult();
+    awaited = true; // New project comes straight here, with no `expectOpen`
+    let fit: any;
+    try {
+      // after the edits are kept, so a pending value is saved for the project
+      // it was typed in before its panel goes
+      await leaveEdits();
+      // the next project's fit is read before anything is published, so the
+      // keyed graphs mount on it in the same flush and fetch their curves once
+      fit = await readResult();
+    } catch (error) {
+      arrive();
+      throw error;
+    }
     // the script is this project's session: another project's calls are not
     calls = [];
     // the peak list is the project's (`peaks.json`): another project's rows,
@@ -1275,6 +1297,7 @@
     undoTick += 1;
     result = fit;
     plotKey += 1;
+    arrive();
     openError = "";
     newOpen = false;
     const free = await freeCount();
@@ -1462,17 +1485,21 @@
    *  the edit, so a refused apply brings that tab, and the model panel,
    *  forward. The result is not refetched: a `set_values` keeps the last fit
    *  (today's `App.svelte:moved` says why). */
+  let applyRun: Promise<boolean> = Promise.resolve(true);
   async function applyPending(): Promise<boolean> {
     // a second Apply or ⌘⏎ while one is in flight would find each panel
-    // mid-apply, read that as a refusal and pull its tab forward
-    if (applying) return false;
+    // mid-apply, read that as a refusal and pull its tab forward. It waits, then
+    // applies what is still pending: a press dropped there did nothing and said
+    // nothing (WP-2378)
+    while (applying) if (!(await applyRun)) return false;
+    if (!touched) return true;
+    if (busy || invalid) return false;
     applying = true;
-    try {
-      return await applyAll();
-    } finally {
+    applyRun = applyAll().finally(() => {
       applying = false;
       settleUndo();
-    }
+    });
+    return applyRun;
   }
 
   async function applyAll(): Promise<boolean> {
@@ -1542,6 +1569,14 @@
     }
   }
 
+  /** Whether another project was asked for while a run waited for its edits to
+   *  apply. The run would go to that project, so it is dropped, and said. */
+  function leftFor(path: string): boolean {
+    if (!awaited && project?.path === path) return false;
+    say("refusal", "not run: another project was opened before the edits had applied");
+    return true;
+  }
+
   /** The Plan tab's Run this stage and the `.` key: the stage as it stands on
    *  screen, from where the model stands. The Text, Parameters and slider
    *  edits waiting in the bar are applied first, as Refine applies them; the plan's
@@ -1549,7 +1584,9 @@
   async function runStage(stage: any, echo: string) {
     if (refining || busy || noPhases || invalid || !project) return;
     refining = true;
+    const path = project.path;
     try {
+      while (applying) if (!(await applyRun)) return;
       if (!(await applyText())) return;
       if (pendingTouched + sliderTouched) {
         if (!(await paramsPanel?.apply())) {
@@ -1563,6 +1600,7 @@
           return;
         }
       }
+      if (leftFor(path)) return;
       await startRun({ kind: "stage", stage }, echo, stageScript(stage));
     } catch (error) {
       say("refusal", `refused: ${(error as Error).message}`);
@@ -1578,8 +1616,12 @@
   async function refine(choice?: RefineChoice) {
     if (refining || busy || noPhases || invalid || !project) return;
     refining = true;
+    const path = project.path;
     try {
-      if (touched && !(await applyPending())) return;
+      if (touched) {
+        if (!(await applyPending())) return;
+        if (leftFor(path)) return;
+      }
       if ((choice ?? refineMode) === "staged") {
         await startRun({ kind: "fit" }, "p.fit()");
       } else {
@@ -2227,7 +2269,11 @@
         candidatesPanel?.event(event);
         seriesPanel?.event(event);
       },
-      (frame: RunState) => {
+      function onFrame(frame: RunState) {
+        if (awaited && run && frame.project !== run.project) {
+          keptFrame = () => onFrame(frame);
+          return;
+        }
         run = frame;
         if (frame.watch) return void catchUp();
         // a run just ended, keyed on its outcome rather than on having seen a
