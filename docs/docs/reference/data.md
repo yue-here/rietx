@@ -304,6 +304,7 @@ Every fit names both in the finding `STANDARD_WIDTH_HELD`.
 
 A copy written to JSON before the structure meets an instrument loses the size, and the call warns.
 A new wavelength, as from `Refinement.edit`, writes the size again unless you have set or freed it.
+`JointRefinement.set_values` does not, so after a new wavelength build the `JointRefinement` again.
 A project reopened from disk keeps the size as written and no longer names it.
 
 SRM 640g and 676a state neither size nor strain.
