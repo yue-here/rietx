@@ -388,7 +388,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "pattern, so no fit can measure the two apart. Set it from the instrument "
             "and it stays held. Left at 0, no slit height is declared, and the "
             "`lab_calibrate` and `lab_bragg_brentano` plans tie it to `axial_sl` and "
-            "refine one number. "
+            "refine one number. An instrument taken from such a fit carries the fitted "
+            "value here, and a new fit reads it as one you set: put it back to 0 to tie "
+            "the pair again. "
             "One ratio alone still smears the peaks. Only both at zero switch the "
             "asymmetry off. "
             "With both at zero and either refined, the peaks are computed with windows "
@@ -2974,9 +2976,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "parameter being right. Where the data do not move their difference at "
             "all, neither has an esd. Fix one at an independently known value and refine "
             "the other, or free them in separate stages. A wider range or a second "
-            "pattern can separate them. The two axial-divergence ratios are the "
-            "exception: swapping them gives the same pattern, so no data separate them. "
-            "Fix `axial_hl` at the slit's value, or tie the two."
+            "pattern can separate them. The two axial-divergence ratios are an "
+            "exception: swapping them gives the same pattern, so no data say which is "
+            "which. Fix `axial_hl` at the slit's value, or tie the two. A pair started "
+            "at one value also stays there, so refit from unequal values before you "
+            "tie them."
         ),
     ),
     "FLAT_DIRECTION_OMITTED": HelpEntry(
@@ -6411,8 +6415,8 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "`auto` ties the axial-divergence ratio H/L to S/L before this stage "
             "solves, so the pair refines as one number. It does so only where H/L is 0, "
             "which means no receiving-slit height is declared, and S/L refines in the "
-            "stage. A ratio you fixed, held or tied, or an H/L you set to a value or to "
-            "refine, stays as you left it. The tie stays after the stage, and "
+            "stage. A ratio you fixed, held or tied, or an H/L you set to a value, to "
+            "refine or to a tighter bound than S/L, stays as you left it. The tie stays after the stage, and "
             "`StageResult.tied` records it. `Refinement.untie` removes it. `False` "
             "makes no tie."
         ),

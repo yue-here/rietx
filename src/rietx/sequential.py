@@ -2038,8 +2038,8 @@ class SequentialRefinement:
         #: one, and ``carry``'s default ``["*"]`` would be a claim nothing kept
         #: (WP-1441).
         previous_vars: dict[str, float] = {}
-        #: whether that pattern's plan tied the axial pair itself, so the H/L
-        #: it hands over declares no slit height (WP-2012, ``_fit_one``)
+        #: whether that pattern ended with H/L tied to S/L, so the H/L it
+        #: hands over declares no slit height (WP-2012, ``_fit_one``)
         previous_axial_tied = False
         #: the last accepted pattern's carry source (``previous``, moments
         #: floored) and variables, where a cold rung's held paths read their
@@ -2295,8 +2295,12 @@ class SequentialRefinement:
                      for r in entry.magnetic])
                 pending_floor = [to_series.get(p, p) for p in floored_own]
                 previous = (carried, models[k][1])
-                previous_axial_tied = any(AXIAL_PATHS[1] in (s.tied or {})
-                                          for s in best.stages)
+                # the register, never ``StageResult.tied``: a kept Le Bail
+                # pass after the first found the tie standing and records none
+                axial_tie = best_ref._ties.get(AXIAL_PATHS[1])
+                previous_axial_tied = (
+                    axial_tie is not None and axial_tie.const == 0.0
+                    and list(axial_tie.terms) == [(AXIAL_PATHS[0], 1.0)])
                 previous_index = k
                 previous_gof = (entry.statistics.gof
                                 if entry.statistics is not None else None)
@@ -2363,9 +2367,9 @@ class SequentialRefinement:
                  previous_axial_tied: bool = False):
         """One pattern: warm the models from ``previous``, then run ``plan``.
 
-        ``previous_axial_tied`` says the fit ``previous`` came from tied H/L to
-        S/L itself (``Stage.tie_axial``), so the H/L it hands over is that
-        fit's S/L and declares no slit height.
+        ``previous_axial_tied`` says the fit ``previous`` came from ended with
+        H/L tied to S/L (``Stage.tie_axial``), so the H/L it hands over is
+        that fit's S/L and declares no slit height.
 
         ``hold_source`` and ``hold_vars`` are where a cold fit's held paths
         read their values (:func:`_keep_held_values`); ``None`` leaves each

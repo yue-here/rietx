@@ -4211,16 +4211,20 @@ ROWS: tuple[Row, ...] = (
                  "tau has no effect, so a start off zero lets the data weigh both."),
         approved="2026-10-21"),
     Row("rietx.schemas.results.StageResult.tied", "action", tier=2, ambiguity=1,
-        evidence=("GSAS-II refines one SH/L by default and its pypowder.for:146 passes SH/L/2 as "
-                  "both S/L and H/L, which is this tie; the FCJ weight is symmetric in the two "
-                  "(profiles/fcj.py), so no pattern can tell them apart. FullProf refines S_L and "
-                  "D_L as two. The gate is H/L at exactly 0, a slit of no height, which passes no "
-                  "signal; a fixed, held, tied or refining H/L is never written. Issue #1910's "
-                  "pre-registered run on three public kits: chi2_red held at 0 against tied, SRM "
-                  "660c 4.534 and 3.723, SRM 1976a 4.686 and 4.184, fluorapatite 2.563 and 2.481. "
-                  "Known failing case, from its synthetic controls: a true H/L under about a "
-                  "third of S/L fits better held at 0, and (S+H)/L tied is 8-22 esd off there "
-                  "with no code raised"),
+        evidence=("GSAS-II has one SH/L parameter and its pypowder.for:146 passes SH/L/2 as both "
+                  "S/L and H/L, which is this tie; the FCJ weight is symmetric in the two "
+                  "(profiles/fcj.py), so no pattern can say which is which. FullProf refines S_L "
+                  "and D_L as two. The gate is H/L at exactly 0, a slit of no height, which passes "
+                  "no signal; a fixed, held, tied or refining H/L, or one bounded more tightly "
+                  "than S/L, is never written. H/L held at 0 instead puts S/L sqrt(2) high (equal "
+                  "second moments, docs/docs/theory/profiles.md). SRM 660c, held at 0 against "
+                  "tied (WP-2012, 2026-12-23, Windows x86-64): under lab_bragg_brentano the cell "
+                  "is 4.156635 and 4.156687 against NIST's 4.156780, under lab_calibrate the zero "
+                  "is -0.0111(17) and -0.0080(13) against 0. Synthetic LaB6 made with S/L 0.025 "
+                  "and H/L 0.015: S/L + H/L 0.0309 and 0.0404 against 0.040, zero 0.0140(7) and "
+                  "0.0216(6) against 0.02. Known failing case, from issue #1910's synthetic "
+                  "controls: a true H/L under about a third of S/L fits better held at 0, and "
+                  "(S+H)/L tied is 8-22 esd off there with no code raised"),
         grounds=("Ruled by the maintainer 2026-11-30 on #1910: both lab presets tie S/L = H/L "
                  "where no slit height is declared, and hold a declared H/L."),
         approved="2026-11-30"),
@@ -10756,7 +10760,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.plan.StageSpec:tie_axial", "default", tier="caller", ambiguity=1, value=False,
         evidence=("opt-in: a stage ties the axial pair only where it says \"auto\"; the stages "
                   "that say it are the two lab presets' lines_axial and the report's "
-                  "refine_axial_asymmetry, whose act is StageResult.tied's row")),
+                  "refine_axial_asymmetry, whose act is StageResult.tied's row; strategy.refit._collapse, "
+                  "cherry_pick, predict_then_verify and solve_magnetic pass a declared value on, and resolve_plan reaches neither "
+                  "preset by default (read 2026-12-23)")),
     Row("rietx.schemas.plan.StageSpec:restraint_weight_scale", "default", tier=1, ambiguity=1, value=1.0,
         evidence=("arithmetic: c_w = 1 is the identity, every restraint at the σ its caller "
                   "declared (bit-identical to pre-WP-1074)")),
@@ -11738,7 +11744,10 @@ ROWS: tuple[Row, ...] = (
     Row("FLAT_DIRECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names holding one at a known value or staging them apart; "
                   "picks neither. For the axial pair it names holding H/L or the tie instead: "
-                  "the FCJ weight is symmetric in the two, so staging separates nothing")),
+                  "the FCJ weight is symmetric in the two, so staging cannot say which is which. A pair "
+                  "started equal stays equal (#2229: truth 0.05 and 0.01 from 0.03 and 0.03 ends "
+                  "at 0.0332 twice, from 0.035 and 0.025 at 0.0500 and 0.0100), so it asks for a "
+                  "refit from unequal values first")),
     Row("FLOOR_HIT.suggestion", "suggestion", value=1),
     Row("FULLPROF_MAGNETIC_PHASE_OMITTED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=('read both sites (fullprof.py:3730, :3743): names the one flag (leave '

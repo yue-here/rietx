@@ -6765,6 +6765,10 @@ class Refinement:
         node need no undoing — the table is local to the run and is committed
         only after a solve returns, so cancelling simply means neither happens.
 
+        A stage that **raises** takes back its axial tie too, token or not.
+        The tie has no node yet, and left standing it would refuse the
+        caller's own H/L and go unrecorded by the stage that next used it.
+
         The copies are taken only when a token is present. That used to mean an
         ordinary fit paid nothing, and since WP-1405 it means a fit that
         declined telemetry pays nothing: a recorded run gets a token whether or
@@ -6774,17 +6778,29 @@ class Refinement:
         three-stage synthetic fit and a 0.19 s bound over ten stages at 1024
         atoms, against a fit whose evaluations alone run to minutes.
         """
+        ties, applied = dict(self._ties), set(self._applied_ties)
+        axial_hl = self.instrument.geometry.axial_hl.value
+
+        def take_back_tie() -> None:
+            if AXIAL_PATHS[1] in self._ties and AXIAL_PATHS[1] not in ties:
+                self._ties, self._applied_ties = ties, applied
+                # the value the tie wrote would read as a declared slit height
+                self.instrument.geometry.axial_hl.value = axial_hl
+
         if cancel is None:
-            yield
+            try:
+                yield
+            except BaseException:
+                take_back_tie()
+                raise
             return
         saved = (self.structure.model_copy(deep=True),
-                 self.instrument.model_copy(deep=True), list(self._held),
-                 dict(self._ties), set(self._applied_ties))
+                 self.instrument.model_copy(deep=True), list(self._held))
         try:
             yield
         except RefinementCancelled as exc:
-            (self.structure, self.instrument, self._held,
-             self._ties, self._applied_ties) = saved
+            self.structure, self.instrument, self._held = saved
+            self._ties, self._applied_ties = ties, applied
             exc.stage = exc.stage or stage_name
             exc.completed_stages = list(completed)
             exc.node_id = self._head_id
@@ -6792,6 +6808,9 @@ class Refinement:
                 # the stage really did end, so it gets a stage_end — with no
                 # costs, because an abandoned stage has no outcome to report
                 stream.emit("stage_end", stage=exc.stage, status="cancelled")
+            raise
+        except BaseException:
+            take_back_tie()
             raise
 
     def _run_stage(self, stage: Stage, data: PatternData, mode: Mode,
@@ -10987,11 +11006,14 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
             where=list(finding.paths), value=finding.value,
             message=f"Flat direction: {finding}.",
             suggestion=(
-                "Swapping S/L and H/L gives the same pattern, so refine one "
-                "number. Fix H/L at the receiving slit's height over the "
-                "goniometer radius, or where the height is not known call "
-                f"ref.tie_equal({list(finding.paths)}). Do not quote either "
-                "as measured from this fit."
+                "Swapping S/L and H/L gives the same pattern, so freeing "
+                "them in different stages does not help. Fix H/L at the "
+                "receiving slit's height over the goniometer radius, or where "
+                "the height is not known call "
+                f"ref.tie_equal({list(finding.paths)}). If both started at one "
+                "value, first refit from unequal values: a pair started equal "
+                "stays equal, even where the data want two values. Do not "
+                "quote either as measured from this fit."
                 if axial else
                 "Fix one at an independently known value and refine "
                 "the other, or free them in different stages, and say "

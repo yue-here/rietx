@@ -310,7 +310,7 @@ A stage that reaches it ends with status `max_iter` and reports [`STAGE_MAX_ITER
 `Stage.tie_axial="auto"` ties the axial-divergence ratio H/L to S/L before the stage solves, so the pair refines as one number.
 Swapping the two ratios gives the same pattern, so no fit can measure them apart.
 The stage makes the tie only where `instrument.geometry.axial_hl` is 0, which declares no receiving slit, and S/L refines.
-A ratio you fixed, held or tied stays as you left it, and so does an H/L you set to a value or to refine.
+A ratio you fixed, held or tied stays as you left it, and so does an H/L you set to a value, to refine, or to a tighter bound than S/L.
 The `lines_axial` stage of `lab_bragg_brentano` and of `lab_calibrate` asks for it, and the default `False` ties nothing.
 The tie stays after the stage, in `parameters()` and in a second fit, until `Refinement.untie` removes it.
 

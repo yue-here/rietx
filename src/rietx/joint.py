@@ -2655,14 +2655,17 @@ class JointRefinement:
             # instruments and the declaration: it carries neither a Pawley
             # answer's intensities nor the caller's ties and variables, so
             # either would be dropped without a word and the shifts read
-            # against another model
+            # against another model.  The axial pair refined as one number is
+            # the exception: a plan makes that tie, and each refit makes it
+            # again (``_leave_one_out``, WP-2012)
             if mode == "pawley":
                 raise NotImplementedError(
                     "leave_one_out=True is not built for mode='pawley': each "
                     "refit is a Rietveld refit from the answer's structure and "
                     "does not carry the answer's intensities, so its shifts would "
                     "not be this fit's. Fit with leave_one_out=False")
-            own = sorted({*self.mtable.user_ties,
+            own = sorted({*(self.mtable.user_ties.keys()
+                            - self.mtable.axial_ties().keys()),
                           *(q for t in self.mtable.tables for q in t._paths
                             if q.startswith("vars."))})
             if own:
@@ -4547,6 +4550,21 @@ class JointRefinement:
             # else, so a row set to refine that the answer held (an unseen
             # phase's) does not refuse the refit (WP-2341)
             sub.mtable.write_settings(["*"], None)
+            # the answer's one-number axial pair, or H/L would stay put while
+            # its S/L moved (WP-2012); the dropped pattern's goes with it
+            ties = {}
+            for target, source in mt.axial_ties().items():
+                pair = []
+                for p in (target, source):
+                    if p.startswith("pattern."):
+                        _, h, rest = p.split(".", 2)
+                        p = (None if int(h) == drop
+                             else f"pattern.{index[int(h)]}.{rest}")
+                    pair.append(p)
+                if None not in pair:
+                    ties[pair[0]] = ([(pair[1], 1.0)], 0.0)
+            if ties:
+                sub.mtable.tie(ties)
             plan = RefinementPlan(stages=[Stage(
                 "leave_one_out", turn_on, max_iter=tof_banks.LEAVE_ONE_OUT_MAX_ITER)],
                 closing_window_tol=None)

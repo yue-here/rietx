@@ -573,7 +573,8 @@ def axial_tie_fits(table, *, carried_hl: float | None = None) -> bool:
     ruling of 2026-11-30).  The caller's own word on either ratio outranks the
     plan's.  A fixed, held or tied S/L does not refine.  An H/L the caller
     fixed, held, tied, set to refine or tied something else to is theirs, and
-    so is one whose bounds exclude S/L's value.
+    so is one bounded more tightly than S/L, which says the two differ and
+    which the tied value could leave.
 
     ``carried_hl`` is an H/L a warm start brought from a fit whose plan tied
     the pair (``sequential``).  It equals that fit's S/L and declares no slit,
@@ -592,7 +593,7 @@ def axial_tie_fits(table, *, carried_hl: float | None = None) -> bool:
     if any(src == hl.path for e in table.entries if e.tie is not None
            for src, _ in e.tie.terms):
         return False
-    return hl.lo <= sl.value <= hl.hi
+    return hl.lo <= sl.lo and sl.hi <= hl.hi
 
 
 #: How far outside the fitted range, in °2θ, a reflection is still generated

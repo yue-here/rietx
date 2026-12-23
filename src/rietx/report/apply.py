@@ -61,7 +61,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import get_args
 
-from ..schemas.plan import StageSpec
+from ..schemas.plan import StageSpec, TieAxial
 
 # ``How`` is defined beside ``ActionKind`` (WP-1106) so ``SuggestedAction`` can
 # carry it typed; the kind→How mapping stays here, in ``RECIPES``.
@@ -160,6 +160,16 @@ def recipe(kind: str) -> Recipe:
                        f"{sorted(RECIPES)}") from None
 
 
+def tie_axial_for(kind: ActionKind) -> TieAxial:
+    """The ``tie_axial`` a stage carrying out ``kind`` runs with (WP-2012).
+
+    Asked by :func:`stage_for` and by the trial
+    ``layer2.predict_then_verify`` runs, so the χ² change a trial measures is
+    the applied stage's.
+    """
+    return "auto" if kind == "refine_axial_asymmetry" else False
+
+
 def stage_for(action: SuggestedAction, *, prefix: str = "apply",
               max_iter: int = 100) -> StageSpec:
     """The one stage that carries ``action`` out.
@@ -176,8 +186,7 @@ def stage_for(action: SuggestedAction, *, prefix: str = "apply",
                          f"(how={recipe(action.kind).how})")
     return StageSpec(name=f"{prefix}:{action.kind}",
                      turn_on=list(action.parameter_paths), max_iter=max_iter,
-                     tie_axial=("auto" if action.kind == "refine_axial_asymmetry"
-                                else False))
+                     tie_axial=tie_axial_for(action.kind))
 
 
 def api_call(stage: StageSpec, *, plan=None) -> str:

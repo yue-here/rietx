@@ -13,6 +13,7 @@ import pytest
 import rietx as rx
 from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.refine import _guard_diagnostics
+from rietx.report import predict_then_verify
 from rietx.report.apply import stage_for
 from rietx.report.schemas import SuggestedAction
 from rietx.strategy.refit import _collapse
@@ -87,13 +88,18 @@ def _refine_hl(ref):
     ref.set_vary(HL, True)
 
 
+def _cap_hl(ref):
+    # S/L starts at 0.02, so the tied H/L could not be written back
+    ref.instrument.geometry.axial_hl.max = 0.015
+
+
 def _tie_hl(ref):
     ref.tie(HL, SL, scale=0.5)
 
 
 @pytest.mark.parametrize("say, hl_over_sl", [
     (_declared, None), (_equal, None), (_fix_hl, 0.0), (_hold_hl, 0.0),
-    (_refine_hl, None), (_tie_hl, 0.5)])
+    (_refine_hl, None), (_cap_hl, 0.0), (_tie_hl, 0.5)])
 def test_what_the_caller_said_about_h_over_l_stands(data, say, hl_over_sl):
     ref = _ref()
     say(ref)
@@ -155,6 +161,30 @@ def test_a_cancelled_stage_takes_its_tie_back(data):
     assert _rows(ref)[1].tie is None and ref.instrument.geometry.axial_hl.value == 0.0
 
 
+@pytest.mark.parametrize("token", [None, CancelToken()])
+def test_a_stage_that_raises_takes_its_tie_back(data, token):
+    """No node records the tie, so left standing it would refuse a caller's H/L."""
+    ref = _ref()
+    with pytest.raises(ValueError, match="points remain"):
+        ref.run_stage(data, _stage(), two_theta_limits=(15.0, 15.001),
+                      cancel=token, telemetry=False)
+    assert _rows(ref)[1].tie is None and _rows(ref)[1].value == 0.0
+    ref.set_values({HL: 0.015})
+
+
+def test_a_verify_trial_measures_the_stage_apply_runs(data):
+    ref = _ref()
+    before = ref.run_stage(data, rx.Stage("scale", ["phases.*.scale"]),
+                           telemetry=False).statistics.chi2
+    action = SuggestedAction(kind="refine_axial_asymmetry", parameter_paths=[SL],
+                             rationale="", confidence=0.5)
+    trial = predict_then_verify(ref, data, action)
+    assert _rows(ref)[1].tie is None
+    applied = ref.run_stage(data, stage_for(action).to_stage(), telemetry=False)
+    assert trial.observed_delta_chi2 == pytest.approx(
+        before - applied.statistics.chi2, rel=1e-6)
+
+
 def test_use_preset_ties_the_pair_a_flag_cannot(data):
     ref = _ref()
     assert HL in ref.use_preset("lab_bragg_brentano")
@@ -163,6 +193,18 @@ def test_use_preset_ties_the_pair_a_flag_cannot(data):
     _declared(declared)
     assert HL not in declared.use_preset("lab_bragg_brentano")
     assert _rows(declared)[1].tie is None
+
+
+def test_a_joint_use_preset_ties_the_patterns_with_no_height(data):
+    a, b = _ref(), _ref()
+    _declared(b)
+    joint = rx.JointRefinement(a.structure, [a.instrument, b.instrument])
+    changed = joint.use_preset("lab_bragg_brentano")
+    assert f"pattern.0.{HL}" in changed and f"pattern.1.{HL}" not in changed
+    joint.fit([data, data], telemetry=False)
+    first, second = (i.geometry for i in joint.fitted_instruments)
+    assert first.axial_hl.value == first.axial_sl.value != 0.0
+    assert second.axial_hl.value == 0.015
 
 
 @pytest.mark.parametrize("staged", [False, True])
@@ -174,6 +216,22 @@ def test_a_series_ties_every_pattern_and_reads_no_carried_height(data, staged):
     series = rx.SequentialRefinement(ref.structure, ref.instrument)
     series.fit([data, other], plan=plan, staged=staged)
     for instrument, truth in zip(series.fitted_instruments, (0.03, 0.02)):
+        g = instrument.geometry
+        assert g.axial_hl.value == g.axial_sl.value == pytest.approx(truth, abs=2e-3)
+
+
+def test_a_series_reads_the_tie_a_kept_le_bail_pass_found_standing(data):
+    """Pattern 2 keeps a pass after its first, whose stages record no tie."""
+    truths = (0.03, 0.02, 0.035)
+    patterns = [data] + [_noisy_rutile_pair((t, t), i)[1]
+                         for i, t in enumerate(truths[1:], start=1)]
+    ref = _ref()
+    series = rx.SequentialRefinement(ref.structure, ref.instrument)
+    series.fit(patterns, mode="lebail", plan=rx.RefinementPlan(
+        stages=[rx.Stage("axial", ["instrument.background.*", SL], max_iter=20,
+                         tie_axial="auto")],
+        closing_window_tol=None, lebail_passes=6))
+    for instrument, truth in zip(series.fitted_instruments, truths):
         g = instrument.geometry
         assert g.axial_hl.value == g.axial_sl.value == pytest.approx(truth, abs=2e-3)
 
@@ -205,6 +263,32 @@ def test_a_joint_fit_asks_each_pattern(data):
     assert second.axial_hl.value == 0.015
 
 
+def test_leave_one_out_carries_the_plan_s_tie(data, monkeypatch):
+    """Each refit is a fresh joint fit, which would leave H/L behind S/L, and
+    the tie the first fit made must not refuse the second as the caller's."""
+    a, b = _ref(), _ref()
+    other = _noisy_rutile_pair((0.03, 0.03), 1)[1]
+    joint = rx.JointRefinement(a.structure, [a.instrument, b.instrument])
+    plan = rx.RefinementPlan(stages=[_stage()], closing_window_tol=None)
+    fits, fit = [], rx.JointRefinement.fit
+
+    def spy(self, *args, **kw):
+        out = fit(self, *args, **kw)
+        fits.append([i.geometry for i in self.fitted_instruments])
+        return out
+
+    monkeypatch.setattr(rx.JointRefinement, "fit", spy)
+    for _ in range(2):
+        fits.clear()
+        joint.fit([data, other], plan=plan, telemetry=False, leave_one_out=True)
+        assert [len(g) for g in fits] == [1, 1, 2]
+        assert all(g.axial_hl.value == g.axial_sl.value for f in fits for g in f)
+    joint.untie(f"pattern.0.{HL}")
+    joint.tie(f"pattern.0.{HL}", f"pattern.0.{SL}", scale=0.5)
+    with pytest.raises(NotImplementedError, match="ties or variables"):
+        joint.fit([data, other], plan=plan, telemetry=False, leave_one_out=True)
+
+
 def test_the_one_stage_refit_and_the_report_action_carry_it():
     assert _collapse(PLAN_PRESETS["lab_calibrate"]()).stages[0].tie_axial == "auto"
     assert _collapse(PLAN_PRESETS["mccusker_default"]()).stages[0].tie_axial is False
@@ -233,4 +317,5 @@ def test_the_flat_pair_is_told_to_tie_and_not_to_stage(paths, tie):
         GuardFinding.flat_direction(paths[0], paths[1], -1.0)])
     said = next(d for d in _guard_diagnostics(guard)
                 if d.code == "FLAT_DIRECTION").suggestion
-    assert ("tie_equal" in said, "different stages" in said) == (tie, not tie)
+    assert ("tie_equal" in said, "unequal values" in said) == (tie, tie)
+    assert ("or free them in different stages" in said) is not tie

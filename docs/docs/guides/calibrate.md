@@ -51,6 +51,8 @@ A slit of no height passes no signal, so rietx reads 0 as "not declared", and `l
 GSAS-II's single `SH/L` is the same model.
 On this standard the tied pair came back as 0.020223(99) each, half the sum of the 0.025 and 0.015 that made the data.
 `StageResult.tied` records the tie, and `Refinement.untie` removes it.
+The fitted instrument carries the tied value in H/L, and a new fit from that instrument reads it as a height you set.
+Put H/L back to 0 to tie the pair again.
 
 Declare the height when you can.
 On calculated patterns the tie fitted better than H/L held at 0 wherever the true H/L was at least a third of S/L ([issue #1910](https://github.com/yue-here/rietx/issues/1910)).
