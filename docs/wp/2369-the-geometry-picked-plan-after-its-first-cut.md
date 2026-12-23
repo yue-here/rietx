@@ -104,8 +104,8 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 - [x] Joint fits: `instrument_at_defaults` (item 6). Every pattern's held defaults on the
       joint result, a pattern's own keyed `pattern.<h>.` as `parameters` keys its rows, and
       `for_pattern` unscoping them (PR #2258).
-- [ ] Joint fits: the per-histogram geometry addition (item 1), designed with WP-2103's
-      owner of the same call sites.
+- [ ] Joint fits: the per-histogram geometry addition (item 1). WP-2103, which edited the
+      same call sites, closed 2026-12-23, so this WP owns the design.
 - [ ] Items 3, 4, 5, 7, 9 and 10 and the K = 0.99 case: each built, ruled, or recorded as
       declined with its reason.
 - [ ] Tests + obs/calc/diff PNGs to `tests/output/`.
