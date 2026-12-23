@@ -46,7 +46,7 @@ def _moment_ions(structure) -> list[str]:
 
 def test_the_fixture_is_what_1_14_0_wrote():
     """Guard on the fixture itself: its history stores the bare string, on every node."""
-    nodes = [json.loads(line)["node"] for line in (FIXTURE / "history.jsonl").read_text().splitlines()
+    nodes = [json.loads(line)["node"] for line in (FIXTURE / "history.jsonl").read_text(encoding="utf-8").splitlines()
              if json.loads(line)["record"] == "node"]
     assert len(nodes) == 2
     for node in nodes:
@@ -80,14 +80,14 @@ def test_the_project_opens_and_one_diagnostic_names_the_site_and_the_call(projec
 def test_a_record_that_shows_the_ion_1_14_0_used_names_it_as_information_only(project_dir):
     log = project_dir / "history.jsonl"
     lines = []
-    for line in log.read_text().splitlines():
+    for line in log.read_text(encoding="utf-8").splitlines():
         rec = json.loads(line)
         if rec["record"] == "node" and rec["node"]["action"]["kind"] == "stage":
             rec["node"]["diagnostics"] = [{
                 "level": "warning", "code": "MAGNETIC_ION_ASSUMED", "message": NOTE_1_14_0,
                 "where": ["phases.0.atoms.0.moment.ion"], "suggestion": None}]
         lines.append(json.dumps(rec))
-    log.write_text("\n".join(lines) + "\n")
+    log.write_text("\n".join(lines) + "\n", encoding="utf-8")
     notes: list = []
     tree = RefinementTree.load(log, diagnostics=notes)
     (note,) = [d for d in notes if d.code == "HISTORY_MOMENT_ION_UNSTATED"]
@@ -127,8 +127,8 @@ def test_stating_the_ion_on_a_copy_lets_the_project_fit(project_dir, ion):
 def test_a_stored_project_with_no_bare_ion_says_nothing(project_dir):
     """Negative control: the same project with its ion stated loads with no such note."""
     log = project_dir / "history.jsonl"
-    log.write_text(log.read_text().replace('"ion":"Fe"', '"ion":"Fe3+"'))
-    assert '"ion":"Fe3+"' in log.read_text()
+    log.write_text(log.read_text(encoding="utf-8").replace('"ion":"Fe"', '"ion":"Fe3+"'), encoding="utf-8")
+    assert '"ion":"Fe3+"' in log.read_text(encoding="utf-8")
     notes: list = []
     RefinementTree.load(log, diagnostics=notes)
     assert [d for d in notes if d.code == "HISTORY_MOMENT_ION_UNSTATED"] == []
@@ -151,14 +151,14 @@ def _state_the_ion_in_the_head_only(project_dir: Path, ion: str = "Fe3+") -> Non
     ion after a first fit)."""
     log = project_dir / "history.jsonl"
     seen, lines = 0, []
-    for line in log.read_text().splitlines():
+    for line in log.read_text(encoding="utf-8").splitlines():
         rec = json.loads(line)
         if rec["record"] == "node":
             seen += 1
             if seen == 2:
                 line = line.replace('"ion":"Fe"', f'"ion":"{ion}"')
         lines.append(line)
-    log.write_text("\n".join(lines) + "\n")
+    log.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def test_a_bare_ion_only_in_an_earlier_node_is_not_said_and_the_head_fits(project_dir):
@@ -184,7 +184,7 @@ def test_a_bare_label_1_14_0_could_not_have_saved_is_still_malformed(project_dir
     """1.14.0 refused a bare label of an element the table has no row of, so none can be stored: the stored read
     opens the labels it saved and no others, and the suggestion's '<ion>' is always a call that can succeed."""
     log = project_dir / "history.jsonl"
-    log.write_text(log.read_text().replace('"ion":"Fe"', f'"ion":"{label}"'))
+    log.write_text(log.read_text(encoding="utf-8").replace('"ion":"Fe"', f'"ion":"{label}"'), encoding="utf-8")
     with pytest.raises(ValueError, match="malformed history record"):
         RefinementTree.load(log)
 

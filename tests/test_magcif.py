@@ -2653,7 +2653,7 @@ _LOOP = ("loop_\n_rietx_atom_site_moment.label\n_rietx_atom_site_moment.ion\n_ri
 def _with_loop(path, label, ion, g="."):
     """``path``'s text with rietx's own ion and g loop appended, which the reader takes the ion and g from."""
     out = path.with_name(path.stem + "_loop.mcif")
-    out.write_text(path.read_text() + "\n" + _LOOP.format(label=label, ion=ion, g=g))
+    out.write_text(path.read_text(encoding="utf-8") + "\n" + _LOOP.format(label=label, ion=ion, g=g), encoding="utf-8")
     return out
 
 
@@ -2715,7 +2715,7 @@ def test_a_4f_site_reads_in_the_file_through_the_loop_with_its_g_and_not_through
         "structure"]["phases"][0]["atoms"][1]["moment"]
     assert (moment["ion"], moment["g"]) == ("Dy3+", 1.333)
     dy3 = tmp_path / "dy3.mcif"
-    dy3.write_text(bare.read_text().replace("Dy1 Dy ", "Dy1 Dy3+ "))
+    dy3.write_text(bare.read_text(encoding="utf-8").replace("Dy1 Dy ", "Dy1 Dy3+ "), encoding="utf-8")
     with pytest.raises(Exception, match="Give g explicitly"):
         structure_from_cif(str(dy3))
 
