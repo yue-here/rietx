@@ -64,14 +64,15 @@ def served(tmp_path_factory, pattern_file):
     httpd = build_server(session, port=0)
     threading.Thread(target=httpd.serve_forever,
                      kwargs={"poll_interval": 0.02}, daemon=True).start()
-    yield session, project, httpd.server_address[1]
+    yield session, project, httpd
     session.close()
     httpd.shutdown()
 
 
 class Client:
-    def __init__(self, port: int) -> None:
+    def __init__(self, port: int, key: str) -> None:
         self.port = port
+        self.key = key
 
     def request(self, method: str, path: str, body: dict | None = None):
         conn = HTTPConnection("127.0.0.1", self.port, timeout=60)
@@ -79,6 +80,7 @@ class Client:
         try:
             conn.request(method, path, body=payload,
                          headers={"Host": f"127.0.0.1:{self.port}",
+                                  "Authorization": f"Bearer {self.key}",
                                   **({"Content-Type": "application/json"}
                                      if payload else {})})
             response = conn.getresponse()
@@ -95,7 +97,7 @@ class Client:
 
 @pytest.fixture(scope="module")
 def client(served):
-    return Client(served[2])
+    return Client(served[2].server_address[1], served[2].key.value)
 
 
 def _wait_idle(client: Client, timeout: float = 60.0) -> dict:
@@ -219,7 +221,7 @@ def test_a_peak_list_keyed_to_one_pattern_is_refused_against_another(
     threading.Thread(target=httpd.serve_forever,
                      kwargs={"poll_interval": 0.02}, daemon=True).start()
     try:
-        status, payload = Client(httpd.server_address[1]).get("/api/peaks")
+        status, payload = Client(httpd.server_address[1], httpd.key.value).get("/api/peaks")
         assert status == 409
         assert payload["error"]["code"] == "PEAKS_WRONG_PATTERN"
         assert "different pattern" in payload["error"]["message"]
@@ -242,7 +244,7 @@ def test_undo_puts_the_peak_list_back_byte_for_byte_and_redo_replays_it(
     httpd = build_server(session, port=0)
     threading.Thread(target=httpd.serve_forever,
                      kwargs={"poll_interval": 0.02}, daemon=True).start()
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     stored = project.path / "peaks.json"
     try:
         status, refused = client.post("/api/peaks/undo")
@@ -299,7 +301,7 @@ def test_a_peak_edit_typed_in_the_rxt_is_one_undo_step(
     httpd = build_server(session, port=0)
     threading.Thread(target=httpd.serve_forever,
                      kwargs={"poll_interval": 0.02}, daemon=True).start()
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     stored = project.path / "peaks.json"
     try:
         _, picked = client.post("/api/peaks", {})
@@ -600,7 +602,7 @@ def ticks_served(tmp_path_factory):
     httpd = build_server(session, port=0)
     threading.Thread(target=httpd.serve_forever,
                      kwargs={"poll_interval": 0.02}, daemon=True).start()
-    yield session, project, Client(httpd.server_address[1])
+    yield session, project, Client(httpd.server_address[1], httpd.key.value)
     session.close()
     httpd.shutdown()
     httpd.server_close()
@@ -852,7 +854,7 @@ def test_a_pattern_only_project_picks_peaks_indexes_adopts_and_only_then_fits(
     httpd = build_server(session, port=0)
     threading.Thread(target=httpd.serve_forever,
                      kwargs={"poll_interval": 0.02}, daemon=True).start()
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     try:
         # the document says so, which is what disables Run in the client
         assert client.get("/api/project")[1]["n_phases"] == 0
@@ -924,7 +926,7 @@ def test_the_pick_route_takes_the_range_and_the_contamination_marks(
     httpd = build_server(session, port=0)
     threading.Thread(target=httpd.serve_forever,
                      kwargs={"poll_interval": 0.02}, daemon=True).start()
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     try:
         # a bad range is refused in the project's own words, and named
         status, refused = client.post("/api/peaks",

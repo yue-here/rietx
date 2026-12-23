@@ -39,7 +39,7 @@ def served(tmp_path, monkeypatch):
     session.project_open({"path": str(root / "work" / "sample.rex")})
     httpd = _start(session)
     try:
-        yield session, Client(httpd.server_address[1]), root
+        yield session, Client(httpd.server_address[1], httpd.key.value), root
     finally:
         session.close()
         httpd.shutdown()
