@@ -2369,6 +2369,7 @@ def test_nothing_to_solve_is_said_only_of_moments_that_were_tested():
     assert "position of Fe1 was not tested" in reason, reason
     assert "unmagnetised" not in reason, reason
 
+    # each modulus of a pair has an esd, the sum the powder measures has none
     pair = _paired_trial(0, delta_bic=500.0, m=0.42, esd=2.0,
                          pair_m=2.83, pair_esd=None).moments
     for rows in ((untested,), pair):
