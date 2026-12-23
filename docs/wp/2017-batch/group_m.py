@@ -123,7 +123,8 @@ def _harm_build(weight: float, arm: str):
     ins.background.coefficients[0].value = 500.0
     base = rx.RefinementPlan.mccusker_structural()
     plan = rx.RefinementPlan(stages=[
-        *base.stages, rx.Stage("harmonic", ["instrument.source.lines.*.weight"])])
+        *base.stages, rx.Stage("harmonic", ["instrument.source.lines.*.weight"])],
+        closing_window_tol=t.CLOSING_WINDOW_TOL)
     return pattern, st, ins, plan, {"two_theta_limits": t._LIMITS}, 1, scale
 
 
