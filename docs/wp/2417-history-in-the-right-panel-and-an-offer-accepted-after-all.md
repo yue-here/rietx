@@ -139,6 +139,12 @@ npm --prefix gui test && npm --prefix gui run check
   and table steps clean. This WP adds 9 browser cases in `tests/test_gui_history_browser.py`
   and 2 cases in `tests/test_gui_agent_modes.py`. The browser cases skip without playwright.
 
+  The fast suite, browser files included, ran on `7f57d0fbd`: 21 701 passed, 590 skipped, 36 expected
+  failures and 3 failures. One was `gui/STYLE.md` naming a pixel width, fixed here. One was the
+  late-body refusal that #2537's final head `0d4989d73` fixes. One was a dialog that took over 5 s to open
+  under load. All three pass on the tree with that head merged in, where the attach, agent, server and
+  History files also gave 448 passed and 1 skipped. No full suite has run on that tree.
+
   *Gotchas.* A branch leaves the built page out of its commits, so build it before a browser test
   (`npm --prefix gui run build`). `test_a_run_too_fast_to_see_is_held_and_then_answered` needs 480 ms
   between two frames, and it read 466 ms while other suites ran on the same machine.
