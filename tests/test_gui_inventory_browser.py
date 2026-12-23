@@ -53,9 +53,10 @@ OUTPUT = Path(__file__).parent / "output" / "gui-inventory"
 
 #: Rows whose home is "removed" or "dropped" (WP-2214 § The inventory, and
 #: WP-2243 Q13 for 189 and 190). Nothing to reach. Row 213, the start screen's
-#: lockup and version, came back on Yue's word of 2026-12-17.
+#: lockup and version, came back on Yue's word of 2026-12-17. Row 210, the mark on
+#: the gate's pick, went on his ruling of 2026-12-22 (WP-2007).
 REMOVED = {3, 7, 8, 9, 24, 52, 118, 119, 120, 132, 137, 146, 157, 160, 162, 175, 189,
-           190, 211, 247}
+           190, 210, 211, 247}
 
 #: Rows the probe ran on and did not reach, each with the WP-2378 task that
 #: builds its home. Delete a line when its row is reached.
@@ -283,6 +284,16 @@ def _graph(page, name: str) -> None:
     page.locator("section.graphs .tabs [role=tab]").filter(
         has_text=re.compile(rf"^{re.escape(name)}")).first.click()
     _frames(page)
+
+
+#: The Plan tab's stages, by the box each is named in.
+STAGE_NAMES = "section[aria-label=plan] input[aria-label^='Name of stage']"
+
+
+def _plan(page) -> None:
+    """The Plan tab with its stages read: its last group is drawn before they are."""
+    _model(page, "Plan")
+    _see(page.locator(STAGE_NAMES))
 
 
 def _model(page, name: str) -> None:
@@ -791,6 +802,18 @@ def graphs_probes(state):
         _graph(p, "Structure")
         _see(p.locator(".structgraph canvas"), timeout=15_000)
 
+    def over_something(p):
+        """Points of the canvas where the status bar reads an atom or a bond."""
+        _see(p.locator(".structgraph .letters span"))  # hidden until the cell is drawn
+        box = p.locator(".structgraph canvas").bounding_box()
+        for fx in (0.5, 0.4, 0.6, 0.3, 0.7):
+            for fy in (0.5, 0.4, 0.6, 0.3, 0.7):
+                at = box["x"] + box["width"] * fx, box["y"] + box["height"] * fy
+                p.mouse.move(*at)
+                _frames(p)
+                if p.locator("footer.statusbar .right .ro").count():
+                    yield at
+
     def r69_71(p):
         structure(p)
         _see(p.get_by_role("group", name="Draw atoms as"))
@@ -810,20 +833,18 @@ def graphs_probes(state):
 
     def r73(p):
         structure(p)
-        box = p.locator(".structgraph canvas").bounding_box()
-        p.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5, button="right")
-        _see(p.locator('[role=menu][aria-label="Structure"]'))
-        _see(_item(p, "Show coordination"))
+        # a menu opened off every atom has no such row, and the drag above turned the cell
+        for at in over_something(p):
+            p.mouse.click(*at, button="right")
+            _see(p.locator('[role=menu][aria-label="Structure"]'))
+            if _item(p, "Show coordination").count():
+                return
+            p.keyboard.press("Escape")
+        raise AssertionError("no atom under the pointer offered its coordination")
 
     def r74(p):
         structure(p)
-        box = p.locator(".structgraph canvas").bounding_box()
-        for fx in (0.3, 0.4, 0.5, 0.6, 0.7):
-            for fy in (0.3, 0.4, 0.5, 0.6, 0.7):
-                p.mouse.move(box["x"] + box["width"] * fx, box["y"] + box["height"] * fy)
-                if p.locator("footer.statusbar .right .ro").count():
-                    return
-        raise AssertionError("no atom or bond under the pointer was read in the status bar")
+        assert next(over_something(p), None), "no atom or bond under the pointer was read in the status bar"
 
     def r75(p):
         structure(p)
@@ -1452,8 +1473,7 @@ def plan_probes(state):
     url, client = state
 
     def enter(p):
-        _model(p, "Plan")
-        _see(p.locator("section[aria-label=plan] li.stage, section[aria-label=plan] .stg"))
+        _plan(p)
 
     def r104(p):
         # Save as new plan…, kept in the state directory (the maintainer's
@@ -1564,7 +1584,7 @@ def plan_probes(state):
 
     def r117(p):
         enter(p)
-        names = lambda: p.locator("section[aria-label=plan] input[aria-label^='Name of stage']").count()  # noqa: E731
+        names = p.locator(STAGE_NAMES).count
         n = names()
         _btn(p, "+ Stage").click()
         _frames(p)
@@ -1944,12 +1964,12 @@ def _undo_everything(p):
         return p.locator(".actions .pending").inner_text().strip()
 
     def stages():
-        return p.locator("section[aria-label=plan] input[aria-label^='Name of stage']").count()
+        return p.locator(STAGE_NAMES).count()
 
     try:
         _edit_a_value(p)
         assert pending(), "the value edit is not pending"
-        _model(p, "Plan")
+        _plan(p)
         n = stages()
         _btn(p, "+ Stage").click()
         _frames(p)
@@ -2094,7 +2114,7 @@ def indexing_probes(state):
         assert _changed(before, _picture(p, ".pattern .host")) >= CHANGED_PIXELS, \
             "hovering a candidate draws no lines"
 
-    def r207_210(p):
+    def r207_209(p):
         searched(p)
         foot = p.locator(".steppane:not(.gone) .foot")
         p.locator("table.cands tbody tr").first.click()
@@ -2103,14 +2123,13 @@ def indexing_probes(state):
         _btn(p, "Screen extinctions").click()
         _see(p.locator("table.classes tbody tr"), timeout=180_000)
         _see(p.get_by_role("group", name="Space group"))
-        _see(p.locator(".steppane:not(.gone) .mark", has_text="pick"))
         _see(foot.get_by_role("button", name="Adopt as a Pawley start"))
 
     return url, [(199, r199), (193, r193_203), (194, r193_203), (200, r193_203),
                  (201, r193_203), (203, r193_203), (202, r202_fit), (51, r51), (55, r55),
                  (195, r195_206), (196, r195_206), (197, r195_206), (198, r195_206),
                  (204, r195_206), (205, r195_206), (206, r195_206), (38, r38), (56, r56),
-                 (207, r207_210), (208, r207_210), (209, r207_210), (210, r207_210)]
+                 (207, r207_209), (208, r207_209), (209, r207_209)]
 
 
 def series_probes(state):
