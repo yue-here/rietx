@@ -124,6 +124,115 @@ def test_the_axial_planes_are_checked_only_when_they_are_read(fcj):
                      e, *nodes[1:], True, 0, len(ROWS))
 
 
+# -- the convolved twins: the monochromator box's four and the one-sided tail's --
+
+TWINS = [f"{what}_{shape}_{term}" for term in ("box", "tail")
+         for what in ("omega", "bases") for shape in ("sym", "fcj")]
+
+
+def _twin_call(name):
+    """A well-formed call of one twin (1.6.0), by keyword; skips on an older
+    wheel."""
+    if not hasattr(rk, name):
+        pytest.skip(f"rietx-kernels {rk.__version__} has no {name} (1.6.0)")
+    from rietx.model.profiles import box, faddeeva, tail, tof
+
+    what, shape, term = name.split("_")
+    rng = np.random.default_rng(3)
+    x = np.sort(rng.uniform(-1.0, 1.0, (N, W)), axis=1)
+    planes = ["out"] if what == "omega" else ["omega", "d_pos", "d_gamma", "d_eta", f"d_{term}"]
+    if what == "bases" and shape == "fcj":
+        planes += ["d_sl", "d_hl"]
+    call = dict({p: np.zeros((N, W)) for p in planes}, x=x, rows=ROWS.copy(),
+                w1=rng.uniform(0.05, 0.1, N), w2=rng.uniform(0.1, 0.9, N),
+                width=_i64(9, 7, 9, 4, 9, 8), lo=0, hi=len(ROWS))
+    # both of each term's branches, and a tail of each sign
+    extent = np.array([0.2, 0.0, 0.004, 0.3, 0.1, 0.002])
+    if term == "box":
+        call.update(bw=extent, ratio=box.BOX_SERIES_RATIO, gz=box._GAUSS_Z,
+                    gl_t=np.array(box._GL_T), gl_w=np.array(box._GL_W))
+    else:
+        call.update(tm=extent * [1, 1, -1, -1, 1, 1], consts=(
+            tail.TAIL_SERIES_RATIO, tail.TAIL_TRUNCATION, tail.TAIL_DECAY,
+            np.array(tail._GAUSS_T), np.array(tail._GAUSS_W), tof.SQRT_8LN2,
+            (float(faddeeva._WEIDEMAN_L), np.array(faddeeva._WEIDEMAN_A, dtype=np.float64),
+             float(faddeeva._INV_SQRT_PI)),
+            (tof._EULER_GAMMA, tof._SERIES_WEDGE, tof._SERIES_RADIUS, tof._SERIES_TERMS,
+             tof._LENTZ_STEPS, tof._LENTZ_TOL, tof._LENTZ_TINY)))
+    if shape == "sym":
+        call["pos"] = rng.uniform(-0.1, 0.1, N)
+    else:
+        nodes = ["phi", "om"] + (["dphi", "dom", "dphi_sl", "dom_sl", "dphi_hl", "dom_hl"]
+                                 if what == "bases" else [])
+        call.update({k: rng.uniform(-0.1, 0.1, (len(ROWS), NN)) for k in nodes})
+        if what == "bases":
+            call["has_ax"] = True
+    return call, planes
+
+
+def _twin_defects(call, planes):
+    """(what is wrong, the arguments that make it so, what the refusal says)."""
+    first, extent = planes[0], "bw" if "bw" in call else "tm"
+    yield "output is x", {first: call["x"]}, "shares memory"
+    yield "last output is x", {planes[-1]: call["x"]}, "shares memory"
+    yield "Fortran-ordered x", dict(x=np.asfortranarray(call["x"])), "x must be C-contiguous"
+    yield "negative row", dict(rows=_i64(0, -1, 3, 5)), "row -1"
+    yield "row past x", dict(rows=_i64(0, N, 3, 5)), f"row {N}"
+    yield "repeated row", dict(rows=_i64(0, 2, 3, 2), hi=2), "row 2 appears twice"
+    yield "negative width", dict(width=_i64(9, 7, -1, 4, 9, 8)), "window width -1"
+    yield "width past x", dict(width=_i64(9, 7, W + 1, 4, 9, 8)), "window width"
+    yield "hi past rows", dict(hi=len(ROWS) + 1), "row range"
+    for k in ("w1", "w2", "width", extent, "pos"):
+        if k in call:
+            yield f"{k} short", {k: call[k][:-1].copy()}, f"{k} has"
+    for p in planes:
+        yield f"{p} misshapen", {p: np.zeros((N, W + 1))}, f"{p} has shape"
+        yield f"{p} read-only", {p: _read_only(np.zeros((N, W)))}, f"{p} must be writeable"
+    if len(planes) > 1:
+        yield "two outputs, one plane", {planes[1]: call[first]}, "share memory"
+    if "phi" in call:
+        yield "phi short of rows", dict(phi=call["phi"][:-1].copy(),
+                                        om=call["om"][:-1].copy()), "phi has 3"
+        for k in ("om", "dphi", "dom", "dphi_sl", "dom_sl", "dphi_hl", "dom_hl"):
+            if k in call:
+                yield f"{k} narrow", {k: call[k][:, :-1].copy()}, f"{k} has shape"
+
+
+@pytest.mark.parametrize("name", TWINS)
+def test_a_twin_refuses_each_defect_by_name(name):
+    """The box's and the tail's kernels check what the plain ones do.  The
+    well-formed call writes its rows and no other; each defect alone is then
+    refused, on fresh outputs that stay untouched."""
+    call, planes = _twin_call(name)
+    getattr(rk, name)(**call)
+    for p in planes:
+        assert np.flatnonzero(call[p].any(axis=1)).tolist() == ROWS.tolist(), p
+    for i in range(len(list(_twin_defects(call, planes)))):
+        bad, _ = _twin_call(name)
+        what, change, says = list(_twin_defects(bad, planes))[i]
+        bad.update(change)
+        with pytest.raises(ValueError, match=says):
+            getattr(rk, name)(**bad)
+            pytest.fail(f"{name} accepted: {what}")
+        assert not any(bad[p].any() for p in planes if p not in change), what
+
+
+@pytest.mark.parametrize("term", ["box", "tail"])
+def test_a_twins_axial_placeholders_are_never_touched(term):
+    """Without ``has_ax`` the axial arguments are (0, 0) placeholders whose
+    outputs have no memory to write, and the other five planes are the full
+    call's bits."""
+    name = f"bases_fcj_{term}"
+    full, planes = _twin_call(name)
+    getattr(rk, name)(**full)
+    call, _ = _twin_call(name)
+    call.update({k: np.zeros((0, 0)) for k in (
+        "d_sl", "d_hl", "dphi_sl", "dom_sl", "dphi_hl", "dom_hl")}, has_ax=False)
+    getattr(rk, name)(**call)
+    for p in planes[:5]:
+        assert np.array_equal(call[p].view(np.int64), full[p].view(np.int64)), p
+
+
 def test_a_zero_width_basis_call_writes_nothing_and_returns(fcj):
     """Every window empty: 1.1.0 looped zero times, and 1.2.0's x86-64 build
     panicked in ``chunks_exact_mut(0)`` until a review caught it."""

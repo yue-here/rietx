@@ -716,7 +716,7 @@ fn bases_sym_box(
 
 /// Every basis plane under the box for one FCJ bucket's rows `rows[lo..hi]`,
 /// ∂Ω/∂b among them.  Without `has_ax` the four axial node planes and the two
-/// axial outputs are placeholders, neither read nor written nor checked.
+/// axial outputs are placeholders, neither read nor written, of any shape.
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 fn bases_fcj_box(
@@ -814,7 +814,7 @@ fn box_erf(py: Python<'_>, out: &Bound<'_, PyArray1<f64>>, x: PyReadonlyArray1<'
 
 // --- the one-sided tail's kernels (1.6.0, WP-2351; `tailk.rs`) --------------
 
-/// The numpy modules' constants as `compiled._tail_consts` packs them:
+/// The numpy modules' constants, as the caller packs them:
 /// (`TAIL_SERIES_RATIO`, `TAIL_TRUNCATION`, `TAIL_DECAY`, `_GAUSS_T`,
 /// `_GAUSS_W`, `SQRT_8LN2`, (`_WEIDEMAN_L`, `_WEIDEMAN_A`, `_INV_SQRT_PI`),
 /// (`_EULER_GAMMA`, `_SERIES_WEDGE`, `_SERIES_RADIUS`, `_SERIES_TERMS`,
@@ -834,18 +834,29 @@ fn weideman<'a>(w: &'a WeidemanConsts<'_>) -> PyResult<Weideman<'a>> {
     Ok(Weideman { l: w.0, a, inv_sqrt_pi: w.2 })
 }
 
-fn e1(e: &E1Consts) -> E1 {
-    E1 { euler: e.0, wedge: e.1, radius: e.2, terms: e.3, steps: e.4, tol: e.5, tiny: e.6 }
+/// The most terms or steps an E₁ call may ask for, a hundred times rietx's
+/// own budgets.  A NaN argument runs the whole of its budget, with the GIL
+/// released and no way to interrupt it.
+const E1_BUDGET: usize = 10_000;
+
+fn e1(e: &E1Consts) -> PyResult<E1> {
+    for (name, n) in [("series_terms", e.3), ("lentz_steps", e.4)] {
+        if n > E1_BUDGET {
+            return err(format!("{name} {n} is over {E1_BUDGET}"));
+        }
+    }
+    Ok(E1 { euler: e.0, wedge: e.1, radius: e.2, terms: e.3, steps: e.4, tol: e.5, tiny: e.6 })
 }
 
-/// The constants, checked: the Gauss rule's nodes and weights pair up.
+/// The constants, checked: the Gauss rule's nodes and weights pair up, and the
+/// E₁ budgets are finite work.
 fn tail_consts<'a>(k: &'a TailConsts<'_>) -> PyResult<tailk::Consts<'a>> {
     let (t, w) = (sl(&k.3)?, sl(&k.4)?);
     if t.len() != w.len() {
         return err(format!("gauss_t has {} nodes, gauss_w {} weights", t.len(), w.len()));
     }
     Ok(tailk::Consts { ratio: k.0, trunc: k.1, decay: k.2, t, w, s8: k.5,
-                       weideman: weideman(&k.6)?, e1: e1(&k.7) })
+                       weideman: weideman(&k.6)?, e1: e1(&k.7)? })
 }
 
 /// Ω under the one-sided tail on symmetric rows `rows[lo..hi]`; `tm` is each
@@ -966,7 +977,7 @@ fn bases_sym_tail(
 
 /// Every basis plane under the tail for one FCJ bucket's rows `rows[lo..hi]`,
 /// ∂Ω/∂m among them.  Without `has_ax` the four axial node planes and the two
-/// axial outputs are placeholders, neither read nor written nor checked.
+/// axial outputs are placeholders, neither read nor written, of any shape.
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 fn bases_fcj_tail(

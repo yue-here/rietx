@@ -8,14 +8,14 @@
 //! `lib.rs`'s header asks of the plain kernels.  Per row, the closed form or the
 //! Gauss rule by `|m| < ratio·Γ` (`tail.py`'s `_small`).  The tail has one
 //! spelling of Ω (`tail.py`'s "One spelling"), so these kernels take no
-//! `spell`.  Every constant is an argument: `tail.py`, `tof.py` and
-//! `faddeeva.py` are their one authority.
+//! `spell`.  Every constant those modules choose is an argument: `tail.py`,
+//! `tof.py` and `faddeeva.py` are their one authority.
 //!
 //! **The bar** is the relaxed rule's, transcendentals to a bound and
 //! associations as written.  The closed form's two special functions are
 //! `special.rs`'s, whose series cancels by up to e⁸, so a plane is held to
-//! 3·ε·e⁸ of the terms it adds, and the Gauss rule's rows to a few ulps
-//! (`tests/test_compiled_kernels.py`).  A bound that wide cannot see a
+//! 3·ε·e⁸ of the terms it adds, and the Gauss rule's rows, whose only library
+//! call is `exp`, to 1e-14 of theirs (`tests/test_compiled_kernels.py`).  A bound that wide cannot see a
 //! regrouped expression, so the test puts these kernels' own two functions
 //! (`tail_special`) behind `tail.py`, and on a platform whose `exp` agrees with
 //! numpy's every plane must then land on that oracle's bits.

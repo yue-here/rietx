@@ -1148,7 +1148,8 @@ def _tail_bound(x, g, e, m):
     ``pv_tail_derivs``' order: :func:`_tail_bar` of the magnitudes of every term
     ``tail.py``'s closed form adds, with S = e^Q·E₁(Q) one term at its modulus.
     The Gauss rule's rows have no E₁, only ``exp``: 1e-14 of the plain profile's
-    terms over the nodes."""
+    terms over the nodes, 45ε, room for two libraries' ``exp`` an ulp or two apart
+    in each of its seven evaluations."""
     from rietx.model.profiles import tail
 
     x, g, e, m = np.broadcast_arrays(x, g, e, m)
@@ -1183,7 +1184,10 @@ def _tail_bound(x, g, e, m):
         pv = [p for p, _ in _pvd_terms(x - np.where(small, m, 0.0) * tk, g, e)]
         nodes = [n + 2.0 * wk * p for n, p in zip(nodes, [*pv, pv[1]], strict=True)]
     bar = _tail_bar()
-    return [np.where(small, 1e-14 * n, bar * c) for n, c in zip(nodes, closed, strict=True)]
+    # a subnormal value's ulp is no share of it, so each bound has a floor
+    floor = _TINY / np.minimum(g, 1.0) ** 2
+    return [np.where(small, 1e-14 * n, bar * c) + floor
+            for n, c in zip(nodes, closed, strict=True)]
 
 
 #: |m|/Γ on both branches, a part in 1e6 either side of the switch, no tail at
@@ -1294,7 +1298,7 @@ def _e1_arguments():
 def test_the_tail_special_functions_are_numpys():
     """The kernels' ``e^z·E₁(z)`` within :func:`_tail_bar` of ``tof.py``'s, in
     the wedge and out of it, and their ``erfcx`` its to 4 ulp.  On darwin/arm64
-    the worst are 0.17 of the bar and the bit."""
+    the worst are 0.10 of the bar and the bit."""
     from rietx.model.profiles.tof import _erfcx_abs, _scaled_exp1_numpy
 
     wheel = _tail_wheel()
@@ -1478,7 +1482,7 @@ def test_a_tail_value_never_depends_on_its_lane(fcj):
 def test_the_tail_kernels_refuse_constants_that_do_not_pair():
     """The constants cross as one tuple; a Gauss rule whose nodes and weights
     do not pair, or fewer than two Weideman coefficients, is refused rather
-    than read past."""
+    than read past, and so is an E₁ budget no call would come back from."""
     wheel = _tail_wheel()
     x = np.zeros((1, 3))
     head = (np.zeros((1, 3)), x, np.zeros(1, dtype=np.int64), np.zeros(1), np.ones(1),
@@ -1490,6 +1494,10 @@ def test_the_tail_kernels_refuse_constants_that_do_not_pair():
     short = (good[6][0], good[6][1][:1].copy(), good[6][2])
     with pytest.raises(ValueError, match="weideman_a has 1 coefficients"):
         wheel.omega_sym_tail(*head, (*good[:6], short, good[7]), 0, 1)
+    for at, name in ((3, "series_terms"), (4, "lentz_steps")):
+        e1 = (*good[7][:at], 2**64 - 1, *good[7][at + 1:])
+        with pytest.raises(ValueError, match=f"{name} .* is over"):
+            wheel.omega_sym_tail(*head, (*good[:7], e1), 0, 1)
 
 
 # -- a whole fit --------------------------------------------------------------

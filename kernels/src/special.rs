@@ -1,5 +1,5 @@
-//! The two special functions of the exponential-convolved profiles, for one
-//! argument each, several at once: `e^z·E₁(z)` and `erfcx(|x|)` (WP-2351's tail, from 1.6.0).
+//! The two special functions of the exponential-convolved profiles, several
+//! arguments at once: `e^z·E₁(z)` and `erfcx(|x|)` (WP-2351's tail, from 1.6.0).
 //!
 //! **The oracle is `rietx/model/profiles/tof.py`** (`_scaled_exp1_numpy` and
 //! `_erfcx_abs`, the second through `faddeeva.py`), transcribed operation for
@@ -20,6 +20,10 @@
 //! terms.  Here the sum stops once the terms are falling (n > |z|) and the last
 //! one is under ε/16 of each component of the sum: every later term is smaller
 //! still, so none of them can change either component's rounding.
+//!
+//! **And one that may move the last place.**  The continued fraction stops on
+//! |Δ−1|² where numpy stops on |Δ−1|, which needs no square root.  At a rounding
+//! edge the two can stop one step apart, on a Δ within `tol` of 1.
 
 /// `tof.py`'s constants: `_EULER_GAMMA`, `_SERIES_WEDGE`, `_SERIES_RADIUS`,
 /// `_SERIES_TERMS`, `_LENTZ_STEPS`, `_LENTZ_TOL`, `_LENTZ_TINY`.
@@ -129,8 +133,9 @@ fn series(zr: &V, zi: &V, k: &E1) -> (V, V) {
     (ar, ai)
 }
 
-/// `num/(r + i·s)` for a real `num`, numpy's Smith quotient with its two cases
-/// folded into one by selection.
+/// `num/(r + i·s)` for a real `num`, by Smith's algorithm (R. L. Smith 1962,
+/// Commun. ACM 5, 435) in the order numpy evaluates it, so the bits agree; its
+/// two cases are folded into one by selection.
 #[inline(always)]
 pub(crate) fn quot(num: f64, r: f64, s: f64) -> (f64, f64) {
     let wide = r.abs() >= s.abs();
