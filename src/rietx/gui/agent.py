@@ -60,6 +60,8 @@ class AgentDesk:
         #: what the person has on screen, as their page last said (WP-2401):
         #: the fields of :class:`~rietx.gui.attached.View`, or ``None``
         self.view: dict | None = None
+        #: which page said it, since a project can be open in two browser tabs
+        self.view_page: str | None = None
         #: what the agent says it is doing, ``None`` when it has said nothing
         #: since it last waited or proposed
         self.title: str | None = None

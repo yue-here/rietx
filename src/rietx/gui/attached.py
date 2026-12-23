@@ -433,8 +433,9 @@ class View:
     selected: list[str]
     #: The 2theta of the peak they have selected in the peak list.
     selected_peak: float | None
-    #: The label of the series' pattern that is drawn.  ``None``: the
-    #: project's own, which :meth:`AttachedGui.result` reads.
+    #: The label of the series' pattern that is drawn, or marked on the
+    #: ``"map"``.  ``None`` on ``"pattern"``: the project's own, which
+    #: :meth:`AttachedGui.result` reads.  ``"trends"`` draws no one pattern.
     pattern_label: str | None
 
     def __str__(self) -> str:

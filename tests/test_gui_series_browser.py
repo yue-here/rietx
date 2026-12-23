@@ -612,6 +612,9 @@ def test_the_map_draws_every_pattern_before_and_after_a_run(browser, map_gui, fi
     page.mouse.click(x, box["y"] + frame["T"] + rh * 2.5)
     page.wait_for_function("document.querySelector('.mapgraph .gtitle b')?.textContent === 'ramp2'")
     assert page.locator(".mapgraph .width input").is_visible()
+    page.wait_for_timeout(600)  # the page's own wait
+    shown = session.agent()["view"]
+    assert (shown["graph"], shown["pattern_label"]) == ("map", "ramp2")  # WP-2401
     # one selection for every view (round 12, call 2): the Map's click marks
     # the Patterns table's row and moves the Pattern graph, and a row click
     # there moves the Map

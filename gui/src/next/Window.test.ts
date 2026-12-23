@@ -244,6 +244,23 @@ describe("what an agent is told of the screen (WP-2401)", () => {
     window.dispatchEvent(new Event("pagehide"));
     expect(agentView).toHaveBeenLastCalledWith("/tmp/fap.rex", null);
   });
+
+  it("is not said by a tab behind another, until the person turns to it", async () => {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    try {
+      await boot();
+      button("Hide the graphs")!.click();
+      flushSync();
+      await new Promise((resolve) => setTimeout(resolve, 400)); // past the page's own wait
+      expect(agentView).not.toHaveBeenCalled();
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.waitFor(() => expect(agentView).toHaveBeenCalledTimes(1));
+      expect(agentView).toHaveBeenLastCalledWith("/tmp/fap.rex", { ...whole, graph: null });
+    } finally {
+      hidden.mockRestore();
+    }
+  });
 });
 
 describe("the recovery offer", () => {

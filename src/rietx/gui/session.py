@@ -5621,7 +5621,8 @@ class GuiSession:
         ``None`` from a page being closed.  It is kept in memory for
         :meth:`agent` to answer, and is in no file.  ``project`` is the one the
         page shows, since a page can still be saying what it showed before
-        another was opened.
+        another was opened.  ``page`` names the browser tab: one that closes
+        withdraws its own view, and never what another tab said since.
         """
         if "view" not in body:
             raise GuiError("missing 'view' (an object, or null when the page closes)",
@@ -5645,8 +5646,10 @@ class GuiSession:
             view = {**view, "two_theta": _zoom(view["two_theta"])}
         with self._cond:
             self.agents_project(_need(body, "project"))
-            self._desk.view = view
-        return {"view": view}
+            desk, page = self._desk, body.get("page")
+            if view is not None or page == desk.view_page:
+                desk.view, desk.view_page = view, page
+            return {"view": desk.view}
 
     def agent_wait_for_reply(self, query: dict, *,
                    gone: Callable[[], bool] = lambda: False) -> dict:

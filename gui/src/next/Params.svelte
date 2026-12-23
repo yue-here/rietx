@@ -1057,9 +1057,11 @@
   }
 
   /** What is selected here, for the agent (WP-2401): the values ⌘ and Shift
-   *  added, or the atom row. */
+   *  added, or the atom row. An undo or a checkout can take a selected row
+   *  away, and a path the model no longer has is not said. */
   export function selectedPaths(): string[] {
-    return selectedAtom ? [selectedAtom, ...picked] : [...picked];
+    const atom = selectedAtom && byPath.has(`${selectedAtom}.x`) ? [selectedAtom] : [];
+    return [...atom, ...[...picked].filter((path) => byPath.has(path))];
   }
 
   /** Going to another window is no click elsewhere: the page's focus stays on

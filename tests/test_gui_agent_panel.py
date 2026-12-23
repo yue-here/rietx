@@ -113,6 +113,20 @@ def test_a_view_is_of_the_project_it_names_and_goes_with_it(window):  # noqa: F8
     assert attach(state_dir=state).view is None
 
 
+def test_a_tab_that_closes_withdraws_its_own_view_alone(window):  # noqa: F811
+    session, state, _ = window
+
+    def says(page, view):
+        session.agent_view({"project": str(session.project.path), "page": page, "view": view})
+
+    says("a", WHOLE)
+    says("b", {**WHOLE, "graph": "structure"})
+    says("a", None)
+    assert attach(state_dir=state).view.graph == "structure"
+    says("b", None)
+    assert attach(state_dir=state).view is None
+
+
 @pytest.mark.parametrize("wrong", [
     {"two_theta": [1]}, {"two_theta": [1, "x"]}, {"two_theta": [1, float("nan")]},
     {"selected": "phases.0"}, {"selected": [4]}, {"selected_peak": True}, {"graph": 3},

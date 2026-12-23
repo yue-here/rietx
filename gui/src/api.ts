@@ -11,6 +11,10 @@
 import type { OnScreen } from "./next/agent";
 import { refused } from "./next/inuse";
 
+/** This load of the page, so one tab closing does not withdraw what another
+ *  tab said is on screen (WP-2401). */
+const PAGE = Math.random().toString(36).slice(2);
+
 export class ApiError extends Error {
   code: string;
   status: number;
@@ -390,7 +394,7 @@ export const api = {
   agentView: (project: string, view: OnScreen | null) => {
     fetch("/api/agent/view", {
       method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ project, view }),
+      body: JSON.stringify({ project, page: PAGE, view }),
     }).catch(() => {});
   },
   /** The fit running in the agent's copy; `since` is the curve the page holds. */

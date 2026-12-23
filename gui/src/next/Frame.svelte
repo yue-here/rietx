@@ -584,7 +584,9 @@
         ...(modelUp && wf === "refine" && modelTab === "params" ? paramsPanel?.selectedPaths() ?? [] : []),
       ])],
       selected_peak: peak?.two_theta ?? null,
-      pattern_label: (graph === "pattern" && seriesShown?.name) || null,
+      // the Map draws the marked pattern's profile under its rows, by its name
+      pattern_label: ((graph === "pattern" || (graph === "map" && seriesMark !== null))
+        && seriesShown?.name) || null,
     };
     return JSON.stringify(view);
   });
@@ -596,7 +598,9 @@
   $effect(() => {
     const [path, view] = [project?.path, onScreen];
     void returns; void opens;
-    if (!path || !view) return;
+    // a tab behind another is not what the person looks at. Asked here and not
+    // in the timer, or a click just before they leave the page would go unsaid
+    if (!path || !view || document.hidden) return;
     const timer = setTimeout(() => api.agentView(path, JSON.parse(view)), VIEW_SETTLE_MS);
     return () => clearTimeout(timer);
   });
@@ -2274,6 +2278,7 @@
 </script>
 
 <svelte:window onkeydown={keydown} onpagehide={pageHidden} onfocus={() => (returns += 1)} bind:innerWidth={windowWidth} />
+<svelte:document onvisibilitychange={() => { if (!document.hidden) returns += 1; }} />
 
 <!-- stacked, the graphs' toggle draws the top half and the model's the bottom
      strip, as the prototype's do (round 11) -->

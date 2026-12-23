@@ -278,7 +278,7 @@ own window and type no number. With the Pattern graph zoomed and an atom selecte
 | `two_theta` | the 2θ range it is zoomed to, or `None` at full scale and on a graph with no zoom |
 | `selected` | the paths of the values and the atom you have selected in the Parameters panel, the atom in the Structure graph, or the background point |
 | `selected_peak` | the 2θ of the line you have selected in Peaks and indexing |
-| `pattern_label` | the label of the pattern of a series the graph draws, which `result()` does not read |
+| `pattern_label` | the label of the pattern of a series the Pattern graph draws or the Map marks, which `result()` does not read |
 
 It holds what shows at that moment, and `attach` reads it once, so the agent attaches again
 for a later look. A selection on a tab you have left is not in it. `view` is `None` once you
@@ -433,7 +433,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the `view` the page last said, the proposal the window has a notice about, in `taken` the one the fit stands at and the step before it, every one that can be answered (`waiting`, and why in `held`), and the notes and rows of the Agent tab |
 | `POST /api/agent/mode` · `POST /api/agent/answer` | set that mode; `accept`, `decline` or `go_back` for the proposal `node_id`, with a `reason`; a page's to call, and a script gets 403 `PERSON_ONLY` |
 | `POST /api/agent/note` · `POST /api/agent/stop` | the person's note, with the `two_theta` range they look at; stop the fit `run` in the agent's copy; a page's to call too |
-| `POST /api/agent/view` | what the page shows, as `project` and `view`: the fields of `live.view`, or null as the page closes; a page's to call too |
+| `POST /api/agent/view` | what the page shows, as `project`, `page` (which browser tab says it) and `view`: the fields of `live.view`, or null as that tab closes; a page's to call too |
 | `GET /api/agent/live` | the fit running in one of the agent's copies, with the curve and difference of its last finished stage, and what the agent is doing |
 | `GET /api/agent/wait_for_reply` | the notes and answers the agent has not read, waiting up to `seconds` for one |
 | `POST /api/agent/working` · `POST /api/agent/finish_without_proposal` | a `title` for what the agent is doing, or for a try it proposes nothing from |
