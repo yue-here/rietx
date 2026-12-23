@@ -738,6 +738,20 @@ def test_an_xyz_refusal_names_the_file(tmp_path):
         fr.read_xyz(path)
 
 
+def test_an_xyz_file_that_is_not_utf8_is_refused_naming_the_file(tmp_path):
+    path = tmp_path / "latin1.xyz"
+    # bytes, so the offset is the same where text mode writes \r\n
+    path.write_bytes("1\ncaf\u00e9\nC 0 0 0\n".encode("latin-1"))
+    with pytest.raises(ValueError) as err:
+        fr.read_xyz(path)
+    assert str(err.value) == f"{path}: not UTF-8 text (byte 0xe9 at offset 5)"
+    assert isinstance(err.value.__cause__, UnicodeDecodeError)
+    # the offset counts from the file's first byte, a byte-order mark included
+    path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+    with pytest.raises(ValueError, match="byte 0xe9 at offset 8"):
+        fr.read_xyz(path)
+
+
 # --- Z-matrix write (WP-1813) -------------------------------------------------
 
 
