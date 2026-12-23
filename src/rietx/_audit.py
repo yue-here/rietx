@@ -3940,9 +3940,9 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-20"),
     Row("WAVELENGTH_NOT_FREED", "code", tier=1, ambiguity=1,
         evidence=("info; a record of an act the package took (WP-2148, issue #1550). Fires "
-                  "when a stage's turn_on reached a wavelength, a cell was free beside it on the "
-                  "set the stage left, no phase in the pattern had its whole cell fixed by the "
-                  "caller (vary=False; refine.settle_wavelength_fence, over "
+                  "when a stage's turn_on reached a wavelength, no cell pinned the scale on the set "
+                  "the stage left (beside a free cell, or once a stage has moved the cells, only a "
+                  "whole cell fixed by the caller, vary=False, does; refine.settle_wavelength_fence, over "
                   "ParameterTable.wavelength_pin), and no stage of the fit freed it. An "
                   "undecided cell is no standard there, nor is one a stage of the fit moved: "
                   "measured on Si + CeO2, an undecided Si cell 1000 ppm wrong gave lambda "
@@ -4212,8 +4212,8 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.results.StageResult.blocked_by_hold", "action", tier=1, ambiguity=1,
         evidence=("arithmetic: the turn_on paths a stage's glob matched and one of three holds left "
                   "fixed, recorded and moving no value. A locked row, or one the same stage's turn_off "
-                  "names, is not listed; a held row tied to a variable is listed by a joint fit, "
-                  "unless that variable is freed another way, and not by a single one. The holds: the "
+                  "names, is not listed; a row held through the variable it follows is listed as "
+                  "that variable by a joint fit, and not at all by a single one. The holds: the "
                   "caller's fix, Parameter.vary=False on the model or through set_vary or hold, or a "
                   "loaded calibration's terms (WP-1435, WP-2341; opt-in, None by default; Q3, ruled "
                   "2026-12-06); the "
