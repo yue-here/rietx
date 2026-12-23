@@ -1,6 +1,6 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: 🔄 2026-12-22 — a wrong cell's alternatives are keyed by geometry (PR #2455); every unaudited report constant has a proposed tier (`2004-batch/rows.json`), and the batch to the maintainer is next
+Milestone: generality · Status: 🔄 2026-12-23 — five more report constants are settled, 58 of ours still wait (`2004-batch/rows.json` says for what); an agent round and the batch to the maintainer are next
 Track: The audits
 Depends on: 2002, 2003
 Priority: P2 2026-12-20 — the inventory is in `2004-batch/`; the tiering and the batch to the maintainer are next, and the version bump waits on this WP's own demotions
@@ -300,6 +300,79 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-23 — five constants settled, and what each other one waits for (ghostshift runner, PR #2555)
+
+The report's summary no longer says that a combination of parameters is "unconstrained". The number
+that switched the sentence on was set between two readings of one LaB₆ pattern. The three softest
+combinations stay on the result, and the help says how to read them. No fit result moved.
+
+**Done.** `UNAUDITED_BASELINE` goes from 435 to 430, and this WP's own part of it from 63 to 58
+(magnetic rows apart).
+- *Removed, no result depended on it:* `BACKGROUND_ABSORPTION_NOTABLE`, a second name for the stage
+  guard's number, whose row is WP-2005's and still unaudited. `TEXTURE_IMPURITY_MARGIN`: a texture
+  suggestion is now capped at the impurity suggestion's confidence, and the stable sort lists the
+  impurity first.
+- *Demoted to its field:* `SOFT_MODE_NOTABLE_EIGENVALUE`, with its sentence in `summary` and
+  `identifiability_clause`.
+- *Tier 1, with a test:* `_EQUIV_REF_R` (the same axis pairs merge at every r tried from 0.2 to 3, on
+  every Laue class) and `SOFT_MODES_K` (a listing cap).
+
+`THRESHOLDS_VERSION` is 1.18. Open PRs #2523, #2543, #2253 and #2312 plan the same number, so whoever
+lands later takes the next one.
+
+**Found: five Le Bail cycles are too few on an overlapped pattern.** `LeBailGap.ratio` compares the
+Rietveld Rwp with a Le Bail partition's, and a large one says the intensities are at fault. On LaB₆
+(23 reflections) five cycles are converged. On a simulated 447-reflection monoclinic cell with one atom
+missing the ratio reads 10.8, 6.4 and 3.4 at 5 cycles, for Lorentzian size widths of 0, 0.1 and 0.5°,
+and 15.9, 11.0 and 6.9 at 60. With no atom missing it reads 0.69, 0.58 and 0.47 against 1.03, 1.01 and
+0.96. So it understates the gap. The value was left alone, because changing it moves a reported number.
+It needs its own change: stop on convergence, or a count that meets a stated bar.
+
+**Left, and what settles each** (per row in `rows.json`):
+- `CONTENTS_*` (4) and `LEBAIL_GAP_NOTABLE`: demote after an agent round, since an episode's expected
+  answer rests on their sentences. The exchange clause's three and `RESOLUTION_LIMITED_*` (3) with
+  `COLLECT_DATA_CONFIDENCE` state a stopping rule, so they need the round too.
+- `MISFIT_ALPHA`, `MISFIT_BIC`, `RIGID_BODY_MISFIT` and its suggestion: demote once #2523 lands. The
+  row already carries p, ΔBIC and the deviations. Its docstring must then say which way a refit short
+  of its optimum biases both numbers, which `fires=None` says today.
+- `SUGGEST_*` (3): tiered in open PR #2492. `STRAIN_*` (4), `_QUOTABLE_WEIGHT_FRAC` and
+  `_GAUSS_NEWTON_ITERATIONS`: open PR #2123 rewrites that fit.
+- `SOFT_MODE_MIN_LOADING`: `RefinementResult.for_pattern` keeps or drops a mode by its listed loadings,
+  so the floor decides a joint fit's view. `EXCHANGE_MIN_LOADING` decides which partner an exchange
+  names. `TOP_CORRELATIONS_K` decides which moment pairs fold, which is Mike's.
+- The other 31: the Layer-1 gates, maturity, the wrong-cell counts, the detection floors, the
+  confidences and the eight `background.diagnostics` cut-offs. Each is the maintainer's to keep or
+  demote, or needs a known truth on three families.
+
+**Settled by Claude, blind-checked** (`decision-check`, 2026-12-23, four calls; three picks agreed, and
+the checker's was taken on the fourth):
+the soft-mode sentence goes (alternative: keep it at tier 3 for approval); the texture cap ties
+(alternatives: keep 0.05, or no cap); the contents and Le Bail sentences wait for the agent round
+(alternative: remove them now); the rigid-body demotion waits for #2523 (alternative: now, which
+this session had planned until the check; the checker calls its pick a lean). The checker
+asked for the soft modes' meaning in `rietx.help`, which was added, and proposed one round shared with
+the one owed for `HIGH_CORRELATION`.
+
+**Generality.** The `generality-review` judge, 2026-12-23: `_EQUIV_REF_R` holds; the three removals
+hold; `SOFT_MODES_K` and `SOFT_MODE_MIN_LOADING` weak. On its reasons the loading floor went back to
+`unaudited`, `SOFT_MODES_K` gained a zero-column test and a limit to the whole fit, and `_EQUIV_REF_R`'s
+row names the range tried and the pairs a short scan merges. It was not run again on the reworded rows.
+
+**Measured** (`[dev]`, win32, worktree venv, Python 3.12): the fast suite gave 3 failed, 20332
+passed, 619 skipped and 31 xfailed in 28 min, before the last three edits. Two failures were main's stale
+GUI build, cleared by merging main's rebuild. The third was this WP's: a time-of-flight test
+(`test_the_layer_clause_joins_a_summary_that_ends_a_sentence`) needed the removed sentence to end its
+summary, and now supplies one itself. That is Mike's area, so he should see the edit. The files touched
+since pass on a re-run, and the whole suite was not run again. The slow rows of the report loop, texture,
+SRM 660c, NAC and FAP tests pass (22). `tests.reader_output` exits 0, because no sample printout held the
+sentence. The branch nightly was not started: the shift lead starts it.
+
+**Question for the maintainer:** approve the cost of one agent round (`tests/eval_report_agent`) for the
+sentences above, shared with `HIGH_CORRELATION`'s. It unblocks 12 names here.
+
+Next: (1) the Le Bail cycle count; (2) the rigid-body demotion after #2523; (3) the agent round; (4) the
+batch to the maintainer for the gates.
 
 ### 2026-12-22 (later) — a batch names the word it refused
 

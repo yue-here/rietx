@@ -232,21 +232,20 @@ def test_duplicate_orders_are_refused_naming_the_flat_direction():
                       harmonics=[Harmonic(order=2), Harmonic(order=2)])
 
 
-def test_xray_harmonics_are_refused_naming_dispersion_and_the_way_round():
+def test_xray_harmonics_are_refused_naming_the_way_round():
     """The refusal has to say *why*, or it is pydantic's 'extra inputs'."""
     with pytest.raises(ValueError) as exc:
         Source(lines=[EmissionLine(wavelength=1.5406)], harmonics=[Harmonic(order=2)])
     msg = str(exc.value)
-    assert "f'" in msg                       # names the shared quantity
-    assert "1 % of Z" in msg                 # names the guard that would fire
-    assert "neutron source" in msg           # names the supported route
-    assert "dispersion = None" in msg        # names the X-ray route that works
+    assert "plain EmissionLine in source.lines" in msg   # the route that works
+    assert "HARMONIC_FRACTION" in msg                    # and what it forgoes
 
 
 def test_the_xray_escape_route_the_refusal_names_actually_works():
     """A λ/2 line declared by hand, with f real, is admissible and exact.
 
     The refusal points at this; if it did not work the message would be wrong.
+    WP-2416 gives such a line its own |F|², so dispersion may stay on too.
     With ``dispersion=None`` there is nothing wavelength-dependent left in the
     structure factor, so one |F|² serves both lines exactly.
     """

@@ -123,7 +123,6 @@ from .refine import (
     _anti_bump_start_phases,
     _asks_moment_angle,
     _axis_in_crystal_axes,
-    _bare_magnetic_ion_diagnostics,
     _body_contacts_unchecked_diagnostics,
     _capillary_offset_diagnostics,
     _carry_lebail,
@@ -163,6 +162,7 @@ from .refine import (
     _is_tof,
     _judge_magnetic_groups,
     _lift_user_holds,
+    _linear_stale_diagnostics,
     _lineless_phases,
     _low_angle_diagnostics,
     _max_iter_diagnostics,
@@ -407,9 +407,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                           "hump width per pattern, correlations, bounds and "
                           "ADPs for the joint solve"),
     # -- once: the shared structure ------------------------------------------
-    "_bare_magnetic_ion_diagnostics": (
-        (SPECIMEN,), "a moment's ion is the one structure's, whatever "
-                     "radiation looks at it, so its reading is told once"),
     "_symmetry_silence_diagnostics": (
         (SPECIMEN,), "a snapped site or an assumed setting is a fact about the "
                      "one structure, asked of it as declared, before any stage"),
@@ -579,6 +576,13 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_pawley_off_data_diagnostics": (
         (PATTERN,), "a reflection is off one pattern's fitted range, and "
                       "the ridge is that pattern's restraint (WP-2104)"),
+    "_linear_stale_diagnostics": (
+        (PATTERN,), "a structure-level LinearRestraint row records the "
+                    "occupancies its coefficients were computed from, and "
+                    "each pattern's copy of the structure is read against "
+                    "that record at the values it returns, so a pattern "
+                    "whose occupancies moved is told in its own list "
+                    "(WP-1942, WP-1995)"),
     "_stage_order_diagnostics": (
         (ABSENT,), "not called from joint.py: the magnetic-width ordering rule "
                    "(WP-1343) is checked by Refinement.fit and run_stage, and "
@@ -1894,7 +1898,7 @@ def _column_starts(mt, keep: list[int]) -> list[Structure]:
     unit and multiplies it by its pattern's factor.  Handed the copies as they
     stand, it would scale them twice, then refuse them as starts that
     disagree.  So each shared size is put back into the unit of the column
-    the new list will have: a bank's K/L whenever a bank is kept (D154), else
+    the new list will have: a bank's K/L whenever a bank is kept, else
     the first kept scan's.  Every copy gets the one value, its window and the
     column's unit name, which the constructor renames per arm.
     """
@@ -2141,7 +2145,7 @@ class JointRefinement:
         # of every pattern's own, each in the shared column's units (a size
         # cap is divided by that pattern's value scale, ``params/multi.py``'s
         # column build).  The row's value is divided by pattern 0's
-        # (``column_scale``, D154), so value and window are in the column's
+        # (``column_scale``), so value and window are in the column's
         # units.  Stored bounds only, as the single fit
         # lists them: a stage's solver windows are not facts about the row.
         window: dict[str, tuple[float, float]] = {}
@@ -2632,6 +2636,7 @@ class JointRefinement:
         event log, and :meth:`report` builds the answer's report per pattern.
         """
         check_mode(mode)
+        self.mtable.structures[0]._refuse_unstated_moment_ions()
         _refuse_without_phases(self.mtable.structures[0], "refine_joint")
         if leave_one_out:
             # refused at entry, before any stage runs: the table knows it is
@@ -2712,6 +2717,9 @@ class JointRefinement:
         for stage in plan.stages:
             refuse_retired_scope([*stage.turn_on, *stage.turn_off],
                                  f"JointRefinement.fit(), stage {stage.name!r}")
+        # an "auto" closing window is settled from the joint table's rows, as
+        # ``Refinement.fit`` settles it from its table (#1854)
+        plan = plan._settled_for(self.mtable.would_free(plan._stage_globs()))
         if not plan.stages:
             # refused before an event is emitted or a run recorded, as
             # ``Refinement.fit`` refuses it (WP-1110 item 6)
@@ -2986,7 +2994,7 @@ class JointRefinement:
         The specimen has one crystallite size (WP-1131), and the report says
         it once.  Its microstructure block is the joint result's, read off the
         shared column (a bank's K/L in Å⁻¹ when a bank is listed, otherwise
-        pattern 0's wavelength; D154), so every pattern's report quotes the
+        pattern 0's wavelength), so every pattern's report quotes the
         same size.  The separability caveat beside it is the
         report's own, from this pattern's 2θ range.
 
@@ -3139,7 +3147,6 @@ class JointRefinement:
         opening_diags = (
             self._drain_twin_findings()
             + _symmetry_silence_diagnostics(self.mtable.structures[0], mode)
-            + _bare_magnetic_ion_diagnostics(self.mtable.structures[0])
             + _joint_fixed_literals(plan.stages, self.mtable)
             + _joint_site_globs(plan.stages, self.mtable))
         # the anti-bump phases as the run starts, which the stale-pair search
@@ -4073,6 +4080,8 @@ class JointRefinement:
                 _held_restraint_values(model, values, per_values[0], shared),
                 model.restraint_weight_scale)
             restraint_reports.append(restraints)
+            if model.restraints is not None:
+                diags.extend(_linear_stale_diagnostics(struct, values))
             if restraints is not None:
                 diags.extend(_restraint_tension_diagnostics(
                     _restraint_rows_held(model, values, shared, once=False),
@@ -4303,7 +4312,7 @@ class JointRefinement:
             # WP-1131: one block per phase, read off **pattern 0**, its
             # coefficients in its own unit at its own λ (a bank's K/L, or a
             # scan's (180/π)·K·λ/L), so the size behind them is the
-            # specimen's one number whichever unit the column is in (D154).  Reading any other pattern would
+            # specimen's one number whichever unit the column is in.  Reading any other pattern would
             # give the same size from a different coefficient; reading none
             # would leave every joint fit reporting an empty list, which says
             # "no microstructure" about the fits this correction exists for.
@@ -4466,7 +4475,7 @@ class JointRefinement:
             if _row_shared(mt, e) and e.path in moving[0]:
                 sd = None if e.path in withheld[0] else esd0.get(e.path)
                 # pattern 0's copy over the column: 1 but for a shared size
-                # with a scan listed before a bank (D154)
+                # with a scan listed before a bank (#2018 round 2)
                 s0 = mt.column_scale(e.path)
                 sd = None if sd is None else sd / s0
                 # the single fit's rule (``refine._uncorrected``, WP-2002 B4):
