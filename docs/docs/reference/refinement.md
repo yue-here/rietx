@@ -165,7 +165,7 @@ A `RefinementPlan` holds its stages and six settings.
 | `RefinementPlan.intermediate_ftol` | 1e-6 | the tolerance every declared stage but the last stops at ([Stage tolerances](stopping.md)) |
 | `RefinementPlan.lebail_passes` | 1 | the cap on Le Bail passes ([Le Bail passes](#le-bail-passes)) |
 | `RefinementPlan.phase_support_sigma` | 3 | the number of esds a phase's scale must sit from zero for the stage to treat the phase as seen; `None` skips the test ([Held parameters](#held-parameters)) |
-| `RefinementPlan.closing_window_tol` | `"auto"`: 1e-3 when the fit's table frees a magnetic width, else `None` | `None` runs none; a fraction asks for one whose windows drop that share of each peak ([The closing stage](#the-closing-stage)) |
+| `RefinementPlan.closing_window_tol` | `"auto"` | the share of each peak the closing stage's windows drop; `None` runs none ([The closing stage](#the-closing-stage)) |
 | `RefinementPlan.shift_over_esd_tol` | 0.1 | the last stage stops once no free parameter's undamped shift reaches this fraction of its esd; `None` stops on the solver's 1e-9 alone ([The shift test](stopping.md#the-shift-test)) |
 
 ```python
@@ -222,8 +222,8 @@ The closing stage compiles the model again at the answer, with peak windows that
 The default, `closing_window_tol="auto"`, lets the fit's parameter table decide when the fit starts.
 A fit that frees no magnetic width runs no closing stage, as every fit has since 1.13.
 A fit whose table frees a [magnetic width](magnetic.md#magnetic-peak-width) runs one at 1e-3.
-`None` turns it off either way, and the fit records the number its closing stage ran at, never `"auto"`.
-A project file, a `PlanSpec` and the [text document](gui-power.md) spell the default `"auto"` too, so a plan reads the same in code and in a file.
+The fit records the number its closing stage ran at, never `"auto"`.
+A project file, a `PlanSpec` and the [text document](gui-power.md) spell the default `"auto"` too.
 `lab_calibrate` keeps it, since every later fit inherits a calibration's error.
 So does a Pawley series carrying intensities, as each pattern starts from the last one's error; `carry_hkl_intensities=False` turns both off.
 Ask for it with `CLOSING_WINDOW_TOL`, 1e-3, for an answer you will publish:
@@ -233,7 +233,7 @@ import rietx as rx
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 
 plan = rx.RefinementPlan.lab_bragg_brentano()
-assert plan.closing_window_tol == "auto"  # no magnetic width: no closing stage
+assert plan.closing_window_tol == "auto"
 assert plan.run_stages() == plan.stages
 
 plan.closing_window_tol = CLOSING_WINDOW_TOL
@@ -248,15 +248,10 @@ assert plan.stage_window_tols()[-1] == 1e-3
 
 A stage fixes its peak windows, its reflection list and its axial-divergence sample points at the values it starts from, and holds them while the solver runs ([The forward model](../theory/forward-model.md)).
 Each window drops 2 % of its peak's area, as TOPAS's default does, and more once a peak widens during the stage.
-Two errors reach the answer of a plan without a closing stage:
+Without a closing stage, two errors reach the answer ([What the closing stage corrects](stopping.md#what-the-closing-stage-corrects)).
 
-- The missing tails move refined values. Computed out to 5e-5 of the area, lab answers moved by up to 0.97 esd (the zincite scale on CPD cpd-1a, the Lorentzian size on the GSAS-II fluorapatite), and the background coefficients by 2 to 5 esd.
-- The answer depends on the start. Biso started at 0.5 and at 1.5 Å² on every atom put the fluorapatite's Biso 0.12 esd apart, because each start stopped the early stages elsewhere.
-
-The closing stage takes the last declared stage's iteration budget, Le Bail cycles, restraint weight, window slack and `Stage.ftol`, and seeds nothing.
-It takes the solver's default tolerance, as the last declared stage does.
-`RefinementResult.stages` ends with it under the name `closing`, and `StageResult.window_area_tol` and `NodeAction.window_area_tol` record the fraction.
-A declared stage records `None`, the declared stages' 2 %.
+The closing stage takes the last declared stage's iteration budget, Le Bail cycles, restraint weight, window slack and `Stage.ftol` (the solver's default), and seeds nothing.
+`RefinementResult.stages` ends with it under the name `closing`, and `StageResult.window_area_tol` and `NodeAction.window_area_tol` record the fraction, `None` for a declared stage.
 `compile_model`, and `Refinement.predict` before a fit, evaluate at `CLOSING_WINDOW_TOL`, so a synthetic pattern carries near-complete tails.
 After a fit, `Refinement.predict` draws the fit's own curve, as `compile_model` does given `window_area_tol=recorded_window_tol(result.stages[-1].window_area_tol)`.
 At any window fraction under the declared stages' 2 %, the axial-divergence asymmetry is sampled at a finer node rule as well.
