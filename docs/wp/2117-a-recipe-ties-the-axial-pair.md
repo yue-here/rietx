@@ -47,12 +47,12 @@ this). When the tie lands, the row's second sentence should say what the flag fr
 
 ### Inherited
 
-- **2026-12-23, from WP-2012.** A plan can now carry the tie. `Stage.tie_axial="auto"` ties
+- **2026-12-23, from WP-2012.** A plan can now carry the tie. `Stage.tie_axial_ratios="auto"` ties
   H/L to S/L before the stage solves, joins the refinement's own ties and is recorded in
   `StageResult.tied`. It fires only where H/L is 0, so a recipe's H/L at half of `SH/L`
   counts as declared and keeps the hold. A recipe needs a third value that ties whatever H/L
-  holds; `schemas.plan.check_tie_axial` refuses it today and names `tie_equal`. The option's
-  name waits for the maintainer. The tied fits measured there converge at s = h, and the tied
+  holds; `schemas.plan.check_tie_axial_ratios` refuses it today and names `tie_equal`. The
+  maintainer named the option on 2026-12-23. The tied fits measured there converge at s = h, and the tied
   column is the whole-model finite difference, so no analytic column runs on the diagonal.
 
 ## Non-goals

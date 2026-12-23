@@ -10794,7 +10794,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.plan.StageSpec:strain_seed", "default", tier="caller", ambiguity=1, value=0.0,
         evidence=("opt-in: Stage.strain_seed > 0, default 0; the one shipped value is "
                   "strategy.staged.STRAIN_SEED_PPM's 1000 ppm")),
-    Row("rietx.schemas.plan.StageSpec:tie_axial", "default", tier="caller", ambiguity=1, value=False,
+    Row("rietx.schemas.plan.StageSpec:tie_axial_ratios", "default", tier="caller", ambiguity=1, value=False,
         evidence=("opt-in: a stage ties the axial pair only where it says \"auto\"; the stages "
                   "that say it are the two lab presets' lines_axial and the report's "
                   "refine_axial_asymmetry, whose act is StageResult.tied's row; strategy.refit._collapse, "

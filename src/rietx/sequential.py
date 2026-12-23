@@ -2462,7 +2462,7 @@ class SequentialRefinement:
         """One pattern: warm the models from ``previous``, then run ``plan``.
 
         ``previous_axial_tied`` says the fit ``previous`` came from ended with
-        H/L tied to S/L (``Stage.tie_axial``), so the H/L it hands over is
+        H/L tied to S/L (``Stage.tie_axial_ratios``), so the H/L it hands over is
         that fit's S/L and declares no slit height.
 
         ``hold_source`` and ``hold_vars`` are where a cold fit's held paths

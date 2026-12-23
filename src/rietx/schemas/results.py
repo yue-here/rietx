@@ -2011,7 +2011,7 @@ class StageResult(Base):
     seeded: dict[str, float] | None = None
     #: each parameter this stage **tied** to another before solving, and the
     #: one it follows (WP-2012).  One writer: a stage at
-    #: :attr:`~rietx.strategy.staged.Stage.tie_axial` ``"auto"`` makes the
+    #: :attr:`~rietx.strategy.staged.Stage.tie_axial_ratios` ``"auto"`` makes the
     #: axial ratio H/L follow S/L where no slit height is declared.  The tie
     #: stands after the stage, among the refinement's own
     #: (``Refinement.untie`` releases it), so a later stage or a second fit

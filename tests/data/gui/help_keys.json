@@ -700,7 +700,7 @@
   "stage_fields:restraint_weight_scale",
   "stage_fields:seed",
   "stage_fields:strain_seed",
-  "stage_fields:tie_axial",
+  "stage_fields:tie_axial_ratios",
   "stage_fields:turn_off",
   "stage_fields:turn_on",
   "stage_fields:window_slack_deg"

@@ -1399,7 +1399,7 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     (:func:`_judged`, WP-2220).
     """
     from ..strategy.staged import Stage
-    from .apply import tie_axial_for
+    from .apply import tie_axial_ratios_for
 
     if refinement.result_ is None:
         raise RuntimeError("run a fit before verifying an action")
@@ -1421,7 +1421,7 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     # computes no automatic profile interval (WP-2002)
     trial = refinement._trial()
     stage = Stage(f"verify:{action.kind}", list(action.parameter_paths),
-                  tie_axial=tie_axial_for(action.kind))
+                  tie_axial_ratios=tie_axial_ratios_for(action.kind))
     try:
         # ``telemetry=False``: this is a trial the *package* runs, one per
         # candidate action, and a recorder here writes a run directory for each

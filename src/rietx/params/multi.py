@@ -2128,10 +2128,10 @@ class MultiParameterTable:
         self.apply_to_models()
         return list(spec)
 
-    def tie_axial(self) -> dict[str, str]:
+    def tie_axial_ratios(self) -> dict[str, str]:
         """Tie H/L to S/L in every pattern that declares no slit height (WP-2012).
 
-        ``Stage.tie_axial`` for a joint stage.  Each pattern's own pair decides
+        ``Stage.tie_axial_ratios`` for a joint stage.  Each pattern's own pair decides
         (:func:`~rietx.model.forward.axial_tie_fits`), since each instrument
         has its own slit; a ratio the patterns share is one row, so there every
         pattern must allow it.  Returns ``{tied row: the row it follows}``.
@@ -2152,7 +2152,7 @@ class MultiParameterTable:
     def axial_ties(self) -> dict[str, str]:
         """The standing ties of H/L to S/L as one number, by joint row name.
 
-        What :meth:`tie_axial` makes, or a caller's own of the same form.
+        What :meth:`tie_axial_ratios` makes, or a caller's own of the same form.
         ``leave_one_out`` makes them again on each refit (WP-2012).
         """
         from ..model.forward import AXIAL_PATHS

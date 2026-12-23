@@ -6391,7 +6391,7 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
         default="null",
         typical="leave empty; 1e-4 to force a stage to the answer tolerance",
     ),
-    "tie_axial": HelpEntry(
+    "tie_axial_ratios": HelpEntry(
         title="Tie the axial ratios",
         description=(
             "`auto` ties the axial-divergence ratio H/L to S/L before this stage "
@@ -7722,7 +7722,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Ties the stage made",
         description=(
             "Each parameter this stage tied before solving, with the one it now "
-            "follows. Only a stage with `tie_axial=\"auto\"` makes one: the "
+            "follows. Only a stage with `tie_axial_ratios=\"auto\"` makes one: the "
             "axial-divergence ratio H/L onto S/L, where no slit height is declared. The "
             "tie stays for later stages and later fits, which record an empty mapping. "
             "`None` means a result stored before the field."

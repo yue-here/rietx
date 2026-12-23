@@ -1,9 +1,9 @@
 # WP-2012 — The two axial-divergence ratios are interchangeable, and a fit reports one branch
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — both lab presets tie S/L = H/L where no slit height is declared, and hold a declared one (#1910); the option's name, `tie_axial`, waits for the maintainer. A recipe's tie is WP-2117 (issue #1426)
+Milestone: unscheduled · Status: 🔄 2026-12-23 — both lab presets tie S/L = H/L where no slit height is declared, and hold a declared one (#1910); the stage option is `tie_axial_ratios`, named by the maintainer. A recipe's tie is WP-2117 (issue #1426)
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P2 2026-12-23 — built; only the option's name is open, and until the merge both presets bias S/L about √2 high where no slit height is declared
+Priority: P2 2026-12-23 — built and named; until the merge both presets bias S/L about √2 high where no slit height is declared
 
 ## Goal
 
@@ -190,10 +190,11 @@ choosing a fix.
       tie is recorded where it fires (Rule 1, kind 1). The `help.py` entries for both
       ratios, the calibration guide, tutorial 04, the skill's preset rows and the SRM 660c
       protocol mirrors follow. Verify with the pre-registered run named under Inherited. **Done
-      2026-12-23** as `Stage.tie_axial`. The protocol mirrors declare H/L 0.025, so they stay.
-- [ ] The maintainer names the stage option. `tie_axial` stands on the branch until he does.
-      It is written in the stored plan, the history node and the `.rxt` stage line, so it is
-      cheap to change only before the merge.
+      2026-12-23** as `Stage.tie_axial_ratios`. The protocol mirrors declare H/L 0.025, so they stay.
+- [x] The maintainer names the stage option, since it is written in the stored plan, the
+      history node and the `.rxt` stage line and is cheap to change only before the merge.
+      **Ruled 2026-12-23 (maintainer): `tie_axial_ratios`**, in place of the branch's
+      `tie_axial`.
 - [x] An imported GSAS-II recipe frees both ratios from one flag (found by
       `/code-review` on 2026-11-02). `io/recipe.py` splits `SH/L` into
       `axial_sl = axial_hl = SH/L / 2` and gives both its refine flag, so `_read_plan`
@@ -237,10 +238,10 @@ choosing a fix.
   does. Before, H/L sat at 0 and S/L came out about √2 too large, with the zero shift, the
   displacement and the Lorentzian width covering the rest. On NIST SRM 660c the refined zero
   shift falls from −0.0111° to −0.0080° (its reference is 0), and Rwp from 9.6 % to 8.6 %. A
-  declared height, or anything else the caller says about either ratio, still wins. One name
-  waits for the maintainer: `tie_axial`.
+  declared height, or anything else the caller says about either ratio, still wins. The option
+  is `tie_axial_ratios`, the maintainer's choice.
 
-  *Done.* `Stage.tie_axial` takes `False` (default) or `"auto"`. Under `"auto"` the stage ties
+  *Done.* `Stage.tie_axial_ratios` takes `False` (default) or `"auto"`. Under `"auto"` the stage ties
   H/L to S/L before it solves, where `forward.axial_tie_fits` allows it: S/L refines, H/L is
   0, and the caller has not fixed, held, tied, bounded H/L below S/L's bound or set it to
   refine. Both lab presets' `lines_axial` stage carries it, and so does the stage built from
@@ -300,7 +301,7 @@ choosing a fix.
   - A joint fit decides per pattern, and decides a shared H/L once.
   - `use_preset` declares the tie and lists H/L among the rows it changed. The alternative was
     to leave the verb alone, which would make it and `fit(plan=…)` two different models.
-  - `tie_axial` takes no unconditional value. WP-2117 adds one if its recipe needs it.
+  - `tie_axial_ratios` takes no unconditional value. WP-2117 adds one if its recipe needs it.
 
   *Gates* (Windows x86-64, worktree venv `[dev]`, on the tree with main merged at `a63688a3c`
   and a fresh GUI build that is not committed).
@@ -320,12 +321,22 @@ choosing a fix.
     hold was 466 ms on the branch and 400 ms on main.
   - Vitest: 1290 passed. svelte-check is clean. `tests.reader_output` exits 0.
   - The 19 added tests (35 cases) cost about 13 s in all, the dearest 3.4 s.
-  - The rest of the slow rows did not run here. The shift lead starts the branch's slow run
-    after the branch sync.
+  - After the rename, on the same machine: the fast rows of the 14 files that read the name
+    or the documents gave 669 passed, 1 skipped, and the plan, report and refit files 233
+    passed, 1 skipped, 3 xfailed. Vitest gave 1290 passed. The whole fast suite was not run again.
+  - The rest of the slow rows did not run here. The branch's slow run starts on the renamed
+    head. The sync with main follows it.
 
-  *For the maintainer.* The name `tie_axial`, and its place in the stored plan, the history
-  node and the `.rxt` stage line, are new public vocabulary with no standard term. The merge
-  waits for the answer.
+  *Ruled by the maintainer, 2026-12-23: the name is `tie_axial_ratios`.* The branch first
+  called it `tie_axial`. The brief offered `tie_axial`, `tie_axial_ratios` and
+  `equal_axial_ratios`. It recommended the second, because the name sits in saved plans, where
+  nobody has the help text open. He answered two briefs at once: "go on both". The other was
+  a figure option. The rename covers the stage option, its type `TieAxialRatios`, the stored
+  plan, the history node and the `.rxt` stage line. `main` never held the old name, so no
+  migration row is needed. A stored plan that says `tie_axial` is refused at open by the
+  field's path (`plan.stages.0.tie_axial`). The message does not offer the right name, as for
+  every unknown field of a stored document. On an `.rxt` stage line an unknown word is read
+  as one more glob, also as before.
 
   *Review.* `/code-review high --fix` found five defects and fixed them. Four were reproduced:
   - A Le Bail series that kept a later pass read the carried H/L as declared and held it
@@ -345,7 +356,7 @@ choosing a fix.
   stage's tie, as it already keeps everything else the stage wrote.
 
   *Not done, on purpose.* A plan already stored in a project keeps the hold, because its
-  stages carry no `tie_axial`. The recipe import keeps H/L at the half the recipe states
+  stages carry no `tie_axial_ratios`. The recipe import keeps H/L at the half the recipe states
   (WP-2117). The round-robin and NIST protocol mirrors (`viz/compare.py`, the acceptance
   suites) build their own stages and are unchanged; the SRM 660c ones declare H/L 0.025. An
   instrument taken out of a tied fit carries H/L as a set value, so a new `Refinement` on it
@@ -362,7 +373,7 @@ choosing a fix.
 
   | Question | Author's answer | What I found | Verdict |
   |---|---|---|---|
-  | 1. What it decides | "both lab presets tie S/L = H/L where no slit height is declared, and hold a declared H/L" (`grounds`) | Confirmed in `Refinement._tie_axial` and `MultiParameterTable.tie_axial`. The tie also reaches the stage built from the report's `refine_axial_asymmetry` suggestion. The WP's build task names that. The ruling's own words name only "both lab presets". | agrees, reach wider than the quoted ruling |
+  | 1. What it decides | "both lab presets tie S/L = H/L where no slit height is declared, and hold a declared H/L" (`grounds`) | Confirmed in `Refinement._tie_axial_ratios` and `MultiParameterTable.tie_axial_ratios`. The tie also reaches the stage built from the report's `refine_axial_asymmetry` suggestion. The WP's build task names that. The ruling's own words name only "both lab presets". | agrees, reach wider than the quoted ruling |
   | 2. Kind of ambiguity | 1 (every competent refiner would do the same) | Kind 1 rests on the ruling and not on unanimity, because a dissenter can be named (next row). | acceptable as ruled |
   | 3. Case against | "FullProf refines S_L and D_L as two"; "a true H/L under about a third of S/L fits better held at 0, and (S+H)/L tied is 8-22 esd off there with no code raised" | A FullProf user would refine both. `docs/docs/guides/calibrate.md` shows that works on its synthetic standard. Both free return 0.01542(87) and 0.02476(78) for a truth of 0.015 and 0.025, while the tie returns 0.020223(99) for each. A refiner with a very narrow slit, or an area detector integrated over a thin strip, would hold H/L near 0. The failing case is silent, and the row and the guide both say so. | real, disclosed; the caller can fix, hold or declare H/L |
   | 4. Case for | χ²_red held at 0 against tied: SRM 660c 4.534 and 3.723, SRM 1976a 4.686 and 4.184, fluorapatite 2.563 and 2.481 | A fit-quality comparison is not allowed as evidence for an action (Rules 1 and 4). Better evidence is already in the WP's table and the row omits it. On SRM 660c the held cell is 4.15663(7) Å and the tied one 4.15669(6) Å. NIST's own cell for that pattern is 4.156780 Å (`tests/data/README.md`). The tie moves the cell from 36 to 22 ppm away. The √2 excess in S/L follows from the second moments (`docs/docs/theory/profiles.md`). | supported, by evidence the row does not quote |
@@ -378,19 +389,19 @@ choosing a fix.
 
   *Would change the verdict:* a certified standard measured with a known, short receiving slit, on which the tied fit lands further from the certified cell than the fit held at 0.
 
-  **2. `rietx.schemas.plan.StageSpec:tie_axial` (the stage option; default `False`, class `caller`)**
+  **2. `rietx.schemas.plan.StageSpec:tie_axial_ratios` (the stage option; default `False`, class `caller`)**
 
   **holds.** The option is off by default, and no stage of the default plan sets it.
 
   | Question | Author's answer | What I found | Verdict |
   |---|---|---|---|
-  | 1. What it decides | "opt-in: a stage ties the axial pair only where it says "auto"" | Confirmed. `True` and any other value are refused with the fix named (`check_tie_axial`). | agrees |
+  | 1. What it decides | "opt-in: a stage ties the axial pair only where it says "auto"" | Confirmed. `True` and any other value are refused with the fix named (`check_tie_axial_ratios`). | agrees |
   | 2. Kind | 1 | Nothing is decided at `False`. | agrees |
   | 3. Case against | none given | `caller` fails if a default path reaches the switch. I followed `resolve_plan`: `mccusker_default` and what it becomes for Le Bail, Pawley and Bragg-Brentano never run a lab preset. | none found |
   | 4. Case for | "whose act is StageResult.tied's row" | The choice that moves the answer (equal values, and 0 read as undeclared) is audited separately in row 1, as the rule asks. | agrees |
   | 5. Tier | caller | Both conditions met. The rule asks for a dated grep, and the row has none. | agrees, date missing |
   | 6. Families | not applicable | | |
-  | 7. Record | `StageResult.tied`, `NodeAction.tie_axial` | Confirmed. | agrees |
+  | 7. Record | `StageResult.tied`, `NodeAction.tie_axial_ratios` | Confirmed. | agrees |
 
   The row says which stages set the option, but it omits the two places that pass it on: the one-stage refit (`strategy/refit.py`, `_collapse`) and `cherry_pick`.
 

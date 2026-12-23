@@ -2,7 +2,7 @@
 
 The Finger-Cox-Jephcoat weight is symmetric in S/L and H/L, so the two lab
 presets refine one number.  Where H/L is 0, nothing was declared and
-``Stage.tie_axial`` ties the pair.  Where the caller said anything about either
+``Stage.tie_axial_ratios`` ties the pair.  Where the caller said anything about either
 ratio, that stands.  The truth here has S/L = H/L = 0.03, so a tied fit has the
 right model and the hold at 0 does not.
 """
@@ -33,7 +33,7 @@ def _ref():
 
 
 def _stage(**kw):
-    kw = {"max_iter": 20, "tie_axial": "auto"} | kw
+    kw = {"max_iter": 20, "tie_axial_ratios": "auto"} | kw
     return rx.Stage("axial", ["phases.*.scale", SL], **kw)
 
 
@@ -55,13 +55,13 @@ def test_an_undeclared_slit_height_follows_s_over_l(data):
     sl, hl = (res.parameter(p) for p in (SL, HL))
     assert hl.value == sl.value and hl.stderr == pytest.approx(sl.stderr)
     assert abs(sl.value - 0.03) < 4 * sl.stderr
-    held = _run(_ref(), data, _stage(tie_axial=False))
+    held = _run(_ref(), data, _stage(tie_axial_ratios=False))
     assert held.stages[-1].tied == {}
     assert held.parameter(SL).value / sl.value == pytest.approx(np.sqrt(2), abs=0.1)
 
 
 def test_both_lab_presets_ask_for_it_and_no_other_does():
-    asking = {name: [s.name for s in plan().stages if s.tie_axial]
+    asking = {name: [s.name for s in plan().stages if s.tie_axial_ratios]
               for name, plan in PLAN_PRESETS.items()}
     assert {n: names for n, names in asking.items() if names} == {
         "lab_bragg_brentano": ["lines_axial"], "lab_calibrate": ["lines_axial"]}
@@ -133,8 +133,8 @@ def test_the_tie_stays_until_untied_and_a_checkout_removes_it(data):
     assert again.stages[-1].tied == {}
     sl, hl = _rows(ref)
     assert hl.value == sl.value and hl.tie is not None
-    assert ref.history.nodes[tied].action.tie_axial == "auto"
-    assert "tie_axial='auto'" in ref.history.nodes[tied].action.api_call()
+    assert ref.history.nodes[tied].action.tie_axial_ratios == "auto"
+    assert "tie_axial_ratios='auto'" in ref.history.nodes[tied].action.api_call()
     ref.checkout(start)
     assert _rows(ref)[1].tie is None and _rows(ref)[1].value == 0.0
     ref.checkout(tied)
@@ -229,7 +229,7 @@ def test_a_series_reads_the_tie_a_kept_le_bail_pass_found_standing(data):
     series = rx.SequentialRefinement(ref.structure, ref.instrument)
     series.fit(patterns, mode="lebail", plan=rx.RefinementPlan(
         stages=[rx.Stage("axial", ["instrument.background.*", SL], max_iter=20,
-                         tie_axial="auto")],
+                         tie_axial_ratios="auto")],
         closing_window_tol=None, lebail_passes=6))
     for instrument, truth in zip(series.fitted_instruments, truths):
         g = instrument.geometry
@@ -315,7 +315,7 @@ def test_a_magnetic_solve_ties_its_nuclear_reference_as_its_trials(monkeypatch):
         nuclear_fit(tetragonal(), pattern, neutron()), pattern, sites=["Mn1"],
         ion="Mn3+", k=(0, 0, 0), plan=rx.RefinementPlan(stages=[
             rx.Stage("moduli", ["phases.*.atoms.*.moment.dof0", *free],
-                     tie_axial="auto"),
+                     tie_axial_ratios="auto"),
             rx.Stage("moment", ["phases.*.atoms.*.moment.dof*", *free])],
             closing_window_tol=None))
     # one reference, whose two stages differ by moments alone and so are one
@@ -327,20 +327,20 @@ def test_a_magnetic_solve_ties_its_nuclear_reference_as_its_trials(monkeypatch):
 
 
 def test_the_one_stage_refit_and_the_report_action_carry_it():
-    assert _collapse(PLAN_PRESETS["lab_calibrate"]()).stages[0].tie_axial == "auto"
-    assert _collapse(PLAN_PRESETS["mccusker_default"]()).stages[0].tie_axial is False
+    assert _collapse(PLAN_PRESETS["lab_calibrate"]()).stages[0].tie_axial_ratios == "auto"
+    assert _collapse(PLAN_PRESETS["mccusker_default"]()).stages[0].tie_axial_ratios is False
     action = SuggestedAction(kind="refine_axial_asymmetry", parameter_paths=[SL],
                              rationale="", confidence=0.5)
-    assert stage_for(action).tie_axial == "auto"
+    assert stage_for(action).tie_axial_ratios == "auto"
     other = SuggestedAction(kind="refine_zero_shift", rationale="", confidence=0.5,
                             parameter_paths=["instrument.zero_shift"])
-    assert stage_for(other).tie_axial is False
+    assert stage_for(other).tie_axial_ratios is False
 
 
 @pytest.mark.parametrize("value", [True, "always", 1, None])
 def test_only_the_two_values_are_taken(value):
-    with pytest.raises(ValueError, match="tie_axial"):
-        rx.Stage("axial", [SL], tie_axial=value)
+    with pytest.raises(ValueError, match="tie_axial_ratios"):
+        rx.Stage("axial", [SL], tie_axial_ratios=value)
 
 
 @pytest.mark.parametrize("paths, tie", [

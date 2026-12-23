@@ -2455,8 +2455,8 @@ class JointRefinement:
         paths = self.mtable.would_free([g for s in plan.stages for g in s.turn_on])
         changed = (self.mtable.write_settings(paths, True, undecided_only=True)
                    if paths else [])
-        if any(s.tie_axial for s in plan.stages):
-            changed = [*changed, *self.mtable.tie_axial()]
+        if any(s.tie_axial_ratios for s in plan.stages):
+            changed = [*changed, *self.mtable.tie_axial_ratios()]
         if changed:
             self._invalidate_fit()
         return changed
@@ -3272,8 +3272,8 @@ class JointRefinement:
                     tab.refuse_partial_turns(joint=True)
                     tab.refuse_free_internals(joint=True)
                 # the axial pair as one number, pattern by pattern, before the
-                # lift (``Refinement._tie_axial``, WP-2012)
-                tied = self.mtable.tie_axial() if stage.tie_axial else {}
+                # lift (``Refinement._tie_axial_ratios``, WP-2012)
+                tied = self.mtable.tie_axial_ratios() if stage.tie_axial_ratios else {}
                 freed = [p for p in freed if p not in tied]
                 seeded: dict[str, float] = {}
                 # the single-pattern runner's lift (``_run_stage``,

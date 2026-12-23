@@ -566,7 +566,7 @@ def axial_lift_start(path: str, partner_value: float) -> float:
 def axial_tie_fits(table, *, carried_hl: float | None = None) -> bool:
     """May a stage tie H/L to S/L on ``table``, one ``ParameterTable`` (WP-2012)?
 
-    ``Stage.tie_axial="auto"``'s whole question, asked once the stage's frees
+    ``Stage.tie_axial_ratios="auto"``'s whole question, asked once the stage's frees
     and fixes are on the table, for one pattern.  Yes where S/L refines and no
     slit height is declared: H/L stands at 0, since a receiving slit of no
     height passes no signal, so 0 is only ever the default (the maintainer's

@@ -142,7 +142,7 @@ STAGE_FIX_WORD = "fix"
 STAGE_INT_KEYS = ("max_iter", "lebail_cycles")
 #: The keys that take a word rather than a number, and the words (WP-2012).
 #: Rendered only away from the default, so ``False`` needs no spelling.
-STAGE_WORD_KEYS = {"tie_axial": ("auto",)}
+STAGE_WORD_KEYS = {"tie_axial_ratios": ("auto",)}
 
 #: Blocks whose *name* is reserved so a later WP can fill them in without a
 #: format bump.  Recognised by the parser and refused with the owner, which is

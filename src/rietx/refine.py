@@ -3769,7 +3769,7 @@ class Refinement:
         #: ``untie`` can release: the symmetry ties are rederived by every
         #: ``ParameterTable`` build and are absent here, which is what
         #: ``untie`` and ``TieSpec.user`` read.  The caller declares them, and
-        #: a stage's ``tie_axial`` adds one (:meth:`_tie_axial`, WP-2012).
+        #: a stage's ``tie_axial_ratios`` adds one (:meth:`_tie_axial_ratios`, WP-2012).
         self._ties: dict[str, TieSpec] = {}
         #: the H/L a series carried in from a pattern whose plan tied the
         #: axial pair, or ``None``.  Such a value declares no slit height
@@ -4977,7 +4977,7 @@ class Refinement:
                      p for s in plan.stages for p in table.would_free(s.turn_on))
                  if table.setting(p) is None]
         changed = self._write_vary(paths, True)[0] if paths else []
-        if (any(s.tie_axial for s in plan.stages)
+        if (any(s.tie_axial_ratios for s in plan.stages)
                 and axial_tie_fits(self._working_table())):
             changed = [*changed, *self.tie_equal(list(AXIAL_PATHS))]
         return changed
@@ -6703,7 +6703,7 @@ class Refinement:
                       # the Lorentzian window tolerance the stage was handed,
                       # a Stage field, so a coarse stage compiles its windows
                       lorentz_window_tol=node.action.lorentz_window_tol,
-                      tie_axial=node.action.tie_axial)
+                      tie_axial_ratios=node.action.tie_axial_ratios)
         # and the plan settings the stage ran under, which are run_stage's
         # keywords rather than the Stage's (WP-2002, B1): the 3σ and 0.98 for
         # a node written before the fields
@@ -6806,7 +6806,7 @@ class Refinement:
         isotropic ray) changes them.  Without restoring, a cancelled stage would
         leave that seed behind: half a stage, and exactly the kind of state
         nobody would think to look for.  A tie the stage made goes with it
-        (``Stage.tie_axial``).  The parameter table and the history
+        (``Stage.tie_axial_ratios``).  The parameter table and the history
         node need no undoing — the table is local to the run and is committed
         only after a solve returns, so cancelling simply means neither happens.
 
@@ -7003,10 +7003,10 @@ class Refinement:
                         pawley_regrouped=hold.pawley_regrouped)
         return model, outcome, guard, freed, hold
 
-    def _tie_axial(self, stage: Stage, table: ParameterTable) -> dict[str, str]:
+    def _tie_axial_ratios(self, stage: Stage, table: ParameterTable) -> dict[str, str]:
         """Tie H/L to S/L where ``stage`` asks and the pair allows it (WP-2012).
 
-        ``Stage.tie_axial``'s one act in a single fit.  The tie goes on the
+        ``Stage.tie_axial_ratios``'s one act in a single fit.  The tie goes on the
         stage's table and into :attr:`_ties`, so every later table build
         re-applies it, a checkout restores it and :meth:`untie` releases it.
         Returns ``{tied path: the path it follows}``, empty where the stage
@@ -7014,7 +7014,7 @@ class Refinement:
         (:func:`~rietx.model.forward.axial_tie_fits`) and where the tie already
         does.
         """
-        if not stage.tie_axial or not axial_tie_fits(
+        if not stage.tie_axial_ratios or not axial_tie_fits(
                 table, carried_hl=self._carried_axial_hl):
             return {}
         sl, hl = AXIAL_PATHS
@@ -7158,7 +7158,7 @@ class Refinement:
         table.refuse_free_internals()
         # the axial pair as one number, where the stage asks and no slit height
         # is declared: before the lift below, so H/L follows S/L off zero
-        tied = self._tie_axial(stage, table)
+        tied = self._tie_axial_ratios(stage, table)
         freed = [p for p in freed if p not in tied]
         # the free set is settled, so whether a later stage refits every path
         # of it is too: only then may the windows' slack be sized from the
@@ -8968,7 +8968,7 @@ class Refinement:
                     # off a bank, where no schedule applies and a
                     # constant-wavelength node's api_call keeps its text
                     lorentz_window_tol=lorentz_tol if _is_tof(model) else None,
-                    tie_axial=stage.tie_axial,
+                    tie_axial_ratios=stage.tie_axial_ratios,
                 ), model, table, outcome, stage_record,
                     held_scales=_held_scale_phases(stage_results[-1]),
                     window_loss=stage_results[-1].window_loss, curves=hold.curves)
@@ -9381,7 +9381,7 @@ class Refinement:
                     shift_over_esd_tol=shift_over_esd_tol,
                     lorentz_window_tol=(stage.lorentz_window_tol
                                         if _is_tof(model) else None),
-                    tie_axial=stage.tie_axial,
+                    tie_axial_ratios=stage.tie_axial_ratios,
                 ), model, table, outcome, diagnostics,
                     held_scales=_held_scale_phases(stage_result),
                     window_loss=stage_result.window_loss, curves=hold.curves)

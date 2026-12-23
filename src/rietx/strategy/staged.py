@@ -38,10 +38,10 @@ from ..schemas.plan import (
     PHASE_SUPPORT_SIGMA,
     SHIFT_OVER_ESD_TOL,
     PlanSpec,
-    TieAxial,
+    TieAxialRatios,
     check_closing_window_tol,
     check_shift_over_esd_tol,
-    check_tie_axial,
+    check_tie_axial_ratios,
     default_closing_window_tol,
     is_magnetic_width_path,  # noqa: F401  re-exported beside the default it serves
 )
@@ -251,7 +251,7 @@ class Stage:
     #: shape: S/L comes out near √2 too large, and the zero, the displacement
     #: and the Lorentzian widths move to cover the rest (#1910).  Last of the
     #: fields, for the positional rule above.
-    tie_axial: TieAxial = False
+    tie_axial_ratios: TieAxialRatios = False
 
     def __post_init__(self) -> None:
         # Refused where the stage is built, so before any compile, history
@@ -265,7 +265,7 @@ class Stage:
                 "solver no evaluation to make; a stage takes at least one "
                 "iteration. To read the model at its current values without "
                 "fitting it, call ref.evaluate(data).")
-        check_tie_axial(self.tie_axial)
+        check_tie_axial_ratios(self.tie_axial_ratios)
 
     def __getattr__(self, name: str):
         if name in _PYDANTIC_SURFACE:
@@ -614,7 +614,7 @@ class RefinementPlan:
         Bail cycles, c_w, window slack, its own ``ftol``), so a schedule's end
         state is what it re-solves.  A tie of the axial pair needs no carrying
         over, since the stage that made it left it on the table
-        (``Stage.tie_axial``).  It seeds nothing: a row back on its floor
+        (``Stage.tie_axial_ratios``).  It seeds nothing: a row back on its floor
         at the answer is where the data put it.  Its window fraction is
         :attr:`closing_window_tol`, which :meth:`stage_window_tols` carries.
         It does **not** take the last stage's ``lorentz_window_tol``: the
@@ -887,7 +887,7 @@ class RefinementPlan:
         symmetric under S/L ↔ H/L, so two free ratios have two mirrored
         minima and a fit reports whichever it reached as two measurements.
         Where no receiving-slit height is declared (H/L at 0), H/L follows
-        S/L, as GSAS-II's single SH/L does (``Stage.tie_axial``, the
+        S/L, as GSAS-II's single SH/L does (``Stage.tie_axial_ratios``, the
         maintainer's ruling of 2026-11-30).  A declared H/L stays at its value
         and S/L refines alone."""
         return cls(stages=[
@@ -900,7 +900,7 @@ class RefinementPlan:
                               "instrument.profile.x", "instrument.profile.y"]),
             Stage("lines_axial", ["instrument.source.lines.*.weight",
                                   "instrument.geometry.axial_sl"],
-                  tie_axial="auto"),
+                  tie_axial_ratios="auto"),
             *_ROUGHNESS_STAGE,
         ])
 
@@ -918,7 +918,7 @@ class RefinementPlan:
         over the goniometer radius (WP-2012, the maintainer's ruling of
         2026-11-01).  The FCJ weight is symmetric under S/L ↔ H/L, so a
         pattern cannot tell the two apart.  With none declared (H/L at 0),
-        H/L follows S/L and one number refines (``Stage.tie_axial``, his
+        H/L follows S/L and one number refines (``Stage.tie_axial_ratios``, his
         ruling of 2026-11-30).  That is GSAS-II's model: its single SH/L goes
         to its FCJ routine as two equal halves (``pypowder.for:146``).  H/L
         held at 0 is not: it puts S/L near √2 too large, and the zero, the
@@ -949,7 +949,7 @@ class RefinementPlan:
                               "instrument.profile.x", "instrument.profile.y"]),
             Stage("lines_axial", ["instrument.source.lines.*.weight",
                                   "instrument.geometry.axial_sl"],
-                  tie_axial="auto"),
+                  tie_axial_ratios="auto"),
             Stage("biso", list(_DISPLACEMENT_GLOBS)),
         ])
 

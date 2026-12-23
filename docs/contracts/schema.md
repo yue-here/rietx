@@ -1205,14 +1205,14 @@ wrote ``True``.  ``NodeAction.unset`` records the paths a ``set_vary`` node
 returned to the plan.  An older build refuses a model carrying the stamp.
 
 Also in 0.64 (WP-2012, the maintainer's ruling of 2026-11-30):
-``StageSpec.tie_axial`` and ``NodeAction.tie_axial``, ``False`` or
+``StageSpec.tie_axial_ratios`` and ``NodeAction.tie_axial_ratios``, ``False`` or
 ``"auto"``, defaulting to ``False``: under ``"auto"`` the stage ties
 ``instrument.geometry.axial_hl`` to ``axial_sl`` where no slit height is
 declared.  ``StageResult.tied`` maps each parameter a stage tied to the one it
 follows, ``{}`` where it tied nothing and ``None`` in a result written before
 the field.  Additive and defaulted, the 0.25 → 0.26 rule; an older build
 refuses a document carrying any of the keys.  A stored plan keeps the hold,
-since its stages carry no ``tie_axial``.
+since its stages carry no ``tie_axial_ratios``.
 
 Also in 0.64 (WP-1942): ``Structure.restraints``, a list of
 ``LinearRestraint`` (a soft row on Σ c·p over (path, coefficient) pairs,
