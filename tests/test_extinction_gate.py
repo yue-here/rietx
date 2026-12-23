@@ -497,8 +497,8 @@ def test_the_envelope_rides_up_where_the_lines_form_a_continuum():
     x, y = np.asarray(data.two_theta), np.asarray(data.intensity)
     w = 1.0 / np.asarray(data.sigma) ** 2
     # GSAS-II's own fit, which the pattern reader does not hand on
-    _label, (_head, stored), _children = powder_items(PBSO4)[1]
-    calc, bkg = (np.asarray(a, dtype=float) for a in stored[3:5])
+    _label, payload, _children = powder_items(PBSO4)[1]
+    calc, bkg = (np.asarray(a, dtype=float) for a in payload[1][3:5])
     keep = x >= 15.0
     x, y, w, calc, bkg = x[keep], y[keep], w[keep], calc[keep], bkg[keep]
     env = _debiased_envelope(x, y)
