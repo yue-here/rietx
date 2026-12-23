@@ -222,6 +222,17 @@ use/unuse it correctly."
 
 ## Handover log
 
+### 2026-12-23 — the judge's instructions name the indexing programs
+
+The `generality-review` agent weighs each new number against what established programs do. Its
+instructions listed the seven Rietveld programs only, so it could have failed an indexing row that
+rests on DICVOL, ITO, TREOR or McMaille. They now name the four, for indexing rows alone, under the
+condition of Yue's ruling of 2026-12-22. PR #2522 is also merged with the pull requests queued ahead
+of it. The one conflict was in the audit table, where both sides' rows are kept. The extinction
+sentence in `indexing/CLAUDE.md` is one word shorter, since #2133 filled that file's budget.
+
+Next: unchanged from the entry below.
+
 ### 2026-12-22 (2nd session) — Yue's three rulings built; 41 more rows have a source
 
 rietx no longer names one cell. `rietx index`, the printed result, the GUI and the event stream
