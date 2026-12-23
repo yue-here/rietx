@@ -31,8 +31,9 @@ None of the three items blocks that case.
    the refine flag, and all five sites are isotropic, so the file states no U_ij. The
    convention is settled from Table 9's own source instead (§ Findings), and GSAS-II
    was run on the pattern as the cross-check. Rule 2: Table 9 is a spread of
-   refinements, so the arm characterises against other codes; the single-crystal value
-   is the independent measurement and is reported beside it.
+   refinements, so the arm characterises against other codes. The single-crystal value
+   is printed beside it as another specimen's value: under the 2026-12-08 ruling (WP-2308)
+   a result from another specimen is no independent measurement, so it validates nothing.
 2. **Time-of-flight histograms.** The new reader refuses a `PNT` histogram by name. Its data
    tree stores a flight-time abscissa whose unit has not been measured against GSAS-II's
    own output, and `src/rietx/io/CLAUDE.md` forbids adopting it from prose (root CLAUDE.md:
@@ -103,6 +104,23 @@ sign, and all five then agree in sign with the participants' weighted mean. Hill
 the participants would produce it. That cause is an inference: he prints no
 participant's sites.
 
+**The β against Table 9 (2026-12-23, darwin/arm64, `[dev]`).** Each arm is the round
+robin's gated neutron protocol with every atom anisotropic.
+
+| arm | Rwp / GoF | inside | outside, and by how much |
+|---|---|---|---|
+| rietx, no axial term (declared before any fit) | 3.23 % / 1.67 | 18 of 22 | Pb β₁₁ +0.00015, S β₁₁ +0.00004, S β₂₂ +0.00036, O3 β₁₃ +0.00009 (0.04 to 0.4 esd) |
+| rietx, axial model freed (seen second) | 2.24 % / 1.16 | 22 of 22 | none; nearest end Pb β₁₃, 0.00004 inside |
+| GSAS-II 5.8.4, the project's own flags | 3.11 % / — | 11 of 22 | six low O diagonals, Pb β₁₁ and β₁₃, S β₂₂, β₃₃ and β₁₃ |
+| GSAS-II 5.8.4, flags matched to the axial arm | 3.04 % / — | 21 of 22 | Pb β₁₃ −0.0007(3) against 0.0003 |
+
+GSAS-II's off-diagonal β take the signs and sizes of rietx's under the same 2π²a*ᵢa*ⱼ
+factor. Doubling that factor would put O1 and O2 β₁₃ and O3 β₂₃ far outside. The 18 of 22
+of issue #875 reproduces. Without the axial term the residual is the low-angle foot of
+the peaks between 30° and 50°. GSAS-II's Rwp stays above rietx's with the flags
+matched. The cause was not looked for. `2325-probe/gsas2_anisotropic.py` is the GSAS-II
+run.
+
 ## Non-goals
 
 - Fitting a TOF bank (#1548, the TOF track).
@@ -113,8 +131,9 @@ participant's sites.
 - [x] The β convention, settled diagonal and off-diagonal before any assertion.
       *Done 2026-12-23* from Miyake et al. (1978), the source of Table 9's single-crystal
       column (§ Findings); the `.gpx` named here holds no U_ij.
-- [ ] The Table 9 arm: each neutron β_ij against Hill's range and weighted mean, with the
+- [x] The Table 9 arm: each neutron β_ij against Hill's range and weighted mean, with the
       single-crystal value and the fit's esd beside each; a row outside reported, not hidden.
+      *Done 2026-12-23:* `test_the_anisotropic_betas_against_table9`, two arms (§ Findings).
 - [ ] The `PNT` histogram's abscissa unit measured on `gsas2_mn3o4_setting.gpx` against
       GSAS-II's own output; then read it as `PatternData.tof`, or keep the refusal and say why.
 - [ ] The two tests read through `rx.read_pattern(..., scan=)`.
