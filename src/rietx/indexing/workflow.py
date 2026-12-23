@@ -526,6 +526,7 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
     # the modes the record can name, the alias its own field is typed with
     check_choice("mode", mode, get_args(ValidationMode))
     require_two_theta(data, "validate_by_pawley()", instrument=instrument)
+    not_screened = False
     from ..optimize.cancel import RefinementCancelled
     from ..refine import Refinement
     from ..report.layer0 import build_layer0
@@ -536,7 +537,12 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
     ins = instrument
     if peaks is not None:
         ins, _seeded = seed_widths(ins, peaks)
-        if screen is None:
+        if screen is None and not peaks.usable():
+            # no usable line: nothing is testable, so a screen would count
+            # "0 absent" for every cell and the fitted-background detector
+            # reads every line absent.  Neither is a measurement (#1612)
+            not_screened = True
+        elif screen is None:
             from .screen import PatternScreen, screen_for
 
             if pattern_screen is None or not pattern_screen.has_pattern:
@@ -584,7 +590,15 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
 
     rows = [r for r in ref.reflection_table() if r.line == 0]
     extra: dict = {}
-    if screen is not None and screen.absent is not None:
+    if not_screened:
+        # the honest empty state is None, never a count (WP-1076): the
+        # absence count, its two lists and the four counts beside it stay
+        # None (``[]`` is a check that ran and found none absent),
+        # absent_source names the detector that was asked, and
+        # consensus.caveats_for reads that pair as capping
+        extra = dict(absent_source="line_screen")
+        absent_tt = absent_hkl = None
+    elif screen is not None and screen.absent is not None:
         absent_tt = screen.absent_two_theta
         # each absent line's reflection, built where its position is: the
         # screen's merged line carries its first member's hkl (WP-2329)
@@ -617,9 +631,10 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
     validation = PawleyValidation(
         rwp=float(result.statistics.rwp), gof=float(result.statistics.gof),
         space_group=symbol, n_reflections=len(rows),
-        predicted_but_absent=len(absent_tt),
+        predicted_but_absent=None if not_screened else len(absent_tt),
         unmatched_observed=len(unmatched),
-        predicted_but_absent_two_theta=[round(v, 4) for v in absent_tt],
+        predicted_but_absent_two_theta=(
+            None if absent_tt is None else [round(v, 4) for v in absent_tt]),
         predicted_but_absent_hkl=absent_hkl,
         unmatched_observed_two_theta=[round(float(v), 4) for v in unmatched],
         status=result.status, n_stages=len(result.stages),
