@@ -164,8 +164,14 @@ REFERENCE_BUDGETS: dict[str, int] = {
 #: before the truncation, never 200 B.  One number, so a pull request that
 #: creates an `api-<shape>.md` edits no list.  `api.md` grew 2 719 B in the
 #: 16 days to 2026-10-07, all but 151 B of it in the everyday types that
-#: stayed, so the 5 708 B of room is about a month.  The next seam is a shape
-#: too: series, history and projects, 3.3 kB, routed by §9 and §9b.
+#: stayed, so the 5 708 B of room is about a month.
+#:
+#: **The second split** (WP-2008, 2026-12-23), when `api.md` stood at 38 966 B
+#: and a pull request adding 97 B failed here.  The calls that take several
+#: patterns, a chain or one joint fit, and the types a chain returns went to
+#: `api-series.md`, which §9b's row routes; `api.md` went to 34 408 B.  The
+#: history verbs, `rx.Project` and `rx.CancelToken` (1 762 B) stayed: a fit of
+#: one pattern may use each, and §9 and §9d route them, never §9b.
 API_INDEX_MAX_BYTES = 39_000
 
 
