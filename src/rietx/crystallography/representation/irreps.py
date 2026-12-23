@@ -164,6 +164,7 @@ from __future__ import annotations
 
 import functools
 import math
+from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -1040,6 +1041,59 @@ def _as_line(q):
     return ModulationVector.parse(q)
 
 
+def _declared_items(values) -> tuple:
+    """``values`` as a tuple: a scalar is one item, any other iterable its items.
+
+    ``np.ndim`` reads a Python set as a 0-d object, so ``tuple(x) if
+    np.ndim(x) else (x,)`` wrapped ``{1, 2}`` as one item; a set and a
+    frozenset are iterated here like a tuple.  A string, a mapping and a 0-d
+    array stay one item, so the caller's own refusal names them: a dict
+    iterates its keys, and ``{"γ": 0.691}`` read as ``("γ",)`` would name the
+    key, not the argument.
+    """
+    if (isinstance(values, (str, bytes, Mapping))
+            or not isinstance(values, Iterable)
+            or getattr(values, "ndim", None) == 0):
+        return (values,)
+    return tuple(values)
+
+
+def _declared_lambdas(q, lambdas, where: str) -> tuple:
+    """The λ_j as a tuple, one per free direction of the line ``q`` in the order
+    of ``q.free``; ``where`` is the call the refusals name.  Every reader of λ
+    reads it here (:func:`little_group_on_line` and
+    ``satellites._declared_values``).
+
+    A λ is an int, a ``Fraction``, a float or a numpy integer or float.  Any
+    other item is refused, never converted: a 0-d array too, since what an
+    object holds can carry a unit, a mask or a type its bare number drops.  The
+    type is checked first, then the count, then the order: a set of several, as
+    many as q has free directions, has no order to pair them by.
+    """
+    n = len(q.free)
+    vals = _declared_items(lambdas)
+    for x in vals:
+        if (not isinstance(x, (int, Fraction, float, np.integer, np.floating))
+                or isinstance(x, (bool, np.timedelta64))):
+            raise TypeError(
+                f"{where}: lambdas value {x!r} (type {type(x).__name__}) is not "
+                "an int, a Fraction, a float or a numpy integer or float; pass "
+                "float(x) for each value, or a Fraction for a commensurate one, "
+                "as a 1-d sequence in the order of q.free")
+    if len(vals) != n:
+        raise ValueError(
+            f"{where}: q={q.label()} has {n} free parameter(s), and "
+            f"lambdas gives {len(vals)} value(s) {vals[:6]!r}"
+            f"{' and more' if len(vals) > 6 else ''}; pass one per free "
+            "direction, in the order of q.free")
+    if isinstance(lambdas, Set) and n > 1:
+        raise ValueError(
+            f"{where}: lambdas={lambdas!r} is a set, and a set has no order to "
+            "pair its values with the free directions; pass a tuple, one value "
+            "per free direction in the order of q.free")
+    return vals
+
+
 def _line_members(space_group, q, *, extended: bool):
     from ..superspace.operators import line_rule
 
@@ -1057,13 +1111,11 @@ def _line_members(space_group, q, *, extended: bool):
     return sg, cens, keep, tuple(eps)
 
 
-def _line_group(sg, cens, keep, q, lambdas) -> LittleGroup:
+def _line_group(sg, cens, keep, q, lambdas, where: str) -> LittleGroup:
     ops = sg.operations().sym_ops
     lam = None
     if lambdas is not None:
-        lam = tuple(float(x) for x in (lambdas if np.ndim(lambdas) else (lambdas,)))
-        if len(lam) != len(q.free):
-            raise ValueError(f"{len(q.free)} λ value(s) needed for q = {q.label()}")
+        lam = tuple(float(x) for x in _declared_lambdas(q, lambdas, where))
     return LittleGroup(
         k=tuple(Fraction(c) for c in q.rational),  # type: ignore[arg-type]
         rotations=np.array([_op_rotation(ops[i]) for i in keep],
@@ -1077,8 +1129,12 @@ def little_group_on_line(space_group, q, lambdas=None) -> LittleGroup:
 
     ``q`` is a :class:`~rietx.crystallography.superspace.ModulationVector` or
     its text (``"(0,0,γ)"``, ``"(1/2,0,γ)"``, ``"(α,α,0)"``), r and d in the
-    conventional reciprocal basis; ``lambdas`` the λ_j, needed only for the
-    irreps' matrices (G_k itself does not depend on them).  An operation is
+    conventional reciprocal basis; ``lambdas`` the λ_j, one int, ``Fraction``,
+    float or numpy integer or float per free direction in the order of
+    ``q.free`` (any other type is refused, as
+    :func:`~rietx.crystallography.satellites.satellite_positions` refuses it),
+    needed only for the irreps' matrices (G_k itself does not
+    depend on them).  An operation is
     kept iff d R = d for every free direction and Rᵀr − r ∈ L*
     (:func:`~rietx.crystallography.superspace.line_rule`; Bradley & Cracknell
     1972 § 3.4 for the little group).  The λ_j are taken rationally
@@ -1088,7 +1144,7 @@ def little_group_on_line(space_group, q, lambdas=None) -> LittleGroup:
     """
     qv = _as_line(q)
     sg, cens, keep, _ = _line_members(space_group, qv, extended=False)
-    return _line_group(sg, cens, keep, qv, lambdas)
+    return _line_group(sg, cens, keep, qv, lambdas, "little_group_on_line")
 
 
 def extended_little_group_on_line(space_group, q, lambdas=None
@@ -1106,7 +1162,8 @@ def extended_little_group_on_line(space_group, q, lambdas=None
     """
     qv = _as_line(q)
     sg, cens, keep, eps = _line_members(space_group, qv, extended=True)
-    return _line_group(sg, cens, keep, qv, lambdas), eps
+    return (_line_group(sg, cens, keep, qv, lambdas, "extended_little_group_on_line"),
+            eps)
 
 
 def canonical_line(space_group, q):

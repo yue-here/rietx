@@ -101,11 +101,11 @@ result.
 | `INDEX_VOLUME_TOO_LARGE` | Quote the cell before checking the peak list for missed weak lines, or drop it as refuted; it caps, never refutes. A true cell lands here when fewer than about half its lines were picked. |
 | `INDEX_SUPERCELL_REFUTED` | Quote the larger cell, or read its old rank as evidence for it. A sparser reported cell indexes the same lines (`relation`: a sublattice, or containment only), and the extra lines this one needs that no extinction could remove are seen no more often than chance at the resolution **and** the child's own lines are seen no more often than its parent's, so it sits below that cell (`supercell_refuted`, refuting). A child seen more often than its parent cannot be refuted by containment (the verdict is `undecided`, #1230). The counts are on `supercell_checks`. Only a real superstructure too weak to pick escapes, so look at `absent_two_theta` if the chemistry predicts one |
 | `INDEX_NOT_VALIDATED` | Read a `medium` as a near-`high`. Pass `data=` and `instrument=`. |
-| `INDEX_VALIDATION_FAILED` | (warning — on the candidate's `lebail.diagnostics`) Read this candidate's validation numbers as a judgement, in either direction: `lebail.rwp` is inf and its `status` is `failed`. A run whose validations all fail this way is telling you about the setup, not the cells. |
+| `INDEX_VALIDATION_FAILED` | (warning — on the candidate's `pawley.diagnostics`) Read this candidate's validation numbers as a judgement, in either direction: `pawley.rwp` is inf and its `status` is `failed`. A run whose validations all fail this way is telling you about the setup, not the cells. |
 | `INDEX_BUDGET_EXHAUSTED` | Read the answer as covering the requested search. `systems_searched` + `search_complete` distinguish three states: searched (present, `True`), truncated (present, `False`) and not reached (absent; the diagnostic's `where` names them). Candidates whose validation never ran read `not_validated` (capping), never `validation_failed` (refuting). Units run system-major (WP-1042), so a binding ceiling cuts trailing low-symmetry *systems* for every engine equally, and a candidate from a completed system keeps all its finders. A user cancellation never writes this code |
 | `INDEX_SINGLE_ENGINE` | (info) Read `low` as "refuted". Re-run with the default engine set for a gradeable answer. |
 | `INDEX_CELL_SYSTEMATIC_UNQUANTIFIED` | Quote a Bragg-Brentano cell to its esd. (Measured: the goniometer radius alone carries **≈ ±85 ppm** that no esd reports, because the data cannot identify it; Rwp moves 0.029 points across 180–320 mm) |
-| `INDEX_CANDIDATES_TRUNCATED` | (info) Read the reported list as everything the search produced. Its second clause is a flag rather than a count. Raising `max_candidates` raises the pool with it, and the cost is the validation fits. |
+| `INDEX_CANDIDATES_TRUNCATED` | (info) Read the reported list as everything the search produced. Its pool clause is a flag rather than a count. `where` lists the units with a full pool and each `engine:system` whose own first cell is not in the list; the last clause names the second kind. The cap cuts cells one engine found alone first. Raising `max_candidates` raises the pool with it, and the cost is the validation fits. |
 | `INDEX_PRIOR_USED` | (info; a warning when a prior lay outside the axis box, naming the value to pass) Read the answer as unsteered. A candidate whose `found_by` is `["prior"]` alone is stated-and-unconfirmed: treat it as your own hypothesis checked against the lines, not as a finding (WP-1045). |
 
 ## 7d. The closed loop: from a pattern of an unknown phase to a refinement
@@ -221,6 +221,9 @@ Six things about that sequence are load-bearing:
    lab data at all — the engines widen their matching window by an *assumed*
    allowance and say so — and the fix is evidence (an internal standard, a
    calibrated `shift_allowance_deg`), not a bigger constant.
+   A candidate you choose yourself after reading the caveats is screened the
+   same way: `determine_extinction_symbol(data, idx.candidates[i], instrument)`
+   takes any `CellCandidate`. The field is `.candidates`; there is no `.classes`.
 3. **Go through `structure_from_candidate`.** It supplies the mandatory dummy
    atom and, more importantly, defaults the space group to the **absence-free
    lattice group**. A plausible-looking space group would hide exactly the
@@ -245,8 +248,8 @@ off) rather than slightly off — that action has something to call: pick peaks
 and run `index_pattern` on the same data. Since WP-1054 it survives abstention,
 which is where it matters most: the wrong-cell state abstains, and before the
 fix it surfaced only a confident `add_impurity_phase` built from its own
-displaced peaks. The action carries `refine_zero_shift` /
-`refine_sample_displacement` in `alternatives` because the validity-radius
+displaced peaks. The action carries `refine_zero_shift` and the geometry's own
+position errors in `alternatives` because the validity-radius
 signature cannot choose between a wrong cell and a gross calibration error —
 re-indexing is still the safe first move, because `index_pattern` searches
 under its own shift allowance.

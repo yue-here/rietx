@@ -218,7 +218,8 @@ def test_one_round_trip_through_the_real_server(fap, tmp_path):
     port = httpd.server_address[1]
     try:
         conn = HTTPConnection("127.0.0.1", port, timeout=60)
-        conn.request("GET", "/api/background", headers={"Host": f"127.0.0.1:{port}"})
+        conn.request("GET", "/api/background", headers={
+            "Host": f"127.0.0.1:{port}", "Authorization": f"Bearer {httpd.key.value}"})
         response = conn.getresponse()
         status, kind, raw = (response.status, response.getheader("Content-Type"),
                              response.read())
@@ -672,6 +673,76 @@ def test_a_moved_point_keeps_every_path_and_hold(tmp_path_factory, tmp_path):
     linear = session.instrument_patch({"instrument": ins})
     assert (linear["released"], linear["ended"]) == ([], [])
     assert background.answer(project).header["curve"] == "linear"
+
+
+def test_a_point_added_on_an_old_model_with_no_table_keeps_its_hold(tmp_path_factory,
+                                                                    tmp_path):
+    """With no old table the release runs after the edit, which has already
+    carried the hold to the point's new path, so the release reads the holds in
+    that numbering rather than unholding a path the edit moved (WP-2382's code
+    review)."""
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+    _manual(session, project)
+    project.refinement.hold("instrument.background.h2")
+    ins = session.instrument()["instrument"]
+    ins["background"]["two_theta"].insert(1, 30.0)
+    ins["background"]["heights"].insert(1, {"value": 100.0, "vary": True})
+    # the old model past its validator, as a vary set after construction leaves it
+    project.refinement.instrument.geometry.capillary_offset_along_beam.vary = True
+    answer = session.instrument_patch({"instrument": ins})
+    assert answer["release_after"] is True and answer["released"] == []
+    assert project.refinement.snapshot().holds == ["instrument.background.h3"]
+
+
+def test_a_held_point_the_edit_cannot_tell_refuses_it_in_the_gui_too(tmp_path_factory,
+                                                                     tmp_path):
+    """One request that deletes a held point and adds another elsewhere: the
+    route leaves that hold for the edit, which refuses rather than drop it, so
+    the hold stays and nothing is recorded (docs/rulings.md, 2026-12-05)."""
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+    _manual(session, project)
+    project.refinement.hold("instrument.background.h1")
+    ins = session.instrument()["instrument"]
+    tt = ins["background"]["two_theta"]
+    del tt[1], ins["background"]["heights"][1]
+    tt.insert(3, (tt[2] + tt[3]) / 2)
+    ins["background"]["heights"].insert(3, {"value": 100.0, "vary": True})
+    head = project.refinement._head_id
+    with pytest.raises(GuiError, match="one change per edit"):
+        session.instrument_patch({"instrument": ins})
+    assert project.refinement.snapshot().holds == ["instrument.background.h1"]
+    assert project.refinement._head_id == head
+
+
+def test_an_extra_component_deleted_carries_the_holds_after_it(tmp_path_factory, tmp_path):
+    """The extra components name their entries by place too: deleting the first
+    of three moves the second's and third's holds to their new paths, and the
+    answer names the moves, so a pending edit on the second follows it (WP-2382's
+    code review)."""
+    from rietx.schemas.common import Parameter
+    from rietx.schemas.instrument import HumpComponent
+
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+    ins = session.instrument()["instrument"]
+    ins["extra_components"] = [
+        HumpComponent(position=Parameter(value=p), height=Parameter(value=10.0, min=0.0),
+                      fwhm=Parameter(value=5.0, min=1.0)).model_dump(mode="json")
+        for p in (20.0, 30.0, 40.0)]
+    session.instrument_patch({"instrument": ins})
+    project.refinement.hold(["instrument.extra_components.1.height",
+                             "instrument.extra_components.2.height"])
+    ins = session.instrument()["instrument"]
+    del ins["extra_components"][0]
+    answer = session.instrument_patch({"instrument": ins})
+    assert project.refinement.snapshot().holds == [
+        "instrument.extra_components.0.height", "instrument.extra_components.1.height"]
+    assert answer["renamed"]["instrument.extra_components.1.height"] == (
+        "instrument.extra_components.0.height")
+    assert answer["renamed"]["instrument.extra_components.2.height"] == (
+        "instrument.extra_components.1.height")
 
 
 #: Fit ranges the rebuilt graph's Type switch builds a P-spline over: round

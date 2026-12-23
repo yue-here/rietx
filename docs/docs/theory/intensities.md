@@ -260,6 +260,62 @@ cannot speak about. A genuinely mobile site can also sit above the bound
 honestly, a cavity cation or a superionic sublattice being the usual cases. A
 fit past it reports `BISO_UNUSUALLY_LARGE`.
 
+### A split site or one elongated atom
+
+A site disordered over a pair of positions $\pm\mathbf{d}/2$ from a centre,
+each half carrying a displacement tensor $U$, has the same first and second
+moments of its density as one atom at the centre with
+
+```{math}
+:label: int-split-moments
+
+U_{\mathrm{one}} \;=\; U + \tfrac{1}{4}\,\mathbf{d}\,\mathbf{d}^{\mathsf{T}}
+\qquad [\text{\AA}^2,\ \text{Cartesian}]
+```
+
+{source}`rietx.report.split_site.split_site_tests`
+
+so the two descriptions differ in the structure factor only from fourth order
+{cite}`bachmann1984`. Per reflection of spacing $D$ along $\mathbf{d}$ the
+site's amplitude ratio differs from 1 by
+$\cos x - e^{-x^2/2} \approx -x^4/12$ with $x = \pi d/D$. A cluster of $k$
+images about a centre takes the mean of $R\,U R^{\mathsf{T}} +
+\boldsymbol{\delta}\boldsymbol{\delta}^{\mathsf{T}}$ over the centre's
+site-symmetry operations, $\boldsymbol{\delta}$ each image's offset. Three
+images about a 3-fold axis carry a third moment too, which no harmonic atom
+does. Read the other way, an atom whose largest principal value
+$U_\parallel$ exceeds the mean $U_\perp$ of the other two allows a static split
+of at most $d = 2\sqrt{U_\parallel - U_\perp}$, if the thermal part along the
+split is no smaller than across it. The split halves are isotropic at
+$U_\perp$, so their second moment matches the atom's exactly only when the
+tensor is uniaxial; one with three different principal values leaves a second-order difference that the
+$\Delta\chi^2$ below carries too.
+
+The information matrix of $(d^2, U_\parallel)$ is singular at $d = 0$, since
+$F$ is even in $d$, so Hamilton's test {cite}`hamilton1965` does not apply.
+`Refinement.split_site_tests` predicts instead the $\chi^2$ a refit of the
+other description would reach, by one Gauss-Newton step from the matched
+values:
+
+```{math}
+:label: int-split-delta
+
+\Delta\chi^2 \;=\; \min_{\boldsymbol{\delta}}
+\bigl\lVert \mathbf{r}_{\mathrm{alt}} + J_{\mathrm{alt}}\,\boldsymbol{\delta} \bigr\rVert^2
+\;-\; \min_{\boldsymbol{\delta}}
+\bigl\lVert \mathbf{r} + J\,\boldsymbol{\delta} \bigr\rVert^2
+```
+
+{source}`rietx.report.split_site.split_site_tests`
+
+with $\mathbf{r}$ the fit's weighted residual, $\mathbf{r}_{\mathrm{alt}}$ the
+alternative's at the matched values, and $J$ and $J_{\mathrm{alt}}$ their
+Jacobians over the parameters the fit freed. Both steps keep each parameter
+inside its bounds. The fit takes the same step as the alternative, so a
+residual the fit left unconverged is not credited to the alternative. Ordinary ADPs never show that a site is ordered
+{cite}`senn2016`, so a $\Delta\chi^2$ near zero says only that the pattern
+cannot choose.
+
 ## Anomalous scattering and the powder average
 
 With dispersion on, Friedel's law dies in a non-centrosymmetric group:
@@ -331,6 +387,12 @@ where $\mathbf{h}$ transforms by $R^{\mathsf T}$ and a tensor by $R U
 R^{\mathsf T}$. And $p$ is in fm, the unit the bound coherent scattering
 lengths of {ref}`sec-neutron-b` are tabulated in, so $p\,\mathbf{m}$ and $b$
 are commensurable and one phase scale multiplies both contributions.
+
+The Debye-Waller factor $T_j$ is the atom's nuclear isotropic one,
+$\exp(-B_j s^2)$ with the site's $B_\mathrm{iso}$. That the spin density vibrates as the
+nuclei do is an assumption, and almost all magnetic work makes it
+{cite}`izyumov1991` (pp. 265–266). A moment on an anisotropic site is refused,
+since the orbit sum has no per-image anisotropic factor.
 
 Only the component of $\mathbf{F}_m$ perpendicular to $\mathbf{Q}$ scatters
 {cite}`halpern1939`:

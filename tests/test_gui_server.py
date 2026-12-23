@@ -23,6 +23,8 @@ import threading
 import time
 from http.client import HTTPConnection
 from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import quote
 
 import numpy as np
 import pytest
@@ -30,7 +32,7 @@ import pytest
 import rietx as rx
 from rietx.gui import ROUTES, UPLOAD_ROUTES, GuiSession, build_server
 from rietx.gui.imports import UPLOAD_DIR_PREFIX
-from rietx.gui.session import RESERVED_ROUTES, GuiError
+from rietx.gui.session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError
 from rietx.history.events import read_events
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from tests.test_project import _write_xye
@@ -121,16 +123,20 @@ def _start(session: GuiSession):
 
 
 class Client:
-    """A tiny HTTP client: returns ``(status, payload)`` and keeps no state."""
+    """A tiny HTTP client: returns ``(status, payload)`` and keeps no state.
 
-    def __init__(self, port: int) -> None:
+    It carries the window's key as a script does.
+    """
+
+    def __init__(self, port: int, key: str) -> None:
         self.port = port
+        self.head = {"Host": f"127.0.0.1:{port}", "Authorization": f"Bearer {key}"}
 
     def request(self, method: str, path: str, body: dict | None = None,
                 headers: dict | None = None) -> tuple[int, dict]:
         conn = HTTPConnection("127.0.0.1", self.port, timeout=60)
         payload = None if body is None else json.dumps(body).encode()
-        head = {"Host": f"127.0.0.1:{self.port}"}
+        head = dict(self.head)
         if payload is not None:
             head["Content-Type"] = "application/json"
         head.update(headers or {})
@@ -165,7 +171,7 @@ class Client:
         from urllib.parse import urlencode
 
         conn = HTTPConnection("127.0.0.1", self.port, timeout=60)
-        head = {"Host": f"127.0.0.1:{self.port}",
+        head = {**self.head,
                 "Content-Type": "application/octet-stream",
                 "Content-Length": str(len(data or b"") if declared is None
                                       else declared)}
@@ -193,7 +199,7 @@ def blank(state_dir):
     session = GuiSession(state_dir=state_dir)
     httpd = _start(session)
     try:
-        yield session, Client(httpd.server_address[1])
+        yield session, Client(httpd.server_address[1], httpd.key.value)
     finally:
         session.close()
         httpd.shutdown()
@@ -216,7 +222,7 @@ def fitted(tmp_path_factory, pattern_file, state_dir):
     project = _project(tmp_path_factory.mktemp("gui-fit") / "sample.rex", pattern_file)
     session = GuiSession(project, state_dir=state_dir)
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     was = runs.set_enabled(True)
 
     status, run = client.post("/api/run", {"kind": "fit"})
@@ -280,7 +286,7 @@ def app_settings(tmp_path):
     session = GuiSession(state_dir=tmp_path / "state")
     httpd = _start(session)
     try:
-        yield session, Client(httpd.server_address[1])
+        yield session, Client(httpd.server_address[1], httpd.key.value)
     finally:
         session.close()
         httpd.shutdown()
@@ -406,17 +412,21 @@ def test_the_built_app_is_served_and_plotly_is_not(blank):
     assert client.get("/assets/nope.js")[0] == 404
 
 
-def test_the_rebuilt_page_is_served_beside_todays(blank):
-    """`/next` serves the rebuild's page (WP-2215) and `/` stays today's."""
+def test_one_page_is_served_and_next_is_gone(blank):
+    """Since the swap `/` is the only page, and its old address is gone (WP-2378).
+
+    `/next` served the rebuilt page beside the first one until the swap. It
+    does not redirect: nobody outside the project kept it, and `--new`, which
+    opened it, is gone too.
+    """
+    from rietx.gui.server import main
+
     _, client = blank
     for path in ("/next", "/next/"):
-        status, payload = client.get(path)
-        assert status == 200
-        assert 'src="/assets/next.js"' in payload["raw"]
-        assert "/assets/app.js" not in payload["raw"]
-    assert 'src="/assets/app.js"' in client.get("/")[1]["raw"]
-    assert client.get("/assets/next.js")[0] == 200
-    assert client.get("/assets/next.css")[0] == 200
+        assert client.get(path)[0] == 404, path
+    assert client.get("/index.html")[0] == 200
+    with pytest.raises(SystemExit):
+        main(["--new", "--no-open"])
 
 
 def test_the_placeholder_explains_itself_when_the_dist_is_absent(blank, tmp_path,
@@ -463,6 +473,24 @@ def test_new_open_and_recent_round_trip(blank, tmp_path, pattern_file):
     assert status == 400 and payload["error"]["code"] == "PROJECT_ERROR"
 
 
+def test_the_recent_list_keeps_a_fixed_number(tmp_path, pattern_file):
+    """The oldest entry goes when one more is opened (WP-2386); its project stays."""
+    from rietx.gui.session import _MAX_RECENT
+
+    state = tmp_path / "state"
+    state.mkdir()
+    old = [{"path": str(tmp_path / f"p{i:02d}.rex")} for i in range(_MAX_RECENT)]
+    (state / "recent.json").write_text(json.dumps(old), encoding="utf-8")
+    root = tmp_path / "new.rex"
+    _project(root, pattern_file)
+    session = GuiSession(state_dir=state)
+    session.project_open({"path": str(root)})
+    names = [row["name"] for row in session.recent()]
+    session.close()
+    assert len(names) == _MAX_RECENT
+    assert names[0] == "new.rex" and names[-1] == f"p{_MAX_RECENT - 2:02d}.rex"
+
+
 def test_a_moved_project_stays_on_the_recent_list_until_removed(tmp_path, pattern_file):
     """The start screen lists a moved project as "Not found" beside Locate…
     and Remove from list (WP-2131), so the list keeps it and says so, and
@@ -484,7 +512,7 @@ def test_a_moved_project_stays_on_the_recent_list_until_removed(tmp_path, patter
 
     httpd = _start(other)
     try:
-        status, payload = Client(httpd.server_address[1]).post(
+        status, payload = Client(httpd.server_address[1], httpd.key.value).post(
             "/api/recent/remove", {"path": str(moved)})
     finally:
         httpd.shutdown()
@@ -1112,7 +1140,10 @@ def test_a_typed_cell_refuses_rietveld_rather_than_overriding_it(blank, tmp_path
     # and the default is rietveld, so leaving it out is the same refusal
     assert client.post("/api/project/new", body)[0] == 400
     assert not (tmp_path / "rietveld.rex").exists()
-    assert client.post("/api/project/new", {**body, "mode": "pawley"})[0] == 200
+    status, payload = client.post("/api/project/new", {**body, "mode": "pawley"})
+    assert status == 200, payload
+    # the phase carries the choice and the whole-fit mode stays (WP-2393)
+    assert payload["method"] == "pawley" and payload["doc"]["mode"] == "rietveld"
 
 
 def test_a_file_that_does_not_parse_leaves_nothing_behind(blank, tmp_path):
@@ -1188,6 +1219,23 @@ def test_an_instrument_profile_uploads_frozen_and_patches_in(blank, tmp_path,
 
     assert client.upload("instrument", b'{"not": "a profile"}',
                          filename="x.json")[0] == 400
+
+
+def test_a_profile_from_a_file_that_states_no_geometry_imports_as_unstated(
+        tmp_path):
+    """A ``.prm`` states no geometry (ruled 2026-12-22, WP-2006 § Inherited).
+    Saved as a profile and put in the import form, it says so and builds an
+    instrument that says so, rather than a capillary."""
+    from rietx.gui.imports import Upload, preview_instrument
+
+    path = tmp_path / "beamline.instprm.json"
+    rx.save_instrument_profile(
+        rx.read_gsas_prm(Path(__file__).parent / "data" / "mg090.prm"), path)
+    preview = preview_instrument(Upload(
+        token="u", kind="instrument", filename=path.name, path=path,
+        size=path.stat().st_size, sha256=""))
+    assert preview["summary"]["geometry"] == "unstated"
+    assert preview["instrument"]["geometry"]["axial_sl"]["value"] == pytest.approx(0.0011)
 
 
 def test_an_instrument_preset_supplies_the_wavelengths_it_is_not_given(blank):
@@ -2594,7 +2642,7 @@ def test_running_the_same_plan_twice_shows_the_second_run(blank, tmp_path,
     project = _open(session, tmp_path / "twice.rex", pattern_file)
     rwps = []
     for _ in range(2):
-        # in stages, as today's page asks: the default re-fits a converged
+        # in stages, as a caller may ask: the default re-fits a converged
         # model in one stage, whose ladder WP-2227's test below reads
         assert client.post("/api/run", {"kind": "fit", "refit": "stages"})[0] == 200
         _wait_idle(client)
@@ -2719,7 +2767,7 @@ def test_every_response_is_json_a_browser_can_parse(fitted):
                  "/api/capabilities"):
         conn = HTTPConnection("127.0.0.1", client.port, timeout=60)
         try:
-            conn.request("GET", path, headers={"Host": f"127.0.0.1:{client.port}"})
+            conn.request("GET", path, headers=client.head)
             payload = strict(conn.getresponse().read())
         finally:
             conn.close()
@@ -2947,9 +2995,9 @@ def test_a_cursor_held_across_an_open_reads_the_new_projects_events(
     assert [e["seq"] for e in events] == seqs and nxt == seqs[-1]
 
 
-def _first_sse_event(port: int, path: str, headers: dict) -> dict:
-    conn = HTTPConnection("127.0.0.1", port, timeout=10)
-    conn.request("GET", path, headers={"Host": f"127.0.0.1:{port}", **headers})
+def _first_sse_event(client: Client, path: str, headers: dict) -> dict:
+    conn = HTTPConnection("127.0.0.1", client.port, timeout=10)
+    conn.request("GET", path, headers={**client.head, **headers})
     response = conn.getresponse()
     name = ""
     try:
@@ -2981,13 +3029,12 @@ def test_a_reconnecting_stream_resumes_at_its_last_event_id(blank, tmp_path,
     _wait_idle(client)
     n = client.get("/api/events?poll=1&since=0")[1]["next"]
     assert n >= 2
-    port = client.port
-    got = _first_sse_event(port, "/api/events?since=0", {"Last-Event-ID": str(n - 1)})
+    got = _first_sse_event(client, "/api/events?since=0", {"Last-Event-ID": str(n - 1)})
     assert got["seq"] == n
     # an id this process never numbered is another server's, so the URL stands
-    got = _first_sse_event(port, "/api/events?since=0", {"Last-Event-ID": str(n + 50)})
+    got = _first_sse_event(client, "/api/events?since=0", {"Last-Event-ID": str(n + 50)})
     assert got["seq"] == 1
-    assert _first_sse_event(port, "/api/events?since=0", {})["seq"] == 1
+    assert _first_sse_event(client, "/api/events?since=0", {})["seq"] == 1
 
 
 def test_the_watcher_finds_a_gui_project_run_and_tails_it(fitted):
@@ -3099,7 +3146,7 @@ def _packed(client: Client, path: str):
 
     conn = HTTPConnection("127.0.0.1", client.port, timeout=60)
     try:
-        conn.request("GET", path, headers={"Host": f"127.0.0.1:{client.port}"})
+        conn.request("GET", path, headers=client.head)
         response = conn.getresponse()
         body = response.read()
     finally:
@@ -3332,8 +3379,6 @@ def test_a_failed_pattern_does_not_shift_the_members_after_it(series, monkeypatc
     not, so the routes find a member through its entry's ``SeriesEntry.index``
     (#1396). Simulated by dropping member 1's entry, result and tree, which is
     what a failure leaves: position 1 is then member 2."""
-    from types import SimpleNamespace
-
     session, client, _ = series
     entry = session._series_run
     runner, result = entry["runner"], entry["result"]
@@ -3568,6 +3613,9 @@ def test_report_and_history_read_the_fitted_session(fitted):
     assert got.header["node"] == payload["head"]
     np.testing.assert_array_equal(got.arrays["two_theta"], res.two_theta)
     np.testing.assert_allclose(got.arrays["y_calc"], res.y_calc, rtol=1e-6)
+    np.testing.assert_allclose(
+        got.arrays["delta"],
+        (np.asarray(res.y_obs) - got.arrays["y_calc"]) / res.sig(), rtol=1e-6)
     assert len(project.history) == n_before
     assert client.get("/api/history/curves")[0] == 400
     assert client.get("/api/history/curves?node=nope")[0] == 404
@@ -3650,7 +3698,7 @@ def test_two_text_writers_race_and_the_second_is_refused_whole(
 
 def test_checkout_moves_the_working_state_and_branch_names_the_fork(
         blank, tmp_path, pattern_file):
-    """Its own project, because a checkout discards the result — see below."""
+    """Its own project, because a checkout replaces the result."""
     session, client = blank
     project = _open(session, tmp_path / "checkout.rex", pattern_file)
     for turn_on in (["phases.*.scale", "instrument.background.*"],
@@ -3660,21 +3708,37 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
         _wait_idle(client)
     head_before = project.refinement._head_id
     root = project.history.root.id
-    assert client.get("/api/result")[0] == 200
+    assert client.get("/api/result")[1]["result"]["redrawn"] is False
 
     status, payload = client.post("/api/history/checkout", {"node_id": root})
     assert status == 200 and payload["head"] == root
     assert project.refinement._head_id == root
-    # …and the fitted curves went with it: they described the values a checkout
-    # just replaced, so a GUI must re-run before it can export or report again
-    assert client.get("/api/result")[1]["error"]["code"] == "NO_RESULT"
-    assert client.get("/api/report")[0] == 409
+    # …with its own curve in place of the fit's, calculated at its values and
+    # called no fit
+    result = client.get("/api/result")[1]["result"]
+    assert (result["node_id"], result["fitted"]) == (root, False)
+    assert client.get("/api/report")[0] == 200
+    # nor is a script handed it as a fit's result, which would say "converged"
+    with pytest.raises(GuiError, match="never fitted"):
+        session.result_whole({})
+    status, refused = client.get(f"/api/report?project={quote(str(project.path))}")
+    assert (status, refused["error"]["code"]) == (409, "NO_RESULT")
 
     status, payload = client.post("/api/history/branch",
                                   {"node_id": head_before, "name": "best-so-far"})
     assert status == 200
     assert payload["head"] == head_before and payload["name"] == "best-so-far"
     assert project.history.refs["best-so-far"] == head_before
+    # a fitted step comes back as its fit: the Rwp and the esds it recorded, and
+    # the curve its own model gives
+    result = client.get("/api/result")[1]["result"]
+    recorded = project.history[head_before].metrics.statistics.rwp
+    assert (result["fitted"], result["statistics"]["rwp"]) == (True, recorded)
+    assert result["redrawn"]
+    assert any(r["esd"] for r in payload["parameters"])
+    drawn = _packed(client, "/api/result/curves").arrays["y_calc"]
+    own = _packed(client, f"/api/history/curves?node={head_before}").arrays["y_calc"]
+    np.testing.assert_array_equal(drawn, own)
     tagged = [n for n in client.get("/api/history")[1]["nodes"]
               if "best-so-far" in n["tags"]]
     assert [n["id"] for n in tagged] == [head_before]
@@ -3683,8 +3747,79 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
                                   {"node_id": head_before, "label": "keeper",
                                    "notes": {"why": "lowest Rwp"}})
     assert status == 200
-    assert project.history[head_before].notes == {"why": "lowest Rwp"}
+    assert project.history[head_before].notes == {
+        "why": "lowest Rwp", "made_by": "person", "call": head_before}
     assert client.post("/api/history/checkout", {"node_id": "n9999"})[0] == 404
+
+
+#: What each export needs at a step drawn from the history (WP-2406): the words
+#: of its refusal, or ``None`` where the file holds nothing the step lacks.
+EXPORTS_OF_A_STEP = {
+    "cif": "keeps no covariance", "qpa": "keeps no covariance",
+    "result_json": "keeps no covariance", "html": "which points its Rwp counted",
+    "reflections": None, "instrument_profile": None, "script": None,
+    "topas": None, "fullprof": None, "gsas2": None, "gsas": None,
+    "series_table": None,
+}
+
+
+@pytest.fixture(scope="module")
+def exports_at(tmp_path_factory, pattern_file):
+    """Each export's answer at a fit, at that fit drawn again from its step, and
+    at a step that only edited a value: ``(status, error or text)`` by kind."""
+    session = GuiSession(state_dir=tmp_path_factory.mktemp("exports-state"))
+    project = _open(session, tmp_path_factory.mktemp("exports") / "exports.rex", pattern_file)
+    # the series export's own gate, which the drawn curve plays no part in
+    session._need_series_answer = lambda: SimpleNamespace(
+        write_csv=lambda path: Path(path).write_text("a series\n", encoding="utf-8"))
+
+    def write() -> dict:
+        out = {}
+        for kind in EXPORT_DEFAULTS:
+            try:
+                done = session.export(kind, {"script": "pass\n"})
+                out[kind] = (200, Path(done["path"]).read_text(encoding="utf-8"))
+            except GuiError as exc:
+                out[kind] = (exc.status, exc.message)
+        return out
+
+    session.run({"kind": "stage", "stage": {
+        "name": "s", "turn_on": ["phases.*.scale", "phases.*.cell.*", "instrument.background.*"]}})
+    while session.run_state()["state"] != "idle":
+        time.sleep(0.02)
+    fit = project.refinement._head_id
+    at = {"fit": write()}
+    cell = project.refinement.structure.phases[0].cell.a.value
+    session.params_patch({"values": {"phases.0.cell.a": cell * 1.0003}})
+    edit = project.refinement._head_id
+    session.history_checkout({"node_id": edit})
+    at["edited"] = write()
+    session.history_checkout({"node_id": fit})
+    at["redrawn"] = write()
+    yield at
+    session.close()
+
+
+def test_every_export_says_what_it_needs_of_a_step():
+    assert set(EXPORTS_OF_A_STEP) == set(EXPORT_DEFAULTS)
+
+
+@pytest.mark.parametrize("kind", sorted(EXPORTS_OF_A_STEP))
+def test_a_step_drawn_from_the_history_writes_only_what_it_can_support(exports_at, kind):
+    """A fit writes every file.  Its step drawn again refuses the ones that state
+    esds or an Rwp it cannot vouch for, and a step no fit gave refuses the same."""
+    assert exports_at["fit"][kind][0] == 200, exports_at["fit"][kind]
+    status, said = exports_at["redrawn"][kind]
+    unfitted, why = exports_at["edited"][kind]
+    lacks = EXPORTS_OF_A_STEP[kind]
+    if lacks is None:
+        assert (status, unfitted) == (200, 200), (said, why)
+        if kind == "reflections":
+            assert said == exports_at["fit"][kind][1]
+        return
+    assert (status, unfitted) == (409, 409)
+    assert lacks in said and "Refine from it" in said
+    assert "never fitted" in why
 
 
 def test_exports_land_in_the_project_and_cannot_escape_it(fitted, tmp_path):
@@ -3888,6 +4023,7 @@ def test_mutating_verbs_refuse_while_a_run_is_in_flight(blocked):
             # deliberately an *invalid* body: the state refusal has to outrank
             # the body complaint, or the user debugs the wrong thing
             ("PATCH", "/api/structure", {"structure": {"phases": []}}),
+            ("POST", "/api/structure/method", {}),
             ("POST", "/api/export/cif", {}),
             ("GET", "/api/report", None),
             # …and the state refusal outranks "there is no result to apply to",
@@ -3969,7 +4105,7 @@ def test_sse_delivers_events_then_the_terminal_state(blocked):
     session, client, started, release, _ = blocked
     conn = HTTPConnection("127.0.0.1", client.port, timeout=30)
     conn.request("GET", "/api/events?since=0",
-                 headers={"Host": f"127.0.0.1:{client.port}"})
+                 headers=client.head)
     response = conn.getresponse()
     assert response.status == 200
     assert response.headers["Content-Type"].startswith("text/event-stream")
@@ -4017,13 +4153,120 @@ def test_a_single_stage_run_goes_through_the_same_machinery(blank, tmp_path,
     assert client.post("/api/run", {"kind": "stage"})[0] == 400
 
 
+def test_the_run_record_says_what_the_run_did_to_the_model(blank, tmp_path,
+                                                           pattern_file):
+    """``run.moves`` (WP-2389), and "nothing changed" is equality, so the case
+    that decides the words is a converged model refined again."""
+    session, client = blank
+    project = _open(session, tmp_path / "moves.rex", pattern_file)
+    ticked = {"kind": "stage", "stage": {"name": "cycle", "turn_on": []}}
+
+    def run(body) -> dict:
+        assert client.post("/api/run", body)[0] == 200
+        return _wait_idle(client)["run"]
+
+    first = run({"kind": "fit"})
+    moves = first["moves"]
+    assert moves["rwp_before"] is None
+    assert 0 < moves["n_moved"] <= moves["n_free"]
+    assert moves["cycles"] == sum(max(0, s.n_iterations - 1)
+                                  for s in project.refinement.result_.stages) > 0
+    assert moves["max_shift"]["esd"] > 0
+    assert moves["max_shift"]["path"] in {r.path for r in project.parameters()}
+
+    # refined until it stops moving: equality, with no tolerance
+    for _ in range(5):
+        before = {r.path: r.value for r in project.parameters()}
+        again = run(ticked)
+        still = before == {r.path: r.value for r in project.parameters()}
+        assert (again["moves"]["n_moved"] == 0) is still
+        if still:
+            break
+    assert still, "a repeated run never came to rest"
+    assert again["moves"]["max_shift"] is None and again["moves"]["cycles"] == 0
+
+    # an edit drops the result, and the Rwp before it is still the one to quote
+    assert client.patch("/api/params", {"values": {"phases.0.cell.a": 4.1565}})[0] == 200
+    edited = run(ticked)
+    assert edited["moves"]["rwp_before"] == again["rwp"]
+    assert edited["moves"]["n_moved"] > 0
+
+    # other channels: the two Rwp do not compare
+    assert client.post("/api/project", {"excluded_regions": [[10.0, 10.5]]})[0] == 200
+    assert run(ticked)["moves"]["rwp_before"] is None
+
+    # a checkout leaves the state the run describes
+    root = next(n["id"] for n in client.get("/api/history")[1]["nodes"]
+                if n["kind"] == "root")
+    assert client.post("/api/history/checkout", {"node_id": root})[0] == 200
+    assert client.get("/api/run/state")[1]["run"]["status"] is None
+
+
+def test_no_frame_names_a_step_before_its_curve_is_drawn(fitted, monkeypatch):
+    """A panel reads the model again when the state frame names a new head, so
+    one read while the curve is computed would show a step with no fit (WP-2406)."""
+    session, client = fitted[:2]
+    ref = session.project.refinement
+    stood, there = ref._head_id, session.project.history.root.id
+    recompute, begun = type(ref)._recompute_answer, threading.Event()
+
+    def slow(self, data):
+        begun.set()
+        time.sleep(0.4)
+        recompute(self, data)
+
+    monkeypatch.setattr(type(ref), "_recompute_answer", slow)
+    move = threading.Thread(target=client.post, args=("/api/history/checkout", {"node_id": there}))
+    move.start()
+    try:
+        assert begun.wait(30)
+        assert session.run_state()["head"] == there and ref.result_ is not None
+    finally:
+        move.join()
+        monkeypatch.undo()
+        client.post("/api/history/checkout", {"node_id": stood})
+
+
+def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(
+        blank, tmp_path, pattern_file):
+    """A position's DOF reads zero before and after every run, so a run that
+    moved only atoms must be read off the coordinates; and a Pawley run refines
+    intensities with no parameter free (WP-2389)."""
+    session, client = blank
+    project = _open(session, tmp_path / "atoms.rex", pattern_file)
+    ticked = {"kind": "stage", "stage": {"name": "cycle", "turn_on": []}}
+
+    def run(body) -> dict:
+        assert client.post("/api/run", body)[0] == 200
+        record = _wait_idle(client)["run"]
+        assert record["status"] == "converged", record
+        return record["moves"]
+
+    run({"kind": "fit"})
+    for row in project.parameters():
+        if row.vary:
+            project.refinement.set_vary(row.path, False)
+    project.refinement.set_vary("phases.*.atoms.*.dof.*", True)
+    before = {r.path: r.value for r in project.parameters()}
+    moves = run(ticked)
+    after = {r.path: r.value for r in project.parameters()}
+    assert {p for p in after if after[p] != before[p]}, "the run moved no atom"
+    assert moves["n_moved"] > 0 and not moves["intensities"]
+    assert moves["max_shift"]["path"].rsplit(".", 1)[1] in ("x", "y", "z")
+
+    project.refinement.set_vary("phases.*.atoms.*.dof.*", False)
+    assert client.post("/api/project", {"mode": "pawley"})[0] == 200
+    moves = run(ticked)
+    assert moves["n_free"] == 0 and moves["intensities"]
+
+
 def test_shutdown_stops_the_server(state_dir):
     session = GuiSession(state_dir=state_dir)
     httpd = build_server(session, port=0)
     thread = threading.Thread(target=httpd.serve_forever,
                               kwargs={"poll_interval": 0.02}, daemon=True)
     thread.start()
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     assert client.post("/api/shutdown")[1]["stopping"] is True
     thread.join(timeout=10)
     assert not thread.is_alive()
@@ -4088,7 +4331,7 @@ def series(tmp_path_factory, series_files, state_dir):
                        series_files[0])
     session = GuiSession(project, state_dir=state_dir)
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     was = runs.set_enabled(True)
 
     tokens = []
@@ -5180,6 +5423,10 @@ def test_a_relative_path_gets_no_disagreement_since_the_fence_skips_it():
      {"preset": "bragg_brentano", "radiation": "CuKa"}),
     # a name alone still resolves
     ({"anode": "Mo"}, {"preset": "bragg_brentano", "radiation": "MoKa"}),
+    # a header printed to two places is matched to its own rounding, so 0.71 is
+    # Mo and 0.56 is Ag (WP-2006 Ruling 13)
+    ({"wavelength": "0.71"}, {"preset": "bragg_brentano", "radiation": "MoKa"}),
+    ({"wavelength": "0.56"}, {"preset": "bragg_brentano", "radiation": "AgKa"}),
     # a wavelength that is no Kα line is the synchrotron case, and the one where
     # the file knows better than any preset
     ({"wavelength": "0.4139090"},
@@ -5191,6 +5438,29 @@ def test_the_instrument_hint_reads_the_file_rather_than_asking(metadata, expecte
     hint = suggest_instrument(metadata)
     assert hint is not None and {k: hint.get(k) for k in expected} == expected
     assert hint["why"]                      # never a bare answer
+
+
+@pytest.mark.parametrize(("printed", "radiation"), [
+    ("1.54", "CuKa"), ("1.5406", "CuKa"), ("1.5418", "CuKa"), ("1.540598", "CuKa"),
+    ("0.71", "MoKa"), ("0.7107", "MoKa"), ("0.56", "AgKa"), ("1.79", "CoKa"),
+])
+def test_every_common_header_spelling_names_its_anode(printed, radiation):
+    """The band is the header's own rounding where it prints fewer places than
+    WAVELENGTH_RTOL reaches, never one fixed width (WP-2006 Ruling 13)."""
+    from rietx.gui.imports import suggest_instrument
+
+    assert suggest_instrument({"wavelength": printed})["radiation"] == radiation
+
+
+@pytest.mark.parametrize("printed", ["0.7", "0.6", "1.5", "1.9"])
+def test_a_one_decimal_wavelength_names_no_anode(printed):
+    """Its half unit spans 7 % at Mo, so 0.7 is a beamline's setting as readily
+    as a tube's, and the stated wavelength is kept."""
+    from rietx.gui.imports import suggest_instrument
+
+    hint = suggest_instrument({"wavelength": printed})
+    assert hint["preset"] == "debye_scherrer"
+    assert hint["wavelength"] == pytest.approx(float(printed))
 
 
 @pytest.mark.parametrize("metadata", [
@@ -5333,7 +5603,7 @@ def examples(tmp_path):
     session = GuiSession(state_dir=tmp_path / "state")
     httpd = _start(session)
     try:
-        yield session, Client(httpd.server_address[1])
+        yield session, Client(httpd.server_address[1], httpd.key.value)
     finally:
         session.close()
         httpd.shutdown()
@@ -5475,7 +5745,7 @@ def fs_tree(tmp_path, monkeypatch):
     session = GuiSession(state_dir=tmp_path / "state")
     httpd = _start(session)
     try:
-        yield Client(httpd.server_address[1]), home, cwd, outside
+        yield Client(httpd.server_address[1], httpd.key.value), home, cwd, outside
     finally:
         session.close()
         httpd.shutdown()
@@ -5605,9 +5875,7 @@ def test_a_scratch_copy_is_byte_for_byte(tmp_path, pattern_file):
 def test_scratch_opens_a_copy_and_the_named_project_is_never_written_to(
         cli, tmp_path, pattern_file):
     """The flag's whole promise, tested by *doing* the thing it protects
-    against.  Note where the first assertion lands: **opening** a project
-    already appends a head annotation to its log, before any verb is called,
-    so there is no such thing as looking at one without writing to it."""
+    against."""
     main, seen = cli
     root = tmp_path / "under-git.rex"
     _project(root, pattern_file)
@@ -5618,7 +5886,7 @@ def test_scratch_opens_a_copy_and_the_named_project_is_never_written_to(
                  "--state-dir", str(tmp_path / "state")]) == 0
     session = seen["session"]
     copy = session.project.path
-    assert len((copy / "history.jsonl").read_text(encoding="utf-8").splitlines()) > log_lines
+    assert len((copy / "history.jsonl").read_text(encoding="utf-8").splitlines()) == log_lines
 
     session.project_patch({"mode": "lebail"})
 
@@ -6193,6 +6461,39 @@ def test_removing_a_restrained_atom_drops_its_restraint_as_edit_does(
     assert status == 400 and payload["error"]["code"] == "MODEL_REFUSED", payload
 
 
+@pytest.mark.parametrize("fixture", ["uxd", "rigaku_nims.ras", "panalytical_powder.xrdml"])
+def test_a_header_wavelength_reaches_the_hint_with_its_printed_digits(tmp_path, fixture):
+    """The hint's reach is the file's own printing (WP-2006 Ruling 13), so a
+    reader hands the token on.  A synchrotron header ``0.70000`` read through
+    ``float`` arrived as ``0.7``, whose half-digit reach of 0.05 Å took in Mo
+    Kα and pre-filled a Bragg-Brentano Mo preset; as printed it is no tube's
+    line."""
+    import rietx as rx
+    from rietx.gui.imports import suggest_instrument
+    from tests.test_readers import write_uxd
+
+    if fixture == "uxd":
+        p = write_uxd(tmp_path / "sync.uxd", [dict(
+            drive="COUPLED", marker="_2THETACOUNTS", steptime=1.0,
+            rows=[(10.0 + 0.02 * i, c) for i, c in enumerate([3, 5, 8, 6])])],
+            anode="", wl1=0.7)
+        text = p.read_text(encoding="utf-8").replace("_ANODE=''\n", "")
+    else:
+        text = (Path(__file__).parent / "data" / fixture).read_text(encoding="utf-8")
+        for stated in ('"1.540593"', ">1.5405980<"):
+            text = text.replace(stated, stated[0] + "0.70000" + stated[-1])
+        text = "\n".join(line for line in text.splitlines()
+                         if "HW_XG_TARGET_NAME" not in line and "<anode" not in line
+                         and "anodeMaterial" not in line)
+        p = tmp_path / fixture
+    p.write_text(text, encoding="utf-8")
+    metadata = rx.read_pattern(p).metadata
+    assert metadata["wavelength"] in ("0.70000", "0.700000")
+    assert metadata.get("anode") is None
+    hint = suggest_instrument(metadata)
+    assert hint["preset"] == "debye_scherrer" and hint["wavelength"] == 0.7
+
+
 # ----------------------------------------------------------------------
 # the value popover's `=` (WP-2378 row 94)
 # ----------------------------------------------------------------------
@@ -6233,6 +6534,25 @@ def test_a_typed_formula_reads_as_a_value_a_linear_tie_or_a_formula_tie(
                         ("= B.biso + 1", "can't follow itself")]:
         with pytest.raises(formula.FormulaRefused, match=words):
             read(ref, "phases.0.atoms.1.biso", text)
+
+    # a sum of two parameters is a linear tie with two sources (the
+    # maintainer's round-3 question, 2026-12-18); a bare label names no
+    # value, so the refusal names the field it may mean and offers no
+    # variable called after an atom
+    two = read(ref, "phases.0.scale", "= (La.biso + B.biso)/2")
+    assert (two.kind, two.terms) == (
+        "linear", {"phases.0.atoms.0.biso": 0.5, "phases.0.atoms.1.biso": 0.5})
+    for path, field in [("phases.0.atoms.1.occ", "occ"), ("phases.0.atoms.1.biso", "biso"),
+                        ("phases.0.scale", "occ")]:
+        with pytest.raises(formula.FormulaRefused) as refused:
+            read(ref, path, "= 1 - La")
+        assert str(refused.value) == f"La is an atom. Name one of its values, such as La.{field}."
+        assert refused.value.code is None
+    # a name matching a label only with case folded is still a variable to
+    # create, so `b` in LaB6 keeps its Create offer
+    with pytest.raises(formula.FormulaRefused) as refused:
+        read(ref, "phases.0.scale", "= 2*b")
+    assert refused.value.code == "UNKNOWN_VARIABLE" and refused.value.target == "vars.b"
 
 
 def test_the_popover_ties_a_value_to_a_new_variable_and_unties_it(
@@ -6434,3 +6754,147 @@ def test_a_variables_limits_change_keeps_what_reads_it(blank, tmp_path, pattern_
     assert status == 200, payload
     assert not {r["path"]: r for r in payload["parameters"]}["vars.Bf"]["vary"]
 
+
+
+def test_typed_names_land_with_the_rest_of_the_apply(blank, tmp_path, pattern_file):
+    """An atom's label and species are one arm of the Parameters Apply (WP-2388).
+
+    Both are typed in the atom's row and wait for Apply beside its numbers, so
+    they land as one ``edit_model`` node after the other arms' nodes.  A tie
+    and a hold on a renamed atom keep it.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "names.rex", pattern_file)
+    biso = "phases.0.atoms.1.biso"
+    assert client.patch("/api/params", {
+        "ties": {biso: "= phases.0.atoms.0.biso"},
+        "hold": {"phases.0.atoms.1.occ": True}})[0] == 200
+    nodes = len(project.history.nodes)
+
+    status, out = client.patch("/api/params", {
+        "values": {"phases.0.atoms.0.biso": 0.41},
+        "atoms": {"phases.0.atoms.1": {"label": " B2 ", "species": "C"}}})
+    assert status == 200, out
+    assert out["changed"]["atoms"] == {
+        "phases.0.atoms.1": {"label": " B2 ", "species": "C"}}
+    assert [n.action.kind for n in project.history.nodes.values()][nodes:] == [
+        "set_value", "edit_model"]
+    atom = project.refinement.structure.phases[0].atoms[1]
+    assert (atom.label, atom.species) == ("B2", "C")
+    rows = {r["path"]: r for r in out["parameters"]}
+    assert rows[biso]["tie"]["user"] and rows[biso]["value"] == pytest.approx(0.41)
+    assert "phases.0.atoms.1.occ" in project.refinement._user_holds
+
+
+@pytest.mark.parametrize("field, text, says", [
+    ("label", "", "An atom needs a label."),
+    ("label", "B.1", "uses only the letters"),
+    ("label", "O(1)", "uses only the letters"),
+    ("label", "Ö1", "uses only the letters"),
+    ("label", "7", "not a digit"),
+    ("label", "La", "is called La"),
+    ("species", "Xx", "No form factor for 'Xx'"),
+    ("species", "", "Type an element or an ion"),
+])
+def test_a_refused_name_is_refused_at_the_check_and_at_apply(
+        blank, tmp_path, pattern_file, field, text, says):
+    """``POST /api/params/atoms`` answers before Apply, in the same words, and
+    each refusal names the field the panel draws red (WP-2388)."""
+    session, client = blank
+    project = _open(session, tmp_path / "refused.rex", pattern_file)
+    before = _untouched(project)
+    assert project.refinement.structure.phases[0].atoms[0].label == "La"
+    atoms = {"phases.0.atoms.1": {field: text}}
+    for status, payload in (client.post("/api/params/atoms", {"atoms": atoms}),
+                            client.patch("/api/params", {"atoms": atoms, "values": {
+                                "phases.0.atoms.0.biso": 0.41}})):
+        assert status == 400, payload
+        assert says in payload["error"]["message"]
+        assert payload["error"]["where"] == [f"phases.0.atoms.1.{field}"]
+        assert payload["error"]["details"][0]["arm"] == "atoms"
+    assert _untouched(project) == before
+
+
+def test_the_name_check_commits_nothing_and_refuses_what_it_cannot_read(
+        blank, tmp_path, pattern_file):
+    session, client = blank
+    project = _open(session, tmp_path / "check.rex", pattern_file)
+    before = _untouched(project)
+    assert client.post("/api/params/atoms", {
+        "atoms": {"phases.0.atoms.1": {"label": "B9", "species": "B3+"}}})[0] == 200
+    assert client.post("/api/params/atoms", {
+        "atoms": {"phases.0.atoms.9": {"label": "B9"}}})[0] == 404
+    for bad in ({"phases.0.atoms.1": {"x": "0.1"}}, {"phases.0.atoms.1": {}},
+                {"phases.0.atoms.1": "B9"}, {"phases.0.atoms.1": {"label": 3}}):
+        assert client.post("/api/params/atoms", {"atoms": bad})[0] == 400
+    # a swap in one edit would carry each atom's holds and ties to the other
+    assert client.post("/api/params/atoms", {"atoms": {
+        "phases.0.atoms.0": {"label": "B"}, "phases.0.atoms.1": {"label": "La"}}})[0] == 400
+    assert _untouched(project) == before
+
+
+def test_a_rename_reaches_the_records_that_name_atoms_by_label():
+    """A rigid body lists its members by label, in five places (WP-2388)."""
+    from rietx.crystallography.bodies import body_from_atoms
+    from rietx.gui.session import _named_structure
+    from rietx.schemas.structure import BodyTorsion
+
+    structure, instrument = perturbed_models()
+    phase = structure.phases[0]
+    one = phase.atoms[1]
+    phase.atoms = [phase.atoms[0], *(
+        one.model_copy(deep=True, update={
+            "label": f"B{k}", "x": rx.Parameter(value=0.2 + 0.1 * k),
+            "y": rx.Parameter(value=0.3 + 0.05 * k * k), "z": rx.Parameter(value=0.1 * k)})
+        for k in range(1, 5))]
+    body = body_from_atoms(phase, ["B1", "B2", "B3", "B4"], "unit")
+    body.torsions = [BodyTorsion(name="t", axis=("B1", "B2"), moves=["B3"])]
+    phase.rigid_bodies = [body]
+    renamed = _named_structure(SimpleNamespace(structure=structure, instrument=instrument), {
+        "phases.0.atoms.1": {"label": "C1"}, "phases.0.atoms.3": {"label": "C3"}})
+    moved = renamed.phases[0].rigid_bodies[0]
+    assert moved.atoms == ["C1", "B2", "C3", "B4"]
+    assert moved.torsions[0].axis == ("C1", "B2") and moved.torsions[0].moves == ["C3"]
+    assert structure.phases[0].rigid_bodies[0].atoms[0] == "B1"   # a copy
+
+
+@pytest.mark.parametrize("text, xray, neutron", [
+    ("Pu", True, False),      # an X-ray form factor, no natural-abundance b
+    ("Fe+3", False, True),    # the sign-first charge the neutron table reads
+    ("Ca2+", True, True),
+])
+def test_a_species_is_looked_up_for_the_projects_own_radiation(text, xray, neutron):
+    """The fit reads neutron scattering lengths on a neutron source, so the name
+    check does too (WP-2388)."""
+    from rietx.gui.session import GuiError, _named_structure
+
+    structure, _ = perturbed_models()
+    for kind, takes in (("xray_cw", xray), ("neutron_cw", neutron), ("neutron_tof", neutron)):
+        ref = SimpleNamespace(structure=structure, instrument=SimpleNamespace(
+            source=SimpleNamespace(kind=kind)))
+        typed = {"phases.0.atoms.1": {"species": text}}
+        if takes:
+            assert _named_structure(ref, typed).phases[0].atoms[1].species == text
+        else:
+            with pytest.raises(GuiError, match="form factor" if kind == "xray_cw"
+                               else "scattering length"):
+                _named_structure(ref, typed)
+
+
+def test_an_edit_wakes_the_state_stream(blank, tmp_path, pattern_file):
+    """The window learns the head from the state frame (WP-2393).  Left to the
+    stream's own timeout, ⌘Z within a second of an edit restored the model and
+    left the edit on screen."""
+    session, client = blank
+    _open(session, tmp_path / "wake.rex", pattern_file)
+    _, cursor, _, key = session.follow(0, "", timeout=0)
+    got: list = []
+    # 60 s is a runaway guard: the edit wakes it in milliseconds
+    waiting = threading.Thread(
+        target=lambda: got.append(session.follow(cursor, key, timeout=60)), daemon=True)
+    waiting.start()
+    status, answer = client.post("/api/structure/method", {"phase": 0, "method": "pawley"})
+    assert status == 200, answer
+    waiting.join(20)
+    assert got, "the edit left the stream asleep"
+    assert got[0][2]["head"] == answer["node_id"]

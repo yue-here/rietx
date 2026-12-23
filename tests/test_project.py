@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -224,6 +225,25 @@ def test_save_never_rewrites_the_pattern_or_the_log(tmp_path, pattern_file):
     assert not list(project.path.glob("*.tmp")), "the atomic write left no debris"
 
 
+def test_a_save_waits_for_a_reader_to_close_the_file(tmp_path, pattern_file, monkeypatch):
+    """On Windows a watcher reading ``project.json`` blocks its replacement
+    (WP-2391). Played here by an ``os.replace`` that refuses twice."""
+    project = _create(tmp_path / "s.rex", pattern_file)
+    real, tries = os.replace, []
+
+    def replace(src, dst):
+        tries.append(dst)
+        if len(tries) <= 2:
+            raise PermissionError(13, "Access is denied", str(dst))
+        return real(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    project.doc.ui["zoom"] = [10.0, 20.0]
+    project.save()
+    assert len(tries) == 3
+    assert rx.Project.open(project.path).doc.ui["zoom"] == [10.0, 20.0]
+
+
 # ------------------------------------------------------------- the bindings
 def test_esd_column_survives_the_copy(tmp_path, pattern, pattern_file):
     """The file's esds are the weights; the Poisson fallback is *not* equivalent.
@@ -306,6 +326,58 @@ def test_a_project_on_a_gsas_file_from_before_wp_1952_still_opens(
 
     reopened = rx.Project.open(project.path)
     assert reopened.data.in_range_mask().sum() == len(tt) - 2
+
+
+def _ins0_project_from_1_14(tmp_path, factory, pattern, options):
+    """A project over an ``Ins = 0`` file whose last two counts are 0, with the
+    reference and the regions 1.14.0 recorded: σ present, no region."""
+    tt, y = np.asarray(pattern.two_theta), np.round(pattern.intensity)
+    y[-2:] = 0.0
+    path = factory.mktemp("ins0") / "a.dat"
+    path.write_text("! INSTRM_0\n"
+                    f" {tt[0]:.6f} {tt[1] - tt[0]:.6f} {tt[-1]:.6f}\n"
+                    + "\n".join(f"{v:.0f}" for v in y) + "\n", encoding="utf-8")
+    project = _create(tmp_path / "s.rex", path)
+    assert not project.data_ref.has_sigma and len(project.doc.excluded_regions) == 1
+    doc_path = project.path / PROJECT_JSON
+    raw = json.loads(doc_path.read_text(encoding="utf-8"))
+    raw["patterns"][0].update(has_sigma=True, options=options)
+    raw["excluded_regions"] = []
+    doc_path.write_text(json.dumps(raw), encoding="utf-8")
+    return project.path, len(tt)
+
+
+def test_an_ins0_project_from_1_14_gains_the_reader_s_regions_once(
+        tmp_path, tmp_path_factory, pattern):
+    """WP-2337: 1.14.0 kept a count of zero out by σ = 0 and recorded no region.
+    The reader now returns no σ, so on opening, the region joins the project,
+    or the fallback would fit those zeros at σ = 1.  Nothing is written until
+    a save, and a region removed after it stays removed."""
+    path, n = _ins0_project_from_1_14(tmp_path, tmp_path_factory, pattern, {})
+    before = (path / PROJECT_JSON).read_bytes()
+
+    opened = rx.Project.open(path)
+    assert opened.data.in_range_mask().sum() == n - 2
+    assert len(opened.doc.excluded_regions) == 1
+    assert not opened.data_ref.has_sigma
+    assert "PATTERN_ZERO_WEIGHT_EXCLUDED" in {
+        d.code for d in opened.data_diagnostics}
+    assert (path / PROJECT_JSON).read_bytes() == before
+
+    opened.set_excluded_regions([])
+    opened.save()
+    assert rx.Project.open(path).data.in_range_mask().sum() == n
+
+
+def test_an_ins0_project_that_asked_for_poisson_weights_keeps_its_zeros(
+        tmp_path, tmp_path_factory, pattern):
+    """``nonpositive_sigma="poisson"`` under 1.14.0 fitted the zeros at σ = 1,
+    which the fallback still does, so no region is added (WP-2337)."""
+    path, n = _ins0_project_from_1_14(tmp_path, tmp_path_factory, pattern,
+                                      {"nonpositive_sigma": "poisson"})
+    opened = rx.Project.open(path)
+    assert opened.doc.excluded_regions == []
+    assert opened.data.in_range_mask().sum() == n
 
 
 def test_history_recorded_against_another_pattern_is_refused(
@@ -1010,3 +1082,18 @@ def test_a_stored_plan_holding_max_iter_0_still_opens(tmp_path, pattern_file):
     # run, the stored stage is refused in rietx's words, before any fit
     with pytest.raises(ValueError, match=r"max_iter=0.*ref\.evaluate\(data\)"):
         reopened.fit()
+
+
+@pytest.mark.parametrize("name, value, how", [
+    ("excluded_regions", [(20.0, 22.0)], r"set_excluded_regions\(regions\)"),
+    ("two_theta_limits", (20.0, 60.0), r"project\.doc\.two_theta_limits ="),
+    ("mode", "lebail", r"project\.doc\.mode ="),
+    ("plan", "mccusker_structural", r"project\.doc\.plan =")])
+def test_a_setting_assigned_to_the_project_is_refused_and_names_the_way(
+        tmp_path, pattern_file, name, value, how):
+    """It made an attribute nothing read, and the next fit ignored it (WP-2398)."""
+    project = _create(tmp_path / "s.rex", pattern_file)
+    before = project.doc.model_dump()
+    with pytest.raises(AttributeError, match=how):
+        setattr(project, name, value)
+    assert project.doc.model_dump() == before and not hasattr(project, name)

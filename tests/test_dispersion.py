@@ -22,7 +22,7 @@ import math
 import numpy as np
 import pytest
 
-from rietx.crystallography.dispersion import dispersion
+from rietx.crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion
 from rietx.crystallography.lattice import d_spacings
 from rietx.crystallography.scattering import f0
 from rietx.crystallography.structure_factor import (
@@ -522,6 +522,91 @@ def test_the_refusal_names_both_ways_round_it():
         dispersion("U", 0.05)
     assert "Dispersion.overrides" in str(exc.value)
     assert "Source.dispersion = None" in str(exc.value)
+
+
+def test_the_out_of_band_refusal_names_the_way_out():
+    """The refusal says ``dispersion = None`` and what it costs (WP-1532).
+
+    Issue #661: an agent at 74 keV found the escape only in the
+    ``Dispersion`` docstring.  The cost stated is the true one: out of band
+    ``DISPERSION_NEGLECTED`` cannot size the neglect and says so (WP-1925
+    ended the silence WP-1532's review recorded), so the message must not
+    promise a size.  The table reaches 200 keV now, so the refusal is
+    exercised at 250 keV.
+    """
+    import rietx as rx
+    from rietx.refine import _dispersion_diagnostics
+
+    with pytest.raises(ValueError) as caught:
+        dispersion("Si", _at_kev(250.0))
+    assert str(caught.value).endswith(OUT_OF_BAND_ESCAPE)
+    assert "`instrument.source.dispersion = None`" in OUT_OF_BAND_ESCAPE
+    assert "reports the neglect as not sized" in OUT_OF_BAND_ESCAPE
+    assert "no DISPERSION_NEGLECTED" not in OUT_OF_BAND_ESCAPE
+
+    tungsten = rx.Structure(phases=[rx.Phase(
+        name="W", space_group="I m -3 m", cell=rx.Cell(
+            a=rx.Parameter(value=3.1652), b=rx.Parameter(value=3.1652),
+            c=rx.Parameter(value=3.1652), alpha=rx.Parameter(value=90.0),
+            beta=rx.Parameter(value=90.0), gamma=rx.Parameter(value=90.0)),
+        atoms=[rx.Atom(label="W1", species="W", x=rx.Parameter(value=0.0),
+                       y=rx.Parameter(value=0.0), z=rx.Parameter(value=0.0),
+                       biso=rx.Parameter(value=0.2))])])
+    codes = {}
+    for lam in (0.20, _at_kev(250.0)):     # 62 keV in band, 250 keV out of band
+        ins = rx.Instrument.debye_scherrer(wavelength=lam)
+        ins.source.dispersion = None
+        codes[lam] = [d.code for d in _dispersion_diagnostics(tungsten, ins)]
+    assert codes == {0.20: ["DISPERSION_NEGLECTED"],
+                     _at_kev(250.0): ["DISPERSION_NEGLECTED"]}
+
+
+def test_the_fullprof_pair_check_drops_the_way_out():
+    """A ``.pcr``'s stated pair is checked, not computed, so the advice goes.
+
+    ``_dispersion_disagreement`` feeds the reader's refusal and the writer's;
+    the writer refuses ``dispersion = None`` itself, so the escape there would
+    send the caller into the next refusal (WP-1532 review).
+    """
+    from rietx.io.projects.fullprof import _dispersion_disagreement
+
+    why = _dispersion_disagreement("Si", 0.0, 0.0, 0.1665)
+    assert "outside the tabulated" in why
+    assert "dispersion = None" not in why
+
+
+def test_the_fullprof_writer_does_not_advise_what_it_refuses():
+    """Above the band a strict write omits the table's way out, which it refuses.
+
+    The controls: ``dispersion = None`` is refused by the same strict call, and
+    is taken by a ``strict=False`` one, whose refusal therefore keeps the
+    advice (WP-1532).
+    """
+    import rietx as rx
+    from rietx.io.projects import fullprof
+
+    def p(value):
+        return rx.Parameter(value=value)
+
+    silicon = rx.Structure(phases=[rx.Phase(
+        name="Si", space_group="F d -3 m:2", cell=rx.Cell(
+            a=p(5.431), b=p(5.431), c=p(5.431),
+            alpha=p(90.0), beta=p(90.0), gamma=p(90.0)),
+        atoms=[rx.Atom(label="Si1", species="Si", x=p(0.125), y=p(0.125),
+                       z=p(0.125), biso=p(0.5))])])
+    ins = rx.Instrument.debye_scherrer(wavelength=0.1665)     # 74.5 keV
+    with pytest.raises(ValueError, match="outside the tabulated") as caught:
+        fullprof.from_structure(silicon, instrument=ins)
+    assert "dispersion = None" not in str(caught.value)
+    assert "overrides" not in str(caught.value)
+    with pytest.raises(ValueError, match="dispersion = None"):
+        fullprof.from_structure(silicon, instrument=ins, strict=False,
+                                diagnostics=[])
+    ins.source.dispersion = None
+    with pytest.raises(ValueError, match="cannot be exported"):
+        fullprof.from_structure(silicon, instrument=ins)
+    assert "Si1" in fullprof.from_structure(silicon, instrument=ins, strict=False,
+                                            diagnostics=[])
 
 
 def test_unknown_element_is_refused():

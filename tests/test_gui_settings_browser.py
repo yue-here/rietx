@@ -50,13 +50,13 @@ def gui(tmp_path_factory):
     project = _project(tmp_path_factory.mktemp("settings") / "sample.rex", data)
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("settings-state"))
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     status, run = client.post("/api/run", {"kind": "stage", "stage": {
         "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
     assert status == 200, run
     _wait_idle(client)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -76,7 +76,7 @@ def _open(browser, url: str):
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
-    page.goto(url + "next")
+    page.goto(url)
     page.wait_for_selector("section.graphs .tabs button")
     page.evaluate("document.fonts.ready")
     page.wait_for_timeout(300)
@@ -93,17 +93,17 @@ def test_density_and_numbers_move_the_page_and_are_kept(browser, gui):
     client.post("/api/settings", {"ui": {"density": None, "numbers": None}})
     page = _open(browser, url)
     before = page.evaluate(LOOK)
-    # the default stop is the page as it was: the prototype's default density
-    assert before["text"] == "14px" and before["top"] == 36 and before["status"] == 24, before
+    # the default stop: the prototype's default density, with a taller status bar (WP-2387)
+    assert before["text"] == "14px" and before["top"] == 36 and before["status"] == 28, before
     assert before["powers"] > 0, "the fixture's Parameters show no power of ten to turn off"
 
     page.get_by_role("button", name="Settings", exact=True).click()
     _choose(page, "Density", "Compact")
     compact = page.evaluate(LOOK)
-    assert (compact["text"], compact["top"], compact["status"]) == ("13px", 32, 22), compact
+    assert (compact["text"], compact["top"], compact["status"]) == ("13px", 32, 24), compact
     _choose(page, "Density", "Reading")
     reading = page.evaluate(LOOK)
-    assert (reading["text"], reading["top"], reading["status"]) == ("15px", 40, 28), reading
+    assert (reading["text"], reading["top"], reading["status"]) == ("15px", 40, 32), reading
     _choose(page, "Numbers", "Plain")
     assert page.evaluate(LOOK)["powers"] == 0
     assert client.get("/api/settings")[1]["ui"] == {"density": "reading", "numbers": "plain"}
@@ -128,7 +128,7 @@ PANELS = """() => {
   const g = box('section.graphs'), m = box('section[aria-label="Model"]');
   return {stacked: !!document.querySelector('.app.stacked'), graphsRight: g.right,
           modelLeft: m.left, modelRight: m.right, strip: document.querySelector(
-            'section.graphs .tabs').scrollWidth, stripBox: g.width,
+            'section.graphs .tabs')?.scrollWidth ?? 0, stripBox: g.width,
           sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth};
 }"""
 

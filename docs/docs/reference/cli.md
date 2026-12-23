@@ -7,7 +7,7 @@ $ rietx --help
 usage: rietx <command> [...]
 
 commands:
-  gui [PROJECT.rex] [--scratch] [--new] [--port N] [--no-open]
+  gui [PROJECT.rex] [--scratch | --watch] [--port N] [--no-open]
                                     the refinement GUI (localhost)
   watch [dir] [--port N] [--open] [--read-only]
                                     list and watch the runs under a directory
@@ -255,8 +255,7 @@ The copy holds the model, the parameters and the history as they stood at the cl
 It gives you what the watcher has no room for: the parameter table, the report, the 3D structure, and branching a strategy from the fit's head.
 The watcher stays the live view.
 
-A project cannot be opened read-only, because `Project.open` appends an annotation before you click anything.
-Opening the live project would put a second writer on the `history.jsonl` the fit is growing.
+The fit holds the project while it runs, and a project has [one writer at a time](project.md#who-may-write).
 So the button copies the project first, and everything you then do lands in the copy.
 The copy is a temporary directory, and nothing removes it.
 
@@ -289,12 +288,29 @@ These routes carry everything the page shows, and any of them can be read direct
 They are provisional by declaration, like the GUI's ({ref}`provisional-by-declaration`).
 A route may be added, renamed or split in any release.
 
+Any other address serves a file a listed run holds, and nothing else in the folder.
+
 The three `POST` routes check `Origin` and `Referer`, as the GUI's writing routes do.
 Without that check any page open in another tab could stop a refinement.
 `curl` sends neither header, so `curl -X POST` against `127.0.0.1` works.
 
 The watcher never opens a project and never builds a refinement, so starting or stopping it does not touch a running fit.
 The stop writes a request file into the run directory, and the fit's own cancel token acts on it.
+
+(watch-access)=
+### Who can open the page
+
+`rietx watch` asks for no key, and it listens on `127.0.0.1` only.
+On a computer you share, anyone with an account on it can open the page while it is served.
+Such a person can:
+
+- read every listed run, with its curves, its event log and the other files in the run's folder
+- stop a running fit
+- start a GUI window on a copy of a run's project. The window opens in your browser, and it asks anyone else for {ref}`its key <gui-key>`
+- change the theme that your rietx pages use
+
+`--read-only` refuses the stop and the GUI window.
+It still serves the runs and stores the theme.
 
 ## `rietx events`
 
@@ -459,6 +475,16 @@ Its `copy data` gives `two_theta` and `y_obs`, then each shown variant's `y_calc
 The chrome takes the GUI's colours through `/tokens.css`, and the theme is read when the page is served, so a change reaches it on a reload.
 The variant curves keep ten colours of their own, since the GUI has no categorical set that large.
 
+(compare-access)=
+### Who can open the comparison page
+
+`rietx compare` asks for no key, and it listens on `127.0.0.1` only.
+On a computer you share, anyone with an account on it can open the page while it is served.
+Such a person can read the results and start a run of a standard, which uses your processor time.
+The page shows the standards and none of your own data.
+
+### The same comparison from Python
+
 The same computation runs without the page:
 
 <!-- api-doc: no-exec — each call runs a full refinement of a bundled standard -->
@@ -489,8 +515,9 @@ A project that will not open exits 2 and prints the reason.
 | `--port N` | the port to serve on (default 8731) |
 | `--no-open` | do not open a browser |
 | `--scratch` | open a copy of the project in a temporary directory; the project you named is never written to |
+| `--watch` | follow a project another process is refining, or the newest run in a folder, and change nothing in it; needs the path, and a project's need not exist yet |
 | `--state-dir PATH` | keep the recent list and the theme here; default `$RIETX_STATE_DIR`, else `~/.rietx` |
-| `--machine` | print one JSON boot line (`url`, `port`, `project`, `pid`, `scratch_of`) and nothing else, for a supervising process |
+| `--machine` | print one JSON boot line (`url`, `port`, `project`, `pid`, `scratch_of`) and nothing else, for a supervising process; `url` carries {ref}`the key <gui-key>` |
 | `--backend`, `--solver` | the Jacobian backend and the least-squares driver, by the names `capabilities()` reports |
 
 Every GUI action writes to the project as you click it, and opening a project appends a line to its log.
@@ -498,15 +525,17 @@ Every GUI action writes to the project as you click it, and opening a project ap
 
 ```console
 $ rietx gui my_sample.rex --scratch
-rietx gui — http://127.0.0.1:8731/
+rietx gui — http://127.0.0.1:8731/?key=Zt5Rr0mCq3yKx8uWn1VbLg
   project: /var/folders/8r/qnc8y_5j.../T/rietx-scratch-xe9arpn1/my_sample.rex
   scratch copy — my_sample.rex is not written to
   Ctrl-C to stop
 ```
 
+[How to watch or stop a running fit](../guides/watch.md) is the task `--watch` is for.
+
 The copy is byte for byte, so it opens exactly as the original does, and nothing deletes it.
-`rietx watch`'s `open` button runs this with `--no-open` and `--machine`, and reads the port from the boot line.
-A project under a running fit is safe to open only this way.
+`rietx watch`'s `open` button runs this with `--machine`, and reads the port from the boot line. The copy's window opens its own browser tab, because the watcher does not pass on {ref}`the key <gui-key>`. The watcher's terminal prints the link, for a browser that did not get the tab.
+A project under a running fit is safe to open only with `--scratch` or `--watch`.
 
 The GUI needs nothing beyond a base install, because its built front end ships inside the package.
 The `gui` extra is empty and kept for old install lines.

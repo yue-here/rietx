@@ -4,7 +4,7 @@ Reference pages list names you look up: the API, the parameters, the plans, the 
 
 Most of them are built from the code that owns their facts, so they match the version this manual was built from.
 
-- [API: everyday calls](api.md), [API: techniques](api-techniques.md) and [API: everything else](api-types.md) give each exported name with its signature or fields.
+- [API: everyday calls](api.md), [API: techniques](api-techniques.md) and [API: everything else](api-types.md) ([M to Z](api-types-m-z.md)) give each exported name with its signature or fields.
 - [The command line](cli.md) gives each `rietx` subcommand with its options, its output and its routes.
 - [Patterns and structures](data.md) gives the fields of `PatternData`, `Structure`, `Phase`, `Cell`, `Atom` and `Parameter`.
 - [The instrument](instrument.md) gives the fields of `Instrument`: its constructors, the X-ray, neutron and time-of-flight sources, the geometry, the peak width, the background and declared extra peaks.
@@ -23,7 +23,8 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [Plan presets](plans.md) draws each preset's stages.
 - [Stage tolerances](stopping.md) gives when each stage stops: the tolerance on the fall in cost, and the shift test on the last stage.
 - [The refinement](refinement.md) gives the calls that run a fit and where each setting goes, the fit modes, the plan and stage objects and their stored form, what each stage records, the guard findings, the event stream, cancellation and the provenance record.
-- [Magnetic refinement](magnetic.md) gives the satellite test for unexplained intensity, the moment and magnetic space group fields, what the report says about a moment, the magnetic peak width, and `solve_magnetic` with its answer types.
+- [Magnetic refinement](magnetic.md) gives the satellite test for unexplained intensity, the moment and magnetic space group fields, what the report says about a moment, and `solve_magnetic` with its answer types.
+- [Magnetic peak width](magnetic-width.md) gives `Phase.magnetic_lor_size` and `Phase.magnetic_lor_strain`, the `magnetic_width` preset, and the diagnostics that say whether a width is needed and measured.
 - [Peak lists for indexing](peaks.md) gives what `pick_peaks` and `fit_peaks` return and refuse, the fields of a `PeakList` and an `ObservedPeak`, the peak flags, and whether a list can be indexed, with its systematic-shift screen.
 - [The indexing search and its result](indexing.md) gives what `index_pattern` takes and refuses, its engines, presets and search settings, and the fields of an `IndexingResult` and each `CellCandidate`, with the confidence gate and its caveats.
 - [Indexing evidence and the route to a phase](indexing-evidence.md) gives the evidence view of an indexing result, the figures drawn from it, and how a candidate cell becomes a phase to refine.
@@ -35,7 +36,8 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [Expressions](expressions.md) gives the grammar a parametric equation is written in: its operators, functions and conditions, the spellings it refuses, how it is evaluated and differentiated, and the conformance table every evaluator answers.
 - [The refinement result](result.md) gives what a `RefinementResult` carries beside the refined values: the agreement statistics, the structure R-factors, the observation count, the identifiability evidence, the restraint and absorption records, the diagnostics and the printed views.
 - [The fit range record](fit-range.md) gives the `FitRange` a result carries: what the file held, what the limits and excluded regions cut, and the spans, with the reflections each one holds.
-- [Result fields](result-fields.md) says what each field of a `RefinementResult`, a `StageResult`, a `SeriesResult` and a `SeriesEntry` holds, and what it means when it is empty.
+- [Result fields](result-fields.md) says what each field of a `RefinementResult`, a `StageResult` and the report's unmatched-peak rows holds, and what it means when it is empty.
+- [Series result fields](result-fields-series.md) says the same for each field of a `SeriesResult` and a `SeriesEntry`.
 - [Derived quantities](derived.md) gives the distances, angles, cell volumes, crystallite sizes and microstrain a fit computes, with their esds.
 - [Phase fractions](qpa.md) gives the weight fractions a Rietveld fit reports, the width profile that tests whether a fraction is determined, and the Brindley microabsorption correction.
 - [The fit report](report.md) gives the fields of a `FitReport`: the misfit regions and unmatched peaks, the attribution and its gates, the trends, texture and strain readings, the suggested actions and the report at each stage.
@@ -50,6 +52,7 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [The GUI panel by panel](gui-guide.md) says what each panel of `rietx gui` is for.
 - [The GUI's menus and action bar](gui-menus.md) gives the top bar, the File menu, Settings and the action bar.
 - [The GUI's workflows](gui-workflows.md) walks the Peaks and indexing and Series workflows step by step.
+- [Working with your agent in the window](gui-agent.md) gives the Agent tab: notes, proposals, the two modes and the agent's fit.
 - [The GUI as a text document and a wire](gui-power.md) gives the `.rxt` grammar, the keyboard, the command palette and the HTTP routes.
 - [Calling rietx from a program](programs.md) gives the exceptions and answer types a program meets, an answer's JSON form and each arm of `capabilities()`.
 - [The PowderLine recipe](recipe.md) gives what `read_recipe` reads, refuses and converts, and the four tables `write_recipe_tables` writes.
@@ -62,6 +65,7 @@ Most of them are built from the code that owns their facts, so they match the ve
 api
 api-techniques
 api-types
+api-types-m-z
 cli
 data
 instrument
@@ -81,6 +85,7 @@ plans
 refinement
 stopping
 magnetic
+magnetic-width
 peaks
 indexing
 indexing-evidence
@@ -94,6 +99,7 @@ expressions
 result
 fit-range
 result-fields
+result-fields-series
 derived
 qpa
 report
@@ -108,6 +114,7 @@ foreign-names
 gui-guide
 gui-menus
 gui-workflows
+gui-agent
 gui-power
 programs
 recipe

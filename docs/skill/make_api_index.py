@@ -516,8 +516,9 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "amplitudes always fit better. Classes inside the tie width "
                 "abstain together rather than name a winner, listed fewest "
                 "moment parameters first, and a class with no "
-                "supported moment cannot win. A non-neutron pattern is refused "
-                "by name; everything else, \"nothing to solve\" included, is "
+                "supported moment cannot win. A non-neutron pattern, and a "
+                "`plan=` that fits no moment in some class, are refused by "
+                "name; everything else, \"nothing to solve\" included, is "
                 "reported. Read `MagneticSolution.verdict` before `.best`, and "
                 "`references/magnetic.md` for what each reading must not be "
                 "taken to mean. Provisional: the criterion may still move.",
@@ -961,7 +962,7 @@ def main(argv: list[str]) -> int:
                 print(f"{path} is stale; run {Path(__file__).name}", file=sys.stderr)
                 stale = 1
             continue
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         print(f"wrote {path} ({len(text.encode('utf-8'))} B)")
     return stale
 

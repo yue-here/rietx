@@ -65,7 +65,10 @@ A species label that is not a recognised scatterer is rewritten, such as `O1` in
 
 Each atom of a phase needs its own label, because restraints, rigid bodies and a series find an atom by its label.
 A site label the file states twice is renamed for every repeat after the first (`O1` to `O1_2`), and reported as [`ATOM_LABELS_RENAMED`](diagnostics-structures.md#atom_labels_renamed).
-A label is also one segment of a parameter path such as `phases.0.atoms.1.biso`, so a label that is empty, holds `.`, `*`, `?`, `[` or `]`, or is digits only is renamed too, in every loop that names it: `O1.a` becomes `O1_a`, and `3` on an iron site becomes `Fe3`.
+A label is also one segment of a parameter path such as `phases.0.atoms.1.biso`, so a label holds only ASCII letters, digits and `_`, and at least one of them is not a digit.
+A label that breaks this rule is renamed at read, in every loop that names it.
+Each other character becomes `_`, so `O(1)` becomes `O_1_` and `C1'` becomes `C1_`, and a space or a non-ASCII letter becomes `_` the same way.
+A label of digits only takes its element in front: `3` on an iron site becomes `Fe3`.
 The same report names each rename.
 Where the anisotropic or the moment loop names a repeated label, the file does not say which site that row belongs to, and the read raises, naming the labels.
 
@@ -120,7 +123,7 @@ A part-occupied split pair that a fit left within 5e-4 of the position loses con
 A split site, further than that from every special position, is left as stated.
 The occupancy test sums over every atom sharing the position, so Fe 0.5 and Mn 0.5 on one site merge together.
 A hold or user tie on a coordinate degree of freedom (`…dof.k`) follows its direction when the site's symmetry changes, or is dropped and named in the message where the position fixes that direction.
-Two sites of one species on one orbit with identical properties are one site listed twice, and the second is dropped, [`CIF_SITE_LISTED_TWICE`](diagnostics-structures.md#cif_site_listed_twice).
+Two sites of one species on one orbit, to within 0.005 of a cell edge on every axis, with occupancies that sum to more than 1 and identical properties are one site listed twice, and the second is dropped, [`CIF_SITE_LISTED_TWICE`](diagnostics-structures.md#cif_site_listed_twice).
 A pair that differs in any property is refused.
 
 ## Space-group settings
@@ -240,6 +243,18 @@ Both refusals name what would be needed.
 `rietx.crystallography.magnetic.supercell.magnetic_supercell` builds a supercell phase from its parent instead.
 
 Also refused: moments with no magnetic operator loop, a moment row whose label is not an `_atom_site_label`, and a moment row that states no form.
+
+### A supercell phase refined directly
+
+A phase from `magnetic_supercell` refined directly in one `Refinement` has two free columns for each anti-centring pair.
+Only `solve_magnetic` ties them, so the pair gets no esd and `FLAT_DIRECTION`.
+Tie it first with `rietx.crystallography.magnetic.supercell.anti_translation_ties`:
+
+<!-- api-doc: no-exec — it needs a refinement of the child -->
+```python
+for target, source, scale, offset in anti_translation_ties(ref.structure.phases[0]):
+    ref.tie(target, source, scale=scale, offset=offset)
+```
 
 ### Magnetic symmetry
 

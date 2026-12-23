@@ -1,8 +1,7 @@
 # WP-2376 — a series saved with its project
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — tasks 2-5 in PR #2317; every question answered, the skill line left
+Milestone: gui-overhaul · Status: ✅ 2026-12-19 — a GUI series and its last answer survive closing the project, in a `series/` folder beside `project.json`; PRs #2307 and #2317; the skill needs no row
 Depends on: 2243 soft (the workflow that stages and shows a series)
-Priority: P2 2026-12-16 — a run of minutes to half an hour is lost on closing the project, and every program surveyed keeps it
 
 ## Goal
 
@@ -305,7 +304,8 @@ reopen there.
 - [x] 4. A round trip on a Rietveld, a Le Bail and a Pawley series, each replayed curve against
   the fit's own.
 - [x] 5. The manual's GUI chapter and the compatibility page.
-- [ ] Skill: none expected; re-check if the Python API gains a verb for it.
+- [x] Skill: none expected; re-check if the Python API gains a verb for it. Re-checked
+  2026-12-19: it gained none.
 
 ## Acceptance
 
@@ -315,6 +315,23 @@ reopen there.
 ```
 
 ## Handover log
+
+- **2026-12-19** — closed (a ghostshift runner, close-only batch, PR #2386). Every task had
+  landed in PR #2317, which merged on 2026-12-17, and the maintainer had answered every
+  question. The one line left was the skill re-check, and the Python API gained no verb for a
+  saved series, so the skill needs no row. This close changes only the records. The narrative
+  moved to the v1.15 record.
+
+  *Done.* The skill line re-checked on `origin/main` at `46aab583f`. `series_store` is the
+  GUI's own module: `rietx.gui` does not export it, nor does the top level, and no commit has
+  touched it, `sequential.py`, `project.py` or `rietx/__init__.py` since #2317 merged. A
+  Python user reads a saved answer with a verb that already existed,
+  `SeriesResult.model_validate_json` on `series/answer/result.json`. Status set to ✅ and the
+  `Priority:` line removed. The WP had no `### Inherited` section. WP-1317's `Priority:` line
+  is re-rated, since its annotations now have the saved series to live in.
+
+  *Next:* none here. A stored-format addition to `series.json`, such as WP-1317's annotations,
+  bumps its `format_version` and goes to the maintainer.
 
 - **2026-12-17** — Yue's rulings on the review page's questions 4 and 5, in PR #2317 (a
   ghostshift runner). The recompute's count is in the status bar now. The saved-series note

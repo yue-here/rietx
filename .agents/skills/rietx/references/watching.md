@@ -29,8 +29,10 @@ LaB6 case: `snapshot.json` 171 kB, `events.jsonl` 30.8 kB over 87 events,
 It serves a run list on `127.0.0.1:8899`, with `--port` to move it and `--open`
 to open a browser. They pick a run and get the obs/calc/difference plot plus the
 event console, both updating as you fit. A region they have zoomed into stays
-zoomed while the stages go past, which is what makes it worth their attention
-rather than a picture they have to re-find their place in after every stage.
+zoomed while the stages go past.
+
+`rietx gui --watch PATH` draws more: a `.rex` project's parameters, history
+and report, or a folder's series.
 
 Give them the command and the port, and say which run is yours if the directory
 holds several. Name the run as you start it, with `label=` on the fit verb
@@ -45,8 +47,8 @@ nothing: it reads, and it constructs no project and no refinement.)*
 **9d.3 What the run holds is the parameter trajectory, and it is not yours to
 leak.** `events.jsonl` carries every free parameter's value at every recorded
 evaluation, with the stage boundaries and their statistics. `snapshot.json`
-carries the stage's curves decimated for drawing. No pattern bytes are ever
-copied into a run.
+carries the stage's curves decimated for drawing, and a series keeps each
+pattern's. No pattern file is copied.
 
 On a shared filesystem that trajectory is a disclosure nobody opted into. If the
 work is confidential, set `RIETX_TELEMETRY=0` before the first fit rather than
@@ -67,9 +69,9 @@ offset)` returns events from a byte offset with the next offset, and
 in the run is the termination view as `print(result)` gives it, which is the
 cheapest way to see how a fit ended without recomputing anything.
 
-The reader constructs nothing on purpose. `Project.open` appends an annotation
-to a project's history before you have done anything, so opening a project to
-look at a run would change the thing you came to look at.
+The reader constructs nothing on purpose, so it also reads a run whose project
+does not open. `Project.open(path, read_only=True)` reads the project itself and
+refuses every write.
 
 *(Measured: WP-1406, against rietx 1.4.0 — `discover` returned the
 run, `read_run` its id, `tail_events` 87 events at offset 30782 with 0 bad
@@ -182,3 +184,13 @@ with `node_id` `None`, since a joint fit keeps no history.
 logged one `fit_start`, five `stage_start` and `stage_end`, 38 `eval` and one
 `fit_end`, and the last `stage_end` rows equal each pattern's Rwp in the
 result, 0.0411 and 0.0613.)*
+
+**9d.11 A person has the project open in `rietx gui`: work in a copy, offer it
+back.** `from rietx.gui import attach; live = attach(); print(live)`. Their fit is
+`live.result()` and `live.report()`. Fit in `p = live.copy_project()`: only the
+window writes their folder. Say `live.working("title")`, then
+`live.propose(p, "why", title="title", project_settings=[...])` or
+`live.finish_without_proposal("title")`. Read `.status`. `hold` any value you fixed,
+or their next fit frees it. Then loop on `live.wait_for_reply()` for their notes
+and answers. After a decline with no reason, stop and wait.
+*(Measured: WP-2390.)*

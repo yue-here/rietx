@@ -7,11 +7,14 @@
    * The band is the server's (`GET /api/background`, `gui/background.py`): the
    * curve's esd at each channel through the whole covariance, so this graph
    * computes no statistic. It draws the band at `BAND_LEVEL` esd times the
-   * multiplier chosen on the title line ("Band drawn"), and says both apart in
+   * multiplier chosen on the title line ("Band ± 3 15 60 esd": the ± once,
+   * so the choices read as half-widths without the sign on each, Yue,
+   * 2026-12-18: "Either use it once or not at all"), and says both apart in
    * that control's tooltip.
    *
    * The prototype's screen, restated in WP-2218 § Context: the title line
-   * holds what the graph shows, Type and "Band drawn"; the data are greyed
+   * holds Type and "Band", and no title, since the tab names the graph (Yue,
+   * 2026-12-18: "drop the title completely"); the data are greyed
    * min-max bars with the band and the curve over them; a 72 px block under
    * the plot holds Terms and "Hold at last fit" for a Chebyshev, or Stiffness
    * for a P-spline.
@@ -23,8 +26,8 @@
    *   (one set: the action bar counts it once, Apply sends it once, the
    *   recovery copy carries it). The band is fetched with every pending
    *   hold, globs and other parameters' included (`?hold=`), so it shows
-   *   where the curve may move once they apply, and the title says
-   *   "Background preview" while the band drawn is one fetched with holds:
+   *   where the curve may move once they apply, and the title line says
+   *   "Preview" while the band drawn is one fetched with holds:
    *   the answer's own `pending_holds`, never the request's, so a refused
    *   or late fetch cannot put the word over a band drawn without them.
    * - **Type, Terms and Stiffness change the model's shape**, so each is one
@@ -85,6 +88,8 @@
   let {
     head = null,
     busy = false,
+    watching = false,
+    step = null,
     theme = "light",
     protocol = "",
     holds = new Map(),
@@ -92,9 +97,14 @@
     onhold = (_path: string, _held: boolean, _serverHeld: boolean) => {},
     ondropped = (_gone: (path: string) => boolean) => {},
     onmoved = () => {},
+    onscreen = true,
   }: {
     head?: string | null;
     busy?: boolean;
+    /** another process refines: `busy` for good, and every finished step reads */
+    watching?: boolean;
+    /** the older step a watching window shows, or null for the newest */
+    step?: string | null;
     theme?: string;
     /** the document's mode, fit range and excluded regions: settings that
      *  change the answer's channels and free set without moving the head */
@@ -109,6 +119,9 @@
     ondropped?: (gone: (path: string) => boolean) => void;
     /** an instrument edit landed: the head moved under the shell */
     onmoved?: () => void;
+    /** false while a maximised bottom panel covers the graph, as on the
+     *  Pattern graph: the window keys wait (WP-2387) */
+    onscreen?: boolean;
   } = $props();
 
   type Answer = { header: BackgroundHeader; arrays: Record<string, Float64Array> };
@@ -162,7 +175,7 @@
   // the pending holds the band is drawn for. A run in flight answers 409, so
   // wait for idle.
   $effect(() => {
-    if (busy || !head) return;
+    if ((busy && !watching) || !head) return;
     const hold = sentHolds;
     const key = JSON.stringify([head, protocol, hold]);
     if (key === loadedKey) return;
@@ -447,7 +460,7 @@
 
   function keydown(ev: KeyboardEvent) {
     if (ev.key === "Alt") altHeld = true;
-    if (kind !== "manual" || !isShortcutTarget(ev)) return;
+    if (!onscreen || kind !== "manual" || !isShortcutTarget(ev)) return;
     if (ev.key === "Escape" && drag) {
       // a drag backs out: the point goes back where it was (rule 2)
       plotEl?.releasePointerCapture?.(drag.pointer);
@@ -509,20 +522,20 @@
       `instrument.background.lambda_smooth = ${next}`);
   }
 
-  /** What the graph shows, with the band's half-width as drawn: the level
-   *  times the multiplier `Band drawn` names beside it (Yue, 2026-12-17: "Can
-   *  we just say background (+-n esd)? Obviously clean up the symbols."). The
-   *  ± is closed up to its number, as the band's tooltip writes it. The curve
-   *  is at the working values; the manual says so. An answer that says no band
-   *  can be drawn names the curve alone. */
-  const title = $derived(header && !esd ? "Background"
-    : `Background (±${BAND_LEVEL * multiplier} esd)`);
+  /** A watching window holds nothing: its chips say which terms are held. */
+  const holdsLabel = $derived(watching ? "Held terms" : "Hold at last fit");
 
-  const titleTip = $derived(
-    (previewing ? `Background preview: the band once ${drawnHolds.length} pending hold`
-      + `${drawnHolds.length === 1 ? "" : "s"} apply` : title)
-    + (error ? `. Edit refused: ${error}` : "")
-    + (loadError ? `. Band refused: ${loadError}` : ""));
+  /** The title line carries no title: the tab names the graph (Yue,
+   *  2026-12-18: "drop the title completely, since it's aleady in the tab").
+   *  What is left is the state, a preview, a refusal or a wait, and its
+   *  tooltip says it whole. */
+  const titleTip = $derived([
+    step ? `Background at step ${step}` : "",
+    previewing ? `Preview: the band once ${drawnHolds.length} pending hold`
+      + `${drawnHolds.length === 1 ? "" : "s"} apply` : "",
+    error ? `Edit refused: ${error}` : "",
+    loadError ? `Band refused: ${loadError}` : "",
+  ].filter(Boolean).join(". ") || null);
 
   let canvas = $state<HTMLCanvasElement | null>(null);
   let width = $state(0);
@@ -554,7 +567,7 @@
     ctx.clearRect(0, 0, W, H);
     const style = getComputedStyle(document.body);
     const ink = curveColors((n) => style.getPropertyValue(n));
-    const muted = style.getPropertyValue("--muted").trim() || "#888";
+    const muted = style.getPropertyValue("--muted").trim();
     const tt = a.arrays.two_theta, obs = a.arrays.y_obs, bg = a.arrays.y_background;
     if (!tt.length) return;
     const L = 52, R = 10, T = 8, B = 22;
@@ -632,9 +645,9 @@
    *  shows where a click would add one (rule 9). */
   function drawPoints(ctx: CanvasRenderingContext2D, g: Geom, colour: string,
                       style: CSSStyleDeclaration) {
-    const fg = style.getPropertyValue("--fg").trim() || "#000";
-    const panel = style.getPropertyValue("--panel").trim() || "#fff";
-    const bad = style.getPropertyValue("--bad").trim() || "red";
+    const fg = style.getPropertyValue("--fg").trim();
+    const panel = style.getPropertyValue("--panel").trim();
+    const bad = style.getPropertyValue("--bad").trim();
     ctx.globalAlpha = 1;
     for (let k = 0; k < points.length; k++) {
       const { x, y } = spot(g, k);
@@ -671,12 +684,14 @@
 
 <div class="bggraph">
   <div class="ghead">
-    <!-- the whole line as its tooltip, since the title is what gives way (B1) -->
+    <!-- the state alone, its whole text as the tooltip, since this is what
+         gives way (B1) -->
     <div class="gtitle" title={titleTip}>
-      {#if previewing}<b class="pv">Background preview</b>{:else}<b>{title}</b>{/if}
+      {#if step}<b>Step {step}</b>{/if}
+      {#if previewing}<b class="pv">Preview</b>{/if}
       {#if loadError}<span class="bad">Band refused</span>
       {:else if error}<span class="bad">Edit refused</span>
-      {:else if busy}<span>waiting for the run</span>{/if}
+      {:else if busy && !watching}<span>waiting for the run</span>{/if}
     </div>
     <div class="gctl">
       {#if kind === "chebyshev" || kind === "pspline" || kind === "manual"}
@@ -694,13 +709,19 @@
           </span>
         </span>
       {/if}
-      <span class="vg" title={header ? bandTitle(header, esd) : null}>Band drawn
-        <span class="segmented" role="group" aria-label="Band drawn">
+      <!-- each choice names the half-width it draws (Yue, 2026-12-18: "The
+           total reads ± 3 ESD, but band drawn is indicated at X1. What does
+           that mean?"), the ± written once before them (Yue, 2026-12-18:
+           "Either use it once or not at all") -->
+      <span class="vg" title={header ? bandTitle(header, esd) : null}>Band ±
+        <span class="segmented" role="group" aria-label="Band">
           {#each BAND_MULTIPLIERS as m (m)}
             <button class:on={multiplier === m} aria-pressed={multiplier === m} disabled={!esd}
-              onclick={() => (multiplier = m)}>×{m}</button>
+              aria-label={`±${BAND_LEVEL * m} esd`}
+              onclick={() => (multiplier = m)} title={`Draw the band at ±${BAND_LEVEL * m} esd`}>{BAND_LEVEL * m}</button>
           {/each}
         </span>
+        esd
       </span>
     </div>
   </div>
@@ -745,14 +766,15 @@
           <input type="range" min={TERMS_MIN} max={TERMS_MAX} step="1" aria-label="Terms"
             value={termCount} disabled={busy || pending}
             oninput={(e) => (termsDrag = Number((e.currentTarget as HTMLInputElement).value))}
-            onchange={(e) => commitTerms(Number((e.currentTarget as HTMLInputElement).value))} />
+            onchange={(e) => commitTerms(Number((e.currentTarget as HTMLInputElement).value))}
+            title="Drag to set how many terms the background has" />
           <span class="num">{String(termCount).padStart(2, " ")}</span>
         </div>
       {/if}
       {#if holdsApply(kind)}
         <div class="bgctl">
-          <span class="lab">Hold at last fit</span>
-          <span class="chips" role="group" aria-label="Hold at last fit">
+          <span class="lab">{holdsLabel}</span>
+          <span class="chips" role="group" aria-label={holdsLabel}>
             {#each terms as term (term.path)}
               {@const k = termIndex(term.path)}
               {@const on = isHeld(term.path, term.held)}
@@ -783,7 +805,7 @@
                stiffness by orders of magnitude, so the slider is shown, not offered -->
           <input type="range" min="0" max={LAMBDA_STOPS.length - 1} step="1" aria-label="Stiffness"
             value={stop} disabled={busy || pending || intensityUnits}
-            title={intensityUnits ? "λ is in intensity units here, and the stops are dimensionless" : undefined}
+            title={intensityUnits ? "λ is in intensity units here, and the stops are dimensionless" : "Drag to set how stiff the background is"}
             oninput={(e) => (stopDrag = Number((e.currentTarget as HTMLInputElement).value))}
             onchange={(e) => commitStop(Number((e.currentTarget as HTMLInputElement).value))} />
           <span class="num">λ {lambdaShown}{#if intensityUnits} intensity⁻²{/if}</span>
@@ -808,6 +830,17 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
+  }
+
+  /* no title before it, so a state word starts the line */
+  .gtitle > :first-child {
+    margin-left: 0;
+  }
+
+  /* and the line keeps no room for a title, so beside a model panel as wide
+     as the atom table needs its controls stay inside the graph (WP-2388) */
+  .gtitle {
+    min-width: 0;
   }
 
   .view {

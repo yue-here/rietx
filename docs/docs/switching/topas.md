@@ -98,7 +98,7 @@ Each line of a TOPAS parametric input has its rietx spelling:
 | `for xdds { ... }`, with `existing_prm i += 1;` and `#T_val(i)` | a python loop over the files, with each file's `T` at the same row of the coordinate table |
 | `#define`, `#ifdef` and `macro` | no equivalent: write out what they expand to, or a python function that builds the repeated part |
 | `fn cell_fT(a0, grad, theta, te) = a0 + grad/(Exp(theta/te) - 1);` | no equivalent: write the body into each formula with the arguments substituted, or build the text with a python function |
-| a phase's parameter under one name in every `xdd`, such as its `Strain_L` term or a coordinate | nothing: every pattern shares a phase's parameters unless `Declaration.per_pattern` names them |
+| a phase's parameter under one name in every `xdd`, such as its `Strain_L` term or a coordinate | nothing: every pattern shares a phase's parameters unless `Declaration.per_pattern` names them, except its scale and preferred orientation, which `Declaration.shared` shares |
 | `TCHZ_Peak_Type` on a phase | the phase's `gauss_strain` for the Gaussian tan²θ term U, `gauss_size` for the Gaussian 1/cos²θ term Z, `lor_strain` for the Lorentzian tanθ term X and `lor_size` for the Lorentzian 1/cosθ term Y. A phase's own V and W have no spelling, because rietx's V and W belong to the instrument. |
 | `local height` and `th2_offset = -2 57.2957795 (height) Cos(Th) / Rs;` | `instrument.geometry.sample_displacement`, in mm with the same sign, one per pattern. This is TOPAS's `Specimen_Displacement` written out, and the instrument's `goniometer_radius_mm` takes the place of `Rs`. |
 | `local` on a phase's parameter, such as each temperature's `beq` | `declare=rx.Declaration(per_pattern=["phases.0.atoms.0.biso"])` |
@@ -383,14 +383,22 @@ TOPAS integrates whole Lorentzian tails and rietx's windows keep 98 % of a peak'
 | --- | --- |
 | `xdd` | `rx.read_pattern` |
 | `lam`, `la`, `lo`, `lh` | `instrument.source.lines.*` |
-| `bkg` | `BackgroundChebyshev` |
+| `bkg` with n terms | `BackgroundChebyshev` with n terms |
 | `th2_offset` | `instrument.zero_shift`, `instrument.geometry.sample_displacement` |
+| `Zero_Error` | `instrument.zero_shift`, with the same sign |
+| `Specimen_Displacement`, `Radius(Rs)` | `instrument.geometry.sample_displacement` in mm with the same sign, and `goniometer_radius_mm` = `Rs` |
+| `LP_Factor(c)` | `instrument.polarization` = 1/(1 + cos² c) |
+| a capillary | `rx.Instrument.debye_scherrer` |
 | `Finger_et_al` | `instrument.geometry.axial_sl`, `axial_hl` |
 | `circles_conv` | `axial_hl` tied to `axial_sl` (below) |
 | `exp_conv_const` | an instrument peak equation with target `tail_extent` ({ref}`sec-prof-tail`) |
 | `scale` | `phases.*.scale` |
 | `beq` | `phases.*.atoms.*.biso` |
 | `r_wp`, `gof` | `RefinementResult.statistics` |
+
+The reader builds no `Instrument`, so the instrument rows are where an input's instrument goes.
+The signs of `Zero_Error` and `Specimen_Displacement` and the `LP_Factor` relation were measured against TOPAS's output (issue #661).
+The `bkg` basis was not compared with TOPAS's, so give `BackgroundChebyshev` the file's number of terms (its default is 4) and check the fit.
 
 rietx has no `circles_conv` of its own, because the Finger-Cox-Jephcoat model with equal apertures draws the same shape.
 Where the extent is written as −½·(180/π)·(A/R)²/tan 2θ, set S/L = H/L = A/(2R).

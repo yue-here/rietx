@@ -74,8 +74,8 @@ async function boot() {
   flushSync();
 }
 
-function key(k: string) {
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: k, metaKey: true, bubbles: true }));
+function key(k: string, more: KeyboardEventInit = {}) {
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: k, metaKey: true, bubbles: true, ...more }));
   flushSync();
 }
 
@@ -103,7 +103,7 @@ describe("the top bar", () => {
     const bar = document.querySelector("header.topbar")!;
     const names = [...bar.querySelectorAll("button")].map(
       (b) => b.getAttribute("aria-label") ?? b.textContent!.replace(/\s+/g, " ").trim());
-    expect(names).toEqual(["Hide the graphs", "Refinement", "fap▾", "Settings", "Hide the model"]);
+    expect(names).toEqual(["Hide the graphs", "Refinement", "fap", "Settings", "Hide the model"]);
     expect(bar.textContent).not.toContain("rietx");
   });
 
@@ -137,16 +137,42 @@ describe("the panels", () => {
   it("hide from their toggles and their keys, and never both sides at once", async () => {
     await boot();
     expect(document.querySelector('section[aria-label="Graphs"]')).not.toBeNull();
-    key("1");
+    key("b");
     expect(document.querySelector('section[aria-label="Graphs"]')).toBeNull();
     expect(byLabel("Hide the model")!.disabled).toBe(true);
-    key("2");
+    key("∫", { altKey: true, code: "KeyB" });
     expect(document.querySelector('section[aria-label="Model"]')).not.toBeNull();
     byLabel("Show the graphs")!.click();
     flushSync();
-    key("2");
+    key("∫", { altKey: true, code: "KeyB" });
     // hidden, never unmounted: the Parameters panel keeps its pending edits
     expect(document.querySelector('section[aria-label="Model"]')!.classList.contains("gone")).toBe(true);
+  });
+
+  // ⌃1 on a Mac and Alt+1 elsewhere, as VS Code's, and jsdom may be either
+  const tab = (n: number, shiftKey = false) => {
+    const mac = /Mac/.test(navigator.platform);
+    key(String(n), { code: `Digit${n}`, metaKey: false, ctrlKey: mac, altKey: !mac, shiftKey });
+  };
+  const picked = (list: string) => document.querySelector(
+    `[role=tablist][aria-label="${list}"] [role=tab][aria-selected=true]`)?.textContent?.trim();
+
+  it("pick a tab by its place, the graphs then the model, and the bottom's with Shift", async () => {
+    await boot();
+    tab(3);
+    expect(picked("Graphs")).toBe("Background");
+    tab(7);
+    expect(picked("Model")).toBe("Plan");
+    tab(2, true);
+    expect(picked("Console, history and report")).toMatch(/^History/);
+    tab(2, true);
+    expect(document.querySelector('section[aria-label="Console, history and report"]')).toBeNull();
+    // a tab whose panel is hidden brings it back
+    key("b");
+    expect(byLabel("Show the graphs")).not.toBeNull();
+    tab(1);
+    expect(picked("Graphs")).toBe("Pattern");
+    expect(byLabel("Hide the graphs")).not.toBeNull();
   });
 
   it("show the bottom panel from the status bar and ⌘J, hidden at first", async () => {
@@ -177,6 +203,83 @@ describe("the panels", () => {
     model.querySelector<HTMLElement>(".grip")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     for (let i = 0; i < 4; i++) await tick();
     expect(patchProject).toHaveBeenCalledWith({ ui: { side_width: null } });
+  });
+
+  // the first GUI kept its shut Console as 26 px, which drew the tab row over
+  // the status bar (Yue, 2026-12-19, WP-2387)
+  it("open at the default height where the project keeps less than the floor", async () => {
+    project = { ...PROJECT, doc: { ...PROJECT.doc, ui: { console_height: 26 } } };
+    await boot();
+    byLabel("Show the console")!.click();
+    flushSync();
+    expect(document.querySelector<HTMLElement>("section.bottom")!.style.flex).toBe("0 0 200px");
+  });
+
+  it("maximise the bottom panel, which keeps the choice while hidden and keeps the action bar", async () => {
+    await boot();
+    patchProject.mockClear();
+    byLabel("Show the console")!.click();
+    flushSync();
+    const app = () => document.querySelector(".app")!;
+    byLabel("Maximise the panel")!.click();
+    flushSync();
+    expect(app().classList.contains("filled")).toBe(true);
+    expect(document.querySelector(".app .actions button.refine")).not.toBeNull();
+    key("j");
+    expect(app().classList.contains("filled")).toBe(false);
+    key("j");
+    expect(app().classList.contains("filled")).toBe(true);
+    byLabel("Restore the panel")!.click();
+    flushSync();
+    expect(app().classList.contains("filled")).toBe(false);
+    // a double click on the row's empty part, never on a tab
+    const strip = document.querySelector<HTMLElement>("section.bottom .tabs")!;
+    strip.querySelector(".tab")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    flushSync();
+    expect(app().classList.contains("filled")).toBe(false);
+    strip.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    flushSync();
+    expect(app().classList.contains("filled")).toBe(true);
+    // a size asked for in this window, never written to the project
+    expect(patchProject).not.toHaveBeenCalled();
+  });
+
+  it("come back from under a maximised panel when one is asked for", async () => {
+    await boot();
+    const app = () => document.querySelector(".app")!;
+    byLabel("Show the console")!.click();
+    flushSync();
+    for (const [letter, label] of [["b", "Show the graphs"], ["∫", "Show the model"]]) {
+      byLabel("Maximise the panel")!.click();
+      flushSync();
+      expect(byLabel(label)!.disabled).toBe(false);
+      key(letter, letter === "b" ? {} : { altKey: true, code: "KeyB" });
+      expect(app().classList.contains("filled")).toBe(false);
+      expect(byLabel("Hide the graphs")).not.toBeNull();
+      expect(byLabel("Hide the model")).not.toBeNull();
+    }
+  });
+
+  // the covered graph stays mounted, so its menus' rows must leave the palette
+  // by themselves: saved from there, its picture had no width
+  it("keep a covered graph's rows out of the palette", async () => {
+    await boot();
+    const graphRows = () => {
+      key("k");
+      const found = [...document.querySelectorAll(".panel li .label")]
+        .filter((e) => e.textContent!.startsWith("Pattern graph: ")).length;
+      key("k");
+      return found;
+    };
+    expect(graphRows()).toBeGreaterThan(0);
+    byLabel("Show the console")!.click();
+    flushSync();
+    byLabel("Maximise the panel")!.click();
+    flushSync();
+    expect(graphRows()).toBe(0);
+    byLabel("Restore the panel")!.click();
+    flushSync();
+    expect(graphRows()).toBeGreaterThan(0);
   });
 
   it("keep a dragged width with the project once the drag ends, not per pixel (row 251)", async () => {
@@ -230,7 +333,8 @@ describe("the Report tab (WP-2247)", () => {
     report.mockClear();
     await boot();
     const count = document.querySelector<HTMLButtonElement>(".statusbar button.findings")!;
-    expect(count.textContent).toBe("2 findings");
+    expect(count.getAttribute("aria-label")).toBe("1 error, 1 warning");
+    expect([...count.querySelectorAll("b")].map((b) => b.textContent)).toEqual(["1", "1"]);
     expect(panel()).toBeNull();
     count.click();
     for (let i = 0; i < 16; i++) await tick();
@@ -253,7 +357,7 @@ describe("the Report tab (WP-2247)", () => {
     try {
       await boot();
       const count = () => document.querySelector<HTMLButtonElement>(".statusbar button.findings");
-      expect(count()!.textContent).toBe("2 findings");
+      expect(count()!.getAttribute("aria-label")).toBe("2 warnings");
       count()!.click();
       for (let i = 0; i < 16; i++) await tick();
       flushSync();
@@ -264,7 +368,7 @@ describe("the Report tab (WP-2247)", () => {
       document.body.innerHTML = "";
       fit = FIT;
       await boot();
-      expect(count()!.textContent).toBe("4 findings");
+      expect(count()!.getAttribute("aria-label")).toBe("1 error, 3 warnings");
     } finally {
       project = PROJECT;
     }
@@ -377,7 +481,7 @@ describe("the palette and the keys", () => {
       "Workflow: Series",
       // every command (WP-2214 row 242): the first GUI's that had no home yet,
       // each tab, the File menu's rows and the shown graph's menus
-      "Refine as ticked", "Run indexing", "Show the history", "Show the Text tab",
+      "Refine together", "Run indexing", "Show the history", "Show the Text tab",
       "Show the Parameters tab", "Show the Pattern graph", "Edit the instrument…",
       "File: Open…", "File: Save a copy…", "File: Close project",
       "Pattern graph: Show only the data", "Pattern graph: Copy image"]));
@@ -511,6 +615,23 @@ describe("the File menu's exports", () => {
     fit = { statistics: { rwp: 0.1 } };
     const cif = await exportItem("Refined structure (CIF)…");
     expect(cif.disabled).toBe(false);
+  });
+
+  it("says a fit is needed at a step no fit gave (WP-2406)", async () => {
+    fit = { statistics: { rwp: 0.1 }, fitted: false };
+    const cif = await exportItem("Refined structure (CIF)…");
+    expect(cif.title).toBe("Run a fit first");
+  });
+
+  it("says a fit is needed where the fit was drawn again from its node (WP-2406)", async () => {
+    fit = { statistics: { rwp: 0.1 }, fitted: true, redrawn: true };
+    const cif = await exportItem("Refined structure (CIF)…");
+    expect(cif.title).toMatch(/^The history keeps no covariance/);
+  });
+
+  it("keeps the reflections open where the fit was drawn again (WP-2406)", async () => {
+    fit = { statistics: { rwp: 0.1 }, fitted: true, redrawn: true };
+    expect((await exportItem("Reflections (CSV)…")).disabled).toBe(false);
   });
 
   it("says a fit is needed when there is none", async () => {

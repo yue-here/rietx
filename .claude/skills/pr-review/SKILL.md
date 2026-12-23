@@ -127,9 +127,18 @@ whether a maintainer has commented — **and the reason for its rank**:
    is a conflict, and the lines after the tree name the conflicted paths. It
    runs in the bench because any other tree's row merge hides an index
    conflict (§ Where this command runs).
-4. **Collision degree** (`degree`: files shared with other open PRs),
+4. **The recurring contributor's priority** (ruled 2026-12-19). He keeps a
+   dated page that orders his open PRs by what merging each one unblocks.
+   The session's memory or the runner's brief says where it is. It is in a
+   private repository, so never quote it in public text. Read it at triage
+   and print its date. Rank his PRs in its order ahead of degree and size,
+   though not exclusively. A PR low on the page moves up when it is small
+   enough to clear in minutes, or when its degree means merging it first
+   stales fewer others. A PR high on the page moves down when it waits on a
+   question. Name the factor in the reason column.
+5. **Collision degree** (`degree`: files shared with other open PRs),
    ascending — every merge stales the diffs sharing a file with it.
-5. **Reviewable lines** (`reviewable`), ascending.
+6. **Reviewable lines** (`reviewable`), ascending.
 
 **Name every PR by another author first, above the ranked rows.** That means
 an author outside `KNOWN_AUTHORS` in `.claude/skills/issue-review/backlog.py`,
@@ -137,8 +146,9 @@ which lists the maintainer and the recurring contributor. Such a PR keeps
 its rank, but `all` does not merge it on its own authority: it goes to the
 batch, named first (the maintainer asked for this on 2026-10-11).
 
-List the maintainer's own open PRs, marked, last. Two limits, stated once: the
-rank does not know which small PR unblocks unstarted work, and degree counts
+List the maintainer's own open PRs, marked, last. Two limits, stated once: beyond
+the contributor's page, the rank does not know which small PR unblocks
+unstarted work, and degree counts
 files, not difficulty. The user overrules with arguments.
 
 ## Working the backlog — the `all` mode
@@ -172,8 +182,8 @@ bookkeeping syncs, and nothing beyond them.
   review's `submittedAt` (keyed on the sha alone it skips forever a contributor
   who answered without pushing).
 
-**Pass B — review what is left, in throughput order**: collision degree, then
-reviewable lines (print the attention rank once; work this order). Steps 1-10
+**Pass B — review what is left, in rank order**: the contributor's
+priority, then collision degree, then reviewable lines (print the attention rank once; work this order). Steps 1-10
 apply with five changes: conformance always goes to `pr-conformance` agents
 (the run's length is the constraint, not one PR's size); step 6b's judge runs
 once, after the last PR; a review held on a question (step 8) joins the batch;
@@ -234,8 +244,8 @@ then held merges.
 `AskUserQuestion` only for ≤ 4 genuine multi-way choices. Then apply in one
 pass — post, merge, close — with a step-10 line each. **A gate main has moved
 under is void**: before merging a freed PR compare `origin/main` with the sha
-its ladder ran on; moved → rebuild the merged tree and re-run step 5 and the
-slow suite, or defer to the next run, and say which. A stack's own merges
+its ladder ran on; moved → rebuild the merged tree and re-run step 5, or
+defer to the next run, and say which. A stack's own merges
 are the one exception: they move main toward the gated tree, not away from
 it (step 9).
 
@@ -306,7 +316,7 @@ line if the checkpoint ended it. Close with
    so nothing else ever tests it; a conflict here *is* the finding — report,
    ask for a rebase, stop. A conflict on bookkeeping alone is the exception,
    synced below. Venv:
-   `uv venv --python 3.12 && uv pip install --python .venv/bin/python -e ".[dev,jax]"`
+   `uv venv --python 3.12 && uv pip install --python .venv -e ".[dev,jax]"`
    (on an arm64 Mac `--python cpython-3.12-macos-aarch64-none`; `session_start.python_request`),
    reinstalled only when the PR touches `pyproject.toml`; `[dev,jax]` matches
    `nightly.yml`'s full job so counts compare and cross-backend rows pass
@@ -388,6 +398,12 @@ line if the checkpoint ended it. Close with
    synced head had no conflict markers, passed `wp_index.py --check` and
    merged clean onto main. Against main it changed only the PR's own 18
    files.
+
+   **Fix a PR's title or description yourself** when a finding is only about
+   their wording: `gh pr edit N --title …` or `--body-file …`, and say in
+   the review what you changed (ruled 2026-12-19). Everything in the diff,
+   docstrings included, still goes to the contributor as a finding
+   (ruled 2026-10-21).
 5. **Run the ladder the touched paths select**, every pytest with
    `-n auto --dist loadgroup`, from the bench:
    - **docs/docs only** → `test_docs_consistency.py`, `test_manual.py`,
@@ -403,8 +419,13 @@ line if the checkpoint ended it. Close with
 
    The slow selection is the point: `ci.yml` runs `-m "not slow"` and
    `nightly.yml` has no `pull_request` trigger, so acceptance never runs on a
-   PR and CI green tells you little (#108's red got through that way). The
-   **whole** `-m slow` suite fires once, at step 9. Quote counts with venv and
+   PR and CI green tells you little (#108's red got through that way; a
+   selection like this one caught #1108's). Name the slow files you chose, and
+   why, in the review. A change every fit passes through takes the acceptance
+   files `tests/CLAUDE.md` § Running names. The **whole** `-m slow` suite is not
+   yours to run: GitHub runs it on `main` within hours of a merge
+   (`slow-due.yml`), and a release waits for it (ruled 2026-12-22, WP-2413).
+   Quote counts with venv and
    platform, wall clock as a range, and whether anything else was running.
    **A backgrounded run is yours until you kill it**: before the run ends,
    `pgrep -f "$SCRATCH"` and kill every waiter this session started (seven
@@ -528,10 +549,15 @@ line if the checkpoint ended it. Close with
    questions. **Findings go public, questions come to the user** (design
    wanted at all? maintainer machinery edited?), and no review is posted while
    one is outstanding — in the `all` mode it is held for the batch.
+   A review of the recurring contributor's PR with no question outstanding is
+   posted when it is written, without waiting for the batch (ruled
+   2026-12-19: "review comments should go back without my approval"). So is a
+   rebase request to that contributor. A PR by anyone else keeps its posts
+   for the batch.
 9. **Merge only the clear-cut**, `gh pr merge --merge --body …`, when **all**
    hold: required checks green and `mergeStateStatus` `CLEAN`; the step-5
-   ladder green on the merged tree, counts quoted; the **full `-m slow` suite
-   green on the merged tree**, nothing else mid-suite, against the main that is
+   ladder green on the merged tree, **its slow selection included**, counts
+   quoted, nothing else mid-suite, against the main that is
    there *now*; no execution-shaped file without the step-4 read; no
    conformance finding; every audit-table row tiered and every tier-3 row
    ruled (step 6b); no change to what a reader receives that the user has
@@ -542,8 +568,8 @@ line if the checkpoint ended it. Close with
    when the contributor asked or the work was folded into another PR.
    Anything else stops and asks (`all`: defers).
 
-   **Stack the clear-cut PRs that replay clean, and gate the stack once.** A
-   full `-m slow` run costs 50-75 min on a 4-core box, so when several PRs
+   **Stack the clear-cut PRs that replay clean, and gate the stack once.** Each
+   merge moves main and voids the next PR's ladder, so when several PRs
    have passed steps 1-8, replay their merges onto the bench in the order
    GitHub will merge them. Start from `origin/main` and run
    `git merge --no-edit refs/pr/N` with the text-merge flag, once per PR. GitHub tests each
@@ -570,7 +596,8 @@ line if the checkpoint ended it. Close with
      index needs no read, because `test_the_wp_index_is_the_generators_output`
      checks it.
 
-   Run step 5's suites and the slow gate once on that tree, and note its sha
+   Run step 5's suites once on that tree, with every stacked PR's slow
+   selection, and note its sha
    before any sync moves the bench. Then merge on GitHub in the replay's
    order. The last merge leaves `origin/main` content-identical to the tree
    the gate ran on: check it with `git diff <stack-sha> origin/main`, which

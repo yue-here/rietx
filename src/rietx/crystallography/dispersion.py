@@ -89,6 +89,20 @@ _ZERO_DISPERSION = frozenset({"H", "D", "He"})
 #: caller is expected to warn, and to prefer a measured override.
 NEAR_EDGE_EV = 50.0
 
+#: The way out a refusal outside the tabulated band names (issue #661,
+#: WP-1532).  An agent at a beamline above the band met the refusal and found
+#: the escape only in the :class:`~rietx.schemas.instrument.Dispersion`
+#: docstring.  A caller that has already taken it (the recipe reader, which
+#: declines and says so) strips it with ``str.removesuffix``.  The cost of
+#: the escape is stated as it is: ``refine._dispersion_diagnostics`` reads
+#: this same table, so out of band it cannot size the neglect and says so in
+#: DISPERSION_NEGLECTED (WP-1925), which does not stay silent.
+OUT_OF_BAND_ESCAPE = (
+    "; set `instrument.source.dispersion = None` to use f = f0 there "
+    "(DISPERSION_NEGLECTED then reports the neglect as not sized: it reads "
+    "this same table, WP-1925), or supply a measured pair through the "
+    "source's dispersion overrides")
+
 
 @lru_cache(maxsize=1)
 def _load_table() -> dict[str, np.ndarray]:
@@ -344,10 +358,8 @@ def dispersion(element: str, wavelength: float) -> tuple[float, float]:
     if not (e[0] <= energy <= e[-1]):
         raise ValueError(
             f"wavelength {wavelength} A (E = {energy / 1e3:.3f} keV) is outside "
-            f"the tabulated {e[0] / 1e3:.0f}-{e[-1] / 1e3:.0f} keV band for "
-            f"{sym}; supply a measured pair through Dispersion.overrides, or "
-            "set Source.dispersion = None to model without the correction "
-            "(a fit then reports it as not sized)")
+            f"the tabulated {e[0] / 1e3:.0f}-{e[-1] / 1e3:.0f} keV band for {sym}"
+            + OUT_OF_BAND_ESCAPE)
     i = int(np.searchsorted(e, energy)) - 1
     i = max(0, min(i, len(e) - 2))
     if grid[i + 1, 2] > grid[i, 2]:
