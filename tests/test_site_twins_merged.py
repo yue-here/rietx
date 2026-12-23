@@ -1881,9 +1881,16 @@ def test_a_value_a_hook_writes_on_a_site_that_left_its_position_wins(pbso4):
 @pytest.mark.parametrize("hook", [
     lambda ref, j: None,
     lambda ref, j: ref.set_values({f"phases.0.atoms.{j}.dof.2": 0.0}),
-    lambda ref, j: _by_edit(j)(ref)], ids=["nothing", "zero step", "same model"])
+    lambda ref, j: ref.set_values({"phases.0.scale": ref.structure.phases[0].scale.value}),
+    lambda ref, j: _by_edit(j)(ref)],
+    ids=["nothing", "zero step", "another parameter", "same model"])
 def test_a_hook_that_writes_the_value_already_there_changes_nothing(pbso4, hook):
+    """Bit for bit.  Every ``set_values`` rewrites the tensor off its patterns, which
+    rounds it, and rounding is not a value the hook wrote."""
+    from rietx.schemas.structure import AnisoU
     j, warm = _o5_warm(pbso4)
+    warm.atoms[j].aniso = AnisoU(**{u: Parameter(value=v) for u, v in (
+        ("u11", 0.0213), ("u22", 0.0197), ("u33", 0.0171), ("u13", 0.0013))})
     built = rx.Refinement(Structure(phases=[warm]), INSTRUMENT)
     ref = _hooked(pbso4, warm, lambda ref: hook(ref, j))
     assert ref.structure == built.structure

@@ -885,10 +885,11 @@ def _constrain_in_declared_numbering(ref: Refinement, declared: Structure,
     and the others keep their warm values.  One the site's position does not
     allow is dropped and named on the site's finding, never raised, since a
     raise in the hook ends the series.  A ``dof.k`` is a step from the
-    coordinate the refinement holds, here as in every ``set_values``, and the
-    hook is lent the warm coordinates wherever the declared numbering allows,
-    so a step along a direction both positions leave free starts from this
-    pattern's own coordinate.  What a tie adds to a coordinate is not a value
+    coordinate the hook reads on ``ref``, here as in every ``set_values``, and
+    the hook is lent the warm coordinates wherever the declared numbering
+    allows, so a step along z on a site merged onto a y mirror starts from
+    this pattern's own z.  A coordinate that had to read as declared starts
+    from there.  What a tie adds to a coordinate is not a value
     the hook wrote: the tie adds it again on the warm site, and
     :func:`_reanchor_carried` settles where that starts.
     """
@@ -1001,9 +1002,9 @@ def _as_hook_left(phase: Phase, now: Atom, was: Atom, warm: Atom,
     or cleared, and said in ``notes``.
     """
     old, new = _site_values(was), _site_values(now)
-    wrote = {n: v for n, v in new.items() if n in old and (
-        v != old[n] if n not in tied else
-        tied[n] is not None and abs(v - tied[n] - old[n]) > _HELD_TOL)}
+    wrote = {n: v for n, v in new.items() if n in old
+             and (added := tied.get(n, 0.0)) is not None
+             and abs(v - added - old[n]) > _HELD_TOL}
     value = _site_values(warm)
     if wrote:
         group = resolve_group(phase.space_group, phase.symmetry_operations)
@@ -1040,8 +1041,8 @@ def _as_hook_left(phase: Phase, now: Atom, was: Atom, warm: Atom,
     return {f: getattr(atom, f) for f in _SITE_FIELDS}
 
 
-#: How closely a position must reproduce a written coordinate or U^ij (Å²) to
-#: hold it: rounding, far under what any refinement resolves.
+#: What two coordinates, or two U^ij (Å²), may differ by and be one value here:
+#: the rounding of a table's decode, far under what any refinement resolves.
 _HELD_TOL = 1e-9
 
 
