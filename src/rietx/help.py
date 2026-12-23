@@ -4188,9 +4188,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The lowest lines are magnetic, so nothing checks the asymmetry",
         description=(
             "A magnetic-only line the data sees lies below every nuclear-only one. Lines "
-            "of different phases too close to tell apart are read as one line, magnetic "
-            "or nuclear by its share of magnetic intensity, and the message says which "
-            "lines those are. The "
+            "of different phases within 0.4 of the narrower line's width are read as one "
+            "line, magnetic or nuclear by its share of magnetic intensity, and the message "
+            "says which lines those are. In a Le Bail or Pawley fit the share of a line "
+            "that holds a magnetic and a nuclear one is not known, since the fit puts "
+            "their intensity where the data leave it: such a line is neither called "
+            "magnetic nor taken as the nuclear-only anchor, and when it is the lowest "
+            "line the finding still comes and says so. The "
             "axial asymmetry of a constant-wavelength pattern is largest at low angle, "
             "and a magnetic line's shape also carries the moment's form factor and any "
             "magnetic broadening, so no nuclear-only line in this sample says how much "
