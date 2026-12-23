@@ -435,11 +435,12 @@ def test_a_note_reaches_a_waiting_agent_once(window):  # noqa: F811
 
 
 def test_a_note_is_not_lost_to_a_wait_whose_caller_was_killed(window):  # noqa: F811
-    session, state, port = window
+    session, state, server = window
     live = attach(state_dir=state)
-    with socket.create_connection(("127.0.0.1", port)) as caller:
+    with socket.create_connection(server.server_address) as caller:
         caller.sendall(b"GET /api/agent/wait_for_reply?seconds=60 HTTP/1.1\r\n"
-                       b"Host: 127.0.0.1\r\n\r\n")
+                       b"Host: 127.0.0.1\r\nAuthorization: Bearer "
+                       + server.key.value.encode() + b"\r\n\r\n")
         while session.agent()["agent"]["state"] != "waiting":
             time.sleep(0.02)
     for _ in range(100):  # the window notices within a second or so
