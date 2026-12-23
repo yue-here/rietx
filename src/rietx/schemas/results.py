@@ -836,6 +836,21 @@ class QuantitativePhaseAnalysis(Base):
     #: both directions (WP-1072).  ``None`` is not "measured": a fraction with
     #: no esd carries ``weight_fraction_stderr`` ``None`` either way.
     esd_basis: str | None = None
+    #: The physical covariance of the scales the fractions were formed from
+    #: (WP-2073, the follow-up on #1477), rows and columns in
+    #: :attr:`scale_cov_paths` order.  On a fit's QPA it is the block of the
+    #: fit's full covariance, which marginalises the background and every other
+    #: free parameter, the one the esds were propagated through; from
+    #: ``Refinement.qpa(data, scale_cov=...)`` it is the one given.  It has the
+    #: shape ``Refinement.qpa`` takes, so ``ref.qpa(data,
+    #: scale_cov=result.qpa.scale_cov)`` at the fit's values reproduces the
+    #: fit's esds.  ``None`` where no covariance reached the fractions: no esd
+    #: was measured, or a scale's own row was not (``QPA_ESD_UNAVAILABLE``).
+    scale_cov: list[list[float]] | None = None
+    #: the scale path of each row of :attr:`scale_cov`, in phase order: the
+    #: phases whose fraction is formed from a scale (none of
+    #: :attr:`unmeasured_phases`).  ``None`` with it.
+    scale_cov_paths: list[str] | None = None
 
 
 class PhaseAgreement(Base):
@@ -1199,8 +1214,10 @@ class DistortionTotal(Base):
     the structure they describe (the same crystal, pattern and χ²), the block
     is that structure's, decomposed as ``mode_amplitudes`` decomposes a child,
     and its esd and T² go through the same linear map; one
-    ``DISTORTION_LATTICE_SHIFTED`` info names the translations.  The
-    parameters keep the values the fit left.
+    ``DISTORTION_LATTICE_SHIFTED`` info names the translations.  Where that
+    reading is tied or does not rebuild the crystal the block is the
+    parameters' own and a ``DISTORTION_READING_UNDECIDED`` warning says what
+    was open.  The parameters keep the values the fit left.
 
     No verdict, threshold or correlation field: the block's comparison is
     ``Refinement.distortion_block_tests``.
@@ -1931,7 +1948,10 @@ class StageResult(Base):
     #: all-zero Stephens block on the isotropic ray, and every DOF of that block
     #: is here at the value the seed wrote, a zero coefficient of the ray
     #: included (WP-2002, B14).  Those rows sit at zero rather than on a floor,
-    #: since a Stephens DOF is unbounded below.  The joint fit's runner writes
+    #: since a Stephens DOF is unbounded below.  The same strain seed is where
+    #: a block that started the stage outside its cone is moved under LM: its
+    #: DOFs are here at the value written, and :attr:`strain_start_moved` holds
+    #: what they held before (WP-2018 C12).  The joint fit's runner writes
     #: both seeds through :class:`~rietx.params.multi.MultiParameterTable`'s
     #: twins, keyed by the joint column (WP-2239): a shared block's DOFs under
     #: their bare paths, a per-pattern one's under ``pattern.N.``.
@@ -1942,6 +1962,27 @@ class StageResult(Base):
     #: a mapping, and an empty one is a stage that lifted nothing.  A result
     #: stored before B14 lacks the Stephens rows of a stage that seeded them.
     seeded: dict[str, float] | None = None
+    #: each DOF of a Stephens block this stage **moved onto the isotropic
+    #: ray** before solving, at the value the block held when the stage first
+    #: moved it (WP-2018 C12, ruled by the maintainer 2026-11-17).  That is
+    #: the caller's value on a stage that starts from the caller's model, and a
+    #: fitted one on a later stage, which starts from the previous stage's
+    #: answer, or on a block only the stage's refit pass moves, which starts
+    #: from the first solve's answer.  Under the
+    #: default LM driver σ²(M) ≥ 0 is held only from a start inside the cone,
+    #: so a freed block that starts outside it on the stage's reflections
+    #: (the drop test of
+    #: :func:`~rietx.optimize.least_squares.strain_cone_outside`) is put on
+    #: the ray at the stage's :attr:`~rietx.strategy.staged.Stage.strain_seed`,
+    #: or at :data:`~rietx.strategy.staged.STRAIN_SEED_PPM` where the stage
+    #: names none; the value written is in :attr:`seeded`.  Without the move
+    #: the driver fitted such a block with no cone for the whole plan, and
+    #: brucite ended with 19 of 43 reflections at negative variance.
+    #: ``solver="trf"`` holds no cone and moves nothing.  ``None`` means a
+    #: result stored before the field; every runner writes a mapping, and an
+    #: empty one is a stage that moved nothing, which is every stage whose
+    #: Stephens block starts inside the cone or is all zero.
+    strain_start_moved: dict[str, float] | None = None
     #: the stationary-angle test the stage's covariance ran (WP-1929), one
     #: :class:`MomentAngleTest` per round in the order they ran.  A round with
     #: ``zeroed`` set names the angles whose columns left the covariance: they

@@ -80,8 +80,10 @@ _I1_LARGE = (0.39894228, -0.03988024, -0.00362018, 0.00163801, -0.01031555,
 #: measured on x in (0, 10⁴]; the note at write quotes it.
 _LAUE_SPELLING_REL = 3.6e-8
 #: The goniometer radius written when the instrument states none. Only the
-#: axial lengths and a displacement read it, and both are written against the
-#: same number, so its value is a convention of the file, not a measurement.
+#: axial lengths read it there, and they are written as ratios of it, so its
+#: value is a convention of the file and cancels in what TOPAS computes. A
+#: displacement is written for a Bragg-Brentano instrument alone, which always
+#: states its radius.
 DEFAULT_RADIUS_MM = 217.5
 
 
@@ -694,7 +696,10 @@ def _convolution_step(instrument, tt) -> int:
     samples each point. On a 0.1° neutron grid with FCJ asymmetry (the
     committed ``nacl_pspline`` case, TOPAS 6 at zero cycles) a step of 1 left
     TOPAS 6.3e-2 of the peak from rietx; 16 points per narrowest instrumental
-    FWHM (a step of 6 there) brought it to 2.6e-3."""
+    FWHM (a step of 6 there) brought it to 2.6e-3. A curve joined by straight
+    lines between points Γ/N apart is off by at most 1/N² of a Lorentzian's
+    height and ln2/N² of a Gaussian's (h²/8 times the second derivative at the
+    top), 3.9e-3 and 2.7e-3 at N = 16."""
     from ...model.profiles.caglioti import gaussian_fwhm, lorentzian_fwhm
 
     prof = instrument.profile
@@ -744,14 +749,18 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
     geom = instrument.geometry
     bb = geom.kind == "bragg_brentano"
     from ...help import _setting_words
-    for name in ("sample_transparency", "capillary_offset_along_beam",
-                 "capillary_offset_across_beam"):
-        if name == "sample_transparency" and bb:
+    for name in ("sample_displacement", "sample_transparency",
+                 "capillary_offset_along_beam", "capillary_offset_across_beam"):
+        if name.startswith("sample_") and bb:
             continue    # a th2_offset equation below
         p = getattr(geom, name, None)
         if p is not None and (p.value != 0.0 or refined.is_free(f"instrument.geometry.{name}")):
-            lost(f"instrument.geometry.{name} = {p.value!r} has no measured TOPAS "
-                 f"mapping in this writer; refused rather than dropped",
+            why = ("applies to a Bragg-Brentano specimen alone, so rietx's pattern "
+                   "ignores it and the file would shift peaks rietx does not"
+                   if name == "sample_displacement" else
+                   "has no measured TOPAS mapping in this writer")
+            lost(f"instrument.geometry.{name} = {p.value!r} {why}; "
+                 f"refused rather than dropped",
                  where=f"instrument.geometry.{name}",
                  message=(f"{_setting_words([f'instrument.geometry.{name}'])} "
                           f"{p.value:g}. The file states none."),
@@ -831,7 +840,7 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
                                     1.0, instrument.zero_shift.value), "\n"]
     sd = geom.sample_displacement
     sd_aff = refined.affine("instrument.geometry.sample_displacement", sd.value)
-    if sd_aff.terms or sd_aff.const != 0.0:
+    if bb and (sd_aff.terms or sd_aff.const != 0.0):
         # rietx's own displacement law, Δ2θ = -(2·s/R)·cosθ rad (Wilson 1963,
         # Mathematical Theory of X-ray Powder Diffractometry, ch. 4; Klug &
         # Alexander 1974, ch. 5; model.corrections.displacement_shift_deg),

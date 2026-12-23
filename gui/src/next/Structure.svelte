@@ -309,7 +309,7 @@
       return;
     }
     const style = getComputedStyle(document.body);
-    const cell = style.getPropertyValue("--accent").trim() || "#c65d0a";
+    const cell = style.getPropertyValue("--accent").trim();
     const built = buildScene(theme === "dark" ? onDarkGround(geometry) : geometry,
                        { mode, hidden, showBoundary, exaggeration, cell, polyhedra: shown,
                          fills: planarRings ? geometry.rings ?? [] : [] });
@@ -349,7 +349,7 @@
       el = el.parentElement;
     }
     const token = getComputedStyle(document.body).getPropertyValue("--bg").trim();
-    return rgb(token || "#fbfaf8");
+    return rgb(token);
   }
 
   /** The a, b, c letters and the selection ring, as DOM over the canvas. */
