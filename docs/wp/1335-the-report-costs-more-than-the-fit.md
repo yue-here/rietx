@@ -132,6 +132,15 @@ choice.
     so it needs a choice on density. It would move the rounding of every Le Bail fit.
   - *A start from the Rietveld intensities* reaches the same ratio in 6-17 cycles where the flat
     start takes 8-28 (NAC, corundum, fluorapatite, cpd-1c). It saves up to a third of the time.
+  - *Measured again when #2563 landed* (2026-12-23, Windows, Python 3.12, four BLAS threads, a loaded
+    machine; one simulated P 2₁2₁2₁ phase, 10-80°). The gap, then the rest of the report: 0.2 and 1.8 s
+    at 294 reflections, 7 and 16 s at 1 030, 93 and 193 s at 2 608, each with one occupancy 15 % off.
+    The gap is the dearer half in two cases: 186 and 123 s at 2 904 reflections with the true
+    structure, and 12 and 8 s at 616 with a Lorentzian size width of 0.3°.
+  - *The start from the structure's intensities was tried there and not taken.* On one BLAS thread it
+    takes 66-95 % of the flat start's processor time on six of these patterns, and the ratio agrees to
+    6 parts in 10⁴ or better. The number of cycles can go up: 833 against 745 at 2 608 reflections. So
+    the product that builds the Hessian is the larger saving.
   - *Cancel.* `fit(stage_reports=True, cancel=...)` reads no token while a stage report is built, so
     a stop request waits for the whole report. `lebail_update` takes a `check`; `build_report` passes
     none. Read in the code, not timed.
