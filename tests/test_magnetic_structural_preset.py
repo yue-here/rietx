@@ -252,7 +252,8 @@ def test_a_moment_a_variable_drives_counts_when_the_variable_is_freed(data, how)
         _tie(ref)
         ref.add_variable("m", START_M, vary=True, min=0.0)
         if not globs:                      # a tied variable cannot be freed
-            ref.add_variable("m0", START_M, vary=True, min=0.0)
+            # left to the plan: one set to refine that no stage frees is refused
+            ref.add_variable("m0", START_M, min=0.0)
             ref.tie("vars.m", "vars.m0")
         if how == "linear":
             ref.tie(MODULI[0], "vars.m")

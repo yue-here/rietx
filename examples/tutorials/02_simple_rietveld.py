@@ -156,7 +156,9 @@ rx.viz.render_structure(ref.structure, turn="-15x")
 # The GUI opens the same directory ([`rietx gui`](https://rietx.org/docs/stable/reference/cli.html#rietx-gui) `fluorapatite.rex`), so a project started in code can be continued by hand, and the reverse.
 #
 # [`Project.create`](https://rietx.org/docs/stable/reference/project.html#creating-a-project) takes the pattern file, the models and the protocol, and starts a history of its own.
-# `project.fit()` refines and records each stage there, and `project.save()` writes the settings.
+# `project.fit(plan=project.doc.plan)` runs the plan the project keeps and records each stage there.
+# `project.fit()` alone refines the parameters you set to refine.
+# `project.save()` writes the settings.
 
 # %%
 project = rx.Project.create(
@@ -167,7 +169,7 @@ project = rx.Project.create(
     plan="mccusker_structural",
     two_theta_limits=(15, 130),
 )
-project.fit()
+project.fit(plan=project.doc.plan)
 project.save()
 project
 

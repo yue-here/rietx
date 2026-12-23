@@ -1,0 +1,18 @@
+seconds: plan 66, flags 69
+   6.8 K  Rwp 0.2238 0.2238  converged converged  c-b  -5.539  -5.540 mA  same_set=True worst 0.03 esd instrument.background.c0
+  16.7 K  Rwp 0.2227 0.2227  converged converged  c-b  -5.618  -5.618 mA  same_set=True worst 0.00 esd phases.1.cell.b
+  47.0 K  Rwp 0.2194 0.2194  converged converged  c-b  -5.342  -5.341 mA  same_set=True worst 0.01 esd phases.1.cell.beta
+  75.4 K  Rwp 0.2186 0.2186  converged converged  c-b  -4.637  -4.637 mA  same_set=True worst 0.01 esd phases.1.cell.b
+  98.9 K  Rwp 0.2219 0.2219  converged converged  c-b  -3.563  -3.563 mA  same_set=True worst 0.00 esd phases.1.cell.b
+ 111.4 K  Rwp 0.2220 0.2220  converged converged  c-b  -1.912  -1.912 mA  same_set=True worst 0.00 esd phases.1.cell.b
+ 122.7 K  Rwp 0.2273 0.2273  converged converged  c-b  -0.000  -0.000 mA  same_set=True worst 0.00 esd instrument.profile.v
+ 134.0 K  Rwp 0.2310 0.2310  converged converged  c-b  -0.002  -0.002 mA  same_set=True worst 0.02 esd phases.1.cell.beta
+ 145.5 K  Rwp 0.2327 0.2327  converged converged  c-b   0.002   0.002 mA  same_set=True worst 0.00 esd instrument.profile.v
+ 156.9 K  Rwp 0.2291 0.2291  converged converged  c-b   0.001   0.001 mA  same_set=True worst 0.00 esd instrument.profile.v
+ 168.4 K  Rwp 0.2276 0.2276  converged converged  c-b   0.003   0.003 mA  same_set=True worst 0.00 esd instrument.profile.v
+ 185.7 K  Rwp 0.2284 0.2284  converged converged  c-b   0.001   0.001 mA  same_set=True worst 0.00 esd phases.1.cell.beta
+ 203.0 K  Rwp 0.2268 0.2268  converged converged  c-b  -0.001  -0.001 mA  same_set=True worst 0.01 esd phases.1.cell.beta
+ 220.3 K  Rwp 0.2236 0.2236  converged converged  c-b   0.003   0.003 mA  same_set=True worst 0.00 esd phases.1.cell.beta
+ 243.4 K  Rwp 0.2225 0.2225  converged converged  c-b   0.005   0.005 mA  same_set=True worst 0.00 esd instrument.profile.x
+ 266.9 K  Rwp 0.2211 0.2211  converged converged  c-b   0.007   0.006 mA  same_set=True worst 0.00 esd phases.1.cell.a
+ 288.7 K  Rwp 0.2189 0.2189  converged converged  c-b   0.008   0.008 mA  same_set=True worst 0.00 esd phases.1.cell.a

@@ -28,7 +28,7 @@ export interface EngineEvent {
 /** How a fit ran, as the run frame and `GET /api/result` serve it (WP-2227). */
 export interface HowRan {
   ran: "one_stage" | "stages";
-  reason: "converged" | "released" | "fallback" | null;
+  reason: "converged" | "asked" | "released" | "fallback" | null;
   /** the plan line `Refinement.summary()` prints */
   plan_line?: string | null;
   /** the paths the last fit held and this plan frees, under `released` */

@@ -1,0 +1,28 @@
+
+## all False -> follow message
+  RAISED fit ValueError no parameter is set to refine, so fit() has nothing to do. Set the parameters to refine, ref.set_vary([...], True), or start from a preset, ref.use_preset(preset) with one of ['mccusker_default', 'mccusker_structural', 'magnetic_structural', 'lab_bragg_brentano', 'lab_sample_refine', 'series_sample_refine', 'profile_only', 'magnetic_width']. A preset leaves the 25 parameter(s) you fixed as they are; ref.set_vary("*", None) clears every setting first. ref.parameters() lists every parameter.
+use_preset -> []
+  RAISED fit2 ValueError no parameter is set to refine, so fit() has nothing to do. Set the parameters to refine, ref.set_vary([...], True), or start from a preset, ref.use_preset(preset) with one of ['mccusker_default', 'mccusker_structural', 'magnetic_structural', 'lab_bragg_brentano', 'lab_sample_refine', 'series_sample_refine', 'profile_only', 'magnetic_width']. A preset leaves the 25 parameter(s) you fixed as they are; ref.set_vary("*", None) clears every setting first. ref.parameters() lists every parameter.
+
+## rietveld after pawley preset: follow third advice with same preset
+  RAISED f ValueError nobody has said whether to refine phases.0.scale (LaB6). A fit needs an answer for the background, for the scale of each phase, and for whatever a parameter set to refine follows. Refine them, ref.set_vary(['phases.0.scale'], True), or keep the values they have, ref.set_vary(['phases.0.scale'], False). A phase or a background added after the flags were set has none of its own: check its other parameters too, or call ref.use_preset("mccusker_default") again.
+[]
+  RAISED f ValueError nobody has said whether to refine phases.0.scale (LaB6). A fit needs an answer for the background, for the scale of each phase, and for whatever a parameter set to refine follows. Refine them, ref.set_vary(['phases.0.scale'], True), or keep the values they have, ref.set_vary(['phases.0.scale'], False). A phase or a background added after the flags were set has none of its own: check its other parameters too, or call ref.use_preset("mccusker_default") again.
+
+## direct flag on tied row b
+  RAISED f ValueError nobody has said whether to refine instrument.background.c0; instrument.background.c1; instrument.background.c2; phases.0.cell.a, which phases.0.cell.b follows. A fit needs an answer for the background, for the scale of each phase, and for whatever a parameter set to refine follows. Refine them, ref.set_vary(['instrument.background.c0', 'instrument.background.c1', 'instrument.background.c2', 'phases.0.cell.a'], True), or keep the values they have, ref.set_vary(['instrument.background.c0', 'instrument.background.c1', 'instrument.background.c2', 'phases.0.cell.a'], False). A phase or a background added after the flags were set has none of its own: check its other parameters too, or call ref.use
+
+## direct flag locked alpha
+  RAISED f ValueError nobody has said whether to refine instrument.background.c0; instrument.background.c1; instrument.background.c2. A fit needs an answer for the background, for the scale of each phase, and for whatever a parameter set to refine follows. Refine them, ref.set_vary(['instrument.background.c0', 'instrument.background.c1', 'instrument.background.c2'], True), or keep the values they have, ref.set_vary(['instrument.background.c0', 'instrument.background.c1', 'instrument.background.c2'], False). A phase or a background added after the flags were set has none of its own: check its other parameters too, or call ref.use_preset("mccusker_default") again.
+
+## run_stage then fit
+  RAISED f ValueError no parameter is set to refine, so fit() has nothing to do. Set the parameters to refine, ref.set_vary([...], True), or start from a preset, ref.use_preset(preset) with one of ['mccusker_default', 'mccusker_structural', 'magnetic_structural', 'lab_bragg_brentano', 'lab_sample_refine', 'series_sample_refine', 'profile_only', 'magnetic_width']. ref.parameters() lists every parameter.
+  RAISED f ValueError nobody has said whether to refine instrument.background.c0; instrument.background.c1; instrument.background.c2. A fit needs an answer for the background, for the scale of each phase, and for whatever a parameter set to refine follows. Refine them, ref.set_vary(['instrument.background.c0', 'instrument.background.c1', 'instrument.background.c2'], True), or keep the values they have, ref.set_vary(['instrument.background.c0', 'instrument.background.c1', 'instrument.background.c2'], False). A phase or a background added after the flags were set has none of its own: check its other parameters too, or call ref.use_preset("mccusker_default") again.
+Traceback (most recent call last):
+  File "review/a3.py", line 19, in <module>
+    r.set_vary("phases.*.scale",True); x=tryit("f",lambda:r.fit(d)); print(freed(x))
+                                                                           ^^^^^^^^
+  File "review/lib.py", line 14, in freed
+    def freed(r): return sorted(p.path for p in r.parameters if p.vary)
+                                                ^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'parameters'

@@ -119,7 +119,8 @@ def nac_scaled(nac):
 def nac_lebail(nac):
     data, st, ins = nac
     ref = rx.Refinement(st, ins, history=False)
-    result = ref.fit(data, mode="lebail", two_theta_limits=LIMITS, telemetry=False)
+    result = ref.fit(data, mode="lebail", two_theta_limits=LIMITS, telemetry=False,
+                     plan="mccusker_default")
     assert result.status == "converged"
     return ref, data
 
