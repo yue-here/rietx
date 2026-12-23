@@ -534,6 +534,11 @@ satellites measures them and a $\mathbf{k} = 0$ collinear one generally
 cannot; the report says which happened rather than quoting a number for both
 ({ref}`sec-magnetic-width`).
 
+Freeing a width $w$ beside a moment moves the moment. In the linear regime, with
+$\rho$ their correlation, the shift in units of the held fit's esd is
+$\rho/\sqrt{1-\rho^2}$ times $w/\sigma_w$: it measures how strongly the two are
+correlated, not whether the width is real.
+
 {source}`rietx.model.forward` (`phase_peaks`, `_width_block`)
 
 ### The dipole approximation
