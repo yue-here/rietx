@@ -2202,7 +2202,7 @@ def _minima_tie(cls: _ClassStops, tie_width: float) -> Diagnostic | None:
                     f"determines a moment's direction, a small tilt changes "
                     f"both, and a true value near zero reads too large. ")
     elif quadrature:
-        message += ("The quadrature sum of the two is determined, as "
+        message += ("Their quadrature sum is determined, as "
                     "MOMENT_PAIR_DEGENERATE gives it. ")
     message += ("Quote each modulus above as its range, not as one place's "
                 "value ± its esd. The true moduli can lie outside the range: "

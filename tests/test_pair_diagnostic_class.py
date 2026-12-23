@@ -610,7 +610,7 @@ def test_the_sum_and_difference_are_quoted_only_where_every_assignment_has_them(
                  ("b", 1000.1, {"Mn1": (1.0, 0, 2.0), "Mn2": (3.0, 0, 0)}))
     # the list is what the starts reached, never said to be complete: the
     # fourth, (3, 0, 0) with (1, 0, 2), fits as well and is not on it
-    assert "Only places a start reached are known" in found.message
+    assert "only places a start reached are known" in found.message
     # on oblique axes the components are not lengths: (3, 0, 0) and (0, 1, 0)
     # at γ = 120° give √7 and √13, not √10 twice
     found = _tie(("a", 1000.0, {"Mn1": (3.0, 0, 0), "Mn2": (0, 1.0, 0)}),
