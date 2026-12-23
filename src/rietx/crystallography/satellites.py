@@ -95,6 +95,7 @@ from .representation.irreps import (
 )
 from .symmetry import (
     D_RANGE_SLACK,
+    HKL_GRID_FIX,
     MAX_HKL_GRID_POINTS,
     OperatorGroup,
     ReflectionSet,
@@ -314,7 +315,7 @@ def lattice_two_theta(space_group,
             f"refusing to enumerate the reciprocal lattice for cell "
             f"a={cell[0]:g}, b={cell[1]:g}, c={cell[2]:g} Å at "
             f"d_min={d_min:.4g} Å: {n_grid:.2e} grid points "
-            f"(limit {MAX_HKL_GRID_POINTS:.0e}).")
+            f"(limit {MAX_HKL_GRID_POINTS:.0e}). {HKL_GRID_FIX}")
     grids = np.meshgrid(*[np.arange(-b, b + 1) for b in bounds], indexing="ij")
     hkl = np.column_stack([g.ravel() for g in grids]).astype(np.int64)
     hkl = hkl[~np.all(hkl == 0, axis=1)]
@@ -363,7 +364,7 @@ def _parent_grid(sg, cell, wavelength: float, two_theta_max: float, *,
             f"c={c:g} Å at d_min={d_min:.4g} Å (λ={wavelength:g} Å, "
             f"2θ_max={two_theta_max:g}°): index ranges ±{hmax}, ±{kmax}, "
             f"±{lmax} span {n_grid:.2e} grid points "
-            f"(limit {MAX_HKL_GRID_POINTS:.0e}).")
+            f"(limit {MAX_HKL_GRID_POINTS:.0e}). {HKL_GRID_FIX}")
 
     rng = [np.arange(-n, n + 1) for n in (hmax, kmax, lmax)]
     H, K, L = np.meshgrid(*rng, indexing="ij")
