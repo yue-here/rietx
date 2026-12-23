@@ -43,6 +43,9 @@ P1_V = (-1.0, 2.0, 1.8)
 def _p1_truth(magnitude=3.0, plant=None):
     """A P-1-only truth (BNS 2.7) on the trirutile fallback child, simulated.
 
+    ``magnitude`` scales the crystal-axis components.  In the child's oblique cell
+    the two moduli are 1.08 and 1.18 times it: 3.25 and 3.55 mu_B at 3.0.
+
     ``plant="biso2"`` gives alternate anti-translation pairs of each parent
     atom Biso 0.15 and 0.85 A^2; ``"strain"`` a P-1 metric strain on the child
     cell.  Returns ``(nuclear refinement, data)``.
@@ -86,7 +89,7 @@ def _p1_truth(magnitude=3.0, plant=None):
 
 @pytest.fixture(scope="module")
 def p1_solved():
-    """The default solve on the 3 mu_B P-1 truth, every ``_fit`` call recorded:
+    """The default solve on the ``magnitude=3`` P-1 truth, every ``_fit`` call recorded:
     (has a moment, ties, hold, fitted structure).  The data come last."""
     from rietx.strategy import magnetic as m
 
@@ -274,7 +277,8 @@ def test_a_callers_plan_cannot_free_the_cell_of_a_held_child(i4_case):
     named on the stage."""
     ref, data, _statement = i4_case
     spelled = "phases.0.parent_cell.cell.*"
-    base = ["phases.0.scale", "instrument.background.c*", spelled]
+    usual = "phases.*.cell.*"        # left out of the trial's plan, and still named
+    base = ["phases.0.scale", "instrument.background.c*", spelled, usual]
     plan = rx.RefinementPlan(stages=[
         rx.Stage("nuclear", base),
         rx.Stage("moments", [*base, "phases.*.atoms.*.moment.dof*"])])
@@ -289,7 +293,10 @@ def test_a_callers_plan_cannot_free_the_cell_of_a_held_child(i4_case):
     # the caveat says so, and never that the entry matched nothing
     said = [c for c in solution.caveats if spelled in c]
     assert len(said) == len(refined)
-    assert all("held, tied or fixed" in c for c in said), said
+    assert all("held, tied or fixed" in c and usual in c for c in said), said
+    # the built-in stages name the cell too, and nobody wrote that
+    default, _calls = _recorded_solve(ref, data)
+    assert not any(usual in c for c in default.caveats)
 
 
 @pytest.mark.xdist_group("magnetic-p1-fallback")
@@ -390,7 +397,7 @@ def test_the_parent_route_is_still_tied_only_on_request():
 @pytest.mark.parametrize("magnitude,plant", [
     (1.0, None), (3.0, "biso2"), (3.0, "strain")])
 def test_the_p1_family_is_solved_right_or_abstained_never_wrong(magnitude, plant):
-    """At 1 mu_B, and with a P-1 strain the held cell cannot fit, the P-1
+    """At ``magnitude=1``, and with a P-1 strain the held cell cannot fit, the P-1
     trial lands on its nested 12.64 chi2 (an honest tie).  A tie charged at
     the free amplitudes (6 against 3) reads as a 12.64 lead of 3 ln N_eff;
     charged at the determinable rank (4 against 3, #2273) it is inside the

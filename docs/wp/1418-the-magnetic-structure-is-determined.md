@@ -1278,8 +1278,9 @@ were equal, as a condition. Report thresholds 1.25.
 with and without the hold. The two Fe orbits read 5.65 and 0.01 μ_B before, with child Biso from
 −14 to +20 Å². Held, they fold into one pair with a quadrature sum of 5.44(18) μ_B, and Biso runs
 from 0.02 to 2.0 Å². On synthetic trirutile at k = (0, ½, ½) no planted truth is solved wrong: a
-P-1 truth at 3 μ_B is solved, with equal and with unequal Biso, and a 1 μ_B or strained one
-abstains. Three planted 12.64 truths that were solved without the hold now abstain.
+P-1 truth of 3.2 and 3.6 μ_B is solved, with equal and with unequal Biso. One of 1.1 and 1.2 μ_B,
+and one with a P-1 strain of the cell, abstain. Three planted 12.64 truths that were solved
+without the hold now abstain.
 
 *Ruled by Mike:* the hold is a provisional heuristic at tier 3 (2026-12-17), re-validated when
 children of several irreps (WP-2069) and multi-k children land and when `tie_to_parent`'s default

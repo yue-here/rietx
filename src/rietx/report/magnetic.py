@@ -177,7 +177,8 @@ def _if_equal(m: float, esd_m: float) -> str:
     """What a pair's quadrature sum gives each site *if* the two are equal.
 
     √2 below the sum, with its esd: the per-site number of a refinement that
-    ties the two moduli equal.  Stated as a condition, because a bare per-site
+    ties the two moduli equal, as Maier et al. (2021), Phys. Rev. B 103, 054115,
+    do for the two Fe orbits of Ba2FeSbSe5.  Stated as a condition, because a bare per-site
     figure reads as each site's moment, which the data do not determine.
     """
     return (f"If the two were equal each would be {m / math.sqrt(2.0):.3f} "

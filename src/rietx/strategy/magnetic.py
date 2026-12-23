@@ -1968,7 +1968,7 @@ def _distinct_minima(ranked) -> tuple[MomentMinimum, ...]:
 
 
 def _dead_globs(plan, result) -> tuple[str, ...]:
-    """Stage free-list globs that freed nothing — reported, never silent.
+    """Stage free-list globs with nothing free at the fit's end — reported, never silent.
 
     A ``Stage`` entry matching no parameter is accepted without a word, and the
     two ways that happens are a typo and a term this pattern's forward model
@@ -2559,18 +2559,18 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     class stated this way is ranked on the parent's nuclear model, and each ΔBIC
     compares a trial with a reference that frees the same set.  At a k where
     some classes take the parent route and some do not, the first keep their
-    free cell and Biso unless ``tie_to_parent=True``.  Freed, the child rows fit magnetic intensity in the
-    reference and tilt powder invariances in the trial (a moment pair reported
-    as 5.65 / 0.01 μ_B where only their quadrature sum is measured).  A
+    free cell and Biso unless ``tie_to_parent=True``.  Freed, the child rows fit
+    magnetic intensity in the reference and tilt powder invariances in the
+    trial (a moment pair reported as 5.65 / 0.01 μ_B where only their quadrature sum is measured).  A
     lowered nuclear symmetry, such as a magnetostrictive strain, is not a
     default freedom of the ranking.  ``tie_to_parent=True`` (default
     ``False``) does the same for a k ≠ 0 trial on the parent route, whose child
     keeps the parent's group; an explicit ``tie_to_parent=False`` still holds a
     fallback child.  The way to rank such a child with its own nuclear freedom
-    is ``nuclear_group="magnetic"``: it states the identical child and does not
-    tie it, and at a k the parent's group can state it also lowers the nuclear
-    group of those classes.  A k = 0 trial is not touched, and neither is a
-    displacive child (:func:`~.crystallography.representation.distortion.
+    is ``nuclear_group="magnetic"`` without ``tie_to_parent=True``: it states the
+    identical child and does not tie it, and at a k the parent's group can state
+    it also lowers the nuclear group of those classes.  A k = 0 trial is not
+    touched, and neither is a displacive child (:func:`~.crystallography.representation.distortion.
     displacive_statement`).  Reported as ``SOLVE_B_TIED_PER_PARENT_SITE``
     (info) on the solution.  Proposed in #724.
 
@@ -3024,7 +3024,9 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 n_moment, caller_fixed = count.k, count.caller_fixed
                 pair_diagnostics.extend(
                     _named_for_class(pair_diag, index, kk))
-                dead = _dead_globs(trial_plan, result)
+                # the caller's own spelling: _without_cell leaves the cell glob
+                # out of a held child's plan, and the caller is told so
+                dead = _dead_globs(trial_plan if package_plan else plan, result)
                 # a glob whose every row is held, tied or fixed did match
                 rows = [r.path for r in ref.parameters()] if dead else []
                 blocked = [g for g in dead
@@ -3033,9 +3035,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 if blocked:
                     caveats.append(
                         f"class {index}: the stage free list names "
-                        f"{', '.join(blocked)}, which freed nothing: every "
-                        f"parameter it matches is held, tied or fixed in this "
-                        f"trial")
+                        f"{', '.join(blocked)}. Every parameter that matches "
+                        f"is held, tied or fixed at the end of this trial")
                 if dead:
                     caveats.append(
                         f"class {index}: the stage free list names "
