@@ -1373,6 +1373,12 @@
     color: var(--muted);
   }
 
+  /* the window's own words, all short: "you left it" never breaks */
+  .state,
+  .from {
+    white-space: nowrap;
+  }
+
   /* as tall as a button, so a row without any has its words where the rest do */
   .feed .id {
     grid-column: 2;
