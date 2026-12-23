@@ -166,7 +166,7 @@ describe("the panels", () => {
     expect(picked("Model")).toBe("Plan");
     // the tenth place is the digit after 9
     tab(0);
-    expect(picked("Model")).toBe("History");
+    expect(picked("Model")).toBe("Agent");
     tab(2, true);
     expect(picked("Console and report")).toBe("Report");
     tab(2, true);

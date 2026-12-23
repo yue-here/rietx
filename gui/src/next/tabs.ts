@@ -22,8 +22,9 @@ export const MODEL_TABS = [
   { id: "interactive", label: "Interactive" },
   { id: "plan", label: "Plan" },
   { id: "text", label: "Text" },
-  { id: "agent", label: "Agent" },
   { id: "history", label: "History" },
+  // last, so the count a waiting proposal adds moves no other tab
+  { id: "agent", label: "Agent" },
 ] as const;
 
 export const BOTTOM_TABS = [

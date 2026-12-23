@@ -97,7 +97,7 @@ STATES: dict[int, str] = {
 PALETTE = ["Refine ticked", "Run the stage", "Undo", "Redo",
            "Stop the run", "Free the filtered parameters", "Stop refining the filtered parameters",
            "Filter the parameters", "Workflow: Peaks and indexing", "Run indexing",
-           "Workflow: Series", "Show the report", "Show the history", "Show the Text tab",
+           "Workflow: Series", "Show the report", "Show the History tab", "Show the Text tab",
            "Edit the instrument…", "Change space group", "Hide the graphs",
            "Hide the model", "Run plan: Standard (profile only)", "File: Open…", "Theme: Dark",
            "File: Save a copy…", "Pattern graph: Show only the data",
@@ -1658,18 +1658,18 @@ def bottom_probes(state):
         _see(p.locator("section.bottom > .grip"))
 
     def history(p):
-        _bottom(p, "History")
+        _model(p, "History")
         _btn(p.get_by_role("group", name="History view"), "Table").click()
         _see(p.locator("table.hist tbody tr[data-node]"))
 
     def r152_156(p):
         history(p)
-        _see(p.locator("section.bottom .tabs [role=tab]", has_text=re.compile(r"^History\s*\d")))
+        _see(p.locator(".htop .many", has_text=re.compile(r"^\d+ steps?$")))
         row = p.locator("table.hist tbody tr[data-node]").nth(1)
         # read before the pointer is on it: the window's tooltip then holds the words
         assert row.get_attribute("title"), "a row carries no API call in its tooltip"
         row.click()
-        _see(p.locator('aside[aria-label="Node details"]'))
+        _see(p.locator('section[aria-label="Node details"]'))
         _see(row.get_by_role("button", name="Compare"))
         row.click(button="right")
         for item in ("Compare values", "Make current", "Branch from here", "Name", "Note"):
@@ -1782,12 +1782,11 @@ def fresh_probes(state):
         _see(p.locator(".peaksgraph .empty, .peaksgraph p", has_text="No fitted peaks"))
 
     def r159(p):
-        _bottom(p, "History")
-        tab = p.locator("section.bottom .tabs [role=tab]", has_text=re.compile(r"^History"))
-        count = re.sub(r"\D", "", tab.inner_text())
+        _model(p, "History")
+        count = re.sub(r"\D", "", p.locator(".htop .many").inner_text())
         if count and int(count) > 0:
             raise Skip(STATES[159])
-        _see(p.locator("section.bottom").get_by_text("No history"))
+        _see(p.locator("section.model").get_by_text("No history"))
 
     return url, [(54, r54), (34, r34), (62, r62), (159, r159)]
 
@@ -1888,14 +1887,12 @@ def keys_probes(state):
                            ("Structure", "About the Structure graph")):
             _graph(p, tab)
             _see(_btn(p, label))
-        for tab in ("Parameters", "Interactive", "Plan", "Text"):
+        for tab in ("Parameters", "Interactive", "Plan", "Text", "History"):
             _model(p, tab)
             _see(_btn(p, f"About the {tab} tab"))
-        _bottom(p, "History")
-        _see(_btn(p, "About the History tab"))
 
     def r249(p):
-        for name in ("Graphs", "Model", "Console, history and report"):
+        for name in ("Graphs", "Model", "Console and report"):
             if name.startswith("Console"):
                 _bottom(p, "Console")
             _see(p.get_by_role("tablist", name=name))

@@ -6028,8 +6028,11 @@ class GuiSession:
         """
         p = self._need_project()
         for k in steps:
-            if p.history.nodes[k].notes.get(PROPOSAL_ANSWER_NOTE) != answer:
-                p.history.annotate(k, notes={PROPOSAL_ANSWER_NOTE: answer})
+            notes = p.history.nodes[k].notes
+            if notes.get(PROPOSAL_ANSWER_NOTE) != answer:
+                # a reason belongs to the answer it came with
+                stale = {PROPOSAL_REASON_NOTE: ""} if notes.get(PROPOSAL_REASON_NOTE) else {}
+                p.history.annotate(k, notes={PROPOSAL_ANSWER_NOTE: answer, **stale})
             self._agent_held.pop(k, None)
 
     def _agent_waiting(self, p: Project) -> tuple[list[str], list[str]]:

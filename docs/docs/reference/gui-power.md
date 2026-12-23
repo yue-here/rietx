@@ -179,7 +179,7 @@ Mac:
 | `↑` / `↓` | the previous or next pattern, in the Series workflow |
 | `Esc` | back out of the menu, dialog or gesture in progress |
 
-`⌃0` is the tenth tab, which is History in the Refinement workflow. These keys work from
+`⌃0` is the tenth tab, which is Agent in the Refinement workflow. These keys work from
 a text field too. The tabs' numbers are their places, as
 in VS Code, so in the Series workflow `⌃2` is Trends. `⌘1` to `⌘9` stay the
 browser's.

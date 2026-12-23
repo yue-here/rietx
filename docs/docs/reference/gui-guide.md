@@ -25,8 +25,8 @@ panel under both, and a status bar along the foot.
 - The graphs have their own tab strip: `Pattern`, `Peaks`, `Background` and
   `Structure`. A workflow may show other graphs: the Series workflow shows
   `Pattern`, `Trends` and `Map`.
-- The model shows `Parameters`, `Interactive`, `Plan`, `Text`,
-  [`Agent`](gui-agent.md) and `History` in the Refinement workflow, over the action bar.
+- The model shows `Parameters`, `Interactive`, `Plan`, `Text`, `History` and
+  [`Agent`](gui-agent.md) in the Refinement workflow, over the action bar.
   Another workflow replaces them with its steps.
 - The bottom panel holds `Console` and `Report`. It opens hidden.
   The button at the right of its tabs maximises it over the graphs and the

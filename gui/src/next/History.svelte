@@ -128,6 +128,22 @@
     if (diffOf && (!byId.has(diffOf) || diffOf === other)) closeDiff();
   });
 
+  /** The list, and the current step whose row it last brought into view. */
+  let list = $state<HTMLElement>();
+  let kept: string | null = null;
+
+  // a long history opens at the current step, and follows it while its row is
+  // on screen; a person reading elsewhere in the list is left there
+  $effect(() => {
+    void nodes;
+    if (!list || !tabW || !current || current === kept) return;
+    const row = (id: string | null) => list!.querySelector(`[data-node="${id}"]`);
+    const was = kept && row(kept)?.getBoundingClientRect();
+    const box = list.getBoundingClientRect();
+    kept = current;
+    if (!was || (was.bottom > box.top && was.top < box.bottom)) row(current)?.scrollIntoView({ block: "nearest" });
+  });
+
   // the pair re-reads when either side changes, or the current node moves
   $effect(() => {
     const a = diffOf, b = other;
@@ -495,7 +511,7 @@
 </div>
 <div class="hwrap" bind:clientWidth={tabW} style:--diff-w="{DIFF_W}px">
 <div class="hlist" class:gone={diffOf && spot === "over"}>
-<div class="history" class:narrow>
+<div class="history" class:narrow bind:this={list}>
   {#if error}
     <p class="empty muted">{error}</p>
   {:else if view === "table"}
@@ -727,6 +743,12 @@
   .cur-mark,
   .tag {
     margin-left: 8px;
+  }
+
+  /* on its own line, so the step's name keeps the width */
+  .narrow :is(.cur-mark, .tag) {
+    display: block;
+    margin-left: 0;
   }
 
   /* a note under its step, three lines of it; an opened row gives it whole */
