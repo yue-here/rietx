@@ -450,6 +450,22 @@ their slow rows, the FAP.XRA, NAC and Stephens acceptance suites among them: 107
 skipped, 4 xfailed, and one failure on this entry's own headings, fixed and re-run (60
 passed, 1 skipped). The added and renamed tests take 3.1 s together in the fast run.
 
+*After the branch slow run* (Windows leg of run 51253732349). One case of
+`test_the_proximal_schedule_moves_cost_alone` failed there, on an exact comparison of two
+active sets. On a Mac 10 of 14 nudges of the start by 1e-14 fail the same way. Two
+coincident reflections are one column twice, and a member held on its floor has its partner's
+gradient. That is zero while the partner is free (under 8e-8 measured, against at least 1e-2
+where both are held), so held or free is a rounding. Each position's sum and the profile
+columns agree to 7.1e-9 esd over three seeds, 15 starts and three routes, and the model value
+to 1e-14 relative. No reported number reads the set: `LSQOutcome.active_bounds` covers table
+columns alone. The test now compares the positions held whole and each position's sum in its
+esd. No other exact comparison of active sets in the two files moved under the nudges.
+
+Main's WP-2412 (a column of exact zeros takes no step) met this branch in two places. The
+proximal route passes its mask on, and `_solve_step`'s split hands the warm start on, which
+git had merged away without a conflict. `test_a_zero_column_beside_coincident_reflections`
+covers both.
+
 *Settled by Claude* (under Rule 5, *Arithmetic accuracy*, and the maintainer's instruction of
 2026-11-27 in WP-2317; the first five checked blind, all agreed).
 1. Angle 7 is not built. Alternative: a prototype outside the default path, which the
