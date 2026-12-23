@@ -94,7 +94,7 @@ from ..schemas.plan import (
     check_shift_over_esd_tol,
 )
 from ..schemas.project import ProjectDoc, check_interval
-from ..strategy.staged import PLAN_PRESETS, resolve_plan
+from ..strategy.staged import PLAN_PRESETS, STORED_PRESET_NAMES, resolve_plan
 from . import method as method_mod
 
 #: The ``<magic> N`` header, where the magic is :data:`.._about.TEXTDOC_MAGIC`
@@ -1107,7 +1107,8 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
     """
     current = _plan_of(doc, geometry, mode)
     current_name = current.preset_name(mode, geometry)
-    named = parsed.plan_name
+    # a document from before a preset's rename still opens
+    named = STORED_PRESET_NAMES.get(parsed.plan_name, parsed.plan_name)
     name_changed = named is not None and named not in (
         current_name, "custom")
     if named and named not in PLAN_PRESETS and named != "custom":

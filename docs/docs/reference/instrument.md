@@ -105,7 +105,7 @@ Each line diffracts at its own Bragg angle, so a doublet's splitting grows with 
 
 ### Wavelength refinement
 
-No preset plan frees `EmissionLine.wavelength` or `NeutronSource.wavelength`.
+`instrument_calibrate` is the only preset plan that frees `EmissionLine.wavelength` or `NeutronSource.wavelength`, and only against a standard whose cell is fixed.
 Bragg's law {eq}`pos-bragg` fixes only the product of λ with the reciprocal cell, so on one pattern a free λ beside a free cell is an exactly flat direction.
 With the cell held, λ refines on one pattern.
 That is how a beamline's wavelength is calibrated: a standard of certified cell, such as NIST SRM 640c silicon, holds the scale the cell would otherwise trade against λ.

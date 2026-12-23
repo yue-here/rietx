@@ -358,7 +358,7 @@ The four broadening terms are the specimen's half of the peak width.
 Gaussian variances add under convolution, and Lorentzian widths add, so the Gaussian pair is in deg² and the Lorentzian pair in deg.
 Each term has the same angular shape as an instrument term, so one pattern cannot separate the two halves, and no built-in [plan](../concepts/plans.md) frees both.
 `mccusker_default` frees the instrument widths and none of these four.
-`lab_sample_refine` frees these four and none of the instrument's.
+`sample_refine` frees these four and none of the instrument's.
 [How to calibrate an instrument on a standard and reuse it](../guides/calibrate.md) gives the procedure.
 
 `magnetic_lor_size` and `magnetic_lor_strain` broaden the magnetic component on top of the nuclear widths.

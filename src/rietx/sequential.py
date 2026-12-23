@@ -254,6 +254,7 @@ from .schemas.structure import (
     Structure,
     repeated_labels,
 )
+from .strategy.calibration import check_calibrant, settle_wavelength
 from .strategy.parameter_interval import attach_stationary_intervals
 from .strategy.refit import (
     RETIRED_FIT_KEYWORDS,
@@ -1771,8 +1772,14 @@ class SequentialRefinement:
         if x is not None and x_label == "index":
             x_label = "x"
         base_plan: RefinementPlan | _FlagPlan
+        self._wavelength_note = None
         if plan is not None:
             base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
+            # asked once, of the models every pattern starts from: a rung edits
+            # the plan, and an edited one no longer reads as the preset
+            check_calibrant(base_plan, self.structure, mode)
+            base_plan, self._wavelength_note = settle_wavelength(
+                base_plan, ParameterTable(self.structure, self.instrument))
             check_staged(staged, base_plan)
         else:
             base_plan = _FlagPlan()
@@ -1914,6 +1921,8 @@ class SequentialRefinement:
         diagnostics = [d for e in entries
                        for d in (_reseed_diagnostics(e) + _unrecovered_diagnostics(e, walk))]
         diagnostics += [_series_pattern_failed_diagnostic(f) for f in failures]
+        if self._wavelength_note is not None:
+            diagnostics.append(self._wavelength_note)
         cancelled = cancel is not None and bool(cancel)
         if cancelled:
             diagnostics.append(_cancelled_diagnostic(len(entries), len(patterns)))

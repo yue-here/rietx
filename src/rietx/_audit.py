@@ -3912,6 +3912,20 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: fires exactly when a wavelength was free, and states its "
                   "shift from the declared value in ppm with no test on its size; gates "
                   "nothing")),
+    Row("WAVELENGTH_HELD", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("fix the standard's cell at its certified value and fit again; in a joint fit, "
+                  "calibrate each pattern on its own"),
+        evidence=("physics: Bragg's law gives the wavelength over the cell and neither alone, so "
+                  "the wavelength is measurable only against a cell somebody states; which "
+                  "cells state one was ruled 2026-12-23 (WP-2358 § Rulings, R3 and the entry "
+                  "after it: only a cell the caller fixed). Dissent: none found; a "
+                  "refiner who trusts the cell states it by fixing it, and the message names "
+                  "that call. Fires exactly when instrument_calibrate left the wavelength "
+                  "out, read off the caller's own refine settings with no threshold "
+                  "(strategy/calibration.py, tests/test_instrument_calibrate.py). Says so "
+                  "because no residual does: held 30 ppm wrong on 11-BM Si 640c, Rwp moved "
+                  "by 0.0007")),
     Row("INSTRUMENT_WIDTH_HELD", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote no specimen size or strain width named in where as a measurement "
@@ -10341,7 +10355,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("numerical floor: absorbs last-bit disagreement between the solver's and the "
                   "guard's association orders; ~6 decades above fp64 noise")),
     Row("rietx.strategy.staged.STRAIN_SEED_PPM", "constant", tier=3, value=1000.0,
-        evidence=("lab_sample_refine's strain_seed, 1000 ppm on the isotropic ray: GSAS-II "
+        evidence=("sample_refine's strain_seed, 1000 ppm on the isotropic ray: GSAS-II "
                   "5.8.4's isotropic microstrain default, its generalised start 0.01 each "
                   "(GSASIIddataGUI.py:180-190, :1432; checked); WP-1467, one pattern: chi2 1.160 "
                   "from 1000 ppm against 1.482 from the previous stage's strain. Second family, "
@@ -10656,7 +10670,7 @@ ROWS: tuple[Row, ...] = (
         grounds=("Rule 5 Arithmetic accuracy: the accuracy other programs' users publish, read in "
                  "each quantity's esd; R6 ruled 2026-11-27 ('Start with your recommendation. "
                  "Consider best practice.'), the level re-settled by Claude the same day under "
-                 "R0 clarified; None in WP-2222's three compounding places (lab_calibrate, a "
+                 "R0 clarified; None in WP-2222's three compounding places (instrument_calibrate, a "
                  "carried Pawley series, the guides that publish numbers).  An ordinary "
                  "warm-started series keeps 0.1, settled by Claude 2026-11-28 under Rule 5: "
                  "its departure does not grow along the chain, so it is not a compounding "
@@ -11909,7 +11923,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("an instrument's asymmetry taken from a standard's calibration (same "
                   "container and fill, since S/L carries the specimen's axial length) is the "
                   "instrument-parameter workflow GSAS-II (.instprm) and FullProf (the "
-                  "resolution file) run, and rietx's own lab_calibrate -> "
+                  "resolution file) run, and rietx's own instrument_calibrate -> "
                   "load_instrument_profile. The check every branch names, one tied S/L = "
                   "H/L judged on the lowest line's FWHM, eta and position with no "
                   "tolerance, is the one measured on the two samples of issue #1090: "
@@ -12364,12 +12378,15 @@ ROWS: tuple[Row, ...] = (
                   "intent")),
     Row("WAVELENGTH_CALIBRATION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence="arithmetic: points at the instrument's own record; picks no verdict"),
+    Row("WAVELENGTH_HELD.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
+        evidence=("arithmetic: names the one call that lets the wavelength refine in each case, "
+                  "fixing the cell or fitting each pattern on its own")),
     Row("INSTRUMENT_WIDTH_HELD.suggestion", "suggestion", tier=2, ambiguity=1, value=1,
         evidence=("practice: every program that separates instrument from specimen "
                   "broadening fixes the instrument from a standard (FullProf's resolution "
                   "file, BGMN's ray tracing, RIETAN-FP's advised protocol, GSAS-II's "
                   "defaults; docs/practice.md § Instrument and specimen widths refined "
-                  "together); names rietx's route for it, lab_calibrate, "
+                  "together); names rietx's route for it, instrument_calibrate, "
                   "load_instrument_profile and a sample-only plan")),
     Row("rietx.crystallography.scattering.written_neutral_diagnostics.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: names the one step in the target program that refines the ion, '

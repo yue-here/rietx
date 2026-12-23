@@ -68,7 +68,7 @@ positions.
   was measured: instrument convolved with sample. A Williamson-Hall intercept
   from raw widths is a floor set by the diffractometer (1355 Å on that
   fluorapatite, where the instrument dominates), not a crystallite size.
-  Calibrate the instrument on a standard first (`lab_calibrate`,
+  Calibrate the instrument on a standard first (`instrument_calibrate`,
   `save_instrument_profile`), or refine the sample-broadening terms and read
   `rietx.model.microstructure`, which reports each mechanism with an esd and
   says whether the two are separable. State K and whether β is FWHM or integral

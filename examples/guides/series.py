@@ -19,7 +19,7 @@ structure, instrument = starting_model()
 
 calibration = rx.Refinement(lab6(), instrument)
 calibration.hold("phases.0.cell.*")  # the standard's certified cell
-calibration.fit(standard(), plan="lab_calibrate")
+calibration.fit(standard(), plan="instrument_calibrate")
 calibrated = calibration.instrument
 print(f"zero shift {calibrated.zero_shift.value:.5f}°, W {calibrated.profile.w.value:.3g} deg²")
 # guide: calibrate end

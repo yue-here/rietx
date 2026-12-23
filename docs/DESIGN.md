@@ -177,7 +177,7 @@ The five rules are in [DESIGN-RULES.md](DESIGN-RULES.md) § Rules. A citation of
     first step: generate synthetic FPA peaks from the *instrument geometry*
     (NIST code), fit the existing profile terms to them, and emit the same
     artifact `save_instrument_profile` already writes — a "calibrate from
-    geometry" complement to `lab_calibrate`, whose FPA-vs-fitted difference
+    geometry" complement to `instrument_calibrate`, whose FPA-vs-fitted difference
     curve doubles as the measured ceiling on what TCHZ can express for a
     given configuration. Two pieces are extractable without opening the
     fence: (a) **emission fine structure** — Hölzer's two Lorentzians per

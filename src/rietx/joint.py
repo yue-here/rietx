@@ -265,6 +265,7 @@ from .schemas.results import (
 )
 from .schemas.structure import BANK_SIZE_UNITS, Structure
 from .sequential import _SeriesStream
+from .strategy.calibration import check_calibrant, settle_wavelength
 from .strategy.refit import _all_at_once, check_staged
 from .strategy.staged import (
     BACKGROUND_ABSORPTION_GUARD,
@@ -287,6 +288,7 @@ from .strategy.staged import (
     check_resolution_supported,
     check_stephens_positive,
     check_texture_positive,
+    current_preset,
     outcome_discarded_directions,
     pressed_tied_paths,
     resolve_plan,
@@ -2036,6 +2038,8 @@ class JointRefinement:
         #: by the time the result is built there is nothing left to compare to.
         self._declared_wavelengths: list[list[float]] = [
             _declared_wavelengths(ins) for ins in self.mtable.instruments]
+        #: what the running fit says of a wavelength its calibration held
+        self._wavelength_note: Diagnostic | None = None
         self.result_: RefinementResult | None = None
         #: the last fit's result, which :meth:`refit` restarts from and which
         #: a verb's edit leaves in place when it clears ``result_``
@@ -2446,8 +2450,9 @@ class JointRefinement:
 
         :meth:`Refinement.use_preset <rietx.refine.Refinement.use_preset>` on
         the joint table: a parameter already set keeps its setting, and
-        ``lab_calibrate`` is refused.  Returns the rows it changed.
+        ``instrument_calibrate`` is refused.  Returns the rows it changed.
         """
+        preset = current_preset(preset)
         check_choice("preset", preset, tuple(PLAN_PRESETS))
         if not _is_flags_alone(preset):
             raise ValueError(
@@ -2715,6 +2720,10 @@ class JointRefinement:
         # claims nothing and swaps nothing (WP-2015)
         plan = (self._plan_from_flags(mode) if plan is None
                 else resolve_plan(plan, mode, self._shared_geometry()))
+        for structure in self.mtable.structures:
+            check_calibrant(plan, structure, mode)
+        plan, self._wavelength_note = settle_wavelength(
+            plan, self.mtable.tables[0], joint=True)
         for stage in plan.stages:
             refuse_retired_scope([*stage.turn_on, *stage.turn_off],
                                  f"JointRefinement.fit(), stage {stage.name!r}")
@@ -4208,6 +4217,8 @@ class JointRefinement:
             stage_results, origin={mt._canonical(h, p)
                                    for h, t in enumerate(mt.tables)
                                    for p in t.origin_holds})
+        if self._wavelength_note is not None:
+            diagnostics = [*diagnostics, self._wavelength_note]
         # a stage's budget is spent by the one joint solve (FIT)
         diagnostics = diagnostics + _max_iter_diagnostics(stage_results)
         diagnostics = diagnostics + _slow_descent_diagnostics(stage_results)

@@ -208,7 +208,7 @@ def test_the_answer_says_which_widths_the_hold_kept_and_whose_values(twin_fit):
     assert "twin" not in (found.message + found.suggestion).lower()
     assert "the ones the fit started from" not in found.message
     assert "The held value is the one the fit started from" in found.message
-    assert "lab_calibrate" in found.suggestion
+    assert "instrument_calibrate" in found.suggestion
 
 
 def test_a_width_seeded_then_held_names_the_seed_and_not_an_earlier_stage():

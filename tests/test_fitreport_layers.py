@@ -653,8 +653,8 @@ def test_a_zero_suggestion_is_vetoed_beside_a_freed_displacement():
     # (#2267's review: it once said no Bragg-Brentano plan frees both)
     assert "near-degenerate" in free.vetoed_by
     assert "never both" not in free.vetoed_by
-    assert "lab_calibrate" in free.vetoed_by
-    for name in ("lab_sample_refine", "series_sample_refine"):
+    assert "instrument_calibrate" in free.vetoed_by
+    for name in ("sample_refine", "series_sample_refine"):
         [held] = apply_strategy_veto([zero()], resolve_plan(name, "rietveld"),
                                      geometry="bragg_brentano")
         assert held.vetoed_by == free.vetoed_by, name

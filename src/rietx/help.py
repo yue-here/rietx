@@ -245,7 +245,7 @@ _STEPHENS_S = HelpEntry(
         "refined quantities are the `microstrain.dof.k` entries of the Laue-allowed "
         "subspace. The block is opt-in per phase. `phase.microstrain = "
         "StephensStrain.isotropic(1000, phase.cell)` declares it at 1000 ppm, and "
-        "`lab_sample_refine` frees it with the other sample widths. Declare it where "
+        "`sample_refine` frees it with the other sample widths. Declare it where "
         "reflections at similar 2θ stay broader along some directions than along "
         "others once `lor_strain` has refined. `FitReport.strain` measures that and "
         "names the broadest and narrowest directions. Anisotropic crystallite size "
@@ -4132,8 +4132,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "are the remainder of a split that the plan's stage order chose. Two starts "
             "can disagree on them by several of their own esds, so they are not a "
             "measurement of the specimen. To measure them, calibrate the instrument on a "
-            "standard with the `lab_calibrate` plan, load it with "
-            "`load_instrument_profile`, and refine the sample with `lab_sample_refine`."
+            "standard with the `instrument_calibrate` plan, load it with "
+            "`load_instrument_profile`, and refine the sample with `sample_refine`."
         ),
     ),
     "K_SEARCH_PARTNER": HelpEntry(
@@ -6140,6 +6140,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "modelling error, such as an unmodelled harmonic or a zero shift traded "
             "against the wavelength. Compare it with the calibration history before you "
             "quote the cell."
+        ),
+    ),
+    "WAVELENGTH_HELD": HelpEntry(
+        title="The calibration did not refine the wavelength",
+        description=(
+            "`instrument_calibrate` left the wavelength where it was, and the message says "
+            "why. On a synchrotron or a reactor beam a monochromator sets the "
+            "wavelength, and a calibration can measure it only against a standard whose "
+            "cell you fixed at its certified value. A wavelength wrong by some fraction "
+            "makes every cell refined later wrong by the same fraction, and the fit's "
+            "agreement does not show it."
         ),
     ),
     "XRDML_ATTENUATOR_APPLIED": HelpEntry(

@@ -242,6 +242,7 @@ from .schemas.results import (
 )
 from .schemas.sequential import _rejected
 from .schemas.structure import Phase, Structure
+from .strategy.calibration import check_calibrant, settle_wavelength
 from .strategy.refit import RETIRED_FIT_KEYWORDS, _all_at_once, _collapse, check_staged
 from .strategy.staged import (
     CLOSING_STAGE_NAME,
@@ -252,6 +253,7 @@ from .strategy.staged import (
     RefinementPlan,
     Stage,
     check_guards,
+    current_preset,
     plan_from_flags,
     refit_later,
     resolve_plan,
@@ -3783,6 +3785,8 @@ class Refinement:
         #: the plan a re-fit collapsed into ``_last_plan``'s one stage, or
         #: ``None`` when the last fit ran its plan as given (WP-2224)
         self._refit_plan: RefinementPlan | None = None
+        #: what the running ``fit`` says of a wavelength its calibration held
+        self._wavelength_note: Diagnostic | None = None
         self._sigma_from_file: bool | None = None
         self._excluded_regions: list[tuple[float, float]] = []
         #: the pattern the last fit or stage was given, every measured point
@@ -4949,11 +4953,12 @@ class Refinement:
         Returns the paths it changed.  :data:`rietx.PLAN_INFO` says what each
         preset is for.
 
-        ``lab_calibrate`` is refused: it solves to a tighter tolerance than a
+        ``instrument_calibrate`` is refused: it solves to a tighter tolerance than a
         flag can carry, because every later fit inherits its answer.  Run it
-        as ``ref.fit(data, plan="lab_calibrate")``.
+        as ``ref.fit(data, plan="instrument_calibrate")``.
         """
         self._before_write()
+        preset = current_preset(preset)
         check_choice("preset", preset, tuple(PLAN_PRESETS))
         plan = resolve_plan(preset, "rietveld", self.instrument.geometry.kind)
         if not _is_flags_alone(preset):
@@ -5727,7 +5732,7 @@ class Refinement:
         is for is calibrate-on-a-certified-standard::
 
             ref.hold("phases.0.cell.*")        # set_vary("phases.0.cell.*", False)
-            ref.fit(data, plan="lab_calibrate")
+            ref.fit(data, plan="instrument_calibrate")
 
         Two refusals are this verb's own.  A literal naming a row that follows
         others, as cubic ``b`` follows ``a``, is refused naming them, since a
@@ -7882,6 +7887,8 @@ class Refinement:
         check_mode(mode)
         plan = (self._plan_from_flags(mode) if plan is None
                 else resolve_plan(plan, mode, self.instrument.geometry.kind))
+        check_calibrant(plan, self.structure, mode)
+        plan, self._wavelength_note = settle_wavelength(plan, self._working_table())
         check_staged(staged, plan)
         # a refine setting the plan cannot honour is refused here, before
         # anything moves (WP-2341, clauses 3 and 9)
@@ -8520,6 +8527,8 @@ class Refinement:
                 [(sr.name, sr.n_degenerate_cell_probes) for sr in stage_results]))
             diagnostics.extend(_hold_diagnostics(stage_results,
                                                  table.origin_holds))
+            if self._wavelength_note is not None:
+                diagnostics.append(self._wavelength_note)
             diagnostics.extend(_parent_strain_held_diagnostics(
                 stage_results, table.free_paths, self.structure))
             diagnostics.extend(_instrument_width_held_diagnostics(stage_results))
@@ -10734,7 +10743,7 @@ def _microstructure_lines(result: RefinementResult) -> list[str]:
 def _calibration_lines(result: RefinementResult) -> list[str]:
     """``calibration``: the instrument terms the fit refined, and whether the
     standard's cell was held, which is what decorrelates the zero, the
-    specimen position and the cell (``lab_calibrate``)."""
+    specimen position and the cell (``instrument_calibrate``)."""
     rows = [p for p in result.parameters
             if p.path.startswith("instrument.") and _moved(p)
             and not p.path.startswith(("instrument.background.",
@@ -10973,7 +10982,7 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
             level="warning", code="RESOLUTION_UNCONSTRAINED",
             where=list(finding.paths), value=finding.value,
             message=f"{msg}.",
-            suggestion="Calibrate on a standard with lab_calibrate (certified "
+            suggestion="Calibrate on a standard with instrument_calibrate (certified "
                        "cell held fixed) and save_instrument_profile, then "
                        "load_instrument_profile before this fit. Until then, "
                        "do not quote the widths, or any size or strain read "
@@ -11029,7 +11038,7 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
             message=f"{msg[:1].upper()}{msg[1:]} goes negative inside the "
                     "fitted range.",
             suggestion="Refit the resolution on a standard with its certified "
-                       "cell held fixed (lab_calibrate), or hold a loaded "
+                       "cell held fixed (instrument_calibrate), or hold a loaded "
                        "instrument profile instead of refining its widths on "
                        "this pattern. Do not report the widths, or the "
                        "microstructure derived from them.",
@@ -11949,10 +11958,10 @@ def _instrument_width_held_diagnostics(stage_results: list[StageResult],
                  "conditional on the held "
                  "instrument values."),
         suggestion=("To measure the specimen widths, calibrate the instrument on a "
-                    "standard first: fit it with the lab_calibrate plan, its certified "
+                    "standard first: fit it with the instrument_calibrate plan, its certified "
                     "cell held, and save_instrument_profile.  Then "
                     "load_instrument_profile here and refine with a sample-only plan "
-                    "such as lab_sample_refine."),
+                    "such as sample_refine."),
     )]
 
 
@@ -17610,7 +17619,7 @@ def _flag_plan(moves: list[str], mode_fixed: list[str],
 def _is_flags_alone(name: str) -> bool:
     """Does the preset ``name`` differ from the default plan by its stages alone?
 
-    ``lab_calibrate`` does not: it also tightens the stops every later fit
+    ``instrument_calibrate`` does not: it also tightens the stops every later fit
     inherits, which a refine setting has no place for (WP-2341).
     """
     return (dataclasses.replace(PLAN_PRESETS[name](), stages=[])

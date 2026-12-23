@@ -67,9 +67,10 @@ def _as_wavelength(v):
 class EmissionLine(_InheritsDeclaredDefaults):
     """One wavelength component of the incident spectrum.
 
-    ``wavelength`` is in Å and **no preset plan frees it**, because for a *single*
-    pattern it is exactly degenerate with the cell: d = λ/(2 sin θ) fixes
-    only the product, so a free λ beside a free cell is a flat direction and
+    ``wavelength`` is in Å and of the preset plans only
+    ``instrument_calibrate`` frees it, against a standard whose cell is fixed.
+    For a *single* pattern it is exactly degenerate with the cell: d = λ/(2 sin θ)
+    fixes only the product, so a free λ beside a free cell is a flat direction and
     the parameter table refuses it (:func:`rietx.params.multi.check_wavelength_freedom`).
     Across several patterns of **one specimen sharing one cell** the
     degeneracy breaks — holding one λ pins the cell's scale and the remaining
@@ -288,7 +289,7 @@ class NeutronSource(Base):
     """
 
     kind: Literal["neutron_cw"] = "neutron_cw"
-    #: Å.  **No preset plan frees it** — for one pattern a powder pattern cannot
+    #: Å.  Only ``instrument_calibrate`` frees it — for one pattern a powder pattern cannot
     #: separate λ from the cell (they enter d = λ/(2 sin θ) as a product),
     #: which is why a certified standard is refined with its cell held to
     #: calibrate λ rather than the other way round.  In a *joint* fit of
