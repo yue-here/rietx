@@ -311,7 +311,7 @@ def plot_strain_surface(structure, *, phase: int | None = None,
         # a region found between the measured directions has no share of them
         share = surface["bad_share"]
         over = (f"{100.0 * share:.3g} %" if share
-                else f"< {100.0 / surface['n_measured']:.2g} %")
+                else f"≲ {100.0 / surface['n_measured']:.2g} %")
         note = (f"σ²(M) < 0 over {over} of directions (red): "
                 "outside the physical cone.")
 

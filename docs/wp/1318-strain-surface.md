@@ -114,7 +114,7 @@ is in WP-1946's handover entry of that date.
 The bar: on a refined Stephens fixture the surface's values equal the
 module's σ²(M) evaluation direction for direction; an isotropic block draws
 a sphere; a deliberately non-positive block shows its unphysical region and
-the existing guard's finding beside it.
+its share of directions in one line under the figure.
 
 The shipping PR comments on issue #197 saying its strain half landed —
 #197 stays open for the fenced Fourier-maps half.
@@ -128,6 +128,13 @@ The shipping PR comments on issue #197 saying its strain half landed —
   restated above.
 
 ## Handover log
+
+- **2026-12-23** — review of PR #1620, round 5. The maintainer had ruled on the figure
+  on 2026-12-07: the matplotlib drawing stays for now, a better renderer is later work, and
+  the text under it is one line. `plot_strain_surface` now takes no `diagnostics`; the line
+  gives the red region's share of directions and nothing else, and `phase=` beside a bare
+  `Phase` is refused. The committed pair is redrawn. Entries below that describe the longer
+  note, or the argument, describe earlier heads of the PR.
 
 - **2026-12-23** — a review of the figure's text and inputs (PR #1620).
   The values were right in every Laue class; what the figure told a reader was
@@ -149,13 +156,6 @@ The shipping PR comments on issue #197 saying its strain half landed —
     manual now says so beside the example. The committed pair is redrawn on that build.
     `test_strain_surface.py` is 25 test functions, 51 items (from 10 and 18).
   - *Next:* #1624's band is what would put that sentence on the figure itself.
-
-- **2026-12-23** — review of PR #1620, round 5. The maintainer had ruled on the figure
-  on 2026-12-07: the matplotlib drawing stays for now, a better renderer is later work, and
-  the text under it is one line. `plot_strain_surface` now takes no `diagnostics`; the line
-  gives the red region's share of directions and nothing else, and `phase=` beside a bare
-  `Phase` is refused. The committed pair is redrawn. Entries below that describe the longer
-  note, or the argument, describe earlier heads of the PR.
 
 - **2026-12-20** — Mike's PR #2260 merged on 2026-12-20 as `971c9934b`, after review.
   It pays the prose half of the 2026-11-17 `### Inherited` finding from WP-1946. Three

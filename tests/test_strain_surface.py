@@ -368,7 +368,7 @@ def test_a_region_the_sampling_steps_over_is_drawn(n):
 
     fig = plot_strain_surface(phase, n_directions=n)
     assert _bad_faces(fig, "light") > 0
-    assert _text(fig).startswith("σ²(M) < 0 over < 0.025 % of directions (red)")
+    assert _text(fig).startswith("σ²(M) < 0 over ≲ 0.025 % of directions (red)")
     plt.close(fig)
 
 
