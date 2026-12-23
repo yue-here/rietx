@@ -24,9 +24,7 @@ name: GUI frontend
 #                 `build` reports whether the bundle would change and fails
 #                 only on its tests; ci.yml sets RIETX_STALE_DIST=skip, so the
 #                 fast suite skips the freshness tests rather than failing.
-#                 The nightly fails on a stale main; only its `branch` scope,
-#                 a branch's own run before its merge, skips as ci.yml does.
-#                 slow-due.yml starts a merge's slow run after `publish`.
+#                 The nightly sets nothing, so a stale main fails there.
 #
 # Two branches that each commit a bundle conflict on it, or worse, merge two
 # builds into one app.js without a conflict (issue #159).  With the switch on,

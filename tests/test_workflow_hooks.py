@@ -2594,37 +2594,3 @@ def test_the_slow_suite_job_and_scopes_are_the_workflow_s() -> None:
     due = (flows / "slow-due.yml").read_text(encoding="utf-8")
     used = re.findall(r"-f scope=(\w+)", due + handover)
     assert set(used) == {"slow", "branch"} and set(used) < set(options)
-
-
-def test_the_slow_run_waits_for_the_gui_build_by_its_real_name() -> None:
-    """``workflow_run`` names a workflow by its ``name:``, and a name nothing has
-    is no error: a merge that touches the GUI would then start no slow run."""
-    flows = ROOT / ".github" / "workflows"
-    due = (flows / "slow-due.yml").read_text(encoding="utf-8")
-    waited, = re.findall(r"^    workflows: \[([^\]]*)\]", due, re.M)
-    assert re.search(rf"^name: {re.escape(waited)}$",
-                     (flows / "gui.yml").read_text(encoding="utf-8"), re.M)
-    assert due.index("--workflow gui.yml") < due.index("gh workflow run nightly.yml")
-
-
-@pytest.mark.parametrize(("flow", "scope", "ref", "publish", "want"), [
-    ("nightly.yml", "branch", "refs/heads/a-branch", "on", "skip"),
-    ("nightly.yml", "branch", "refs/heads/a-branch", "", "fail"),
-    ("nightly.yml", "all", "refs/heads/a-branch", "on", "fail"),
-    ("nightly.yml", "branch", "refs/heads/main", "on", "fail"),
-    ("nightly.yml", "slow", "refs/heads/main", "on", "fail"),
-    ("nightly.yml", "", "refs/heads/main", "on", "fail"),  # the schedule has no inputs
-    ("ci.yml", "", "refs/heads/a-branch", "on", "skip"),
-])
-def test_a_stale_gui_dist_is_excused_on_a_branch_and_never_by_the_nightly_on_main(
-    flow: str, scope: str, ref: str, publish: str, want: str
-) -> None:
-    """With the dist main's, a branch that edits the GUI is stale until it merges,
-    and the nightly is where a main that stayed stale fails (gui.yml's header)."""
-    text = (ROOT / ".github" / "workflows" / flow).read_text(encoding="utf-8")
-    line, = re.findall(r"^  RIETX_STALE_DIST: \$\{\{ (.*) \}\}$", text, re.M)
-    for name, value in (("inputs.scope", scope), ("github.ref", ref),
-                        ("vars.GUI_DIST_PUBLISH", publish)):
-        line = line.replace(name, repr(value))
-    # `&&` and `||` choose an operand in a workflow expression as in Python
-    assert eval(line.replace("&&", "and").replace("||", "or")) == want

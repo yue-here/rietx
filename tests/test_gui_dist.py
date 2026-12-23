@@ -16,7 +16,6 @@ Whose obligation freshness is depends on ``RIETX_STALE_DIST`` (WP-1313).  Unset
 or ``fail``, a stale dist fails the three freshness tests.  ``skip`` skips them,
 and ci.yml sets it once ``.github/workflows/gui.yml``'s switch makes the dist
 main's: a branch then carries sources only, and main rebuilds after the merge.
-nightly.yml sets it for a branch's own run (``scope=branch``) and nowhere else.
 Under ``skip`` the tests of the dist's content skip on a stale dist too, since
 the committed dist is then main's older build and not this branch's; gui.yml's
 ``build`` job runs them on the branch's own build.  Every other test reads
