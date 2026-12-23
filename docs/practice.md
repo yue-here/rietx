@@ -1349,9 +1349,28 @@ at cristal.org (`tutorial/crys/program/treor90.htm`), checked (manual).
 | lines left unindexed | N_IMP, the user's, with no default stated | NIX 1, among the USE first lines, as its stop rule | `DEFAULT_N_UNINDEXED` 2 |
 | match window | EPS 0.03° 2θ | fixed in sin²θ (D1, D2, SSQTL) | 3σ, with an assumed 0.05° shift inside σ, so 0.15° or more on a laboratory pattern |
 
-The last two rows are not the same choice. rietx's 2 has no program default at 2. Its assumed shift
-enters as a σ and is multiplied by `k_sigma`, so its window is over twice the widest fixed one read
-(ITO15's 0.06°).
+The last row is not the same choice. rietx's assumed shift enters as a σ and is multiplied by
+`k_sigma`, so its window is over twice the widest fixed one in this table (ITO15's 0.06°).
+
+Three more programs, read 2026-12-23 for WP-2007. McMaille is its manual
+(`cristal.org/McMaille/McMaille-v4.html`, "BLACK BOX MODE"), checked (manual). GSAS-II is
+`GSASIIindex.py` and `GSASIIdataGUI.py:9857` at `ecf29b9f`, checked (source). TOPAS is chapter 23 of its
+Technical Reference, checked (manual). GSAS-II and TOPAS both build on Coelho (2003), as rietx's `svd` does.
+
+| Setting | McMaille 4, automatic | GSAS-II | TOPAS | rietx |
+|---|---|---|---|---|
+| shortest cell edge | Pmin 2 Å | 2.5 Å | `index_min_lp` 2.5 Å (2 in the keyword list) | `DEFAULT_MIN_D_AXIS` 2 Å, on d(100) |
+| smallest volume | Vmin 8 Å³ | the ladder starts at 25 Å³ | not stated | `DEFAULT_MIN_VOLUME` 15 Å³ |
+| largest volume | cubic no limit; trigonal, hexagonal, tetragonal 4000 Å³; orthorhombic, monoclinic 3000 Å³; triclinic 2000 Å³ | set by Nc/No | set by Nc/No | the data's envelope, else 8000 Å³ |
+| lines left unindexed | NIND 3 of 20 | none; M20 is divided by 1 + their number | none; M is divided by 1 + their number | `DEFAULT_N_UNINDEXED` 2 of 20 |
+| match window | columns 0.30° 2θ wide at 1.54 Å, scaled with λ | nearest line, none | nearest line; a line 0.05° away is an impurity (`index_max_th2_error`) | 3σ, as above; in `svd`'s last pass 0.05° (`IMPURITY_CUT_DEG`) |
+| calculated against observed lines | none | rung ends at Nc/No > 4, skipped below 1/3 | `index_max_Nc_on_No` 5 | `NC_NO_HI` 4, `NC_NO_LO` 1/3 |
+| volume step | random | ×1.1, ×1.025 in monoclinic and triclinic | `x_scaler`, 0.72 to 0.99 by system | `VOLUME_LADDER_RATIO` 1.1 |
+| monoclinic β | not stated | 90-140°, random starts | not stated | 90-130°, random starts (`ANGLE_LO`, `ANGLE_HI`) |
+| systems | all | the user ticks them | the user lists space groups | all seven |
+
+DICVOL06's β limits are 90° and 125° (card 3). TREOR90 leaves its own to the user (`MONO`).
+McMaille's columns put rietx's assumed-shift window of 0.15° or more inside the range the programs span.
 
 ## The doublet ratio and asymmetry a peak picker holds
 
