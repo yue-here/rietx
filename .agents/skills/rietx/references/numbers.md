@@ -78,8 +78,9 @@ wavelength in one pattern moves the shared cell with no finding. Hold the best
 calibrated pattern's wavelength, free the other's
 (`pattern.1.instrument.source.lines.0.wavelength`), and read
 `WAVELENGTH_CALIBRATION` on `result.patterns[1].diagnostics`. A one-pattern fit
-refines its wavelength only while a standard's whole cell is held. Otherwise the
-stage leaves it fixed and says `WAVELENGTH_NOT_FREED`.
+with a cell free refines its wavelength only against a phase whose whole cell
+you fixed (`ref.hold("phases.0.cell.*")`). Otherwise the stage leaves it fixed
+and says `WAVELENGTH_NOT_FREED`.
 
 **Ask for a torsion before you change the model.** `result.geometry.torsions`
 holds the torsion angles over bonded chains, Klyne-Prelog's sign in

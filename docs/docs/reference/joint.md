@@ -245,18 +245,19 @@ The real-data joint fit this package is tested against is one Nd₂Ru₂O₇ spe
 
 In a single fit a wavelength and the cell trade exactly.
 Bragg's law {eq}`pos-bragg` gives the pattern access to λ/(2 sin θ), so only the product of λ with the reciprocal cell is measurable.
-A free λ beside a free cell is therefore refused, and a free λ beside a held cell, a certified standard's, is how a wavelength is calibrated ([Wavelength refinement](instrument.md#wavelength-refinement)).
+A free λ beside a free cell is therefore refused, and a free λ beside a cell you fixed, a certified standard's, is how a wavelength is calibrated ([Wavelength refinement](instrument.md#wavelength-refinement)).
 
 Several patterns of one specimen share one cell, and that breaks the degeneracy with the cell free.
 Holding one wavelength pins the cell's scale.
 The remaining N − 1 are then over-determined by the shared cell and measurable, each against the same lattice.
 Holding all of them forces every monochromator's calibration error into the shared cell, and freeing all of them puts the flat direction back.
-A held cell pins the scale the same way, so a standard held in the mixture lets every wavelength refine.
-The rule is connectivity ({func}`~rietx.params.vector.wavelength_pins`): a free cell carries the scale between the patterns that share it, and a pattern's wavelength may be free when the patterns it is linked to that way include a held wavelength or a phase with a held cell.
+A cell you fixed (`vary=False`, or `Declaration(held=[...])`) pins the scale the same way, so a standard in the mixture lets every wavelength refine.
+A cell nobody fixed pins nothing.
+The rule is connectivity ({func}`~rietx.params.vector.wavelength_pins`): a cell you did not fix carries the scale between the patterns that share it, and a pattern's wavelength may be free when the patterns it is linked to that way include a held wavelength or a phase whose whole cell you fixed.
 In a Rietveld fit, a phase whose scale is fixed at 0 in a pattern is not in it, so there it pins nothing and links nothing.
 
-"Exactly one held, at most N − 1 free" is that rule when every pattern shares one free cell, which is the default rule.
-Un-share the cell and the single-pattern degeneracy is back, per pattern, inside a joint fit where it looks solved, so that combination is refused too unless a phase in that pattern has a held cell.
+"Exactly one held, at most N − 1 free" is that rule when every pattern shares one cell and nobody fixed it, which is the default rule.
+Un-share the cell and the single-pattern degeneracy is back, per pattern, inside a joint fit where it looks solved, so that combination is refused too unless you fixed the whole cell of a phase in that pattern.
 Each refusal names its cause and states the count: "2 of 2 wavelengths are free; hold one".
 
 Hold the wavelength of the pattern that determines the cell.

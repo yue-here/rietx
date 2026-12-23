@@ -1898,8 +1898,8 @@ class GuiSession:
         nothing a run would see; and calling the real ``set_vary`` — rather
         than a matcher written here — is what keeps the answer honest about the
         rules that live in it (a tied or locked entry never matches however
-        broad the glob, and a wavelength does not match while no phase in this
-        pattern has its whole cell held), and the fence's settle on the set a stage leaves free
+        broad the glob, and a wavelength does not match beside a free cell while
+        the caller fixed no phase's whole cell), and the fence's settle on the set a stage leaves free
         is the one function ``_run_stage`` calls too
         (:func:`~rietx.refine.settle_wavelength_fence`).  The one rule that lives in
         ``_run_stage`` alone is the intensity mode's force-fix, so that is applied here the same way it
@@ -1987,6 +1987,7 @@ class GuiSession:
             # the λ fence on the set the stage leaves free, as ``_run_stage``
             # settles it, through the same function (WP-2148)
             settle_wavelength_fence(table, stage, before)
+            table.note_moving_cells()
             after = set(table.free_paths)
             fixes = [path for path in rows
                      if path in fixed_here and path in pre_fix]

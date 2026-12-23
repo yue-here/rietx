@@ -103,10 +103,13 @@ Each line diffracts at its own Bragg angle, so a doublet's splitting grows with 
 
 No preset plan frees `EmissionLine.wavelength` or `NeutronSource.wavelength`.
 Bragg's law {eq}`pos-bragg` fixes only the product of λ with the reciprocal cell, so on one pattern a free λ is a flat direction while every cell is free.
-With a phase's whole cell held, λ refines on one pattern.
+With one phase's whole cell fixed by you (`vary=False`, or `Refinement.hold`), λ refines on one pattern beside the other phases' free cells.
 That is how a beamline's wavelength is calibrated: a standard of certified cell, such as NIST SRM 640c silicon, holds the scale the cell would otherwise trade against λ.
-With no cell held a plan's stage leaves λ fixed, and `WAVELENGTH_NOT_FREED` says so.
-A fit with λ set to refine beside a cell set to refine, or one its plan frees, is refused before the first stage.
+Beside a free cell, only a cell you fixed counts.
+A cell nobody fixed does not, nor does one a stage of the same fit refined, because an error in it would go one for one into λ.
+A plan's stage then leaves λ fixed, and `WAVELENGTH_NOT_FREED` says why.
+`WAVELENGTH_CALIBRATION` names every fixed cell λ was measured against, with its value.
+A fit with λ set to refine beside a cell set to refine, or one its plan frees, is refused before the first stage unless you fixed another phase's whole cell.
 A solve that finds both free refuses, naming the degeneracy:
 
 ```python
@@ -118,7 +121,7 @@ wavelength = "instrument.source.lines.0.wavelength"
 structure = Structure.from_cif(examples_dir() / "fluorapatite.cif")
 
 held = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))
-assert held.set_vary([wavelength], True) == [wavelength]   # the cell is held
+assert held.set_vary([wavelength], True) == [wavelength]   # no cell is free
 held.check_wavelength_against_cell()                        # a solve accepts it
 
 free = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))

@@ -140,6 +140,18 @@ planted value in both plan shapes. The flat arms are refused. No stage drops
 
 ## Handover log
 
+- **2026-12-23 (the maintainer's rule, and the merge with the refine setting of #2464)**
+  - *Ruled* on PR #1575: beside a free cell only a cell the caller fixed (`vary=False`, which
+    `hold` writes) pins the scale; an undecided one (`vary=None`) does not, and λ stays where it
+    is. This closes the "open" line of the entry below. With no cell free nothing changes.
+  - *Decided with it.* A cell a stage of the same fit moved is never a standard, so a plan that
+    refines every cell, fixes them all with `turn_off` and then frees λ now leaves λ where `main`
+    refines it. `WAVELENGTH_CALIBRATION` names every cell that pins, with its value.
+  - *The refusal before the fit* (#2464) asks the same fence, so λ set to refine beside a fixed
+    standard is admitted by flags as it is by a plan.
+  - *Not done.* The memory of what a stage moved lasts one fit. A second call starts afresh, so a
+    cell refined by `fit()` and left undecided still lets λ refine when no cell is free, as on
+    `main`.
 - **2026-12-23 (our own review of PR #1575)** — a fresh reviewer's probes, each re-run, and what changed.
   - *Fixed, each with a test that failed before.* (1) The run's own support hold froze the cell of a phase the data cannot see, and the solve read it as a standard: λ came back on the flat direction, esd 2.7e-3 Å, where `main` refuses. A stage now asks the fence before it takes its holds. (2) A λ refined against a standard and then met by a stage that frees that standard was fixed at its refined value and reported as having "stayed fixed"; the stage is now refused by name. (3) `WAVELENGTH_NOT_FREED` fired beside `WAVELENGTH_CALIBRATION` when one stage declined λ and a later one refined it; it now speaks of the fit. (4) A phase whose scale is fixed at 0 in a pattern pinned and linked that pattern, so a sample scan beside a standard scan got a flat λ, and a bank's DIFC rule lost its premise; such a phase is now out of the pattern, as `params.multi._present` reads it. A Le Bail or Pawley phase is in it whatever its scale, since its intensities do not carry the scale; before a fit states its mode no zero scale is judged, and a Rietveld solve then refuses by name. (5) The refusal's count took in locked Kα2 rows and counted a shared λ once per pattern. (6) One λ shared by every pattern is now one scale, so a standard in one scan pins the sample in another, which `main` fitted and this branch refused; `needs_held_cell` reads the same.
   - *Texts.* The message, the help entries, the skill sentence and the audit evidence say "whole cell", and no longer call a partly held cell a flat direction.

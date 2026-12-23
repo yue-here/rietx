@@ -63,7 +63,7 @@ from .vector import (
     is_literal_path,
     is_variable_path,
     unknown_paths_among,
-    wavelength_pins,
+    wavelength_pin_sets,
 )
 
 
@@ -2748,10 +2748,14 @@ class MultiParameterTable:
             self.sharing.is_shared(e.path) for t in self.tables
             for e in t.entries if ".cell." in e.path)
         pins = self.wavelength_pins()
-        check_wavelength_freedom(
-            [p for p in combined_paths if _is_wavelength(_unscoped(p))
-             and any(pins[h] is None for h in self._hists_of(p))],
-            n_wavelengths, len(self.tables), cell_shared=cell_shared)
+        unpinned = [p for p in combined_paths if _is_wavelength(_unscoped(p))
+                    and any(pins[h] is None for h in self._hists_of(p))]
+        if unpinned:
+            check_wavelength_freedom(
+                unpinned, n_wavelengths, len(self.tables), cell_shared=cell_shared,
+                notes=[n for h in sorted({h for p in unpinned for h in self._hists_of(p)
+                                          if pins[h] is None})
+                       for n in self.tables[h].unpinned_notes()])
         # its time-of-flight form, where a bank's DIFC is the d-scale (T-5b)
         check_calibration_freedom(self, combined_paths, cell_shared=cell_shared,
                                   moving=set(self._moving_scoped()))
@@ -2773,13 +2777,20 @@ class MultiParameterTable:
 
     def wavelength_pins(self, *, freed: int | None = None,
                         moving: Collection[str] = ()) -> list[str | None]:
-        """Per pattern, what pins its d scale (:func:`wavelength_pins`).
+        """Per pattern, one thing that pins its d scale, or ``None``: the first
+        of :meth:`wavelength_pin_sets`."""
+        return [pins[0] if pins else None
+                for pins in self.wavelength_pin_sets(freed=freed, moving=moving)]
+
+    def wavelength_pin_sets(self, *, freed: int | None = None,
+                            moving: Collection[str] = ()) -> list[tuple[str, ...]]:
+        """Per pattern, all that pins its d scale (:func:`wavelength_pin_sets`).
 
         The joint fence's one predicate, read by the refusal in the column
         rebuild, by ``ParameterRow.needs_held_cell`` and by the clause of
         ``WAVELENGTH_CALIBRATION``.  A pattern's line-0 wavelength held is a
-        pin; so is the held cell of a phase in it (a standard in the
-        mixture, WP-2148).  A shared cell is one node across the patterns,
+        pin; so is a cell the caller fixed of a phase in it (a standard in the
+        mixture, WP-2148; :meth:`ParameterTable.cell_pins`).  A shared cell is one node across the patterns,
         so a free shared cell carries a pin from one pattern to the rest —
         the "one held, N − 1 free" count is this rule's special case.
 
@@ -2815,7 +2826,18 @@ class MultiParameterTable:
                     None if path is None
                     else path if shared else f"pattern.{h}.{path}")
             cells.append(own)
-        return wavelength_pins(held, cells, columns)
+        return wavelength_pin_sets(held, cells, columns)
+
+    def any_cell_moves(self) -> bool:
+        """Is a cell parameter free in any pattern?"""
+        return any(table.any_cell_moves() for table in self.tables)
+
+    def pin_text(self, pin: str) -> str:
+        """:meth:`ParameterTable.pin_text` for a scoped or shared cell path."""
+        if not pin.startswith("pattern."):
+            return self.tables[0].pin_text(pin)
+        _, h, own = pin.split(".", 2)
+        return self.tables[int(h)].pin_text(own, scope=f"pattern.{h}.")
 
     def set_fit_mode(self, mode: str | None) -> None:
         """Each sub-table's :meth:`ParameterTable.set_fit_mode`."""

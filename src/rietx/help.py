@@ -310,12 +310,12 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "The wavelength of one emission line. Bragg's law fixes only the product of "
             "the wavelength and the cell scale, so the two cannot be separated. A free "
             "wavelength beside free lattice parameters is a flat direction. One phase "
-            "whose whole cell is held pins the scale, so a standard held in the mixture "
-            "lets the wavelength and every other phase's cell refine together. In a "
-            "one-pattern fit with no held cell the row reports `needs_held_cell` and "
-            "`set_vary` leaves the wavelength fixed. A plan's stage does too, and the "
-            "result says so (`WAVELENGTH_NOT_FREED`). A joint fit refuses a wavelength "
-            "nothing pins. Refine it against a standard with a "
+            "whose whole cell you fixed (`vary=False` or `hold`) pins the scale, so a "
+            "standard in the mixture lets the wavelength and every other phase's cell "
+            "refine together. Beside a free cell, a cell nobody fixed pins nothing. The "
+            "row then reports `needs_held_cell`, a plan's stage leaves the wavelength "
+            "fixed, and the result says so (`WAVELENGTH_NOT_FREED`). A joint fit refuses "
+            "a wavelength nothing pins. Refine it against a standard with a "
             "certified cell, or leave it at the tabulated value."
         ),
         unit="Å", default=None,
@@ -6157,8 +6157,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "You freed the wavelength, and it moved from its declared value by the "
             "amount shown. The shift measures the calibration error of the monochromator "
-            "against what the message names: a held cell, or the cell another "
-            "histogram's held wavelength pins. A shift inside its own esd measured "
+            "against what the message names: each cell you fixed, with its value, or the "
+            "cell another histogram's held wavelength pins. An error in a fixed cell goes "
+            "one for one into the wavelength and into every cell refined beside it, and "
+            "no esd includes it. A shift inside its own esd measured "
             "nothing. A shift beyond the beamline's known drift more likely points at a "
             "modelling error, such as an unmodelled harmonic or a zero shift traded "
             "against the wavelength. Compare it with the calibration history before you "
@@ -6169,15 +6171,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A stage asked for the wavelength and did not free it",
         description=(
             "A stage's `turn_on` matched the wavelength, but no phase in the data had "
-            "its whole cell held (a, b and c). Bragg's law fixes only the ratio of the "
-            "wavelength to the cell, so a wavelength beside cells that all move is a flat "
-            "direction. No stage of the fit freed the wavelength: it kept the value it "
+            "its whole cell (a, b and c) fixed by you. Bragg's law fixes only the ratio of "
+            "the wavelength to the cell, so a wavelength beside cells that all move is a "
+            "flat direction. A cell nobody fixed does not count, since a wrong value there "
+            "would go straight into the wavelength. Nor does one a stage of the same fit "
+            "refined. No stage of the fit freed the wavelength: it kept the value it "
             "had, and the cells were refined against that value. If you wanted only the "
             "cells, nothing needs doing. To calibrate the wavelength, fix the cell of a "
-            "certified standard in the mixture, with `Refinement.hold` or by leaving it "
-            "out of `turn_on`. One held phase is enough, and the other phases' cells "
-            "then refine beside it. A phase whose scale is fixed at 0 is not in the data "
-            "and does not count."
+            "certified standard in the mixture, with `Refinement.hold` or `vary=False` on "
+            "the model. One fixed phase is enough, and the other phases' cells then "
+            "refine beside it. In a Rietveld fit, a phase whose scale is fixed at 0 is "
+            "not in the data and does not count."
         ),
     ),
     "XRDML_ATTENUATOR_APPLIED": HelpEntry(
@@ -7653,7 +7657,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "with `False`). A fix outranks a plan's pattern and lasts until a later "
             "`set_vary` changes it. It feeds `HOLD_BLOCKED_PLAN`. "
             "It also lists a coordinate held to fix a floating origin, and a wavelength "
-            "left fixed because no phase had a held cell (`WAVELENGTH_NOT_FREED`)."
+            "left fixed because you had fixed no phase's whole cell "
+            "(`WAVELENGTH_NOT_FREED`)."
         ),
     ),
     "StageResult.fixed": HelpEntry(

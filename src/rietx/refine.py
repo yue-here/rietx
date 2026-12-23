@@ -7069,6 +7069,8 @@ class Refinement:
         # data cannot see, reads as a held standard, and the flat direction
         # was fitted (review of PR #1575).
         table.check_wavelength_against_cell()
+        # and what refines from here on is no standard for a later stage's λ
+        table.note_moving_cells()
         # a body's turn free in two directions of three has no exact re-chart
         # at the commit, so it is refused here, where the stage's globs, the
         # caller's holds and ties and the mode's force-fix have all settled
@@ -8037,17 +8039,17 @@ class Refinement:
             cell = [p for p in (e.path for e in table.entries) if p in asked
                     and ".cell." in p
                     and p.rsplit(".", 1)[-1] in ParameterTable._CELL_SUFFIXES]
-            if cell:
+            # the solve's own fence, asked of the free set the plan reaches
+            # (WP-2148): a standard the caller fixed pins λ beside free cells
+            table.set_fit_mode(mode)
+            if cell and table.wavelength_pin(moving=asked) is None:
                 how = ("is set to refine" if cell[0] in wanted
                        else "is freed by the plan")
                 raise ValueError(
                     f"{lam_set[0]} is set to refine (vary=True) and {cell[0]} "
-                    f"{how}, and the two cannot both be free: d = λ/(2 sin θ) "
-                    "fixes only the product, so scaling λ and every reciprocal "
-                    "lattice length together leaves every computed position "
-                    "unchanged.  Fix the cell (vary=False, what a certified "
-                    "standard is for, and how a wavelength is calibrated), or "
-                    "set the wavelength's vary to None or False.")
+                    f"{how}.  "
+                    + table.wavelength_refusal(lam_set[0], cell[0], moving=asked)
+                    + ".  Or set the wavelength's vary to None or False.")
         pmodes = phase_modes(self.structure, mode)
         if _force_fixes(pmodes):
             reach = table.entry_reach()
@@ -8508,8 +8510,8 @@ class Refinement:
             declined = _fence_declined(stage_results, table)
             diagnostics.extend(_hold_diagnostics(stage_results,
                                                  [*table.origin_holds, *declined]))
-            diagnostics.extend(_wavelength_not_freed_diagnostics(stage_results,
-                                                                 declined))
+            diagnostics.extend(_wavelength_not_freed_diagnostics(
+                stage_results, declined, table.unpinned_said.values()))
             diagnostics.extend(_parent_strain_held_diagnostics(
                 stage_results, table.free_paths, self.structure))
             diagnostics.extend(_instrument_width_held_diagnostics(stage_results))
@@ -9261,8 +9263,8 @@ class Refinement:
             declined = _fence_declined([stage_result], table)
             diagnostics.extend(_hold_diagnostics([stage_result],
                                                  [*table.origin_holds, *declined]))
-            diagnostics.extend(_wavelength_not_freed_diagnostics([stage_result],
-                                                                 declined))
+            diagnostics.extend(_wavelength_not_freed_diagnostics(
+                [stage_result], declined, table.unpinned_said.values()))
             diagnostics.extend(_parent_strain_held_diagnostics(
                 [stage_result], table.free_paths, self.structure))
             diagnostics.extend(_instrument_width_held_diagnostics([stage_result]))
@@ -11837,6 +11839,7 @@ def settle_wavelength_fence(table, stage, free_before: Collection[str] = (),
     added: list[str] = []
     dropped: list[str] = []
     if table.wavelength_pin() is None:
+        table.note_unpinned()
         dropped = [p for p in asked if p in free_now and p not in free_before]
         if dropped:
             table.set_vary(dropped, False)
@@ -11860,13 +11863,18 @@ def _fence_declined(stage_results: list[StageResult], table) -> set[str]:
 
 
 def _wavelength_not_freed_diagnostics(stage_results: list[StageResult],
-                                      declined: set[str]) -> list[Diagnostic]:
+                                      declined: set[str],
+                                      notes: Iterable[str] = ()) -> list[Diagnostic]:
     """``WAVELENGTH_NOT_FREED`` — a stage asked for λ and the fence declined it.
 
     A stage's ``turn_on`` reached the wavelength while no phase in the
-    pattern had its whole cell held, which is what the fence asks for
+    pattern had its whole cell fixed by the caller, which is what the fence
+    asks for beside a free cell
     (:meth:`~rietx.params.vector.ParameterTable.wavelength_pin`): with every
-    length free, λ and the cells are one exactly flat direction.
+    length free, λ and the cells are one exactly flat direction, and beside a
+    cell nobody fixed λ takes on that cell's error.  ``notes`` are the table's
+    sentences on each cell that stayed put and did not count, with the call
+    that makes it count (``ParameterTable.note_unpinned``).
     ``set_vary`` skips a row it cannot free rather than turning a broad plan
     into an error, and this says so: before WP-2148 the skip was silent, the
     stage read ``converged`` and the calibration error went into the cells.
@@ -11912,15 +11920,14 @@ def _wavelength_not_freed_diagnostics(stage_results: list[StageResult],
         level="info", code="WAVELENGTH_NOT_FREED",
         message=(f"{', '.join(where)} was matched by the turn_on glob of "
                  f"{who} and stayed fixed: no phase in the pattern had its "
-                 "whole cell held (a, b and c), which is what lets a "
-                 "wavelength refine here. d = lambda/(2 sin theta) fixes only "
-                 "the ratio of the wavelength to the cell, so beside cells "
-                 "that all move it is a flat direction."),
+                 "whole cell (a, b and c) fixed by you, so nothing sets the "
+                 "scale a wavelength is measured on. d = lambda/(2 sin theta) "
+                 "fixes only the ratio of the wavelength to the cell."
+                 + "".join(f" {n}" for n in notes)),
         where=where, value=float(len(where)),
-        suggestion=("Hold the cell of a standard in the pattern if you meant "
+        suggestion=("Fix the cell of a standard in the pattern if you meant "
                     "to calibrate the wavelength; the other phases' cells then "
-                    "refine beside it. A phase whose scale is fixed at 0 is not "
-                    "in the pattern and does not count."),
+                    "refine beside it."),
     )]
 
 
@@ -13776,7 +13783,9 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
                     if stage_results else set())
         diagnostics = diagnostics + _wavelength_calibration_diagnostics(
             declared_wavelengths, table, values, stderr_phys,
-            pinned_by=_wavelength_pinned_by(table.wavelength_pin(moving=run_held)))
+            pinned_by=_wavelength_pinned_by(
+                table.wavelength_pin_set(moving=run_held), table,
+                cells_refine=table.any_cell_moves()))
 
     # A phase the data cannot see (WP-1110), and what the run did about it
     # (WP-1301).  Named here rather than left to HIGH_CORRELATION, which reports
@@ -14860,24 +14869,38 @@ _WAVELENGTH_PINNED_BY_HELD_PATTERN = (
     "taken against the cell pinned by the pattern whose wavelength is held")
 
 
-def _wavelength_pinned_by(pin: str | None) -> str:
-    """``WAVELENGTH_CALIBRATION``'s last clause, from the fence's pin.
+def _wavelength_pinned_by(pins: Sequence[str], table=None, *,
+                          cells_refine: bool = False) -> str:
+    """``WAVELENGTH_CALIBRATION``'s last clause, from the fence's pins.
 
-    ``pin`` is what :meth:`~rietx.params.vector.ParameterTable.wavelength_pin`
-    or :meth:`~rietx.params.multi.MultiParameterTable.wavelength_pins` found:
-    a held cell's length path (scoped ``pattern.h.`` when that cell is
-    per-pattern), ``"pattern.{k}"`` for pattern *k*'s held wavelength, or
-    ``None``, which the fence refuses before a stage solves, and which is said
-    plainly here rather than named as a cell no one held.
+    ``pins`` is what :meth:`~rietx.params.vector.ParameterTable.wavelength_pin_set`
+    or :meth:`~rietx.params.multi.MultiParameterTable.wavelength_pin_sets`
+    found: the length path of every cell that pins (scoped ``pattern.h.`` when
+    that cell is per-pattern), then ``"pattern.{k}"`` for each held
+    wavelength.  Empty is refused by the fence before a stage solves, and is
+    said plainly here rather than named as a cell no one held.  Every pinning
+    phase is named with its value (``table`` words it), since λ is only as
+    good as that value: a cell wrong by 1000 ppm gives λ, and each cell
+    refined beside it (``cells_refine``), an error of 1000 ppm.
     """
-    if pin is None:
+    if not pins:
         return ("pinned by no held cell or wavelength, so the cells could "
                 "absorb it and it measures nothing")
-    if pin.startswith("pattern.") and pin.count(".") == 1:
-        return (f"{_WAVELENGTH_PINNED_BY_HELD_PATTERN} "
-                f"(pattern {pin.split('.')[1]})")
-    phase = pin.split("phases.", 1)[1].split(".", 1)[0]
-    return f"{_WAVELENGTH_PINNED_BY_HELD_CELL} of phase {phase} ({pin})"
+    cells = [p for p in pins if ".cell." in p]
+    patterns = [p.split(".")[1] for p in pins if ".cell." not in p]
+    by_pattern = (f"the cell pinned by the pattern whose wavelength is held "
+                  f"(pattern {', '.join(patterns)})")
+    if not cells:
+        return f"{_WAVELENGTH_PINNED_BY_HELD_PATTERN} (pattern {', '.join(patterns)})"
+    named = " and ".join(
+        f"phase {p.split('phases.', 1)[1].split('.', 1)[0]} ({table.pin_text(p)})"
+        for p in cells)
+    several = len(cells) > 1 or bool(patterns)
+    return (f"{_WAVELENGTH_PINNED_BY_HELD_CELL}{'s' if len(cells) > 1 else ''} of "
+            f"{named}" + (f" and {by_pattern}" if patterns else "")
+            + (". An error they share" if several else ". An error in that cell")
+            + " goes one for one into the wavelength"
+            + (" and every refined cell" if cells_refine else ""))
 
 
 def _declared_wavelengths(instrument: Instrument) -> list[float]:

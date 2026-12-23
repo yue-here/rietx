@@ -69,9 +69,9 @@ class EmissionLine(_InheritsDeclaredDefaults):
 
     ``wavelength`` is in Å and **no preset plan frees it**, because for a *single*
     pattern it is exactly degenerate with the cell: d = λ/(2 sin θ) fixes
-    only the product, so a free λ is a flat direction unless a phase's whole
-    cell is held, and the parameter table refuses it
-    (:func:`rietx.params.vector.check_wavelength_freedom`).  A held cell is
+    only the product, so a free λ beside a free cell is a flat direction unless
+    the caller fixed another phase's whole cell, and the parameter table refuses
+    it (:func:`rietx.params.vector.check_wavelength_freedom`).  A fixed cell is
     what a certified standard in the specimen supplies, and it pins the scale
     in any number of patterns; without one, across several patterns of **one
     specimen sharing one cell** the degeneracy breaks — holding one λ pins the

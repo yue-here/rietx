@@ -4013,7 +4013,8 @@ class JointRefinement:
                 # stage's own holds, so those read as free (the single fit's
                 # ``_build_result`` does the same)
                 pinned_by=_wavelength_pinned_by(
-                    mt.wavelength_pins(moving=run_held)[h]), h=h))
+                    mt.wavelength_pin_sets(moving=run_held)[h], mt,
+                    cells_refine=mt.any_cell_moves()), h=h))
             # The two tier-2 flags, per pattern — without which a joint fit
             # gets the tier-1 bound (``_freeze_strain_cap_multi`` /
             # ``_freeze_size_cap_multi``) and none of the interpretation the

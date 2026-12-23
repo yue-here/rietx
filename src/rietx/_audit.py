@@ -3929,10 +3929,13 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-20"),
     Row("WAVELENGTH_NOT_FREED", "code", tier=1, ambiguity=1,
         evidence=("info; a record of an act the package took (WP-2148, issue #1550). Fires "
-                  "when a stage's turn_on reached a wavelength, no phase in the pattern had "
-                  "its whole cell held on the set the stage left free "
-                  "(refine.settle_wavelength_fence, over ParameterTable.wavelength_pin), and no "
-                  "stage of the fit freed it. A wavelength that came into the stage free is "
+                  "when a stage's turn_on reached a wavelength, a cell was free beside it on the "
+                  "set the stage left, no phase in the pattern had its whole cell fixed by the "
+                  "caller (vary=False; refine.settle_wavelength_fence, over "
+                  "ParameterTable.wavelength_pin), and no stage of the fit freed it. An "
+                  "undecided cell is no standard there, nor is one a stage of the fit moved: "
+                  "measured on Si + CeO2, an undecided Si cell 1000 ppm wrong gave lambda "
+                  "+995 ppm at GoF 1.009 while it counted. A wavelength that came into the stage free is "
                   "refused by name instead, and so is every unpinned one in a joint fit, which "
                   "never raises this code. The path rides on StageResult.blocked_by_hold. "
                   "Measured on a synthetic Si + CeO2 pattern with lambda planted 500 ppm high: "
@@ -3943,7 +3946,8 @@ ROWS: tuple[Row, ...] = (
                  "so lambda beside cells that all move is an exactly flat direction (Bragg's "
                  "law). Asking for the whole cell is stricter than that: one held length of an "
                  "otherwise free cell would break the direction too, and is declined all the "
-                 "same, since a certified standard is held whole (WP-2148)."),
+                 "same, since a certified standard is held whole (WP-2148). That only a "
+                 "cell the caller fixed pins the scale is the maintainer's rule on PR #1575."),
         response="info",
         responds=("read the cells as measured against the wavelength the fit started from, and "
                   "hold a standard's cell before rerunning if it was meant to refine")),
