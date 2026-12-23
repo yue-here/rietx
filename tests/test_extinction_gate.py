@@ -33,6 +33,7 @@ real family, and the envelope's bias in a continuum of lines.
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -49,6 +50,7 @@ from rietx.schemas.indexing import CellCandidate
 
 pytestmark = pytest.mark.xdist_group("extinction-gate")
 
+PBSO4 = Path(__file__).parent / "data" / "gsas2_pbso4.gpx"
 SI_A = 5.4311
 LAM = 0.825739
 LIMITS = (12.1, 60.0)
@@ -281,17 +283,10 @@ def test_only_the_presets_all_zero_background_is_replaced():
 # ----------------------------------------------------------------------
 # the prefit on real data: #726's public case
 # ----------------------------------------------------------------------
-def _pbso4_arrays():
-    """The X-ray histogram of ``tests/data/gsas2_pbso4.gpx`` (Hill 1992): 2θ,
-    counts, weights, and GSAS-II's own fitted pattern and background."""
-    from pathlib import Path
-
-    from rietx.io.projects.gsas2 import _read_tree
-
-    tree = _read_tree(Path(__file__).parent / "data" / "gsas2_pbso4.gpx")
-    head = next(item[0] for item in tree if isinstance(item[0], list)
-                and str(item[0][0]).startswith("PWDR PBSO4.XRA"))
-    return tuple(np.asarray(a, dtype=float) for a in head[1][1][:5])
+def _pbso4_xray() -> rx.PatternData:
+    """The X-ray histogram of ``tests/data/gsas2_pbso4.gpx`` (Hill 1992), with
+    the file's own σ."""
+    return rx.read_pattern(PBSO4, scan=1)
 
 
 def _pbso4_inputs(factor: float = 1.0):
@@ -300,16 +295,14 @@ def _pbso4_inputs(factor: float = 1.0):
     scaled by ``factor``."""
     from rietx.schemas.instrument import EmissionLine, Source
 
-    x, y, w, _calc, _bkg = _pbso4_arrays()
-    data = rx.PatternData(two_theta=x.tolist(), intensity=y.tolist(),
-                          sigma=(1.0 / np.sqrt(np.maximum(w, 1e-12))).tolist())
+    data = _pbso4_xray()
     instrument = rx.Instrument.bragg_brentano()
     instrument.source = Source(
         lines=[EmissionLine(wavelength=1.5405),
                EmissionLine(wavelength=1.5443,
                             weight=rx.Parameter(value=0.5, min=0.0, max=1.0))],
         polarization=rx.Parameter(value=0.5, min=0.0, max=1.0), dispersion=None)
-    limits = (15.0, float(x.max()))
+    limits = (15.0, max(data.two_theta))
     peaks = rx.pick_peaks(data, instrument, two_theta_limits=limits)
     cell = tuple(v * factor for v in (6.9644, 5.4038, 8.4956)) + (90.0, 90.0, 90.0)
     candidate = CellCandidate(cell=cell, cell_esd=(0.0,) * 6, system="orthorhombic",
@@ -498,9 +491,15 @@ def test_the_envelope_rides_up_where_the_lines_form_a_continuum():
     angle, where orthorhombic lines run together, the envelope sits in the
     tails, the net shrinks and the same fit reads 1.8× worse."""
     from rietx.indexing.peaks import _debiased_envelope
+    from rietx.io.projects.gsas2 import powder_items
 
-    x, y, w, calc, bkg = _pbso4_arrays()
-    keep = (x >= 15.0) & (w > 0)
+    data = _pbso4_xray()
+    x, y = np.asarray(data.two_theta), np.asarray(data.intensity)
+    w = 1.0 / np.asarray(data.sigma) ** 2
+    # GSAS-II's own fit, which the pattern reader does not hand on
+    _label, payload, _children = powder_items(PBSO4)[1]
+    calc, bkg = (np.asarray(a, dtype=float) for a in payload[1][3:5])
+    keep = x >= 15.0
     x, y, w, calc, bkg = x[keep], y[keep], w[keep], calc[keep], bkg[keep]
     env = _debiased_envelope(x, y)
 

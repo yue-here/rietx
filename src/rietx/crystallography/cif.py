@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import gzip
 import math
 import os
 import re
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from pathlib import Path
+from typing import NamedTuple
 
 import gemmi
 import numpy as np
@@ -21,11 +23,17 @@ from ..schemas.structure import (
     Structure,
     label_segment_fault,
 )
-from . import magcif
+from . import magcif, parent_record
 from .magnetic.scattering import check_group_is_structure_symmetry
 from .symmetry import (
     DUPLICATE_COORD_TOL,
     OperatorGroup,
+    _closest_type,
+    cell_constraints,
+    check_cell_angles,
+    check_cell_ties,
+    complete_cell,
+    free_cell_names,
     setting_alternatives,
     setting_diagnostics,
     site_orbit,
@@ -207,6 +215,98 @@ def _correct_cell_ties(sg, cell: dict[str, float],
     return out
 
 
+def _cell_through_the_parent(sg, cell: dict[str, float], source, parent, path: str,
+                             diagnostics: list[Diagnostic] | None):
+    """The cell of a child whose group the table lacks: its parent's plus strains.
+
+    :func:`~rietx.crystallography.parent_record.parent_cell_from_file` splits
+    it from the digits the block prints.  A value the operations move by more
+    than its own precision (its su, else half a unit of its last digit), and by
+    no more than the printed digits allow, is reported as
+    ``CIF_CELL_TIE_CORRECTED``, as a tied value is.
+    """
+    half, has_su, precision = {}, {}, {}
+    for name, token in _printed_cell_tokens(source).items():
+        known = _token_of(token, cell[name])
+        half[name] = 0.0 if known is None else float(_printed_half(known))
+        su = _su_of(source, name)
+        su = su or None                   # an su of 0 says nothing: its last digit weighs it
+        has_su[name] = su is not None
+        precision[name] = half[name] if su is None else su
+    # A writer that prints each number in full drops its trailing zeros, so a
+    # number without an su shows as many decimals as the longest of its kind.
+    shown = dict(precision)
+    for kind in (("a", "b", "c"), ("alpha", "beta", "gamma")):
+        bare = [n for n in kind if half[n] > 0.0 and not has_su[n]]
+        shown.update(dict.fromkeys(bare, min((half[n] for n in bare), default=0.0)))
+    record, derived, moved = parent_record.parent_cell_from_file(
+        sg, cell, half, precision, shown, parent, path)
+    if diagnostics is not None:
+        for name, (was, now) in moved.items():
+            unit = " Å" if name in ("a", "b", "c") else "°"
+            shift = now - was
+            scale = precision[name] or abs(shift)
+            own = ("its su" if has_su[name] else
+                   "half a unit of its last printed digit")
+            diagnostics.append(Diagnostic(
+                level="warning", code="CIF_CELL_TIE_CORRECTED",
+                where=[f"phases.0.cell.{name}"],
+                message=(f"{path} stores {name} = {was}{unit}, and the operations of "
+                         f"{sg.xhm()!r} tie it to the other cell parameters at "
+                         f"{now:.6g}{unit}, the value nearest the printed six that has "
+                         f"their symmetry (each weighted by its printed precision). "
+                         f"That is a shift of {shift:+.3g}{unit}, {abs(shift) / scale:.1f} "
+                         f"times {own} ({scale:.3g}{unit}). The digits of the other "
+                         f"parameters allow it, so {name} was read as {now:.6g}{unit}."),
+                suggestion=(f"If {name} differs from that in the specimen, give the "
+                            f"phase the operations of the lower symmetry it has."),
+            ))
+    return record, derived
+
+
+def _su_of(source, name: str) -> float | None:
+    """The su the block gives this cell parameter, in its unit, or ``None``:
+    inside the value, ``5.5396(2)`` → 2e-4, or as a number in its own ``_su``
+    item, which the core dictionary holds equivalent."""
+    tag = f"length_{name}" if name in ("a", "b", "c") else f"angle_{name}"
+    raw = source.find_value(f"_cell_{tag}") or source.find_value(f"_cell.{tag}")
+    apart = source.find_value(f"_cell_{tag}_su") or source.find_value(f"_cell.{tag}_su")
+    if raw is not None:
+        held = re.fullmatch(r"\s*([^()\s]+)\((\d+)\)\s*", gemmi.cif.as_string(raw))
+        number = _printed_decimal(held.group(1)) if held else None
+        if held and number is not None:
+            return float(int(held.group(2)) * Decimal(1).scaleb(number.as_tuple().exponent))
+    if apart is not None:
+        number = _printed_decimal(gemmi.cif.as_string(apart))
+        if number is not None:
+            return float(number)
+    return None
+
+
+def _parent_not_kept(parent, sg, path: str) -> Diagnostic:
+    """``CIF_PARENT_NOT_KEPT``: the file names a parent this phase does not record.
+
+    The group has a tabulated type here, so the cell refines under its own
+    constraints and nothing needs the parent; dropping it unsaid would let the
+    reader believe the phase came back as it was written (#2466).
+    """
+    said = " and ".join(f"{tag} {value!r}" for tag, value in zip(
+        parent_record.WRITTEN_TAGS, (parent.symbol, parent.transform), strict=True)
+        if value is not None)
+    checked = ("The file's operations fit that parent."
+               if parent.unread is None else
+               f"The parent was not matched to the file's operations: {parent.unread}.")
+    return Diagnostic(
+        level="info", code="CIF_PARENT_NOT_KEPT", where=["phases.0.parent_cell"],
+        message=(f"{path} states a parent structure, {said}, and the phase was read "
+                 f"without it: its own group, {sg.xhm()!r}, gives the cell its "
+                 f"constraints, so the parent is not needed. {checked}"),
+        suggestion=("To refine distortion-mode amplitudes, state the child against its "
+                    "parent with displacive_statement, which needs the parent's own "
+                    "structure. Where rietx wrote the file, the structure's JSON "
+                    "(Structure.model_dump_json) keeps what a CIF leaves out."))
+
+
 def normalize_cif_species(species: str) -> tuple[str, str | None]:
     """Map the two wild CIF type-symbol forms onto the canonical grammar.
 
@@ -316,6 +416,28 @@ def _gemmi_or_value_error(call, path: str, what: str):
         ) from exc
 
 
+def _file_text(path: str) -> tuple[str, str | None]:
+    """The CIF's text by lines, and its characters unchanged if not UTF-8.
+
+    A file that is not UTF-8 is decoded as Latin-1, which gives every byte its
+    own character: a replacement character would make two labels that differ in
+    one accented letter the same label.  A gzipped file, which
+    ``gemmi.cif.read`` opens by itself, is decompressed first.
+
+    The second text is for gemmi, which lets a quoted value hold a lone carriage
+    return and ends an unclosed one at a newline: ``None`` for a UTF-8 file,
+    which gemmi reads itself.
+    """
+    raw = Path(path).read_bytes()
+    if raw.startswith(b"\x1f\x8b"):
+        raw = gzip.decompress(raw)
+    try:
+        text, latin1 = raw.decode("utf-8"), None
+    except UnicodeDecodeError:
+        text = latin1 = raw.decode("latin-1")
+    return text.replace("\r\n", "\n").replace("\r", "\n"), latin1
+
+
 #: Characters a CIF value takes from a word processor rather than a keyboard:
 #: the typographic quotes, which look like delimiters and are not ones.
 _TYPOGRAPHIC_QUOTES = "\u2018\u2019\u201c\u201d"
@@ -419,18 +541,305 @@ def _number_fault(path: str, block, tags, label: str | None = None) -> None:
                     continue
                 where = "" if label is None else f" for site {label!r}"
                 meaning = "unknown" if value == "?" else "inapplicable"
+                remedy = (_CELL_REMEDY if tag.startswith("_cell_") else
+                          "State the number; a file from a source that writes "
+                          "0 as '.' needs that repair before it is read")
                 raise ValueError(
                     f"{path}: {tag}{where} is {value!r}, which CIF reads as "
                     f"{meaning}, not as a number, and this reader has no value "
-                    f"to put in its place. State the number; a file from a "
-                    f"source that writes 0 as '.' needs that repair before it "
-                    f"is read")
+                    f"to put in its place. {remedy}")
             if math.isnan(gemmi.cif.as_number(value)):
                 where = "" if label is None else f" for site {label!r}"
                 raise ValueError(
                     f"{path}: {tag}{where} is {value!r}, which is not a CIF "
                     f"number (digits, an optional exponent and an optional "
                     f"standard uncertainty in parentheses, as in '5.4307(2)')")
+
+
+#: What a cell item asks for where the space group cannot be used to fill it
+#: (:func:`_fill_cell`).
+_CELL_REMEDY = ("State all six cell lengths and angles as numbers, also one the "
+                "space group fixes (an angle of 90° or 120°, a length equal to "
+                "another)")
+
+#: The six core cell items by cell name, in the order gemmi asks for them.
+_CELL_TAGS = {name: f"_cell_{item}" for name, item in (
+    ("a", "length_a"), ("b", "length_b"), ("c", "length_c"),
+    ("alpha", "angle_alpha"), ("beta", "angle_beta"), ("gamma", "angle_gamma"))}
+
+#: The two core tags of the Hermann-Mauguin symbol.
+_HM_TAGS = ("_space_group_name_H-M_alt", "_symmetry_space_group_name_H-M")
+
+
+class _CellFill(NamedTuple):
+    """One cell item :func:`_fill_cell` supplied."""
+
+    name: str              #: cell name, ``"b"``
+    value: float           #: Å or degrees
+    equal_to: str | None   #: the stated name it equals, or ``None`` for a fixed angle
+    written: str | None    #: ``"?"`` or ``"."``, or ``None`` where the item is absent
+
+
+def _named_settings(symbol: str) -> dict[str, gemmi.SpaceGroup]:
+    """Every tabulated setting an H-M symbol can mean, keyed by extended symbol.
+
+    A bare ``R -3 m`` leaves its axes open and a bare ``P n n n`` its origin, so
+    gemmi is asked with the angles of each axis choice and for each origin.  A
+    monoclinic short symbol (``P 21/m``) leaves out the axes written ``1``, and
+    with them which axis is unique.
+    """
+    found = {sg.xhm(): sg for alpha, gamma in ((90.0, 120.0), (60.0, 60.0))
+             for origin in ("1", "2")
+             if (sg := gemmi.find_spacegroup_by_name(symbol, alpha, gamma,
+                                                     origin)) is not None}
+
+    def short(sg) -> list[str]:
+        return [part for part in sg.hm.split() if part != "1"]
+
+    for sg in list(found.values()):
+        if (sg.crystal_system_str() == "monoclinic"
+                and "".join(symbol.split()).lower() == "".join(short(sg)).lower()):
+            found.update({other.xhm(): other for other in gemmi.spacegroup_table()
+                          if other.number == sg.number and short(other) == short(sg)})
+    return found
+
+
+def _stated_settings(source, small) -> tuple[list[gemmi.SpaceGroup], str]:
+    """The settings every space-group statement of the block allows, and why none.
+
+    A CIF states its group up to four ways: an operator loop, a Hall symbol, an
+    H-M symbol under either tag, and a number.  Each allows a set of tabulated
+    settings and the answer is the settings in all of them.  It is empty, with
+    the reason, where the block states none, where one names no tabulated
+    setting, and where they disagree.  An H-M symbol the tables do not name
+    (``P4(2)/mnm``) is passed over where another statement names one, as the
+    reader does for a whole cell.  ``small`` is gemmi's reading of the
+    block, asked for the loop and the Hall symbol; its group is overwritten.
+    """
+    said: list[tuple[str, dict[str, gemmi.SpaceGroup]]] = []
+    for present, order, what in ((small.symops, "S", "its operator loop"),
+                                 (small.spacegroup_hall, "H",
+                                  f"its Hall symbol {small.spacegroup_hall!r}")):
+        if present:
+            small.determine_and_set_spacegroup(order)
+            sg = small.spacegroup
+            said.append((what, {} if sg is None else {sg.xhm(): sg}))
+    for tag in _HM_TAGS:
+        raw = source.find_value(tag)
+        if raw is not None and not gemmi.cif.is_null(raw):
+            symbol = gemmi.cif.as_string(raw).strip()
+            said.append((f"{tag} {symbol!r}", _named_settings(symbol)))
+    if small.spacegroup_number:
+        said.append((f"space group number {small.spacegroup_number}",
+                     {sg.xhm(): sg for sg in gemmi.spacegroup_table()
+                      if sg.number == small.spacegroup_number}))
+    if not said:
+        return [], "the file names no space group to take it from"
+    unnamed = [what for what, settings in said if not settings and what.startswith(_HM_TAGS)]
+    if len(unnamed) < len(said):
+        said = [pair for pair in said if pair[0] not in unnamed]
+    for what, settings in said:
+        if not settings:
+            return [], f"{what} names no setting this reader can take it from"
+    common = [sg for xhm, sg in said[0][1].items()
+              if all(xhm in settings for _, settings in said)]
+    if not common:
+        return [], ("the file's statements of its space group disagree: "
+                    + ", ".join(what for what, _ in said))
+    return common, ""
+
+
+def _angles_contradict(sg, stated: dict[str, float]) -> bool:
+    """Whether the angles a file states rule ``sg`` out, by the band
+    (:data:`CIF_ANGLE_CORRECT_MAX_DEG`) past which the reader calls an angle and
+    a symbol contradictory."""
+    cons = cell_constraints(sg)
+    if any(abs(stated[name] - fixed) > CIF_ANGLE_CORRECT_MAX_DEG
+           for name, fixed in cons.fixed_angles.items() if name in stated):
+        return True
+    # rhombohedral axes tie the three angles to one another
+    equal = [stated[name] for name in ("alpha", "beta", "gamma") if name in stated
+             and cons.ties.get(name, name) == "alpha"]
+    return bool(equal) and max(equal) - min(equal) > CIF_ANGLE_CORRECT_MAX_DEG
+
+
+def _left_out(missing: dict[str, str | None]) -> str:
+    """The tags of the missing items, each null one with what the file wrote."""
+    return ", ".join(_CELL_TAGS[name] + ("" if token is None else f" (written {token!r})")
+                     for name, token in missing.items())
+
+
+def _fill_cell(path: str, source, small, *, magnetic: bool) -> list[_CellFill]:
+    """Write into the block each cell item it does not state and symmetry gives.
+
+    gemmi sets a cell only where all six items are stated together.  Otherwise
+    it keeps its default, 1, 1, 1, 90, 90, 90, so a rutile file without its b
+    lost all six numbers without a diagnostic (WP-1933).  An item the space
+    group ties or fixes is supplied from ``symmetry.complete_cell`` and
+    returned, so the caller can say so; any stated item of a tied set supplies
+    the others.  An item written ``?`` or ``.`` is filled as an absent one is
+    (both the maintainer's rulings, 2026-12-22, ``docs/rulings.md``).
+
+    Only a certain setting fills.  Where the file's statements of its group
+    allow several settings (a bare R symbol on either axes), the stated angles
+    may rule some out, and the rest have to give the same value.  Everything
+    else is refused naming each missing tag: an item symmetry leaves free, a
+    group that is absent, contradicted or not settled.  No angle defaults to
+    90°: COMCIFS withdrew that default in 2018 (COMCIFS/cif_core issue 57).
+    A magnetic CIF is refused too, until issue #1075 rules on it.
+    """
+    raw = {name: next(iter(source.find_values(tag)), None)
+           for name, tag in _CELL_TAGS.items()}
+    # a magCIF's null keeps the refusal it had, with its absent item beside it
+    missing = {name: value for name, value in raw.items()
+               if value is None or (gemmi.cif.is_null(value) and not magnetic)}
+    if not missing:
+        return []
+    # a malformed number is named for what it is before it can supply another
+    _number_fault(path, source, [_CELL_TAGS[n] for n in raw if n not in missing])
+    head = f"{path} states no {_left_out(missing)}"
+
+    dotted = [tag for tag in (_CELL_TAGS[name].replace("_cell_", "_cell.")
+                              for name in missing) if source.find_values(tag)]
+    if dotted:
+        raise ValueError(f"{head} (it states {', '.join(dotted)}, a spelling this "
+                         f"reader does not take). {_CELL_REMEDY}")
+    if magnetic:
+        raise ValueError(f"{head}, and this reader fills in no cell item of a "
+                         f"magnetic CIF. {_CELL_REMEDY}")
+    settings, why = _stated_settings(source, small)
+    if not settings:
+        raise ValueError(f"{head}, and {why}. {_CELL_REMEDY}")
+
+    stated = {name: gemmi.cif.as_number(token) for name, token in raw.items()
+              if name not in missing}
+    settings = [sg for sg in settings if not _angles_contradict(sg, stated)] or settings
+    fills: list[list[_CellFill]] = []
+    needs: list[str] = []
+    for sg in settings:
+        ties = cell_constraints(sg).ties
+        supplier = {}
+        for name in free_cell_names(sg):
+            tied = [name, *(other for other, root in ties.items() if root == name)]
+            supplier[name] = next((n for n in tied if n in stated), None)
+            if supplier[name] is None:
+                needs.append(f"{sg.xhm()!r} does not give {' or '.join(tied)}")
+        if None in supplier.values():
+            continue
+        cell = complete_cell(sg, {name: stated[n] for name, n in supplier.items()})
+        fills.append([_CellFill(name, cell[name], supplier.get(ties.get(name, name)),
+                                token) for name, token in missing.items()])
+    if len(fills) == len(settings) and all(fill == fills[0] for fill in fills):
+        for name, value, equal_to, token in fills[0]:
+            # the supplier's own digits, since the tie check reads its band off
+            # the last one printed
+            digits = None if equal_to is None else _printed_decimal(raw[equal_to])
+            printed = repr(value) if digits is None else str(digits)
+            tag = _CELL_TAGS[name]
+            beside = source.find_loop(next(iter(_CELL_TAGS[n] for n in stated)))
+            if token is not None:
+                source.find_values(tag)[0] = printed
+            elif (loop := beside.get_loop()) is not None:
+                loop.add_columns([tag], printed)
+            else:
+                source.set_pair(tag, printed)
+        return fills[0]
+    if len(settings) == 1:
+        raise ValueError(f"{head}, and space group {'; '.join(needs)}. State the "
+                         f"number in the file")
+    raise ValueError(f"{head}, and what the file says of its space group leaves "
+                     f"the value open between "
+                     f"{', '.join(repr(sg.xhm()) for sg in settings)}. "
+                     f"{_CELL_REMEDY}")
+
+
+def _report_filled_cell(path: str, sg, cell: dict[str, float],
+                        filled: list[_CellFill],
+                        diagnostics: list[Diagnostic] | None) -> None:
+    """Hold a filled cell to the group the reader resolved, then report the fill.
+
+    :func:`_fill_cell` works before gemmi resolves the group, since gemmi reads
+    a bare R symbol's axes off the cell.  So the finished cell is checked
+    against ``sg`` by the parameter table's own two tests: a stated number that
+    contradicts the symbol is refused here, never used to fill another.
+    """
+    left_out = _left_out({fill.name: fill.written for fill in filled})
+    given = ", ".join(
+        f"{fill.name} = {'' if fill.equal_to is None else fill.equal_to + ' = '}"
+        f"{cell[fill.name]:.10g}{' Å' if fill.name in ('a', 'b', 'c') else '°'}"
+        for fill in filled)
+    try:
+        check_cell_angles(sg, cell)
+        check_cell_ties(sg, cell)
+    except ValueError as exc:
+        raise ValueError(f"{path} states no {left_out}. Filled in from symmetry "
+                         f"({given}), its cell contradicts its space group: "
+                         f"{exc}") from exc
+    if diagnostics is None:
+        return
+    # no cell value depends on an origin choice, so none is claimed here
+    group = sg.hm if sg.ext in ("1", "2") else sg.xhm()
+    diagnostics.append(Diagnostic(
+        level="warning", code="CIF_CELL_FILLED_FROM_SYMMETRY",
+        where=[f"phases.0.cell.{fill.name}" for fill in filled],
+        message=(f"{path} states no {left_out}. Its space group {group!r} "
+                 f"gives {given}, and the cell was read with that."),
+        suggestion=("Compare the cell with the source of the file. If the source "
+                    "gives another value, the space group or the stated number "
+                    "is wrong."),
+    ))
+
+
+def _refuse_cell_items_apart(path: str, block) -> None:
+    """Raise where the six cell items are not together, which gemmi needs: it
+    keeps its default cell for a block with some in a loop and some outside it."""
+    if not block.find("_cell_", [tag.removeprefix("_cell_")
+                                 for tag in _CELL_TAGS.values()]):
+        raise ValueError(f"{path} states its six cell items in different places, "
+                         f"some in a loop and some outside it, and this reader "
+                         f"takes them only together. State each as a single "
+                         f"item, outside any loop")
+
+
+def _impossible_cell(path: str, block, tags) -> None:
+    """Raise naming a cell number no lattice can have.
+
+    A length at or below zero, an angle outside 0 to 180 degrees with both ends
+    excluded, and three angles that close on no solid corner: each such cell
+    encloses no volume, so no specimen has it.  Each read in silence, a zero
+    length as 0.0 Å, and a negative length or an angle past 180 went on to give
+    d-spacings (WP-1933).
+    The core dictionary's ranges (``0.0:`` and ``0.0:180.0``) admit the zeros.
+
+    Read off the tokens, before gemmi builds anything: gemmi raises on a zero
+    angle, and that error said the file does not read as a CIF.  An item that
+    is absent, null or malformed is passed over here, since
+    :func:`_fill_cell` and :func:`_number_fault` name those.  The three
+    angles are compared as the decimals the file prints: a binary float sum put
+    10.7 + 34.2 a rounding above 44.9 on one Python and not on another.
+    """
+    angles = []
+    for tag in tags:
+        raw = block.find_value(tag)
+        value = math.nan if raw is None else gemmi.cif.as_number(raw)
+        if math.isnan(value):
+            continue
+        length = tag.startswith("_cell_length_")
+        if not length and (said := _printed_decimal(gemmi.cif.as_string(raw))) is not None:
+            angles.append(said)
+        if value > 0.0 and (length or value < 180.0):
+            continue
+        allowed = ("a cell length is above 0 Å" if length else
+                   "a cell angle lies between 0° and 180°, both excluded")
+        raise ValueError(f"{path}: {tag} is {raw}, and {allowed}. Correct the "
+                         f"number in the file")
+    if len(angles) == 3 and (sum(angles) >= 360
+                             or 2 * max(angles) >= sum(angles)):
+        shown = ", ".join(f"{said}°" for said in angles)
+        raise ValueError(f"{path}: the cell angles {shown} form no cell: the "
+                         f"three add up to less than 360°, and each is less "
+                         f"than the other two together. Correct the angle that "
+                         f"is wrong")
 
 
 def _closed_operations(triplets) -> tuple[np.ndarray, np.ndarray] | None:
@@ -1176,7 +1585,11 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     group of another type than the symbol's (a lost centring, a lost
     generator), the file is refused naming both groups (issue #913); another
     setting or origin of the symbol's group reads in the loop's setting, as
-    before.  A coordinate written ``.`` or ``?`` is refused by site and tag.
+    before.  A coordinate written ``.`` or ``?`` is refused by site and tag, and
+    an impossible cell number (a length of 0) by tag.  A cell item the file
+    leaves out, or writes ``.`` or ``?``, is filled where its space group ties or
+    fixes it, and ``diagnostics`` receives one ``CIF_CELL_FILLED_FROM_SYMMETRY``;
+    one that symmetry leaves free is refused.
 
     ``aniso=True`` keeps ``_atom_site_aniso_U_ij`` as an
     :class:`~rietx.schemas.structure.AnisoU` block on each site that has
@@ -1199,6 +1612,21 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     comes back as that list in the file's order under that label — never as
     whatever symbol gemmi finds for the operations, which would drop the label
     and reorder the list a symmetry code indexes.
+
+    **A nuclear file that states a parent** (``_parent_space_group.name_H-M_alt``
+    with ``.child_transform_Pp_abc``, what :meth:`Structure.to_cif` writes for a
+    displacive child) is read against it.  Where the group has no tabulated
+    type in the file's axes the parent gives the cell its constraints and comes
+    back as ``Phase.parent_cell``
+    (:func:`~rietx.crystallography.parent_record.parent_cell_from_file`), and
+    there operations that are not the parent's under that transform, or two
+    parents that differ, are refused, naming both, and so is a file without it.
+    Elsewhere the phase keeps its own cell and nothing built uses the parent:
+    ``CIF_PARENT_NOT_KEPT`` (info) names what was not kept, and a parent the
+    operations contradict, or two that differ, is dropped with
+    ``CIF_PARENT_CONTRADICTED`` (warning), which says that the symbol, the
+    transform or the child's group may be the wrong one.  A magCIF's parent is
+    refused as before.
 
     **A magCIF** — a file carrying ``_space_group_symop_magn_operation.xyz``
     and an ``_atom_site_moment`` loop, which is what MAGNDATA, ISODISTORT and
@@ -1268,7 +1696,14 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         if fault is None:
             raise
         raise ValueError(f"{exc}. {fault}") from exc
-    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    text, latin1 = _file_text(path)
+    # gemmi keeps a quoted value's bytes and decodes them as UTF-8 only when
+    # asked, so a Latin-1 file parses and then raises a bare UnicodeDecodeError
+    # at whichever value is read first (#2508): read such a file from this text
+    if latin1 is not None:
+        doc = _gemmi_or_value_error(
+            lambda: gemmi.cif.read_string(latin1), path,
+            "could not be read as a small-molecule CIF")
     # before the atom-site test: a file written wholly in the draft's tags has
     # no atom sites under the dictionary's names, and "no atom sites found"
     # would name the wrong cause (issue #1063, item 3)
@@ -1286,20 +1721,27 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                        if moment_ions else moment_ions)
         moment_g = ({respelled.get(k, k): v for k, v in moment_g.items()}
                     if moment_g else moment_g)
-    small = _gemmi_or_value_error(
-        lambda: gemmi.make_small_structure_from_block(source), path,
-        "could not be read as a small-molecule CIF")
+    cell_tags = list(_CELL_TAGS.values())
+    _impossible_cell(path, source, cell_tags)
+
+    def build():
+        return _gemmi_or_value_error(
+            lambda: gemmi.make_small_structure_from_block(source), path,
+            "could not be read as a small-molecule CIF")
+
+    small = build()
     if not small.sites:
         raise ValueError(f"no atom sites found in {path}")
+    filled = _fill_cell(path, source, small, magnetic=_magnetic_content(text))
+    if filled:
+        _impossible_cell(path, source, cell_tags)
+        small = build()
+    _refuse_cell_items_apart(path, source)
     cell_values = (small.cell.a, small.cell.b, small.cell.c,
                    small.cell.alpha, small.cell.beta, small.cell.gamma)
-    cell_tags = [f"_cell_{n}" for n in ("length_a", "length_b", "length_c",
-                                        "angle_alpha", "angle_beta",
-                                        "angle_gamma")]
-    # A null cell *length* reaches gemmi as no cell at all, so it keeps its
-    # default (1, 1, 1, 90, 90, 90) and no NaN shows; the tokens are read too,
-    # or the file builds a 1 Å cell in silence (#913 item 1's refusal, which a
-    # null angle already met through its NaN).
+    # A magCIF's null cell *length* reaches gemmi as no cell at all, so it keeps
+    # its default (1, 1, 1, 90, 90, 90) and no NaN shows; the tokens are read
+    # too, or the file builds a 1 Å cell in silence (#913 item 1's refusal).
     if (any(math.isnan(v) for v in cell_values)
             or any(source.find_value(t) in ("?", ".") for t in cell_tags)):
         _number_fault(path, source, cell_tags)
@@ -1394,6 +1836,16 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
             if sg is None:
                 raise ValueError(f"unrecognised space group {hm!r} in {path}")
 
+    # a magCIF's parent is magcif's to read; a nuclear file that states one is
+    # held to its own operations before anything is built from them
+    # (a child whose group has no tabulated type in these axes needs it: the
+    # parent gives its cell its constraints; any other child is read without it)
+    parent_needed = (block is None and isinstance(sg, OperatorGroup)
+                     and _closest_type(sg.xyz) is None)
+    parent = (parent_record.stated_parent(source, sg, path, diagnostics,
+                                          needed=parent_needed)
+              if block is None else None)
+
     cell = small.cell
     atoms: list[Atom] = []
     rewrites: dict[str, tuple[str, str, list[str]]] = {}
@@ -1466,10 +1918,22 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     atoms = [a for k, a in enumerate(atoms) if k not in dropped]
 
     angles = {"alpha": cell.alpha, "beta": cell.beta, "gamma": cell.gamma}
-    angles = _correct_symmetry_angles(sg, angles, path, diagnostics)
-    tied = _correct_cell_ties(
-        sg, {"a": cell.a, "b": cell.b, "c": cell.c, **angles},
-        _printed_cell_tokens(source), path, diagnostics)
+    parent_cell = None
+    if parent_needed:
+        # no tabulated type in these axes, so the table has no angles to fix or
+        # lengths to tie: the parent the file states carries the constraints
+        parent_cell, tied = _cell_through_the_parent(
+            sg, {"a": cell.a, "b": cell.b, "c": cell.c, **angles},
+            source, parent, path, diagnostics)
+    else:
+        angles = _correct_symmetry_angles(sg, angles, path, diagnostics)
+        tied = _correct_cell_ties(
+            sg, {"a": cell.a, "b": cell.b, "c": cell.c, **angles},
+            _printed_cell_tokens(source), path, diagnostics)
+        if parent is not None and not parent.dropped and diagnostics is not None:
+            diagnostics.append(_parent_not_kept(parent, sg, path))
+    if filled:
+        _report_filled_cell(path, sg, tied, filled, diagnostics)
     lengths = {name: tied[name] for name in ("a", "b", "c")}
     angles = {name: tied[name] for name in ("alpha", "beta", "gamma")}
 
@@ -1651,6 +2115,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         ),
         atoms=atoms,
         magnetic_symmetry=magnetic_symmetry,
+        parent_cell=parent_cell,
     )
     check_group_is_structure_symmetry(phase)
     if diagnostics is not None and magnetic_symmetry is not None:

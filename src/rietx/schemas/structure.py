@@ -2465,7 +2465,12 @@ class Phase(_InheritsDeclaredDefaults):
     @model_validator(mode="after")
     def _nonempty(self) -> "Phase":
         if not self.atoms:
-            raise ValueError(f"phase {self.name!r} has no atoms")
+            raise ValueError(
+                f"phase {self.name!r} has no atoms. For a Pawley or Le Bail fit "
+                "of a cell with no structure, "
+                "rietx.schemas.structure.lebail_scaffold(space_group, (a, b, c, "
+                "alpha, beta, gamma)) builds the Structure: it holds one "
+                "placeholder atom, which those fits keep fixed")
         return self
 
     @model_validator(mode="after")
@@ -2800,6 +2805,14 @@ class Structure(Base):
         sample-broadening, extinction and preferred-orientation fields
         (``lor_size``, ``magnetic_lor_strain``, ``extinction`` …) are not CIF
         items and are not written, so ``from_cif`` returns them at their defaults.
+
+        A child with no moment (a displacive distortion) stated in its own group is
+        written as a nuclear structure naming its parent, and reads back without
+        its mode amplitudes.  A magnetic supercell phase
+        that holds ``parent_cell`` because its group has no tabulated type in its
+        axes is written, and ``from_cif`` refuses it.  ``model_dump_json`` is the
+        export that keeps everything: the parent, k, the amplitudes and the
+        specimen fields.
 
         A magnetic phase whose intensities disagree with its own P 1 list
         (``MAGNETIC_P1_MISMATCH``) is refused before anything is written;
