@@ -26,6 +26,13 @@ A Claude session reproduced each point on a copy of his project.
 | Buttons that move | One long agent note widened the whole list. In a 1440 px window every row's Compare stood at x = 2011 and Restore at 2092 |
 | Rwp | the Graph view showed none in reach, since the note had pushed it out too |
 
+His chat with the agent shows the order. He accepted the offer, went back about a minute later,
+and some minutes later wanted the same fit again. So a Go back is often a look at the other fit,
+and one press has to return to the offer. The agent's second offer of the same fit was refused,
+and it sent him to find the step in History. WP-2404's branch (PR #2550) changes that refusal: an
+old offer goes back to waiting under its own step number, with a new title and reason. This
+branch's page shows such a row as waiting, without the reason given to the old answer.
+
 No open WP owned this. WP-2402 is who made an offer, WP-2404 the extension, and WP-2398, which
 built the Agent tab, is closed.
 

@@ -112,6 +112,9 @@ describe("the agent panel's one list (WP-2398)", () => {
     expect(stateText(offer({}), "a", true)).toBe("waiting");
     expect([offer({ answer: "declined" }), offer({ answer: "accepted" }), offer({ answer: "accepted", current: true }),
             offer({}), turn({ current: false })].map(isLeft)).toEqual([true, true, false, false, false]);
+    // offered again under its own step (WP-2404): its old answer is blank, and it waits
+    expect(stateText(offer({ answer: "" }), "a", true)).toBe("waiting");
+    expect(isLeft(offer({ answer: "" }))).toBe(false);
     // a → b is the offer, a → c the person's own work since
     const nodes = new Map([["a", []], ["b", ["a"]], ["c", ["a"]]].map(([id, parents]) => [id, { id, parents }])) as any;
     expect(movedOnText(offer({}), "a", nodes)).toBe("");

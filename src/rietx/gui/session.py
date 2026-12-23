@@ -6086,7 +6086,7 @@ class GuiSession:
         """The answered proposals off the person's line, which Accept takes again."""
         mine = p.history.ancestors(p.refinement._head_id)
         return [k for k in p.history.order if k not in mine
-                and {PROPOSED_NOTE, PROPOSAL_ANSWER_NOTE} <= p.history.nodes[k].notes.keys()]
+                and PROPOSED_NOTE in (notes := p.history.nodes[k].notes) and notes.get(PROPOSAL_ANSWER_NOTE)]
 
     def _agent_notice(self, p: Project) -> dict | None:
         tree, head = p.history, p.refinement._head_id

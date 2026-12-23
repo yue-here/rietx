@@ -378,7 +378,7 @@
             {/if}
             {#if open}
               {#if t.why && t.why !== t.title}<p class="why">{t.why}</p>{/if}
-              {#if t.reason}<p class="why">You said: {t.reason}</p>{/if}
+              {#if t.reason && t.answer}<p class="why">You said: {t.reason}</p>{/if}
               {#if t.freed || t.held}<span class="line">{[t.freed ? `${t.freed} freed` : "", t.held ? `${t.held} fixed` : ""]
                 .filter(Boolean).join(", ")}</span>{/if}
               <ul class="made">
