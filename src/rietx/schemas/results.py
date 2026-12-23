@@ -852,7 +852,7 @@ class PhaseTexture(Base):
 
     Written by ``refine._phase_texture``, one row per phase that carries a
     texture block in Rietveld mode.  Empty otherwise, and empty for a joint
-    fit, whose shared coefficients meet each pattern at its own ψ.
+    fit, which does not compute the indices per pattern.
     """
 
     name: str                         # matches Phase.name
