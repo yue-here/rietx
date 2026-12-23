@@ -87,7 +87,7 @@ def _p1_truth(magnitude=3.0, plant=None):
 @pytest.fixture(scope="module")
 def p1_solved():
     """The default solve on the 3 mu_B P-1 truth, every ``_fit`` call recorded:
-    (has a moment, ties, hold, fitted structure)."""
+    (has a moment, ties, hold, fitted structure).  The data come last."""
     from rietx.strategy import magnetic as m
 
     ref, data = _p1_truth()
@@ -102,7 +102,7 @@ def p1_solved():
 
     with mock.patch.object(m, "_fit", fit):
         solution = rx.solve_magnetic(ref, data, sites=["Cr1"], ion="Cr3+", k=K)
-    return ref, solution, calls
+    return ref, solution, calls, data
 
 
 def _parent_label(label: str) -> str:
@@ -119,7 +119,7 @@ def _per_parent_biso(phase) -> dict[str, list[float]]:
 @pytest.mark.xdist_group("magnetic-p1-fallback")
 def test_a_fallback_child_keeps_the_parents_cell_and_one_biso_per_parent_atom(
         p1_solved):
-    ref, solution, _calls = p1_solved
+    ref, solution, _calls, _data = p1_solved
     parent = ref.fitted_structure.phases[0]
     a, c = parent.cell.a.value, parent.cell.c.value
     refined = [t for t in solution.trials if t.status == "refined"]
@@ -155,7 +155,7 @@ def test_a_fallback_child_keeps_the_parents_cell_and_one_biso_per_parent_atom(
 def test_the_nuclear_reference_carries_the_trials_ties_and_hold(p1_solved):
     """Each class is scored against a reference with the same nuclear freedom
     (``reference_for`` strips the magnetic group, so the ties must be explicit)."""
-    _ref, solution, calls = p1_solved
+    _ref, solution, calls, _data = p1_solved
     references = [c for c in calls if not c[0]]
     trials = [c for c in calls if c[0]]
     assert references and trials
@@ -176,7 +176,7 @@ def test_the_nuclear_reference_carries_the_trials_ties_and_hold(p1_solved):
 
 @pytest.mark.xdist_group("magnetic-p1-fallback")
 def test_a_p1_truth_whose_moduli_have_no_esd_folds_and_is_solved(p1_solved):
-    _ref, solution, _calls = p1_solved
+    _ref, solution, _calls, _data = p1_solved
     assert solution.verdict == "solved", solution.reason
     best = solution.best
     assert best.bns_number == "2.7", solution.reason
@@ -286,10 +286,47 @@ def test_a_callers_plan_cannot_free_the_cell_of_a_held_child(i4_case):
         assert any("phases.0.parent_cell.cell.a" in stage.blocked_by_hold
                    for stage in t._result.stages), t.bns_number
         assert "HOLD_BLOCKED_PLAN" in {d.code for d in t._result.diagnostics}
-    # the caveat says held, and never that the entry matched nothing
+    # the caveat says so, and never that the entry matched nothing
     said = [c for c in solution.caveats if spelled in c]
     assert len(said) == len(refined)
-    assert all("holds at the parent-derived cell" in c for c in said), said
+    assert all("held, tied or fixed" in c for c in said), said
+
+
+@pytest.mark.xdist_group("magnetic-p1-fallback")
+def test_a_plan_that_frees_the_lattice_strain_moves_no_held_cell(p1_solved):
+    """The strains between the parent's cell and the child's are cell rows under
+    another name.  Freed by a caller's glob they moved the held cell of the
+    12.64 classes, and the solve named 12.64 on this P-1 truth."""
+    ref, data = p1_solved[0], p1_solved[3]
+    plan = rx.RefinementPlan(stages=[rx.Stage("all", [
+        "phases.*.scale", "instrument.background.c*", "*cell*",
+        "phases.*.atoms.*.biso", "phases.*.atoms.*.moment.dof*"])])
+    solution = rx.solve_magnetic(ref, data, sites=["Cr1"], ion="Cr3+", k=K,
+                                 plan=plan)
+    parent = ref.fitted_structure.phases[0]
+    a, c = parent.cell.a.value, parent.cell.c.value
+    refined = [t for t in solution.trials if t.status == "refined"]
+    assert len(refined) == 4
+    for t in refined:
+        lengths = t._structure.phases[0].cell.lengths_angles()
+        assert lengths[:3] == pytest.approx((a, 2.0 * a, np.hypot(a, c)), abs=1e-9)
+        assert lengths[4:] == pytest.approx((90.0, 90.0), abs=1e-9)
+    assert solution.verdict != "solved" or solution.best.bns_number == "2.7"
+
+
+@pytest.mark.xdist_group("magnetic-p1-fallback")
+def test_a_tied_row_a_plan_names_is_not_called_a_glob_that_matches_nothing(
+        p1_solved):
+    """``phases.*.atoms.1.biso`` names a row the tie drives: the caveat says so."""
+    ref, data = p1_solved[0], p1_solved[3]
+    named, typo = "phases.*.atoms.1.biso", "phases.*.atoms.*.bisso"
+    plan = rx.RefinementPlan(stages=[rx.Stage("all", [
+        "phases.*.scale", named, typo, "phases.*.atoms.*.moment.dof*"])])
+    solution = rx.solve_magnetic(ref, data, sites=["Cr1"], ion="Cr3+", k=K,
+                                 plan=plan)
+    tied = [c for c in solution.caveats if named in c]
+    assert tied and all("held, tied or fixed" in c and typo not in c for c in tied)
+    assert any(typo in c and "matches nothing" in c for c in solution.caveats)
 
 
 @pytest.mark.xdist_group("magnetic-i4-fallback")
@@ -352,7 +389,7 @@ def test_the_p1_family_is_solved_right_or_abstained_never_wrong(magnitude, plant
 @pytest.mark.parametrize("magnitude,plant", [(1.0, None), (3.0, None), (3.0, "biso")])
 def test_a_1264_truth_is_solved_right_or_abstained_with_its_nested_p1(
         magnitude, plant):
-    """A 12.64 truth's P-1 supergroup class fits it equally: an honest tie."""
+    """A 12.64 truth's P-1 subgroup class fits it equally: an honest tie."""
     from rietx.crystallography.magnetic.isotropy import candidates
     from rietx.crystallography.magnetic.supercell import magnetic_supercell
     from tests.test_acceptance_magnetic import _trirutile
@@ -424,7 +461,7 @@ def _ba(t: float):
 @pytest.mark.slow
 @pytest.mark.xdist_group("magnetic-ba2fesbse5")
 def test_ba2fesbse5_at_1p5k_the_fe_pair_is_read_on_its_rms():
-    """G4.1, 1.5 K, k = (1/2, 0, 1/2), class-lowering: the same winner as
+    """G4.1, 1.5 K, k = (1/2, 0, 1/2), on the fallback: the same winner as
     before the hold, and the two Fe orbits read as the pair the powder
     measures.  The published 4.13(4) mu_B is a different protocol (orbits
     tied equal), so it bounds the rms and does not validate it."""

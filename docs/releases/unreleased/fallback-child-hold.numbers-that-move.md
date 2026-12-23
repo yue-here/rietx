@@ -6,9 +6,12 @@
   two are equal, which the data do not say.
 - `solve_magnetic` can name another class, or none. A P-1 class whose two moduli had no
   esd could not pass the support test, and can now win. A class named before may now come
-  back as one of several tied classes, with the verdict `"abstained"` and no winner,
-  because a P-1 class that fits equally well now passes the test too.
+  back as one of several tied classes, with the verdict `"abstained"` and no winner: on
+  one nuclear model, a class and a P-1 class nested in it can fit equally well.
 - `solve_magnetic(tie_to_parent=True)` on a supercell in which each parent atom has one
-  child atom (for example P 4/m m m at k = (1/2, 1/2, 0)): the child cell is now held, as
+  child atom (for example I 4/m m m at k = (1/2, 1/2, 0)): the child cell is now held, as
   the option says. It refined before, because the hold was applied only where there were
   Biso to tie. ΔBIC and moments move accordingly.
+- `solve_magnetic` with a `plan=` that frees the lattice strain of a tied child
+  (`phases.*.parent_cell.strain.*`, which `*cell*` matches): the strain is now held with
+  the cell. It moved the cell before under `tie_to_parent=True`.

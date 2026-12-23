@@ -5714,8 +5714,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "comparison is fair. Read the refined cell and displacement parameters as the "
             "parent's, and not as measurements of the supercell. `tie_to_parent=False` "
             "does not free such a child. To rank it with its own cell and displacement "
-            "parameters, pass `nuclear_group=\"magnetic\"`: the same child is then refined "
-            "untied. That setting also lowers the nuclear group of every class the "
+            "parameters, pass `nuclear_group=\"magnetic\"` without `tie_to_parent=True`: "
+            "the same child is then refined untied. That setting also lowers the nuclear group of every class the "
             "parent's group could have stated."
         ),
     ),

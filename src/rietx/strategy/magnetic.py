@@ -1529,7 +1529,7 @@ def _plan_fits_a_moment(structure, instrument, plan, zero: bool,
     """
     ref = _trial_refinement(structure, instrument,
                             _class_ties(structure, zero, extra_ties),
-                            () if extra_ties is None else _CELL_HOLD)
+                            () if extra_ties is None else _cell_hold(structure))
     table = ref._table_for(structure)
     table.set_vary(["*"], False)
     table.set_vary(sorted(ref._plan_frees(plan)), True)
@@ -1727,7 +1727,7 @@ def _without_cell(plan: RefinementPlan) -> RefinementPlan:
     """``plan`` with every ``phases.*.cell.*`` entry left out of every stage.
 
     Only the exact spelling: a plan naming the cell another way is held by
-    ``_fit(hold=_CELL_HOLD)``, which is what actually keeps it fixed.  Every
+    ``_fit(hold=_cell_hold(...))``, which is what actually keeps it fixed.  Every
     other field of the plan is kept.
     """
     return replace(plan, stages=[
@@ -1736,9 +1736,19 @@ def _without_cell(plan: RefinementPlan) -> RefinementPlan:
         for stage in plan.stages])
 
 
-#: the globs a tied trial (a fallback child, or ``tie_to_parent``) holds,
-#: whatever its plan names
-_CELL_HOLD = ("phases.*.cell.*",)
+def _cell_hold(structure) -> tuple[str, ...]:
+    """The globs a tied trial (a fallback child, or ``tie_to_parent``) holds,
+    whatever its plan names: every row that moves the child's cell.
+
+    A child that carries its ``parent_cell`` is moved by the parent's cell,
+    which ``phases.*.cell.*`` matches, and by the lattice strains between the
+    two, which it does not.  The strain glob is named only where there is a
+    strain, because a hold that matches no parameter warns.
+    """
+    strained = any(ph.parent_cell is not None and ph.parent_cell.strain
+                   for ph in structure.phases)
+    return ("phases.*.cell.*",
+            *(("phases.*.parent_cell.strain.*",) if strained else ()))
 
 
 def _starts(child_structure, instrument, data, plan, zero: bool,
@@ -1768,7 +1778,7 @@ def _starts(child_structure, instrument, data, plan, zero: bool,
     atom, so there is nothing to tie); ``None`` holds nothing.
     """
     ties = _class_ties(child_structure, zero, extra_ties)
-    hold = () if extra_ties is None else _CELL_HOLD
+    hold = () if extra_ties is None else _cell_hold(child_structure)
     out = [("flat", *_fit(child_structure, instrument, data, plan, ties,
                           limits, hold))]
     if len(owners) < 2:
@@ -2462,8 +2472,10 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     (``phases.*.cell.*`` leaves every stage) and the child Biso of one parent
     atom are tied to one another (``SupercellStatement.site_map``), for the
     trial **and** for the nuclear reference it is scored against, so every
-    class is ranked on the parent's nuclear model and ΔBIC compares models that
-    free the same set.  Freed, the child rows fit magnetic intensity in the
+    class stated this way is ranked on the parent's nuclear model, and each ΔBIC
+    compares a trial with a reference that frees the same set.  At a k where
+    some classes take the parent route and some do not, the first keep their
+    free cell and Biso unless ``tie_to_parent=True``.  Freed, the child rows fit magnetic intensity in the
     reference and tilt powder invariances in the trial (a moment pair reported
     as 5.65 / 0.01 μ_B where only their quadrature sum is measured).  A
     lowered nuclear symmetry, such as a magnetostrictive strain, is not a
@@ -2755,7 +2767,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                            nuclear_plan if extra_ties is None
                            else _without_cell(nuclear_plan),
                            list(extra_ties or ()) or None, limits=limits,
-                           hold=() if extra_ties is None else _CELL_HOLD)
+                           hold=() if extra_ties is None else _cell_hold(bare))
             if res.status != "converged":
                 caveats.append(
                     f"the nuclear reference of a {len(child.atoms)}-atom "
@@ -2825,15 +2837,16 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                     f"lowers the crystal class), so the child phase is "
                     f"stated under the magnetic group's nuclear part "
                     f"instead: the fallback chose nuclear_group={used!r} "
-                    f"for this class, the call did not. {way_out}The child's "
-                    f"asymmetric unit is larger than the parent's and its "
-                    f"cell, coordinates and Biso are correspondingly less "
-                    f"constrained; they are held to the parent's here "
-                    f"(coordinates and cell held, one Biso per parent "
-                    f"atom), in the trial and in its nuclear reference")
+                    f"for this class, the call did not. {way_out}That "
+                    f"group can leave the child's cell, coordinates and Biso "
+                    f"less constrained than the parent's group does. Here the "
+                    f"cell is held at the parent-derived cell and the child "
+                    f"takes one Biso per parent atom, in the trial and in its "
+                    f"nuclear reference. Coordinates move only if plan= frees "
+                    f"them")
             child_structure = Structure(phases=[statement.phase])
-            # A fallback child always takes the parent's nuclear freedom:
-            # every class is a magnetic hypothesis on one nuclear model, the
+            # A fallback child always takes the parent's nuclear freedom: its
+            # class is a magnetic hypothesis on one nuclear model, the
             # parent's, and a child whose free cell and per-copy Biso buy χ²
             # in the trial and in its own reference ranks classes on
             # different references.  Measured on Ba2FeSbSe5 1.5 K (G4.1,
@@ -2859,8 +2872,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                             + "child cell at the parent-derived cell and "
                             "ties the child Biso of one parent atom to "
                             "one another, in the trial and in its "
-                            "nuclear reference. Coordinates stay held "
-                            "as before."
+                            "nuclear reference. Coordinates move only if "
+                            "plan= frees them."
                             + ("" if tie_to_parent else
                                " tie_to_parent=False does not undo "
                                "this. The fallback chose "
@@ -2927,15 +2940,17 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 pair_diagnostics.extend(
                     _named_for_class(pair_diag, index, kk))
                 dead = _dead_globs(trial_plan, result)
-                blocked = [g for g in dead if any(
-                    fnmatch.fnmatch(path, g) for stage in result.stages
-                    for path in stage.blocked_by_hold)]
+                # a glob whose every row is held, tied or fixed did match
+                rows = [r.path for r in ref.parameters()] if dead else []
+                blocked = [g for g in dead
+                           if any(fnmatch.fnmatch(path, g) for path in rows)]
                 dead = [g for g in dead if g not in blocked]
                 if blocked:
                     caveats.append(
-                        f"class {index}: the plan names {', '.join(blocked)}, "
-                        f"which this trial holds at the parent-derived cell "
-                        f"(SOLVE_B_TIED_PER_PARENT_SITE), so it stayed fixed")
+                        f"class {index}: the stage free list names "
+                        f"{', '.join(blocked)}, which freed nothing: every "
+                        f"parameter it matches is held, tied or fixed in this "
+                        f"trial")
                 if dead:
                     caveats.append(
                         f"class {index}: the stage free list names "

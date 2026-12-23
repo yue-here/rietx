@@ -4,7 +4,7 @@
   of one parent atom are tied, in each trial and in its nuclear reference.
   `SOLVE_B_TIED_PER_PARENT_SITE` (info) says so. Parent-route children are tied only
   with `tie_to_parent=True`, as before.
-- Two moduli that have no esd of their own fold into one `MOMENT_PAIR_DEGENERATE` pair when
-  their quadrature sum is determined, whatever their correlation. The pair's note and message
-  also say what each modulus would be if the two were equal, for comparison with a
-  refinement that ties them.
+- In `solve_magnetic`, two moduli that have no esd of their own fold into one
+  `MOMENT_PAIR_DEGENERATE` pair when their quadrature sum is determined, whatever their
+  correlation. The pair's note and message also say what each modulus would be if the two
+  were equal, for comparison with a refinement that ties them.

@@ -3516,7 +3516,8 @@ ROWS: tuple[Row, ...] = (
                   "(0, 1/2, 1/2). Fails on a planted P-1 strain truth: solved right without "
                   "the hold, it reads 12.64 with it while a P-1 trial is charged at its six "
                   "free amplitudes against three, and abstains under #2273's joint-rank "
-                  "charge. A 1 mu_B P-1 truth also reads 12.64 under the free-amplitude "
+                  "charge. Three planted 12.64 truths solved right without the hold "
+                  "abstain with it, tied with their nested P-1 class. A 1 mu_B P-1 truth also reads 12.64 under the free-amplitude "
                   "charge and abstains under #2273's. Untested "
                   "beyond CW neutron"),
         grounds=("Not unanimous: a refiner who suspects magnetostriction frees the child "
