@@ -1015,7 +1015,8 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
             items = vector.display_list(
                 scene, geometry, R, frame, labels=labels, em=LETTER_EM_CSS * frame.px_scale,
                 accent=sc.rgb(tokens["--accent"]), ink=sc.rgb(tokens["--fg"]), fog=fog)
-            target.write_text(vector.svg(items, frame, background=bg, dpi=dpi, outline=ol),
+            target.write_text(vector.svg(vector.joined(items), frame, background=bg, dpi=dpi,
+                                         outline=ol),
                               encoding="utf-8")
         else:
             _png(target, image, dpi)

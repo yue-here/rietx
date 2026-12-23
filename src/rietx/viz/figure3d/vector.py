@@ -26,10 +26,12 @@ test is bought here by cutting things up (D2):
   only to within :data:`.rings.PLANAR_RING_TOLERANCE`; a named face off any
   plane is a hull, drawn face by face as a polyhedron is.
 
-Shading is gradients from ``LOOK`` (D3).  A ball takes a radial gradient whose
-focus is the specular highlight, with stops sampled from the raster's formula
-along the ray from the focus through the centre; an ellipsoid takes the same
-gradient in its own axes, which is approximate (normals transform by M⁻ᵀ).  A
+Shading is gradients from ``LOOK`` (D3).  An atom takes one radial gradient,
+whose circles spread from the specular highlight and drift toward the light
+(:data:`GRADIENT_CENTRE`), and whose stops are fitted to the raster's shade
+over that atom's own outline (:func:`disc_stops`).  A picture of a sphere's
+shade in one gradient is approximate, by about two levels in 255 on average,
+and an ellipsoid's by a few more, its normals transforming by M⁻ᵀ.  A
 stick takes a linear gradient across its width, which is exact: a cylinder's
 shade is constant along every line parallel to its axis.  Depth cueing fades
 each primitive by its depth key, so it is per element rather than per pixel.
@@ -55,9 +57,19 @@ from .scene import CELL_WIDTH_PX, LOOK, POLY_ALPHA, polyhedron_formula
 #: The shortest a stick or line piece is cut to, in Å, whatever the smallest
 #: drawn radius: below it a piece is narrower than its own stick.
 PIECE_FLOOR = 0.15
-#: Stops sampled along a gradient; the raster's shade is smooth, and twelve
-#: keep the highlight's peak within a level of its sampled height.
+#: Stops along a gradient; the raster's shade is smooth between them.
 GRADIENT_STOPS = 12
+#: The atom gradient's outer circle in the unit disc: how far its centre lies
+#: from the disc's toward the light, and its radius.  Its focus is the
+#: highlight.  The lines of equal diffuse shade on a sphere are ellipses whose
+#: centres drift toward the light as they shrink, so circles drifting that way
+#: follow them where circles closing on the rim put the far rim's ambient dark
+#: on the lit rim too.  The two numbers minimise the misfit to
+#: :func:`shade` over the disc for base colours from 0.05 to 1.
+GRADIENT_CENTRE = 0.80
+GRADIENT_RADIUS = 1.525
+#: Samples across the unit disc the stops are fitted on.
+DISC_SAMPLES = 24
 #: Points sampled round a principal ring before its visible runs are kept.
 RING_SAMPLES = 96
 _EPS = 1e-12
@@ -72,18 +84,19 @@ def _light() -> np.ndarray:
     return _unit(np.asarray(LOOK["light"], dtype=np.float64))
 
 
-def shade(base: Sequence[float], normal: Sequence[float]) -> np.ndarray:
-    """The raster's lit colour of a solid (``raster._shade``), for one normal
-    in view coordinates (x right, y up, z toward the viewer), clamped to 0..1."""
+def shade(base: Sequence[float], normal) -> np.ndarray:
+    """The raster's lit colour of a solid (``raster._shade``), for a normal in
+    view coordinates (x right, y up, z toward the viewer) or an ``(n, 3)``
+    array of them, clamped to 0..1."""
     light = _light()
     n = np.asarray(normal, dtype=np.float64)
-    ndl = float(n @ light)
-    d = max(ndl, 0.0)
-    rz = -light[2] + 2.0 * ndl * n[2]
-    spec = max(rz, 0.0) ** int(LOOK["shininess"])
-    k = LOOK["ambient"] + LOOK["diffuse"] * d
-    col = np.asarray(base, dtype=np.float64) * k + LOOK["specular"] * spec
-    return np.clip(col, 0.0, 1.0)
+    ndl = n @ light
+    d = np.maximum(ndl, 0.0)
+    rz = -light[2] + 2.0 * ndl * n[..., 2]
+    spec = np.maximum(rz, 0.0) ** int(LOOK["shininess"])
+    k = np.asarray(LOOK["ambient"] + LOOK["diffuse"] * d)
+    col = k[..., None] * np.asarray(base, dtype=np.float64)
+    return np.clip(col + np.asarray(LOOK["specular"] * spec)[..., None], 0.0, 1.0)
 
 
 def highlight() -> np.ndarray:
@@ -93,31 +106,55 @@ def highlight() -> np.ndarray:
     return np.array([h[0], -h[1]])
 
 
-def disk_stops(base, frame_axes: np.ndarray, fog_factor: float = 0.0,
-               fog_colour=None) -> tuple[tuple[float, float], list[tuple[float, np.ndarray]]]:
-    """A ball's radial gradient in its unit disk: the focus and the stops.
+def _disc() -> np.ndarray:
+    """Points spread evenly over the unit disc, ``(n, 2)``."""
+    g = (np.arange(DISC_SAMPLES) + 0.5) * 2.0 / DISC_SAMPLES - 1.0
+    x, y = (v.ravel() for v in np.meshgrid(g, g))
+    inside = x * x + y * y < 1.0
+    return np.stack([x[inside], y[inside]], axis=1)
 
-    ``frame_axes`` holds the ellipse's axes as rows, unit vectors in image
-    directions; a ball's is the identity.  The stops are the shade along the
-    ray from the focus through the centre to the far rim, where the focal
-    gradient's circle of parameter ``t`` passes, so each stop is exact on that
-    ray and the gradient interpolates between rays.
+
+def _normals(minv: np.ndarray, xy: np.ndarray) -> np.ndarray:
+    """The unit normals of an ellipsoid's front surface at the view offsets
+    ``xy`` (Å from its centre, inside its outline), ``minv`` being ``M⁻¹·Rᵀ``:
+    the raster's own ray test."""
+    q, e = xy @ minv[:, :2].T, minv[:, 2]
+    a, b = float(e @ e), q @ e
+    t = (-b + np.sqrt(np.maximum(b * b - a * ((q * q).sum(axis=1) - 1.0), 0.0))) / a
+    n = (q + t[:, None] * e) @ minv
+    return n / np.sqrt((n * n).sum(axis=1))[:, None]
+
+
+def disc_stops(base, axes: np.ndarray, normals: np.ndarray):
+    """An atom's radial gradient in its unit disc: the focus, the outer
+    circle's centre, and the stop colours, evenly spaced from the one to the
+    other.
+
+    ``axes`` holds the outline's axes as rows, unit vectors in image
+    directions, and ``normals`` the surface's at :func:`_disc`'s points.  The
+    stops are the least-squares fit of the interpolated gradient to
+    :func:`shade` there, so they answer for the whole disc and not for one ray
+    across it.
     """
-    h = highlight()
-    f = frame_axes @ h                       # the focus in the ellipse's axes
-    out = []
-    away = _unit(-f) if float(f @ f) > _EPS else np.array([1.0, 0.0])
-    for k in range(GRADIENT_STOPS):
-        t = k / (GRADIENT_STOPS - 1)
-        p = f * (1.0 - t) + away * t
-        p = p / max(1.0, math.hypot(p[0], p[1]))
-        img = frame_axes.T @ p              # back to image directions
-        nz = math.sqrt(max(0.0, 1.0 - float(img @ img)))
-        col = shade(base, (img[0], -img[1], nz))
-        if fog_factor:
-            col = col * (1.0 - fog_factor) + np.asarray(fog_colour) * fog_factor
-        out.append((t, col))
-    return (float(f[0]), float(f[1])), out
+    f = axes @ highlight()                   # the focus in the outline's axes
+    c = _unit(f) * GRADIENT_CENTRE
+    # the parameter t of the circle through each point: centre f + t·(c − f),
+    # radius t·GRADIENT_RADIUS, the larger root of |p − centre| = radius
+    p, d = _disc() - f, c - f
+    a = GRADIENT_RADIUS ** 2 - float(d @ d)
+    b = p @ d
+    t = np.clip((-b + np.sqrt(b * b + a * (p * p).sum(axis=1))) / a, 0.0, 1.0)
+    n = GRADIENT_STOPS
+    k = np.minimum((t * (n - 1)).astype(np.intp), n - 2)
+    w = t * (n - 1) - k
+    m = np.zeros((len(t), n))
+    rows = np.arange(len(t))
+    m[rows, k], m[rows, k + 1] = 1.0 - w, w
+    # a stop no sample reaches takes its neighbours' colour
+    smooth = 1e-3 * np.diff(np.eye(n), axis=0)
+    target = np.concatenate([shade(base, normals), np.zeros((n - 1, 3))])
+    stops = np.linalg.lstsq(np.concatenate([m, smooth]), target, rcond=None)[0]
+    return f, c, np.clip(stops, 0.0, 1.0)
 
 
 def _fog_factor(z: float, fog) -> float:
@@ -271,6 +308,7 @@ def display_list(scene: Mapping, geometry: Mapping, rotation, frame: Frame, *,
 
     items: list[dict] = []
     fog_colour = None if fog is None else tuple(fog[3])
+    disc = _disc()
     by_pos: dict[tuple, list] = {}
     for order, a in enumerate(scene["atoms"]):
         if a["inverse"] is None:
@@ -291,19 +329,25 @@ def display_list(scene: Mapping, geometry: Mapping, rotation, frame: Frame, *,
         # atom's rings follow it, so a larger atom drawn later covers them
         reach = math.sqrt(float(sv[2] @ sv[2]))
         tie = (reach, order)
+        # the disc's points as view offsets, y up
+        xy = (disc * (rx, ry)) @ axes * (1.0 / ppa, -1.0 / ppa)
+        minv = np.asarray(a["inverse"], dtype=np.float64).reshape(3, 3) @ R.T
+        focus, centre, stops = disc_stops(a["color"], axes, _normals(minv, xy))
         items.append({"kind": "atom", "depth": float(c[2]), "tie": (*tie, 0),
                       "cls": f"atom {site}",
                       "cx": cx, "cy": cy, "rx": rx, "ry": ry, "angle": angle,
-                      "axes": axes, "color": tuple(a["color"]),
+                      # how far the front stands proud of the outline's plane
+                      "bulge": 1.0 / math.sqrt(float(minv[:, 2] @ minv[:, 2])),
+                      "gradient": (focus, centre, _fogged(stops, float(c[2]), fog)),
                       "fog": _fog_factor(float(c[2]), fog), "fog_colour": fog_colour})
         if a["rings"]:
             items += _rings(a, R, shape, c, px, ppa, site, fog, (*tie, 1))
 
     step = piece_length(scene)
-    for h in scene["halves"]:
-        items += _stick_pieces(h, geometry, by_pos, R, px, ppa, step, fog)
+    for number, h in enumerate(scene["halves"]):
+        items += _stick_pieces(h, number, geometry, by_pos, R, px, ppa, step, fog)
 
-    for line in scene["lines"]:
+    for number, line in enumerate(scene["lines"]):
         # a line ending at an atom (a polyhedron's vertex, a cell corner) is
         # trimmed at its surface, as a stick is, or its pieces near the
         # centre would sort in front of the ball they pass inside
@@ -325,6 +369,7 @@ def display_list(scene: Mapping, geometry: Mapping, rotation, frame: Frame, *,
             p, q = A + (B - A) * (k / n), A + (B - A) * ((k + 1) / n)
             z = float(p[2] + q[2]) / 2
             items.append({"kind": "line", "depth": z, "cls": cls, "a": px(p), "b": px(q),
+                          "of": ("line", number), "piece": k,
                           "width": line["width"] * frame.px_scale,
                           "color": tuple(_fogged(line["color"], z, fog))})
 
@@ -347,6 +392,60 @@ def display_list(scene: Mapping, geometry: Mapping, rotation, frame: Frame, *,
     # stable: equal keys keep the scene's order, as the GUI's LEQUAL test does
     items.sort(key=lambda it: (it["depth"], it.get("tie", (0.0, 0, 0))))
     return items
+
+
+def _box(it: Mapping) -> tuple[float, float, float, float]:
+    """An item's bounding box in image pixels, with a pixel's margin for the
+    ink its stroke or its antialiasing puts outside its shape."""
+    if it["kind"] == "atom":
+        r = max(it["rx"], it["ry"])
+        xs, ys = (it["cx"] - r, it["cx"] + r), (it["cy"] - r, it["cy"] + r)
+        pad = 1.0
+    else:
+        pts = it["points"] if "points" in it else (it["a"], it["b"])
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        pad = 1.0 + (it["r"] + it["minor"] if it["kind"] == "stick" else it.get("width", 0.0))
+    return min(xs) - pad, max(xs) + pad, min(ys) - pad, max(ys) + pad
+
+
+def joined(items: Sequence[dict]) -> list[dict]:
+    """The display list with each stick's and line's pieces put back together
+    wherever nothing drawn between them touches them.
+
+    The cuts are there for what passes between two pieces of one bond
+    (:func:`display_list`), and most bonds have nothing pass.  Joined, such a
+    bond half is one shape to select in an editor, and shows no seam.  A piece
+    moves later in the order to join the next, so it may cross only items its
+    own box misses.  Pieces that depth cueing fades apart stay apart.
+    """
+    shapes = [k for k, it in enumerate(items) if it["kind"] != "text"]
+    boxes = np.full((len(items), 4), np.nan)
+    if shapes:
+        boxes[shapes] = [_box(items[k]) for k in shapes]
+    out: list[dict | None] = list(items)
+    runs: dict[tuple, list[int]] = {}        # what each bond half or line has open
+    for k, it in enumerate(items):
+        if "of" not in it:
+            continue
+        run = runs.get(it["of"], [])
+        if run:
+            last = out[run[-1]]
+            between = boxes[run[-1] + 1:k]
+            clear = not any(((between[:, 0] < b[1]) & (b[0] < between[:, 1])
+                             & (between[:, 2] < b[3]) & (b[2] < between[:, 3])).any()
+                            for b in boxes[run])
+            lo, hi = last["piece"], last.get("last", last["piece"])
+            same = last.get("fog") == it.get("fog") and last["color"] == it["color"]
+            if clear and same and it["piece"] in (lo - 1, hi + 1):
+                before = it["piece"] < lo
+                out[k] = {**it, "piece": min(lo, it["piece"]), "last": max(hi, it["piece"]),
+                          "a": it["a"] if before else last["a"],
+                          "b": last["b"] if before else it["b"]}
+                out[run[-1]] = None
+                runs[it["of"]] = [*run, k]
+                continue
+        runs[it["of"]] = [k]
+    return [it for it in out if it is not None]
 
 
 def _rings(atom, R, shape, c, px, ppa, site, fog, tie) -> list[dict]:
@@ -398,7 +497,7 @@ def _runs(mask: np.ndarray) -> list[list[int]]:
     return [r for r in runs if len(r) >= 2]
 
 
-def _stick_pieces(h, geometry, by_pos, R, px, ppa, step, fog) -> list[dict]:
+def _stick_pieces(h, number, geometry, by_pos, R, px, ppa, step, fog) -> list[dict]:
     """A bond half, trimmed at its atom's surface and cut into pieces."""
     # a half's end is its atom's centre, or an image of it the bond reaches
     # across a cell face: the site is the bond's, the atom whatever is drawn there
@@ -443,10 +542,11 @@ def _stick_pieces(h, geometry, by_pos, R, px, ppa, step, fog) -> list[dict]:
         p, q = Av + (Bv - Av) * (k / n), Av + (Bv - Av) * ((k + 1) / n)
         z = float(p[2] + q[2]) / 2
         out.append({"kind": "stick", "depth": z, "cls": f"stick {site}",
-                    "a": px(p - lap if k else p), "b": px(q + lap), "r": r, "across": (float(across[0]),
-                                                                float(across[1])),
-                    "minor": r * abs(float(wv[2])), "gradient": (g0, g1, stops),
-                    "half": id(h), "fog": _fog_factor(z, fog),
+                    "a": px(p - lap if k else p), "b": px(q + lap), "r": r,
+                    "across": (float(across[0]), float(across[1])), "color": tuple(h["color"]),
+                    "minor": r * abs(float(wv[2])),
+                    "bulge": h["radius"] / math.hypot(wv[0], wv[1]), "gradient": (g0, g1, stops),
+                    "of": ("half", number), "piece": k, "toward": float(wv[2]), "fog": _fog_factor(z, fog),
                     "fog_colour": None if fog is None else tuple(fog[3])})
     return out
 
@@ -517,8 +617,9 @@ def svg(items: Sequence[dict], frame: Frame, *, background=None, dpi: float | No
     User units are the PNG's pixels, so ``StructureFigure.atoms`` and
     ``letters`` hold for both.  ``background`` is an rgb triple or ``None``
     for transparent; ``dpi`` sets the physical width and height, as it sets
-    the PNG's ``pHYs``; ``outline`` is ``(width_px, _, rgb)``, the raster's
-    tuple, and inks each atom's rim and each stick's sides.  Every element
+    the PNG's ``pHYs``; ``outline`` is ``(width_px, depth step in Å, rgb)``,
+    the raster's tuple, and inks a band inside each atom's rim and each
+    stick's sides (:func:`_ink_width`), faded as its element is.  Every element
     carries D5's class, so selecting one ``Ca1`` selects them all.
     """
     w, h = frame.width, frame.height
@@ -533,9 +634,6 @@ def svg(items: Sequence[dict], frame: Frame, *, background=None, dpi: float | No
     if background is not None:
         body.append(f'<rect class="background" width="{w}" height="{h}" '
                     f'fill="{_hex(background)}"/>')
-    rim = ""
-    if outline is not None:
-        rim = f' stroke="{_hex(outline[2])}" stroke-width="{_num(outline[0])}"'
     gradients: dict[tuple, str] = {}
     half_gradient: dict[tuple, str] = {}
 
@@ -549,18 +647,29 @@ def svg(items: Sequence[dict], frame: Frame, *, background=None, dpi: float | No
     for it in items:
         kind = it["kind"]
         if kind == "atom":
-            focus, stops = disk_stops(it["color"], it["axes"], it["fog"], it["fog_colour"])
-            key = ("atom", _hex(it["color"]), round(focus[0], 3), round(focus[1], 3),
-                   round(it["fog"], 3))
-            gid = gradient(key, lambda gid, f=focus, s=stops: (
-                f'<radialGradient id="{gid}" cx="0.5" cy="0.5" r="0.5" '
-                f'fx="{0.5 + 0.5 * f[0]:.4f}" fy="{0.5 + 0.5 * f[1]:.4f}">'
-                + "".join(f'<stop offset="{t:.4f}" stop-color="{_hex(c)}"/>' for t, c in s)
-                + "</radialGradient>"))
+            focus, centre, stops = it["gradient"]
+            fx, fy, gx, gy = (0.5 + 0.5 * v for v in (*focus, *centre))
+            colours = [_hex(c) for c in stops]
+            gid = gradient(
+                ("atom", round(fx, 4), round(fy, 4), *colours),
+                lambda gid, at=(gx, gy, fx, fy), colours=colours: (
+                    f'<radialGradient id="{gid}" cx="{at[0]:.4f}" cy="{at[1]:.4f}" '
+                    f'r="{0.5 * GRADIENT_RADIUS:.4f}" fx="{at[2]:.4f}" fy="{at[3]:.4f}">'
+                    + "".join(f'<stop offset="{k / (len(colours) - 1):.4f}" stop-color="{c}"/>'
+                              for k, c in enumerate(colours))
+                    + "</radialGradient>"))
             rot = (f' transform="rotate({_num(it["angle"])} {_num(it["cx"])} {_num(it["cy"])})"'
                    if it["angle"] else "")
+            rx, ry, rim = it["rx"], it["ry"], ""
+            if outline is not None:
+                # a stroke is centred on its path, so the path moves in by half
+                # of it and the ink ends where the atom does
+                r = math.sqrt(rx * ry)
+                ink = min(_ink_width(outline, r, it["bulge"]), rx, ry)
+                rx, ry = rx - 0.5 * ink, ry - 0.5 * ink
+                rim = f' stroke="{_hex(_ink(it, outline))}" stroke-width="{_num(ink)}"'
             body.append(f'<ellipse class="{_attr(it["cls"])}" cx="{_num(it["cx"])}" '
-                        f'cy="{_num(it["cy"])}" rx="{_num(it["rx"])}" ry="{_num(it["ry"])}"'
+                        f'cy="{_num(it["cy"])}" rx="{_num(rx)}" ry="{_num(ry)}"'
                         f'{rot} fill="url(#{gid})"{rim}/>')
         elif kind == "ring":
             pts = " ".join(f"{_num(x)},{_num(y)}" for x, y in it["points"])
@@ -570,7 +679,7 @@ def svg(items: Sequence[dict], frame: Frame, *, background=None, dpi: float | No
         elif kind == "stick":
             g0, g1, stops = it["gradient"]
             # one gradient a half, unless depth cueing fades its pieces apart
-            hid = (it["half"], round(it["fog"], 3))
+            hid = (it["of"], round(it["fog"], 3))
             if hid not in half_gradient:
                 fogged = stops
                 if it["fog"]:
@@ -609,6 +718,37 @@ def svg(items: Sequence[dict], frame: Frame, *, background=None, dpi: float | No
     return "\n".join([*parts, *body, "</svg>", ""])
 
 
+def _ink_width(outline, r: float, bulge: float) -> float:
+    """How far in from the edge of a round solid the raster's outline reaches,
+    in pixels.
+
+    The raster inks a sample with another within the outline's width that lies
+    more than its depth step behind.  Within that width of the edge the other
+    is off the solid; further in, a solid of radius ``r`` pixels standing
+    ``bulge`` Å proud of its edge still falls away by the step, so a large
+    ball wears a wider rim.  In units of ``r`` and ``bulge`` the profile is a
+    unit circle, and the innermost inked point starts the chord ``d`` across
+    and ``k`` down.
+    """
+    d = outline[0] / max(r, _EPS)
+    k = outline[1] / max(bulge, _EPS)
+    reach = min(d, 1.0)
+    chord = math.hypot(d, k)
+    if chord < 2.0:
+        mid = math.sqrt(1.0 - 0.25 * chord * chord) / chord
+        if mid * d >= 0.5 * k:              # both ends on the front
+            reach = max(reach, min(1.0 - (mid * k - 0.5 * d), 1.0))
+    return reach * r
+
+
+def _ink(it: Mapping, outline) -> np.ndarray:
+    """The outline's colour on one element, faded as the element is."""
+    ink = np.asarray(outline[2], dtype=np.float64)
+    if not it["fog"]:
+        return ink
+    return ink * (1.0 - it["fog"]) + np.asarray(it["fog_colour"]) * it["fog"]
+
+
 def _stick_path(it: dict, gid: str, outline) -> str:
     """A piece's outline: its sides, closed at each end by the outer half of
     the ellipse its circular section projects to."""
@@ -630,8 +770,20 @@ def _stick_path(it: dict, gid: str, outline) -> str:
          f"A{_num(r)},{_num(minor)} {angle} 0 {sweep} {_num(p0[0])},{_num(p0[1])} Z")
     out = f'<path class="{_attr(it["cls"])}" d="{d}" fill="url(#{gid})"/>'
     if outline is not None:
-        sides = (f"M{_num(p0[0])},{_num(p0[1])} L{_num(p1[0])},{_num(p1[1])} "
-                 f"M{_num(p2[0])},{_num(p2[1])} L{_num(p3[0])},{_num(p3[1])}")
+        ink = _ink_width(outline, r, it["bulge"])
+        q = r - 0.5 * ink                   # inside the stick's sides, as an atom's rim is
+        # the far end's rim bulges back over the piece behind and covers its
+        # sides' ink there, so these sides start as far back as it reaches;
+        # not at the atom, where the stick starts
+        over = it["minor"] * math.sqrt(max(0.0, 1.0 - (1.0 - ink / r) ** 2))
+        run = max(math.hypot(dx, dy), _EPS)
+        ux, uy = dx / run * over, dy / run * over
+        if it["toward"] < 0.0:
+            bx, by = bx + ux, by + uy
+        elif it["piece"]:
+            ax, ay = ax - ux, ay - uy
+        sides = " ".join(f"M{_num(ax + s * nx * q)},{_num(ay + s * ny * q)} "
+                         f"L{_num(bx + s * nx * q)},{_num(by + s * ny * q)}" for s in (1, -1))
         out += (f'<path class="{_attr(it["cls"])} outline" d="{sides}" fill="none" '
-                f'stroke="{_hex(outline[2])}" stroke-width="{_num(outline[0])}"/>')
+                f'stroke="{_hex(_ink(it, outline))}" stroke-width="{_num(ink)}"/>')
     return out
