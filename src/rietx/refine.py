@@ -4846,13 +4846,15 @@ class Refinement:
         path_globs
             A dot-path or a list of them; ``*`` globs
             ([parameter map](parameters.md)). A literal path the model
-            lacks raises; a glob that matches nothing changes nothing.
+            lacks raises; a glob that matches nothing warns, naming it, and
+            changes nothing.
         vary
             ``True`` refines what matches, ``False`` fixes it, and ``None`` leaves it
             to the plan. A locked row, or one tied by symmetry or :meth:`tie`, takes no
-            setting (a glob skips it, a literal path set ``True`` warns), but a
-            coordinate, ADP or strain tied to its own DOF does take one. ``True`` does
-            not free a row held for a floating origin, nor a wavelength beside a free
+            setting, but a coordinate, ADP or strain tied to its own DOF does take
+            one. Set ``True``, a literal path naming a locked or symmetry-tied row
+            warns; one naming a row tied by :meth:`tie` does not. ``True`` does not
+            free a row held for a floating origin, nor a wavelength beside a free
             cell, and a fit that would refine the wavelength and a cell together is
             refused.
 
@@ -4874,8 +4876,10 @@ class Refinement:
         (one setting for all its directions, so a call naming some of them is
         refused, naming ``…rotation.*``), a torsion row its ``vary``, and ``vars.<name>`` the variable's
         declaration.  A row tied by symmetry (a cubic ``b`` on ``a``) or by the
-        caller's :meth:`tie`, and a locked row, take no setting: a pattern skips
-        them and a literal warns, naming what would free it.
+        caller's :meth:`tie`, and a locked row, take no setting, and a pattern
+        skips them.  Set ``True``, a literal naming a symmetry-tied or locked
+        row warns, saying what to free or where to read why; a literal naming
+        a row tied by :meth:`tie` does not warn.
 
         What the setting does in a fit is the plan's business: a stage's
         ``turn_on`` frees only rows left to the plan, a row set ``True`` must be
@@ -4896,8 +4900,8 @@ class Refinement:
         a list with one typo leaves the model and the history as they were.  A
         literal the floating-origin hold owns (``Phase.floating_origin``) is
         refused when set ``True``.  A pattern that matches no parameter
-        **warns** (WP-2303), naming the pattern; one whose matches were declined
-        or already as asked stays silent.  A stage's ``turn_on`` does not come
+        **warns** (WP-2303), naming the pattern; one that matches rows already
+        as asked, or declined, stays silent except as the next paragraph says.  A stage's ``turn_on`` does not come
         through this verb, so a plan's glob reaching a component the model does
         not declare stays silent (WP-1414).
 
@@ -4905,8 +4909,8 @@ class Refinement:
         with the text a stage's ``STAGE_PATH_UNKNOWN`` and
         ``STAGE_PATH_NOT_FREE`` give: a pattern under a retired spelling that
         matches nothing, with its current one, and, when setting ``True``, a
-        phase literal or a glob naming one site (``phases.0.atoms.0.dof.*``)
-        that the model declines.
+        phase literal, or a glob naming one site (``phases.0.atoms.0.dof.*``)
+        or one phase's cell (``phases.0.cell.b*``), that the model declines.
         """
         if not isinstance(vary, (bool, type(None))):
             raise ValueError(
@@ -5882,7 +5886,8 @@ class Refinement:
         path_globs
             A dot-path or a list of them; ``*`` globs
             ([parameter map](parameters.md)). An unknown literal path
-            raises; a glob that matches nothing holds nothing.
+            raises; a glob that matches nothing warns, naming it, and holds
+            nothing.
 
         Notes
         -----
