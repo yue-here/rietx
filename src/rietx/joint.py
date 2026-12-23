@@ -2624,7 +2624,6 @@ class JointRefinement:
         # whether each pattern's σ is the file's (``BANK_SIGMA_SUSPECT``)
         self._sigma_measured = [d.sigma is not None for d in data]
         _refuse_joint_mode(self.mtable, mode)
-        self.mtable.set_fit_mode(mode)
         # the one crossing of the plan mirror (WP-1110, WP-2102): a preset
         # name, a ``PlanSpec`` or a plan, read as ``Refinement.fit`` reads it
         # the geometry the patterns share; none where they differ, which
@@ -2658,6 +2657,7 @@ class JointRefinement:
             stream = recorder
         cancel = runs.attach_cancel(runs.recorder_of(stream), cancel)
         try:
+            self.mtable.set_fit_mode(mode)
             if stream is not None:
                 from .project import fitted_mask
 
@@ -2717,6 +2717,8 @@ class JointRefinement:
                 recorder.close("failed")
             raise
         finally:
+            # the mode was this fit's: a verb after it is asked about the next
+            self.mtable.set_fit_mode(None)
             # on every exit, a raised fit included, as
             # ``Refinement._fit_lebail_alternation`` closes its own
             if stream is not None and stream is not events:

@@ -1368,6 +1368,24 @@ def test_a_joint_table_takes_the_mode_from_the_fit_and_not_from_a_listing():
     joint.hold("instrument.zero_shift")                 # the listing changed nothing
 
 
+def test_a_joint_fit_states_its_mode_for_its_own_length():
+    """A Rietveld joint fit refuses a λ whose standard is at scale 0, and once
+    one has run, scales may be set to 0 for a Pawley fit to come."""
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    instruments = [_ds(1.5406), _ds(0.7107)]
+    data = [_synth(LAM_CU, 15.0, 140.0, seed=21), _synth(LAM_MO, 7.0, 70.0, seed=22)]
+    plan = RefinementPlan(stages=[Stage("bkg", ["instrument.background.*"]),
+                                  Stage("lam", [CEO2_A, WL])])
+    with pytest.raises(ValueError, match="2 of 2 wavelengths are free"):
+        JointRefinement(_mixture(si_scale=0.0), instruments).fit(data, plan=plan)
+    joint = JointRefinement(_mixture(), instruments)
+    joint.fit(data, plan=plan)
+    joint.set_values({f"pattern.{h}.phases.{ip}.scale": 0.0
+                      for h in (0, 1) for ip in (0, 1)})
+    joint.hold("instrument.zero_shift")
+
+
 @pytest.mark.parametrize("mode", ["lebail", "pawley"])
 def test_a_structure_free_fit_calibrates_whatever_the_scale(mode):
     """Le Bail and Pawley intensities do not carry ``Phase.scale``, so a

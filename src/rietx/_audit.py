@@ -4043,8 +4043,8 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.results.StageResult.blocked_by_hold", "action", tier=1, ambiguity=1,
         evidence=("arithmetic: the turn_on paths a stage's glob matched and one of three holds left "
                   "fixed, recorded and moving no value. A locked row, or one the same stage's turn_off "
-                  "names, is not listed; a held row tied to a variable is listed by a joint fit and "
-                  "not by a single one. The holds: the caller's, through Refinement.hold or "
+                  "names, is not listed; a held row tied to a variable is listed by a joint fit, "
+                  "unless that variable is freed another way, and not by a single one. The holds: the caller's, through Refinement.hold or "
                   "JointRefinement.hold (WP-1435, opt-in, nothing held by default); the "
                   "floating-origin coordinate hold (WP-1912, single and joint); and the lambda-cell "
                   "fence (WP-2148, refine.settle_wavelength_fence, single fits only: a joint fit "

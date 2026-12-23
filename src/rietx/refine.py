@@ -6055,7 +6055,6 @@ class Refinement:
         """The working table with the free set a stage in ``mode`` would leave
         free: :meth:`_run_stage`'s mode-fixed drop, mirrored (WP-1050)."""
         table = self._working_table()
-        table.set_fit_mode(mode)
         reach = table.column_reach()
         pmodes = phase_modes(self.structure, mode)
         fixed = [p for p in table.free_paths
