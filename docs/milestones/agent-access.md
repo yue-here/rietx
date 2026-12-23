@@ -134,10 +134,9 @@ and for a fit that began before a window was open.
 **The Claude Desktop user.** Claude's own sandbox runs on Anthropic's servers and cannot reach
 a server on the person's machine ([Cowork safety](https://claude.com/docs/cowork/safety.md), read
 2026-12-19). The extension runs on that machine. Nothing pushes into a Desktop chat, so Claude
-learns of a note when it next calls a tool. One choice is open until piece 6 is built, and it
-is the maintainer's. The extension presses a few buttons in the window, as he allowed. Or it
-runs Python through the app's own interpreter, as Blender's connector does inside Blender.
-The second is wider than what he allowed.
+learns of a note when it next calls a tool. The extension presses five buttons in the window and
+runs no code Claude writes (ruled 2026-12-23: "build a, and let me try it"). The choice was between
+that and Python through the app's own interpreter, as Blender's connector does inside Blender.
 
 **The explorer** has no part yet. It is a list of projects, each with the agent's copies and
 its live runs under it, and its files one click down.

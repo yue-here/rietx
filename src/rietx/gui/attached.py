@@ -234,7 +234,8 @@ def _call(url: str, method: str, path: str, body: dict | None = None, *,
         # a timeout or a closed connection while the answer is read is no
         # URLError, and another program may hold a dead window's port by now
         raise AttachError(f"the rietx window at {url} did not answer: "
-                          f"{getattr(exc, 'reason', None) or exc!r}") from None
+                          f"{getattr(exc, 'reason', None) or exc!r}",
+                          code="NO_ANSWER") from None
     if not isinstance(out, dict):
         raise AttachError(f"{url} is not a rietx window")
     return out

@@ -15,7 +15,6 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const readline = require("node:readline");
 
 const BUNDLE = JSON.parse(fs.readFileSync(path.join(__dirname, "bundle.json"), "utf8"));
 const MODERN = ["2026-07-28"];
@@ -24,6 +23,17 @@ const META = "io.modelcontextprotocol/";
 const CACHE = { ttlMs: 3600000, cacheScope: "public" };
 
 const log = (text) => process.stderr.write(`${text}\n`);
+/** Each line of `stream`, split at \n alone: `readline` also splits at U+2028,
+ * which JSON leaves as it is inside a string. */
+function eachLine(stream, take) {
+  let rest = "";
+  stream.setEncoding("utf8");
+  stream.on("data", (text) => {
+    const lines = (rest + text).split("\n");
+    rest = lines.pop();
+    lines.forEach(take);
+  });
+}
 const says = (text) => ({ content: [{ type: "text", text }], isError: true });
 
 // ---- the open windows -----------------------------------------------------
@@ -38,7 +48,9 @@ function alive(pid) {
   }
 }
 
-/** The records of windows still running, the newest first. */
+/** The records of windows still running: this computer's first, then the newest.
+ * A home folder can be shared, and a computer can change its name, so another
+ * name's record counts only where its Python is here too. */
 function windows() {
   const folder = path.join(stateDir(), BUNDLE.serversDir);
   let names = [];
@@ -53,35 +65,38 @@ function windows() {
       const file = path.join(folder, name);
       const record = JSON.parse(fs.readFileSync(file, "utf8"));
       if (Number.isInteger(record.pid) && alive(record.pid)) {
-        found.push({ pid: record.pid, python: record.python, at: fs.statSync(file).mtimeMs });
+        const here = record.host === undefined || record.host === os.hostname();
+        if (here || (record.python && fs.existsSync(record.python))) {
+          found.push({ here, python: record.python, at: fs.statSync(file).mtimeMs });
+        }
       }
     } catch {
       // half-written, or gone since the listing: another call finds it
     }
   }
-  return found.sort((a, b) => b.at - a.at);
+  return found.sort((a, b) => b.here - a.here || b.at - a.at);
 }
 
 // ---- rietx's own Python ---------------------------------------------------
-let child = null; // { process, window, waiting: Map(id -> resolve), stderr }
+let child = null; // { process, python, waiting: Map(id -> resolve), stderr }
 let nextId = 1;
 
-function start(window) {
+function start(python) {
   // -P: a file in the working folder cannot stand in for a module
-  const proc = spawn(window.python, ["-P", "-m", BUNDLE.module], {
+  const proc = spawn(python, ["-P", "-m", BUNDLE.module], {
     stdio: ["pipe", "pipe", "pipe"],
     cwd: os.homedir(),
     windowsHide: true,
     env: { ...process.env, PYTHONUTF8: "1", [BUNDLE.stateDirEnv]: stateDir() },
   });
-  const mine = { process: proc, window, waiting: new Map(), stderr: "" };
+  const mine = { process: proc, python, waiting: new Map(), stderr: "" };
   const end = (why) => {
     if (child === mine) child = null;
     for (const done of mine.waiting.values()) done(says(why()));
     mine.waiting.clear();
   };
   proc.on("error", (e) => end(() => `The Python that runs rietx could not be started ` +
-    `(${window.python}: ${e.code || e.message}). If rietx was moved or removed, install it again, ` +
+    `(${python}: ${e.code || e.message}). If rietx was moved or removed, install it again, ` +
     "then open the project again."));
   proc.stderr.setEncoding("utf8");
   proc.stderr.on("data", (text) => {
@@ -94,8 +109,14 @@ function start(window) {
       `${mine.stderr.trim().split("\n").pop() || "it said nothing"}. ` +
       "The person's project has not changed. Try once more.")));
   proc.stdin.on("error", () => {}); // `close` tells the caller
-  readline.createInterface({ input: proc.stdout, crlfDelay: Infinity }).on("line", (line) => {
-    const { id, ...answer } = JSON.parse(line);
+  eachLine(proc.stdout, (line) => {
+    let id, answer;
+    try {
+      ({ id, ...answer } = JSON.parse(line));
+    } catch {
+      log(line); // printed while Python started, before the module took stdout
+      return;
+    }
     const done = mine.waiting.get(id);
     mine.waiting.delete(id);
     if (done) done(answer);
@@ -105,8 +126,8 @@ function start(window) {
 
 function call(tool, args) {
   const open = windows();
-  // the tries are the child's, so it stays while the window it came from does
-  if (child && !open.some((w) => w.pid === child.window.pid)) {
+  // the tries of every window are the child's, so it stays while one uses its Python
+  if (child && !open.some((w) => w.python === child.python)) {
     child.process.kill();
     child = null;
   }
@@ -114,7 +135,7 @@ function call(tool, args) {
     if (!open.length) return Promise.resolve(says(BUNDLE.noWindow));
     const window = open.find((w) => typeof w.python === "string" && w.python);
     if (!window) return Promise.resolve(says(BUNDLE.tooOld));
-    child = start(window);
+    child = start(window.python);
   }
   const to = child;
   return new Promise((resolve) => {
@@ -169,8 +190,7 @@ async function answer(method, params) {
 
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
 
-const input = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
-input.on("line", (line) => {
+eachLine(process.stdin, (line) => {
   if (!line.trim()) return;
   let message;
   try {
@@ -196,7 +216,7 @@ input.on("line", (line) => {
       ...(e.data ? { data: e.data } : {}) } });
   });
 });
-input.on("close", () => {
+process.stdin.on("end", () => {
   if (child) child.process.kill();
   process.exit(0);
 });

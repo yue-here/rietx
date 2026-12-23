@@ -1,6 +1,6 @@
 # WP-2404 — the Claude Desktop extension
 
-Milestone: agent-access · Status: 🔄 2026-12-23 — the format and other programs' add-ons surveyed (draft PR #2550); buttons or Python waits on the maintainer
+Milestone: agent-access · Status: 🔄 2026-12-23 — built with five tools and no way to run code (draft PR #2550); the maintainer tries it, then the two trials
 Depends on: 2403 (the key); 2398 (the window shows the offer); 2402 soft (which agent proposed)
 Priority: P2 2026-12-22 — was P3: WP-2403 and WP-2398 shipped, so the milestone's last piece can start
 
@@ -28,11 +28,9 @@ The milestone is [agent-access](../milestones/agent-access.md), piece 6. No open
   using the extension.
 - Milestone rule 5: the app hosts no model, and nobody signs in to Anthropic through it.
 
-**The maintainer's call, still open.** The milestone record, § The panel, "The Claude Desktop
-user": "One choice is open until piece 6 is built, and it is the maintainer's. The extension
-presses a few buttons in the window, as he allowed. Or it runs Python through the app's own
-interpreter, as Blender's connector does inside Blender. The second is wider than what he
-allowed." This WP brings him that call before building. It does not pre-decide it.
+**The maintainer's ruling, 2026-12-23: "build a, and let me try it".** He was answering § The
+choice he ruled on, whose (a) is five tools and no way to run code. The milestone record had kept
+that choice for him.
 
 **Facts the record holds.** Claude's own sandbox runs on Anthropic's servers and cannot reach a
 server on the person's machine (Cowork safety, read 2026-12-19). The extension runs on that
@@ -121,9 +119,9 @@ and 0 of 5 once named `app_*` with "In the open rietx app" and a line sending an
 to Python. Five clean runs allow a true rate up to 45 % (one-sided 95 %). A list with a tool that
 runs Python has no runs.
 
-### The open call
+### The choice he ruled on
 
-It waits on the maintainer. His allowance covers (a), and (b) widens it.
+As it was put to him. He took (a).
 
 | | (a) buttons | (b) buttons plus Python |
 |---|---|---|
@@ -140,6 +138,57 @@ the first answer then is the missing button. Adding (b)'s tool later is one tool
 
 **Set aside:** Claude runs rietx in its own cloud sandbox and the extension carries only the result.
 That would give Python without running code on the person's machine. Untested, and (a) leaves room for it.
+
+### What was built, 2026-12-23
+
+**The pieces.** The five tools are `rietx.gui.addon`, a few calls each over `attach()` and
+proposals. `tools/claude_desktop/` holds a Node launcher, the manifest and `build.py`, whose one
+command writes `rietx-app.mcpb`. Neither side gained a dependency: the protocol is one JSON object a
+line, written by hand on both. The names are the brief's.
+
+**How it finds rietx.** The window's record now names the Python that runs the window. The
+launcher reads the newest live record, starts that Python on `rietx.gui.addon`, and keeps it while a
+window uses it, since one start takes 3 to 20 s. So the add-on asks for no setting. It
+needs a rietx newer than 1.14.
+
+**The protocol.** The 2026-07-28 revision dropped the `initialize` handshake, and Claude Desktop's
+November log shows it probing which revision a server speaks. The launcher answers both.
+
+**What the tools do that the calls did not.**
+
+- `app_read_text` and `app_try` use the text of a fresh copy. The window's own text carries esds
+  after a fit, and a copy refuses them as an edit.
+- `app_try` runs the plan when the edit touches it or nothing is marked, and the marked rows
+  otherwise. It says which.
+- `app_look` says when the window shows no fit. A project opened again has none until its person
+  runs one, whatever its history holds.
+- Text from files is quoted, or fenced by a mark drawn at each call. Every reading tool and the
+  instructions say it is data. A phase named as an order to Claude is tested for its place in the
+  quotation. No model was tested against one.
+
+**One run of a fresh Claude.** Headless Claude Code (Opus 5.6), the add-on's five tools and nothing
+else, the example of § Survey fitted in a window, and the question "does this fit look right to you?".
+It answered no. It named the broad fluorite under the sharp apatite peaks, freed the size width, got
+Rwp 9.09 → 7.02 % and 8.7(2) wt%, and tried strain instead (7.13 %) before calling it size. It then
+**made a proposal nobody had asked for**. That waits in Approval. In Auto it would have become the
+person's fit. 63 s and 10 turns. The case is easy, since the report lists the two unexplained peaks,
+and it is one run.
+
+**On the condition** nothing new was run. The wording kept is the one that gave 0 calls in 5 in
+November (§ The evidence on the condition).
+
+**What Windows needs**, none of it run. The manifest names macOS alone, so Windows refuses the file
+until these hold:
+
+- the window sees a copy the add-on made (§ What follows for the build, the MSIX item). If not, the
+  copies move beside the record, in the home folder;
+- the launcher starts the recorded Python with no console window, and it stops with the chat;
+- a rietx packaged as a program is no interpreter, and its record says so with an empty field. The
+  add-on then says rietx is too old, which would be the wrong words.
+
+**Found, not fixed.** This Mac's name changes with its network. `attach()` skips a record written
+under another name, so an open window can look closed. The add-on says to close rietx and open it
+again. `attach()` itself says less, and that is WP-2390's code.
 
 ### Inherited
 
@@ -158,10 +207,11 @@ That would give Python without running code on the person's machine. Untested, a
 ## Tasks
 
 - [x] Read the extension format and its install path on macOS and Windows, dated (§ Survey).
-- [ ] Bring the maintainer the open call (buttons, or Python through the app's interpreter) as a
-      brief, with a sketch of each one's tools. Record his ruling. The brief is written
-      (§ The open call) and waits on the maintainer.
-- [ ] Build the extension as ruled, using the key of WP-2403.
+- [x] Bring the maintainer the open call (buttons, or Python through the app's interpreter) as a
+      brief, with a sketch of each one's tools. Ruled 2026-12-23: buttons.
+- [x] Build the extension as ruled, using the key of WP-2403 (§ What was built).
+- [ ] The maintainer tries it in Claude Desktop, where nothing has been run yet.
+- [ ] Windows: the checks of § What Windows needs, then the manifest's platform list.
 - [ ] Trial, milestone session 5: a person with no Python completes session 2 through Claude
       Desktop, on a public example.
 - [ ] Trial, the condition: an agent doing a Python task in the desktop app's Code tab, with the
@@ -173,10 +223,43 @@ That would give Python without running code on the person's machine. Untested, a
 Milestone session 5 holds, as its row states, with the two trials' counts recorded here.
 
 ```sh
-.venv/bin/python -m pytest -n auto --dist loadgroup tests/test_gui_attach.py tests/test_gui_manual.py
+.venv/bin/python -m pytest -n auto --dist loadgroup tests/test_gui_addon.py tests/test_gui_attach.py tests/test_gui_manual.py
 ```
 
 ## Handover log
+
+### 2026-12-23 (2nd session) — the add-on is built, for the maintainer to try
+
+A person with no Python can now install one file in Claude Desktop and ask Claude about the
+project open in their rietx window. Claude looks at the fit, tries a change in a private copy, and
+offers it. Their fit changes when they accept. A fresh Claude given only these tools found the fault in
+the example and offered the right fix, once, on an easy case. Nothing has been run in
+Claude Desktop itself, or on Windows. Written by a ghostshift runner, draft PR #2550.
+
+*Done.* § What was built. The window's record gained the path of its Python, and a window that does
+not answer in time has its own error code, `NO_ANSWER`.
+
+*Measured.* `tests/test_gui_addon.py`: each tool on a served window, each failure's message, and
+the built file driven from a look to an accepted proposal in both protocol revisions.
+`mcpb validate` 2.1.2 passes the manifest. The person's own clicks (Run plan, the Agent tab, Accept)
+were made in a headless browser. @@GATES@@
+
+*Review.* `/code-review high` gave eleven findings, all fixed. The ones a person would have met: an
+edit quoting a shortened number wrote a wrong value, a proposal was refused after the person changed
+a setting, and closing one window lost the tries made on another.
+
+*Settled here, not checked blind.* The tools live in rietx and the file stays thin, because updates
+to the file are by hand. The folder is `tools/claude_desktop`, where the repository keeps what the
+wheel does not ship.
+
+*Gotchas.* The file's text comes from `rietx.gui.addon` when it is built, so a change of wording
+needs a new file. The tries live in one Python process and are lost with it.
+
+*Generality:* no heuristic was added. The caps on list lengths bound the text and choose nothing.
+
+Next: the maintainer's trial, on the folder the runner left him. Ask him whether Claude should offer a
+fix when he only asked a question. Then the Code tab's five runs, then Windows. The manual page
+comes once the add-on has a place to be downloaded from.
 
 - **2026-12-23** — it is now known what an add-on for Claude Desktop can be, how a person would get
   it, and what stands between it and a first proposal. A person installs a file by hand on macOS or

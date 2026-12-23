@@ -227,7 +227,7 @@ class Tools:
 
             traceback.print_exc()
             content, failed = [_text(
-                f"rietx could not do that: {exc} ({type(exc).__name__}). The person's "
+                f"rietx could not do that: {_q(str(exc))} ({type(exc).__name__}). The person's "
                 "project has not changed.")], True
         else:
             failed = False
@@ -356,14 +356,14 @@ class Tools:
             raise ToolError("Nothing was fitted, because the edited text does not read as a "
                             "project:\n" + "\n".join(
                                 f"  line {e.line}{', ' + _q(e.text.strip()) if e.text else ''}: "
-                                f"{e.message}" for e in errors[:_FINDINGS]))
+                                f"{_q(e.message)}" for e in errors[:_FINDINGS]))
         if args.get("edits") and delta.is_empty():
             raise ToolError("Nothing was fitted, because the edits change nothing: the text "
                             "says the same as before.")
         try:
             textdoc.apply(copy, delta)
         except ValueError as exc:
-            raise ToolError(f"Nothing was fitted. rietx refused the edit: {exc}") from None
+            raise ToolError(f"Nothing was fitted. rietx refused the edit: {_q(str(exc))}") from None
         plan, ran = _plan(copy, args.get("run"), edited=delta.plan is not None)
         before = None
         with contextlib.suppress(AttachError):  # a project with no fit has none to compare
@@ -410,9 +410,13 @@ class Tools:
         title, why = _title(args["title"]), args["why"].strip()
         if not why:
             raise ToolError("why is empty: the person reads it beside Accept and Decline.")
+        # the window as it stands now: the person may have gone on since the try
+        live = attach(str(one.live.path))
+        if live.running != "idle":
+            raise ToolError(_RUNNING)
         doc = one.copy.doc.model_dump(mode="json")
-        settings = [k for k in SETTINGS if doc[k] != one.live.project_settings[k]]
-        out = one.live.propose(one.copy, why, title=title, project_settings=settings)
+        settings = [k for k in SETTINGS if doc[k] != live.project_settings[k]]
+        out = live.propose(one.copy, why, title=title, project_settings=settings)
         lines = [f"Offered as {out.node}: {_q(out.title)}."]
         if out.project_settings:
             lines.append("It carries these settings, which come with it: " + "; ".join(
@@ -484,7 +488,10 @@ def _explain(exc: Exception) -> str:
                 "belongs to the project it was made from.")
     if code == "RUN_IN_FLIGHT":
         return _RUNNING
-    return str(exc)
+    if code == "NO_ANSWER":
+        return ("The rietx window is open and did not answer in time. It may be busy with a large "
+                "model. Try once more, and then ask the person whether the window still responds.")
+    return f"The rietx window refused: {_q(str(exc))}" if code else str(exc)
 
 
 def _no_fit(at: dict) -> str:
@@ -506,7 +513,8 @@ def _fit_lines(result: "RefinementResult", report: "FitReport") -> list[str]:
     if result.qpa is not None:
         lines.append("  Phases, in percent of the crystalline part by weight:")
         lines += [f"    {_q(p.name)} " + (
-            f"{100 * p.weight_fraction:.2f} (esd not known)" if p.weight_fraction_stderr is None
+            "not known: the data in range do not measure it" if p.weight_fraction is None
+            else f"{100 * p.weight_fraction:.2f} (esd not known)" if p.weight_fraction_stderr is None
             else _number(100 * p.weight_fraction, 100 * p.weight_fraction_stderr))
             for p in result.qpa.phases]
     refined = [p for p in result.parameters
@@ -566,8 +574,9 @@ def _proposals(live: AttachedGui) -> list[str]:
     for n in live.nodes:
         if PROPOSED_NOTE in n["notes"]:
             reason = n["notes"].get(PROPOSAL_REASON_NOTE)
-            out.append(f"Proposal {n['id']}, {_q(n['notes'].get(TITLE, ''))}: "
-                       + n["notes"].get(PROPOSAL_ANSWER_NOTE, "no answer yet")
+            answer = n["notes"].get(PROPOSAL_ANSWER_NOTE)
+            out.append(f"Proposal {_q(n['id'])}, {_q(n['notes'].get(TITLE, ''))}: "
+                       + ("no answer yet" if answer is None else _q(answer))
                        + (f", because {_q(reason)}" if reason else ""))
     return out
 
@@ -622,7 +631,13 @@ def _replace(text: str, edits: list[dict]) -> str:
         words = [re.escape(w) for w in re.split(r"[ \t]+", edit["find"].strip("\n"))]
         if not any(words):
             raise ToolError(f"Edit {i} has nothing to find.")
-        found = list(re.finditer(r"[ \t]+".join(words), text))
+        pattern = r"[ \t]+".join(words)
+        # a match that stops inside a number would leave its last digits behind
+        found = list(re.finditer(rf"(?<![\w.](?=[\w.])){pattern}(?!(?<=[\w.])[\w.])", text))
+        if not found and re.search(pattern, text):
+            raise ToolError(f"Nothing was fitted. Edit {i} looks for {_q(edit['find'])}, which "
+                            "begins or ends inside a longer name or number. Quote it whole, with "
+                            "every digit.")
         if len(found) != 1:
             at = ", ".join(str(text.count("\n", 0, m.start()) + 1) for m in found[:_FINDINGS])
             raise ToolError(
@@ -647,6 +662,8 @@ def _plan(copy: "Project", run: str | None, *, edited: bool):
     from . import method
 
     ref, doc = copy.refinement, copy.doc
+    if refused := method.conflict(ref.structure, doc.mode):
+        raise ToolError(f"Nothing was fitted: {_q(refused)}")
     marked = ref._plan_from_free(doc.mode)
     if run == "marked" and marked is None:
         raise ToolError("Nothing was fitted, because no row is marked with @. Mark one, or run "
@@ -676,7 +693,7 @@ def _fit(one: Try) -> None:
         one.error = ("the person stopped this fit in their window. Do not start another: ask "
                      "them why.")
     except Exception as exc:  # noqa: BLE001 - said by the call that asks
-        one.error = f"the fit failed: {exc}. The person's fit has not moved."
+        one.error = f"the fit failed: {_q(str(exc))}. The person's fit has not moved."
 
 
 def _at_rest(live: AttachedGui) -> list:
