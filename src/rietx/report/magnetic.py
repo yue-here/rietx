@@ -968,8 +968,7 @@ def _magnetic_intensity(model, ip: int, values) -> float:
                                    dtype=np.float64)))
 
 
-def _width_support_findings(model, values, esds, free,
-                            moved=()) -> list[Diagnostic]:
+def _width_support_findings(model, values, esds, free) -> list[Diagnostic]:
     """``MAGNETIC_WIDTH_UNMEASURED`` — the freed width the data cannot see.
 
     The three identifiability regimes of WP-1343 are not a choice the arm
@@ -986,15 +985,13 @@ def _width_support_findings(model, values, esds, free,
     uses for a moment's modulus, so the report cannot say a width is measured
     and a moment of the same size is not.
 
-    ``moved`` is the set of paths a ``MAGNETIC_WIDTH_MOVED_MOMENT`` already
-    named in this fit, and it changes what this row is allowed to say. The two
-    codes answer different questions — support versus shift — and they can
-    disagree: a width that is 1.3 esd (so "unmeasured") can still move the
-    moment by more than the moment's own esd when it is released.  Left in its
-    plain wording this row would then read as licence to drop a term that is
-    carrying part of the answer, so where the other code fired this one **says
-    so and withholds that licence** rather than repeating the ratio as if it
-    settled the matter.
+    **The row says nothing about which moment to quote.**  A width at 1.3 of
+    its own esd can still be correlated with the moment, so the moment with
+    the widths held and the moment with them free can differ; both are on
+    ``RefinementResult.magnetic_width_rungs`` when the plan fitted both, and
+    the advice names that field and the comparison that decides, never
+    "hold the width" or "quote the released moment" (the maintainer's ruling
+    on #1075, 2026-11-25).
 
     And a correction to the WP's own expectation, measured rather than
     assumed.  It expects an unmeasurable width back as an **absent** esd and a
@@ -1063,26 +1060,15 @@ def _width_support_findings(model, values, esds, free,
                     f"{esd:.4g}. That is {val / esd:.2f}x its own uncertainty, "
                     f"below the {MOMENT_SUPPORT_SIGMA:g}-sigma bar this "
                     f"package uses for a moment. ")
-            if path in moved:
-                tail = (
-                    "MAGNETIC_WIDTH_MOVED_MOMENT fired on it in this same "
-                    "fit: releasing it moved the moment by more than the "
-                    "moment's own error bar. This is not licence to drop the "
-                    "term. Unmeasured here means correlated with the moment, "
-                    "and setting it to zero puts the moment back where the "
-                    "off-state stage had it.")
-                suggestion = (
-                    f"Keep {path} free, quote the moment from the stage that "
-                    f"freed it, and report the width as an upper bound "
-                    f"(value + esd). See MAGNETIC_WIDTH_MOVED_MOMENT for the "
-                    f"shift.")
-            else:
-                tail = ("The number above is where the solver stopped in a "
-                        "direction the data is flat in.")
-                suggestion = (
-                    f"Hold {path} at zero and quote the moment from that fit, "
-                    f"or measure the width on a pattern that carries "
-                    f"magnetic-only reflections.")
+            tail = ("The number above is where the solver stopped in a "
+                    "direction the data is flat in.")
+            suggestion = (
+                "Settle the low-angle asymmetry, then compare the lowest "
+                "magnetic line's shape with the widths held and free; "
+                "RefinementResult.magnetic_width_rungs holds the moment from "
+                "both fits when the plan ran them. If the shape does not "
+                "decide, quote both moments, with the difference as a "
+                "systematic.")
             out.append(Diagnostic(
                 level="info", code="MAGNETIC_WIDTH_UNMEASURED",
                 where=[path], value=float(val / esd),
@@ -1090,8 +1076,8 @@ def _width_support_findings(model, values, esds, free,
     return out
 
 
-def magnetic_width_findings(model, values, *, esds=None, free=(),
-                            moved=()) -> list[Diagnostic]:
+def magnetic_width_findings(model, values, *, esds=None,
+                            free=()) -> list[Diagnostic]:
     """``MAGNETIC_WIDTH_UNMODELLED`` — the residual's *shape*, not a width.
 
     Issue #277 asks for observed FWHM ÷ calculated FWHM per reflection.  This
@@ -1153,8 +1139,7 @@ def magnetic_width_findings(model, values, *, esds=None, free=(),
     # not pay the forward evaluation below for an arm with nothing to read
     if not any(cp.magnetic is not None for cp in model.phases):
         return out
-    out.extend(_width_support_findings(model, values, esds or {}, set(free),
-                                       set(moved)))
+    out.extend(_width_support_findings(model, values, esds or {}, set(free)))
     tt = np.asarray(model.tt, dtype=np.float64)
     r = ((np.asarray(model.y_obs, dtype=np.float64)
           - np.asarray(model.evaluate(values), dtype=np.float64))

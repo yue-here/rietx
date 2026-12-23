@@ -566,7 +566,7 @@ the cheaper of the two at the time; the skill row is required either way.
 
   *#1831.* `MAGNETIC_WIDTH_ROUNDOFF_F2` = 2⁻⁵² of the phase's strongest row, on both cuts, as Mike
   ruled. Over 20 k ≠ 0 children round-off reaches 7.3e-30 and the weakest real row is 1.3e-7.
-  The Mn₃ReO₆ data of the report was not run here. `THRESHOLDS_VERSION` is 1.20 as
+  The Mn₃ReO₆ data of the report was not run here. `THRESHOLDS_VERSION` is 1.21 as
   landed.
 
   *#1831 covers a child built exactly.* Mike's finding, on #1075: a child whose coordinates were

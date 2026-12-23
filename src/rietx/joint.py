@@ -583,18 +583,10 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                     "that record at the values it returns, so a pattern "
                     "whose occupancies moved is told in its own list "
                     "(WP-1942, WP-1995)"),
-    "_stage_order_diagnostics": (
-        (ABSENT,), "not called from joint.py: the magnetic-width ordering rule "
-                   "(WP-1343) is checked by Refinement.fit and run_stage, and "
-                   "the joint path has no plan check for it"),
     "_held_moment_diagnostics": (
         (ABSENT,), "not called from joint.py: the plan read that names a moment no "
                    "stage frees (WP-1418) is asked by Refinement.fit, and the joint "
                    "path has no plan check for it"),
-    "_moved_moment_diagnostics": (
-        (ABSENT,), "not called from joint.py: the moment's shift between the "
-                   "width preset's rungs (WP-1343) is read by "
-                   "Refinement._run_plan, which a joint fit does not run"),
     "_warm_refit_rejected": (
         (ABSENT,), "a joint fit has no one-stage repeat to fall "
                    "back from (WP-2224): JointRefinement.refit runs its one "

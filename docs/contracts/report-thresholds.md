@@ -293,7 +293,7 @@ now ``None``, "not judged": ``VerificationOutcome.accepted`` and
 ``BodyMisfitRow.fires`` become ``bool | None``.  No threshold moved, and
 no number on a pair of converged, ordered fits changed.
 
-1.19 → 1.20 (WP-1343, issue #1831): :data:`MAGNETIC_WIDTH_ROUNDOFF_F2`
+1.20 → 1.21 (WP-1343, issue #1831): :data:`MAGNETIC_WIDTH_ROUNDOFF_F2`
 lands, and ``MAGNETIC_WIDTH_UNMODELLED`` no longer reads a reflection whose
 magnetic or nuclear |F|² is the round-off of a zero.  A k ≠ 0 child lists
 rows its parent forbids, and those were counted among the magnetic
@@ -325,7 +325,20 @@ after it; ``TEXTURE_IMPURITY_MARGIN`` is removed.
 ``BACKGROUND_ABSORPTION_NOTABLE``, a second name for
 ``BACKGROUND_ABSORPTION_GUARD``, is removed.
 
-1.20 → 1.21 (WP-2004): ``LeBailGap.ratio`` is
+1.19 → 1.20 (#1075, the magnetic path's ruling of 2026-11-25):
+``MAGNETIC_WIDTH_MOVED_MOMENT`` is removed with its threshold
+``MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA``, and
+``STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT``, which read the plan and had no
+threshold, is removed with it.  In the linear regime the shift the first
+code measured, in the held fit's esds, is ρ/√(1−ρ²) times the width's own
+value/esd, so the bar measured how strongly the width correlates with the
+moment, not whether the width is real.  Both rungs stay on the result,
+with no verdict: ``RefinementResult.magnetic_width_rungs`` (schema
+0.63 → 0.64).  A consumer counting either code sees it vanish, and
+``MAGNETIC_WIDTH_UNMEASURED`` no longer changes its wording when the
+moment moved.  No other threshold moved.
+
+1.21 → 1.22 (WP-2004): ``LeBailGap.ratio`` is
 measured on a partition that has settled, by a Le Bail stage's own stop and
 cap, where it ran five cycles from a flat start.  On patterns with heavy
 overlap it reads higher: 1.17 to 1.93 on a simulated 294-reflection pattern
@@ -335,7 +348,7 @@ stopped at its cap, and ``n_cycles`` counts what ran.
 ``LEBAIL_GAP_CYCLES`` is removed.  ``LEBAIL_GAP_NOTABLE`` did not move, so its
 sentence appears on more patterns.
 
-1.21 → 1.22 (WP-2018, pair C22): ``FreedComparison`` and ``BodyMisfitRow``
+1.22 → 1.23 (WP-2018, pair C22): ``FreedComparison`` and ``BodyMisfitRow``
 gain ``n_charged``, the parameters the fuller model states and the
 restricted one does not, a column either fit's last stage held included.
 ``delta_bic``, ``delta_bic_raw_n`` and the rigid-body check's two tests

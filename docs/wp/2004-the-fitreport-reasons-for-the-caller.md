@@ -317,7 +317,7 @@ on fluorapatite.
 - `report/layer0.lebail_gap` takes `Stage.lebail_cycles` and `Stage.lebail_tol` as its cap and stop.
   `LEBAIL_GAP_CYCLES` is gone, with its audit row.
 - `LeBailGap.settled` and `StageReport.lebail_gap_settled` read `False` where the cap was met.
-- `THRESHOLDS_VERSION` is 1.21 as landed.
+- `THRESHOLDS_VERSION` is 1.22 as landed.
 - `diagnostics-reading.md` is 2 bytes under its budget, from 49 over. No row changed.
 
 **Measured** (2026-12-23, Windows, Python 3.12, `[dev]`, other sessions running, so the times rank
