@@ -29,9 +29,22 @@ implements the Jana98/Jana2000 grammar and refuses anything outside it by
 name. Neither manual states a Fortran format or a column range for any record,
 so numbers are read as a stream of decimal numbers rather than by column
 (Jana's numbers run together when a negative value fills its field, as in
-``0.500000-0.063340``), and every number is required to carry a decimal point,
-which separates it from the digit-only refinement-key string that ends a
-keyed line.
+``0.500000-0.063340``), and every number on a keyed line is required to carry a
+decimal point, which separates it from the digit-only refinement-key string that
+ends the line.
+
+**The two layouts as read here.** The ``.m50``'s vocabulary is
+:data:`M50_STANCES`.  Blank lines are skipped in both files below.
+
+- ``.m40`` (M98 pp. 93-121): one header of four integers per phase, ``Nat Nmol
+  Itemp Irot``; the scale line, keyed; the overall temperature factor alone on
+  its line; two extinction lines, keyed; then each phase's atoms in turn, two
+  lines each: ``label type-index displacement-type ai x y z``, and ``U11 U22 U33
+  U12 U13 U23`` with ten keys.  Lines after the last declared atom are the s.u.
+  block, counted and not read.
+- ``.m41`` (M2000 pp. 50-54): a keyword part closed by ``end``, then keyed value
+  lines under ``#`` section titles, a ``### phase name`` line opening each
+  phase's block in a multiphase file.
 
 **The refinement keys** (M98 p. 97): a keyed line states its values, then one
 digit per value, ``1`` refined and ``0`` fixed. On an atom's displacement line
@@ -46,7 +59,7 @@ establish that its keys are the refined set.
 **Refused by name** (:class:`JanaError`), each a construct whose model a
 :class:`~rietx.schemas.Structure` cannot hold or this grammar cannot place:
 modulation (``ndim`` > 3, ``qi``/``qr``, ``commen``/``tzero``, a superspace
-group symbol, a non-zero wave count on an atom, the ``.m40`` commands
+or magnetic (primed) group symbol, a non-zero wave count on an atom, the ``.m40`` commands
 section), composites (``ncomp`` > 1, ``wmatrix``), twins, rigid-body
 molecules, anharmonic and TLS displacement, the beta form of the temperature
 factor, and any ``.m50`` keyword outside Table 9 — which is where a Jana2006 or
@@ -70,13 +83,15 @@ so nothing dispatches to it and every caller names it.
 
 **A statement made twice is refused, not picked** (``io/CLAUDE.md``): a
 single-valued ``.m50`` keyword repeated in its scope (the file, a phase, an
-atom type), a repeated ``autkeys``, and a second REFINE section, since no page
-of either manual says which of two such statements Jana uses.
+atom type), a repeated ``autkeys``, a second REFINE section, two phases of one
+name and two cell sections for one phase, since no page of either manual says
+which of two such statements Jana uses.
 """
 
 from __future__ import annotations
 
 import math
+import operator
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -230,7 +245,7 @@ class JanaPhase:
     space_group: str | None = None
     space_group_number: int | None = None
     crystal_system: int | None = None
-    lattice: str = "P"
+    lattice: str | None = None
     lattvec: list[tuple[float, float, float]] = field(default_factory=list)
     centro: bool = False
     symmetry: list[str] = field(default_factory=list)  # x1/x2/x3 read as x/y/z
@@ -313,6 +328,8 @@ def resolve_set(path: str | Path) -> dict[str, Path]:
     single-crystal project, which is not this reader's (WP-1314 non-goals).
     """
     p = Path(path)
+    if not p.name:
+        raise JanaError(f"{str(path)!r} names no file")
     stem = p.with_suffix("") if p.suffix.lower() in SUFFIXES else p
     found = {s: _sibling(stem.with_name(stem.name + s), s) for s in SUFFIXES}
     missing = [s for s in SUFFIXES if found[s] is None]
@@ -326,18 +343,31 @@ def resolve_set(path: str | Path) -> dict[str, Path]:
 
 def _lines(path: Path) -> list[str]:
     try:
-        return path.read_text(encoding="utf-8", errors="replace").splitlines()
+        raw = path.read_bytes()
     except OSError as exc:
         raise JanaError(f"{path}: cannot be read ({exc})") from exc
+    if b"\0" in raw:
+        raise JanaError(f"{path}: holds NUL bytes, so it is a binary file or "
+                        f"UTF-16 text; a Jana file is plain 8-bit text")
+    # a byte-order mark and DOS's end-of-file mark (Ctrl-Z) are not content
+    return raw.decode("utf-8-sig", errors="replace").rstrip("\x1a").splitlines()
 
 
 # ------------------------------------------------------------- numbers
 
 def _float(text: str) -> float:
+    if "_" in text:  # Python's own digit separator, which no manual describes
+        raise ValueError(text)
     value = float(text.replace("D", "E").replace("d", "e"))
     if not math.isfinite(value):
         raise ValueError(text)
     return value
+
+
+def _int(text: str) -> int:
+    if "_" in text:
+        raise ValueError(text)
+    return int(text)
 
 
 def _values(text: str, *, where: str) -> list[float]:
@@ -384,10 +414,14 @@ def _keyed_line(line: str, *, where: str, n_keys: int | None = None) -> Keyed:
             f"{where}: {len(values)} value(s) but "
             f"{'no' if not tail else len(tail)} refinement key(s) on "
             f"{line.strip()!r}; this line takes {want}")
-    return Keyed(values, [c != "0" for c in tail])
+    if set(tail) - {"0", "1"}:
+        raise JanaError(
+            f"{where}: refinement key string {tail!r} on {line.strip()!r}; a "
+            f"key is 1 (refined) or 0 (fixed) (M98 p. 97)")
+    return Keyed(values, [c == "1" for c in tail])
 
 
-def _halves(text: str) -> list[float]:
+def _halves(text: str, *, where: str) -> list[float]:
     """Half a unit in the last printed digit of each number on ``text``.
 
     Read off the token itself, as ``cif._printed_half`` does for a CIF value,
@@ -395,13 +429,17 @@ def _halves(text: str) -> list[float]:
     for any value within 5e-7, ``0.0123`` within 5e-5, ``1.5E-3`` within
     5e-5 (the exponent scales it).
     """
-    from decimal import Decimal
+    from decimal import Decimal, DecimalException
 
     from ...crystallography.cif import _printed_half
 
-    return [float(_printed_half(Decimal(m.group().replace("D", "E")
-                                        .replace("d", "e"))))
-            for m in _NUMBER.finditer(text)]
+    try:
+        return [float(_printed_half(Decimal(m.group().replace("D", "E")
+                                            .replace("d", "e"))))
+                for m in _NUMBER.finditer(text)]
+    except DecimalException as exc:
+        raise JanaError(f"{where}: an exponent out of range on "
+                        f"{text.strip()!r}") from exc
 
 
 def _numbers(text: str, *, where: str) -> list[float]:
@@ -505,6 +543,12 @@ def _read_m50(lines: list[str], model: JanaModel, where: str) -> None:
                 raise JanaError(f"{here}: {key!r} has an unreadable value "
                                 f"{arg!r}") from exc
     phases.append(phase)
+    phase_names = [p.name for p in phases if p.name]
+    for name in phase_names:
+        if phase_names.count(name) > 1:
+            raise JanaError(f"{where}: {phase_names.count(name)} phases are named "
+                            f"{name!r}; the .m41's blocks are matched by name, so "
+                            f"which block is whose is not stated")
     model.phases = phases
     _read_control_sections(lines[end + 1:], model, where, first_line=end + 2)
 
@@ -517,7 +561,7 @@ def _apply(key: str, arg: str, phase: JanaPhase, phases: list[JanaPhase],
     elif key == "lambda":
         model.wavelength = abs(_float(arg))  # M98 p. 81: a negative is flipped
     elif key == "radtype":
-        model.radtype = int(arg)
+        model.radtype = _int(arg)
     elif key == "phase":
         if explicit:
             phases.append(phase)
@@ -535,9 +579,12 @@ def _apply(key: str, arg: str, phase: JanaPhase, phases: list[JanaPhase],
         if "(" in nums[0]:
             raise JanaError(f"spgroup {nums[0]!r} is a superspace group: a "
                             f"modulated structure, refused by name")
+        if "'" in nums[0] or "_" in nums[0]:
+            raise JanaError(f"spgroup {nums[0]!r} is a magnetic space-group "
+                            f"symbol: a magnetic phase, refused by name")
         phase.space_group = nums[0]
-        phase.space_group_number = int(nums[1])
-        phase.crystal_system = int(nums[2])
+        phase.space_group_number = _int(nums[1])
+        phase.crystal_system = _int(nums[2])
     elif key == "lattice":
         phase.lattice = arg.upper()
     elif key == "lattvec":
@@ -551,9 +598,9 @@ def _apply(key: str, arg: str, phase: JanaPhase, phases: list[JanaPhase],
         phase.symmetry.append(",".join(
             t.lower().replace("x1", "x").replace("x2", "y").replace("x3", "z")
             for t in nums))
-    elif key == "ndim" and int(arg) != 3:
+    elif key == "ndim" and _int(arg) != 3:
         raise JanaError(f"ndim {arg} is a modulated structure, refused by name")
-    elif key == "ncomp" and int(arg) != 1:
+    elif key == "ncomp" and _int(arg) != 1:
         raise JanaError(f"ncomp {arg} is a composite structure, refused by name")
     elif key == "atom":
         phase.atom_types.append(JanaAtomType(arg))
@@ -573,12 +620,16 @@ def _read_control_sections(lines: list[str], model: JanaModel, where: str, *,
                            first_line: int = 1) -> None:
     """Part II: one section per program, each closed by ``end`` (M98 p. 79).
 
-    Only REFINE's ``autkeys`` and its constraint commands are read.  A second
+    Only REFINE's ``autkeys`` and its constraint commands are read, wherever
+    they stand on their line.  A section left open, one opened inside another
+    and an ``end`` that closes none are refused: where REFINE starts or stops
+    is then not stated, and its constraints could be lost in silence.  A second
     REFINE section, and a second ``autkeys``, are refused: neither manual says
     which of the two Jana uses.  A repeated section of another program is
     skipped, as every other program's section is, so nothing read changes.
     """
     current: str | None = None
+    opened = first_line
     autkeys_line: int | None = None
     for n, raw in enumerate(lines, start=first_line):
         text = raw.split("!")[0].strip()
@@ -587,7 +638,10 @@ def _read_control_sections(lines: list[str], model: JanaModel, where: str, *,
         tokens = text.split()
         head = tokens[0].lower()
         if current is None:
-            current = head
+            if head == "end":
+                raise JanaError(f"{where} line {n}: an 'end' that closes no "
+                                f"program section")
+            current, opened = head, n
             if _names(head, "refine") and any(_names(s, "refine")
                                               for s in model.sections):
                 raise JanaError(
@@ -607,6 +661,10 @@ def _read_control_sections(lines: list[str], model: JanaModel, where: str, *,
         if head == "end":
             current = None
             continue
+        if head == "refine":
+            raise JanaError(f"{where} line {n}: a REFINE section starts inside "
+                            f"the section opened at line {opened}, which has no "
+                            f"'end'")
         if not _names(current, "refine"):
             continue
         for j, token in enumerate(tokens):
@@ -619,12 +677,32 @@ def _read_control_sections(lines: list[str], model: JanaModel, where: str, *,
                         f"so neither is picked")
                 autkeys_line = n
                 try:
-                    model.autkeys = int(tokens[j + 1])
+                    model.autkeys = _int(tokens[j + 1])
                 except ValueError as exc:
-                    raise JanaError(f"{where}: autkeys {tokens[j + 1]!r} is not "
+                    raise JanaError(f"{where} line {n}: autkeys {tokens[j + 1]!r} is not "
                                     f"an integer") from exc
-        if any(_names(head, c) for c in CONSTRAINT_COMMANDS):
+        if _states_constraint(text):
             model.constraints.append(text)
+    if current is not None:
+        raise JanaError(f"{where}: the program section opened at line {opened} "
+                        f"has no 'end', so the file is cut short")
+
+
+def _states_constraint(text: str) -> bool:
+    """``text`` holds one of :data:`CONSTRAINT_COMMANDS`, whole, extended or cut.
+
+    A command may follow another on its line and may be run into its colon
+    (``equation:x[O1]=x[O2]``).  Two letters are taken as an abbreviation only
+    where a line starts, since an argument may be an element (``Re``); reporting
+    a line that is no constraint costs a reader one look, and missing one costs
+    them the constraint.
+    """
+    for j, token in enumerate(re.split(r"[\s:]+", text.lower())):
+        for word in CONSTRAINT_COMMANDS:
+            if token.startswith(word) or (word.startswith(token)
+                                          and len(token) >= (3 if j else 2)):
+                return True
+    return False
 
 
 def _names(token: str, word: str) -> bool:
@@ -636,7 +714,7 @@ def _names(token: str, word: str) -> bool:
 
 def _ints(line: str, *, where: str) -> list[int]:
     try:
-        return [int(t) for t in line.split()]
+        return [_int(t) for t in line.split()]
     except ValueError as exc:
         raise JanaError(f"{where}: expected integers, got {line.strip()!r}") from exc
 
@@ -696,11 +774,24 @@ def _read_m40(lines: list[str], model: JanaModel, where: str) -> None:
             atoms.append(_atom(first, take()[1], where=f"{where} line {n}"))
         model.atoms.append(atoms)
     # what follows the declared atoms is the s.u. block (M98 pp. 93-94),
-    # whose separator no document shows: counted, and named at build
+    # whose separator no document shows: counted, and named at build.  A line
+    # there laid out as an atom the header does not count is an atom, not an s.u.
+    declared = {a.label for atoms in model.atoms for a in atoms}
+    for n, line in rows[pos:]:
+        match = _ATOM_HEAD.match(line)
+        if (match and match.group(1) not in declared
+                and len(_NUMBER.findall(match.group(4))) >= 4):
+            raise JanaError(
+                f"{where} line {n}: atom {match.group(1)!r} follows the "
+                f"{sum(counts)} atom(s) the header counts, so the header and the "
+                f"atom list disagree")
     model.m40_trailing = len(rows) - pos
 
 
-_ATOM_HEAD = re.compile(r"\s*(\S+)\s+(-?\d+)\s+(-?\d+)(.*)$")
+#: Label, atom-type index, displacement type, then the numbers.  The blank after
+#: the type keeps a missing column from splitting ``1.000000`` into type 1 and
+#: an ``ai`` of .000000.
+_ATOM_HEAD = re.compile(r"\s*(\S+)\s+(-?\d+)\s+(-?\d+)(?=\s|$)(.*)$")
 
 
 def _atom(first: str, second: str, *, where: str) -> JanaAtom:
@@ -729,12 +820,17 @@ def _atom(first: str, second: str, *, where: str) -> JanaAtom:
                             f"waves or special functions ({' '.join(tail)}), "
                             f"refused by name")
     ai, x, y, z = _values(rest[:values[3].end()], where=where)
-    ai_half = _halves(rest[:values[3].end()])[0]
+    ai_half = _halves(rest[:values[3].end()], where=where)[0]
     adp = _keyed_line(second, where=f"{where} (+1)", n_keys=10)
-    adp_half = _halves(second)
+    adp_half = _halves(second, where=f"{where} (+1)")
     if len(adp.values) != 6:
         raise JanaError(f"{where}: atom {label!r}: the displacement line holds "
                         f"U11..U23 (M98 p. 118), not {len(adp.values)} values")
+    if ttype_i == 1 and (any(adp.values[1:]) or any(adp.keys[5:])):
+        raise JanaError(
+            f"{where}: atom {label!r} is isotropic (displacement type 1) but its "
+            f"displacement line states values or keys for U22..U23: "
+            f"{second.strip()!r}")
     return JanaAtom(label=label, type_index=int(ctype), adp_type=ttype_i, ai=ai,
                     xyz=(x, y, z), adp=tuple(adp.values), keys=tuple(adp.keys),
                     ai_half=ai_half, adp_half=tuple(adp_half))
@@ -769,6 +865,10 @@ def _read_m41(lines: list[str], model: JanaModel, where: str) -> None:
             raise JanaError(f"{where} line {n}: values before any '#' section "
                             f"title: {text.strip()!r}")
         keyed = _keyed_line(text, where=f"{where} line {n}")
+        if _title_key(title) == CELL_TITLE and any(
+                _title_key(t) == CELL_TITLE and t != title for t in target):
+            raise JanaError(f"{where} line {n}: a second cell section, {title!r}, "
+                            f"for one phase; which of the two holds is not stated")
         if title in target:
             target[title].values.extend(keyed.values)
             target[title].keys.extend(keyed.keys)
@@ -783,7 +883,8 @@ def read_jana(path: str | Path, *,
     """Read a Jana ``.m50``/``.m40``/``.m41`` set into a :class:`JanaModel`.
 
     ``path`` is any of the three files or their common stem.  Every refusal
-    raises :class:`JanaError` naming the file and line.  ``diagnostics``, when
+    raises :class:`JanaError` naming the file, and the line where one line is at
+    fault.  ``diagnostics``, when
     given, receives what the set states that the model does not carry.
     """
     files = resolve_set(path)
@@ -815,6 +916,19 @@ def read_jana(path: str | Path, *,
         raise JanaError(
             f"{files['.m41']}: phase blocks {m41_names} do not name the "
             f"phases {m50_names} of {files['.m50']}")
+    if model.m41_phases and not (all(m50_names) and all(m41_names)):
+        # matched by position, which two names at one position can contradict
+        for i, (a, b) in enumerate(zip(m50_names, m41_names)):
+            if a and b and a != b:
+                raise JanaError(
+                    f"{files['.m41']}: phase block {i + 1} is named {b!r}, but "
+                    f"phase {i + 1} of {files['.m50']} is {a!r}; not every phase "
+                    f"is named, so the blocks cannot be matched by name")
+    if len(model.phases) > 1 and any(_title_key(t) == CELL_TITLE
+                                     for t in model.m41_common):
+        raise JanaError(f"{files['.m41']}: a cell section stands before the first "
+                        f"'### phase' line of a {len(model.phases)}-phase set, so "
+                        f"which phase it belongs to is not stated")
     if diagnostics is not None:
         _report(model, diagnostics)
     return model
@@ -848,12 +962,14 @@ def _report(model: JanaModel, diagnostics: list[Diagnostic]) -> None:
                      f"{'; '.join(model.constraints)}")))
 
 
-#: The ``.m41`` sections :func:`to_structure` reads; any other is on the model only.
-M41_READ = ("Cell parameters",)
+#: The one ``.m41`` section :func:`to_structure` reads, as :func:`_title_key`
+#: spells it; any other is on the model only.
+CELL_TITLE = "cell parameters"
 
 
 def _title_key(title: str) -> str:
-    return title.split(" - ")[0].strip()
+    """A section title without its list of parameters, whatever its case."""
+    return " ".join(re.split(r"\s-|:", title)[0].lower().split())
 
 
 # ------------------------------------------------------------- converting
@@ -862,12 +978,20 @@ def _operators(phase: JanaPhase) -> list[str]:
     """The full group: listed operators x centring x (inversion if centro)."""
     import gemmi
 
-    if phase.lattice == "X":
+    lattice = phase.lattice
+    if lattice is None:
+        # an unstated centring reads as none only where a stated number can
+        # contradict it: NaCl's operators alone are Pm-3m
+        if not phase.space_group_number:
+            raise JanaError("states neither its lattice letter nor a space-group "
+                            "number, so its centring is not established")
+        lattice = "P"
+    if lattice == "X":
         centring = [(0.0, 0.0, 0.0)] + list(phase.lattvec)
-    elif phase.lattice in _CENTRING:
-        centring = _CENTRING[phase.lattice] + list(phase.lattvec)
+    elif lattice in _CENTRING:
+        centring = _CENTRING[lattice] + list(phase.lattvec)
     else:
-        raise JanaError(f"lattice {phase.lattice!r} is not a centring letter")
+        raise JanaError(f"lattice {lattice!r} is not a centring letter")
     if not phase.symmetry:
         raise JanaError("states no symmetry operator, not even x y z")
     listed = [gemmi.Op(t) for t in phase.symmetry]
@@ -933,6 +1057,12 @@ def _tensor_within_print(sg, xyz, u: tuple[float, ...], halves: tuple[float, ...
     return tuple(float(t) for t in target), names
 
 
+def _keyed_rows(basis, keys: tuple[bool, ...]) -> list[bool]:
+    """Which rows of a site's basis move a component that carries a key."""
+    return [any(abs(float(c)) > 1e-12 and k for c, k in zip(row, keys, strict=True))
+            for row in basis]
+
+
 def held_directions(basis, keys: tuple[bool, ...],
                     names: tuple[str, ...]) -> list[tuple[int, str]]:
     """The site's allowed directions its keys leave without one, where they free others.
@@ -951,12 +1081,12 @@ def held_directions(basis, keys: tuple[bool, ...],
     (``"z"``, ``"U11/U22/U12"``); an empty list when no key is set, when
     every direction is keyed, or when the site allows none.
     """
-    rows = [[abs(float(c)) > 1e-12 for c in row] for row in basis]
-    keyed = [any(m and k for m, k in zip(row, keys, strict=True)) for row in rows]
+    keyed = _keyed_rows(basis, keys)
     if not any(keyed) or all(keyed):
         return []
-    return [(i, "/".join(n for n, m in zip(names, row, strict=True) if m))
-            for i, (row, k) in enumerate(zip(rows, keyed, strict=True)) if not k]
+    return [(i, "/".join(n for n, c in zip(names, row, strict=True)
+                         if abs(float(c)) > 1e-12))
+            for i, (row, k) in enumerate(zip(basis, keyed, strict=True)) if not k]
 
 
 def to_structure(model: JanaModel, *, phase: int | str | None = None,
@@ -984,7 +1114,13 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
     anisotropic block; a key set narrower than the directions the site allows
     is merged to all of them and said (``JANA_REFINE_KEY_MERGED``).  The
     cell's keys come from the ``.m41`` phase block, whose cell is the refined
-    one; without a ``.m41`` the ``.m50`` cell is taken and held.
+    one, a key on a tied length or angle (b of a cubic cell) freeing the one it
+    follows; where the ``.m41`` states no cell for the phase, the ``.m50`` cell is
+    taken and held (``JANA_NOT_CARRIED``).
+
+    A nonzero overall temperature factor, a nonzero ``sgshift``, an atom type
+    with no form factor here and a symbol whose group is not the operators' are
+    refused, naming what is stated.
     """
     import gemmi
     import numpy as np
@@ -992,8 +1128,13 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
     import rietx as rx
 
     from ...crystallography.adp import u_equivalent
-    from ...crystallography.symmetry import site_orbit
-    from ...crystallography.twins import merge_site_twins
+    from ...crystallography.scattering import normalize_species
+    from ...crystallography.symmetry import cell_constraints, site_orbit
+    from ...crystallography.twins import (
+        labels_renamed,
+        merge_site_twins,
+        renamed_labels,
+    )
     from ...crystallography.wyckoff import (
         adp_basis,
         coordinate_basis,
@@ -1015,7 +1156,13 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
             raise JanaError(f"{named}: no phase {phase!r} (phases: {names})")
         index = names.index(phase)
     else:
-        index = phase
+        try:
+            if isinstance(phase, bool):
+                raise TypeError(phase)
+            index = operator.index(phase)
+        except TypeError as exc:
+            raise JanaError(f"{named}: phase={phase!r} is neither a phase's name "
+                            f"nor its index ({names})") from exc
         if not 0 <= index < len(model.phases):
             raise JanaError(f"{named}: phase {index} out of range ({names})")
     chosen = model.phases[index]
@@ -1037,6 +1184,27 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
                         f"{chosen.space_group_number} ({chosen.space_group}) "
                         f"but its operators are {sg.xhm()} (No. {sg.number})")
 
+    symbol = gemmi.find_spacegroup_by_name(chosen.space_group or "")
+    if symbol is not None and symbol.number != sg.number:
+        raise JanaError(f"{named}: phase {label!r} states the symbol "
+                        f"{chosen.space_group!r} (No. {symbol.number}) but its "
+                        f"operators are {sg.xhm()} (No. {sg.number})")
+    if model.overall_temperature:
+        raise JanaError(
+            f"{model.files['.m40']}: a nonzero overall temperature factor "
+            f"({model.overall_temperature:g}); this reader has no page saying how "
+            f"it combines with the atoms' own displacement parameters, so no "
+            f"atom's U is established. The value is on the model")
+    for atom in model.atoms[index]:
+        species = chosen.atom_types[atom.type_index - 1].symbol
+        try:
+            normalize_species(species)
+        except KeyError as exc:
+            raise JanaError(
+                f"{named}: phase {label!r}: atom type {species!r} is not an "
+                f"element or ion this build has a form factor for (an ion is "
+                f"written as in 'Ba2+' or 'O2-')") from exc
+
     if chosen.sgshift is not None and any(abs(v) > 1e-9 for v in chosen.sgshift):
         raise JanaError(
             f"{named}: phase {label!r} states a nonzero origin shift "
@@ -1051,14 +1219,20 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
     m41 = (_m41_block(model, index).sections if model.m41_phases
            else model.m41_common if len(model.phases) == 1 else {})
     cell_section = next((v for k, v in m41.items()
-                         if _title_key(k) == "Cell parameters"), None)
+                         if _title_key(k) == CELL_TITLE), None)
     not_carried: list[str] = []
     if cell_section is not None:
         if len(cell_section.values) != 6:
             raise JanaError(f"{model.files['.m41']}: phase {label!r}: the cell "
                             f"section holds {len(cell_section.values)} values, "
                             f"not six")
-        cell, cell_vary = cell_section.values, cell_section.keys
+        cell, cell_vary = cell_section.values, list(cell_section.keys)
+        # the table frees a tied length or angle through the one it follows, so
+        # a key on any member of the tie is that one's (Jana may key b alone)
+        cell_names = ("a", "b", "c", "alpha", "beta", "gamma")
+        for tied, source in cell_constraints(sg).ties.items():
+            if cell_vary[cell_names.index(tied)]:
+                cell_vary[cell_names.index(source)] = True
     elif chosen.cell is not None and len(chosen.cell) == 6:
         cell, cell_vary = list(chosen.cell), [False] * 6
         not_carried.append("the .m41 states no cell for this phase, so the "
@@ -1066,17 +1240,24 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
     else:
         raise JanaError(f"{named}: phase {label!r} states no cell")
 
+    if model.extinction and any(model.extinction.values + model.extinction.keys):
+        not_carried.append(f"the .m40's extinction parameters "
+                           f"{model.extinction.values}")
+
     general = len(list(sg.operations()))
-    sites, frozen, snapped, moved = [], [], [], []
-    merged: list[tuple[str, str, list[tuple[int, str]]]] = []  # (label, "xyz"/"uij", held)
-    for atom in model.atoms[index]:
+    # by index throughout: a Jana file may repeat a label
+    sites, frozen, snapped = [], [], []
+    moved: list[tuple[int, list[str]]] = []
+    merged: list[tuple[int, str, list[tuple[int, str]]]] = []  # (atom, "xyz"/"uij", held)
+    for i, atom in enumerate(model.atoms[index]):
         xyz = np.array(atom.xyz, dtype=float)
         orbit = site_orbit(sg, xyz)
         # M98 p. 116: ai is the occupancy over the site's symmetry order, and
         # the token's own last digit bounds ai, so the occupancy is known to
         # that half-unit times the order: a full site within it reads as
         # full, and one past it is more than full, which is another
-        # program's convention
+        # program's convention.  A printed zero is an absent atom, exact, as
+        # a printed zero U^ij is
         order = general / orbit.multiplicity
         occupancy = atom.ai * order
         printed = atom.ai_half * order + 1e-12
@@ -1086,29 +1267,40 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
                 f"{atom.ai} on a site of symmetry order {order:g}, an "
                 f"occupancy of {occupancy:g}; Jana's ai of a special position "
                 f"is the occupancy over that order (M98 p. 116)")
-        if occupancy != 1.0 and abs(occupancy - 1.0) <= printed:
-            snapped.append(atom.label)
+        if atom.ai != 0.0 and occupancy != 1.0 and abs(occupancy - 1.0) <= printed:
+            snapped.append(i)
             occupancy = 1.0
         # one flag for the three coordinates, freeing what symmetry permits,
         # as GSAS's X flag does: ParameterTable frees a site's DOFs together,
         # so a key set narrower than the site's allowed directions is merged
-        keys_xyz = atom.keys[1:4]
-        vary_xyz = any(keys_xyz)
-        # the table's own call, so each row index is its dof.k by construction
-        directions = coordinate_basis(stabilizer_rotations(sg, xyz))
-        if vary_xyz and len(directions) == 0:
-            frozen.append(atom.label)
-            vary_xyz = False
+        # to all of them.  A key on a component the symmetry fixes (z on 4g of
+        # Pbam) names no direction, so alone it frees none
+        rotations = stabilizer_rotations(sg, xyz)
+        vary_xyz = any(_keyed_rows(coordinate_basis(rotations), atom.keys[1:4]))
+        if any(atom.keys[1:4]) and not vary_xyz:
+            frozen.append(i)
         u = atom.adp
+        vary_aniso = False
         if atom.adp_type == 2:
             u, components = _tensor_within_print(sg, xyz, u, atom.adp_half)
             if components:
-                moved.append((atom.label, components))
+                moved.append((i, components))
+            try:
+                vary_aniso = any(_keyed_rows(adp_basis(rotations), atom.keys[4:10]))
+            except ValueError:
+                vary_aniso = any(atom.keys[4:10])  # the table refuses the site
         sites.append(dict(
             atom=atom, species=chosen.atom_types[atom.type_index - 1].symbol,
             occupancy=occupancy, vary_xyz=vary_xyz, u=u,
             aniso=u if atom.adp_type == 2 else None,
-            vary_aniso=any(atom.keys[4:10])))
+            vary_aniso=vary_aniso))
+    # Jana repeats a label, or writes one that is no path segment, legally, and
+    # nothing read here names an atom by label again (WP-2140)
+    renames = renamed_labels([a.label for a in model.atoms[index]],
+                             [s["species"] for s in sites])
+    labels = [a.label for a in model.atoms[index]]
+    for i, _, new in renames:
+        labels[i] = new
 
     # Every schema object is built here, inside one guard, and so is the
     # ParameterTable, whose symmetry refusals (a cell angle against its
@@ -1129,7 +1321,7 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
                 for i, (n, v, f) in enumerate(zip(
                     ("a", "b", "c", "alpha", "beta", "gamma"), cell, cell_vary))}),
             atoms=[rx.Atom(
-                label=s["atom"].label, species=s["species"],
+                label=name, species=s["species"],
                 x=rx.Parameter(value=s["atom"].xyz[0], vary=s["vary_xyz"]),
                 y=rx.Parameter(value=s["atom"].xyz[1], vary=s["vary_xyz"]),
                 z=rx.Parameter(value=s["atom"].xyz[2], vary=s["vary_xyz"]),
@@ -1139,7 +1331,7 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
                                   vary=s["aniso"] is None and s["atom"].keys[4]),
                 aniso=(None if s["aniso"] is None else
                        rx.AnisoU.from_values(s["aniso"], vary=s["vary_aniso"])))
-                for s in sites],
+                for name, s in zip(labels, sites, strict=True)],
             scale=rx.Parameter(value=1e-3, min=0.0))])
         ParameterTable(structure, Instrument.constant_wavelength_neutron(1.0))
     except ValueError as exc:
@@ -1153,12 +1345,18 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
     # a site onto a special position, which renumbers its ``dof.k`` and drops
     # the directions the position fixes; a path named before it could be one the
     # table lacks.  It keeps the atoms in order, one for one.
-    for atom, built in zip(model.atoms[index], structure.phases[0].atoms, strict=True):
+    for i, (atom, built) in enumerate(zip(model.atoms[index],
+                                          structure.phases[0].atoms, strict=True)):
         final = np.array([built.x.value, built.y.value, built.z.value], dtype=float)
-        held = held_directions(coordinate_basis(stabilizer_rotations(sg, final)),
-                               atom.keys[1:4], ("x", "y", "z"))
+        directions = coordinate_basis(stabilizer_rotations(sg, final))
+        if built.x.vary and not any(_keyed_rows(directions, atom.keys[1:4])):
+            # its only keys were on what the position it moved to fixes
+            for name in ("x", "y", "z"):
+                getattr(built, name).vary = False
+            frozen.append(i)
+        held = held_directions(directions, atom.keys[1:4], ("x", "y", "z"))
         if held:
-            merged.append((atom.label, "xyz", held))
+            merged.append((i, "xyz", held))
         if atom.adp_type == 2:
             try:
                 tensor = adp_basis(stabilizer_rotations(sg, final))
@@ -1166,21 +1364,26 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
                 tensor = []
             held = held_directions(tensor, atom.keys[4:10], U_LABELS)
             if held:
-                merged.append((atom.label, "uij", held))
+                merged.append((i, "uij", held))
     if diagnostics is not None:
-        _report_build(model, chosen, label, sites, diagnostics, not_carried=not_carried,
+        if renames:
+            diagnostics.append(labels_renamed(named, label, renames))
+        _report_build(model, chosen, label, labels, diagnostics, not_carried=not_carried,
                       frozen=frozen, merged=merged, snapped=snapped, moved=moved,
                       polar=len(floating_origin_basis(sg)) > 0)
     return structure
 
 
-def _report_build(model: JanaModel, chosen: JanaPhase, label: str, sites: list[dict],
+def _report_build(model: JanaModel, chosen: JanaPhase, label: str, labels: list[str],
                   diagnostics: list[Diagnostic], *, not_carried: list[str],
-                  frozen: list[str],
-                  merged: list[tuple[str, str, list[tuple[int, str]]]],
-                  snapped: list[str], moved: list[tuple[str, list[str]]],
+                  frozen: list[int],
+                  merged: list[tuple[int, str, list[tuple[int, str]]]],
+                  snapped: list[int], moved: list[tuple[int, list[str]]],
                   polar: bool) -> None:
     """What a build did, one code per kind (as the ``.EXP`` and ``.gpx`` readers split it).
+
+    ``labels`` are the built atoms' own, and every other list names an atom by
+    its index in them.
 
     An action that moves what the Jana run held is a warning of its own
     (``JANA_REFINE_KEY_MERGED``); keys on fully fixed sites, the seeded scale
@@ -1189,16 +1392,15 @@ def _report_build(model: JanaModel, chosen: JanaPhase, label: str, sites: list[d
     only when one is left.
     """
     named = model.path
-    labels = [s["atom"].label for s in sites]
 
-    def at(atom: str, field: str) -> str:
-        return f"phases.0.atoms.{labels.index(atom)}.{field}"
+    def at(atom: int, field: str) -> str:
+        return f"phases.0.atoms.{atom}.{field}"
 
     if merged:
-        def path(atom: str, kind: str, k: int) -> str:
+        def path(atom: int, kind: str, k: int) -> str:
             return at(atom, f"dof.{k}" if kind == "xyz" else f"adp.{k}")
 
-        parts = [f"{atom} {'coordinates' if kind == 'xyz' else 'U^ij'}: "
+        parts = [f"{labels[atom]} {'coordinates' if kind == 'xyz' else 'U^ij'}: "
                  + ", ".join(f"{name} ({path(atom, kind, k)})" for k, name in held)
                  for atom, kind, held in merged]
         where = [path(atom, kind, k) for atom, kind, held in merged for k, _ in held]
@@ -1222,26 +1424,28 @@ def _report_build(model: JanaModel, chosen: JanaPhase, label: str, sites: list[d
     if frozen:
         diagnostics.append(Diagnostic(
             level="info", code="JANA_COORDINATES_SYMMETRY_FIXED",
-            message=(f"{named}: phase {label!r}: {len(frozen)} site(s) carry "
-                     f"coordinate keys but sit on fully fixed special positions "
-                     f"({', '.join(frozen)}), so their coordinates are held."),
+            message=(f"{named}: phase {label!r}: the coordinate keys of "
+                     f"{', '.join(labels[i] for i in frozen)} are only on "
+                     f"coordinates the site's symmetry fixes, so they free "
+                     f"nothing and the coordinates are held."),
             where=[at(atom, "x") for atom in frozen]))
     if snapped or moved:
         repairs = []
         if snapped:
-            repairs.append(f"ai of {', '.join(snapped)} read as fully occupied")
+            repairs.append(f"ai of {', '.join(labels[i] for i in snapped)} read as "
+                           f"fully occupied")
         if moved:
             repairs.append(
-                "U^ij of " + ", ".join(f"{n} ({', '.join(c.upper() for c in cs)})"
-                                       for n, cs in moved)
+                "U^ij of " + ", ".join(f"{labels[i]} ({', '.join(c.upper() for c in cs)})"
+                                       for i, cs in moved)
                 + " moved onto the form the site's symmetry allows")
         diagnostics.append(Diagnostic(
             level="info", code="JANA_PRINTED_DIGIT_REPAIRED",
             message=(f"{named}: phase {label!r}: within half a unit of each "
                      f"value's own last printed digit, " + "; ".join(repairs)
                      + "."),
-            where=([at(n, "occ") for n in snapped]
-                   + [at(n, f"aniso.{c}") for n, cs in moved for c in cs])))
+            where=([at(i, "occ") for i in snapped]
+                   + [at(i, f"aniso.{c}") for i, cs in moved for c in cs])))
     # f' and f'' are written for nearly every atom type and change nothing
     # rietx computes, so only the two that replace a scattering factor are said
     stated = sorted({k for t in chosen.atom_types for k in t.values
