@@ -2296,9 +2296,9 @@ ROWS: tuple[Row, ...] = (
                   "row served is the ground configuration (Cowan 1981 Table 4-3; NIST ASD for "
                   "Ir+), and the message names each other configuration with its largest "
                   "<j0> difference over s = 0-1.5 (0.021 to 0.071). Which configuration a "
-                  "site holds depends on its chemistry, a fact outside the pattern. Ruled by "
-                  "the magnetic-path owner on #1824 (2026-12-01, D93 item 2: explicit labels "
-                  "served as stated, with a warning; precedent neutral Nb, Sc). At the fit "
+                  "site holds depends on its chemistry, a fact outside the pattern. Explicit "
+                  "labels are served as stated, with a warning (the magnetic-path owner's "
+                  "ruling on #1824, 2026-12-01; precedent neutral Nb, Sc). At the fit "
                   "(refine._configuration_assumed_diagnostics; "
                   "tests/test_magnetic_form_factor_5d.py)")),
     Row("MAGNETIC_SITE_CHARGE_NOT_STATED", "code", tier=1, ambiguity=1, response="info",
