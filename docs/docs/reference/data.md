@@ -232,8 +232,8 @@ An intensity is the area of the peak before the incident spectrum and the channe
 The intensities, their esds and the merged groups are on the history node, in `RefinementState.reflections`.
 
 A reflection centred outside the fitted flight times is fitted on the part of its peak that reaches the data.
-Where that part does not fix the intensity to better than 30 %, the reflection is left out of the list and [`PAWLEY_OFF_DATA_UNDETERMINED`](diagnostics-refinement.md#pawley_off_data_undetermined) names it.
-The fitted curve includes its tail; `replay` draws without it, so a replayed χ² can be higher.
+It is in the list with its value and esd, and [`PAWLEY_OFF_DATA_UNDETERMINED`](diagnostics-refinement.md#pawley_off_data_undetermined) names every such reflection.
+The value rests on the peak's tail, so its esd does not cover an error in the peak shape.
 
 Two cautions follow from the free intensities.
 Where the lines leave no gap between them, usually at short d, nothing separates the background from the intensities: draw `RefinementResult.y_background` and raise the lower limit if it dives below the data.

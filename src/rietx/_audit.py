@@ -2839,39 +2839,46 @@ ROWS: tuple[Row, ...] = (
                   "(model.forward.PAWLEY_OFF_DATA_SCALE_FLOOR, tier 3) shapes the ridge and "
                   "decides nothing here")),
     Row("PAWLEY_OFF_DATA_UNDETERMINED", "code", tier=3, ambiguity=3,
-        evidence=("statistic: esd over |value| of a time-of-flight bank's Pawley intensity whose "
-                  "peak is centred outside the fitted flight times.  Threshold: "
-                  "PAWLEY_UNRESOLVED_REL (0.3), a number picked for the overlap groups and "
-                  "reused; it was not varied for them either.  It sets what is listed, not what "
-                  "is accurate.  Action: the value is left out of ReflectionState and not "
-                  "carried to the next stage, and the message quotes it with its esd.  "
-                  "Synthetic bank (#1982): 576 planted lines past the edge (0.02-3 FWHM), both "
+        evidence=("It fires for every line of a time-of-flight bank's Pawley fit whose peak is "
+                  "centred outside the fitted flight times, whatever its esd.  Threshold: "
+                  "PAWLEY_UNRESOLVED_REL (0.3), the esd over |value| above which a value does "
+                  "not start the next stage; here it decides nothing else, neither what is "
+                  "listed nor what is named.  It was picked for the overlap groups and reused; it was "
+                  "not varied for them either.  Synthetic bank (#1982), where the peak shape is "
+                  "right by construction: 576 planted lines past the edge (0.02-3 FWHM), both "
                   "ends, spectrum flat, rising and falling 100x, two widths, height 0.05-5x the "
-                  "other lines, one and two stages; noise-free, every line in the list comes "
-                  "back within 1 esd; with counting noise, 5 of 964 reported lines over 3 esd, "
+                  "other lines, one and two stages; noise-free, every line under the cutoff "
+                  "comes back within 1 esd; with counting noise, 5 of 964 under it over 3 esd, "
                   "worst 3.3.  Counting noise, 1375 lines, one width, flat spectrum: no line "
                   "with a positive value off by more than 3 esd at any cutoff from 10 % to "
                   "none.  Real banks, Pawley fit of the full range against the same fit with "
                   "the range cut so that a known line's centre lies 0.1, 0.25, 0.5, 0.75 and 1 "
-                  "FWHM outside, at both ends, 4 lines at each end: SNS POWGEN Mn3O4 60 K "
-                  "(d > 1.0 A), ISIS HRPD Si backscattering and 90-degree banks, 120 cut "
-                  "lines.  Listed lines off by more than 3 combined esds, at cutoffs of 10, 30, "
-                  "50, 100 % and none: 0 of 34, 0 of 70, 0 of 87, 0 of 103, 0 of 117 (largest "
-                  "2.5).  At 30 %, 50 of the 120 are withheld and all 50 lie within 3 combined "
-                  "esds of their full-range value; 7 are weak (below the median line) and "
-                  "limited to within 3 times their in-range esd.  Three banks of two "
+                  "FWHM outside, at both ends.  SNS POWGEN Mn3O4 60 K (d > 1.0 A), 8 lines, 40 "
+                  "cuts: 20 values have an esd within 30 %, none more than 3 combined esds from "
+                  "its full-range value.  ISIS HRPD Si, backscattering and 90-degree banks, 13 "
+                  "lines, 70 cuts: 61 have an esd within 30 %, 11 of them (4 lines) more than 3 "
+                  "combined esds off, worst 6.0; within 10 %, 10 of 37; at any esd, 11 of 69, "
+                  "so a cutoff on the esd does not select them.  They are 9 to 40 % off with "
+                  "esds of 2 to 13 %.  The 9 over 30 % lie within 2 esds.  On an earlier fit of "
+                  "the same two banks with a poorer background the deviations were as large "
+                  "(median 13 and 17 % against 12 and 11 %) and none passed 3 esds, because the "
+                  "esds were 3.9 and 1.9 times larger (medians).  Three banks of two "
                   "facilities, one material each"),
-        grounds=("A value known to worse than about 3 esd is not listed as an answer.  The "
-                 "cutoff protects nobody from a wrong esd here (the esds were right at every "
-                 "setting); it decides what is printed as an answer.  The code does not say "
-                 "the line is unknown: a line that is absent or weak is withheld too, however "
-                 "well the data limit it, so the message gives the value and its esd.  "
-                 "Dissenter: a refiner who wants every value with its esd, as inside the "
-                 "range; the message has it.  A ridge was tried on the synthetic cells: it "
-                 "left 34 of 990 measured lines over 3 esd, worst 4.1, against 5 of 964 here"),
-        response="info",
-        responds=("Leave the named reflections out of any intensity list, and widen the fitted "
-                  "range if one is needed")),
+        grounds=("On HRPD Si the esds of lines centred outside the range were too small at "
+                 "every setting: such a value rests on the line's tail, so an error of the peak "
+                 "shape enters it and the esd does not include it.  No statistic of the fit "
+                 "says which values are wrong, so every line is listed with its value and esd, "
+                 "as inside the range, and every one is named.  Listing them all also makes a "
+                 "replay's curve the fit's.  A value whose esd is over 30 % can be any number, "
+                 "since nothing holds it, so the next stage starts it flat, as a first "
+                 "stage does.  Dissenter: a refiner whose peak shape is known to be right, for "
+                 "whom the warning is noise; and one who wants no such line listed, who can "
+                 "drop the named ones.  A ridge was tried on the synthetic cells: it left 34 of "
+                 "990 measured lines over 3 esd, worst 4.1, against 5 of 964 here"),
+        response="warning",
+        responds=("Quote a named reflection's intensity with the caution that its esd leaves "
+                  "out the peak shape, or leave it out, and widen the fitted range to measure a "
+                  "line whose esd is large")),
     Row("PAWLEY_OVERLAP_UNRESOLVED", "code"),
     Row("PEAK_ASYMMETRY_UNMODELLED", "code"),
     Row("PEAK_AXIAL_TAIL", "code"),
@@ -12075,7 +12082,8 @@ ROWS: tuple[Row, ...] = (
     Row("PAWLEY_OFF_DATA_RIDGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: the one input that measures them, a wider fitted range"),
     Row("PAWLEY_OFF_DATA_UNDETERMINED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence="arithmetic: the one input that measures them, a wider fitted range"),
+        evidence=("arithmetic: a wider fitted range is the one input that measures a line whose "
+                  "esd is large, and the suggestion is for that line alone")),
     Row("PAWLEY_OVERLAP_UNRESOLVED.suggestion", "suggestion", value=1),
     Row("PEAK_ASYMMETRY_UNMODELLED.suggestion", "suggestion", value=1),
     Row("PEAK_AXIAL_TAIL.suggestion", "suggestion", value=1),

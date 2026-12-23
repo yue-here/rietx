@@ -8,6 +8,8 @@ can: type-3 peaks, microstrain, counts per channel and an incident spectrum.
 
 from __future__ import annotations
 
+import importlib
+
 import numpy as np
 import pytest
 
@@ -384,10 +386,10 @@ def test_intensities_survive_the_history_and_carry_on(pawley_fit, data):
     phase = ref._model.phases[0]
     kept = dict(zip(map(tuple, phase.reflections.hkl.tolist()), phase.hkl_intensity, strict=True))
     np.testing.assert_array_equal(state.intensity, [kept[tuple(h)] for h in state.hkl])
-    # only lines off the data are ever left out, and these are the ones named
-    out = set(kept) - {tuple(h) for h in state.hkl}
-    off = {tuple(h) for h in phase.reflections.hkl[phase.off_data].tolist()}
-    assert out <= off and bool(out) == bool(withheld(result))
+    # every line is listed, those past the data included, and those are named
+    assert set(kept) == {tuple(h) for h in state.hkl}
+    off = [tuple(h) for h in phase.reflections.hkl[phase.off_data].tolist()]
+    assert off and all(any(str(h) in w for w in named(result)) for h in off)
     again = ref.fork() if hasattr(ref, "fork") else ref
     again.checkout(ref.history.head)
     more = again.run_stage(data, rx.Stage("cell", SHAPE[:2]), mode="pawley",
@@ -450,9 +452,16 @@ def test_a_spectrum_freed_before_a_pawley_stage_is_held_for_that_stage(data):
     def p2(ref):
         return ref.instrument.source.incident_spectrum.coefficients[1].value
 
-    for free in (lambda r: r.run_stage(data, rx.Stage("p", [path]), mode="rietveld",
-                                       telemetry=False),
-                 lambda r: r.set_vary([path], True)):
+    def declare(ref):
+        ref.instrument.source.incident_spectrum.coefficients[1].vary = True
+        ref.structure.phases[0].scale.vary = True
+
+    # the caller's ``vary=True`` is on the record as outranked by the mode, the
+    # phase scale's with it; a row only a stage freed asked for nothing
+    for free, asked in (
+            (lambda r: r.run_stage(data, rx.Stage("p", [path]), mode="rietveld",
+                                   telemetry=False), []),
+            (lambda r: r.set_vary([path], True), [path]), (declare, [path, "phases.0.scale"])):
         ref = rx.Refinement(perovskite(), bank(), history=False)
         ref.instrument.source.incident_spectrum.coefficients[1].value = 8.0
         free(ref)
@@ -460,6 +469,7 @@ def test_a_spectrum_freed_before_a_pawley_stage_is_held_for_that_stage(data):
         result = ref.run_stage(data, bkg, mode="pawley", telemetry=False)
         assert p2(ref) == before
         assert result.stages[-1].held == []
+        assert result.stages[-1].fixed_by_mode == asked
         assert "phase-unsupported" not in ref.summary()
         assert path not in {p.path for p in result.parameters if p.stderr}
         ref.instrument.source.incident_spectrum.coefficients[1].value = 8.0
@@ -532,14 +542,39 @@ def edge_cell(end, shape, height, past, seed=None):
     return ref, data, lim, chi2, (tall / top)[k], float(np.sqrt(cov[c, c]) / size[c])
 
 
-def withheld(result):
+def named(result):
     return {w for d in result.diagnostics if d.code == "PAWLEY_OFF_DATA_UNDETERMINED"
             for w in d.where}
 
 
+def listed(ref, end="high"):
+    """The planted line's ``(value, esd)`` in the reflection list."""
+    (state,) = ref.history.nodes[ref.history.head].state.reflections
+    rows = dict(zip(map(tuple, state.hkl), zip(state.intensity, state.stderr, strict=True),
+                    strict=True))
+    return rows[PLANTED[end]]
+
+
+@pytest.fixture
+def starts(monkeypatch):
+    """Each stage's starting intensity of the planted (1 1 1) line, and the
+    largest one of the lines on the data."""
+    refine = importlib.import_module("rietx.refine")  # ``rietx.refine`` is a function
+    seen, solve = [], refine.run_least_squares
+
+    def spy(model, *args, **kw):
+        cp = model.phases[0]
+        k = cp.reflections.hkl.tolist().index(list(PLANTED["high"]))
+        seen.append((float(cp.hkl_intensity[k]), float(np.max(cp.hkl_intensity[~cp.off_data]))))
+        return solve(model, *args, **kw)
+
+    monkeypatch.setattr(refine, "run_least_squares", spy)
+    return seen
+
+
 @pytest.mark.parametrize("shape", ["gaussian", "lorentzian"])
 @pytest.mark.parametrize("end", ["high", "low"])
-def test_a_line_past_the_data_is_right_or_not_reported(end, shape):
+def test_a_line_past_the_data_is_listed_named_and_right(end, shape):
     """Distance past the edge, by height, at both ends, for both line shapes.
 
     The compact form of the sweep the design was judged on (#1982: 576 cells
@@ -547,83 +582,90 @@ def test_a_line_past_the_data_is_right_or_not_reported(end, shape):
     100×, two widths and one- and two-stage plans too).  A scan's ridge, in four
     forms, returned a line at down to a hundredth of its planted intensity here
     with the fit converged; so did leaving such lines out, by 3e4 in χ².  The
-    bar is the sweep's: no misfit added, and the line within its esd or named
-    as not determined.
+    bar is the sweep's: no misfit added, and the line within its esd, which it
+    is here because the peak shape is right by construction.
     """
     for height in (0.05, 1.0, 5.0):
         for past in (0.02, 0.6, 1.2):
             ref, _d, _lim, chi2, want, esd = edge_cell(end, shape, height, past)
             assert ref.result_.status == "converged"
             assert chi2 < 1.0, (height, past)
-            h = PLANTED[end]
-            row = {tuple(q): x for q, x in zip(
-                *(getattr(ref.history.nodes[ref.history.head].state.reflections[0], f)
-                  for f in ("hkl", "intensity")), strict=True)}.get(h)
-            named = any("".join(map(str, h)) in w.replace(", ", "")
-                        for w in withheld(ref.result_))
-            assert named == (row is None), (height, past)
-            assert named or abs(row - want) < esd, (height, past)
+            value, _sd = listed(ref, end)
+            assert abs(value - want) < esd, (height, past)
+            assert any(str(PLANTED[end]) in w for w in named(ref.result_)), (height, past)
 
 
-def test_a_runaway_past_the_data_is_withheld_everywhere():
-    """A small Gaussian line two widths out, with counting noise: nothing of it
-    reaches the data, so its free intensity ran to thousands of times the
-    tallest channel.  It is named, not listed, not carried and not drawn, and
-    the lines on the data stay within their esds."""
-    ref, data, lim, _chi2, _want, _esd = edge_cell("high", "gaussian", 0.05, 2.0, seed=1)
-    model, h = ref._model, PLANTED["high"]
-    at = [tuple(q) for q in model.phases[0].reflections.hkl.tolist()].index(h)
-    ran_to = model.phases[0].hkl_intensity[at]
-    assert ran_to > 100.0 * max(model.phases[0].hkl_intensity[~model.phases[0].off_data])
-    assert any("1, 1, 1" in w for w in withheld(ref.result_))
-    (state,) = ref.history.nodes[ref.history.head].state.reflections
-    assert h not in {tuple(q) for q in state.hkl}
-    assert len(state.hkl) == len(state.intensity) == len(state.stderr)
-    # drawn as nothing where a model is only evaluated
-    wide = data.model_copy()
-    y = np.asarray(ref.predict(wide))
-    assert np.max(y) < 3.0 * np.max(data.intensity)
-    # the next stage is a fresh start's
-    again = rx.Refinement(ref.structure.model_copy(deep=True),
-                          ref.instrument.model_copy(deep=True), history=False)
-    stage = rx.Stage("cell", ["phases.*.cell.a"])
-    a = ref.run_stage(data, stage, mode="pawley", two_theta_limits=lim, telemetry=False)
-    b = again.run_stage(data, stage, mode="pawley", two_theta_limits=lim, telemetry=False)
-    # the sums, since the reduced value also counts the first stage's background terms
-    total = [float(np.sum(((q._model.y_obs - f.y_calc) / q._model.sigma) ** 2))
-             for q, f in ((ref, a), (again, b))]
-    assert total[0] == pytest.approx(total[1], abs=0.05)
-    row = a.parameter("phases.0.cell.a")
-    assert abs(row.value - 4.05) < 4.0 * row.stderr
-
-
-@pytest.mark.parametrize("seed", [1, 2])
-def test_a_withheld_line_is_named_with_its_value_and_esd(seed):
-    """The message quotes each withheld line's value and esd, as the fit holds
-    them, so a reader can tell a line the data fix as measured (an esd as small
-    as a weak line's on the data) from one they leave unknown (a large esd)."""
+@pytest.mark.parametrize("height, past, seed, known", [
+    (0.05, 2.0, 1, False), (0.05, 2.0, 2, False), (1.0, 0.3, 1, True)])
+def test_a_line_past_the_data_is_named_with_the_listed_value_and_esd(height, past, seed, known):
+    """Whatever its esd: a small one says nothing about the peak shape, which
+    the value rests on, and the message says so."""
     import re
-    ref, *_ = edge_cell("high", "gaussian", 0.05, 2.0, seed=seed)
+    ref, *_ = edge_cell("high", "gaussian", height, past, seed=seed)
     model = ref._model
     at = [tuple(q) for q in model.phases[0].reflections.hkl.tolist()].index(PLANTED["high"])
     col = int(model.pawley.refl_col[at])
     value, esd = float(model.pawley_x0()[col]), float(model.pawley.stderr[col])
+    assert (esd < 0.1 * value) == known
+    assert listed(ref) == (value, esd)
     (diag,) = [d for d in ref.result_.diagnostics if d.code == "PAWLEY_OFF_DATA_UNDETERMINED"]
     found = re.search(r"\(1,? 1,? 1\) (-?[0-9.]+) ± ([0-9.]+)", diag.message)
     assert found, diag.message
     assert float(found.group(1)) == pytest.approx(value, abs=0.1 * esd)
     assert float(found.group(2)) == pytest.approx(esd, rel=0.06)
-    assert "the esd says whether a line is measured" in diag.message.lower()
+    assert diag.level == "warning"
+    assert "does not cover an error in the peak shape" in diag.message
+    assert diag.suggestion == "Widen the fitted range to measure a line whose esd is large."
 
 
-def test_a_withheld_tail_stays_in_the_fits_own_curve():
-    """A line so weak that its esd is over 30 % of it is withheld with counts
-    of its own on the data, so on the fitted range they are part of the curve."""
-    ref, _data, _lim, _chi2, _want, _esd = edge_cell("high", "lorentzian", 0.05, 0.6, seed=1)
-    model, result = ref._model, ref.result_
-    assert withheld(result)
-    k = model.phases[0].reflections.hkl.tolist().index(list(PLANTED["high"]))
-    assert model.phases[0].hkl_intensity[k] > 0.0
+def test_a_runaway_past_the_data_starts_no_later_stage(starts):
+    """A small Gaussian line two widths out, with counting noise: nothing of it
+    reaches the data, so its free intensity ran to thousands of times the
+    tallest line's.  It is listed and named, and the next stage starts it flat,
+    whether that stage follows the fit or a checkout of it, on the same range
+    or on one that has the line on the data."""
+    for wider in (False, True):
+        for restore in (False, True):
+            del starts[:]
+            ref, data, lim, *_ = edge_cell("high", "gaussian", 0.05, 2.0, seed=1)
+            (_start, tallest), (ran_to, _sd) = starts[0], listed(ref)
+            assert ran_to > 100.0 * tallest
+            assert any(str(PLANTED["high"]) in w for w in named(ref.result_))
+            if restore:
+                ref.checkout(ref.history.head)
+            del starts[:]
+            result = ref.run_stage(
+                data, rx.Stage("cell", ["phases.*.cell.a"]), mode="pawley",
+                two_theta_limits=(EDGE[0], EDGE[-1]) if wider else lim, telemetry=False)
+            assert starts and all(x < 1e-2 * ran_to for x, _top in starts), (wider, restore)
+            row = result.parameter("phases.0.cell.a")
+            assert abs(row.value - 4.05) < 4.0 * row.stderr
+
+
+def test_a_known_line_past_the_data_starts_the_next_stage(starts):
+    """The other side of the cutoff: a line its tail measures is carried."""
+    ref, data, lim, *_ = edge_cell("high", "gaussian", 1.0, 0.3, seed=1)
+    value, esd = listed(ref)
+    assert esd < 0.1 * value
+    stage, head = rx.Stage("cell", ["phases.*.cell.a"]), ref.history.head
+    for restore in (False, True):
+        if restore:
+            ref.checkout(head)
+        del starts[:]
+        ref.run_stage(data, stage, mode="pawley", two_theta_limits=lim, telemetry=False)
+        assert starts[0][0] == value
+
+
+@pytest.mark.parametrize("height, past", [(0.05, 0.6), (5.0, 1.2), (1.0, 0.3)])
+def test_a_replay_draws_the_fits_own_curve(height, past):
+    """The record lists every line the fit drew, so a replay has the tail of
+    each, as a prediction on the fitted range has."""
+    ref, data, *_ = edge_cell("high", "lorentzian", height, past, seed=1)
+    result = ref.result_
+    again = rx.replay(ref.history, ref.history.head, data)
+    sigma = ref._model.sigma
+    assert np.max(np.abs((np.asarray(again.y_calc) - result.y_calc) / sigma)) < 1e-6
+    assert again.statistics.chi2 == pytest.approx(result.statistics.chi2, rel=1e-9)
     # the last channel's width is one-sided on a grid that ends there
     np.testing.assert_array_equal(ref.predict(result.tof)[:-1], result.y_calc[:-1])
 

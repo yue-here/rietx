@@ -253,9 +253,11 @@ $I_k$ takes $I_i(T_k)$ up. The flat start is the median count times the peak's
 FWHM, over $I_i W$ at the peak.
 
 A bank has no ridge {eq}`fm-pawley-ridge`. A line centred past the data is fitted on
-the tail that reaches them, and where that does not fix it, with an esd over
-{{ PAWLEY_UNRESOLVED_REL }} of its value or none, the intensity is left out of the
-reflection list, is quoted with its esd in the message, and the next stage starts it afresh. `PAWLEY_OFF_DATA_UNDETERMINED` names it.
+the tail that reaches them and is in the reflection list as any other.
+`PAWLEY_OFF_DATA_UNDETERMINED` names each one with its value and esd, because that esd
+does not cover an error in the peak shape. Where the esd is over
+{{ PAWLEY_UNRESOLVED_REL }} of the value, or there is none, the next stage starts the
+intensity afresh.
 
 ### A Pawley phase beside Rietveld phases
 

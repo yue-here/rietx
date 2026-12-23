@@ -4820,20 +4820,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "PAWLEY_OFF_DATA_UNDETERMINED": HelpEntry(
-        title="Pawley intensities the data do not determine",
+        title="Pawley intensities fitted on a peak's tail alone",
         description=(
-            "Some reflections of a time-of-flight bank lie outside the fitted flight "
-            "times, and the data do not fix its intensity to better than 30 %: too little "
-            "of the peak reaches them, or the reflection is weak. No restraint holds such "
-            "an intensity on a bank, so it can run to any value. It is left out of the "
-            "reflection list and is not carried into the next stage, and the message "
-            "gives its value and esd. The esd says whether the line is measured: one as "
-            "small as the esds of the weak lines on the data means the line is weak or "
-            "absent, which the data measure well; a large one means the data leave it "
-            "unknown. The fitted curve "
-            "includes its tail; a replay of the fit does not, so its χ² can be higher. A "
-            "reflection outside the range that the data do determine is reported as any "
-            "other. Widen the fitted range if you need the named ones."
+            "Some reflections of a time-of-flight bank are centred outside the fitted "
+            "flight times, so the data see only their tails. The reflection list "
+            "gives their intensities with their esds, and so does the message, for "
+            "every such reflection. An intensity found from a tail depends on the peak "
+            "shape far from the centre. The esd takes that shape as right, so the value can "
+            "be wrong by more than its esd says. A large esd means the data leave "
+            "the line unknown: no restraint holds it on a bank, so it can run to any value. "
+            "Where the esd is over 30 % of the value, or there is none, "
+            "the next stage does not start from the value. "
+            "Widen the fitted range to measure a line whose esd is large."
         ),
     ),
     "PAWLEY_OVERLAP_UNRESOLVED": HelpEntry(

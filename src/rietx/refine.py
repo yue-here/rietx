@@ -434,9 +434,9 @@ def mode_fixed_path(path: str, mode: "Mode | Sequence[Mode]") -> bool:
     **A time-of-flight bank's incident spectrum is fixed under Pawley** (#1982).
     Each intensity multiplies the spectrum at its own peak, as it does the
     scale, so only the spectrum's slope across a peak is left to measure it.
-    On a synthetic bank the other columns reproduce at least 99.6 % of each
+    On one synthetic bank the other columns reproduce at least 99.6 % of each
     coefficient's, whose esd is then 1.5 to 4 times its value, against 1 to 3 %
-    of it in a Rietveld fit.
+    of it in a Rietveld fit.  That bank is the only one it was measured on.
     """
     if path.startswith(_SPECTRUM_PATH):
         return bool(mode) and all(m == "pawley" for m in (
@@ -3744,6 +3744,8 @@ class Refinement:
         #: to what the caller asked to refine.
         self._held: list[str] = []
         self._pending_reflections: list[ReflectionState] = []
+        #: the fitted range those intensities were recorded on
+        self._pending_limits: tuple[float, float] | None = None
         #: each phase's orbit split, decided once at the start of a ``fit()``
         #: or ``run_stage()`` and handed to every compile that call makes, so
         #: no stage and no closing compile changes a site's multiplicity
@@ -4168,6 +4170,7 @@ class Refinement:
         if state.holds:
             self._settle_old_holds(state.holds)
         self._pending_reflections = [r.model_copy(deep=True) for r in state.reflections]
+        self._pending_limits = state.two_theta_limits
         self._merge_twins()
         self._invalidate_fit()
 
@@ -4268,6 +4271,7 @@ class Refinement:
         ref._variables = {n: v.model_copy(deep=True)
                           for n, v in self._variables.items()}
         ref._pending_reflections = [r.model_copy(deep=True) for r in self._pending_reflections]
+        ref._pending_limits = self._pending_limits
         # and the settings the last fit ran under, so a trial's refits hold
         # an absent phase by the caller's rule (WP-2002, B1)
         ref._plan_settings = dict(self._plan_settings)
@@ -7196,7 +7200,9 @@ class Refinement:
             _carry_lebail(model, new_model)
         elif structure_free and self._pending_reflections:
             # first stage after a checkout: re-seed the per-hkl intensities
-            _restore_lebail(self._pending_reflections, new_model)
+            _restore_lebail(self._pending_reflections, new_model,
+                            values=table.decode(table.x0()),
+                            limits=self._pending_limits)
         self._pending_reflections = []
         model = new_model
 
@@ -8093,6 +8099,7 @@ class Refinement:
         tree = self.history
         start = self.snapshot()
         pending = [r.model_copy(deep=True) for r in self._pending_reflections]
+        pending_limits = self._pending_limits
         head = self._head_id
         before = 0 if tree is None else len(tree.order)
         try:
@@ -8108,6 +8115,7 @@ class Refinement:
                                           notes={"refit_discarded": "true"})
                 self._restore_state(start)
                 self._pending_reflections = pending
+                self._pending_limits = pending_limits
                 if tree is not None and head is not None:
                     tree.set_head(head)
                     self._head_id = head
@@ -9540,10 +9548,11 @@ class Refinement:
         without a history (WP-2235).  An edit such as ``set_values`` keeps
         that cut.  So ``predict(result.two_theta)`` returns ``y_calc`` bit for
         bit too.  On a grid wider than a bank's fitted range, a Pawley line
-        named by ``PAWLEY_OFF_DATA_UNDETERMINED`` is drawn as nothing.  The
-        other exception is a site the fit left on a special position
-        (``SITE_MULTIPLICITY_KEPT``).  ``y_calc`` keeps the solve's orbit
-        count there, and a grid counts the orbit afresh (WP-2052).  At
+        named by ``PAWLEY_OFF_DATA_UNDETERMINED`` is drawn at its listed
+        value, however large its esd.  The exception is a site the fit left on
+        a special position (``SITE_MULTIPLICITY_KEPT``).  ``y_calc`` keeps the
+        solve's orbit count there, and a grid counts the orbit afresh
+        (WP-2052).  At
         ``compile_model``'s default cut instead, that grid differs from
         ``y_calc`` on all 5751 channels of the fluorapatite tutorial under
         ``mccusker_default``, by up to 1.4e-3 of the strongest peak.
@@ -13891,43 +13900,38 @@ def _extract_reflections(model: CompiledModel | None) -> list[ReflectionState]:
         is_pawley = cp.mode == "pawley"
         stderr_all = (model.pawley.stderr
                       if (is_pawley and model.pawley is not None) else None)
-        # a line the data do not determine is left out, never listed at a value
-        keep = np.flatnonzero(~_undetermined_reflections(model, ip))
         order = cp.reflections.satellite_order
         state = ReflectionState(
             phase_index=ip,
-            hkl=[[int(v) for v in h] for h in cp.reflections.hkl[keep]],
+            hkl=[[int(v) for v in h] for h in cp.reflections.hkl],
             # WP-1326: the parent H alone does not identify a row — a phase
             # with a propagation vector has up to two satellites sharing one
             # H — so the key a checkout matches on is (H, m).  ``None`` for a
             # phase with no k: the document gains that one null and nothing
             # else, which is what makes the version bump additive.
             satellite_order=(None if order is None
-                             else [int(v) for v in np.asarray(order)[keep]]),
-            intensity=[float(v) for v in cp.hkl_intensity[keep]],
+                             else [int(v) for v in np.asarray(order)]),
+            intensity=[float(v) for v in cp.hkl_intensity],
             kind="pawley_refined" if is_pawley else "lebail_extracted",
             varied=is_pawley,
         )
         if is_pawley and stderr_all is not None:
             # a member of a lattice-merged group has no esd of its own: its
             # value is its share of the measured sum (WP-2315)
-            state.stderr = [float(v) for v in model.pawley.member_stderr(ip)[keep]]
+            state.stderr = [float(v) for v in model.pawley.member_stderr(ip)]
         if is_pawley and model.pawley is not None:
-            state.merged_groups = _merged_group_states(
-                model.pawley, ip, cp, _undetermined_columns(model))
+            state.merged_groups = _merged_group_states(model.pawley, ip, cp)
         out.append(state)
     return out
 
 
-def _merged_group_states(pb, ip: int, cp, withheld: frozenset[int] = frozenset()
-                         ) -> list[MergedGroup]:
+def _merged_group_states(pb, ip: int, cp) -> list[MergedGroup]:
     """Phase ``ip``'s lattice-merged groups as the measured record (WP-2315).
 
     Each group is one Pawley column (``PawleyBlock.merged``), so its summed
     intensity is the column's value and its esd is the column's esd.  The
     members' own intensities in ``ReflectionState.intensity`` are shares of
-    that sum and carry an infinite esd.  A group whose column is in
-    ``withheld`` (:func:`_undetermined_columns`) has no measured sum.
+    that sum and carry an infinite esd.
     """
     r0, r1 = pb.refl_slices[ip]
     hkl = cp.reflections.hkl
@@ -13937,8 +13941,6 @@ def _merged_group_states(pb, ip: int, cp, withheld: frozenset[int] = frozenset()
             continue
         local = [int(r) - r0 for r in g]
         col = int(pb.refl_col[g[0]])
-        if col in withheld:
-            continue
         sd = None if pb.stderr is None else float(pb.stderr[col])
         out.append(MergedGroup(
             hkl=[[int(v) for v in hkl[k]] for k in local],
@@ -13963,23 +13965,27 @@ def _reflection_keys(hkl, order) -> list[tuple]:
 
 
 def _undetermined_columns(model) -> frozenset[int]:
-    """The off-data Pawley columns of a time-of-flight bank whose intensity the
-    data do not determine: an esd over :data:`PAWLEY_UNRESOLVED_REL` of the
-    value, or none.
+    """The off-data Pawley columns of a time-of-flight bank that no later stage
+    starts from: an esd over :data:`PAWLEY_UNRESOLVED_REL` of the value, or none.
 
     A bank puts no ridge on them (``PawleyBlock.ridged``), so one its tail
-    barely reaches can run to any value.  Its value is an unmeasured one:
-    left out of the intensity list, never carried into a stage, and named by
-    ``PAWLEY_OFF_DATA_UNDETERMINED``.  Empty on a scan, whose ridge bounds them.
+    barely reaches can run to any value, which is no place to start a solve.
+    That is all this decides: such a line is listed, named and drawn as every
+    other line past the data is.  Empty on a scan, whose ridge bounds them.
     """
     pb = getattr(model, "pawley", None)
     if pb is None or pb.ridged or not pb.off_data:
         return frozenset()
-    if pb.stderr is None:
-        return frozenset(pb.off_data)
-    x, sd = np.abs(model.pawley_x0()), np.asarray(pb.stderr)
-    return frozenset(c for c in pb.off_data
-                     if not (np.isfinite(sd[c]) and sd[c] <= PAWLEY_UNRESOLVED_REL * x[c]))
+    x = model.pawley_x0()
+    return frozenset(c for c in pb.off_data if not _starts_a_stage(
+        x[c], None if pb.stderr is None else pb.stderr[c]))
+
+
+def _starts_a_stage(value: float, stderr: float | None) -> bool:
+    """Is an intensity from a line past a bank's data known well enough to
+    start the next stage: an esd within :data:`PAWLEY_UNRESOLVED_REL` of it?"""
+    return (stderr is not None and bool(np.isfinite(stderr))
+            and stderr <= PAWLEY_UNRESOLVED_REL * abs(value))
 
 
 def _undetermined_reflections(model, ip: int) -> np.ndarray:
@@ -13992,9 +13998,35 @@ def _undetermined_reflections(model, ip: int) -> np.ndarray:
     return out
 
 
+def _undetermined_keys(state: ReflectionState, model, values: dict[str, float],
+                       limits: tuple[float, float] | None) -> set[tuple]:
+    """:func:`_undetermined_reflections` read off a checkpoint, as match keys.
+
+    A record says what each line's value and esd are, and not which lines were
+    past the data.  ``limits`` is the range it was fitted on (``None``: all of
+    the pattern, so ``model``'s own test covers it), and a line counts as past
+    the data if it is centred outside that range or ``model``'s."""
+    pb = getattr(model, "pawley", None)
+    if pb is None or pb.ridged:
+        return set()
+    cp = model.phases[state.phase_index]
+    pos, _fwhm, on = model.pawley_peaks(state.phase_index, values)
+    if limits is not None:
+        on = on & (pos >= limits[0]) & (pos <= limits[1])
+    off = {key for key, inside in zip(_reflection_keys(
+        cp.reflections.hkl, cp.reflections.satellite_order), on, strict=True) if not inside}
+    known = dict(zip(_reflection_keys(state.hkl, state.satellite_order), zip(
+        state.intensity, state.stderr or [None] * len(state.intensity), strict=True),
+        strict=True))
+    # a member of a merged group has no esd of its own: the group's sum has it
+    for g in state.merged_groups or []:
+        known.update((key, (g.intensity, g.stderr)) for key in _reflection_keys(g.hkl, None))
+    return {key for key in off & known.keys() if not _starts_a_stage(*known[key])}
+
+
 def _unmeasured_fill(model) -> float | None:
-    """What a reflection with no carried intensity takes where a model is only
-    evaluated: nothing on a bank, whose undetermined lines are withheld, and
+    """What a reflection with no recorded intensity takes where a model is only
+    evaluated: nothing on a bank, where it was outside the fit's own list, and
     the compile's flat start (``None``) on a scan."""
     pb = getattr(model, "pawley", None)
     return None if pb is None or pb.ridged else 0.0
@@ -14048,38 +14080,42 @@ def _carry_lebail(old: CompiledModel, new: CompiledModel, *,
                   evaluate_only: bool = False) -> None:
     """Carry per-hkl intensities across a stage recompile (match by (hkl, m)).
 
-    One the data did not determine is not carried
-    (:func:`_undetermined_columns`): a solve starts it flat again.  With
-    ``evaluate_only`` it keeps its solved value inside the range it was solved
-    on, where its tail is part of the fitted curve, and draws nothing on a
-    wider grid (:func:`_unmeasured_fill`)."""
+    A solve starts a line past a bank's data flat again where the last one left
+    it poorly known (:func:`_undetermined_columns`).  With ``evaluate_only``
+    every line is drawn at its fitted value, as the reflection list has it."""
     fill = _unmeasured_fill(new) if evaluate_only else None
-    same_range = (fill is not None and old.grid[0] <= new.grid[0]
-                  and new.grid[-1] <= old.grid[-1])
     for ip, (cp_old, cp_new) in enumerate(zip(old.phases, new.phases, strict=True)):
         if cp_old.hkl_intensity is None or cp_new.mode == "rietveld":
             continue
         keys = _reflection_keys(cp_old.reflections.hkl,
                                 cp_old.reflections.satellite_order)
-        withheld = _undetermined_reflections(old, ip)
+        skip = (np.zeros(len(keys), dtype=bool) if evaluate_only
+                else _undetermined_reflections(old, ip))
         lookup = {key: float(cp_old.hkl_intensity[i])
-                  for i, key in enumerate(keys) if same_range or not withheld[i]}
+                  for i, key in enumerate(keys) if not skip[i]}
         _scatter_lebail(lookup, cp_new, fill)
 
 
 def _restore_lebail(states: list[ReflectionState], model: CompiledModel, *,
-                    evaluate_only: bool = False) -> None:
+                    evaluate_only: bool = False,
+                    values: dict[str, float] | None = None,
+                    limits: tuple[float, float] | None = None) -> None:
     """Re-seed per-hkl intensities from a checkpoint (match by (hkl, m)).
 
-    ``evaluate_only`` draws nothing for a line the checkpoint does not list:
-    a bank's record withholds the ones its data did not determine."""
+    :func:`_carry_lebail`'s rule read off a record: ``evaluate_only`` draws
+    every value it lists, and a solve passes ``values`` and the ``limits`` the
+    record was fitted on, to start a poorly known line past a bank's data flat
+    (:func:`_undetermined_keys`)."""
     fill = _unmeasured_fill(model) if evaluate_only else None
     for state in states:
         if (not 0 <= state.phase_index < len(model.phases)
                 or model.phases[state.phase_index].mode == "rietveld"):
             continue
+        skip = (set() if evaluate_only or values is None
+                else _undetermined_keys(state, model, values, limits))
         keys = _reflection_keys(state.hkl, state.satellite_order)
-        lookup = {key: state.intensity[i] for i, key in enumerate(keys)}
+        lookup = {key: state.intensity[i] for i, key in enumerate(keys)
+                  if key not in skip}
         _scatter_lebail(lookup, model.phases[state.phase_index], fill)
 
 
@@ -14162,14 +14198,15 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
     intens = model.pawley_x0()
     groups = pb.overlap_groups()
     sums = pb.group_sum_stderr or [None] * len(groups)
-    withheld = _undetermined_columns(model)
+    # on a bank ``PAWLEY_OFF_DATA_UNDETERMINED`` names each of these
+    off_data = frozenset() if pb.ridged else frozenset(pb.off_data)
     for (g, own), sum_esd in zip(groups, sums, strict=True):
         inten = intens[list(g)]
         sd = np.asarray(pb.stderr)[list(g)]
         rel = sd / np.maximum(np.abs(inten), 1e-10)
         if float(np.max(rel)) < PAWLEY_UNRESOLVED_REL:
             continue  # every member is pinned by the data — the split is real
-        if withheld.issuperset(g) and not (
+        if off_data.issuperset(g) and not (
                 sum_esd is not None
                 and sum_esd <= PAWLEY_UNRESOLVED_REL * float(np.sum(inten))):
             continue  # nothing of it is measured: named as off the data instead
@@ -14210,24 +14247,28 @@ def _value_pm_esd(value: float, esd: float) -> str:
 
 def _pawley_off_data_diagnostics(model: CompiledModel,
                                  structure: Structure) -> list[Diagnostic]:
-    """Name, per phase, the reflections whose intensity came from the ridge.
+    """Name, per phase, the reflections centred outside the fitted data.
 
-    A reflection with no emission line centred on the fitted data is kept in
-    the list (so a stage can move it onto the data) and ridged toward zero
-    (:meth:`CompiledModel.build_pawley_restraint`, WP-1459).  Its reported
-    intensity is then the ridge's answer, not the data's, and nothing in the
-    value or its esd says so — the overlap rows' precedent
-    (:func:`_pawley_unresolved_diagnostics`) is to name what the restraint set.
+    On a scan such a line is kept in the list (so a stage can move it onto the
+    data) and ridged toward zero (:meth:`CompiledModel.build_pawley_restraint`,
+    WP-1459).  Its reported intensity is then the ridge's answer, not the
+    data's, and nothing in the value or its esd says so — the overlap rows'
+    precedent (:func:`_pawley_unresolved_diagnostics`) is to name what the
+    restraint set.
+
+    On a time-of-flight bank (``PawleyBlock.ridged`` is ``False``) the line is
+    fitted on its tail alone.  Its value then rests on the peak shape far from
+    the centre, and its esd, which takes the shape as right, does not say so:
+    every one is named, whatever its esd.
     """
     pb = model.pawley
     if pb is None or not pb.off_data:
         return []
-    withheld = _undetermined_columns(model)
     by_phase: dict[int, list[str]] = {}
     shown: dict[int, list[str]] = {}
     n_refl: dict[int, int] = {}
     x0 = model.pawley_x0()
-    for gi in pb.off_data if pb.ridged else sorted(withheld):
+    for gi in pb.off_data:
         members = pb.column_members(gi)
         ip = members[0][0]
         label = _pawley_label(pb, model, structure, gi)
@@ -14241,16 +14282,13 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
         n_refl[ip] = n_refl.get(ip, 0) + len(members)
     if not pb.ridged:
         return [Diagnostic(
-            level="info", code="PAWLEY_OFF_DATA_UNDETERMINED", where=labels,
-            message=(f"{n_refl[ip]} reflection(s) of {structure.phases[ip].name} lie "
-                     f"outside the fitted flight times, and the part of their peaks on "
-                     f"the data does not give an intensity to {PAWLEY_UNRESOLVED_REL:.0%}: "
-                     f"{', '.join(shown[ip])}. They are left out of the reflection list. "
-                     f"The esd says whether a line is measured: one as small as the "
-                     f"esds of the weak lines on the data means the line is weak or "
-                     f"absent, and a large one means the data leave it unknown. The fitted curve includes these peaks, and a replay of "
-                     f"this fit does not."),
-            suggestion="Widen the fitted range if you need them.",
+            level="warning", code="PAWLEY_OFF_DATA_UNDETERMINED", where=labels,
+            message=(f"{n_refl[ip]} reflection(s) of {structure.phases[ip].name} are "
+                     f"centred outside the fitted flight times: {', '.join(shown[ip])}. "
+                     f"Each value rests on the part of the line's tail that reaches the "
+                     f"data, so its esd does not cover an error in the peak shape. A large "
+                     f"esd means the data leave the line unknown."),
+            suggestion="Widen the fitted range to measure a line whose esd is large.",
         ) for ip, labels in by_phase.items()]
     return [Diagnostic(
         level="info", code="PAWLEY_OFF_DATA_RIDGED", where=labels,
@@ -17412,10 +17450,6 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     Strictly evaluate-only: it never calls ``lebail_update``, which mutates
     the extracted intensities in place — inspecting a checkpoint must not
     change it.
-
-    A bank's Pawley record holds no value for a line its data did not
-    determine (``PAWLEY_OFF_DATA_UNDETERMINED``), so the replayed curve is
-    without that line's tail and its χ² can be above the fit's.
     """
     return _replay_parts(tree, node_id, data)[0]
 

@@ -5715,7 +5715,7 @@ class PawleyBlock:
     #: whether :attr:`off_data` columns carry the ridge.  ``False`` on a
     #: time-of-flight bank: no width of it held a planted line and stayed out
     #: of its way (#1982), so there the data alone set each one, and one they
-    #: do not determine is withheld (``refine._undetermined_columns``).
+    #: leave poorly known starts no later stage (``refine._undetermined_columns``).
     ridged: bool = True
     restraint: np.ndarray | None = None      # (n_rows, n) √λ-scaled restraint rows
     #: Wright's (2004) penalty on the size of the intensities (WP-2368), built
