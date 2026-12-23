@@ -34,11 +34,13 @@ policy (``io/CLAUDE.md`` § The axis is never trusted) rather than a silence.
 basis** — whether a channel holds the counts it recorded or those counts
 already divided by the channel's own width (``PatternData.intensity_basis``,
 GSAS's I_o = I'_o/(W·I_i)).  Read by :func:`_stated_basis`, and read the same
-way: only a declaration counts, and only a unit stating a division by a unit
-of *flight time* is a density.  The POWGEN export above states ``Counts per
-microAmp.hour``, which is a count normalised by an integrated proton charge —
-a scalar, degenerate with the phase scale — so a Mantid header is by itself no
-evidence of a density.  A file stating nothing leaves the field ``None``.
+way: only a declaration counts, only a unit stating a division by a unit
+of *flight time* is a density, and only a unit that is a count and nothing more
+is a count per channel.  The POWGEN export above states ``Counts per
+microAmp.hour``, a count divided by an integrated proton charge, which settles
+neither: the field stays ``None`` and ``PATTERN_INTENSITY_BASIS_UNKNOWN`` names
+the unit, so a Mantid header is evidence of neither basis.  A file stating
+nothing leaves the field ``None``.
 
 **FullProf's** ``XYDATA`` **header is read where the file opens with it.**  The
 FullProf manual (J. Rodríguez-Carvajal, *An Introduction to the Program

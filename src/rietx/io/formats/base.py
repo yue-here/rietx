@@ -757,10 +757,10 @@ _US = r"(?:u|micro[-\s]?)s(?:ec(?:onds?|s)?)?\b(?!\s*\^\s*[2-9])"
 #: already divided by the channel width and the flight-time forward model owes
 #: it no factor of W (``schemas.pattern.PatternData.intensity_basis``).  The
 #: time unit is required — this is the whole discrimination, and it is why
-#: "Counts per microAmp.hour" and "Counts per second" are *not* here.  Both of
-#: those divide by a **scalar** (an integrated proton charge, a counting time),
-#: which is exactly degenerate with the phase scale; only a division by the
-#: channel's own width has a shape in flight time.  The µs is a denominator by
+#: "Counts per microAmp.hour" and "Counts per second" are *not* here.  Neither
+#: names the channel's own width, the only division that has a shape in flight
+#: time; what else such a unit divided by is not in the file (the four POWGEN
+#: files we hold that state the first fit as a density, not as a scaled count).  The µs is a denominator by
 #: ``per`` or ``/`` (bracketed or not), by a power of −1 (``us^-1``,
 #: ``us**-1``, ``µs⁻¹``), or by ``·`` after a count.
 _DENSITY_UNIT_RE = re.compile(
@@ -784,8 +784,11 @@ _TIME_WORD_RE = re.compile(
 #: is a scalar the file does not tie to the channel, and the four POWGEN files
 #: we hold that state ``Counts per microAmp.hour`` fitted as a density, so the
 #: unit settles neither basis and the reading leaves it ``None``.
+_COUNTS_CORE = (r"(?:raw\s+|neutron\s+)?counts?(?:\s*(?:per|/)\s*"
+                r"(?:(?:channel|bin)s?|\(\s*(?:channel|bin)s?\s*\)))?")
 _COUNTS_UNIT_RE = re.compile(
-    r"(?:raw\s+|neutron\s+)?counts?(?:\s*(?:per|/)\s*(?:channel|bin))?")
+    rf"{_COUNTS_CORE}|(?:intensity|y)\s*(?:\(\s*{_COUNTS_CORE}\s*\)"
+    rf"|\[\s*{_COUNTS_CORE}\s*\])")
 #: A unit that is a count over µs **and nothing else** (``counts/us``,
 #: ``counts per (microsecond)``, ``counts us^-1``): the one density whose y·W
 #: is the count, so the one whose σ :func:`sigma_from_density` derives.

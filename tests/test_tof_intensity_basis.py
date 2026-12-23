@@ -315,6 +315,9 @@ def test_a_mantid_xye_y_unit_decides_and_a_mantid_header_alone_does_not(
     ("Counts us", None), ("Counts per millisecond", None), ("counts/ns", None),
     ("Counts per TOF", None), ("counts/µs²", None),
     ("Counts", "counts"), ("Counts per channel", "counts"),
+    ("Intensity (counts)", "counts"), ("intensity [counts]", "counts"),
+    ("Counts per (channel)", "counts"), ("counts per bins", "counts"),
+    ("Counts (arb. units)", None), ("counts/monitor", None),
     ("Counts per microAmp.hour", None), ("Counts per second", None),
     ("normalised counts", None)])
 def test_an_xye_y_unit_is_read_by_the_shared_unit_reading(unit, basis,
