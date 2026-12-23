@@ -307,7 +307,23 @@ for an oblique 20 Å cell over a whole Mo sphere.
   and the manual now say how to read them.* No `help.py` entry: `RESULT_FIELD_TYPES` takes a whole type,
   and `PawleyValidation` and `CellCandidate` are not in it.
 
-*Gates.* GATES_HERE
+*Review.* `/code-review` found two things, both fixed: `INDEXING_THRESHOLDS_VERSION` moves to 1.14, and
+three help entries now match the messages they explain.
+
+*Gates* (this Windows desktop, Python 3.12, `[dev]`). PR #2560.
+- One whole fast suite, on `007fc80a2`, before main was merged: 20 335 passed, 1 failed, 619 skipped,
+  31 xfailed. The failure was this change's. `reference/indexing.md`'s Markdown copy came to 50 346
+  characters, over its cap of 50 000. The text is shortened.
+- On the merged tree, eleven touched test files, the audit table's among them: 575 passed, 1 failed,
+  1 skipped. The failure was the same cap, 109 over after a first trim. After the second trim,
+  `tests/test_manual.py` alone: MANUAL_COUNTS.
+- The whole fast suite was not run again on the merged tree, on the shift lead's word. The lead's next
+  stack run covers it, and the slow suite is the lead's to start.
+- `python -m tests.reader_output` exits 0. The added tests cost 27.6 s over 11 functions.
+- The indexing acceptance rows and the bethanechol benchmark were not run, since no engine changed.
+
+*Left over.* `reference/indexing.md` was within about 100 characters of its cap before this change. The
+next addition to that page has to split it.
 
 *Gotchas.* A constant bound as a default argument ignores a monkeypatch: `svd.MAX_ITERATIONS` read as
 invariant until it was passed. Tutorials 03 and 03b were not re-executed for the commit. On this loaded
