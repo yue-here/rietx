@@ -1,6 +1,6 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: 🔄 2026-12-22 — a wrong cell's alternatives are keyed by geometry (PR #2455); every unaudited report constant has a proposed tier (`2004-batch/rows.json`), and the batch to the maintainer is next
+Milestone: generality · Status: 🔄 2026-12-23 — the Le Bail gap reads a settled partition (PR #NNNN); every unaudited report constant has a proposed tier (`2004-batch/rows.json`), and the batch to the maintainer is next
 Track: The audits
 Depends on: 2002, 2003
 Priority: P2 2026-12-20 — the inventory is in `2004-batch/`; the tiering and the batch to the maintainer are next, and the version bump waits on this WP's own demotions
@@ -276,6 +276,9 @@ open under the same track; neither tiers a gate.
 - [ ] #2456: `reindex_or_recheck_cell` prints no fitted offset; the "lower bound" claim goes from
       the docstring and the skill row (Inherited, 2026-12-22). A test plants one ill-conditioned
       far region and reads the sentence.
+- [x] The report's Le Bail gap is measured on a settled partition, and `LEBAIL_GAP_CYCLES` is
+      removed (2026-12-23, from the inventory's route: a stated-bar test on a heavily
+      overlapped pattern, which the five cycles failed).
 - [ ] Skill: none here. List each `references/judging.md` (5 546 words) and
       `diagnostics-reading.md` row that names a demoted gate, for 2008 (DESIGN.md § Rules,
       3; the record § Decisions, the skill's role).
@@ -300,6 +303,79 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-23 — the Le Bail gap reads a settled partition (ghostshift runner, PR #NNNN)
+
+The report compares a structural fit with a fit whose peak heights are free, to say whether the
+structure is what is wrong. The free heights were worked out in five passes, which is too few where
+peaks overlap, so the comparison understated a wrong structure. It now runs until the heights stop
+changing. On a simulated pattern with one site's occupancy 15 % off, the ratio goes from 1.17 to 1.93
+and the report now says that the intensities are the problem. The price is a slower report: 2 s more
+on fluorapatite.
+
+**Done.**
+- `report/layer0.lebail_gap` takes `Stage.lebail_cycles` and `Stage.lebail_tol` as its cap and stop.
+  `LEBAIL_GAP_CYCLES` is gone, with its audit row.
+- `LeBailGap.settled` and `StageReport.lebail_gap_settled` read `False` where the cap was met.
+- `THRESHOLDS_VERSION` 1.17 → 1.19. PR #2555 takes 1.18.
+- `diagnostics-reading.md` is 2 bytes under its budget, from 49 over. No row changed.
+
+**Measured** (2026-12-23, Windows, Python 3.12, `[dev]`, other sessions running, so the times rank
+and do not time). The ratio at 5 cycles, then settled:
+
+| Pattern | Reflections | At 5 | Settled (cycles) | Gap's time | Fit |
+|---|---|---|---|---|---|
+| SRM 660c | 30 | 1.088 | 1.088 (5) | 0.03 s | 1.7 s |
+| corundum | 64 | 0.997 | 1.011 (14) | 0.4 s | 2.0 s |
+| fluorapatite | 329 | 0.980 | 1.058 (22) | 1.9 s | 5.1 s |
+| 11-BM NAC | 140 | 1.163 | 1.163 (8) | 0.3 s | 2.2 s |
+| BT-1 LaMnO₃ | 296 | 1.167 | 1.267 (102) | 0.3 s | 1.5 s |
+| issue #740's pattern | 76 | 0.257 | 1.018 (31) | 0.01 s | 0.5 s |
+| cpd-1a | 111 | 0.549 | 0.634 (23) | 1.2 s | 5.2 s |
+| cpd-1c | 111 | 0.821 | 0.943 (28) | 1.7 s | 6.8 s |
+| simulated, P2₁2₁2₁, true structure | 1 106 | 0.297 | 1.131 (210) | 7 s | 2.5 s |
+| the same, one atom missing | 1 106 | 3.716 | 6.613 (259) | 3 s | 2.7 s |
+
+- *Light, medium and heavy overlap*, simulated: 5 cycles read 0-31 %, 13-51 % and 3-54 % low.
+- *The sentence at 1.5.* It appears on 7 of 36 simulated fits with one occupancy 5, 15 or 30 % off,
+  and goes from none. On the standards, the round-robin patterns, the simulated cells with an atom
+  removed and 333 stage rungs it neither appears nor goes. No fit with its true structure crosses
+  1.5; the largest settled ratio is 1.27.
+- *The cap.* The dearest partition ran 362 cycles of 25 000, and none was cut.
+- *The rest of the report costs more.* At 1 106 reflections it takes 43-63 s without the settled gap
+  (WP-1335's ground). A low cap would fail there: 0.83 at 50 cycles, 0.93 at 100, 1.13 settled.
+- *On main* the two new ratio tests fail.
+
+**Settled by Claude 2026-12-23**, blind-checked by a fresh reviewer.
+- *The stop is a Le Bail stage's own*, under DESIGN-RULES Rule 5 *Convention* and *Arithmetic
+  accuracy*, and the Le Bail delegation of 2026-12-12. Alternatives: a looser 1e-3, 3-5× cheaper and
+  39 % low on #740's pattern; a fixed 20 or 60 cycles, still 18 % and 7 % low on one overlapped
+  pattern; a stop on the ratio's change, which reads a crawl as convergence. The reviewer agreed.
+- *A cut partition shows in a field and prints nothing*, under Rule 5 *Direction* (nothing is built
+  before a case needs it). The draft had a summary sentence and a printed note; the reviewer's
+  pick replaced them.
+- *The corrected number lands now*, with the 1.5 sentence and its threshold untouched. Whether that
+  sentence stays is in the batch to the maintainer. He should know that it speaks on more fits.
+
+**Review.** `/code-review high --fix` changed nothing and raised two points. *Cost:* the settled gap
+can outlast a fit on thousands of reflections (it timed 80-131 s at 2 920). Declined as a change
+here, since the rest of the report costs more at that size (166 s at about 2 500 reflections), and
+the release note now gives the range. *Cancel:* a stop request waits for a stage report to end. That
+was so before, and is filed in WP-1335 with a cheaper Newton step.
+
+**Generality** (the judge's verdicts). `LEBAIL_GAP_CYCLES`, deleted: **holds**, the case for removal
+is stronger; the release note understated the cost. `StageSpec:lebail_tol`, evidence extended:
+**holds**; name the domain of "within 1e-4", and mention the gap in the cap's row. *Author:* all
+three done. It also read that a state with no numbers returns `settled=True`; that state has no
+ratio to trust, and `test_a_gap_at_a_state_with_no_numbers_ends` pins only that it ends.
+
+**Also read: the nightly's "1 xpassed"** (run 51257676105). It is
+`test_qarr_pure_phases_cannot_constrain_roughness[corundum]`, filed in WP-2017.
+
+TESTS
+
+Next: (1) the shift lead starts the slow suite on the branch after its sync; (2) the stated-bar tests
+for `texture._EQUIV_REF_R` and `strain._GAUSS_NEWTON_ITERATIONS`; (3) the batch to the maintainer.
 
 ### 2026-12-22 (later) — a batch names the word it refused
 

@@ -122,6 +122,19 @@ choice.
 
 ### Inherited
 
+- **From WP-2004 (2026-12-23): the Le Bail gap now runs to a settled partition, and a cheaper
+  Newton step would pay for it.** The gap costs 0.03-2 s on the standards, 3-7 s at 1 106
+  reflections, where the rest of the report costs 43-63 s, and up to 131 s at 2 920 (Windows, loaded).
+  - *Where it goes.* On fluorapatite about 65 % of the solve is the sparse product that builds the
+    Hessian, in `model/forward._newton_partition`. A dense BLAS product, timed in a scratch copy,
+    takes fluorapatite from 1.9 to 0.8 s and gives the same ratio to 8 decimals. It is slower
+    where the matrix is sparse (LaMnO₃ at 3 % nonzero: 0.13 to 0.6 s; NAC at 11 %: 0.12 to 0.17 s),
+    so it needs a choice on density. It would move the rounding of every Le Bail fit.
+  - *A start from the Rietveld intensities* reaches the same ratio in 6-17 cycles where the flat
+    start takes 8-28 (NAC, corundum, fluorapatite, cpd-1c). It saves up to a third of the time.
+  - *Cancel.* `fit(stage_reports=True, cancel=...)` reads no token while a stage report is built, so
+    a stop request waits for the whole report. `lebail_update` takes a `check`; `build_report` passes
+    none. Read in the code, not timed.
 - **From WP-2347 (2026-12-08): the strain extraction's solves grow as
   n_refl^2.6, and the report's misfit twin evaluates over windows a third of
   the pattern wide.** WP-2347's scaling audit found both. The guard row
