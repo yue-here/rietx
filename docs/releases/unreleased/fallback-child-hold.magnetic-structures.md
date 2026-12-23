@@ -6,4 +6,5 @@
   with `tie_to_parent=True`, as before.
 - Two moduli that have no esd of their own fold into one `MOMENT_PAIR_DEGENERATE` pair when
   their quadrature sum is determined, whatever their correlation. The pair's note and message
-  also give the root mean square of the two moduli.
+  also say what each modulus would be if the two were equal, for comparison with a
+  refinement that ties them.
