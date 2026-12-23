@@ -343,8 +343,8 @@ So every class with more than one magnetic site is refined from each one-site st
 `MagneticTrial.minima` lists every place the starts stopped, with the starts that ended there, its χ², every start's χ², and each site's |m| and esd.
 Places are told apart by their moduli, not their Rwp: two starts count apart when some site's |m| differs by more than three combined esds (`SOLVE_MINIMUM_MODULUS_SIGMA`), measured on synthetic k = 0 neutron P n m a sets only.
 Two sites related by a translation that leaves the magnetic intensity unchanged at equal Biso can swap moduli for about one unit of χ², so the pattern constrains their sum and difference but not which site carries which: [`MOMENT_MINIMA_TIED`](diagnostics-structures.md#moment_minima_tied) lists the places the starts stopped within the tie width, with the range each modulus spans over them.
-Quote those moduli as the range.
-Two places can differ by their esds and still be one assignment, and the fit does not say which case it is, so the range matters more than the number of places.
+For each other place it gives the ΔBIC of a refit with the differing moduli held halfway to the lowest.
+Above the tie width, the places are alternatives; below it, the moduli in between fit as well and the range is the answer.
 Only the classes the solve leaves open are read this way, such as the best and those tied with it.
 Every start frees the moduli before the directions.
 A small moment's direction barely moves the pattern, and the default driver scales every column to the same size, so with both free it took its largest steps along the direction and stopped far from the minimum.
