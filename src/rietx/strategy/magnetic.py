@@ -116,10 +116,9 @@ from __future__ import annotations
 
 import fnmatch
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
-from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -514,7 +513,7 @@ class MagneticTrial:
     #: assignments of
     #: the moduli the pattern cannot tell apart are both on the record, not
     #: only the one a start happened to reach first (issue #1424).  Two entries
-    #: can still be two stops of one assignment, and the fit does not say so:
+    #: can still be two stops of one assignment, and that is not tested:
     #: ``MOMENT_MINIMA_TIED`` in :attr:`MagneticSolution.diagnostics` gives the
     #: range the entries within the tie width span, for a class the solve
     #: leaves in play (:func:`_in_play`).  ``None`` on a refused trial, like :attr:`n_minima`
@@ -1472,9 +1471,7 @@ def _descend(parent, winner_trial: "MagneticTrial",
             beat.append((margin, candidate, _ClassStops(
                 minima, stops, tuple(owners), n_points,
                 reference_counts[index], _solve_inflation(result),
-                partial(_halfway_fit, instrument=instrument, data=data,
-                        plan=plan, limits=limits), pairs,
-                name=_class_name(index, None), refit=True)))
+                pairs, name=_class_name(index, None), refit=True)))
     if beat:
         beat.sort(key=lambda row: -row[0])
         margin, candidate, class_stops = beat[0]
@@ -1864,14 +1861,6 @@ def _without_cell(plan: RefinementPlan) -> RefinementPlan:
 _CELL_HOLD = ("phases.*.cell.*",)
 
 
-def _start_ties(child_structure, zero: bool, extra_ties=()):
-    """The ties and holds every fit of one class carries, as :func:`_fit`
-    takes them: the anti-centring's off k = 0, and a caller's per-parent-site
-    ties, which hold the cell."""
-    return (_class_ties(child_structure, zero, extra_ties),
-            _CELL_HOLD if extra_ties else ())
-
-
 def _starts(child_structure, instrument, data, plan, zero: bool,
             owners: Sequence[str], limits=None, extra_ties=()):
     """Every start for one candidate, converged; the flat one plus one per site.
@@ -2009,7 +1998,7 @@ def _distinct_minima(ranked) -> tuple[MomentMinimum, ...]:
 class _ClassStops:
     """The places one class's starts stopped, with what :func:`_minima_tie`
     needs to judge them: kept until the ranking has said whether the class is
-    in play, because the judgement costs refits."""
+    in play."""
 
     minima: tuple[MomentMinimum, ...]
     #: a start's name → its fitted structure and status
@@ -2021,9 +2010,6 @@ class _ClassStops:
     reference_count: float
     #: f of the class's own lowest minimum, ``None`` where that fit gave none
     inflation: float | None
-    #: ``(lower structure, higher structure, labels)`` → (χ², status), the fit
-    #: with those moduli pinned halfway (:func:`_halfway_fit`)
-    halfway: Callable[[Structure, Structure, set[str]], tuple[float, str]]
     #: the class's ``MOMENT_PAIR_DEGENERATE`` rows
     degenerate: Sequence[Diagnostic] = ()
     #: what the message opens with (:func:`_class_name`)
@@ -2043,43 +2029,6 @@ class _ClassStops:
         if self.inflation is None:
             return self.reference_count
         return effective_sample_size(self.n_points, self.inflation)
-
-
-def _halfway_fit(low, high, labels, *, instrument, data, plan, ties=None,
-                 limits=None, hold=()) -> tuple[float, str]:
-    """χ² and status of ``low``'s model with the moduli of ``labels`` pinned
-    halfway between ``low`` and ``high`` and everything else refitted.
-
-    The pinned moments start along ``low``'s own directions, not along the
-    middle of the two vectors: two stops can be mirror domains, whose middle
-    cancels.  Their angles are free like the rest.  A moment ``low`` holds at
-    the floor has no direction there and takes ``high``'s.  Off k = 0 a tied
-    atom follows its source, so the hold is on the source, and every atom of
-    the tied set is moved.
-    """
-    phase = low.phases[0]
-    sources = {target: source for target, source, _scale, _offset in ties or ()}
-    paths = {a.label: f"phases.0.atoms.{j}.moment.dof0"
-             for j, a in enumerate(phase.atoms) if a.moment is not None}
-    root = {label: sources.get(path, path) for label, path in paths.items()}
-    pinned = {root[label] for label in labels}
-    m_low, m_high = dict(_start_moduli(low)), dict(_start_moduli(high))
-    other = {a.label: a.moment for a in high.phases[0].atoms}
-    atoms = []
-    for atom in phase.atoms:
-        if root.get(atom.label) in pinned:
-            size, block = m_low[atom.label], atom.moment
-            if size <= MOMENT_FLOOR_MU_B:
-                size, block = m_high[atom.label], other[atom.label]
-            to = 0.5 * (m_low[atom.label] + m_high[atom.label]) / size
-            atom = atom.model_copy(update={"moment": Moment.from_values(
-                tuple(to * v for v in block.values()), block.ion, g=block.g,
-                vary=True)})
-        atoms.append(atom)
-    _ref, result = _fit(
-        Structure(phases=[phase.model_copy(update={"atoms": atoms})]),
-        instrument, data, plan, ties, limits, (*hold, *sorted(pinned)))
-    return _chi2_absolute(result.statistics), result.status
 
 
 def _minima_tie(cls: _ClassStops, tie_width: float) -> Diagnostic | None:
@@ -2103,18 +2052,11 @@ def _minima_tie(cls: _ClassStops, tie_width: float) -> Diagnostic | None:
     as exact, and one with no esd differs unless the difference prints as 0.00
     (:func:`_site_agrees`).
 
-    **The halfway fit is reported, and joins nothing.**  A tilt the pattern
-    barely sees adds to |m| and is in no esd, so two starts of one assignment
-    can stop up to 6 combined esds apart on both sites, and so can two nearly
-    equal moments exchanged.  Each place's differing moduli are therefore
-    pinned halfway to the lowest place's and the rest refitted
-    (:func:`_halfway_fit`), and the rise above the higher of the two is given
-    at the same count and read against the same width.  A larger rise says the
-    places are alternatives and not the ends of one range.  A smaller one says
-    the values between fit as well, never that the places are one assignment:
-    on planted pairs with the misfit redrawn each draw, it was smaller on 166
-    of 735 true exchanges.  No fit is run for a ``MOMENT_PAIR_DEGENERATE``
-    pair, whose equally good moduli lie on an arc and not on the line between.
+    **Whether two close places are one assignment is not tested.**  A tilt the
+    pattern barely sees adds to |m| and is in no esd, so two starts of one
+    assignment can stop up to 6 combined esds apart on both sites, and so can
+    two nearly equal moments exchanged.  The range is as wide as the places are
+    apart in either case, so a narrow one reads as the small matter it is.
 
     Where exactly two parent sites differ, |m_a + m_b| and |m_a − m_b| are
     computed at **each** place from its own signed crystal-axis components
@@ -2133,12 +2075,8 @@ def _minima_tie(cls: _ClassStops, tie_width: float) -> Diagnostic | None:
     from ..report.layer2 import delta_bic
 
     minima, stops, owners = cls.minima, cls.stops, cls.owners
-
-    def above(chi2: float, reference: float) -> float:
-        return delta_bic(chi2, reference, cls.n_points, 0,
-                         n_effective=cls.count)
-
-    listed = [(m, above(m.chi2, minima[0].chi2)) for m in minima or ()]
+    listed = [(m, delta_bic(m.chi2, minima[0].chi2, cls.n_points, 0,
+                            n_effective=cls.count)) for m in minima or ()]
     listed = [(m, gap) for m, gap in listed if gap <= tie_width]
 
     def esds_of(entry) -> dict[str, float]:
@@ -2203,31 +2141,10 @@ def _minima_tie(cls: _ClassStops, tie_width: float) -> Diagnostic | None:
             return f"{m:.2f} (no esd)"
         return f"{m:.3f} ± {esd:.3f}"
 
-    #: how the halfway fits came out, a set of "rejected", "fits", "unknown"
-    outcomes: set[str] = set()
-
-    def halfway(low, high) -> str:
-        """What the fit halfway from the lowest place to ``high`` says."""
-        labels = differing(low, high)
-        if quadrature or not labels:
-            return ""
-        try:
-            chi2, status = cls.halfway(stops[low.starts[0]][0],
-                                       stops[high.starts[0]][0], labels)
-        except Exception as exc:      # noqa: BLE001 - reported, never swallowed
-            chi2, status = math.nan, f"{type(exc).__name__}: {exc}"
-        if status != "converged":
-            outcomes.add("unknown")
-            return f"; the fit halfway to it did not converge ({status})"
-        rise = above(chi2, high.chi2)
-        outcomes.add("rejected" if rise > tie_width else "fits")
-        return "; halfway to it the fit is " + (
-            f"ΔBIC {rise:.2f} worse" if rise > 0 else "no worse")
-
     def place(entry, gap, size) -> str:
         where = f"from {entry.starts[0]!r}, " + (
             "the lowest" if entry is minima[0] else
-            f"ΔBIC {gap:.2f} above the lowest{halfway(minima[0], entry)}")
+            f"ΔBIC {gap:.2f} above the lowest")
         status = stops[entry.starts[0]][1]
         if status != "converged":
             where += f"; this start stopped at {status!r}"
@@ -2289,25 +2206,12 @@ def _minima_tie(cls: _ClassStops, tie_width: float) -> Diagnostic | None:
                     f"both, and a true value near zero reads too large. ")
     elif quadrature:
         message += ("Their quadrature sum is determined, as "
-                    "MOMENT_PAIR_DEGENERATE gives it: quote that sum, and "
-                    "neither modulus. ")
-    if quadrature:
-        pass
-    elif outcomes == {"rejected"}:
-        message += ("Halfway the fit is worse by more than the tie width, so "
-                    "these are alternatives, not the ends of one range: quote "
-                    "every place, never one alone. ")
-    elif outcomes == {"fits"}:
-        message += ("The moduli halfway fit within the tie width as well: quote "
-                    "each as its range, never as one place's value ± its esd. ")
-    else:
-        message += ("Quote every place, never one alone. ")
-        if "rejected" in outcomes:
-            message += ("Where halfway is worse by more than the tie width, the "
-                        "place is an alternative to the lowest, not the other "
-                        "end of one range. ")
-    message += ("The range leaves out each place's own esd, and the true moduli "
-                "can lie outside it: only places a start reached are known. ")
+                    "MOMENT_PAIR_DEGENERATE gives it. ")
+    message += ("Quote the places together, never one alone: the moduli of one "
+                "place belong together. The range leaves out the esds, and the "
+                "true moduli can lie outside it, since only places a start "
+                "reached are known. Whether two close places are one assignment "
+                "is not tested. ")
     if cls.inflation is None:
         message += (f"ΔBIC here counts {cls.count:.0f} observations, as the "
                     f"dBIC column does: this class's fit gave no esds to count "
@@ -3376,14 +3280,10 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                         f"the trial's minima with its χ². This count is measured "
                         f"only on synthetic k = 0 neutron P n m a sets of two and "
                         f"four magnetic sites; untested beyond them")
-                    ties, hold = _start_ties(child_structure, zero, extra)
                     class_stops[(kk, index)] = _ClassStops(
                         minima, stops, tuple(owners),
                         int(result.statistics.n_points),
                         reference_of[(kk, index)][6], _solve_inflation(result),
-                        partial(_halfway_fit, instrument=instrument, data=data,
-                                plan=trial_plan, ties=ties, limits=limits,
-                                hold=hold),
                         pair_diag, name=_class_name(index, kk))
                 if not zero:
                     drift = anti_translation_residual(

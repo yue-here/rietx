@@ -367,26 +367,15 @@ def test_two_sites_apart_in_biso_are_no_tie(b_mn2):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("m1,m2,seed,halfway,advice", [
-    (0.7, 0.5, 1, (False, True), "Where halfway is worse by more than"),
-    (3.5, 3.45, 6, (True,), "quote each as its range"),
-    (1.0, 0.9, 20260906, (False,), "these are alternatives")])
-def test_the_halfway_fit_is_reported_and_silences_nothing(
-        m1, m2, seed, halfway, advice):
-    """What the fit halfway says is given per place (the review of #2231).
-    0.7 / 0.5 μ_B, seed 1: three places, two of them on one side of the
+@pytest.mark.parametrize("m1,m2,seed,n", [(0.7, 0.5, 1, 3), (3.5, 3.45, 6, 2)])
+def test_every_place_is_listed_with_its_esds(m1, m2, seed, n):
+    """0.7 / 0.5 μ_B, seed 1: three places, two of them on one side of the
     exchange, 4.2 and 3.1 combined esds apart on the two sites.  3.5 / 3.45,
-    seed 6: a true exchange 0.05 μ_B wide that the halfway fit accepts, which
-    once called it one assignment and warned of nothing.  1.0 / 0.9: rejected."""
+    seed 6: a true exchange 0.05 μ_B wide."""
     solution, (tie,) = _two_site_solve(m1, m2, seed=seed)
 
-    n = solution.best.n_minima
-    assert n == len(halfway) + 1 and tie.message.startswith(f"class 0: {n} places")
-    rises = [float(x or 0) for x in re.findall(
-        r"halfway to it the fit is (?:ΔBIC ([0-9.]+) worse|no worse)", tie.message)]
-    assert sorted(x <= solution.tie_width for x in rises) == sorted(halfway), rises
-    assert advice in tie.message
-    # every place carries its esds
+    assert solution.best.n_minima == n
+    assert tie.message.startswith(f"class 0: {n} places"), tie.message
     assert len(re.findall(r"[0-9.]+ ± [0-9.]+", tie.message)) == 2 * n
     # the planted moduli are at the printed range or within 0.02 μ_B of it
     for site, true in (("Mn1", m1), ("Mn2", m2)):
@@ -395,25 +384,14 @@ def test_the_halfway_fit_is_reported_and_silences_nothing(
         assert low - 0.02 <= true <= high + 0.02, (site, tie.message)
 
 
-def _rejects(_labels):
-    """A halfway fit far above either stop."""
-    return 2000.0, "converged"
-
-
-def _accepts(_labels):
-    """A halfway fit no worse than the lowest stop."""
-    return 1000.0, "converged"
-
-
 def _tie(*places, esd=0.01, owners=("Mn1", "Mn2", "Mn3"), width=6.0,
          cell=(5.74, 7.70, 5.54, 90.0, 90.0, 90.0), status="converged",
-         degenerate=(), halfway=_rejects, inflation=2.0, reference_count=100.0,
+         degenerate=(), inflation=2.0, reference_count=100.0,
          **kw):
     """``_minima_tie`` at N_eff = 250 (N = 1000, f = 2) on constructed places,
     each ``(start, chi2, {label: moment})`` with a moment a component along
     **a** or three components.  ``esd`` is every site's, a mapping by label, or
-    a function of the modulus.  ``halfway`` answers for the fit between two
-    stops, given the labels it pins; by default the pattern rejects it."""
+    a function of the modulus."""
     from types import SimpleNamespace as NS
 
     from rietx.crystallography.magnetic.operators import moment_magnitude
@@ -437,7 +415,7 @@ def _tie(*places, esd=0.01, owners=("Mn1", "Mn2", "Mn3"), width=6.0,
         stops[name] = (NS(phases=[phase]), status)
     return _minima_tie(_ClassStops(
         tuple(minima), stops, owners, 1000, reference_count, inflation,
-        lambda _low, _high, labels: halfway(labels), degenerate, **kw), width)
+        degenerate, **kw), width)
 
 
 _TRUTH, _SWAP = {"Mn1": 3.5, "Mn2": 0.7}, {"Mn1": 0.7, "Mn2": 3.5}
@@ -464,9 +442,8 @@ def test_minima_within_the_tie_width_are_reported_as_a_set():
     assert ("Mn1 3.500 ± 0.010, Mn2 0.700 ± 0.010 μ_B (from 'flat', the lowest)"
             in found.message)
     assert ("Mn1 0.700 ± 0.010, Mn2 3.500 ± 0.010 μ_B (from 'Mn1 only, then "
-            "released', ΔBIC 0.50 above the lowest; halfway to it the fit is "
-            "ΔBIC 172.79 worse)") in found.message
-    assert "these are alternatives, not the ends of one range" in found.message
+            "released', ΔBIC 0.50 above the lowest)") in found.message
+    assert "Quote the places together, never one alone" in found.message
     assert ("|m(Mn1) + m(Mn2)| = 4.20 and difference |m(Mn1) − m(Mn2)| = 2.80"
             in found.message)
     # signed: a flipped relative sign exchanges the sum and the difference
@@ -515,17 +492,15 @@ def test_two_close_places_are_a_narrow_range_not_an_undetermined_modulus(
         mn1, mn2, esd, spans):
     """Two stops 0.01 μ_B apart on both sites said that the pattern does not
     determine the moduli (the review of #2231).  The row says how far apart the
-    places are, and whether the values between fit too; not that they are two
-    assignments, nor one: an exchange of nearly equal moments is as narrow."""
+    places are, and not that they are two assignments, nor one: an exchange of
+    nearly equal moments is as narrow."""
     found = _tie(("flat", 1000.0, {"Mn1": mn1[0], "Mn2": mn2[0]}),
-                 ("b", 1000.1, {"Mn1": mn1[1], "Mn2": mn2[1]}), esd=esd,
-                 halfway=_accepts)
+                 ("b", 1000.1, {"Mn1": mn1[1], "Mn2": mn2[1]}), esd=esd)
     assert found.message.startswith("class 0: 2 places where the starts stopped")
     assert f"over them the moduli span {spans}" in found.message
     assert "does not determine" not in found.message
     assert "2 assignments" not in found.message
-    assert "halfway to it the fit is no worse)" in found.message
-    assert "quote each as its range" in found.message
+    assert "Whether two close places are one assignment is not tested" in found.message
     # the range is the places', and is never said to hold the true moduli
     assert "the true moduli can lie outside it" in found.message
 
@@ -533,52 +508,6 @@ def test_two_close_places_are_a_narrow_range_not_an_undetermined_modulus(
 def test_places_that_agree_by_their_esds_are_not_reported():
     assert _tie(("flat", 1000.0, {"Mn1": 3.500, "Mn2": 0.701}),
                 ("b", 1000.1, {"Mn1": 3.494, "Mn2": 0.714}), esd=0.002) is None
-
-
-def test_the_halfway_rise_is_read_at_the_width_and_count_the_gap_is():
-    """The rise is above the *higher* stop, at N/f² of the class's own fit."""
-    places = ("flat", 1000.0, _TRUTH), ("b", 1000.1, _SWAP)
-    for rise, advice in ((6.0, "quote each as its range"),
-                         (6.01, "these are alternatives")):
-        chi2 = 1000.1 * math.exp(rise / 250.0)
-        found = _tie(*places, halfway=lambda _x: (chi2, "converged"))
-        assert f"the fit is ΔBIC {rise:.2f} worse" in found.message
-        assert advice in found.message
-
-
-def test_the_halfway_fit_runs_only_where_the_row_is_reported():
-    """Each costs a fit: none for one place, a gap past the width, or stops
-    that differ on one site only."""
-    asked = []
-
-    def halfway(labels):
-        asked.append(sorted(labels))
-        return 2000.0, "converged"
-
-    assert _tie(("flat", 1000.0, _TRUTH), halfway=halfway) is None
-    assert _tie(("flat", 1000.0, _TRUTH), ("b", 1100.0, _SWAP),
-                halfway=halfway) is None
-    assert _tie(("flat", 1000.0, _TRUTH), ("b", 1000.1, {"Mn1": 3.5, "Mn2": 0.8}),
-                halfway=halfway) is None
-    assert asked == []
-    # only the moduli that differ are pinned
-    assert _tie(("flat", 1000.0, _TRUTH | {"Mn3": 2.0}),
-                ("b", 1000.1, _SWAP | {"Mn3": 2.0}), halfway=halfway)
-    assert asked == [["Mn1", "Mn2"]]
-
-
-def test_a_halfway_fit_that_does_not_converge_says_nothing_of_the_values_between():
-    def raises(_labels):
-        raise ValueError("no such fit")
-
-    for halfway, why in ((lambda _x: (1000.0, "max_iter"), "(max_iter)"),
-                         (raises, "(ValueError: no such fit)")):
-        found = _tie(("flat", 1000.0, _TRUTH), ("b", 1000.1, _SWAP),
-                     halfway=halfway)
-        assert f"the fit halfway to it did not converge {why}" in found.message
-        assert "alternative" not in found.message
-        assert "as its range" not in found.message
-        assert "Quote every place, never one alone" in found.message
 
 
 def test_every_place_is_listed_and_the_lowest_first():
@@ -612,55 +541,6 @@ def test_every_place_is_listed_and_the_lowest_first():
     assert _tie(("a", 1000.0, a), ("c", 1000.1, c)) is None
 
 
-def test_the_halfway_fit_pins_the_differing_moduli_along_the_lower_stop(
-        monkeypatch):
-    """``_halfway_fit`` states the lower stop's model with the named moduli
-    halfway and along that stop's own directions (two mirror domains' middle
-    would cancel), holds them, and leaves the rest free."""
-    from rietx.strategy import magnetic as solve
-    from tests import test_magnetic_solve as T
-
-    ops, cent = T.candidate_named(
-        "P n m a", T.MN_SITE, (0, 0, 0), T.A_TYPE_BNS).group.xyz_strings()
-    group = MagneticSymmetry(operations=list(ops), centerings=list(cent))
-
-    def stop(m1, m2):
-        return rx.Structure(phases=[T.two_site(
-            m1=Moment.from_values(m1, "Mn3+"),
-            m2=Moment.from_values(m2, "Mn3+"), magnetic=group)])
-
-    seen = {}
-
-    def fit(structure, instrument, data, plan, ties, limits, hold):
-        seen.update(structure=structure, ties=ties, hold=hold)
-        return None, SimpleNamespace(status="converged", statistics=None)
-
-    monkeypatch.setattr(solve, "_fit", fit)
-    monkeypatch.setattr(solve, "_chi2_absolute", lambda _s: 123.0)
-
-    def run(low, high, labels, **kw):
-        assert solve._halfway_fit(low, high, labels, instrument=None, data=None,
-                                  plan=None, **kw) == (123.0, "converged")
-        return [a.moment.values() for a in seen["structure"].phases[0].atoms
-                if a.moment is not None]
-
-    # opposite signs: the vectors' middle would be (0.5, 0, 0)
-    m1, m2 = run(stop((3.0, 0, 0), (0, 0, 1.0)), stop((-2.0, 0, 0), (0, 0, 1.0)),
-                 {"Mn1"}, hold=("phases.*.cell.*",))
-    assert m1 == pytest.approx((2.5, 0.0, 0.0)) and m2 == pytest.approx((0, 0, 1.0))
-    assert seen["hold"] == ("phases.*.cell.*", "phases.0.atoms.0.moment.dof0")
-    # a moment the lower stop removed has no direction there, and takes the other's
-    m1, m2 = run(stop((3.5, 0, 0), (0.0, 0, 0)), stop((0.5, 0, 0), (0, 3.0, 0)),
-                 {"Mn1", "Mn2"})
-    assert m1 == pytest.approx((2.0, 0, 0)) and m2 == pytest.approx((0, 1.5, 0))
-    # an atom tied to another is held through its source, and both are moved
-    path = "phases.0.atoms.{}.moment.dof0".format
-    m1, m2 = run(stop((3.0, 0, 0), (-3.0, 0, 0)), stop((1.0, 0, 0), (-1.0, 0, 0)),
-                 {"Mn2"}, ties=[(path(1), path(0), 1.0, 0.0)])
-    assert m1 == pytest.approx((2.0, 0, 0)) and m2 == pytest.approx((-2.0, 0, 0))
-    assert seen["hold"] == (path(0),)
-
-
 def test_a_degenerate_pair_is_quoted_no_sum_or_difference():
     """Where ``MOMENT_PAIR_DEGENERATE`` says only the quadrature sum of the two
     sites is determined, the tie row does not give their sum and difference."""
@@ -669,10 +549,6 @@ def test_a_degenerate_pair_is_quoted_no_sum_or_difference():
     found = _tie(*places, degenerate=(pair,))
     assert "|m(" not in found.message
     assert "quadrature sum is determined, as MOMENT_PAIR_DEGENERATE" in found.message
-    # equally good moduli lie on an arc, so the fit halfway along a line is
-    # neither run nor quoted
-    assert "halfway" not in found.message and "alternative" not in found.message
-    assert "quote that sum, and neither modulus" in found.message
     # a pair of other atoms says nothing about these two
     other = SimpleNamespace(where=_WHERE[2:4])
     assert "|m(Mn1) + m(Mn2)| = 4.20" in _tie(*places, degenerate=(other,)).message

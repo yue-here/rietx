@@ -1257,23 +1257,21 @@ no magnetic model declared.
 
 ## Handover log
 
-### 2026-12-23 — the solve says how far apart its starts stopped, and whether the values between fit too (PR #2231, issue #1424)
+### 2026-12-23 — the solve says how far apart its starts stopped (PR #2231, issue #1424)
 
 A user of `solve_magnetic` whose starts stopped at different moment sizes that fit equally well
 now gets a warning, `MOMENT_MINIMA_TIED`, with every such place, its esds and the range each
-modulus spans. For each place it gives the ΔBIC of a refit with the moduli held halfway to the
-lowest place: a large rise says the places are alternatives, a small one that the values between
-fit as well. Before, the printed solution said 3.501 ± 0.002 for a site that could equally be 0.70.
+modulus spans. Before, the printed solution said 3.501 ± 0.002 for a site that could equally be 0.70.
 
 *Measured* on synthetic two-site P n m a sets. Without added misfit the warning fires on 203 of 204
-unequal pairs and on none of 36 equal ones. With a misfit redrawn each draw (1520 draws, f² 2 to
-29) it fires on 298 of 480 pairs 0.05 or 0.10 μ_B apart, 234 of 240 pairs 0.20 apart, and 6 of 800
+unequal pairs and on none of 36 equal ones. With a misfit redrawn each draw (1520 draws, median f²
+per level 2 to 29) it fires on 298 of 480 pairs 0.05 or 0.10 μ_B apart, 234 of 240 pairs 0.20 apart, and 6 of 800
 equal ones.
 
-*Tried and dropped:* counting two places as one assignment where the halfway fit is accepted. It is
-accepted on 166 of 735 true exchanges, so it would have hidden them. Reading the rise at N instead of
-N/f² finds them, but the rise then understates the scatter of (m_a − m_b)² two- to threefold under a
-strong background or intensity misfit.
+*Tried and dropped:* counting two places as one assignment where a refit with the moduli halfway
+between them is accepted. At N/f² it is accepted on 127 of the 298 exchanges above, so it would have
+hidden them. Read at N it keeps 294 of the 298, but the rise then understates the scatter of (m_a − m_b)² two- to
+threefold under a strong background or intensity misfit.
 
 *Left:* an exchange between two atoms the magnetic cell splits from one parent site is not reported.
 The rates are untested beyond the synthetic sets.
