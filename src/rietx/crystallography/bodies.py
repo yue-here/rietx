@@ -74,7 +74,7 @@ def body_fractional(body: RigidBody, cell) -> np.ndarray:
 
 
 def body_from_atoms(phase: Phase, labels: Sequence[str], name: str, *,
-                    rotation_vary: bool = False, origin_vary: bool = False,
+                    rotation_vary: bool | None = None, origin_vary: bool | None = None,
                     origin: str | Sequence[float] | None = None) -> RigidBody:
     """A body over atoms ``phase`` already holds, placed where they are.
 
@@ -172,7 +172,7 @@ def zmatrix_body_from_atoms(phase: Phase, labels: Sequence[str], name: str, *,
     there, which is the body's atom order: each atom is placed from its tree
     parent (b), b's parent or an earlier neighbour (c), and the first earlier
     atom that makes b, c, d non-collinear (d).  Its internals are read off
-    the atoms, every one held (``vary=False``).
+    the atoms, each left to the plan (``vary=None``, WP-2341).
 
     c₀ is the Z-frame centroid with ``origin=None``, and the body's origin
     the atoms' centroid; with ``origin`` it is that atom, which sits at the
@@ -263,8 +263,8 @@ def zmatrix_body_from_atoms(phase: Phase, labels: Sequence[str], name: str, *,
 def add_body(phase: Phase, name: str, labels: Sequence[str],
              species: Sequence[str], template, origin, *,
              orientation=(1.0, 0.0, 0.0, 0.0), biso: float = 1.0,
-             occ: float = 1.0, centre: bool = True, rotation_vary: bool = False,
-             origin_vary: bool = False, torsions: Sequence[BodyTorsion] = (),
+             occ: float = 1.0, centre: bool = True, rotation_vary: bool | None = None,
+             origin_vary: bool | None = None, torsions: Sequence[BodyTorsion] = (),
              zmatrix: Sequence[ZLine] | None = None) -> Phase:
     """A copy of ``phase`` with a body's atoms appended and the body declared.
 

@@ -63,7 +63,7 @@ import numpy as np
 
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import PatternData
-from .base import HEAD_BYTES, PatternFormat, ascending, head, pattern_data
+from .base import HEAD_BYTES, PatternFormat, ascending, head, pattern_data, stated_number
 
 #: One field of the ``(10F8.0)`` record: eight characters.
 FIELD_CHARS = 8
@@ -247,7 +247,7 @@ def _header(lines: list[bytes]) -> dict[str, object]:
     pairs = {k.lower(): v.strip() for k, v in _PAIR.findall(text[1])}
     sample = _SAMPLE.search(text[2])
     return {"title": text[0] or None,
-            "wavelength": _number(pairs.get("lambda")),
+            "wavelength": stated_number(pairs.get("lambda")),
             "temperature_k": _number(pairs.get("t")),
             "sample": sample.group(1).strip() or None if sample else None}
 

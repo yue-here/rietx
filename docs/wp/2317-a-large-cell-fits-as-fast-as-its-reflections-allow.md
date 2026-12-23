@@ -1008,6 +1008,12 @@ what it costs here.
 
 ## Handover log
 
+### 2026-12-22 — PR #2410 merged
+
+PR #2410 merged at 04:30 UTC as `1906885b4`, with the five PRs the entry below names. PR #2018 is
+still open, so the two joint-fit items still wait. *Next:* unchanged. Recorded by a ghostshift
+runner in PR #2491.
+
 ### 2026-12-20 — a stage records the number its shift test read; R10's two loose ends kept with their reasons; R10 at overlap weight 0 opened (loose-ends runner; PR #2410)
 
 A fit's stage record now carries the number the last stage's stop actually compared with 0.1 esd.

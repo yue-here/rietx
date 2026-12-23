@@ -52,8 +52,19 @@ from .._about import PROJECT_SUFFIX, PROJECTS_DIR_NAME, SERVER_TOKEN
 #: A refusal, not a limit anyone will meet: the largest patterns here are a few
 #: MB and a CIF is smaller.  It exists because ``Content-Length`` is a number the
 #: client chose, and reading it into memory before checking it is how a localhost
-#: server becomes a way to exhaust a machine's RAM.
+#: server becomes a way to exhaust a machine's RAM.  A file over it opens by path
+#: from Python, which :func:`over_upload_limit` says.
 MAX_UPLOAD_BYTES = 64 * 1024 * 1024
+
+
+def over_upload_limit(n: int) -> str:
+    """The refusal's words, for the server and the store: both sizes, and the
+    way to open the file all the same."""
+    return (f"{n} bytes is over the {MAX_UPLOAD_BYTES}-byte upload limit. A file "
+            "this large opens by its path from Python: "
+            "rietx.Project.create('name.rex', pattern='path/to/file', "
+            "instrument=...) makes a project that Open… then opens here")
+
 
 #: The three things a project is made of, and the three upload routes.
 UPLOAD_KINDS = ("pattern", "cif", "instrument")
@@ -159,9 +170,7 @@ class UploadStore:
                                 "with ?filename=, or ?upload=<token> to re-read "
                                 "one already staged", where=["body"])
         if len(data) > MAX_UPLOAD_BYTES:
-            raise UploadTooLarge(
-                f"{len(data)} bytes is over the {MAX_UPLOAD_BYTES}-byte upload "
-                "limit", where=["body"])
+            raise UploadTooLarge(over_upload_limit(len(data)), where=["body"])
         name = _safe_name(filename)
         token = uuid.uuid4().hex[:16]
         target = self.root / token
@@ -528,9 +537,12 @@ INSTRUMENT_PRESETS: dict[str, tuple[str, ...]] = {
 
 
 #: How close a file's own wavelength must be to a table value to *be* that
-#: anode.  Loose enough to absorb the ~3 ppm spread between vendor headers and
-#: the package's NIST-scale table (1.540598 and 1.540593 against 1.5405929),
-#: tight enough that no two anodes overlap — the closest pair here differ by 13 %.
+#: anode, where the file prints it to more places than this reaches.  Loose
+#: enough to absorb the ~3 ppm spread between vendor headers and the package's
+#: NIST-scale table (1.540598 and 1.540593 against 1.5405929), tight enough that
+#: no two anodes overlap — the closest pair here, Co Kα2 and Fe Kα1, differ by 8 %.  A header
+#: printed to fewer places is matched to its own printing instead
+#: (:func:`_printed_reach`, WP-2006 Ruling 13), so ``0.71`` reads as Mo.
 WAVELENGTH_RTOL = 5e-4
 
 
@@ -557,12 +569,36 @@ def _number(metadata: dict, key: str) -> float | None:
     return value if value > 0.0 else None
 
 
-def _by_wavelength(wavelength: float | None) -> str | None:
-    """The one anode whose Kα1, Kα2 or weighted mean ``wavelength`` is."""
+def _printed_reach(metadata: dict, key: str) -> float:
+    """Half a unit in the last place the header printed ``key`` to, the
+    reach of its own rounding (``crystallography.cif.CIF_PRINTED_ROUNDING``'s
+    rule): ``"0.71"`` gives 0.005.  Zero where the value is not a printed
+    decimal, and where it prints fewer than two: 0.7 is a synchrotron setting
+    as often as it is Mo Kα, and its half unit spans 7 %.  A text reader hands on the file's own token
+    (``io.formats.base.stated_number``), so ``0.70000`` keeps its digits; a
+    binary header's number arrives as its shortest ``repr``, the decimal its
+    writer most likely entered."""
+    from decimal import Decimal, InvalidOperation
+
+    from ..crystallography.cif import CIF_PRINTED_ROUNDING
+
+    try:
+        exponent = Decimal(str(metadata[key]).strip()).as_tuple().exponent
+    except (KeyError, InvalidOperation):
+        return 0.0
+    if not isinstance(exponent, int) or exponent > -2:
+        return 0.0
+    return CIF_PRINTED_ROUNDING * 10.0 ** exponent
+
+
+def _by_wavelength(wavelength: float | None, reach: float = 0.0) -> str | None:
+    """The one anode whose Kα1, Kα2 or weighted mean ``wavelength`` is, to
+    :data:`WAVELENGTH_RTOL` or to ``reach``, the header's own rounding,
+    whichever is wider."""
     if wavelength is None:
         return None
     hit = [name for name, lines in _anode_candidates().items()
-           if any(abs(wavelength - line) <= WAVELENGTH_RTOL * line
+           if any(abs(wavelength - line) <= max(WAVELENGTH_RTOL * line, reach)
                   for line in lines)]
     return hit[0] if len(hit) == 1 else None
 
@@ -638,7 +674,7 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
         return None
     wavelength = _number(metadata, "wavelength")
     named = _by_name(metadata.get("anode"))
-    matched = _by_wavelength(wavelength)
+    matched = _by_wavelength(wavelength, _printed_reach(metadata, "wavelength"))
 
     # a contradiction, not a default — and "matches no anode at all" is one of
     # them when the file also names one, which is why the test is against

@@ -135,7 +135,7 @@ def test_the_hold_does_not_survive_into_the_working_state(held_fit):
     held = {p for stage in result.stages for p in stage.held}
     rows = {r.path: r for r in ref.parameters()}
     for path in held:
-        assert rows[path].vary, f"{path} came back fixed"
+        assert rows[path].free, f"{path} came back fixed"
 
 
 # ----------------------------------------------------------------------
@@ -466,7 +466,7 @@ def _ramp_start(caf2_a: float = RAMP_CAF2_A, bounds=(5.30, 5.60),
 def _ramp_agent_plan():
     """The four-stage plan the agent's call declared, verbatim.
 
-    ``refit="single"`` collapses it into one stage per pattern, which is what
+    ``staged=None`` collapses it into one stage per pattern, which is what
     puts the scale and the cell in the same solve.
     """
     import rietx as rx
@@ -480,7 +480,7 @@ def _ramp_agent_plan():
 
 
 def _collapsed_plan():
-    """The one stage ``refit="single"`` collapses the agent's plan into.
+    """The one stage ``staged=None`` collapses the agent's plan into.
 
     Scale and cell free together — which is why "hold only when the scale is
     not free this stage" was rejected: it would miss the shape the run ran.
@@ -559,7 +559,7 @@ def ramp_series():
                                   carry=["phases.0.*", "instrument.*"])
     series = runner.fit(_ramp_patterns(temps), x=temps,
                         labels=[f"{t:.0f}C" for t in temps],
-                        plan=_collapsed_plan(), refit="single")
+                        plan=_collapsed_plan(), staged=None)
     return temps, runner, series
 
 
@@ -829,7 +829,7 @@ def test_the_ramp_reproduction_no_longer_runs_away():
         carry=["phases.0.*", "instrument.*"],
         x=temperatures, x_label="T (C)",
         labels=[f"{t:.0f}C" for t in temperatures],
-        plan=_ramp_agent_plan(), refit="single")
+        plan=_ramp_agent_plan(), staged=None)
     elapsed = time.perf_counter() - started
 
     assert elapsed < RAMP_RUNAWAY_GUARD_S, f"{elapsed:.1f}s"
@@ -875,7 +875,7 @@ def test_no_cell_leaves_the_physical_range_in_that_chain():
                                   carry=["phases.0.*", "instrument.*"])
     runner.fit(_ramp_patterns(temperatures, grid=RAMP_RUN_GRID),
                x=temperatures, labels=[f"{t:.0f}C" for t in temperatures],
-               plan=_ramp_agent_plan(), refit="single")
+               plan=_ramp_agent_plan(), staged=None)
     for structure in runner.fitted_structures.values():
         assert structure.phases[1].cell.a.value == RAMP_CAF2_A
         host = structure.phases[0].cell.a.value
@@ -1346,7 +1346,7 @@ def test_the_hold_reaches_every_pattern_of_a_chain():
                                   carry=["phases.0.*", "instrument.*"])
     series = runner.fit(_ramp_patterns(temperatures), x=temperatures,
                         labels=[f"{t:.0f}C" for t in temperatures],
-                        plan=plan, refit="single", constrain=constrain)
+                        plan=plan, staged=None, constrain=constrain)
 
     for entry in series.entries:
         structure = runner.fitted_structures[entry.index]

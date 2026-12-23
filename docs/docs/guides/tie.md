@@ -90,8 +90,12 @@ Widen the dependent's limit if the source needs more room.
 
 - a parameter the space group already ties or fixes, such as `b` in a hexagonal cell;
 - a source that itself follows another parameter, which would make a chain;
-- a parameter the current intensity mode fixes, such as an atom's Biso when the fit is in Le Bail or Pawley mode;
 - a tie whose value would fall outside the dependent's own limits.
+
+A Le Bail or Pawley fit fixes every atom parameter, and you can still declare a tie on one before or after such a fit.
+So you can fit the profile with Pawley, tie the Biso values, then run the Rietveld fit on the same `Refinement`.
+Another Le Bail or Pawley fit in between leaves the tied values as they are.
+The exception is a tie whose source that fit refines, such as a variable that also sets a lattice parameter: the dependent follows its source.
 
 With `expression=`, `tie` also refuses:
 
@@ -142,10 +146,10 @@ assert freed == ["vars.B_phosphate"]
 
 The path is `vars.` followed by the name.
 From there it behaves like any other parameter: `parameters()` lists it, `set_vary` and `set_values` reach it, and a fit refines it and reports its esd.
-A plan replaces the vary flags, and none of the preset plans frees a variable.
+None of the preset plans frees a variable.
 So a fit under a plan refines the variable only where a stage names it in `turn_on`, such as `rx.Stage("variables", ["vars.*"])`.
 Otherwise the variable keeps its start, and [`VARIABLE_NOT_FREED`](../reference/diagnostics-series.md#variable_not_freed) names it and the parameters that follow it.
-Hold the variable with `ref.hold("vars.<name>")` to say the start is meant, and the warning leaves it out.
+Fix the variable with `ref.set_vary("vars.<name>", False)` to say the start is meant, and the warning leaves it out.
 `Refinement.remove_variable` deletes one, and refuses while any parameter still follows it.
 
 A variable may follow other variables, so you can build a quantity from parts.

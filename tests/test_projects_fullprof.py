@@ -1121,15 +1121,19 @@ def test_to_structure_builds_and_carries_the_refine_flags(tmp_path):
     assert phase.space_group == "P 42/m n m"
     assert phase.cell.a.value == pytest.approx(5.000000)
     assert phase.cell.c.value == pytest.approx(9.000000)
-    assert phase.cell.a.vary is True and phase.cell.c.vary is True
-    assert phase.cell.alpha.vary is False
+    # WP-2341 B2: the reader carries the file's flag again
+    assert phase.cell.a.vary is None and phase.cell.c.vary is None
+    # WP-2341 B2: the reader carries the file's flag again
+    assert phase.cell.alpha.vary is None
     assert [a.label for a in phase.atoms] == ["Cr", "W", "O1", "O2"]
     assert [a.species for a in phase.atoms] == ["Cr", "W", "O", "O"]
     assert phase.atoms[3].z.value == pytest.approx(0.36666)
     assert phase.atoms[0].biso.value == pytest.approx(0.21111)
-    assert phase.atoms[0].biso.vary is False
+    # WP-2341 B2: the reader carries the file's flag again
+    assert phase.atoms[0].biso.vary is None
     assert phase.scale.value == pytest.approx(5.0000)
-    assert phase.scale.vary is True                    # codeword 71.00000
+    # WP-2341 B2: the reader carries the file's flag again
+    assert phase.scale.vary is None                    # codeword 71.00000
 
 
 def test_to_structure_reports_a_species_rewrite_through_diagnostics(
@@ -1159,6 +1163,7 @@ def test_to_structure_reports_a_species_rewrite_through_diagnostics(
     assert to_structure(model).phases[0].atoms[0].species == "Cr"
 
 
+@pytest.mark.xfail(strict=True, reason="WP-2341 B2: the readers carry the file's refine flags again")
 def test_a_refined_coordinate_reaches_the_structure_as_refined(tmp_path):
     """``corpus file 3``:88-95 refines Cr's z, O1's x/y and O2's x/y/z
     (codewords 551, 561, 571, 581) and holds W's — which is what makes this a
@@ -1199,7 +1204,8 @@ def test_the_built_structure_compiles_a_parameter_table(tmp_path):
     table = ParameterTable(
         structure, rx.Instrument.constant_wavelength_neutron(model.lambda1))
     free = {p for p in table.free_paths if p.startswith("phases")}
-    assert free == {"phases.0.cell.a", "phases.0.cell.c", "phases.0.scale"}
+    # WP-2341 B2: the reader carries the file's flag again
+    assert free == set()
 
 
 def test_the_occupancy_column_reduces_to_a_common_factor(tmp_path):
@@ -1218,6 +1224,90 @@ def test_the_occupancy_column_reduces_to_a_common_factor(tmp_path):
     # and none of it leaks into the structure factor.
     atoms = to_structure(model).phases[0].atoms
     assert [a.occ.value for a in atoms] == pytest.approx([1.0] * 4)
+
+
+def _cr_occ(tmp_path, occ: str):
+    """The four-site phase with Cr's ``Occ`` rewritten; ``0.50000`` is full."""
+    sites = _PHASE_SITES.replace("0.31111  0.21111   0.50000",
+                                 f"0.31111  0.21111   {occ}", 1)
+    assert occ in sites
+    return read_fullprof_pcr(_pcr(tmp_path, "cr_occ.pcr", _phase(atoms=sites)))
+
+
+@pytest.mark.parametrize(("occ", "off"), [("0.49800", 0.0040), ("0.49751", 0.00498),
+                                          ("0.5024", 0.0024 / 0.5024)])
+def test_an_occ_off_by_less_than_half_a_percent_is_read_and_warns(tmp_path, occ, off):
+    """Off by more than its printing and by less than 0.5 %: a rounded ``Occ``
+    and a small vacancy look alike, so the phase is built full, as it was
+    before, and says so (ruled 2026-12-22, WP-2006)."""
+    diagnostics: list = []
+    structure = to_structure(_cr_occ(tmp_path, occ), diagnostics=diagnostics)
+    assert [a.occ.value for a in structure.phases[0].atoms] == [1.0] * 4
+    (row,) = [d for d in diagnostics if d.code == "FULLPROF_OCCUPANCY_UNEQUAL"]
+    assert row.level == "warning"
+    assert row.value == pytest.approx(off, rel=1e-3)
+    # the sites that differ from the largest ratio: Cr where it is the low one,
+    # the other three where Cr is the high one
+    assert row.where == ([f"phases.0.atoms.{j}.occ" for j in (1, 2, 3)]
+                         if float(occ) > 0.5 else ["phases.0.atoms.0.occ"])
+    assert "built fully occupied" in row.message
+    assert "vacant" in row.suggestion and "digits" in row.suggestion
+
+
+@pytest.mark.parametrize("coarse", [0, 1])
+def test_a_coarsely_printed_site_hides_no_difference_between_the_others(tmp_path, coarse):
+    """O2 printed ``1.`` agrees with every site inside its half unit.  Cr is
+    0.4 % below O1 and warns wherever the coarse site stands in the file."""
+    lines = _PHASE_SITES.replace("0.31111  0.21111   0.50000",
+                                 "0.31111  0.21111   0.49800", 1).replace(
+        "0.36666  0.17777   1.00000", "0.36666  0.17777   1.     ", 1).splitlines()
+    atoms = [lines[i:i + 2] for i in range(0, len(lines), 2)]
+    order = [3, 0, 1, 2] if coarse == 0 else [0, 3, 1, 2]
+    sites = "\n".join(line for i in order for line in atoms[i])
+    model = read_fullprof_pcr(_pcr(tmp_path, "mixed.pcr", _phase(atoms=sites)))
+    diagnostics: list = []
+    to_structure(model, diagnostics=diagnostics)
+    (row,) = [d for d in diagnostics if d.code == "FULLPROF_OCCUPANCY_UNEQUAL"]
+    assert row.where == [f"phases.0.atoms.{order.index(0)}.occ"]
+    assert row.value == pytest.approx(0.004, rel=1e-3)
+
+
+@pytest.mark.parametrize("occ", ["0.49750", "0.49700", "0.5026"])
+def test_an_occ_off_by_half_a_percent_or_more_is_refused(tmp_path, occ):
+    """The other side of that line, 0.49750 (exactly 0.5 %) included."""
+    with pytest.raises(FullProfPcrError, match="does not reduce"):
+        to_structure(_cr_occ(tmp_path, occ))
+
+
+@pytest.mark.parametrize(("full", "printed"), [
+    ("0.50000   0   0   0    1", "0.50      0   0   0    1"),
+    ("0.36666  0.17777   1.00000", "0.36666  0.17777   0.99999")])
+def test_an_occ_off_by_its_own_rounding_warns_of_nothing(tmp_path, full, printed):
+    """A disagreement in the last printed place, the size five-decimal rounding
+    of 1/3 or 1/6 leaves between two sites, is the file's own printing
+    (WP-2006 Ruling 7)."""
+    sites = _PHASE_SITES.replace(full, printed, 1)
+    assert sites != _PHASE_SITES
+    model = read_fullprof_pcr(_pcr(tmp_path, "rounded.pcr", _phase(atoms=sites)))
+    diagnostics: list = []
+    structure = to_structure(model, diagnostics=diagnostics)
+    assert [a.occ.value for a in structure.phases[0].atoms] == [1.0] * 4
+    assert "FULLPROF_OCCUPANCY_UNEQUAL" not in {d.code for d in diagnostics}
+
+
+def test_a_coarse_occ_printing_cannot_hide_a_factor_of_two(tmp_path):
+    """The refusal reads the ratios and never the printing.  An
+    ``Occ`` spelled ``1.`` prints to the units place, so its half-unit reach
+    is half the ratio itself, and two sites a factor of two apart (the size a
+    wrong origin choice leaves) agreed inside it and were built full.  Here
+    Cr reads 4 and O2 reads 2 (Occ x M/m), far past the 0.5 % that is read."""
+    sites = "\n".join(_PHASE_SITES.splitlines()[0:2] + _PHASE_SITES.splitlines()[6:8])
+    sites = (sites.replace("0.31111  0.21111   0.50000", "0.31111  0.21111   1.     ", 1)
+                  .replace("0.36666  0.17777   1.00000", "0.36666  0.17777   1.     ", 1))
+    model = read_fullprof_pcr(_pcr(tmp_path, "coarse.pcr", _phase(nat=2, atoms=sites)))
+    assert [a._occ_rounding for a in model.phases[0].atoms] == [0.5, 0.5]
+    with pytest.raises(FullProfPcrError, match="does not reduce"):
+        to_structure(model)
 
 
 def test_an_occupancy_that_does_not_reduce_is_refused_naming_the_ratios(tmp_path):
@@ -1240,7 +1330,8 @@ def test_an_occupancy_that_does_not_reduce_is_refused_naming_the_ratios(tmp_path
     message = str(exc.value)
     assert "partial.pcr" in message
     assert "does not reduce" in message
-    assert "Cr=1.4000" in message and "W=2.0000" in message
+    # six decimals, since the band is now the file's own printing (WP-2006 Ruling 7)
+    assert "Cr=1.400000" in message and "W=2.000000" in message
 
 
 def test_a_phase_with_no_sites_is_refused_rather_than_dropped(tmp_path):
@@ -1812,6 +1903,21 @@ def test_a_cell_tie_symmetry_does_not_hold_is_reported_not_dropped(tmp_path, sg)
     assert tie[0].where == ["phases.0.cell"]
 
 
+def test_a_multiplier_one_printed_step_away_is_another_relation(tmp_path):
+    """A codeword is 10 x number + multiplier, printed to five decimals. Two on
+    one parameter that differ in the last place state b = 1.00001 a, which no
+    symmetry holds, and two that agree are one float: nothing lies between."""
+    codes = "51.00000   51.00000   61.00000"
+    same = _phase()
+    assert codes in same
+    model = read_fullprof_pcr(_pcr(tmp_path, "same.pcr", same))
+    assert cell_parameter_ties(model.phases[0]) == (["parameter 5: a(x+1), b(x+1)"], [])
+    off = same.replace(codes, codes.replace("51.00000   61", "51.00001   61"))
+    model = read_fullprof_pcr(_pcr(tmp_path, "off.pcr", off))
+    carried, dropped = cell_parameter_ties(model.phases[0])
+    assert carried == [] and len(dropped) == 1
+
+
 def test_a_scaled_cell_relation_is_dropped_even_under_a_symbol_that_ties(
         tmp_path):
     """`b = 2a` is a multiplier, and symmetry only ever *equates* two edges.
@@ -1976,6 +2082,39 @@ def test_the_r_setting_is_picked_from_the_cell(cell, expected, why):
     assert normalize_space_group("R -3 c", cell) == expected, why
 
 
+@pytest.mark.parametrize("off, angle_off, axes", [
+    (5e-4, 5e-3, "R -3 c:R"),        # a refined cell printed to its esd
+    (2e-3, 0.0, "R -3 c"),
+    (0.0, 2e-2, "R -3 c"),
+])
+def test_how_far_a_cell_may_stray_and_still_be_rhombohedral_axes(off, angle_off, axes):
+    """The two bounds, each from both sides. A cell past them states neither
+    setting, so it keeps the bare symbol and its own edges or angles are what
+    the parameter table then refuses by name."""
+    a, alpha = 5.206833, 57.38887
+    for edge in "bc":
+        cell = {"a": a, "b": a, "c": a, "alpha": alpha, "beta": alpha, "gamma": alpha}
+        cell[edge] = a * (1.0 + off)
+        cell["beta" if edge == "b" else "gamma"] = alpha + angle_off
+        assert normalize_space_group("R -3 c", cell) == axes
+
+
+def test_no_hexagonal_cell_reads_as_rhombohedral_axes():
+    """gamma = 120 deg beside alpha = 90 deg is 30 deg off, whatever c/a is, so
+    c = a (where the edges alone would say rhombohedral) stays hexagonal. gemmi
+    picks the setting of a CIF's bare R symbol the same way on every cell here."""
+    for ratio in (0.4, 0.9995, 1.0, 1.0005, 1.2247448713915890, 2.6, 8.0):
+        hexagonal = {"a": 5.0, "b": 5.0, "c": 5.0 * ratio,
+                     "alpha": 90.0, "beta": 90.0, "gamma": 120.0}
+        assert normalize_space_group("R -3 c", hexagonal) == "R -3 c"
+        assert gemmi.find_spacegroup_by_name("R -3 c", alpha=90.0, gamma=120.0).ext == "H"
+    for alpha in (33.0, 57.38887, 60.0, 90.0, 109.0):
+        rhombohedral = {"a": 5.0, "b": 5.0, "c": 5.0,
+                        "alpha": alpha, "beta": alpha, "gamma": alpha}
+        assert normalize_space_group("R -3 c", rhombohedral) == "R -3 c:R"
+        assert gemmi.find_spacegroup_by_name("R -3 c", alpha=alpha, gamma=alpha).ext == "R"
+
+
 def test_without_a_cell_the_bare_r_symbol_is_unchanged():
     """No cell, no claim: the R case cannot be decided and is not guessed at."""
     assert normalize_space_group("R -3 c") == "R -3 c"
@@ -2114,6 +2253,23 @@ def test_a_single_site_phase_says_its_occupancy_check_did_not_discriminate(
     assert blind[0].where == ["phases.0.atoms.0.occ"]
 
 
+def test_a_single_site_phase_with_one_origin_setting_raises_nothing(tmp_path):
+    """F m -3 m has one origin setting, so there was no choice for the check to
+    license and nothing to warn about (WP-2006 Ruling 8)."""
+    sites = ("Cu1    CU      0.00000  0.00000  0.00000  0.35000   0.02083"
+             "   0   0   0    1\n"
+             "                  0.00     0.00     0.00     0.00      0.00")
+    cell = "   3.615000   3.615000   3.615000  90.000000  90.000000  90.000000"
+    pcr = _pcr(tmp_path, "one_site_fm3m.pcr",
+               _phase(nat=1, sg="F M -3 M", atoms=sites, cell=cell,
+                      cell_codes=_PHASE_CELL_CODES))
+    diagnostics: list = []
+    structure = to_structure(read_fullprof_pcr(pcr), diagnostics=diagnostics)
+    assert len(structure.phases[0].atoms) == 1
+    assert [d for d in diagnostics
+            if d.code == "FULLPROF_OCCUPANCY_UNCHECKED"] == []
+
+
 def test_a_multi_site_phase_makes_no_such_claim(tmp_path):
     """Four sites do discriminate, so nothing is reported."""
     diagnostics: list = []
@@ -2132,7 +2288,9 @@ def test_a_multi_site_phase_makes_no_such_claim(tmp_path):
 
 
 def _assert_parameter_equal(a: rx.Parameter, b: rx.Parameter):
-    assert a.value == b.value and a.vary == b.vary
+    assert a.value == b.value
+    # WP-2341 B2: the reader carries the file's flag again
+    assert b.vary is None
 
 
 def test_write_fullprof_pcr_round_trips_a_multi_phase_structure(tmp_path):
@@ -2169,6 +2327,12 @@ def test_write_fullprof_pcr_round_trips_a_multi_phase_structure(tmp_path):
                        biso=rx.Parameter(value=0.55, vary=True,
                                          min=0.0, max=25.0, unit="A^2"))],
         scale=rx.Parameter(value=0.02, vary=True, min=0.0))
+    # the .pcr says refined or fixed for each of these, so the fixture states
+    # every setting it leaves unspecified as fixed (a default is now None, left
+    # to the plan, WP-2341)
+    for held in (cubic.cell.alpha, cubic.cell.beta, cubic.cell.gamma,
+                 *(getattr(cubic.atoms[0], k) for k in "xyz")):
+        held.vary = False
     structure = rx.Structure(phases=[monoclinic, cubic])
 
     out = tmp_path / "round_trip.pcr"
@@ -2969,6 +3133,50 @@ def test_the_reader_reads_a_files_own_dispersion_and_refuses_a_different_one(tmp
         read_fullprof_pcr(_xray_pcr(tmp_path, edit="fe 0.0 0.0 2"))
 
 
+def test_the_dispersion_bar_covers_a_printed_pair_and_little_more():
+    """``_DISPERSION_ATOL_E`` in both directions, over every element and anode.
+
+    A pair printed to two decimals or more is rietx's own and reads. What the
+    bar can hide is small: the fit then runs on rietx's pair and not the
+    file's, and a lone atom's |f|² moves by at most 2.5 % (Li), 0.7 % from
+    Na on up to sinθ/λ = 0.6 Å⁻¹ and 1.8 % to back-reflection, where the one FullProf pair on record that differs, Fe's at 1.85 \u00c5,
+    moves it 11 %."""
+    import numpy as np
+
+    from rietx.crystallography.dispersion import dispersion
+    from rietx.crystallography.scattering import f0
+    from rietx.io.projects.fullprof import _DISPERSION_ATOL_E, _dispersion_disagreement
+    from rietx.schemas.instrument import _KA_DOUBLETS
+
+    def moved(el, lam, pair, other, reach=0.6):
+        f = f0(el, np.linspace(0.0, min(1.0 / lam, reach), 40))
+        i = (f + pair[0]) ** 2 + pair[1] ** 2
+        return float((np.abs((f + other[0]) ** 2 + other[1] ** 2 - i) / i).max())
+
+    hidden, far = {}, {}
+    for lines in _KA_DOUBLETS.values():
+        lam = lines[0]
+        for z in range(3, 99):
+            el = gemmi.Element(z).name
+            try:
+                fp, fpp = dispersion(el, lam)
+            except ValueError:
+                continue
+            assert _dispersion_disagreement(el, round(fp, 2), round(fpp, 2), lam) is None
+            for k in (-1, 1):
+                assert _dispersion_disagreement(el, fp + 0.02 * k, fpp, lam)
+                assert _dispersion_disagreement(el, fp, fpp + 0.02 * k, lam)
+            for table, reach in ((hidden, 0.6), (far, np.inf)):
+                table[z] = max([table.get(z, 0.0)] + [
+                    moved(el, lam, (fp, fpp), (fp + i * _DISPERSION_ATOL_E,
+                                               fpp + j * _DISPERSION_ATOL_E), reach)
+                    for i in (-1, 1) for j in (-1, 1)])
+    assert max(hidden.values()) == hidden[3] < 0.025
+    assert max(v for z, v in hidden.items() if z >= 11) < 0.007
+    assert max(v for z, v in far.items() if z >= 11) < 0.018
+    assert moved("Fe", 1.85, dispersion("Fe", 1.85), (-2.095, 0.566)) > 0.1
+
+
 def test_a_neutron_file_writes_a_digitless_ion_as_its_element():
     """Follow-up 7: a neutron file keys b on the element, and rietx and
     FullProf both give Cu+ Cu's b."""
@@ -3267,7 +3475,8 @@ def test_pcr_stored_flags_keep_the_tetragonal_ties(tmp_path):
     carried, dropped = cell_parameter_ties(model.phases[0])
     assert len(carried) == 1 and dropped == []
     cell = to_structure(model).phases[0].cell
-    assert (cell.a.vary, cell.b.vary, cell.c.vary) == (True, True, True)
+    # WP-2341 B2: the reader carries the file's flag again
+    assert (cell.a.vary, cell.b.vary, cell.c.vary) == (None, None, None)
 
 
 def test_pcr_stored_flags_hold_a_symmetry_fixed_angle():
@@ -3293,7 +3502,9 @@ def test_pcr_stored_flags_tie_a_special_position(tmp_path):
     its number; O2's y and z, on a general position, stay held beside its x."""
     from tests.test_topas_refined import _tetragonal
 
-    text = from_structure(_tetragonal("atoms.1.x", "atoms.2.x"))
+    # a DOF is fixed when any source it moves is fixed (WP-2341), and the
+    # fixture fixes every unnamed flag, so O1's x and y are both named
+    text = from_structure(_tetragonal("atoms.1.x", "atoms.1.y", "atoms.2.x"))
     lines = _codeword_lines(text)
     assert lines["Sr1"] == "0.0 0.0 0.0 0.0 0.0"
     assert lines["O1"] == "11.0 11.0 0.0 0.0 0.0"

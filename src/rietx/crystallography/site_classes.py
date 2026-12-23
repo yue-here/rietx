@@ -489,7 +489,7 @@ def count_site_assignments(classes, composition: Mapping[str, int], *,
         n = int(composition[sp])
         kmax = n if max_sites_per_species is None else max_sites_per_species
         ways = _free_ways(free, n, kmax)
-        within = [[sum(row[:k + 1]) for k in range(kmax + 1)] for row in ways]
+        within = [list(itertools.accumulate(row)) for row in ways]   # ≤ k sites
         new: dict[frozenset, int] = {}
         for used, ways_so_far in states.items():
             avail = [i for i in fixed if i not in used and classes[i].multiplicity <= n]

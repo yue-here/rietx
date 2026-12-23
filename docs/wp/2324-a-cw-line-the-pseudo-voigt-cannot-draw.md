@@ -73,6 +73,10 @@ measurement of an instrument's true line shape is held.
 
 ### Inherited
 
+- **2026-12-22, from the issue triage:** the width-row issue that the 2026-12-15 entry says is
+  owed is filed as #2473. It is placed in WP-2084's `### Inherited`, so no reminder is due on
+  #2025. A box freed on NAC still ends with Γ_G² under zero near 149° until that WP decides.
+
 - **2026-12-21, from [2056](2056-a-low-angle-asymmetry-cw-neutron-cannot-calibrate.md) (closed):
   two changes to `LOW_ANGLE_ASYMMETRY_UNCALIBRATED` left owed by PR #2227.** Michael's
   follow-ups to #1493 merged on 2026-12-20, and WP-2056 is closed, so this work package holds

@@ -319,6 +319,10 @@ npm --prefix gui test
 
 ## Handover log
 
+- **2026-12-22** — PR #2421 merged at 04:30 UTC with PR #2410's stack, so the label rule below is
+  on `main`. `8708c934f` shortened the `ATOM_LABELS_RENAMED` skill row to fit its file's budget.
+  *Next:* unchanged, task 4. Recorded by a ghostshift runner in PR #2491.
+
 - **2026-12-20** — the label allow-list of question 2, by a ghostshift runner; PR #2421, which
   lands in the stack on PR #2410 (2026-12-22). An
   atom label is now ASCII letters, digits and `_`, with at least one character that is not a

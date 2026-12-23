@@ -1,6 +1,6 @@
 # WP-2350 — The audit rows WP-2002 handed to nobody
 
-Milestone: generality · Status: 🔄 2026-12-21 — nine rows tiered (PR #2109); the summary counts and names none, as ruled (PR #2178); the microabsorption advice follows its reason and the width floors stay at 0.005° and 0.1°, tiered 3 as ruled 2026-12-13 (PR #2204, merged 2026-12-19); the suggestion cut-offs wait on #1383
+Milestone: generality · Status: 🔄 2026-12-22 — nine rows tiered (PR #2109); the summary counts and names none, as ruled (PR #2178); the microabsorption advice follows its reason and the width floors stay at 0.005° and 0.1°, tiered 3 as ruled 2026-12-13 (PR #2204, merged 2026-12-19); the suggestion cut-offs are unblocked, #1383 having merged 2026-12-22
 Track: The audits
 Depends on: 2002
 
@@ -235,7 +235,9 @@ do nothing yet. He chose (b).
 - [x] Group 4: the suggestion gates, measured on four families at their protocols' answers;
       their tier waits on the maintainer (§ Measured, and the handover's question).
 - [x] Group 5: both width floors left at `unaudited`, the step-derived floor recorded open.
-- [ ] After #1383: the three suggestion cut-offs, by the steps in § Ruled.
+- [ ] The three suggestion cut-offs, by the steps in § Ruled. *Unblocked 2026-12-22: #1383 merged
+      (WP-1998, closed). `gain` is now the gain the bounds allow, so § Measured's 2026-12-08
+      tables, taken on the unbounded gain, need a rerun first.*
 - [x] Lower `EXTRA_PEAK_FWHM_MIN` and `HUMP_FWHM_MIN` to a pole-only value inside practice's
       range (TOPAS 1e-6, MAUD 1e-7, FullProf 1e-10; `docs/practice.md`), rewrite both
       comments, and tier both rows 2 on that practice. A width whose column underflows is

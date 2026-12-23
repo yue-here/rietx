@@ -223,7 +223,8 @@ def build_nac_problem():
     :func:`site_assignments`'s for the composition."""
     data, st, ins = build_nac_inputs()
     ref = rx.Refinement(st, ins, history=False)
-    res = ref.fit(data, mode="pawley", two_theta_limits=NAC_LIMITS, telemetry=False)
+    res = ref.fit(data, mode="pawley", two_theta_limits=NAC_LIMITS, telemetry=False,
+                  plan="mccusker_default")
     assert res.status == "converged"
     cost = SolveCost.from_pawley(ref, data)
     phase = ref.fitted_structure.phases[0]
