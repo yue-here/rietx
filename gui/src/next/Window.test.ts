@@ -23,6 +23,7 @@ let served: any = PROJECT;
 // an idle answer, so a second Refine is not refused as a run in flight
 const runFit = vi.fn(async (_body: unknown) => ({ state: "idle", run: {} }));
 const checkout = vi.fn(async (_node: string) => ({}));
+let planned: any[] = [];
 const patchProject = vi.fn(async (body: any): Promise<any> =>
   ({ ...served, doc: { ...served.doc, ui: body.ui ?? {} } }));
 const putRecovery = vi.fn(async () => ({}));
@@ -52,6 +53,9 @@ vi.mock("../api", () => ({
     params: async () => ({ head: "n1", rows: [] }),
     structure: async () => ({ phases: [] }),
     run: (body: unknown) => runFit(body),
+    plan: async () => ({ plan: { stages: planned, correlation_guard: 0.98 }, preset: null }),
+    plans: async () => ({ plans: [] }),
+    planResolve: async () => ({ stages: [], order_problem: null, set_aside: [] }),
     history: async () => ({ head: "n1", nodes: [{ id: "n0", kind: "root", parents: [] },
                                                 { id: "n1", kind: "stage", parents: ["n0"] }] }),
     checkout: (node: string) => checkout(node),
@@ -85,6 +89,7 @@ const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement
 beforeEach(() => {
   result = RESULT;
   kept = { draft: null };
+  planned = [];
   recent = [];
   served = PROJECT;
   runFit.mockClear();
@@ -341,6 +346,29 @@ describe("the recovery offer", () => {
     answer({ text: TEXT + "limits none\n", revision: "r2", applied: ["ref.set_values({...})"] });
     await settle();
     expect(runFit).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 700));
+  });
+
+  it("runs a stage asked for while an Apply is on its way, once it has landed (WP-2378)", async () => {
+    // it met the Text tab mid-apply, took that for a refusal and ran nothing
+    planned = [{ name: "cell", turn_on: ["phases.*.cell.*"] }];
+    kept = { draft: { count: 0, text: { buffer: TEXT + "limits none\n", revision: "r1" } },
+             saved_utc: null, head: "n1", head_now: "n1" };
+    await boot();
+    button("Restore")!.click();
+    for (let i = 0; i < 24; i++) await tick();
+    flushSync();
+    let answer: (a: any) => void = () => {};
+    putTextdoc.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    button("Apply")!.click();
+    await tick();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: ".", bubbles: true }));
+    for (let i = 0; i < 24; i++) await tick();
+    expect(runFit).not.toHaveBeenCalled();
+    answer({ text: TEXT + "limits none\n", revision: "r2", applied: ["ref.set_values({...})"] });
+    for (let i = 0; i < 48; i++) await tick();
+    expect(runFit).toHaveBeenCalledTimes(1);
+    expect(runFit.mock.calls[0][0]).toMatchObject({ kind: "stage", stage: { name: "cell" } });
     await new Promise((resolve) => setTimeout(resolve, 700));
   });
 

@@ -801,6 +801,18 @@ def graphs_probes(state):
         _graph(p, "Structure")
         _see(p.locator(".structgraph canvas"), timeout=15_000)
 
+    def over_something(p):
+        """Points of the canvas where the status bar reads an atom or a bond."""
+        _see(p.locator(".structgraph .letters span"))  # hidden until the cell is drawn
+        box = p.locator(".structgraph canvas").bounding_box()
+        for fx in (0.5, 0.4, 0.6, 0.3, 0.7):
+            for fy in (0.5, 0.4, 0.6, 0.3, 0.7):
+                at = box["x"] + box["width"] * fx, box["y"] + box["height"] * fy
+                p.mouse.move(*at)
+                _frames(p)
+                if p.locator("footer.statusbar .right .ro").count():
+                    yield at
+
     def r69_71(p):
         structure(p)
         _see(p.get_by_role("group", name="Draw atoms as"))
@@ -820,20 +832,18 @@ def graphs_probes(state):
 
     def r73(p):
         structure(p)
-        box = p.locator(".structgraph canvas").bounding_box()
-        p.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5, button="right")
-        _see(p.locator('[role=menu][aria-label="Structure"]'))
-        _see(_item(p, "Show coordination"))
+        # a menu opened off every atom has no such row, and the drag above turned the cell
+        for at in over_something(p):
+            p.mouse.click(*at, button="right")
+            _see(p.locator('[role=menu][aria-label="Structure"]'))
+            if _item(p, "Show coordination").count():
+                return
+            p.keyboard.press("Escape")
+        raise AssertionError("no atom under the pointer offered its coordination")
 
     def r74(p):
         structure(p)
-        box = p.locator(".structgraph canvas").bounding_box()
-        for fx in (0.3, 0.4, 0.5, 0.6, 0.7):
-            for fy in (0.3, 0.4, 0.5, 0.6, 0.7):
-                p.mouse.move(box["x"] + box["width"] * fx, box["y"] + box["height"] * fy)
-                if p.locator("footer.statusbar .right .ro").count():
-                    return
-        raise AssertionError("no atom or bond under the pointer was read in the status bar")
+        assert next(over_something(p), None), "no atom or bond under the pointer was read in the status bar"
 
     def r75(p):
         structure(p)
