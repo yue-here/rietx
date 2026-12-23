@@ -112,7 +112,8 @@ run.
       point (-05), σ at an empty zero-weight channel (-04) and the scan numbers in the
       refusal (-01). Each of the six, planted again, now fails exactly one test. No defect
       was found.
-- [ ] Tests; the fast count moves by exactly the tests added.
+- [x] Tests; the fast count moves by exactly the tests added. *2026-12-23:* 7 fast tests
+      and 2 slow cases, for the parts landed.
 - [x] Skill: none expected (an acceptance arm and a reader unit); say so at handover.
       *2026-12-23:* none for the parts landed.
 
@@ -149,7 +150,11 @@ the Table 9 arm reporting each β's distance from its reference.
   on 21 of 22, the other being O3 β₁₂, −0.001(2) against +0.0009(2). The one clear
   difference is Pb β₂₂, 0.0187(5) against 0.0166(3), as Hill's own weighted mean of 0.0187
   shows. The O values agree only because the single-crystal esds are large (0.001 to
-  0.008). GATES
+  0.008).
+  Tests: the ten touched and gate files with their slow rows, 2 286 passed and 2 skipped;
+  the fast suite once, 19 730 passed, 592 skipped, 31 xfailed. It gains 7 tests, 0.02 s
+  together, and the slow round-robin file gains 2 cases. The full slow suite did not run
+  (WP-2413).
 
   *Gotchas.* `XU` in a `.gpx` is a refine flag and says nothing on isotropy; `adp` does. Any
   comparison of an off-diagonal β needs the site as well as the axes, since an equivalent
