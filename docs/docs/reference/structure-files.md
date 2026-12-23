@@ -337,6 +337,7 @@ They are computed by different code: the symmetric phase's reflections come from
 Where they differ, [`MAGNETIC_P1_MISMATCH`](diagnostics-structures.md#magnetic_p1_mismatch) (error) names the line and both sums.
 Every site is first placed exactly on its special position, so a coordinate printed a few 10⁻⁵ off one is not reported.
 Atoms of the cell within 0.3 Å of one another whose occupancies sum above 1 give [`MAGNETIC_SITES_OVERLAP`](diagnostics-structures.md#magnetic_sites_overlap) (warning), which the P 1 comparison cannot see, since an orbit listed twice is counted twice on both sides.
+A phase with an atom of an element that has no tabulated neutron scattering length cannot be compared, since the model needs one per atom; the read, the write and the fit go on, the overlap test still runs, and [`MAGNETIC_P1_CHECK_SKIPPED`](diagnostics-structures.md#magnetic_p1_check_skipped) (info) says the comparison was not run.
 
 `rietx.crystallography.magnetic.validate.validate_magnetic_phase` runs the same checks on a phase from anywhere and returns the diagnostics.
 A phase with no moment has nothing to check and returns an empty list.

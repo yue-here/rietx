@@ -195,6 +195,25 @@ def _p1_check_capped_silent() -> list:
     return _p1_check_capped(0.6)
 
 
+def _p1_check_skipped_fires() -> list:
+    """MnF₂ with its F read as Po, which has no tabulated neutron length."""
+    from rietx.crystallography.magnetic.validate import validate_magnetic_phase
+    from tests.test_magnetic_validate import split_fluorine
+
+    phase = split_fluorine(0.05, (0.5, 0.5))
+    atoms = [a.model_copy(update={"species": "Po"}) if a.label.startswith("F") else a
+             for a in phase.atoms]
+    return validate_magnetic_phase(phase.model_copy(update={"atoms": atoms}))
+
+
+def _p1_check_skipped_silent() -> list:
+    """The same phase with its F as F."""
+    from rietx.crystallography.magnetic.validate import validate_magnetic_phase
+    from tests.test_magnetic_validate import split_fluorine
+
+    return validate_magnetic_phase(split_fluorine(0.05, (0.5, 0.5)))
+
+
 def _sites_overlap_fires() -> list:
     """MnF₂'s F split into two positions 0.17 Å apart, each at full occupancy."""
     from rietx.crystallography.magnetic.validate import validate_magnetic_phase
@@ -2058,6 +2077,9 @@ SILENCE: dict[str, Pair] = {
         _twins_fires, _twins_silent, "tests/test_cif_sites_coincide.py"),
     "MAGNETIC_P1_CHECK_CAPPED": Pair(
         _p1_check_capped_fires, _p1_check_capped_silent,
+        "tests/test_magnetic_validate.py"),
+    "MAGNETIC_P1_CHECK_SKIPPED": Pair(
+        _p1_check_skipped_fires, _p1_check_skipped_silent,
         "tests/test_magnetic_validate.py"),
     "MAGNETIC_P1_MISMATCH": Pair(
         _p1_mismatch_fires, _p1_mismatch_silent, "tests/test_magnetic_validate.py"),

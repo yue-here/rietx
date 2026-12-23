@@ -40,6 +40,7 @@ could not carry is §7h, [`diagnostics-gsas.md`](diagnostics-gsas.md).
 | `CIF_SITE_LISTED_TWICE` | (warning — same reader, same channel) Assume every listed site is in the phase: one was dropped. A copy that differs in occupancy, displacement, disorder group or moment is refused instead. |
 | `MAGNETIC_P1_MISMATCH` | (error) Phase and its `restate_in_p1` disagree; fits refuse it |
 | `MAGNETIC_P1_CHECK_CAPPED` | (warning) Check stopped at 0.5 Å; `value`: data's min d |
+| `MAGNETIC_P1_CHECK_SKIPPED` | (info) An element lacks a neutron length |
 | `MAGNETIC_SITES_OVERLAP` | (warning) Sites within 0.3 Å over-fill an atom |
 | `DECLARED_RANGE_RESTORED` | (warning, or info when only a unit came back — from the history and instrument-profile readers: pass `diagnostics=[]` to `RefinementTree.load` or `load_instrument_profile`, or read `Project.history_diagnostics` after `Project.open`) Assume a reopened model refines exactly as the run that wrote it did (issue #204, where an Fe Biso reached −165 Å² at unchanged Rwp). A range of your own goes on the `Parameter` explicitly, and wins. |
 | `DECLARED_RANGE_NOT_RESTORED` | (warning — the same channel as `DECLARED_RANGE_RESTORED`) Trust that parameter's value, or assume it is bounded. `value` is the first such value and the message names where it is stored. A real measurement outside a default box, such as a coarse neutron line's Caglioti `v` under its floor, needs a range that holds it before the next fit; anything else is the unbounded walk #204 describes and not a number to quote. |

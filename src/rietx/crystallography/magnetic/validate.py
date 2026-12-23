@@ -20,6 +20,12 @@ et al., 2016), each run on a structure rietx has already accepted:
     PR #763), with ``predict()`` off by 0.5-32 % of its maximum and no
     diagnostic.  This check is what keeps that class fixed.
 
+``MAGNETIC_P1_CHECK_SKIPPED`` (info)
+    The comparison above was not run, because an atom's element has no
+    tabulated neutron scattering length (Sears 1992) and the forward model
+    cannot be built; the overlap test below still runs.  The phase is not
+    thereby wrong, and the read, the write and the fit go on.
+
 ``MAGNETIC_SITES_OVERLAP`` (warning)
     Atoms of the P 1 list within :data:`OVERLAP_DISTANCE` of one another
     whose occupancies sum above 1 + :data:`~rietx.crystallography.cif.
@@ -166,9 +172,16 @@ def validate_magnetic_phase(phase, *, prefix: str = "phases.0",
     dmin = P1_CHECK_DMIN if dmin is None else float(dmin)
     if not (np.isfinite(dmin) and dmin > 0.0):
         raise ValueError(f"dmin is a d-spacing in Å and must be positive, got {dmin!r}")
-    mismatch = _p1_mismatch(phase, snapped, p1, prefix, dmin)
-    if mismatch is not None:
-        out.append(mismatch)
+    untabulated = _untabulated_species(phase)
+    if untabulated:
+        # the comparison compiles a neutron model, which an element with no
+        # tabulated length cannot have: skip it and say so, since asking for
+        # diagnostics must not decide whether a file reads (#2103)
+        out.append(_skipped(phase, untabulated, prefix))
+    else:
+        mismatch = _p1_mismatch(phase, snapped, p1, prefix, dmin)
+        if mismatch is not None:
+            out.append(mismatch)
     overlap = _overlap(phase, snapped, p1, prefix)
     if overlap is not None:
         out.append(overlap)
@@ -416,6 +429,42 @@ def _p1_mismatch(phase, snapped, p1, prefix: str, dmin: float) -> Diagnostic | N
             "a file that reads this way is worth an issue at "
             "https://github.com/yue-here/rietx/issues."),
         value=gap)
+
+
+def _untabulated_species(phase) -> list[str]:
+    """The species of ``phase``'s atoms with no tabulated neutron scattering length.
+
+    The forward model of the comparison needs one per atom.  A label it cannot
+    read at all is not listed: that is the forward model's own refusal and
+    reaches the caller as it always did.
+    """
+    from ..neutron import b_coh, normalize_species
+
+    out: list[str] = []
+    for atom in phase.atoms:
+        key = normalize_species(atom.species)
+        try:
+            b_coh(key)
+        except KeyError:
+            if atom.species not in out:
+                out.append(atom.species)
+    return out
+
+
+def _skipped(phase, species: list[str], prefix: str) -> Diagnostic:
+    named = ", ".join(repr(sp) for sp in species)
+    return Diagnostic(
+        level="info", code="MAGNETIC_P1_CHECK_SKIPPED",
+        message=(
+            f"phase {phase.name!r}: the comparison with its P 1 restatement was "
+            f"not run, since no neutron scattering length is tabulated for "
+            f"{named} (Sears 1992) and the forward model needs one per atom; "
+            f"the overlap test was run."),
+        where=[prefix],
+        suggestion=(
+            "Nothing was found wrong. To have the comparison, restate the "
+            "phase with a tabulated isotope or element for that site."),
+        value=None)
 
 
 def _overlap(phase, snapped, p1, prefix: str) -> Diagnostic | None:

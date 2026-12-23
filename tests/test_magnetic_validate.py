@@ -423,6 +423,31 @@ def test_the_reader_is_silent_on_the_same_file_with_the_fix(tmp_path):
     assert not [c for c in _codes(found) if c.startswith("MAGNETIC_")]
 
 
+def test_an_element_without_a_neutron_length_does_not_stop_the_read(tmp_path):
+    """MnF2 with its F read as Po, which Sears (1992) does not tabulate: the
+    read succeeds with or without a ``diagnostics=`` list, and the list says
+    the comparison was not run (review of #2103, item 4: asking for
+    diagnostics must not decide whether a file reads)."""
+    text = MNF2.replace("F1 F 0.305", "F1 Po 0.305")
+    assert _read(text, tmp_path).phases[0].atoms[1].species == "Po"
+    found: list = []
+    _read(text, tmp_path, found)
+    (d,) = [d for d in found if d.code.startswith("MAGNETIC_")]
+    assert d.code == "MAGNETIC_P1_CHECK_SKIPPED" and d.level == "info"
+    assert d.where == ["phases.0"] and "'Po'" in d.message
+    assert "was not run" in d.message and "(Sears 1992)" in d.message
+
+
+def test_the_overlap_test_still_runs_where_the_comparison_cannot():
+    """The overlap needs no scattering length, so a phase with an untabulated
+    element still gets it: the skip notice and the overlap, not a raise."""
+    phase = split_fluorine(0.05, (1.0, 1.0))
+    atoms = [a.model_copy(update={"species": "Po"}) if a.label.startswith("F") else a
+             for a in phase.atoms]
+    found = validate_magnetic_phase(phase.model_copy(update={"atoms": atoms}))
+    assert sorted(_codes(found)) == ["MAGNETIC_P1_CHECK_SKIPPED", "MAGNETIC_SITES_OVERLAP"]
+
+
 def test_the_reader_runs_no_check_without_a_list(tmp_path, monkeypatch, m1_planted):
     """No ``diagnostics=``, no check: the read is the read it was, so the
     phase can still be restated in P 1, and ``Refinement`` and the writers are

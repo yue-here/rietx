@@ -2274,6 +2274,19 @@ ROWS: tuple[Row, ...] = (
                   "test_data_below_the_cap_are_checked_to_it_and_warned, "
                   "::test_the_override_checks_down_to_the_datas_lowest_d, "
                   "::test_the_default_cap_is_half_an_angstrom)")),
+    Row("MAGNETIC_P1_CHECK_SKIPPED", "code", tier=1, ambiguity=1,
+        response="info",
+        responds=("none needed: nothing was found wrong; restate the site with a tabulated "
+                  "element or isotope to have the comparison"),
+        evidence=("arithmetic: fires exactly when an atom's element has no tabulated neutron "
+                  "scattering length (neutron.b_coh raises KeyError; Sears 1992 records it "
+                  "as '---' or lacks the row), so the forward model the MAGNETIC_P1_MISMATCH "
+                  "comparison compiles cannot exist; a record that the comparison did not "
+                  "run, acting on nothing, and the overlap test still runs "
+                  "(validate._untabulated_species). Positive arm: MnF2 with F read as Po; "
+                  "negative: the same file with F "
+                  "(tests/test_magnetic_validate.py::"
+                  "test_an_element_without_a_neutron_length_does_not_stop_the_read)")),
     Row("MAGNETIC_SITES_OVERLAP", "code", tier=1, ambiguity=3,
         response="warning",
         responds=("check the named sites against the source before refining: remove a "
@@ -10843,6 +10856,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the keyword that lifts the cap and the cost it carries, "
                   "and asks the data's range be confirmed first; picks no reading "
                   "(refine._judge_magnetic_reach)")),
+    Row("MAGNETIC_P1_CHECK_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: says nothing was found wrong and names the one way to have the "
+                  "comparison; picks nothing (validate.py _skipped)")),
     Row("MAGNETIC_SITES_OVERLAP.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names both readings, a listed copy or a shared position, and "
                   "ranks neither (validate.py _overlap)")),

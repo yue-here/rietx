@@ -4256,6 +4256,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "wrong wavelength or calibration."
         ),
     ),
+    "MAGNETIC_P1_CHECK_SKIPPED": HelpEntry(
+        title="Magnetic phase not compared with its P 1 list",
+        description=(
+            "An atom of the magnetic phase is of an element with no tabulated "
+            "neutron scattering length (Sears 1992), so the model that compares "
+            "the phase with its own P 1 list cannot be built, and the "
+            "comparison was not run. Nothing was found wrong: the phase reads, "
+            "writes and fits as it would have, and the test for atoms counted "
+            "twice was run. The message names the element. To have the "
+            "comparison, state the site as an element or isotope the table holds."
+        ),
+    ),
     "MAGNETIC_SITES_OVERLAP": HelpEntry(
         title="Two atoms of the cell on one point",
         description=(
