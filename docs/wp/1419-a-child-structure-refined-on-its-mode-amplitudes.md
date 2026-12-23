@@ -896,7 +896,11 @@ candidates come back refused, saying so, and every other candidate is stated as 
   by counting from one made by the probe.
 - *Found, not changed.* `test_distortion_block_machinery.py::test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]`
   (slow) fails on Windows, on `main` `b8232a77a` too: 0.99068 against 0.98350 ± 0.003. Its
-  own comment records the macOS to Linux split of the same number.
+  own comment records the macOS to Linux split of the same number. Main has since moved the
+  test to seed 39 (PR #2527), and it passes here.
+- *Checked* with `main` `8ca0f1d03` merged in (Windows 11, Python 3.12, `[dev]`). Slow rows of
+  the distortion, displacive and isotropy files: 55 passed, 1 xfailed. Fast suite on a local
+  merge of this branch, #2543 and #2554: 20 470 passed, 619 skipped, 31 xfailed.
 - Next: nothing here waits for Mike. Task 2 is unchanged.
 
 ### 2026-12-20 (3rd session) — PR #2225 gives `child_metric` a public inverse
