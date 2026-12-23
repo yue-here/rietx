@@ -9946,13 +9946,14 @@ class Refinement:
 
         write_reflection_table(self.reflection_table(), path, **kw)
 
-    def write_cif(self, path: str | Path) -> None:
+    def write_cif(self, path: str | Path, *, verify: bool = True) -> None:
         """Write a refinement CIF to the file ``path``: structure with esds, R-factors, wavelength,
         profile/background description, and the observed/calculated pattern.
 
         The pattern loop carries every point of the pattern the last fit was
         given, with weight 0 on the ones it did not fit, and the reflection loop
-        each reflection's phase, d and |F|²."""
+        each reflection's phase, d and |F|².  A magnetic phase the P 1 check
+        finds in error is refused; ``verify=False`` writes it anyway."""
         from .io.cif.blocks import write_document
         from .io.exporters import refinement_cif_doc
 
@@ -9965,7 +9966,8 @@ class Refinement:
         instrument = self.instrument if answer is None else answer["instrument"]
         write_document(refinement_cif_doc(self.result_, structure,
                                           instrument, pattern=self._fit_pattern,
-                                          reflections=self.reflection_table()), path)
+                                          reflections=self.reflection_table(),
+                                          verify=verify), path)
 
     def write_qpa_table(self, path: str | Path, **kw) -> None:
         """Write the QPA weight-fraction table to the file ``path``

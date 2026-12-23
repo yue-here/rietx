@@ -475,6 +475,32 @@ def test_the_refusal_names_the_opt_out(tmp_path, m1_planted):
         structure.to_cif(tmp_path / "x.mcif")
 
 
+def test_the_refinement_cif_writers_take_the_opt_out_they_name(tmp_path, monkeypatch):
+    """``edit(structure=...)`` does not judge the phase it swaps in, so a fit can
+    carry one in error to ``write_cif``: its refusal names ``verify=False``,
+    and both CIF writers of a refinement take it (review of #2103, item 3)."""
+    from rietx.io.exporters import write_refinement_cif
+
+    ref = rx.Refinement(rx.Structure(phases=[fcc_type_one()]), _instrument())
+    monkeypatch.setattr(scattering, "lattice_allows_orbit",
+                        _parent_centrings_on_the_representative)
+    ref.edit(structure=rx.Structure(phases=[primitive_in_body_centred()]))
+    ref.fit(_pattern(50.0))
+    with pytest.raises(ValueError, match="Pass verify=False to write it anyway"):
+        ref.write_cif(tmp_path / "a.cif")
+    assert not (tmp_path / "a.cif").exists()
+    ref.write_cif(tmp_path / "a.cif", verify=False)
+    assert (tmp_path / "a.cif").read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match="Pass verify=False to write it anyway"):
+        write_refinement_cif(ref.result_, ref.structure, ref.instrument,
+                             tmp_path / "b.cif")
+    write_refinement_cif(ref.result_, ref.structure, ref.instrument,
+                         tmp_path / "b.cif", verify=False)
+    assert (tmp_path / "b.cif").read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match="verify must be True or False"):
+        ref.write_cif(tmp_path / "c.cif", verify="no")
+
+
 def test_the_writers_write_a_consistent_phase(tmp_path):
     structure = rx.Structure(phases=[primitive_in_body_centred()])
     write_topas_inp(structure, tmp_path / "x.inp", p1_expand=True)
