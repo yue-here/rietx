@@ -152,7 +152,7 @@ rietx models this content with atoms, as the other Rietveld programs do.
 McCusker et al. give the order of work for a zeolite {cite}`mccusker1999` (their §6):
 
 1. Take the scale from the high-angle reflections, which the framework dominates, and hold it. A fit with `two_theta_limits` starting above the low-angle region sets it, and `Refinement.hold` on `phases.0.scale` keeps it while the whole range is fitted again.
-2. Find the missing density in a difference Fourier map.
+2. Find the missing density in a difference Fourier map: `rx.fourier_maps` draws it from the converged fit and lists the peaks ([Fourier maps](../reference/fourier-maps.md)).
 3. Put an atom there, an O for water, and refine its occupancy and a large Biso. Release the scale once every guest site is in.
 
 The scale, the occupancies and the displacement parameters correlate strongly {cite}`mccusker1999` (their §7).
