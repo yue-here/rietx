@@ -1,6 +1,6 @@
 # WP-2368 — a Pawley background that falls is shown, and a caller can stop it
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — Part A built as `y_background_esd`; Part B's penalty rows built, no caller yet; decision 3 (the GUI band) ruled (a) 2026-12-23, its build next; then the remedy
+Milestone: unscheduled · Status: 🔄 2026-12-23 — Part A built as `y_background_esd`; Part B's penalty rows built, no caller yet; decision 3 (the GUI band) ruled (a) and built 2026-12-23 (PR #2577), three looks wait on Yue; the remedy next
 Track: What fires, and what stays silent
 Depends on: — (2062 soft: Pawley as the structure-free default widens who meets this)
 Priority: P2 2026-12-10 — a silent wrong answer on a path fewer fits run: on a crowded pattern the extracted intensities come out 1.4 to 57 times the truth at high angle, `usable`, Rwp unchanged
@@ -331,6 +331,9 @@ Each comes with its measurement, at the task that needs it.
 5. **What Part A promises** (asked 2026-12-11; ruled (a) 2026-12-11, see the third entry of that date), after the PbSO₄ X-ray rerun: a number for a
    background the data cannot fix, or for one that is wrong. The handover entry of 2026-12-11
    carries the brief.
+6. **The Pawley band where there is none to draw** (asked 2026-12-23, the brief in the third entry
+   of that date): a word on the title line, a pending hold, and a stretch the data do not fix.
+   Each is built in its plainest form, so nothing waits on the answer.
 
 ## Non-goals
 
@@ -361,11 +364,11 @@ Each comes with its measurement, at the task that needs it.
       (`PawleyBlock.penalty_cols`/`penalty_scale`), row `pawley_penalty` (§ Part B rows)
 - [ ] The remedy, recorded on the result: that it ran, its weight, what was held. Its esds by
       coverage of cell and intensity over at least 50 seeds
-- [ ] Decision 3's build (ruled (a) 2026-12-23): on a fit with refined Pawley intensities the
+- [x] Decision 3's build (ruled (a) and built 2026-12-23, PR #2577): on a fit with refined Pawley intensities the
       Background graph's band draws the result's `y_background_esd`. Every other fit keeps today's
       band. Serve the field and do not recompute it. Settle first what the graph shows where the
       field is absent: a reopened project before its next Refine, a channel whose element is
-      `None`, and a pending hold. [The review page](https://github.com/yue-here/rietx-review/blob/03c9054f136c384a3abb163e2162f2f7119f1bfe/2368/README.md) has the pictures
+      `None`, and a pending hold (Decisions, item 6). [The review page](https://github.com/yue-here/rietx-review/blob/03c9054f136c384a3abb163e2162f2f7119f1bfe/2368/README.md) has the pictures
 - [ ] Manual: the equation with its source and its limits. `_audit` rows. One skill reference row.
       Part A's half landed 2026-12-12: equation `est-background` in `theory/esds.md`, the field and
       its two blind spots in `reference/derived.md` § The background of a Pawley fit, one row in
@@ -407,6 +410,71 @@ Each comes with its measurement, at the task that needs it.
 - `docs/practice.md` § The background in a structure-free fit.
 
 ## Handover log
+
+### 2026-12-23 (3rd session) — decision 3 built: the band shows what the data alone fix
+
+On a Pawley fit, the Background graph now looks as uncertain as the background is. On the simulated
+crowded pattern the band opens where the curve starts to sink, and it contains the true background at
+every point of the last tenth. On measured corundum it is a little wider than before and still
+narrow. The cost is that the band belongs to a finished fit. A reopened project draws the curve
+without one until the next Refine. PR #2577.
+
+**Built.** `GET /api/background` serves `RefinementResult.y_background_esd` where the model has
+refined Pawley intensities, and never recomputes it (`gui.background.fitted_band`). Its header says
+which band it is (`band_from`: `"fit"` or `"working state"`). `band_absent` gained `"no finished fit"`. Every
+other fit takes the old path. The manual's text is in
+`reference/derived.md` § Its band in the GUI. `gui-guide.md` holds one linked sentence, since it is at the
+50 000-character page cap.
+
+**The field is there only while the fit describes the curve** (`_standing_fit`). It is gone after a
+changed value, an applied hold, a tie or a new fit range, at a step reopened from History, in a
+window that only watches, and in a reopened project. Ticking a parameter keeps it.
+**A cancelled later fit was the trap**: `result_` stays the earlier fit's while the completed stages have
+moved the curve, so serving `result_` alone would draw the old band round a new curve. The guard compares
+the result's node with `history._fit_behind(head)`. Its test fails without the guard.
+
+**Settled by Claude**, not yet checked blind (`docs/rulings.md`, step 3):
+- No standing fit draws no band, greys the buttons and gives the reason in the tooltip on `Band`.
+  Grounds: the shape `band_absent` already has. The alternative, the old band, is what decision 3 dropped.
+- The dist is not in this PR. Grounds: `gui/CLAUDE.md`, with `GUI_DIST_PUBLISH` on, so `publish`
+  rebuilds `main` after the merge. Until then `main` serves the new route to the old page.
+- The tooltip writes sizes in plain digits (±13000), through `plainFigures`.
+
+**For Yue: three looks**, each built in its plainest form. Source: this task's three absent cases, found by
+the previous Claude session. They come to Yue because a user sees them. The page with
+pictures is ready to push to `rietx-review` as `2368/absent/`, in this session's scratch directory.
+1. *No band yet.* Built: grey buttons and a tooltip. Alternative: also the words "No band yet" on the title
+   line. Lean: add the words. Without them a reopened crowded fit shows a sunken curve that looks sure, and
+   that case is the band's purpose. A longer sentence does not fit at 1440 px.
+2. *A term held but not yet applied.* Built: no band, since applying the hold drops the fit it came
+   from. Alternative: keep the last fit's band. Lean: as built, because the title line says `Preview` and the
+   old band previews nothing.
+3. *A stretch the data do not fix at all* (`None` in the field). Built: a gap. Alternative: the band at full
+   height. Lean: as built, absent where nothing was measured. No real fit here has such a stretch, so its
+   pictures are staged.
+
+**Measured** (Windows 11, `[dev]`, Python 3.12, real clicks in headless chromium). The served band equals the
+field exactly on corundum, on corundum with an 8-term Chebyshev, and on "crowded" seed 1. Over the
+last tenth ±3 esd is 12.3 counts on a background of 22.7 for corundum, and 6400 on 26 for the crowded fit. Both
+pictures match option (a) on the review page.
+
+Gates on this branch, with `origin/main` at `05b436ec1` merged in:
+- The touched and named Python test files: 627 passed, 1 skipped, 2 failed. Both failures were the GUI guide
+  over its page cap. With the text moved, the manual, docs and background files gave 196 passed, 1 skipped.
+- `npm --prefix gui test`: 1293 passed. `svelte-check`: 0 errors. ruff clean. Vale: 0 errors.
+- Eight `*_browser.py` files against a fresh local build: 108 passed, 10 skipped, 1 failed. The failure is a
+  timing check in `test_gui_refine_browser.py` (a message held 466 ms for 480) with four workers running.
+  That file passes alone. The other browser files, the full fast selection and the slow suite did not run.
+- `tests/test_gui_background.py` goes from 32 to 39 test functions, and `test_gui_background_browser.py` is new
+  with one. CI has no browser, so it skips there.
+
+**Review.** Done by the author, on the diff, since this session could start no subagent. It found
+nothing in the code to change. No heuristic
+was added and `_audit.py` is untouched, so no generality check is owed. `tests.reader_output` is unchanged.
+
+*Next.* (1) A blind `decision-check` of the settled calls. (2) Yue's answers on the three looks; each is
+a small change to `Background.svelte` or `lib/background.ts`. (3) The remedy, the first open task of Part B
+(2026-12-20, **Next**).
 
 ### 2026-12-23 (2nd session) — decision 3 ruled: the data-only band
 
