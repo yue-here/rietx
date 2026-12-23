@@ -15,9 +15,9 @@ row carries its evidence: `(Measured: …)` names the run and its number,
 
 **9d.1 You did not have to arrange any of this, and you cannot forget to.**
 Every `fit`, `run_stage`, `refine` and `refine_sequential` writes a run
-directory to disk whether or not you passed `events=`. There is no flag to set
-first and nothing to remember, so the correct action when a human asks to watch
-is to point them at a command, never to restart the fit with telemetry on.
+directory to disk whether or not you passed `events=`. There is no flag to set,
+so when a human asks to watch, point them at a command; never restart the fit
+with telemetry on.
 
 *(Measured: WP-1403's acceptance — a plain `fit()` in an empty directory leaves
 one run the watcher lists, 204 kB over six files on the synthetic five-stage
@@ -195,13 +195,4 @@ or their next fit frees it. Then loop on `live.wait_for_reply()` for their notes
 and answers. After a decline with no reason, stop and wait.
 *(Measured: WP-2390.)*
 
-**9d.12 To draw a fit live, ask the stream for a preview.**
-`EventStream(callback=cb, preview=True)`, passed as `events=`, hands `cb` each
-accepted `eval` with a `preview` key beside `data`: `two_theta` (`tof` on a
-bank), `y_calc` and `values` (each moving path's value). Magnetic moment
-components are not in `values` (#1626). A joint fit raises; in Le Bail mode the
-curve steps at a stage's end.
-
-*(Measured: WP-1949, it costs 0.02 ms an accepted `eval`; `predict()`
-on a fresh grid took 548 ms. The last preview lies within 4.4e-6 of
-`predict()` in Rietveld mode, 5e-20 in Pawley, 2.6e-4 in Le Bail.)*
+**9d.12 Live plot:** [api-figure](api-figure.md). *(Measured: WP-1949)*
