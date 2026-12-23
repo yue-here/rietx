@@ -143,25 +143,47 @@ The survey is in `docs/practice.md` § The keywords a library's figure functions
 
 ### What is still open
 
-**For Yue, with pictures side by side.** Items 1 and 2 change what every user gets from a call
-with no arguments, and the looks of a figure are his.
+**For Yue, with pictures side by side:** [the review page](https://github.com/yue-here/rietx-review/blob/a558c678fb73d79f8120a0bf15835c9a76b1d391/2419/README.md),
+pushed 2026-12-23. Items 1 and 2 change what every user gets from a call with no arguments, and
+the looks of a figure are his. The page asks item 3 as two questions, its 3 and 4. Until he
+answers, each lean below is a proposal.
 
-1. **Which `dpi` becomes the one default.** Today it is 300 on two functions, 150 on six and
-   140 on one. WP-1075 raised `plot_result` from 150 to 300, so that type and tick marks do not
-   fringe on a high-density screen. At 300 the indexing figures go from 1650 to 3300 px wide at
-   today's page, and to 2280 px on a 7.6 in page. The montage's 140 keeps an image near the
-   size a vision model reads, and how a larger one is billed or shrunk is not checked. The IUCr
-   journals ask at least 600 for a bitmap (from a search summary, to be confirmed).
-2. **Which page and type size become the default.** `figsize=None` can mean "this figure's own
-   page" on every function, which is one meaning and one default. The open part is that page:
-   7.6 in wide at 11 pt everywhere, as `plot_result` has it, or 11 in and 7.5 to 10 pt kept for
-   the indexing figures. `font_size` needs one default by rule 1, and 11 is what the three
-   functions that take it use. Long labels are the risk. `plot_candidates` writes a full line
-   of numbers on each row, and it may not fit 7.6 in at 11 pt.
-3. **What `render_structure` calls its ground and its title.** `background=` takes any colour or
-   none and `style=` takes two names, so one does not replace the other. The likely answer is
-   `style="dark"` choosing the dark default for `background=`, which stays, and no `title=`,
-   since the picture has no text layer beside its axis letters.
+1. **Which `dpi` becomes the one default.** Today it is 300 on two functions, 150 on six and 140
+   on one. Lean: 300. Measured on the NAC fit (`plot_result`, 7.6 in page, median of five runs on
+   a shared Windows PC):
+
+   | `dpi` | px | PNG, kB | draw and save, s | dots per inch at 7.0 in | at 3.48 in |
+   |---|---|---|---|---|---|
+   | 150 | 1051 × 657 | 82 | 0.33 | 150 | 302 |
+   | 300 | 2100 × 1314 | 185 | 0.44 | 300 | 603 |
+   | 600 | 4201 × 2628 | 409 | 1.12 | 600 | 1207 |
+
+   A notebook is untouched: its PNG is byte for byte the same at 150 and 600, since
+   `_notebook_png` has its own density. The montage at 300 is 3840 × 2550 px. By Claude's
+   [published rule](https://platform.claude.com/docs/en/build-with-claude/vision-coordinates) a
+   high-resolution model shrinks that to 2361 × 1568 and reads it for 4760 tokens, against 2752
+   at today's 140. A standard one sees 1350 × 896 for 1568 tokens at either. So the montage needs
+   no exception from rule 1.
+2. **Which page and type size become the default.** `figsize=None` means "this figure's own page"
+   on every function. Lean: 7.6 in and 11 pt, as `plot_result` has it. The other two on the page
+   are today's mix and 7.0 in with 9 pt. The smallest type on `plot_candidates` (fluorapatite,
+   five rows), in points as read:
+
+   | page | notebook | two columns, 7.0 in | one column, 3.48 in | slide |
+   |---|---|---|---|---|
+   | 11 in, 7.5 to 10 pt (today) | 7.5 | 4.9 | 2.4 | 8.6 |
+   | 7.6 in, 11 pt | 11 | 10.1 | 5.0 | 10.9 |
+   | 7.0 in, 9 pt | 9 | 9.0 | 4.5 | 11.2 |
+
+   No default suits one column. `figsize=(3.0, 2.75), font_size=8` does, for `plot_result`.
+   Under every option two figures keep their own page: the strain figure at 6.4 in, being nearly
+   square, and the montage at 12.8 in, since a model reads it and nobody prints it.
+3. **What `render_structure` calls its ground and its title.** Lean: `style="dark"` picks the
+   ground the notebook's dark copy has (`NOTEBOOK_DARK_GROUND`), and `background=` stays and wins
+   when both are given. Lean, close: `title=` writes a line above the picture. This file first
+   leaned to no title, on the ground that the picture has no text layer. It has one: `atom_labels=`
+   writes words in the same Hershey strokes. That font holds 95 ASCII characters and draws any
+   other as "?", so a title needs °, Å and the subscript digits added.
 
 **For the session that builds it**, each with the answer this file proposes:
 
@@ -192,6 +214,16 @@ with no arguments, and the looks of a figure are his.
    stays the figure (`ax.figure`), so a call has one return type.
 8. `path=` on `plot_indexing` stays one name for up to three files, and its suffix picks the
    format: `path="nac.png"` writes `nac_peaks.png`. A stem with no suffix writes PNG as today.
+9. **`figsize=` does not give the file's width, and by how much depends on the function.** The
+   house style crops a saved file to its ink. A phase name in the margin can also run past the
+   page. So `plot_result(figsize=(7.6, 4.4))` on NAC writes 7.12 in, and `figsize=(3.48, 2.9),
+   font_size=8` writes 3.87 in, which a 3.48 in column shrinks again. The indexing figures are not
+   cropped and write their 11.0 in. Proposed: every file is as wide as `figsize` says. The margin
+   is sized from the widest name in it, as `plot_strain_surface` sizes its page from its words,
+   and the crop goes. This moves the default fit's right edge, so Yue sees it before and after.
+10. `dpi=` on `render_structure` takes the shared default. It then writes that number into the
+    PNG, so the 1000 px picture is placed at 3.3 in and not at a program's guess. A `.pov` or
+    `.glb` path refuses `dpi=` only when it differs from the default, as `supersample=` already does.
 
 ### Where the code is
 
@@ -229,13 +261,13 @@ No other program's code is ported.
 
 ## Tasks
 
-- [ ] Draw every function on a fixture at the candidate defaults of items 1 and 2, today's beside
-      the proposed. Put them on one review page in `yue-here/rietx-review`
-      (`docs/wp/TEMPLATE-screenshots.md`) with item 3's question, `## What to decide` first.
-      Push, and stop at the question.
+- [x] The review page of items 1 to 3, in `yue-here/rietx-review`, folder 2419. It draws
+      `plot_result`, `plot_candidates`, `plot_strain_surface` and `render_structure`, the four
+      whose looks differ between the options. The answers are Yue's, and go into the items above.
 - [ ] The test, first: `tests/test_figure_rules.py`. It sorts every callable in
       `rx.viz.__all__` into figure functions and the rest, each of the rest with a reason, so a
-      new name fails until it is sorted. For each figure function it checks that the shared
+      new name fails until it is sorted. `write_html` is of the rest, and so are `recolour`,
+      `LiveSession` and the atom masks. For each figure function it checks that the shared
       keywords are there, are keyword-only and have the one default. Functions not yet converted
       are listed as expected failures, and the list only shrinks.
 - [ ] `annotate=` on every function (item 5), through one helper that refuses a string.
@@ -243,13 +275,27 @@ No other program's code is ported.
       `True` draws today's figure pixel for pixel.
 - [ ] `title=` adds and never replaces (item 4), `plot_for_vlm` and `plot_indexing` included.
 - [ ] `figsize=` and `font_size=` where they are missing. The literals in `viz/indexing.py`,
-      `plot_trajectory` and `plot_for_vlm` become ratios of `font_size`.
-- [ ] The ruled `dpi`, page and type defaults, in one commit of their own. It redraws the
-      manual's figures (`docs/docs/make_figures.py`), and a line for users says what changed.
+      `plot_trajectory` and `plot_for_vlm` become ratios of `font_size`, each ratio today's
+      literal over 11, so a call with no arguments is unchanged by this commit. On light those
+      figures open no style (`_ground_context` returns a null context), so their tick and axis
+      type is matplotlib's own. They move to `_style_context(plt, style, font_size)`, which also
+      brings the open frame.
+- [ ] `plot_candidates` wraps each row's sentence to the page, before its page narrows. At 7.6 in
+      and 11 pt the longest of the five fluorapatite rows takes three lines, and unwrapped the
+      saved figure came out 17.5 in wide. The row's height follows from the number of lines, about
+      0.85 in for three, so the figure is 6.3 in tall for five rows (5.3 today). The line above it
+      and the one above `plot_validation` wrap too. Test: no text ends outside the page.
+- [ ] The ruled `dpi`, page and type defaults, in one commit of their own. A line for users says
+      what changed. `docs/docs/make_figures.py` saves at its own 200 dpi, so a new `dpi` moves no
+      figure of the manual. A new page or type size redraws `nac-fit`, `nac-pattern` and
+      `strain-surface`. No page of the manual shows an indexing figure.
+- [ ] The file is as wide as `figsize` says (item 9), after Yue has seen the default fit both ways.
 - [ ] `path=` on `plot_indexing` (item 8). `path` becomes optional on `plot_for_vlm`.
 - [ ] `ax=` on the single-panel functions (items 6 and 7). Test: drawn into the second of two
       axes, each leaves the first, the page size and the global `rcParams` untouched.
-- [ ] `render_structure` takes what item 3 rules.
+- [ ] `render_structure` takes what item 3 rules, and the shared `dpi` (item 10). With a title, the
+      `atoms` and `letters` positions move down by its strip, the SVG writes it as shapes, and a
+      `.pov` or `.glb` path refuses it.
 - [ ] Manual: `docs/docs/reference/figures.md` gains one table of the shared keywords, and each
       docstring points there in place of its own sentence.
 - [ ] Skill: the generated `api.md` and `api-figure.md` carry the new signatures. One sentence
@@ -279,6 +325,17 @@ a test shows on a stand-in.
 
 ## Handover log
 
+- **2026-12-23, the review page** — The first task is done: a page of pictures on which Yue
+  chooses the default resolution, page and type size, and what `render_structure` calls its ground
+  and its title. Nothing in the package changed. The build steps were checked against the tree at
+  `034123f17` and rewritten where it disagreed with them.
+  - *Found:* `figsize=` is not the width of the file (item 9), and a page of 7.6 in needs
+    `plot_candidates` to wrap its rows.
+  - *On the page by hand:* the wrapped rows at 7.6 and 7.0 in, and the structure figure's title,
+    were drawn by a script that changed the returned figure. The rest is the package's own output.
+  - *Not read:* the IUCr's artwork guide answers an automatic reader with a refusal, so its row
+    comes from a search engine's extract.
+  - *Next:* Yue's answers. The test, `annotate=`, `title=`, `path=` and `ax=` wait on none of them.
 - **2026-12-23** — created (PR #2580), from Yue's ruling on the strain figure (quoted in Context). rietx's
   ten figure functions grew one at a time, so the same keyword is missing on one, means
   something else on another and has three defaults across them. This file holds the rules Yue
