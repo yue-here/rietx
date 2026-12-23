@@ -871,7 +871,7 @@ def test_nonzero_extinction_is_reported_not_carried(tmp_path):
     lines = m40().split("\n")
     lines[4] = _keyed([0.5, 0, 0, 0, 0, 0], "100000")
     _, diags = _build(tmp_path, m40="\n".join(lines))
-    assert "extinction parameters [0.5, 0.0" in _info(diags).message
+    assert "extinction correction (nonzero parameters [0.5])" in _info(diags).message
 
 
 def test_two_phases_of_one_name_are_refused(tmp_path):

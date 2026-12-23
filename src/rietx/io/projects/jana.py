@@ -548,7 +548,8 @@ def _read_m50(lines: list[str], model: JanaModel, where: str) -> None:
         if phase_names.count(name) > 1:
             raise JanaError(f"{where}: {phase_names.count(name)} phases are named "
                             f"{name!r}; the .m41's blocks are matched by name, so "
-                            f"which block is whose is not stated")
+                            f"which block is whose is not stated. Give each phase "
+                            f"its own name in the .m50 and the .m41")
     model.phases = phases
     _read_control_sections(lines[end + 1:], model, where, first_line=end + 2)
 
@@ -685,7 +686,7 @@ def _read_control_sections(lines: list[str], model: JanaModel, where: str, *,
             model.constraints.append(text)
     if current is not None:
         raise JanaError(f"{where}: the program section opened at line {opened} "
-                        f"has no 'end', so the file is cut short")
+                        f"has no 'end', so the file may be cut short")
 
 
 def _states_constraint(text: str) -> bool:
@@ -829,8 +830,10 @@ def _atom(first: str, second: str, *, where: str) -> JanaAtom:
     if ttype_i == 1 and (any(adp.values[1:]) or any(adp.keys[5:])):
         raise JanaError(
             f"{where}: atom {label!r} is isotropic (displacement type 1) but its "
-            f"displacement line states values or keys for U22..U23: "
-            f"{second.strip()!r}")
+            f"displacement line states "
+            + ", ".join(f"{n} = {v:g}{' (keyed)' if k else ''}" for n, v, k in
+                        zip(U_LABELS[1:], adp.values[1:], adp.keys[5:]) if v or k)
+            + "; make the atom type 2, or those values and keys zero")
     return JanaAtom(label=label, type_index=int(ctype), adp_type=ttype_i, ai=ai,
                     xyz=(x, y, z), adp=tuple(adp.values), keys=tuple(adp.keys),
                     ai_half=ai_half, adp_half=tuple(adp_half))
@@ -922,8 +925,9 @@ def read_jana(path: str | Path, *,
             if a and b and a != b:
                 raise JanaError(
                     f"{files['.m41']}: phase block {i + 1} is named {b!r}, but "
-                    f"phase {i + 1} of {files['.m50']} is {a!r}; not every phase "
-                    f"is named, so the blocks cannot be matched by name")
+                    f"phase {i + 1} of {files['.m50']} is {a!r}. Another phase "
+                    f"has no name in one of the two files, so the blocks go by "
+                    f"position; name every phase in both, or put them in one order")
     if len(model.phases) > 1 and any(_title_key(t) == CELL_TITLE
                                      for t in model.m41_common):
         raise JanaError(f"{files['.m41']}: a cell section stands before the first "
@@ -984,7 +988,8 @@ def _operators(phase: JanaPhase) -> list[str]:
         # contradict it: NaCl's operators alone are Pm-3m
         if not phase.space_group_number:
             raise JanaError("states neither its lattice letter nor a space-group "
-                            "number, so its centring is not established")
+                            "number, so its centring is not established; add "
+                            "the .m50's lattice or spgroup line")
         lattice = "P"
     if lattice == "X":
         centring = [(0.0, 0.0, 0.0)] + list(phase.lattvec)
@@ -1192,9 +1197,10 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
     if model.overall_temperature:
         raise JanaError(
             f"{model.files['.m40']}: a nonzero overall temperature factor "
-            f"({model.overall_temperature:g}); this reader has no page saying how "
-            f"it combines with the atoms' own displacement parameters, so no "
-            f"atom's U is established. The value is on the model")
+            f"({model.overall_temperature:g}); the Jana manuals read here do not "
+            f"say how it combines with the atoms' own displacement parameters, so "
+            f"no atom's U is established. Set it to zero in Jana, with the atoms' "
+            f"own parameters refined, and read the set again")
     for atom in model.atoms[index]:
         species = chosen.atom_types[atom.type_index - 1].symbol
         try:
@@ -1241,8 +1247,10 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
         raise JanaError(f"{named}: phase {label!r} states no cell")
 
     if model.extinction and any(model.extinction.values + model.extinction.keys):
-        not_carried.append(f"the .m40's extinction parameters "
-                           f"{model.extinction.values}")
+        values = [v for v in model.extinction.values if v]
+        not_carried.append("the .m40's extinction correction ("
+                           + (f"nonzero parameters {values}" if values
+                              else "keyed, every parameter zero") + ")")
 
     general = len(list(sg.operations()))
     # by index throughout: a Jana file may repeat a label
@@ -1424,9 +1432,9 @@ def _report_build(model: JanaModel, chosen: JanaPhase, label: str, labels: list[
     if frozen:
         diagnostics.append(Diagnostic(
             level="info", code="JANA_COORDINATES_SYMMETRY_FIXED",
-            message=(f"{named}: phase {label!r}: the coordinate keys of "
-                     f"{', '.join(labels[i] for i in frozen)} are only on "
-                     f"coordinates the site's symmetry fixes, so they free "
+            message=(f"{named}: phase {label!r}: symmetry fixes every "
+                     f"coordinate that carries a key on "
+                     f"{', '.join(labels[i] for i in frozen)}, so those keys free "
                      f"nothing and the coordinates are held."),
             where=[at(atom, "x") for atom in frozen]))
     if snapped or moved:

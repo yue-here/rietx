@@ -4100,9 +4100,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "JANA_COORDINATES_SYMMETRY_FIXED": HelpEntry(
         title="Jana coordinate keys on symmetry-fixed coordinates",
         description=(
-            "A site's only coordinate keys are on coordinates its symmetry fixes, such "
-            "as any of them on an inversion centre or z at (x, y, 0). Those keys free "
-            "nothing, so the site's coordinates are held. Nothing to do."
+            "A site's only coordinate keys are on coordinates its symmetry fixes, for "
+            "example x, y and z on an inversion centre, or z at (x, y, 0). Those keys "
+            "free nothing, so the site's coordinates are held. Nothing to do."
         ),
     ),
     "JANA_KEYS_MAY_BE_IGNORED": HelpEntry(
