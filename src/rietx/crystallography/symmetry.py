@@ -645,10 +645,11 @@ def setting_alternatives(symbol: str) -> tuple[str, tuple[str, ...]]:
     """The setting a **bare** symbol resolves to, and the ones it passed over.
 
     Returns ``("", ())`` when the caller named a setting (the symbol carries a
-    ``:`` suffix) or when the tables hold only one — so the CIF and TOPAS
-    routes, which both carry a setting, stay silent: ``cif.py`` prefers gemmi's
-    own reading of the file, and the ``.inp`` reader maps TOPAS's trailing
-    ``Z`` to ``:2`` (WP-1118).
+    ``:`` suffix) or when the tables hold only one — so a route that stores a
+    qualified symbol stays silent from then on: ``cif.py`` stores the setting
+    the file's operators or Hall symbol fix, or for a bare two-origin symbol
+    this first setting (and reports at read that it was assumed), and the
+    ``.inp`` reader maps TOPAS's trailing ``Z`` to ``:2`` (WP-1118).
 
     A bare symbol is not an error and this does not make it one — gemmi's
     choice of the first setting has to be made and is defensible.  What it
