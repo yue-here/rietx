@@ -132,6 +132,7 @@ from .optimize.least_squares import (
     rechart_outcome,
     run_least_squares,
     stationary_columns,
+    strain_cone_outside,
 )
 from .optimize.qpa import (
     LINEAR_ATTENUATION_BY_SOURCE,
@@ -243,6 +244,7 @@ from .strategy.staged import (
     CLOSING_STAGE_NAME,
     CORRELATION_GUARD,
     PLAN_PRESETS,
+    STRAIN_SEED_PPM,
     RefinementPlan,
     Stage,
     check_guards,
@@ -570,6 +572,10 @@ class _StageHold:
     #: decided before the solve, and unrecoverable after it, when the seeded
     #: row has moved.  ``Stage.seed``'s rows and ``Stage.strain_seed``'s.
     seeded: dict[str, float] = dataclasses.field(default_factory=dict)
+    #: ``StageResult.strain_start_moved`` (WP-2018 C12), riding here for the
+    #: same reason: each DOF of a Stephens block the stage moved onto the
+    #: isotropic ray, at the value the block held when the stage first moved it
+    strain_start_moved: dict[str, float] = dataclasses.field(default_factory=dict)
     #: one :class:`CellReset`, ``(path, solved_value, start_value)``, for
     #: every free cell parameter :func:`reset_cell_runaway` put back this
     #: stage, after either solve — empty on every stage that never leaves the
@@ -6614,6 +6620,8 @@ class Refinement:
                 # what the stage did before the refit stays on its record:
                 # its seeds, what it put back, the Le Bail cycles it ran
                 seeded=first_hold.seeded,
+                strain_start_moved={**hold.strain_start_moved,
+                                    **first_hold.strain_start_moved},
                 # the second solve's own fix finds these already fixed, so
                 # it names none of them (``fixed`` counts what left the free set)
                 fixed=list(dict.fromkeys([*first_hold.fixed, *hold.fixed])),
@@ -6807,43 +6815,66 @@ class Refinement:
         # (between-stage refresh; frozen within the stage); the free-path
         # set lets the compiler allocate FCJ nodes for axial parameters
         # that are about to refine from zero
-        self._write_back(table)
-        # the moment frames are frozen per stage like the rest, and from the
-        # cell this stage starts at: a β the last stage moved leaves the table
-        # reading the moment DOFs in the old frame and the compile building a
-        # new one, two moments by one set of numbers (#598).  So the table
-        # rebuilds its frames from the written-back cell, re-seeds the DOFs to
-        # the same components, and hands the compile those frames.
-        table.reframe_moments(self.structure)
-        new_model = _compile_for(
-            self.structure, self.instrument, data, mode=mode,
-            limits=two_theta_limits,
-            moving_paths=set(table.moving_paths),
-            # eq (7)'s c_w for this stage: frozen onto the model here, with the
-            # hkl list and the windows, because a schedule reweights the
-            # restraints *between* stages and never inside one (WP-1074)
-            restraint_weight_scale=stage.restraint_weight_scale,
-            # the stage's declared window capture slack (WP-1112): the same
-            # frozen-at-compile shape as c_w, and None for every plan that
-            # does not state one
-            window_slack=stage.window_slack_deg,
-            # and the area its windows may drop: the closing stage's own, None
-            # for every declared stage (WP-2002, the sixth round's Q1 and Q2),
-            # which compiles at the declared 2 % by name
-            window_area_tol=recorded_window_tol(window_area_tol),
-            # the split this call decided at its start, so a stage that drove
-            # a half-occupied atom onto a mirror keeps its multiplicity
-            orbit_split=self._orbit_split,
-            # the Lorentzian window tolerance the *plan* scheduled for this
-            # stage (RefinementPlan.stage_lorentz_window_tols), passed in like
-            # ftol because only the plan knows which stage is last; a bank's
-            # alone, _compile_for dropping it on a 2θ pattern (issue #193)
-            lorentz_window_tol=lorentz_window_tol,
-            # the movement slack sized from what this stage frees (WP-2317 R7),
-            # on a stage whose answer a later one refits (_run_stage); a bank's
-            # windows have no such slack, _compile_for dropping it there
-            movement_slack=movement_slack)
-        table.push_moment_frames(new_model)
+        # A caller's Stephens block that starts outside its cone moves onto
+        # the isotropic ray before an LM stage solves, and the move is
+        # recorded (WP-2018 C12, Q7b, ruled by the maintainer 2026-11-17): the
+        # driver holds σ²(M) ≥ 0 only from a start inside, so an outside start
+        # had it fit the block with no cone for the whole plan, silently.
+        # Read on the compiled stage, with the drop's own test, since the
+        # cone is the stage's reflection list; the stage then compiles again,
+        # its windows sized from the block it will start at.
+        strain_moved: dict[str, float] = {}
+        while True:
+            self._write_back(table)
+            # the moment frames are frozen per stage like the rest, and from the
+            # cell this stage starts at: a β the last stage moved leaves the table
+            # reading the moment DOFs in the old frame and the compile building a
+            # new one, two moments by one set of numbers (#598).  So the table
+            # rebuilds its frames from the written-back cell, re-seeds the DOFs to
+            # the same components, and hands the compile those frames.
+            table.reframe_moments(self.structure)
+            new_model = _compile_for(
+                self.structure, self.instrument, data, mode=mode,
+                limits=two_theta_limits,
+                moving_paths=set(table.moving_paths),
+                # eq (7)'s c_w for this stage: frozen onto the model here, with the
+                # hkl list and the windows, because a schedule reweights the
+                # restraints *between* stages and never inside one (WP-1074)
+                restraint_weight_scale=stage.restraint_weight_scale,
+                # the stage's declared window capture slack (WP-1112): the same
+                # frozen-at-compile shape as c_w, and None for every plan that
+                # does not state one
+                window_slack=stage.window_slack_deg,
+                # and the area its windows may drop: the closing stage's own, None
+                # for every declared stage (WP-2002, the sixth round's Q1 and Q2),
+                # which compiles at the declared 2 % by name
+                window_area_tol=recorded_window_tol(window_area_tol),
+                # the split this call decided at its start, so a stage that drove
+                # a half-occupied atom onto a mirror keeps its multiplicity
+                orbit_split=self._orbit_split,
+                # the Lorentzian window tolerance the *plan* scheduled for this
+                # stage (RefinementPlan.stage_lorentz_window_tols), passed in like
+                # ftol because only the plan knows which stage is last; a bank's
+                # alone, _compile_for dropping it on a 2θ pattern (issue #193)
+                lorentz_window_tol=lorentz_window_tol,
+                # the movement slack sized from what this stage frees (WP-2317 R7),
+                # on a stage whose answer a later one refits (_run_stage); a bank's
+                # windows have no such slack, _compile_for dropping it there
+                movement_slack=movement_slack)
+            table.push_moment_frames(new_model)
+            outside = ([b.removesuffix(".microstrain")
+                        for b in strain_cone_outside(new_model, table, table.x0())]
+                       if self._solver == "lm" and not strain_moved else [])
+            moved = (table.move_stephens_onto_ray(
+                outside, stage.strain_seed or STRAIN_SEED_PPM) if outside else {})
+            if not moved:
+                break
+            strain_moved.update(moved)
+            # the block now starts where a seed would have put it: ``seeded``
+            # carries the values written, and the support hold drops the
+            # significance it read at the caller's start (WP-1523)
+            seeded.update({p: table.entries[table._paths[p]].value for p in moved})
+            seeded_phases |= _phases_reached(list(moved), table.column_reach())
         # a Pawley phase beside Rietveld ones carries and starts as a Pawley
         # fit's phases do (WP-2321)
         structure_free = any(cp.mode != "rietveld" for cp in new_model.phases)
@@ -7369,7 +7400,7 @@ class Refinement:
             scale_b_held=dict(scale_b_held),
             width_twins_held=width_twins_held,
             blocked_by_hold=blocked_by_hold, unknown_paths=unknown_paths,
-            fixed=list(fixed), seeded=seeded,
+            fixed=list(fixed), seeded=seeded, strain_start_moved=strain_moved,
             cell_runaway=list(cell_runaway),
             cell_reset=list(cell_reset), collapsed=list(collapsed),
             cell_runaway_unresolved=[(d, list(e)) for d, e in cell_runaway_unresolved],
@@ -8308,6 +8339,7 @@ class Refinement:
                 lebail_settled=hold.lebail_settled,
                 termination=outcome.termination or None,
                 seeded=hold.seeded,
+                strain_start_moved=hold.strain_start_moved,
                 cell_reset=hold.cell_reset, collapsed=hold.collapsed,
                 # checked, trivially: one pattern has no elsewhere
                 unreached_patterns={},
@@ -8723,6 +8755,7 @@ class Refinement:
                 lebail_settled=hold.lebail_settled,
                 termination=outcome.termination or None,
                 seeded=hold.seeded, cell_reset=hold.cell_reset,
+                strain_start_moved=hold.strain_start_moved,
                 collapsed=hold.collapsed,
                 moment_angle_tests=outcome.moment_angle_tests,
                 # read off the model the stage ran on, never off the stage
@@ -10332,9 +10365,12 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                     f"the physical cone.{finding.detail}",
             suggestion="Under solver='trf', refit with the default LM "
                        "driver, which holds σ²(M) ≥ 0 at every reflection, "
-                       "in a joint fit too. It holds the cone only from a "
-                       "start inside it. Under LM, this finding means a stage "
-                       "started the block outside, so restart it from inside. "
+                       "in a joint fit too. A stage that frees the block "
+                       "starts it inside the cone, moving a start outside it "
+                       "onto the isotropic ray (StageResult."
+                       "strain_start_moved). So under LM this finding means "
+                       "no stage freed the block, or a later stage's "
+                       "reflections left the cone: free it in the last stage. "
                        "Either refit "
                        "makes the coefficients "
                        "admissible, not measured, so compare a few starts "
