@@ -2502,42 +2502,45 @@ ROWS: tuple[Row, ...] = (
                  "and are untested beyond it."),
         approved="2026-11-05"),
     Row("MOMENT_MINIMA_TIED", "code", tier=3, ambiguity=2, response="warning",
-        responds=("in the class the message names, quote no single site's moment modulus "
-                  "from the named sites: give every tied assignment it lists, with the "
-                  "|m_a + m_b| and |m_a - m_b| they agree on where it gives them (no esd)"),
-        evidence=("warning; fires when a class's distinct minima (MagneticTrial.minima, "
-                  "counted by SOLVE_MINIMUM_MODULUS_SIGMA) lie within the solve's tie width "
-                  "(SOLVE_TIE_DELTA_BIC by default) of its lowest, as N_eff ln(chi2_b/chi2_a) "
-                  "at the ranking's N/f^2, and each differs from every other on two or more "
-                  "parent sites (an assignment); names each and, for two sites, |m_a +- m_b| "
-                  "where every one agrees on both (not for a MOMENT_PAIR_DEGENERATE pair), "
-                  "without an esd; changes no pick (the lowest chi2 start "
-                  "still continues). #1424: 24 draws of the synthetic two-site P n m a set "
-                  "(Mn1 4b / Mn2 4a, 3.5 / 0.7 muB, c/2 related at equal Biso): the two "
-                  "assignments' chi2 at polished minima differ by median -0.11, sd 0.94; the "
-                  "same set with B(Mn2) = 1.2 puts the truth first by 3530-3870 chi2 on 8/8. "
-                  "End to end (macOS arm64): the equal-Biso set's class 0 fires on 24/24, "
-                  "|m1 + m2| 4.20-4.21 and |m1 - m2| 2.80, its truth first on 12/24; the "
-                  "B(Mn2) = 1.2 set fires on 0/8 in any class, where counting a one-site "
-                  "difference too fires on 1/8 in class 0; a synthetic "
-                  "P 4/m m m pair at k = (0, 0, 1/2) fires on 4/4. The nuclear reference's f "
-                  "(4.1) is larger than the class's own (1.5), so a swap 39-145 chi2 worse, at "
-                  "B(Mn2) 0.50-0.55 against 0.40, still counts as tied (6/6); at 1.0 / 0.9 muB the "
-                  "difference reads 0.10-0.16 for a true 0.10 (6 draws), the directions being "
-                  "barely determined"),
+        responds=("in the class the message names, quote no single place's moment modulus "
+                  "for the named sites: give every place it lists where it calls them "
+                  "alternatives, or the range where it says the values between fit too, "
+                  "with the |m_a + m_b| and |m_a - m_b| they agree on where it gives them "
+                  "(no esd)"),
+        evidence=("warning; for a class the solve leaves in play, fires when two of the "
+                  "places its starts stopped (MagneticTrial.minima) differ by more than "
+                  "SOLVE_MINIMUM_MODULUS_SIGMA combined esds on two or more parent sites, "
+                  "both within the solve's tie width (SOLVE_TIE_DELTA_BIC by default) of the "
+                  "lowest, as N_eff ln(chi2_b/chi2_a) at the N/f^2 of the class's own best "
+                  "fit. Lists every such place with its esds and the range each modulus "
+                  "spans. For each it gives the rise of a refit with the differing moduli "
+                  "held halfway to the lowest: past the same width the places are "
+                  "alternatives, under it the values between fit too, and it never joins "
+                  "places or silences the row. Changes no pick. Synthetic two-site P n m a "
+                  "sets (Mn1 4b / Mn2 4a, c/2 related, equal Biso, Linux x86-64): fires on "
+                  "203/204 unequal pairs (3.5/0.7 to 0.35/0.30 muB) and 0/36 equal ones; "
+                  "B(Mn2) 0.45 against 0.40 3/3, 0.50 to 1.2 0/13, where the nuclear "
+                  "reference's f called 0.50 and 0.55 tied on 6/6. With a background, "
+                  "peak-position or intensity misfit redrawn each draw (1520 draws, f^2 2 to "
+                  "29): 6/800 equal pairs, all one background shape; 298/480 pairs 0.05 or "
+                  "0.10 muB apart, 234/240 pairs 0.20 apart. The halfway rise was under the "
+                  "width on 166 of 735 true exchanges that fired, so it cannot say that two "
+                  "places are one. The planted moduli were in the printed range widened by 2 "
+                  "esds on 443 of 532, so the message says they can lie outside it. At 1.0 / "
+                  "0.9 muB the difference reads 0.10-0.16 for a true 0.10 (6 draws)"),
         grounds=("Reports only, beside MagneticTrial.minima, the ranking that travels with "
                  "solve_magnetic's pick; Rare feature inside solve_magnetic, a pick verb "
                  "whose whole ranking travels with the pick; the Kass-Raftery band is cited, "
                  "the N/f^2 count it is applied to is rietx's own, so the row stays tier 3 "
-                 "(B12, ruled 2026-10-19). Two synthetic two-site sets, untested beyond them. "
+                 "(B12, ruled 2026-10-19). Rates measured on synthetic two-site sets, "
+                 "untested beyond them. "
                  "Ruled by Mike on #1424 under #1075 (2026-11-12): a tie of site assignments "
                  "is reported as a set with what the pattern measures, tier 3 on "
                  "SOLVE_TIE_DELTA_BIC. Ruled by Mike on PR #2231 (2026-12-15): the tie is "
                  "minima that differ on two or more sites, and a one-site difference stays "
-                 "unreported. Counting parent sites, and testing every pair of listed "
-                 "minima, came after that ruling (2026-12-22); neither ruling names the "
-                 "N/f^2 the gap is read at."),
-        approved="2026-12-15"),
+                 "unreported. Not in that ruling: counting parent sites, testing every pair "
+                 "of places, the class's own N/f^2, only the classes in play, and the range "
+                 "with the halfway rise in place of a count of assignments.")),
     Row("MOMENT_PAIR_DEGENERATE", "code"),
     Row("MOMENT_UNSUPPORTED", "code", tier=1, ambiguity=1, response="warning",
         responds=("quote no value ± esd for the named moduli; read each moment as "
@@ -10834,7 +10837,7 @@ ROWS: tuple[Row, ...] = (
                   "Gates the reported n_minima, "
                   "MagneticTrial.minima and the stopped-at-N-places caveat. In "
                   "MOMENT_MINIMA_TIED it also decides which sites differ between two stops, so "
-                  "which moduli are given as a range, and whether the sum and difference of "
+                  "which moduli are given as a range and held in the halfway fit, and whether the sum and difference of "
                   "two sites' moments are given. Never the pick (the "
                   "lowest chi2 start wins); synthetic P n m a sets only, untested beyond them"),
         grounds=("Rare feature inside solve_magnetic, a pick verb whose whole ranking travels "
@@ -10877,7 +10880,8 @@ ROWS: tuple[Row, ...] = (
                   "report.distortion's default retest (compute only, no word; the same bar "
                   "Mike ruled for the block tests' coming 'supported' verdict; retuning it "
                   "moves the retest's members). MOMENT_MINIMA_TIED reads the gap between two "
-                  "stops of one class against the same width, at the class's own N/f²"),
+                  "places of one class, and the rise of a fit halfway between them, against "
+                  "the same width, at the class's own N/f²"),
         grounds=("Rare feature inside solve_magnetic, a pick verb whose whole ranking travels "
                  "with the pick; the Kass-Raftery band is cited, the N/f² count it is applied "
                  "to is rietx's own, so the row stays tier 3 (B12, ruled 2026-10-19)."),

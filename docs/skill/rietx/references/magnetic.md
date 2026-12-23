@@ -44,7 +44,7 @@ The magnetic diagnostic family lives in this file and `magnetic-interchange.md`,
 | `SOLVE_B_TIED_PER_PARENT_SITE` | (info; only with `solve_magnetic(tie_to_parent=True)`) Coordinates were held as always; the tie covers the cell and Biso only. |
 | `K_VECTOR_UNSEPARATED` | (info) Treat the winning propagation vector as settled. `k_trials` holds one row per k actually refined. The code tests the gap of the top two entries against `k_tie_width` ΔBIC (default 10.0) and nothing else, whatever the message says about the satellite step. |
 | `MAGNETIC_SUBGROUP_PREFERRED` | (**warning**) Trust the ranked list's top row without reading `MagneticSolution.subgroup_note`. `value` is the margin and the message names both groups. The code reports; it does not change `MagneticSolution.best`. Only a k = 0 winner is audited, and a k ≠ 0 winner's note says the audit was not attempted |
-| `MOMENT_MINIMA_TIED` | (**warning**) Quote every place it lists, or the range where it says the values between fit too, never one modulus ± its esd |
+| `MOMENT_MINIMA_TIED` | (**warning**) Quote every place the message lists, or the range where it says to, not one place alone |
 
 ## Mode-amplitude blocks
 
