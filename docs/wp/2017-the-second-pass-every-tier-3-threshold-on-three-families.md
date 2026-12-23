@@ -883,6 +883,21 @@ No row this WP lists still names the second pass as owed.
 
 ## Handover log
 
+### 2026-12-23 (2nd session) — the far-from-data test reviewed a second time
+
+A second reviewer, who had not seen the first round, tried to break the far-from-data test. One more fault that this PR brought in is fixed, and one weakness of the test as ruled is measured and goes to the maintainer: it lets a wrong phase through. No threshold or tier changed.
+
+- *Fixed in `refine.py`.* A background coefficient with a declared limit was refitted without it, so the background-only model was not nested in the fit, and a correct phase over a background capped 5 % low read as a collapse. The refit now stays inside the fit's own limits (`ParameterTable.free_bounds`).
+- *Tests that could not fail.* The P-spline penalty, a held coefficient's share of it, and the humps could each be removed from the background-only refit with every test still green. `test_a_fit_with_no_phase_in_it_is_its_own_background_only_fit` now fails on each: with every scale at zero the two χ² must agree. The assertion on "the real fit's own answer" passed `y_obs` as the fit, and now passes the fit's curve.
+- *Measured* (`2017-batch/group_k_followups.py`, macOS arm64).
+  - Wrong phases: the six pure-phase round-robin patterns, each fitted with the five other phases. 18 of 30 are flagged; the old bar flagged 22, and 7 of those are now silent at Rwp 0.808 to 0.824. The test counts every channel as independent, and a misfit's residual is not. At the effective count N/f² (`effective_sample_size`, which `compare_freed` and `solve_magnetic` already use) all 30 are flagged and none of the 6 correct fits.
+  - The same count on group K's 464 fits (Linux x86_64, `b72e862db`): none of 64 correct fits flagged (largest p 5e-133), all 64 held collapses flagged, and the displaced fits that miss the answer in silence fall from 113 to 71. No displaced fit that reached the answer is flagged.
+  - Le Bail on a weak phase: it is flagged on 7 of 8 draws from 10.7σ to 35.8σ, and not for want of power. Its partition ends at a χ² above the background-only one. The row's sentence on "a free intensity per reflection" holds for Pawley only.
+- *Corrected text:* the docstring's range for a partial capture (0.2 to 25 % of the true scale, from `group_k_summary.md`), and the release note's cost of a blank frame (two extra fits by default).
+- *`SOLVE_TOP_K`:* Michael reworded the grounds and re-dated them. The count also cuts the k's a solve may try after a refusal, so "and not the pick" claimed too much.
+- *FAP's Pawley cell,* left untraced below: PR #1405 moved it. On Bragg-Brentano data the default plan frees the specimen displacement in place of the zero.
+- *Next:* the maintainer's answer on the effective count. It would be a small change here and, with one added parameter, would also flag a correct phase whose scale is under about 2 esd.
+
 ### 2026-12-23 — PR #1577 read again before review; the far-from-data test repaired and the stale rows re-measured
 
 The far-from-data test had three faults that this PR brought in, and all three are fixed with a test that fails on the old code. Four groups of numbers taken in November had gone stale on `main` since, so they were run again; every verdict stands, but two rows no longer have the failing case they were kept for. No threshold, tier or approval date changed. The PR body's list of open questions was out of date: most were answered in the review rounds recorded below.

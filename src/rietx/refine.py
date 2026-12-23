@@ -14414,7 +14414,7 @@ def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
     :data:`MODEL_FAR_FROM_DATA_ALPHA`, via
     :func:`rietx.report.layer2.hamilton_justified`.  The restricted model is
     the declared background refitted alone, a coefficient the fit held staying
-    held so that the two are nested; the added parameters are the free ones
+    held and a bounded one inside its limits, so that the two are nested; the added parameters are the free ones
     beyond it. Where the test has no degrees of freedom left (as many
     parameters as channels), the two χ² are compared directly. The old bar
     ``Rwp > 0.8`` is gone, not kept beside it: it missed a full collapse on
@@ -14431,15 +14431,18 @@ def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
     give relatively small χ² or Rwp values", which is why Rwp alone cannot
     say.
 
-    **Two known limits.**  A *partial capture* — the scale at 0.3-16 % of the
+    **Three known limits.**  A *partial capture* — the scale at 0.2-25 % of the
     true value, or one phase of several lost — can read usable under this test,
     because its model does carry Bragg intensity.  In group K's batch 112 of
     281 displaced fits that missed the answer are silent, 102 of them above
     Rwp 0.8, so a series can accept such a frame and seed the next from it.
-    Its Rwp is printed for the reader.  And the batch is Rietveld: Pawley and
-    Le Bail free one intensity per reflection, which costs the test power, so
-    a correct but very weak phase can be flagged in those modes where Rietveld
-    is silent (``docs/wp/2017-batch/group_k_followups.py``).
+    Its Rwp is printed for the reader.  A *wrong phase* can read usable too: the
+    test counts channels as independent, a misfit is not, and a few overlaps
+    make a small gain significant.  Of 30 wrong single-phase fits to laboratory
+    patterns 12 are silent, 7 of them at Rwp 0.808-0.824.  And group K's batch
+    is Rietveld: a correct but weak phase can be flagged in Pawley, which spends
+    one parameter per reflection, and in Le Bail, whose partition can end above
+    the background-only χ² (``docs/wp/2017-batch/group_k_followups.py``).
 
     The **cause is measured, not asserted**: the diagnostic reports what share
     of the observed above-background intensity the model actually put
