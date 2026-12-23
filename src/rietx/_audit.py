@@ -5740,8 +5740,8 @@ ROWS: tuple[Row, ...] = (
                   'tabulated one without a tolerance (symmetry.py:518-540); '
                   'tests/test_projects_gsas2.py and tests/test_magcif.py use operator_key')),
     Row("rietx.gui.imports.MAX_UPLOAD_BYTES", "constant", tier=3, value=67108864,
-        evidence=("ceiling on the body the GUI server reads into memory, since Content-Length is "
-                  "a number the client chose. A declared length one byte over is answered 413 "
+        evidence=("ceiling on an uploaded file the GUI server reads into memory, since "
+                  "Content-Length is a number the client chose. A declared length one byte over is answered 413 "
                   "with both numbers before the body is read, and the cap itself is accepted "
                   "(tests/test_gui_server.py::test_the_upload_cap_is_the_byte_after_it_and_far_from_any_committed_file). "
                   "What it must clear: a laboratory or synchrotron pattern. The largest file "
@@ -5750,7 +5750,8 @@ ROWS: tuple[Row, ...] = (
                   "smaller: a Bruker .brml 0.65 MB, a PANalytical 2-D mesh .xrdml 0.60 MB, an ILL "
                   "or HFIR neutron scan under 0.2 MB. At 11-BM's 43 bytes a point 64 MB holds "
                   "1.5 million points. A competent caller who meets it: an HDF5 scan "
-                  "with area-detector frames in it, or a zipped series of hundreds of patterns. "
+                  "with area-detector frames in it, or a zipped series of hundreds of patterns, "
+                  "which must be unpacked or have its scan named as well. "
                   "The refusal names the way past, creating the project by the file's path from "
                   "Python, and "
                   "::test_a_file_over_the_upload_cap_opens_by_the_way_its_refusal_names takes "
@@ -5758,8 +5759,8 @@ ROWS: tuple[Row, ...] = (
                   "(max_body_size, serverapp.py, read 2026-12-23). The refinement programs "
                   "open by path and have no upload (recalled)"),
         grounds=("A memory bound whose failing side is a named refusal before allocation, the "
-                 "shape of symmetry.MAX_HKL_GRID_POINTS, approved by the maintainer 2026-12-22, "
-                 "and of indexing.dichotomy.MAX_GRID_BYTES. It ranks and moves nothing. The "
+                 "shape of symmetry.MAX_HKL_GRID_POINTS, approved by the maintainer 2026-12-22. "
+                 "It ranks and moves nothing. The "
                  "refusal names the way past it. The 64 MB figure is rietx's own"),
         approved="2026-12-23", approved_by="checked"),
     Row("rietx.gui.imports.PREVIEW_POINTS", "constant", tier='invariant', value=900,
@@ -6278,14 +6279,18 @@ ROWS: tuple[Row, ...] = (
                   "Above: the whole table of Fe, V, W or Ni under Cr K-alpha is three lines, so "
                   "at 4 it would open as a scan. Below: no measured column scan committed holds "
                   "even one such line, over six laboratories (APS 11-BM, ILL D1B, HFIR HB-2A, LLB "
-                  "G4.1, the CPD round robin's diffractometer, an X'Pert), and two stray ones "
+                  "G4.1, the CPD round robin's diffractometer, an X'Pert). A row of two or three "
+                  "columns cannot match, so only header lines test the count, and of these six "
+                  "only 11-BM's and D1B's files have any. Two stray lines "
                   "still open with the lines named "
                   "(::test_a_dif_is_a_peak_list_from_its_third_hkl_row). Where it fails: "
                   "diamond's two lines under Cr K-alpha, or a table cut to one or two, open as a "
                   "scan when the column names are missing; and a scan written as rows of five or "
                   "more whole-number counts, as FullProf's Ins = 0 is, is refused under this "
-                  "suffix. The refusal says the file must be the raw scan. No .dif file is "
-                  "committed"),
+                  "suffix. A headerless list with no h k l columns opens as a "
+                  "scan at any length. A fit refuses fewer than 10 points (model.forward), so "
+                  "under that length the count buys an earlier and clearer message, not a fit "
+                  "prevented. No .dif file is committed"),
         grounds=("Refining against a table of reflections fits a profile to delta functions and "
                  "reports a plausible Rwp, so no competent refiner would open one as a scan: the "
                  "refusal is unanimous and only the count is on trial. The column names decide "
@@ -6385,8 +6390,10 @@ ROWS: tuple[Row, ...] = (
                   "quantile, which turns a median absolute value into a standard "
                   "deviation (DER_SNR's 1.482602 is its reciprocal)")),
     Row("rietx.io.formats.peaklist._MIN_ROWS", "constant", value=8,
-        evidence=("for the maintainer: tier 3 proposed, a refusal's threshold no ruling covers "
-                  "(CONTRIBUTING.md, A heuristic needs its tier). A .pks or .udi of plain numeric "
+        evidence=("for the maintainer: the judge found it weak at tier 3 (2026-12-23). A list of "
+                  "8 to dozens of bare rows opens as a scan and nothing says so, a fit refuses "
+                  "fewer than 10 points anyway, and no .pks or .udi file exists here to test "
+                  "either side. A .pks or .udi of plain numeric "
                   "rows opens as a scan from this many and is refused as a peak list below it. A "
                   "powder scan never has seven points and a cubic peak list can, so no scan is "
                   "refused. Where it fails: a headerless numeric peak list of 8 rows or more opens "

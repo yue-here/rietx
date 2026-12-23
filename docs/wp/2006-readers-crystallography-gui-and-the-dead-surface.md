@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-22 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; the two CIF angle constants and the hkl-grid ceiling carry Yue's date, two constants still wait on him, a site listed twice is judged at 0.005 of a cell edge (his ruling), a CIF with embedded reflections reads very slowly (open task), Ruling 15 remains; PR #2524 closed 15 numbers' rows with tests, removed two, and built the export dialog's `.instprm`
+Milestone: generality · Status: 🔄 2026-12-23 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; the two CIF angle constants and the hkl-grid ceiling carry Yue's date, two constants still wait on him, a site listed twice is judged at 0.005 of a cell edge (his ruling), a CIF with embedded reflections reads very slowly (open task), Ruling 15 remains; PR #2524 closed 15 numbers' rows with tests, removed two, and built the export dialog's `.instprm`; `peaklist._MIN_ROWS` and `LINE_DISPERSION_TOL` are open
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -206,8 +206,9 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
 - [x] The tests that close the gui, io, fullprof, topas and first crystallography rows of
       `2006-batch/tiers.md` § Left at `unaudited` (2026-12-22, PR #2524).
 - [ ] `fullprof._USER_B_ATOL_FM`: its named test needs a FullProf 8.20 run.
-- [ ] Yue: tier 3 with his date for `gui.imports.MAX_UPLOAD_BYTES`, `dif._MIN_ROWS` and
-      `peaklist._MIN_ROWS`, and `LINE_DISPERSION_TOL` kept, or replaced by one |F|² per line.
+- [ ] `peaklist._MIN_ROWS`: say so when a `.pks` or `.udi` opens as a scan, then its tier
+      (2026-12-23: `MAX_UPLOAD_BYTES` and `dif._MIN_ROWS` hold at tier 3).
+- [ ] Yue: `LINE_DISPERSION_TOL` kept, or replaced by one |F|² per line.
 
 ## Acceptance
 
@@ -342,6 +343,21 @@ brief is in the 2026-11-21 handover entry).
 reading defaults.
 
 ## Handover log
+
+- **2026-12-23** — A file too large for the window's upload limit (64 MB) is still refused, and the
+  refusal now says how to open it: create the project by the file's path from Python, then open it.
+  Two of the three refusal thresholds that waited on Yue no longer do.
+  *Judged* (`generality-review`, a second reading, on new evidence): `gui.imports.MAX_UPLOAD_BYTES`
+  and `dif._MIN_ROWS` hold at tier 3, approved by the judge (`checked`). The count of three in a
+  `.dif` is the whole reflection table of Fe, V, W or Ni under Cr Kα. `peaklist._MIN_ROWS` is weak:
+  a bare list of 8 or more rows named `.pks` opens as a scan and nothing says so, which Rule 1 asks
+  to be surfaced. It stays `unaudited`, its value unchanged.
+  *For Yue*: whether a refusal's threshold needs his date in general is still not ruled (§ Rulings
+  16). The judge read CONTRIBUTING.md, which names warnings and automatic actions, as not asking for
+  it on these two.
+  *Merged*: PR #2524 now carries the pull requests queued ahead of it. In `dispersion.py`
+  `OUT_OF_BAND_ESCAPE` (#1596) stays and `NEAR_EDGE_EV` stays removed.
+  Next: a message when a `.pks` or `.udi` opens as a scan, then `LINE_DISPERSION_TOL` (PR #2535).
 
 - **2026-12-22 (4th session)** — PR #2524, by a second ghostshift runner (shift c4aacd). Fifteen small
   numbers in the file readers, the GUI and the crystallography code now each have a test that
