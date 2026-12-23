@@ -139,8 +139,8 @@ its code. Any reader takes the stored format from a file's contents.
   since November: the largest gap between the two lines is 0.068 of their combined esds (it was
   0.045), and the pages that quote it follow.
   *On the later merge of `main`:* WP-2008's series index and this branch's share one `api-series.md`,
-  each with its own section. The manual says that a variable whose `vary` is not set is held, which
-  is what #2464 made of a fit with no plan.
+  each with its own section. The manual says that a variable whose `vary` is not set is held, as
+  `refine_joint` holds it with no plan. A plan there fits it (run on the seven-pattern ramp).
   *Left:* `x^n` with `n` free has the limit 0 for its derivative at x = 0, which the grammar
   returns as NaN; that is `params/expression.py`, for the joint fit as well.
 

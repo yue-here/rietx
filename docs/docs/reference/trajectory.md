@@ -7,7 +7,7 @@ It is the kind of fit GSAS-II makes to its sequential table: the equation is fit
 
 `expression` is text in the [expression grammar](expressions.md) for the value of `path` at each pattern.
 Its free names are the keys of `variables`, each an `rx.Parameter` whose `value` is the start and `min` and `max` its bounds, and the coordinates.
-`vary=True` fits a variable. One whose `vary` is `False` or not set is held at its `value`, as in a fit with no plan.
+`vary=True` fits a variable. One whose `vary` is `False` or not set is held at its `value`. `refine_joint` with no plan does the same, but a plan there fits a variable that is not set, so set it before passing the same `variables` to both.
 `coordinates=` takes the `rx.CoordinateTable` that `refine_joint` takes, one row per pattern of the series in the order passed. A table of another length is refused, unless it is longer and the chain was cancelled, where the rows of the patterns never reached are not read.
 Without it the series axis, `SeriesResult.x`, is the one coordinate, and the expression calls it `x`.
 `path` is any name `SeriesResult.resolve_trajectory` takes, `qpa.<phase>` included.
