@@ -138,7 +138,7 @@ Cell and Bragg's law.
 
 Emission lines, wavelength scales, harmonics, wavelength-cell degeneracy.
 
-**Verified by:** `test_srm660c_lab6_rietveld`, `test_the_refined_wavelength_is_the_solo_cell_disagreement`, `test_the_diagnostic_reports_the_ppm_and_nothing_claims_rwp`, `test_swapping_which_wavelength_is_held_measures_the_same_ratio`, `test_the_refined_wavelength_recovers_xnds_calibration_error`, `test_the_symmetric_window_recovers_xnd_to_sub_ppm`, `test_the_wavelength_calibration_diagnostic_fires_once_and_reports_the_ppm`
+**Verified by:** `test_srm660c_lab6_rietveld`, `test_the_refined_wavelength_is_the_solo_cell_disagreement`, `test_the_diagnostic_reports_the_ppm_and_nothing_claims_rwp`, `test_swapping_which_wavelength_is_held_measures_the_same_ratio`, `test_the_wavelength_from_silicon`, `test_the_wavelength_from_lanthanum_hexaboride`, `test_the_refined_wavelength_recovers_xnds_calibration_error`, `test_the_symmetric_window_recovers_xnd_to_sub_ppm`, `test_the_wavelength_calibration_diagnostic_fires_once_and_reports_the_ppm`
 
 **Validated by:** `test_srm660c_lab6_rietveld`, dataset `srm660c` (development data).
 
@@ -1955,6 +1955,30 @@ A parameter that is exactly degenerate in one pattern and measurable in several,
 **Referenced to:** existence, not a number -- a ceiling row
 
 **Measured:** two PNGs written to tests/output/, mg090_joint_hist0.png and mg090_joint_hist1.png
+
+### `tests/test_acceptance_calibrate.py`
+
+The instrument_calibrate preset as a user runs it, on two APS 11-BM standards with the calibrant from Structure.from_standard.  Each row reports how far the refined wavelength lands from the one the beamline states, in ppm with the fit's esd, and neither has a pass bar: the stated values carry no uncertainty, and the asymmetry model and the angular range each move the answer by several esd.  The asserted numbers are drift pins on rietx's own value.  Neither stated wavelength is an independent measurement, so these rows do not validate the wavelength calibration.
+
+#### `test_the_wavelength_from_silicon`
+
+`cross_code` `characterisation` · dataset `si640c`
+
+**Claims:** instrument_calibrate with SRM 640c from the standards library refines the wavelength, and the row reports its mismatch from the one the beamline states, with no pass bar
+
+**Referenced to:** the scan header's 0.412359 A, whose uncertainty is not stated, and XND 1.42's +41.4 +- 0.9 ppm from it on the same scan under its own asymmetry function.  The mismatch is reported and not judged; the pin is on rietx's own value, for drift
+
+**Measured:** +18.5 ppm from the header, esd 9.1 ppm, FCJ asymmetry with S/L refined and H/L 0, 1.997-49.996 deg; Rwp 0.0896, GoF 1.47
+
+#### `test_the_wavelength_from_lanthanum_hexaboride`
+
+`cross_code` `characterisation` · dataset `srm660a_capillary`
+
+**Claims:** instrument_calibrate with SRM 660a from the standards library refines the wavelength, and the row reports its mismatch from the one the beamline states, with no pass bar
+
+**Referenced to:** the .prm's 0.4131280 A, which the beamline calibrated on SRM 660a, so the row compares two programs' answers on one standard.  The mismatch is reported and not judged; the pin is on rietx's own value, for drift
+
+**Measured:** -10.0 ppm from the .prm, esd 1.3 ppm, FCJ asymmetry with S/L refined and H/L 0, 3-60 deg; Rwp 0.0808, GoF 1.32
 
 ### `tests/test_acceptance_si640c.py`
 

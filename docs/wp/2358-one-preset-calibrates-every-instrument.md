@@ -285,10 +285,10 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
       position, line shape, quantitative intensity). Each builds a phase with
       the cell held, and with the certificate's size and strain fixed (ruled 2026-12-23).
       The data file states its status where it ships.
-- [ ] A user's own calibrant: a cell and a space group, atoms optional. Without
+- [x] A user's own calibrant: a cell and a space group, atoms optional. Without
       atoms the calibration runs Pawley. A malformed one is refused before any
       work, naming the field (Rule 4).
-- [ ] `instrument_calibrate`: classmethod, `PLAN_PRESETS`, `PLAN_INFO`,
+- [x] `instrument_calibrate`: classmethod, `PLAN_PRESETS`, `PLAN_INFO`,
       `help.py`, the closing stage and the solver's stop as `lab_calibrate`.
       Its modes include `"pawley"`, where the Biso stage has nothing to free
       and intensities are Pawley's. On a lab doublet it reproduces
@@ -296,25 +296,25 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
       calibration and `examples/guides/calibrate.py`).
       `tests/test_acceptance_si640c.py` keeps its own plan; a new test runs
       the preset on both synchrotron families.
-- [ ] `lab_calibrate` deprecated: the name runs `instrument_calibrate` and
+- [x] `lab_calibrate` deprecated: the name runs `instrument_calibrate` and
       warns once; `test_api_choices.py` and the manual's plans page follow.
       `lab_sample_refine` becomes `sample_refine`; the old name raises naming the new one (R4).
-- [ ] The fit records whether it freed or held λ, and why. `_audit` row,
+- [x] The fit records whether it freed or held λ, and why. `_audit` row,
       `help.py` entry if a code is added; the text is reader output for the
       maintainer before merge.
-- [ ] Every site listed under "Where a user is sent" names
+- [x] Every site listed under "Where a user is sent" names
       `instrument_calibrate`: messages, help, manual pages, skill rows, the
       GUI (`npm --prefix gui test` and a rebuilt dist).
-- [ ] The calibrate guide gains a synchrotron section, its code a script in
+- [x] The calibrate guide gains a synchrotron section, its code a script in
       `examples/guides/` run by `tests/test_examples.py`.
-- [ ] `tests/validation_matrix.py` rows: the two families, tier `cross_code`,
+- [x] `tests/validation_matrix.py` rows: the two families, tier `cross_code`,
       the topic not yet validated.
-- [ ] Tests: the preset lands λ within the reference envelope on both
+- [x] Tests: the preset lands λ within the reference envelope on both
       families; the λ decision on each constructor (anode, typed wavelength,
       hand-built source); the record of a freed or held λ; a user's own
       calibrant by Pawley. Obs/calc/diff PNGs to
       `tests/output/`.
-- [ ] Skill: rename the existing `lab_calibrate` mentions. Add at most one
+- [x] Skill: rename the existing `lab_calibrate` mentions. Add at most one
       routing row, keyed by `instrument_calibrate`, and only if the package's
       own output cannot carry it. Measure the skill's
       size against `tests/skill_caps.py` before and after.
