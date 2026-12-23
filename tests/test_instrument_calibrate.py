@@ -228,10 +228,15 @@ def test_a_joint_fit_keeps_the_wavelength_the_caller_set_to_refine(pattern):
     known = instrument.model_copy(deep=True)
     known.source.lines[0].wavelength.value = WAVELENGTH
     instrument.source.lines[0].wavelength.vary = True
-    result = rx.JointRefinement(structure, [known, instrument]).fit(
-        [pattern, pattern], plan="instrument_calibrate")
+    joint = rx.JointRefinement(structure, [known, instrument])
+    result = joint.fit([pattern, pattern], plan="instrument_calibrate")
     [note] = _note(result)
     assert (note.where, note.value) == ([_scoped(0)], WAVELENGTH)
+    # the advice, followed, fixes that one alone and ends the warning
+    assert note.suggestion.endswith(f"joint.set_vary(['{_scoped(0)}'], False).")
+    joint.set_vary([_scoped(0)], False)
+    settled = settle_joint_wavelengths(PLAN, joint.mtable)
+    assert settled.note is None and _scoped(1) in settled.plan.stages[1].turn_on
     lam = result.parameter(_scoped(1))
     assert abs(lam.value - WAVELENGTH) < 4 * lam.stderr
 

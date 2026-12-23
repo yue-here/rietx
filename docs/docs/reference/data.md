@@ -275,7 +275,7 @@ The phase scale and the broadening, extinction and preferred-orientation fields 
 (certified-standards)=
 ### Certified standards
 
-`Structure.from_standard` returns a NIST standard as one phase, with every cell length and angle fixed at the certificate's value.
+`Structure.from_standard` returns a NIST standard as one phase, with every lattice parameter fixed at the certificate's value.
 A fixed cell lets a calibration measure the instrument against it.
 
 ```python

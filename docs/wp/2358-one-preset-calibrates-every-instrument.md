@@ -351,6 +351,204 @@ npm --prefix gui test   # the GUI mentions the plan
 
 ## Handover log
 
+### 2026-12-23 (3rd session) — the review's findings fixed: 674b's sizes, the tube's quiet line, sizes on a bank, and the wavelength decision
+
+Three reviews of PR #2581 found that some calibrations were wrong or said the wrong thing, and this session
+fixed them. The largest was SRM 674b. The build turned the crystallite sizes on its certificate into peak
+widths, 1° wide for rutile, and the same certificate shows its lines are much narrower. Those widths
+are gone. A standard with a stated size could not be fitted on a time-of-flight bank at all, and now it
+can. A calibration could also refine the wavelength against a cell nobody had stated, if the caller had
+only changed the plan's iteration limit. It no longer does. Each result now says when a certificate set a
+peak width, and a laboratory calibration no longer reports the tube's fixed wavelength.
+
+*Done.*
+- **SRM 674b's sizes are quoted and not applied.** Table 6 puts half the rutile by mass in crystallites
+  under 3.6 nm. Table 5 lists separate intensities for rutile 301 at 69.00° and 112 at 69.80°, which
+  lines about 1° wide could not give. The text calls the grains equi-axial and not aggregated, and Table 7
+  finds a median particle near 1 µm. No measured 674b pattern was compared. The size-distribution formula and its two fields in the data file are deleted.
+- **A size carries its unit.** It is written in degrees on a scan and in 1/Å on a time-of-flight bank. In a
+  joint fit with a bank it is written in the bank's unit, whichever pattern comes first. Where a joint
+  fit declares the size per pattern, each pattern gets it at its own wavelength.
+- **A series writes it for every pattern.** Found here: the size was carried from pattern to pattern as a
+  fitted value, so a pattern on another wavelength would have kept the first one's degrees.
+- **A new wavelength writes the size again**, through `edit(instrument=…)` or `set_values`, unless the
+  caller has set or freed it. The record is a private attribute, so a project reopened from disk
+  keeps the size as written and no longer follows a new wavelength. The manual says so.
+- **A copy made too early warns.** `model_dump` of a standard that has not met an instrument warns that the
+  copy loses the size.
+- **`STANDARD_WIDTH_HELD`** (info, new) names the phase and the widths its certificate set.
+- **The wavelength decision reads what the stages free**, and ignores iteration limits and tolerances. It also
+  runs when the preset's own wavelength stage is run by hand. A plan with other `turn_on` lists is the
+  caller's own and runs as given.
+- **A tube's wavelength is passed over quietly.** Its lines must equal an anode's tabulated lines exactly, so
+  an instrument saved before names fixed them counts too. `StageResult.blocked_by_hold` keeps the
+  record. A typed wavelength the caller fixed is still reported.
+- **A joint fit holds only the undecided wavelengths.** It used to take out one the caller had set to refine,
+  and then refuse the fit. The warning lists every undecided one by its pattern's path.
+- **`WAVELENGTH_HELD` has new words.** It names the open cell. For a mixture it says to calibrate on the
+  standard alone, where the old text would have fixed the sample's cell at a guess.
+- **`NIST_SIZE_K` stays 1.** NIST's own Python code, shipped in GSAS-II as
+  `NIST_profile/profile_functions_class.py`, broadens by a Lorentzian of half-width λ/(2L cos θ) radians, which
+  is a full width of λ/(L cos θ). Its comment says the scale is TOPAS's. The generality review's
+  2/π belongs to an integral breadth, and these certificates quote a full width.
+
+*Measured* (win32/x86-64, `[dev]`). On the synthetic LaB6 pattern of the tests, with a free cell, the preset with
+a changed iteration limit moved the wavelength by 497 ppm before the fix and by 0 after. The reviewers' probes
+were run before and after: every finding reproduced, and none does now.
+
+*What the pages print.* `examples/guides/calibrate.py` and tutorial 04 print the same diagnostics as `origin/main`
+again. Two outputs still differ, on the FullProf and GSAS-II switching pages. They list the fixed rows of a model
+just read, and that list now names the tube's two wavelengths. That follows from fixing them on the
+instrument (R3).
+
+*The blind decision check* of the eight calls below, plus the warning's wording as a ninth.
+- Agreed: call 1 (K = 1), call 3 as an interim, call 5 and call 6.
+- Changed: call 2 (674b's widths are dropped), call 4 (a tube's line is quiet) and call 9 (the warning's words).
+- Call 8 keeps its design and gains the warning on an early copy.
+- Declined: a notice for `lab_calibrate` in a saved text document. That reader has no channel for a
+  finding, and the fit it leads to says what happened to the wavelength. The release note says the old
+  name runs the new plan.
+
+**Settled by Claude, checked blind 2026-12-23**, beyond the calls above.
+1. Every phase's cell must be fixed before the preset refines λ. This is an interim that WP-2148 widens, and
+   no reading of the ruling. Grounds: the preset never frees a cell, so a sample's open cell sits at its
+   typed value and would pull λ. Alternative: one fixed phase is enough, which the physics allows.
+
+**Settled by Claude in this session, not checked blind.**
+1. The new finding's name, `STANDARD_WIDTH_HELD`. Grounds: `WAVELENGTH_HELD` and `INSTRUMENT_WIDTH_HELD` use the
+   same words. Alternative: `CERTIFICATE_WIDTH_HELD`.
+2. In a series each pattern starts from the certificate's size, never the last pattern's. Alternative: carry it, which
+   is wrong wherever the wavelength changes.
+
+*Generality.* The review's text, with an answer under each part that was weak or failed. Its paths were in this
+worktree, "cert" is the text of the NIST certificates, and it ran nothing.
+
+#### WAVELENGTH_HELD (new warning: the calibration left λ where it was)
+**weak.** The case for warning is stronger. The row's physics covers one of the three situations where it fires.
+
+| Question | Author's answer | What I found | Verdict |
+|---|---|---|---|
+| 1, 2 Decision, kind | "the wavelength is measurable only against a cell somebody states", ambiguity 1 (`_audit.py:4110`) | Reports that λ was held although the preset lists it. For one phase with an unfixed cell, Yue's ruling covers it (2026-12-23, "λ then stays put"). | holds there |
+| 3 Against | "Dissent: none found" | Two dissenters. (i) A standard mixed into a sample: phase 0 fixed, phase 1 open. The message says "no fixed cell measures it", which is false (`test_every_phases_cell_is_asked` builds this case). WP-2148's physics says the fixed phase pins λ. (ii) A joint fit on one certified cell, where λ is held by package choice, not by Bragg's law. | weak |
+| 4 For | "held 30 ppm wrong … Rwp moved by 0.0007" | Matches the WP table (0.0830 against 0.0823). The residual cannot show the error, so a warning earns its place. "30 ppm wrong" overstates it: the preset itself gives +18.5(9.1), XND +41, against a header with no stated uncertainty. | holds |
+| 5, 6 Tier, families | tier 1, "no threshold" | No number is involved, so families do not apply. For a mixture or a joint fit the source is a design choice, not physics. | weak |
+| 7 Record | the code itself | In a joint fit `where` omits the pattern and `value` quotes only the first open λ. `WAVELENGTH_CALIBRATION` writes `pattern.<h>.` (`refine.py:14715`). | weak |
+
+Would change it: a true message for the mixture, the joint branch's own reason in the row, and `pattern.<h>.` paths.
+
+*Answer:* All three done: the message names the open cell, the audit row gives the mixture and the joint fit their own reasons, and a joint fit's paths name the pattern.
+
+#### WAVELENGTH_HELD.suggestion
+**fails** for a mixture and holds for a standard alone. The case against is stronger.
+
+| Question | Author's answer | What I found | Verdict |
+|---|---|---|---|
+| 1, 2, 5 | "names the one call that lets the wavelength refine in each case", tier 1, ambiguity 1 | The call is `set_vary('phases.*.cell.*', False)`, which fixes every phase, the unknown sample included. | fails |
+| 3 Against | none given | Followed on a standard plus a sample, it fixes the sample's cell at an unmeasured value. λ then refines against both cells and the warning disappears. | fails |
+| 4 For | the call works | On a standard alone the text is right, and `from_standard` is the better route. | holds |
+| 6, 7 | value 2 (sites) | Two sites exist. Families do not apply. | holds |
+
+Would change it: name only the standard's phase, and say to calibrate on the standard alone.
+
+*Answer:* Done: with several phases the text says to calibrate on the standard alone, and it never names every phase's cell.
+
+#### rietx.crystallography.standards.NIST_SIZE_K (= 1.0, turns a certificate's size into a peak width)
+**weak.** It is supported for SRM 640c only, and one stated ground is wrong for 640e.
+
+| Question | Author's answer | What I found | Verdict |
+|---|---|---|---|
+| 1, 2 | "the source's own convention" | Sets the fixed Lorentzian width of 640d, 640e, 640f, 660a and 660c. Arithmetic, once NIST's convention is known. | holds |
+| 3 Against | alternative 0.9 (handover, call 1) | (i) Cert 640e and 640f say "mean volume-weighted domain size". For a Lorentzian that means K = 2/π = 0.64, the conversion this module applies to 674b (`lorentzian_size`). The file reads one phrase two ways. (ii) Cert 640e takes its size from NIST's own Python code, not TOPAS. (iii) Sizes read back use 0.9. | weak |
+| 4 For | 640c gives "1.03(8)" | Checked: right, and it rules out 0.64 there. But 640c's width is stored in degrees, so K never acts on it. 660a's certificate also used TOPAS. | partly |
+| 5, 6 | tier 2, TOPAS `CS_L` | The TOPAS formula is confirmed (`docs/practice.md:2596`). No independent width is cited for any entry that uses K. On 660c at Cu, K = 0.64, 0.9 or 1 gives 0.0070, 0.0099 or 0.0110° (my arithmetic). A 1000 Å sample is about 0.08° wide, so the choice moves its size by up to about 5 %. | weak |
+| 7 | none given | See `with_own_width`. | weak |
+
+Would change it: the definition of size in NIST's code, or a fitted 1/cos θ width in degrees for 640e, 640f or 660c.
+
+*Answer:* Answered by NIST's code: its size is a full width's length, so K = 1 for all five entries. No fitted width of theirs was compared.
+
+#### (a) `lorentzian_size` (SRM 674b's size distribution becomes one fixed width)
+**weak.** The formula is right. The case against fixing the result is stronger.
+
+| Question | Author's answer | What I found | Verdict |
+|---|---|---|---|
+| 1, 2 | "the Lorentzian with the same integral breadth" (handover, call 2) | At Cu Kα it fixes about 0.34° (ZnO), 1.03° (TiO2), 0.06° (Cr2O3) and 0.17° (CeO2) (my arithmetic). Offered as kind 1. | weak |
+| 3 Against | "TiO2's is the least certain" | NIST fitted a log-normal profile, not a Lorentzian (Cert 674b). Matching the area does not match the half-width: by my rough estimate TiO2 comes out about half again too wide and Cr2O3 about 20 % too narrow. Widths only add, so the instrument cannot give the excess back. Dissenter: anyone using 674b as NIST states, as an internal standard for weight fractions. They would free the size, since a wrong fixed width biases the standard's scale. | weak |
+| 4 For | the ruling "a standard brings its own width" | With no width, the instrument absorbs a nanocrystal's broadening, which is worse. The ruling speaks of the size a certificate states; this one is derived. | partly |
+| 5, 6 | Stokes & Wilson 1942, Popa & Balzar 2002, "cited from memory" | The quantiles match Cert Table 6 and the derivation checks. The test sums the same formula, so it verifies the arithmetic only. No 674b pattern was fitted: zero families. | weak |
+| 7 | the docstring says to free it "where that misfits" | none found in a result. | weak |
+
+Would change it: one 674b pattern fitted fixed and free, or seeding this width and leaving it open (`vary=None`).
+
+*Answer:* Removed. 674b's certificate contradicts the sizes, so nothing is fixed from them.
+
+#### (b) `_cells_not_fixed`, `settle_wavelength`, `settle_joint_wavelengths` (take λ out of the plan)
+**weak.** The single-standard case holds on the ruling. The mixture and the joint fit are the author's extensions.
+
+| Question | Author's answer | What I found | Verdict |
+|---|---|---|---|
+| 1, 2 | "takes an undecided one out where some cell is not fixed" | Only the registered preset is touched, and a λ the caller set to refine stays. The caller must now fix the cell. | holds |
+| 3 Against holding | "one fixed phase is enough, which WP-2148 owns" (call 3) | The ruling says a cell the caller fixed pins λ. The code asks for every cell. | weak |
+| 4 For holding | the ruling; "an undecided cell holds λ" | The preset never frees a cell, so an open sample cell sits at its typed value and would pull λ. Holding is defensible there, but the author does not give that reason. | holds |
+| 3, 4 Joint fit | "holds every undecided λ" (call 5) | No measurement given. The fence refuses all N free, not N − 1, so holding all is more than it requires. Cost to the caller: one fit per pattern. | weak |
+| 5, 7 | reported by three codes | Where λ is fixed, `HOLD_BLOCKED_PLAN` is info level. On a reloaded profile its list is cut before it reaches λ, and the fit ends `converged` with λ 100 ppm wrong (WP, check 2). | weak |
+
+Would change it: Yue's word on the mixture and the joint fit, or WP-2148's single rule for what pins λ.
+
+*Answer:* The mixture is recorded as an interim that WP-2148 widens. A joint fit now holds only the undecided wavelengths.
+
+#### (c) `with_own_width` (writes the standard's size into the model)
+**weak.** The action is ruled. Its reach is wider than the ruling, and no result records it.
+
+| Question | Author's answer | What I found | Verdict |
+|---|---|---|---|
+| 1, 2 | "written where the phase meets an instrument" | It runs whenever a `Refinement` or `JointRefinement` is built, and on `edit`, for any purpose. The ruling says "held fixed during the calibration" and "when the calibration starts". | weak |
+| 3 Against | practice "Split" (WP, question 3) | 11-BM and FullProf give every width to the instrument. As an internal standard under `sample_refine`, the standard's size cannot refine. A JSON copy made before the fit keeps size 0 and fixed, silently. `edit(instrument=…)` with a new λ leaves the old width. | weak |
+| 4 For | X 0.0023 to 0.0006°, Y 0.0149 to 0.0063° on 640c | Without it, a 1000 Å sample reads 14 % too large (WP-2232). λ does not move. | holds |
+| 5, 6 | the ruling | Checked on no sample of known size, which the WP names as what would flip it. | weak |
+| 7 | the ruling: "the result records it" | none found: no code or field says a certificate set this width. | fails |
+
+Would change it: a line in the result naming the standard and its widths, and a refusal or notice on the JSON and λ-edit paths.
+
+*Answer:* The result now names the width, an early copy warns, and a new wavelength writes the size again. A sample of known size is still unmeasured.
+
+#### Reworded rows: STRAIN_SEED_PPM, INSTRUMENT_WIDTH_HELD.suggestion, PlanSpec:shift_over_esd_tol, LOW_ANGLE_ASYMMETRY_UNCALIBRATED.suggestion
+**holds.** Each changes a plan's name and nothing else; no case against was found.
+
+| Question | Author's answer | What I found | Verdict |
+|---|---|---|---|
+| 1 to 7 | renames | Tier, value, ambiguity, grounds and approval are unchanged in all four hunks. No old name remains in `_audit.py`. The new preset still sets `shift_over_esd_tol=None`, as that row says. | holds |
+
+Would change it: a value or tier differing from main.
+
+#### Agent skill, by Rule 4's test for a new row
+**holds.** One row is new, `WAVELENGTH_HELD`: "Quote a cell refined on this calibration as absolute", under "What it means you must not do". It names a code, so it passes.
+
+| Question | Author's answer | What I found | Verdict |
+|---|---|---|---|
+| New and changed rows | "rename the existing mentions" (WP, Tasks) | Otherwise renames and generated API lines, with one exception. The `INSTRUMENT_WIDTH_HELD` row also lost "fires on 4 of the 8 `rietx compare` standards". That was a run on rietx's own data, so Rule 3 supports the cut, but the handover does not mention it. | holds |
+
+Would change it: a row stating a rule measured only on rietx's own data.
+
+The skill row the review mentions, `INSTRUMENT_WIDTH_HELD`, lost "fires on 4 of the 8 `rietx compare` standards" in
+the 2nd session. Rule 3 cuts a line whose only evidence is a run on rietx's own data.
+
+*Siblings, left alone.*
+- A Rietveld fit on a phase without atoms fits a placeholder atom's intensities under every plan. Only
+  `instrument_calibrate` refuses it.
+- The size is written at the primary line's wavelength, and the size report reads it at the longest line's. On Cu Kα
+  the two differ by 0.25 %.
+
+*Still open.*
+- The tie S/L = H/L waits on WP-2012's plan channel.
+- WP-2148 decides when one fixed phase is enough.
+- For the maintainer, on looks: the GUI's import form offers no anode for a capillary, and the plan menu
+  keeps both renamed plans under "Lab".
+
+*Gates.* pending
+
+*Next.* After the merge, WP-2117 or WP-2012 brings the tie, and this WP closes.
+
 ### 2026-12-23 (2nd session) — built: `instrument_calibrate`, the standards library, and the wavelength
 
 A user can now calibrate a synchrotron, a reactor beam or a laboratory tube with one plan. They name a
@@ -368,7 +566,7 @@ more than that, so one scan gives a wavelength to a few tens of ppm. PR #2581.
   `strategy/calibration.py` takes it out when the table has a cell the caller did not fix.
 - `lab_calibrate` runs it with a `FutureWarning`. `lab_sample_refine` raises, naming `sample_refine`.
 - The guide `calibrate.md` has two new sections, a synchrotron and a standard of your own. Its
-  laboratory fit numbers did not move. Its printed diagnostics gain one `HOLD_BLOCKED_PLAN`.
+  laboratory fit numbers and printed diagnostics did not move.
 - Two switching pages (GSAS-II, FullProf) print which rows are fixed after a read. That list was
   empty and now names the tube's two wavelengths. It is the one page output that changed.
 - The series guide calibrates a synthetic pattern on a typed wavelength, so the new plan refined it and
@@ -403,19 +601,19 @@ their certificates have not been read.
 calibrates λ". The ruling after it says only a fixed cell does, and that λ then stays put. The build
 follows the ruling and warns.
 
-**Settled by Claude, not yet checked blind** (this session could start no subagent).
+**Settled by Claude, checked blind in the 3rd session** (this session could start no subagent).
 1. `NIST_SIZE_K = 1.0` turns a certificate's size into a width. Grounds: the 640 and 660 certificates read
    size from the FWHM term in 1/cos θ, and 640c's two printed numbers give K = 1.03(8). Alternative:
    the package's 0.9, a width 10 % narrower.
 2. 674b's four powders get a width from the certificate's size distribution (10, 50 and 90 % by mass),
    as the Lorentzian with the same integral breadth. Alternative: no width. TiO2's is the least
    certain, and `own_width=False` drops it. The two papers behind the formula were cited from memory;
-   the formula was checked numerically.
+   the formula was checked numerically. **Reversed in the 3rd session: no width.**
 3. An undecided cell holds λ and warns, as `WAVELENGTH_HELD`. Grounds: the 2026-12-23 ruling.
    Every phase's cell must be fixed. Alternative: one fixed phase is enough, which WP-2148 owns.
 4. A λ the user fixed is reported by the existing `HOLD_BLOCKED_PLAN`, since that code already says
-   a plan met a fixed value. Its help text also tells a tube user how to free the line. Alternative: a
-   second new code.
+   a plan met a fixed value. Alternative: a second new code. **Changed in the 3rd session: a tube's
+   line is quiet.**
 5. A joint fit holds every undecided λ under this preset and warns. Alternative: refine all but one, a plan
    the user can still write.
 6. A Rietveld calibration on a phase without atoms is refused, naming Pawley. Grounds: such a phase
@@ -423,7 +621,7 @@ follows the ruling and warns.
 7. A saved text document naming either old plan opens without a word. Grounds: nobody is writing the
    name now. Alternative: warn there too.
 8. The size a standard brings lives in a private attribute until a fit begins, so no stored
-   format changes. A standard written to JSON before any fit loses it.
+   format changes. A standard written to JSON before any fit loses it, and since the 3rd session warns.
 
 **For the maintainer, on looks.** The GUI's import form does not offer an anode for a capillary. The
 plan menu keeps both renamed plans under "Lab", though they now serve every wavelength.

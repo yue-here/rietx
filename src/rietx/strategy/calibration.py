@@ -183,9 +183,6 @@ def check_calibrant(plan: RefinementPlan, structure: "Structure",
                 "mode='pawley', which refines them")
 
 
-_KNOWN = "If the wavelength is already known, fix it: ref.set_vary({!r}, False)."
-
-
 def wavelength_held_diagnostic(wavelength: float, cells: list[str], *,
                                mixture: bool) -> Diagnostic:
     """``WAVELENGTH_HELD``: a calibration left an undecided λ where it was.
@@ -208,7 +205,8 @@ def wavelength_held_diagnostic(wavelength: float, cells: list[str], *,
                 f"not refine it, because {shown} {'is' if len(cells) == 1 else 'are'} "
                 "not fixed. An error in the wavelength moves every cell refined with "
                 "this instrument by the same fraction.",
-        suggestion=refine + _KNOWN.format("instrument.source.lines.*.wavelength"))
+        suggestion=refine + "If the wavelength is already known, fix it: "
+                   "ref.set_vary('instrument.source.lines.*.wavelength', False).")
 
 
 def wavelength_held_in_joint_diagnostic(undecided: dict[str, float]) -> Diagnostic:
@@ -225,7 +223,7 @@ def wavelength_held_in_joint_diagnostic(undecided: dict[str, float]) -> Diagnost
                 "instrument_calibrate refines no undecided wavelength in a joint fit. "
                 "An error in a wavelength moves every cell refined with that "
                 "instrument by the same fraction.",
+        # the undecided ones by name: a glob would also fix one set to refine
         suggestion="To refine one, calibrate that instrument on its own pattern with "
-                   "Refinement.fit. " + _KNOWN.format("pattern.*.instrument.source.lines.*.wavelength")
-                   .replace("the wavelength is", "every wavelength is").replace("fix it", "fix them")
-                   .replace("ref.", "joint."))
+                   f"Refinement.fit. If {'it is' if one else 'they are'} already known, fix "
+                   f"{'it' if one else 'them'}: joint.set_vary({list(undecided)}, False).")
