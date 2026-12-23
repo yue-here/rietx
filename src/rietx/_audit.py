@@ -7683,6 +7683,21 @@ ROWS: tuple[Row, ...] = (
                   "more, and the dense route costs 3.7-4.6 s there. Since the next guess reads the failed signs "
                   "(6th session) the 54 constrained steps of two such fits took 2-7 passes, "
                   "none fell back, and 12 captured steps were bit-identical to the CG re-check's")),
+    Row("rietx.optimize.lm._PROXIMAL_PASSES", "constant", tier=1, value=40,
+        evidence=("arithmetic: a cost bound on lm._proximal_block_step, past which the dense "
+                  "route takes the step. A step is returned only where its miss of the "
+                  "unshifted model's optimality conditions is under bccg._PCG_TOL of the "
+                  "gradient, so the cap moves cost alone. WP-2315, macOS arm64: 18 captured "
+                  "steps of docs/wp/2317-probe's P2_1 2_1 2_1 cell (928 and 1 621 columns) took "
+                  "8-14 passes and 0.07-0.9 s, the dense route 2.8-28 s on each")),
+    Row("rietx.optimize.lm._PROXIMAL_SHIFTS", "constant", tier=1,
+        value=(0.1, 0.01, 0.001, 0.0001, 1e-05, 1e-06, 1e-07, 1e-08),
+        evidence=("arithmetic: the schedule of the proximal point iteration (Rockafellar 1976, "
+                  "SIAM J. Control Optim. 14, 877), whose answer is certified on the unshifted "
+                  "model (test_coincident_reflections_do_not_need_the_dense_route), so it moves "
+                  "cost alone. WP-2315: of 19 captured steps at lambda = 0, falling by a "
+                  "hundredth a pass left 12 with an unsettled active set and by a tenth 3, "
+                  "which going back one shift then settled")),
     Row("rietx.optimize.lm._EIGEN_CUT_PER_ROW", "constant", tier=1, value=2.220446049250313e-16,
         evidence=("numerical floor: eps*m, the rounding error of one inner product over m terms "
                   "(Higham 2002 §3.1; docstring)")),

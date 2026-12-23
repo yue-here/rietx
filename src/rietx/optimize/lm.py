@@ -297,6 +297,20 @@ BVLS_MAX_COLUMNS = 128
 #: measured 2-7 passes.)*
 _BLOCK_PASSES = 16
 
+#: the diagonal shifts :func:`_proximal_block_step` lowers through, on the
+#: equilibrated matrix's unit diagonal.  The answer is certified on the
+#: unshifted model, so the schedule decides cost alone.  A tenth a pass lets
+#: each active set start the next: of 19 captured steps, a hundredth a pass
+#: left 12 unsettled and a tenth 3, which the back-off then settled.
+#: *(Chosen: WP-2315, 2026-12-23 — tenths from 1e-1 to 1e-8, by that count.)*
+_PROXIMAL_SHIFTS = tuple(10.0 ** -k for k in range(1, 9))
+#: passes :func:`_proximal_block_step` may take before the dense route takes
+#: the step.  A cost bound: a pass took 0.01-0.1 s at 1 621 columns, the
+#: dense route 21-28 s.
+#: *(Chosen: WP-2315, 2026-12-23 — 40, over the 8-14 measured.)*
+_PROXIMAL_PASSES = 40
+
+
 @dataclass(frozen=True)
 class LinearInequality:
     """Rows ``T·θ + c ≥ 0`` the solver must keep satisfied.
@@ -1352,7 +1366,9 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
     step took 0.006-0.066 s on the same captured calls, and on eight captured
     calls agreed with this route to 1.2e-14-2.8e-11 of the step (WP-2315).
     The two agree to rounding, not to the bit.  Where it cannot certify
-    its step, this route takes it.
+    its step, it is taken again through a sequence of shifted problems
+    (:func:`_proximal_block_step`), and where that fails too, this route
+    takes it.
 
     ``check()``, when given, is called between the route's dense stages (the
     eigendecomposition, the product G·E⁻¹, each ``nnls``), as
@@ -1377,12 +1393,13 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
         iq.floor(sl, None if box_step is None else iq.slack(x + box_step)) - sl
         for iq in inequalities for sl in (iq.slack(x),)])
     if n > BVLS_MAX_COLUMNS and box_side is not None:
-        try:
-            s, side = _block_step(A, lam, inv_d, g, lb, ub, inequalities, h_rows,
-                                  box_side, n_rows=n_rows, poll=poll)
-            return s * inv_d, side
-        except (_BlockUnsettled, _NoConstrainedStep):
-            pass                            # the dense route below decides
+        for route in (_block_step, _proximal_block_step):
+            try:
+                s, side = route(A, lam, inv_d, g, lb, ub, inequalities, h_rows,
+                                box_side, n_rows=n_rows, poll=poll)
+                return s * inv_d, side
+            except (_BlockUnsettled, _NoConstrainedStep):
+                pass                        # the dense route below decides
     if sparse.issparse(A):
         A = A.toarray()
     H = A * np.outer(inv_d, inv_d)
@@ -1523,9 +1540,9 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
 
     A free block that is not numerically positive definite, an empty P or R,
     a re-check agreeing past a rounding, a re-check returning to a guess
-    already tried, or passes that do not settle raise,
-    and the dense route takes the step, as it does where P's least-distance
-    solve fails: its exactness never rests on this route alone.
+    already tried, or passes that do not settle raise.
+    :func:`_proximal_block_step` then takes the step, and the dense route
+    where that raises too, as it does where P's least-distance solve fails.
     """
     n = len(g)
     support = np.zeros(n, dtype=bool)
@@ -1630,6 +1647,64 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
             raise _BlockUnsettled("the re-check returned to a guess already tried")
         tried.add(key)
     raise _BlockUnsettled("the intensity active set did not settle")
+
+
+def _proximal_block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray,
+                         lb: np.ndarray, ub: np.ndarray,
+                         inequalities: list[LinearInequality], h_rows: np.ndarray,
+                         box_side: np.ndarray, *, n_rows: int,
+                         poll: Callable[[], None]) -> tuple[np.ndarray, np.ndarray]:
+    """:func:`_block_step`'s problem where its free block is singular or its
+    active set cycles, by the proximal point iteration (Rockafellar, R. T.
+    (1976). *SIAM J. Control Optim.* **14**, 877-898).
+
+    Each pass solves the model with ``½·shift·‖s − s_k‖²`` added about the
+    last point s_k, which raises the free block's diagonal by ``shift`` and
+    makes it positive definite.  A pass's answer misses the model's own
+    optimality conditions by ``shift·(s − s_k)`` exactly, so the term leaves
+    nothing behind once the passes stop moving: the iteration ends where that
+    miss is under :data:`.bccg._PCG_TOL` of the gradient, the box step's own
+    stop.  The shift falls through :data:`_PROXIMAL_SHIFTS`, each pass
+    starting from the last one's active set.  A pass that does not settle
+    goes back one shift, about the newer point.
+
+    The active set found is then handed to :func:`_block_step` unshifted,
+    which returns the exact step where the block does factor.  Where it does
+    not, because two reflections coincide, the model has a whole line of
+    minimisers and the iteration's own point is one of them.  ΔᵀAΔ, which the
+    shift test reads, is the same at all of them.
+
+    The dense route settles those directions with a small curvature of its
+    own (:data:`_NULL_CURVATURE`), and it costs an eigendecomposition and an
+    ``nnls`` over every column.  The shift test solves at λ = 0 once an
+    iteration, and on ``docs/wp/2317-probe``'s P2₁2₁2₁ cell, whose b is 3a,
+    nearly every such solve took the dense route: 21-28 s a call at 1 621
+    columns, against 0.1-0.9 s here, at a model value never above the dense
+    one's (WP-2315)."""
+    s, side = np.zeros(len(g)), box_side
+    floor = bccg._PCG_TOL * float(np.linalg.norm(g))
+    k = 0
+    for _ in range(_PROXIMAL_PASSES):
+        shift = _PROXIMAL_SHIFTS[k]
+        try:
+            landed, side_new = _block_step(A, lam + shift, inv_d, g + shift * s, lb, ub,
+                                           inequalities, h_rows, side, n_rows=n_rows,
+                                           poll=poll)
+        except _BlockUnsettled:
+            if k == 0:
+                raise
+            k -= 1
+            continue
+        residual = shift * float(np.linalg.norm(landed - s))
+        s, side = landed, side_new
+        if residual <= floor:
+            try:
+                return _block_step(A, lam, inv_d, g, lb, ub, inequalities, h_rows,
+                                   side, n_rows=n_rows, poll=poll)
+            except (_BlockUnsettled, _NoConstrainedStep):
+                return s, side
+        k = min(k + 1, len(_PROXIMAL_SHIFTS) - 1)
+    raise _BlockUnsettled("the proximal passes did not settle")
 
 
 def _least_distance(G: np.ndarray, h: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

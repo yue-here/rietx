@@ -683,8 +683,10 @@ def test_a_nearly_singular_block_step_is_the_dense_step_or_none(seed, pair, as_s
     """At λ = 0 on nearly coincident peaks the re-check's CG stops at its
     tolerance, and it agreed with guesses whose face solution left the box by
     1e2-1e5 or held intensities whose gradient pointed into it.  The block
-    route certifies only what is a rounding, so the step is the dense
-    route's to rounding whichever route took it."""
+    route certifies only what is a rounding, so the step meets the model's
+    optimality conditions whichever route took it.  The dense route's own
+    answer misses them by up to 3e-7 at a separation of 1e-6, the curvature it
+    gives a flat direction, so the two steps are compared at that size."""
     A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
         seed, as_sparse=as_sparse, lam=0.0, pair=pair, level=(0.5, 1.0))
     dense, dense_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
@@ -693,8 +695,54 @@ def test_a_nearly_singular_block_step_is_the_dense_step_or_none(seed, pair, as_s
                                                    n_rows=m, box_side=side)
     assert np.array_equal(block_side, dense_side)
     np.testing.assert_allclose(block, dense, rtol=0.0,
-                               atol=1e-9 * float(np.max(np.abs(dense))))
+                               atol=1e-7 * float(np.max(np.abs(dense))))
+    assert _intensity_kkt(A, b, block, block_side) < 1e-12
     assert float(np.min(x[4:] + block[4:])) > -1e-9
+
+
+def _intensity_kkt(A, b, step, side):
+    """The largest breach of the optimality conditions over the columns no row
+    reaches, in the equilibrated variable: a free one's gradient is zero and
+    one held on its zero floor pushes outward."""
+    d = np.sqrt(A.diagonal())
+    grad, held = ((A @ step - b) / d)[4:], side[4:]
+    return max(float(np.max(np.abs(grad[held == 0]))),
+               float(np.max(-grad[held < 0], initial=0.0)))
+
+
+@pytest.mark.parametrize("seed", [3, 4, 5])
+def test_coincident_reflections_do_not_need_the_dense_route(monkeypatch, seed):
+    """WP-2315: two reflections at one position make the intensity block
+    singular at λ = 0, which is where the shift test solves.  The proximal
+    passes take that step, and the dense route, minutes a fit on a large cell,
+    does not run.  The model has a line of minimisers there, so the two steps
+    may split a pair differently, but the model value and ΔᵀAΔ, the shift
+    test's reading, are one number for all of them."""
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        seed, as_sparse=True, lam=0.0, pair=0.0, level=(0.5, 1.0))
+    dense, _ = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m)
+    solved = []
+    real = lm._least_squares_inequalities
+
+    def lsi(H, g, *a, **k):
+        solved.append(len(g))
+        return real(H, g, *a, **k)
+
+    monkeypatch.setattr(lm, "_least_squares_inequalities", lsi)
+    step, step_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                 n_rows=m, box_side=side)
+    assert solved and max(solved) == 4, "the dense route ran"
+    # the stop: the miss is under bccg._PCG_TOL of the gradient's norm
+    scale = float(np.linalg.norm(b / np.sqrt(A.diagonal())))
+    assert _intensity_kkt(A, b, step, step_side) < 1e-10 * scale
+    assert float(np.min(rows.slack(x + step))) > -1e-9
+    assert float(np.min(x[4:] + step[4:])) > -1e-9
+
+    def model(s):
+        return 0.5 * float(s @ (A @ s)) - float(b @ s)
+
+    assert model(step) <= model(dense) + 1e-12 * abs(model(dense))
+    assert float(step @ (A @ step)) == pytest.approx(float(dense @ (A @ dense)), rel=1e-6)
 
 
 def test_the_undamped_solve_starts_from_the_last_ones_bounds(monkeypatch):
@@ -801,24 +849,30 @@ def test_a_failed_guess_is_followed_by_its_flipped_signs(monkeypatch, seed, lam,
 def test_a_guess_the_recheck_returns_to_is_not_solved_again(monkeypatch, seed, pair):
     """A pass is a function of its guess alone, so a guess the projected CG
     returns to would repeat its passes to the cap.  On these nearly
-    coincident pairs at λ = 0 the re-check returns to one, and the dense
-    route takes the step at once, bit for bit."""
+    coincident pairs at λ = 0 the re-check returns to one, and the proximal
+    passes take the step, no problem in the rows' columns solved twice."""
     A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
         seed, as_sparse=True, lam=0.0, pair=pair, level=(0.5, 1.0))
-    dense = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m)
-    seen = []
+    dense, dense_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                   n_rows=m)
+    seen, dense_calls = [], []
     real = lm._least_squares_inequalities
 
     def lsi(H, g, *a, **k):
         if len(g) == 4:                 # a block pass, not the dense route
             seen.append(np.asarray(H).tobytes() + g.tobytes())
+        else:
+            dense_calls.append(1)
         return real(H, g, *a, **k)
 
     monkeypatch.setattr(lm, "_least_squares_inequalities", lsi)
-    block = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m,
-                                       box_side=side)
+    block, block_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                   n_rows=m, box_side=side)
     assert seen and len(seen) == len(set(seen)), "a guess was solved twice"
-    assert all(np.array_equal(p, q) for p, q in zip(dense, block))
+    assert not dense_calls
+    assert np.array_equal(block_side, dense_side)
+    np.testing.assert_allclose(block, dense, rtol=0.0,
+                               atol=1e-7 * float(np.max(np.abs(dense))))
 
 
 def test_an_unsettled_block_step_is_the_dense_step_bit_for_bit(monkeypatch):
