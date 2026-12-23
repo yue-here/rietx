@@ -26,7 +26,7 @@ from rietx.crystallography.fragments import (
     ZMATRIX_R_FLOOR,
     zmatrix_points,
 )
-from rietx.crystallography.riding import riding_parents, set_riding_lengths
+from rietx.crystallography.riding import riding_length, riding_parents, set_riding_lengths
 from rietx.crystallography.structure_factor import compile_phase_sites
 from rietx.model.forward import compile_model
 from rietx.model.geometry import geometry_from_sites
@@ -231,8 +231,26 @@ def test_a_riding_length_on_an_h_another_line_is_placed_from_is_refused(lines, r
     with pytest.raises(ValueError) as err:
         set_riding_lengths(body, {"H2": "OH"}, "neutron")
     assert refs in str(err.value)
-    assert "a riding length on it would move that atom too" in str(err.value)
+    assert "a riding length on it would move that point too" in str(err.value)
     assert "Place each such line from heavy atoms (its b, c and d)" in str(err.value)
+
+
+def test_an_h_that_starts_the_zmatrix_is_refused_for_having_no_parent():
+    """The first line has no length to set, whatever else is placed from it."""
+    body = zbody_structure([("H",), ("O", 0, 0.90), ("C", 1, 1.43, 0, 109.0)]
+                           ).phases[0].rigid_bodies[0]
+    with pytest.raises(ValueError, match="first atom and has no parent to ride on"):
+        set_riding_lengths(body, {"H0": "OH"}, "neutron")
+
+
+def test_a_riding_h_already_at_its_length_moves_nothing_and_is_accepted():
+    """R6 refuses a length that would move another line's point; this one is set."""
+    lines = [REF_H[0], REF_H[1], ("H", 1, riding_length("OH", "neutron"), 0, 109.0),
+             REF_H[3]]
+    body = zbody_structure(lines).phases[0].rigid_bodies[0]
+    rode = set_riding_lengths(body, {"H2": "OH"}, "neutron")
+    assert rode.riding == ["H2"]
+    assert _zpos(rode)["C3"] == pytest.approx(_zpos(body)["C3"], abs=0.0)
 
 
 def test_an_h_placed_from_without_its_length_mattering_still_rides():

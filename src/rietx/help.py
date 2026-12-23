@@ -5353,7 +5353,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "RESTRAINT_BODY_CONTACTS_UNCHECKED": HelpEntry(
         title="A torsion or Z-matrix internal moved, and the body's own contacts are not checked",
         description=(
-            "A rigid body's torsion turned during the run, and the anti-bump checks do not "
+            "A rigid body's torsion turned during the run, or a Z-matrix body's length, "
+            "angle or dihedral moved, and the anti-bump checks do not "
             "search the pairs inside that body's own molecule (its atoms, plus their images "
             "under the site's symmetry when its origin sits on a special position). The builder, "
             "`anti_bump_restraints`, skips those pairs by default, and the end-of-run contact "
