@@ -242,7 +242,8 @@ FullProf will not run a file without widths and a radiation, so these come from 
 - on an X-ray file, rietx's own anomalous dispersion, as one LINE-12 `nam f′ f″ 2` per `Typ`. Without it FullProf applies its own f′ and f″, which were measured against FullProf 8.20 to differ from rietx's away from Cu Kα.
 
 Without `instrument=` the file states Cu Kα1 and Kα2 and a default `ProfileTCHZ()`'s widths, since zero widths stop FullProf.
-The dispersion is then taken at Cu Kα, so an element with an absorption edge there, such as Eu or Ho, is refused until an instrument with its own wavelength is passed.
+The dispersion is then taken at Cu Kα, so an element with an absorption edge there, such as Eu, is refused until an instrument with its own wavelength is passed.
+A `.pcr` states one f′ and f″ per `Typ`, so a source whose second line has a pair of its own (Kβ, or Ho at Cu Kα) is refused, or under `strict=False` written with the first line's and reported as [`EXPORT_SETTING_CHANGED`](diagnostics-projects.md#export_setting_changed).
 A dispersion override, or `dispersion=None`, is refused at write, because this module's reader would refuse the file.
 With `strict=False`, `dispersion=None` is written as f′ = f″ = 0 for every species, which FullProf computes with, and [`EXPORT_NOT_READ_BACK`](diagnostics-projects.md#export_not_read_back) says so.
 

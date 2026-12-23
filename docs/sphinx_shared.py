@@ -30,7 +30,7 @@ from sphinxcontrib.bibtex.style.referencing.author_year import AuthorYearReferen
 from rietx import __version__
 from rietx._about import REPO_URL
 from rietx.crystallography.atomic_volume import VOLUME_RATIO_BOUNDS, VOLUME_SCATTER
-from rietx.crystallography.dispersion import NEAR_EDGE_EV
+from rietx.crystallography.dispersion import LINE_SHARE_TOL, NEAR_EDGE_EV
 from rietx.crystallography.magnetic.form_factor import (
     S_MAX_BROWN_3D_4D,
     S_MAX_BROWN_ACTINIDE,
@@ -349,6 +349,7 @@ MYST_SUBSTITUTIONS = {
     "PHASE_SUPPORT_SIGMA": f"{PHASE_SUPPORT_SIGMA:g}",
     "MIN_REGION_R2": MIN_REGION_R2,
     "NEAR_EDGE_EV": NEAR_EDGE_EV,
+    "LINE_SHARE_TOL_PC": f"{100 * LINE_SHARE_TOL:g}",
     # where Y³⁺'s ITC fit hands over to neutral Y (WP-1527).  The package
     # computes it from the two curves, so the chapter quotes it.
     "Y3_HANDOVER_STOL": f"{_itc_handover('Y3+'):.3f}",

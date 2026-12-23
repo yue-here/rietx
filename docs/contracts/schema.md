@@ -1235,3 +1235,10 @@ largest shift over its esd in the last undamped step the shift test read,
 the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
 to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
 the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
+
+Also in 0.64 (WP-2416): ``Radiation.dispersion``, the f′ and f″ each phase was
+computed with, per emission line and species. Additive and defaulted to
+``None`` ("not recorded"); an older build refuses a result carrying the key.
+A source whose line differs from line 0 by more than 1 % of Z in f′ or f″, a
+Cu Kβ line above all, was refused and now fits with a structure factor of the
+line's own.
