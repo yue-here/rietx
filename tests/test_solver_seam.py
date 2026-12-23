@@ -118,7 +118,8 @@ def test_sequential_takes_the_solver(pattern):
 
 
 def test_constraint_active_diagnostic_units():
-    """`CONSTRAINT_ACTIVE` fires iff the answer-producing stage truncated.
+    """`CONSTRAINT_ACTIVE` fires iff the answer-producing stage truncated
+    or withheld a Gaussian width's esd.
 
     The counter's semantics: the only signal that a declared linear-inequality
     constraint was *active* rather than merely present (WP-0601 → WP-0602).
@@ -139,6 +140,17 @@ def test_constraint_active_diagnostic_units():
     assert d.level == "info"           # admissible, not wrong — never a warning
     assert "3 step(s)" in d.message and "sample_profile" in d.message
     assert "Vary the starting seed" in d.suggestion
+    assert d.where == []
+
+    # a width whose esd the floor set is named once, held step or none, with
+    # every row that follows it; a Stephens column's code is another (WP-2317)
+    w, s = "instrument.profile.w", "phases.0.microstrain.dof.0"
+    (d,) = _constraint_diagnostics("all", SimpleNamespace(
+        n_constraint_truncations=0, withheld_esds={w: 1.0, s: 1.0},
+        face_esd_ratios={s: 0.3}), {w: [w, "vars.x"], s: [s]})
+    assert (d.code, d.level, d.where) == ("CONSTRAINT_ACTIVE", "info", [w, "vars.x"])
+    assert "step(s)" not in d.message and "2 Gaussian width" in d.message
+    assert "profile_interval" in d.suggestion and "seed" not in d.suggestion
 
 
 def test_outcome_records_which_driver_ran(pattern):

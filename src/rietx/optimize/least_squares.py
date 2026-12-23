@@ -443,8 +443,8 @@ class LSQOutcome:
     #: free path → the esd a tangent's floor set, which :func:`_without_esds`
     #: took off :attr:`stderr_internal` (WP-2317).  Never a number to quote: it
     #: is the one scale left to step a profile in
-    #: (:func:`~rietx.strategy.parameter_interval.profile_interval`).  Written
-    #: by :func:`run_least_squares` alone, a joint fit having no profile.
+    #: (:func:`~rietx.strategy.parameter_interval.profile_interval`), and its
+    #: keys are the rows ``CONSTRAINT_ACTIVE`` names.
     withheld_esds: dict[str, float] = field(default_factory=dict)
 
 
@@ -5718,6 +5718,7 @@ def run_multi_least_squares(models: list[CompiledModel],
 
     stderr = corr = covariance_error = moment_angle_tests = esd_inflation = None
     stderr_full = discards = subspace = corr_full = subspace_full = None
+    withheld: dict[str, float] = {}
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
         # the single-pattern rule (WP-1929) on the stacked residual: a
         # moment angle's column is every pattern's rows of it, and a shared
@@ -5736,12 +5737,13 @@ def run_multi_least_squares(models: list[CompiledModel],
                                          res.fun, len(res.x), n_data=n_data_total)
         if stderr_full is not None:
             # the single fit's rule for a Gaussian width's esd (WP-2317)
-            stderr_full, subspace = _without_esds(
-                stderr_full, subspace, _gauss_floor_columns(
-                    models, mtable.tables,
-                    [mtable.col_map(h) for h in range(len(mtable.tables))],
-                    gauss_jacobian, res.x, res.fun, stationary, n_data_total,
-                    stderr_full if backend == "numpy" else None))
+            absent = _gauss_floor_columns(
+                models, mtable.tables,
+                [mtable.col_map(h) for h in range(len(mtable.tables))],
+                gauss_jacobian, res.x, res.fun, stationary, n_data_total,
+                stderr_full if backend == "numpy" else None)
+            withheld = {mtable.free_paths[i]: float(stderr_full[i]) for i in absent}
+            stderr_full, subspace = _without_esds(stderr_full, subspace, absent)
         corr_full, subspace_full = corr, subspace
         if stderr_full is not None:
             stderr, corr = stderr_full[:n_table], corr[:n_table, :n_table]
@@ -5785,7 +5787,8 @@ def run_multi_least_squares(models: list[CompiledModel],
                       n_constraint_truncations=(res.n_truncated if solver == "lm"
                                                 else 0),
                       truncated_by=(dict(res.truncated_by) if solver == "lm"
-                                    else {}))
+                                    else {}),
+                      withheld_esds=withheld)
 
 
 def covariance_estimates(jac: np.ndarray, fun: np.ndarray, n_free: int,

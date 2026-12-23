@@ -2714,7 +2714,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "or near the edge of the allowed region. The values are admissible but not "
             "measured. A tied parameter held on its own limit also gets a BOUND_HIT or "
             "FLOOR_HIT warning that names it. Start from a different seed and quote the "
-            "values only if they survive."
+            "values only if they survive. The finding also names each Gaussian width "
+            "that carries no esd because the answer rests on the width's floor: such an "
+            "esd would be the floor's number and not the data's."
         ),
     ),
     "COVARIANCE_DIRECTION_DISCARDED": HelpEntry(

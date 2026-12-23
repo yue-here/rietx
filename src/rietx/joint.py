@@ -63,7 +63,11 @@ from .model.forward import (
     recorded_window_tol,
     window_loss,
 )
-from .model.microstructure import floored_paths, microstructure_table
+from .model.microstructure import (
+    floored_paths,
+    microstructure_table,
+    undetermined_paths,
+)
 from .model.origin import check_joint_origin_sharing, check_origin_ties
 from .model.restraints import summarise_restraints
 from .optimize.blocked import BlockJacobian
@@ -4156,7 +4160,8 @@ class JointRefinement:
             mt, coefficients, stage_results)
         if stage_results:
             diagnostics = diagnostics + _constraint_diagnostics(
-                stage_results[-1].name, outcome)
+                stage_results[-1].name, outcome, _joint_column_reach(mt),
+                joint=True)
             # the answer-producing stage only: its covariance is the one every
             # reported esd is read off (WP-1333)
             diagnostics = diagnostics + _covariance_diagnostics(
@@ -4311,7 +4316,8 @@ class JointRefinement:
                 mt.structures[0], per_values[0],
                 wavelength=_longest_line_wavelength(models[0]),
                 esds=esd_hist0,
-                floors=per_floors[0], tof=_is_tof(models[0])),
+                floors=per_floors[0], tof=_is_tof(models[0]),
+                undetermined=undetermined_paths(mt.tables[0], esd_hist0)),
             # each pattern's background screen, ``pattern.<h>.``-scoped, so
             # ``for_pattern`` hands a report its own (WP-1341); ``None``
             # where nothing was screened, the single fit's empty state

@@ -496,6 +496,9 @@ def test_a_width_on_the_floor_reports_no_esd(monkeypatch):
     assert rows[W].value == _MIN_GAMMA_G2 and rows[W].at_bound
     assert rows[W].stderr is None and rows[W].stderr_uncorrected is None
     assert all(p.stderr is not None for q, p in rows.items() if q != W)
+    # and the result says which row and why
+    (d,) = [d for d in result.diagnostics if d.code == "CONSTRAINT_ACTIVE"]
+    assert d.where == [W] and "no esd" in d.message
 
     monkeypatch.setattr(ls, "_gauss_floor_columns", lambda *a, **k: [])
     unmarked = {p.path: p for p in fit().parameters}
@@ -545,6 +548,9 @@ def test_a_joint_fit_reports_no_esd_for_a_width_on_the_floor():
     on, off = (rows[f"pattern.{h}.{W}"] for h in (0, 1))
     assert on.value == _MIN_GAMMA_G2 and on.stderr is None
     assert off.value > 100 * _MIN_GAMMA_G2 and off.stderr > 0.0
+    (d,) = [d for d in result.diagnostics if d.code == "CONSTRAINT_ACTIVE"]
+    assert d.where == [f"pattern.0.{W}"]
+    assert "profile_interval" not in d.suggestion   # a joint fit has none
 
 
 def test_the_esd_test_reads_the_floors_own_square_root():

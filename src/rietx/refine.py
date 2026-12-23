@@ -99,7 +99,11 @@ from .model.forward import (
 )
 from .model.forward_tof import CompiledTOFModel, compile_tof_model
 from .model.geometry import cell_volumes, fit_geometry_table
-from .model.microstructure import floored_paths, microstructure_table
+from .model.microstructure import (
+    floored_paths,
+    microstructure_table,
+    undetermined_paths,
+)
 from .model.origin import (
     CompiledOrigin,
     OriginPhaseRows,
@@ -8335,8 +8339,8 @@ class Refinement:
             if model.pawley is not None:
                 diagnostics.extend(_pawley_unresolved_diagnostics(model, self.structure))
                 diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
-            diagnostics.extend(_constraint_diagnostics(plan.run_stages()[-1].name,
-                                                       outcome))
+            diagnostics.extend(_constraint_diagnostics(
+                plan.run_stages()[-1].name, outcome, table.column_reach()))
             diagnostics.extend(_strain_face_diagnostics(plan.run_stages()[-1].name,
                                                         outcome, table))
             diagnostics.extend(_degenerate_cell_diagnostics(
@@ -9029,7 +9033,8 @@ class Refinement:
             if model.pawley is not None:
                 diagnostics.extend(_pawley_unresolved_diagnostics(model, self.structure))
                 diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
-            diagnostics.extend(_constraint_diagnostics(stage.name, outcome))
+            diagnostics.extend(_constraint_diagnostics(stage.name, outcome,
+                                                       table.column_reach()))
             diagnostics.extend(_strain_face_diagnostics(stage.name, outcome, table))
             diagnostics.extend(_degenerate_cell_diagnostics(
                 [(stage.name, outcome.n_degenerate_cell_probes)]))
@@ -11212,8 +11217,11 @@ def _dedup_high_correlations(
     return out
 
 
-def _constraint_diagnostics(stage_name: str, outcome) -> list[Diagnostic]:
-    """`CONSTRAINT_ACTIVE` when the answer-producing stage pressed a constraint.
+def _constraint_diagnostics(stage_name: str, outcome,
+                            reach: dict[str, list[str]] | None = None, *,
+                            joint: bool = False) -> list[Diagnostic]:
+    """`CONSTRAINT_ACTIVE` when the answer-producing stage pressed a constraint,
+    or ended on the Gaussian width's floor and reports no esd there.
 
     Only the stage whose θ becomes the result is examined: earlier stages'
     counts are on their :class:`StageResult` rows, but a constrained step
@@ -11223,9 +11231,20 @@ def _constraint_diagnostics(stage_name: str, outcome) -> list[Diagnostic]:
     was active rather than merely declared, because an active face means the
     coefficients are admissible, not measured (WP-0601: they still span
     ~100 % across starting seeds under both drivers).
+
+    A withheld esd (``LSQOutcome.withheld_esds``, WP-2317) is said here once a
+    fit, held step or none, with every row that carries none in ``where``:
+    ``reach`` is ``column_reach``, the C that carries it to a tied row.  A
+    Stephens column's is ``STEPHENS_ESD_UNAVAILABLE``'s to say.  ``joint``
+    drops the pointer to ``profile_interval``, which a joint fit has not.
     """
     n = getattr(outcome, "n_constraint_truncations", 0)
-    if not n:
+    face = getattr(outcome, "face_esd_ratios", None) or {}
+    withheld = [p for p in getattr(outcome, "withheld_esds", None) or {}
+                if p not in face]
+    where = list(dict.fromkeys(
+        q for p in withheld for q in [p, *(reach or {}).get(p, [])]))
+    if not n and not withheld:
         return []
     # which block bound each step, by its label (WP-1938 D7): the Stephens
     # cone's end in ``.microstrain``, the Γ_G² floor's start with
@@ -11236,26 +11255,29 @@ def _constraint_diagnostics(stage_name: str, outcome) -> list[Diagnostic]:
     which = "; ".join(f"{label}: {k}" for label, k in sorted(by.items()))
     bare = [re.sub(r"^pattern\.\d+ ", "", label) for label in by]
     suggestion = ("Vary the starting seed and quote the values only if they "
-                  "survive.")
+                  "survive." if n else "")
     if any(label.endswith(".microstrain") for label in bare):
         suggestion += (" The STEPHENS_STRAIN_NOT_POSITIVE protocol row "
                        "applies to the strain cone, although that guard stays "
                        "silent while the default LM driver holds the cone.")
-    if any(label.startswith("instrument.profile (") for label in bare):
+    if withheld or any(label.startswith("instrument.profile (") for label in bare):
         suggestion += (" At some reflection the data asked for no Gaussian "
                        "width (the Γ_G² floor, 1e-8 deg²), so U, V, W and the "
-                       "phase's Gaussian size and strain describe that floor. "
-                       "One whose esd rests on that floor carries none, and "
-                       "Refinement.profile_interval(data, path) gives its "
-                       "95 % interval by refitting.")
-    return [Diagnostic(
-        level="info", code="CONSTRAINT_ACTIVE",
-        message=(f"The bounded-LM driver held {n} step(s) on a linear "
-                 f"inequality constraint"
-                 + (f" ({which})" if which else "")
-                 + f" in stage {stage_name!r}."),
-        suggestion=suggestion,
-    )]
+                       "phase's Gaussian size and strain describe that floor.")
+    if withheld and not joint:
+        suggestion += (" Refinement.profile_interval(data, path) gives a row "
+                       "with no esd its 95 % interval, by refitting.")
+    message = [f"The bounded-LM driver held {n} step(s) on a linear "
+               f"inequality constraint" + (f" ({which})" if which else "")
+               + f" in stage {stage_name!r}."] if n else []
+    if withheld:
+        message.append(
+            f"{len(where)} Gaussian width parameter(s) carry no esd: they "
+            f"rest on the width's floor in stage {stage_name!r}, and an esd "
+            f"there would be the floor's number and not the data's.")
+    return [Diagnostic(level="info", code="CONSTRAINT_ACTIVE",
+                       message=" ".join(message), where=where,
+                       suggestion=suggestion.strip())]
 
 
 _STRAIN_ROW = re.compile(r"phases\.\d+\.microstrain\.")
@@ -13392,7 +13414,8 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # wavelength rather than abstaining on a coefficient it could not invert.
     microstructure = microstructure_table(
         structure, values, wavelength=_longest_line_wavelength(model),
-        esds=stderr_phys, floors=floors, tof=_is_tof(model))
+        esds=stderr_phys, floors=floors, tof=_is_tof(model),
+        undetermined=undetermined_paths(table, stderr_phys))
 
     # WP-1343: whether the magnetic peaks are broader than the profile drew
     # them, read off the converged residual's *shape* rather than from any

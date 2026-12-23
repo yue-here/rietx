@@ -1155,7 +1155,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: counts the LM steps held against a built-in linear inequality "
                   "(the Stephens cone, Gamma_G^2 >= 1e-8) in the final stage; fires exactly "
                   "when the count is above zero; the inequalities are physics (a variance "
-                  "cannot be negative); gates nothing")),
+                  "cannot be negative); gates nothing. It also fires, held step or none, "
+                  "when _gauss_floor_columns withheld a Gaussian width's esd, and lists those "
+                  "rows in where (WP-2317)")),
     Row("COVARIANCE_DIRECTION_DISCARDED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: names the parameters sharing a direction the covariance build "
                   "dropped under PINV_RCOND (tier 1), a set no FLAT_DIRECTION pair already "
