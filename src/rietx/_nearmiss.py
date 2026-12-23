@@ -111,6 +111,21 @@ def did_you_mean(name: str, candidates: Iterable[str], *, n: int = 3) -> str:
     return f"did you mean {quoted(close)}?" if close else ""
 
 
+def refuse_retired(where: str, given: dict, retired: dict[str, str]) -> None:
+    """Raise for a keyword ``where`` does not take, naming its replacement.
+
+    A call that dropped a keyword catches it with ``**retired`` and hands
+    ``given`` here.  That catches every unknown keyword, so one ``retired`` does
+    not know is refused as Python would refuse it, naming the keyword.
+    """
+    for name in given:
+        if name in retired:
+            raise TypeError(f"{where} has no keyword {name!r}: {retired[name]}")
+    if given:
+        name = next(iter(given))
+        raise TypeError(f"{where} got an unexpected keyword argument {name!r}")
+
+
 def check_choice(argument: str, value: object, choices: Iterable[str]) -> None:
     """Refuse ``value`` for ``argument`` unless it is one of ``choices``.
 

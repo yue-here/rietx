@@ -21,6 +21,7 @@
  * means nothing runnable stands for it, and the script writes it as a
  * comment; a string is the runnable form. Absent, the text is the script.
  */
+import { TICKED_STAGE } from "../lib/refine";
 import { consoleLine, type EngineEvent } from "../lib/stream";
 
 export type LineKind = "call" | "output" | "comment" | "refusal" | "event";
@@ -116,6 +117,14 @@ export function structureScript(structure: unknown): string {
 
 export function instrumentScript(instrument: unknown): string {
   return `ref.edit(instrument=rx.Instrument.model_validate_json(${JSON.stringify(JSON.stringify(instrument))}))`;
+}
+/** A Refine ticked run's runnable form: the plan the run route answered with, since
+ *  the page cannot work out its order. With nothing ticked the route ran one
+ *  stage that frees nothing, and answers with no plan. */
+export function planScript(plan: unknown, stages = true): string {
+  if (!plan) return stageScript({ name: TICKED_STAGE, turn_on: [] });
+  const json = JSON.stringify(plan);
+  return `p.fit(plan=rx.PlanSpec.model_validate_json(${JSON.stringify(json)})${stages ? "" : ", staged=False"})`;
 }
 
 /** The receivers the script's preamble binds: a call on any other cannot run

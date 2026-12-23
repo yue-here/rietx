@@ -421,7 +421,7 @@ def _later_bodies(ip: int, b: int):
 def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
     """One arm: a trial over the caller's declarations, on ``structure``.
 
-    ``drop`` (a path predicate) removes the ties and holds that could not mean
+    ``drop`` (a path predicate) removes the ties that could not mean
     the same thing on ``structure``; the paths dropped are returned.  ``ties``
     (``ReleasedArm.ties``) are the arm's own, declared once ``structure`` is
     in, so the drop never reaches them.
@@ -435,9 +435,8 @@ def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
                      if drop(p) or any(drop(q) for q in s.sources)]:
             del trial._ties[path]
             dropped.append(f"tie {path}")
-        for path in sorted(p for p in trial._user_holds if drop(p)):
-            trial._user_holds.discard(path)
-            dropped.append(f"hold {path}")
+        # a fixed row's refine setting rides on the model object it is in
+        # (WP-2341), so it follows a body renumbering with no drop here
     trial.edit(structure=structure)
     if ties:
         # the caller's free set names the removed body's rows, and a tie's

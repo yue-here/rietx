@@ -12,8 +12,8 @@ The choice is about what the background is allowed to imitate.
 ## Chebyshev polynomial
 
 `BackgroundChebyshev` is a shifted Chebyshev polynomial over the fitted range.
-`BackgroundChebyshev.coefficients` is a list of parameters, four fixed zeros by default.
-`BackgroundChebyshev.with_terms` builds n of them, free.
+`BackgroundChebyshev.coefficients` is a list of parameters, four zeros by default.
+`BackgroundChebyshev.with_terms` builds n of them.
 `rietx.background.select_chebyshev_order` chooses the number of terms for a pattern by BIC.
 
 ## P-spline
@@ -36,7 +36,7 @@ The air term is absent unless you declare it, for example with `Parameter(value=
 Absent, it has no parameter name, so no plan can free it.
 A P-spline fit without it reports [`AIR_SCATTER_UNDECLARED`](diagnostics-corrections.md#air_scatter_undeclared) when its own residual says the term would have lowered χ².
 
-`BackgroundPSpline.for_range` builds uniform knots over a 2θ range, about `knot_step_deg` apart (default 5°), with free coefficients and no air term.
+`BackgroundPSpline.for_range` builds uniform knots over a 2θ range, about `knot_step_deg` apart (default 5°), with no air term.
 
 ```python
 from rietx.schemas.instrument import BackgroundPSpline
@@ -89,11 +89,11 @@ Holding it in the model keeps the counting statistics intact, where subtracting 
 | `BackgroundFixedPlusChebyshev.fixed_intensity` | `list[float]` | required | the curve, one value per 2θ |
 | `BackgroundFixedPlusChebyshev.fixed_sigma` | `list[float]` or `None` | `None` | the curve's own esds, non-negative; `None` claims nothing |
 | `BackgroundFixedPlusChebyshev.fixed_source` | `str` or `None` | `None` | where the curve came from, free text |
-| `BackgroundFixedPlusChebyshev.scale` | `Parameter` | 1.0, fixed, ≥ 0 | a multiplier on the curve as stored |
-| `BackgroundFixedPlusChebyshev.chebyshev` | `BackgroundChebyshev` | four fixed terms | the refinable polynomial on top |
+| `BackgroundFixedPlusChebyshev.scale` | `Parameter` | 1.0, ≥ 0 | a multiplier on the curve as stored |
+| `BackgroundFixedPlusChebyshev.chebyshev` | `BackgroundChebyshev` | four terms | the refinable polynomial on top |
 
 `BackgroundFixedPlusChebyshev.from_pattern` builds the model from a blank read with `read_pattern`.
-It takes `n_terms` (default 4, free), `vary_scale` (default `False`), `scale` (default 1.0) and `source`.
+It takes `n_terms` (default 4), `vary_scale` (default `None`), `scale` (default 1.0) and `source`.
 It carries the blank's own σ where the file had one, and leaves out channels in the blank's own excluded regions.
 [How to use a measured blank as the background](../guides/blank.md) is the procedure.
 
@@ -113,7 +113,7 @@ A curve of fewer than two points, or one whose 2θ values decrease, is refused w
 
 `BackgroundManual` is a manual background: a curve drawn through points you place on the pattern, with a height at each point.
 The curve passes through every height, so the heights are what the fit refines.
-[A manual background](../theory/background.md#a-manual-background) gives the curves and why a placed point starts refined.
+[A manual background](../theory/background.md#a-manual-background) gives the curves and why a placed point should be refined.
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
@@ -121,7 +121,10 @@ The curve passes through every height, so the heights are what the fit refines.
 | `BackgroundManual.heights` | `list[Parameter]` | required | one height per point, in intensity units; paths `instrument.background.h0`, `h1`, … |
 | `BackgroundManual.curve` | `"cubic"` or `"linear"` | `"cubic"` | the natural cubic spline through the heights, or straight lines between neighbouring points |
 
-`BackgroundManual.from_points` builds one from positions and heights in any order, sorted by 2θ, with every height refined.
+`BackgroundManual.from_points` builds one from positions and heights in any order, sorted by 2θ, with every height undecided (`vary=None`).
+Every preset plan refines them.
+A fit that names no plan stops and asks, so pass `vary=True` for one.
+A point placed in the GUI arrives ticked.
 The points must cover the fitted range: a channel outside them is refused at the fit rather than extrapolated.
 A time-of-flight bank refuses a manual background, because it has no 2θ axis to place the points on.
 
@@ -129,12 +132,12 @@ A time-of-flight bank refuses a manual background, because it has no 2θ axis to
 import rietx as rx
 
 bkg = rx.BackgroundManual.from_points([10.0, 30.0, 50.0], [120.0, 100.0, 95.0])
-assert [p.vary for p in bkg.heights] == [True, True, True]
+assert [p.vary for p in bkg.heights] == [None, None, None]
 assert bkg.curve == "cubic"
 ```
 
-To hold a height you trust, hold its path: `ref.hold("instrument.background.h2")`.
-`vary=False` alone does not keep it fixed, because a plan replaces the vary flags.
-Adding or deleting a point renumbers the heights after it, and `Refinement.edit` moves each hold, tie and free path to its point's new number, a point told by its 2θ.
+To fix a height you trust, set it fixed: `ref.set_vary("instrument.background.h2", False)`, which `ref.hold` also does.
+Adding or deleting a point renumbers the heights after it.
+A fix is the height's own setting, so it moves with its point, and `Refinement.edit` moves each tie and free path to its point's new number, a point told by its 2θ.
 The report names every held height (`BACKGROUND_POINTS_HELD`), since the background-absorption screen cannot see one.
 It warns where a held point sits above the data (`BACKGROUND_POINT_ABOVE_DATA`).

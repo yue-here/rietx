@@ -244,7 +244,8 @@ def nac_fits():
 
     data, structure, instrument = build_nac_inputs()
     ref_lb = rx.Refinement(structure, instrument)
-    ref_lb.fit(data, mode="lebail", two_theta_limits=LIMITS)
+    ref_lb.fit(data, mode="lebail", plan="profile_only",
+               two_theta_limits=LIMITS)
     out = {}
     for removed in (None, "Na1", "F3", "Al1"):
         s2 = ref_lb.fitted_structure.model_copy(deep=True)
