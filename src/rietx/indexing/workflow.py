@@ -1060,7 +1060,7 @@ def index_pattern(peaks: PeakList | None = None, *,
             diagnostics=left_out + list(quality.diagnostics))
         out = result.model_copy(update={
             "diagnostics": list(result.diagnostics)
-            + index_diagnostics(result, instrument)})
+            + index_diagnostics(result)})
         _emit_end(stream, out)
         return out
 
@@ -1350,7 +1350,7 @@ def index_pattern(peaks: PeakList | None = None, *,
         + retry_diagnostics + _pair_shift_diagnostics(quality))
     out = result.model_copy(update={
         "diagnostics": list(result.diagnostics)
-        + index_diagnostics(result, instrument)})
+        + index_diagnostics(result)})
     _emit_end(stream, out)
     return out
 

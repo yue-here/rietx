@@ -138,7 +138,9 @@ A node written before 1.10 has neither field and reads as the defaults, which ar
 `api_call()` adds either setting to the stage's line only where it differs from the default.
 
 `NodeAction.movement_slack` (default `False`) records whether the stage's windows had their movement slack sized from what the stage freed.
-A plan gives that slack to every stage a later stage refits, and `replay` compiles the node's model with the same windows.
+A plan gives that slack to every stage a later stage refits.
+A stage whose peaks outgrew those windows without fitting better than its start ran again from its start on the uniform slack, and its node records `False`.
+`replay` compiles the node's model with the windows the stage's answer was solved on.
 `False` is the uniform slack, which every node written before the field also ran with.
 
 ## Actions as calls
@@ -181,7 +183,7 @@ A `merge` renders `ref.merge(...)` followed by its name as a comment.
 | `RefinementState.mode` | `rietveld`, `lebail` or `pawley` |
 | `RefinementState.free_paths` | the dot-paths the plan left free at this node |
 | `RefinementState.free_declared` | read from an old log and ignored |
-| `RefinementState.two_theta_limits` | the fitted range in degrees 2θ, or `None` for the whole pattern |
+| `RefinementState.two_theta_limits` | the fitted range in the pattern's own abscissa unit (degrees 2θ on a scan, µs on a time-of-flight bank), or `None` for the whole pattern |
 | `RefinementState.ties` | the ties you declared, by dependent path |
 | `RefinementState.variables` | the named variables, by bare name |
 | `RefinementState.holds` | an old log's held paths, written onto the models as `False` at a checkout |

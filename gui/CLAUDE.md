@@ -170,7 +170,8 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   request that may edit wakes the stream (`GuiSession.wake`), or ⌘Z meets a stale head (WP-2393).
 - **There is no merge and no force-apply** (WP-1013). A stale buffer re-reads and
   re-applies, as the server's 409 `STALE_REVISION` says. Applying a loser's document
-  would revert every row it did not touch.
+  would revert every row it did not touch. Typing done while an Apply is on its way is an edit
+  of the new text only where the server reads the sent text as the project now (WP-2378).
 - **Only the server decides validity** (WP-1013). `lib/rxt.ts` has no `error` token, its
   vocabulary pinned to `textdoc._KEYWORDS` and `StageSpec.model_fields` by
   `test_the_highlighter_quotes_the_parsers_words`. Indentation is the parser's dispatch.
@@ -302,6 +303,9 @@ Each was found in a browser, and jsdom cannot see it.
   (the maintainer's ruling (b), 2026-12-17, WP-2378). A press during a step is queued
   (`presses`), a held key's repeat is not (WP-2406). A text field and the Text editor
   keep their own.
+- **A panel notes the edits it sent, and an Apply that lands drops only those still as sent**
+  (WP-2378, `lib/pending.ts`): people type while a request is on its way. What sends an edit
+  or moves the head waits on `busy`, which covers a run's request too.
 - **Every menu's rows reach the palette through `lib/palette.ts:menuCommands`**
   (WP-2378): a panel exports its rows and their verb (`menuRows`/`runMenuRow`), and the
   frame lists a graph's while that graph is up. A new menu joins the same way.

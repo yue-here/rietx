@@ -57,6 +57,11 @@ gate's "every argument documented" half holds with no exceptions.
   pilot's ~146 characters an entry the written page is about 43 000, under `PAGE_CHAR_CAP` but
   worth measuring before the last section rather than after. Prose after a Parameters section
   needs a `Notes` heading, or it reads as arguments.
+- **From WP-2008 (2026-12-23): the techniques page gained a series tier.** It holds
+  `refine_sequential`, `SequentialRefinement`, `refine_joint`, `JointRefinement` and its
+  `report`, and `SeriesResult`'s four methods, moved from WP-2025's page. The known tangle
+  WP-2025's Context names (`refine_sequential` forwards most keywords per pattern) comes with
+  them.
 
 ## Non-goals
 

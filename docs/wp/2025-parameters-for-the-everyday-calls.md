@@ -75,6 +75,11 @@ argument when this closes.
   heading or it reads as arguments (`build_report`'s did, fixed there), and a description is
   one paragraph with no literal block. The count above (45 calls, 198 parameters) is from
   2026-10-23; the baseline is the live one (214 everyday lines on 2026-11-16).
+- **From WP-2008 (2026-12-23): five of the eleven Series calls left the everyday page.**
+  `refine_sequential`, `SequentialRefinement`, `refine_joint`, `JointRefinement` and its
+  `report`, with the four `SeriesResult` methods counted under Results, are on the techniques
+  page now, so WP-2026 writes them. The section here is "History, projects". Recount both
+  tables before starting.
 
 ## Non-goals
 

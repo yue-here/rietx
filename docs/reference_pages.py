@@ -371,18 +371,25 @@ _RESULT_TYPE_LEADS = {
     "UnmatchedPeak": (
         "One row of `FitReport.unmatched`: a residual peak with no calculated tick "
         "near it, or a calculated line with no intensity under it."),
+    "TOFUnmatchedPeak": (
+        "One row of `FitReport.tof_unmatched`: an `UnmatchedPeak` of a "
+        "time-of-flight bank, in µs."),
     "FlankEvidence": (
         "An `unmatched_obs` row's `flank`: where the residual peak sits against the "
         "peaks the model draws."),
+    "StrainAnalysis": (
+        "One phase's row of `FitReport.strain`: whether its peak widths depend on "
+        "direction, and what the ratio was read from."),
 }
 
 
-#: Which page each result type is on.  One page held all six until it met
+#: Which page each result type is on.  One page held them all until it met
 #: the page cap; a fit's own types stay together, and a series' go beside
 #: `diagnostics-series.md`'s naming.
 RESULT_FIELD_PAGES = {
     "result-fields.md": (
-        "RefinementResult", "StageResult", "UnmatchedPeak", "FlankEvidence"),
+        "RefinementResult", "StageResult", "UnmatchedPeak", "TOFUnmatchedPeak",
+        "FlankEvidence", "StrainAnalysis"),
     "result-fields-series.md": ("SeriesEntry", "SeriesResult"),
 }
 

@@ -30,6 +30,7 @@ from sphinxcontrib.bibtex.style.referencing.author_year import AuthorYearReferen
 from rietx import __version__
 from rietx._about import REPO_URL
 from rietx.crystallography.atomic_volume import VOLUME_RATIO_BOUNDS, VOLUME_SCATTER
+from rietx.crystallography.dispersion import LINE_SHARE_TOL
 from rietx.crystallography.magnetic.form_factor import (
     S_MAX_BROWN_3D_4D,
     S_MAX_BROWN_ACTINIDE,
@@ -62,6 +63,7 @@ from rietx.indexing.extinction import DENSITY_Z_TOLERANCE
 from rietx.indexing.reduce import NIGGLI_EPS_RELATIVE
 from rietx.model.absorption import CYLINDER_MU_R_MAX
 from rietx.model.forward import (
+    LEBAIL_MISFIT_STREAK,
     LEBAIL_NEWTON_DECREMENT,
     LEBAIL_NEWTON_START_SHARE,
     PAWLEY_GROUP_SCALE_FLOOR_REL,
@@ -119,9 +121,14 @@ from rietx.refine import (
     SIZE_FLAG_SIZE_A,
     STRAIN_FLAG_WIDTH,
 )
-from rietx.report.layer0 import LAYER0_MATCH_TOL_DEG, build_layer0
+from rietx.report.layer0 import (
+    LAYER0_MATCH_TOL_DEG,
+    TOF_REGION_GAP_CHANNELS,
+    build_layer0,
+)
 from rietx.report.layer2 import IMPURITY_SIGMA
 from rietx.report.schemas import (
+    LEBAIL_GAP_TOL,
     MATURITY_MAX_RWP,
     MATURITY_MIN_EXPLAINED_FRACTION,
     MATURITY_MIN_MISFIT_SHARE,
@@ -353,6 +360,7 @@ MYST_SUBSTITUTIONS = {
     # A phase under this many esds of scale is held for the stage (WP-1523).
     "PHASE_SUPPORT_SIGMA": f"{PHASE_SUPPORT_SIGMA:g}",
     "MIN_REGION_R2": MIN_REGION_R2,
+    "LINE_SHARE_TOL_PC": f"{100 * LINE_SHARE_TOL:g}",
     # where Y³⁺'s ITC fit hands over to neutral Y (WP-1527).  The package
     # computes it from the two curves, so the chapter quotes it.
     "Y3_HANDOVER_STOL": f"{_itc_handover('Y3+'):.3f}",
@@ -377,6 +385,8 @@ MYST_SUBSTITUTIONS = {
     # an overlap group's restraint scale, floored against its phase (WP-2311)
     "PAWLEY_GROUP_SCALE_FLOOR_REL": f"{PAWLEY_GROUP_SCALE_FLOOR_REL:g}",
     # where a Le Bail partition hands over from plain cycles to Newton (WP-2316)
+    "LEBAIL_GAP_TOL": f"{LEBAIL_GAP_TOL:g}",
+    "LEBAIL_MISFIT_STREAK": str(LEBAIL_MISFIT_STREAK),
     "LEBAIL_NEWTON_START_SHARE": f"{LEBAIL_NEWTON_START_SHARE:g}",
     "LEBAIL_NEWTON_DECREMENT": f"{LEBAIL_NEWTON_DECREMENT:g}",
     "SKIP_EXTENT_FWHM_RATIO": SKIP_EXTENT_FWHM_RATIO,
@@ -392,6 +402,8 @@ MYST_SUBSTITUTIONS = {
     # refuses it, RIGID_BODY_IMAGE_OVERLAP (WP-1807)
     "RIGID_BODY_OVERLAP_FACTOR": RIGID_BODY_OVERLAP_FACTOR,
     "THRESHOLDS_VERSION": THRESHOLDS_VERSION,
+    # how far apart two lines of a bank may be and share a misfit region (#1978)
+    "TOF_REGION_GAP_CHANNELS": f"{TOF_REGION_GAP_CHANNELS:g}",
     "VALIDITY_RADIUS_FWHM": VALIDITY_RADIUS_FWHM,
     "WINDOW_AREA_TOL": WINDOW_AREA_TOL,
 }
