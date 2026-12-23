@@ -4787,7 +4787,8 @@ ROWS: tuple[Row, ...] = (
                   " plain esd and a weight fraction at most 0.19 wt %, 3 deg sitting nearer the weighed"
                   " values on two and within 0.05 wt % on six; one real hump, two families, development"
                   " data "
-                  "(docs/wp/2017-batch/group_f_summary.md); WP-2017 part B (2026-11-19), the second "
+                  "(docs/wp/2017-batch/group_f_summary.md); the same move reads 0.17-1.66 plain esd on "
+                  "2026-12-23 (group_f_20261223_summary.md); WP-2017 part B (2026-11-19), the second "
                   "real hump: 11-BM SRM 660b LaB6 with cubic BN in its Kapton capillary scores 0.048 over"
                   " the file's range and 0.028 over its protocol's 5.1-50 deg, so the pick takes 8 deg "
                   "knots; against the measured empty capillary (run 4736) at a refined scale, 8 deg "
@@ -7965,7 +7966,8 @@ ROWS: tuple[Row, ...] = (
                   "WP-1953 set it on; a third family past 1 000 columns owed. "
                   "Re-measured 2026-12-23, after WP-2315 merged lattice-forced groups into one column: "
                   "FAP's solves reach 220 columns and it alone passes the cut (NAC 76, cpd-1a 122); 1 "
-                  "and 4 are bit-identical to 2 on it (docs/wp/2017-batch/group_c_20261223_summary.md)"),
+                  "and 4 are bit-identical to 2 on it, so no family reaches the budget "
+                  "(docs/wp/2017-batch/group_c_20261223_summary.md)"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
         approved="2026-10-19"),
@@ -9027,8 +9029,8 @@ ROWS: tuple[Row, ...] = (
                   "0.709545 at x1, x10 and /10, Rwp unchanged to 1e-9; one family"),
         grounds=("The cpd-1a width and W esds follow the finite-difference step (51, 511, 4.26 "
                  "at x1, x10, /10), and Q22a says a live column's esd should not depend on it; "
-                 "tier 3 as _MIN_GAMMA_G2. The um2 size itself is unmeasured: a fit that frees "
-                 "extinction, with its esd read at x10 and /10, would reach it. A test on the "
+                 "tier 3 as _MIN_GAMMA_G2. The um2 size is measured on one family (SRM 660c, "
+                 "2026-12-23): extinction's esd is the same at x1, x10 and /10. A test on the "
                  "real width state showing the esds steady would move the width size back to "
                  "tier 1 (Yue's review of #1577, 2026-11-21)."),
         approved="2026-11-21"),
@@ -9208,17 +9210,20 @@ ROWS: tuple[Row, ...] = (
                   "cell 3 % larger keeps the next two at Rwp 0.947 and 0.941, silent). The batch is "
                   "Rietveld. On a correct weak phase (same script, two draws a level) Rietveld is "
                   "silent at 10.7, 14.3 and 17.9 matched-filter sigma, while Pawley is flagged at 10.7 "
-                  "(2 of 2) and Le Bail at all three (2, 2, 1 of 2): a free intensity per reflection "
-                  "costs the test its power"),
+                  "(2 of 2) and Le Bail at all three (2, 2, 1 of 2). Both spend a free intensity per "
+                  "reflection; Le Bail's flagged partitions end above the background-only "
+                  "chi-squared"),
         grounds=("Hamilton (1965, Acta Cryst. 18, 502) at the conventional 0.05, the level not "
                  "tuned. An EXCEPTION TO DESIGN Rule 4 (\"an Rwp comparison is never its "
                  "evidence\"), ruled by Yue on 2026-11-17 and recorded here, where it acts: the "
                  "comparison is a significance test against the nested background-only model "
                  "(Toby 2006, Powder Diffraction 21, 67: a background-only fit \"can give "
                  "relatively small chi2 or Rwp values\"), never a ranking of alternatives by "
-                 "Rwp. Known gap: a partial capture (scale at 0.3-16 % of the true value, Rwp "
-                 "about 0.85) reads usable, because its model does carry Bragg intensity; its "
-                 "Rwp is already printed. Replaces the 2026-10-19 approval of the Rwp > 0.8 bar."),
+                 "Rwp. Known gap: a partial capture (scale at 0.2-25 % of the true value) can "
+                 "read usable, because its model does carry Bragg intensity; its Rwp is "
+                 "already printed. Known false alarm: a correct but weak phase can be flagged "
+                 "in Pawley and Le Bail, which spend one intensity per reflection, where "
+                 "Rietveld is silent. Replaces the 2026-10-19 approval of the Rwp > 0.8 bar."),
         approved="2026-11-17"),
     Row("rietx.refine.MOMENT_PROBE_ANGLE_RAD", "constant", tier=3, value=0.1,
         evidence=("WP-1327, WP-1929: on Cr2WO6 4 K (HB-2A) a 1e-6 step reads 5e-7 of the modulus "
@@ -9528,8 +9533,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.schemas.IMPURITY_SHIFT_CAP", "constant", value=0.3),
     Row("rietx.report.schemas.LEBAIL_GAP_CYCLES", "constant", tier=3, value=5,
         evidence=("numerical setting (B10; the lead's settlement of Q27, 2026-11-17): the "
-                  "cycles of the Le Bail partition the gap read runs, 0.077 of the ratio at most "
-                  "(cpd-1a, 5 cycles against 20: 0.549 to 0.626); WP-2004 enters the row. WP-2017 group Q (2026-11-16, Linux "
+                  "cycles of the Le Bail partition the gap read runs, 0.081 of the ratio at most "
+                  "(cpd-1a, 5 cycles against 20: 0.549 to 0.630, read 2026-12-23; 0.626 on "
+                  "2026-11-16); WP-2004 enters the row. WP-2017 group Q (2026-11-16, Linux "
                   "x86_64): the gap read at 2, 5 and 20 cycles from one converged Rietveld state "
                   "(n_cycles echoed back) is 0.977, 0.978, 0.978 on LaB6+cBN, 0.536, 0.549, 0.626 "
                   "on cpd-1a and 0.764, 0.980, 1.052 on FAP, so the partition sits at its fixed "
@@ -9537,13 +9543,16 @@ ROWS: tuple[Row, ...] = (
                   "the ratio (5 cycles under-reads FAP's by 0.07); every arm is a correct model "
                   "and none comes near LEBAIL_GAP_NOTABLE (1.5), so no arm here could change that "
                   "verdict. The gap read passes no tol, so its partition runs exactly this many cycles and the "
-                  "count is its only stop; too few under-read the ratio, toward silence. Same three "
-                  "readings on 2026-12-23 (docs/wp/2017-batch/group_q_20261223_summary.md)"),
+                  "count is its only stop; too few under-read the ratio, toward silence. Read again "
+                  "on 2026-12-23 at 2, 5 and 20 cycles: FAP the same three readings, cpd-1a "
+                  "0.534, 0.549, 0.630, LaB6+cBN 0.9784, 0.9785, 0.9785 "
+                  "(docs/wp/2017-batch/group_q_20261223_summary.md)"),
         grounds=("A numerical setting whose fixed-point claim holds on one family of three "
-                 "and no test reads it; the partition stops on lebail_update's tol "
-                 "(StageSpec.lebail_tol), not on LEBAIL_CONVERGED_REL, which stops the "
-                 "multi-pass alternation; a later change to the partition's own stop could "
-                 "retire this constant (Yue's review of #1577, 2026-11-21)."),
+                 "and no test reads it; the gap read passes lebail_update no tol, so its "
+                 "partition runs exactly this many cycles, and LEBAIL_CONVERGED_REL, which "
+                 "stops the multi-pass alternation, does not reach it; a later change to the "
+                 "partition's own stop could retire this constant (Yue's review of #1577, "
+                 "2026-11-21)."),
         approved="2026-11-21"),
     Row("rietx.report.schemas.LEBAIL_GAP_NOTABLE", "constant", value=1.5),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_MIN_REFLECTIONS", "constant", value=2),

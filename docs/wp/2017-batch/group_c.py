@@ -6,7 +6,7 @@ starts and arms", 2026-11-16):
 ============================  ========  ===============
 constant                      shipped   arms
 ============================  ========  ===============
-``_PCG_TOL``                  1e-10     1e-8, 1e-12
+``_PCG_TOL``                  1e-10     1e-8, 1e-12 (1e-1, 1e-4 added 2026-12-23)
 ``_PCG_BUDGET_PER_VARIABLE``  2         1, 4
 ``_CAUCHY_ARMIJO``            1e-4      1e-5, 1e-3
 ``_CONVERGED_FRACTION``       1e-4      1e-5, 1e-3
@@ -93,7 +93,7 @@ FAMILIES = ("fap", "nac", "cpd1a")
 SHIPPED = {"_PCG_TOL": 1e-10, "_PCG_BUDGET_PER_VARIABLE": 2, "_CAUCHY_ARMIJO": 1e-4,
            "_CONVERGED_FRACTION": 1e-4, "_CONVERGED_RUNS": 3, "_SMALL_FACTOR": 200.0,
            "_SMALL_RUNS": 6}
-ARMS = {"_PCG_TOL": (1e-8, 1e-12), "_PCG_BUDGET_PER_VARIABLE": (1, 4),
+ARMS = {"_PCG_TOL": (1e-1, 1e-4, 1e-8, 1e-12), "_PCG_BUDGET_PER_VARIABLE": (1, 4),
         "_CAUCHY_ARMIJO": (1e-5, 1e-3), "_CONVERGED_FRACTION": (1e-5, 1e-3),
         "_CONVERGED_RUNS": (2, 5), "_SMALL_FACTOR": (100.0, 400.0), "_SMALL_RUNS": (3, 12)}
 #: read in projected_cg (the LM step above the BVLS cut); the rest only in bccg.solve

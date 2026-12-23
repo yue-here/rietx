@@ -14481,16 +14481,22 @@ def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
     if obs_excess > 0.0:
         share = (f" The model accounts for {bragg_calc / obs_excess:.1%} of "
                  f"the observed above-background intensity.")
+    suggestion = ("Do not read the status, the parameter values or their "
+                  "esds. Check the cell (it must lie within about 1 % of "
+                  "the true one), the wavelength, the zero shift and the "
+                  "2θ range, then re-index if the cell is in doubt.")
+    if any(cp.mode != "rietveld" for cp in getattr(model, "phases", ())):
+        # one intensity per reflection is what a weak pattern cannot pay for,
+        # so a right cell can draw this error (group K's follow-up)
+        suggestion += (" Or the Bragg signal is too weak to support one free "
+                       "intensity per reflection.")
     return [Diagnostic(
         level="error", code="MODEL_FAR_FROM_DATA",
         message=(f"Rwp = {stats.rwp:.1%}; the fit is no better than the "
                  f"background alone (Hamilton, α = "
                  f"{MODEL_FAR_FROM_DATA_ALPHA:g}).{share}"),
         where=[],
-        suggestion="Do not read the status, the parameter values or their "
-                   "esds. Check the cell (it must lie within about 1 % of "
-                   "the true one), the wavelength, the zero shift and the "
-                   "2θ range, then re-index if the cell is in doubt.",
+        suggestion=suggestion,
     )]
 
 

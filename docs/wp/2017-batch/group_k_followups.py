@@ -86,7 +86,8 @@ def weak_phase_by_mode() -> None:
                 tests: list[dict] = []
                 with far_from_data_spy(tests):
                     r = rx.Refinement(_weak(scale), ps._instrument(ps.TRUE_BKG),
-                                      history=False).fit(data, mode=mode)
+                                      history=False).fit(
+                    data, mode=mode, plan="mccusker_default")
                 verdict = "FLAGGED" if CODE in {d.code for d in r.diagnostics} else "silent"
                 gain = tests[-1]["chi2_bkg"] - tests[-1]["chi2_full"]
                 out.append(f"{mode} {verdict} (gain {gain:.0f}, {tests[-1]['n_added']} added)")
