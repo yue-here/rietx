@@ -1104,8 +1104,8 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
   - *Routed by the check.* Call (3) lets the warning `RIGID_BODY_MISFIT` fire where it could not
     before, and Yue holds warnings that fire on a tuned threshold (`docs/rulings.md`, 2026-11-16).
     The counter-reading: no threshold moves, no suite case fires, and only a caller who asks for
-    the check meets it. The shift lead decides whether it goes to him before the merge. *It settled the call, in this log's other entry of
-    this date.*
+    the check meets it. The shift lead decides whether it goes to him before the merge.
+    *Settled by Claude on 2026-12-23, not ruled by Yue:* § Inherited has the call.
   - *Synced with main in a stack's merge commit.* `report-thresholds` lands as 1.22. The held-azimuth
     test leaves the moment of its nuclear start undecided (`vary=None`), since a row set to refine must
     now be freed by some stage (WP-2341).
