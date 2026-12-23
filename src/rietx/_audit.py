@@ -5960,7 +5960,35 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.reduce.CELL_EQUALITY_CHI2", "constant", value=16.8119),
     Row("rietx.indexing.reduce.CELL_EQUALITY_RELATIVE", "constant", value=0.005),
     Row("rietx.indexing.reduce.CELL_PINV_RCOND", "constant", value=1e-15),
-    Row("rietx.indexing.reduce.NIGGLI_EPS_RELATIVE", "constant", value=1e-05),
+    Row("rietx.indexing.reduce.NIGGLI_EPS_RELATIVE", "constant", tier=2,
+        evidence=("Grosse-Kunstleve, Sauter & Adams (2004), Acta Cryst. A60, 1-6: § 3 eq. (3), ε "
+                  "= ε_relative·V^(1/3), 'a practical value is' 1e-5; § 5, their Test 3 (a "
+                  "Niggli cell re-set by a unimodular matrix reduces to the same cell) fails at "
+                  "1e-10 on matrices with elements near 50 and passes from 1e-6, on cctbx's "
+                  "implementation.  Three uses read the constant.  (1) reduce_cell's Niggli "
+                  "comparisons and (2) the predicate that checks its result, at one ε as § 3 "
+                  "asks: the paper's value and its test (§ 3 exempts the sign tests of steps "
+                  "A5-A7; whether gemmi does is not checked).  (3) crystallography.setting rule "
+                  "3: (a) is reduce_cell; the monoclinic step ties of (b) and the orthorhombic "
+                  "ordering ties of (c) are rietx's own reuse, which the paper does not test.  "
+                  "Measured on main ad636eb40 at 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-9 and 1e-10, "
+                  "on 507 synthetic cells with a tie condition offset by 0 to 1e-2·V^(1/3) Å² "
+                  "and 1824 distinct cells read from CIFs, each re-set by 8 matrices, same "
+                  "answer within 1e-4 (Å, °); test_niggli_reduction_is_unimodular_invariant "
+                  "holds the property in the suite.  On matrices with elements up to 100 the "
+                  "Niggli test fails on 31, 19, 1, 2, 4, 30, 70 synthetic and 83, 13, 0, 0, 5, "
+                  "91, 217 read cells in that order of value (Linux x86-64); at 1e-5 every "
+                  "output meets the Niggli conditions; macOS arm64 agrees on every matrix at "
+                  "1e-5 and 1e-6 and differs at 1e-4 and from 1e-7 down.  The monoclinic steps "
+                  "fail on 7, 3, 0, 0, 0, 0, 0 of 143 synthetic cells there.  An orthorhombic "
+                  "tie inside ε keeps the stated order and moves a length by under ε/2a (6e-6 Å "
+                  "in a 5 × 6 × 7 Å cell at 1e-5), below what that test resolves.  Past elements "
+                  "of 100 the six numbers of a re-set cell can sit several ε from its lattice "
+                  "(19 ε measured at 279) and results differ by machine at every value: at 1e-5, "
+                  "of 603 such re-set read cells, 11 (Linux) and 16 (macOS) come back different, "
+                  "1 and 5 of them breaking a Niggli condition, the macOS five as cells of "
+                  "thousands of Å.  Cell geometry only; untested beyond those cells."),
+        value=1e-05),
     Row("rietx.indexing.reduce.SELLING_GATE_RELATIVE", "constant", value=0.05),
     Row("rietx.indexing.reduce.SELLING_GATE_SIGMAS", "constant", value=5.125289625962615),
     Row("rietx.indexing.reduce._SELLING_DEPTH", "constant", value=(1, 2)),
@@ -10710,8 +10738,9 @@ ROWS: tuple[Row, ...] = (
                   "cell; orthorhombic a ≤ b ≤ c over the affine normaliser, Burzlaff & Zimmermann "
                   "1980); the monoclinic glide and C groups' best cell for cell choice 1, Parthé & "
                   "Gelato (1985) Acta Cryst. A41, 142, Table 1 p. 146 and Figs. 3(a), 4(a), "
-                  "page-verified; its ε is indexing.reduce.NIGGLI_EPS_RELATIVE, Grosse-Kunstleve et "
-                  "al. 2004; False stops at rule 2")),
+                  "page-verified; its ε is indexing.reduce.NIGGLI_EPS_RELATIVE (Grosse-Kunstleve et "
+                  "al. 2004 tested it for the Niggli reduction; the monoclinic step ties and the "
+                  "orthorhombic ordering ties are rietx's reuse); False stops at rule 2")),
     # suggestion: 197
     Row("ABSORPTION_ESTIMATE_UNAVAILABLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the field that takes the value by hand, and the one "
@@ -11804,7 +11833,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.reduce.CELL_EQUALITY_CHI2",
     "rietx.indexing.reduce.CELL_EQUALITY_RELATIVE",
     "rietx.indexing.reduce.CELL_PINV_RCOND",
-    "rietx.indexing.reduce.NIGGLI_EPS_RELATIVE",
     "rietx.indexing.reduce.SELLING_GATE_RELATIVE",
     "rietx.indexing.reduce.SELLING_GATE_SIGMAS",
     "rietx.indexing.reduce._SELLING_DEPTH",
