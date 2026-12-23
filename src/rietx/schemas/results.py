@@ -315,6 +315,28 @@ class Statistics(Base):
     identifiability_clause: str | None = None
 
 
+class DataSupportShell(Base):
+    """One shell of :attr:`DataSupport.shells`: the measured reflections
+    between two d limits, and their share of the overlap-corrected count
+    (WP-2344).
+
+    ``d_res_low`` and ``d_res_high`` are the largest and smallest d of the
+    reflections in the shell, in Å, named as the IUCr core dictionary's
+    ``_reflns_shell`` category names them.  ``n_unique_reflections`` counts
+    them, as :attr:`DataSupport.n_unique_reflections` counts the whole
+    pattern.  ``n_effective_observations`` sums their Altomare et al. (1995)
+    fractions, so the shells' values add to
+    :attr:`DataSupport.n_effective_observations`, and the ratio of the two
+    counts is the shell's mean fraction: 1 where every reflection stands
+    alone, falling as overlap sets in.
+    """
+
+    d_res_low: float
+    d_res_high: float
+    n_unique_reflections: int
+    n_effective_observations: float
+
+
 class DataSupport(Base):
     """How many observations the pattern actually holds (WP-1071).
 
@@ -380,6 +402,18 @@ class DataSupport(Base):
     about anything.  **The effective ratio is the one the paper's band is
     about**; the raw one is its upper bound, and the two are reported together
     because their *gap* is the pattern's overlap.
+
+    ``shells`` says where in d that gap opens (WP-2344).  The measured
+    reflections, sorted by d, are cut into
+    :data:`~rietx.optimize.statistics._DATA_SUPPORT_SHELLS` shells of equal
+    count, largest d first, each a :class:`DataSupportShell` carrying both
+    counts.  A shell whose two counts agree holds reflections that stand
+    alone; the effective count falls behind as overlap sets in.  The fraction
+    compares intensities, so a weak reflection beside a much stronger one
+    lowers its shell too, and an exact coincidence (a cubic cell's
+    (300)/(221)) lowers it however sharp the peaks are.  It names no single
+    d and cuts no data: which shells a solve or an extraction should trust is
+    the reader's call.  ``None`` where ``n_effective_observations`` is.
     """
 
     n_unique_reflections: int
@@ -387,6 +421,7 @@ class DataSupport(Base):
     n_structural_parameters: int
     observations_per_parameter: float | None = None
     effective_observations_per_parameter: float | None = None
+    shells: list[DataSupportShell] | None = None
 
 
 class CorrelationPair(Base):
@@ -852,7 +887,7 @@ class PhaseTexture(Base):
 
     Written by ``refine._phase_texture``, one row per phase that carries a
     texture block in Rietveld mode.  Empty otherwise, and empty for a joint
-    fit, whose shared coefficients meet each pattern at its own ψ.
+    fit, which does not compute the indices per pattern.
     """
 
     name: str                         # matches Phase.name
@@ -1415,6 +1450,54 @@ class MomentAngleTest(Base):
     #: what the statistic was read across.
     stationary_at: dict[str, float] = Field(default_factory=dict)
     half_widths: dict[str, float] = Field(default_factory=dict)
+    #: on a round that passed, the flat-rotation check of each three-DOF site
+    #: its angles move that has a flat rotation axis (#1576 Q6): ``[]`` where
+    #: none has one, ``None`` where the check did not run (a round that
+    #: failed, a joint fit, a result stored before the field).
+    flat_rotation: list[FlatRotationCheck] | None = None
+
+
+class FlatRotationCheck(Base):
+    """Whether a passing stationary-angle round reached its point along a
+    rotation the pattern cannot see (#1576 Q6).
+
+    A uniaxial powder cannot see a rotation of the moment about its unique
+    axis (Shirane, G., 1959, *Acta Cryst.* **12**, 282).  The flat-moment hold turns the moment onto that
+    axis's meridian and holds the azimuth, so the polar angle then measures
+    the angle to the axis.  Where the caller leaves the rotation free
+    instead (the azimuth held or turned off by the caller, absent from the
+    plan, or driven by a variable), a free angle can slide along it.  Its
+    column then vanishes where the slide is tangent to the cone about the
+    axis, and the test reads that point as a direction the pattern is even
+    about, which it is not.
+
+    Read at the round's stationary point, the other parameters at the fit's
+    values.  ``axis`` is the hold's own probe of the site
+    (``refine._flat_rotation_axis``), in crystal-axis components.
+    ``sin_psi`` is |u × s|, how far that rotation moves the unit direction
+    s.  ``overlap`` is the length of the rotation's unit tangent projected on
+    the span of the free columns' own tangents, each read off the column's
+    coefficients on the site's two angles (``ParameterTable.local_jacobian``),
+    so a variable counts and one driving both angles counts once: 1 when the
+    rotation lies in that span, 0 when the free angles are orthogonal to it,
+    as the hold's turn makes them.  ``fired`` is ``sin_psi`` above
+    ``refine.FLAT_ROTATION_MOVE_FLOOR`` with ``overlap`` within
+    ``refine.FLAT_ROTATION_SPAN_TOL`` of 1.
+
+    ``angles`` maps the site's polar and azimuth paths to the free column
+    that moves each, or ``None`` where none does, so a reader can name what
+    left the rotation free.
+    """
+
+    site: str
+    axis: list[float]
+    sin_psi: float
+    overlap: float
+    angles: dict[str, str | None] = Field(default_factory=dict)
+    fired: bool
+
+
+MomentAngleTest.model_rebuild()
 
 
 def _fold_renamed(value: Any, old: str, new: str) -> Any:
@@ -1969,14 +2052,16 @@ class PatternResult(Base):
     label: str = ""
     weight: float = 1.0
     statistics: Statistics
-    #: Degrees 2θ: a joint fit refuses a bank, so every pattern is angular.
-    #: The flight-time abscissa arrives with the joint bank fit (T-5), the
-    #: first writer it would have (#1548 review, item 15).
-    two_theta: list[float] = Field(default_factory=list)
+    #: This pattern's abscissa — the axis rules are :class:`PatternData`'s.  Exactly one of
+    #: the two is set on a pattern that carries a curve at all.
+    two_theta: list[float] | None = None
+    tof: list[float] | None = None
     y_obs: list[float] = Field(default_factory=list)
     y_calc: list[float] = Field(default_factory=list)
     y_background: list[float] = Field(default_factory=list)
     sigma: list[float] = Field(default_factory=list)
+    #: Reflection tick positions per phase, **on this pattern's own axis** —
+    #: deg 2θ where :attr:`two_theta` is set, µs where :attr:`tof` is.
     ticks: dict[str, list[float]] = Field(default_factory=dict)
     #: Which reflection each of those ticks is, index for index, as the orbit
     #: representative ``h k l`` (WP-1438).  A **companion**, not a change of
@@ -2009,6 +2094,25 @@ class PatternResult(Base):
     #: result written before the field existed.
     sigma_rule: SigmaRule | None = None
     diagnostics: list[Diagnostic] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _at_most_one_abscissa(self) -> "PatternResult":
+        return _refuse_two_abscissae(self)
+
+    @property
+    def axis(self) -> AxisKind | None:
+        """``"two_theta"``, ``"tof"``, or ``None`` — see :func:`_axis_of`."""
+        return _axis_of(self)
+
+    @property
+    def axis_unit(self) -> str | None:
+        """The unit :attr:`axis` is measured in, for a label or a message."""
+        a = _axis_of(self)
+        return None if a is None else AXIS_UNITS[a]
+
+    def x(self) -> np.ndarray:
+        """This pattern's abscissa, whichever it is — see :func:`_x_of`."""
+        return _x_of(self)
 
 
 # ----------------------------------------------------------------------
@@ -2125,9 +2229,15 @@ def _bears_on(path: str, globs: tuple[str, ...]) -> bool:
     an object holding one: ``phases.0.atoms.0`` is the whole site, so a glob
     over its coordinates matches it once cut to the path's own depth.  A
     ``vars.`` name bears on every purpose, because which paths it drives is
-    a fact of the table, not of the record (WP-1342's blind spot)."""
+    a fact of the table, not of the record (WP-1342's blind spot).  A bare
+    ``pattern.{h}`` names one pattern of a joint fit as a whole (a bank
+    whose misfit or σ is suspect), and every shared number is fitted to its
+    points, so it bears on every purpose too: read as no path at all, it
+    read ``info`` under each (#2018)."""
     from fnmatch import fnmatchcase
 
+    if re.fullmatch(r"pattern\.\d+", path):
+        return True
     if path.startswith("pattern."):
         path = path.split(".", 2)[2] if path.count(".") >= 2 else path
     if path.startswith("vars."):
@@ -2371,6 +2481,14 @@ def _one_line(row: DiagnosticRow, deliverable: str | None) -> str:
     return f"info: {head}"
 
 
+def _refused_text(words: list[str | None]) -> str:
+    """The header's clause counting the ``levels=`` words refused on an error,
+    or nothing.  :class:`rietx.DiagnosticsSummary` prints it too."""
+    counts = [(words.count(w), w) for w in ("allow", "warn")]
+    said = " and ".join(f"{n} {w}" for n, w in counts if n)
+    return f"; {said} refused: an error stays an error" if said else ""
+
+
 def _diagnostic_header(rows: list[DiagnosticRow], deliverable: str | None) -> str:
     n_errors = sum(r.level == "error" for r in rows)
     n_set = sum(r.override is not None for r in rows)
@@ -2379,10 +2497,7 @@ def _diagnostic_header(rows: list[DiagnosticRow], deliverable: str | None) -> st
     by_caller = f"; {n_set} set by levels=" if n_set else ""
     # a word the view refused, so an `allow` on an error is never ignored in
     # silence (ruled 2026-10-24, clause 4)
-    refused = [sum(r.refused == w for r in rows) for w in ("allow", "warn")]
-    if any(refused):
-        words = " and ".join(f"{n} {w}" for n, w in zip(refused, ("allow", "warn")) if n)
-        by_caller += f"; {words} refused: an error stays an error"
+    by_caller += _refused_text([r.refused for r in rows])
     if deliverable is None:
         shown = ("none is printed in full" if not n_errors else
                  "only the error is printed in full" if n_errors == 1 else
@@ -3190,7 +3305,8 @@ class RefinementResult(Base):
         in ``parameters``, ``instrument_at_defaults`` and the background
         screen alike.  A shared row
         keeps the joint result's value, which for a WP-1131 size term is the
-        coefficient at pattern 0's wavelength.  A negative ``h`` counts from
+        shared column: a bank's K/L in Å⁻¹ when a bank is listed, otherwise
+        the coefficient at pattern 0's wavelength.  A negative ``h`` counts from
         the end, as list indexing does.
 
         The view's ``diagnostics`` are pattern ``h``'s own, then the
@@ -3220,12 +3336,17 @@ class RefinementResult(Base):
         # the joint solve's convergence figure belongs to the stages the view
         # keeps, so it travels with them (WP-1341)
         view.statistics.max_shift_over_esd = self.statistics.max_shift_over_esd
-        # The slice's own abscissa.  A pattern is angular until the joint
-        # bank fit (T-5) writes a flight time; ``tof`` is cleared so a view of
-        # a joint result never keeps one, and an empty pattern reads as no
-        # curve, as a single fit's result does.
+        # The slice's own abscissa — both fields, so a joint fit over banks of
+        # different kinds cannot hand pattern h the previous one's axis.
+        # Cleared before either is written, because this model validates on
+        # assignment and refuses both at once: writing the new axis over a view
+        # still holding the old one would raise on exactly the mixed case.
+        view.two_theta = None
         view.tof = None
-        view.two_theta = list(hr.two_theta) or None
+        if hr.two_theta is not None:
+            view.two_theta = list(hr.two_theta)
+        if hr.tof is not None:
+            view.tof = list(hr.tof)
         view.y_obs = list(hr.y_obs)
         view.y_calc = list(hr.y_calc)
         view.y_background = list(hr.y_background)

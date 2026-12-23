@@ -369,6 +369,8 @@ class Project:
             ref_doc.options["bank"] = chosen_bank
         if chosen_scan is not None:
             ref_doc.options["scan"] = chosen_scan
+        if ref_doc.reader == "fullprof_ins0" and ref_doc.has_sigma:
+            _adopt_ins0_exclusions(doc, ref_doc, data)
         data.excluded_regions = [tuple(r) for r in doc.excluded_regions]
 
         history_path = root / doc.history_file
@@ -635,6 +637,27 @@ def _pre_1952_gsas_fingerprint(reader: str, data: PatternData) -> str | None:
     keep = ~bad
     return fingerprint(np.asarray(data.x())[keep],
                        np.asarray(data.intensity, dtype=np.float64)[keep])
+
+
+def _adopt_ins0_exclusions(doc: ProjectDoc, ref: DataRef, data: PatternData) -> None:
+    """Bring a project 1.14.0 made over a FullProf ``Ins = 0`` file up to date.
+
+    That reader returned σ = √y, with σ = 0 keeping a count of zero or below
+    out of the fit.  It now returns no σ and excludes those counts by region
+    (WP-2337), and the fallback would weight them at σ = 1.  So the reader's
+    regions join the project's, and its ``PATTERN_ZERO_WEIGHT_EXCLUDED`` in
+    :attr:`Project.data_diagnostics` says which.  ``has_sigma`` is the key: only the
+    old reader recorded one, and clearing it means a region removed after the
+    next save stays removed.  In memory until that save, as the bank is.
+
+    A project that asked for ``nonpositive_sigma="poisson"`` fits those counts
+    at σ = 1 on purpose, which the fallback still does, so it gains no region.
+    """
+    if ref.options.pop("nonpositive_sigma", None) != "poisson":
+        have = [tuple(r) for r in doc.excluded_regions]
+        doc.excluded_regions = have + [r for r in data.excluded_regions
+                                       if tuple(r) not in have]
+    ref.has_sigma = False
 
 
 def _reader_options(ref: DataRef) -> dict[str, str]:

@@ -330,6 +330,58 @@ def test_a_project_on_a_gsas_file_from_before_wp_1952_still_opens(
     assert reopened.data.in_range_mask().sum() == len(tt) - 2
 
 
+def _ins0_project_from_1_14(tmp_path, factory, pattern, options):
+    """A project over an ``Ins = 0`` file whose last two counts are 0, with the
+    reference and the regions 1.14.0 recorded: σ present, no region."""
+    tt, y = np.asarray(pattern.two_theta), np.round(pattern.intensity)
+    y[-2:] = 0.0
+    path = factory.mktemp("ins0") / "a.dat"
+    path.write_text("! INSTRM_0\n"
+                    f" {tt[0]:.6f} {tt[1] - tt[0]:.6f} {tt[-1]:.6f}\n"
+                    + "\n".join(f"{v:.0f}" for v in y) + "\n", encoding="utf-8")
+    project = _create(tmp_path / "s.rex", path)
+    assert not project.data_ref.has_sigma and len(project.doc.excluded_regions) == 1
+    doc_path = project.path / PROJECT_JSON
+    raw = json.loads(doc_path.read_text(encoding="utf-8"))
+    raw["patterns"][0].update(has_sigma=True, options=options)
+    raw["excluded_regions"] = []
+    doc_path.write_text(json.dumps(raw), encoding="utf-8")
+    return project.path, len(tt)
+
+
+def test_an_ins0_project_from_1_14_gains_the_reader_s_regions_once(
+        tmp_path, tmp_path_factory, pattern):
+    """WP-2337: 1.14.0 kept a count of zero out by σ = 0 and recorded no region.
+    The reader now returns no σ, so on opening, the region joins the project,
+    or the fallback would fit those zeros at σ = 1.  Nothing is written until
+    a save, and a region removed after it stays removed."""
+    path, n = _ins0_project_from_1_14(tmp_path, tmp_path_factory, pattern, {})
+    before = (path / PROJECT_JSON).read_bytes()
+
+    opened = rx.Project.open(path)
+    assert opened.data.in_range_mask().sum() == n - 2
+    assert len(opened.doc.excluded_regions) == 1
+    assert not opened.data_ref.has_sigma
+    assert "PATTERN_ZERO_WEIGHT_EXCLUDED" in {
+        d.code for d in opened.data_diagnostics}
+    assert (path / PROJECT_JSON).read_bytes() == before
+
+    opened.set_excluded_regions([])
+    opened.save()
+    assert rx.Project.open(path).data.in_range_mask().sum() == n
+
+
+def test_an_ins0_project_that_asked_for_poisson_weights_keeps_its_zeros(
+        tmp_path, tmp_path_factory, pattern):
+    """``nonpositive_sigma="poisson"`` under 1.14.0 fitted the zeros at σ = 1,
+    which the fallback still does, so no region is added (WP-2337)."""
+    path, n = _ins0_project_from_1_14(tmp_path, tmp_path_factory, pattern,
+                                      {"nonpositive_sigma": "poisson"})
+    opened = rx.Project.open(path)
+    assert opened.doc.excluded_regions == []
+    assert opened.data.in_range_mask().sum() == n
+
+
 def test_history_recorded_against_another_pattern_is_refused(
         tmp_path, tmp_path_factory, pattern):
     """A container may not silently rebind a tree to different data.

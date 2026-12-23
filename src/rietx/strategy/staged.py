@@ -2104,7 +2104,8 @@ def stephens_clamp_share(model, ip: int, table, bad) -> float | None:
     and every angle-dependent correction left out: m·|F|² in Rietveld mode,
     the same I_calc :meth:`~rietx.model.forward.CompiledModel.structure_intensity_partition`
     returns, and the extracted per-hkl intensity (``hkl_intensity``) under Le
-    Bail and Pawley, where no structure factor exists.  Summed over the
+    Bail and Pawley, where no structure factor exists.  By the phase's mode,
+    since a Pawley phase can stand beside Rietveld ones.  Summed over the
     reflections whose frozen window reaches the fitted data, so a reflection
     the pattern does not show weighs nothing.
 
@@ -2117,7 +2118,7 @@ def stephens_clamp_share(model, ip: int, table, bad) -> float | None:
 
     cp = model.phases[ip]
     on = (np.asarray(cp.win[..., 1]) > np.asarray(cp.win[..., 0])).any(axis=0)
-    if model.mode == "rietveld":
+    if cp.mode == "rietveld":
         values = table.decode(table.x0())
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
