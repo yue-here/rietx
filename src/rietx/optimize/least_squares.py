@@ -5082,56 +5082,11 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     # esds from the *full* augmented covariance (table ↔ intensity correlation
     # feeds the table esds too), then split: table columns stay in the outcome,
     # the intensity tail lands on the model's Pawley block.
-    stderr = corr = stderr_full = discards = subspace = face_ratios = None
-    covariance_error = esd_inflation = None
-    moment_angle_tests = None
+    unc = Uncertainties()
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
-        # a moment angle at a direction the pattern is even about leaves the
-        # covariance, and only the covariance (WP-1929)
-        moment_angle_tests, stationary = stationary_angle_test(
-            probe, res.x, res.jac, model.n_points, table.free_paths,
-            _column_entries([table], [np.arange(n_table)], len(res.x)),
-            len(res.x), angle_block=_analytic_angle_block(model, table))
-        if stationary:
-            # the test's own flat-rotation guard (#1576 Q6): a record only,
-            # read here because only here are the table and its free columns
-            # the ones the test ran on.  Imported late: refine imports this
-            # module, and the guard is the flat-moment hold's own probe.
-            from ..refine import _flat_rotation_checks
-            moment_angle_tests = _flat_rotation_checks(
-                model, table, res.x, moment_angle_tests)
-        (stderr_full, corr_full, esd_inflation, covariance_error,
-         discards, subspace) = _guarded_covariance(
-            _without_columns(res.jac, stationary), res.fun, len(res.x),
-            n_data=model.n_points)
-        if stderr_full is not None:
-            # an S esd the tangent's floor sets is absent, marked as a
-            # discarded column's is (ruled 2026-12-02, WP-2317 R11)
-            face_ratios = _face_esd_ratios(model, table, face_jacobian, res.x, res.fun,
-                                           stationary, stderr_full, backend=backend)
-            col = {p: i for i, p in enumerate(table.free_paths)}
-            absent = [col[p] for p, r in (face_ratios or {}).items()
-                      if floor_sets_esd(r)]
-            if absent:
-                stderr_full = np.array(stderr_full, dtype=np.float64)
-                stderr_full[absent] = np.inf
-                if subspace is not None:
-                    kept = np.array(subspace.stderr, dtype=np.float64)
-                    kept[absent] = np.inf
-                    subspace = DiscardedSubspace(subspace.lost, kept)
-    if stderr_full is not None:
-        if model.pawley is not None:
-            model.pawley.stderr = stderr_full[n_table:]
-            model.pawley.group_sum_stderr = _group_sum_stderr(
-                model.pawley, n_table + np.arange(model.pawley.n), stderr_full,
-                corr_full, subspace)
-        stderr, corr = stderr_full[:n_table], corr_full[:n_table, :n_table]
-        if subspace is not None:
-            subspace = subspace.take(slice(0, n_table))
-    esd_curve = None
-    if background_esd and model.pawley is not None and stderr_full is not None:
-        esd_curve = _data_background_esd(
-            model, table, res.x, _without_columns(res.jac, stationary), res.fun)
+        unc = measure_uncertainties(model, table, res.x, res.jac, res.fun,
+                                    probe=probe, face_jacobian=face_jacobian,
+                                    backend=backend, background_esd=background_esd)
     if model.pawley is not None:
         # pin the final refined intensities into the per-phase buffers (the last
         # residual eval is not guaranteed to sit exactly at the solution)
@@ -5143,24 +5098,119 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     if cos_table is not None:
         cos_table = cos_table[:n_table]
     return LSQOutcome(res.x[:n_table], cost0, float(res.cost), int(res.nfev), status,
-                      jac_table, stderr, corr, n_aux=n_aux, solver=solver,
+                      jac_table, unc.stderr, unc.correlation, n_aux=n_aux, solver=solver,
                       residual_cosine=cos_table,
                       active_bounds=_active_bounds(res, n_table),
                       n_constraint_truncations=n_truncated,
                       truncated_by=truncated_by,
                       max_shift_over_esd=_final_shift_over_esd(
-                          table, _final_step(tracker, res), stderr_full, corr,
-                          n_table),
+                          table, _final_step(tracker, res), unc.stderr_full,
+                          unc.correlation, n_table),
                       termination=termination, shift_over_esd=shift_reading,
                       n_degenerate_cell_probes=cell_guard.n_degenerate,
                       n_lapack_fallbacks=lapack.retries() - lapack_start,
-                      covariance_error=covariance_error,
-                      discarded=discards,
-                      discarded_subspace=subspace,
-                      esd_inflation=esd_inflation,
-                      moment_angle_tests=moment_angle_tests,
-                      face_esd_ratios=face_ratios,
-                      background_esd=esd_curve)
+                      covariance_error=unc.covariance_error,
+                      discarded=unc.discards,
+                      discarded_subspace=unc.subspace,
+                      esd_inflation=unc.esd_inflation,
+                      moment_angle_tests=unc.moment_angle_tests,
+                      face_esd_ratios=unc.face_ratios,
+                      background_esd=unc.background_esd)
+
+
+@dataclass
+class Uncertainties:
+    """What :func:`measure_uncertainties` reads off one Jacobian.
+
+    Every field is ``None`` where nothing was measured, and each carries the
+    contract of the :class:`LSQOutcome` field it is handed to.
+    """
+
+    #: the table columns' esds, ``inf`` where a column measured nothing
+    stderr: np.ndarray | None = None
+    correlation: np.ndarray | None = None
+    #: the whole vector's esds, a Pawley block's intensities last
+    stderr_full: np.ndarray | None = None
+    esd_inflation: float | None = None
+    covariance_error: str | None = None
+    discards: tuple[int, np.ndarray] | None = None
+    subspace: DiscardedSubspace | None = None
+    moment_angle_tests: list[MomentAngleTest] | None = None
+    face_ratios: dict[str, float] | None = None
+    background_esd: np.ndarray | None = None
+
+
+def measure_uncertainties(model: CompiledModel, table: ParameterTable,
+                          x: np.ndarray, jac, fun: np.ndarray, *,
+                          probe, face_jacobian, backend: str = "numpy",
+                          background_esd: bool = True) -> Uncertainties:
+    """The esds and the covariance at ``x``, from the Jacobian and residual there.
+
+    The one reading of a covariance for a single pattern: a solve calls it at
+    its answer, and :mod:`rietx.optimize.step_covariance` at a history step's
+    stored values.  ``x`` is the whole vector, a Pawley block's intensities
+    after the table's columns, and those intensities' esds are written on
+    ``model.pawley``.  ``probe`` is the residual closure the stationary-angle
+    test evaluates and ``face_jacobian`` the Jacobian the strain-face test
+    takes once more; neither is called on a model with no free moment angle
+    and no free Stephens block.
+    """
+    n_table = len(table.free_paths)
+    # a moment angle at a direction the pattern is even about leaves the
+    # covariance, and only the covariance (WP-1929)
+    moment_angle_tests, stationary = stationary_angle_test(
+        probe, x, jac, model.n_points, table.free_paths,
+        _column_entries([table], [np.arange(n_table)], len(x)),
+        len(x), angle_block=_analytic_angle_block(model, table))
+    if stationary:
+        # the test's own flat-rotation guard (#1576 Q6): a record only,
+        # read here because only here are the table and its free columns
+        # the ones the test ran on.  Imported late: refine imports this
+        # module, and the guard is the flat-moment hold's own probe.
+        from ..refine import _flat_rotation_checks
+        moment_angle_tests = _flat_rotation_checks(model, table, x, moment_angle_tests)
+    held_out = _without_columns(jac, stationary)
+    (stderr_full, corr_full, esd_inflation, covariance_error,
+     discards, subspace) = _guarded_covariance(held_out, fun, len(x),
+                                               n_data=model.n_points)
+    if stderr_full is None:
+        return Uncertainties(covariance_error=covariance_error,
+                             moment_angle_tests=moment_angle_tests)
+    # an S esd the tangent's floor sets is absent, marked as a
+    # discarded column's is (ruled 2026-12-02, WP-2317 R11)
+    face_ratios = _face_esd_ratios(model, table, face_jacobian, x, fun,
+                                   stationary, stderr_full, backend=backend)
+    col = {p: i for i, p in enumerate(table.free_paths)}
+    absent = [col[p] for p, r in (face_ratios or {}).items() if floor_sets_esd(r)]
+    if absent:
+        stderr_full, subspace = without_esd(stderr_full, subspace, absent)
+    if model.pawley is not None:
+        model.pawley.stderr = stderr_full[n_table:]
+        model.pawley.group_sum_stderr = _group_sum_stderr(
+            model.pawley, n_table + np.arange(model.pawley.n), stderr_full,
+            corr_full, subspace)
+    curve = None
+    if background_esd and model.pawley is not None:
+        curve = _data_background_esd(model, table, x, held_out, fun)
+    return Uncertainties(
+        stderr=stderr_full[:n_table], correlation=corr_full[:n_table, :n_table],
+        stderr_full=stderr_full, esd_inflation=esd_inflation, discards=discards,
+        subspace=None if subspace is None else subspace.take(slice(0, n_table)),
+        moment_angle_tests=moment_angle_tests, face_ratios=face_ratios,
+        background_esd=curve)
+
+
+def without_esd(stderr: np.ndarray, subspace: DiscardedSubspace | None,
+                columns: list[int]) -> tuple[np.ndarray, DiscardedSubspace | None]:
+    """``stderr`` and ``subspace`` with ``columns`` marked as measuring nothing,
+    the mark every consumer reads as an absent esd (WP-2219)."""
+    stderr = np.array(stderr, dtype=np.float64)
+    stderr[columns] = np.inf
+    if subspace is not None:
+        kept = np.array(subspace.stderr, dtype=np.float64)
+        kept[columns] = np.inf
+        subspace = DiscardedSubspace(subspace.lost, kept)
+    return stderr, subspace
 
 
 def _data_background_esd(model, table, theta, jac, fun) -> np.ndarray | None:

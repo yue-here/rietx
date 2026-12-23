@@ -189,7 +189,8 @@ drop.
 A derived esd is absent rather than zero whenever that form cannot be evaluated
 honestly. Four cases qualify:
 
-* no covariance at all (an evaluate-only pass, a replayed history node);
+* no covariance at all (an evaluate-only pass, a history node replayed by
+  `rietx.replay`; the GUI computes a node's covariance again when it moves there);
 * no free parameter the quantity depends on;
 * a $g^\top \mathrm{Cov}\, g$ that reaches zero by cancellation, detected as a
   variance below {{ VARIANCE_CANCELLATION_FLOOR }} of its own form's absolute
