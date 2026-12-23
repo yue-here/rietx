@@ -239,25 +239,17 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 | `Identifiability.top_correlations` | the pairs with the largest \|ρ\|, each a `CorrelationPair`, worst first | which two refined parameters moved together |
 | `Identifiability.soft_modes` | the softest directions of the scale-normalised normal matrix, each a `SoftMode` | the same problem where it involves three parameters or more, which no pairwise list can show |
 | `Identifiability.exchangeability` | one `ExchangeRow` per held parameter screened | whether a parameter you held could have been absorbed by the ones you refined |
-| `Identifiability.correlation` | the whole correlation matrix (a `CorrelationMatrix`), or `None` | every ρ |
+| `Identifiability.correlation` | the [whole matrix](exports.md#the-correlation-matrix) | every pair |
 
 | Field | Is |
 |---|---|
 | `CorrelationPair.path_a`, `CorrelationPair.path_b` | the two dot-paths |
 | `CorrelationPair.rho` | their signed correlation, from the final Jacobian the `HIGH_CORRELATION` check read, so the two always agree |
-| `CorrelationMatrix.paths` | the free parameters' dot-paths, in table order |
-| `CorrelationMatrix.lower` | the lower triangle with the diagonal, packed row by row (ρ(0,0), ρ(1,0), ρ(1,1), …); `None` is an undetermined pair |
 | `SoftMode.eigenvalue` | an eigenvalue of ĴᵀĴ with every column normalised to unit length, so it is dimensionless; for a single pair with correlation ρ it is 1 − \|ρ\|, and 0 is exact degeneracy |
 | `SoftMode.loadings` | dot-path → component of the unit eigenvector, kept above 0.1 and signed so the largest is positive |
 | `ExchangeRow.held` | the held parameter's dot-path |
 | `ExchangeRow.r2` | the block projection R² of its column onto the span of the free ones, evaluated at the converged values with the candidate freed on a copy of the vary set and never refined |
 | `ExchangeRow.partners` | dot-path → signed loading of the reconstruction, kept above 0.05: which fitted values absorb the held parameter's signature |
-
-`CorrelationMatrix.matrix` unpacks the triangle into the P × P array (NaN for an undetermined pair), `CorrelationMatrix.rho` reads one pair by dot-path and `CorrelationMatrix.from_square` packs a square array.
-`top_correlations` is cut from it, and history nodes do not carry it (45 150 numbers at 300 parameters).
-`Refinement.write_correlation_table` writes it out.
-A joint fit carries the joint solve's matrix, and `exchangeability` is empty.
-`RefinementResult.for_pattern` gives each view the block over its own and the shared rows; `rho` reads a pair outside the view from the joint matrix, and raises `KeyError` for a path outside it.
 
 The two absorption tables partition the declared extra components by kind.
 A hump is in the background span and a declared sharp peak in its own.
@@ -276,7 +268,7 @@ Read `None` as "not measured here", never as "no degeneracy".
 
 A joint fit screens each pattern's own rows.
 Its `Identifiability.background_absorption` keys carry a `pattern.<h>.` prefix, shared paths included, and `RefinementResult.for_pattern` hands one pattern's view its own rows without the prefix.
-A joint fit also runs the declared-peak screen per pattern, keyed `pattern.<h>.` like the background screen, and the correlation and soft-mode screens over the joint matrix, so `extra_peak_absorption`, `top_correlations` and `soft_modes` are filled there.
+A joint fit also runs the declared-peak screen per pattern, keyed the same way, and the correlation and soft-mode screens over the joint matrix.
 Only `exchangeability` stays empty, because its held-parameter scan re-compiles one model and a joint fit has one per pattern.
 
 ### Background component counts

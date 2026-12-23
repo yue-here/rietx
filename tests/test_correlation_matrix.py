@@ -186,6 +186,7 @@ def lab6_fit():
     return ref, result, seen[-1]
 
 
+@pytest.mark.xdist_group("correlation-lab6")
 def test_the_field_is_the_solvers_matrix_at_the_answer(lab6_fit):
     _, result, (free, solver_corr) = lab6_fit
     c = result.identifiability.correlation
@@ -196,6 +197,7 @@ def test_the_field_is_the_solvers_matrix_at_the_answer(lab6_fit):
     assert c == CorrelationMatrix.from_square(free, solver_corr)
 
 
+@pytest.mark.xdist_group("correlation-lab6")
 def test_every_pair_quoted_elsewhere_is_an_entry_bit_for_bit(lab6_fit):
     _, result, _ = lab6_fit
     c = result.identifiability.correlation
@@ -206,12 +208,14 @@ def test_every_pair_quoted_elsewhere_is_an_entry_bit_for_bit(lab6_fit):
             assert c.rho(*d.where) == d.value
 
 
+@pytest.mark.xdist_group("correlation-lab6")
 def test_the_matrix_survives_a_json_round_trip(lab6_fit):
     _, result, _ = lab6_fit
     back = RefinementResult.model_validate_json(result.model_dump_json())
     assert back.identifiability.correlation == result.identifiability.correlation
 
 
+@pytest.mark.xdist_group("correlation-lab6")
 def test_a_refinement_writes_its_matrix_in_one_call(lab6_fit, tmp_path):
     ref, result, _ = lab6_fit
     out = tmp_path / "rho.csv"

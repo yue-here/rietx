@@ -20,14 +20,34 @@ This page gives the four export writers, the calculated pattern and tick positio
 `write_refinement_cif` takes the result, the structure and the instrument, so take `structure` from `Refinement.fitted_structure`, which holds the refined values and their esds.
 A table's suffix `.tsv` or `.tab` makes it tab-separated.
 
-The correlation table is a labelled square: its first row is `path` followed by each dot-path, and each later row is a dot-path followed by its ρ against every other.
-Both halves and the unit diagonal are written, so a spreadsheet reads it as it stands.
-An empty cell is a pair the data does not determine, never a zero.
-`rietx.io.exporters.write_correlation_table` takes a result or its `Identifiability.correlation`, and refuses a result that carries none ([Identifiability](result.md#identifiability)).
-`rietx.io.exporters.correlation_table_csv` returns the same text.
-
 `rietx.viz.html.write_html` writes the interactive page, and `RefinementResult.plot` writes the static figure.
 Both work on a base install.
+
+## The correlation matrix
+
+`Identifiability.correlation` holds the correlation ρ of every pair of free parameters at the answer, as a `CorrelationMatrix`.
+`Identifiability.top_correlations` is cut from it, and the [`HIGH_CORRELATION`](diagnostics-refinement.md#high_correlation) check reads it ([Identifiability](result.md#identifiability)).
+It is `None` where no correlation was formed: fewer than two free parameters, a covariance that could not be computed, or a replayed history node.
+
+| Name | Is |
+|---|---|
+| `CorrelationMatrix.paths` | the free parameters' dot-paths, in table order |
+| `CorrelationMatrix.lower` | the lower triangle with the diagonal, packed row by row, starting ρ(0,0), ρ(1,0), ρ(1,1) |
+| `CorrelationMatrix.matrix` | returns the P × P array |
+| `CorrelationMatrix.rho` | returns one pair's ρ from its two dot-paths, and raises `KeyError` for a path the matrix does not hold |
+| `CorrelationMatrix.from_square` | packs a P × P array over a list of dot-paths |
+
+A pair the data does not determine is `None` in `lower` and from `rho`, NaN in the array and an empty cell in the table, never a zero.
+The matrix is on the result only: a history node does not carry it, because 300 parameters make 45 150 numbers.
+
+A joint fit carries the matrix of the joint solve, with each pattern's own rows spelled `pattern.<h>.`.
+`RefinementResult.for_pattern` gives its view the block over that pattern's own rows and the shared ones, spelled as the view's `parameters` are.
+A pair with another pattern's own row is on the joint result's matrix, and so is any pair a diagnostic's `where` spells with `pattern.<h>.`.
+
+`rietx.io.exporters.write_correlation_table` takes a result or its matrix, and refuses a result that carries none.
+It writes a labelled square: the first row is `path` followed by each dot-path, and each later row is a dot-path followed by its ρ against every one.
+Both halves and the diagonal are written, so a spreadsheet reads it as it stands.
+`rietx.io.exporters.correlation_table_csv` returns the same text.
 
 ## The calculated pattern
 
