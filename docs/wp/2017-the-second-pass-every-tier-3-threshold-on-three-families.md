@@ -888,7 +888,7 @@ The far-from-data test had three faults that this PR brought in, and all three a
   - `LEBAIL_CONVERGED_REL`, `lebail_tol`, `LEBAIL_GAP_CYCLES`: the same reading, with new Rwp values.
   - `FLOOR_SEED_UM2`: reached for the first time (`2017-batch/group_n_um2.py`). SRM 660c's extinction ends at 0 with its esd the same to 1e-5 at ×10 and ÷10.
 - *Scripts repaired* so that they run on `main`: `group_d_2026-11-16.py`, `group_f.py`, `group_l.py`.
-- *Not run again:* groups E, G, I, J, L to P, and M. Their numbers are the November ones.
+- *Not run again:* groups E, G, I, J and L to P. Their numbers are the November ones.
 - *Next:* the maintainer's answers to the questions in the PR body. A test that keeps power in Pawley and Le Bail, and a series check for partial captures, would each be a change of behaviour and need their own PR.
 
 ### 2026-12-20 (2nd session) — group S read again; its rows stay with PR #1577
