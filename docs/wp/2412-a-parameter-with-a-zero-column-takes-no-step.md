@@ -39,7 +39,7 @@ information about its parameter, so no step along it is supported. No threshold 
 
 - [x] Measure the reach: on the acceptance protocols, which stages meet an exactly-zero free
       column, and which answers move when it takes no step. No default fit moves by more than
-      5e-5 plain esd. The 2026-12-23 entry has the table
+      0.007 plain esd. The 2026-12-23 entry has the table
 - [x] Take exactly-zero columns out of `_solve_step`, and read `_solve_constrained_step`,
       `_block_step` and the projected CG for the same case. The first covers the projected CG,
       which it calls. The other two needed the same rule, with one exception: a parameter that a
@@ -90,20 +90,23 @@ be long.
 *Measured* (Windows x86-64, `[dev]`, compiled tier on, rietx 1.15.0.dev0 at `94414e223`,
 whose solver arithmetic is the final one, three to four workers beside other sessions). Every solve in the acceptance files (indexing apart), the seed, start and
 window invariance files, `test_held_phase.py` and `test_planted_series.py` was recorded under both
-step solvers. A solve that meets no such column runs the same arithmetic as before.
+step solvers, and so was every fast-suite test that met one. A solve that meets no such column runs the same arithmetic as before.
 
 | Where a stage met one | Columns | Largest old step | Largest move in the answer |
 |---|---|---|---|
 | Acridine, first stage | a hump's position and width while its height is 0 | 8e-16 | none, to every digit |
 | Synthetic ramps with a phase that vanishes | that phase's cell | 2e-7 | 5e-5 plain esd |
+| Synthetic series with a phase that gives no gradient | that phase's scale | 2e-6 | 0.006 (width U) |
+| The fast suite's other 22 files (humps, rigid bodies, blank frames, moments) | several | 6e-11 | at most 0.005 |
 | Planted series, blank frame | zero shift and widths while the scale is 0 | 5e-14 | 6e-7 |
 | Roughness on LaB₆ | c, τ | 1e-8 | 2e-6 |
 | Roughness on CPD corundum, shipped start | c, τ | c by 4, τ by 0.3 | 0.013 (scale) |
 | Roughness on CPD zincite, shipped start | c, τ | c by 4 | 0.061 (zero shift); cell a 3.248707 to 3.248712 Å, 0.059 |
+| Roughness on CPD corundum and zincite, Suortti's form | a or b | b by 5 | 0.007 (axial divergence) |
 | Roughness on CPD corundum, c started at 0 | τ | 0.25 | the other answer: Al Biso 0.2178 to 0.2271 Å², 0.8 of the seeded fit's esd |
 | cpd-1b's provoked runaway | a phase's widths | 4e-14 | cost +4e-6 and +2 % |
 
-The roughness rows declare a Pitschke block, which is opt-in. Neither pattern has a certified cell or
+The roughness rows declare a roughness block, which is opt-in. Neither pattern has a certified cell or
 an independent Biso, so those moves have no reference value to be judged against. NIST SRM 660c, the
 certified cell, and the weighed round-robin mixtures meet no such column in their own protocols, so
 their cells and compositions are unchanged. The runaway test restores an old schedule on purpose to
@@ -139,7 +142,19 @@ the rescue task's wording, all above.
 
 *Review.* `/code-review high --fix` found nothing and changed nothing.
 
-*Gates.* @@GATES@@
+*Gates.* Windows x86-64, `[dev]`, on the tree merged with `87bb88cb1` unless marked.
+Fast suite with a recorder plugin loaded: 1 failed, 19635 passed, 619 skipped, 31 xfailed. The failure is
+the plugin's wrapper, which `test_api_choices.py` reads as a new signature. That file alone, without the
+plugin: 59 passed. Acceptance files except indexing, with the seed, staged-start and window files (before
+the merge): 229 passed, 12 xfailed under each solver. The other slow rows (before the merge; indexing
+acceptance and tutorials not run): 1 failed, 803 passed, 35 skipped, 6 xfailed, 1 xpassed. The old solver
+gives the same failure and the same xpass, so neither is this change. The failure is
+`test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]`: Windows reads 0.99068, the pin is
+0.98350 ± 0.003 from macOS, and Linux reads 0.98522. The xpass is corundum in
+`test_qarr_pure_phases_cannot_constrain_roughness`, a non-strict row. `tests.reader_output` exits 0.
+Tests: +25 in `test_lm_solver.py`, +1 in `test_seed_invariance.py`. Vale stops on generated pages, and
+none it reads changed here. Branch nightly: left to the shift lead, after the sync.
+Not fixed here: that Windows pin.
 
 - **2026-12-22** — Filed from WP-2018's nightly repair (PR #2459), and nothing is built. No open WP
   owns it: WP-1955 has its last task in PR #2397 and leaves the general case to WP-1953, which is
