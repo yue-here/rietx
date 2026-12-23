@@ -1090,7 +1090,16 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
     on the measurement.
   - *Merging.* `git merge-tree` finds no conflict with #2464, #2492, #2268 or #2269. #2464 edits
     other hunks of `layer2.py` and `body_misfit.py`.
-  - *Gates.* @@GATES@@
+  - *Gates.* Windows, `[dev]` venv. Fast selection on `720c91d98`, before the merge of `main`: 19605
+    passed, 618 skipped, 31 xfailed, 1 failed. This PR caused the failure: a sentence it added
+    put `reference/parameter-table.md` 93 characters over its size cap. The sentence is
+    shortened. On the merged tree `ec3389e59`, seven files (the manual, the docs, the audit
+    table and the changed code's tests) gave 335 passed, 1 skipped, and `ruff`, `audit_delta`
+    and `reader_output` were clean. The whole fast selection was not repeated there. The 16
+    files above, slow rows included, gave 686 passed, 4 skipped, 1 xfailed, 1 failed on
+    `a19c7e519`, before the review fixes. That failure, a restart row of
+    `test_distortion_block_machinery.py`, is on `main` on Windows too (WP-2385). The full suite
+    was not run. Branch nightly: left to the shift lead, after the sync.
   - *Next.* #2268 and #2269. With them merged, and the distortion question answered or moved to
     its own WP, this WP can close.
 - **2026-12-22 (PR #2271 merged, docs only)** — A fit no longer calls a moment's azimuth fixed
