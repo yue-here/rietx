@@ -1273,6 +1273,9 @@ between them is accepted. At N/f² it is accepted on 127 of the 298 exchanges ab
 hidden them. Read at N it keeps 294 of the 298, but the rise then understates the scatter of (m_a − m_b)² two- to
 threefold under a strong background or intensity misfit.
 
+*Ruled by Mike,* 2026-12-23, on PR #2231: parent sites are counted, every pair of places is tested, the gap is
+read at the class's own N/f², and only classes in play are judged. The range replaces a count of assignments.
+
 *Left:* an exchange between two atoms the magnetic cell splits from one parent site is not reported.
 The rates are untested beyond the synthetic sets.
 

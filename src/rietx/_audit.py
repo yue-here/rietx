@@ -2535,9 +2535,10 @@ ROWS: tuple[Row, ...] = (
                  "is reported as a set with what the pattern measures, tier 3 on "
                  "SOLVE_TIE_DELTA_BIC. Ruled by Mike on PR #2231 (2026-12-15): the tie is "
                  "minima that differ on two or more sites, and a one-site difference stays "
-                 "unreported. Not in that ruling: counting parent sites, testing every pair "
-                 "of places, the class's own N/f^2, only the classes in play, and the range "
-                 "in place of a count of assignments.")),
+                 "unreported. Ruled by Mike on PR #2231 (2026-12-23): counting parent "
+                 "sites, testing every pair of places, the class's own N/f^2, only the "
+                 "classes in play, and the range in place of a count of assignments."),
+        approved="2026-12-23"),
     Row("MOMENT_PAIR_DEGENERATE", "code"),
     Row("MOMENT_UNSUPPORTED", "code", tier=1, ambiguity=1, response="warning",
         responds=("quote no value ± esd for the named moduli; read each moment as "
