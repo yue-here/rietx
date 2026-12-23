@@ -50,6 +50,9 @@ from tests.tolerance_recorder import Recorder
 
 H = Fraction(1, 2)
 K_SET = (GAMMA, HALF, (H, Fraction(0), Fraction(0)), (H, H, Fraction(0)))
+#: Points with a third, a quarter and a sixth in them: their phases are not signs.
+K_FRACTIONS = ((Fraction(1, 3), Fraction(1, 3), Fraction(0)), (Fraction(0), Fraction(0), Fraction(1, 4)),
+               (Fraction(0), Fraction(0), Fraction(1, 6)))
 GENERAL_SITE = (0.11, 0.23, 0.37)
 #: A screw and glide group, two hexagonal-family ones and a cubic one; a
 #: pseudoreal irrep (158, 205) and a rhombohedral lattice are among them.
@@ -182,8 +185,9 @@ def test_a_seed_that_does_not_split_hands_over_to_the_next(monkeypatch):
 def test_the_mode_and_order_parameter_cuts_sit_in_a_gap(monkeypatch, numbers):
     """The audit rows for ``modes.MODE_ATOL`` and ``order_parameter.ISOTROPY_ATOL``.
 
-    Over each group at Γ and three zone-boundary k, on a general and a special
-    site: every projector column, equivariance residual and imaginary part
+    Over each group, on a special site at Γ, three zone-boundary k and three k
+    with a third, a quarter and a sixth in them, and on a general site at Γ:
+    every projector column, equivariance residual and imaginary part
     ``MODE_ATOL`` is compared with is under 1e-12 or over 1e-2, and every
     singular value of the fixed-subspace search (relative) likewise.  Neither
     depends on a refined number: a projector is built from the operations, k
@@ -193,7 +197,8 @@ def test_the_mode_and_order_parameter_cuts_sit_in_a_gap(monkeypatch, numbers):
     iso = _record(monkeypatch, (order_parameter, "ISOTROPY_ATOL"))
     monkeypatch.setattr(order_parameter._nullspace, "__defaults__", (iso,))
     for symbol in _standard_settings(numbers):
-        for site, k in itertools.product((GENERAL_SITE, (0.0, 0.0, 0.0)), K_SET):
+        for site, k in itertools.product((GENERAL_SITE, (0.0, 0.0, 0.0)),
+                                         K_SET + K_FRACTIONS):
             if site == GENERAL_SITE and k != GAMMA:
                 continue
             rep = modes.magnetic_representation(symbol, site, k)
@@ -295,11 +300,12 @@ def _stack(case, d_min=1.5):
     ("P 4/m m m", (0.13, 0.0, 0.0), GAMMA), ("P m m m", (0.1, 0.2, 0.3), GAMMA),
 ], ids=lambda c: f"{c[0]}@{c[2][0]}")
 def test_the_intensity_cut_sits_in_a_gap(monkeypatch, case):
-    """The audit row for ``isotropy.INTENSITY_RTOL``, on sites away from a special position.
+    """The audit row for ``isotropy.INTENSITY_RTOL``, on sites exactly on, or far from, a special position.
 
     The relative |F| of a reflection, the relative Gram size of a shell, the
     singular values of a span, the kernel eigenvalues and the spectra compared
-    before a congruence are each under 1e-13 or over 1e-6.
+    before a congruence are each under 1e-13 or over 1e-6.  The next test
+    shows where there is no such gap.
     """
     found, refl, canonical, _ = _stack(case)
     cut = _record(monkeypatch, (isotropy, "INTENSITY_RTOL"))
@@ -321,7 +327,7 @@ def test_the_intensity_cut_sits_in_a_gap(monkeypatch, case):
 #: A site δ off the origin, where every intensity that vanishes at the origin
 #: is a power of δ and can have any size.
 NEAR = {"4/mmm": lambda d: ("P 4/m m m", (d, 0.0, 0.0), GAMMA),
-        "mmm": lambda d: ("P m m m", (d, 0.2, 0.3), GAMMA)}
+        "m-3m": lambda d: ("P m -3 m", (d, 0.0, 0.0), GAMMA)}
 
 
 def _verdicts(found, refl):
@@ -337,43 +343,108 @@ def _near(which, delta, keep):
     return found, isotropy.reflections(found.lattice, 1.5)
 
 
-@pytest.mark.parametrize("which, delta, keep", [
-    ("4/mmm", 1.1e-4, slice(9, 12)), ("4/mmm", 3e-3, slice(9, 12)), ("mmm", 1e-3, slice(0, 8)),
-], ids=["4/mmm-1.1e-4", "4/mmm-3e-3", "mmm-1e-3"])
-def test_near_a_special_position_the_intensity_cut_moves_no_verdict(monkeypatch, which, delta, keep):
-    """The audit row for ``isotropy.INTENSITY_RTOL``, where no gap exists.
+def test_near_a_special_position_the_intensity_cut_decides_a_class(monkeypatch):
+    """Why ``isotropy.INTENSITY_RTOL`` waits: near a special position it settles a class.
 
-    Off a special position by δ, a shell can have any relative intensity, so
-    some value always lies near the cut.  It decides nothing there: the
-    classes and the status of every pair are the same at 1e-11 and at 1e-8.
+    3e-4 off the origin of P m -3 m, every shell of two S8 families is
+    under 1e-8 of the unit the fit's dark-shell floor is an absolute share of,
+    and some are over 1e-9.  At 1e-9 each family reproduces the other's
+    pattern and the two are one class; at 1e-8 the fit calls every shell dark
+    and they are two.
     """
-    found, refl = _near(which, delta, keep)
-    shipped = _verdicts(found, refl)
-    for tol in (1e-11, 1e-8):
-        monkeypatch.setattr(isotropy, "INTENSITY_RTOL", tol)
-        assert _verdicts(found, refl) == shipped, tol
+    found, refl = _near("m-3m", 3e-4, slice(10, 12))
+    assert [c.label for c in found] == [f"S8(rank 1)#{i}" for i in (1, 2)]
+    cut = _record(monkeypatch, (isotropy, "INTENSITY_RTOL"))
+    assert _verdicts(found, refl)[0] == ((0, 1),)
+    dark = np.concatenate(cut.seen["_dark_shells"])
+    assert np.any((dark > 1e-9) & (dark < 1e-8))
+    monkeypatch.setattr(isotropy, "INTENSITY_RTOL", 1e-8)
+    assert _verdicts(found, refl)[0] == ((0,), (1,))
 
 
-def test_the_span_guard_moves_no_verdict_until_it_is_gone(monkeypatch):
-    """The audit row for ``isotropy._SPAN_GAP``.
+def test_the_span_guard_moves_no_class_until_it_is_gone(monkeypatch):
+    """What ``isotropy._SPAN_GAP`` holds, on its upper side.
 
     A span whose singular values fall in the gap gives no subspace
     certificate and the draws decide.  At 3e-3 off a special position, where
-    a real singular value is 3.7e-8, every verdict is the same with the gap's
-    lower edge at 1e-14 or 1e-10 and its upper edge at 1e-7 or 1e-4.  With no
-    gap at all the class splits, on a direction the draws reproduce.  The
-    upper edge has a floor from arithmetic: a direction kept at a relative
-    value r is known to about 1e-15/r, and the certificate reads a leak over
-    ``ISOTROPY_ATOL`` = 1e-8 as proof, so r has to stay above 1e-7.
+    a real singular value is 3.7e-8, every verdict is the same with the upper
+    edge at 1e-7 or 1e-4.  With no gap at all the class splits, on a
+    direction the draws reproduce.  The upper edge has a floor from
+    arithmetic: a direction kept at a relative value r is known to about
+    1e-15/r, and the certificate reads a leak over ``ISOTROPY_ATOL`` = 1e-8
+    as proof, so r has to stay above 1e-7.
     """
     assert 1e-15 / isotropy._SPAN_GAP[1] < isotropy.ISOTROPY_ATOL / 5
     found, refl = _near("4/mmm", 3e-3, slice(9, 12))
     shipped = _verdicts(found, refl)
-    for gap in ((1e-14, 1e-6), (1e-10, 1e-6), (1e-12, 1e-7), (1e-12, 1e-4)):
+    for gap in ((1e-12, 1e-7), (1e-12, 1e-4)):
         monkeypatch.setattr(isotropy, "_SPAN_GAP", gap)
         assert _verdicts(found, refl) == shipped, gap
     monkeypatch.setattr(isotropy, "_SPAN_GAP", (1e-9, 1e-9))
     assert len(_verdicts(found, refl)[0]) == 2 and len(shipped[0]) == 1
+
+
+def test_the_span_guard_decides_a_status_at_its_lower_edge(monkeypatch):
+    """Why ``isotropy._SPAN_GAP`` waits: a real singular value can lie beside its lower edge.
+
+    3e-4 off a special position of P 4/m m m one is 3.7e-12.  At the shipped
+    1e-12 the certificate is withheld and nine pairs read unresolved; at
+    1e-11 the direction is dropped and the nine read proved-not.  The classes
+    are the same.
+    """
+    found, refl = _near("4/mmm", 3e-4, slice(6, 12))
+    classes, shipped = _verdicts(found, refl)
+    monkeypatch.setattr(isotropy, "_SPAN_GAP", (1e-11, 1e-6))
+    moved_classes, moved = _verdicts(found, refl)
+    assert moved_classes == classes
+    changes = [(a[2], b[2]) for a, b in zip(shipped, moved) if a != b]
+    assert changes == [("unresolved", "proved-not")] * 9
+
+
+@pytest.mark.parametrize("case", [
+    ("F m -3 m", (0, 0, 0), HALF), ("P 4/m m m", (0.13, 0.0, 0.0), GAMMA),
+    ("P 4/m m m", (1.1e-4, 0.0, 0.0), GAMMA), ("P 4/m m m", (1e-2, 0.0, 0.0), GAMMA),
+], ids=["F m -3 m", "general", "near-1.1e-4", "near-1e-2"])
+def test_the_leak_a_certificate_reads_as_proof_sits_in_a_gap(monkeypatch, case):
+    """The audit row for ``order_parameter.ISOTROPY_ATOL``, as ``isotropy`` uses it.
+
+    ``_certify`` reads a leak over it as proof that one family cannot give
+    another's pattern, and ``_canonical_basis`` cuts a rank on it: every value
+    is under 1e-9 or over 1e-2, on and near a special position alike.  The
+    nearest value is the 1.4e-10 of a span direction kept at 4.6e-6, the
+    noise ``_SPAN_GAP``'s upper edge bounds at 1e-9.
+    """
+    found, refl, _, _ = _stack(case)
+    cut = _record(monkeypatch, (isotropy, "ISOTROPY_ATOL"))
+    factors = [isotropy.structure_factors(isotropy._canonical_basis(c), refl) for c in found]
+    grams = [isotropy.gram(f, refl.shells) for f in factors]
+    silent = [isotropy._silent(f) for f in factors]
+    dark = [isotropy._certificate_dark(g, s) for g, s in zip(grams, silent)]
+    spans = [isotropy._intensity_span(g) for g in grams]
+    for a, b in itertools.permutations(range(len(found)), 2):
+        isotropy._certify(a, b, dark, spans, silent)
+    _assert_gap(cut, 1e-9, 1e-2, functions=("_canonical_basis", "_certify"))
+
+
+@pytest.mark.parametrize("symbol", ["P 4", "P 3", "P 63", "P 2 3"])
+def test_which_conjugate_irrep_is_dropped_does_not_move_with_the_tolerance(monkeypatch, symbol):
+    """The audit row for ``order_parameter.ISOTROPY_ATOL``, on irrep characters.
+
+    Characters are sums of roots of unity: equal ones differ by round-off and
+    different ones by far more, so the candidates of a group with a complex
+    conjugate pair are the same at 1e-12 and at 1e-3.  At 10 every irrep reads as
+    real and none is dropped.
+    """
+    def labels():
+        return [c.label for c in isotropy.candidates(symbol, GENERAL_SITE, GAMMA,
+                                                     identify_groups=False, verify=False)]
+
+    shipped = labels()
+    for tol in (1e-12, 1e-3):
+        monkeypatch.setattr(isotropy, "ISOTROPY_ATOL", tol)
+        assert labels() == shipped
+    monkeypatch.setattr(isotropy, "ISOTROPY_ATOL", 10.0)
+    assert len(labels()) > len(shipped)
 
 
 def test_the_closure_guard_is_far_above_any_group_it_closes(monkeypatch):
@@ -414,7 +485,7 @@ SYNTHETIC_REACHED = np.array([1.0, 1.0, 2.0])
 def test_when_the_dual_runs_moves_no_verdict(monkeypatch):
     """The audit row for ``isotropy.DUAL_AFTER_RESTART``.
 
-    A certificate and a restart that reproduces the draw exclude each other,
+    A certificate that passes its gate and a restart that reproduces the draw exclude each other,
     so the order they are tried in decides neither: the verdict and the lower
     end of the distance bracket are the same with the dual after 0, 1, 3 or
     all 4 restarts, on a draw out of reach, on one in reach and on one no
