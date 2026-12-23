@@ -3480,6 +3480,27 @@ recall, and none was run. Cursor's pages had moved to Grok Build's site that wee
 - **An agent that is refused is told why.**
 - They differ on how long a choice lasts and on what a first session starts in.
 
+### An add-on for a chat app
+
+Surveyed 2026-12-23 for WP-2404: how a program lets Claude's desktop app work in it, for a person
+who writes no code. Every row was read in the pages linked, and none was run.
+
+| Program | How it is installed | What Claude can call | What guards it |
+|---|---|---|---|
+| Blender, official ([tutorial](https://claude.com/resources/tutorials/using-the-blender-connector-in-claude)) | from the app's directory, then an add-on in Blender that the person starts each time | Claude "writes and runs the Python" in the open scene | blender.org warns of code run "without any guards" (a search excerpt; the site refused the reader). Nothing is written to disk until the person saves |
+| MATLAB, official, v0.17.0 ([repository](https://github.com/matlab/matlab-mcp-server)) | a `.mcpb` file from its release page | seven tools, among them `evaluate_matlab_code` and `run_matlab_file`; it can join an open session | asks the person to review every call |
+| napari ([guide](https://royerlab.github.io/napari-mcp/integrations/claude-desktop)) | a command that writes the app's configuration file | viewer tools and `execute_code` | "Only use with trusted code" |
+| ChimeraX ([mcp](https://www.cgl.ucsf.edu/chimerax/docs/user/commands/mcp.html), [talk page](https://www.rbvi.ucsf.edu/chimerax/data/claude-dec2025/claude_mcp.html)) | the command `mcp setup` writes the configuration file | 14 tools, the most general `run_command`, in ChimeraX's own command language | described as "safe ChimeraX operations"; each tool is allowed once or always |
+
+Autodesk Fusion has a connector too; its page refused the reader. Web searches for TOPAS, GSAS-II,
+FullProf, Mantid, Olex2, Coot, Phenix, Mercury and VESTA found no such add-on. Small third-party
+servers exist for SHELX, for CIF work through pymatgen and for JADE 9 (search listings, not read).
+
+- **Practice is split and young.** Three of the four run code in a general language.
+  ChimeraX offers its own command language.
+- **One broad tool sits beside several narrow ones** in MATLAB, napari and ChimeraX.
+- **Two of the four write a configuration file.** The one-click file is MATLAB's route.
+
 ## A second writer
 
 Read 2026-12-20 for WP-2397 by one agent, through a page fetcher, so no wording is quoted. How a
