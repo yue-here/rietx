@@ -53,6 +53,12 @@ from .plots import BASE, _figure_class, _handed_back, _palette, _pyplot, _style_
 #: The code whose findings the figure quotes.
 _GUARD_CODE = "STEPHENS_STRAIN_NOT_POSITIVE"
 
+#: The directions drawn by default, and the fewest the negative region is
+#: searched and measured on, so a coarser drawing says the same about it.
+#: *(Chosen: WP-1318, 2026-11-16 — 0.056 rad apart, a tenth of the
+#: 0.62 rad between a cubic block's ⟨111⟩ and ⟨110⟩ extremes.)*
+_N_DIRECTIONS = 4000
+
 
 def _phase_of(structure, diagnostics, phase: int | None):
     """The phase to draw and its index in the fit, refusing what names neither.
@@ -99,10 +105,16 @@ def _phase_of(structure, diagnostics, phase: int | None):
 
 def _findings(diagnostics, phase: int) -> tuple[list[str], list[str]]:
     """The guard's messages about this phase's block among ``diagnostics``,
-    and every other code whose ``where`` reaches the block."""
+    and every other code about the block.
+
+    A finding is about the block when its ``where`` reaches it.
+    ``CONSTRAINT_ACTIVE``, the one a default LM fit held on the cone gives,
+    has no ``where`` and names the block in its message.
+    """
     block = f"phases.{phase}.microstrain"
     about = [d for d in diagnostics or []
-             if any(w == block or w.startswith(block + ".") for w in d.where or [])]
+             if (any(w == block or w.startswith(block + ".") for w in d.where)
+                 if d.where else f"{block}: " in d.message)]
     return ([d.message for d in about if d.code == _GUARD_CODE],
             list(dict.fromkeys(d.code for d in about if d.code != _GUARD_CODE)))
 
@@ -141,31 +153,37 @@ def _coefficients(ph) -> np.ndarray:
     return s
 
 
-def _stepped_over(s: np.ndarray, cell, u: np.ndarray, sigma2: np.ndarray,
-                  faces: np.ndarray, floor: float) -> np.ndarray:
-    """Directions of the regions below ``floor`` that no sampled direction met.
+def _hull(u: np.ndarray) -> np.ndarray:
+    """The triangles joining the directions ``u``, as (faces, 3) indices."""
+    from scipy.spatial import ConvexHull
+
+    return ConvexHull(u).simplices
+
+
+def _lowest(s: np.ndarray, cell, u: np.ndarray, sigma2: np.ndarray,
+            floor: float) -> tuple[np.ndarray, np.ndarray]:
+    """The minima of σ²/M² below ``floor``: directions (n, 3) and values.
 
     A region narrower than the sampling can sit between directions that are
     all physical.  σ²/M² is smooth, so its minimum there is downhill from a
     sampled direction no lower than its neighbours on the hull.  Each such
-    direction that is itself physical is walked down by a pattern search, and
-    the ends that went below ``floor`` are returned, one per place: two ends
-    closer than half the sampling's spacing are one region.
+    direction is walked down by a pattern search.  Two ends closer than half
+    the sampling's spacing are one region.
 
     *(Chosen: WP-1318, 2026-12-23 — eight trial directions and that half
     spacing.  They found all eight ⟨111⟩ lobes of a cubic block negative over
-    0.003 % of the sphere from 50 to 20000 directions, at the analytic depth.)*
+    0.003 % of the sphere, at the analytic depth.)*
     """
     from ..crystallography.stephens import directional_sigma2
 
+    faces = _hull(u)
     a, b = np.vstack([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]).T
-    lowest = np.ones(len(u), dtype=bool)
-    lowest[a[sigma2[a] > sigma2[b]]] = False
-    lowest[b[sigma2[b] > sigma2[a]]] = False
-    start = np.flatnonzero(lowest & (sigma2 >= floor))
+    start = np.ones(len(u), dtype=bool)
+    start[a[sigma2[a] > sigma2[b]]] = False
+    start[b[sigma2[b] > sigma2[a]]] = False
     v, value = u[start], sigma2[start]
     spacing = np.sqrt(4.0 * np.pi / len(u))
-    step = np.full(len(start), spacing)
+    step = np.full(len(v), spacing)
     angle = np.arange(8) * np.pi / 4.0
     # halving 24 times from the spacing puts an end within 1e-8 rad of the
     # minimum, where σ²/M² differs from it by rounding
@@ -186,43 +204,46 @@ def _stepped_over(s: np.ndarray, cell, u: np.ndarray, sigma2: np.ndarray,
         down = got[k, best] < value[live]
         v[live[down]], value[live[down]] = trial[k, best][down], got[k, best][down]
         step[live[~down]] *= 0.5
-    ends: list[np.ndarray] = []
+    ends: list[int] = []
     for i in np.argsort(value, kind="stable"):
         if value[i] >= floor:
             break
-        if all(float(v[i] @ e) < np.cos(0.5 * spacing) for e in ends):
-            ends.append(v[i])
-    return np.array(ends).reshape(-1, 3)
+        if all(float(v[i] @ v[e]) < np.cos(0.5 * spacing) for e in ends):
+            ends.append(int(i))
+    return v[ends], value[ends]
 
 
-def _surface(s: np.ndarray, cell, n_directions: int) -> dict[str, np.ndarray]:
+def _surface(s: np.ndarray, cell, n_directions: int) -> dict:
     """The drawn geometry: triangles at radius √|σ²(M)|/M over the sphere.
 
     ``radius`` and ``bad`` are per direction, ``verts`` (faces, 3, 3),
-    ``face_bad`` and ``face_r`` per triangle.  ``n_sampled`` directions are
-    the lattice's; any after them are :func:`_stepped_over`'s.  A triangle
-    touching a direction below zero is unphysical, so the region is never
-    drawn smaller than it is.
+    ``face_bad`` and ``face_r`` per triangle.  A triangle touching a direction
+    below zero is unphysical, so the region is never drawn smaller than it is.
+    ``bad_share`` of the sphere and ``bad_radius``, its largest √|σ²|/M, are
+    read on at least ``_N_DIRECTIONS`` directions however few are drawn, and a
+    region the drawn ones step over gains a vertex at its minimum.
+    ``n_measured`` is the count the share is of.
+
     "Below zero" is the guard's relative tolerance, ``STEPHENS_CONE_TOL`` times
     the largest magnitude, applied to σ²/M².  The guard also floors that
     magnitude at 1.0 over the reflections and this does not; the two differ only
     for a block whose largest value is below 1, far below any physical strain.
     """
-    from scipy.spatial import ConvexHull
-
     from ..crystallography.spherical_harmonics import sphere_points
     from ..crystallography.stephens import directional_sigma2
     from ..strategy.staged import STEPHENS_CONE_TOL
 
+    dense = sphere_points(max(n_directions, _N_DIRECTIONS))
+    measured = directional_sigma2(s, cell, dense)
+    floor = -STEPHENS_CONE_TOL * float(np.max(np.abs(measured)))
+    ends, depth = _lowest(s, cell, dense, measured, floor)
+
     u = sphere_points(n_directions)
+    if len(ends):
+        nearest = directional_sigma2(s, cell, u[(ends @ u.T).argmax(axis=1)])
+        u = np.vstack([u, ends[nearest >= floor]])
     sigma2 = directional_sigma2(s, cell, u)
-    faces = ConvexHull(u).simplices
-    floor = -STEPHENS_CONE_TOL * float(np.max(np.abs(sigma2)))
-    extra = _stepped_over(s, cell, u, sigma2, faces, floor)
-    if len(extra):
-        u = np.vstack([u, extra])
-        sigma2 = directional_sigma2(s, cell, u)
-        faces = ConvexHull(u).simplices
+    faces = _hull(u)
     bad = sigma2 < floor
     radius = np.sqrt(np.abs(sigma2))
     # the hull's simplices come in either winding; shading reads the normal,
@@ -230,7 +251,9 @@ def _surface(s: np.ndarray, cell, n_directions: int) -> dict[str, np.ndarray]:
     p0, p1, p2 = u[faces[:, 0]], u[faces[:, 1]], u[faces[:, 2]]
     inward = np.einsum("ij,ij->i", np.cross(p1 - p0, p2 - p0), p0 + p1 + p2) < 0.0
     faces[inward] = faces[inward][:, ::-1]
-    return {"radius": radius, "bad": bad, "n_sampled": n_directions,
+    return {"radius": radius, "bad": bad,
+            "bad_share": float((measured < floor).mean()), "n_measured": len(dense),
+            "bad_radius": float(np.sqrt(-depth.min())) if len(depth) else 0.0,
             "verts": (u * radius[:, None])[faces],
             "face_bad": bad[faces].any(axis=1),
             "face_r": radius[faces].mean(axis=1)}
@@ -252,7 +275,7 @@ def _over_the_surface(ax, verts: np.ndarray, point: np.ndarray) -> bool:
 
 def plot_strain_surface(structure, diagnostics=None, *, phase: int | None = None,
                         path: str | None = None, style: str = "light",
-                        n_directions: int = 4000, elev: float = 22.0,
+                        n_directions: int = _N_DIRECTIONS, elev: float = 22.0,
                         azim: float = -58.0, font_size: float = BASE,
                         dpi: int = 150, title: str | None = None):
     """Draw a phase's Stephens block as a surface over reciprocal-space directions.
@@ -292,7 +315,7 @@ def plot_strain_surface(structure, diagnostics=None, *, phase: int | None = None
         raise ValueError(f"n_directions= is a whole number, not {n_directions!r}") from None
     if n_directions < len(S_NAMES):
         raise ValueError(f"n_directions={n_directions} cannot carry the shape of a "
-                         f"quartic with {len(S_NAMES)} coefficients; the default is 4000")
+                         f"quartic with {len(S_NAMES)} coefficients; the default is {_N_DIRECTIONS}")
     s = _coefficients(ph)
     cell = ph.cell.lengths_angles()
     surface = _surface(s, cell, n_directions)
@@ -324,12 +347,10 @@ def plot_strain_surface(structure, diagnostics=None, *, phase: int | None = None
 
     lines = []
     if bad.any():
-        # the share is the lattice's; a region found between its directions adds
-        # vertices and no share
-        share = float(bad[:surface["n_sampled"]].mean())
+        # a region found between the measured directions has no share of them
+        share, largest = surface["bad_share"], surface["bad_radius"]
         over = (f"{100.0 * share:.3g} %" if share
-                else f"less than {100.0 / surface['n_sampled']:.2g} %")
-        largest = float(radius[bad].max())
+                else f"about {100.0 / surface['n_measured']:.2g} % or less")
         lines.append(f"σ²(M) < 0 over {over} of directions: outside the physical "
                      "cone, drawn red at √|σ²(M)|, at most "
                      f"{largest:.{0 if largest >= 100.0 else 2}f} ppm.")
@@ -359,10 +380,11 @@ def plot_strain_surface(structure, diagnostics=None, *, phase: int | None = None
             note.set_y((note_top + below) / height)
 
         def place(x, y, w, h):
-            """Axes in width fractions and in inches up from the drawing's foot."""
-            return x, (y + below) / height, w, h / height
+            """Axes in inches from the drawing's lower left corner, which stands
+            ``below`` inches up a page of the current size."""
+            return x / width, (y + below) / height, w / width, h / height
 
-        ax = fig.add_axes(place(0.0, 0.74, 0.84, 5.33), projection="3d")
+        ax = fig.add_axes(place(0.0, 0.74, 5.38, 5.33), projection="3d")
         ax.add_collection3d(Poly3DCollection(
             verts, facecolors=colours, edgecolors=colours, linewidths=0.0, shade=True,
             lightsource=LightSource(azdeg=225, altdeg=35)))
@@ -389,9 +411,19 @@ def plot_strain_surface(structure, diagnostics=None, *, phase: int | None = None
 
         if good.any():
             # a scale nothing is drawn in would be a legend for no facet
-            cax = fig.add_axes(place(0.86, 1.86, 0.03, 3.22))
+            cax = fig.add_axes(place(5.50, 1.86, 0.19, 3.22))
             bar = fig.colorbar(ScalarMappable(norm=norm, cmap=cmap), cax=cax)
             bar.set_label("FWHM of ΔM/M = 2Δd/d (ppm)")
+            # the page is as wide as the ticks and the label come out, for the
+            # note's reason
+            needed = cax.get_tightbbox().x1 / fig.dpi + 0.1
+            if needed > width:
+                if lines:
+                    note.set_x(note.get_position()[0] * width / needed)
+                width = needed
+                fig.set_size_inches(width, height)
+                ax.set_position(place(0.0, 0.74, 5.38, 5.33))
+                cax.set_position(place(5.50, 1.86, 0.19, 3.22))
 
         if title is not None:
             fig.suptitle(title, fontsize=font_size, y=1.0 - 0.12 / height)

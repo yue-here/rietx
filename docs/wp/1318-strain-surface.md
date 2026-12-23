@@ -147,8 +147,7 @@ The shipping PR comments on issue #197 saying its strain half landed —
     above it (the fit's own covariance propagated, 20000 directions; compiled kernels on and
     off, darwin/arm64), and the red share moves from 58 % to 52 % between the two. The
     manual now says so beside the example. The committed pair is redrawn on that build.
-    `test_strain_surface.py` is 22 test functions, 45 items (from 10 and 18); 23 of the new
-    ones fail on the module as it was, and the refused `Refinement` and result came later.
+    `test_strain_surface.py` is 25 test functions, 51 items (from 10 and 18).
   - *Next:* #1624's band is what would put that sentence on the figure itself.
 
 - **2026-12-20** — Mike's PR #2260 merged on 2026-12-20 as `971c9934b`, after review.

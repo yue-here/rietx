@@ -365,6 +365,35 @@ def test_every_code_the_fit_reported_for_the_block_is_named():
     plt.close(fig)
 
 
+def test_a_cone_the_solver_held_is_named_from_its_own_finding():
+    """``CONSTRAINT_ACTIVE`` carries no ``where``; built by its own builder, so
+    a change of its wording fails here."""
+    from types import SimpleNamespace
+
+    from rietx.refine import _constraint_diagnostics
+    from rietx.viz.strain import _findings
+
+    diags = _constraint_diagnostics("s", SimpleNamespace(
+        n_constraint_truncations=4,
+        truncated_by={"phases.1.microstrain": 3, "instrument.profile (x)": 1}))
+    assert [d.code for d in diags] == ["CONSTRAINT_ACTIVE"]
+    assert _findings(diags, 1) == ([], ["CONSTRAINT_ACTIVE"])
+    assert _findings(diags, 0) == _findings(diags, 11) == ([], [])
+
+
+def test_a_coarse_drawing_says_the_same_about_the_region():
+    """The share and the depth are read on the default lattice at least: from 20
+    directions of its own the figure gave under 5 % where 7.3 % is negative."""
+    from rietx.viz.strain import _surface
+
+    phase = _cubic(1e6, -1.223e6)
+    s, cell = np.array(phase.microstrain.values()), phase.cell.lengths_angles()
+    coarse, fine = _surface(s, cell, 20), _surface(s, cell, 4000)
+    assert coarse["bad_share"] == fine["bad_share"] == pytest.approx(0.073, abs=0.002)
+    assert coarse["bad_radius"] == fine["bad_radius"]
+    assert coarse["bad"].sum() >= 8
+
+
 @pytest.mark.parametrize("n", [-5, 0, 3, 4, 14, 4.7, None])
 def test_a_sampling_that_cannot_carry_the_quartic_is_refused(n):
     from rietx.viz import plot_strain_surface
@@ -401,7 +430,7 @@ def test_the_figure_refuses_the_blocks_the_table_refuses(off, refused):
         plt.close(plot_strain_surface(phase, n_directions=100))
 
 
-@pytest.mark.parametrize("n", [100, 4000])
+@pytest.mark.parametrize("n", [15, 100, 4000])
 def test_a_region_the_sampling_steps_over_is_drawn(n):
     """Cubic, S220 just under -S400: σ²/M² = a⁴[S400 + (S220 - 2 S400) H²]
     (Stephens 1999, eq. 8) is negative only about ⟨111⟩, H² = 1/3, over 0.003 %
@@ -419,11 +448,12 @@ def test_a_region_the_sampling_steps_over_is_drawn(n):
     surface = _surface(np.array(phase.microstrain.values()), cell, n)
     assert not surface["bad"][:n].any()
     assert surface["radius"][n:] == pytest.approx([depth] * 8, rel=1e-6)
+    assert surface["bad_radius"] == pytest.approx(depth, rel=1e-6)
 
     fig = plot_strain_surface(phase, n_directions=n)
     assert _bad_faces(fig, "light") > 0
     text = " ".join(_text(fig).split())
-    assert "σ²(M) < 0 over less than" in text and f"at most {depth:.2f} ppm" in text
+    assert "σ²(M) < 0 over about 0.025 % or less of directions" in text and f"at most {depth:.2f} ppm" in text
     plt.close(fig)
 
 
@@ -450,6 +480,22 @@ def test_the_whole_note_is_on_the_page(outside_the_cone, font_size):
     fig = plot_strain_surface(phase, diags, phase=0, font_size=font_size)
     box = fig.texts[0].get_window_extent()
     assert box.y0 >= 0.0 and box.x0 >= 0.0 and box.x1 <= fig.bbox.width
+    plt.close(fig)
+
+
+@pytest.mark.parametrize("font_size", [11.0, 16.0, 20.0])
+def test_the_scale_is_on_the_page(font_size):
+    """Five-digit ticks push the label past a page of fixed width, and it is
+    the one place the figure says what it draws and in what unit."""
+    import matplotlib.pyplot as plt
+
+    from rietx.viz import plot_strain_surface
+
+    fig = plot_strain_surface(_cubic(1e6, 1e6), font_size=font_size)
+    assert fig.axes[1].get_tightbbox().x1 <= fig.bbox.width
+    # the drawing itself keeps its size
+    box = fig.axes[0].get_position(original=True)
+    assert box.width * fig.get_figwidth() == pytest.approx(5.38)
     plt.close(fig)
 
 
