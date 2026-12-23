@@ -24,13 +24,15 @@ None of the three items blocks that case.
    range, weighted mean, σ_ext, σ_int and ℜ over six anisotropic refinements, with the
    single-crystal value. No test asserts against it. Issue #875 measured 18 of 22 β inside
    the range at `bdaa7b62`; that is the filer's number and is not reproduced here. The
-   convention comes first: Hill writes β_ij = 2π²a*ᵢa*ⱼU_ij, Table 9's caption prints Å² for
-   a dimensionless quantity, and whether an off-diagonal β carries the factor 2 of the
-   exponent's 2hkβ₁₂ term decides every off-diagonal row. The vendored
-   `tests/data/gsas2_pbso4.gpx` holds GSAS-II's anisotropic fit of the same data (every site
-   refining `XU`), a black-box oracle for the convention. Rule 2: Table 9 is a spread of
-   refinements, so the arm verifies against other codes under their protocol; the
-   single-crystal value is the independent measurement and is reported beside it.
+   convention came first, because Hill defines no exponent and whether an
+   off-diagonal β carries the factor 2 of the 2hkβ₁₂ term decides every off-diagonal
+   row. *Superseded in part, 2026-12-23:* the issue and this file said the vendored
+   `tests/data/gsas2_pbso4.gpx` holds GSAS-II's anisotropic fit. It does not. `XU` is
+   the refine flag, and all five sites are isotropic, so the file states no U_ij. The
+   convention is settled from Table 9's own source instead (§ Findings), and GSAS-II
+   was run on the pattern as the cross-check. Rule 2: Table 9 is a spread of
+   refinements, so the arm characterises against other codes; the single-crystal value
+   is the independent measurement and is reported beside it.
 2. **Time-of-flight histograms.** The new reader refuses a `PNT` histogram by name. Its data
    tree stores a flight-time abscissa whose unit has not been measured against GSAS-II's
    own output, and `src/rietx/io/CLAUDE.md` forbids adopting it from prose (root CLAUDE.md:
@@ -85,6 +87,22 @@ change, not this WP's Table 9 arm, is what would need the panel.
   - Message text (1482-01). The scan numbers in the `scan=` refusal ("numbered 0 to 1") are
     not asserted.
 
+## Findings
+
+**The β convention (2026-12-23).** β_ij = 2π²a*ᵢa*ⱼU_ij on every component, off-diagonal
+ones included, with no extra factor of 2. Hill's Table 9 gives the single-crystal values
+of Miyake et al. (1978), *Am. Mineral.* 63, 506-510. All 22 are Miyake's Table 2 with the
+axes permuted (P b n m to P n m a) and no other change. Miyake prints the exponent as
+exp[−(β₁₁h² + β₂₂k² + β₃₃l² + 2β₁₂hk + 2β₁₃hl + 2β₂₃kl)] (p. 507, footnote 1).
+
+**Table 9's signs belong to other sites than Table 7's (2026-12-23).** Table 7 moves S,
+O1, O2 and O3 by ½ − x, −y, ½ + z from Miyake's sites, which reverses β₁₃ and β₂₃.
+Table 9 prints them unreversed. At Table 7's sites the five single-crystal values change
+sign, and all five then agree in sign with the participants' weighted mean. Hill reports
+"occasional sign reversal" (p. 607) without a cause. Two equivalent sites in use among
+the participants would produce it. That cause is an inference: he prints no
+participant's sites.
+
 ## Non-goals
 
 - Fitting a TOF bank (#1548, the TOF track).
@@ -92,8 +110,9 @@ change, not this WP's Table 9 arm, is what would need the panel.
 
 ## Tasks
 
-- [ ] The β convention, settled against `gsas2_pbso4.gpx`'s own U_ij and β, diagonal and
-      off-diagonal, before any assertion.
+- [x] The β convention, settled diagonal and off-diagonal before any assertion.
+      *Done 2026-12-23* from Miyake et al. (1978), the source of Table 9's single-crystal
+      column (§ Findings); the `.gpx` named here holds no U_ij.
 - [ ] The Table 9 arm: each neutron β_ij against Hill's range and weighted mean, with the
       single-crystal value and the fit's esd beside each; a row outside reported, not hidden.
 - [ ] The `PNT` histogram's abscissa unit measured on `gsas2_mn3o4_setting.gpx` against
@@ -111,6 +130,7 @@ the Table 9 arm reporting each β's distance from its reference.
 
 - Issues #1485, #875; WP-1943 (PR #1482).
 - Hill, R. J. (1992). *J. Appl. Cryst.* 25, 589-610.
+- Miyake, M., Minato, I., Morikawa, H. & Iwai, S. (1978). *Am. Mineral.* 63, 506-510.
 
 ## Handover log
 
