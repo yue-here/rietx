@@ -307,6 +307,15 @@ radius is set.  The bump also carries PR #2248's two sample-broadening
 ``alternatives`` on ``increase_background_flexibility``, which no version
 recorded.  No threshold moved.
 
+1.17 → 1.18 (WP-2004): the summary, and ``identifiability_clause`` with it,
+has no sentence about a soft mode.  ``SOFT_MODE_NOTABLE_EIGENVALUE`` is
+removed; ``soft_modes`` carries the three softest modes as before.  A
+``refine_preferred_orientation`` beside an ``add_impurity_phase`` is capped at
+that action's confidence, where it was capped 0.05 below, and is still listed
+after it; ``TEXTURE_IMPURITY_MARGIN`` is removed.
+``BACKGROUND_ABSORPTION_NOTABLE``, a second name for
+``BACKGROUND_ABSORPTION_GUARD``, is removed.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory
