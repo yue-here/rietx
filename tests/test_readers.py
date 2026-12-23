@@ -3995,13 +3995,8 @@ def _pbso4_xray_from_the_gpx():
     """The X-ray histogram of ``gsas2_pbso4.gpx``: 6000 points, 10-159.975°."""
     import numpy as np
 
-    from rietx.io.projects.gsas2 import _read_tree
-
-    tree = _read_tree(DATA / "gsas2_pbso4.gpx")
-    hist = next(item[0] for item in tree if isinstance(item[0], list)
-                and str(item[0][0]).startswith("PWDR PBSO4.XRA"))
-    x, y = (np.asarray(a, dtype=float) for a in hist[1][1][:2])
-    return x, y
+    d = rx.read_pattern(DATA / "gsas2_pbso4.gpx", scan=1)
+    return np.asarray(d.two_theta), np.asarray(d.intensity)
 
 
 def test_a_v2_file_reads_to_the_counts_it_was_packed_with(tmp_path):
