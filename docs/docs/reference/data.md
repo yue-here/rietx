@@ -378,7 +378,7 @@ That tests whether unindexed intensity in a neutron pattern indexes as satellite
 
 The field enforces three rules.
 
-- Each component is an exact rational. `"1/2"`, `Fraction(1, 2)` and `0.5` are stored as the same string, and a float that is not a rational of small denominator is refused. An incommensurate k needs superspace, which this version does not model.
+- Each component is an exact rational. `"1/2"`, `Fraction(1, 2)` and `0.5` are stored as the same string. A ratio such as `"1677/5000"` is exact at any denominator. A decimal, typed as a float or as a string, is read only where it equals a rational of denominator 64 or less. Any other is refused, and the message gives the ratio to write. An incommensurate k needs superspace, which this version does not model.
 - A k that is a reciprocal-lattice vector of the phase is k = 0 and is refused, because every satellite would land on a nuclear reflection. The test accounts for centring.
 - `None` is off, and a phase with no k compiles to the reflection list it always had.
 

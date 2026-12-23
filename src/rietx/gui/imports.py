@@ -410,7 +410,9 @@ def preview_cif(upload: Upload, *, aniso: bool = False,
     """
     from ..crystallography.cif import structure_from_cif
 
-    structure = _read_cif(upload, aniso=aniso, phase_name=phase_name)
+    notes: list = []
+    structure = _read_cif(upload, aniso=aniso, phase_name=phase_name,
+                          diagnostics=notes)
     aniso_available, aniso_error = False, ""
     if aniso:
         aniso_available = _has_aniso(structure)
@@ -428,6 +430,8 @@ def preview_cif(upload: Upload, *, aniso: bool = False,
     return {
         **upload.as_dict(),
         "structure": structure.model_dump(mode="json"),
+        # what the reader repaired or assumed, as a pattern's preview carries it
+        "diagnostics": [d.model_dump(mode="json") for d in scrubbed(notes, upload)],
         "aniso": bool(aniso),
         "aniso_available": aniso_available,
         "aniso_error": aniso_error,
@@ -440,8 +444,9 @@ def preview_instrument(upload: Upload) -> dict:
     """Read a staged instrument-profile file — frozen, as the loader returns it."""
     from ..io.instrument_profile import load_instrument_profile
 
+    notes: list = []
     try:
-        instrument = load_instrument_profile(upload.path)
+        instrument = load_instrument_profile(upload.path, diagnostics=notes)
     except (ValueError, OSError, KeyError) as exc:
         raise UploadRefused(
             f"{upload.filename} is not a rietx instrument profile: "
@@ -449,18 +454,25 @@ def preview_instrument(upload: Upload) -> dict:
     return {**upload.as_dict(),
             "instrument": instrument.model_dump(mode="json"),
             "summary": instrument_summary(instrument),
+            "diagnostics": [d.model_dump(mode="json") for d in scrubbed(notes, upload)],
             # not a caveat, the loader's contract: a calibration is data, and a
             # fresh background is attached because the old one described another
             # measurement (io.instrument_profile)
             "frozen": True}
 
 
-def _read_cif(upload: Upload, *, aniso: bool, phase_name: str | None):
+def scrubbed(notes: list, upload: Upload) -> list:
+    """``notes`` with the staging path swapped for the filename (:func:`scrub`)."""
+    return [d.model_copy(update={"message": scrub(d.message, upload)}) for d in notes]
+
+
+def _read_cif(upload: Upload, *, aniso: bool, phase_name: str | None,
+              diagnostics: list | None = None):
     from ..crystallography.cif import structure_from_cif
 
     try:
         return structure_from_cif(str(upload.path), aniso=aniso,
-                                  phase_name=phase_name)
+                                  phase_name=phase_name, diagnostics=diagnostics)
     except (ValueError, OSError, RuntimeError) as exc:
         raise UploadRefused(
             f"could not read a structure from {upload.filename}: "
