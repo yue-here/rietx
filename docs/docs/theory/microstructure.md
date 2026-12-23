@@ -444,22 +444,36 @@ surface is that sum, the same one the width law evaluates, never a second
 copy of it. Along a reflection $\mathbf h$ it equals the reflection's own
 $10^{12}\,\sigma^2(M)\cdot d^4_{hkl}$.
 $\varepsilon(\hat{\mathbf u})$ is the FWHM of ΔM/M along $\hat{\mathbf u}$ in
-ppm, a FWHM and not a standard deviation, as in {eq}`ms-lambda`. The figure
+ppm, a FWHM and not a standard deviation, as in {eq}`ms-lambda`. Since
+ΔM/M = 2Δd/d, it is twice the strain of {eq}`ms-strain-coefficient` along the
+same direction. The figure
 draws it as the distance from the origin and repeats it in colour, with
-$a^*$, $b^*$ and $c^*$ drawn from the origin. An isotropic block,
+$a^*$, $b^*$ and $c^*$ drawn from the origin. An axis that ends in front of the
+surface or behind it is dotted across it. An isotropic block,
 $S = \varepsilon^2\,[M^2]$, is a sphere of radius $\varepsilon$.
 
 A direction where $\varepsilon^2 < 0$ is outside the physical cone. The
 figure draws it at $\sqrt{|\varepsilon^2|}$ in red rather than clipping it to
 zero, because a clipped region reads as a narrow direction rather than an
-impossible one. Pass the fit's `RefinementResult.diagnostics` and the guard's
-`STEPHENS_STRAIN_NOT_POSITIVE` finding is printed under the figure. The two
-can disagree. The guard tests the fitted reflections, and the figure tests
-the whole sphere. A block the default LM driver held on the cone at every
+impossible one. The text under the figure gives the region's share of the
+sphere and its largest radius, since a small region can be hidden or face away.
+A region too narrow for the sampled directions is searched for and drawn as
+well. Pass the fit's `RefinementResult.diagnostics` and the guard's
+`STEPHENS_STRAIN_NOT_POSITIVE` finding is printed there too, with the name of
+any other code the fit reported for the block. The two
+can disagree. The guard tests the fitted reflections, and the figure
+the sphere. A block the default LM driver held on the cone at every
 reflection can still dip below zero between them, where the pattern measured
-nothing, and the figure then says that the guard reported nothing. No confidence
-band is drawn: a band needs the coefficients' covariance propagated direction
-by direction, and a diagonal shortcut is wrong in both directions.
+nothing, and the figure then says that the guard reported nothing.
+
+No confidence band is drawn: a band needs the coefficients' covariance propagated
+direction by direction, and a diagonal shortcut is wrong in both directions. So
+the figure cannot say whether a lobe or a red region is significant. The example
+below shows why that matters. It is brucite fitted under `solver="trf"`, where
+the c* lobes reach about 2100 ppm and the red region covers half the sphere or
+more. With the fit's own covariance propagated, no direction is more than 0.2 esd
+below zero or more than 2 esd above it. The red says that these coefficients
+are not quotable. It does not measure anything about the specimen.
 
 ```{image} ../figures/strain-surface-light.png
 :class: only-light

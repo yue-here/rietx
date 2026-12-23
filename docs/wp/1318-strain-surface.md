@@ -129,6 +129,26 @@ The shipping PR comments on issue #197 saying its strain half landed —
 
 ## Handover log
 
+- **2026-12-23** — a review of the figure's text and inputs (PR #1620).
+  The values were right in every Laue class; what the figure told a reader was
+  not. The task stays 🔄: the figure's look is still Yue's to accept.
+  - *Checked:* the allowed terms of 16 settings of the 11 Laue classes against Stephens'
+    Table 1, the surface's symmetry under each group, and the values against a reciprocal
+    basis built from cross products of the direct one, all to 2e-15.
+  - *Fixed:* a bare `Phase` beside `diagnostics` quoted phase 0's finding whatever phase it
+    was, so it now needs `phase=`. An index out of range, a sampling under 15 directions, a
+    non-finite coefficient and a block outside the phase's symmetry are refused by name. A
+    negative region between the sampled directions (cubic, S220 = -1.0001·S400) was drawn as
+    physical; it is searched for and drawn. The note gives the red region's largest radius,
+    names every other code the fit reported for the block, and no longer runs off the page
+    in a caller's own `savefig`. The bar reads ΔM/M = 2Δd/d. An axis ending over the surface
+    is dotted across it, since its label named the lobe beneath.
+  - *Measured:* on the brucite TRF fit no direction is more than 0.2 esd below zero or 2 esd
+    above it (the fit's own covariance propagated, 20000 directions; compiled kernels on and
+    off, darwin/arm64), and the red share moves from 58 % to 52 % between the two. The
+    manual now says so beside the example. The committed pair is redrawn on that build.
+  - *Next:* #1624's band is what would put that sentence on the figure itself.
+
 - **2026-12-20** — Mike's PR #2260 merged on 2026-12-20 as `971c9934b`, after review.
   It pays the prose half of the 2026-11-17 `### Inherited` finding from WP-1946. Three
   texts said the default LM solver holds the strain cone (σ²(M) ≥ 0) without saying
