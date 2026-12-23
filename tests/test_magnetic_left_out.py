@@ -452,7 +452,7 @@ def test_lamno3_a_cut_over_the_tutorials_pair_hides_what_decides():
     pair = solve(PAIR)
     flat = solve((17.5, 17.5 + PAIR[1] - PAIR[0]))
     assert pair.n_left_out == flat.n_left_out
-    # 3405 against 723, and 74 against 3898 (macOS arm64)
+    # 3427 against 723, and 77 against 3898 (macOS arm64)
     assert pair.left_out > 2.0 * pair.fitted, pair
     assert flat.left_out < 0.1 * flat.fitted, flat
     assert {r.hkl for r in pair.reflections[:2]} == {(2, 1, 0), (0, 1, 2)}

@@ -22,7 +22,7 @@ this; everything in `rx.` is `import rietx as rx`.*
   Fields: `label: str`, `ion: str`, `magnitude: float`, `esd: float | None`, `crystalaxis: tuple[float, float, float]`, `supported: bool | None`, `unmeasured_directions: tuple[str, ...] = ()`, `paired_with: tuple[str, ...] = ()`, `paired_magnitude: float | None = None`, `paired_magnitude_esd: float | None = None`
 - `rx.RivalDifference` — How far one class's calculated pattern is from the leading class's.
   Fields: `leader: int`, `left_out: float`, `fitted: float`, `n_left_out: int`, `n_fitted: int`, `reflections: tuple[ReflectionDifference, ...]`
-- `rx.ReflectionDifference` — One reflection's part of `RivalDifference.left_out`.
+- `rx.ReflectionDifference` — One line position's part of `RivalDifference.left_out`.
   Fields: `hkl: tuple[int, int, int]`, `line: int`, `two_theta: float`, `left_out: float`, `cell_of: int`
 
 ## Displacive mode amplitudes

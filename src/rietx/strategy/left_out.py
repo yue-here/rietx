@@ -112,7 +112,15 @@ def sigma_left_out(x_fit, y_fit, sigma_fit, x_out, y_out) -> np.ndarray:
        dead channel kept beside the cut would otherwise scale all of it.
 
     No value is below the smallest σ among the fitted channels.
-__MEASURED__
+
+    Measured by hiding 4° windows of five public patterns that state their σ
+    (two BT-1, two HB-2A, one 11-BM), each also with its background taken off:
+    the file's σ² over this one had a median of 0.98-1.01 and lay between 0.53
+    and 2.8 for 98 % of the hidden channels, where σ interpolated across the
+    window was up to 18 times too small in σ² under peaks.  Untested beyond
+    them.  A summed difference on a simulated pattern (12 noise draws) was
+    within 6 % of the one at the known σ on a background of 40 counts, and 1.3
+    to 1.9 times it on one of 4, where the fits themselves weight by √counts.
     """
     from scipy.optimize import minimize_scalar
 

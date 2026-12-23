@@ -354,7 +354,7 @@ Every start frees the moduli before the directions.
 A small moment's direction barely moves the pattern, and the default driver scales every column to the same size, so with both free it took its largest steps along the direction and stopped far from the minimum.
 
 When the fit left channels out, `MagneticTrial.from_leader` says how far each class's calculated pattern is from the leading class's there.
-It is a `RivalDifference` with two sums of ((y<sub>rival</sub> − y<sub>leader</sub>)/σ)², one over the channels left out and one over the fitted ones, and the reflections with the largest part of the first.
+It is a `RivalDifference` with two sums of ((y<sub>rival</sub> − y<sub>leader</sub>)/σ)², one over the channels left out and one over the fitted ones, and the lines with the largest part of the first.
 Left out are the excluded regions, the channels outside `two_theta_limits`, and channels dropped for a σ of zero or below.
 y is the phases' calculated intensity without the background, which no datum holds inside a cut.
 A sum over the channels left out that is large beside the fitted one means the cut holds lines that separate the two models.
@@ -362,7 +362,7 @@ A small sum does not show that the cut was harmless.
 It compares two models with each other and neither with the data, so a line that every listed class gets wrong in the same way is not in it.
 Nothing is ranked by these numbers and no threshold is applied to them.
 In a channel left out, σ never comes from the channel's own counts, since a dead channel's counts are zero.
-It comes from the fitted channels: σ² = a + b·y is fitted to them, evaluated at the leading class's calculated intensity on the background interpolated across the cut, and scaled to the σ of the fitted channels on either side.
+It comes from the fitted channels: σ² = a + b·y is fitted to them, evaluated at the leading class's calculated intensity on the background interpolated across the cut, and scaled to the median σ² of the fitted channels within 1° of the cut.
 
 A `plan` that leaves no moment free at its end in some class is refused; `phases.*.atoms.*.moment.dof*` covers every class.
 
@@ -456,14 +456,14 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `MagneticTrial.n_minima` | how many places the starts stopped, two counted apart when some site's \|m\| differs by more than `SOLVE_MINIMUM_MODULUS_SIGMA` combined esds at the ranking's windows, a site without an esd counting apart unless both starts removed its moment | more than one means a single start could have reported another answer; one does not show a single minimum, only that `n_starts` starts agreed. Measured on synthetic k = 0 neutron P n m a sets only |
 | `MagneticTrial.minima` | one `MomentMinimum` per place the starts stopped, lowest χ² first | the first is the start `moments` continue from; `moments` are after the winner's closing stage, so their \|m\| and esds differ slightly from this entry's; `None` on a refused trial |
 | `MagneticTrial.start` | which start won | `"flat"` or `"<site> only, then released"` |
-| `MagneticTrial.from_leader` | a `RivalDifference`: how far this class's calculated pattern is from the leading class's, in the channels left out and in the fitted ones | `None` on the leading class and a refused one, and on every class when no channel was left out or no class is eligible |
+| `MagneticTrial.from_leader` | a `RivalDifference`: how far this class's calculated pattern is from the leading class's, in the channels left out and in the fitted ones | `None` on the leading class and a refused one, and on every class when no channel was left out, no class is eligible, or the comparison failed (a caveat says why) |
 | `RivalDifference.leader` | the `class_index` compared with | the eligible class with the highest ΔBIC, also on a tie |
 | `RivalDifference.left_out`, `RivalDifference.fitted` | Σ((y<sub>rival</sub> − y<sub>leader</sub>)/σ)² over the channels left out and over the fitted ones, phases only | read one against the other; neither is a χ² or a ΔBIC, and a small `left_out` does not show that the cut was harmless |
 | `RivalDifference.n_left_out`, `RivalDifference.n_fitted` | the channels in each sum | |
-| `RivalDifference.reflections` | one `ReflectionDifference` per reflection with a part of `left_out`, largest first | the parts add up to `left_out` |
-| `ReflectionDifference.hkl`, `ReflectionDifference.line`, `ReflectionDifference.two_theta` | which reflection, which emission line (0 the primary) and where it is drawn, ° 2θ | |
-| `ReflectionDifference.left_out` | its part of the sum | overlapped lines whose differences cancel get almost none |
-| `ReflectionDifference.cell_of` | the `class_index` whose cell `hkl` is stated in | the leading class, or this one where the leading class draws no such reflection there |
+| `RivalDifference.reflections` | one `ReflectionDifference` per line with a part of `left_out`, largest first | the parts add up to `left_out`; reflections of one d-spacing are one line, whatever hkl each class lists them under |
+| `ReflectionDifference.hkl`, `ReflectionDifference.line`, `ReflectionDifference.two_theta` | the leading class's strongest reflection of that line, the emission line (0 the primary) and where it is drawn, ° 2θ | |
+| `ReflectionDifference.left_out` | its part of the sum | a line on which the two classes agree gets almost none |
+| `ReflectionDifference.cell_of` | the `class_index` whose cell `hkl` is stated in | the leading class, or this one for a line the leading class does not list |
 | `MomentMinimum.starts` | the starts that ended in this minimum, lowest χ² first | |
 | `MomentMinimum.chi2` | the weighted residual sum of squares at the ranking's windows | two entries' ΔBIC is N/f² × ln of their χ² ratio, as the ranking charges it; the raw difference is not a ΔBIC |
 | `MomentMinimum.moduli` | each moment-carrying site's \|m\| in μ<sub>B</sub>, at the best of the starts | a minimum differing only in directions or relative signs is the same entry |
