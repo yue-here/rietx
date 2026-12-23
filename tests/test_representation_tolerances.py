@@ -94,6 +94,7 @@ def test_a_float_k_meant_exactly_passes_with_three_decades_to_spare(monkeypatch)
     itself at 1e-9 and at 1e-12.  The other side: two such fractions are at
     least 1/(64·63) = 2.5e-4 apart, and a decimal typed to eight places
     (0.33333333, 3.3e-9 off) is refused, never read as the fraction near it.
+    A nine-place decimal is read, so there is no gap on that side.
     At 1e-4 a typed 0.3333 would read as 1/3.
     """
     exact = sorted({Fraction(p, q) for q in range(1, irreps.K_MAX_DENOMINATOR + 1)
@@ -107,8 +108,10 @@ def test_a_float_k_meant_exactly_passes_with_three_decades_to_spare(monkeypatch)
                 assert irreps._as_fraction(value, what="k") == meant
         assert irreps._as_fraction(1 / 3 + 1 / 3 + 1 / 3 - 2 / 3, what="k") == Fraction(1, 3)
         for typed in (0.3333, 0.333333, 0.33333333, 0.66666667, 0.3123):
-            with pytest.raises(ValueError, match="is not a rational"):
+            with pytest.raises(ValueError, match="rational"):
                 irreps._as_fraction(typed, what="k")
+    monkeypatch.undo()
+    assert irreps._as_fraction(0.333333333, what="k") == Fraction(1, 3)
     monkeypatch.setattr(irreps, "K_FLOAT_TOL", 1e-4)
     assert irreps._as_fraction(0.3333, what="k") == Fraction(1, 3)
 
@@ -125,7 +128,8 @@ def test_the_split_seed_moves_no_character_and_no_label(monkeypatch, numbers):
 
     The seed picks a basis inside each irrep.  The label comes from the sorted
     characters, and those do not depend on the basis: the same labels,
-    dimensions and characters (to 1e-12) from seed 3 as from seed 0.
+    dimensions and characters (to 1e-12) from seed 3 as from seed 0.  The
+    matrices of an irrep of dimension over 1 do move with it.
     """
     settings = _standard_settings(numbers)
     shipped = _irreps_of(settings)
@@ -183,7 +187,7 @@ def test_a_seed_that_does_not_split_hands_over_to_the_next(monkeypatch):
 
 @pytest.mark.parametrize("numbers", SWEEPS)
 def test_the_mode_and_order_parameter_cuts_sit_in_a_gap(monkeypatch, numbers):
-    """The audit rows for ``modes.MODE_ATOL`` and ``order_parameter.ISOTROPY_ATOL``.
+    """The audit row for ``modes.MODE_ATOL``, and the algebraic uses of ``order_parameter.ISOTROPY_ATOL``.
 
     Over each group, on a special site at Γ, three zone-boundary k and three k
     with a third, a quarter and a sixth in them, and on a general site at Γ:
@@ -263,8 +267,8 @@ def test_the_distortion_rank_cut_sits_in_a_gap(monkeypatch, request, name):
     singular value, remainder and invariance residual compared with it is
     under 1e-12 (relative) or over 1e-3.  Three uses compare a value of the
     user's own structure, a mode amplitude in Å, a strain and a cell drift, which may be any
-    size: 1e-8 there is three orders under the last digit a file prints, so
-    what it sets to zero was never measured.
+    size, so there is no gap there: under 1e-8 the amplitude is zero and the
+    statement carries the seed.
     """
     if name == "lamno3":
         parent, child, _ = request.getfixturevalue("lamno3")
@@ -419,14 +423,14 @@ def test_the_span_guard_decides_a_status_at_each_edge(monkeypatch, delta, edge):
     ("F m -3 m", (0, 0, 0), HALF), ("P 4/m m m", (0.13, 0.0, 0.0), GAMMA),
     ("P 4/m m m", (1.1e-4, 0.0, 0.0), GAMMA), ("P 4/m m m", (1e-2, 0.0, 0.0), GAMMA),
 ], ids=["F m -3 m", "general", "near-1.1e-4", "near-1e-2"])
-def test_the_leak_a_certificate_reads_as_proof_sits_in_a_gap(monkeypatch, case):
-    """The audit row for ``order_parameter.ISOTROPY_ATOL``, as ``isotropy`` uses it.
+def test_the_leak_a_certificate_reads_as_proof_has_a_gap_on_these_sites(monkeypatch, case):
+    """``order_parameter.ISOTROPY_ATOL`` as ``isotropy`` uses it, where it separates.
 
     ``_certify`` reads a leak over it as proof that one family cannot give
-    another's pattern, and ``_canonical_basis`` cuts a rank on it: every value
-    is under 1e-9 or over 1e-2, on and near a special position alike.  The
+    another's pattern, and ``_canonical_basis`` cuts a rank on it.  On these
+    sites every value is under 1e-9 or over 1e-2; the next test has one inside.  The
     nearest value is the 1.4e-10 of a span direction kept at 4.6e-6, the
-    noise ``_SPAN_GAP``'s upper edge bounds at 1e-9.
+    noise a direction kept near ``_SPAN_GAP``'s upper edge carries.
     """
     found, refl, _, _ = _stack(case)
     cut = _record(monkeypatch, (isotropy, "ISOTROPY_ATOL"))
@@ -440,9 +444,35 @@ def test_the_leak_a_certificate_reads_as_proof_sits_in_a_gap(monkeypatch, case):
     _assert_gap(cut, 1e-9, 1e-2, functions=("_canonical_basis", "_certify"))
 
 
+@pytest.mark.slow
+def test_near_a_cubic_special_position_the_leak_decides_a_status(monkeypatch):
+    """Why ``order_parameter.ISOTROPY_ATOL`` stays unaudited (Mike, #1075).
+
+    The leak ``_certify`` reads is a continuous function of the site: 7.9e-6
+    at (0.01, 0.01, 0.01) of P m -3 m.  At the shipped 1e-8 it is proof that
+    S5 cannot give S10's pattern.  At 1e-5 the certificate is withheld and the
+    pair reads unresolved.  The classes are the same.
+    """
+    found = isotropy.candidates("P m -3 m", (0.01, 0.01, 0.01), GAMMA,
+                                identify_groups=False, verify=False)
+    pair = tuple(next(c for c in found if c.label == name)
+                 for name in ("S5(rank 1)#1", "S10(rank 1)#1"))
+    found = dataclasses.replace(found, candidates=pair)
+    refl = isotropy.reflections(found.lattice, 1.5)
+    cut = _record(monkeypatch, (isotropy, "ISOTROPY_ATOL"))
+    classes, shipped = _verdicts(found, refl)
+    leaks = np.concatenate([np.ravel(v) for v in cut.seen["_certify"]])
+    assert np.any((leaks > 7e-6) & (leaks < 9e-6))
+    monkeypatch.setattr(isotropy, "ISOTROPY_ATOL", 1e-5)
+    moved_classes, moved = _verdicts(found, refl)
+    assert moved_classes == classes == ((0,), (1,))
+    assert shipped[0] == (0, 1, "proved-not") and moved[0] == (0, 1, "unresolved")
+    assert moved[1:] == shipped[1:]
+
+
 @pytest.mark.parametrize("symbol", ["P 4", "P 3", "P 63", "P 2 3"])
 def test_which_conjugate_irrep_is_dropped_does_not_move_with_the_tolerance(monkeypatch, symbol):
-    """The audit row for ``order_parameter.ISOTROPY_ATOL``, on irrep characters.
+    """``order_parameter.ISOTROPY_ATOL`` on irrep characters, where it has a gap.
 
     Characters are sums of roots of unity: equal ones differ by round-off and
     different ones by far more, so the candidates of a group with a complex
@@ -466,7 +496,7 @@ def test_the_closure_guard_is_far_above_any_group_it_closes(monkeypatch):
 
     A magnetic group modulo its cell has at most 48 rotations, 8 lattice
     points and 2 signs of time reversal, 768 elements.  The largest closure
-    met is 96 (I a -3 d at Γ); these cases close at 32 or fewer.  A seed that
+    met is 384 (F m -3 m at Γ, displacive, a general site); these cases close at 32 or fewer.  A seed that
     generates no such group is refused.
     """
     assert isotropy._CLOSURE_LIMIT > 5 * 48 * 8 * 2
