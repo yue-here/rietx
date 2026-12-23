@@ -176,7 +176,9 @@ count, its 2θ range and where its σ comes from. `Sort by` puts the files in th
 order of that axis. A click selects a pattern on every graph, and `↑` and `↓`
 move the selection. Under the table the step warns about what the files
 disagree on: the 2θ range, the step, the wavelength, or files that carry esds
-beside files that do not, which fits the series under two weightings.
+beside files that do not, which fits the series under two weightings. A file
+whose reading needed a correction is named there too, and
+`How the files were read` holds what the reader said.
 
 `Walk` sets the axis's name and the `Order`: `First to last`, `Last to first`, or
 `Both, and compare`. `Refined in each pattern` lists the groups the plan refines;

@@ -168,7 +168,7 @@ indexing
 # The grade depends on every search finishing.
 # An engine stopped by `budget_seconds` makes the row say [`search_incomplete`](https://rietx.org/docs/stable/reference/indexing.html#presets-budgets-and-the-three-states-of-a-system), and the grade then drops to `medium`.
 #
-# That fit leaves no observed peak unmatched, so the row raises no [`INDEX_IMPURITY_LINES`](https://rietx.org/docs/stable/reference/diagnostics-indexing.html#index-impurity-lines) warning and gives no sign of a second phase.
+# That fit leaves no observed peak unmatched ([`unmatched_observed`](https://rietx.org/docs/stable/reference/indexing.html#the-whole-profile-test) is 0), so it gives no sign of a second phase.
 #
 # [`best_or_none()`](https://rietx.org/docs/stable/reference/indexing.html#the-result-object) returns a cell only when exactly one candidate is `high`.
 # Here it returns the candidate.

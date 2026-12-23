@@ -314,7 +314,8 @@ def _cauchy_point(H: np.ndarray, g: np.ndarray, lo: np.ndarray,
 
 def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
                  budget: int | None = None,
-                 check: Callable[[], None] | None = None
+                 check: Callable[[], None] | None = None,
+                 start: np.ndarray | None = None
                  ) -> tuple[np.ndarray, np.ndarray]:
     """Minimise ``½yᵀHy − gᵀy`` over ``lo ≤ y ≤ hi`` by projected conjugate
     gradients, the step :mod:`.lm` takes above its BVLS cut (WP-1953).
@@ -397,16 +398,29 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
     a cancel read only between residual evaluations landed 20 s late
     (WP-2063, issue #1231).  The call changes no arithmetic.
 
+    **``start`` guesses the answer's active set** (WP-2315): the sides a
+    neighbouring problem over the same variables returned, each on a finite
+    bound here.  The walk then begins with those variables on their bounds,
+    in place of the Cauchy point, and releases or fixes from there.  Such a
+    start can lie above the model's value at 0, so its answer is taken only
+    where the walk ended at the box's minimiser; otherwise the solve runs
+    again from the Cauchy point, with a budget of its own.
+
     Returns the step and which bound each variable was fixed on (−1 lower,
     +1 upper, 0 neither), the convention :func:`.lm._solve_step` lands
     variables exactly on.
     """
     n = len(g)
     budget = _PCG_BUDGET_PER_VARIABLE * n if budget is None else budget
-    y = _cauchy_point(H, g, lo, hi)
+    if start is None:
+        y = _cauchy_point(H, g, lo, hi)
+        fixed = (y <= lo) | (y >= hi)
+    else:
+        y = np.where(start < 0, lo, np.where(start > 0, hi, 0.0))
+        fixed = start != 0
     floor = _PCG_TOL * _PCG_TOL * max(float(g @ g), np.finfo(np.float64).tiny)
-    fixed = (y <= lo) | (y >= hi)
     spent = 0
+    settled_on_box = False
     # the free set the preconditioner was built on, and the factor (None
     # where it failed, and the direction is then r)
     factored, ilu = None, None
@@ -421,6 +435,7 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
         if rr <= floor:
             release = fixed & (((y <= lo) & (grad < 0.0)) | ((y >= hi) & (grad > 0.0)))
             if not np.any(release):
+                settled_on_box = True
                 break
             fixed &= ~release
             continue
@@ -498,6 +513,8 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
             rz = rz_next
         if stalled:
             break
+    if start is not None and not settled_on_box:
+        return projected_cg(H, g, lo, hi, budget=budget, check=check)
     side = np.zeros(n, dtype=np.int8)
     side[fixed & (y <= lo)] = -1
     side[fixed & (y >= hi)] = 1
