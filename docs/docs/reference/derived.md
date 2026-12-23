@@ -307,7 +307,7 @@ The two are read separately and compared through `PhaseMicrostructure.size_agree
 |---|---|
 | `"at_zero"` | the coefficient is at its off state, where a size is infinite and a strain is a perfect lattice; true, and not a number to report. A coefficient a fit drove to its floor of zero says this too, with `FLOOR_HIT` beside it, whichever solver stopped there. A phase whose widths were never refined says this in all four rows |
 | `"no_wavelength"` | the source declares no emission line, so no size can be read; a strain has no wavelength in it and never says this |
-| `"not_measured"` | the coefficient has no esd, so `MicrostructureTerm.value` stands and `MicrostructureTerm.esd` does not: the parameter was never freed, its column measured nothing, or the result came from `rietx.replay` |
+| `"not_measured"` | the coefficient has no esd, so `MicrostructureTerm.value` stands and `MicrostructureTerm.esd` does not: the parameter was never freed, its column measured nothing, it is a Gaussian width on its floor ([below](#a-width-the-data-cannot-tell-from-zero)), or the result came from `rietx.replay` |
 | `None` | nothing is missing |
 
 ### A width the data cannot tell from zero
@@ -324,6 +324,12 @@ A strain reads as `MicrostructureTerm.upper` and prints as `≤` and the bound.
 A coefficient on its floor still says `"at_zero"`, and carries the bound too where the fit gave it an esd.
 The bound is read off the esd, and no refit runs.
 `Refinement.profile_interval` gives the same kind of bound from the data's χ², at the cost of a walk of refits.
+
+A Gaussian size or strain can end with no esd, and then it carries no bound.
+This happens where the data ask for no Gaussian width at some reflection, so the esd would describe a convention of the fit ([peak profiles](../theory/profiles.md)).
+A bound read off that esd is not safe to quote.
+On three round-robin fits it gave a zincite size of at least 39 Å where the refits give 2000 Å, and corundum sizes of 338 Å against 1190 Å and 1305 Å against 1140 Å.
+Call `ref.profile_interval(data, "phases.0.gauss_size")` for the coefficient's 95 % interval there.
 
 ### Size in a joint fit
 

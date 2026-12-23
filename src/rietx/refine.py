@@ -3522,6 +3522,10 @@ class Refinement:
         #: the result it was handed.  ``None`` until a fit returns, and dropped
         #: with ``result_``.
         self._answer_covariance: tuple | None = None
+        #: ``(result, {path: esd})``, the esds the answer stage withheld because
+        #: a derivative's floor set them (``LSQOutcome.withheld_esds``): the
+        #: scale :meth:`profile_interval` steps such a row in, never quoted.
+        self._withheld_esds: tuple | None = None
         #: what :meth:`report` and :meth:`reflection_table` read beside
         #: ``_model``, frozen with ``result_`` (:meth:`_freeze_answer`), and
         #: dropped with it.
@@ -8390,6 +8394,7 @@ class Refinement:
                 "shift_over_esd_tol": plan.stage_shift_tols()[-1]}
             _apply_esds(table, self.result_.parameters, self.structure,
                         self.instrument)
+            self._withheld_esds = (self.result_, outcome.withheld_esds)
             self._answer_covariance = (self.result_, table, outcome.theta,
                                        outcome.stderr_internal,
                                        outcome.correlation,
@@ -9179,6 +9184,7 @@ class Refinement:
                     status=outcome.status, statistics=stats,
                     stages=[stage_result],
                     node_id=self._head_id if tree is not None else None)
+            self._withheld_esds = (self.result_, outcome.withheld_esds)
             self._answer_covariance = (self.result_, table, outcome.theta,
                                        outcome.stderr_internal,
                                        outcome.correlation,
@@ -11239,7 +11245,9 @@ def _constraint_diagnostics(stage_name: str, outcome) -> list[Diagnostic]:
         suggestion += (" At some reflection the data asked for no Gaussian "
                        "width (the Γ_G² floor, 1e-8 deg²), so U, V, W and the "
                        "phase's Gaussian size and strain describe that floor. "
-                       "One whose esd rests on that floor carries none.")
+                       "One whose esd rests on that floor carries none, and "
+                       "Refinement.profile_interval(data, path) gives its "
+                       "95 % interval by refitting.")
     return [Diagnostic(
         level="info", code="CONSTRAINT_ACTIVE",
         message=(f"The bounded-LM driver held {n} step(s) on a linear "

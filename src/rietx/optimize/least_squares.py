@@ -440,6 +440,12 @@ class LSQOutcome:
     #: :func:`run_least_squares` alone; ``refine`` copies the answer stage's
     #: onto ``RefinementResult.y_background_esd``.
     background_esd: np.ndarray | None = None
+    #: free path → the esd a tangent's floor set, which :func:`_without_esds`
+    #: took off :attr:`stderr_internal` (WP-2317).  Never a number to quote: it
+    #: is the one scale left to step a profile in
+    #: (:func:`~rietx.strategy.parameter_interval.profile_interval`).  Written
+    #: by :func:`run_least_squares` alone, a joint fit having no profile.
+    withheld_esds: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -5115,6 +5121,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     stderr = corr = stderr_full = discards = subspace = face_ratios = None
     covariance_error = esd_inflation = None
     moment_angle_tests = None
+    withheld: dict[str, float] = {}
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
         # a moment angle at a direction the pattern is even about leaves the
         # covariance, and only the covariance (WP-1929)
@@ -5147,6 +5154,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                 [model], [table], [np.arange(n_table)], gauss_jacobian,
                 res.x, res.fun, stationary, model.n_points,
                 stderr_full if backend == "numpy" else None)
+            withheld = {table.free_paths[i]: float(stderr_full[i]) for i in absent}
             stderr_full, subspace = _without_esds(stderr_full, subspace, absent)
     if stderr_full is not None:
         if model.pawley is not None:
@@ -5189,7 +5197,8 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       esd_inflation=esd_inflation,
                       moment_angle_tests=moment_angle_tests,
                       face_esd_ratios=face_ratios,
-                      background_esd=esd_curve)
+                      background_esd=esd_curve,
+                      withheld_esds=withheld)
 
 
 def _data_background_esd(model, table, theta, jac, fun) -> np.ndarray | None:

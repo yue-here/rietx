@@ -513,6 +513,9 @@ Any other row gets a two-sided interval, at 3.84 × χ²<sub>red</sub> × f² on
 Both are 95 % points, and `level` moves them.
 The two factors put the threshold on the scale of the esds, so on a quadratic profile a two-sided interval is the value ± 1.96 esd.
 
+A row whose esd the fit withheld still has an interval.
+A Gaussian width on its floor is one, and an anisotropic strain coefficient with [`STEPHENS_ESD_UNAVAILABLE`](diagnostics-corrections.md#stephens_esd_unavailable) is another.
+
 Each side steps out by 1, 2, 4, … esd until χ² passes the threshold, then solves for the end to a thousandth of an esd.
 A side that reaches the parameter's own limit first reports the limit as its end.
 Each pinned value is refitted until its χ² stops falling, up to four times, because a stage keeps the peak windows it sized when it started.

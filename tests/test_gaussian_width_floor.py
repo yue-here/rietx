@@ -37,6 +37,7 @@ from rietx.schemas.instrument import (
     BackgroundChebyshev,
     ProfileTCHZ,
 )
+from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from tests.test_schemas import make_lab6
 
 OUT = Path(__file__).parent / "output"
@@ -503,6 +504,28 @@ def test_a_width_on_the_floor_reports_no_esd(monkeypatch):
         assert unmarked[path].value == row.value
         if path != W:
             assert unmarked[path].stderr == row.stderr
+
+
+def test_a_width_with_no_esd_still_has_a_profile_interval():
+    """The refits give the 95 % end that the withheld esd cannot.  The step
+    comes from that esd, so the interval once refused such a row and said the
+    data do not see it.  The end is where the data's chi2 has risen by the
+    cut.  A closing stage recompiles the windows at the answer, as every preset
+    does, so the fit and its refits weigh the same tails."""
+    data = _lorentzian_pattern()
+    ref = Refinement(*_floor_start(), history=False)
+    plan = dataclasses.replace(FLOOR_PLAN, closing_window_tol=CLOSING_WINDOW_TOL)
+    row = {p.path: p for p in ref.fit(data, plan=plan).parameters}[W]
+    assert row.stderr is None
+    interval = ref.profile_interval(data, W)
+    assert interval.stderr is None and interval.one_sided
+    assert interval.lower == _MIN_GAMMA_G2 and interval.lower_stop == "bound"
+    assert interval.upper_stop == "threshold" and interval.fit_is_minimum
+    end = next(p for p in interval.points if p.value == interval.upper)
+    assert end.delta_chi2 == pytest.approx(interval.delta_chi2_cut, rel=0.02)
+    # measured 1.04e-7 deg²; main's esd put the 95 % end at 2.7e-6, 26 times
+    # too far (macOS arm64, 2026-12-23)
+    assert 2e-8 < interval.upper < 1e-6
 
 
 def test_a_joint_fit_reports_no_esd_for_a_width_on_the_floor():
