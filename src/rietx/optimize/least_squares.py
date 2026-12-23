@@ -5042,6 +5042,9 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                     kept = np.array(subspace.stderr, dtype=np.float64)
                     kept[absent] = np.inf
                     subspace = DiscardedSubspace(subspace.lost, kept)
+    if stderr_full is None and model.pawley is not None and not model.pawley.ridged:
+        # an earlier solve's esds would decide which of a bank's lines count as measured
+        model.pawley.stderr = model.pawley.group_sum_stderr = None
     if stderr_full is not None:
         if model.pawley is not None:
             model.pawley.stderr = stderr_full[n_table:]

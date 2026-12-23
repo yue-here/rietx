@@ -9042,8 +9042,9 @@ class Refinement:
         in the history, as the GUI preview reads them, or of the last fit
         without a history (WP-2235).  An edit such as ``set_values`` keeps
         that cut.  So ``predict(result.two_theta)`` returns ``y_calc`` bit for
-        bit too.  The
-        exception is a site the fit left on a special position
+        bit too.  On a grid wider than a bank's fitted range, a Pawley line
+        named by ``PAWLEY_OFF_DATA_UNDETERMINED`` is drawn as nothing.  The
+        other exception is a site the fit left on a special position
         (``SITE_MULTIPLICITY_KEPT``).  ``y_calc`` keeps the solve's orbit
         count there, and a grid counts the orbit afresh (WP-2052).  At
         ``compile_model``'s default cut instead, that grid differs from
@@ -13463,9 +13464,13 @@ def _carry_lebail(old: CompiledModel, new: CompiledModel, *,
     """Carry per-hkl intensities across a stage recompile (match by (hkl, m)).
 
     One the data did not determine is not carried
-    (:func:`_undetermined_columns`): a solve starts it flat again, and
-    ``evaluate_only`` draws nothing for it (:func:`_unmeasured_fill`)."""
+    (:func:`_undetermined_columns`): a solve starts it flat again.  With
+    ``evaluate_only`` it keeps its solved value inside the range it was solved
+    on, where its tail is part of the fitted curve, and draws nothing on a
+    wider grid (:func:`_unmeasured_fill`)."""
     fill = _unmeasured_fill(new) if evaluate_only else None
+    same_range = (fill is not None and old.grid[0] <= new.grid[0]
+                  and new.grid[-1] <= old.grid[-1])
     for ip, (cp_old, cp_new) in enumerate(zip(old.phases, new.phases, strict=True)):
         if cp_old.hkl_intensity is None or cp_new.mode == "rietveld":
             continue
@@ -13473,7 +13478,7 @@ def _carry_lebail(old: CompiledModel, new: CompiledModel, *,
                                 cp_old.reflections.satellite_order)
         withheld = _undetermined_reflections(old, ip)
         lookup = {key: float(cp_old.hkl_intensity[i])
-                  for i, key in enumerate(keys) if not withheld[i]}
+                  for i, key in enumerate(keys) if same_range or not withheld[i]}
         _scatter_lebail(lookup, cp_new, fill)
 
 
@@ -13481,7 +13486,8 @@ def _restore_lebail(states: list[ReflectionState], model: CompiledModel, *,
                     evaluate_only: bool = False) -> None:
     """Re-seed per-hkl intensities from a checkpoint (match by (hkl, m)).
 
-    ``evaluate_only`` as in :func:`_carry_lebail`."""
+    ``evaluate_only`` draws nothing for a line the checkpoint does not list:
+    a bank's record withholds the ones its data did not determine."""
     fill = _unmeasured_fill(model) if evaluate_only else None
     for state in states:
         if (not 0 <= state.phase_index < len(model.phases)
@@ -13645,8 +13651,9 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
             level="info", code="PAWLEY_OFF_DATA_UNDETERMINED", where=labels,
             message=(f"{n_refl[ip]} reflection(s) of {structure.phases[ip].name} lie "
                      f"outside the fitted flight times, and the data do not determine "
-                     f"their intensities (esd over {PAWLEY_UNRESOLVED_REL:.0%} of the "
-                     f"value, or none), so none is reported."),
+                     f"their intensities to better than {PAWLEY_UNRESOLVED_REL:.0%}, "
+                     f"so none is reported. The fitted curve includes their tails; a "
+                     f"replay of this fit does not."),
             suggestion="Widen the fitted range if you need them.",
         ) for ip, labels in by_phase.items()]
     return [Diagnostic(
@@ -16706,6 +16713,10 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     Strictly evaluate-only: it never calls ``lebail_update``, which mutates
     the extracted intensities in place — inspecting a checkpoint must not
     change it.
+
+    A bank's Pawley record holds no value for a line its data did not
+    determine (``PAWLEY_OFF_DATA_UNDETERMINED``), so the replayed curve is
+    without that line's tail and its χ² can be above the fit's.
     """
     return _replay_parts(tree, node_id, data)[0]
 

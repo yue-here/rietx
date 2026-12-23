@@ -4757,12 +4757,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Pawley intensities the data do not determine",
         description=(
             "Some reflections of a time-of-flight bank lie outside the fitted flight "
-            "times, and too little of each peak reaches the data to fix its intensity: "
-            "the esd is over 30 % of the value, or there is none. No restraint holds "
-            "such an intensity on a bank, so its value means nothing. It is left out of "
-            "the reflection list and is not carried into the next stage. A reflection "
-            "outside the range that the data do determine is reported as any other. "
-            "Widen the fitted range if you need the named ones."
+            "times, and the data do not fix its intensity to better than 30 %: too little "
+            "of the peak reaches them, or the reflection is weak. No restraint holds such "
+            "an intensity on a bank, so it can run to any value. It is left out of the "
+            "reflection list and is not carried into the next stage. The fitted curve "
+            "includes its tail; a replay of the fit does not, so its χ² can be higher. A "
+            "reflection outside the range that the data do determine is reported as any "
+            "other. Widen the fitted range if you need the named ones."
         ),
     ),
     "PAWLEY_OVERLAP_UNRESOLVED": HelpEntry(

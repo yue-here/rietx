@@ -597,6 +597,36 @@ def test_a_runaway_past_the_data_is_withheld_everywhere():
     assert abs(row.value - 4.05) < 4.0 * row.stderr
 
 
+def test_a_withheld_tail_stays_in_the_fits_own_curve():
+    """A line so weak that its esd is over 30 % of it is withheld with counts
+    of its own on the data, so on the fitted range they are part of the curve."""
+    ref, _data, _lim, _chi2, _want, _esd = edge_cell("high", "lorentzian", 0.05, 0.6, seed=1)
+    model, result = ref._model, ref.result_
+    assert withheld(result)
+    k = model.phases[0].reflections.hkl.tolist().index(list(PLANTED["high"]))
+    assert model.phases[0].hkl_intensity[k] > 0.0
+    # the last channel's width is one-sided on a grid that ends there
+    np.testing.assert_array_equal(ref.predict(result.tof)[:-1], result.y_calc[:-1])
+
+
+def test_a_bank_stage_with_no_covariance_keeps_no_old_esds(pawley_fit, monkeypatch):
+    """They decide which lines count as measured, so an earlier solve's may not stay."""
+    import rietx.optimize.least_squares as lsq
+    ref, _result = pawley_fit
+    model = ref._model
+    table = ParameterTable(ref.structure, ref.instrument)
+    table.set_vary(["*"], False)
+    before = (model.pawley.stderr, model.pawley.group_sum_stderr)
+    assert before[0] is not None
+    try:
+        monkeypatch.setattr(lsq, "_guarded_covariance",
+                            lambda *a, **k: (None, None, None, "LinAlgError", None, None))
+        lsq.run_least_squares(model, table)
+        assert model.pawley.stderr is None and model.pawley.group_sum_stderr is None
+    finally:
+        model.pawley.stderr, model.pawley.group_sum_stderr = before
+
+
 def test_a_fit_does_not_read_the_scale_of_the_spectrum(data):
     """A spectrum's scale is arbitrary, so a millionth of it asks for
     intensities a million times larger and the same fit."""

@@ -2724,8 +2724,8 @@ ROWS: tuple[Row, ...] = (
                   "listed cells, 540 with Gaussian peaks: 5 of 964 reported lines over 3 esd, "
                   "worst 3.3; 20 cells hold a line over 10x the tallest channel (up to 2400x) "
                   "and the code names every one.  Synthetic only"),
-        grounds=("An intensity its data do not fix is unmeasured, so it is None rather than a "
-                 "number that reads as an answer.  Dissenter: a refiner who wants the value "
+        grounds=("An intensity its data do not fix is unmeasured, so it is left out rather than "
+                 "listed as an answer.  Dissenter: a refiner who wants the value "
                  "with its large esd, as a scan's ridge gives it.  The scan's ridge was tried "
                  "on a bank in four forms, and each held some planted line off its value "
                  "while the fit said converged"),
