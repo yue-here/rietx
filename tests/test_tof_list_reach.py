@@ -1,0 +1,218 @@
+"""A flight-time bank lists every line whose own width and tail reach the data.
+
+The list used to stop a fixed margin past each end of the fitted window, 0.8 %
+of its last flight time, whatever the peaks' width (#2531).  A line past that
+margin was absent even where its tail lay on the data, and the fit charged the
+missing tail to the scale and the displacement parameter.  The margin is now a
+floor, and past it a line is listed when its window reaches a channel.
+
+**Every fixture here is synthetic.**  The wide-peak bank's Gaussian and
+Lorentzian coefficients and its rates are the public ones #2531 measured with.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+import rietx as rx
+from rietx.crystallography.symmetry import generate_reflections
+from rietx.model import forward_tof as ftof
+from rietx.model.forward_tof import compile_tof_model
+from rietx.params.vector import ParameterTable
+from rietx.schemas.instrument import BackgroundChebyshev
+from rietx.schemas.pattern import PatternData
+from rietx.schemas.structure import Atom, Cell, Phase, Structure
+
+P = rx.Parameter
+
+A0 = 4.05
+DIFC = 5100.0
+#: #2531's worst bank: at (1 0 0) one FWHM is about the old margin
+WIDE = dict(alpha1=0.08866, beta0=0.004957, beta1=0.019516, sig1=287.456, gam1=3.645)
+#: fast rates and narrow Gaussians: every line that reaches is inside the margin
+NARROW = dict(alpha1=2.0, beta0=0.5, beta1=0.1, sig1=4.0)
+
+T100, T110 = DIFC * A0, DIFC * A0 / np.sqrt(2.0)
+
+
+def cubic(scale: float = 1.0, a: float = A0, biso: float = 0.5, **broadening) -> Structure:
+    cell = Cell(a=P(value=a), b=P(value=a), c=P(value=a), alpha=P(value=90.0),
+                beta=P(value=90.0), gamma=P(value=90.0))
+    return Structure(phases=[Phase(
+        name="T", space_group="P m -3 m", cell=cell, scale=P(value=scale, min=0.0),
+        atoms=[Atom(label="Fe", species="Fe", x=P(value=0.0), y=P(value=0.0),
+                    z=P(value=0.0), biso=P(value=biso))],
+        **{k: P(value=v, min=0.0) for k, v in broadening.items()})])
+
+
+def bank(profile: dict, **calibration) -> rx.Instrument:
+    inst = rx.Instrument.tof_neutron_bank(
+        difc=DIFC, two_theta_bank_deg=63.0, **calibration,
+        profile=rx.ProfileTOF(**{k: P(value=v) for k, v in profile.items()}))
+    inst.background = BackgroundChebyshev(coefficients=[P(value=60.0), P(value=-5.0)])
+    return inst
+
+
+def pattern(lo: float, hi: float, y=None, step: float = 1e-3) -> PatternData:
+    g = np.exp(np.arange(np.log(lo), np.log(hi), step))
+    y = np.ones(len(g)) if y is None else y
+    return PatternData(intensity_basis="counts", tof=g.tolist(), intensity=list(y),
+                       sigma=np.sqrt(np.maximum(y, 1.0)).tolist())
+
+
+def compiled(structure, instrument, data):
+    table = ParameterTable(structure, instrument)
+    model = compile_tof_model(structure, instrument, data,
+                              moving_paths=set(table.moving_paths))
+    return model, table.decode(table.x0())
+
+
+def listed(model) -> list[tuple[int, int, int]]:
+    return [tuple(h) for h in model.phases[0].reflections.hkl.tolist()]
+
+
+def margin_list(model) -> list[tuple[int, int, int]]:
+    """The list of the fixed margin alone: every line in ``d_range``."""
+    d_lo, d_hi = model.d_range
+    refl = generate_reflections(
+        "P m -3 m", (A0, A0, A0, 90.0, 90.0, 90.0), 2.0 * d_lo, 180.0,
+        2.0 * np.degrees(np.arcsin(d_lo / d_hi)))
+    return [tuple(h) for h in refl.hkl.tolist()]
+
+
+# ------------------------------------------------------------ the list itself
+
+@pytest.mark.parametrize(("lo", "hi"), [
+    (3000.0, 24000.0), (6000.0, T100 / 1.0081), (T110 * 1.02, T100 * 0.95)])
+def test_a_bank_the_margin_covers_keeps_its_list(lo, hi):
+    """Same reflections, same order, same multiplicities: a bank whose peaks
+    end inside the margin computes what it always computed."""
+    model, _ = compiled(cubic(), bank(NARROW), pattern(lo, hi))
+    assert listed(model) == margin_list(model)
+
+
+def test_the_margins_own_lines_keep_their_place_when_others_join():
+    model, _ = compiled(cubic(), bank(WIDE), pattern(6000.0, T100 / 1.0095))
+    base = margin_list(model)
+    assert (1, 0, 0) not in base
+    assert [h for h in listed(model) if h in set(base)] == base
+
+
+@pytest.mark.parametrize("end", ["long", "short"])
+def test_a_line_past_the_margin_whose_tail_reaches_is_listed(end):
+    """One line just past the margin at each end, with a window on the data."""
+    lo, hi, line = ((6000.0, T100 / 1.0095, (1, 0, 0)) if end == "long"
+                    else (T110 + 1.1 * 0.008 * 22000.0, 22000.0, (1, 1, 0)))
+    model, _ = compiled(cubic(), bank(WIDE), pattern(lo, hi))
+    assert line not in margin_list(model)
+    k = listed(model).index(line)
+    i0, i1 = model.phases[0].win[0, k]
+    assert i1 > i0
+
+
+@pytest.mark.parametrize("path", ["lor_strain", "gauss_strain"])
+def test_the_specimens_own_width_carries_a_line_in(path):
+    """The reach is the phase's, not the instrument's alone."""
+    data = pattern(6000.0, T100 / 1.0095)
+    sharp, _ = compiled(cubic(), bank(NARROW), data)
+    broad, _ = compiled(cubic(**{path: 0.03 if path == "lor_strain" else 0.03 ** 2}),
+                        bank(NARROW), data)
+    assert (1, 0, 0) not in listed(sharp)
+    assert (1, 0, 0) in listed(broad)
+
+
+def test_a_coarse_stage_and_the_answer_share_one_list():
+    """The stage schedule sets windows; the lines are the same either way."""
+    s, i, data = cubic(), bank(WIDE), pattern(6000.0, T100 / 1.0095)
+    lists = [listed(compile_tof_model(s, i, data, lorentz_window_tol=tol))
+             for tol in (None, 1e-2)]
+    assert lists[0] == lists[1]
+
+
+# ------------------------------------------- where the laws run past the data
+
+def test_a_width_law_that_turns_negative_past_the_data_is_not_refused():
+    """σ²(d) is positive over the data and negative at (1 0 0): that line makes
+    no peak there, so it is left out and the bank still compiles."""
+    prof = dict(alpha1=0.08866, beta0=0.004957, beta1=0.019516, sig1=300.0, sig2=-20.0)
+    model, _ = compiled(cubic(), bank(prof), pattern(6000.0, T110 * 1.05))
+    assert listed(model) == margin_list(model)
+
+
+def test_a_calibration_that_turns_over_brings_no_line_back():
+    """With DIFA < 0, T(d) falls again past its vertex, so a large d maps back
+    onto the data.  No peak is there."""
+    inst = bank(WIDE, difa=-800.0)
+    model, _ = compiled(cubic(), inst, pattern(3000.0, 7500.0))
+    # the vertex is at d = 3.19 Å, between (1 0 0) and (1 1 0)
+    assert inst.source.tof_from_d(A0) < 7600.0
+    assert (1, 0, 0) not in listed(model)
+
+
+def test_a_tail_longer_than_the_flight_time_keeps_the_short_end_margin():
+    """9.2 decay lengths outlast the first channel, so every line down to d = 0
+    reaches it.  No list holds them; that end keeps the margin."""
+    prof = dict(alpha1=0.08866, beta0=0.002, sig1=4.0)
+    data = pattern(3000.0, 9000.0)
+    assert ftof.TAIL_EFOLDS / prof["beta0"] > 3000.0
+    model, _ = compiled(cubic(), bank(prof), data)
+    d = model.phases[0].reflections.d
+    assert d.min() >= model.d_range[0] * (1.0 - 1e-3)
+
+
+# ------------------------------------------------------------------- the fit
+
+def cropped_truth(hi: float, peak: float = 3e4, lo: float = 6000.0):
+    """``(pattern, scale)``: the wide bank's pattern computed with every line
+    listed, cut at ``hi``, with no counting noise."""
+    wide = pattern(3000.0, 1.3 * T100)
+    model, v = compiled(cubic(), bank(WIDE), wide)
+    x, y1, bkg = model.tof, np.asarray(model.evaluate(v)), np.asarray(model.background(v))
+    cut = (x >= lo) & (x <= hi)
+    scale = peak / (y1 - bkg)[cut].max()
+    y = (bkg + scale * (y1 - bkg))[cut]
+    return PatternData(intensity_basis="counts", tof=x[cut].tolist(),
+                       intensity=y.tolist(),
+                       sigma=np.sqrt(np.maximum(y, 1.0)).tolist()), scale
+
+
+PLAN = rx.RefinementPlan(stages=[rx.Stage("all", [
+    "phases.0.scale", "phases.0.cell.a", "phases.0.atoms.*.biso",
+    "instrument.background.c*"])])
+
+
+def test_a_line_past_the_end_no_longer_moves_the_answer():
+    """#2531's worst cell, noise-free: χ² was 2.3e4 and scale and Biso came
+    back about 6 esd off.  The truth is exact, so both go to zero."""
+    data, scale = cropped_truth(T100 / 1.0089)
+    result = rx.Refinement(cubic(1.05 * scale, A0 * 1.0003, 0.7), bank(WIDE)).fit(
+        data, plan=PLAN)
+    chi2 = np.sum(((data.y - np.asarray(result.y_calc)) / np.asarray(data.sigma)) ** 2)
+    assert chi2 < 1.0
+    for path, truth in (("phases.0.scale", scale), ("phases.0.atoms.0.biso", 0.5)):
+        p = result.parameter(path)
+        assert abs(p.value - truth) < 0.1 * p.stderr
+
+
+def test_a_width_that_grows_brings_its_line_in_at_the_next_compile():
+    """The list is frozen with the windows, at the widths a stage starts from.
+    Started too narrow, the first stage has no (1 0 0); its compile at the
+    answer does, and the next stage fits with it."""
+    hi = T100 / 1.0089
+    data, scale = cropped_truth(hi)
+    start = dict(WIDE, alpha1=2.0, beta0=0.5, sig1=1.0, gam1=0.0)
+    narrow, _ = compiled(cubic(scale), bank(start), data)
+    assert (1, 0, 0) not in listed(narrow)
+
+    widths = ["instrument.source.profile_tof.sig1", "phases.0.scale"]
+    inst = bank(dict(WIDE, sig1=1.0, gam1=0.0, alpha1=2.0, beta0=0.5))
+    # the truth's shape for everything but the Gaussian width, which must grow
+    for name in ("alpha1", "beta0"):
+        getattr(inst.source.profile_tof, name).value = start[name]
+    ref = rx.Refinement(cubic(scale), inst)
+    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("w", widths)]))
+    assert ref.instrument.source.profile_tof.sig1.value > 100.0
+    grown, _ = compiled(ref.structure, ref.instrument, data)
+    assert (1, 0, 0) in listed(grown)
+    assert listed(ref._model) == listed(grown)
