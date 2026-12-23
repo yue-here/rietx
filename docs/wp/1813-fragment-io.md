@@ -39,6 +39,20 @@ optional extra is installed. This is chunk R12 of issue #561, sized M.
   coordinate esd. The XYZ
   element spelling and token grammar are format facts (tier 1).
 
+### Inherited
+
+- **2026-12-23, from the review of PR #2051 (merged as `69742dcdc`): `to_zmatrix(refs=...)`
+  should refuse a reference triple that is nearly collinear.** The call refuses a triple only when
+  it is collinear as placed. One a little off its line passes, and the rebuilt fragment's
+  distances can move by 0.22 Å
+  (`test_the_writer_takes_the_best_conditioned_dihedral_reference`, `tests/test_fragments.py`).
+  The docstring states this today. *Settled by Claude under design rule 4* in that review: a value
+  the call cannot honour raises, naming the argument and the fix. The alternative was the docstring
+  sentence alone. **The test needs no new threshold:** rebuild the fragment from the lines, compare
+  its distances, and refuse past the tolerance the writer's own choice of references keeps. The
+  docstring's "carry no such promise" sentence and the test's 0.22 Å arm change with it.
+  Checked against the tree at `95fc17323`.
+
 ## Non-goals
 
 - Rebuilding a body from CIF flags (WP-1810's non-goal).

@@ -71,7 +71,7 @@ def served(tmp_path, real):
         session = GuiSession(state_dir=state)
         httpd = _start(session)
         servers.append((session, httpd))
-        return f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        return httpd.link, session
 
     yield serve
     for session, httpd in servers:

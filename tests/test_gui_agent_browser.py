@@ -46,7 +46,7 @@ def window(fitted, tmp_path, browser):  # noqa: F811
     page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
-    page.goto(f"http://127.0.0.1:{server.server_address[1]}/")
+    page.goto(server.link)
     page.wait_for_selector(".agent .mode", state="attached")
     page.evaluate("document.fonts.ready")
     _frames(page)
@@ -209,7 +209,7 @@ def test_a_proposal_by_pawley_agrees_with_the_phases_switch(window):
     _fit_on_screen(session, page)
     live = attach(state_dir=state)
     copy = live.copy_project()
-    copy.fit(mode="pawley")
+    copy.fit(plan=copy.doc.plan or "mccusker_default", mode="pawley")
     live.propose(copy, "to see what the atoms cost", title="Fit by Pawley", project_settings=["mode"])
     switch = page.locator(".band .mbtn.method")
     expect(switch).to_have_text("Rietveld")
@@ -367,7 +367,7 @@ def test_the_agents_fit_is_drawn_as_it_goes_and_stop_ends_it(window, monkeypatch
         try:
             while True:  # one fit is over before a person could press Stop
                 copy.refinement.set_values({ZERO: 0.03, "phases.0.cell.a": 9.39})
-                copy.fit()
+                copy.fit(plan=copy.doc.plan or "mccusker_default")
         except RefinementCancelled as exc:
             ended.append(exc)
 
@@ -438,7 +438,7 @@ def test_the_tabs_words_keep_one_baseline_in_every_row(window, density):
 
     live = attach(state_dir=state)
     copy = live.copy_project()
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     live.propose(copy, "fitted again", title="A try")
     page.wait_for_selector("footer .offered")
     check("footer.statusbar", "Agent proposes: A try")

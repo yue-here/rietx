@@ -28,6 +28,8 @@
     project = null,
     busy = false,
     hasResult = false,
+    unfitted = false,
+    redrawn = false,
     hasSeries = false,
     say = (_line: string) => {},
     onnew = () => {},
@@ -42,6 +44,9 @@
     project?: any;
     busy?: boolean;
     hasResult?: boolean;
+    /** what the drawn curve is where it is not this window's own fit (WP-2406) */
+    unfitted?: boolean;
+    redrawn?: boolean;
     /** a series answer is loaded, so its table can be exported (WP-2243 task 12) */
     hasSeries?: boolean;
     say?: (line: string) => void;
@@ -89,7 +94,7 @@
   const path = $derived<string | null>(project?.path ?? null);
   const name = $derived(path ? projectStem(path) : "");
   const items = $derived(fileMenu({
-    hasProject: !!project, busy, hasResult, hasSeries, nPhases: project?.n_phases ?? 0,
+    hasProject: !!project, busy, hasResult, unfitted, redrawn, hasSeries, nPhases: project?.n_phases ?? 0,
     method: project?.method ?? "", hasAtoms: project?.has_atoms ?? true, recent, current: path, mac, windows, scriptable: !!script,
     pictures, scratchOf: project?.scratch_of ?? null,
   }));
@@ -315,7 +320,8 @@
       fullprof: `rx.write_fullprof_pcr(ref.structure, "${to}", instrument=ref.instrument, `
         + `write_zero_shift=True, strict=False, diagnostics=notes)`,
       gsas2: `rx.write_gsas2_phase_cif(ref.structure, "${to}"); `
-        + `rx.write_gsas2_instprm(ref.instrument, "${to.replace(/\.cif$/, ".instprm")}")`,
+        + `rx.write_gsas2_instprm(ref.instrument, "${to.replace(/\.cif$/, ".instprm")}", `
+        + `strict=False, diagnostics=notes)`,
       gsas: `rx.write_gsas_exp(ref.structure, "${to}"); `
         + `rx.write_gsas_prm(ref.instrument, "${to.replace(/\.EXP$/, ".prm")}", `
         + `strict=False, diagnostics=notes)`,

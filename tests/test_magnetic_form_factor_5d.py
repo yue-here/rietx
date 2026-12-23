@@ -8,9 +8,9 @@ Gaussians and a constant, eqs (8) and (9), p. 475; Tables 2-5, pp. 477-478. What
   ⟨j₀⟩ sum rule, and each row meeting its own computed HFR tail at s = 1.5 Å⁻¹;
 * **the evaluator**: inside 1.5 Å⁻¹ it is the printed form bit for bit, past it the blend onto the tail, past 6
   the refusal every row has;
-* **the labels** (the magnetic-path owner's ruling on #1824, 2026-12-01): a bare W, Re, Os or Ir is the census ion
-  (bare W, W⁶⁺, is 5d⁰ and refused); an explicit label the paper prints in several configurations is served on
-  the ground configuration, named in the approximation and warned at fit time with the ⟨j₀⟩ difference;
+* **the labels**: a bare 5d label is refused, as every bare label is (the magnetic-path owner's ruling of
+  2026-12-20); an explicit label the paper prints in several configurations is served on the ground configuration
+  (the ruling on #1824, 2026-12-01), named in the approximation and warned at fit time with the ⟨j₀⟩ difference;
 * **the fit**: the computed-tail info row names whose fit ended.
 """
 from __future__ import annotations
@@ -20,9 +20,10 @@ import hashlib
 import numpy as np
 import pytest
 
+from pydantic import ValidationError
+
 import rietx as rx
 from rietx.crystallography.magnetic import form_factor as ff
-from rietx.refine import _bare_magnetic_ion_diagnostics
 from tests.test_magnetic_form_factor_range import FEF2_CELL, _fit, _pattern, _rutile
 
 #: SHA-256 of every coefficient of the Kobayashi store, both orders, in the canonical form below. The 88 rows were
@@ -103,7 +104,7 @@ def test_each_5d_row_meets_its_computed_tail_at_the_end_of_its_fitted_range():
 
 # ============================================================= the evaluator
 
-@pytest.mark.parametrize("ion", ["Ir4+", "Re", "W1+", "Au1+", "Hf2+"])
+@pytest.mark.parametrize("ion", ["Ir4+", "Re3+", "W1+", "Au1+", "Hf2+"])
 def test_inside_its_range_a_5d_row_is_the_printed_form_and_past_it_the_blend(ion):
     """Inside s ≤ 1.5 Å⁻¹ ``j0``/``j2`` are eqs (8)/(9) to 1e-14; past the blend width they are the computed tail,
     and every value past 1.5 is finite and small (|⟨j₀⟩| < 0.01, |⟨j₂⟩| < 0.02)."""
@@ -145,33 +146,39 @@ def test_a_5d_ion_takes_g_from_the_caller_and_defaults_to_two():
 
 # ============================================================= the labels
 
-def test_bare_re_os_ir_read_as_their_census_ions_and_bare_w_is_refused():
-    """D67's reading carried to the 5d elements: the most common oxidation state in Ding et al.'s ICSD census (SI
-    Table 1). W is W⁶⁺ at 98 %, 5d⁰, so a moment on a bare W is refused and the moment-carrying ions are named."""
+def test_a_bare_w_re_os_or_ir_is_refused_naming_its_ions_with_their_census_shares():
+    """No ion is assumed for a bare label (the magnetic-path owner's ruling of 2026-12-20): a bare W, Re, Os or Ir
+    is refused, naming each ion with a moment the table serves for it, with its share of the element's reports in
+    Ding et al.'s ICSD census (SI Table 1), and the neutral spelling."""
     assert ff._ICSD_REPORTS["W"] == {1: 1, 2: 116, 3: 45, 4: 188, 5: 203, 6: 34388}
     assert ff._ICSD_REPORTS["Re"] == {1: 75, 2: 30, 3: 1143, 4: 357, 5: 214, 6: 200, 7: 613}
     assert ff._ICSD_REPORTS["Os"] == {1: 30, 2: 78, 3: 59, 4: 121, 5: 93, 6: 80, 7: 21, 8: 61}
     assert ff._ICSD_REPORTS["Ir"] == {1: 15, 2: 57, 3: 256, 4: 423, 5: 137, 6: 18}
-    assert {e: ff.read_bare_label(e).ion for e in ("Re", "Os", "Ir")} == {"Re": "Re3+", "Os": "Os4+", "Ir": "Ir4+"}
-    with pytest.raises(ValueError, match="W6\\+ is 5d0 and carries no moment") as err:
-        ff.read_bare_label("W")
-    assert "'W0'" in str(err.value)
+    for element in ("W", "Re", "Os", "Ir"):
+        err = ff.bare_label_error(element)
+        assert isinstance(err, ValueError), element
+        text = err.args[0]
+        assert f"{element!r} states no oxidation state" in text and f"'{element}0' for the neutral atom" in text, text
+        with pytest.raises(ValueError, match="states no oxidation state"):
+            ff.j0(element, 0.1)
+    assert "'Ir4+' (47%)" in ff.bare_label_error("Ir").args[0]
     assert ff.has_ion("W0") and not ff.has_ion("W") and "W0" in ff.magnetic_ions()
 
 
 @pytest.mark.parametrize("element", ["Hf", "Ta", "Pt", "Au"])
 def test_a_bare_5d_element_the_census_does_not_cover_is_refused_naming_its_ions(element):
-    """Only W, Re, Os and Ir were added to the census; a bare Hf, Ta, Pt or Au is refused by name, listing the
-    ions the table serves for it, never mapped to one."""
-    with pytest.raises(KeyError) as err:
+    """Only W, Re, Os and Ir were added to the census; a bare Hf, Ta, Pt or Au is refused as every bare label is,
+    listing the ions the table serves for it, with no share to quote, never mapped to one."""
+    with pytest.raises(ValueError) as err:
         ff.j0(element, 0.1)
     text = str(err.value)
-    assert f"no magnetic form factor for {element!r}" in text and f"{element}2+" in text, text
+    assert f"{element!r} states no oxidation state" in text and f"'{element}2+'" in text, text
+    assert "ICSD census" not in text, text
 
 
-def test_a_bare_5d_moment_label_warns_as_the_census_ion():
-    (hit,) = _bare_magnetic_ion_diagnostics(rx.Structure(phases=[_rutile("Ir", "Ir", FEF2_CELL)]))
-    assert hit.code == "MAGNETIC_ION_ASSUMED" and "Ir4+" in hit.message
+def test_a_bare_5d_moment_label_is_refused_when_the_phase_is_built():
+    with pytest.raises(ValidationError, match="'Ir' states no oxidation state"):
+        _rutile("Ir", "Ir", FEF2_CELL)
 
 
 def test_an_explicit_multi_configuration_label_names_its_configuration_and_the_gap():

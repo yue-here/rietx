@@ -245,12 +245,12 @@ def test_a_hold_renders_as_an_annotation_and_refuses_the_at_marker(
     delta, errors = td.changes(td.parse(text), project)
     assert (errors, delta.is_empty()) == ([], True)
 
-    # and freeing it by hand is refused with the sentence that names the verb
+    # and the @ marker replaces the fix, as a later set_vary does (WP-2341):
+    # the annotation is read-only, and left as printed it states no opinion
     edited = _edit(text, "cell.a", "  cell.a @ " + f"{rows['phases.0.cell.a'].value}"
                    + "  held")
-    _, errors = _changes(edited, project)
-    assert errors and "cannot be freed" in errors[0].message
-    assert "unhold()" in errors[0].message
+    delta, errors = _changes(edited, project)
+    assert errors == [] and delta.vary == {"phases.0.cell.a": True}
 
 
 def test_a_user_tie_renders_as_a_tie_and_stays_read_only(project):
@@ -406,7 +406,14 @@ def test_a_rendered_number_reads_back_as_no_change(value):
 # ----------------------------------------------------------------------
 # editing
 # ----------------------------------------------------------------------
+def _cell_and_background_free(project) -> None:
+    """Free the cell and the background, as the model's own flags did before
+    WP-2341 left a helper's flags to the plan."""
+    project.refinement.set_vary(["phases.*.cell.*", "instrument.background.*"])
+
+
 def test_values_and_flags_become_the_verbs_a_form_would_have_called(project):
+    _cell_and_background_free(project)
     text = td.render(project)
     edited = _edit(text, "cell.a", "  cell.a        @ 4.15678")
     edited = _edit(edited, "atoms.0.biso", "  atoms.0.biso    @ 0.61")
@@ -520,99 +527,18 @@ def test_a_preset_is_stored_through_the_projects_mode(tmp_path, pattern_file,
     assert f"plan {expected}" in td.render(project)
 
 
-# -- the Refine choice (WP-2389) ---------------------------------------
-def _ticked(project) -> str:
-    project.doc.ui[td.REFINE_KEY] = td.TICKED
-    return td.render(project)
+# -- the plan block is the plan Run plan runs (WP-2341) -----------------
+def test_the_plan_block_never_depends_on_which_button_was_pressed(project):
+    """A project from before the two buttons kept a choice that hid the block."""
+    text = td.render(project)
+    project.doc.ui["refine"] = "ticked"
+    assert td.render(project) == text and "plan mccusker_default" in text
 
 
-def _block(text: str) -> list[str]:
-    lines = text.splitlines()
-    at = lines.index("plan none")
-    return lines[at:lines.index("", at)]
-
-
-def test_one_fit_writes_the_plan_as_comments_and_changes_nothing(project):
-    staged = td.render(project)
-    plan = project.doc.plan.model_copy(deep=True)
-    text = _ticked(project)
-    was = [line for line in staged.splitlines()
-           if line.split(" ")[0] in ("plan", "guard", "tolerance", "passes",
-                                     "support", "closing", "shift", "stage")]
-    assert _block(text) == ["plan none", *(f"# {line}" for line in was)]
-    # no word or line kind is new, so the format's version stays
-    assert td.FORMAT_VERSION == "1" and text.startswith("rxt 1\n")
-    delta, errors = _changes(text, project)
-    assert errors == [] and delta.is_empty()
-    # and back: the plan is the project's, whichever way Refine runs
-    project.doc.ui[td.REFINE_KEY] = td.STAGED
-    assert td.render(project) == staged and project.doc.plan == plan
-
-
-def test_the_choices_word_is_one_word(project):
-    """The page's word and the document's note are written once each."""
-    page = (Path(__file__).parents[1] / "gui/src/lib/refine.ts").read_text(encoding="utf-8")
-    assert f'word: "{td.TICKED_WORD}"' in page
-    assert f'REFINE_KEY = "{td.REFINE_KEY}"' in page
-    assert f'"{td.TICKED}" | "{td.STAGED}"' in page
-    assert f"# {td.TICKED_WORD} refines every @" in _ticked(project)
-
-
-def _uncommented(text: str) -> str:
-    return "\n".join(line[2:] if line.startswith(("# plan", "# stage", "# tol",
-                                                  "# clos", "# guard", "# pass",
-                                                  "# supp", "# shift")) else line
-                     for line in text.splitlines()) + "\n"
-
-
-@pytest.mark.parametrize("turn_on", [
-    _uncommented,                                             # under `plan none`
-    lambda t: _uncommented(t).replace("plan none\n", ""),     # in its place
-    lambda t: t.replace("plan none", "plan mccusker_default"),  # the name alone
-])
-def test_the_text_alone_turns_the_plan_on(project, turn_on):
-    plan = project.doc.plan.model_copy(deep=True)
-    delta, errors = _changes(turn_on(_ticked(project)), project)
-    assert errors == []
-    assert delta.refine == td.STAGED and delta.plan is None
-    calls = td.apply(project, delta)
-    assert calls == ["p.doc.ui['refine'] = 'staged'"]
-    assert project.doc.plan == plan and "plan none" not in td.render(project)
-    assert rx.Project.open(project.path).doc.ui[td.REFINE_KEY] == td.STAGED
-
-
-@pytest.mark.parametrize("turn_off", [
-    lambda t: t.replace("plan mccusker_default", "plan none"),
-    lambda t: "\n".join(f"# {line}" if line.startswith(("plan", "stage", "tolerance",
-                                                        "closing", "shift", "passes",
-                                                        "support", "guard")) else line
-                        for line in t.splitlines()) + "\n",
-    lambda t: "\n".join(line for line in t.splitlines()
-                        if not line.startswith(("plan", "stage", "tolerance", "closing",
-                                                "shift", "passes", "support",
-                                                "guard"))) + "\n",
-])
-def test_the_text_alone_turns_the_plan_off_and_keeps_it(project, turn_off):
-    """`plan none`, the block commented out, and the block deleted."""
-    plan = project.doc.plan.model_copy(deep=True)
-    delta, errors = _changes(turn_off(td.render(project)), project)
-    assert errors == [] and delta.refine == td.TICKED and delta.plan is None
-    td.apply(project, delta)
-    assert project.doc.plan == plan and "plan none" in td.render(project)
-
-
-def test_a_fragment_has_no_opinion_on_the_plan(project):
-    delta, errors = _changes("rxt 1\nphase 0\n  cell.a @ 4.2\n", project)
-    assert errors == [] and delta.refine is None
-
-
-def test_a_plan_edited_under_plan_none_is_kept_and_stays_off(project):
-    text = _uncommented(_ticked(project)).replace("plan none\n", "")
-    text = _edit(text, "plan", "plan none")
-    text = "\n".join(line for line in text.splitlines()
-                     if not line.startswith("stage cell")) + "\n"
-    delta, errors = _changes(text, project)
-    assert errors == [] and delta.refine is None and delta.plan is not None
+def test_plan_none_is_refused_by_name(project):
+    _, errors = _changes(td.render(project).replace("plan mccusker_default", "plan none"),
+                         project)
+    assert any("unknown plan preset 'none'" in str(e) for e in errors)
 
 
 def test_a_project_with_no_plan_shows_the_one_a_run_uses(tmp_path, pattern_file):
@@ -831,6 +757,41 @@ def test_the_shift_line_carries_the_stop_and_refuses_nonsense(project):
         assert delta.plan is None, bad
 
 
+def test_the_closing_line_says_auto_and_an_absent_line_means_it(project):
+    """``closing_window_tol`` (#1854): rendered always, ``auto`` on a preset
+    nobody edited, which the fit's table settles (1e-3 where it frees a
+    magnetic width); ``none`` declines the closing stage, and a document with
+    no ``closing`` line reads ``auto``, as an omitted field does in code."""
+    from rietx.schemas.plan import PlanSpec
+
+    text = td.render(project)
+    line = next(ln for ln in text.splitlines() if ln.startswith("closing "))
+    assert line.split()[1] == "auto" and "closing_window_tol" in line
+    assert project.doc.plan.preset_name() == "mccusker_default"
+
+    for typed, stored in (("none", None), ("0.001", 1e-3)):
+        delta, errors = _changes(_edit(text, "closing", f"closing {typed}"), project)
+        assert errors == []
+        assert delta.plan["plan"]["closing_window_tol"] == stored
+
+    # declined, then the line deleted or written as auto: back to the default
+    project.doc.plan = project.doc.plan.model_copy(update={"closing_window_tol": None})
+    declined = td.render(project)
+    assert next(ln for ln in declined.splitlines()
+                if ln.startswith("closing ")).split()[1] == "none"
+    for edit in ("", "closing auto"):
+        delta, errors = _changes(_edit(declined, "closing", edit), project)
+        assert errors == []
+        assert delta.plan["plan"]["closing_window_tol"] == "auto" == \
+            PlanSpec().closing_window_tol
+
+    for bad in ("closing 0", "closing 1", "closing Auto", "closing many", "closing"):
+        delta, errors = _changes(_edit(text, "closing", bad), project)
+        assert errors and errors[0].where == "closing", bad
+        assert "auto" in errors[0].message, bad
+        assert delta.plan is None, bad
+
+
 def test_a_stage_line_round_trips_every_key_stage_spec_has(project):
     """The keys are derived from ``StageSpec``, so this is the whole set at once.
 
@@ -928,6 +889,7 @@ def test_comments_parse_and_do_not_survive_a_re_render(project):
     it are ``project.json`` (a second authority for something nothing else reads)
     or the history (which would make a comment a refinement move).
     """
+    _cell_and_background_free(project)
     text = td.render(project)
     annotated = _edit(text, "cell.a", "  cell.a @ 4.1606  # my note")
     delta, errors = _changes(annotated, project)

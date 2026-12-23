@@ -60,6 +60,14 @@ disagree.
   handled as the figure handles it today. Checked at `c1033a0e8`: `directional_sigma2` and
   `plot_strain_surface` are not on `main` yet.
 
+- **2026-12-22, WP-2406: the covariance of a fit drawn again from its node.** The GUI now draws the
+  step that Make current, ⌘Z or Accept lands on. A node keeps each parameter's esd and no
+  covariance, so `Refinement._recompute_answer` leaves `_answer_covariance` empty. The refined CIF,
+  the phase fractions, the result JSON and the HTML report are refused there
+  (`GuiSession._need_own_fit`) until the person refines from the step. That adds a step and may
+  move values. No open WP owns the GUI's exports, and this one's first task weighs storing the
+  matrix, so the alternative of rebuilding it is folded here.
+
 ## Non-goals
 
 - The GUI Correlations view (heatmap, threshold filter, click-to-select in
@@ -73,6 +81,12 @@ disagree.
 - [ ] Decide storage: on the final answer only, or on every history node.
   Measure first: the packed lower triangle of P = 300 is ~45k floats, and a
   history node is ~10 kB today (root CLAUDE.md § Conventions).
+- [ ] Rebuild the covariance of a node from one Jacobian at its restored values, with no step taken
+  and nothing stored, and lift the export refusal of WP-2406 for the files it makes true. Check
+  that the rebuilt esds match the ones the fit recorded, with held parameters, parameters at a
+  bound and tied ones included. The windows a stage started from differ from a replay's, so measure
+  the gap first. The HTML report is refused for another reason: a node does not say which channels
+  its Rwp counted.
 - [ ] `Identifiability.correlation` (paths in table order, packed lower
   triangle), `None` where not measured; `SCHEMA_VERSION` bump under WP-1117.
 - [ ] An export: a labelled table and a CSV writer beside the existing

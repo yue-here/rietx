@@ -65,7 +65,7 @@ from pathlib import Path
 
 from .. import runs as runs_mod
 from .._about import DIST_NAME, PROJECT_SUFFIX, RUNS_DIR_NAME, STATE_DIR_NAME
-from .._http import LingeringClose
+from .._http import LingeringClose, LocalServer
 from ..viz import theme as theme_mod
 from ..viz.chart import CHART_DIR, CHART_FILES
 
@@ -188,7 +188,9 @@ class _Handler(LingeringClose, http.server.SimpleHTTPRequestHandler):
 
     The fallback is what keeps ``rietx watch live/`` working for anything that
     already links at ``fit.html`` or ``events.jsonl`` by their bare names — a
-    run recorded before WP-1402 included.
+    run recorded before WP-1402 included.  It serves the files a run the walk found
+    holds itself, and nothing beside or below them (WP-2403): any program on the
+    machine may ask, and the home folder holds the GUI's keys among other things.
     """
 
     def __init__(self, *args, scan_root: Path, index: _RunIndex,
@@ -478,7 +480,27 @@ class _Handler(LingeringClose, http.server.SimpleHTTPRequestHandler):
             self._json({"error": "no such route"}, status=404)
             return
 
-        super().do_GET()
+        if self._in_a_run():
+            super().do_GET()
+        else:
+            self._json({"error": "no such route"}, status=404)
+
+    def do_HEAD(self):  # noqa: N802 - http.server API
+        # the stdlib answers for any file under the scanned directory
+        if self._in_a_run():
+            super().do_HEAD()
+        else:
+            self.send_error(404)
+
+    def _in_a_run(self) -> bool:
+        """Whether the address names a file of a run the walk found.
+
+        A file straight in its folder, since the scanned folder can be a run
+        itself and hold everything else besides.
+        """
+        target = Path(self.translate_path(self.path)).resolve()
+        return (target.is_file() and not target.name.startswith(".")
+                and any(target.parent == run.path.resolve() for run in self._runs()))
 
     def do_POST(self):  # noqa: N802 - http.server API
         """The three verbs: ``/api/run/<id>/cancel`` (WP-1405),
@@ -690,15 +712,23 @@ def _gui_argv(project: Path) -> list[str]:
     says why it failed, and a child that never speaks at all.
     """
     return [sys.executable, "-m", f"{__package__.split('.')[0]}.cli", "gui",
-            "--scratch", str(project), "--no-open", "--machine"]
+            "--scratch", str(project), "--machine"]
 
 
-def _launch_gui(project: Path) -> dict:
+def _launch_gui(project: Path, *, link: bool = False) -> dict:
     """Spawn ``rietx gui --scratch`` on ``project`` and read where it landed.
 
     Returns the boot line's fields, or a dict with ``error`` when the GUI said
     why it could not start. Raises :class:`OSError` only when the spawn itself
     failed.
+
+    **Who opens the tab** (WP-2403). The window asks for a key and this server
+    asks for none, so an address with the key in it would reach any program
+    that posted to the route. The GUI opens its own browser tab instead, this
+    process prints the link for a reader whose browser is another one, and
+    ``url`` is the address without the key. ``link=True`` is for a caller
+    behind the key itself, ``rietx gui --watch``: no tab is opened, and ``url``
+    is the link its page sends a tab to.
 
     ``sys.executable -m rietx.cli`` rather than the ``rietx`` console script:
     the watcher is running in *some* interpreter, and that one has the package
@@ -710,7 +740,6 @@ def _launch_gui(project: Path) -> dict:
     ``stderr`` is merged in, so the read below looks for the line carrying a
     ``url`` rather than trusting the one that arrives first.
 
-    ``--no-open`` because the page opens the tab, having asked for the launch.
     No ``--port``: ``gui.server.build_server`` already falls
     back to an ephemeral port when the default is busy, so a second window
     needs nothing from here, and three launches on one project were measured
@@ -721,8 +750,10 @@ def _launch_gui(project: Path) -> dict:
     is the intent, the same way a scratch copy outlives its GUI.
     """
     proc = subprocess.Popen(
-        _gui_argv(project),
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        _gui_argv(project) + (["--no-open"] if link else []),
+        # a text browser is all some machines have, and it would sit on the
+        # watcher's own terminal
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         start_new_session=True)
     _SPAWNED.append(proc)
 
@@ -772,7 +803,11 @@ def _launch_gui(project: Path) -> dict:
     booted.wait(GUI_BOOT_TIMEOUT)
     if boot:
         found = boot[0]
-        return {"url": found.get("url"), "port": found.get("port"),
+        if not link:
+            print(f"rietx gui — {found['url']}\n  a copy of {project.name}, for the "
+                  "browser that did not open it", flush=True)
+        return {"url": found["url"] if link else found["url"].partition("?")[0],
+                "port": found.get("port"),
                 "project": found.get("project"), "pid": found.get("pid"),
                 "scratch_of": found.get("scratch_of")}
 
@@ -847,9 +882,10 @@ def serve(directory: str | Path | None = None, *, port: int = 8899,
     argument for the other way is real: a click here raises in a process the
     reader cannot see, and making that a deliberate act by requiring a flag is
     cheap. Three things settled it the other way. The server binds
-    ``127.0.0.1``, so the only person who can click is the person at the
-    machine the fit is running on — who can already reach it with Ctrl-C, which
-    raises in that process too. A flag you have to have set *in advance* is not
+    ``127.0.0.1``, so a click comes from the machine the fit is running on,
+    where its owner can already reach it with Ctrl-C, which raises in that
+    process too. (On a shared machine another account can click as well: the
+    page asks for no key, ruled 2026-12-22, WP-2403.) A flag you have to have set *in advance* is not
     there when a runaway starts, and killing the watcher to restart it with the
     flag is the moment you needed it. And the dialog already makes it a
     deliberate act, twice over. ``--read-only`` covers the case the argument is
@@ -870,7 +906,7 @@ def serve(directory: str | Path | None = None, *, port: int = 8899,
                                 scan_root=directory, index=index,
                                 allow_cancel=allow_cancel,
                                 allow_gui=allow_gui)
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
+    server = LocalServer(("127.0.0.1", port), handler)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     found = index.runs()
     print(f"rietx watch: {len(found)} run(s) under {directory}")

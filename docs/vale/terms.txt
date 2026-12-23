@@ -448,6 +448,6 @@ aspherical
 covalency
 Kobayashi
 Nagao
-# The ICSD oxidation-state census a bare magnetic label is read through (#1806).
+# The ICSD oxidation-state census the refusal of a bare magnetic label quotes.
 Kumagai
 Oba

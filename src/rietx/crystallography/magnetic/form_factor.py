@@ -105,18 +105,17 @@ against 0.574.  Both ions are served from the computed Dirac-Fock tables
 below, on their neighbours' footing; the Pu³⁺ table reproduces Desclaux &
 Freeman's printed Pu³⁺ block to within 5.3 × 10⁻⁵ in all 84 cells.
 
-**A bare element label is read as its element's most common oxidation
-state** (the magnetic-path owner's ruling on #1806, 2026-11-24, reversing his
-"a bare label is the neutral atom"): most magnetic sites are ions, so ``"Fe"``
-is read as Fe³⁺, the commonest Fe charge in one census of the ICSD (Ding,
-Kumagai, Oba & Burton 2020, SI Table 1; :data:`_ICSD_REPORTS`,
-:func:`read_bare_label`).  The pick is often wrong, so whoever reads a bare
-label for a moment reports ``MAGNETIC_ION_ASSUMED`` as a warning naming it
-and the alternatives, and :func:`approximation_name` says it on every result.
-Where the common ion carries no moment (Sc³⁺, Ti⁴⁺, V⁵⁺, Y³⁺, Zr⁴⁺, Nb⁵⁺,
-Mo⁶⁺, Eu³⁺, U⁶⁺, Am³⁺) or has no row (Tc³⁺, Rh³⁺, Pd²⁺), a bare label with a
-moment is refused, listing the ions to state.  The X-ray scattering factor
-of a bare label is not touched: it stays the neutral atom.
+**A bare element label is refused** (the magnetic-path owner's ruling of
+2026-12-20, reversing the #1806 ruling of 2026-11-24 that read it as the
+element's most common oxidation state).  The moment refined depends on which
+oxidation state the form factor is, and a bare ``"Fe"`` leaves that choice
+open; DESIGN-RULES Rule 1 has an input that leaves a choice open surfaced,
+never settled by which reading most files mean.  So ``"Fe"`` raises
+(:func:`bare_label_error`), listing the ions this table carries for Fe with
+their share of one census of the ICSD (Ding, Kumagai, Oba & Burton 2020, SI
+Table 1; :data:`_ICSD_REPORTS`) and the neutral spelling, and the caller
+states one.  The X-ray scattering factor of a bare label is not touched: it
+stays the neutral atom.
 
 **The neutral atom is stated with a 0**: ``"Fe0"``.  Brown's bare ``Mo``,
 ``Tc``, ``Ru``, ``Rh`` and ``Pd`` rows are fits to singly charged M⁺ curves
@@ -723,10 +722,38 @@ def _element(ion: str) -> tuple[str, int]:
 
 def is_bare(label: str) -> bool:
     """Whether ``label`` is a bare element symbol (``"Fe"``): no charge and no
-    explicit ``0``.  A bare label is read as its element's most common
-    oxidation state (:func:`read_bare_label`)."""
+    explicit ``0``.  A bare label is refused as a magnetic ion
+    (:func:`bare_label_error`)."""
     m = _ION.match(label.strip())
     return m is not None and m.group(2) is None and m.group(4) is None
+
+
+def is_stored_bare(label: str) -> bool:
+    """Whether ``label`` is a bare element 1.14.0 could have saved as a moment's ion.
+
+    That release read a bare label as its census ion, so only an element the
+    table carries a row of (:func:`bare_label_error` a ``ValueError``, not the
+    ``KeyError`` of an element with none) was ever stored.  The stored read
+    opens such a label; any other bare string was never valid and stays refused.
+    """
+    try:
+        return is_bare(label) and isinstance(bare_label_error(label), ValueError)
+    except (KeyError, ValueError):
+        return False
+
+
+def stored_bare_ion(label: str) -> str | None:
+    """The ion release 1.14.0 fitted a bare label as: the element's most common
+    ion in :data:`CENSUS` (the #1806 reading).  ``None`` where that release
+    refused the label (the common ion carries no moment, or has no row), so
+    that an earlier release saved it.  Only for a label :func:`is_stored_bare`
+    accepts, and only to say what saved numbers used."""
+    sym, _ = _element(label)
+    counts = _ICSD_REPORTS.get(sym)
+    if counts is None:
+        return None
+    ion = f"{sym}{max(counts, key=counts.__getitem__)}+"
+    return ion if carries_moment(ion) and (ion in _J0 or ion in _TABLE_KEY) else None
 
 
 def _public(key: str) -> str:
@@ -755,11 +782,13 @@ def _served(key: str) -> bool:
 #: v1 SI; the published SI was not compared).  The most common state is the
 #: largest count, which is not always the paper's own recommended state (its
 #: SI Table 2 recommends both +2 and +3 for Fe and Eu, +1 and +2 for Cu).  The
-#: one census a bare element label is read through
-#: (:func:`read_bare_label`; the magnetic-path owner's ruling on
-#: #1806, 2026-11-24).  Zero counts are omitted.  Of the 5d elements only W,
-#: Re, Os and Ir are here (the ruling on #1824); a bare Hf, Ta, Pt or Au is
-#: refused as an element the census does not cover.
+#: census the refusal of a bare element label quotes beside each ion it
+#: offers, so the caller choosing one sees how often each is reported
+#: (:func:`bare_label_error`).  Nothing is read from it: a bare label is never
+#: given an ion (the magnetic-path owner's ruling of 2026-12-20, reversing
+#: #1806).  Zero counts are omitted.  Of the 5d elements only W, Re, Os and
+#: Ir are here (the ruling on #1824), so a refusal of a bare Hf, Ta, Pt or Au
+#: offers its ions without shares.
 _ICSD_REPORTS: dict[str, dict[int, int]] = {
     "Sc": {1: 36, 2: 38, 3: 1795},
     "Ti": {1: 5, 2: 220, 3: 789, 4: 12191},
@@ -803,7 +832,6 @@ _ICSD_REPORTS: dict[str, dict[int, int]] = {
 #: The census :data:`_ICSD_REPORTS` is read from, as every message cites it.
 CENSUS = ("Ding, Kumagai, Oba & Burton (2020), J. Phys. Chem. Lett. 11, "
           "8264-8267, SI Table 1 (ICSD reports per oxidation state)")
-_CENSUS_SHORT = "ICSD census, Ding et al. 2020"
 
 
 def _open_shell(sym: str, charge: int) -> tuple[str, int] | None:
@@ -837,44 +865,15 @@ def carries_moment(ion: str) -> bool:
     return 0 < n < 14 and n != 6
 
 
-def _shell_text(ion: str) -> str:
-    """``"3d0"``, ``"4f6"``: the ion's open shell and its count."""
-    import gemmi
-
-    sym, charge = _element(ion)
-    kind, n = _open_shell(sym, charge)
-    z = gemmi.Element(sym).atomic_number
-    level = (3 if z < 39 else 4 if z < 72 else 5) if kind == "d" else (4 if z < 90 else 5)
-    return f"{level}{kind}{max(n, 0)}"
-
-
-@dataclass(frozen=True)
-class BareLabelReading:
-    """How a bare element label was read: the census's most common ion.
-
-    ``share`` is that ion's fraction of the element's positive-charge (cation)
-    ICSD reports (the census's negative charges are under 1 % of them for
-    every element here) and
-    ``alternatives`` every other ion with a moment this table serves for the element, with
-    its share, largest first (:data:`CENSUS`).
-    """
-
-    label: str
-    ion: str
-    share: float
-    alternatives: tuple[tuple[str, float], ...]
-
-    def text(self) -> str:
-        """One clause naming the pick, its share and the alternatives."""
-        sym = self.label
-        others = "; ".join(f"{ion} {_pct(share)}" for ion, share in self.alternatives)
-        return (f"{self.ion}, the most common {sym} oxidation state in the "
-                f"ICSD ({_pct(self.share)} of {sym} cation reports"
-                + (f"; {others}" if others else "") + f"; {_CENSUS_SHORT})")
-
-
 def _pct(share: float) -> str:
     return "<1%" if 0.0 < share < 0.005 else f"{share:.0%}"
+
+
+def has_moment_ion(label: str) -> bool:
+    """Whether the table carries an ion with a moment of ``label``'s element.
+    ``False`` for an element it has no row of (Ga, Hg) and for one it carries
+    as the neutral atom alone (Y: Y³⁺ is d⁰)."""
+    return bool(_ions_of(_element(label)[0]))
 
 
 def _ions_of(sym: str) -> list[str]:
@@ -883,67 +882,55 @@ def _ions_of(sym: str) -> list[str]:
             and _element(i)[1] > 0 and carries_moment(i)]
 
 
-def _state_it(sym: str) -> str:
-    ions = _ions_of(sym)
-    neutral = f"{sym}0" if f"{sym}0" in magnetic_ions() else None
-    out = (f"this table carries {', '.join(ions)} with a moment for {sym}" if ions
-           else f"this table carries no {sym} ion")
-    if neutral:
-        out += f", and the neutral atom as {neutral!r}"
-    return out
+def bare_label_error(label: str) -> KeyError | ValueError:
+    """The refusal of a bare element label as a magnetic ion (``"Fe"``).
 
-
-def read_bare_label(label: str) -> BareLabelReading:
-    """The ion a bare element label is read as on the magnetic path: its
-    element's most common oxidation state in the ICSD (:data:`CENSUS`; the
-    #1806 ruling, 2026-11-24).  The pick is often wrong, so whoever reads a bare label
-    for a moment reports ``MAGNETIC_ION_ASSUMED`` (a warning) naming it and
-    the alternatives.
-
-    Refused (``ValueError``), naming the ions to state instead, when the
-    common ion carries no moment (:func:`carries_moment`: Sc³⁺, Ti⁴⁺, V⁵⁺, Y³⁺,
-    Zr⁴⁺, Nb⁵⁺, Mo⁶⁺, Eu³⁺, U⁶⁺, Am³⁺, W⁶⁺), when the table has no row for it
-    (Tc³⁺, Rh³⁺, Pd²⁺), and for an element the census or the table does not
-    cover.  The neutral atom is never the reading of a bare label; it is
-    stated as ``"Fe0"``.
+    The moment a fit returns depends on which oxidation state the form factor
+    is, and a bare label leaves that choice open, so no ion is assumed for
+    it: the caller states one (the magnetic-path owner's ruling of 2026-12-20,
+    reversing the #1806 reading as the most common ICSD ion; DESIGN-RULES
+    Rule 1, "an input that leaves a choice open is surfaced").  The message
+    lists every ion with a moment this table carries for the element, each
+    with its share of the element's cation reports in :data:`CENSUS`, and the
+    neutral spelling where the table has it.  A ``ValueError``, or the
+    table's ``KeyError`` (:func:`_no_row_error`) for an element it carries no
+    row of at all.
     """
     sym, _ = _element(label)
-    if not is_bare(label):
-        raise ValueError(f"{label!r} states its charge; only a bare element "
-                         f"symbol is read through the census")
-    counts = _ICSD_REPORTS.get(sym)
-    if counts is None:
-        raise _no_row_error(label)
+    ions = _ions_of(sym)
+    neutral = f"{sym}0" if f"{sym}0" in magnetic_ions() else None
+    if not ions and neutral is None:
+        return _no_row_error(label)
+    counts = _ICSD_REPORTS.get(sym, {})
     total = sum(counts.values())
-    charge = max(counts, key=counts.__getitem__)
-    ion = f"{sym}{charge}+"
-    head = (f"{label!r} states no charge, and a bare element label is read as "
-            f"its most common oxidation state in the ICSD: {ion} "
-            f"({counts[charge] / total:.0%} of {sym} cation reports; {CENSUS})")
-    if not carries_moment(ion):
-        raise ValueError(
-            f"{head}. {ion} is {_shell_text(ion)} and carries no moment, so a "
-            f"site with a moment must state its ion: {_state_it(sym)}.")
-    if not _served(ion):
-        raise ValueError(
-            f"{head}, which this table carries no magnetic form factor for. "
-            f"State the ion: {_state_it(sym)}.")
-    alternatives = tuple(sorted(
-        ((i, counts.get(_element(i)[1], 0) / total)
-         for i in _ions_of(sym) if i != ion),
-        key=lambda t: (-t[1], t[0])))
-    return BareLabelReading(label=label, ion=ion,
-                            share=counts[charge] / total,
-                            alternatives=alternatives)
+
+    def share(ion: str) -> float:
+        return counts.get(_element(ion)[1], 0) / total if total else 0.0
+
+    ranked = sorted(ions, key=lambda i: (-share(i), i))
+    offered = [f"{i!r} ({_pct(share(i))})" if total else repr(i) for i in ranked]
+    if neutral is not None:
+        offered.append(f"{neutral!r} for the neutral atom")
+    rest = (" They do not add to 100%: the rest are reports of ions that "
+            "carry no moment or that this table has no row for."
+            if total and ranked and sum(share(i) for i in ranked) < 0.995 else "")
+    census = (f" The shares are of {sym} cation reports in one ICSD census "
+              f"({CENSUS}); they say how often each is reported, not which "
+              f"one this site is.{rest}" if total and ranked else "")
+    return ValueError(
+        f"{label!r} states no oxidation state, and a magnetic form factor "
+        f"depends on it: the moment a fit returns moves with the ion chosen. "
+        f"No ion is assumed for a bare label; state it: "
+        f"{', '.join(offered)}.{census}")
 
 
 @lru_cache(maxsize=None)
 def _key(label: str) -> str:
     """The internal row key of a caller's label: a charged ion is itself,
-    ``"Fe0"`` the neutral row (keyed ``"Fe"`` here), and a bare ``"Fe"`` the
-    ion :func:`read_bare_label` reads it as (refusing as it does)."""
+    ``"Fe0"`` the neutral row (keyed ``"Fe"`` here); a bare ``"Fe"`` is
+    refused (:func:`bare_label_error`)."""
     if is_bare(label):
-        return read_bare_label(label).ion
+        raise bare_label_error(label)
     sym, charge = _element(label)
     return sym if charge == 0 else label.strip()
 
@@ -952,7 +939,7 @@ def has_ion(ion: str) -> bool:
     """Whether the table carries a ⟨j₀⟩ row for this ion as spelled.
 
     ``"Fe0"`` is the neutral atom and ``"Fe3+"`` the ion; a bare ``"Fe"`` is
-    not an ion string (it is read through :func:`read_bare_label`), so it is
+    not an ion string (it is refused: :func:`bare_label_error`), so it is
     ``False`` here.  A Brown row, a computed table and a Kobayashi row all
     count.
     """
@@ -978,10 +965,9 @@ def lande_g(S: float, L: float, J: float) -> float:
     return 1.0 + (J * (J + 1) + S * (S + 1) - L * (L + 1)) / (2.0 * J * (J + 1))
 
 
-#: (S, L, J) Hund's-rule ground-term quantum numbers for every 4f/5f ion
-#: :func:`read_bare_label` can read a bare label as, and for the 4f/5f ions an
-#: earlier default produced (Eu2+, U4+, Np4+, Pu3+), which a site may still
-#: carry as its species, keyed by the ion (not the bare element) so a caller
+#: (S, L, J) Hund's-rule ground-term quantum numbers for the 4f/5f ions a
+#: site's species commonly states (each element's most common ICSD ion where
+#: that ion carries a moment, and Eu2+, U4+, Np4+, Pu3+), keyed by the ion (not the bare element) so a caller
 #: need not re-derive the term itself.  Source: the
 #: standard rare-earth 4fⁿ ground terms tabulated in Ashcroft & Mermin,
 #: *Solid State Physics* (1976) Table 31.3 (S, L, J and g_J for every
@@ -1023,12 +1009,11 @@ _ASSUMED_ION_SLJ: dict[str, tuple[float, float, float]] = {
 def assumed_lande_g(ion: str) -> float | None:
     """The free-ion Hund's-rule g_J for ``ion``, or ``None`` if not declared.
 
-    Declared for the 4f/5f ions :func:`read_bare_label` can produce (WP-1327
-    D-lande-g; the #1806 ruling): a bare lanthanide/actinide site whose ion this
-    module itself read from the census has no way to state a Landé g either (magCIF carries no item for
-    it, exactly as it carries none for the ion), so the same "assume it from
-    the physics rather than refuse" choice applies to g once it already
-    applies to the ion. **Not** offered for an ion a caller *stated*
+    Declared for the 4f/5f ions of :data:`_ASSUMED_ION_SLJ` (WP-1327
+    D-lande-g).  ``solve_magnetic`` uses it for a site whose own species
+    states the ion (``"Dy3+"``) and which has no g, since a species has no way
+    to state a Landé g, and reports it as ``LANDE_G_ASSUMED``.  **Not**
+    offered for an ion a caller *stated*
     explicitly (``moment_ions={"Dy1": "Dy3+"}``) -- there the absent g is a
     caller who supplied one fact and not the other, unrelated to this default
     (issue #257 A5 continues to require it explicitly), and offering a silent
@@ -1150,8 +1135,7 @@ def _no_row_error(ion: str) -> KeyError:
 
 def _require_row(ion: str) -> None:
     """Refuse an ion the table does not serve, before any work is done: a
-    bare label whose census ion has no moment or no row is refused here too
-    (:func:`read_bare_label`)."""
+    bare label is refused here too (:func:`bare_label_error`)."""
     if not _served(_key(ion)):
         raise _no_row_error(ion)
 
@@ -1489,21 +1473,23 @@ def footing_name(ion: str, *, stol_max: float | None = None) -> str:
     tail included: what it serves before anything says how far a fit reaches.
     """
     _require_row(ion)
-    ion = _key(ion)
-    key = _TABLE_KEY.get(ion)
+    k = _key(ion)
+    key = _TABLE_KEY.get(k)
     if key is not None:
         c = computed_curves()[key]
         return (f"computed table ({_short_footing(c.footing)}, "
                 f"{c.configuration}; {COMPUTED_LABEL})")
-    c = computed_curves()[ion]
-    kob = _KOBAYASHI_ROW.get(ion)
+    c = computed_curves()[k]
+    kob = _KOBAYASHI_ROW.get(k)
     out = ("Brown ITC Vol. C § 4.4.5" if kob is None else
            f"Kobayashi, Nagao & Ito 2011 ({kob[0]})")
-    out += f" to s = {_FITTED_RANGE[ion]:g} Å⁻¹"
+    out += f" to s = {_FITTED_RANGE[k]:g} Å⁻¹"
+    # the caller's spelling, never the internal key: a neutral row is keyed by
+    # the bare symbol here, which the public lookups refuse as a bare label
     if stol_max is None or past_fitted_range(ion, stol_max, orders=(0,)):
         out += (f", computed tail beyond ({_short_footing(c.footing)}; "
                 f"{COMPUTED_LABEL})")
-    row = c.row or _kobayashi_note(ion)
+    row = c.row or _kobayashi_note(k)
     return out + (f"; row: {row}" if row else "")
 
 
@@ -1532,8 +1518,8 @@ def configuration_assumed(label: str) -> str | None:
     configuration with the largest ⟨j₀⟩ difference from the served row over
     their fitted range, s = 0-1.5 Å⁻¹, and where it falls (the
     magnetic-path owner's ruling on #1824, 2026-12-01).  ``None`` for every
-    other label, including a bare one, which the census reads as an ion of
-    one configuration.
+    other label, including a bare one, which is refused
+    (:func:`bare_label_error`).
     """
     if is_bare(label) or _ION.match(label.strip()) is None:
         return None
@@ -1577,10 +1563,7 @@ def approximation_name(ion: str, g: float | None, *,
     """
     gg = resolve_g(ion, g)
     name = J0_ONLY if gg == 2.0 else f"{J0_J2}, g = {gg:g}"
-    out = f"{name}; {footing_name(ion, stol_max=stol_max)}"
-    if is_bare(ion):
-        out += f"; bare {ion!r} read as {read_bare_label(ion).text()}"
-    return out
+    return f"{name}; {footing_name(ion, stol_max=stol_max)}"
 
 
 def resolve_g(ion: str, g: float | None) -> float:
@@ -1615,12 +1598,10 @@ def magnetic_form_factor(ion: str, stol, g: float | None = None):
     evaluated at all, so a 3d ion's f is ⟨j₀⟩ bit-for-bit.  An unknown ion and
     an s past 6 Å⁻¹ are refused before anything is evaluated.
 
-    **A bare element label is read as that element's most common ion.**
-    ``magnetic_form_factor("Mn", s)`` returns the ``"Mn2+"`` value, the most
-    common Mn oxidation state in the ICSD (:func:`read_bare_label`), and this
-    function records nothing of that pick: only a fit does, as
-    ``MAGNETIC_ION_ASSUMED``.  State the charge (``"Mn3+"``), or ``"Mn0"``
-    for the neutral atom, when the ion is known.
+    **A bare element label is refused.**  ``magnetic_form_factor("Mn", s)``
+    raises, listing the Mn ions the table carries (:func:`bare_label_error`):
+    the value depends on the oxidation state, so state it (``"Mn3+"``), or
+    ``"Mn0"`` for the neutral atom.
     """
     _checked(ion, stol)
     gg = resolve_g(ion, g)

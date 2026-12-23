@@ -388,6 +388,164 @@ def test_a_refusal_is_an_entry_in_capabilities_not_a_side_table():
                for f in PATTERN_FORMATS if f.refuses is None)
 
 
+@pytest.mark.parametrize("rows, claimed", [(0, False), (1, False), (2, False),
+                                            (3, True), (60, True)])
+def test_a_dif_is_a_peak_list_from_its_third_hkl_row(tmp_path, rows, claimed):
+    """``dif._MIN_ROWS``, from both sides.  A scan may open with a line or two
+    of numbers that read as a reflection row (start, stop, three integers); it
+    still opens, and those lines are dropped and named.  A table of three
+    reflections has no such reading, whatever stands around it."""
+    from rietx.io.formats.dif import looks_dif
+
+    scan = "".join(f"{10 + 0.02 * i:.2f} {500 + i % 7}\n" for i in range(60))
+    p = tmp_path / "s.dif"
+    p.write_text("10.0 11.18 0 1 2\n" * rows + scan, encoding="utf-8")
+    assert looks_dif(p) is claimed
+    if claimed:
+        with pytest.raises(ValueError, match="peak list"):
+            rx.read_pattern(p)
+        return
+    notes: list = []
+    data = rx.read_pattern(p, diagnostics=notes)
+    assert len(data.two_theta) == 60 and data.two_theta[0] == 10.0
+    assert [d.code for d in notes] == ["PATTERN_ROWS_DROPPED"] * bool(rows)
+
+
+def test_three_hkl_rows_are_the_shortest_whole_table_and_no_scan_has_one():
+    """Where ``dif._MIN_ROWS`` sits.  Below it is what a scan shows by accident;
+    at it is the whole table of a cubic metal under Cr Kα, three lines.
+    Diamond there holds two, so its table without column names opens as a scan."""
+    from rietx.crystallography.symmetry import generate_reflections
+    from rietx.io.formats.dif import _HKL_ROW, _MIN_ROWS
+
+    def lines(symbol, a):
+        return len(generate_reflections(symbol, (a, a, a, 90.0, 90.0, 90.0),
+                                        2.28970, 180.0).hkl)
+
+    metals = {("I m -3 m", 2.8665): 3, ("I m -3 m", 3.024): 3,      # Fe, V
+              ("I m -3 m", 3.165): 3, ("F m -3 m", 3.524): 3}       # W, Ni
+    assert {key: lines(*key) for key in metals} == metals
+    assert min(metals.values()) == _MIN_ROWS
+    assert lines("F d -3 m:1", 3.567) == 2                          # diamond
+
+    # measured column scans, by laboratory: none has a line that reads as one
+    scans = {"APS 11-BM": "11BM_*.xy*", "ILL D1B": "d1b_co3o4_quench/*.dat",
+             "ILL D1B, GSAS-II": "gsas2_d1b_ba6co6.xye",
+             "HFIR HB-2A": "gsas2_hb2a_*.dat", "LLB G4.1": "llb_g41_*.xy",
+             "CPD round robin": "qarr/*.prn", "X'Pert": "srm1976a_*.xy"}
+    for lab, pattern in scans.items():
+        files = sorted(DATA.glob(pattern))
+        assert files, lab
+        for p in files:
+            text = p.read_text(encoding="utf-8", errors="replace")
+            assert not any(map(_HKL_ROW.match, text.splitlines())), p.name
+
+
+# --------------------------------------------------------------- counts test
+@pytest.mark.parametrize("stored", ["float32", "4 decimals"])
+@pytest.mark.parametrize("t", [0.31, 1.0, 10.0])
+def test_a_rate_is_read_back_as_counts_through_its_storage(stored, t):
+    """``INTEGRAL_TOL`` covers what storing a rate does to ``y·t``.  A 4-byte
+    float is off by 6e-8 of itself, so 1e4 counts come back within 6e-4; four
+    printed decimals are off by 5e-5·t, 5e-4 at 10 s."""
+    from rietx.io.formats.base import integral, sigma_by_arithmetic
+
+    counts = np.arange(10_001, dtype=np.float64)
+    rate = counts / t
+    rate = (rate.astype(np.float32).astype(np.float64) if stored == "float32"
+            else np.round(rate, 4))
+    assert integral(rate * t)
+    notes: list = []
+    sigma = sigma_by_arithmetic(rate, t, "cps", path="r.raw", diagnostics=notes)
+    assert notes == []
+    if t != 1.0:      # at one second the stored values are the counts
+        assert sigma == pytest.approx(np.sqrt(np.maximum(rate * t, 1.0)) / t)
+
+
+def test_a_scale_that_is_no_counting_time_never_reads_as_counts():
+    """The other side of ``INTEGRAL_TOL``: a scan of 1000 points or more times a
+    factor that is no whole number leaves some point off an integer by ten
+    times as much or more (0.033 at 3 counts and a real `.ras`'s 84.3047 for
+    84), and σ is then withheld aloud, never derived from the wrong count.
+
+    A strong rate stored in 4 bytes fails the same way: from about 2e4 counts
+    the storage alone passes 1e-3, so the true time does not verify either, and
+    so does a rate printed to four decimals over more than about 20 s."""
+    from rietx.io.formats.base import INTEGRAL_TOL, integral, sigma_by_arithmetic
+
+    rng = np.random.default_rng(2006)
+    for level in (3, 100, 10_000):
+        counts = rng.poisson(level, 1000).astype(np.float64)
+        for factor in (0.5, 1.25, 0.31, 84.3047 / 84.0, np.pi, 100.0 / 3.0):
+            y = counts * factor
+            assert not integral(y), (level, factor)
+            assert np.abs(y - np.round(y)).max() > 10 * INTEGRAL_TOL
+    # four decimals hold a rate to 5e-5, which 20 s turns into the bar
+    slow = np.round(np.arange(1000, 2000) / 97.0, 4)
+    strong = np.full(1000, 1e5) + np.arange(1000)
+    rate = (strong / 0.31).astype(np.float32).astype(np.float64)
+    for y, t in ((counts * 0.31, 0.31), (rate, 0.31), (slow, 97.0)):
+        notes: list = []
+        assert sigma_by_arithmetic(y, t, "cps", path="r.raw",
+                                   diagnostics=notes) is None
+        assert [d.code for d in notes] == ["PATTERN_INTENSITY_SCALED"]
+
+
+@pytest.mark.slow
+def test_the_sniff_window_decides_no_committed_file(monkeypatch):
+    """``HEAD_BYTES`` bounds what a dispatch costs and no committed file's
+    reader rests on it: an eighth of the window and eight times it claim every
+    file under tests/data alike, the notes, scripts and archives aside.  What a file may put before its
+    evidence is bounded by the two tests that place it 6 kB and 32 kB in."""
+    import importlib
+    import pkgutil
+
+    import rietx.io.formats as formats
+    import rietx.io.projects as projects
+    from rietx.io import readers
+    from rietx.io.formats import base
+    from rietx.io.projects import registry
+
+    modules = [importlib.import_module(m.name) for package in (formats, projects)
+               for m in pkgutil.iter_modules(package.__path__, package.__name__ + ".")]
+    modules += [formats, projects, readers]
+    real, window = base.head, base.HEAD_BYTES
+    readers_of_head = [m for m in modules if getattr(m, "head", None) is real]
+    holders = [m for m in modules if hasattr(m, "HEAD_BYTES")]
+    assert base in readers_of_head and registry in readers_of_head
+
+    data = Path(__file__).parent / "data"
+    files = [p for p in sorted(data.rglob("*")) if p.is_file()
+             and p.suffix not in (".md", ".py", ".npz", ".json", ".pov")]
+    assert sum(p.stat().st_size > window for p in files) > 50
+
+    def claims(size):
+        def bounded(path, n=None):
+            return real(path, size if n is None else n)
+
+        out = {}
+        with monkeypatch.context() as mp:
+            for m in readers_of_head:
+                mp.setattr(m, "head", bounded)
+            for m in holders:
+                mp.setattr(m, "HEAD_BYTES", size)
+            for p in files:
+                for identify in (readers.identify_format,
+                                 registry.identify_project_format):
+                    try:
+                        found = identify(p).name
+                    except ValueError:
+                        found = None
+                    out[str(p.relative_to(data)), identify.__name__] = found
+        return out
+
+    here = claims(window)
+    assert len({v for v in here.values()}) > 10
+    assert claims(window // 8) == here == claims(window * 8)
+    # and the comparison can see a window that is too small
+    assert claims(1024) != here
+
+
 # --------------------------------------------------------------------- head
 def test_the_head_read_is_bounded_and_reports_the_mark(tmp_path):
     """A sniff may not cost O(file): the predecessor decoded a whole file and
@@ -825,9 +983,10 @@ def test_the_deposit_files_read_with_the_range_their_count_line_states(
         name, n, first, last, y0, zero_last):
     """WP-2309, issue #1834: the WinPLOTR files of the Mendeley deposit read as
     FullProf reads them, with FullProf's point counts (its ``.out`` files).
-    σ is √y, and a final count of 0 has no weight, as FullProf and GSAS-II fit
-    it.  That holds under WinPLOTR's sigma warning too: withheld, σ would
-    fall back to √max(y, 1) and fit that 0 as a measured zero."""
+    The file carries no σ, so none is read and every counted channel is
+    weighted by √y, as FullProf weights it (WP-2337).  A final count of 0 has
+    no weight, as FullProf and GSAS-II fit it: it becomes an excluded region,
+    since the fallback would fit it at σ = 1 as a measured zero."""
     path = DATA / "fullprof_ins0" / name
     found: list = []
     pattern = rx.read_pattern(path, diagnostics=found)
@@ -840,11 +999,14 @@ def test_the_deposit_files_read_with_the_range_their_count_line_states(
     assert np.diff(tt) == pytest.approx(0.15, abs=1e-9)
     assert pattern.intensity[0] == y0
     y = np.asarray(pattern.intensity)
-    assert np.asarray(pattern.sigma)[y > 0] == pytest.approx(np.sqrt(y[y > 0]))
+    assert pattern.sigma is None
+    assert pattern.sig()[y > 0] == pytest.approx(np.sqrt(y[y > 0]))
     codes = [d.code for d in found]
-    assert ("PATTERN_SIGMA_NONPOSITIVE" in codes) is zero_last
-    assert list(np.flatnonzero(pattern.nonpositive_sigma_mask())) == (
+    assert "PATTERN_SIGMA_NONPOSITIVE" not in codes
+    assert ("PATTERN_ZERO_WEIGHT_EXCLUDED" in codes) is zero_last
+    assert list(np.flatnonzero(~pattern.in_range_mask())) == (
         [n - 1] if zero_last else [])
+    assert len(pattern.excluded_regions) == int(zero_last)
 
 
 def test_winplotr_s_sigma_warning_is_reported_with_the_file_it_came_from():
@@ -917,15 +1079,87 @@ def test_a_line_after_the_count_line_that_is_not_numbers_is_refused(tmp_path):
 
 def test_a_count_of_zero_or_below_has_no_weight(tmp_path):
     """FullProf fits a count of 0 or -5 at no weight ("Intensity fixed to 1.0
-    and variance to 1E6").  The value stays the file's."""
+    and variance to 1E6").  The run of them becomes one excluded region and is
+    reported as the reader's act, never as a σ the file wrote (WP-2337).  The
+    values stay the file's, and every other point keeps σ = √y."""
     p = _ins0(tmp_path, "! t\n 10.0 0.5 12.0\n9 0 -5 16 25\n")
     found: list = []
     pattern = rx.read_pattern(p, diagnostics=found)
     assert list(pattern.intensity) == [9, 0, -5, 16, 25]
-    assert list(pattern.sigma) == [3, 0, 0, 4, 5]
-    assert list(pattern.nonpositive_sigma_mask()) == [False, True, True, False,
-                                                      False]
-    assert "PATTERN_SIGMA_NONPOSITIVE" in {d.code for d in found}
+    assert pattern.sigma is None
+    assert pattern.excluded_regions == [(10.25, 11.25)]
+    assert list(pattern.in_range_mask()) == [True, False, False, True, True]
+    assert list(pattern.sig()[pattern.in_range_mask()]) == [3, 4, 5]
+    (note,) = [d for d in found if d.code == "PATTERN_ZERO_WEIGHT_EXCLUDED"]
+    assert note.level == "info" and note.value == 2.0
+    assert note.message == (
+        "f.dat: 2 of 5 points have a count of zero or below, at 2θ 10.5-11°. "
+        "FullProf gives such a point no weight, so they became 1 excluded "
+        "region(s); the counts stay as written.")
+    assert "PATTERN_SIGMA_NONPOSITIVE" not in {d.code for d in found}
+
+
+def test_an_ins0_file_reads_as_the_poisson_fallback_it_is(tmp_path):
+    """WP-2337: the format carries no σ, so the reader returns none, and the
+    checks that read a missing σ run.  A value no count can take is reported
+    by ``PATTERN_INTENSITY_NOT_COUNTS``, which a computed σ = √y used to
+    silence.  The count below zero is excluded and still counted, since one
+    such value shows the column is not raw counts (a background-subtracted
+    file).  ``nonpositive_sigma`` has no σ to act on and is reported as
+    ignored."""
+    p = _ins0(tmp_path, "! t\n 10.0 0.5 12.0\n0.5 -2 3 4 5\n")
+    found: list = []
+    pattern = rx.read_pattern(p, diagnostics=found, nonpositive_sigma="poisson")
+    assert pattern.sigma is None
+    (not_counts,) = [d for d in found if d.code == "PATTERN_INTENSITY_NOT_COUNTS"]
+    assert not_counts.value == 2.0
+    assert "1 between 0 and 1 and 1 below 0" in not_counts.message
+    assert "each fitted point is weighted" in not_counts.message
+    codes = [d.code for d in found]
+    assert "PATTERN_ZERO_WEIGHT_EXCLUDED" in codes
+    assert "READER_OPTION_IGNORED" in codes
+
+
+def _rate_scan(tmp_path, background, seed, *, dead=False, t=2.0):
+    """A Poisson scan written as a ``_2THETACPS`` block, so the reader derives
+    σ = √(y·t)/t: ``background`` raw counts a step under one peak."""
+    rng = np.random.default_rng(seed)
+    tt = 10 + 0.02 * np.arange(1500)
+    peak = np.exp(-4 * np.log(2) * ((tt - 20) / 0.1) ** 2)
+    counts = rng.poisson(background * (1 + 5 * peak)).astype(float)
+    if dead:
+        counts[750:752] = [2.0, 3.0]
+    path = write_uxd(tmp_path / f"b{background}-{seed}-{dead}.uxd", [dict(
+        drive="COUPLED", marker="_2THETACPS", steptime=t,
+        rows=[(f"{a:.4f}", f"{c / t:.4f}") for a, c in zip(tt, counts)])])
+    found: list = []
+    data = rx.read_pattern(path, diagnostics=found)
+    assert data.sigma is not None
+    return tt, data, [d for d in found if d.code == "PATTERN_DEAD_CHANNELS"]
+
+
+@pytest.mark.parametrize("background", [0.3, 1, 3, 10, 30, 100, 300, 2000])
+def test_honest_counting_never_looks_dead_under_a_derived_sigma(tmp_path, background):
+    """WP-2337, ruled 2026-12-22: the dead-channel check stays on for a σ the
+    reader derived from a counting time.  Its weight-ratio test needs a level
+    about 100 times the count, and Poisson scatter does not reach that at any
+    background, a channel that counted zero included."""
+    from rietx.background.diagnostics import diagnose
+
+    for seed in range(3):
+        _, data, warned = _rate_scan(tmp_path, background, seed)
+        assert not warned, (background, seed)
+        assert diagnose(data).dead_channels == []
+
+
+@pytest.mark.parametrize("background", [300, 2000])
+def test_a_dead_pair_is_found_under_a_derived_sigma(tmp_path, background):
+    """Two channels of 2-3 counts under a level whose own scatter is √level:
+    no live channel reads that, so the pair is reported at its 2θ."""
+    for seed in range(3):
+        tt, _, warned = _rate_scan(tmp_path, background, seed, dead=True)
+        (found,) = warned
+        assert f"{tt[750]:.2f}" in found.message, found.message
 
 
 def test_a_count_line_with_a_negative_step_reads_reversed(tmp_path):
@@ -1300,6 +1534,21 @@ def test_the_pks_escape_survives_a_comment_header_and_a_short_scan(tmp_path):
                      "  20.00    567   2 0 0\n", encoding="utf-8")
     with pytest.raises(ValueError, match="declined on its name"):
         rx.read_pattern(peaks)
+
+
+@pytest.mark.parametrize("rows, opens", [(0, False), (1, False), (7, False),
+                                         (8, True), (60, True)])
+def test_a_pks_of_numeric_rows_is_a_scan_from_its_eighth(tmp_path, rows, opens):
+    """``peaklist._MIN_ROWS``, both sides: a short table of positions and
+    heights keeps the refusal that points at ``index_pattern``."""
+    p = tmp_path / "bare.pks"
+    p.write_text("".join(f"{20 + 1.3 * i:.2f} {500 + 91 * i}\n" for i in range(rows)),
+                 encoding="utf-8")
+    if opens:
+        assert len(rx.read_pattern(p).two_theta) == rows
+    else:
+        with pytest.raises(ValueError, match="index_pattern"):
+            rx.read_pattern(p)
 
 
 # ---------------------------------------------------------- total scattering
