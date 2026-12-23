@@ -1091,8 +1091,8 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     if _magnetic_content(text):
         block = source
         magcif.refuse_modulation(block, text, path)
-        magcif.refuse_other_transform_spellings(block, path)
         magcif.refuse_a_magnetic_supercell(block, text, path)
+        magcif.refuse_other_transform_spellings(block, path)
         magnetic_symmetry = magcif.read_magnetic_symmetry(
             block, text, path, diagnostics=diagnostics)
 

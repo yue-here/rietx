@@ -701,6 +701,22 @@ def test_a_transforms_loop_is_refused_by_its_rows_sources(tmp_path, kind, flat):
     assert _read_with_codes(beside) == stated
 
 
+def test_a_supercell_file_is_refused_for_the_supercell_before_its_transform(
+        tmp_path):
+    """A k != 0 file with a BNS row in a transforms loop and no
+    ``transform_BNS_Pp_abc`` is refused for the supercell, the reason that
+    stays after the transform is restated: telling it to restate the
+    transform first would send the writer to a second refusal."""
+    from tests.test_magcif import _CR2WO6, _magcif
+    path = _magcif(tmp_path, "Cr2WO6", **{**_CR2WO6, "transform": "?",
+                                          "k": "1/2 0 0"},
+                   extra="\n" + _transforms_loop([("1", _BNS_PP, "BNS")]))
+    with pytest.raises(magcif.MagCifError) as err:
+        _read_cr2wo6(path)
+    assert "magnetic supercell" in str(err.value)
+    assert "setting transform" not in str(err.value)
+
+
 @pytest.mark.parametrize("case", ["author", "author, lone CR", "description",
                                   "source", "matrix", "matrix, same line",
                                   "single beside OG"])
