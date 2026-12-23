@@ -1,6 +1,6 @@
 # WP-2103 — a joint fit has the verbs a single fit has
 
-Milestone: parametric · Status: ✅ 2026-12-23 — a joint fit holds, ties, sets, frees and restarts as a single fit does, `refine_joint` passes on `staged=` (#2562), and the scan recipe runs (PRs #1643, #2238, #2454, #2464, #PRNUM; follow-ups #1649)
+Milestone: parametric · Status: ✅ 2026-12-23 — a joint fit holds, ties, sets, frees and restarts as a single fit does, `refine_joint` passes on `staged=` (#2562), and the scan recipe runs (PRs #1643, #2238, #2454, #2464, #2578; follow-ups #1649)
 Depends on: 2102 soft; 2081 soft (how a series holds what the setup fixes)
 
 ## Goal
@@ -156,7 +156,7 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
   A test now fails if any public call takes an argument and never uses it, and this was the
   only one. The manual has a guide to scanning one parameter of a joint fit: it shows how χ²
   rises on each side of the answer, and so whether the quoted esd can be trusted. The old
-  recipe told the reader to stop at a rise of the wrong size. PR #PRNUM, by a ghostshift
+  recipe told the reader to stop at a rise of the wrong size. PR #2578, by a ghostshift
   runner.
   - *Done.* `refine_joint` passes `staged=` to `fit` (issue #2562). Two tests failed on the
     parent for the reason the issue gives: `test_staged_reaches_the_fit_through_every_one_call_form`
