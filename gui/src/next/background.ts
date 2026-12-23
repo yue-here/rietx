@@ -144,16 +144,17 @@ export function termsEcho(from: number, n: number): string {
     : `instrument.background.coefficients += [Parameter(value=0.0, vary=True) for _ in range(${n - from})]`;
 }
 
-/** The Python a Type switch runs, for the console, at the bounds sent. */
+/** The Python a Type switch runs, for the console, at the bounds sent.
+ *  `vary=True` because the window ticks every background term it builds. */
 export function kindEcho(kind: Kind, lo: number, hi: number, seed?: Seed): string {
   if (kind === "manual") {
     const at = (seed?.two_theta ?? []).map(pyFloat).join(", ");
     const h = (seed?.heights ?? []).map(pyFloat).join(", ");
-    return `instrument.background = BackgroundManual.from_points([${at}], [${h}])`;
+    return `instrument.background = BackgroundManual.from_points([${at}], [${h}], vary=True)`;
   }
   return kind === "pspline"
-    ? `instrument.background = BackgroundPSpline.for_range(${pyFloat(lo)}, ${pyFloat(hi)})`
-    : `instrument.background = BackgroundChebyshev.with_terms(${DEFAULT_TERMS})`;
+    ? `instrument.background = BackgroundPSpline.for_range(${pyFloat(lo)}, ${pyFloat(hi)}, vary=True)`
+    : `instrument.background = BackgroundChebyshev.with_terms(${DEFAULT_TERMS}, vary=True)`;
 }
 
 /** The points a manual background starts from, and their heights: the
@@ -165,7 +166,8 @@ export interface Seed {
 }
 
 /** A manual background through these points, each height refined, as
- *  `BackgroundManual.from_points` builds one: a placed point is an estimate. */
+ *  `BackgroundManual.from_points(…, vary=True)` builds one: a placed point is
+ *  an estimate, and Refine ticked says nothing of one left out (WP-2341 D8). */
 export function manualBackground(twoTheta: readonly number[], heights: readonly number[],
                                  curve: Curve = "cubic"): any {
   const order = twoTheta.map((_, k) => k).sort((a, b) => twoTheta[a] - twoTheta[b]);

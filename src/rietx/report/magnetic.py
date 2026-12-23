@@ -41,6 +41,7 @@ from ..schemas.structure import MOMENT_FLOOR_MU_B
 from .schemas import (
     MAGNETIC_WIDTH_MIN_REFLECTIONS,
     MAGNETIC_WIDTH_PURITY,
+    MAGNETIC_WIDTH_ROUNDOFF_F2,
     MAGNETIC_WIDTH_SIGMA,
     MAGNETIC_WIDTH_TAIL_FWHM,
     MIN_COEF_SIGNIFICANCE,
@@ -653,12 +654,13 @@ def moment_supported(modulus: float, sigma: float | None) -> bool | None:
 
     ``False`` at :data:`~rietx.schemas.structure.MOMENT_FLOOR_MU_B` or under
     :data:`~rietx.report.schemas.MOMENT_SUPPORT_SIGMA` times the esd, ``None``
-    without an esd.  The one authority for
+    without an esd or where either number is NaN, which no comparison can
+    test.  The one authority for
     :attr:`~rietx.report.schemas.MomentEvidence.supported` and for
     ``MOMENT_UNSUPPORTED`` (WP-2060), so the report and the result cannot
     disagree about a site.
     """
-    if sigma is None:
+    if sigma is None or math.isnan(sigma) or math.isnan(modulus):
         return None
     return not (modulus <= MOMENT_FLOOR_MU_B or modulus <= MOMENT_SUPPORT_SIGMA * sigma)
 
@@ -890,7 +892,10 @@ def _classified_reflections(model, values):
     row and on a supercell-extinct one alike.
 
     A reflection that is *half* magnetic belongs to neither set, which is what
-    the cut is for on the nuclear side.
+    the cut is for on the nuclear side.  Nor does one whose own term is the
+    round-off of a zero (:data:`MAGNETIC_WIDTH_ROUNDOFF_F2`): a child lattice
+    lists rows its parent forbids, and there the fraction is a ratio of two
+    round-offs, often exactly 1 (#1831).
     """
     for ip, cp in enumerate(model.phases):
         if cp.magnetic is None:
@@ -902,9 +907,11 @@ def _classified_reflections(model, values):
                           dtype=np.float64)
         live = np.isfinite(pos) & (cp.win[0, :, 1] > cp.win[0, :, 0])
         mag_rows = np.nonzero(live & (frac >= 1.0 - MAGNETIC_WIDTH_PURITY)
-                              & (f_mag > 0.0))[0]
+                              & (f_mag > MAGNETIC_WIDTH_ROUNDOFF_F2
+                                 * f_mag.max(initial=0.0)))[0]
         nuc_rows = np.nonzero(live & (frac <= MAGNETIC_WIDTH_PURITY)
-                              & (f_nuc > 0.0))[0]
+                              & (f_nuc > MAGNETIC_WIDTH_ROUNDOFF_F2
+                                 * f_nuc.max(initial=0.0)))[0]
         yield ip, mag_rows, nuc_rows, pos, fwhm
 
 
@@ -961,8 +968,7 @@ def _magnetic_intensity(model, ip: int, values) -> float:
                                    dtype=np.float64)))
 
 
-def _width_support_findings(model, values, esds, free,
-                            moved=()) -> list[Diagnostic]:
+def _width_support_findings(model, values, esds, free) -> list[Diagnostic]:
     """``MAGNETIC_WIDTH_UNMEASURED`` — the freed width the data cannot see.
 
     The three identifiability regimes of WP-1343 are not a choice the arm
@@ -979,15 +985,13 @@ def _width_support_findings(model, values, esds, free,
     uses for a moment's modulus, so the report cannot say a width is measured
     and a moment of the same size is not.
 
-    ``moved`` is the set of paths a ``MAGNETIC_WIDTH_MOVED_MOMENT`` already
-    named in this fit, and it changes what this row is allowed to say. The two
-    codes answer different questions — support versus shift — and they can
-    disagree: a width that is 1.3 esd (so "unmeasured") can still move the
-    moment by more than the moment's own esd when it is released.  Left in its
-    plain wording this row would then read as licence to drop a term that is
-    carrying part of the answer, so where the other code fired this one **says
-    so and withholds that licence** rather than repeating the ratio as if it
-    settled the matter.
+    **The row says nothing about which moment to quote.**  A width at 1.3 of
+    its own esd can still be correlated with the moment, so the moment with
+    the widths held and the moment with them free can differ; both are on
+    ``RefinementResult.magnetic_width_rungs`` when the plan fitted both, and
+    the advice names that field and the comparison that decides, never
+    "hold the width" or "quote the released moment" (the maintainer's ruling
+    on #1075, 2026-11-25).
 
     And a correction to the WP's own expectation, measured rather than
     assumed.  It expects an unmeasurable width back as an **absent** esd and a
@@ -1056,26 +1060,15 @@ def _width_support_findings(model, values, esds, free,
                     f"{esd:.4g}. That is {val / esd:.2f}x its own uncertainty, "
                     f"below the {MOMENT_SUPPORT_SIGMA:g}-sigma bar this "
                     f"package uses for a moment. ")
-            if path in moved:
-                tail = (
-                    "MAGNETIC_WIDTH_MOVED_MOMENT fired on it in this same "
-                    "fit: releasing it moved the moment by more than the "
-                    "moment's own error bar. This is not licence to drop the "
-                    "term. Unmeasured here means correlated with the moment, "
-                    "and setting it to zero puts the moment back where the "
-                    "off-state stage had it.")
-                suggestion = (
-                    f"Keep {path} free, quote the moment from the stage that "
-                    f"freed it, and report the width as an upper bound "
-                    f"(value + esd). See MAGNETIC_WIDTH_MOVED_MOMENT for the "
-                    f"shift.")
-            else:
-                tail = ("The number above is where the solver stopped in a "
-                        "direction the data is flat in.")
-                suggestion = (
-                    f"Hold {path} at zero and quote the moment from that fit, "
-                    f"or measure the width on a pattern that carries "
-                    f"magnetic-only reflections.")
+            tail = ("The number above is where the solver stopped in a "
+                    "direction the data is flat in.")
+            suggestion = (
+                "Settle the low-angle asymmetry, then compare the lowest "
+                "magnetic line's shape with the widths held and free; "
+                "RefinementResult.magnetic_width_rungs holds the moment from "
+                "both fits when the plan ran them. If the shape does not "
+                "decide, quote both moments, with the difference as a "
+                "systematic.")
             out.append(Diagnostic(
                 level="info", code="MAGNETIC_WIDTH_UNMEASURED",
                 where=[path], value=float(val / esd),
@@ -1083,8 +1076,8 @@ def _width_support_findings(model, values, esds, free,
     return out
 
 
-def magnetic_width_findings(model, values, *, esds=None, free=(),
-                            moved=()) -> list[Diagnostic]:
+def magnetic_width_findings(model, values, *, esds=None,
+                            free=()) -> list[Diagnostic]:
     """``MAGNETIC_WIDTH_UNMODELLED`` — the residual's *shape*, not a width.
 
     Issue #277 asks for observed FWHM ÷ calculated FWHM per reflection.  This
@@ -1146,8 +1139,7 @@ def magnetic_width_findings(model, values, *, esds=None, free=(),
     # not pay the forward evaluation below for an arm with nothing to read
     if not any(cp.magnetic is not None for cp in model.phases):
         return out
-    out.extend(_width_support_findings(model, values, esds or {}, set(free),
-                                       set(moved)))
+    out.extend(_width_support_findings(model, values, esds or {}, set(free)))
     tt = np.asarray(model.tt, dtype=np.float64)
     r = ((np.asarray(model.y_obs, dtype=np.float64)
           - np.asarray(model.evaluate(values), dtype=np.float64))
@@ -1257,20 +1249,280 @@ def _line_profile(model, values, cp, comps, rows, sl: float, hl: float,
     return i0, y
 
 
+def _one_line_groups(pos, fwhm, order) -> list[list[int]]:
+    """``order`` (indices in ascending position) split into lines the data
+    cannot tell apart: each index joins the current group while its position
+    lies within :data:`~.schemas.VALIDITY_RADIUS_FWHM` · FWHM of the group's
+    first member, at that member's FWHM.  It groups one phase's reflections
+    into a line (:func:`_phase_lines`); lines of different phases are
+    grouped by :func:`_coinciding_groups`, which has no first member.
+    """
+    groups: list[list[int]] = []
+    for k in order:
+        if groups and (pos[k] - pos[groups[-1][0]]
+                       <= VALIDITY_RADIUS_FWHM * fwhm[groups[-1][0]]):
+            groups[-1].append(k)
+        else:
+            groups.append([k])
+    return groups
+
+
+def _coinciding_groups(pos, fwhm, phase, t) -> list[list[int]]:
+    """Lines of different phases the data cannot tell apart, grouped without
+    an order.  ``t`` is each line's own :func:`_line_t`.
+
+    Two lines of different phases are a pair when they lie within
+    :data:`~.schemas.VALIDITY_RADIUS_FWHM` times the **narrower** of their
+    two FWHM of each other.  The narrower width is the one the data resolve
+    the pair by: a sharp line beside a broad one is measured apart from it
+    once their gap is past 0.4 of the sharp line's width, whichever sorts
+    first.
+
+    A line **seen** on its own (``t`` at
+    :data:`~.schemas.MIN_COEF_SIGNIFICANCE` or above) joins its pairs: seen
+    lines group as connected sets.  A line too weak to see joins nothing.  It
+    is part of every seen group it is a pair of, so two seen lines the data
+    resolve stay two.  Weak lines with no seen line in reach group among
+    themselves, each with lines it and every other member are pairs of,
+    starting from the strongest, so two lines each just under the bar count
+    by their sum and none is counted twice.  Two lines of one phase are never
+    a pair (that phase's reflections were grouped by :func:`_phase_lines`),
+    though a seen third line can still connect them.
+
+    Neither the order of the phases nor the sign of a tiny shift decides
+    anything.  A line right at the radius's edge, or at the bar, can change
+    group with a very small shift: both bound where a first-order description
+    holds, and neither is a sharp edge in the data.  Groups come back as
+    sorted index lists, sorted.
+    """
+    n = len(pos)
+    pos = np.asarray(pos, dtype=np.float64)
+    fwhm = np.asarray(fwhm, dtype=np.float64)
+    near: list[set[int]] = [set() for _ in range(n)]
+    order = np.argsort(pos, kind="stable")
+    sp = pos[order]
+    reach = VALIDITY_RADIUS_FWHM * float(np.max(fwhm)) if n else 0.0
+    for a in range(n):
+        i = int(order[a])
+        stop = int(np.searchsorted(sp, sp[a] + reach, side="right"))
+        for b in range(a + 1, stop):
+            j = int(order[b])
+            if phase[i] != phase[j] and abs(pos[j] - pos[i]) <= (
+                    VALIDITY_RADIUS_FWHM * min(fwhm[i], fwhm[j])):
+                near[i].add(j)
+                near[j].add(i)
+    seen = [v >= MIN_COEF_SIGNIFICANCE for v in t]
+
+    parent = list(range(n))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i in range(n):
+        for j in near[i]:
+            if seen[i] and seen[j]:
+                parent[find(j)] = find(i)
+    groups: dict[int, set[int]] = {}
+    for i in range(n):
+        if seen[i]:
+            g = groups.setdefault(find(i), set())
+            g.add(i)
+            g.update(j for j in near[i] if not seen[j])
+
+    out = list(groups.values())
+    free = set(range(n)).difference(*out)
+    # strongest first; position breaks a tie, so no order of the phases does
+    rank = sorted(free, key=lambda i: (-t[i], pos[i]))
+    for seed in rank:
+        if seed not in free:
+            continue
+        g = {seed}
+        for j in rank:
+            if j in free and g <= near[j]:
+                g.add(j)
+        free -= g
+        out.append(g)
+    return sorted(sorted(g) for g in out)
+
+
+def _line_t(line: dict, sigma: np.ndarray) -> float:
+    """The t of the line's drawn profile's scale against the counting noise,
+    √Σ(P/σ)²; 0 for an empty line, which draws nothing."""
+    if line["empty"]:
+        return 0.0
+    y = line["y"]
+    return float(np.sqrt(np.sum(
+        (y / sigma[line["i0"]:line["i0"] + len(y)]) ** 2)))
+
+
+def _derivative(line: dict) -> np.ndarray:
+    """A drawn line's position derivative, the central difference of its two
+    shifted profiles, drawn on first use and kept (the windows are frozen,
+    so all three profiles start at ``i0``)."""
+    if "dy" not in line:
+        if "parts" in line:
+            i0, dy = line["i0"], np.zeros(len(line["y"]))
+            for m in line["parts"]:
+                d = _derivative(m)
+                dy[m["i0"] - i0:m["i0"] - i0 + len(d)] += d
+            line["dy"] = dy
+        else:
+            h = _SHIFT_STEP_FWHM * line["fwhm"]
+            line["dy"] = (line["shifted"](h) - line["shifted"](-h)) / (2.0 * h)
+    return line["dy"]
+
+
+def _classes(frac: float) -> set[str]:
+    """What a line of magnetic fraction ``frac`` carries, by
+    :data:`~.schemas.MAGNETIC_WIDTH_PURITY`'s cut: ``"nuclear"``,
+    ``"magnetic"`` or, for a half-magnetic line, both."""
+    out = set()
+    if frac < 1.0 - MAGNETIC_WIDTH_PURITY:
+        out.add("nuclear")
+    if frac > MAGNETIC_WIDTH_PURITY:
+        out.add("magnetic")
+    return out
+
+
+def _in_range(line: dict, lo: float, hi: float) -> bool:
+    """Whether the line's ± :data:`~.schemas.MAGNETIC_WIDTH_TAIL_FWHM` · FWHM
+    window lies inside the fitted range ``lo``-``hi``; a line centred off the
+    data is read by its tail alone."""
+    reach = MAGNETIC_WIDTH_TAIL_FWHM * line["fwhm"]
+    return line["pos"] - reach >= lo and line["pos"] + reach <= hi
+
+
+def _own_lines(groups: list[list[dict]], sigma: np.ndarray, lo: float,
+               hi: float) -> dict[int, set]:
+    """For each phase, the classes of the lines it has to itself: a seen group
+    whose members are all of that phase, nuclear-only or magnetic-only by
+    :data:`~.schemas.MAGNETIC_WIDTH_PURITY`'s cut.  A half-magnetic line
+    counts for neither, since it fixes neither the scale nor the moment
+    alone, and so does a line whose window leaves the fitted range ``lo``-``hi``."""
+    own: dict[int, set] = {}
+    for members in groups:
+        phases = {m["phase"] for m in members}
+        if len(phases) != 1 or all(m["empty"] for m in members):
+            continue
+        line = _merged_line(members)
+        kinds = _classes(line["frac"])
+        if (len(kinds) == 1 and _in_range(line, lo, hi)
+                and _line_t(line, sigma) >= MIN_COEF_SIGNIFICANCE):
+            own.setdefault(phases.pop(), set()).update(kinds)
+    return own
+
+
+def _split_is_fixed(members: list[dict], own: dict[int, set]) -> bool:
+    """Whether the data fix how the members of a group share its intensity
+    although one of them is extracted: exactly one phase of the group is in
+    Pawley mode, and every other member's phase is a Rietveld phase with a line
+    of its own (:func:`_own_lines`) of each class the member brings here.  The
+    Rietveld members are then set by their structure and what their own lines
+    measure, and the Pawley phase takes the rest.  A nuclear line of its own
+    fixes a phase's scale and not its moment, so a member drawing magnetic
+    intensity needs a magnetic-only line of its own.  Le Bail is never fixed:
+    it has no esd and every phase of the fit is extracted."""
+    extracted = [m for m in members if m["indeterminate"]]
+    if len({m["phase"] for m in extracted}) != 1:
+        return False
+    if not all(m.get("pawley") for m in extracted):
+        return False
+    return all(_classes(m["frac"]) <= own.get(m["phase"], set())
+               for m in members if not m["indeterminate"])
+
+
+def _merged_line(members: list[dict], own: dict[int, set] | None = None) -> dict:
+    """Lines of different phases the data cannot tell apart, as one line.
+
+    Its drawn profile is the members' sum; its position and FWHM are their
+    averages weighted by each member's drawn intensity.  No member owns it:
+    ``mag`` is every phase whose member draws any magnetic intensity (a shift
+    solved on the summed profile lands on each of their moments), and
+    ``hkl`` keeps each reflection's phase, in phase order, so nothing read
+    off the line depends on which member sorts first.  Nuclear-only members
+    carry no moment and are not in ``mag``.
+
+    A member can be **empty**: a Le Bail or Pawley fit puts the whole of two
+    coinciding lines' intensity on one phase and none on the other, which
+    the data cannot tell from the reverse.  An empty member draws nothing
+    and adds no weight, but it stays in the line, in ``hkl`` and ``mag``,
+    because what the line is made of is a fact of the model and not of the
+    split.
+
+    ``frac``, the line's magnetic share, is the members' average weighted by
+    drawn intensity, **unless the share is not known**: a member of a phase
+    that is not in Rietveld mode puts its intensity where the data and the
+    partition leave it, so the share of the sum can fall anywhere between the
+    smallest and the largest member fraction.  When that range holds more
+    than one class of line (nuclear-only, half-magnetic, magnetic-only, by
+    :data:`~.schemas.MAGNETIC_WIDTH_PURITY`'s cut) the class depends on a
+    split nothing determines: ``frac`` is ``nan`` and ``unknown`` is true.
+    Members that are all nuclear-only, all magnetic-only or all half-magnetic
+    have a known class however the split falls.
+
+    The share is also known where the split itself is fixed
+    (:func:`_split_is_fixed`, which needs ``own``, :func:`_own_lines` of the
+    whole pattern): one Pawley phase beside Rietveld phases that each have
+    lines of their own.  ``frac`` is then the drawn-intensity average.
+    """
+    if len(members) == 1:
+        return members[0]
+    drawn = [m for m in members if not m["empty"]]
+    # the share is free between the extracted members' own fractions and what
+    # the Rietveld members fix (their drawn intensity does not move with the split)
+    fixed = [m for m in drawn if not m["indeterminate"]]
+    reach = [m["frac"] for m in members if m["indeterminate"]]
+    if fixed:
+        reach.append(float(np.average([m["frac"] for m in fixed],
+                                      weights=[m["inten"] for m in fixed])))
+    classes = {0 if f <= MAGNETIC_WIDTH_PURITY
+               else 2 if f >= 1.0 - MAGNETIC_WIDTH_PURITY else 1 for f in reach}
+    unknown = (any(m["indeterminate"] for m in members) and len(classes) > 1
+               and not _split_is_fixed(members, own or {}))
+    w = np.array([m["inten"] for m in drawn])
+    i0 = min(m["i0"] for m in drawn)
+    y = np.zeros(max(m["i0"] + len(m["y"]) for m in drawn) - i0)
+    for m in drawn:
+        a = m["i0"] - i0
+        y[a:a + len(m["y"])] += m["y"]
+    return {"mag": tuple(sorted({p for m in members for p in m["mag"]})),
+            "pos": float(np.average([m["pos"] for m in drawn], weights=w)),
+            "fwhm": float(np.average([m["fwhm"] for m in drawn], weights=w)),
+            "frac": (float("nan") if unknown
+                     else float(np.average([m["frac"] for m in drawn], weights=w))),
+            "unknown": unknown, "empty": False, "indeterminate": False,
+            "inten": float(np.sum(w)), "i0": i0, "y": y, "parts": drawn,
+            "hkl": sorted((h for m in members for h in m["hkl"]),
+                          key=lambda h: h[0])}
+
+
 def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
-    """The lines of phase ``ip`` the data sees, each with its drawn profile
-    and position derivative, before any shift is solved.
+    """The lines of phase ``ip``, each with its drawn profile, before any is
+    judged: whether a line is seen is :func:`_line_shifts`' to say, of the
+    group it belongs to.
 
     A *line* is the reflections drawn within
     :data:`~.schemas.VALIDITY_RADIUS_FWHM` · FWHM of each other, which the
     data cannot tell apart (a k ≠ 0 supercell puts pairs such as (1 0 1) and
     (1 0 0) on one position).  Its width is the intensity-weighted FWHM of
     the components that draw it, so a magnetic-only line under a freed
-    magnetic width is read at the width the fit drew.  It is **seen** when
-    the t of its own scale against the counting noise, √Σ(P/σ)², reaches
-    :data:`~.schemas.MIN_COEF_SIGNIFICANCE`, the standing bar, and only when
-    its ± :data:`~.schemas.MAGNETIC_WIDTH_TAIL_FWHM` · FWHM window lies inside
-    the fitted range: a line centred off the data is read by its tail alone.
+    magnetic width is read at the width the fit drew.  ``mag`` is ``(ip,)``
+    when the line draws any magnetic intensity and ``()`` otherwise,
+    round-off not counted: a nuclear line of a magnetic phase sums its |F_⊥|²
+    to 1e-25 or below and rarely to 0.  Each ``hkl`` is ``(ip, (h, k, l))``.
+    ``shifted(h)`` draws the line ``h`` degrees away, for its position
+    derivative (:func:`_derivative`).
+
+    A phase in Le Bail or Pawley mode may hold a reflection the partition has
+    left at no intensity.  It has no profile and is returned as an **empty**
+    line, with its structural magnetic fraction and its width at the model's
+    own peak shape: the line it coincides with in another phase is not
+    determined by the data, and :func:`_merged_line` must know it is there.
+    ``indeterminate`` marks every line of such a phase, and ``pawley`` those
+    of a Pawley one.
     """
     cp = model.phases[ip]
     sl = values["instrument.geometry.axial_sl"]
@@ -1282,50 +1534,60 @@ def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
     n_refl = len(pos)
     inten = np.zeros(n_refl)
     width = np.zeros(n_refl)
+    plain = np.zeros(n_refl)
     for _, peaks in comps:
         i_c = np.asarray(peaks[0][3], dtype=np.float64)
         w_c = np.asarray(model.peak_fwhm(peaks[0][1], peaks[0][2]),
                          dtype=np.float64)
         inten = inten + i_c
         width = width + np.where(i_c > 0.0, i_c * w_c, 0.0)
+        plain = plain + w_c / len(comps)
     with np.errstate(invalid="ignore", divide="ignore"):
         fwhm = np.where(inten > 0.0, width / inten, np.nan)
     frac = (_magnetic_fraction(model, values, ip)[2]
             if cp.magnetic is not None else np.zeros(n_refl))
-    tt = np.asarray(model.tt, dtype=np.float64)
-    lo, hi = float(tt[0]), float(tt[-1])
+    indeterminate = cp.mode != "rietveld"
+    pawley = cp.mode == "pawley"
+    eps = np.finfo(np.float64).eps
+    window = cp.win[0, :, 1] > cp.win[0, :, 0]
     live = [int(k) for k in np.argsort(pos)
             if np.isfinite(pos[k]) and np.isfinite(fwhm[k]) and fwhm[k] > 0.0
-            and inten[k] > 0.0 and cp.win[0, k, 1] > cp.win[0, k, 0]]
-    groups: list[list[int]] = []
-    for k in live:
-        if groups and (pos[k] - pos[groups[-1][0]]
-                       <= VALIDITY_RADIUS_FWHM * fwhm[groups[-1][0]]):
-            groups[-1].append(k)
-        else:
-            groups.append([k])
+            and inten[k] > 0.0 and window[k]]
     lines = []
-    for g in groups:
+    for g in _one_line_groups(pos, fwhm, live):
         w = float(np.average(fwhm[g], weights=inten[g]))
         centre = float(np.average(pos[g], weights=inten[g]))
-        reach = MAGNETIC_WIDTH_TAIL_FWHM * w
-        if centre - reach < lo or centre + reach > hi:
-            continue
         drawn = _line_profile(model, values, cp, comps, g, sl, hl)
         if drawn is None:
             continue
         i0, y = drawn
-        if np.sqrt(np.sum((y / sigma[i0:i0 + len(y)]) ** 2)) < MIN_COEF_SIGNIFICANCE:
-            continue
-        h = _SHIFT_STEP_FWHM * w
-        # the windows are frozen, so both shifted profiles start at i0
-        up = _line_profile(model, values, cp, comps, g, sl, hl, shift=h)[1]
-        dn = _line_profile(model, values, cp, comps, g, sl, hl, shift=-h)[1]
-        lines.append({"phase": ip, "pos": centre, "fwhm": w,
-                      "frac": float(np.average(frac[g], weights=inten[g])),
-                      "i0": i0, "y": y, "dy": (up - dn) / (2.0 * h),
-                      "hkl": [tuple(int(x) for x in cp.reflections.hkl[k])
+        f = float(np.average(frac[g], weights=inten[g]))
+
+        def shifted(h, g=g):
+            return _line_profile(model, values, cp, comps, g, sl, hl, shift=h)[1]
+        # above double precision's round-off of the sum the fraction divides by
+        lines.append({"phase": ip, "empty": False, "unknown": False,
+                      "indeterminate": indeterminate, "pawley": pawley,
+                      "mag": (ip,) if f > eps else (),
+                      "pos": centre, "fwhm": w, "frac": f,
+                      "inten": float(np.sum(inten[g])), "i0": i0, "y": y,
+                      "shifted": shifted,
+                      "hkl": [(ip, tuple(int(x) for x in cp.reflections.hkl[k]))
                               for k in g]})
+    if indeterminate:
+        spare = [int(k) for k in np.argsort(pos)
+                 if np.isfinite(pos[k]) and np.isfinite(plain[k])
+                 and plain[k] > 0.0 and not inten[k] > 0.0 and window[k]]
+        for g in _one_line_groups(pos, plain, spare):
+            f = float(np.mean(frac[g]))
+            lines.append({"phase": ip, "empty": True, "unknown": False,
+                          "indeterminate": True, "pawley": pawley,
+                          "mag": (ip,) if f > eps else (),
+                          "pos": float(np.mean(pos[g])),
+                          "fwhm": float(np.mean(plain[g])), "frac": f,
+                          "inten": 0.0,
+                          "hkl": [(ip, tuple(int(x) for x in cp.reflections.hkl[k]))
+                                  for k in g]})
     return lines
 
 
@@ -1344,6 +1606,10 @@ def _solve_shifts(tt: np.ndarray, r: np.ndarray, sigma: np.ndarray,
     block ``inv`` returns without raising, with a covariance diagonal that is
     not positive, and the filter on it would otherwise drop a line unseen
     (a nuclear impurity line under a magnetic one among them).
+    :func:`_line_shifts` merges lines within
+    :data:`~.schemas.VALIDITY_RADIUS_FWHM` times the narrower FWHM before
+    they get here, so the fallback guards a block the merge leaves
+    ill-conditioned.
     """
     chan = np.nonzero((tt >= lo) & (tt <= hi))[0]
     if not len(chan):
@@ -1390,16 +1656,50 @@ def _solve_shifts(tt: np.ndarray, r: np.ndarray, sigma: np.ndarray,
 def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
     """Every seen line of every phase, with its position shift.
 
-    Rows ``(phase, position, fwhm, magnetic fraction, shift, esd, hkl)``,
+    Rows ``(phases, position, fwhm, magnetic fraction, shift, esd, hkl)``,
     sorted by position, shift and esd in degrees; negative means the observed
-    line sits at lower angle than the drawn one.  Lines of all phases are
-    pooled, so overlapping lines of two phases are solved together and the
-    lowest line that could check the asymmetry is found in any phase
-    (:func:`_phase_lines`, :func:`_solve_shifts`).
+    line sits at lower angle than the drawn one.  ``phases`` is every phase
+    drawing nonzero magnetic intensity in the line (empty for a nuclear-only
+    one), and each ``hkl`` is ``(phase, (h, k, l))``.  The magnetic fraction
+    is ``nan`` for a line whose share is not known (:func:`_merged_line`).
+
+    The lines of all phases are **grouped first and judged after**.  Two
+    lines of different phases are one when they lie within
+    :data:`~.schemas.VALIDITY_RADIUS_FWHM` times the narrower one's FWHM of
+    each other; only a line seen on its own chains such pairs, and the groups
+    are built in no order (:func:`_coinciding_groups`), so which phase is
+    listed first, or which of two lines sorts first, decides nothing.  The
+    group is then the unit: it is **seen** when the t of its summed profile's
+    scale against the counting noise (:func:`_line_t`) reaches the bar, so two
+    lines each just under it count by their sum, and only when its ±
+    :data:`~.schemas.MAGNETIC_WIDTH_TAIL_FWHM` · FWHM window lies inside the
+    fitted range; a line centred off the data is read by its tail alone.  A
+    group is solved as one line, its summed profile and its intensity-weighted
+    magnetic fraction deciding whether it anchors (:func:`_merged_line`).
+    Overlapping groups are solved together (:func:`_solve_shifts`), so the
+    lowest line that could check the asymmetry is found in any phase.
     """
-    lines = sorted((ln for ip in range(len(model.phases))
-                    for ln in _phase_lines(model, values, ip, sigma)),
-                   key=lambda ln: ln["pos"])
+    pooled = sorted((ln for ip in range(len(model.phases))
+                     for ln in _phase_lines(model, values, ip, sigma)),
+                    key=lambda ln: ln["pos"])
+    lo_data, hi_data = float(model.tt[0]), float(model.tt[-1])
+    lines = []
+    groups = [[pooled[k] for k in g] for g in _coinciding_groups(
+        [ln["pos"] for ln in pooled], [ln["fwhm"] for ln in pooled],
+        [ln["phase"] for ln in pooled],
+        [_line_t(ln, sigma) for ln in pooled])]
+    own = _own_lines(groups, sigma, lo_data, hi_data)
+    for members in groups:
+        if all(m["empty"] for m in members):
+            continue
+        line = _merged_line(members, own)
+        if not _in_range(line, lo_data, hi_data):
+            continue
+        if _line_t(line, sigma) < MIN_COEF_SIGNIFICANCE:
+            continue
+        _derivative(line)
+        lines.append(line)
+    lines.sort(key=lambda ln: ln["pos"])
     tt = np.asarray(model.tt, dtype=np.float64)
     out = []
     j = 0
@@ -1415,7 +1715,7 @@ def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
                         + MAGNETIC_WIDTH_TAIL_FWHM * lines[j]["fwhm"])
             j += 1
         for ln, shift, esd in _solve_shifts(tt, r, sigma, block, lo, reach):
-            out.append((ln["phase"], ln["pos"], ln["fwhm"], ln["frac"],
+            out.append((ln["mag"], ln["pos"], ln["fwhm"], ln["frac"],
                         shift, esd, ln["hkl"]))
     return sorted(out, key=lambda row: row[1])
 
@@ -1467,7 +1767,23 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     below it: WP-1343's control side), or with no nuclear-only line seen at
     all.  A half-magnetic line neither fires it nor silences it; one below
     the anchor is partly nuclear, so the message names it rather than say no
-    nuclear line lies there.  **What it says is arithmetic**:
+    nuclear line lies there.  Lines of different phases that coincide (within
+    :data:`~.schemas.VALIDITY_RADIUS_FWHM` times the narrower line's FWHM)
+    are one line, grouped first and judged as a whole (:func:`_line_shifts`):
+    its intensity-weighted fraction decides, so a nuclear impurity line 1e-5°
+    either side of a magnetic one gives the same answer.  Such a line names
+    every phase drawing magnetic intensity in it, and the message says it is
+    read as one line and how magnetic it is.  Where a phase's intensities are
+    extracted (Le Bail or Pawley), a line whose members' magnetic fractions
+    span more than one class of line (nuclear-only, half-magnetic,
+    magnetic-only) has **no known share**, since the fit puts their intensity
+    where the data and its partition leave it, unless the split is fixed
+    (:func:`_split_is_fixed`: one Pawley phase beside Rietveld phases that
+    each have lines of their own):
+    the line is neither called magnetic nor taken as the nuclear-only
+    anchor, the message says that the share is not known, and when it is the
+    lowest line of all the finding still comes.  The message gives each
+    reflection its phase when the lines it names are of several.  **What it says is arithmetic**:
     each such line's position shift with its counting-noise esd
     (:func:`_line_shifts`), the shift at the first line that could check it,
     and what a cot 2θ shape through the magnetic-only lines predicts there
@@ -1502,6 +1818,7 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     levels (``tests/test_audit_table.py``; ``docs/milestones/generality.md``
     § The rule, clause 2).  ``where`` names the axial apertures and the
     moment of every site of the phases whose magnetic-only lines are listed,
+    every phase drawing magnetic intensity in a merged line among them,
     since the moment is the number the shift lands on: with the apertures
     alone, :func:`~rietx.schemas.results.level_under` would read it ``info``
     under ``deliverable="magnetic"``, whose result numbers name no aperture.
@@ -1528,7 +1845,12 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     first = next((i for i, ln in enumerate(lines)
                   if ln[3] <= MAGNETIC_WIDTH_PURITY), len(lines))
     low = [ln for ln in lines[:first] if ln[3] >= 1.0 - MAGNETIC_WIDTH_PURITY]
-    if not low:
+    # a line whose magnetic share is not known (nan) is neither: it is a
+    # nuclear-only anchor in no case and magnetic-only in none.  Below the
+    # anchor it is named; as the lowest line of all it still brings the
+    # finding, since nothing nuclear-only lies below it and it may be magnetic
+    unsure = [ln for ln in lines[:first] if math.isnan(ln[3])]
+    if not low and not (lines and math.isnan(lines[0][3])):
         return out
     anchor = lines[first] if first < len(lines) else None
     # half-magnetic lines below the anchor are partly nuclear, so the message
@@ -1538,10 +1860,30 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
              if MAGNETIC_WIDTH_PURITY < ln[3] < 1.0 - MAGNETIC_WIDTH_PURITY]
     sl = float(values["instrument.geometry.axial_sl"])
     hl = float(values["instrument.geometry.axial_hl"])
-    phases = sorted({ln[0] for ln in low})
+    # every phase drawing magnetic intensity in a listed line: a merged line
+    # names all of them, whichever member sorts first
+    phases = sorted({ip for ln in low + unsure for ip in ln[0]})
+    low_phases = sorted({ip for ln in low for ip in ln[0]})
+    # a line's hkl, each with its phase when the lines named are of several (a
+    # nuclear impurity's reflection under a magnetic line is not one of the
+    # magnetic phase's, and two phases can each have a (0 0 1) in the list)
+    several = len({ip for ln in low + mixed + unsure for ip, _ in ln[6]}) > 1
 
     def name(ln):
-        return "/".join(f"({' '.join(str(x) for x in h)})" for h in ln[6][:2])
+        by: dict[int, list] = {}
+        for ip, h in ln[6]:
+            by.setdefault(ip, []).append(h)
+
+        def hkl(hs):
+            return "/".join(f"({' '.join(str(x) for x in h)})" for h in hs[:2])
+        if not several:
+            return hkl(next(iter(by.values())))
+        return " + ".join(f"phase {ip} {hkl(hs)}" for ip, hs in sorted(by.items()))
+
+    def share(ln):
+        # never "100 %" for a line that holds a nuclear reflection
+        pct = f"{100 * ln[3]:.0f}"
+        return "over 99 %" if pct == "100" and ln[3] < 1.0 else f"{pct} %"
 
     one = len(low) == 1
     shown = ", ".join(
@@ -1550,24 +1892,61 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     more = "" if len(low) <= 4 else f" and {len(low) - 4} more"
     where_from = (f"below {anchor[1]:.2f} deg" if anchor is not None
                   else "in the fitted range")
-    owner = (f"phase {phases[0]}" if len(phases) == 1
-             else "phases " + ", ".join(str(p) for p in phases))
-    message = (
-        f"No nuclear-only line the data sees lies {where_from}, where "
-        f"{len(low)} magnetic-only line{' of ' if one else 's of '}{owner} "
-        f"{'does' if one else 'do'}, so the axial asymmetry is not "
-        f"determinable from this sample's nuclear-only lines where it is "
-        f"largest. "
-        f"The best-fit rigid {'position shift' if one else 'position shifts'} "
-        f"of the drawn {'profile' if one else 'profiles'} "
-        f"{'is' if one else 'are'} {shown}{more} "
-        f"(negative: observed at lower angle).")
+    owner = (f"phase {low_phases[0]}" if len(low_phases) == 1
+             else "phases " + ", ".join(str(p) for p in low_phases))
+    if low:
+        message = (
+            f"No nuclear-only line the data sees lies {where_from}, where "
+            f"{len(low)} magnetic-only line{' of ' if one else 's of '}{owner} "
+            f"{'does' if one else 'do'}, so the axial asymmetry is not "
+            f"determinable from this sample's nuclear-only lines where it is "
+            f"largest. "
+            f"The best-fit rigid {'position shift' if one else 'position shifts'} "
+            f"of the drawn {'profile' if one else 'profiles'} "
+            f"{'is' if one else 'are'} {shown}{more} "
+            f"(negative: observed at lower angle).")
+    else:
+        message = (
+            f"No nuclear-only line the data sees lies {where_from}, and the "
+            f"lowest line the data sees cannot be counted as one, so the axial "
+            f"asymmetry is not determinable from this sample's nuclear-only "
+            f"lines where it is largest.")
+    # a line whose share is not known says so, and why: it is lines of several
+    # phases on one position whose magnetic fractions differ, and a Le Bail or
+    # Pawley phase puts its intensity where the data and the partition leave it
+    for i, ln in enumerate(unsure[:4]):
+        members = [str(p) for p in sorted({ip for ip, _ in ln[6]})]
+        joined = f"{', '.join(members[:-1])} and {members[-1]}"
+        sign = " (negative: observed at lower angle)" if not (low or i) else ""
+        message += (
+            f" Lines of phases {joined} meet at {ln[1]:.2f} deg, too close to "
+            f"tell apart: {name(ln)}. Where a phase's intensities are "
+            f"extracted (Le Bail or Pawley), the data here do not fix how "
+            f"their intensity is shared, so the line's magnetic share is not "
+            f"known: it is "
+            f"neither called magnetic nor taken as a nuclear-only line. Its "
+            f"best-fit rigid position shift is "
+            f"{1e3 * ln[4]:+.1f}({1e3 * ln[5]:.1f}) mdeg{sign}.")
+    if len(unsure) > 4:
+        more_n = len(unsure) - 4
+        message += (f" {more_n} more line{'s' if more_n > 1 else ''} of unknown "
+                    f"magnetic share also lie{'' if more_n > 1 else 's'} there.")
+    # a line below the anchor may hold another phase's nuclear reflection, which
+    # "no nuclear-only line" above would otherwise seem to deny: every such line
+    # says so, the ones past the four quoted too
+    for ln in sorted(low + mixed, key=lambda ln: ln[1]):
+        members = sorted({ip for ip, _ in ln[6]})
+        if len(members) > 1:
+            message += (
+                f" The line at {ln[1]:.2f} deg is lines of phases "
+                f"{', '.join(map(str, members))} too close to tell apart, read as "
+                f"one line, {share(ln)} magnetic.")
     if mixed:
         single = len(mixed) == 1
         lead = ("A half-magnetic line also lies" if single
                 else f"{len(mixed)} half-magnetic lines also lie")
         listed = ", ".join(
-            f"{ln[1]:.2f} deg {name(ln)}, {100 * ln[3]:.0f} % magnetic"
+            f"{ln[1]:.2f} deg {name(ln)}, {share(ln)} magnetic"
             for ln in mixed[:4])
         extra = "" if len(mixed) <= 4 else f" and {len(mixed) - 4} more"
         message += (
@@ -1579,7 +1958,7 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
         message += (
             f" The first nuclear-only line, at {anchor[1]:.2f} "
             f"deg, sits {1e3 * anchor[4]:+.1f}({1e3 * anchor[5]:.1f}) mdeg.")
-        shape = _cot_through(low)
+        shape = _cot_through(low) if low else None
         if shape is not None:
             cot = 1.0 / math.tan(math.radians(anchor[1]))
             # an esd is a magnitude: cot 2theta turns negative above 90 deg,
@@ -1599,16 +1978,18 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
                 for name, r, v in zip(("S/L", "H/L"), refined, (sl, hl))]
         message += f" In this fit the axial aperture {said[0]} and {said[1]}."
         suggestion = (
-            "The axial asymmetry was refined in this fit, and the lowest "
-            "lines it was fitted on, where it is largest, are the "
-            "magnetic-only lines listed, whose shape also carries the "
-            "moment's form factor and any magnetic broadening. Before "
-            "quoting the moment, refine it as one tied S/L = H/L and "
-            "compare the lowest line's drawn and observed FWHM, "
-            "pseudo-Voigt eta and position: adopt the refined value where "
-            "all three agree; otherwise hold the value you started from and "
-            "quote the shift above as a systematic on the moment. Judge by "
-            "the line's shape, not by Rwp.")
+            "Before quoting the moment, refine the asymmetry as one tied "
+            "S/L = H/L and compare the lowest line's drawn and observed "
+            "FWHM, pseudo-Voigt eta and position (not Rwp): adopt the "
+            "refined value where all three agree; otherwise hold the value "
+            "you started from and quote the shift above as a systematic on "
+            "the moment. The asymmetry is largest on the lowest lines, and "
+            + ("here those are the magnetic-only lines listed, whose shape also "
+               "carries the moment's form factor and any magnetic broadening."
+               if low else
+               "here the lowest line is the one listed, whose magnetic share "
+               "is not known, so its shape may carry the moment's form factor "
+               "and any magnetic broadening."))
     elif sl == 0.0 and hl == 0.0:
         # the name says what the geometry denies, not what the reader did:
         # with the apertures held at 0 nothing was set
@@ -1618,24 +1999,21 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
             "instrument at this wavelength, in the same container and fill, "
             "or refine it here as one tied S/L = H/L. Whatever the source, "
             "before quoting the moment compare the lowest line's drawn and "
-            "observed FWHM, pseudo-Voigt eta and position under it: adopt "
-            "the value where all three agree; otherwise keep it out and "
-            "quote the shift above as a systematic on the moment. Judge by "
-            "the line's shape, not by Rwp.")
+            "observed FWHM, pseudo-Voigt eta and position under it (not "
+            "Rwp): adopt the value where all three agree; otherwise keep it "
+            "out and quote the shift above as a systematic on the moment.")
     else:
         # set and held: something was set, and this fit cannot tell from
         # where, so the advice is to check it on the lowest line
         message += f" The axial apertures are held at S/L {sl:.4g}, H/L {hl:.4g}."
         suggestion = (
-            "The axial apertures are held nonzero, so an asymmetry is "
-            "already drawn; this finding cannot tell whether it came from a "
-            "standard, an instrument file or an earlier fit on these "
-            "magnetic lines. Before quoting the moment, refine one tied "
-            "S/L = H/L and compare the lowest line's drawn and observed "
-            "FWHM, pseudo-Voigt eta and position: adopt it where all three "
-            "agree; otherwise keep the held values and quote the shift "
-            "above as a systematic on the moment. Judge by the line's "
-            "shape, not by Rwp.")
+            "Before quoting the moment, refine one tied S/L = H/L and "
+            "compare the lowest line's drawn and observed FWHM, pseudo-Voigt "
+            "eta and position (not Rwp): adopt the refined value where all "
+            "three agree; otherwise keep the held values and quote the shift "
+            "above as a systematic on the moment. The fit cannot tell whether "
+            "the held values came from a standard, an instrument file or an "
+            "earlier fit on these magnetic lines.")
     # the moment is the number the shift lands on, so ``where`` names it:
     # every moment-carrying site of the phases whose magnetic-only lines are
     # listed (the apertures alone read ``info`` under the magnetic purpose)
@@ -1646,7 +2024,7 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     out.append(Diagnostic(
         level="warning", code="LOW_ANGLE_ASYMMETRY_UNCALIBRATED",
         where=[*paths, *moments],
-        value=float(low[0][4]),
+        value=float((low or unsure)[0][4]),
         message=message,
         suggestion=suggestion,
     ))

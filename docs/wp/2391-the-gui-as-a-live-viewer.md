@@ -224,7 +224,7 @@ all nine are fixed. The four a person would have met:
 
 A second fresh Opus reader read the whole diff with both merges. It found no route that writes to
 the project, and nine more faults. All nine are fixed. The Console time and the last have no test:
-- A model the agent had edited since its fit was drawn as "Last fit". It is now "Current values".
+- A model the agent had edited since its fit was drawn as "Last fit". It is now "Current values" (the word ruled by Yue, 2026-12-22, WP-2406).
 - A step's Rwp moved when the agent changed the excluded regions, and an intermediate step's
   differed from its own History row. Both now show the recorded number, and the graph says
   "fitted over other channels" as an ordinary window does.

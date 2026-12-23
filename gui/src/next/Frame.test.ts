@@ -481,7 +481,7 @@ describe("the palette and the keys", () => {
       "Workflow: Series",
       // every command (WP-2214 row 242): the first GUI's that had no home yet,
       // each tab, the File menu's rows and the shown graph's menus
-      "Refine together", "Run indexing", "Show the history", "Show the Text tab",
+      "Refine ticked", "Run plan: this project's plan", "Run indexing", "Show the history", "Show the Text tab",
       "Show the Parameters tab", "Show the Pattern graph", "Edit the instrument…",
       "File: Open…", "File: Save a copy…", "File: Close project",
       "Pattern graph: Show only the data", "Pattern graph: Copy image"]));
@@ -615,6 +615,23 @@ describe("the File menu's exports", () => {
     fit = { statistics: { rwp: 0.1 } };
     const cif = await exportItem("Refined structure (CIF)…");
     expect(cif.disabled).toBe(false);
+  });
+
+  it("says a fit is needed at a step no fit gave (WP-2406)", async () => {
+    fit = { statistics: { rwp: 0.1 }, fitted: false };
+    const cif = await exportItem("Refined structure (CIF)…");
+    expect(cif.title).toBe("Run a fit first");
+  });
+
+  it("says a fit is needed where the fit was drawn again from its node (WP-2406)", async () => {
+    fit = { statistics: { rwp: 0.1 }, fitted: true, redrawn: true };
+    const cif = await exportItem("Refined structure (CIF)…");
+    expect(cif.title).toMatch(/^The history keeps no covariance/);
+  });
+
+  it("keeps the reflections open where the fit was drawn again (WP-2406)", async () => {
+    fit = { statistics: { rwp: 0.1 }, fitted: true, redrawn: true };
+    expect((await exportItem("Reflections (CSV)…")).disabled).toBe(false);
   });
 
   it("says a fit is needed when there is none", async () => {

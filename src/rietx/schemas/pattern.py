@@ -528,7 +528,7 @@ def require_intensity_basis(pattern: PatternData, where: str) -> None:
         return
     raise ValueError(
         f"{where}: this time-of-flight bank's intensity_basis is None, so "
-        f"nothing says what one channel holds: the neutrons it counted "
+        f"it is not settled what one channel holds: the neutrons it counted "
         f"('counts') or those counts already divided by the channel's width "
         f"in µs ('density'). What tells them apart is whether the export "
         f"multiplied by the bin width (Mantid's SaveGSS does by default), "
@@ -546,7 +546,8 @@ def require_intensity_basis(pattern: PatternData, where: str) -> None:
         f"pattern.model_copy(update={{'intensity_basis': 'counts'}}); the "
         f"readers set it themselves where the file declares it (a GSAS "
         f"STD/ESD layout or TIME_MAP bintype, a SaveGSS header stating the "
-        f"multiplication, a stated .xye Y-axis unit).")
+        f"multiplication, a stated .xye Y-axis or NXdata signal unit), and leave "
+        f"it None where the file states nothing or contradicts itself.")
 
 
 def require_counts(pattern: PatternData, where: str, *,

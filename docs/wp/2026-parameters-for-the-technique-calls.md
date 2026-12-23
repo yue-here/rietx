@@ -46,6 +46,14 @@ gate's "every argument documented" half holds with no exceptions.
 - Size: about one session.
 - Tier: documentation only.
 
+### Inherited
+
+- **From WP-2008 (2026-12-23): the techniques page gained a series tier.** It holds
+  `refine_sequential`, `SequentialRefinement`, `refine_joint`, `JointRefinement` and its
+  `report`, and `SeriesResult`'s four methods, moved from WP-2025's page. The known tangle
+  WP-2025's Context names (`refine_sequential` forwards most keywords per pattern) comes with
+  them.
+
 ## Non-goals
 
 - Model and dataclass fields (WP-2027); the everyday page (WP-2025).

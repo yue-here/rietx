@@ -182,7 +182,7 @@ def auto_background(data: PatternData, *, kind: str = "pspline",
     # frees whatever path exists (WP-1454).
     air = bool(diag.air_scatter_gain > AIR_SCATTER_TRIGGER)
     if air:
-        bkg.air_scatter = Parameter(value=1e-3, vary=True, min=0.0)
+        bkg.air_scatter = Parameter(value=1e-3, min=0.0)
     level = None
     if seed:
         level = _seed_level(data)

@@ -650,9 +650,6 @@ def _start_with(edit) -> rx.Structure:
 
 
 @pytest.mark.parametrize("edit, where", [
-    (lambda ph: setattr(ph, "preferred_orientation",
-                        rx.schemas.structure.PreferredOrientation(axis=(1, 1, 1))),
-     "phases.0.preferred_orientation"),
     (lambda ph: setattr(ph, "extinction", Parameter(value=10.0, min=0.0)),
      "phases.0.extinction"),
     (lambda ph: ph.restraints.append(
@@ -660,7 +657,7 @@ def _start_with(edit) -> rx.Structure:
      "phases.0.restraints"),
     # a declared Z is the QPA's formula unit: two starts, two mol % (WP-1340)
     (lambda ph: setattr(ph, "formula_units", 2), "phases.0.formula_units"),
-], ids=["texture-declared", "extinction-declared", "restraint", "formula-units"])
+], ids=["extinction-declared", "restraint", "formula-units"])
 def test_per_pattern_starts_must_agree_beyond_their_parameters(edit, where):
     """One model with different values: a field that is not a parameter and
     shapes a shared column is the model's, and two starts that disagree there
@@ -679,12 +676,12 @@ def test_two_texture_axes_under_one_r_column_are_refused():
         return edit
     with pytest.raises(ValueError, match=r"phases\.0\.preferred_orientation\.axis"):
         MultiParameterTable([_start_with(axis((0, 0, 1))), _start_with(axis((1, 1, 1)))],
-                            _lab6_instruments(2))
-    # each pattern its own r: the axes may differ, as GSAS-II keeps texture
-    # per pattern
+                            _lab6_instruments(2),
+                            sharing=SharingMap(shared=["phases.*.preferred_orientation.*"]))
+    # each pattern its own r, the default: the axes may differ, as GSAS-II
+    # keeps texture per pattern
     MultiParameterTable([_start_with(axis((0, 0, 1))), _start_with(axis((1, 1, 1)))],
-                        _lab6_instruments(2),
-                        sharing=SharingMap(per_histogram=["phases.*.preferred_orientation.*"]))
+                        _lab6_instruments(2))
     # a phase's name is a label, its particle radius never enters the fit, and
     # a parameter's bounds and vary flag are not the model's: none is refused
     def label_and_bounds(ph):
@@ -713,8 +710,7 @@ def test_a_texture_term_one_start_leaves_out_is_a_value_not_a_model():
         ph.texture = SphericalHarmonicTexture(order=4, coefficients={
             n: Parameter(value=0.01 * (k + 1)) for k, n in enumerate(reversed(names))})
 
-    MultiParameterTable([_start_with(bare), _start_with(fitted)], _lab6_instruments(2),
-                        sharing=SharingMap(per_histogram=["phases.*.texture.*"]))
+    MultiParameterTable([_start_with(bare), _start_with(fitted)], _lab6_instruments(2))
 
 
 def test_a_dependent_the_coefficients_put_out_of_range_is_named():
@@ -1946,7 +1942,7 @@ def _pawley_joint(n: int, *, seed: int = 0, tt_max: float = 24.0):
     s, ins = _start_models()
     ref = _Probe(s, [ins] * n, coordinates=coords,
                  declare=rx.Declaration(shared=_RAMP_SHARED, parametric=[equation]))
-    result = ref.fit(patterns, mode="pawley", telemetry=False)
+    result = ref.fit(patterns, mode="pawley", telemetry=False, plan="mccusker_default")
     return ref, result, truth
 
 
@@ -2046,15 +2042,15 @@ def test_a_joint_fit_refuses_what_an_intensity_model_cannot_fit():
     s, ins = _start_models()
     ref = JointRefinement(s, [ins, ins])
     with pytest.raises(NotImplementedError, match="mode='pawley'"):
-        ref.fit([dummy, dummy], mode="lebail")
+        ref.fit([dummy, dummy], mode="lebail", plan="mccusker_default")
     alone = JointRefinement(s, [ins, ins], declare=rx.Declaration(per_pattern=["phases.*"]))
     with pytest.raises(NotImplementedError, match="2 single Pawley fits"):
-        alone.fit([dummy, dummy], mode="pawley")
+        alone.fit([dummy, dummy], mode="pawley", plan="mccusker_default")
     on_b = JointRefinement(
         s, [ins, ins], coordinates=_coords(300.0, 400.0),
         declare=rx.Declaration(parametric=[_equation(target="phases.0.atoms.0.biso")]))
     with pytest.raises(ValueError, match="force-fixes phases.0.atoms.0.biso"):
-        on_b.fit([dummy, dummy], mode="pawley")
+        on_b.fit([dummy, dummy], mode="pawley", plan="mccusker_default")
 
 
 @pytest.mark.slow

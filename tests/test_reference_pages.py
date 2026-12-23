@@ -156,6 +156,22 @@ def test_the_result_field_pages_show_every_field_under_its_type():
         assert f"\n`{name}`\n: {entry['title']}. " in sections[name.split(".")[0]], name
 
 
+@pytest.mark.parametrize("pages", [
+    {"result-fields.md": ("RefinementResult", "StageResult", "SeriesEntry",
+                          "SeriesResult", "UnmatchedPeak", "FlankEvidence"),
+     "elsewhere.md": ("StageResult",)},
+    {"result-fields.md": ("RefinementResult",)},
+    {"result-fields.md": ("RefinementResult", "StageResult", "SeriesEntry",
+                          "SeriesResult", "UnmatchedPeak", "FlankEvidence"),
+     "elsewhere.md": ("NoSuchResult",)},
+])
+def test_a_result_type_shown_twice_or_nowhere_raises(monkeypatch, pages):
+    """Each result type lands on exactly one result-field page."""
+    monkeypatch.setattr(reference_pages, "RESULT_FIELD_PAGES", pages)
+    with pytest.raises(RuntimeError, match="exactly one page"):
+        reference_pages.result_field_page("result-fields.md")
+
+
 def test_a_result_type_with_no_lead_raises(monkeypatch):
     leads = dict(reference_pages._RESULT_TYPE_LEADS)
     leads.pop("StageResult")
@@ -166,10 +182,10 @@ def test_a_result_type_with_no_lead_raises(monkeypatch):
 
 @pytest.mark.parametrize("pages", [
     {"result-fields.md": ("RefinementResult", "StageResult", "UnmatchedPeak",
-                          "FlankEvidence"),
+                          "TOFUnmatchedPeak", "FlankEvidence", "StrainAnalysis"),
      "result-fields-series.md": ("SeriesResult",)},
     {"result-fields.md": ("RefinementResult", "StageResult", "UnmatchedPeak",
-                          "FlankEvidence", "SeriesEntry"),
+                          "TOFUnmatchedPeak", "FlankEvidence", "StrainAnalysis", "SeriesEntry"),
      "result-fields-series.md": ("SeriesEntry", "SeriesResult")},
 ], ids=["a type on no page", "a type on two pages"])
 def test_a_result_type_not_on_exactly_one_page_raises(monkeypatch, pages):
@@ -188,6 +204,9 @@ def test_every_preset_has_a_ladder_with_every_stage_and_glob():
 
     text = reference_pages.plan_ladder()
     sections = re.split(r"^## ", text, flags=re.M)[1:]
+    # the family order (WP-2341, A6) closes the page after the presets
+    assert sections[-1].startswith("Family order")
+    sections = sections[:-1]
     heading = [s.splitlines()[0].strip('`') for s in sections]
     assert heading == list(PLAN_PRESETS)
     for name, section in zip(heading, sections):
