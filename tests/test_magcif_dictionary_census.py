@@ -625,6 +625,20 @@ def test_an_item_second_on_its_line_is_seen(tmp_path, tag, value):
     assert tag in str(err.value)
 
 
+@pytest.mark.parametrize("value", ["'?'", '"."', "'.'", ";\n;"])
+@pytest.mark.parametrize("tag", ["_space_group_magn.ssg_name",
+                                 "_space_group_magn.transform_BNS_Pp"])
+def test_a_quoted_unknown_or_an_empty_text_field_states_nothing(
+        tmp_path, tag, value):
+    """``transform_BNS_Pp_abc`` written ``'?'`` already reads as no setting
+    (:func:`~rietx.crystallography.magcif._value` unquotes before it looks),
+    so the items beside it say the same of the same token."""
+    sep = "" if value.startswith(";") else "  "
+    text = f"{tag}{sep}{value}" if not value.startswith(";") else f"{tag}\n{value}"
+    without = _read_with_codes(_cr2wo6(tmp_path, "", "without"))
+    assert _read_with_codes(_cr2wo6(tmp_path, text, "token")) == without
+
+
 def _transforms_loop(rows, columns=("id", "Pp_abc", "source"),
                      prefix="_space_group_magn_transforms."):
     return ("loop_\n" + "".join(f"{prefix}{c}\n" for c in columns)

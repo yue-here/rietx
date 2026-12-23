@@ -10,6 +10,6 @@
   in a `_space_group_magn_transforms` loop with a row sourced `BNS` or stating no source, which
   read with no setting before. A loop whose every row's source is `OG` or `data_block_CURRENT`
   is read past, as `transform_OG_Pp_abc` is. Beside `transform_BNS_Pp_abc` those items are read
-  past, as before. An item written `?` or `.` states nothing, wherever the file writes it. The modulation and superspace
+  past, as before. A superspace-group or transform item written `?` or `.` states nothing, wherever the file writes it. The modulation and superspace
   items are now matched in any case, as CIF data names are: `_CELL_WAVE_VECTOR.SEQ_ID` read
   past without a word before.

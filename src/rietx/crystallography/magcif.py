@@ -845,9 +845,12 @@ def _moment_table(block):
 
 
 def _states_nothing(raw: str) -> bool:
-    """Whether a parsed value is CIF's unknown (``?``) or not applicable
-    (``.``), which state nothing, or empty."""
-    return raw.strip() in ("", ".", "?")
+    """Whether a parsed value, as the block holds it, is CIF's unknown (``?``)
+    or not applicable (``.``), or empty: it states nothing.  Unquoted first,
+    as :func:`_value` does, so ``'?'`` and an empty text field say the same."""
+    import gemmi
+
+    return gemmi.cif.as_string(raw).strip() in ("", ".", "?")
 
 
 def _stated_tags(block, wanted) -> list[str]:
@@ -998,8 +1001,7 @@ def _transform_statements(block) -> tuple[list[str],
         return None
 
     def text(raw: str) -> str | None:
-        raw = raw.strip()
-        return (None if raw in ("", ".", "?")
+        return (None if _states_nothing(raw)
                 else gemmi.cif.as_string(raw).strip())
 
     def row(values: dict[str, list[str]], place: str
