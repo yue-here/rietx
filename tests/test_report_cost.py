@@ -3,8 +3,9 @@ identifiability screens' WP-2356).
 
 Each saving here claims bit-identity with the code it replaced, so each test
 holds the new path against the old one, kept here as the oracle where the old
-one no longer exists in the package.  The exchangeability scan's one solve
-regroups LAPACK's arithmetic, so its claim is agreement to rounding."""
+one no longer exists in the package.  The exchangeability scan's one solve and
+the strain extraction's reduced one regroup LAPACK's arithmetic, so their claim
+is agreement to rounding."""
 
 import sys
 
@@ -37,6 +38,7 @@ from rietx.strategy.staged import (
     _correlation_findings,
 )
 from tests.test_stephens import brucite
+from tests.test_strain_arm_planted import _planted
 
 refine_mod = sys.modules["rietx.refine"]
 
@@ -94,15 +96,102 @@ def test_a_phase_below_the_reflection_floor_costs_no_solve(monkeypatch):
 
 def test_a_phase_above_the_floor_still_takes_every_gauss_newton_step(monkeypatch):
     model, values = _brucite_model(15.0, 120.0)
-    shapes = _counting_lstsq(monkeypatch)
+    steps: list[str] = []
+    solve, banded = lapack.lstsq, strain_mod.banded_lstsq
+
+    def shared(a, b, rcond=None):
+        if np.shape(a) == (len(model.tt), 2):
+            steps.append("shared")
+        return solve(a, b, rcond=rcond)
+
+    def own(*args, **kwargs):
+        steps.append("own")
+        return banded(*args, **kwargs)
+
+    monkeypatch.setattr(lapack, "lstsq", shared)
+    monkeypatch.setattr(strain_mod, "banded_lstsq", own)
     strain_mod.analyse_strain(model, values)
-    solves = [s for s in shapes if s[0] == len(model.tt)]
     # the shared steps solve two columns, one amplitude and one Λ for the
     # phase, before the per-reflection steps (WP-2348)
-    shared = [s for s in solves if s[1] == 2]
-    assert 1 <= len(shared) <= strain_mod._SHARED_STEPS_MAX
-    assert solves[:len(shared)] == shared
-    assert len(solves) - len(shared) == strain_mod._GAUSS_NEWTON_ITERATIONS
+    n_shared = steps.count("shared")
+    assert 1 <= n_shared <= strain_mod._SHARED_STEPS_MAX
+    assert steps == (["shared"] * n_shared
+                     + ["own"] * strain_mod._GAUSS_NEWTON_ITERATIONS)
+
+
+def _dense_lstsq(blocks, b, rcond):
+    """The whole-pattern solve ``banded_lstsq`` replaced: the oracle."""
+    design = np.zeros((len(b), 2 * len(blocks)))
+    for i, (lo, v) in enumerate(blocks):
+        design[lo:lo + len(v), [i, len(blocks) + i]] = v
+    x, _, rank, _ = lapack.lstsq(design, b, rcond=rcond)
+    _dense_lstsq.deficits.append(design.shape[1] - rank)
+    return x.reshape(2, -1).T
+
+
+@pytest.fixture(scope="module")
+def lamno3():
+    """The planted LaMnO₃ pattern to 30° with its profile held, fitted: 277
+    reflections, over 28 500 points, with a dozen directions under the cut."""
+    ref, _result, _truth = _planted(30.0, held=True)
+    return ref._model, ref._answer["values"]
+
+
+@pytest.mark.xdist_group("report-cost-lamno3")
+def test_the_strain_reading_is_the_dense_solves(lamno3, monkeypatch):
+    """Every width, leverage and field, at fixed parameters, against the dense
+    minimum-norm solve.  Three steps follow the first, so the widths carry a
+    rounding difference four times over: at most 7e-8 of the widest on the
+    seven designs WP-1335 measured, and no field moved past 3e-9."""
+    model, values = lamno3
+    extract, kept = strain_mod._strain_errors, []
+    monkeypatch.setattr(strain_mod, "_strain_errors",
+                        lambda *a, **k: kept.append(extract(*a, **k)) or kept[-1])
+    (row,) = strain_mod.analyse_strain(model, values)
+    _dense_lstsq.deficits = []
+    monkeypatch.setattr(strain_mod, "banded_lstsq", _dense_lstsq)
+    (dense,) = strain_mod.analyse_strain(model, values)
+    (d_lambda, weight), (d_dense, w_dense) = kept
+    assert min(_dense_lstsq.deficits) > 0           # the cut did work
+    assert np.abs(d_lambda - d_dense).max() <= 1e-6 * np.abs(d_dense).max()
+    assert np.abs(weight - w_dense).max() <= 1e-6 * w_dense.max()
+    got, want = row.model_dump(), dense.model_dump()
+    assert got["anisotropy"] is not None and got["r2"] > 0.0
+    for name, value in want.items():
+        if isinstance(value, float):
+            assert got[name] == pytest.approx(value, rel=1e-6), name
+        else:
+            assert got[name] == value, name
+
+
+@pytest.mark.xdist_group("report-cost-lamno3")
+def test_no_operand_of_the_strain_solve_spans_the_pattern(lamno3, monkeypatch):
+    """The cost's guard, a count and no clock (WP-2347 § The guard, A1): the
+    npts × 2·n_group design is never formed.  The triangle is the largest
+    array a factorisation is handed, but for the shared step's two columns."""
+    model, values = lamno3
+    n_group = int(strain_mod._degenerate_groups(
+        np.asarray(model.phases[0].reflections.d)).max()) + 1
+
+    def widest() -> int:
+        sizes: list[int] = []
+        with monkeypatch.context() as patch:
+            for owner, name in ((lapack, "lstsq"), (np.linalg, "qr")):
+                real = getattr(owner, name)
+
+                def counted(a, *args, _real=real, **kwargs):
+                    if np.shape(a) != (len(model.tt), 2):
+                        sizes.append(np.size(a))
+                    return _real(a, *args, **kwargs)
+
+                patch.setattr(owner, name, counted)
+            strain_mod._strain_errors(model, values, 0, n_iter=1)
+        return max(sizes)
+
+    assert widest() <= (2 * n_group) ** 2
+    _dense_lstsq.deficits = []
+    monkeypatch.setattr(strain_mod, "banded_lstsq", _dense_lstsq)
+    assert widest() > 10 * (2 * n_group) ** 2       # the guard can fail
 
 
 def test_the_guard_changes_no_answer_above_the_floor():
