@@ -63,6 +63,7 @@ from ..model.forward import (
 from ..model.forward import accumulate_columns as _accumulate_columns
 from ..model.forward import accumulate_planes as _accumulate
 from ..model.origin import origin_partials
+from ..model.profiles.caglioti import _GAUSS_FLOOR_FACTOR
 from ..model.restraints import restraint_partials
 from ..params.vector import (
     FLOOR_SEEDS,
@@ -1721,6 +1722,95 @@ def _face_esd_ratios(model: CompiledModel, table: ParameterTable, jacobian,
     return out
 
 
+def _without_esds(stderr: np.ndarray, subspace: DiscardedSubspace | None,
+                  absent: list[int]
+                  ) -> tuple[np.ndarray, DiscardedSubspace | None]:
+    """``stderr`` with the ``absent`` columns' esds infinite, the value every
+    reader takes as unmeasured (``ParameterTable.unmeasured_rows``), in the
+    discarded directions' record too."""
+    if not absent:
+        return stderr, subspace
+    stderr = np.array(stderr, dtype=np.float64)
+    stderr[absent] = np.inf
+    if subspace is not None:
+        kept = np.array(subspace.stderr, dtype=np.float64)
+        kept[absent] = np.inf
+        subspace = DiscardedSubspace(subspace.lost, kept)
+    return stderr, subspace
+
+
+def _gauss_floor_columns(models: list[CompiledModel], tables: list[ParameterTable],
+                         col_maps: list[np.ndarray], jacobian,
+                         x: np.ndarray, fun: np.ndarray, stationary: list[int],
+                         n_data: int, stderr: np.ndarray | None) -> list[int]:
+    """The Gaussian width columns whose esd the width tangent's floor sets.
+
+    The twin of :func:`_face_esd_ratios` for Γ_G = √Γ_G² (WP-2317).  Where a
+    reflection's Γ_G² lies on or near its own floor, its width's derivative
+    is read at :func:`~rietx.model.profiles.caglioti.gaussian_tangent_variance`,
+    a convention, and an esd that rests on such reflections is that
+    convention's number.  The test is the ruled one: the Jacobian at the
+    answer ``x`` with the floor lowered by :data:`_FACE_TEST_FLOOR_FACTOR`,
+    the covariance formed as the solve formed it, and :func:`floor_sets_esd`
+    on each column's ratio of the two esds.
+
+    A column is asked when it reaches U, V, W, a Gaussian size or strain, or a
+    coefficient of a width equation in Γ_G², through a tie or a named variable
+    included.  Its index is returned where the floor sets more than half its
+    variance, and the caller leaves that esd absent.  An empty list means no
+    such column: none is free, no drawn reflection reads the floor (then no
+    Jacobian is taken), or the lowered covariance could not be formed.
+
+    ``jacobian`` is the numpy one whatever backend solved, because a compiled
+    trace keeps the floor it was traced with.  ``stderr`` is the solve's own
+    esds where numpy built its columns, and ``None`` where another backend
+    did: both esds are then read off ``jacobian``.
+    ``models``, ``tables`` and ``col_maps`` are a joint fit's patterns, one
+    entry each for a single fit.
+    """
+    n_table = 1 + max((int(m.max()) for m in col_maps if len(m)), default=-1)
+    names = []
+    for model in models:
+        own = set()
+        # a time-of-flight bank's σ²(d) has rows of its own and no tangent
+        for ip, cp in enumerate(() if is_tof_model(model) else model.phases):
+            own |= set(model.gauss_paths(ip))
+            if cp.peq is not None:
+                own |= {p for target in ("gauss_fwhm", "gauss_fwhm_squared")
+                        if target in cp.peq.equations
+                        for _, p in cp.peq.equations[target].paths}
+        names.append(own)
+    columns = [c for c, reach in enumerate(_column_entries(tables, col_maps, n_table))
+               if any(p in names[h] for h, p in reach)]
+    if not columns:
+        return []
+    values = [table.decode(np.asarray(x, dtype=np.float64)[m])
+              for table, m in zip(tables, col_maps, strict=True)]
+    token = _GAUSS_FLOOR_FACTOR.set(_FACE_TEST_FLOOR_FACTOR)
+    try:
+        if not any(model.reads_gauss_floor(ip, v)
+                   for model, v in zip(models, values, strict=True)
+                   if not is_tof_model(model)
+                   for ip in range(len(model.phases))):
+            return []
+        lowered = jacobian(x)
+    except (_NonFiniteJacobian, DegenerateCellError):
+        return []
+    finally:
+        _GAUSS_FLOOR_FACTOR.reset(token)
+    def esds(j):
+        return _guarded_covariance(_without_columns(j, stationary), fun, len(x),
+                                   n_data=n_data)[0]
+
+    own = stderr if stderr is not None else esds(jacobian(x))
+    low = esds(lowered)
+    if own is None or low is None:
+        return []
+    return [c for c in columns
+            if np.isfinite(own[c]) and np.isfinite(low[c]) and own[c] > 0.0
+            and floor_sets_esd(float(low[c] / own[c]))]
+
+
 def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],
                     values_p: dict[str, float]) -> np.ndarray | None:
     """Per reflection of phase ``ip``, the factor taking a forward difference
@@ -1808,7 +1898,7 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
         for component, pp in enumerate(bases.components(ip)):
             peaks_p = model.phase_peaks(
                 ip, values_p, None if intensities is None else intensities[ip],
-                component=component)
+                component=component, tangent_at=values)
             lay = pp.layout
             if not len(lay.i0):
                 continue
@@ -2971,7 +3061,7 @@ def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
                     continue
                 peaks_p = model.phase_peaks(
                     ip, batch_values, None if intensities is None else intensities[ip],
-                    component=component)
+                    component=component, tangent_at=values)
                 pos1, w1p, w2p, int1 = (_gather_columns(lay, peaks_p, slot, len(ks))
                                         for slot in range(4))
                 pair = pp.finite & np.isfinite(pos1)
@@ -4930,6 +5020,8 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     # neither counts as a degenerate-cell probe nor falls back to the last
     # matrix, which would read as an esd the floor did not move
     face_jacobian = _FiniteJacobianGuard(jacobian)
+    gauss_jacobian = (face_jacobian if backend == "numpy" else
+                      _FiniteJacobianGuard(_jacobian_for(model, table, "numpy")))
     jacobian = _DegenerateCellJacobianGuard(jacobian, cell_guard)
     jacobian = _FiniteJacobianGuard(jacobian)
 
@@ -5047,13 +5139,12 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
             col = {p: i for i, p in enumerate(table.free_paths)}
             absent = [col[p] for p, r in (face_ratios or {}).items()
                       if floor_sets_esd(r)]
-            if absent:
-                stderr_full = np.array(stderr_full, dtype=np.float64)
-                stderr_full[absent] = np.inf
-                if subspace is not None:
-                    kept = np.array(subspace.stderr, dtype=np.float64)
-                    kept[absent] = np.inf
-                    subspace = DiscardedSubspace(subspace.lost, kept)
+            # and a Gaussian width's, by the same test (WP-2317)
+            absent += _gauss_floor_columns(
+                [model], [table], [np.arange(n_table)], gauss_jacobian,
+                res.x, res.fun, stationary, model.n_points,
+                stderr_full if backend == "numpy" else None)
+            stderr_full, subspace = _without_esds(stderr_full, subspace, absent)
     if stderr_full is not None:
         if model.pawley is not None:
             model.pawley.stderr = stderr_full[n_table:]
@@ -5509,6 +5600,11 @@ def run_multi_least_squares(models: list[CompiledModel],
     # the outcome the guards exist to prevent.
     cell_guard = _DegenerateCellGuard(residual)
     residual = cell_guard
+    # the width-floor test's own, never a fallback matrix, as in
+    # :func:`run_least_squares`
+    gauss_jacobian = _FiniteJacobianGuard(
+        jacobian if backend == "numpy" else _multi_closures(
+            models, mtable, weights=weights, backend="numpy", layout=layout)[1])
     jacobian = _DegenerateCellJacobianGuard(jacobian, cell_guard)
     jacobian = _FiniteJacobianGuard(jacobian)
     n_cols = n_table + n_aux
@@ -5626,6 +5722,14 @@ def run_multi_least_squares(models: list[CompiledModel],
         (stderr_full, corr, esd_inflation, covariance_error, discards,
          subspace) = _guarded_covariance(_without_columns(res.jac, stationary),
                                          res.fun, len(res.x), n_data=n_data_total)
+        if stderr_full is not None:
+            # the single fit's rule for a Gaussian width's esd (WP-2317)
+            stderr_full, subspace = _without_esds(
+                stderr_full, subspace, _gauss_floor_columns(
+                    models, mtable.tables,
+                    [mtable.col_map(h) for h in range(len(mtable.tables))],
+                    gauss_jacobian, res.x, res.fun, stationary, n_data_total,
+                    stderr_full if backend == "numpy" else None))
         corr_full, subspace_full = corr, subspace
         if stderr_full is not None:
             stderr, corr = stderr_full[:n_table], corr[:n_table, :n_table]

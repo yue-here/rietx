@@ -131,6 +131,10 @@ class Backend(Protocol):
     sum: Any
     cumsum: Any
     diff: Any
+    max: Any  # the largest entry of the whole array
+    #: ``x`` as a constant of the trace: its value, with no derivative (the
+    #: identity on numpy).  What a chosen derivative is written with (WP-2317)
+    stop_gradient: Any
     # construction
     asarray: Any
     zeros: Any
@@ -218,6 +222,7 @@ class NumpyBackend:
     sum = staticmethod(np.sum)
     cumsum = staticmethod(np.cumsum)
     diff = staticmethod(np.diff)
+    max = staticmethod(np.max)
 
     asarray = staticmethod(np.asarray)
     zeros = staticmethod(np.zeros)
@@ -246,6 +251,11 @@ class NumpyBackend:
         return _python_fori_loop(lower, upper, body, init)
 
     @staticmethod
+    def stop_gradient(x: Any) -> Any:
+        """The identity — a numpy value carries no derivative."""
+        return x
+
+    @staticmethod
     def scalarize(x: Any) -> Any:
         """The identity — no numpy value needs the MPS 0-d guard."""
         return x
@@ -263,15 +273,15 @@ _OP_NAMES = (
     "arctan", "expm1", "log1p",
     "radians", "degrees", "abs", "sign", "power", "clip",
     "maximum", "minimum", "where", "isfinite", "interp", "i0e", "i1e", "erf", "erfc",
-    "einsum", "matmul", "sum", "cumsum", "diff",
+    "einsum", "matmul", "sum", "cumsum", "diff", "max", "stop_gradient",
     "asarray", "zeros", "zeros_like", "full_like", "concatenate", "stack",
     "conj", "real", "imag", "fori_loop",
 )
 #: the ops each library keeps in its special-functions module, not its top
 #: level (``scipy.special``, ``jax.scipy.special``, ``torch.special``)
 _SPECIAL_OPS = ("i0e", "i1e", "erf", "erfc")
-#: …and the ones jax keeps in ``jax.lax``, its control-flow module
-_LAX_OPS = ("fori_loop",)
+#: …and the ones jax keeps in ``jax.lax``
+_LAX_OPS = ("fori_loop", "stop_gradient")
 
 
 def _python_fori_loop(lower: int, upper: int, body: Any, init: Any) -> Any:
@@ -652,6 +662,13 @@ class TorchBackend:
 
     def diff(self, x: Any, n: int = 1, axis: int = -1) -> Any:
         return self._torch.diff(self._t(x), n=n, dim=axis)
+
+    def max(self, x: Any) -> Any:
+        return self._torch.amax(self._t(x))
+
+    def stop_gradient(self, x: Any) -> Any:
+        """``detach``, which drops a forward-mode tangent as well as the tape."""
+        return self._t(x).detach()
 
     def asarray(self, x: Any, dtype: Any = None) -> Any:
         t = self._t(x)
