@@ -386,7 +386,9 @@ def test_a_dense_noisy_pattern_reads_as_one_band(page, module):
         for (let i = 3; i < px.length; i += 4) if (px[i] > 60) dark++;
         return dark / (w * h);
     }""", module)
-    assert filled > 0.5
+    # 0.025 with the fill taken out. The page's 1 px crosses cover 0.476 here on
+    # Windows, whose Chromium paints a slanted stroke fainter, and over 0.5 on a Mac
+    assert filled > 0.25
 
 
 def test_the_panes_fill_the_host_and_follow_it(page):

@@ -1341,7 +1341,7 @@ def shift_allowance_diagnostic(allowance_deg: float) -> Diagnostic:
                  f"from {sized} was added in quadrature to every line's "
                  "fitted σ."),
         where=[f"σ_sys = {allowance_deg:.3f}° 2θ (assumed)"],
-        suggestion=("Refine the winning cell with a shift template "
+        suggestion=("Refine a candidate with a shift template "
                     "(refine_candidate(..., shift_template=...), or "
                     "shift_template in the SearchSpec) and quote that cell. "
                     "Pass reference positions to assess_peak_list if you have "
@@ -1365,9 +1365,9 @@ def inlier_retry_diagnostic(n_first: int) -> Diagnostic:
                  "shoulders"),
         where=[f"n_unindexed = {INLIERS!r} (retry)"],
         suggestion=("read each candidate's n_search_unindexed and "
-                    "unindexed_two_theta: a cell that leaves the weak lines is "
-                    "the phase and the residue is a second phase or the "
-                    "picker's junk; declare n_unindexed='inliers' to search "
+                    "unindexed_two_theta: lines left out can be a second "
+                    "phase, the picker's junk or a wrong cell's misses; "
+                    "declare n_unindexed='inliers' to search "
                     "this way from the start, or an int to forbid the retry"))
 
 
@@ -1449,7 +1449,8 @@ def shift_from_pairs_diagnostic(shift) -> Diagnostic:
                  f"replicates, p = {p.p_value:.3f})." + named),
         where=[f"allowance = {shift.allowance_deg:.4f}° 2θ (measured)",
                f"best template = {shift.best}"],
-        suggestion="Extend the 2θ range if the cause matters.")
+        suggestion=("If the cause matters, pass reference positions from an "
+                    "internal standard or a known cell to assess_peak_list."))
 
 
 def refine_with_shift(fit, spec: SearchSpec, system: str, q_all: np.ndarray,

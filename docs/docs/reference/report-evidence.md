@@ -152,14 +152,15 @@ It is `None` outside Rietveld mode, because a Le Bail or Pawley fit already is t
 | Field | Is | Reads as |
 |---|---|---|
 | `LeBailGap.rwp_rietveld` | the fit's own Rwp | |
-| `LeBailGap.rwp_lebail` | Rwp after `n_cycles` of Le Bail intensity partitioning at the converged values | not a Le Bail fit: background, cell, zero and profile are all held, only the per-reflection intensities move, seeded flat, and no refinement runs; the description the positions and profile alone support |
-| `LeBailGap.ratio` | `rwp_rietveld` over `rwp_lebail` | the statistic; neither Rwp is one on its own |
-| `LeBailGap.n_cycles` | the partitioning cycles run, 5 | the measurement's own setting |
+| `LeBailGap.rwp_lebail` | Rwp of a Le Bail intensity partition at the converged values, once that Rwp has settled | not a Le Bail fit: background, cell, zero and profile are all held, only the per-reflection intensities move, seeded flat, and no refinement runs; the description the positions and profile alone support |
+| `LeBailGap.ratio` | `rwp_rietveld` over `rwp_lebail` | the statistic; neither Rwp is one on its own. It stopped within 0.5 % of its settled value on every pattern traced |
+| `LeBailGap.n_cycles` | the cycles the partition ran, a Newton iteration counting as one | a cost, 2 on LaB₆ and over 100 where hundreds of reflections overlap |
+| `LeBailGap.settled` | whether the partition met its stop under the cap of a Le Bail stage, `lebail_cycles` | `False`: the ratio may be far below its settled value; `None` on a report saved before the partition had a stop |
 
 A ratio well above 1 means the partition, free to reassign every intensity, removes most of the misfit.
 Every line is then indexed and the profile is right, and the intensity model is what is wrong: the structure, the contents or the occupancies.
 Phase identification is then safe at any absolute Rwp.
-On a synthetic LaB₆ fixture with a guest scatterer in the data and not in the model, the ratio is 2.89.
+On a synthetic LaB₆ fixture with a guest scatterer in the data and not in the model, the ratio is 2.82.
 On the position and profile controls it is at most 1.00: 0.99 on the converged fit, and 1.00 with a 0.05° zero-point shift or with the cell 200 ppm off.
 A wrong cell or zero displaces the partition's peaks as much as the model's, so the gap stays flat and cannot be mistaken for a position error.
 A ratio near 1 says the intensities are not where the remaining misfit lives, and does not say the fit is good.
@@ -167,4 +168,4 @@ A ratio near 1 says the intensities are not where the remaining misfit lives, an
 The summary quotes the gap when the ratio is notable.
 The IUCr guidelines say a structure-free fit's Rwp is the best profile fit the data allow, and a Rietveld Rwp should approach it {cite}`mccusker1999`.
 The gap measures that distance instead of leaving it to the reader.
-On the NAC Rietveld fit it reads 0.0933 against 0.0806 over five cycles, a ratio of 1.16.
+On the NAC Rietveld fit it reads 0.0933 against 0.0806, a ratio of 1.16.

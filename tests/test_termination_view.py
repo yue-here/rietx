@@ -35,7 +35,7 @@ def _fit(plan=None) -> tuple[rx.Refinement, rx.RefinementResult]:
 
 def _clean_fit() -> tuple[rx.Refinement, rx.RefinementResult]:
     """A protocol tuned to raise no diagnostic at all (WP-1302's acceptance:
-    the three stop-condition lines survive an empty diagnostics list)."""
+    the stop-condition lines survive an empty diagnostics list)."""
     structure = make_lab6()
     structure.phases[0].cell.a.value = 4.1566
     structure.phases[0].cell.b.value = 4.1566
@@ -116,43 +116,20 @@ def test_str_result_is_a_pointer_not_an_alias_still_holds():
 
 
 # ------------------------------------------------------- Refinement.summary
-def _next_line(text: str) -> str:
-    return next(ln for ln in text.splitlines() if ln.startswith("  fixed parameters to consider:"))
-
-
-def test_summary_default_prints_the_three_stop_conditions_only():
+def test_summary_default_prints_the_diagnostics_and_the_misfit_only():
     ref, _result = _fit()
     text = ref.summary()
     assert "diagnostics:" in text
     assert "  report:" in text
-    assert _next_line(text)
     assert "deliverable:" not in text
 
 
-def test_summary_the_three_stop_condition_lines_survive_zero_diagnostics():
+def test_summary_stop_condition_lines_survive_zero_diagnostics():
     ref, result = _clean_fit()
     assert not result.diagnostics
     text = ref.summary()
     assert "diagnostics: none" in text
     assert "  report:" in text
-    assert _next_line(text)
-
-
-def test_summary_counts_the_fixed_parameters_and_names_none():
-    """WP-2350 (ruled 2026-12-09): the third stop condition is a count from
-    the suggest probe, on the channels the fit ran on, and never a parameter
-    to free, since the probe cannot judge what one means for the specimen."""
-    ref, _result = _fit()
-    text = ref.summary()
-    line = _next_line(text)
-    s = ref.suggest(synthesize(), top_n=10**6)   # the same pattern and channels
-    listed = [pc for g in s.groups for pc in g.members]
-    n = sum(pc.delta_bic > 0 for pc in listed)
-    assert f": {n or 'none'} of {s.n_evaluated} " in line
-    after = text.splitlines()[text.splitlines().index(line) + 1]
-    assert ("means something physically" in after) == (n > 0)
-    assert ("missing from the model" in after) == (n == 0)
-    assert not any(pc.path in line + after for pc in listed + s.non_separable)
 
 
 def _probe(gain_over_lnn: float):
@@ -196,17 +173,27 @@ def test_summary_unknown_deliverable_raises():
         ref.summary(deliverable="not_a_real_one")
 
 
-@pytest.mark.parametrize("mode", ["lebail", "pawley"])
-def test_the_fixed_parameter_count_survives_the_extraction_modes(mode):
-    """The count's probe compiles in the fit's own mode and carries its
-    extracted intensities, so Le Bail and Pawley reach `suggest` by a different
-    path from Rietveld — and a termination view that raised there would raise
-    only after the fit had been paid for."""
+@pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
+def test_summary_says_nothing_about_freeing_a_fixed_parameter(mode, monkeypatch):
+    """Ruled 2026-12-22 (WP-2350): a predicted better fit is no evidence of a
+    better value, so the summary neither counts nor names a fixed parameter
+    that would lower χ², and does not pay for the ``suggest`` probe."""
     ref = rx.Refinement(make_lab6(), _instrument(), history=False)
     ref.fit(synthesize(), mode=mode, plan=rx.RefinementPlan(stages=[
-        rx.Stage("scale_bkg", ["instrument.background.*"]),
+        rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
         rx.Stage("cell", ["phases.*.cell.*"])]))
-    assert _next_line(ref.summary())
+    # the case has something the old line would have counted
+    s = ref.suggest(synthesize(), mode=mode, top_n=10**6)
+    assert any(pc.delta_bic > 0 for g in s.groups for pc in g.members), s.summary
+
+    calls = []
+    real = ref.suggest
+    monkeypatch.setattr(ref, "suggest", lambda *a, **kw: calls.append(a) or real(*a, **kw))
+    for deliverable in (None, "structure" if mode == "rietveld" else "cell"):
+        text = ref.summary(deliverable=deliverable)
+        assert "fixed parameters to consider" not in text
+        assert "ΔBIC" not in text and "suggest(" not in text
+    assert calls == []
 
 
 def test_summary_plot_writes_the_file_and_names_it(tmp_path):

@@ -70,7 +70,7 @@ def test_approval_is_the_default_and_the_fit_waits(window):
     assert live.proposal_mode == "approval" and "approval mode" in str(live)
     mine = _head(session)
     copy = live.copy_project()
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     out = live.propose(copy, "fitted again", title="A try")
     assert (out.status, out.waiting_because) == ("waiting", WAITING["approval"])
     assert _head(session) == mine
@@ -85,7 +85,7 @@ def test_accept_makes_it_current_with_its_fit_on_screen_and_go_back_returns(wind
     session, state, _ = window
     live = attach(state_dir=state)
     copy = live.copy_project()
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     out = live.propose(copy, "fitted again", title="A try")
     # the person went on, so the branch does not start from where they are
     _edit(session.project, 0.001)

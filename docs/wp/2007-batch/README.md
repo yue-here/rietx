@@ -9,6 +9,7 @@ ruling. It follows WP-2006's and WP-2005's part 1 (`../2006-batch/`, `../2005-ba
 | `inventory.json` | One row per code (raise sites with level, enclosing function, guarding conditions and the module constants that function names; files; suggestion sites; tests naming it), per module-level number in `indexing/`, `solve/` and `schemas/indexing.py` (value, shape, comment above it, citations in it, every function or class body reading it, whether the audit walk sees it), per default at the eight seats, the suggestion rows, and the eight B13 constants pending hand-over. Each code, constant and default carries the hand-written judgement and its current tier. Made by `collate_inventory.py`. |
 | `judgements.json` | The only hand-written input. Per code: the condition in words, the kind of ambiguity (DESIGN.md § Rules, 1), a proposed tier for each part (statistic, threshold, action), the families it was measured on, the evidence and, where one is owed, a question. Per constant and default: role, what it decides, measured on, proposed tier, evidence, question. |
 | `collate_inventory.py` | Derives the rest from the tree and refuses an item with no judgement, a judgement for an item the tree no longer has, a tier or role outside its vocabulary, and a text cut short (WP-2006's rule). `--skeleton` prints what a judgement reads. |
+| `guard_sweep.py` | Changes one engine constant at a time and searches synthetic lists of known cells. Its counts are in § The guard sweep. |
 | `clashes.md` | Task 4: grading × gating × the `best_or_none` gates, eleven clashes (K1-K11), each with `file:line`, two measured on the Mac. |
 
 Run it with `.venv/bin/python docs/wp/2007-batch/collate_inventory.py`.
@@ -23,6 +24,50 @@ and `INDEX_VOLUME_TOO_LARGE`, both capping under Yue's ruling of 2026-12-03. The
 `kvector` scoring functions, `solve_structure` and `SolveSpec`. Every one the audit walk sees arrived
 with a tier in the audit table, entered by its own WP; `_KIND_ORDER` is a dict and has no row. Each judgement here proposes that tier and checks its evidence.
 Two add a question, and one finds work the row still owes (`MAX_SEEN`, below the counts).
+
+**2026-12-22: some rows have now moved.** Yue ruled three questions (the WP file § Rulings). 41 rows
+that follow from them, from a paper or from arithmetic are in `_audit.py`, and so is the ghost-line
+exclusion with its B13 constants. `inventory.json` is regenerated and carries each current tier. The
+counts below are the 12-19 snapshot. Task 3's five default callers and the GUI's extinction pick are
+gone. So clash K7 is settled.
+
+**2026-12-23: 104 of 225 rows have moved, and 121 are left.** Two codes, their two suggestion rows and one
+constant are gone, and the rest took a tier in `_audit.py`. Each row still `unaudited` now carries a `settles` line in
+`judgements.json`: one sentence on what would settle it. `collate_inventory.py` refuses an unaudited
+row without one, and a settled row that keeps one. `inventory.json` is regenerated.
+
+### The guard sweep (2026-12-23)
+
+`guard_sweep.py` changes one engine constant at a time and searches synthetic lists of known cells:
+four lattices each in cubic, tetragonal, hexagonal, trigonal and, for two engines, orthorhombic. The
+true cell ranked first wherever the base search found it, and no change moved a first cell or the true
+cell's rank. "Lists moved" counts a change anywhere in the list, down to the last candidate. The second
+number is the part that moved with both searches finished; the rest were cut by the 120 s clock.
+Monoclinic and triclinic were not run. `DEDUP_EVERY` at 200 binds on one list only, an orthorhombic
+one of 452 leaves that the clock cut. This Windows desktop, `[dev]`, under load.
+
+| Engine (lists, finished) | Constant | Tried | Lists moved | Finished ones |
+|---|---|---|---|---|
+| dichotomy (20, 18) | `DEDUP_EVERY` 2 000 | 200; 1e9 | 1; 0 | 0; 0 |
+| | `MAX_DEPTH` 60 | 40; 200 | 0; 0 | 0; 0 |
+| | `MAX_ANGLE_COSINE` cos 30° | cos 20° | 0 | 0 |
+| | `MAX_ASSIGN_PASSES` 4 | 3; 8 | 4; 4 | 2; 1 |
+| | `ANNEAL_FACTOR` 4 | 3; 6 | 5; 5 | 3; 3 |
+| | `_SAME_BOX_RTOL` 1e-3 | 1e-4; 3e-3 | 0; 1 | 0; 0 |
+| | `engines.DEDUP_VOLUME_RTOL` 0.01 | 0.005; 0.05 | 0; 0 | 0; 0 |
+| trial_error (16, 16) | `engines.SAME_SOLUTION_RTOL` 1e-3 | 3e-4; 3e-3 | 0; 3 | 0; 3 |
+| | `engines.DEDUP_VOLUME_RTOL` 0.01 | 0.05 | 0 | 0 |
+| | `MAX_ASSIGN_PER_BASE` 4e6 | 8e6 | 0 | 0 |
+| svd (20, 16) | `KAPPA_PROBES` 24 | 12; 96 | 5; 4 | 2; 1 |
+| | `KAPPA_VOLUME` 500 | 250; 1 000 | 12; 11 | 9; 8 |
+| | `MAX_BOX_INDEX` 40 | 25; 80 | 0; 2 | 0; 0 |
+| | `TRIM_RETRY` 1 | 2 | 3 | 0 |
+| | `ZERO_ERROR_LIMIT_DEG` 0.10 | 0.05; 0.2 | 9; 6 | 6; 3 |
+
+`svd.MAX_ITERATIONS` is a default argument, so it was measured apart, on the four exact lists of
+`tests/test_indexing_engines.py`. The cap of 20 ended 16 of 240 calls in cubic, 290 of 2 649 in
+tetragonal, 658 of 1 289 in hexagonal and 376 of 1 686 in trigonal. A cap of 10 or 40 moved the
+cubic and trigonal lists and left the other two.
 
 ## The counts, at `4d5bea8b5` (2026-12-19)
 

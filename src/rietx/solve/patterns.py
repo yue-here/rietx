@@ -58,6 +58,7 @@ from itertools import combinations, permutations
 import numpy as np
 
 from ..crystallography.metric import cell_from_metric
+from ..schemas.instrument import NEUTRON_SOURCE_KINDS
 from .cost import NAMED_REFLECTIONS, SolveCost
 from .moves import Radiation, Scattering, SearchSpace
 
@@ -221,7 +222,7 @@ def mispaired(costs: Sequence[SolveCost], instruments: Sequence) -> str | None:
     its refined wavelength, which can lie nearer another pattern's nominal one.
     Not judged: a cost that records no probe or wavelength (one built by hand),
     and a wrong X-ray wavelength no listed instrument is nearer to."""
-    neutron = [ins.source.kind.startswith("neutron") for ins in instruments]
+    neutron = [ins.source.kind in NEUTRON_SOURCE_KINDS for ins in instruments]
     for k, (c, n) in enumerate(zip(costs, neutron, strict=True)):
         if c.neutron is not None and c.neutron != n:
             probe = {True: "a neutron", False: "an X-ray"}

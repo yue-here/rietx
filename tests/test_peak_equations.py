@@ -988,6 +988,39 @@ def test_the_instrument_column_declines_where_a_phase_equation_reads_two_theta()
         assert (got is None) is declined
 
 
+class _SizedByPoints:
+    """A compiled model as the time-of-flight analytic columns will hand one
+    over: it knows how many points it has (``n_points``) and has no 2θ axis."""
+
+    def __init__(self, model):
+        self._model = model
+
+    def __getattr__(self, name):
+        if name == "tt":
+            raise AttributeError("a flight-time model has no 2θ axis")
+        return getattr(self._model, name)
+
+
+def test_the_instrument_equation_column_is_sized_by_the_points_not_the_two_theta_axis():
+    """``_instrument_equation_column`` sized its answer by ``len(model.tt)``,
+    where its siblings read ``model.n_points`` (#2018, round 4).  The two are
+    one number on a constant-wavelength model and the same column comes back;
+    on a model with no 2θ axis the old line raised ``AttributeError``."""
+    from rietx.optimize.least_squares import _instrument_equation_column
+
+    model, table = _compiled([brucite()], _table_instrument(2.0))
+    values = table.decode(table.x0())
+    path = "instrument.peak_equations.0.z"
+    plain = _instrument_equation_column(model, model.derivative_bases(values),
+                                        values, path)
+    assert plain is not None and np.linalg.norm(plain) > 0.0
+    sized = _SizedByPoints(model)
+    got = _instrument_equation_column(sized, model.derivative_bases(values),
+                                      values, path)
+    assert got is not None and len(got) == model.n_points
+    assert np.array_equal(got, plain)
+
+
 def test_the_one_pass_shift_is_recovered_from_a_wrong_start():
     """A synthetic brucite pattern displaced through the one-pass form, which
     reads G at the displaced angle; z from 0 lands within 2 esd of the 2.0
@@ -1022,7 +1055,13 @@ def test_a_table_survives_save_and_load_and_moves_the_refit_key(tmp_path):
     rx.save_instrument_profile(ins, path)
     back = rx.load_instrument_profile(path)
     assert back.tables == ins.tables
-    assert back.peak_equations == ins.peak_equations
+    # the loader fixes every calibrated term, the coefficients included
+    # (WP-2341, WP-2365), so they come back set False and otherwise equal
+    frozen = [e.model_copy(deep=True) for e in ins.peak_equations]
+    for e in frozen:
+        for c in e.coefficients.values():
+            c.vary = False
+    assert back.peak_equations == frozen
     phase = brucite()
     data = rx.PatternData(two_theta=TT[:200].tolist(), intensity=[1.0] * 200)
     keys = []

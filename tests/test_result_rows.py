@@ -75,7 +75,7 @@ def lebail():
     """An ordinary converged Le Bail fit, no bound anywhere near the optimum."""
     data, structure, instrument = _nac()
     ref = rx.Refinement(structure, instrument)
-    return data, ref, ref.fit(data, mode="lebail", two_theta_limits=LIMITS)
+    return data, ref, ref.fit(data, mode="lebail", two_theta_limits=LIMITS, plan="mccusker_default")
 
 
 def test_a_free_row_is_measured_and_a_tied_row_is_not(lebail):
@@ -101,7 +101,7 @@ def test_a_free_row_is_measured_and_a_tied_row_is_not(lebail):
 
     rows = {p.path for p in result.parameters}
     tied = {r.path for r in ref.parameters() if r.tie is not None}
-    free = {r.path for r in ref.parameters() if r.vary and r.tie is None}
+    free = {r.path for r in ref.parameters() if r.free and r.tie is None}
     measured = {p.path for p in result.parameters if p.at_bound is not None}
     unmeasured = {p.path for p in result.parameters if p.at_bound is None}
 
@@ -127,7 +127,7 @@ def test_at_bound_names_exactly_the_paths_bound_hit_names():
     a = cell.a
     a.value = cell.b.value = cell.c.value = 10.2490   # I 21 3 ties b and c to a
     a.min, a.max = 10.2000, 10.2500
-    result = ref.fit(data, mode="lebail", two_theta_limits=LIMITS)
+    result = ref.fit(data, mode="lebail", two_theta_limits=LIMITS, plan="mccusker_default")
 
     flagged = {p.path for p in result.parameters if p.at_bound is True}
     assert flagged == _bound_hit_paths(result) == {"phases.0.cell.a"}
@@ -253,7 +253,7 @@ def test_a_widely_bounded_scale_is_clean_on_a_real_fit():
     data, structure, instrument = _nac()
     structure.phases[0].scale = rx.Parameter(value=1.0, min=1e-14, max=1e14)
     ref = rx.Refinement(structure, instrument)
-    result = ref.fit(data, two_theta_limits=LIMITS)
+    result = ref.fit(data, two_theta_limits=LIMITS, plan="mccusker_default")
 
     scale = next(p for p in result.parameters if p.path == "phases.0.scale")
     assert scale.at_bound is False
@@ -308,7 +308,7 @@ def test_the_uncorrected_esd_is_the_one_a_fit_without_the_factor_reports(
     _without_the_factor(monkeypatch)
     data, structure, instrument = _nac()
     plain = rx.Refinement(structure, instrument).fit(
-        data, mode="lebail", two_theta_limits=LIMITS)
+        data, mode="lebail", two_theta_limits=LIMITS, plan="mccusker_default")
     factor = _assert_uncorrected_is_the_plain_esd(result, plain)
     # NAC's residuals are strongly correlated: the factor is far from 1.13
     assert factor > 2.0

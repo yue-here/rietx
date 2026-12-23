@@ -62,6 +62,7 @@ The last block is the run's diagnostics, where a truncated search says so.
 | `--shift-allowance` | a measured systematic 2θ shift in degrees. Without one the engines assume 0.05° and cap every candidate's confidence, because a cell found inside a widened window absorbs the shift |
 | `--formula` | the specimen's chemical formula, with `·` before a hydrate. Each candidate records the formula units its volume holds (`formula_units`); the search is not narrowed and nothing is judged |
 | `--temperature` | the pattern's temperature in K for `--formula`'s volumes, 298 by default. Given without `--formula` it is refused, since it would change nothing |
+| `--no-flag-contamination` | keep the lines at the Kβ and tungsten Lα positions of the strongest reflections in the search. By default they are left out when enough of the strongest carry one at a common ratio ([`PEAK_CONTAMINATION_LINE`](diagnostics-indexing.md#peak_contamination_line)). The command line cannot declare a monochromator, so pass this for a synchrotron or a monochromated beam |
 | `--no-validate` | skip the Pawley validation fit, which caps every candidate at `medium` |
 | `--json FILE` | also write the whole `IndexingResult` as JSON |
 
@@ -85,31 +86,27 @@ Restricting `--systems` to where the answer can be shortens a run more than rais
 
 ### Exit status
 
-`rietx index` exits 0 when one candidate reached `high` confidence with no ambiguity partner.
-It exits 1 when the result abstains.
-The diagnostics say the same thing, and the exit status is the form a shell script can branch on.
+`rietx index` exits 0 when it lists any candidate and 1 when it lists none.
+Exit 0 says that something was printed, not that a cell is right.
+Each row prints its grade and the caveats that hold it down, and choosing among the rows is yours.
+To branch on the grade, write the result with `--json` and read each candidate's `confidence`, or call [`IndexingResult.best_or_none`](indexing.md#the-result-object) from Python.
 
-This run on the round-robin corundum scan took the 45 s it was given (2026-10-20, an Apple-silicon Mac):
+This run on the round-robin corundum scan took the 45 s it was given (2026-12-22, a Windows desktop):
 
 ```console
 $ rietx index corundum.prn --wavelength 1.540596 --systems trigonal --total-budget 45
 engines: dichotomy, svd, trial_error   systems: trigonal   lines: 63   validated: yes
+search INCOMPLETE in: trigonal — a negative result there is not evidence
 
- 1. [ low  ] trigonal R   4.75966 4.75966 12.99261 Å  90.000 90.000 120.000°   V = 254.91 Å³
-      found by dichotomy, svd;  indexed 43/63 lines;  chi2_red 0.94;  Le Bail Rwp 0.3561, 15 of 85 reflections absent
-      not higher because: engines_disagree, fom_panel_disagrees, predicted_but_absent, indexed_fraction_low, shift_allowance_assumed
-...
-NO CELL: the result abstains — see the diagnostics below.
-...
-  warning[INDEX_ABSTAINED]: No cell reached the confidence gate. The best candidate (trigonal R, V = 254.9 Å³) has low confidence because of: engines_disagree, fom_panel_disagrees, predicted_but_absent, ...
+ 1. [ low  ] trigonal R   4.75954 4.75954 12.99279 Å  90.000 90.000 120.000°   V = 254.90 Å³
+      found by dichotomy;  indexed 44/63 lines;  chi2_red 1.14;  Pawley Rwp 0.2610, 17 of 70 lines absent
+      not higher because: engines_disagree, geometric_ambiguity, fom_panel_disagrees, indexed_lines_low, search_incomplete, shift_allowance_assumed
 ...
 $ echo $?
-1
+0
 ```
 
-The corundum cell is candidate 1, and the command still exits 1, because five caveats stand between it and the gate.
-Exit 0 claims that one candidate reached `high`.
-It does not mean that something was printed.
+The corundum cell is candidate 1, and its row grades it `low` with six caveats.
 The list and the ranking depend on the wall clock a run is given, so a second run can differ.
 
 ## `rietx watch`

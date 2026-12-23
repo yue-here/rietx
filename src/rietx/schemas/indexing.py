@@ -43,7 +43,7 @@ from .structure import Cell
 #: under that number, so a PR rebased onto a ``main`` already bumped keeps
 #: ``main``'s number.  Decided 2026-10-15, after six concurrent PRs had
 #: renumbered one another after every merge.
-INDEXING_THRESHOLDS_VERSION = "1.13"
+INDEXING_THRESHOLDS_VERSION = "1.15"
 
 #: Position esd, in ° 2θ, past which a fitted line locates nothing and is
 #: flagged ``position_unmeasured``.
@@ -688,7 +688,7 @@ PEAK_ASSUMED_ESD_DEG = 0.02
 #: component carrying both was the strong line's own tail (a census finding, not
 #: a property of the conjunction: a real weak line 0.6-1.0 FWHM below a strong
 #: one can carry both), which is why it is reported and a caller may exclude
-#: it with ``use_for_indexing=False``.  Measured on three
+#: it with the ``excluded`` flag.  Measured on three
 #: unrelated lab families (the IUCr round robin, SRM 660c and SRM 1976a; the
 #: fluorapatite pattern has none), 11 of 11 sit 0.62-0.95 FWHM below a mate that
 #: is on the lattice line nearest to them.  Ten have no other lattice line there,
@@ -1290,8 +1290,10 @@ class PawleyValidation(Base):
     #: for the count.  Written by ``index_pattern``; reported only
     predicted_but_absent_excess_in_window: float | None = None
     #: observed peaks with no calculated reflection nearby — impurity content, or
-    #: a wrong cell.  Layer 0's ``unmatched_obs``.  ``None`` when the check
-    #: did not run, as for ``predicted_but_absent``
+    #: a wrong cell.  Layer 0's ``unmatched_obs``.  Compare it between
+    #: candidates only: a correct cell reads from 0 to tens on a real pattern.
+    #: For a second phase read the candidate's ``unindexed_two_theta``.
+    #: ``None`` when the check did not run, as for ``predicted_but_absent``
     unmatched_observed: int | None = None
     #: ° 2θ of each, so the report is actionable rather than a count.
     #: ``None`` when the check did not run; ``[]`` is a check that ran and
@@ -1350,6 +1352,9 @@ class CellCandidate(Base):
     """
 
     cell: tuple[float, float, float, float, float, float]
+    #: the precision of the line positions, never the accuracy: a displaced
+    #: specimen can move the cell by many esds.  Calibrate the instrument on a
+    #: standard with its certified cell held (``lab_calibrate``) before quoting
     cell_esd: tuple[float, float, float, float, float, float]
     system: str
     centring: str = "P"
@@ -2151,18 +2156,17 @@ class IndexingResult(Base):
         return self
 
     def __str__(self) -> str:
-        """The candidate table, the verdict and every diagnostic (WP-1544).
+        """The candidate table and every diagnostic (WP-1544).
 
         ``rietx index`` prints exactly this, so the CLI, a script's ``print``
-        and a notebook cell are one view. It reads fields only:
-        :meth:`best_or_none` is the one rule it calls, a filter over the
-        candidates.
+        and a notebook cell are one view. It reads fields only, and it names
+        no single cell: :meth:`best_or_none` is asked, never printed (Yue,
+        2026-12-22, WP-2007).
         """
         return "\n".join(self._text_lines())
 
     def _text_lines(self, notebook: bool = False) -> list[str]:
-        """The run line, the candidate lines, the verdict and every
-        diagnostic; ``notebook`` adds each code's explanation
+        """The run line, the candidate lines and every diagnostic; ``notebook`` adds each code's explanation
         (:func:`rietx._display.diagnostic_lines`)."""
         from .._display import diagnostic_lines
         result = self
@@ -2206,7 +2210,8 @@ class IndexingResult(Base):
                                f"{c.pawley.n_reflections} reflections absent")))
             if c.confidence_caveats:
                 lines.append(f"      not higher because: {', '.join(c.confidence_caveats)}")
-        lines += self._verdict_lines()
+        if result.diagnostics or any(c.diagnostics for c in result.candidates):
+            lines.append("")
         # ``where`` is load-bearing for the run-level codes: it names which
         # systems INDEX_BUDGET_EXHAUSTED left truncated or unreached, which no
         # message restates, and ``str(diag)`` prints it as ``at:``
@@ -2216,14 +2221,6 @@ class IndexingResult(Base):
             for diag in c.diagnostics:
                 lines += diagnostic_lines(diag, "  ", on=_candidate_label(c), notebook=notebook)
         return lines
-
-    def _verdict_lines(self) -> list[str]:
-        best = self.best_or_none()
-        if best is None:
-            return ["", "NO CELL: the result abstains — see the diagnostics below."]
-        return ["", f"CELL: {best.system} {best.centring} "
-                f"{best.cell[0]:.5f} {best.cell[1]:.5f} {best.cell[2]:.5f} Å "
-                f"{best.cell[3]:.3f} {best.cell[4]:.3f} {best.cell[5]:.3f}°"]
 
     def _repr_html_(self) -> str:
         """The notebook form: the text in one ``<pre>``, each diagnostic's

@@ -34,7 +34,7 @@ print(peaks)
 | `instrument` | | read, never refined (below) |
 | `two_theta_limits` | `None` | crops detection and fitting to a (low, high) range in degrees, on top of the excluded regions |
 | `shoulders` | `True` | also proposes shoulder seeds from the curvature, not only maxima |
-| `flag_contamination` | `True` | flags Kβ and tungsten Lα lines; they stay in the list and leave the usable set, and nothing is subtracted |
+| `flag_contamination` | `True` | flags Kβ and tungsten Lα lines; they stay in the list and leave the usable set, and nothing is subtracted ([Kβ and tungsten lines](#kbeta-and-tungsten-lines)) |
 
 The instrument is read for four things: the primary wavelength and the emission lines (the positions and the doublet constraint), the U, V, W, X, Y width law (the separation floor and the width seeds), `ProfileTCHZ.shape` (so the list and the refinement after it share one peak shape), and the axial apertures, applied and held.
 Its declared beam also decides the contamination search: a neutron source, or an X-ray source with `kbeta="monochromator"`, skips both ghost searches, because neither line reaches the detector.
@@ -134,19 +134,47 @@ Ten take a line out of `PeakList.usable`; the other ten report evidence and leav
 | `weak_line` | the line's $I/\sigma_I$ fails the pattern's false-discovery threshold (Benjamini-Hochberg at q = 0.01) | yes; scored, and drives a search only to make up six lines |
 | `unnamed_neighbour` | `fit_peaks` only: the window holds a component you did not name | yes |
 
-A contamination line is flagged and left out, never subtracted, because stripping redistributes the noise and biases what is left.
-
 The evidence flags leave a line in because one pattern cannot say what the line is.
 A real reflection can stand on an extrapolated background, on a stronger line's axial tail or at a predicted Kα2 position, and on the certified laboratory patterns a component under the false-discovery bar is often a real weak line the certified cell indexes.
 `axial_tail` and `position_at_bound` together are another matter: on a list detection picked, a component on a stronger line's axial tail that the fit also pushed to its position bound is flagged `tail_shoulder` and left in, because on three laboratory instruments every such component sat below the stronger line's own reflection, and the flag reports that.
 That is a finding on those patterns, not a property of the two flags: a real weak line 0.6–1.0 FWHM below a strong one can carry both, and is then flagged too.
-The maintainer ruled the flag report-only on 2026-11-16, so excluding such a line is the caller's choice (`use_for_indexing=False`).
+The maintainer ruled the flag report-only on 2026-11-16, so excluding such a line is the caller's choice (append `excluded` to its `flags`).
 
 `weak_line` sits between the two groups.
 A search is driven by the strongest usable lines and scores a candidate against every usable line, and every line a search is driven by is one an accepted cell must index.
 So a `weak_line` component is scored like any usable line but does not drive a search.
 The one exception is a list with fewer than six other usable lines: the strongest `weak_line` components then drive it too, up to six, so a list of weak lines can still be searched.
 [Which lines drive the search](../theory/indexing.md#which-lines-drive-the-search) gives the rule.
+
+(kbeta-and-tungsten-lines)=
+### Kβ and tungsten lines
+
+A laboratory tube can send Kβ, and tungsten Lα from its filament, along with the Kα line the instrument declares.
+Each strong reflection then has a weaker copy at a second angle, and an indexing search that tries to explain the copies finds the wrong cell.
+`pick_peaks`, `fit_peaks` and `index_pattern` leave those copies out of the usable lines.
+They do so only when at least five of the eight strongest reflections carry a copy at one common intensity ratio.
+Only those eight are searched, so a weaker reflection's copy stays usable; append `excluded` to its `flags` to leave it out.
+A copy is flagged and left out, never subtracted, because stripping redistributes the noise and biases what is left.
+
+[`PEAK_CONTAMINATION_LINE`](diagnostics-indexing.md#peak_contamination_line) reports it, on `PeakList.diagnostics` and on `IndexingResult.diagnostics`.
+Its message gives the ratio and how many reflections agree on it.
+Its `where` names each line, the reflection it copies and that line's own ratio.
+
+The search is decided by wavelength, so it also runs on a synchrotron pattern measured near a tube's wavelength.
+Switch it off in two cases:
+
+- The beam is monochromated. Declare it, and every later pick follows: `ins.source.kbeta = "monochromator"`. `Instrument.bragg_brentano(monochromator_two_theta=...)` declares it already.
+- A listed line is a real reflection. Pass `flag_contamination=False`, and compare the two rankings:
+
+<!-- api-doc: no-exec — two indexing searches on a pattern that leaks -->
+```python
+without = rx.index_pattern(data=data, instrument=ins)
+with_lines = rx.index_pattern(data=data, instrument=ins, flag_contamination=False)
+```
+
+A list you already picked carries its own flags, so `index_pattern(peaks, flag_contamination=False)` raises.
+Pick the list again with `pick_peaks(data, ins, flag_contamination=False)`.
+The equation is in [Wavelength scales](../theory/peak-positions.md#wavelength-scales).
 
 ### A peak list from somewhere else
 
@@ -216,7 +244,7 @@ for p in peaks.peaks[:3]:
  39.985 ± 0.0007°   d = 2.2529 Å   FWHM = 0.0707°   manual
 ```
 
-It takes `data`, `instrument`, `positions` (a list or an array of 2θ in degrees) and `two_theta_limits`, and returns a `PeakList` read the same way as a picked one ([What a list holds](#peak-list-fields)).
+It takes `data`, `instrument`, `positions` (a list or an array of 2θ in degrees), `two_theta_limits` and `flag_contamination`, and returns a `PeakList` read the same way as a picked one ([What a list holds](#peak-list-fields)).
 
 | | `pick_peaks` | `fit_peaks` |
 |---|---|---|
@@ -226,7 +254,7 @@ It takes `data`, `instrument`, `positions` (a list or an array of 2θ in degrees
 | a position with no peak | does not arise | returned, flagged `no_intensity` |
 | `unresolved_split`, `width_capped`, `tail_shoulder` | judged | not judged: a named pair closer than Sparrow's limit comes back as two lines, and a named shoulder on a tail is not flagged |
 | `duplicate_line`, `weak_line` | judged | not judged |
-| ghost search | `flag_contamination=True` by default | always, subject to the declared beam |
+| ghost search | `flag_contamination=True` by default | the same |
 | `PEAK_LIST_TOO_SHORT`, `PEAK_EXPECTED_FALSE_LINES` | reported | never: the count and the positions are yours |
 
 Detection still runs.
@@ -428,7 +456,7 @@ On a synchrotron or neutron source the defaults are what a correct declaration l
 The precision test runs only on a list whose σ was measured.
 On a list built from positions every σ is the assumed 0.02°, and refusing on it would quote an assumed precision as a measured one.
 All ten sets of a published indexing benchmark {cite}`bergmann2004` arrive as bare positions, and every one of them would fail the test.
-`relative_sigma_q_median` is still reported, and [`PEAK_POSITION_PRECISION`](diagnostics-indexing.md#peak_position_precision) still states it.
+`relative_sigma_q_median` is still reported, and [`PEAK_POSITION_PRECISION`](diagnostics-indexing.md#peak_position_precision) states it, together with the re-pick that measures one.
 
 Whether a list can be searched and whether its candidates can be scored are separate questions.
 Below 20 usable lines the classical figures are not computed: de Wolff's M₂₀ is defined on twenty lines {eq}`idx-m20`, and $F_N$ is scored at twenty as this package's own choice, since Smith and Snyder define it for any N and recommend thirty {eq}`idx-fn`.
