@@ -1,6 +1,6 @@
 # WP-2416 — An emission line with its own f′ and f″ has its own structure factor
 
-Milestone: unscheduled · Status: ✅ 2026-12-23 — a line whose f′ or f″ differs has its own |F|² (PR #PRNUM)
+Milestone: unscheduled · Status: ✅ 2026-12-23 — a line whose f′ or f″ differs has its own |F|² (PR #2535)
 Track: What fires, and what stays silent
 Depends on: 2006 soft (PR #2524 edits the refusal and the audit row this removes)
 
@@ -104,7 +104,7 @@ Cromer & Liberman (1970, 1981); Kissel & Pratt (1990). Line wavelengths: NIST SR
 - **2026-12-23** — a source with a declared Kβ line can be fitted. rietx used to refuse it for
   two elements in three, because it drew every line of the source with one structure factor. The
   Kβ line now scatters with its own f′ and f″, as a real one does. Every Cu Kα fit that ran before
-  gives the same bits. PR #PRNUM (a ghostshift runner).
+  gives the same bits. PR #2535 (a ghostshift runner).
 
   *Done.* `dispersion.resolve_lines` decides which lines share, `CompiledPhase.line_sites` holds
   the pairs, and `CompiledModel._line_f2` is what a reader of |F|² takes. The compiled kernels and
