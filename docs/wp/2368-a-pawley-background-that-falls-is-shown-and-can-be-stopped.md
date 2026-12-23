@@ -415,8 +415,8 @@ Each comes with its measurement, at the task that needs it.
 
 On a Pawley fit, the Background graph now looks as uncertain as the background is. On the simulated
 crowded pattern the band opens where the curve starts to sink, and it contains the true background at
-every point of the last tenth. On measured corundum it is a little wider than before and still
-narrow. The cost is that the band belongs to a finished fit. A reopened project draws the curve
+every point of the last tenth. On measured corundum it is about 1.8 times as wide
+as before. The cost is that the band belongs to a finished fit. A reopened project draws the curve
 without one until the next Refine. PR #2577.
 
 **Built.** `GET /api/background` serves `RefinementResult.y_background_esd` where the model has
