@@ -307,6 +307,15 @@ radius is set.  The bump also carries PR #2248's two sample-broadening
 ``alternatives`` on ``increase_background_flexibility``, which no version
 recorded.  No threshold moved.
 
+1.17 → 1.19 (WP-2004; 1.18 is taken by PR #2555): ``LeBailGap.ratio`` is
+measured on a partition that has settled, by a Le Bail stage's own stop and
+cap, where it ran five cycles from a flat start.  On patterns with heavy
+overlap it reads higher: 1.17 to 1.93 on a simulated 294-reflection pattern
+with one occupancy 15 % off.  ``LeBailGap.settled`` is new, ``n_cycles``
+counts what ran, and the summary says so when a partition stops at its cap.
+``LEBAIL_GAP_CYCLES`` is removed.  ``LEBAIL_GAP_NOTABLE`` did not move, so its
+sentence appears on more patterns.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

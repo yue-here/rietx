@@ -28,10 +28,10 @@ from scipy.signal import find_peaks, peak_prominences, peak_widths
 
 from ..schemas.pattern import TOF_NOT_EVALUATED
 from ..schemas.results import RefinementResult, require_two_theta_grid
+from ..strategy.staged import Stage
 from .background import assess_background
 from .schemas import (
     BACKGROUND_ABSORPTION_NOTABLE,
-    LEBAIL_GAP_CYCLES,
     OFF_REGION_CHI2_RED_HIGH,
     OFF_REGION_DW_LOW,
     BackgroundEvidence,
@@ -213,7 +213,8 @@ def _flank_evidence(rows: list[int], tt: np.ndarray, y_obs: np.ndarray,
 
 
 def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
-               n_cycles: int = LEBAIL_GAP_CYCLES) -> LeBailGap | None:
+               n_cycles: int = Stage.lebail_cycles,
+               tol: float = Stage.lebail_tol) -> LeBailGap | None:
     """Evaluate-only Le Bail partition at the converged state → the gap.
 
     The one Layer-0 inventory item that takes the compiled model: like the
@@ -221,6 +222,16 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
     linearisation, so it stays trustworthy on an abstained report.  The
     convention (and how to read the ratio) is the
     :class:`~rietx.report.schemas.LeBailGap` docstring.
+
+    ``n_cycles`` and ``tol`` are the cap and the stop of
+    :meth:`~rietx.model.forward.CompiledModel.lebail_update`, and their
+    defaults are a Le Bail stage's own.  A partition stopped early leaves
+    overlapped intensities part-way from the flat start, and the ratio then
+    reads low.  With one occupancy 15 % off on a simulated 294-reflection
+    pattern (Lorentzian size width 0.1°) it is 1.17 after five cycles and 1.93
+    settled (2026-12-23).  A looser ``tol`` does not save the time: at 1e-3 the
+    plain cycles stop while still crawling, 39 % low on issue #740's pattern,
+    and below that the Newton solve runs to its end anyway.
 
     ``None`` outside Rietveld mode — a Le Bail/Pawley fit already *is* the
     intensity-free description, so the gap has nothing to triage there
@@ -243,7 +254,7 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
         for cp in model.phases:
             cp.mode = "lebail"
             cp.hkl_intensity = np.full(len(cp.reflections), seed)
-        model.lebail_update(values, n_cycles=n_cycles)
+        run, settled = model.lebail_update(values, n_cycles=n_cycles, tol=tol)
         y_calc = model.evaluate(values)
     finally:
         model.mode = "rietveld"
@@ -255,7 +266,8 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
     rwp_lb = float(np.sqrt((w * delta * delta).sum() / denom)) if denom > 0 else 0.0
     return LeBailGap(
         rwp_rietveld=rwp_rietveld, rwp_lebail=rwp_lb,
-        ratio=float(rwp_rietveld / max(rwp_lb, 1e-12)), n_cycles=n_cycles)
+        ratio=float(rwp_rietveld / max(rwp_lb, 1e-12)), n_cycles=run,
+        settled=settled)
 
 
 def too_flexible(bg: BackgroundEvidence) -> bool:

@@ -152,9 +152,10 @@ It is `None` outside Rietveld mode, because a Le Bail or Pawley fit already is t
 | Field | Is | Reads as |
 |---|---|---|
 | `LeBailGap.rwp_rietveld` | the fit's own Rwp | |
-| `LeBailGap.rwp_lebail` | Rwp after `n_cycles` of Le Bail intensity partitioning at the converged values | not a Le Bail fit: background, cell, zero and profile are all held, only the per-reflection intensities move, seeded flat, and no refinement runs; the description the positions and profile alone support |
+| `LeBailGap.rwp_lebail` | Rwp once a Le Bail intensity partition at the converged values has settled | not a Le Bail fit: background, cell, zero and profile are all held, only the per-reflection intensities move, seeded flat, and no refinement runs; the description the positions and profile alone support |
 | `LeBailGap.ratio` | `rwp_rietveld` over `rwp_lebail` | the statistic; neither Rwp is one on its own |
-| `LeBailGap.n_cycles` | the partitioning cycles run, 5 | the measurement's own setting |
+| `LeBailGap.n_cycles` | the cycles the partition ran, a Newton iteration counting as one | a cost, 2 on LaB₆ and over 100 where hundreds of reflections overlap |
+| `LeBailGap.settled` | whether the partition met a Le Bail stage's own stop, `lebail_tol`, under its cap, `lebail_cycles` | `False`: the ratio is not its settled value, and the summary says so; `None` on a report saved before the partition had a stop |
 
 A ratio well above 1 means the partition, free to reassign every intensity, removes most of the misfit.
 Every line is then indexed and the profile is right, and the intensity model is what is wrong: the structure, the contents or the occupancies.
@@ -167,4 +168,4 @@ A ratio near 1 says the intensities are not where the remaining misfit lives, an
 The summary quotes the gap when the ratio is notable.
 The IUCr guidelines say a structure-free fit's Rwp is the best profile fit the data allow, and a Rietveld Rwp should approach it {cite}`mccusker1999`.
 The gap measures that distance instead of leaving it to the reader.
-On the NAC Rietveld fit it reads 0.0933 against 0.0806 over five cycles, a ratio of 1.16.
+On the NAC Rietveld fit it reads 0.0933 against 0.0806, a ratio of 1.16.

@@ -35,7 +35,7 @@ from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.17"
+THRESHOLDS_VERSION = "1.19"
 
 #: WP-1343.  How far the moment must move when a magnetic width is released
 #: before the release is called a *measurement of the correlation*, in units
@@ -195,10 +195,7 @@ TEXTURE_IMPURITY_MARGIN = 0.05
 COLLECT_DATA_CONFIDENCE = 0.5
 
 #: Le Bail gap (WP-1057) — the structural-vs-profile triage statistic.
-#: ``LEBAIL_GAP_CYCLES`` partition cycles at the frozen converged state: the
-#: fixed point is reached by cycle 2 on the LaB₆ pore-proxy fixture
-#: (Rwp_lebail 0.01708 after one cycle, 0.01706 from two onward, 2026-11-02),
-#: so 5 is margin, not tuning.  ``LEBAIL_GAP_NOTABLE`` is the ratio above
+#: ``LEBAIL_GAP_NOTABLE`` is the ratio above
 #: which the summary quotes the gap; measured separation on the same fixtures:
 #: 2.36 on the pore proxy (re-measured 2026-11-02; guest scatterer in truth
 #: only — intensity model wrong) against ≤ 1.00 on every position/profile
@@ -208,7 +205,6 @@ COLLECT_DATA_CONFIDENCE = 0.5
 #: estimator (its net = max(y_obs − bkg, 0) clip and profile-share weighting
 #: put its own floor above a converged least-squares fit), which is why the
 #: notable test is on the ratio, never on rwp_lebail alone.
-LEBAIL_GAP_CYCLES = 5
 LEBAIL_GAP_NOTABLE = 1.5
 
 #: Resolution-limited abstention flavour (WP-1057) — classification of an
@@ -692,9 +688,11 @@ class LeBailGap(Base):
     inventory item of DESIGN.md § Outputs).
 
     **Convention.**  ``rwp_lebail`` is measured by running
-    :meth:`~rietx.model.forward.CompiledModel.lebail_update` for
-    ``n_cycles`` with θ frozen at the converged values — background, cell,
-    zero, profile all held; only the per-hkl intensities move, seeded flat.
+    :meth:`~rietx.model.forward.CompiledModel.lebail_update` until the
+    intensities settle, by the stop and cap a Le Bail stage uses
+    (``Stage.lebail_tol``, ``Stage.lebail_cycles``), with θ frozen at the
+    converged values — background, cell, zero, profile all held; only the
+    per-hkl intensities move, seeded flat.
     No refinement runs, so this is the cheapest description the *positions
     and profile* alone support, not a Le Bail fit (a fit would also relax
     the background and cell).  The partition is not a noise-floor estimator
@@ -720,7 +718,13 @@ class LeBailGap(Base):
     rwp_lebail: float
     #: rwp_rietveld / rwp_lebail — the triage number (see class docstring)
     ratio: float
+    #: the cycles the partition ran, a Newton iteration counting as one
     n_cycles: int
+    #: did the partition meet its tolerance under its cap?  ``False`` means
+    #: ``ratio`` is not its settled value.  ``None`` where a fixed count was
+    #: asked, and on a report written before the partition had a stop.
+    #: Writer: :func:`rietx.report.layer0.lebail_gap`.
+    settled: bool | None = None
 
 
 # ----------------------------------------------------------------------

@@ -9548,7 +9548,9 @@ class Refinement:
                                   if u.kind == "unmatched_obs")
             lines.append(f"    unmatched obs peaks: {n_unmatched_obs}")
             if report.lebail_gap is not None:
-                lines.append(f"    lebail_gap ratio: {report.lebail_gap.ratio:.2f}")
+                cut = ("" if report.lebail_gap.settled is not False
+                       else " (stopped at its cycle cap, not settled)")
+                lines.append(f"    lebail_gap ratio: {report.lebail_gap.ratio:.2f}{cut}")
             else:
                 lines.append("    lebail_gap: not computed (needs a Le Bail "
                              "re-partition, mccusker_default/lebail mode)")
