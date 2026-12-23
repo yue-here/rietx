@@ -844,10 +844,9 @@ against, and `×` goes back to the details. Only Rwp is coloured for direction:
 a parameter difference has no good direction, and colouring one would be a
 claim. In a narrow window the comparison takes the list's place.
 
-`Make current` throws away the fitted curves, as any checkout does, and the
-graphs redraw at the node's values. The history is append-only, so exploring it
-cannot lose anything: making an old node current deletes nothing, and the newer
-nodes stay in the tree.
+`Make current` draws [the node it moves to](gui-menus.md#a-node-you-move-to). The
+history is append-only, so exploring it cannot lose anything: making an old node
+current deletes nothing, and the newer nodes stay in the tree.
 
 ### When to branch
 
@@ -916,8 +915,7 @@ graph. Trends, attribution, texture and strain sit under `Advanced`.
 - `Apply` runs one stage, so it takes the same path as the Plan tab's
   `Run this stage` and records one history node. A note then reads
   `Applied` with the predicted and observed Δχ², and `Undo` puts the project
-  back where it stood. Undo is a checkout, which throws the fitted curves away
-  for the same reason `Make current` does.
+  back where it stood, and draws that fit again as `Make current` does.
 
 (peaks)=
 
