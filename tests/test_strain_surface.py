@@ -400,6 +400,36 @@ def test_the_line_under_the_figure_is_one_line_and_on_the_page(outside_the_cone,
     plt.close(fig)
 
 
+@pytest.mark.xdist_group("strain-surface")
+def test_annotate_false_leaves_the_line_out_and_changes_nothing_else(outside_the_cone):
+    """The line goes and so does its strip of page.  The red region, the axis
+    labels, the scale and the size of the drawing are what they were."""
+    import matplotlib.pyplot as plt
+
+    from rietx.viz import plot_strain_surface
+
+    OUT.mkdir(exist_ok=True)
+    noted = plot_strain_surface(outside_the_cone)
+    bare = plot_strain_surface(outside_the_cone, annotate=False,
+                               path=str(OUT / "strain_surface_unannotated.png"))
+    assert _text(noted) and _text(bare) == ""
+    assert _bad_faces(bare, "light") == _bad_faces(noted, "light") > 0
+    assert bare.get_figheight() < noted.get_figheight() - 0.5
+
+    def kept(fig):
+        """What must not move: labels, scale, and the axes' sizes in inches."""
+        ax, bar = fig.axes
+        inches = [ax_.get_position(original=True).size * fig.get_size_inches()
+                  for ax_ in (ax, bar)]
+        return [t.get_text() for t in ax.texts], bar.get_ylabel(), np.round(inches, 9).tolist()
+
+    assert kept(bare) == kept(noted)
+    assert bare.axes[1].get_tightbbox().x1 <= bare.bbox.width
+    assert min(a.get_position(original=True).y0 for a in bare.axes) >= 0.0
+    plt.close(noted)
+    plt.close(bare)
+
+
 @pytest.mark.parametrize("font_size", [11.0, 16.0, 20.0])
 def test_the_scale_is_on_the_page(font_size):
     """Five-digit ticks push the label past a page of fixed width, and it is

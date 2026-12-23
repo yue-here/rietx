@@ -25,10 +25,10 @@ Four rules decide what is drawn.
   over is found by descent from the lowest of them and drawn too.
 * **One line goes under the figure, and only for a red region.**  It gives
   the region's share of the sphere, since a small region can be hidden or face
-  away.  The fit's findings stay in ``RefinementResult.diagnostics``.  The
-  guard tests the fitted reflections and this tests the sphere, so the two can
-  differ: a fit the default LM driver held on the cone can still dip between
-  measured directions.
+  away.  ``annotate=False`` leaves it out.  The fit's findings stay in
+  ``RefinementResult.diagnostics``.  The guard tests the fitted reflections and
+  this tests the sphere, so the two can differ: a fit the default LM driver held
+  on the cone can still dip between measured directions.
 * **A block that has no surface is refused**: none declared, all zero, not
   finite, or outside what the phase's symmetry allows.  A fit refuses the last
   one too, and it is what a published set typed in without its equivalent
@@ -241,7 +241,8 @@ def plot_strain_surface(structure, *, phase: int | None = None,
                         path: str | None = None, style: str = "light",
                         n_directions: int = _N_DIRECTIONS, elev: float = 22.0,
                         azim: float = -58.0, font_size: float = BASE,
-                        dpi: int = 150, title: str | None = None):
+                        dpi: int = 150, title: str | None = None,
+                        annotate: bool = True):
     """Draw a phase's Stephens block as a surface over reciprocal-space directions.
 
     ``structure`` is a ``Structure``, ``phase`` the index of the phase to draw
@@ -255,10 +256,12 @@ def plot_strain_surface(structure, *, phase: int | None = None,
     clipped, and one line under the figure gives their share of the sphere, since
     a small region can be hidden or face away (``elev``, ``azim``).  The fit's
     findings about the block are in ``RefinementResult.diagnostics``, not on the
-    figure.  No esd is drawn: a red region says the coefficients are not
-    quotable.  The reciprocal axes a*,
-    b*, c* are drawn from the origin, dotted over the surface where an axis ends
-    in front of it or behind it.
+    figure.  ``annotate=False`` draws the figure without that line and without
+    the strip of page that holds it, for a figure whose caption says it; the red
+    region, the axis labels and the colour bar stay.  No esd is drawn: a red
+    region says the coefficients are not quotable.  The reciprocal axes a*, b*, c* are
+    drawn from the origin, dotted over the surface where an axis ends in front of
+    it or behind it.
 
     ``n_directions`` points of a Fibonacci lattice sample the sphere, at least
     as many as the quartic has coefficients; ``elev`` and ``azim`` are the view,
@@ -307,7 +310,7 @@ def plot_strain_surface(structure, *, phase: int | None = None,
         colours[face_bad] = to_rgba(bad_colour)
 
     note = None
-    if bad.any():
+    if annotate and bad.any():
         # a region found between the measured directions has no share of them
         share = surface["bad_share"]
         over = (f"{100.0 * share:.3g} %" if share
@@ -316,7 +319,9 @@ def plot_strain_surface(structure, *, phase: int | None = None,
                 "outside the physical cone.")
 
     with _style_context(plt, style, font_size):
-        width, height = 6.4, 6.2
+        # inches under the drawing: the strip the line is written in, or a margin
+        under = 0.74 if annotate else 0.1
+        width, height = 6.4, 5.46 + under
         fig = plt.figure(figsize=(width, height), dpi=dpi, FigureClass=_figure_class())
         def place(x, y, w, h):
             """Axes in inches from the page's lower left corner."""
@@ -340,7 +345,7 @@ def plot_strain_surface(structure, *, phase: int | None = None,
         if needed > width:
             widen(needed)
 
-        ax = fig.add_axes(place(0.0, 0.74, 5.38, 5.33), projection="3d")
+        ax = fig.add_axes(place(0.0, under, 5.38, 5.33), projection="3d")
         ax.add_collection3d(Poly3DCollection(
             verts, facecolors=colours, edgecolors=colours, linewidths=0.0, shade=True,
             lightsource=LightSource(azdeg=225, altdeg=35)))
@@ -367,7 +372,7 @@ def plot_strain_surface(structure, *, phase: int | None = None,
 
         if good.any():
             # a scale nothing is drawn in would be a legend for no facet
-            cax = fig.add_axes(place(5.50, 1.86, 0.19, 3.22))
+            cax = fig.add_axes(place(5.50, under + 1.12, 0.19, 3.22))
             bar = fig.colorbar(ScalarMappable(norm=norm, cmap=cmap), cax=cax)
             bar.set_label("FWHM of ΔM/M = 2Δd/d (ppm)")
             # the page is as wide as the ticks and the label come out, so a
@@ -375,8 +380,8 @@ def plot_strain_surface(structure, *, phase: int | None = None,
             needed = cax.get_tightbbox().x1 / fig.dpi + 0.1
             if needed > width:
                 widen(needed)
-                ax.set_position(place(0.0, 0.74, 5.38, 5.33))
-                cax.set_position(place(5.50, 1.86, 0.19, 3.22))
+                ax.set_position(place(0.0, under, 5.38, 5.33))
+                cax.set_position(place(5.50, under + 1.12, 0.19, 3.22))
 
         if title is not None:
             fig.suptitle(title, fontsize=font_size, y=1.0 - 0.12 / height)

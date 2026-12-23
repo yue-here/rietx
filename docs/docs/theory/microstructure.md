@@ -458,7 +458,8 @@ A direction where $\varepsilon^2 < 0$ is outside the physical cone. The
 figure draws it at $\sqrt{|\varepsilon^2|}$ in red rather than clipping it to
 zero, because a clipped region reads as a narrow direction rather than an
 impossible one. One line under the figure gives the region's share of the
-sphere, since a small region can be hidden or face away. A region too narrow for
+sphere, since a small region can be hidden or face away. `annotate=False` leaves
+the line out, for a figure whose caption says it. A region too narrow for
 the sampled directions is searched for and drawn as well. The fit's findings
 stay in `RefinementResult.diagnostics`, and `STEPHENS_STRAIN_NOT_POSITIVE` can
 disagree with the figure. That guard tests the fitted reflections, and the
