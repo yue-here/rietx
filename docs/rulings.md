@@ -121,17 +121,13 @@ Claude, and listed under **Settled for you**.
   step reads it. Source: [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-04, Yue.** A warning read off the residual that suggests an opt-in correction is
   removed. Findability means documentation, with the skill row "as concise as possible".
-  Source:
-  [WP-1944](wp/1944-the-structural-plan-frees-extinction-only-where-declared.md).
+  12-23: "Drop both" (two suggestions). Sources:
+  [WP-1944](wp/1944-the-structural-plan-frees-extinction-only-where-declared.md),
+  [WP-2004](wp/2004-the-fitreport-reasons-for-the-caller.md).
 - **2026-12-22, Yue.** "A believable value is more important than a better fit. If we're not
   clear about whether or not we should free other things, then I think we just drop that
   information." `Refinement.summary()` no longer counts parameters worth freeing
   (replaces WP-2350's ruling of 2026-12-09). Source: [WP-2350](wp/2350-the-audit-rows-2002-handed-to-nobody.md).
-- **2026-12-23, Yue.** On the fit report: "Drop both", of two suggestions that often
-  pointed to the wrong cause; the numbers stay. "Stay silent", where the
-  report judges its own reading unreliable, chosen over listing it under a label. "skip it",
-  of the paid agent run before twelve limits and `HIGH_CORRELATION` become numbers: the run
-  is waived for these. Source: [WP-2004](wp/2004-the-fitreport-reasons-for-the-caller.md).
 - **2026-12-22, Yue.** No print, exit status or GUI badge picks one cell or extinction
   class: "remove it". A caller may still ask with `best_or_none()`. Source:
   [WP-2007](wp/2007-indexing-codes-constants-and-gates.md).
@@ -163,7 +159,6 @@ Claude, and listed under **Settled for you**.
 - **2026-12-07, Yue.** A Rietveld plan that refines the profile refines each phase's scale
   with it: "By intent, it's not really possible to refine the profile in rietveld properly
   without including the scale." Source: [WP-2320](wp/2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md).
-
 - **2026-12-05, Yue.** A parameter a person or an agent fixed is never freed later by the
   package: "if something is fixed by a user, a human or a machine, they wouldn't expect it to
   be later freed". On 2026-12-07 he scoped it for files: a plan replaces flags that came from

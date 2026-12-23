@@ -335,6 +335,8 @@ split) and the version bump's diff.
 **What a reader sees.** `tests.reader_output` (SRM 660c) is unchanged. On fluorite as fitted the list is
 empty, where the wrong-cell suggestion was its one entry. On 11-BM NAC it loses the background entry
 (0.355) and keeps the impurity one.
+An abstained report with no strong unmatched peak no longer names the cell. How many regions sit past the
+validity radius is on no field, so a reader counts the gate failures on `report.attribution`.
 
 **Done.** `reindex_action`, `note_background_crosstalk` and `BACKGROUND_INCREASE_CAP` are deleted. Both kinds stay
 in `ActionKind` as alternatives. `REINDEX_MIN_FAR_*` now only sorts an abstention, and `OFF_REGION_*` only
@@ -345,6 +347,10 @@ switches on a time-of-flight bank's sentence, which is Mike's. The nine limits a
 under-flexible here", which read the same two thresholds. Ground: a removed verdict leaves its number in a
 field and prints nowhere new (2026-11-21). Alternative: name `increase_background_flexibility` on every
 impurity suggestion. The cost is a task above: on a hump, noise is still suggested as an impurity.
+
+**Read by the `generality-review` agent.** The removals and three rows hold. Six rows are corrected on its
+findings: a test the fits did not make, a reader left out, and the validity radius, which an isolated
+Gaussian line never trips however far it moved (the linear fit reads at most 0.36 FWHM).
 
 ### 2026-12-23 (latest) — the thresholds that were left, sorted (ghostshift runner, branch `wp2004-gates-settled`)
 

@@ -2395,7 +2395,7 @@ ROWS: tuple[Row, ...] = (
                   "G4.1 1.5 K: -51.3(2.2) mdeg at 9.38 deg, the nuclear line at 21.67 deg "
                   "-5.1(2.1); LaMnO3 BT-1 50 K: +19.6(1.8) mdeg at 11.53 deg. The tier "
                   "covers the reported numbers; the firing rests on four constants "
-                  "unaudited on main (MAGNETIC_WIDTH_PURITY, MIN_COEF_SIGNIFICANCE, "
+                  "not ruled on for this use (MAGNETIC_WIDTH_PURITY, MIN_COEF_SIGNIFICANCE, "
                   "VALIDITY_RADIUS_FWHM, MAGNETIC_WIDTH_TAIL_FWHM), so the row follows "
                   "their pending tier. One level in every state it fires in; where names "
                   "the moment of each site of the phases drawing magnetic intensity in "
@@ -10052,16 +10052,16 @@ ROWS: tuple[Row, ...] = (
                   "without a refit in five converged standards, CPD corundum, fluorite and zincite "
                   "(one laboratory), NIST SRM 660c and 11-BM NAC, 80 fits and the 5 as fitted. The "
                   "report was silent on 23 fits as immature, where the planted cause was still in the "
-                  "model-free list on 12 and opening every gate put it there on 12 among 6.5 "
-                  "entries for 2.4; and on 8 as unreadable (all fluorite and zincite), where the list "
-                  "held the cause on none and would have held it on 8, first on 2, among 5.8 entries "
-                  "for 1.8. The 0.35 is rietx's own and no other value was tried."),
+                  "model-free list on 12 and opening every gate put it there on 12 among 6.5 entries "
+                  "for 2.4; and on 8 as unreadable (all fluorite and zincite), where the list held "
+                  "the cause on none and would have held it on 8, first on 2, among 5.8 entries for "
+                  "1.8. The 0.35 is rietx's own and no other value was tried."),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
                  "statistician would report every estimate with its uncertainty, and so does the "
                  "record, since the withheld reading stays on FitReport.attribution. The abstention "
-                 "names the Rwp and the bar. An Rwp on low counts can pass it on a good fit "
-                 "(MODEL_FAR_FROM_DATA's row has the case)."),
+                 "names the Rwp and the bar. The GUI reads the same bar for its 'Not a fit yet' "
+                 "note, which prints both numbers too."),
         approved="2026-12-23"),
     Row("rietx.report.schemas.MATURITY_MIN_EXPLAINED_FRACTION", "constant", tier=3, value=0.4,
         evidence=("Development data (2026-12-23, Windows, WP-2004): one known error at a time planted "
@@ -10105,7 +10105,7 @@ ROWS: tuple[Row, ...] = (
                   "planted shift, or 0.05 FWHM if larger. At shifts of 0.05-0.2 FWHM 33 % of the 180 "
                   "readings that passed the gates were wrong, against 82 % of the 99 that failed; at "
                   "0.6 FWHM 49 % of 68 against 85 % of 79; at 2 FWHM passing means nothing (100 % of "
-                  "68, 94 % of 65). Of the readings this gate refused, 88 % of 60, 92 % of 40 and 93 "
+                  "68, 94 % of 65). Of the readings this gate refused, alone or with others, 88 % of 60, 92 % of 40 and 93 "
                   "% of 41 were wrong. The 1e4 is rietx's own."),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
@@ -10115,37 +10115,25 @@ ROWS: tuple[Row, ...] = (
                  "other reader is ruled on."),
         approved="2026-12-23"),
     Row("rietx.report.schemas.MIN_COEF_SIGNIFICANCE", "constant", tier=3, value=3.0,
-        evidence=("Development data (2026-12-23, Windows, WP-2004): one known error at a time planted "
-                  "without a refit in five converged standards, CPD corundum, fluorite and zincite "
-                  "(one laboratory), NIST SRM 660c and 11-BM NAC, 80 fits and the 5 as fitted. Per "
-                  "region, a fitted position is called wrong when it is off by more than half the "
-                  "planted shift, or 0.05 FWHM if larger. At shifts of 0.05-0.2 FWHM 33 % of the 180 "
-                  "readings that passed the gates were wrong, against 82 % of the 99 that failed; at "
-                  "0.6 FWHM 49 % of 68 against 85 % of 79; at 2 FWHM passing means nothing (100 % of "
-                  "68, 94 % of 65). 3 sigma is a common bar and rietx's own choice here."),
+        evidence=("The fits behind the 2026-12-23 ruling test the four region gates and not this bar. "
+                  "3 sigma is a common bar and rietx's own choice here."),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
-                 "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
-                 "statistician would report every estimate with its uncertainty, and so does the "
-                 "record, since the withheld reading stays on FitReport.attribution. It sets "
-                 "BasisCoefficient.significant and which trend templates become a suggestion; the "
-                 "coefficient and its esd are fields either way. The magnetic path's use of the same "
-                 "number is Mike's and not ruled on here."),
+                 "silent' (2026-12-23, WP-2004 brief 2, a value judgement). It sets "
+                 "BasisCoefficient.significant, and so which intensity readings the wrong-contents "
+                 "sentence counts, which regions make an asymmetry suggestion, and which unmatched "
+                 "peaks a shift explains, which leave the impurity count. It also picks the trend "
+                 "templates that become a suggestion and scales their confidence. A dissenter "
+                 "exists: a statistician would report every estimate with its uncertainty, and the "
+                 "coefficients and their esds are fields either way. The magnetic path's use of the "
+                 "same number is Mike's and not ruled on here."),
         approved="2026-12-23"),
     Row("rietx.report.schemas.MIN_REGION_CHI2_RED", "constant", tier=3, value=1.5,
-        evidence=("Development data (2026-12-23, Windows, WP-2004): one known error at a time planted "
-                  "without a refit in five converged standards, CPD corundum, fluorite and zincite "
-                  "(one laboratory), NIST SRM 660c and 11-BM NAC, 80 fits and the 5 as fitted. Per "
-                  "region, a fitted position is called wrong when it is off by more than half the "
-                  "planted shift, or 0.05 FWHM if larger. At shifts of 0.05-0.2 FWHM 33 % of the 180 "
-                  "readings that passed the gates were wrong, against 82 % of the 99 that failed; at "
-                  "0.6 FWHM 49 % of 68 against 85 % of 79; at 2 FWHM passing means nothing (100 % of "
-                  "68, 94 % of 65). It leaves a region at the noise floor unread. The 1.5 is rietx's "
-                  "own."),
+        evidence=("Not tested by the fits behind the 2026-12-23 ruling, whose count of right and "
+                  "wrong readings leaves out every region this gate refused. The 1.5 is rietx's own."),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
-                 "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
-                 "statistician would report every estimate with its uncertainty, and so does the "
-                 "record, since the withheld reading stays on FitReport.attribution. The region's "
-                 "chi2_reduced is a field either way, and the failure prints it without the bar."),
+                 "silent' (2026-12-23, WP-2004 brief 2, a value judgement). It leaves a region close "
+                 "to the noise unread. The region's chi2_reduced and its coefficients are fields "
+                 "either way, and the failure prints the chi2 without the bar."),
         approved="2026-12-23"),
     Row("rietx.report.schemas.MIN_REGION_R2", "constant", tier=3, value=0.5,
         evidence=("Development data (2026-12-23, Windows, WP-2004): one known error at a time planted "
@@ -10155,9 +10143,9 @@ ROWS: tuple[Row, ...] = (
                   "planted shift, or 0.05 FWHM if larger. At shifts of 0.05-0.2 FWHM 33 % of the 180 "
                   "readings that passed the gates were wrong, against 82 % of the 99 that failed; at "
                   "0.6 FWHM 49 % of 68 against 85 % of 79; at 2 FWHM passing means nothing (100 % of "
-                  "68, 94 % of 65). This gate alone refused few position readings, 12 at 0.05-0.2 "
-                  "FWHM of which 8 % were wrong and 7 at 2 FWHM, all wrong, so these fits do not show "
-                  "that it helps. The 0.5 is rietx's own."),
+                  "68, 94 % of 65). Of the readings this gate refused, alone or with others, 8 % of "
+                  "12 were wrong at 0.05-0.2 FWHM, so these fits do not show that it helps. The 0.5 "
+                  "is rietx's own."),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
                  "statistician would report every estimate with its uncertainty, and so does the "
@@ -10175,18 +10163,14 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.schemas.RESOLUTION_LIMITED_MIN_REGIONS", "constant", value=3),
     Row("rietx.report.schemas.RIVAL_DECISIVE_MIN_CHI2_RATIO", "constant", value=1.1),
     Row("rietx.report.schemas.SEPARABILITY_MIN_SS_RATIO", "constant", tier=3, value=2.0,
-        evidence=("How many times more residual sum of squares the runner-up template must leave. "
-                  "Development data (2026-12-23, Windows, WP-2004): one known error at a time planted "
-                  "without a refit in five converged standards, CPD corundum, fluorite and zincite "
-                  "(one laboratory), NIST SRM 660c and 11-BM NAC, 80 fits and the 5 as fitted. No "
-                  "planted case isolates it: the comment beside the constant gives a span of 1.0 to "
-                  "10 on one dataset. The 2 is rietx's own."),
+        evidence=("How many times more residual sum of squares the runner-up template must leave. No "
+                  "fit behind the 2026-12-23 ruling isolates it: the comment beside the constant "
+                  "gives a span of 1.0 to 10 on one dataset. The 2 is rietx's own."),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
-                 "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
-                 "statistician would report every estimate with its uncertainty, and so does the "
-                 "record, since the withheld reading stays on FitReport.attribution. It sets "
-                 "TrendAnalysis.separable, which caps a trend suggestion at confidence 0.3 and names "
-                 "its rivals; the ratio is a field. The indexing shift fit reads the same number, "
+                 "silent' (2026-12-23, WP-2004 brief 2, a value judgement). It withholds nothing: it "
+                 "sets TrendAnalysis.separable, which caps a trend suggestion at confidence 0.3 and "
+                 "names its rivals, and which the crystallite-size block repeats. The templates and "
+                 "the ratio are on FitReport.trends. The indexing shift fit reads the same number, "
                  "which is Mike's and not ruled on here."),
         approved="2026-12-23"),
     Row("rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG", "constant", value=1.0),
@@ -10214,15 +10198,17 @@ ROWS: tuple[Row, ...] = (
                   "planted shift, or 0.05 FWHM if larger. At shifts of 0.05-0.2 FWHM 33 % of the 180 "
                   "readings that passed the gates were wrong, against 82 % of the 99 that failed; at "
                   "0.6 FWHM 49 % of 68 against 85 % of 79; at 2 FWHM passing means nothing (100 % of "
-                  "68, 94 % of 65). Of the readings this gate refused, 98 % of 62, 88 % of 73 and 93 "
-                  "% of 55 were wrong. The 0.4 is rietx's own, inside the half-width where a shift is "
-                  "still near linear in the derivative."),
+                  "68, 94 % of 65). Of the readings this gate refused, alone or with others, 98 % of "
+                  "62, 88 % of 73 and 93 % of 55 were wrong. It does not detect every large shift: "
+                  "the linear fit to an isolated Gaussian line moved by s reads s*exp(-2 ln2 "
+                  "(s/FWHM)^2), which is never more than 0.36 FWHM. The 0.4 is rietx's own."),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
                  "statistician would report every estimate with its uncertainty, and so does the "
                  "record, since the withheld reading stays on FitReport.attribution. The failure "
-                 "prints the shift and the radius. The magnetic path, the satellite match and a "
-                 "time-of-flight bank's match read the same number, and are not ruled on here."),
+                 "prints the shift and the radius. It also feeds abstained_kind and the pairing that "
+                 "caps an impurity suggestion. The magnetic path, the satellite match and a time-of- "
+                 "flight bank's match read the same number, and are not ruled on here."),
         approved="2026-12-23"),
     Row("rietx.report.strain._C", "constant", tier=1, value=5.729577951308232e-05,
         evidence=("arithmetic: (180/pi)*1e-6, the unit factor of "
