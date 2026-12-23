@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from numbers import Integral
 
@@ -2305,7 +2305,9 @@ def shared_unit_advice(diag: Diagnostic, share: float,
 def incomplete_diagnostic(engine: str, systems: Sequence[str],
                           seconds: float,
                           capped: Sequence[str] = (),
-                          stopped: Sequence[str] = ()) -> Diagnostic:
+                          stopped: Sequence[str] = (), *,
+                          unentered: Mapping[str, Sequence[str]] | None = None
+                          ) -> Diagnostic:
     """``INDEX_SEARCH_INCOMPLETE`` — a searched domain was not exhausted.
 
     Its whole content is that a *negative* result from these systems is not
@@ -2320,6 +2322,13 @@ def incomplete_diagnostic(engine: str, systems: Sequence[str],
     which is the run's ``total_budget_seconds`` ceiling or the caller's own
     stop, so a larger ``budget_seconds`` changes nothing there either.  The
     engines file each unit by what was true when it returned.
+
+    ``unentered`` maps a stopped system to the centrings its unit never
+    entered (``trial_error``'s ``reached.<centring>`` stats at 0.0, #1586):
+    a unit runs its centrings in order and is cut in the last one it entered,
+    so a cell with one of these cannot be among its candidates, whatever the
+    cause.  The message names them per system (#2242's follow-up); an engine
+    that does not search centrings one at a time passes none.
     """
     parts = []
     if systems:
@@ -2346,9 +2355,18 @@ def incomplete_diagnostic(engine: str, systems: Sequence[str],
         advice.append(f"Raise total_budget_seconds, or narrow the search on "
                       f"{', '.join(stopped)}. INDEX_BUDGET_EXHAUSTED names what "
                       "the ceiling left.")
+    unentered = unentered or {}
+    never = "".join(
+        f" On {system} it never entered "
+        + (f"centring {left[0]}, so a cell with that centring"
+           if len(left) == 1 else
+           f"centrings {', '.join(left)}, so a cell with one of them")
+        + " cannot be among its candidates."
+        for system in everything for left in [list(unentered.get(system, ()))]
+        if left)
     return Diagnostic(
         level="warning", code="INDEX_SEARCH_INCOMPLETE",
-        message=f"The {engine} search {' and '.join(parts)}.",
+        message=f"The {engine} search {' and '.join(parts)}.{never}",
         where=everything,
         suggestion=(" ".join(advice) + " Cost grows with the metric degrees "
                     f"of freedom ({dof})."))
