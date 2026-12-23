@@ -709,7 +709,7 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
-- **2026-12-23** (ghostshift runner, PR #PRNUM) — The tests that drive the GUI in a real browser
+- **2026-12-23** (ghostshift runner, PR #2536) — The tests that drive the GUI in a real browser
   failed on a Windows desktop, some always and some now and then. Most of the "now and then" was one
   real defect: on Windows a page of rietx could open blank or without its style. That is fixed, with
   three smaller faults of the pages. The other failures were the tests' own. No CI job runs these
