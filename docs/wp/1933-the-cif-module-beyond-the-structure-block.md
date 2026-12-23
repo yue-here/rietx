@@ -338,6 +338,12 @@ kept the old file's row. **Left**: `Refinement.merge` takes the model from the p
 rows follow the first parent, so after a merge the rows can be the other side's or missing. The
 window has no merge, so this needs a script. The merge step does not record its side.
 
+*Measured*, `[dev]` venv, macOS arm64, on main `87bb88cb1` with #2499 and #2500 merged in. Fast suite:
+20189 passed, 580 skipped, 31 xfailed, 1 failed. The failure was the check for the package's old
+names, one of which is also the mineral the new tests had used. They use zircon now, and that check
+and the new tests pass. The suite was not run again, since only those two test files changed.
+Vitest: 1279 passed.
+
 *Gotcha.* `gui-guide.md` stands at 49 997 characters of its 50 000. The next sentence there needs a
 split or a cut.
 

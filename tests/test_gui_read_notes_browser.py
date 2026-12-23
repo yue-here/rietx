@@ -17,7 +17,7 @@ import re
 import pytest
 
 from rietx.gui import GuiSession
-from tests.test_gui_read_notes import ZIRCON, RUTILE, WHOLE, old_profile
+from tests.test_gui_read_notes import RUTILE, WHOLE, ZIRCON, old_profile
 from tests.test_gui_server import _start, pattern_file  # noqa: F401 - a fixture
 
 playwright = pytest.importorskip("playwright")

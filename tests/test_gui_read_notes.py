@@ -57,7 +57,7 @@ ZIRCON = _cif("Zircon", "I 41/a m d :2",
                {"length_a": 6.607, "length_b": 6.607, "length_c": 5.982,
                 **_ANGLES, "angle_beta": 90.03},
                "Zr1 Zr+4 0 0.75 0.125 1 0.4\nO1 O-2 0 0.066 0.195 1 0.6\n"
-              "Si1 Si4+ 0 0.25 0.375 1 0.4\n")
+               "Si1 Si4+ 0 0.25 0.375 1 0.4\n")
 FILLED = "CIF_CELL_FILLED_FROM_SYMMETRY"
 ANGLE = "CIF_CELL_ANGLE_CORRECTED"
 SPECIES = "CIF_SPECIES_NORMALISED"
