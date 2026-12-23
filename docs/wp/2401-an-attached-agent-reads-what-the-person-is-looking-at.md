@@ -162,7 +162,12 @@ The trial row is met as milestone session 3 states it.
   note box printed them. `Pattern.svelte` now reports no range until it has one.
   `test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom` failed before the fix.
 
-  *Measured* (`[dev]` venv plus playwright, macOS arm64, Python 3.12): GATES
+  *Measured* (`[dev]` venv plus playwright, macOS arm64, Python 3.12, on a Mac at
+  load 30 to 90): the browser files that touch the panel and the status bar, with the GUI server
+  and agent files, 595 passed, 11 skipped and 3 failed. Each of the 3 passed when run alone; one
+  needed its waits corrected. Vitest 1300 passed with its 5 s limit raised to 40 s;
+  `svelte-check` 0 errors; CI's lint steps clean; `reader_output` unchanged. The fast suite has
+  not finished on this tree.
 
   *Gotchas.* The page reports nothing until it has read the settings, or a window opened with the
   box unticked would send one view. The × and the words prevent the mouse press's default, since
