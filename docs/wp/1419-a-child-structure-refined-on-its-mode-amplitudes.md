@@ -852,6 +852,37 @@ every shipped fixture are bit-identical.
 
 ## Handover log
 
+### 2026-12-23 — a parent whose atoms carry an irrep only as a translation is answered (#2509)
+
+`distortion_candidates` now answers for apatite's Ca site at k = 0, where it used to stop
+the whole call with "this is a bug". When every atom moves by the same vector, the crystal
+is not distorted. An irrep that these atoms carry only in that way has no child, so its
+candidates come back refused, saying so, and every other candidate is stated as before.
+
+- *Cause.* The mode basis takes the uniform translation out at Γ (the unit ruled on #286).
+  One atom on 4f of P 6₃/m holds E1u once, and that one copy is the translation. The probe
+  moves the atoms along every mode the isotropy group allows, so E2g and Bu gave the right
+  group, and the missing E1u component raised. In h.c.p. the probe already refused the same
+  irrep as `DISTORTION_CHILD_LARGER`.
+- *Done (PR #2544).* `isotropy._only_translates` compares two character inner products, the
+  irrep's in all the atoms' displacements and in the polar vector. Equal counts refuse the
+  candidate before the probe, under `DISTORTION_CHILD_LARGER`, with `draws` empty. A
+  candidate the probe refused for this cause keeps its code and has the new message.
+- *Measured.* One-atom parents over all 230 groups at Γ, 796 sites of up to 48 atoms a cell
+  (24 in twelve cubic groups): `main` raised in seven groups (P 6/m, P 6₃/m, P 6/m m m,
+  P 6/m c c, P 6₃/m c m, P 6₃/m m c, F d -3 c) and this tree in none. (0, 0, z) raises as
+  (1/3, 2/3, z) does. The irreps refused as a translation match a second count, from the
+  atoms each operation leaves in place, at every site.
+  The test's counts are written by hand from a factor-group analysis. 2H-MoS₂'s are the
+  published 18 modes, and its two orbits are the control.
+- *Settled by Claude* under #286's ruling and PR #1135's refusal shape: the existing code,
+  over a fourth one. A blind check picked the same. It also sends the call to Mike, because
+  the code used to mean "every draw kept more operations" and here no draw is taken.
+- *Found, not changed.* `test_distortion_block_machinery.py::test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]`
+  (slow) fails on Windows, on `main` `b8232a77a` too: 0.99068 against 0.98350 ± 0.003. Its
+  own comment records the macOS to Linux split of the same number.
+- Next: Mike's word on the widened code before PR #2544 merges. Task 2 is unchanged.
+
 ### 2026-12-20 (3rd session) — PR #2225 gives `child_metric` a public inverse
 
 Mike's PR #2225 merged on 2026-12-20 as `97de64548`, after review. A child's cell is
