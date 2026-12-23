@@ -7841,8 +7841,12 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "misfit do: compare the counts before reading a jump as a worse fit. A warm "
             "fit that kept a minor phase's c 0.34 Å off read about 2.0, where a right fit "
             "reads about 1. A high ratio is a reason to rerun that pattern with "
-            "`refit=\"stages\"`. Recorded under `refit=\"stages\"` and `reseed=False` "
-            "too. `None` without a warm start or when the first attempt raised."
+            "`refit=\"stages\"`. Under a caller's `first_rung_factor`, a first rung "
+            "the bound cut short still sets it, so a high ratio there can be an early "
+            "stop rather than a wrong basin; the ladder climbs that rung anyway, and "
+            "`rungs_tried` shows it. Recorded under `refit=\"stages\"` and "
+            "`reseed=False` too. `None` without a warm start or when the first attempt "
+            "raised."
         ),
     ),
     "SeriesEntry.seeded_from": HelpEntry(
