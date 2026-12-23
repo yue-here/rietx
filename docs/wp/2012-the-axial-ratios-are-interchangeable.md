@@ -232,7 +232,7 @@ choosing a fix.
 
 ## Handover log
 
-- **2026-12-23 (ghostshift runner, the #1910 ruling built)** — A lab calibration whose
+- **2026-12-23 (ghostshift runner, the #1910 ruling built, PR #2571)** — A lab calibration whose
   receiving-slit height nobody declared now refines axial divergence as one number, as GSAS-II
   does. Before, H/L sat at 0 and S/L came out about √2 too large, with the zero shift, the
   displacement and the Lorentzian width covering the rest. On NIST SRM 660c the refined zero
