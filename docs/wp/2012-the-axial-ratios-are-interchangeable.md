@@ -302,18 +302,19 @@ choosing a fix.
     to leave the verb alone, which would make it and `fit(plan=…)` two different models.
   - `tie_axial` takes no unconditional value. WP-2117 adds one if its recipe needs it.
 
-  *Gates* (Windows x86-64, worktree venv `[dev]`, on the tree with main at `1da82897c` and a
-  fresh GUI build that is not committed).
-  - Fast selection, whole: 21296 passed, 632 skipped, 36 xfailed, none failed.
+  *Gates* (Windows x86-64, worktree venv `[dev]`, on the tree with main merged at `a63688a3c`
+  and a fresh GUI build that is not committed).
+  - Fast selection, whole: 21322 passed, 632 skipped, 36 xfailed, 1 failed. The failure is a
+    connection timeout in `test_gui_server.py`, and that file passes alone. The same run
+    before the last merge of main gave 21296 passed and none failed.
   - Slow rows of the eight files that use a lab preset or fluorapatite (srm660c, srm676a,
-    cell_runaway_safety, lab_instrument, surface_roughness, v02_core, voigt, fap), run before
-    the magnetic test was added: 45 passed, 1 xfailed, 1 xpassed. The unexpected pass is
+    cell_runaway_safety, lab_instrument, surface_roughness, v02_core, voigt, fap): 45 passed, 1 xfailed, 1 xpassed. The unexpected pass is
     corundum in `test_qarr_pure_phases_cannot_constrain_roughness`, a non-strict mark
     measured on macOS alone. It passes on `origin/main` too, so the mark stays.
   - Slow rows of the eight other files that call `solve_magnetic` or act on a report's
     suggestion (magnetic_solve, magnetic_k_trials, magnetic_series, magnetic_solve_acceptance,
     pair_diagnostic_class, displacive_statement, report_loop, held_phase): 45 passed.
-  - Browser rows, 29 files with chromium: 363 passed, 10 skipped (no firefox), 5 failed under
+  - Browser rows, 29 files with chromium, before that merge: 363 passed, 10 skipped (no firefox), 5 failed under
     load. Four pass alone. The fifth asks the GUI to show "Refining…" for at least 480 ms and
     is a timing flake on this machine, on `origin/main` too. In six runs each, the shortest
     hold was 466 ms on the branch and 400 ms on main.
