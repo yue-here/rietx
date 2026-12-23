@@ -253,6 +253,9 @@ DEFAULT_SEATS: dict[str, int] = {
     "rietx.indexing.kvector.kgrid_bound": 2007,
     "rietx.indexing.kvector.kvector_equivalents": 2007,
     "rietx.crystallography.representation.subgroups.maximal": 2006,
+    "rietx.crystallography.representation.distortion.distortion_basis": 2006,
+    "rietx.crystallography.representation.distortion.mode_amplitudes": 2006,
+    "rietx.crystallography.representation.distortion.displacive_statement": 2006,
     "rietx.crystallography.setting.standard_setting": 2006,
 }
 
@@ -10614,6 +10617,83 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.representation.subgroups.maximal:supercell", "default", tier="caller",
         ambiguity=1, value=None,
         evidence="off by default; a caller names the cell whose translations every subgroup keeps"),
+    Row("rietx.crystallography.representation.distortion.distortion_basis:reference", "default", tier=3, ambiguity=3, value="parent",
+        evidence=("a convention, not a threshold: the metric the modes are orthonormal in.  Ground: the "
+                  "unstrained reference metric (Orobengoa et al. 2009, J. Appl. Cryst. 42, 820, "
+                  "sec. 2.2, p. 822; ruled on #286).  Not invariant: the two references differ by "
+                  "the parent-symmetric part of the strain, a pure scale a_parent/a_rms for a cubic "
+                  "parent; for a lower one each free edge has its own ratio, one amplitude can mix "
+                  "them, and a free angle enters too, so the gap grows with how far the stated "
+                  "parent cell is from the child's.  reference_strain reads the edges only: a "
+                  "P 1 2/m 1 parent stated at beta = 115 deg for a child at 100 deg reads zero there "
+                  "while one amplitude is x0.930 of \"average\".  Measured: \"parent\" reproduces the SrZrO3 "
+                  "Pnma amplitudes printed in Perez-Mato et al. 2010's supplementary material "
+                  "(Acta Cryst. A66, 558) to every printed digit, \"average\" reads them x0.9890; "
+                  "LaMnO3 Pnma on a 3.9 A parent, \"parent\" reads x0.99087 of \"average\".  "
+                  "Dissenter: a user whose parent has no measured cell (a virtual one such as LaMnO3 at 300 K), "
+                  "whose guessed edge rescales every amplitude, and who wants \"average\"."),
+        grounds=("The stated parent cell is what AMPLIMODES measures amplitudes in (Orobengoa et al. "
+                 "2009 p. 822: an unstrained parent lattice), and \"average\" is one keyword away for a "
+                 "parent with no measured cell.  Whether the stated cell was measured is outside the "
+                 "pattern; reference_strain reports the strain of the parent's edges beside A_tau, not of "
+                 "a free angle.  Perovskites only, untested beyond them.  Ruled by Mike on PR #2010."),
+        approved="2026-12-15"),
+    Row("rietx.crystallography.representation.distortion.mode_amplitudes:reference", "default", tier=3, ambiguity=3, value="parent",
+        evidence=("passed to distortion_basis; as rietx.crystallography.representation.distortion.distortion_basis:reference"),
+        grounds=("As distortion_basis:reference, which it passes through.  Ruled by Mike on PR #2010."),
+        approved="2026-12-15"),
+    Row("rietx.crystallography.representation.distortion.mode_amplitudes:tolerance", "default", tier=3, ambiguity=1, value=1.5,
+        evidence=("the largest displacement (A) a child atom is paired across.  Ground: "
+                  "Orobengoa et al. 2009, J. Appl. Cryst. 42, 820, pp. 826-827: the tolerance "
+                  "length limits the allowed atomic displacements, and \"reasonable values will "
+                  "rarely exceed 1 A\".  A lower cap would refuse a large-amplitude child: the largest "
+                  "measured in a published one is 0.91 A (1.5 A clears it by 1.64), BiCoO3 P4mm (Oka "
+                  "et al. 2010, J. Am. Chem. Soc. 132, 9438) with Bi on the parent's site and a "
+                  "parent of the child's volume; "
+                  "PbVO3 P4mm (Belik et al. 2005, Chem. Mater. 17, 269) reads 0.86 A the same way.  Two "
+                  "more structure types: alpha-cristobalite from Fd-3m 0.64 A (Lee & Xu 2019, Acta "
+                  "Cryst. B75, 160), VO2 P2_1/c from rutile 0.22 A (Rogers 1993, Powder Diffr. 8, 240), "
+                  "whose nearest wrong setting pairs at 1.57 A and is refused.  Refusing a pairing "
+                  "across several A is unanimous; the value is not.  A user at the cited 1 A would check "
+                  "a pairing between 1 and 1.5 A, which passes here, and one whose correct polar child "
+                  "is stated at another origin along its free axis would want a higher cap, since the "
+                  "figure is read before the mean shift is removed: KNiCl3 P6_3cm reads "
+                  "0.80 A as printed, 1.39 A moved by 0.10 c, and is refused at 1.51 A moved by "
+                  "0.12 c, one crystal with one set of amplitudes."),
+        grounds=("Orobengoa et al. 2009 pp. 826-827 give \"rarely exceed 1 A\" for the tolerance length; "
+                 "the value 1.5 is rietx's own.  Measured by a census of the largest pairing distance "
+                 "(the figure compared with the tolerance, before the mean shift) over three structure "
+                 "types, development data and not pinned by a test: perovskites 0.19-0.46 A (LaMnO3 and "
+                 "SrZrO3 Pnma from the Perez-Mato et al. 2010 supplementary material, LaMnO3 Pnma from a "
+                 "published neutron-data CIF, NaTaO3 P4/mbm); the hexagonal ABX3 type, KNiCl3 P6_3cm, "
+                 "0.80 A (0.52 A after the mean shift, since a polar group's free origin adds to the "
+                 "figure); alpha-quartz P3_221, 0.40 A, a child built from a published structure in the "
+                 "tests' parent and not shipped.  1.5 A clears each by a factor of 1.87 or more.  Failing "
+                 "side: wrong quartz settings pair at 1.59 A or more and are refused, the nearest 1.06 times "
+                 "the cap; a pairing between 1 and 1.5 A passes silently.  Untested beyond these three "
+                 "types and those the evidence names.  Ruled by Mike on PR #2010."),
+        approved="2026-12-15"),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:child", "default", tier="caller", ambiguity=1, value=None,
+        evidence=("not given: the call names child and transform, or candidate=, and is refused "
+                  "with a ValueError naming both forms when it names neither or both")),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:transform", "default", tier="caller", ambiguity=1, value=None,
+        evidence="not given: as displacive_statement:child, which it travels with"),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:candidate", "default", tier="caller", ambiguity=1, value=None,
+        evidence="not given: as displacive_statement:child, the other form of the call"),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:seed", "default", tier="invariant", ambiguity=1, value=0.01,
+        evidence=("the constant rietx.crystallography.representation.distortion.DISTORTION_SEED as a keyword, answer-invariant by the same "
+                  "measured margin: tests/test_displacive_statement.py::"
+                  "test_the_seed_magnitude_does_not_move_the_answer")),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:reference", "default", tier=3, ambiguity=3, value="parent",
+        evidence=("as rietx.crystallography.representation.distortion.distortion_basis:reference; a parent "
+                  "stated by an operator list has no parent_cell, so reference_strain() raises for its child "
+                  "and no strain is reported beside the amplitudes"),
+        grounds=("As distortion_basis:reference, which it passes through.  Ruled by Mike on PR #2010."),
+        approved="2026-12-15"),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:tolerance", "default", tier=3, ambiguity=1, value=1.5,
+        evidence=("as rietx.crystallography.representation.distortion.mode_amplitudes:tolerance, on the child= route's pairing"),
+        grounds=("As mode_amplitudes:tolerance, whose pairing the child= route uses.  Ruled by Mike on PR #2010."),
+        approved="2026-12-15"),
     Row("rietx.crystallography.setting.standard_setting:origin_choice", "default", tier=2,
         ambiguity=1, value=2,
         evidence=("Parthé & Gelato (1984) Acta Cryst. A40, 169, p. 172 rule 2(c), page-verified: the "
