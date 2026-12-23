@@ -103,6 +103,16 @@ ratios = [both_result.parameter(f"instrument.geometry.axial_{n}") for n in ("sl"
 assert [rx.format_su(p.value, p.stderr) for p in ratios] == ["0.01542(87)", "0.02476(78)"]
 assert [d.code for d in both_result.diagnostics] == ["HIGH_CORRELATION"]
 assert "axial" not in str(both_result.diagnostics[0].where)
+# The page: with no slit height set, the plan ties the pair (WP-2012).
+undeclared = rx.Instrument.bragg_brentano(radiation="CuKa")
+undeclared.background = rx.BackgroundChebyshev.with_terms(4)
+one = rx.Refinement(lab6(), undeclared)
+one.hold("phases.0.cell.*")
+one_result = one.fit(first_standard, plan="lab_calibrate")
+tied = [one_result.parameter(f"instrument.geometry.axial_{n}") for n in ("sl", "hl")]
+assert [s.name for s in one_result.stages if s.tied] == ["lines_axial"]
+assert [rx.format_su(p.value, p.stderr) for p in tied] == ["0.020223(99)"] * 2
+assert abs(tied[0].value - (AXIAL_SL + AXIAL_HL) / 2) < 3 * tied[0].stderr
 widths = [calibrated.parameter(f"instrument.profile.{n}") for n in "uvwxy"]
 assert [rx.format_su(p.value, p.stderr) for p in widths] == [
     "0.00399(17)", "-0.00293(25)", "0.002957(83)", "0.01483(37)", "0.02018(88)"]
