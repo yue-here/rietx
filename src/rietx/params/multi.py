@@ -32,7 +32,7 @@ import copy
 import fnmatch
 import math
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -2812,21 +2812,52 @@ class MultiParameterTable:
         columns: list[object] = [
             "shared" if rows and self.sharing.is_shared(rows[0].path) else h
             for h, rows in enumerate(lams)]
+        owned = [{q for p in moving if (q := self._unscope(h, p)) is not None}
+                 for h in range(len(self.tables))]
+        undecided = self._undecided_cells_pin(
+            [h for h, c in enumerate(columns) if freed is not None and c == columns[freed]],
+            owned)
         for h, table in enumerate(self.tables):
             rows = lams[h]
             asked = freed is not None and columns[h] == columns[freed]
             held.append(not asked and bool(rows)
                         and not any(table._row_moves(e) for e in rows))
             own: dict[object, str | None] = {}
-            own_moving = {q for p in moving
-                          if (q := self._unscope(h, p)) is not None}
-            for ip, path in table.cell_pins(moving=own_moving).items():
+            for ip, path in table.cell_pins(moving=owned[h],
+                                            undecided_pins=undecided).items():
                 shared = self.sharing.is_shared(f"phases.{ip}.cell.a")
                 own[ip if shared else (h, ip)] = (
                     None if path is None
                     else path if shared else f"pattern.{h}.{path}")
             cells.append(own)
         return wavelength_pin_sets(held, cells, columns)
+
+    def _undecided_cells_pin(self, freed: Collection[int],
+                             moving: Sequence[Collection[str]]) -> bool:
+        """Whether cells that stay put and nobody fixed pin the scale here.
+
+        They do where no cell of the joint fit is free, as in a single-pattern
+        fit, and there the count this fence had before WP-2148 still decides:
+        two patterns or more, a shared cell, and fewer free wavelengths than
+        wavelength rows.  Such a fit gets the answer it always had, one shared
+        λ and one standard per pattern included.
+
+        ``freed`` are patterns whose λ is asked about as if free, ``moving``
+        the run's own holds per pattern, in each table's spelling.
+        """
+        if len(self.tables) < 2 or any(
+                t.any_cell_moves(moving=own)
+                for t, own in zip(self.tables, moving, strict=True)):
+            return False
+        if not all(self.sharing.is_shared(e.path) for t in self.tables
+                   for e in t.entries if ".cell." in e.path):
+            return False
+        rows = [(h, t, e) for h, t in enumerate(self.tables) for e in t.entries
+                if _is_wavelength(e.path)]
+        free = {e.path if self.sharing.is_shared(e.path) else (h, e.path)
+                for h, t, e in rows
+                if not e.locked and (h in freed or t._row_moves(e))}
+        return len(free) < len(rows)
 
     def any_cell_moves(self) -> bool:
         """Is a cell parameter free in any pattern?"""

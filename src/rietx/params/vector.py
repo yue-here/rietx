@@ -4198,16 +4198,42 @@ class ParameterTable:
         return (self.setting(e.path) is False
                 or (getattr(self, "_joint", False) and e.path in self._verb_held))
 
+    def _not_fixed_by_caller(self, e: Entry,
+                             _seen: frozenset[str] = frozenset()) -> list[str]:
+        """The rows to fix for ``e`` to be the caller's (:meth:`_fixed_by_caller`):
+        ``e`` itself, or what its tie or its derived block reads."""
+        if e.path in _seen or self._fixed_by_caller(e):
+            return []
+        seen = _seen | {e.path}
+        if e.tie is not None:
+            terms, _ = self._flatten(e.tie, (e.path,))
+            sources = [self.entries[j] for j, c in terms if c != 0.0]
+        else:
+            sources = [self.entries[self._paths[q]] for block in self.derived
+                       if e.path in block.outputs
+                       for q in block.inputs if q in self._paths]
+        if not sources:
+            return [e.path]
+        return list(dict.fromkeys(p for q in sources
+                                  for p in self._not_fixed_by_caller(q, seen)))
+
     def note_moving_cells(self) -> None:
         """Remember the cell lengths free now, once a stage's free set settles.
 
         A cell one stage refined and a later one fixed carries the fit's own
         answer, so λ measured against it measures nothing new: it pins no
         scale for the rest of the fit (:meth:`cell_pins`)."""
-        self._stage_moved.update(e.path for rows in self._cell_rows().values()
-                                 for e in rows if self._row_moves(e))
+        moving = {e.path: ip for ip, rows in self._cell_rows().items()
+                  for e in rows if self._row_moves(e)}
+        self._stage_moved.update(moving)
+        # and what was said of a cell that stayed put is untrue once it moves
+        now = self._unpinned() if self.unpinned_said else {}
+        for ip in set(moving.values()) & set(self.unpinned_said):
+            if now.get(ip) != self.unpinned_said[ip]:
+                del self.unpinned_said[ip]
 
-    def cell_pins(self, *, moving: Collection[str] = ()) -> dict[str, str | None]:
+    def cell_pins(self, *, moving: Collection[str] = (),
+                  undecided_pins: bool | None = None) -> dict[str, str | None]:
         """Per phase index, its first length path if its cell pins, or ``None``.
 
         :func:`wavelength_pin_sets`' input for this table.  A phase pins the d
@@ -4221,9 +4247,11 @@ class ParameterTable:
 
         Where no cell of this table is free, an undecided cell does pin,
         as a single-pattern fit of a standard alone has always read it, unless
-        a stage of this fit refined it (:meth:`note_moving_cells`).  In a joint
-        fit it never does: there the other patterns' held wavelengths carry
-        the scale, and it links the patterns that share it as a free one does.
+        a stage of this fit refined it (:meth:`note_moving_cells`).  A joint
+        table sees one pattern and cannot tell, so ``undecided_pins`` is the
+        joint fit's answer (``MultiParameterTable._undecided_cells_pin``);
+        without it an undecided cell pins nothing there, and links the
+        patterns that share it as a free one does.
 
         One fixed length of an otherwise free cell would break the flat
         direction too (Bragg's law needs every length to scale), but the fence
@@ -4249,8 +4277,9 @@ class ParameterTable:
         fence admitted λ against (review of PR #1575, finding 1).
         """
         cells = self._cell_rows()
-        undecided_pins = (not getattr(self, "_joint", False)
-                          and not self.any_cell_moves(moving=moving))
+        if undecided_pins is None:
+            undecided_pins = (not getattr(self, "_joint", False)
+                              and not self.any_cell_moves(moving=moving))
         out: dict[str, str | None] = {}
         for ip, rows in cells.items():
             if self._phase_absent(ip, moving=moving):
@@ -4309,9 +4338,17 @@ class ParameterTable:
                 out[ip] = (f"Phase {ip}'s cell ({where}) was refined by an earlier "
                            "stage of this fit, so it is no standard.")
             else:
+                # a cell that follows a variable is fixed at the variable
+                to_fix = list(dict.fromkeys(
+                    p for e in rows for p in self._not_fixed_by_caller(e)))
+                own = all(p.startswith(f"phases.{ip}.cell.") for p in to_fix)
+                calls = [f"phases.{ip}.cell.*"] if own else to_fix
+                who = ("you fixed only part of it"
+                       if any(self._fixed_by_caller(e) for e in rows)
+                       else "nobody fixed it")
                 out[ip] = (f"Phase {ip}'s cell stays where it is ({where}) and "
-                           "nobody fixed it, so it does not count: if you know "
-                           f'it, call hold("phases.{ip}.cell.*").')
+                           f"{who}, so it does not count: if you know it, call "
+                           + " and ".join(f'hold("{p}")' for p in calls) + ".")
         return out
 
     def _phase_absent(self, ip: str, *, moving: Collection[str] = ()) -> bool:

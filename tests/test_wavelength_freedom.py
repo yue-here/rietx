@@ -1538,15 +1538,20 @@ def test_a_bank_calibration_is_not_pinned_by_a_flat_scan():
 
 
 def test_the_count_is_of_wavelengths_that_could_be_free():
-    """A Kα2 row is locked to line 0 and a shared λ is one, in the refusal too."""
+    """A Kα2 row is locked to line 0 and a shared λ is one, in the refusal too.
+
+    Beside a free cell; with every cell staying put both fit, as they did.
+    """
     doublets = [Instrument.bragg_brentano(radiation=anode) for anode in ("CuKa", "MoKa")]
     mt = MultiParameterTable(make_lab6(), doublets)
+    assert mt.set_vary([WL], True)
     with pytest.raises(ValueError, match="^2 of 2 wavelengths are free"):
-        mt.set_vary([WL], True)
+        mt.set_vary(["phases.0.cell.a"], True)
     shared = MultiParameterTable(make_lab6(), [_ds(1.5406), _ds(1.5406)],
                                  sharing=SharingMap(shared=["instrument.source.*"]))
+    assert shared.set_vary([WL], True) == [WL]
     with pytest.raises(ValueError, match="^1 of 1 wavelengths are free") as said:
-        shared.set_vary([WL], True)
+        shared.set_vary(["phases.0.cell.a"], True)
     assert "leave the others free" not in str(said.value)
 
 
@@ -1709,6 +1714,81 @@ def test_the_joint_fence_reads_a_cell_nobody_fixed_as_no_standard():
     for j in (held, declared):
         j.mtable.set_vary([CEO2_A, *lams], True)
         assert j.mtable.wavelength_pins() == ["phases.0.cell.a"] * 2
+
+
+def test_a_joint_fit_with_no_free_cell_keeps_the_count_it_had():
+    """One standard per pattern, nobody's cell fixed and none free, one λ held.
+
+    The two patterns share no phase, so nothing links the held λ to the other.
+    That matters where a cell refines; with every cell staying put the free λ
+    is measured against its own pattern's, as in a single-pattern fit.
+    """
+    lams = [f"pattern.{h}.{WL}" for h in (0, 1)]
+    j = JointRefinement(_mixture(si_free=None, ceo2_free=None),
+                        [_ds(1.5406), _ds(0.7107)])
+    j.set_values({"pattern.0.phases.1.scale": 0.0, "pattern.1.phases.0.scale": 0.0})
+    j.mtable.set_fit_mode("rietveld")
+    assert j.mtable.set_vary([lams[1]], True) == [lams[1]]
+    with pytest.raises(ValueError, match="no free cell links it to a pattern"):
+        j.mtable.set_vary([CEO2_A], True)
+
+
+@pytest.mark.xdist_group("wavelength-mixture")
+def test_a_cell_an_earlier_run_stage_refined_is_no_standard(cu_mixture):
+    """:func:`test_a_cell_this_fit_refined_is_no_standard`, a stage per call.
+
+    Each ``run_stage`` builds its own table, so the memory has to come from the
+    free set the stages carry.  Without it λ read as calibrated, 0.0 ppm from
+    the declared value the cells had been refined at (planted: 500 ppm).
+    """
+    from rietx.strategy.staged import Stage
+
+    ref = Refinement(_start(si_free=None, ceo2_free=None), _ds(1.5406), history=False)
+    ref.run_stage(cu_mixture, Stage("scale", ["phases.*.scale", "instrument.background.*"]))
+    ref.run_stage(cu_mixture, Stage("cells", ["phases.*.cell.*"]))
+    last = ref.run_stage(cu_mixture, Stage("lam", [WL], turn_off=["phases.*.cell.*"]))
+    assert "WAVELENGTH_CALIBRATION" not in _codes(last)
+    said = next(d for d in last.diagnostics if d.code == "WAVELENGTH_NOT_FREED")
+    assert "was refined by an earlier stage of this fit" in said.message
+
+
+def test_the_note_names_what_would_fix_the_cell():
+    """The variable a cell follows, and a cell fixed in part by the caller."""
+    ref = Refinement(_mixture(si_free=None), _ds(1.5406), history=False)
+    ref.add_variable("a_si", A_SI)
+    ref.tie("phases.0.cell.a", "vars.a_si")
+
+    def notes():
+        table = ref._working_table()
+        table.set_vary([CEO2_A], True)
+        return table.unpinned_notes()
+
+    [note] = notes()
+    assert 'call hold("vars.a_si").' in note and "nobody fixed it" in note
+    ref.hold("vars.a_si")
+    assert notes() == []
+
+    st = _mixture(si_free=None)
+    st.phases[0].space_group = "P 6/m m m"
+    st.phases[0].cell = st.phases[0].cell.model_copy(
+        update={"c": Parameter(value=6.0), "gamma": Parameter(value=120.0)})
+    st.phases[0].cell.a.vary = st.phases[0].cell.b.vary = False
+    table = ParameterTable(st, _ds(1.5406))
+    table.set_vary([CEO2_A], True)
+    [note] = table.unpinned_notes()
+    assert "you fixed only part of it" in note and "nobody" not in note
+
+
+def test_a_note_is_dropped_when_a_later_stage_refines_its_cell():
+    """λ declined beside Si's undecided cell, which the next stage frees."""
+    table = ParameterTable(_mixture(si_free=None), _ds(1.5406))
+    table.set_vary([CEO2_A], True)
+    table.note_unpinned()
+    table.note_moving_cells()
+    assert "stays where it is" in table.unpinned_said["0"]
+    table.set_vary(["phases.0.cell.*"], True)
+    table.note_moving_cells()
+    assert table.unpinned_said == {}
 
 
 def test_a_free_angle_beside_undecided_lengths_is_a_free_cell():

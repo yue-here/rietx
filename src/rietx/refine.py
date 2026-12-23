@@ -9157,6 +9157,9 @@ class Refinement:
             claim = self._hold_project()
             owns_split = self._decide_orbit_split()
             table = self._prepare_table(restore=True)
+            # the cells the stages before this one left free are no standard
+            # for its λ: the table that remembered them was theirs (WP-2148)
+            table.note_moving_cells()
             check_origin_ties(table)   # before the stage writes (WP-2029)
             if mode == "rietveld":
                 _refuse_rows_on_held_values(self.structure, table,
