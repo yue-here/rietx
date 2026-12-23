@@ -919,9 +919,12 @@ ROWS: tuple[Row, ...] = (
                   "half/sqrt(3), the standard deviation of a rounding error, would report "
                   "moves the rounding explains). A lattice strain is zero only where the cell "
                   "fitted without it agrees with every printed value to that precision "
-                  "(or is no further off than with it), and "
-                  "is kept as fitted elsewhere, so the cell is the nearest one with the "
-                  "strains it keeps. A value that moves by more than that precision is "
+                  "(or is no further off than with it; a length or angle without an su is "
+                  "taken at the decimals of the longest of its kind, since a writer that "
+                  "prints in full drops trailing zeros), and is kept as fitted elsewhere, so "
+                  "the cell is the nearest one with the strains it keeps. Where each of "
+                  "several strains could be zero but not all, the file does not say which, "
+                  "none is picked and all are kept. A value that moves by more than that precision is "
                   "reported, naming the shift in su; past the digits the read refuses "
                   "(tests/test_cif_parent.py)")),
     Row("CIF_EMPTY_BLOCK_SKIPPED", "code", tier=1, ambiguity=1,

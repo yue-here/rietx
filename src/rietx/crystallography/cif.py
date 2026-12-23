@@ -215,7 +215,8 @@ def _cell_through_the_parent(sg, cell: dict[str, float], source, parent, path: s
     :func:`~rietx.crystallography.parent_record.parent_cell_from_file` splits
     it from the digits the block prints.  A value the operations move by more
     than its own precision (its su, else half a unit of its last digit), and by
-    no more than the printed digits allow, is reported as ``CIF_CELL_TIE_CORRECTED``, as a tied value is.
+    no more than the printed digits allow, is reported as
+    ``CIF_CELL_TIE_CORRECTED``, as a tied value is.
     """
     half, has_su, precision = {}, {}, {}
     for name, token in _printed_cell_tokens(source).items():
@@ -225,8 +226,14 @@ def _cell_through_the_parent(sg, cell: dict[str, float], source, parent, path: s
         su = su or None                   # an su of 0 says nothing: its last digit weighs it
         has_su[name] = su is not None
         precision[name] = half[name] if su is None else su
+    # A writer that prints each number in full drops its trailing zeros, so a
+    # number without an su shows as many decimals as the longest of its kind.
+    shown = dict(precision)
+    for kind in (("a", "b", "c"), ("alpha", "beta", "gamma")):
+        bare = [n for n in kind if half[n] > 0.0 and not has_su[n]]
+        shown.update(dict.fromkeys(bare, min((half[n] for n in bare), default=0.0)))
     record, derived, moved = parent_record.parent_cell_from_file(
-        sg, cell, half, precision, parent, path)
+        sg, cell, half, precision, shown, parent, path)
     if diagnostics is not None:
         for name, (was, now) in moved.items():
             unit = " Å" if name in ("a", "b", "c") else "°"

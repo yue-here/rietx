@@ -376,6 +376,7 @@ def _belongs(child, parent: gemmi.SpaceGroup, anywhere: bool) -> bool:
 
 def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
                           rounding: dict[str, float], precision: dict[str, float],
+                          shown: dict[str, float],
                           parent: StatedParent | None, path: str):
     """The :class:`~rietx.schemas.structure.ParentCell` a file's cell is, and that cell.
 
@@ -390,7 +391,9 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
     (Campbell, Stokes, Tanner & Hatch 2006, *J. Appl. Cryst.* **39**, 607,
     § 4.5).  ``rounding`` is half a unit in each number's last printed digit
     and ``precision`` each number's own uncertainty: its su where the file
-    gives one, else ``rounding``.
+    gives one, else ``rounding``.  ``shown`` is the same where a writer that
+    drops trailing zeros is allowed for (7.8 beside 5.4371625 is 7.8000000):
+    what a strain is judged against, so that none is lost to a short number.
 
     The symmetric cell is the one nearest the printed six in the sense of
     weighted least squares, each value weighted by 1/``precision``².  An
@@ -408,13 +411,14 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
     * A value that still moves by more than its own ``precision`` is returned
       in ``moved``, for the caller to report.
     * A strain is zero where the cell fitted without it still agrees with every
-      printed value to its ``precision``: the file then does not show it.  (A
+      printed value to what is ``shown``: the file then does not show it.  (A
       value the fit with every strain already leaves further off than that is
       held to where that fit puts it.)  The other terms are fitted again
       without it, so the cell returned is always the nearest one with the
-      strains it keeps.  Of several such strains the one whose loss costs the
-      fit least goes first, and each further one is asked of the cell that is
-      left.  Any other strain is kept, held, as fitted.
+      strains it keeps.  Several such strains are zero together where the cell
+      without all of them still agrees.  Where it does not, one can stand in
+      for another and the file does not say which is zero, so all are kept.
+      Any other strain is kept, held, as fitted.
 
     Raises ``ValueError`` where the parent is missing or could not be read.
     """
@@ -631,27 +635,27 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
     of_parent = left[:, singular > 1e-9 * singular[0]]
     edges = np.diag(six[:3])
     of_strain = [vec(edges @ np.asarray(e, dtype=float) @ edges) for e in basis]
-    kept = list(range(len(basis)))
     derived, moved = read_as(six, strains)
-    allowed = np.array([max(precision[n], resolved[n]) for n in CELL_NAMES])
+    allowed = np.array([max(shown[n], resolved[n]) for n in CELL_NAMES])
     allowed = np.maximum(allowed, np.abs(np.array(derived) - stated) + floor)
-    while kept:
-        trials = []
-        for k in kept:
-            rest = [j for j in kept if j != k]
-            columns = np.column_stack([of_parent, *(of_strain[j] / np.linalg.norm(of_strain[j])
-                                                    for j in rest)])
-            left_six, left_strains, _ = split(stated, columns)
-            left_strains = np.where(np.isin(np.arange(len(basis)), rest), left_strains, 0.0)
-            cell_left, moved_left = read_as(left_six, left_strains)
-            off = np.array(cell_left) - stated
-            if (np.abs(off) <= allowed).all():
-                trials.append((float(np.sum((off / sigma) ** 2)), k,
-                               left_six, left_strains, cell_left, moved_left))
-        if not trials:
-            break
-        _, gone, six, strains, derived, moved = min(trials, key=lambda t: t[:2])
-        kept.remove(gone)
+
+    def without(gone):
+        """The read fitted again with those strains zero, or None where the
+        cell left does not agree with the printed values."""
+        rest = [j for j in range(len(basis)) if j not in gone]
+        columns = np.column_stack([of_parent, *(of_strain[j] / np.linalg.norm(of_strain[j])
+                                                for j in rest)])
+        left_six, left_strains, _ = split(stated, columns)
+        left_strains = np.where(np.isin(np.arange(len(basis)), rest), left_strains, 0.0)
+        cell_left, moved_left = read_as(left_six, left_strains)
+        # a fit that ran off the metrics gives NaN, which agrees with nothing
+        if not (np.abs(np.array(cell_left) - stated) <= allowed).all():
+            return None
+        return left_six, left_strains, cell_left, moved_left
+
+    unseen = [k for k in range(len(basis)) if without([k]) is not None]
+    if unseen and (read := without(unseen)) is not None:
+        six, strains, derived, moved = read
     record = ParentCell(
         space_group=group.xhm(), transform=format_transform(exact, parent.origin),
         cell=Cell(**{n: Parameter(value=float(v))

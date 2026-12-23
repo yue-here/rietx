@@ -382,6 +382,8 @@ Reading such a file has two outcomes.
   The parent's cell and the strains are computed from the printed cell, the operations and the transform.
   A strain comes back held.
   It reads as zero where the cell fitted without it agrees with every printed value to its uncertainty, or to half a unit of its last digit where none is printed.
+  Trailing zeros count there: `7.8` beside `5.4371625` is read as `7.8000000`.
+  Where either of two strains could be zero but not both, the file does not say which, and both come back as fitted.
   Without both parent items the file is refused, naming the one missing.
 - Where the group has a tabulated type, the phase comes back with its own six cell parameters, and [`CIF_PARENT_NOT_KEPT`](diagnostics-structures.md#cif_parent_not_kept) names the parent it was read without.
 

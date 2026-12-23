@@ -436,8 +436,8 @@ def test_the_cell_read_is_the_nearest_with_the_strains_it_keeps(case, su, tmp_pa
 
 
 def test_of_several_strains_only_those_the_digits_show_are_kept(tmp_path):
-    """Each strain is asked for itself: one the file shows stays beside others
-    it does not show, and the cell is fitted again without those."""
+    """One strain the file shows stays beside others it does not show, which are
+    zero together, and the cell is fitted again without those."""
     parent = _one_atom("P m -3 m", (3.9, 3.9, 3.9, 90, 90, 90), (0.0, 0.0, 0.0))
     seen = 0
     for cand in isotropy.candidates("P m -3 m", (0, 0, 0), (H, H, 0),
@@ -448,7 +448,7 @@ def test_of_several_strains_only_those_the_digits_show_are_kept(tmp_path):
         basis = _basis(phase)
         p = [[float(v) for v in row]
              for row in parse_transform(phase.parent_cell.transform)[0]]
-        for shown in range(len(basis)):
+        for shown in (None, *range(len(basis))):
             strains = [0.004 if j == shown else 0.0 for j in range(len(basis))]
             cell = _cell([float(v) for v in metric.cell_from_metric(metric.child_metric(
                 _values(phase.parent_cell.cell), p, strains, basis))])
@@ -460,11 +460,102 @@ def test_of_several_strains_only_those_the_digits_show_are_kept(tmp_path):
                 path, phase.model_copy(update={"cell": cell}), 4, 2, True)
             back, _ = _read(path)
             got = [s.value for s in back.parent_cell.strain]
-            assert got[shown] == pytest.approx(0.004, abs=2e-4)
-            assert [j for j, v in enumerate(got) if v != 0.0] == [shown]
+            assert got == pytest.approx(strains, abs=2e-4)
+            assert [j for j, v in enumerate(got) if v != 0.0] == (
+                [] if shown is None else [shown])
             assert np.abs((_values(back.cell) - printed) / sigma).max() <= 1 + 1e-6
             seen += 1
     assert seen
+
+
+def _half_half_half(cell, index):
+    """A displacive child of a tetragonal or cubic parent at (1/2, 1/2, 1/2)."""
+    symbol = "P m -3 m" if cell[0] == cell[2] else "P 4/m m m"
+    candidate = isotropy.candidates(
+        symbol, (0, 0, 0), (H, H, H), kind="displacive").candidates[index]
+    return sc.magnetic_supercell(_one_atom(symbol, cell, (0.0, 0.0, 0.0)), candidate,
+                                 nuclear_group="magnetic").phase
+
+
+def _with_strains(phase, strains):
+    p = [[float(v) for v in row] for row in parse_transform(phase.parent_cell.transform)[0]]
+    cell = metric.cell_from_metric(metric.child_metric(
+        _values(phase.parent_cell.cell), p, strains, _basis(phase)))
+    return phase.model_copy(update={
+        "cell": _cell([float(v) for v in cell]),
+        "parent_cell": phase.parent_cell.model_copy(update={
+            "strain": [rx.Parameter(value=v) for v in strains]})})
+
+
+def test_a_length_that_prints_short_does_not_hide_a_strain(tmp_path):
+    """rietx prints each number in full, so 7.8 beside lengths of fifteen digits
+    is 7.8 and not 7.80(5): the file comes back as the phase it was written from."""
+    strains = [0.0, 3e-4]
+    phase = _with_strains(_half_half_half((3.9, 3.9, 8.0, 90, 90, 90), 3), strains)
+    path = _write(phase, tmp_path / "c.cif")
+    printed = [len(re.search(rf"(?m)^_cell_length_{n}\s+(\S+)", path.read_text(
+        encoding="utf-8")).group(1)) for n in "abc"]
+    assert min(printed) <= 4 and max(printed) > 12, printed
+    back, found = _read(path)
+    assert [s.value for s in back.parent_cell.strain] == pytest.approx(strains, abs=1e-10)
+    assert _values(back.cell) == pytest.approx(_values(phase.cell), abs=1e-10)
+
+    # and a cell read from rounded digits is the same after it is written again
+    items = zip(CELL_NAMES, ("7.69", "5.43", "5.43", "60.00", "45.00", "45.00"), strict=True)
+    path = _edit(_write(_half_half_half((3.9, 3.9, 3.9, 90, 90, 90), 3), tmp_path / "d.cif"),
+                 **{f"_cell_{'length' if n in 'abc' else 'angle'}_{n}": v for n, v in items})
+    first, _ = _read(path)
+    again, _ = _read(_write(first, tmp_path / "e.cif"))
+    assert _values(again.cell) == pytest.approx(_values(first.cell), abs=1e-10)
+    assert [s.value for s in again.parent_cell.strain] == pytest.approx(
+        [s.value for s in first.parent_cell.strain], abs=1e-10)
+
+
+def test_strains_that_can_stand_in_for_each_other_are_both_kept(tmp_path):
+    """Either strain alone fits these digits and neither may go with the other, so
+    the file does not say which is zero and both stay as fitted."""
+    child = _half_half_half((3.9, 3.9, 40.0, 90, 90, 90), 3)
+    items = zip(CELL_NAMES, ("7.7415(4)", "5.4780(6)", "39.9164(2)", "86(4)", "84(1)", "45(1)"),
+                strict=True)
+    path = _edit(_write(child, tmp_path / "c.cif"),
+                 **{f"_cell_{'length' if n in 'abc' else 'angle'}_{n}": v for n, v in items})
+    back, _ = _read(path)
+    strains = [s.value for s in back.parent_cell.strain]
+    assert len(strains) == 2 and all(strains), strains
+    printed = np.array([7.7415, 5.4780, 39.9164, 86, 84, 45])
+    sigma = np.array([4e-4, 6e-4, 2e-4, 4, 1, 1])
+    free, _ = _free_fit(back, printed, sigma)
+    assert _values(back.cell) == pytest.approx(free, abs=1e-6)
+
+
+def test_a_value_off_with_every_strain_does_not_keep_one(tmp_path):
+    """With one length misprinted by two last digits no strain brings every value
+    within its half digit, so the misprint is no evidence for one, and round-off
+    is not kept as a strain."""
+    phase = _strained(_child(*REFUSED_FIVE[0][0]).phase, 0.0)
+    path = _write(phase, tmp_path / "c.cif")
+    printed, _ = _print_rounded(path, phase, 5, 3, False)
+    back, found = _read(_edit(path, _cell_length_a=f"{printed[0] + 2e-5:.5f}"))
+    assert "CIF_CELL_TIE_CORRECTED" in {d.code for d in found}
+    assert [s.value for s in back.parent_cell.strain] == [0.0]
+
+
+def test_a_trial_that_leaves_the_metrics_zeroes_nothing(tmp_path):
+    """Without one of its strains this cell has no fit on the metrics and the
+    trial gives NaN, which agrees with no printed value: the strain stays."""
+    candidate = isotropy.candidates("P 63/m m c", (0, 0, 0), (H, 0, H),
+                                    kind="displacive").candidates[0]
+    parent = _one_atom("P 63/m m c", (5.0, 5.0, 30.0, 90, 90, 120), (0.0, 0.0, 0.0))
+    child = sc.magnetic_supercell(parent, candidate, nuclear_group="magnetic").phase
+    cell = (9.884901617191963, 4.93719651827122, 30.04740004007654,
+            94.71254953098945, 80.6, 119.9648393565776)
+    path = _edit(_write(child, tmp_path / "c.cif"),
+                 **{f"_cell_{'length' if n in 'abc' else 'angle'}_{n}": repr(v)
+                    for n, v in zip(CELL_NAMES, cell, strict=True)})
+    back, _ = _read(path)
+    assert _values(back.cell) == pytest.approx(cell, abs=1e-9)
+    assert [s.value for s in back.parent_cell.strain] == pytest.approx(
+        [0.00100247, -0.00096244], abs=1e-8)
 
 
 # ---------------------------------------------------------------------------
