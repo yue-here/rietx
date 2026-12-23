@@ -239,8 +239,8 @@ def test_the_parents_sample_broadening_reaches_the_child(k, index):
         assert (c_.value, c_.min, c_.max, c_.unit) == (p_.value, p_.min,
                                                        p_.max, p_.unit)
         # which parameters move is the plan's call, as for every other
-        # number the builder restates
-        assert c_.vary is False
+        # number the builder restates (left to it: None, WP-2341)
+        assert c_.vary is None
     assert child.particle_radius_um == 3.0
     y_parent = _pattern_with_moments_at_zero(parent)
     y_child = _pattern_with_moments_at_zero(child)
@@ -907,7 +907,7 @@ def _lattice_cosets_before_1826(basis):
     """``lattice_cosets`` as it stood before #1826, verbatim but for the raise.
 
     Kept here only as the oracle of the test below: the library no longer has
-    this float key (rounded to 1/720) or its half-width-8 limit, and D94 asks
+    this float key (rounded to 1/720) or its half-width-8 limit, and #1826 asks
     that every list it returned come back element for element and in order.
     """
     from rietx.crystallography.magnetic import supercell
@@ -932,7 +932,7 @@ def _lattice_cosets_before_1826(basis):
 
 
 def test_the_cosets_are_the_ones_and_the_order_built_before_1826():
-    """Every list the old search returned comes back identical, in order (D94).
+    """Every list the old search returned comes back identical, in order.
 
     The coset order decides which entry represents each child orbit, so the
     child atoms' coordinates and labels: a reordering moves no atom and no
@@ -1011,9 +1011,9 @@ def test_a_hundredfold_cell_is_listed_without_a_search_of_the_cube():
 
 
 def test_a_child_axis_off_the_parent_lattice_is_refused_before_any_work():
-    """½a, b, 40c is not a supercell of any parent: ½a is no lattice vector (D104).
+    """½a, b, 40c is not a supercell of any parent: ½a is no lattice vector.
 
-    Before D104 ``lattice_cosets`` refused it as "not a sublattice of the
+    Before the #1937 follow-up ``lattice_cosets`` refused it as "not a sublattice of the
     parent's integer lattice", and only because the walk ran out; ½a, b, 2c,
     which the walk does reach, built a one-atom child on ``'magnetic'``
     (``test_a_child_lattice_outside_the_parents_is_refused``).  The refusal now
@@ -1045,7 +1045,7 @@ def test_a_child_axis_off_the_parent_lattice_is_refused_before_any_work():
     assert len(cosets) == len(classes) == 40
 
 
-# ------------------------------------------- fractional P: every class, once (D104)
+# ------------------------------------------- fractional P: every class, once
 #: The parents' lattice translations, written here, not read from the builder.
 I_CENTRING = ((0, 0, 0), (0.5, 0.5, 0.5))
 C_CENTRING = ((0, 0, 0), (0.5, 0.5, 0.0))
@@ -1128,9 +1128,9 @@ def _shifted(xyz, centrings):
 
 @pytest.mark.parametrize("xyz", [(0.1234, 0.2718, 0.3141), (0.1234, 0.2718, 0.8141)])
 def test_a_centred_parents_primitive_child_does_not_depend_on_where_the_orbit_wraps(xyz):
-    """I 1 with a, 2b, (a+b+c)/2: |det P| = 1, two classes of ℤ³ (D104).
+    """I 1 with a, 2b, (a+b+c)/2: |det P| = 1, two classes of ℤ³.
 
-    Before D104 ``lattice_cosets`` listed one of them, and the atom's I image,
+    Before the #1937 follow-up ``lattice_cosets`` listed one of them, and the atom's I image,
     wrapped into [0, 1) by ``expand_positions``, either supplied the other
     class or landed on the atom itself, depending on z: at z = 0.3141 the list
     held one site twice and missed one, and the build was refused late as "the
@@ -1156,7 +1156,7 @@ def test_a_c_parents_four_layer_cell_holds_every_layer():
 
 
 def test_a_child_lattice_outside_the_parents_is_refused():
-    """½a, b, 2c on P 1 built a one-atom child on ``'magnetic'`` (D104).
+    """½a, b, 2c on P 1 built a one-atom child on ``'magnetic'``.
 
     ½a is not a lattice vector of a primitive parent, so the cell is not a
     supercell: the child put an atom at o + a/2, where the parent has none, and
@@ -1172,7 +1172,7 @@ def test_a_child_lattice_outside_the_parents_is_refused():
     ("2a,b,c;0,0,0", "I 1", I_CENTRING),
     ("a+b,-a+b,2c;0,0,0", "C 1", C_CENTRING)])
 def test_control_an_integer_p_on_a_centred_parent(transform, group, centrings):
-    """Positive arm: an integer P was right before D104 and stays right."""
+    """Positive arm: an integer P was right before the #1937 follow-up and stays right."""
     for xyz in [(0.1234, 0.2718, 0.3141), (0.6234, 0.7718, 0.8141)]:
         assert _same_set(_built_identity(transform, group, xyz),
                          _expected_child(_shifted(xyz, centrings), transform))
@@ -1183,7 +1183,7 @@ def test_control_an_integer_p_on_a_centred_parent(transform, group, centrings):
     ("a,46b,1/2a+1/2b+1/2c;0,0,0", "I 1", I_CENTRING, 46)])
 def test_a_centred_parents_primitive_child_past_the_walk_builds(transform, group,
                                                                 centrings, atoms):
-    """18 or more cells long, a centred parent's primitive child builds (D104).
+    """18 or more cells long, a centred parent's primitive child builds.
 
     The C cell was refused by ``lattice_cosets`` (the walk could not find |det P|
     classes); the I cell got a list and was refused at the orbit partition.
@@ -1202,7 +1202,7 @@ def test_a_centred_parents_primitive_child_past_the_walk_builds(transform, group
 
 
 def test_a_near_split_site_in_a_long_fractional_cell_is_refused_not_thinned():
-    """Two images of a split site 0.003 apart in parent z are two atoms (D104, round 1 of #1983).
+    """Two images of a split site 0.003 apart in parent z are two atoms (round 1 of #1983).
 
     ``C m m m`` with Fe at (0.1234, 0.2718, 0.0015): the site has 16 images in
     the conventional cell, and |det P| = 20 for ``1/2a-1/2b,1/2a+1/2b,40c``, so
@@ -1224,11 +1224,11 @@ def test_a_near_split_site_in_a_long_fractional_cell_is_refused_not_thinned():
     "2/3a+1/3b+1/3c,-1/3a+1/3b+1/3c,-a-2b+c;0,0,0",
     "2/3a+1/3b+1/3c,-1/3a+1/3b+1/3c,-2a-4b+2c;0,0,0"])
 def test_an_obverse_rhombohedral_parents_child_holds_every_atom(transform):
-    """R 3 (obverse, hexagonal axes) with a child on two primitive R vectors (D104).
+    """R 3 (obverse, hexagonal axes) with a child on two primitive R vectors.
 
     Two columns are rhombohedral lattice vectors (⅔, ⅓, ⅓) and (−⅓, ⅓, ⅓), so
     ℤ³ falls into 3·|det P| classes modulo the child lattice; none of the R
-    cells the cosets1937chk check built was right before D104.  The orbit is
+    cells the cosets1937chk check built was right before the #1937 follow-up.  The orbit is
     R 3's nine images (three rotations, each with the two centring
     translations), which ``expand_positions`` lists and this test does not
     exercise.
@@ -1243,7 +1243,7 @@ def test_an_obverse_rhombohedral_parents_child_holds_every_atom(transform):
 
 
 def _lattice_cosets_before_d104(basis):
-    """``lattice_cosets`` as it stood before D104, verbatim but for the messages.
+    """``lattice_cosets`` as it stood before the #1937 follow-up, verbatim but for the messages.
 
     The oracle of the equivalence test below: the walk stopped at |det P|
     classes and the completion was counted against |det P|.
@@ -1295,7 +1295,7 @@ def _lattice_cosets_before_d104(basis):
 
 
 def _child_positions_before_d104(parent_phase, basis, shift, cosets):
-    """``_child_positions`` as it stood before D104, verbatim: no deduplication."""
+    """``_child_positions`` as it stood before the #1937 follow-up, verbatim: no deduplication."""
     from rietx.crystallography.magnetic import supercell
     from rietx.crystallography.symmetry import expand_positions, resolve_group
 
@@ -1396,10 +1396,10 @@ def _child_positions_extra_cosets_first(parent_phase, basis, shift, cosets,
 
 
 def test_every_cell_built_before_d104_builds_identically(monkeypatch):
-    """D104 changes no cell that built before it: atoms, labels, moments, site_map, index, scale.
+    """The #1937 follow-up changes no cell that built before it: atoms, labels, moments, site_map, index, scale.
 
     The before arm runs :func:`magnetic_supercell` with ``lattice_cosets`` and
-    ``_child_positions`` as they stood before D104 (verbatim, above); the
+    ``_child_positions`` as they stood before the #1937 follow-up (verbatim, above); the
     rest of the builder changed only in its index and scale, which read |det P|
     now and read the old list's length, which was |det P|, before.  Every
     call that built before must build to the same statement, field for field

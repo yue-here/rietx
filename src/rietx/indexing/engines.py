@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from numbers import Integral
 
@@ -635,6 +635,10 @@ class EngineResult:
     search_complete: dict[str, bool] = field(default_factory=dict)
     stats: dict[str, float] = field(default_factory=dict)
     diagnostics: list[Diagnostic] = field(default_factory=list)
+    #: how many leading ``candidates`` an earlier pass over the same systems
+    #: returned: the inlier retry puts the first pass's list ahead of its own,
+    #: and each pass ranked its own
+    n_first_pass: int = 0
 
     @property
     def complete(self) -> bool:
@@ -2305,7 +2309,9 @@ def shared_unit_advice(diag: Diagnostic, share: float,
 def incomplete_diagnostic(engine: str, systems: Sequence[str],
                           seconds: float,
                           capped: Sequence[str] = (),
-                          stopped: Sequence[str] = ()) -> Diagnostic:
+                          stopped: Sequence[str] = (), *,
+                          unentered: Mapping[str, Sequence[str]] | None = None
+                          ) -> Diagnostic:
     """``INDEX_SEARCH_INCOMPLETE`` — a searched domain was not exhausted.
 
     Its whole content is that a *negative* result from these systems is not
@@ -2320,6 +2326,13 @@ def incomplete_diagnostic(engine: str, systems: Sequence[str],
     which is the run's ``total_budget_seconds`` ceiling or the caller's own
     stop, so a larger ``budget_seconds`` changes nothing there either.  The
     engines file each unit by what was true when it returned.
+
+    ``unentered`` maps a stopped system to the centrings its unit never
+    entered (``trial_error``'s ``reached.<centring>`` stats at 0.0, #1586):
+    a unit runs its centrings in order and is cut in the last one it entered,
+    so a cell with one of these cannot be among its candidates, whatever the
+    cause.  The message names them per system (#2242's follow-up); an engine
+    that does not search centrings one at a time passes none.
     """
     parts = []
     if systems:
@@ -2346,9 +2359,18 @@ def incomplete_diagnostic(engine: str, systems: Sequence[str],
         advice.append(f"Raise total_budget_seconds, or narrow the search on "
                       f"{', '.join(stopped)}. INDEX_BUDGET_EXHAUSTED names what "
                       "the ceiling left.")
+    unentered = unentered or {}
+    never = "".join(
+        f" On {system} it never entered "
+        + (f"centring {left[0]}, so a cell with that centring"
+           if len(left) == 1 else
+           f"centrings {', '.join(left)}, so a cell with one of them")
+        + " cannot be among its candidates."
+        for system in everything for left in [list(unentered.get(system, ()))]
+        if left)
     return Diagnostic(
         level="warning", code="INDEX_SEARCH_INCOMPLETE",
-        message=f"The {engine} search {' and '.join(parts)}.",
+        message=f"The {engine} search {' and '.join(parts)}.{never}",
         where=everything,
         suggestion=(" ".join(advice) + " Cost grows with the metric degrees "
                     f"of freedom ({dof})."))
@@ -2356,10 +2378,13 @@ def incomplete_diagnostic(engine: str, systems: Sequence[str],
 
 def candidates_truncated_diagnostic(n_merged: int, n_reported: int,
                                     pool_capped: Sequence[str] = (),
-                                    pool: int = 0) -> Diagnostic:
+                                    pool: int = 0, *,
+                                    unreported_firsts: Sequence[
+                                        tuple[str, bool]] = (),
+                                    ) -> Diagnostic:
     """``INDEX_CANDIDATES_TRUNCATED`` — what the reported list left out.
 
-    Two clauses, and they are different kinds of statement.  The **merge**
+    Three clauses.  The **merge**
     truncation is exact: consensus ranked ``n_merged`` distinct lattices and
     reports the first ``n_reported``, so the difference is a count.  The
     **pool** clause is a flag, not a count: a unit that returned a full
@@ -2371,6 +2396,19 @@ def candidates_truncated_diagnostic(n_merged: int, n_reported: int,
     a direct multi-system engine call truncates one pooled harvest and names
     every system it searched, because attributing the cut to one of them would
     be a guess.
+
+    The **first-cell** clause (WP-2112) names each ``engine:system`` unit whose
+    own rank 1 is not in the reported list, as ``unreported_firsts`` pairs of
+    label and "found by that engine alone", one pair a unit.  ``where`` holds
+    the union of both clauses' labels, pool-capped units first, each unit once.
+    The count
+    cannot say this,
+    because corroboration sorts every cell one engine found below every cell
+    two found (:func:`corroborated`): a list filled by corroborated cells cuts
+    a whole tier, and the tier is where an engine's lone first choice sits.  It
+    names and does not seat: a seat would outrank the corroboration key, and on
+    the indexing acceptance lists and bethanechol none of the 72 cells it would
+    have seated was a published lattice (WP-2112's handover).
 
     Info, not a warning.  A bounded reported list is the design (a whole-pattern
     validation is priced per candidate), and this exists because a cap that
@@ -2389,10 +2427,26 @@ def candidates_truncated_diagnostic(n_merged: int, n_reported: int,
         parts.append(f"{', '.join(pool_capped)} returned a full pool of "
                      f"{pool}, so more may have been found there than were "
                      "handed to the merge.")
+    alone = [label for label, sole in unreported_firsts if sole]
+    shared = [label for label, sole in unreported_firsts if not sole]
+    if alone:
+        parts.append(
+            f"The first cell of {', '.join(alone)} was found by that engine "
+            "alone and is not in the list." if len(alone) == 1 else
+            f"The first cells of {', '.join(alone)} were each found by their "
+            "engine alone and are not in the list.")
+    if shared:
+        parts.append(
+            f"The first cell of {', '.join(shared)}, found by another engine "
+            "too, is not in the list." if len(shared) == 1 else
+            f"The first cells of {', '.join(shared)}, each found by another "
+            "engine too, are not in the list.")
+    where = list(pool_capped)
+    where += [label for label, _sole in unreported_firsts if label not in where]
     return Diagnostic(
         level="info", code="INDEX_CANDIDATES_TRUNCATED",
         message=" ".join(parts) if parts else "Nothing was truncated.",
-        where=list(pool_capped),
+        where=where,
         suggestion=("Raise max_candidates to report more of the ranking. It "
                     "also raises the per-unit pool."))
 

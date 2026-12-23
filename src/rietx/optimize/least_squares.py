@@ -1901,7 +1901,8 @@ def _site_df2(table: ParameterTable, c: int, reach: list[str],
     U^ij, Biso and occupancy.  Each enters the pattern through |F_N|² alone,
     so only the intensity scalar moves.  ``grads`` is
     :meth:`CompiledModel.structural_f2_grads` at this θ, ``({j: ∂/∂xyz},
-    {j: ∂/∂U}, {j: ∂/∂B}, {j: ∂/∂occ})``.  The column's ∂|F|² is the sum over
+    {j: ∂/∂U}, {j: ∂/∂B}, {j: ∂/∂occ})``, with a leading emission-line axis,
+    which this keeps, where the phase's lines each have an |F|² (WP-2416).  The column's ∂|F|² is the sum over
     the site rows it moves of each row's gradient weighted by ∂p_q/∂θ_c,
     ``lj_cols[c]``, column c of the table's
     :meth:`~ParameterTable.local_jacobian` at θ as a dense vector (one
@@ -1931,9 +1932,9 @@ def _site_df2(table: ParameterTable, c: int, reach: list[str],
         elif name == "occ":
             g = g_occ[j]
         elif name in ("x", "y", "z"):
-            g = g_xyz[j][:, "xyz".index(name)]
+            g = g_xyz[j][..., "xyz".index(name)]
         else:
-            g = g_u[j][:, U_NAMES.index(name)]
+            g = g_u[j][..., U_NAMES.index(name)]
         term = w * g
         df2 = term if df2 is None else df2 + term
     return df2
@@ -1961,7 +1962,7 @@ def _site_columns(model: CompiledModel, bases: DerivativeBases,
     out = [np.zeros(model.n_points) if df2 is None else None for df2 in df2s]
     if not live:
         return out
-    block = np.stack([df2s[k] for k in live], axis=1)
+    block = np.stack([df2s[k] for k in live], axis=-1)
     dint = model.site_intensity_grad(ip, block, values)
     pp = bases.planes[ip]
     lay = pp.layout
@@ -2375,7 +2376,7 @@ def _instrument_equation_column(model: CompiledModel, bases: DerivativeBases,
             _require_basis(pp.d_pos, path, "position")
             terms.append((coef, pp.d_pos))
         parts.append((lay, terms))
-    return _accumulate(len(model.tt), parts)
+    return _accumulate(model.n_points, parts)
 
 
 def _tail_equation_column(model: CompiledModel, bases: DerivativeBases,
@@ -2423,7 +2424,7 @@ def _tail_equation_column(model: CompiledModel, bases: DerivativeBases,
             _require_basis(pp.d_tail, path, "tail extent")
             terms.append((coef, pp.d_tail))
         parts.append((lay, terms))
-    return _accumulate(len(model.tt), parts)
+    return _accumulate(model.n_points, parts)
 
 
 def _axial_column(model: CompiledModel, bases: DerivativeBases,
@@ -3617,12 +3618,38 @@ def strain_cone_inequalities(model: CompiledModel, table: ParameterTable,
       from the isotropic limit S = ε²·[M²], which is strictly inside the cone,
       so this is the pathological case and not the normal one; when it does
       happen the existing ``STEPHENS_STRAIN_NOT_POSITIVE`` guard still fires on
-      the result, which is the honest outcome.
+      the result, which is the honest outcome.  The runner moves a caller's
+      start that lies outside onto the isotropic ray before an LM stage
+      solves (:func:`strain_cone_outside`), so a block reaches this skip only
+      when the move could not be made.
     """
+    return [block for block in _strain_cone_blocks(model, table)
+            if not block.violated(x0).any()]
+
+
+def strain_cone_outside(model: CompiledModel, table: ParameterTable,
+                        x0: np.ndarray) -> list[str]:
+    """The Stephens blocks, as ``phases.i.microstrain``, whose rows
+    :func:`strain_cone_inequalities` would drop at ``x0``: a block the table
+    frees, starting outside its cone on the stage's reflections.
+
+    The drop's own test (:meth:`~.lm.LinearInequality.violated`), so a block
+    named here is exactly one the LM driver would fit with no cone, and a
+    block on the cone's face is not named (WP-2018 C12).
+    """
+    return [block.label for block in _strain_cone_blocks(model, table)
+            if block.violated(x0).any()]
+
+
+def _strain_cone_blocks(model: CompiledModel, table: ParameterTable
+                        ) -> list["lm_mod.LinearInequality"]:
+    """Every phase's σ²(M) ≥ 0 rows that something free reaches, built
+    whatever the start (:func:`strain_cone_inequalities`)."""
     from . import lm as lm_mod
 
     free = table.free_paths
-    if not free:
+    # no phase with a Stephens block: nothing to build, and C stays sparse
+    if not free or all(cp.strain_monomials is None for cp in model.phases):
         return []
     C, d = table.constraint_block()
     C = C.toarray()
@@ -3641,11 +3668,8 @@ def strain_cone_inequalities(model: CompiledModel, table: ParameterTable,
             continue
         # Λ(hkl) = √σ²(M): the residual is not differentiable on the
         # cone's face, so a step stops short of it (WP-2317)
-        block = lm_mod.LinearInequality(T=T, c=c, label=f"phases.{ip}.microstrain",
-                                        interior=True)
-        if block.violated(x0).any():
-            continue
-        out.append(block)
+        out.append(lm_mod.LinearInequality(T=T, c=c, label=f"phases.{ip}.microstrain",
+                                           interior=True))
     return out
 
 

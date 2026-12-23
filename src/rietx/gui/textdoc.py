@@ -63,23 +63,8 @@ compares a typed number against the **rendered** current value rather than
 against the stored one, so re-applying an untouched document is a no-op and only
 digits a human actually typed reach the model.
 
-**The plan block follows the Refine choice** (WP-2389).  ``ui["refine"]`` in
-``project.json`` is the action bar's choice, Together or Staged.  On Staged the
-block is the plan, as above.  On Together it is ``plan none`` with the stored
-plan below it as comments, so the document shows that no plan runs and loses
-nothing.  Either way the stored plan is the project's, and turning it off never
-edits it::
-
-    # Together refines every @ parameter in one fit. Uncomment the plan to run it.
-    plan none
-    # plan mccusker_default
-    # stage scale_bkg   free phases.*.scale, instrument.background.*
-
-A ``plan`` line naming a plan turns it on and ``plan none`` turns it off, the
-last one written deciding, so uncommenting the lines is enough.  A full document
-with no plan line and no stage turns it off too, since commenting the block out
-is how a person says so.  A document that states no ``mode`` either is a
-fragment, and a fragment has no opinion.
+**The plan block is the plan Run plan runs**, always live (WP-2341).  Refine
+ticked never reads it.
 
 What deliberately does not survive a re-render: **the user's own comments.**  The
 document is regenerated from state on every read, and the only way to keep a
@@ -125,25 +110,10 @@ FORMAT_VERSION = "1"
 #: document is a lossy view and ``changes`` is what makes that safe.
 VALUE_DIGITS = 12
 
-#: ``ProjectDoc.ui``'s key for the action bar's Refine choice, and its two
-#: values (WP-2389).  The page writes it through ``POST /api/project`` as it
-#: writes any ``ui`` key; this module reads it because the plan block states it.
-#: A project with no key is on Staged, which is what a first Refine runs.
-REFINE_KEY = "refine"
-
 #: The word a phase header writes its method after, where that is not its
 #: structure: ``phase 0 "x"  intensities pawley`` (WP-2393).  Rendered and
 #: checked, never applied, like the name before it.
 INTENSITIES_WORD = "intensities"
-TICKED, STAGED = "ticked", "staged"
-#: The first one's word on screen, held equal to ``gui/src/lib/refine.ts``'s.
-TICKED_WORD = "Together"
-
-#: The line above a plan that is switched off.  It stays a comment when the
-#: lines under ``plan none`` are uncommented.
-_PLAN_OFF_NOTE = (f"# {TICKED_WORD} refines every @ parameter in one fit. "
-                  "Uncomment the plan to run it.")
-
 #: A stage line's trailing ``<key> <number>`` pairs: every :class:`StageSpec`
 #: field except the two the line already carries positionally
 #: (``stage <name>  free <globs>``).  **Derived, not listed** — the previous
@@ -302,8 +272,9 @@ class ParsedDocument:
     support: float | None = None
     support_set: bool = False
     #: the ``closing`` line's value (WP-2002, the sixth round's Q1 and Q2), and
-    #: whether it appeared, for the same reason: ``none`` is a value
-    closing: float | None = None
+    #: whether it appeared, for the same reason: ``none`` is a value, and so
+    #: is ``auto`` (the fit's table decides, #1854), which an absent line means
+    closing: float | str | None = None
     closing_set: bool = False
     #: the ``shift`` line's value (WP-2317 R6), and whether it appeared, for
     #: the same reason: ``none`` (stop on the solver's ftol) is a value
@@ -328,8 +299,6 @@ class Delta:
     vary: dict[str, bool] = field(default_factory=dict)
     settings: dict[str, Any] = field(default_factory=dict)
     plan: dict[str, Any] | None = None
-    #: the Refine choice the document now states, when it is not the project's
-    refine: str | None = None
     #: peak index (as displayed at render time) → the typed 2θ / flag list;
     #: applied through the same editor the panel's drag and chips call
     peak_moves: dict[int, float] = field(default_factory=dict)
@@ -337,12 +306,11 @@ class Delta:
 
     def is_empty(self) -> bool:
         return not (self.values or self.vary or self.settings or self.plan
-                    or self.refine or self.peak_moves or self.peak_flags)
+                    or self.peak_moves or self.peak_flags)
 
     def as_dict(self) -> dict:
         return {"values": dict(self.values), "vary": dict(self.vary),
                 "settings": dict(self.settings), "plan": self.plan,
-                "refine": self.refine,
                 "peak_moves": dict(self.peak_moves),
                 "peak_flags": {k: list(v) for k, v in self.peak_flags.items()}}
 
@@ -505,14 +473,9 @@ def _render_peaks(project) -> list[str]:
     return lines
 
 
-def refine_choice(doc: ProjectDoc) -> str:
-    """The action bar's Refine choice, :data:`TICKED` or :data:`STAGED`."""
-    return TICKED if doc.ui.get(REFINE_KEY) == TICKED else STAGED
-
-
 def _plan_of(doc: ProjectDoc, geometry: str | None,
              mode: Mode | None = None) -> PlanSpec:
-    """The plan a Staged Refine runs: the project's, or the default one that
+    """The plan Run plan runs: the project's, or the default one that
     ``fit`` falls back to where the project names none.
 
     ``mode`` is the one a name is resolved under
@@ -527,15 +490,7 @@ def _plan_of(doc: ProjectDoc, geometry: str | None,
 
 def _render_plan(doc: ProjectDoc, geometry: str | None = None,
                  mode: Mode | None = None) -> list[str]:
-    """The plan block, as comments under ``plan none`` while no plan will run."""
-    lines = _plan_lines(doc, geometry, mode)
-    if refine_choice(doc) == STAGED:
-        return lines
-    return [_PLAN_OFF_NOTE, "plan none", *(f"# {line}" for line in lines)]
-
-
-def _plan_lines(doc: ProjectDoc, geometry: str | None,
-                mode: Mode | None) -> list[str]:
+    """The plan block."""
     spec = _plan_of(doc, geometry, mode)
     name = spec.preset_name(mode or doc.mode, geometry)
     head = f"plan {name or 'custom'}"
@@ -568,10 +523,11 @@ def _plan_lines(doc: ProjectDoc, geometry: str | None,
     # rendered always, for ``tolerance``'s reason: it decides what the run
     # costs and how close its answer is to the converged peak tails
     closing = ("none" if spec.closing_window_tol is None
+               else "auto" if spec.closing_window_tol == "auto"
                else _fmt(spec.closing_window_tol))
     lines.append(f"closing {closing}".ljust(34)
-                 + "# closing_window_tol: the closing stage's windows "
-                   "('none' = no closing stage)")
+                 + "# closing_window_tol ('auto' = the fit's table decides, "
+                   "'none' = no closing stage)")
     # shown only away from its default, like ``support``, so every stored
     # document renders byte for byte as before (WP-2317 R6)
     if spec.shift_over_esd_tol != PlanSpec().shift_over_esd_tol:
@@ -610,7 +566,7 @@ def _render_block(header: str, prefix: str, all_rows, phase) -> list[str]:
     value_width = max((len(_fmt(row.value)) for row in rows), default=8)
     lines = [header]
     for row, local in zip(rows, locals_):
-        mark = "@" if row.vary else " "
+        mark = "@" if row.free else " "
         body = f"  {local.ljust(path_width)} {mark} {_fmt(row.value).rjust(value_width)}"
         annotations = _render_annotations(row)
         line = f"{body}  {annotations}" if annotations else body
@@ -885,12 +841,15 @@ def parse(text: str) -> ParsedDocument:
             try:
                 # the schema's own check, the ``support`` line's rule
                 doc.closing = (None if value == "none" else
+                               "auto" if value == "auto" else
                                check_closing_window_tol(
                                    value if number is None else number))
             except ValueError:
                 fail(n, "closing takes one number between 0 and 1 — the "
                         "fraction of each peak's area the closing stage's "
-                        "windows may drop — or 'none' for no closing stage",
+                        "windows may drop — 'auto' to let the fit's table "
+                        "decide (1e-3 where it frees a magnetic width), or "
+                        "'none' for no closing stage",
                      raw, "closing")
             else:
                 doc.closing_set = True
@@ -1145,22 +1104,13 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
     preset name that changed wins nothing — it is refused, because silently
     discarding the stage lines the user is looking at is the worse failure.
 
-    Whether the block is on at all is the Refine choice (module docstring), and
-    it is read beside the plan: ``plan none`` over edited stages keeps the edit
-    and runs none of it.
     """
     current = _plan_of(doc, geometry, mode)
     current_name = current.preset_name(mode, geometry)
     named = parsed.plan_name
-    if named is None and not parsed.stages:
-        choice = None if parsed.mode is None else TICKED
-    else:
-        choice = TICKED if named == "none" else STAGED
-    if choice is not None and choice != refine_choice(doc):
-        delta.refine = choice
     name_changed = named is not None and named not in (
-        current_name, "custom", "none")
-    if named and named not in PLAN_PRESETS and named not in ("custom", "none"):
+        current_name, "custom")
+    if named and named not in PLAN_PRESETS and named != "custom":
         fail(_plan_line(parsed), f"unknown plan preset {named!r}; available: "
                                  f"{', '.join(sorted(PLAN_PRESETS))}", "plan")
         return
@@ -1288,7 +1238,7 @@ def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
                      row.path, row.text)
             else:
                 delta.values[row.path] = value
-        if row.vary != live.vary:
+        if row.vary != live.free:
             if row.vary and not live.refinable:
                 fail(row.line, f"{row.path} cannot be freed: {live.held_because}",
                      row.path, row.text)
@@ -1320,7 +1270,7 @@ def _glob_row(row: Row, rows: dict, delta: Delta, fail) -> None:
              row.path, row.text)
         return
     for path in eligible:
-        if rows[path].vary != row.vary:
+        if rows[path].free != row.vary:
             delta.vary[path] = row.vary
 
 
@@ -1395,8 +1345,10 @@ _ANNOTATION_REASONS = {
               "this channel)",
     "mode-fixed": "mode-fixed follows how the phase's intensities are fitted; switch "
                   "the phase to Rietveld, or change 'mode' where that holds it",
-    "held": "held is a declaration you made with ref.hold(); ref.unhold() "
-            "takes it back, and until then no plan's glob frees it",
+    "held": "held is the refine setting vary=False (ref.hold() or "
+            "ref.set_vary(path, False)), or a floating origin's fix; the @ "
+            "marker or ref.set_vary(path, None) replaces the setting, and "
+            "ref.unhold() releases an origin",
     "esd": "an esd is a result of a fit, not an input to one",
 }
 
@@ -1473,8 +1425,11 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
             ref.set_values(dict(delta.values))
             out.append(f"ref.set_values({dict(delta.values)!r})")
         for path, flag in delta.vary.items():
-            hits = ref.set_vary(path, flag)
-            out.append(f"ref.set_vary({path!r}, {flag!r})  # {len(hits)} path(s)")
+            # an unticked row returns to the plan (WP-2341, interim until the
+            # document spells the three settings)
+            setting = True if flag else None
+            hits = ref.set_vary(path, setting)
+            out.append(f"ref.set_vary({path!r}, {setting!r})  # {len(hits)} path(s)")
         return out
 
     if delta.values or delta.vary:
@@ -1503,9 +1458,6 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
                                   geometry=geometry):
             calls.append("p.doc.plan = rx.PlanSpec(…"
                          f"{len(project.doc.plan.stages)} stage(s))")
-    if delta.refine is not None:
-        project.doc.ui[REFINE_KEY] = delta.refine
-        calls.append(f"p.doc.ui[{REFINE_KEY!r}] = {delta.refine!r}")
     settings = delta.settings
     if "mode" in settings:
         project.doc.mode = settings["mode"]
@@ -1518,7 +1470,7 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
         regions = [tuple(r) for r in settings["excluded_regions"]]
         project.set_excluded_regions(regions)
         calls.append(f"p.set_excluded_regions({regions!r})")
-    if settings or delta.plan is not None or delta.refine is not None:
+    if settings or delta.plan is not None:
         project.save()  # settings persist on the verb, not on a Save button
     calls.extend(_apply_peaks(project, delta, peak_editor))
     return calls

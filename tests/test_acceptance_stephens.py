@@ -471,6 +471,37 @@ def test_constrained_solver_keeps_brucite_inside_the_cone():
 
 
 @pytest.mark.slow
+def test_an_outside_start_under_lm_moves_onto_the_ray_and_stays_in_the_cone():
+    """WP-2018 C12 on real data (Q7b, ruled by the maintainer 2026-11-17).
+
+    The caller hands in the 800 ppm ray with s004 negated, 12 of 43
+    reflections outside the cone.  Before the move the LM driver dropped the
+    cone rows at that start in each strain stage and the fit ended with 19 of
+    43 outside, the guard its only sign (WP-2018 § C12).  Now the stage that
+    frees the block puts it on the ray at the plan's 800 ppm, records the
+    caller's values, and the answer ends inside the cone.
+    """
+    from rietx.crystallography.stephens import S_NAMES
+    from rietx.strategy.staged import STEPHENS_CONE_TOL
+
+    phase = brucite_phase(textured=True)
+    s = list(StephensStrain.isotropic(800.0, phase.cell, vary=False).values())
+    s[S_NAMES.index("s004")] *= -1.0
+    phase.microstrain = StephensStrain.from_values(s)
+    ref, result = _fit_with_solver("brucite", phase, _plan(texture=True, stephens=True),
+                                   "brucite_outside_lm", solver="lm")
+    moved = [st for st in result.stages if st.strain_start_moved]
+    assert [st.name for st in moved] == ["sample_broadening"]
+    assert sorted(moved[0].strain_start_moved) == [
+        f"phases.0.microstrain.dof.{k}" for k in range(4)]
+    sigma2 = _sigma2_of(ref)
+    out = sigma2 < -STEPHENS_CONE_TOL * np.max(np.abs(sigma2))
+    assert not out.any(), f"{int(out.sum())} reflections left the cone"
+    assert not [d for d in result.diagnostics
+                if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
+
+
+@pytest.mark.slow
 @pytest.mark.xdist_group("stephens-brucite")
 def test_unconstrained_solver_leaves_the_cone_on_the_same_data(brucite_aniso_trf):
     """The control for the test above: same data, same plan, default driver.

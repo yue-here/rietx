@@ -456,6 +456,44 @@ def _state_toy_torsion():
     return model, table, {}
 
 
+def _state_toy_linear():
+    """A structure-level linear restraint across two phases (WP-1942).
+
+    One row Σ cₖ·pₖ over both phases' scales and one phase's cell edge: its
+    numpy Jacobian is the constant coefficient row chained through C (the cubic
+    cell ties b and c to a, so the edge's column carries one term), the traced
+    backends differentiate the python-float-times-value sum, and the fd row
+    differences the residual.  Every scale and cell free.
+    """
+    from rietx.schemas.common import Parameter as P
+    from rietx.schemas.pattern import PatternData
+    from rietx.schemas.structure import Atom, Cell, LinearRestraint, Phase, Structure
+
+    def fcc(name, species, a, scale):
+        return Phase(name=name, space_group="F m -3 m",
+                     cell=Cell(a=P(value=a, vary=True), b=P(value=a), c=P(value=a),
+                               alpha=P(value=90.0), beta=P(value=90.0),
+                               gamma=P(value=90.0)),
+                     scale=P(value=scale, vary=True, min=0.0),
+                     atoms=[Atom(label=species, species=species, x=P(value=0.0),
+                                 y=P(value=0.0), z=P(value=0.0))])
+
+    structure = Structure(
+        phases=[fcc("cu", "Cu", 3.615, 1e-3), fcc("ni", "Ni", 3.524, 6e-4)],
+        restraints=[LinearRestraint(
+            terms=[("phases.0.scale", 2.0), ("phases.1.scale", -3.0),
+                   ("phases.1.cell.a", 0.25)],
+            target=0.5, sigma=0.01, weight=2.0)])
+    ins = Instrument.debye_scherrer(wavelength=1.5406)
+    tt = np.arange(40.0, 80.0, 0.1)
+    pattern = PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
+    table = ParameterTable(structure, ins)
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths))
+    assert model.restraints is not None and model.restraints.n_rows == 1
+    return model, table, {}
+
+
 def _state_families_variable():
     """A **named variable** carrying the columns instead of a model path (WP-1119).
 
@@ -1541,6 +1579,43 @@ def _state_site_cross_atom():
     return model, table, {}
 
 
+def _state_line_dispersion():
+    """A Kβ line with an |F|² of its own beside the Kα doublet's (WP-2416).
+
+    The new derivative path: every intensity column takes the |F|² and the
+    ∂|F|² of its own emission line, so a column that reads line 0's on every
+    line is wrong on Kβ alone.  Zincite is polar, so the f″ half of ⟨|F|²⟩ is
+    live, and Zn's f′ moves by 6 % of Z between the lines.  Extinction and a
+    March factor are on, since both chain through the line's own |F|².
+    """
+    from rietx.crystallography.dispersion import dispersion
+    from rietx.schemas.structure import PreferredOrientation, Structure
+    from tests.test_line_dispersion import KA1, KB, P, instrument, zincite
+
+    assert dispersion("Zn", KB) != dispersion("Zn", KA1)
+    phase = zincite(preferred_orientation=PreferredOrientation(
+        axis=(0, 0, 1), r=P(value=0.8)))
+    phase.extinction = P(value=2.0, min=0.0)
+    structure, ins = Structure(phases=[phase]), instrument()
+    tt = np.arange(28.0, 60.0, 0.03)
+    rng = np.random.default_rng(2416)
+    pattern = PatternData(two_theta=tt.tolist(),
+                          intensity=(50.0 + 10.0 * rng.random(len(tt))).tolist())
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for glob in ("phases.0.scale", "phases.0.cell.a", "phases.0.cell.c",
+                 "phases.0.atoms.*.biso", "phases.0.atoms.1.occ",
+                 "phases.0.atoms.*.dof.*", "phases.0.extinction",
+                 "phases.0.preferred_orientation.r", "phases.0.lor_size",
+                 "instrument.source.lines.2.weight"):
+        assert table.set_vary([glob], True), glob
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    assert model.phases[0].line_sites is not None
+    return model, table, {}
+
+
 def _state_distortion_modes():
     """WP-1419: a child refined on its mode amplitudes, the coordinates derived.
 
@@ -1864,6 +1939,7 @@ CONFIGS = {"families": _state_families,
            "distortion_modes": _state_distortion_modes,
            "site_scalars": _state_site_scalars,
            "site_cross_atom": _state_site_cross_atom,
+           "line_dispersion": _state_line_dispersion,
            "texture": _state_texture,
            "bodies": _state_bodies,
            "bodies_site": _state_bodies_site,
@@ -1883,6 +1959,7 @@ CONFIGS = {"families": _state_families,
            "toy_body": _state_toy_body,
            "toy_planarity": _state_toy_planarity,
            "toy_torsion": _state_toy_torsion,
+           "toy_linear": _state_toy_linear,
            "capillary_offsets": _state_capillary_offsets,
            "extra_components": _state_extra_components,
            "extra_components_tied": _state_extra_components_tied,
@@ -1931,6 +2008,7 @@ CONFIG_PARAMS = [
     _config("centroid_origin"),
     _config("toy_body"),
     _config("toy_planarity"),
+    _config("toy_linear"),
     _config("toy_torsion"),
     _config("capillary_offsets"),
     _config("extra_components"),
@@ -1947,6 +2025,7 @@ CONFIG_PARAMS = [
     _config("distortion_modes"),
     _config("site_scalars"),
     _config("site_cross_atom"),
+    _config("line_dispersion"),
     _config("bodies_site"),
     _config("bodies_zmatrix"),
     # the state imports test_parent_cell's LaMnO₃ child, whose candidate search

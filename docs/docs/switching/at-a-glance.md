@@ -44,7 +44,7 @@ The [roadmap](roadmap.md) lists the rest of time of flight among the work fenced
 | Extinction | Sabine extinction | TOPAS 6, on [calculated patterns](validation.md#calculated-patterns-against-topas-6) | [Parameter map](../reference/parameters.md) |
 | Texture | March–Dollase and spherical harmonics | spherical harmonics against [GSAS-II](validation.md#spherical-harmonic-texture-against-gsas-ii) | [Parameter map](../reference/parameters.md) |
 | Phase fractions | weight fractions with esds | the weighed compositions of the IUCr [round robin](validation.md#against-a-certificate-or-a-weighed-composition), and TOPAS on [LaB6 and cBN](validation.md#lab6-and-cbn-against-topas) | [Finding each phase's weight fraction](../guides/qpa.md), [about correlations and esds](../concepts/correlations.md) |
-| Files from other programs | TOPAS `.inp`, FullProf `.pcr` and GSAS `.EXP` read in with their refine flags, and GSAS-II `.gpx` read in | the free set GSAS states in `FAP.EXP`, [rebuilt exactly](validation.md#fluorapatite-against-gsas) | [Opening another program's refinement](../guides/foreign.md), [names in other programs](../reference/foreign-names.md) |
+| Files from other programs | TOPAS `.inp`, FullProf `.pcr`, GSAS `.EXP` and GSAS-II `.gpx` read in, each file's refine flags kept on `model.stated` | the free set GSAS states in `FAP.EXP`, [rebuilt exactly](validation.md#fluorapatite-against-gsas) | [Opening another program's refinement](../guides/foreign.md), [names in other programs](../reference/foreign-names.md) |
 
 Magnetic structures are in development.
 The pattern rietx calculates for a magnetic phase matches TOPAS 6's on one [calculated pattern](validation.md#calculated-patterns-against-topas-6).

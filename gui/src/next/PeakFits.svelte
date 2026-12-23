@@ -110,7 +110,7 @@
     ctx.clearRect(0, 0, W, H);
     const style = getComputedStyle(cv);
     const c = curveColors((n) => style.getPropertyValue(n));
-    const muted = style.getPropertyValue("--muted").trim() || "#888";
+    const muted = style.getPropertyValue("--muted").trim();
     const tt = g.two_theta, lo = tt[0], hi = tt[tt.length - 1];
     const L = 8, R = 8, T = 24, STRIP = 44, AXIS = 18, B = STRIP + AXIS;
     const ph = H - T - B, pw = W - L - R;

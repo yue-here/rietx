@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   EVENT_CAP, LINE_CAP, LINE_KINDS, clock, copyText, entries, eventLine, foldSummary, makeLine,
-  pieces, pushLine, serverScript, sessionScript, sharedSay, stageScript, structureScript, type Line,
+  pieces, planScript, pushLine, serverScript, sessionScript, sharedSay, stageScript, structureScript, type Line,
   type LineKind,
 } from "./console";
 
@@ -70,6 +70,14 @@ describe("the runnable forms", () => {
     expect(script).toContain(`model_validate_json(${JSON.stringify(JSON.stringify(stage))})`);
     expect(structureScript({ phases: [] })).toBe(
       'ref.edit(structure=rx.Structure.model_validate_json("{\\"phases\\":[]}"))');
+  });
+
+  it("carry the plan Refine ticked ran, and its one stage where nothing was ticked", () => {
+    const plan = { stages: [{ name: "scale_bkg", turn_on: ["vars.s"] }] };
+    expect(planScript(plan)).toBe(
+      `p.fit(plan=rx.PlanSpec.model_validate_json(${JSON.stringify(JSON.stringify(plan))}))`);
+    expect(planScript(plan, false)).toMatch(/, staged=False\)$/);
+    expect(planScript(undefined)).toBe(stageScript({ name: "cycle", turn_on: [] }));
   });
 
   it("repeat a server's echo only on a bound receiver with nothing elided", () => {

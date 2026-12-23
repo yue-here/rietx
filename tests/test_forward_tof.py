@@ -810,3 +810,30 @@ def test_the_compiled_bank_counts_its_sigma_rule_over_its_own_window():
                             tof_limits=(float(x[0]), float(x[len(x) // 2])))
     assert cut.sigma_rule.n_nonpositive_excluded == 1
     assert len(cut.tof) == len(x) // 2 + 1 - 1
+
+
+def test_a_phase_with_its_own_operation_list_is_generated_from_the_list():
+    """A bank reads a phase's symmetry through ``resolve_group``, as
+    ``compile_model`` and the site orbits do (tof1548 hostile review,
+    should-fix 12).  The group is the child of Ba₂FeSbSe₅'s S3(a,b)
+    superstructure (``test_operator_list_phase.S3_CHILD_OPS``), whose
+    bracketed label no symbol generates: generating from the label refused
+    it as an unknown symbol, and the operation list's (½,0,0) translation
+    makes every odd h absent."""
+    ops = ["x,y,z", "x+1/2,y,z", "x,-y+1/2,z", "x+1/2,-y+1/2,z"]
+    P_ = lambda v: Parameter(value=float(v))  # noqa: E731
+    st = Structure(phases=[Phase(
+        name="child", space_group="Pm [unnamed in 2a,b,a+c]",
+        symmetry_operations=ops,
+        cell=Cell(a=P_(10.0), b=P_(6.0), c=P_(7.0), alpha=P_(90.0),
+                  beta=P_(90.0), gamma=P_(90.0)),
+        atoms=[Atom(label="Si1", species="Si", x=P_(0.11), y=P_(0.13),
+                    z=P_(0.17), occ=P_(1.0), biso=P_(0.5))],
+        scale=P_(1.0))])
+    m = compile_tof_model(st, bank(), blank_pattern())
+    hkl = np.asarray(m.phases[0].reflections.hkl)
+    assert len(hkl) > 100
+    assert np.all(hkl[:, 0] % 2 == 0)
+    # odd k is present, so the absence above is the translation's and not an
+    # empty corner of the list
+    assert np.any(hkl[:, 1] % 2 == 1)
