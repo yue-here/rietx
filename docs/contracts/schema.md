@@ -1192,6 +1192,25 @@ consumer that switched exhaustively on the background's ``kind`` now has a
 case it has never seen. Nothing existing changes meaning, and an older build
 refuses a document carrying the new kind.
 
+Also in 0.64 (#1576, WP-2018 question 6, ruled by Mike 2026-11-18):
+``MomentAngleTest.flat_rotation``, on a passing round the flat-rotation check
+of each three-DOF site its angles move that has a flat axis
+(``FlatRotationCheck``: ``site``, ``axis``, ``sin_psi``, ``overlap``,
+``angles``, ``fired``). Additive and defaulted to ``None``, the 0.25 → 0.26
+rule: ``None`` on a round that failed, on a joint fit and in a result written
+before the field. An older build refuses a result carrying the key.
+
+Also in 0.64 (issue #193, T-5, the joint fit over time-of-flight banks):
+``PatternResult.tof`` added (µs), and ``PatternResult.two_theta``
+becomes optional, defaulting to ``None`` rather than to ``[]``, as (a) above
+did for ``RefinementResult``: a joint fit now takes banks, so a pattern's
+abscissa is written on its own axis, and a validator refuses a pattern
+carrying both.  ``PatternResult.axis``/``.axis_unit``/``.x()`` mirror
+``RefinementResult``'s, and ``RefinementResult.for_pattern`` hands each
+slice its own abscissa.  A consumer reading ``pattern.two_theta``
+unconditionally now has a ``None`` case, on a bank.  No
+constant-wavelength number moves.
+
 Also in 0.64 (WP-2140, the maintainer's ruling of 2026-12-11): an
 ``Atom.label`` in a ``Phase`` holds only ASCII letters, digits and ``_``, and
 at least one character that is not a digit. The set of legal ``Phase``
@@ -1215,6 +1234,12 @@ same types (``delta_bic_raw_n``, ``n_effective``).  ``gain`` itself now
 means the gain the candidate's bounds let it reach, so a saved number does
 not compare with 1.14.0's.  An older build refuses a document carrying
 either new key.
+
+Also in 0.64 (WP-2344): ``DataSupport.shells``, the measured reflections cut
+into equal-count shells of d, each a ``DataSupportShell`` carrying its d limits
+(``d_res_low``, ``d_res_high``), its reflection count and its share of the
+Altomare count.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an
+older build refuses a result carrying the key.
 
 Also in 0.64 (WP-2317, R6's record): ``StageResult.shift_over_esd``, the
 largest shift over its esd in the last undamped step the shift test read,

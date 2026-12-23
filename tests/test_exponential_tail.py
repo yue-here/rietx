@@ -789,8 +789,9 @@ def test_foreign_profile_writers_refuse_a_tail(tmp_path):
 
 @pytest.mark.parametrize("which", ["prm", "instprm"])
 def test_gsas_instrument_writers_say_the_tail_was_not_written(which):
-    """The GSAS writers keep the widths and say what they left out; the tail
-    is named there, and only when one is declared."""
+    """The GSAS writers keep the widths and name a declared tail as left out.
+    With no tail this instrument loses nothing, so no row is written (WP-2006
+    Ruling 9)."""
     from rietx.io.instrument_profile import from_instrument, from_instrument_gsas2
     write, code = ((from_instrument, "GSAS_PRM_FIELD_NOT_WRITTEN") if which == "prm"
                    else (from_instrument_gsas2, "GSAS2_INSTPRM_FIELD_NOT_WRITTEN"))
@@ -800,8 +801,9 @@ def test_gsas_instrument_writers_say_the_tail_was_not_written(which):
             ins.peak_equations = [_equation("tail_extent", "m0", m0=-0.2)]
         diagnostics = []
         write(ins, diagnostics=diagnostics)
-        (row,) = [d for d in diagnostics if d.code == code]
-        assert ("peak tail" in row.message) is tail
+        rows = [d.message for d in diagnostics if d.code == code]
+        assert len(rows) == (1 if tail else 0), rows
+        assert all("peak tail" in message for message in rows)
 
 
 def test_a_saved_profile_keeps_the_tail_frozen(tmp_path):
@@ -1000,7 +1002,7 @@ def test_the_observation_interval_is_two_tailed_fwhm():
     entries = _reflection_peaks(model, v)
     assert len(entries) >= 4
     pos0 = np.asarray(lines[0][0])
-    for lo, hi, peaks in entries:
+    for lo, hi, peaks, _d in entries:
         k = int(np.argmin(np.abs(pos0 - peaks[0][0])))
         edges = []
         for (pos, w1, w2, _i), m in zip(lines, tails, strict=True):

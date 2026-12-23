@@ -99,6 +99,22 @@ def test_tie_equal_ties_each_pattern_to_its_own_source(pair):
     assert _rows(ref)["pattern.0.phases.0.atoms.1.biso"].tie is None
 
 
+def test_a_tie_after_a_joint_pawley_fit_is_accepted_and_held_through_the_next(pair):
+    """#2484's joint case: the tie is judged by the table, never the last
+    fit's mode, and a joint Pawley fit neither moves nor reports the pair."""
+    paths = ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
+    ref = _ref()
+    ref.fit(pair, mode="pawley", plan=_cheap_joint_plan(), telemetry=False)
+    assert ref.tie_equal(paths) == paths[1:]
+    start = [_rows(ref)[p].value for p in paths]
+    result = ref.fit(pair, mode="pawley", plan=_plan(), telemetry=False)
+    assert [_rows(ref)[p].value for p in paths] == start
+    assert not set(paths) & {p.path for p in result.parameters}
+    fitted = ref.fit(pair, plan=_plan(), telemetry=False)
+    got = {p.path: p.value for p in fitted.parameters}
+    assert got[paths[0]] == got[paths[1]] != start[0]
+
+
 @pytest.mark.parametrize(("target", "source", "fragment"), [
     ("phases.0.atoms.1.biso", "pattern.1.phases.0.atoms.0.biso", "one pattern's row"),
     ("pattern.0.phases.0.atoms.1.biso", "pattern.1.phases.0.atoms.0.biso", "different patterns"),
