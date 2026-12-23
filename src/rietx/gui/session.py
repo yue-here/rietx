@@ -67,6 +67,7 @@ from ..crystallography.neutron import b_coh
 from ..crystallography.scattering import normalize_species
 from ..help import help_registry as _help_registry
 from ..history.events import EventStream
+from ..history.tree import INSTRUMENT_FILE_NOTE, STRUCTURE_FILE_NOTE, FilesRead
 from ..io.readers import read_pattern
 from ..optimize.cancel import CancelToken, RefinementCancelled
 from ..optimize.least_squares import DEFAULT_SOLVER
@@ -714,8 +715,8 @@ class GuiSession:
                 "model or a typed cell — or null for a pattern-only project, "
                 "whose phase you find by indexing it",
                 where=["structure"])
-        read = StructureRead()
-        structure = _as_structure(body.get("structure"), self.uploads, read=read)
+        files = ModelFiles()
+        structure = _as_structure(body.get("structure"), self.uploads, files=files)
         if _is_typed_cell(body.get("structure")) and body.get("mode") in (
                 None, "rietveld"):
             raise GuiError(
@@ -726,7 +727,7 @@ class GuiSession:
         instrument = _as_instrument(_with_file_optics(
             body.get("instrument"), lambda: read_pattern(
                 pattern, **(body.get("reader_options") or {})).metadata),
-            self.uploads)
+            self.uploads, files)
         kw: dict[str, Any] = {}
         for key in ("mode", "two_theta_limits", "excluded_regions",
                     "reader_options", "ui"):
@@ -748,7 +749,7 @@ class GuiSession:
         try:
             project = Project.create(path, pattern=pattern, structure=structure,
                                      instrument=instrument, backend=self.backend,
-                                     solver=self.solver, _read=read.said(), **kw)
+                                     solver=self.solver, _read=files.read, **kw)
         except (FileExistsError, FileNotFoundError, ValueError, KeyError) as exc:
             raise GuiError(str(exc), code="PROJECT_ERROR") from None
         self._adopt(project, self._hold(Path(project.path)))
@@ -886,11 +887,8 @@ class GuiSession:
             # them being the panel's.
             "data_diagnostics": _viewed(p.data_diagnostics),
             "history_diagnostics": _viewed(p.history_diagnostics),
-            # and the structure file's, kept on the step that read it: the
-            # project holds no copy of the CIF to ask again
-            "structure_diagnostics": _viewed(
-                p.refinement.history.structure_diagnostics()
-                if p.refinement.history is not None else []),
+            # and the CIF's and the instrument file's, off the step that read each
+            "file_diagnostics": _viewed(p.refinement.history.file_diagnostics()),
             # `rietx gui --scratch`'s source, so the File menu can say that
             # Show in Finder shows the copy and not the project named on the
             # command line (WP-2378); null for a project opened as itself
@@ -2442,9 +2440,9 @@ class GuiSession:
         # ``Refinement.edit`` reads its restraints from; so their indices are
         # checked there, after the carry, and a removed restrained atom's
         # restraint is dropped as the python verb drops it (WP-2140)
-        read = StructureRead()
+        files = ModelFiles()
         structure = _as_structure(_need(body, "structure"), self.uploads,
-                                  context=EDIT_CANDIDATE, read=read)
+                                  context=EDIT_CANDIDATE, files=files)
         if typed and p.doc.mode == "rietveld":
             structure = method_mod.marked(structure, "pawley")
         refused = (None if p.doc.mode == "rietveld"
@@ -2453,7 +2451,7 @@ class GuiSession:
             raise GuiError(refused, where=["mode"])
         node = self._edit(structure=structure,
                           label=body.get("label") or "structure edited",
-                          read=read.said())
+                          read=files.read)
         self._plan_follows(p, was)
         return {"node_id": node, **self.structure()}
 
@@ -2617,8 +2615,9 @@ class GuiSession:
         """
         self._require_idle()
         p = self._need_project()
+        files = ModelFiles()
         instrument = _as_instrument(_with_file_optics(
-            _need(body, "instrument"), lambda: p.data.metadata), self.uploads)
+            _need(body, "instrument"), lambda: p.data.metadata), self.uploads, files)
         label = body.get("label") or "instrument edited"
         arms = _register_arms(p.refinement, instrument)
         #: what the two ``set_vary`` calls changed, on the last run of ``apply``
@@ -2626,7 +2625,7 @@ class GuiSession:
 
         def apply(ref) -> str | None:
             if arms is None:  # no table: the edit's own refusal says why
-                return _edit_on(ref, instrument=instrument, label=label)
+                return _edit_on(ref, instrument=instrument, label=label, read=files.read)
             release, free, fix, _, tableless, hold, _ = arms
             changed["freed"], changed["fixed"] = [], []
             try:
@@ -2634,7 +2633,7 @@ class GuiSession:
                 # old model with none it waits for the edit (finding 5)
                 if release and not tableless:
                     ref.unhold(release)
-                node = _edit_on(ref, instrument=instrument, label=label)
+                node = _edit_on(ref, instrument=instrument, label=label, read=files.read)
                 if release and tableless:
                     ref.unhold(release)
                     node = ref._head_id
@@ -2751,7 +2750,7 @@ class GuiSession:
 
     def _edit(self, *, structure: Structure | None = None,
               instrument: Instrument | None = None, label: str = "",
-              read: tuple[str, list] | None = None) -> str | None:
+              read: FilesRead | None = None) -> str | None:
         """The one funnel every whole-model edit goes through.
 
         The gate that used to live here is now in ``Refinement.edit`` itself
@@ -7230,7 +7229,7 @@ def _warned(apply: Callable[[], Any]) -> tuple[Any, list[str]]:
 
 def _edit_on(refinement, *, structure: Structure | None = None,
              instrument: Instrument | None = None, label: str = "",
-             read: tuple[str, list] | None = None) -> str | None:
+             read: FilesRead | None = None) -> str | None:
     """``Refinement.edit`` with its refusal addressed (see ``GuiSession._edit``)."""
     try:
         return refinement.edit(structure=structure, instrument=instrument,
@@ -7903,31 +7902,24 @@ def _typed_cell_structure(payload: dict) -> Structure:
                            name=name or "phase")
 
 
-class StructureRead:
-    """What reading a request's structure files said: names, and diagnostics."""
+class ModelFiles:
+    """The structure and instrument files one request read, for the step it makes."""
 
     def __init__(self) -> None:
-        self.names: list[str] = []
-        self.diagnostics: list = []
+        self.read: FilesRead = {}
 
-    def add(self, name: str, notes: list) -> None:
-        self.names.append(name)
-        self.diagnostics.extend(notes)
-
-    def shift(self, start: int, phases: int) -> None:
-        """Move the rows from ``start`` on to a file's place in a joined list."""
+    def add(self, note: str, name: str, said: list, phases: int = 0) -> None:
+        """Take one file's reader's list; ``phases`` is how many stand before its own."""
+        names, rows = self.read.get(note, ("", []))
         if phases:
-            self.diagnostics[start:] = [
-                d.model_copy(update={"where": [
-                    re.sub(r"^phases\.(\d+)", lambda m: f"phases.{int(m[1]) + phases}", w)
-                    for w in d.where]}) for d in self.diagnostics[start:]]
-
-    def said(self) -> tuple[str, list] | None:
-        return (", ".join(self.names), self.diagnostics) if self.names else None
+            said = [d.model_copy(update={"where": [
+                re.sub(r"^phases\.(\d+)", lambda m: f"phases.{int(m[1]) + phases}", w)
+                for w in d.where]}) for d in said]
+        self.read[note] = (f"{names}, {name}" if names else name, rows + said)
 
 
 def _as_structure(payload, uploads=None, context=None,
-                  read: StructureRead | None = None) -> Structure:
+                  files: ModelFiles | None = None) -> Structure:
     """A :class:`Structure` from ``None``, an inline dict, a typed cell, a CIF,
     an upload, or a list of those.
 
@@ -7968,14 +7960,11 @@ def _as_structure(payload, uploads=None, context=None,
                 # two unnamed cells would both be "phase"; a number from the
                 # joined list keeps them apart, in the CIF reader's phase_N form
                 item = {**item, "name": f"phase_{len(phases) + 1}"}
-            start = len(read.diagnostics) if read is not None else 0
-            got = _structure_form(item, uploads, read=read).phases
-            if read is not None:
-                read.shift(start, len(phases))
-            phases.extend(got)
+            phases.extend(_structure_form(item, uploads, files=files,
+                                          before=len(phases)).phases)
         structure = Structure(phases=phases)
     else:
-        structure = _structure_form(payload, uploads, context, read)
+        structure = _structure_form(payload, uploads, context, files)
     unknown = unknown_species(structure)
     if unknown:
         named = ", ".join(f"{u['label']} ({u['species']})" for u in unknown)
@@ -7990,7 +7979,7 @@ def _as_structure(payload, uploads=None, context=None,
 
 
 def _structure_form(payload, uploads=None, context=None,
-                    read: StructureRead | None = None) -> Structure:
+                    files: ModelFiles | None = None, before: int = 0) -> Structure:
     """One non-list ``structure`` form read as a :class:`Structure`, unchecked.
 
     :func:`_as_structure` is the boundary and runs the species check; this is
@@ -8024,9 +8013,10 @@ def _structure_form(payload, uploads=None, context=None,
             structure = structure_from_cif(
                 path, aniso=bool(payload.get("aniso", False)),
                 phase_name=payload.get("phase_name"), diagnostics=notes)
-            if read is not None:
-                read.add(Path(path).name if staged is None else staged.filename,
-                         notes if staged is None else scrubbed(notes, staged))
+            if files is not None:
+                files.add(STRUCTURE_FILE_NOTE,
+                          Path(path).name if staged is None else staged.filename,
+                          notes if staged is None else scrubbed(notes, staged), before)
         except (OSError, ValueError, RuntimeError) as exc:
             name = path if staged is None else staged.filename
             message = str(exc) if staged is None else scrub(str(exc), staged)
@@ -8055,7 +8045,8 @@ def _with_file_optics(spec: Any, metadata: Callable[[], dict | None]) -> Any:
     return {**spec, "kbeta": kbeta_from_metadata(found)}
 
 
-def _as_instrument(payload, uploads=None) -> Instrument:
+def _as_instrument(payload, uploads=None,
+                   files: ModelFiles | None = None) -> Instrument:
     """An :class:`Instrument` from an inline dict, a preset spec, or an upload.
 
     The preset form is what the import wizard sends: a geometry and an anode
@@ -8075,7 +8066,11 @@ def _as_instrument(payload, uploads=None) -> Instrument:
                            where=["instrument.upload"])
         try:
             staged = uploads.get(str(payload["upload"]), "instrument")
-            return load_instrument_profile(staged.path)
+            notes: list = []
+            instrument = load_instrument_profile(staged.path, diagnostics=notes)
+            if files is not None:
+                files.add(INSTRUMENT_FILE_NOTE, staged.filename, scrubbed(notes, staged))
+            return instrument
         except UploadRefused as exc:
             raise GuiError(str(exc), code=exc.code, status=exc.status,
                            where=["instrument.upload"]) from None

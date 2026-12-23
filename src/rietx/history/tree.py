@@ -8,6 +8,7 @@ over a dict.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -58,8 +59,46 @@ HEAD = "head"
 #: ``run_stage`` call made: the id of the call's first step (WP-2398).  Nothing
 #: else in a step says it.
 CALL_NOTE = "call"
-#: The mark on a step whose structure was read from a file, holding its name.
+#: The marks on a step whose structure or instrument was read from a file, each
+#: holding the file's name.  The step's diagnostics are what the reader said.
 STRUCTURE_FILE_NOTE = "structure_file"
+INSTRUMENT_FILE_NOTE = "instrument_file"
+#: The files one step read: for each of the two marks, a name and the reader's list.
+FilesRead = dict[str, tuple[str, list[Diagnostic]]]
+
+_PHASE_PATH = re.compile(r"^phases\.(\d+)")
+
+
+def _rows_now(rows: list[Diagnostic], then, now) -> list[Diagnostic]:
+    """``rows`` with each path at its phase's present index, by phase name.
+
+    A renamed phase stands where it stood.  A row whose phases have all been
+    removed is dropped.
+    """
+    was, names = [p.name for p in then.phases], [p.name for p in now.phases]
+    if was == names:
+        return list(rows)
+
+    def index_now(i: int) -> int | None:
+        if i < len(names) and (names[i] == was[i] or (
+                names[i] not in was and was[i] not in names)):
+            return i
+        return names.index(was[i]) if was[i] in names else None
+
+    out = []
+    for d in rows:
+        where = []
+        for path in d.where:
+            m = _PHASE_PATH.match(path)
+            i = index_now(int(m[1])) if m else None
+            if m is None:
+                where.append(path)
+            elif i is not None:
+                where.append(f"phases.{i}{path[m.end():]}")
+        if where or not d.where:
+            out.append(d.model_copy(update={"where": where}))
+    return out
+
 
 def _utcnow() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -551,10 +590,7 @@ class RefinementTree:
         """Commit a step.  ``notes`` replaces the marks a new step gets here,
         for one made elsewhere that brings its own."""
         if notes is None:
-            notes = dict(self._marks)
-            if self._in_call:
-                self._call = self._call or self._next_id()
-                notes[CALL_NOTE] = self._call
+            notes = self._new_notes()
         node = HistoryNode(
             schema_version=SCHEMA_VERSION,
             id=self._next_id(),
@@ -573,33 +609,52 @@ class RefinementTree:
         self.refs[HEAD] = node.id  # committing advances HEAD, as in git
         return node
 
-    def read_from(self, read: tuple[str, list] | None) -> dict[str, Any]:
-        """:meth:`add`'s arguments for a step whose structure a file gave.
+    def _new_notes(self) -> dict[str, str]:
+        """The marks a step made here gets."""
+        notes = dict(self._marks)
+        if self._in_call:
+            self._call = self._call or self._next_id()
+            notes[CALL_NOTE] = self._call
+        return notes
 
-        ``read`` is the file's name and what its reader repaired or assumed.
-        The name goes in the step's notes and the list in its diagnostics, two
-        fields every node already has, so nothing stored changes shape.
+    def _read_from(self, read: FilesRead | None) -> dict[str, Any]:
+        """:meth:`add`'s arguments for a step whose model came from files.
+
+        A file's name goes in the step's notes and what its reader said in the
+        step's diagnostics.  Every step already has both fields, so nothing
+        stored changes shape.
         """
-        if read is None:
+        if not read:
             return {}
-        name, diagnostics = read
-        return {"diagnostics": diagnostics,
-                "notes": {**self._marks, STRUCTURE_FILE_NOTE: name}}
+        return {"diagnostics": [d for _, said in read.values() for d in said],
+                "notes": {**self._new_notes(),
+                          **{note: name for note, (name, _) in read.items()}}}
 
-    def structure_diagnostics(self) -> list:
-        """What the reader said of the file the working structure came from.
+    def file_diagnostics(self) -> list[Diagnostic]:
+        """What the readers of the working model's files repaired or assumed.
 
-        The nearest step at or above the head that read a structure file, along
-        first parents: a later file replaces an earlier one's list, and a step
-        back past the file takes its list away.
+        The project keeps no copy of a CIF or an instrument file, so the step
+        that read one keeps its reader's list.  For each of the two this is the
+        nearest such step at or above the head, along first parents: a later
+        file replaces an earlier one's list, and a step back past the file
+        takes its list away.  A row about a phase follows that phase to its
+        present place, and goes when the phase does.
         """
-        at = self.head
-        while at is not None:
-            node = self.nodes[at]
-            if STRUCTURE_FILE_NOTE in node.notes:
-                return list(node.diagnostics)
-            at = node.parents[0] if node.parents else None
-        return []
+        out: list[Diagnostic] = []
+        wanted = [STRUCTURE_FILE_NOTE, INSTRUMENT_FILE_NOTE]
+        head = self.nodes.get(self.head or "")
+        node = head
+        while node is not None and wanted:
+            for note in [w for w in wanted if w in node.notes]:
+                wanted.remove(note)
+                rows = [d for d in node.diagnostics
+                        if any(w.startswith("instrument") for w in d.where)
+                        == (note == INSTRUMENT_FILE_NOTE)]
+                if note == STRUCTURE_FILE_NOTE:
+                    rows = _rows_now(rows, node.state.structure, head.state.structure)
+                out.extend(rows)
+            node = self.nodes.get(node.parents[0]) if node.parents else None
+        return out
 
     def annotate(self, node_id: str, *, label: str | None = None,
                  scores: dict[str, float] | None = None,

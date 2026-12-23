@@ -1,20 +1,13 @@
 <script lang="ts">
-  /** A file's warnings at the place it was imported, one short line each. */
+  /** What a file's reader changed, at the place the file is chosen: one short
+   *  line each (`lib/readnotes.ts`), whose term opens the explanation. */
   import Help from "../Help.svelte";
-  import type { HelpCorpus } from "../lib/help";
-  import { shortNotes, type ReadNote } from "../lib/readnotes";
+  import type { NoteLine } from "../lib/readnotes";
 
-  let { notes, corpus = null, structure = null }: {
-    notes: readonly ReadNote[] | null | undefined;
-    corpus?: HelpCorpus | null;
-    /** the structure the notes' paths index, for an atom's label */
-    structure?: any;
-  } = $props();
-
-  const lines = $derived(shortNotes(notes, corpus, structure));
+  let { lines }: { lines: NoteLine[] } = $props();
 </script>
 
-{#each lines as line, i (i)}
+{#each lines as line (line.code)}
   <p class={line.level === "error" ? "bad" : "warn"}><Help for="diagnostics:{line.code}">{line.text}</Help></p>
 {/each}
 

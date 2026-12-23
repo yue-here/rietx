@@ -435,8 +435,9 @@ def preview_instrument(upload: Upload) -> dict:
     """Read a staged instrument-profile file — frozen, as the loader returns it."""
     from ..io.instrument_profile import load_instrument_profile
 
+    notes: list = []
     try:
-        instrument = load_instrument_profile(upload.path)
+        instrument = load_instrument_profile(upload.path, diagnostics=notes)
     except (ValueError, OSError, KeyError) as exc:
         raise UploadRefused(
             f"{upload.filename} is not a rietx instrument profile: "
@@ -444,6 +445,7 @@ def preview_instrument(upload: Upload) -> dict:
     return {**upload.as_dict(),
             "instrument": instrument.model_dump(mode="json"),
             "summary": instrument_summary(instrument),
+            "diagnostics": [d.model_dump(mode="json") for d in scrubbed(notes, upload)],
             # not a caveat, the loader's contract: a calibration is data, and a
             # fresh background is attached because the old one described another
             # measurement (io.instrument_profile)

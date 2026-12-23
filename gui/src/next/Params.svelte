@@ -1,6 +1,4 @@
 <script lang="ts">
-  import ReadNotes from "../panels/ReadNotes.svelte";
-  import { notesAt, shortNotes } from "../lib/readnotes";
   import { untrack } from "svelte";
 
   /**
@@ -148,8 +146,6 @@
    *  moved head triggers clears `error`, and an apply that lands its first
    *  call and fails its second moves the head (gui/CLAUDE.md, WP-1014). */
   let refusal = $state("");
-  /** the last CIF read here, its reader's notes shown until put away */
-  let cifRead = $state<any>(null);
   let loading = $state(false);
   /** user-closed sections and groups; everything starts open, and nothing
    *  closes itself (first review: a section never folds itself) */
@@ -1145,8 +1141,6 @@
       const preview = await api.uploadFile("cif", file);
       await api.patchStructure({ upload: preview.upload }, `structure from ${file.name}`);
       say("call", `ref.edit(structure=structure_from_cif(${JSON.stringify(file.name)}))`, null);
-      cifRead = notesAt().atImport && !notesAt().inReport && shortNotes(preview.diagnostics, corpus).length
-        ? preview : null;
       refusal = "";
       await landed();
     } catch (exc) {
@@ -2580,14 +2574,6 @@
   </header>
 
   {#if error || refusal}<p class="bad">{refusal || error}</p>{/if}
-  {#if cifRead}
-    <div class="cifread">
-      <div><p class="muted">Reading {cifRead.filename}</p>
-        <ReadNotes notes={cifRead.diagnostics} {corpus} structure={cifRead.structure} /></div>
-      <button class="ib" aria-label="Put these notes away" title="Put these notes away"
-        onclick={() => (cifRead = null)}>×</button>
-    </div>
-  {/if}
 
   <div class="scroller" bind:this={scroller} onscroll={scrolled} style:--inkw="{inkWidth + 1}ch">
     {#if structure && !(structure.phases ?? []).length && rows.length}
@@ -2899,17 +2885,6 @@
 
   .pad {
     padding: 10px;
-  }
-
-  .cifread {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    padding: 4px 12px 8px;
-  }
-
-  .cifread p {
-    margin: 0;
   }
 
   .bad {

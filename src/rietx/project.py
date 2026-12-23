@@ -43,7 +43,7 @@ from ._nearmiss import check_choice
 from ._writer import ProjectInUseError
 from .backend.api import check_backend
 from .history.store import fingerprint, holds_a_log
-from .history.tree import RefinementTree
+from .history.tree import FilesRead, RefinementTree
 from .io.formats.base import ScanNotChosen
 from .io.formats.gsas import _first_bank_number
 from .io.readers import identify_format, read_pattern, reader_options_for
@@ -151,7 +151,7 @@ class Project:
                reader_options: dict[str, Any] | None = None,
                ui: dict[str, Any] | None = None,
                backend: str = "numpy", solver: str = DEFAULT_SOLVER,
-               _read: "tuple[str, list[Diagnostic]] | None" = None) -> "Project":
+               _read: "FilesRead | None" = None) -> "Project":
         """Create a project directory around a pattern file and a model.
 
         ``pattern`` is a **path**, not a :class:`PatternData`: a project's
@@ -253,7 +253,7 @@ class Project:
         # hand-assembled: that is what a plain ``Refinement.fit`` records, µR
         # resolution included, and a project must not record something else.
         tree.add(parents=[], action=NodeAction(kind="root"), state=ref.snapshot(),
-                 **tree.read_from(_read))
+                 **tree._read_from(_read))
         ref.checkout("head")  # point the working tree at it (and persist the ref)
 
         (root / LIVE_DIR).mkdir(exist_ok=True)

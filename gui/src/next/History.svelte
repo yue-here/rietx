@@ -25,7 +25,6 @@
    *   writes anything, so neither echoes.
    */
   import Facts from "../Facts.svelte";
-  import { notesAt } from "../lib/readnotes";
   import { tick } from "svelte";
   import { api } from "../api";
   import type { LineKind } from "./console";
@@ -424,7 +423,7 @@
     <p class="mono call">{n.api_call}</p>
     {#if passVerdict(n)}<p class="muted">{passVerdict(n)}.</p>{/if}
     {#if n.label}<p>Note: {n.label}</p>{/if}
-    {#each notesAt().inReport || !n.notes?.structure_file ? n.diagnostics : [] as d, i (i)}
+    {#each n.diagnostics as d, i (i)}
       <p class="dg"><span class="code" data-level={d.level}>{d.code}</span> {d.message}{#if d.where?.length}{" "}<span
         class="mono muted">{d.where.slice(0, 3).join(" ")}{d.where.length > 3 ? " …" : ""}</span>{/if}</p>
     {:else}
