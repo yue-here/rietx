@@ -877,59 +877,54 @@ def test_an_expression_on_an_internal_is_refused_by_name():
         ref.parameters()
 
 
-def _body_arm_globs(monkeypatch, ref, pattern):
-    """The globs ``rigid_body_misfit`` hands the body arm, read by stopping at
-    the first ``_fit`` it makes."""
-    from rietx.report import body_misfit
-
-    seen = []
-
-    class Stop(Exception):
-        pass
-
-    def spy(ref_, structure, data, globs, max_iter, **kw):
-        seen.append(list(globs))
-        raise Stop
-
-    monkeypatch.setattr(body_misfit, "_fit", spy)
-    with pytest.raises(Stop):
-        body_misfit.rigid_body_misfit(ref, pattern)
-    return seen[0]
+class _BodyArm(Exception):
+    """Carries the body arm's result out of the check, before the released arm."""
 
 
-def test_the_misfit_body_arm_frees_the_internals_the_fit_refined(monkeypatch):
-    """M30 (R8, ruled by Yue 2026-12-15): the body arm's globs gain each
-    internal a stage of the caller's fit freed, read off ``StageResult.freed``.
-    The model's ``vary`` flag does not say what was refined, so an internal the
-    model marks ``vary`` and the fit held stays fixed in the arm (positive arm
-    ``zmatrix.3.r``, refined; negative ``zmatrix.4.r``, marked, held)."""
+def _body_arm(ref, pattern):
+    """The rows the misfit check's body arm refined, from its own result."""
+    def stop(_body, arm, result):
+        raise _BodyArm(arm, result)
+
+    with pytest.raises(_BodyArm) as caught:
+        ref.check_rigid_bodies(pattern, on_arm=stop)
+    arm, result = caught.value.args
+    assert arm == "body"
+    return {p.path for p in result.parameters if p.vary}
+
+
+def test_the_misfit_body_arm_frees_the_internals_the_fit_refined():
+    """M30 (R8, ruled by Yue 2026-12-15): the body arm frees each internal the
+    caller's fit refined and no other.  ``zmatrix.4.r`` is set to refine after
+    the fit, the one way a row can read ``vary=True`` with no fit behind it
+    (WP-2341), and stays where it stood."""
     s = zbody_structure()
-    s.phases[0].rigid_bodies[0].zmatrix[3].r.vary = True
-    s.phases[0].rigid_bodies[0].zmatrix[4].r.vary = True
     pattern = synthesize(s)
     ref = Refinement(s, INS, history=False)
     ref.fit(pattern, plan=RefinementPlan(stages=[Stage(
         "scale", ["phases.*.scale", f"{B0}.zmatrix.3.r"], max_iter=3)]))
-    globs = _body_arm_globs(monkeypatch, ref, pattern)
-    assert f"{B0}.zmatrix.3.r" in globs and f"{B0}.zmatrix.4.r" not in globs
+    ref.set_vary(f"{B0}.zmatrix.4.r", True)
+    refined = _body_arm(ref, pattern)
+    assert f"{B0}.zmatrix.3.r" in refined and f"{B0}.zmatrix.4.r" not in refined
 
 
-def test_the_misfit_body_arm_frees_a_torsion_only_where_the_fit_did(monkeypatch):
-    """R8 on a Z body's torsion: a torsion the fit held stays fixed in the arm
-    whatever its ``vary`` says (and a held torsion beside a refined dihedral
-    about its bond would refuse the stage, RIGID_BODY_TORSION_REACH, in a model
-    that fits); one the fit freed is freed."""
-    tw = f"{B0}.torsions.0.twist"
-    for fit_frees_torsion in (False, True):
-        torsion = BodyTorsion(name="t", axis=("C1", "C3"), moves=["H7"],
-                              vary=not fit_frees_torsion)
-        s = zbody_structure(torsions=[torsion])
-        pattern = synthesize(s)
-        ref = Refinement(s, INS, history=False)
-        globs = ["phases.*.scale", *([tw] if fit_frees_torsion else [])]
-        ref.fit(pattern, plan=RefinementPlan(stages=[Stage("scale", globs, max_iter=3)]))
-        seen = _body_arm_globs(monkeypatch, ref, pattern)
-        assert (tw in seen) is fit_frees_torsion
+@pytest.mark.parametrize("fit_frees", ["dihedral", "torsion"])
+def test_the_misfit_body_arm_frees_a_torsion_only_where_the_fit_did(fit_frees):
+    """R8 on a Z body's torsion beside the dihedral about the same bond.  The
+    fit refines one of the two and the other is set to refine after it; the arm
+    frees the refined one alone.  Freeing both refuses the stage
+    (RIGID_BODY_TORSION_REACH) in a model that fits."""
+    rows = {"torsion": f"{B0}.torsions.0.twist", "dihedral": f"{B0}.zmatrix.7.dihedral"}
+    other = rows["torsion" if fit_frees == "dihedral" else "dihedral"]
+    s = zbody_structure(torsions=[
+        BodyTorsion(name="t", axis=("C1", "C3"), moves=["H7"], vary=None)])
+    pattern = synthesize(s)
+    ref = Refinement(s, INS, history=False)
+    ref.fit(pattern, plan=RefinementPlan(stages=[Stage(
+        "scale", ["phases.*.scale", rows[fit_frees]], max_iter=3)]))
+    ref.set_vary(other, True)
+    refined = _body_arm(ref, pattern)
+    assert rows[fit_frees] in refined and other not in refined
 
 
 # ----------------------------------------------------------------------- T6c

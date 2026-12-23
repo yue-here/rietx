@@ -73,6 +73,27 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
 
 ## Handover log
 
+### 2026-12-23 — the misfit check beside the three refine settings (#2187)
+
+The branch now carries main's refine settings (#2464), under which a fit refuses a plan that
+never frees a row set to refine. That took away the way three of its tests reached "marked to
+refine, held by the fit", and it broke the check itself: on any model with such a row outside
+the check's own refits, a cell for one, `check_rigid_bodies` raised. Yue's ruling of
+2026-12-15 is unchanged and so is what the warning means.
+
+*Done*
+- The state the ruling is about still exists: `set_vary(path, True)` after the fit marks a
+  row no fit has refined. The three tests reach it that way, and read the rows the body refit
+  refined off its own result instead of its list of globs.
+- `body_misfit._fit` holds (`Refinement._pin`) every row set to refine that the refit's globs
+  do not name. Without it each of those tests, and a cell set to refine, raises.
+- The caller's refined rows are the stages' `freed` lists and the rows the last stage left
+  free. A `run_stage` result holds its own stage alone, so a torsion an earlier call of the
+  ladder freed was missed and stayed fixed in the refit.
+- `test_a_torsion_fixed_at_a_wrong_value_is_no_all_clear` pins what the ruling protects. A
+  torsion fixed 10° off the truth: χ² 25 827 for the body against 3 404 released, and the
+  check fires. With the torsion refined, 3 418 and silent.
+
 ### 2026-12-11 — follow-ups after closing (R2, R6, R8, R11, M23, M31)
 
 The WP stays closed. Six things from the rigid-body audit that #1665 and #2082 left open are

@@ -257,32 +257,96 @@ def test_a_plain_body_with_a_held_torsion_is_judged_on_its_template(stretch):
     assert tor.vary is False and tor.angle == 0.0
 
 
-def test_the_body_arm_of_a_plain_body_frees_only_the_torsions_the_fit_refined(monkeypatch):
-    """R8 (Yue 2026-12-15): a plain body's torsion the fit held is not in the
-    body arm's globs (the old rule freed every ``torsions.*.twist``, so a torsion
-    fixed at a wrong value could fit the data and read as an all-clear); one the
-    fit freed is."""
-    from rietx.report import body_misfit
+TWIST = "phases.0.rigid_bodies.0.torsions.0.twist"
 
-    tw = "phases.0.rigid_bodies.0.torsions.0.twist"
-    for fit_frees in (False, True):
-        pattern = trb.synthesize(_held_torsion(_chain_structure(0.0)))
-        ref = Refinement(_held_torsion(_chain_structure(0.0)), trb.INS, history=False)
+
+class _BodyArm(Exception):
+    """Carries the body arm's result out of the check, before the released arm."""
+
+
+def _body_arm(ref, pattern):
+    """The rows the body arm of ``ref``'s check refined, from its own result."""
+    def stop(_body, arm, result):
+        raise _BodyArm(arm, result)
+
+    with pytest.raises(_BodyArm) as caught:
+        ref.check_rigid_bodies(pattern, on_arm=stop)
+    arm, result = caught.value.args
+    assert arm == "body"
+    return {p.path for p in result.parameters if p.vary}
+
+
+@pytest.mark.parametrize("fit_frees", [False, True])
+@pytest.mark.parametrize("declared", [False, None])
+def test_the_body_arm_of_a_plain_body_frees_only_the_torsions_the_fit_refined(
+        fit_frees, declared):
+    """R8 (Yue 2026-12-15): a torsion the caller's fit refined is free in the
+    body arm, and one the fit left where it stood is not, whatever it is set to
+    by the time the check runs.  A fit refuses a plan that never frees a row set
+    to refine (WP-2341), so the two can differ only by a setting written after
+    the fit, which is how this test writes them apart."""
+    pattern = trb.synthesize(_held_torsion(_chain_structure(0.0)))
+    ref = Refinement(_held_torsion(_chain_structure(0.0)), trb.INS, history=False)
+    ref.set_vary(TWIST, None if fit_frees else declared)
+    ref.fit(pattern, plan=RefinementPlan(stages=[
+        Stage("body", [*trb.BODY_GLOBS, *([TWIST] if fit_frees else [])], max_iter=5)]))
+    if not fit_frees:
+        ref.set_vary(TWIST, True)
+    assert (TWIST in _body_arm(ref, pattern)) is fit_frees
+
+
+def test_a_torsion_an_earlier_run_stage_freed_is_free_in_the_body_arm():
+    """A ``run_stage`` result holds its own stage alone, so the ladder's earlier
+    stages are read off the rows the last one left free."""
+    pattern = trb.synthesize(_held_torsion(_chain_structure(0.0)))
+    ref = Refinement(_held_torsion(_chain_structure(0.0)), trb.INS, history=False)
+    ref.set_vary(TWIST, None)
+    for name, globs in (("body", trb.BODY_GLOBS), ("twist", [TWIST]), ("last", [])):
+        ref.run_stage(pattern, Stage(name, list(globs), max_iter=5))
+    assert not any(TWIST in st.freed for st in ref.result_.stages)
+    assert TWIST in _body_arm(ref, pattern)
+
+
+@pytest.mark.parametrize("after", [None, True])
+def test_a_torsion_fixed_at_a_wrong_value_is_no_all_clear(after):
+    """What R8 protects: the caller fixed the arm 10° from the truth, the data
+    disagree, and the check says so.  A body arm that freed the torsion would
+    turn it to the truth (χ² 25 827 → 3 418, the released arm's own 3 404) and
+    report a body the data accept."""
+    from rietx.crystallography.bodies import place_body_atoms
+
+    pattern = trb.synthesize(_held_torsion(_chain_structure(0.0)))
+    wrong = _held_torsion(_chain_structure(0.0))
+    wrong.phases[0].rigid_bodies[0].torsions[0].angle = 10.0
+    wrong.phases[0] = place_body_atoms(wrong.phases[0])
+    ref = Refinement(wrong, trb.INS, history=False)
+    ref.fit(pattern, plan=RefinementPlan(stages=[
+        Stage("body", trb.BODY_GLOBS, max_iter=200)]))
+    if after:
+        ref.set_vary(TWIST, True)
+    arms: list = []
+    (row,) = ref.check_rigid_bodies(
+        pattern, on_arm=_png(arms, f"body_misfit_wrong_torsion_{after}")).rows
+    assert row.fires
+
+
+def test_a_row_the_caller_set_to_refine_does_not_refuse_the_check():
+    """A cell set to refine is free in every fit, and neither arm names it: each
+    holds it where the fit left it, as it holds a cell a plan freed (WP-2341)."""
+    counts = []
+    for setting in (None, True):
+        pattern = trb.synthesize(_chain_structure(0.0))
+        ref = Refinement(_chain_structure(0.0), trb.INS, history=False)
+        ref.set_vary("phases.0.cell.a", setting)
         ref.fit(pattern, plan=RefinementPlan(stages=[
-            Stage("body", [*trb.BODY_GLOBS, *([tw] if fit_frees else [])], max_iter=5)]))
-        seen = []
-
-        class Stop(Exception):
-            pass
-
-        def spy(ref_, structure, data, globs, max_iter, **kw):
-            seen.append(list(globs))
-            raise Stop
-
-        monkeypatch.setattr(body_misfit, "_fit", spy)
-        with pytest.raises(Stop):
-            rigid_body_misfit(ref, pattern)
-        assert (tw in seen[0]) is fit_frees
+            Stage("body", [*trb.BODY_GLOBS, "phases.0.cell.a"], max_iter=20)]))
+        arms: list = []
+        (row,) = ref.check_rigid_bodies(
+            pattern, on_arm=_png(arms, f"body_misfit_cell_{setting}")).rows
+        assert not any("phases.0.cell.a" in {p.path for p in r.parameters} for _, r in arms)
+        counts.append((row.n_free_body, row.n_added, row.fires))
+        assert ref.structure.phases[0].cell.a.vary is setting
+    assert counts[0] == counts[1]
 
 
 # ------------------------------------------- riding hydrogens (WP-1989, #1008)

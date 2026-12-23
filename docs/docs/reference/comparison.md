@@ -233,6 +233,7 @@ The coexistence case, a second phase beside the parent, transfers weakly and is 
 
 A rigid body can converge to a good pose with the wrong shape, and nothing in the report names the body.
 `Refinement.check_rigid_bodies(data)` refits each body twice from the fitted state: as the body, and as free atoms held near the template by soft restraints on every template bond and bonded angle.
+The body refit frees the body's origin and rotation, and those of its torsions and Z-matrix internals that your own fit refined; one you fixed stays fixed.
 In the released refit a riding hydrogen keeps riding: its coordinates are tied to its parent's, so only the other atoms add parameters, 3 per atom less the body's own.
 Both refits run under the refinement's own 2θ limits, ties, holds, backend and solver.
 It compares them on the data χ² with Hamilton's R-factor ratio test {cite}`hamilton1965` and with ΔBIC {cite}`schwarz1978`, both at the effective observation count.

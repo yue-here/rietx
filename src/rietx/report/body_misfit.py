@@ -36,11 +36,12 @@ mean the same thing in the released arm and is dropped there; the row's
 ``dropped`` lists each.  The arm's own rider ties are declared after that
 drop, so it never reaches them.  The body arm frees the body's origin and rotation, and
 only those of its torsions (WP-1808, #823) and Z internals (WP-1814) that a stage
-of the caller's fit freed, read off ``StageResult.freed``, the same rule for a
+of the caller's fit freed, read off ``StageResult.freed`` and, after a
+``run_stage`` ladder, off the rows its last stage left free; the same rule for a
 plain and a Z body.  It does not read ``BodyTorsion.vary`` or an internal's
 ``vary``: a fit does not write them back, so they do not say what was refined,
 and a torsion the caller fixed at a wrong value, freed here, could fit the data
-and give a false all-clear (R8, ruled by Yue 2026-12-15; after his 2026-12-05
+and give a false all-clear (R8, ruled by Yue 2026-12-15; after the 2026-12-05
 ruling that a parameter a person fixed is never freed later by the package).
 
 **What riding by tie is.**  The tie is on the coordinate DOFs, which are
@@ -425,7 +426,7 @@ def _later_bodies(ip: int, b: int):
 def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
     """One arm: a trial over the caller's declarations, on ``structure``.
 
-    ``drop`` (a path predicate) removes the ties and holds that could not mean
+    ``drop`` (a path predicate) removes the ties that could not mean
     the same thing on ``structure``; the paths dropped are returned.  ``ties``
     (``ReleasedArm.ties``) are the arm's own, declared once ``structure`` is
     in, so the drop never reaches them.
@@ -439,9 +440,8 @@ def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
                      if drop(p) or any(drop(q) for q in s.sources)]:
             del trial._ties[path]
             dropped.append(f"tie {path}")
-        for path in sorted(p for p in trial._user_holds if drop(p)):
-            trial._user_holds.discard(path)
-            dropped.append(f"hold {path}")
+        # a fixed row's refine setting rides on the model object it is in
+        # (WP-2341), so it follows a body renumbering with no drop here
     trial.edit(structure=structure)
     if ties:
         # the caller's free set names the removed body's rows, and a tie's
@@ -450,6 +450,13 @@ def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
         trial._free_paths = []
         for path, source in ties.items():
             trial.tie(path, source)
+    # an arm frees its globs and nothing else.  A row the caller set to refine
+    # (``vary=True``) is free in every fit, and one no stage names refuses the
+    # fit (WP-2341), so each such row outside the globs is held where it stands
+    table = trial._table_for(trial.structure)
+    named = set(table.would_free(list(globs)))
+    trial._pin(p for p in table.would_free(table.paths_with_setting(True))
+               if p not in named)
     res = trial.fit(data, mode=ref._mode, telemetry=False,
                     two_theta_limits=ref._two_theta_limits,
                     plan=RefinementPlan(stages=[
@@ -509,8 +516,11 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
         hamilton_justified,
     )
 
-    # every path any stage of the caller's fit freed (R8)
-    refined = {path for st in ref.result_.stages for path in st.freed}
+    # every path any stage of the caller's fit freed (R8), and every row the
+    # last one left free: a ``run_stage`` result holds its own stage alone, and
+    # ``freed`` names only what a stage added to the rows already free
+    refined = ({path for st in ref.result_.stages for path in st.freed}
+               | {p.path for p in ref.result_.parameters if p.vary})
     base: Structure = ref.fitted_structure.model_copy(deep=True)
     rows: list[BodyMisfitRow] = []
     diagnostics: list[Diagnostic] = []
