@@ -131,10 +131,10 @@ lm.minimize = reduced if arm == "varpro" else joint
 def setup():
     if case == "fap":
         from tests.test_acceptance_fap import build_fap_inputs
-        d, s, i = build_fap_inputs(); return d, s, i, {}
+        d, s, i = build_fap_inputs(); return d, s, i, dict(plan="mccusker_default")
     if case == "nac":
         from tests.test_acceptance_nac import build_nac_inputs
-        d, s, i = build_nac_inputs(); return d, s, i, {}
+        d, s, i = build_nac_inputs(); return d, s, i, dict(plan="mccusker_default")
     import bench_refinement as b
     S = next(c for c in b.CASES if c.key == case).build()
     return S.data, S.structure, S.instrument, dict(plan=S.plan, two_theta_limits=S.limits)
