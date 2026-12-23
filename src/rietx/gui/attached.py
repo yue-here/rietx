@@ -43,6 +43,7 @@ import json
 import os
 import shutil
 import socket
+import sys
 import tempfile
 import urllib.error
 import urllib.parse
@@ -166,7 +167,11 @@ def write_record(state_dir: Path, *, url: str, key: str) -> Path:
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         json.dump({"url": url, "key": key, "pid": os.getpid(),
-                   "host": socket.gethostname()}, fh)
+                   "host": socket.gethostname(),
+                   # what the Claude Desktop add-on runs its tools with
+                   # (WP-2404); a frozen program is no interpreter
+                   "python": None if getattr(sys, "frozen", False) else sys.executable},
+                  fh)
     os.replace(tmp, path)
     return path
 

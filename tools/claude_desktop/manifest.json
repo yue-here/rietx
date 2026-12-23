@@ -1,0 +1,25 @@
+{
+  "manifest_version": "0.3",
+  "name": "rietx-app",
+  "display_name": "rietx app",
+  "version": "0.1.0",
+  "description": "Lets Claude look at the diffraction fit open in rietx on this computer, try changes in a private copy, and offer them to you.",
+  "long_description": "For people who use rietx through its window. Open your project in rietx, then ask Claude about it here.\n\nClaude can look at the fit, draw it, read the project as text, try a change in a private copy, and offer the result. Your fit changes only when you accept an offer in rietx, unless you have set the rietx window to Auto.\n\nClaude cannot run code through this add-on, and it cannot reach any file but the project you have open. What it reads goes to Claude as part of your chat.\n\nIt needs rietx installed on this computer, newer than 1.14. Scripts and coding agents use the rietx Python package instead.",
+  "author": { "name": "The rietx authors", "url": "https://rietx.org" },
+  "homepage": "https://rietx.org",
+  "repository": { "type": "git", "url": "https://github.com/yue-here/rietx" },
+  "support": "https://github.com/yue-here/rietx/issues",
+  "license": "MIT",
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.js"]
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin"],
+    "runtimes": { "node": ">=18.0.0" }
+  }
+}
