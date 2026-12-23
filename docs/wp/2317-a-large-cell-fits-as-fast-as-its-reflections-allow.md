@@ -1025,7 +1025,7 @@ what it costs here.
 
 ## Handover log
 
-### 2026-12-23 (3rd session) — most of the lost starts belong to one start value, and limiting the tangent to the last stage does not win them back; paused with the count unfinished (solver-stall runner 5; PR #2556)
+### 2026-12-23 (3rd session) — the lost starts are about 1.6 in 100 and not 3.5, and limiting the tangent to the last stage does not win them back; paused with the count unfinished (solver-stall runner 5; PR #2556)
 
 **Paused, not finished.** The Mac went offline. "Next" below lists what is left. Nothing here is a recommendation yet.
 
@@ -1041,14 +1041,17 @@ form at the same start:
 | 2 % low | as given | 338 | 324 | 336 | 17, 3 | 3, 1 |
 | 2 % low | +0.1 % | 334 | 332 | 331 | 8, 6 | 6, 3 |
 | 2 % low | +0.2 % | 338 | 333 | 335 | 11, 6 | 7, 4 |
+| 2 % low | −0.1 % | 328 | 320 | 323 | 16, 8 | 5, 0 |
 | 2.5 % low | as given | 134 | 119 | 126 | 21, 6 | 18, 10 |
 | 2.5 % low | +0.1 % | 140 | 137 | 134 | 15, 12 | 16, 10 |
+| 2.5 % low | +0.2 % | 142 | 130 | 130 | 20, 8 | 18, 6 |
 
 Each count is out of 400. The two rows as given raised the question, so a fair estimate leaves them out. On the other
-three (a) finds 0.8 fewer per 100 than main, ± 0.7 (one standard error, p 0.32 by sign flips over the draws), and (d) 1.1
-fewer, ± 0.7. (a) and (d) do not differ: 0.3 ± 0.5. So the advantage of (b) and (d) over (a) in the entry below was that
-one start's. A loss of 1 in 100, common to every form, is neither shown nor excluded. At 1.5 % low main and (a) agreed already
-(369 and 368), and (d) reads 291 against main's 290 on the 316 draws run.
+five, pooled, (a) finds 1.6 fewer per 100 than main, ± 0.6 (one standard error, p 0.015 by sign flips over the draws), and
+(d) 1.6 fewer, ± 0.6 (p 0.005). (a) and (d) do not differ: 0.0 ± 0.4. So a small loss is real on this evidence, about half
+the size first reported, and every form carries it. It comes from the last stage, the one stage where (d) departs from
+main. The advantage of (b) and (d) over (a) in the entry below was that one start's. Why the last stage loses them is not known. At
+1.5 % low main and (a) agreed already (369 and 368), and (d) reads 291 against main's 290 on the 316 draws run.
 
 **The forms tried.**
 - (a) As pushed at 078f0f402: the tangent in every stage.
@@ -1079,8 +1082,9 @@ esd, bar the three brucite fits (`axial_sl` 0.42 at most, W 0.17, V 0.13).
 
 **Next.**
 1. Finish the count (`b/nudge4.sh 3`, then `b/pool.py`, both in the scratch folder; every fit is stored, so it resumes).
-2. If the loss over the later starts stays within its error, revert 1398d1044 and keep (a); correct the sentence about the lost starts in
-   `_audit.py`'s `_GAUSS_TANGENT_FLOOR` row and in the release fragment. If a loss stays, compare it for (a) and (d).
+2. Find why the last stage loses starts, since limiting the tangent to it does not help. If no form tied to that cause
+   is found, revert 1398d1044 and 6a0992eb3, and the choice between (a) with its loss and main with its stalls goes to the maintainer.
+   Correct the lost-start numbers in `_audit.py`'s `_GAUSS_TANGENT_FLOOR` row and in the release fragment.
 3. The remaining moved fits (`b/armsb.sh moved main,new,b,d 0 $(cat b/mv.txt)`), then the whole survey for the form kept.
 4. The blind check, the brief, the PR body, the gates.
 
