@@ -45,13 +45,13 @@ def test_the_exported_script_repeats_the_session_on_a_copy(browser, tmp_path,  #
     session = GuiSession(state_dir=root / "state")
     session.project_open({"path": str(root / "a" / "sample.rex")})
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     try:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         page.errors = []
         page.on("pageerror", lambda exc: page.errors.append(str(exc)))
         _keep_no_edits(page)
-        page.goto(f"http://127.0.0.1:{httpd.server_address[1]}/")
+        page.goto(httpd.link)
         page.wait_for_selector(".actions button.refine")
         page.evaluate("document.fonts.ready")
         _frames(page)
