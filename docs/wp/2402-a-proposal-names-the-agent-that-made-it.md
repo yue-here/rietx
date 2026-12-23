@@ -51,6 +51,17 @@ expose a name before choosing.
 **Tier.** No threshold or automatic action. Reading an agent's name from its environment would
 be a guess of the third kind (DESIGN-RULES Rule 1) if two agents could set the same variable.
 
+### Inherited
+
+- **From WP-2401 (2026-12-23), a question for the maintainer.** A note from the window's box
+  carries the 2θ range and no selection. An agent that reads it late finds `attach().view` has
+  moved on. The option is a `selected` on `Reply`, holding what was on screen at sending, with
+  words in the box's "Goes with" line. Those words are visual, so they are his.
+- **From WP-2401 (2026-12-23), read in the code and not run.** In a `rietx gui --watch` window
+  showing an older step, `WatchSession.history` answers the agent's newest step as the head while
+  `result()` answers for the step shown. So `print(attach())` can name another step than the one
+  on screen.
+
 ## Non-goals
 
 - Marking the person's steps (WP-2398).
