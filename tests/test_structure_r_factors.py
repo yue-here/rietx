@@ -299,7 +299,8 @@ def test_absent_for_cause_outside_rietveld(mode):
     """
     pattern = synthesize()
     structure, ins = perturbed_models()
-    result = Refinement(structure, ins, history=False).fit(pattern, mode=mode)
+    result = Refinement(structure, ins, history=False).fit(pattern, mode=mode,
+                                                           plan="mccusker_default")
 
     assert result.phase_agreement == []
 

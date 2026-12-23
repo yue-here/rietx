@@ -38,8 +38,8 @@ A tick list is a set of positions on the curve beside it, never a second quantit
 `RefinementResult.x` is what axis-blind code wants: plotting, windowing, counting channels.
 Code that does arithmetic on the abscissa branches on `axis` first, so that a path which can only do trigonometry refuses a flight time instead of returning a plausible wrong answer.
 
-A joint fit refuses a bank today, so a joint result's patterns are all on 2θ, and `PatternResult` has only `two_theta` ([Joint result](joint.md#joint-result)).
-The flight-time members arrive on it with the joint bank fit, the first code that would write them.
+`PatternResult` carries the same members per pattern ([Joint result](joint.md#joint-result)): `PatternResult.tof`, `PatternResult.axis`, `PatternResult.axis_unit` and `PatternResult.x`.
+A joint fit over banks writes each bank's flight time there, and each constant-wavelength pattern's angle in `two_theta`.
 
 ## Fit statistics
 
@@ -140,7 +140,7 @@ These rows are the correction's evidence, because Rwp is not.
 | `PhaseTexture.min_p_reflections` | the lowest multiplier P over the phase's fitted reflections | the default driver holds it at 0 or above |
 | `PhaseTexture.min_p_sphere` | the lowest P over directions sampled on the whole sphere, the reflections included | below zero, [`TEXTURE_NOT_POSITIVE`](diagnostics-corrections.md#texture_not_positive) fires and the coefficients are not a pole density |
 
-A joint fit leaves `RefinementResult.texture` empty, because its shared coefficients meet each pattern at its own sample angle.
+A joint fit leaves `RefinementResult.texture` empty, because it computes no such index per pattern.
 
 Both structure indices are biased towards the model you are testing.
 A powder pattern does not measure individual reflection intensities, because overlapped peaks share their counts.
@@ -175,6 +175,7 @@ So the algorithm will refine far more parameters than the data support without c
 | `DataSupport.n_structural_parameters` | the free parameters the ratio is about | the ones that move an atom: coordinate degrees of freedom, occupancies, Biso and ADP components, and any free parameter that reaches one of those, such as a mode amplitude, a named variable tied to an atom entry, or a rigid body's origin, rotation and twists; the cell, zero, profile, background, scale, preferred orientation and extinction are excluded, because peak positions and shape determine those rather than the intensities being counted, and the cell stays out when a rigid body reads it to place its atoms |
 | `DataSupport.observations_per_parameter` | the raw count divided by the parameters | the upper bound on the ratio; `None` when no structural parameter is free, as in a profile-only stage, a Le Bail fit or a Pawley fit |
 | `DataSupport.effective_observations_per_parameter` | the effective count divided by the parameters | the number the guideline is about: at least {{ OBS_PER_PARAMETER_MIN }} and preferably {{ OBS_PER_PARAMETER_PREFERRED }} {cite}`mccusker1999`; `None` on the same terms as the row above |
+| `DataSupport.shells` | both counts split by d | a list of `DataSupportShell`, largest d first; `None` when `n_effective_observations` is |
 
 `Statistics.n_free_parameters` minus `DataSupport.n_structural_parameters` is the rest: the profile, background and cell parameters.
 The same fit refined them against the same pattern, but the peak positions and shapes determine them.
@@ -202,6 +203,15 @@ The figure is one Cu Kα LaB6 pattern over 15-140°.
 The cell and the reflection list are held fixed, and the peaks are widened with Lorentzian size broadening alone, so the overlap is the only thing that moves.
 There are 26 reflections throughout, and 22.0 effective observations while the lines are sharp, falling to 3.7 by the time the pattern is one hump.
 The raw count cannot see any of that, so it is the wrong denominator for a parameter ratio.
+
+### Where in d the overlap sets in
+
+`DataSupport.shells` splits the measured reflections by d into {{ DATA_SUPPORT_SHELLS }} shells of equal count.
+Each `DataSupportShell` gives its largest and smallest d in Å (`DataSupportShell.d_res_low`, `DataSupportShell.d_res_high`) and both counts (`DataSupportShell.n_unique_reflections`, `DataSupportShell.n_effective_observations`).
+The effective count falls behind as overlap sets in.
+It also falls for a weak reflection beside a much stronger one, and for a coincidence such as (300) and (221) in a cubic cell.
+The shells cut no data.
+`SolveCost.from_pawley` copies them, every phase pooled, to `SolveCost.shells`.
 
 The estimate is not a theorem.
 The paper says so, and the IUCr guidelines repeat it: the approach "may not have a rigorous basis".
@@ -242,7 +252,7 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 
 The two absorption tables partition the declared extra components by kind.
 A hump is in the background span and a declared sharp peak in its own.
-The softest modes are carried whatever their eigenvalues, because the number is the evidence and the report decides where comment starts.
+The softest modes are carried whatever their eigenvalues. Near 0, the parameters can trade against each other.
 
 Read `ExchangeRow.r2` alone with care.
 It is a property of the design matrix over the sampled range, and it is high on clean fits too: 0.999945 on both a degenerate fixture and its clean reference.
@@ -397,7 +407,7 @@ It stays under 80 lines on a five-stage fit.
 
 `Refinement.summary()`, called after `Refinement.fit` on the session that ran it, prints more, because a session holds the compiled model.
 It shows the same stage and diagnostic rows, then the report's misfit summary: the worst regions by χ² share, the unmatched-peak count, and the serial correlation as Durbin-Watson with the esd inflation it causes.
-Then come a count of the fixed parameters worth considering, and the protocol run: the plan, every held path grouped by why, the excluded ranges, the fit range against the file's where a limit or an excluded region cut channels (`RefinementResult.fit_range`), N points against N reflections and the σ source.
+Then comes the protocol run: the plan, every held path grouped by why, the excluded ranges, the fit range against the file's where a limit or an excluded region cut channels (`RefinementResult.fit_range`), N points against N reflections and the σ source.
 The agreement indices come last, with a named visual check:
 
 <!-- api-doc: no-exec — continues the earlier session, needs a completed fit -->
@@ -405,20 +415,9 @@ The agreement indices come last, with a named visual check:
 print(ref.summary())
 ```
 
-The count comes from a `Refinement.suggest` probe on the channels the fit ran on.
-It costs one Jacobian build and no solve.
-The fit in the [steering tutorial](../start/tutorials/02b_steering_a_refinement.ipynb) prints:
-
-```text
-  fixed parameters to consider: 4 of 17 by predicted ΔBIC, each freed alone; 4 more left out, strongly correlated with the free ones
-    free one only if it means something physically for this specimen; ref.suggest(data) ranks them
-```
-
-A parameter counts when its own `ParameterCandidate.delta_bic` is positive, so its predicted gain pays for one more parameter.
-The ΔBIC is charged at the channel count over the squared Bérar-Lelann factor, and not at the raw channel count.
-The summary names no parameter, because the probe cannot judge what one means for the specimen.
-A count of none does not say the model is complete: the probe scores only parameters the model already has.
-[How to choose the next parameter to free](../guides/next.md) works with the full ranking.
+The summary does not say whether another parameter should be free.
+A predicted better fit is not evidence of a better value, and only someone who knows the specimen can tell which it is.
+`Refinement.suggest` ranks the fixed parameters when you ask, and [How to choose the next parameter to free](../guides/next.md) works with the ranking.
 
 `deliverable=` adds the rows one purpose decides on, because the report will not infer your purpose.
 It also decides which diagnostics print in full: the errors and the warnings for that purpose, with every other row on one line.
@@ -500,6 +499,7 @@ An unknown deliverable, code or level word is refused the same way, even on an e
 | `DiagnosticsSummary.n_results` | the number of results in the batch |
 | `DiagnosticsSummary.deliverable` | the deliverable the counts were taken under, or `None` |
 | `DiagnosticsSummary.levels` | the caller's `levels=` map, empty when none was given |
+| `DiagnosticsSummary.refused` | the codes whose `allow` or `warn` was refused because the batch raised them as an error, each with its word; empty when none was |
 | `DiagnosticsSummary.codes` | one `CodeTally` per code that fired, most results first |
 | `DiagnosticsSummary.warnings_per_result` | the mean number of warning rows a result carries, keyed by purpose |
 | `DiagnosticsSummary.pareto` | one `ParetoRow` per code with a warning row, largest share first |
@@ -623,7 +623,7 @@ result = ref.fit(data, progress=sys.stdout)
 
 <!-- api-doc: no-exec — illustrates the stream it writes, not a runnable step -->
 ```python
-series = rx.refine_sequential(patterns, structure, instrument,
+series = rx.refine_sequential(patterns, structure, instrument, plan="mccusker_default",
                               labels=["250C", "300C"], progress="run.log")
 # [series 1/2] 250C stage scale_bkg converged Rwp 0.0812 3s
 # [series 2/2] 300C stage warm_refit converged Rwp 0.0805 1s

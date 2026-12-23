@@ -527,6 +527,87 @@ def test_an_oblique_basis_is_reduced_to_the_niggli_conditions(cell, centring, ro
     assert np.allclose(got, want, atol=1e-4), f"{got} != {want}"
 
 
+@pytest.mark.parametrize("cell", [(5.0, 6.0, 7.0, 30.0, 30.0, 90.0),
+                                  (5.0, 6.0, 7.0, 90.0, 90.0, 180.0),
+                                  (5.0, 6.0, 7.0, 0.0, 90.0, 90.0),
+                                  (5.0, 6.0, 7.0, 90.0, 90.0, 0.0)],
+                         ids=["angles that close no cell", "a straight angle", "alpha 0", "gamma 0"])
+def test_six_numbers_with_no_volume_are_refused(cell):
+    """Issue #2283: a cell whose volume is not finite and positive is no lattice.
+    On ``main`` the first came back unchanged, as if reduced, and the second and
+    third raised gemmi's own "Impossible angle" ``RuntimeError``.  The last came
+    back unchanged too: gemmi gives γ = 0° a volume of 1.0, so its volume alone
+    does not refuse it.  An oblique re-set's angle can round to exactly 0°."""
+    with pytest.raises(ValueError, match=r"reduce_cell: cell \(5, 6, 7, .*has volume"):
+        reduce_cell(cell)
+
+
+@pytest.mark.parametrize("cell", [
+    (0.0, 6.0, 7.0, 90.0, 90.0, 90.0), (-5.0, 6.0, 7.0, 90.0, 90.0, 90.0),
+    (float("nan"), 6.0, 7.0, 90.0, 90.0, 90.0), (float("inf"), 6.0, 7.0, 90.0, 90.0, 90.0),
+    (5.0, 6.0, 7.0, 90.0, 90.0, float("inf"))])
+def test_an_edge_or_angle_that_is_none_is_refused_by_name(cell):
+    """The refusal names the edge or angle, not obliquity: a less oblique basis
+    is no fix for it.  On ``main`` an edge of 0 came back with NaN angles."""
+    with pytest.raises(ValueError, match="an edge that is not finite and positive, or an angle"):
+        reduce_cell(cell)
+
+
+def test_only_the_volume_refuses():
+    """Two edges written negative keep a positive volume, and ``main`` reduces the
+    cell to its lattice, so it is not refused: the edge test only words a refusal.
+    An iterable that cannot be sliced reduces too, as on ``main``."""
+    want = reduce_cell((5.0, 6.0, 7.0, 80.0, 85.0, 80.0)).cell
+    assert np.allclose(reduce_cell((-5.0, -6.0, 7.0, 80.0, 95.0, 100.0)).cell, want, atol=1e-9)
+    assert reduce_cell(dict(zip("abcdef", (5.0, 6.0, 7.0, 80.0, 85.0, 80.0),
+                                strict=True)).values()).cell == want
+
+
+@pytest.mark.parametrize("cell, rows, lost", [
+    # issue #2283's case: the re-set cell's volume is NaN (macOS arm64)
+    ((3.0, 11.0, 14.1972, 65.0, 65.0, 65.0),
+     [[81, -218, -30], [255, -693, -95], [-89, 240, 33]], True),
+    # its first comment's: the input's volume is finite and wrong on macOS arm64
+    # (120543.80 against 4705.43, and 0.00 on Linux x86-64); main returned a cell
+    # 70886 Å long whose own volume is NaN
+    ((3.9, 12.4, 97.3, 90.0, 90.0, 90.0),
+     [[11, 111, -83], [34, 263, -221], [-125, -763, 722]], True),
+    # the control: the same cell re-set by elements up to 17 reduces back to it
+    ((3.9, 12.4, 97.3, 90.0, 90.0, 90.0), [[7, 2, 7], [17, 5, 11], [3, 1, -2]], False),
+], ids=["NaN volume", "finite input volume", "control"])
+def test_a_re_set_whose_float64_numbers_lost_the_lattice_is_refused(cell, rows, lost):
+    """A unimodular re-set with elements in the hundreds puts the cell's angles
+    near 0° or 180° (0.01° away in the first case, 0.95° in the second), where
+    float64 no longer fixes the lattice.  Which of the two checks fires depends on the platform's
+    rounding of the input volume, so the test asks only that one does."""
+    from rietx.crystallography.lattice import direct_metric_tensor
+    from rietx.indexing.reduce import _cell_from_metric
+
+    t = np.asarray(rows, dtype=np.float64)
+    assert round(float(np.linalg.det(t))) == 1
+    other = _cell_from_metric(t @ np.asarray(direct_metric_tensor(*cell)) @ t.T)
+    if lost:
+        with pytest.raises(ValueError, match="describe no lattice|no longer fix the lattice"):
+            reduce_cell(other)
+    else:
+        assert np.allclose(reduce_cell(other).cell, reduce_cell(cell).cell, atol=1e-4)
+
+
+def test_a_reduction_returning_no_lattice_is_refused(monkeypatch):
+    """The second check, on every platform: where the reduction's image has no
+    finite, positive volume the call raises, naming the input and what came back.
+    Planted, since which real input reaches it depends on the platform's rounding
+    (the test above)."""
+    import rietx.indexing.reduce as R
+
+    def no_lattice(cell, op, eps):
+        return op, np.diag([25.0, 36.0, -49.0])
+
+    monkeypatch.setattr(R, "_complete_niggli", no_lattice)
+    with pytest.raises(ValueError, match=r"reduced to \(5, 6, nan.*no longer fix the lattice"):
+        reduce_cell((5.0, 6.0, 7.0, 90.0, 90.0, 90.0))
+
+
 _SETTING_STEPS = st.sampled_from([(1, 0, 0, 1), (1, 0, 1, 1), (1, 0, -2, 1),
                                    (1, 2, 0, 1), (1, -2, 1, -1), (-1, 0, 0, 1),
                                    (1, 0, 3, 1), (3, -4, 2, -3)])

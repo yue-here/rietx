@@ -38,6 +38,7 @@ from rietx.schemas.common import Parameter
 from rietx.schemas.structure import (
     Atom,
     BodyTorsion,
+    Cell,
     Phase,
     RigidBody,
     Structure,
@@ -58,7 +59,7 @@ BRANCHED = [("C",), ("C", 0, 1.51), ("O", 1, 1.43, 0, 109.5),
             ("H", 3, 0.96, 1, 109.5, 0, -60.0)]
 
 
-def zlines(lines, vary: bool = False, dummies=()) -> list[ZLine]:
+def zlines(lines, vary: bool | None = None, dummies=()) -> list[ZLine]:
     """Z-matrix tuples → ``ZLine``s labelled species + line index."""
     out = []
     for i, ln in enumerate(lines):
@@ -69,7 +70,7 @@ def zlines(lines, vary: bool = False, dummies=()) -> list[ZLine]:
     return out
 
 
-def zbody_structure(lines=BRANCHED, *, vary=False, torsions=(), dummies=(),
+def zbody_structure(lines=BRANCHED, *, vary=None, torsions=(), dummies=(),
                     origin=(0.31, 0.42, 0.27), q=(0.9, 0.1, 0.2, 0.3),
                     sg="P-1") -> Structure:
     zm = zlines(lines, vary, dummies)
@@ -138,6 +139,34 @@ def test_the_tree_builder_reproduces_the_atoms_and_roots_at_its_origin():
             assert all(0 not in r for r in block.zmatrix.reach())
     with pytest.raises(ValueError, match="spanning tree"):
         zmatrix_body_from_atoms(phase, labels, "tree", tree=tree[:-1])
+
+
+def test_the_tree_builder_refuses_a_triple_that_misplaces_an_atom():
+    """C3 sits 0.9e-6 of a radian off the line C0-C1 and is written on it, which
+    moves it 2.5e-6 Å.  C4's first non-collinear reference is then C3, C1, C2,
+    2.3e-6 of a radian off a line, so the body turned C4 about that line and
+    moved it against C5, the other atom off it, by 0.14 Å."""
+    x = np.array([[0, 0, -1.4], [0, 0, 0], [0, 3e-6, 1.4], [2.5e-6, 0, -2.8],
+                  [1.1, 0.4, -3.3], [1.0, -0.8, 0.5]]) / 10.0 + 0.5
+    atoms = [Atom(label=f"C{i}", species="C", x=P(value=float(r[0])),
+                  y=P(value=float(r[1])), z=P(value=float(r[2])))
+             for i, r in enumerate(x)]
+    cubic = Cell(a=P(value=10.0), b=P(value=10.0), c=P(value=10.0),
+                 alpha=P(value=90.0), beta=P(value=90.0), gamma=P(value=90.0))
+    phase = Phase(name="near", space_group="P1", cell=cubic, atoms=atoms,
+                  scale=P(value=1e-2, min=0.0))
+    labels = [a.label for a in atoms]
+    tree = [("C0", "C1"), ("C1", "C2"), ("C1", "C5"), ("C1", "C3"), ("C3", "C4")]
+    with pytest.raises(ValueError, match=r"zmatrix_body_from_atoms 'n': the lines up to 5 "
+                                         r"\(C4\) put an atom .* list the bond to an atom off"):
+        zmatrix_body_from_atoms(phase, labels, "n", tree=tree)
+    # with C5 ahead of C2 in the tree, C4 takes C5, which is off the line
+    body = zmatrix_body_from_atoms(phase, labels, "n",
+                                   tree=[tree[0], tree[2], tree[1], *tree[3:]])
+    got = np.array(body.template)
+    want = 10.0 * x[[labels.index(lab) for lab in body.atoms]]
+    assert np.abs(np.linalg.norm(got[:, None] - got[None], axis=-1)
+                  - np.linalg.norm(want[:, None] - want[None], axis=-1)).max() < 1e-5
 
 
 def test_the_tree_builder_reads_a_linear_group_without_nan():
@@ -785,15 +814,18 @@ def test_an_expression_on_an_internal_is_refused_by_name():
 
 
 def test_the_misfit_body_arm_frees_the_internals_the_model_frees(monkeypatch):
-    """M30: the body arm's globs gain each internal whose ``vary`` is set."""
+    """M30: the body arm's globs gain each internal whose ``vary`` is set.
+
+    Set after the scale fit: a row set to refine must be freed by the fit's
+    own plan (WP-2341), and this one is the arm's to free."""
     from rietx.report import body_misfit
 
     s = zbody_structure()
-    s.phases[0].rigid_bodies[0].zmatrix[3].r.vary = True
     pattern = synthesize(s)
     ref = Refinement(s, INS, history=False)
     ref.fit(pattern, plan=RefinementPlan(stages=[Stage("scale", ["phases.*.scale"],
                                                        max_iter=3)]))
+    ref.set_vary(f"{B0}.zmatrix.3.r", True)
     seen = []
 
     class Stop(Exception):
@@ -811,19 +843,21 @@ def test_the_misfit_body_arm_frees_the_internals_the_model_frees(monkeypatch):
 
 def test_the_misfit_body_arm_frees_a_torsion_only_where_the_model_does(monkeypatch):
     """A held torsion beside a varied Z dihedral about its bond: freeing both
-    makes the stage refuse (RIGID_BODY_TORSION_REACH) in a model that fits."""
+    makes the stage refuse (RIGID_BODY_TORSION_REACH) in a model that fits.
+    The settings are written after the scale fit, whose plan frees neither
+    (a row set to refine must be freed by the fit's own plan, WP-2341)."""
     from rietx.report import body_misfit
 
     tw = f"{B0}.torsions.0.twist"
     for vary_torsion in (False, True):
         torsion = BodyTorsion(name="t", axis=("C1", "C3"), moves=["H7"],
-                              vary=vary_torsion)
+                              vary=None if vary_torsion else False)
         s = zbody_structure(torsions=[torsion])
-        s.phases[0].rigid_bodies[0].zmatrix[7].dihedral.vary = True
         pattern = synthesize(s)
         ref = Refinement(s, INS, history=False)
         ref.fit(pattern, plan=RefinementPlan(stages=[Stage(
             "scale", ["phases.*.scale"], max_iter=3)]))
+        ref.set_vary([f"{B0}.zmatrix.7.dihedral"] + ([tw] if vary_torsion else []), True)
         seen = []
 
         class Stop(Exception):

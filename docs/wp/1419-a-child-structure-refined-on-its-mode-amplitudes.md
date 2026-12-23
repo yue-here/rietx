@@ -1,6 +1,6 @@
 # WP-1419 — a child structure refined on its mode amplitudes
 
-Milestone: magnetic · Status: 🔄 2026-12-20 — C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; C3b's candidate route merged from outside as PR #1533 (`2545fdfd2`), 2026-12-03; the block tests' records (pre-restart rows, statuses, untested list, reduced-child retest, collinearity) merged from outside as PR #1916 (`45e87c26a`), 2026-12-05; the stated parent cell as the amplitude reference merged from outside as PR #2024 (`a05d5cad3`), and a centred parent's smaller child stated as PR #2046 (`f7cc67329`, #2026), 2026-12-07; a complex irrep checked against a printed AMPLIMODES table as PR #2008 (`dde20c7f9`), 2026-12-05; one pairing with its margin as PR #1998 (`1dc7d769b`) and `DistortionTotal.driving` renamed `primary` as PR #2058 (`fd9a5f4d9`, #2020), 2026-12-13; the totals read off the fitted structure, with `DISTORTION_LATTICE_SHIFTED`, as PR #2011 (`a8193e957`), 2026-12-14, and its message glossed as PR #2222 (`e16325a43`), 2026-12-20; a test's Howard & Stokes 1998 credit narrowed to the tilt children as PR #2226 (`e2dbf130e`), 2026-12-20; #1533's follow-up 4, a public inverse of `metric.child_metric` (`metric.strain_amplitudes`), as PR #2225 (`97de64548`), 2026-12-20; C4b (the verdict) remains
+Milestone: magnetic · Status: 🔄 2026-12-23 — #1998's follow-ups merged from outside as PR #2275 (`34159f957`); C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; C3b's candidate route merged from outside as PR #1533 (`2545fdfd2`), 2026-12-03; the block tests' records (pre-restart rows, statuses, untested list, reduced-child retest, collinearity) merged from outside as PR #1916 (`45e87c26a`), 2026-12-05; the stated parent cell as the amplitude reference merged from outside as PR #2024 (`a05d5cad3`), and a centred parent's smaller child stated as PR #2046 (`f7cc67329`, #2026), 2026-12-07; a complex irrep checked against a printed AMPLIMODES table as PR #2008 (`dde20c7f9`), 2026-12-05; one pairing with its margin as PR #1998 (`1dc7d769b`) and `DistortionTotal.driving` renamed `primary` as PR #2058 (`fd9a5f4d9`, #2020), 2026-12-13; the totals read off the fitted structure, with `DISTORTION_LATTICE_SHIFTED`, as PR #2011 (`a8193e957`), 2026-12-14, and its message glossed as PR #2222 (`e16325a43`), 2026-12-20; a test's Howard & Stokes 1998 credit narrowed to the tilt children as PR #2226 (`e2dbf130e`), 2026-12-20; #1533's follow-up 4, a public inverse of `metric.child_metric` (`metric.strain_amplitudes`), as PR #2225 (`97de64548`), 2026-12-20; C4b (the verdict) remains
 Depends on: 1418 (the mode vectors: irreps, projection, isotropy subgroups);
 1327 soft (the operator-list phase both would share)
 Priority: P2 2026-12-05 — was P3: 1418's mode vectors landed (C1, PR #950), so this line's own "P2 when they land" applies; and #2026 is a raise that costs every double-perovskite user a workaround (`mode_amplitudes` with the fit's covariance), the rubric's P2 row
@@ -161,6 +161,19 @@ the transposed rotation set is a group too and passes any dimension count.
 
 ### Inherited
 
+- **2026-12-23, ruled by Mike on
+  [#1075](https://github.com/yue-here/rietx/issues/1075#issuecomment-7982896688): the distortion
+  block test charges the block's own size, and its refits change too.** He builds it as his own PR
+  after #2523. (1) `m` in the ΔBIC is the block's own number of modes, so a column held outside
+  the block costs nothing. (2) The restricted, restart and reduced-child refits take no phase hold
+  the caller's fit did not take. Where a hold would have fired, both refits are made and the lower
+  χ² stands. (3) A block the full fit held stays untested, and the reason names the hold. (4) The
+  restart loop gets a cap. The charge alone is not enough: on one simulated child ΔBIC reads
+  −42.9 today, +4.0 with the charge corrected and −3.7 with no hold (his measurements, on
+  `02b3beb7c`). He leaves two readings to [2018](2018-the-clash-table-measured.md), read in the
+  code and not measured: `rigid_body_misfit` and the split-site check refit through a plain
+  `_trial`, so a hold taken there could raise χ² the same way; and a restricted fit in
+  `compare_freed` that held a phase can have too high a χ², which `chi2_ordered` does not show.
 - **2026-12-22, from [2414](2414-a-refusal-reaches-the-client-that-sent-it.md): seed 16's
   collinearity differs by rounding, not by platform. What the test then asserts is Mike's
   call.** `test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]` fails on
@@ -851,6 +864,89 @@ every shipped fixture are bit-identical.
   `operator-list-basis`, as a reference implementation only.
 
 ## Handover log
+
+### 2026-12-23 — a parent whose atoms carry an irrep only as a translation is answered (#2509)
+
+`distortion_candidates` now answers for apatite's Ca site at k = 0, where it used to stop
+the whole call with "this is a bug". When every atom moves by the same vector, the crystal
+is not distorted. An irrep that these atoms carry only in that way has no child, so its
+candidates come back refused, saying so, and every other candidate is stated as before.
+
+- *Cause.* The mode basis takes the uniform translation out at Γ (the unit ruled on #286).
+  One atom on 4f of P 6₃/m holds E1u once, and that one copy is the translation. The probe
+  moves the atoms along every mode the isotropy group allows, so E2g and Bu gave the right
+  group, and the missing E1u component raised. In h.c.p. the probe already refused the same
+  irrep as `DISTORTION_CHILD_LARGER`.
+- *Done (PR #2544).* `isotropy._only_translates` compares two character inner products, the
+  irrep's in all the atoms' displacements and in the polar vector. Equal counts refuse the
+  candidate before the probe, under `DISTORTION_CHILD_LARGER`, with `draws` empty. A
+  candidate the probe refused for this cause keeps its code and has the new message.
+- *Measured.* One-atom parents over all 230 groups at Γ, 796 sites of up to 48 atoms a cell
+  (24 in twelve cubic groups): `main` raised in seven groups (P 6/m, P 6₃/m, P 6/m m m,
+  P 6/m c c, P 6₃/m c m, P 6₃/m m c, F d -3 c) and this tree in none. (0, 0, z) raises as
+  (1/3, 2/3, z) does. The irreps refused as a translation match a second count, from the
+  atoms each operation leaves in place, at every site.
+  The test's counts are written by hand from a factor-group analysis. 2H-MoS₂'s are the
+  published 18 modes, and its two orbits are the control.
+- *Settled by Claude* under #286's ruling and PR #1135's refusal shape: the existing code,
+  over a fourth one. A blind check picked the same, and sent the call to Mike.
+- *Ruled by Mike,* 2026-12-23, on
+  [#1075](https://github.com/yue-here/rietx/issues/1075#issuecomment-7984006339): one code. The
+  meaning and what the reader does next are the same, and an empty `draws` tells a refusal made
+  by counting from one made by the probe.
+- *Found, not changed.* `test_distortion_block_machinery.py::test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]`
+  (slow) fails on Windows, on `main` `b8232a77a` too: 0.99068 against 0.98350 ± 0.003. Its
+  own comment records the macOS to Linux split of the same number. Main has since moved the
+  test to seed 39 (PR #2527), and it passes here.
+- *Checked* with `main` `8ca0f1d03` merged in (Windows 11, Python 3.12, `[dev]`). Slow rows of
+  the distortion, displacive and isotropy files: 55 passed, 1 xfailed. Fast suite on a local
+  merge of this branch, #2543 and #2554: 20 470 passed, 619 skipped, 31 xfailed.
+- Next: nothing here waits for Mike. Task 2 is unchanged.
+
+### 2026-12-23 — PR #2275 lands #1998's three follow-ups, and one warning beyond them
+
+Mike's PR #2275 merged on 2026-12-23 as `34159f957`, after review. rietx pairs each atom of a child
+structure with a site of its parent before it reads the mode amplitudes. On a strongly skewed child cell
+it could measure the distance to the wrong copy of that site and refuse a good structure. It now measures
+to the copy nearest in Å. Where two readings of one structure are equally good, a fit now says so and
+leaves the choice to the person. C4b, the verdict, remains.
+
+- *Done.* The pairing of `mode_amplitudes` and `displacive_statement` takes the nearest image in the
+  reference metric. The refusal of a field its own modes do not reach opens with `CHILD_FIELD_UNREACHED`.
+  `DISTORTION_READING_UNDECIDED` (warning) names what was open where a shifted reading exists and is not
+  settled. The totals are then the refined parameters' own, and the suggestion gives the `set_values`
+  call that takes the shorter vector. `_RESIDUAL_TOL` has its audit row.
+- *Measured.* The review's two skewed one-atom cells were refused on `main` at 8.089 and 8.006 Å and now
+  decompose (PR body). The full suite ran on the tree that `main` reached with #2328 and #2342 (Windows,
+  Python 3.12, `[dev,jax]`): 21211 passed, 384 skipped, 49 xfailed, 1 xpassed, 2 failed. Neither failure
+  is this PR's. `test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]` fails on Windows
+  without it, at the same value, and waits on Mike (#1075). The other was the skill's size budget, which
+  #2328 and the PRs merged beside it passed together.
+- *Next.* Mike has two follow-ups from the review, neither blocking: the new warning's wording, and one
+  refusal that misstates a distance at a tie. PR #1622 needs one docstring paragraph merged by hand
+  against this. Post-merge bookkeeping by a ghostshift lead, PR #2521.
+
+### 2026-12-23 — PR #2028 gives the mode amplitudes a map of their domains
+
+A distorted structure can be written with some of its mode amplitudes reversed in sign and still
+be the same crystal, seen in another domain. Two fits that differ only that way agree. rietx can
+now list which sign patterns are equivalent, so such a pair need not be read as two answers.
+`AmplitudeAction.domain_map()` returns the list as numbers. It gives no verdict and changes no
+fit. Mike's PR #2028 merged on 2026-12-23 through #2561. Entry from that merge round, docs only (PR #2567).
+
+- *Done.* A frozen `DomainMap` (`crystallography/representation/distortion.py`): each parent
+  operation's action on each irrep block, the block's sign where the action is ±1, and the
+  products of signs that no operation changes. `representatives` holds one sign pattern per
+  class, made as it is read. It is `None` where a block has no sign, with the reason beside it.
+  The source is Perez-Mato, Orobengoa & Aroyo (2010), *Acta Cryst.* A66, 558, § 7. The Theory
+  tab carries the equations. Verified by exact identities, and not yet validated.
+- *Ruled by Mike, in the PR.* The method's shape, and that the patterns are made as they are read.
+- *Measured.* On a P 1 child with 2²⁵ classes, peak memory fell from 9.82 GB to 0.18 GB and the
+  time from 57 s to 1.3 s (the PR, Linux x86_64). The review ran 1650 tests passed and 1 xfailed
+  on Windows.
+- *Not in it.* Displacive amplitudes only. A magnetic one needs the axial law and the
+  time-reversal signs in `AmplitudeAction.act` first.
+- *Next.* C4b, the verdict, as before.
 
 ### 2026-12-20 (3rd session) — PR #2225 gives `child_metric` a public inverse
 

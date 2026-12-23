@@ -31,6 +31,7 @@ from ..schemas.results import (
     RefinementResult,
     _check_deliverable,
     _check_levels,
+    _refused_text,
     diagnostic_view,
 )
 
@@ -82,12 +83,16 @@ class DiagnosticsSummary(Base):
     level each row was raised at.  A code that fired only as ``info`` or
     ``error`` is in ``codes`` and not in ``pareto``.  ``levels`` is the
     caller's override map the counts were taken under, empty when none was
-    given.  An empty batch gives empty tallies.
+    given.  ``refused`` maps a code to that map's ``allow`` or ``warn`` where
+    the code was raised at ``error`` in the batch: the word did not lower
+    those rows, as :attr:`~rietx.schemas.results.DiagnosticRow.refused` says
+    of one row.  An empty batch gives empty tallies.
     """
 
     n_results: int
     deliverable: str | None = None
     levels: dict[str, str] = Field(default_factory=dict)
+    refused: dict[str, str] = Field(default_factory=dict)
     codes: list[CodeTally] = Field(default_factory=list)
     warnings_per_result: dict[str, float] = Field(default_factory=dict)
     pareto: list[ParetoRow] = Field(default_factory=list)
@@ -99,9 +104,14 @@ class DiagnosticsSummary(Base):
 
         under = (f"under {self.deliverable}" if self.deliverable
                  else "no deliverable, rows at their raised level")
-        set_by = f", {len(self.levels)} code(s) set by levels=" if self.levels else ""
-        lines = [f"DiagnosticsSummary: {self.n_results} result(s), {under}{set_by}"]
         fired = {t.code: t for t in self.codes}
+        # a code refused on every row it raised was not set by the map; one
+        # raised at error and below it was set on the rows below
+        n_set = sum(code not in self.refused or fired[code].n_rows > fired[code].n_error
+                    for code in self.levels)
+        set_by = f", {n_set} code(s) set by levels=" if n_set else ""
+        lines = [f"DiagnosticsSummary: {self.n_results} result(s), {under}{set_by}"
+                 f"{_refused_text(list(self.refused.values()))}"]
         if self.pareto:
             rows = [(p.code, f"{fired[p.code].n_results}/{self.n_results}",
                      str(p.n_warning), f"{p.cumulative:.0%}") for p in self.pareto]
@@ -130,7 +140,9 @@ def diagnostics_summary(results: Iterable[RefinementResult],
     :class:`~rietx.schemas.sequential.SeriesResult` counts as one result, with
     its own series rows.  ``deliverable`` and ``levels`` mean what they mean
     to ``summary()``, and an unknown deliverable, code or level word is
-    refused the same way, even on an empty batch.  The counts are a prompt:
+    refused the same way, even on an empty batch.  An ``allow`` or ``warn``
+    that would lower an error is refused too, and
+    :attr:`DiagnosticsSummary.refused` names its code.  The counts are a prompt:
     a code that fires on most of a batch is a statement about the model or
     the plan the batch shares, which the batch's own data cannot settle.
     """
@@ -144,10 +156,13 @@ def diagnostics_summary(results: Iterable[RefinementResult],
     fired: Counter[str] = Counter()
     by_level: dict[str, Counter[str]] = {}
     warnings: Counter[str] = Counter()
+    refused: dict[str, str] = {}
     for result in batch:
         rows = diagnostic_view(result.diagnostics, deliverable, levels)
         for row in rows:
             by_level.setdefault(row.diagnostic.code, Counter())[row.level] += 1
+            if row.refused is not None:
+                refused[row.diagnostic.code] = row.refused
         fired.update({row.diagnostic.code for row in rows})
         if deliverable is not None:
             warnings[deliverable] += sum(row.level == "warning" for row in rows)
@@ -174,4 +189,4 @@ def diagnostics_summary(results: Iterable[RefinementResult],
 
     per_result = {p: warnings[p] / n for p in purposes} if n else {}
     return DiagnosticsSummary(n_results=n, deliverable=deliverable, levels=levels,
-                              codes=codes, warnings_per_result=per_result, pareto=pareto)
+                              refused=refused, codes=codes, warnings_per_result=per_result, pareto=pareto)

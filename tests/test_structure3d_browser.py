@@ -15,6 +15,8 @@ CI. Headless chromium draws with SwiftShader, a CPU rasteriser.
 from __future__ import annotations
 
 import io
+import re
+import time
 from pathlib import Path
 
 import numpy as np
@@ -52,7 +54,7 @@ def _serve(tmp_path_factory, cif: str, aniso: bool):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("viewer-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/"
+        yield httpd.link
     finally:
         httpd.shutdown()
 
@@ -90,7 +92,7 @@ def _open(browser, url: str):
     page.goto(url)
     page.locator("section.graphs .tabs").get_by_role("tab", name="Structure", exact=True).click()
     page.wait_for_selector(".structgraph .key")
-    _settle(page)
+    _first_drawing(page)
     page.asked = asked
     yield page
     page.close()
@@ -148,6 +150,26 @@ def _settle(page, frames: int = 4) -> None:
                   frames)
 
 
+#: a runaway guard, never a timer (``tests/CLAUDE.md`` § Budgets in tests):
+#: the canvas is drawn at the first look on a quiet machine, in 0.2 s
+FIRST_DRAWING_GUARD_S = 30.0
+
+
+def _first_drawing(page) -> None:
+    """Wait until the canvas shows a drawing.
+
+    The key is in the page before the GPU process has put the first frame on
+    screen, and four animation frames were not always enough on a loaded
+    machine: the first row read a blank canvas in ten or more runs and passed
+    alone (WP-2413).  A viewer that never draws runs out the guard, and
+    ``test_the_viewer_draws_the_structure...`` says so.
+    """
+    _settle(page)
+    stop = time.monotonic() + FIRST_DRAWING_GUARD_S
+    while _drawn(_picture(page)) <= DRAWN_FRACTION and time.monotonic() < stop:
+        page.wait_for_timeout(100)
+
+
 def _centre(page) -> tuple[float, float]:
     """The canvas's centre in the viewport, scrolled into view first: in a
     narrow window the model pane stacks and the viewer sits below the fold,
@@ -164,6 +186,10 @@ def _picture(page) -> np.ndarray:
     return np.asarray(imread(io.BytesIO(png)), dtype=float)[..., :3]
 
 
+#: the share of the canvas a drawn structure covers at least; NAC covers 0.155
+DRAWN_FRACTION = 0.05
+
+
 def _drawn(picture: np.ndarray) -> float:
     """The fraction of the canvas that is not its background (the corner pixel)."""
     return float((np.abs(picture - picture[0, 0]).sum(axis=2) > 0.06).mean())
@@ -176,7 +202,7 @@ def _dark_green(picture: np.ndarray) -> int:
 
 
 def test_the_viewer_draws_the_structure_and_asks_for_no_plotly(page):
-    assert _drawn(_picture(page)) > 0.05
+    assert _drawn(_picture(page)) > DRAWN_FRACTION
     assert not [url for url in page.asked if "plotly" in url]
 
 
@@ -377,6 +403,78 @@ def test_the_python_renderer_draws_the_viewers_picture(request, case):
         far = float(np.abs(bare[..., :3] / 255 - shown)[moved].mean() * 255)
         print(f"parity{tag}: over the fills {near:.1f} against {far:.1f} levels")
         assert near < 0.5 * far, (near, far)
+
+
+def _rasterised(browser, path: Path) -> np.ndarray:
+    """An SVG file as chromium draws it at its own size, 8-bit RGB."""
+    w, h = (int(v) for v in re.search(r'width="(\d+)" height="(\d+)"',
+                                     path.read_text(encoding="utf-8")).groups())
+    page = browser.new_page(viewport={"width": w, "height": h})
+    try:
+        page.goto(path.resolve().as_uri())
+        return np.round(np.asarray(imread(io.BytesIO(page.screenshot())))[..., :3] * 255)
+    finally:
+        page.close()
+
+
+#: The mean difference in 8-bit levels between the SVG as chromium draws it
+#: and the PNG at 16 samples a pixel, worst of the corpus's 21 phases, 500 px
+#: (WP-1536, chromium 1259, macOS): balls 1.64 (median 0.86), with polyhedra
+#: 1.30 (0.80), ellipsoids 2.28 (0.98), all three grossular.  The PNG at its
+#: default 4 samples is 1.48, 1.02 and 2.06 from the same pictures, so what is
+#: left is mostly how edges antialias.  Before issue #1614's repairs the
+#: three scored 4.05, 3.84 and 2.61, and each bar is set to fail that.
+SVG_PARITY_LEVELS = {"ball": 2.2, "polyhedra": 1.8, "ellipsoid": 2.5}
+
+
+@pytest.mark.parametrize("name", list(SVG_PARITY_LEVELS))
+def test_the_svg_is_the_pngs_picture_on_every_measured_phase(browser, tmp_path, name):
+    """The 21 phases of ``polyhedra_phases.json``, the vector file against the
+    picture; the three furthest apart are written side by side, the PNG on the
+    left and three times the difference on the right."""
+    from rietx.viz import render_structure
+    from rietx.viz.figure3d.render import _png
+    from tests.test_structure3d import MEASURED, measured
+
+    kw = {"mode": "ellipsoid"} if name == "ellipsoid" else {"polyhedra": name == "polyhedra"}
+    rows = []
+    for row in MEASURED:
+        path = tmp_path / "phase.svg"
+        fig = render_structure(measured(row), size=500, supersample=4, path=path, **kw)
+        png, svg = fig.image[..., :3].astype(float), _rasterised(browser, path)
+        assert svg.shape == png.shape
+        off = np.abs(svg - png)
+        rows.append((float(off.mean()), row["name"], np.concatenate(
+            [png, svg, 255 - np.clip(3 * off, 0, 255)], axis=1)))
+    rows.sort(key=lambda r: -r[0])
+    out = Path(__file__).parent / "output" / "figure3d"
+    out.mkdir(parents=True, exist_ok=True)
+    for k, (_, _, picture) in enumerate(rows[:3]):
+        rgba = np.concatenate([picture, np.full(picture.shape[:2] + (1,), 255.0)], axis=-1)
+        _png(out / f"svg_parity_{name}_{k + 1}.png", rgba.astype(np.uint8), None)
+    print(f"svg parity {name}: " + ", ".join(f"{n} {v:.2f}" for v, n, _ in rows))
+    assert rows[0][0] < SVG_PARITY_LEVELS[name]
+
+
+@pytest.mark.parametrize("sign", [1.0, -1.0], ids=["behind", "in-front"])
+def test_a_bond_crossing_a_ball_is_drawn_on_its_own_side(browser, tmp_path, sign):
+    """WP-1470's crossing fault, read off the pixels: where the red bond
+    passes the grey ball it is hidden behind it, or drawn over it."""
+    from rietx.viz.figure3d import raster, vector
+    from tests.test_render_structure import _crossing
+
+    scene, geo = _crossing(sign)
+    frame = raster.Frame(width=300, height=300, x0=-3.0, y0=3.0, ppa=50.0, px_scale=1.0)
+    items = vector.joined(vector.display_list(scene, geo, np.eye(3), frame))
+    path = tmp_path / "crossing.svg"
+    path.write_text(vector.svg(items, frame, background=(1.0, 1.0, 1.0)), encoding="utf-8")
+    shown = _rasterised(browser, path)
+    # along the bond's axis, over the ball's 30 px radius and clear of its rim
+    across = shown[149:151, 124:176]
+    red = (across[..., 0] > 2.0 * across[..., 1]).mean()
+    assert red == (0.0 if sign > 0 else 1.0)
+    beside = shown[149:151, 200:230]
+    assert (beside[..., 0] > 2.0 * beside[..., 1]).all()
 
 
 def test_the_png_is_rendered_again_at_3000_pixels(page, tmp_path):

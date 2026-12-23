@@ -46,7 +46,7 @@ def served(tmp_path):
     assert session.project.refinement._head_id == "n0000"
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/"
+        yield httpd.link
     finally:
         session.close()
         httpd.shutdown()

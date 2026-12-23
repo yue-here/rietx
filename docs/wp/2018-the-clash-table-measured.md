@@ -1,6 +1,6 @@
 # WP-2018 — The clash table: actions that read or move the same parameter, measured both ways
 
-Milestone: generality · Status: 🔄 2026-12-22 — the corundum seed row restated after a red nightly (PR #2459); follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; groups (1), (2), (3) and the Q6 half of (6) are open PRs #2268-#2271; C35 and the ramp halves of C3 and C18 wait on WP-2003's series harness
+Milestone: generality · Status: 🔄 2026-12-22 — the corundum seed row restated after a red nightly (PR #2459); follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; of PRs #2268-#2271, which carry groups (1), (2), (3) and the Q6 half of (6), #2270 and #2271 are merged and #2268 and #2269 open; every live pair has a verdict, C35 and the ramp halves of C3 and C18 included, and `compare_freed` and the rigid-body check charge a held column (PR #2523); the WP is complete but for #2268 and #2269, and Mike's answer on the distortion block test (#1075)
 Track: The audits
 Depends on: —
 Priority: P3 2026-10-20 — split from WP-2002 by the maintainer; 38 candidate pairs found and none measured, and one past clash (WP-1320) changed a design
@@ -33,6 +33,46 @@ measuring, and drop a pair one of these changes dissolved, saying why.
 
 ### Inherited
 
+- **2026-12-23, from the issue triage (#2507, found reviewing this WP's open PR #2268): a bound that
+  holds the answer beside an active inequality row is not reported.** Three species share a site
+  with occupancies tied to sum to one, and the data hold only one. The free species that ends on 0
+  reads `at_bound=True` with `FLOOR_HIT` when Co is the tied one, and `at_bound=False` with no
+  finding when Ni is. *Reproduced at `a46df2922`* (Windows, `[dev]`) with both of the issue's
+  scripts. The site case shows it in three of four seeds. On 3000 random bounded least-squares
+  problems with inequality rows, a limit held the minimum in 1361. `active_mask` missed 119 of
+  those, each exactly on its limit, and reported none that did not hold.
+  *Cause.* `lm.minimize` reads a bound's multiplier as the sign of the gradient on that column
+  (`optimize/lm.py:874`). An inequality row on its face adds its own share to that gradient and
+  can turn the sign.
+  *Options.*
+  - (a) The reporter's: a value exactly on a limit, with a row on its face at the same column, is
+    flagged whatever the gradient says. It amends a written rule, that the bound test asks whether
+    the limit carried load and never whether the value is near one (WP-1434, root CLAUDE.md), so
+    it is Yue's call.
+  - (b) Solve the bounds' and the rows' multipliers together, and read the bound's own. It keeps
+    the rule. The reporter found it recovers the missed bounds. The split is not unique where more
+    limits meet than there are columns.
+  - (c) `at_bound=None`, meaning not measured, wherever a row on its face touches a column on its
+    limit. It keeps the rule and stops the false "no", and it raises no finding.
+  - (d) Nothing.
+
+  *Settled by Claude, 2026-12-23, and not ruled by Yue:* (b), with (c) where the split is not
+  unique. Yue had said that day "resolve anything you're sure of, and bring any real decisions to me
+  as full briefs". *Grounds:* WP-1434's rule stands, that the test asks whether the limit carried
+  load. The reporter's (a) would amend that rule, and (b) answers its question correctly. *To
+  build, after PR #2268, which edits `bound_findings`:* solve the bounds' and the rows'
+  multipliers together and read the bound's own. Report `at_bound=None` where more limits meet than
+  there are columns. `profile_interval` takes the side from the finding's limit, since the sign of
+  the residual cosine can point the other way. Issue #2507 stays open until it is built.
+- **2026-12-23, on PR #2523: the rigid-body check counts the parameters that were held.** Its
+  Hamilton test takes that count in the number of parameters added and in its denominator, so
+  `RIGID_BODY_MISFIT` can fire where it did not. No case in the test suite does. The PR's own entry
+  left open whether the call goes to Yue. *Ruled by Yue, 2026-12-23 ("Go with your call", relayed by
+  the shift lead):* it goes in as built. *Grounds:* a parameter the fuller model states is part of
+  that model even where the data could not move it, no threshold moves, and only a caller who asks
+  for the check meets it. A blind check picked the same, as a lean. *The alternative:* count only what
+  the solver moved, as `main` did. *Next:* demote the warning `RIGID_BODY_MISFIT` to a field.
+
 - **From WP-2002 (2026-10-21, 5th session, PR #1085).** The closing stage meets every per-stage action, measured by WP-2002's test lanes. `AIR_SCATTER_UNDECLARED` scores lower under it only because its fixture is drawn at the 2 % windows (redrawn at 1e-3, every claim holds). The stopped-early `BOUND_HIT` case and the interval's short-of-minimum case no longer occur, since the closing stage carries the fit to its minimum. `HOLD_BLOCKED_PLAN`, `STAGE_PATH_UNKNOWN` and `HIGH_CORRELATION` name the closing stage. A per-stage finding repeated on the same paths is now reported once, the latest (`refine._run_plan`). Under TRF the closing stage stops CPD brucite where one S_HKL esd collapses (t = -268), LM unaffected.
 - **From WP-2002 (2026-10-21, PR #1085).** C20 measured: the Suortti roughness seed, 0.3 against 0, leaves Biso, the scale and b within 2.7e-3 of an esd on five lab patterns from three laboratories (`tests/test_seed_invariance.py`), but Pitschke's c under the same literal is not invariant (zincite lands in the turned-over regime from 0). C18 measured in part: the absent-phase hold flips between `intermediate_ftol` 1e-6 and 1e-9 on cpd-1a with zircon declared, under LM (`docs/wp/2002-batch/waiting.md` § B7). Polish both orderings to a fixed point from one common start: LaB6's polish fixed points are not unique.
 
@@ -46,9 +86,9 @@ measuring, and drop a pair one of these changes dissolved, saying why.
 - [x] Re-derive the 38 pairs against the tree; drop or merge the dissolved ones with a line
       each.
 - [x] Per pair, the dataset that exercises both, chosen before running.
-- [ ] Measure both orders (or with and without one action, where order is fixed by the
+- [x] Measure both orders (or with and without one action, where order is fixed by the
       code): Rwp, the shared parameter, and its esd. PNGs to `tests/output/`.
-- [ ] The table in this file: pair, effect, size in esds, verdict (independent, ordered,
+- [x] The table in this file: pair, effect, size in esds, verdict (independent, ordered,
       or a clash). A clash goes to its owner WP's `### Inherited` or to the maintainer.
 
 ## The table
@@ -208,8 +248,8 @@ by a phase that is not there. The visible phase moves 7e-9 Å in a (0.002 esd) a
 scale between the two. When the reset and the collapse reach one path, the records stay disjoint
 as refine.py:5391-5394 says, but `CELL_RUNAWAY` still fires beside `PHASE_UNCONSTRAINED` on the
 same path. The second C3 dataset, the CuCr₂O₄ ramp, has no fit harness in the tree
-(`tests/data/README.md` § WP-2003 series family B: "Nothing in the tree fits these files yet"),
-and was not run.
+(`tests/data/README.md` § WP-2003 series family B), and was not run (it was, on 2026-12-22:
+§ The ramp halves, below).
 
 **C10, the phase hold leaves the scale free, against `FLOOR_HIT`** (same fixture and arms).
 Under the default plan both codes fire on the absent phase in the same fit, with no forced
@@ -432,7 +472,7 @@ hold, release and collapse decision is the same at 1e-6 and 1e-9, both with the 
 (which holds zircon either way, as `test_staged_start_invariance.py` asserts) and without it
 (which never holds it). The tolerance moves only values, within 0.0053 plain esd behind the
 closing stage and 0.065 without it, and halves the iterations. The ramp half of the row
-(`seqrefine_cucr2o4/`) needs the series harness C3 lacks, and was not run. Question (10).
+(`seqrefine_cucr2o4/`) was run on 2026-12-22 (§ The ramp halves, below). Question (10).
 
 **C19, the Le Bail partition at an intermediate stage's end** (`lebail_ftol.py`; macOS arm64,
 `[dev]`). `test_lebail_cycles.py`'s #740 pattern under its `profile_only` Le Bail plan, with
@@ -472,6 +512,8 @@ outside the regime from both starts, and both agree); both corundum answers conv
 *Superseded in part, 2026-12-22.* From c = 0 corundum does not always reach the ceiling.
 Rounding picks between that answer and the off one, and zincite's turned-over answer exists
 too, reached from τ = 0.3. The handover entry of that date has the mechanism and the counts.
+Since WP-2412 (the same day) the start at 0 reaches the off answer on corundum too, so C20's seed
+is no longer load-bearing there.
 
 **C21, extinction and roughness free together** (`extinction_roughness.py`; macOS arm64,
 `[dev]`). The same five protocols (no closing stage) with neither correction, primary
@@ -781,10 +823,51 @@ The specimen does not follow it: from three to ten terms, free or held, the Si s
 few (Rwp 0.092): there the scale falls to 0.50 and `lor_size` sits 3.2 of the three-term fit's esds low, which is the
 polynomial's shortfall rather than the pair's. Question (21).
 
-**C35, not measured.** Its dataset is a series carry (`seqrefine_cucr2o4/` chained under Le
-Bail: the carried `ReflectionState` meeting the equal-start seed and the floors), and nothing
-in the tree fits those files (`tests/data/README.md` § WP-2003 series family B), the same gap
-that holds the CuCr₂O₄ ramp halves of C3 and C18.
+**The ramp halves of C3 and C18** (2026-12-22, `ramp.py`, `ramp_report.py`; the 17 frames of
+`seqrefine_cucr2o4/`, 6.8 to 288.7 K, chained cold to hot with WP-2301's models and
+`series_sample_refine`). These rows waited for a harness that fits the files, and WP-2301
+brought one. Switching off the stage-start hold, the support test (hold and collapse both) or
+the cell reset leaves all 17 fits bit-identical. CuO, the minor phase, reads 16.5 to 27.0σ on the
+package's own support test, so the 3σ rule never comes near it. `intermediate_ftol=None` changes
+no hold decision, moves no value by more than 0.013 plain esd and costs 660 iterations against
+526.
+
+The positive arm adds a third phase the sample lacks (cubic, started at 5.2 Å, scale 1e-9) to
+every frame:
+
+| Arm | Absent phase | Its cell along the ramp (Å) | CuO scale, largest move | Frames at `max_iter` | Iterations |
+|---|---|---|---|---|---|
+| shipped | collapsed in frame 1 and held there, held from the start in the other 16 | 5.198 throughout | — | 0 | 502 |
+| no stage-start hold | held in 10 frames, always by the collapse; free in 7 | 5.198 to 6.496 | 10.7 plain esd | 4 | 3580 |
+| neither hold nor collapse | free in 17 | 5.201 to 6.496 | 8.6 | 1 | 2047 |
+| no cell reset | as shipped, bit for bit | 5.198 throughout | 0 | 0 | 502 |
+| `intermediate_ftol=None` | as shipped | 5.198 throughout | 0.002 | 0 | 617 |
+
+On the single pattern of `test_absent_phase.py` the hold and the collapse each gave the default
+answer alone. Along a chain they do not. Without the hold the collapse catches the phase in 10
+frames. In the other 7 the phase passes the support test: it is broad enough to fit background
+(`BACKGROUND_ABSORPTION` names its scale in the same 7). Its cell then walks from frame to
+frame, to 6.50 Å. CuCr₂O₄'s own values move at most
+3.0 plain esd in either arm. The CuO scale, which a caller reads as a phase fraction, moves by
+up to 10.7 plain esd (81.9 % of its value).
+
+**C35, the carried intensities against the equal-start seed and the floors** (2026-12-22, same
+scripts; the same chain in Le Bail mode, CuO left out, forward and backward). Three arms per
+direction: the previous pattern's intensities carried (`carry_hkl_intensities=True`), every
+pattern from the equal-start seed (`False`), and, as the positive arm, every second carried
+intensity put on `LEBAIL_INTENSITY_FLOOR` before it seeds the next pattern. No cell length
+moves by more than 2.3e-6 plain esd, no reflection's intensity by more than 9e-8 of its
+pattern's total, and the iteration counts are equal (142 forward, 366 backward). 13 to 46
+reflections a frame end on the floor, the same number in every arm of a direction, so a
+floored start does not keep a reflection on the floor. The partition reaches its own fixed
+point in every fit and forgets its start.
+
+The Le Bail fits themselves are poor. On the 134 K frame (`OH_26`), fitted alone, the isolated
+peak at 4.98° is calculated at 3.4 times its net observed area, and at 1.7 times with a 12-term
+background above 3° in place of the 8 terms used here. Pawley on the same frame and background
+gives 0.71. The calculated excess matches the net counts the background leaves in the peak's
+wide window, so this is C36's effect again: the partition gives a peak whatever the background
+left under it. C35's reading is of the start alone.
 
 ### Verdicts (2026-12-09, from the answers)
 
@@ -799,24 +882,24 @@ built; "follow-up PR" means one of ours, off `main` once this PR merges.
 |---|---|---|---|---|---|
 | C1 | `profile_fraction`'s range, excess and admissible flags are identical with and without the support hold; the hold keeps the cell at 2 of 12 grid refits, both in the barrier | W 0.013 pp, Δχ² 0.06 | independent | Q1, settled | `fraction_profile.py`'s docstring (lines 14-23) rewritten to this measurement: follow-up PR (text and one test) |
 | C2 | the interval's refits hold the trace's cell, and the upper end sits on a step the hold made; on cpd-1a nothing is held | 0.56 esd (the upper end, early) | clash | Q8, settled | the interval's refits hold only what the fit held (no stage-start hold, no collapse inside the walk): follow-up PR (the profile interval) |
-| C3 | the window and the reset change no digit; the hold and the collapse each give the default alone; the absent cell held at 5.2 Å with no esd is the hold's designed output (WP-1999) | held 5.2 Å against free 5.0243(21) Å at 2.62σ | independent on the fixture | Q2, settled | the CuCr₂O₄ ramp half waits on WP-2003's series harness; no harness is built for it alone |
+| C3 | the window and the reset change no digit; the hold and the collapse each give the default alone; the absent cell held at 5.2 Å with no esd is the hold's designed output (WP-1999) | held 5.2 Å against free 5.0243(21) Å at 2.62σ | independent on the fixture | Q2, settled | none. On the CuCr₂O₄ ramp (2026-12-22) nothing acts on its two phases. With an absent phase added, the hold is load-bearing along the chain: without it the phase escapes the collapse in 7 of 17 frames |
 | C3a | with a user tie the window never binds and the visible cell is the untied answer; a ±0.01 % window binds with no report | 1e-14 Å; positive arm 2.34e-3 Å (about 540 esd) | independent on the fixture | Q13, settled | two reports, each a bug for its owner: `PHASE_UNCONSTRAINED` leaves out a column whose reach includes a seen phase; `check_guards` reads the bounds the solver used: follow-up PR (absent-phase and bound reports) |
 | C4 | absorption changes no ridge-hold decision; ΔB lands to 3e-9 Å² on SRM 660a; a one-reflection phase takes an undeclared µR in its fraction | 6.0 % of the fraction (0.44 of the scale's esd) | independent | Q5, settled | the µR sentence in `rietx.help`'s `SCALE_B_INSEPARABLE` entry and the manual, not in the message: follow-up PR (text and one test) |
 | C7 | the shipped order gives both #599 verdicts right; without the hold or the turn the test certifies a flat or trapped direction as symmetry-fixed | no value moves; esds only | ordered | Q6, ruled by Mike (2026-11-18, #1075) | the test's own guard (the flat-rotation axis, overlap 1 to roundoff), `_flat_moment_scan` reading `column_reach`, and pins on #599; the row's datasets become the #599 fixture and simulated NiO on R-3m:R, with Cr₂WO₆, LaMnO₃ and Co₃O₄ as negatives: follow-up PR (magnetic path) |
 | C10 | `FLOOR_HIT` on the scale and `PHASE_UNCONSTRAINED` on the cell fire for one absent phase | two findings, one cause | not stated: Q3 answered the report, not the pair | Q3, ruled by the maintainer (2026-11-17) | `PHASE_UNCONSTRAINED` absorbs the second code for the same phase (`CELL_RUNAWAY` too, C3's positive arm): follow-up PR (absent-phase and bound reports) |
 | C12 | a caller's Stephens block outside the cone leaves the LM fit unconstrained for the whole plan with no record; `STEPHENS_STRAIN_NOT_POSITIVE`'s advice leads there | 19 of 43 reflections out; TRF's answer to 0.14 of its esds | clash | Q7a, settled; Q7b, ruled by the maintainer (2026-11-17) | the suggestion stops sending an LM fit into the unconstrained path; an outside start moves onto the isotropic ray, and the move is recorded: follow-up PR (the Stephens start) |
 | C14 | on NAC the rows never bind (smallest Γ_G² 1179 ε); on the touching-truth LaB₆ they hold Γ_G² at ε, recorded only by `CONSTRAINT_ACTIVE` with an empty `where` | U, V, W, X 0.4-0.7 esd, toward the truth | not stated: Q4 answered the report, not the pair | Q4, settled | `CONSTRAINT_ACTIVE` names U, V, W and X in `where`; `bound_findings` takes LM's active constraint rows as it takes box bounds: follow-up PR (absent-phase and bound reports) |
-| C18 | no hold decision changes with the tolerance, with the closing stage or without it. Without it (`closing_window_tol=None`, a caller's opt-out) the absent zircon ends free, its scale 1.8 plain esd from zero, with no `PHASE_UNCONSTRAINED` | ≤ 0.0053 plain esd (0.065 without the closing stage) | independent | Q10, settled | the zircon line is this row (2026-12-09); the CuCr₂O₄ ramp half waits on WP-2003's series harness |
+| C18 | no hold decision changes with the tolerance, with the closing stage or without it. Without it (`closing_window_tol=None`, a caller's opt-out) the absent zircon ends free, its scale 1.8 plain esd from zero, with no `PHASE_UNCONSTRAINED` | ≤ 0.0053 plain esd (0.065 without the closing stage) | independent | Q10, settled | the zircon line is this row (2026-12-09); the CuCr₂O₄ ramp agrees (2026-12-22: no decision changes, ≤ 0.013 plain esd) |
 | C19 | bit-identical at 1e-6, 1e-9 and the positive arms 1e-2 to 5e-1; every stage ends in 2-3 iterations | 0 | does not meet on this dataset; closed (the closing stage repartitions at the answer in every arm, and Pawley is the direction, 2026-11-05) | Q9, settled | none |
 | C20 | Pitschke's c is start-invariant on four lab patterns; on CPD corundum the start at 0 reaches τ's ceiling or the off answer, as rounding falls (2026-12-22) | Al Biso 0.83 plain esd where it reaches the ceiling | ordered (the seed is load-bearing on corundum) | Q11, settled | a Pitschke row in `tests/test_seed_invariance.py` asserting invariance on four patterns and naming CPD corundum as the failing case: follow-up PR (text and one test) |
 | C21 | at most one of extinction and roughness leaves its identity; either order gives the same values; an idle partner inflates neighbours' esds up to 2.3× | ≤ 0.0072 plain esd | independent; the inflation is the designed marginal reading (WP-1929) | Q12, settled | none |
-| C22 | on the two-site Pnma fixture the winner, start and ΔBIC are identical with the hold off and with the release at 1e-4; Cr₂WO₆ has one site; the hold raised a rejected class's ΔBIC by 9.99 | 0 | independent; the row's dataset becomes the two-site Pnma fixture | Q14, ruled by Mike (2026-11-18, #1075) | ΔBIC charges the class's moment dimension, the sum of `determinable_amplitudes` over its independent sites, whatever a stage held: follow-up PR (magnetic path) |
+| C22 | on the two-site Pnma fixture the winner, start and ΔBIC are identical with the hold off and with the release at 1e-4; Cr₂WO₆ has one site; the hold raised a rejected class's ΔBIC by 9.99 | 0 | independent; the row's dataset becomes the two-site Pnma fixture | Q14, ruled by Mike (2026-11-18, #1075) | ΔBIC charges the class's moment dimension, the sum of `determinable_amplitudes` over its independent sites, whatever a stage held: #2273 (magnetic path); `compare_freed` and the rigid-body check, PR #2523. The distortion block test is Mike's (#1075) |
 | C25 | the size cap never arms on the joint X-ray and neutron pair of § Datasets; seeded, the closing stage moves the size 1.27× past it | — | independent, reconciled by design; the cap stays a stage-granularity backstop | Q15, settled | none |
 | C26 | the per-stage lag washes out; the values lie within 0.0061 esd of a fit weighted at the answer | 0.0061 esd, under WP-2017's 0.1 plain-esd bar | independent | Q16, settled | none |
 | C27 | since WP-1952 no rule stacks: `sig()` returns the stored σ bit for bit; a planted zero is excluded or Poisson-weighted | 0.28 esd (excluded), 0.009 (Poisson) | dissolved by WP-1952 | Q17, settled | its re-derivation row rewritten to the current σ rules (2026-12-09) |
 | C29 | the March floor, the tie window and the unseen-phase hold never meet; at the 1e-6 floor 3 of 11 on-axis factors are NaN | — | independent | Q18, settled | clamp `cos2_alpha` to [0, 1] and correct the floor's docstring; raise `MARCH_R_MIN` only if a test after the clamp shows a need: follow-up PR (the March-Dollase floor) |
 | C33 | recompiling the list and windows three times as often changes nothing | 2e-11 | independent; closed | Q19, settled | none |
-| C35 | not measured | — | — | — | waits on WP-2003's series harness |
+| C35 | carried intensities, the equal-start seed and half the intensities on the floor all end at one answer, along the ramp in both directions (2026-12-22) | ≤ 2.3e-6 plain esd | independent for the refined parameters: the partition forgets its start | settled by Claude on the measurement (2026-12-22) | none |
 | C36 | the partition reads the background the stage starts from; from a zero start the weak-phase widths end off, the seed fixes W but not Y | 1.1-3.1 esd | ordered by design (WP-1542) | Q20a, settled; Q20b, ruled by the maintainer (2026-11-16) | Q20b: `seed=False` stays (#725 closed 2026-11-04) and the "under a broad hump, hold SNIP" recipe is withdrawn, carried out by #1630 (merged 2026-11-17) |
 | C37 | the blank's scale follows the Chebyshev order beside it (0.841 at 3 terms, 0.693 at 6) with no code firing; the specimen does not follow | 7.7 esd (blank scale); ≤ 0.44 esd (specimen) | independent for the specimen | Q21, settled | one `help.py` sentence: the blank's scale depends on the polynomial order beside it: follow-up PR (text and one test) |
 
@@ -1006,6 +1089,99 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 ## Handover log
 
+- **2026-12-23** — A second reader checked the five calls of PR #2523 without seeing the picks, and
+  picked the same on all five. The first check had seen them. The code is unchanged.
+  - *Blind check* (`decision-check`, on a checkout without the change). (1) A second count beside
+    `n_added`: clear. (2) Held parameters are charged and held moment components are not: a lean.
+    (3) The rigid-body check's Hamilton test takes the same count, in its denominator too: a lean.
+    (4) A pair that differs only in what was held raises: clear. (5) C35 is independent: clear, for
+    the refined parameters.
+  - *Where it corrects the entry below.* The moment exception does not follow from Mike's ruling
+    alone. #2273 charges a moment direction a stage held and leaves out only what the powder cannot
+    see. So moments stay as they are on `main` until he answers. C35 does not cover how the
+    intensity divides between reflections at one d-spacing, which keeps the ratio it starts with.
+  - *Routed by the check.* Call (3) lets the warning `RIGID_BODY_MISFIT` fire where it could not
+    before, and Yue holds warnings that fire on a tuned threshold (`docs/rulings.md`, 2026-11-16).
+    The counter-reading: no threshold moves, no suite case fires, and only a caller who asks for
+    the check meets it. The shift lead decides whether it goes to him before the merge.
+    *Yue ruled on 2026-12-23 that it goes in as built:* § Inherited has the call.
+  - *Synced with main in a stack's merge commit.* `report-thresholds` lands as 1.24. The held-azimuth
+    test leaves the moment of its nuclear start undecided (`vary=None`), since a row set to refine must
+    now be freed by some stage (WP-2341).
+- **2026-12-22 (held columns, and the last pair)** — `compare_freed` and the rigid-body check now
+  charge a parameter the fuller model states even where the fit held it because the data could
+  not move it. Before, holding a parameter made a model look cheaper by one ln N_eff. The last
+  unmeasured pair (C35) and the ramp halves of C3 and C18 are measured too, so every live pair
+  now has a verdict. PR #2523, by a ghostshift runner.
+  - *Done.* `FreedComparison.n_charged` and `BodyMisfitRow.n_charged` sit beside `n_added`, which
+    stays the solver's count. ΔBIC, its raw-N twin and the rigid-body check's Hamilton test
+    charge `n_charged`. A held new column is listed in `freed` with no t-ratio and a reason. A
+    pair whose every new column was held gets a ΔBIC where it used to raise. A pair whose
+    restricted fit held a parameter the fuller one never freed is refused, since neither model
+    contains the other. A held moment component is still not charged (below).
+    `report-thresholds` is 1.18.
+  - *Measured, on eight standards* (SRM 660c, corundum, zincite, fluorite, brucite, FAP, NAC,
+    capillary LaB₆; main `4b132fb21` against the branch). `suggest`'s lists are identical: none
+    appears, vanishes or reorders. All 28 `compare_freed` calls, one per suggestion, give the same
+    ΔBIC. One verified suggestion changes: SRM 660c's strain width, whose fuller fit held the new
+    column, had no ΔBIC and now reads −4.90. It was rejected before and still is.
+  - *Measured, over 16 test files* (165 `compare_freed` calls, 11 rigid-body checks): the count
+    differs in this PR's own new tests alone.
+  - *Measured, the ramp* (§ Measured, C3, C18 and C35). With a phase the sample lacks added, the
+    stage-start hold is load-bearing along a chain. Without it the phase escapes the collapse in
+    7 of 17 frames, its cell walks to 6.50 Å, and CuO's scale, a real phase's, rises by up
+    to 82 % (10.7 plain esd).
+  - *Left for Mike* (#1075, asked there, unanswered): the distortion block test
+    (`report/distortion.py`). The same change would not carry over directly. `_test_one`'s
+    restricted refit frees only what the full fit left free, so the full fit's unrelated held
+    columns would be charged to the block. The block test reads `n_added`, so nothing in it
+    moved here.
+  - *Settled by Claude* (a `decision-check` agent read the evidence, though the tree
+    already showed the picks; it differed on one part). (1) A new field beside `n_added`,
+    since redefining `n_added` would have moved Mike's block test. (2) Every held column is
+    charged, structurally flat ones included, as the manual already says of a dead freed column.
+    The exception is a held moment component, uncharged as on `main`. My first version
+    charged it. The check and the code review both found that this contradicts Mike's amended
+    ruling, under which an amplitude the powder cannot see is not charged. The cost: the moment
+    of a phase too weak to see is not charged either, where `solve_magnetic` charges it. That is
+    for Mike, with the distortion question. (3) Hamilton's q takes the same count, and its
+    denominator counts what the body arm held (the checker's catch), so the rigid-body warning
+    can fire where it did not. No suite case does.
+    (4) A pair that differs only in what was held raises "nothing added". (5) C35 is independent,
+    on the measurement.
+  - *Merging.* `git merge-tree` finds no conflict with #2464, #2492, #2268 or #2269. #2464 edits
+    other hunks of `layer2.py` and `body_misfit.py`.
+  - *Gates.* Windows, `[dev]` venv. Fast selection on `720c91d98`, before the merge of `main`: 19605
+    passed, 618 skipped, 31 xfailed, 1 failed. This PR caused the failure: a sentence it added
+    put `reference/parameter-table.md` 93 characters over its size cap. The sentence is
+    shortened. On the merged tree `ec3389e59`, seven files (the manual, the docs, the audit
+    table and the changed code's tests) gave 335 passed, 1 skipped, and `ruff`, `audit_delta`
+    and `reader_output` were clean. The whole fast selection was not repeated there. The 16
+    files above, slow rows included, gave 686 passed, 4 skipped, 1 xfailed, 1 failed on
+    `a19c7e519`, before the review fixes. That failure, a restart row of
+    `test_distortion_block_machinery.py`, is on `main` on Windows too (WP-2385). The full suite
+    was not run. Branch nightly: left to the shift lead, after the sync.
+  - *Next.* #2268 and #2269. With them merged, and the distortion question answered or moved to
+    its own WP, this WP can close.
+- **2026-12-22 (PR #2271 merged, docs only)** — A fit no longer calls a moment's azimuth fixed
+  by symmetry where the powder average simply cannot see it. The Q6 half of group (6) is on
+  `main` (`bc30dd5f6`, reviewed at `0df0c55ac`, all seven earlier findings fixed).
+  - *Ran on the merged tree `dfa15b62f`.* CI green. The slow tests of 31 files covering
+    magnetism, distortion modes and joint fits, on Windows: exit 0. `ruff`, `audit_delta` (0 new
+    at `unaudited`) and `reader_output` clean.
+  - *Follow-ups, on the PR for Mike:* `reference/magnetic.md` still says a passing angle "is named
+    by `MOMENT_ANGLE_STATIONARY`"; a second free column on a fired angle, and an untied angle that
+    also moves another site, stay as they are.
+  - *#2312 is not merged.* Its review (2026-12-22) found that `magnetic_width_rungs` reads
+    `free_paths`, so a width driven by a variable counts as held, and that `freed_between` misses a
+    path refined, fixed and freed again. It takes #2271 and #2495 first.
+- **2026-12-22 (later)** (Yue's answers, docs only) — Yue approved three of Mike's PRs ("go on
+  all"): #2269's audit row for the moved Stephens start, dated 2026-12-22; #2271's stored field
+  `MomentAngleTest.flat_rotation`; and #2312's removal of `MAGNETIC_WIDTH_MOVED_MOMENT` and
+  `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT`, both shipped in 1.14.0. The approvals cover those
+  choices, and each PR still takes its review and gate. The question whether the distortion-mode
+  block test charges ΔBIC for held columns (Q14's third path) was posted to Mike on #1075 the
+  same day.
 - **2026-12-22** (decision funnel, PR #2468, a ghostshift runner, docs only) — Where a caller's impossible
   anisotropic-strain start is moved to is settled as PR #2269 builds it: the stage's own
   `strain_seed`, and `STRAIN_SEED_PPM` (1000 ppm) where the stage names none. The PR still waits

@@ -671,6 +671,9 @@ class FullProfAtom:
     #: The anisotropic β block, where ``N_t = 2`` states one. Keyed by
     #: :data:`_BETA_COLUMNS`.
     betas: dict = field(default_factory=dict)
+    #: Half a unit in the last digit the file printed ``Occ`` to; ``None`` for
+    #: a site built in code.  Read by the occupancy gate only.
+    _occ_rounding: float | None = field(default=None, repr=False, compare=False)
 
     @property
     def n_t(self) -> int:
@@ -1141,7 +1144,10 @@ _DISPERSION_NAM = re.compile(r"([a-z]{1,2})(?:[+-]\d*)?")
 #: file's wavelength and still be read as the same model, in electrons. A file
 #: this module wrote carries ``repr`` of rietx's own number, and FullProf prints
 #: its tabulated pairs to three decimals; the pairs the two tables disagree on
-#: are the ones that matter (Fe at 1.85 Å: 0.45 e in f′, #568 review).
+#: are the ones that matter (Fe at 1.85 Å: 0.45 e in f′, #568 review). It reads
+#: every pair printed to two decimals or more, and reading one at the bar moves
+#: a lone atom's |f|² by at most 2.5 % up to sinθ/λ = 0.6 Å⁻¹ (Li; 0.7 % from
+#: Na on). Past it f₀ falls: 1.8 % from Na on at Ag Kα's limit, 36 % for Li.
 _DISPERSION_ATOL_E = 0.01
 
 
@@ -1154,11 +1160,14 @@ def _dispersion_disagreement(element: str, fp: float, fpp: float,
     ``io/CLAUDE.md`` § Project writers): within :data:`_DISPERSION_ATOL_E` of
     plain Cromer-Liberman at ``lam``, and rietx has a value there.
     """
-    from ...crystallography.dispersion import dispersion
+    from ...crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion
     try:
         ours = dispersion(element, lam)
     except (KeyError, ValueError) as exc:
-        return f"rietx has no value for it at {lam} Å ({exc})"
+        # the table's own way out is no advice here: a file's stated pair is
+        # being checked, and its writer refuses `dispersion = None` (WP-1532)
+        reason = str(exc).removesuffix(OUT_OF_BAND_ESCAPE)
+        return f"rietx has no value for it at {lam} Å ({reason})"
     if max(abs(fp - ours[0]), abs(fpp - ours[1])) > _DISPERSION_ATOL_E:
         return f"rietx computes {ours[0]:.4g} / {ours[1]:.4g} at {lam} Å"
     return None
@@ -1283,7 +1292,8 @@ def _read_user_scatterers(cur: _Cursor, path: Path, model: FullProfModel) -> Non
 #: How far a cell may stray from ``a = b = c``/``α = β = γ`` and still be called
 #: rhombohedral axes. Generous on purpose: the discrimination it has to make is
 #: against the *hexagonal* setting of the same R symbol, whose metric is
-#: ``α = β = 90°, γ = 120°`` — thirty degrees away, not a rounding.
+#: ``α = β = 90°, γ = 120°`` — thirty degrees away, not a rounding. So any
+#: angle band from a printed cell's rounding to 30° picks the same setting.
 _RHOMBOHEDRAL_LENGTH_RTOL = 1e-3
 _RHOMBOHEDRAL_ANGLE_ATOL = 1e-2
 
@@ -2614,7 +2624,8 @@ def _read_nuclear_atom(cur: _Cursor, where: str, i: int, nat: int) -> FullProfAt
         label=tokens[0], species_raw=tokens[1],
         species=normalize_species(tokens[1]),
         values=_row(_ATOM_COLUMNS, numbers, codewords),
-        flags=tuple(numbers[len(_ATOM_COLUMNS):]))
+        flags=tuple(numbers[len(_ATOM_COLUMNS):]),
+        _occ_rounding=_occ_rounding(tokens[2 + _ATOM_COLUMNS.index("occ")]))
     extra = _N_T_EXTRA_LINES.get(atom.n_t)
     if extra is None:
         raise FullProfPcrError(
@@ -2780,7 +2791,9 @@ def _read_combined_atom(cur: _Cursor, where: str, i: int, nat: int) -> FullProfA
     if label and (n_t or numbers[0]):
         species = label.group(2).capitalize()
     return FullProfAtom(label=tokens[0], species_raw=tokens[1], species=species,
-                        values=values, flags=flags)
+                        values=values, flags=flags,
+                        _occ_rounding=_occ_rounding(
+                            tokens[4 + _ATOM_COLUMNS.index("occ")]))
 
 
 def _read_trailing(cur: _Cursor, path: Path, model: FullProfModel) -> None:
@@ -2936,12 +2949,48 @@ def _parameter_limit(path: Path, line: _Line, nre: int) -> ParameterLimit:
 # --------------------------------------------------- to_structure
 
 
-#: How far the per-site occupancy ratios may spread and still be called
-#: constant. The corpus states ``Occ`` to five decimals — ``0.16667`` for 1/6 —
-#: so the ratios carry ~2e-5 of rounding; the origin-choice error this gate
-#: exists to catch is a **factor of two**. Anything between is a real partial
-#: occupancy, and a real partial occupancy is refused rather than rounded off.
+#: How far the magnetic Scale x f^2 match (:func:`magnetic_reading`) lets
+#: its ratios spread.  The nuclear occupancy gate has its own number,
+#: :data:`_OCCUPANCY_REFUSED_FROM`.
 _OCCUPANCY_RTOL = 5e-3
+
+#: Where the nuclear occupancy gate starts to refuse: the largest difference
+#: between two sites' ``Occ x M_general/M_site``, over the largest ratio.
+#: Below it a phase is built full, and ``FULLPROF_OCCUPANCY_UNEQUAL`` warns
+#: where the difference is more than the file's own printing allows
+#: (:func:`_occ_rounding`).
+#: *(Chosen: WP-2006, 2026-12-22 — ruled: a file off by less than 0.5 % is read
+#: with a warning, and one off by 0.5 % or more is refused.)*
+_OCCUPANCY_REFUSED_FROM = 5e-3
+
+
+def _occ_rounding(token: str) -> float:
+    """Half a unit in the last digit ``token`` is printed to, the reach of the
+    file's own rounding (``crystallography.cif.CIF_PRINTED_ROUNDING``'s rule):
+    ``0.16667`` gives 5e-6, ``0.2083E-01`` gives 5e-6 too."""
+    from decimal import Decimal, InvalidOperation
+
+    from ...crystallography.cif import CIF_PRINTED_ROUNDING
+
+    try:
+        exponent = Decimal(token).as_tuple().exponent
+    except InvalidOperation:
+        return math.nan
+    return CIF_PRINTED_ROUNDING * 10.0 ** exponent if isinstance(exponent, int) else math.nan
+
+
+@dataclass(frozen=True)
+class _OccupancyCheck:
+    """What :func:`occupancy_factor`'s gate read off one phase's ``Occ`` column."""
+
+    factor: float
+    #: ``Occ x M_general/M_site`` per site, in the file's order.
+    ratios: tuple[float, ...]
+    #: The sites whose ratio lies below another site's by more than the two
+    #: printed roundings together; empty where a site carries no printing.
+    unequal: tuple[int, ...]
+    #: The largest such difference, over ``factor``.
+    spread: float
 
 
 def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
@@ -2961,6 +3010,12 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
     refused, naming the ratios: handing the column through would be a silently
     wrong structure factor.
 
+    A phase whose ratios differ by :data:`_OCCUPANCY_REFUSED_FROM` or more is
+    refused.  A smaller difference reads, since a rounded ``Occ`` and a small
+    vacancy look alike there, and :func:`to_structure` warns where the file's
+    printed digits do not account for it.  A site built in code states no
+    printing, so a phase holding one warns of nothing.
+
     Returns the common factor, for the record.  A site whose own images
     coincide is read on its special position, and the gate that decides whether
     it merges is fed the occupancy *divided by that factor*: the column carries
@@ -2968,6 +3023,12 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
     ``Occ x M/m x F`` decided differently at each F for the same file (#1014
     round 7, item 3).
     """
+    return _check_occupancies(phase, where).factor
+
+
+def _check_occupancies(phase: FullProfPhase,
+                       where: str | None = None) -> _OccupancyCheck:
+    """:func:`occupancy_factor`'s gate, with the ratios it compared."""
     import gemmi
     import numpy as np
 
@@ -3023,9 +3084,13 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
 
     ratios = ratios_under(applied)
     reference = max(ratios, key=abs)
-    if reference == 0.0 or any(
-            abs(r - reference) > _OCCUPANCY_RTOL * abs(reference) for r in ratios):
-        stated = ", ".join(f"{a.label}={r:.4f}"
+    # refused first, whatever the file printed: an Occ spelled ``1.`` prints to
+    # the units place, and its half-unit reach would let the factor-of-two
+    # origin error through.  1e-12 keeps a difference of exactly the limit on
+    # the refused side of the division's own rounding
+    limit = (_OCCUPANCY_REFUSED_FROM - 1e-12) * abs(reference)
+    if reference == 0.0 or any(abs(r - reference) >= limit for r in ratios):
+        stated = ", ".join(f"{a.label}={r:.6f}"
                            for a, r in zip(phase.atoms, ratios, strict=True))
         raise FullProfPcrError(
             f"{where}: FullProf's Occ column does not reduce to one chemical "
@@ -3035,9 +3100,27 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
             f"degenerate with the phase scale, so a partial occupancy is not "
             f"separable from it. Unequal ratios mean either a genuinely "
             f"partially occupied phase, whose chemical occupancies are not in "
-            f"the file, or the wrong origin choice for this symbol. Read "
+            f"the file, or the wrong origin choice for this symbol, or an Occ "
+            f"typed to too few digits (1/48 as 0.021). For the last, write Occ "
+            f"to five decimals (0.02083). Read "
             f"`phase.atoms[i].values['occ']` for what the file does state.")
-    return reference
+    # Each ratio is Occ x M/m, so its rounding is the printed Occ's times M/m,
+    # and two ratios agree when they differ by no more than the two roundings
+    # together (WP-2006 Ruling 7).  A site built in code carries no printing,
+    # so nothing is claimed about one.  Every pair is asked, since one coarsely
+    # printed site (``1.``) agrees with all the others and hides none of them
+    below: dict[int, float] = {}
+    printed = [a._occ_rounding for a in phase.atoms]
+    if all(p is not None and math.isfinite(p) for p in printed):
+        slack = [abs(p * r / o) if (o := a.values["occ"].value) else 0.0
+                 for p, r, a in zip(printed, ratios, phase.atoms, strict=True)]
+        share = [r / reference for r in ratios]
+        for j, k in itertools.permutations(range(len(ratios)), 2):
+            gap = share[k] - share[j]
+            if gap > (slack[j] + slack[k]) / abs(reference) + 1e-12:
+                below[j] = max(gap, below.get(j, 0.0))
+    return _OccupancyCheck(reference, tuple(ratios), tuple(sorted(below)),
+                           max(below.values(), default=0.0))
 
 
 #: How close two numbers the stance below compares must be, and why each is
@@ -3702,12 +3785,6 @@ def atom_tie_recoverability(phase: FullProfPhase) -> dict[str, bool]:
     return out
 
 
-#: Two decoded multipliers count as the same coefficient within this tolerance.
-#: They come off the same ``round(magnitude - 10*number, 6)`` path, so equality
-#: is exact for a well-formed codeword; the tolerance guards the float compare.
-_CELL_TIE_MULTIPLIER_TOL = 1e-6
-
-
 def _symmetry_reproduces(space_group: str, target: str, source: str) -> bool:
     """Would this phase's own symmetry tie cell edge ``target`` to ``source``?
 
@@ -3801,8 +3878,10 @@ def cell_parameter_ties(phase: FullProfPhase, where: str | None = None
             f"{key}(x{multiplier:+g})" for key, multiplier in members)
         text = f"parameter {number}: {described}"
         ref_key, ref_multiplier = members[0]
+        # compared exactly: one parameter number and one multiplier are one
+        # codeword, which decode_codeword turns into one float
         equality_reproduced = all(
-            abs(multiplier - ref_multiplier) < _CELL_TIE_MULTIPLIER_TOL
+            multiplier == ref_multiplier
             and _symmetry_reproduces(phase.space_group, key, ref_key)
             for key, multiplier in members[1:])
         (carried if equality_reproduced else dropped).append(text)
@@ -4255,8 +4334,13 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     concatenated*). A file with one pattern needs none.
 
     ``Biso`` is FullProf's B and rietx's ``biso`` is also B — no 8π²
-    conversion. The cell, the coordinates, the displacement parameters and the
-    scale all carry the file's own refine flags, decoded from the codewords.
+    conversion. The codewords' refine flags on the cell, the coordinates, the
+    displacement parameters, the scale and the moments are decoded and not yet
+    carried (WP-2341): every parameter arrives left to the plan
+    (``vary=None``).  ``vary`` is now the caller's setting, and a flag from a
+    file needs a record that it came from one before a plan can replace it,
+    as ruled 2026-12-07 (WP-2341 task B2).  Until then the file's flags would
+    read as the caller's own fixes.
 
     The one repair this reader makes on a value it hands to the ``Structure`` is
     the species spelling: :func:`normalize_species` reads FullProf's ``CR`` as
@@ -4270,6 +4354,10 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     naming the substitution, with ``where`` carrying every affected atom path —
     the same channel and code shape as ``crystallography.cif.structure_from_cif``
     (``CIF_SPECIES_NORMALISED``). A file that needs no rewrite appends nothing.
+
+    ``FULLPROF_OCCUPANCY_UNEQUAL`` warns that a phase was built fully occupied
+    although its ``Occ`` column differs between sites by more than its printed
+    digits allow, and by less than the 0.5 % :func:`occupancy_factor` refuses.
 
     Three more repairs are reported the same way where ``diagnostics=`` is
     passed: ``FULLPROF_ORIGIN_CHOICE`` where :func:`normalize_space_group` added
@@ -4426,6 +4514,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     #: Bare R symbols read on rhombohedral axes from the cell, where FullProf
     #: itself reads hexagonal axes: (phase path, raw, resolved, cell).
     rhombohedral_axes: list[tuple[str, str, str, dict]] = []
+    #: Phases built full whose ratios differ by more than their printing allows.
+    unequal_occupancy: list[tuple[str, FullProfPhase, _OccupancyCheck]] = []
     #: Phases whose occupancy-ratio cross-check could not discriminate.
     unchecked_occupancy: list[tuple[str, str]] = []
     for structure_index, ph in enumerate(model.nuclear_phases):
@@ -4457,14 +4547,19 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
         # The occupancy check is also what verifies `normalize_space_group`'s
         # origin choice: a wrong origin gives wrong multiplicities, so the
         # ratios stop agreeing and the phase is refused rather than returned.
-        occupancy_factor(ph, where)
+        check = _check_occupancies(ph, where)
+        if check.unequal:
+            unequal_occupancy.append((f"phases.{structure_index}", ph, check))
         # ...but only where it has more than one ratio to compare. With a single
         # site the test compares one number with itself and passes for *every*
         # setting, so the licence it grants the origin choice above is vacuous
         # exactly there. That cannot be repaired by a better test — FullProf's
         # Occ carries one arbitrary common factor per phase, so one site is one
-        # equation in two unknowns — so it is reported rather than fixed.
-        if len(ph.atoms) == 1:
+        # equation in two unknowns — so it is reported rather than fixed, and
+        # only where an origin was chosen: a symbol with one origin setting
+        # leaves the check nothing to license (WP-2006 Ruling 8).
+        if (len(ph.atoms) == 1 and ph.space_group.endswith((":1", ":2"))
+                and ":" not in ph.space_group_raw):
             unchecked_occupancy.append(
                 (f"phases.{structure_index}", ph.space_group))
         # Only the *setting* suffix is reported, not the case repair beside it:
@@ -4538,7 +4633,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
             dropped_cell_ties.append((f"phases.{structure_index}.cell", group))
 
         def _p(value: Value, what: str, **kw):
-            """One rietx Parameter carrying the file's own refine flag.
+            """One rietx Parameter, its file flag checked and left to the plan.
 
             The tri-state is **not** collapsed here. ``vary is None`` means the
             codeword column was absent from the line, so the file states no
@@ -4556,7 +4651,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                     f"slot, so an absent column is a damaged line rather than a "
                     f"held parameter, and reading it as vary=False would make it "
                     f"indistinguishable from one the file genuinely fixed.")
-            return rx.Parameter(value=value.value, vary=free, **kw)
+            del free    # decoded, carried from WP-2341 task B2
+            return rx.Parameter(value=value.value, **kw)
 
         # `rx.Cell` and the atoms are built *inside* the try with the phase: a
         # pydantic refusal on a degenerate cell length or an out-of-bound
@@ -4574,8 +4670,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
             def _moment(atom_index: int):
                 if reading is None or atom_index not in reading.moments:
                     return None
-                components, ion, free = reading.moments[atom_index]
-                return rx.Moment.from_values(components, ion, vary=free)
+                components, ion, _free = reading.moments[atom_index]
+                return rx.Moment.from_values(components, ion, vary=None)
 
             # FullProf names an atom by its place in the list, so a repeated
             # label, or one that cannot be a path segment, is legal there and
@@ -4765,12 +4861,27 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                          f"α = β = 90°, γ = 120°, so FullProf would refine "
                          f"this file as a different cell."),
                 where=[f"{path}.space_group"]))
+        for path, ph, check in unequal_occupancy:
+            stated = ", ".join(
+                f"{a.label}={r / check.factor:.6f}"
+                for a, r in zip(ph.atoms, check.ratios, strict=True))
+            diagnostics.append(Diagnostic(
+                level="warning", code="FULLPROF_OCCUPANCY_UNEQUAL",
+                message=(f"The Occ column of {path} in {named} gives relative "
+                         f"occupancies [{stated}]. They differ by up to "
+                         f"{100 * check.spread:.3g} %, more than the printed digits "
+                         f"allow. Every site was built fully occupied."),
+                suggestion=("If a site is partly vacant, set its occ. An Occ "
+                            "typed to too few digits, such as 1/48 as 0.0208, "
+                            "needs nothing."),
+                where=[f"{path}.atoms.{j}.occ" for j in check.unequal],
+                value=check.spread))
         for path, sg in unchecked_occupancy:
             diagnostics.append(Diagnostic(
                 level="warning", code="FULLPROF_OCCUPANCY_UNCHECKED",
                 message=(f"The occupancy-ratio check on {path} of {named} "
                          f"compared a single site with itself, so it passed "
-                         f"for {sg!r} without testing the setting."),
+                         f"for {sg!r} without testing the origin choice."),
                 suggestion="Check the setting against the published "
                            "structure.",
                 where=[f"{path}.atoms.0.occ"]))
@@ -5221,9 +5332,10 @@ def _anomalous(phase, atom, typ: str, dispersion, wavelengths: tuple[float, ...]
     FullProf's tabulated sinθ/λ part of f, under the lower-case ``NAM``
     (manual pp. 79–80); measured, it takes the values for an element and an
     ion ``Typ`` alike, and the FeAl spread falls to 0.31 %. rietx applies one
-    f′ + i·f″ per element at the primary line (``dispersion.resolve``, which
-    refuses an edge between the lines), as FullProf does per ``NAM``. With
-    A pair the reader would refuse (an override beyond tolerance, the zeros of
+    f′ + i·f″ per element at the primary line, as FullProf does per ``NAM``.
+    Where rietx gives the second line a pair of its own
+    (``dispersion.resolve_lines``, WP-2416) the file cannot, so that is a
+    changed setting. A pair the reader would refuse (an override beyond tolerance, the zeros of
     ``dispersion=None``) is refused here (:func:`_refuse_unreadable_dispersion`).
     """
     if len(typ) > _NAM_WIDTH:
@@ -5236,12 +5348,34 @@ def _anomalous(phase, atom, typ: str, dispersion, wavelengths: tuple[float, ...]
         _refuse_unreadable_dispersion(phase, atom, fp, fpp, wavelengths[0],
                                       strict=strict, diagnostics=diagnostics)
         return fp, fpp, 2
-    from ...crystallography.dispersion import resolve
+    from ...crystallography.dispersion import OUT_OF_BAND_ESCAPE, resolve_lines
+    from .export_loss import setting_changed
     try:
-        f = resolve([atom.species], wavelengths, dispersion.overrides)[atom.species]
+        lines = resolve_lines([atom.species], wavelengths, dispersion.overrides)
     except (KeyError, ValueError) as exc:
+        # a strict write refuses both ways out the table names (``dispersion =
+        # None``, an override) as unreadable back, so neither is advice there
+        # (WP-1532)
+        reason = str(exc).removesuffix(OUT_OF_BAND_ESCAPE) if strict else str(exc)
         raise ValueError(f"phase {phase.name!r}: atom {atom.label!r}: "
-                         f"{exc}") from None
+                         f"{reason}") from None
+    f, last = lines[0][atom.species], lines[-1][atom.species]
+    if lines[-1] is not lines[0]:
+        setting_changed(
+            strict, diagnostics,
+            f"phase {phase.name!r}: atom {atom.label!r}: rietx computes "
+            f"{atom.species} with f' = {last.real:.3f}, f'' = {last.imag:.3f} at the "
+            f"{wavelengths[-1]} A line and f' = {f.real:.3f}, f'' = {f.imag:.3f} at the "
+            f"{wavelengths[0]} A line, and a .pcr states one pair for both, so "
+            f"FullProf would compute a different pattern. Write it from a "
+            f"single-line instrument, or pass strict=False and "
+            f"diagnostics=[] to write the first line's pair",
+            where="instrument.source.dispersion",
+            message=f"Anomalous dispersion of {atom.species} at the second "
+                    f"emission line. The file states the first line's f\u2032 "
+                    f"and f\u2033 for both.",
+            setting=f"f\u2032, f\u2033 of {atom.species} at line 2",
+            instead="as line 1")
     fp = _finite(f.real, f"the f' of {atom.species}")
     fpp = _finite(f.imag, f"the f'' of {atom.species}")
     _refuse_unreadable_dispersion(phase, atom, fp, fpp, wavelengths[0],
@@ -5542,7 +5676,8 @@ def from_structure(structure: Structure, *,
     :func:`occupancy_factor`'s consistency check). That is the fully
     occupied value, so an atom whose ``occ`` is not 1 is **refused**, as the
     ``.prm`` writer refuses it: writing ``occ·m/M`` would not read back
-    (:func:`occupancy_factor` refuses a partial occupancy), and writing
+    (:func:`occupancy_factor` refuses a partial occupancy, or reads one under
+    0.5 % off as full), and writing
     ``m/M`` would state a whole atom where rietx refined a fraction.
 
     Further refusals, each naming what FullProf's grammar cannot state, or
@@ -5730,19 +5865,19 @@ def from_structure(structure: Structure, *,
                     f"phase {phase.name!r}: atom {atom.label!r} has occ = "
                     f"{atom.occ.value!r}. This writer's Occ column is the site "
                     f"multiplicity over the general one, the fully occupied "
-                    f"value, because to_structure's occupancy_factor refuses a "
-                    f"partial occupancy on the way back in; writing occ·m/M "
-                    f"would not read back, and writing m/M would state a full "
+                    f"value, because to_structure reads no partial occupancy back "
+                    f"in (it refuses one, or reads one under 0.5 % off as "
+                    f"full); writing occ·m/M would not read back, and writing m/M would state a full "
                     f"site. The .prm writer refuses it for the same reason"),
                     where=f"phases.{ip}.atoms.{phase.atoms.index(atom)}.occ",
                     # FullProf's Occ is the chemical occupancy times m/M
                     # (manual p. 102), so occ·m/M is FullProf's own statement
-                    # of it; only this module's reader refuses it back
+                    # of it; only this module's reader does not read it back
                     level="info",
                     message=f"Occupancy {atom.occ.value:g} of {atom.label} in "
                             f"{phase.name}. The file states it as FullProf's "
                             f"Occ = occ·m/M. rietx's own FullProf reader "
-                            f"will not read the file back.")
+                            f"does not read a partial occupancy back.")
 
     from ...schemas.structure import Structure as _Structure
     from .topas_refined import stored_rows

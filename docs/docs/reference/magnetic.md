@@ -5,13 +5,14 @@ This page gives the magnetic side of a refinement: the satellite test for intens
 The magnetic term is a neutron term.
 It enters a constant-wavelength neutron pattern and nothing else.
 [Patterns and structures](data.md#propagation-vector) gives the phase fields that declare a propagation vector, a magnetic space group and a moment, and [Structure files](structure-files.md) gives what a magnetic CIF reads and writes.
+[Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md) gives how one crosses to those programs.
 The magnetic structure factor and the dipole approximation are in [Intensities](../theory/intensities.md#the-magnetic-structure-factor).
 
 ## Satellite evidence
 
 `FitReport.satellites` tests whether the intensity a fit leaves unexplained indexes as magnetic satellites.
 It needs a cell, a space group and a wavelength.
-A satellite is a position, so no moment, no magnetic form factor and no magnetic symmetry enters, and the test can run before you decide whether a magnetic model is worth building.
+A satellite is a position, so no moment, form factor or magnetic symmetry enters, and the test can run before you decide to build a magnetic model.
 
 For each phase it sorts the positive residual peaks into three places, and scores only the third.
 
@@ -19,8 +20,8 @@ For each phase it sorts the positive residual peaks into three places, and score
 2. On a reciprocal-lattice point that a glide or screw absence of the assumed space group forbids. These peaks need no propagation vector.
 3. Neither: the only peaks a satellite is needed to explain.
 
-For those it generates the satellite positions Q = H ± k for an enumerated set of candidate propagation vectors k, and counts how many peaks fall within {{ VALIDITY_RADIUS_FWHM }}·FWHM of a satellite, the report's own validity radius.
-It publishes the whole ranked list, because the k at the top is a hypothesis to test and not an answer.
+For those it generates the satellite positions Q = H ± k for an enumerated set of candidate propagation vectors k, and counts the peaks within {{ VALIDITY_RADIUS_FWHM }}·FWHM of a satellite, the report's own validity radius.
+It publishes the whole ranked list, since the top k is a hypothesis to test, not an answer.
 
 <!-- api-doc: no-exec — it needs a refinement that has run -->
 ```python
@@ -46,7 +47,7 @@ for c in arm.candidates[:3]:
 | `SatelliteCandidate.vector` | the plain spelling, `(0, 0, 1/2)` | what to type into `Phase.propagation_vector` |
 | `SatelliteCandidate.k` | the three exact rationals | |
 | `SatelliteCandidate.name` | a positional label, `k1`, `k2`, … | stable within one candidate set, and nothing else |
-| `SatelliteCandidate.cdml` | the CDML k-label | always `None` in this version: the tables are not in the package, and a made-up label would look like CDML and disagree with it |
+| `SatelliteCandidate.cdml` | the CDML k-label | always `None` in this version, since the tables are not in the package and a made-up label would pass for CDML |
 | `SatelliteCandidate.matched`, `SatelliteCandidate.matched_fraction` | how many unexplained peaks this k accounts for, and that count over `n_unexplained` | the ranking key |
 | `SatelliteCandidate.worst_offset_deg` | the largest Δ2θ among the matched peaks | `None` when none matched |
 | `SatelliteCandidate.n_satellites` | satellite positions this k puts in the fitted range | a k with many positions matches peaks by being everywhere |
@@ -54,7 +55,7 @@ for c in arm.candidates[:3]:
 | `SatelliteCandidate.minus_k_distinct` | whether −k is a second vector | false when 2k is a reciprocal-lattice vector; the test respects centring. in the default candidate set only (⅓ ⅓ 0) and (⅓ ⅓ ½) on a hexagonal lattice are true, since 2k is not a lattice vector there |
 
 The candidate set is enumerated, not searched: the zone-boundary vectors where k ≡ −k on the phase's own lattice (2k a reciprocal-lattice vector), plus (⅓ ⅓ 0) and (⅓ ⅓ ½) on a hexagonal or trigonal lattice, one per star.
-On a primitive lattice those are {0, ½}³ without the origin; on a centred one they are not, and F, for one, adds the X points (1 0 0), (0 1 0) and (0 0 1).
+On a primitive lattice those are {0, ½}³ without the origin; on a centred one they are not, and F adds the X points (1 0 0), (0 1 0) and (0 0 1).
 An incommensurate k is outside it, and so is any commensurate k it does not list, so a good pattern can score nothing.
 `solve_magnetic` takes another candidate set through `generator=`.
 
@@ -62,15 +63,14 @@ A match count has no chance baseline.
 On the Cr<sub>2</sub>WO<sub>6</sub> pattern at 4 K from the GSAS-II *Magnetic-II* tutorial (HB-2A, λ = 2.4067 Å), against a nuclear model refined from the 150 K pattern, the two best candidates each index 2 of the 5 unexplained peaks, from 50 and 56 satellite positions.
 At 150 K, above the ordering temperature, the best candidate also indexes 2 of 5.
 Read `SatelliteCandidate.n_satellites` beside `SatelliteCandidate.matched`.
-The note quotes both for the best candidate and the runner-up, and says when the two tie, since the ranking then breaks only on the offset and the name.
+The note quotes both for the best and the runner-up, and says when they tie, since the ranking then breaks only on offset and name.
 
 The ranking means nothing in two cases, and the note says so.
 With k = 0 the satellites coincide with the nuclear reflections, so a Le Bail extraction absorbs the magnetic intensity into the nuclear intensities.
 A k = 0 structure and a nuclear misfit then look alike, and a pattern of the same specimen above its ordering temperature is what separates them.
 On an X-ray pattern, intensity at G ± k is a superstructure reflection, at the same positions and with a different meaning.
 
-To test a candidate, declare it as `Phase.propagation_vector` and refine in Le Bail or Pawley mode.
-The satellites become reflections the extraction can put intensity on, and whether it does is the measurement.
+To test a candidate, declare it as `Phase.propagation_vector` and refine in Le Bail or Pawley mode, where the satellites become reflections that can take intensity, and whether they do is the measurement.
 
 ### Forbidden lattice points
 
@@ -82,22 +82,20 @@ A peak on a forbidden lattice point is forbidden under the space group the fit a
 - on neutrons only, a k = 0 magnetic structure, whose structure factor is an axial vector and can obey the complementary absence rule {cite}`gallego2012`.
 
 The note names all four, or the first three on an X-ray pattern, and `excess_on_absent_lattice_lines` says only that these peaks need no k.
-On the Cr<sub>2</sub>WO<sub>6</sub> 4 K pattern four residual peaks sit on forbidden lattice points, among them the (0 0 1) and (1 0 2) regions, and on the 150 K pattern none do.
+On the Cr<sub>2</sub>WO<sub>6</sub> 4 K pattern four residual peaks sit on forbidden lattice points, among them the (0 0 1) and (1 0 2) regions; on the 150 K pattern none do.
 
 ### Centring-forbidden positions
 
-An integer (h k l) that the lattice's centring forbids, such as (1 0 0) on an F lattice, is not a reciprocal-lattice point, so a peak there is counted in neither of the two lists above.
-It stays among the unexplained peaks and is scored like any other.
-The note then says how many unexplained peaks sit on such positions, out of how many such positions lie in range, and names the strongest by its height in σ, with its (h k l).
-It also lists the causes it cannot separate: a lattice less centred than the one assumed, λ/2 contamination when the group allows (2h 2k 2l) (centring, glides and screws all count), an impurity line, and on neutrons a magnetic structure whose propagation vector is such an integer vector.
-A lattice with no centring has no such positions, so the sentence never appears for one.
+An integer (h k l) that the lattice's centring forbids, such as (1 0 0) on an F lattice, is not a reciprocal-lattice point, so a peak there is counted in neither of the two lists above, and stays among the unexplained peaks, scored like any other.
+The note then says how many unexplained peaks sit on such positions, out of how many lie in range, and names the strongest by height in σ and (h k l).
+It lists the causes it cannot separate: a lattice less centred than the one assumed, λ/2 contamination when the group allows (2h 2k 2l) (centring, glides and screws all count), an impurity line, and on neutrons a magnetic structure whose propagation vector is such an integer vector.
 On the GSAS-II *Magnetic-IV* (Pr,Sr)MnO<sub>3</sub> pattern (space group `F m m m`) the strongest residual peak sits on (1 0 0).
 
 ## Moments
 
 A moment is a site attribute, `Atom.moment`, holding a `Moment`.
 It needs a magnetic space group on its phase, `Phase.magnetic_symmetry`, holding a `MagneticSymmetry`.
-The nuclear and magnetic contributions share the phase's one `Phase.scale`, and phase quantification reads species, occupancy and multiplicity and never sees a moment.
+The nuclear and magnetic contributions share the phase's one `Phase.scale`, and phase quantification never sees a moment.
 A separate magnetic phase would double the specimen's mass in a phase fraction, and a second magnetic scale would let a wrong moment fit well, so neither is offered.
 
 <!-- api-doc: no-exec — it needs the reader's cell and other sites -->
@@ -126,14 +124,15 @@ phase = Phase(name="MnF2", space_group="P 42/m n m", cell=cell,
 | `MagneticParent.propagation_vectors` | every parent k the file states, in its order, each three strings as written and never reduced, so an integer k in a centred parent stays a zone-boundary vector; `None` where none is stated |
 
 The operator list is the model.
-A UNI, BNS or OG number in its place, as `"136.499"` above, is resolved through spglib's database into that list, and fills the three numbers with `setting` `"a,b,c;0,0,0"`.
+A UNI, BNS or OG number in its place, as `"136.499"` above, is resolved through spglib's database into that list, and fills the three numbers; `setting` is `"a,b,c;0,0,0"`, or `None` where the database's operators are not the published setting.
+Nine numbers are refused, since their two settings differ by an axis exchange ([the nine](structure-files.md#writing-a-magcif)).
 A Shubnikov symbol is refused, because no dependency here parses one.
 A list that is empty, lacks the identity or is not closed under composition is refused.
 `MagneticSymmetry.group` returns the operator algebra.
 
-A magnetic space group has to be a symmetry of the structure it decorates, mapping the cell and every atom, with its moment, onto itself.
+A magnetic space group has to be a symmetry of the structure it decorates, mapping the cell and every atom with its moment onto itself.
 A number resolves to the group's default setting, which can disagree with the nuclear phase beside it: a type-IV group next to the symbol of its unprimed operations, a BNS default origin that is not the nuclear group's, or a b-unique number on a c-unique cell.
-Each would build a different structure from the one the group describes, so the readers and `Refinement(...)` refuse it by name.
+Each would build a different structure from the group's, so the readers and `Refinement(...)` refuse it by name.
 State the nuclear operations with the translation in `Phase.symmetry_operations`, give the operator list in the nuclear setting, or pick the matching setting with `rietx.crystallography.magnetic.operators.database_settings` and `rietx.crystallography.magnetic.operators.magnetic_group`'s `hall_number=`.
 
 ### Moment components
@@ -148,26 +147,24 @@ State the nuclear operations with the translation in `Phase.symmetry_operations`
 
 The components follow the magCIF `_atom_site_moment.crystalaxis_*` convention: components along unit vectors parallel to the a, b and c axes.
 That basis is oblique whenever the cell is, so on hexagonal axes the moment (1, 1, 0) is 1 μ<sub>B</sub> and not √2.
-The components are not what refines.
-The least-squares problem sees `phases.*.atoms.*.moment.dof*`: a modulus in μ<sub>B</sub>, then one or two angles inside the subspace the site symmetry allows ({ref}`sec-moment-dofs`).
+The components are not what refines: the least-squares problem sees `phases.*.atoms.*.moment.dof*`: a modulus in μ<sub>B</sub>, then one or two angles inside the subspace the site symmetry allows ({ref}`sec-moment-dofs`).
 The components are written back from those at the end of each stage and carry no esd.
 
 `Moment.ion` is not `Atom.species`.
 The neutron scattering length is keyed by nuclide and the form factor by oxidation state.
 An ion the table does not carry is refused by name rather than mapped to a neighbour.
-State the charge.
-An ion is written as one, `"Fe3+"`.
+State the charge: an ion is `"Fe3+"`.
 The neutral atom is written with a 0, in the configuration `approximation_name` names: `"Ru0"` is neutral Ru 4d<sup>7</sup>5s, not Ru<sup>+</sup>, and `"Pd0"` is neutral Pd 4d<sup>9</sup>5s <sup>3</sup>D.
-A bare symbol (`"Fe"`) is read as its element's most common oxidation state in one ICSD census {cite}`ding2020`, in a magCIF, a `solve_magnetic` site and `Moment.ion` alike.
-That reading is the warning [`MAGNETIC_ION_ASSUMED`](diagnostics-structures.md#magnetic_ion_assumed), which names the alternatives.
-A bare symbol on a moment is refused where that ion carries no moment (Ti⁴⁺, Nb⁵⁺, Eu³⁺, U⁶⁺) or the table has no row for it (Tc³⁺, Rh³⁺, Pd²⁺).
-The table serves every row on s = sinθ/λ ≤ {{ TABLE_S_MAX }} Å<sup>−1</sup> and refuses a reflection past it at the stage compile (the rows, their footing and the free-ion caveat are in {eq}`int-ff-tail`'s section of the theory page).
+A bare symbol (`"Fe"`) is refused, in a magCIF, a `solve_magnetic` site and `Moment.ion` alike, because the moment depends on the oxidation state and the symbol leaves it open.
+The refusal lists the ions the table carries for the element, each with its share of that element's reports in one ICSD census {cite}`ding2020`, and the neutral spelling.
+The shares say how often each ion is reported, not which one your site is.
+The table serves every row on s = sinθ/λ ≤ {{ TABLE_S_MAX }} Å<sup>−1</sup> and refuses a reflection past it at the stage compile (the rows, footing and free-ion caveat are in {eq}`int-ff-tail`'s theory section).
 Leave `Moment.g` as `None` for a 3d or 4d ion, where the spin-only g = 2 makes the ⟨j<sub>2</sub>⟩ term of the dipole approximation vanish.
 Set it for a 4f or 5f ion, where that term does not vanish: an absent g there is refused, because a default would drop a term worth tens of per cent at high angle.
 
 ### Refused declarations
 
-Each of these is refused where it is made, because nothing later can rescue it:
+Each is refused where it is made, since nothing later can rescue it:
 
 - a moment on a phase with no `Phase.magnetic_symmetry`, which leaves no allowed subspace to refine in;
 - a moment outside the subspace its site allows, which means the structure and the group disagree;
@@ -176,7 +173,7 @@ Each of these is refused where it is made, because nothing later can rescue it:
 - a phase that declares both `Phase.propagation_vector` and `Phase.magnetic_symmetry`, which state one magnetic structure two ways.
 
 A moment refines against a `neutron_cw` pattern only.
-On an X-ray pattern in a joint fit the magnetic term is not built, so the moment has no gradient there and the report has no moment row for that pattern.
+On an X-ray pattern in a joint fit the magnetic term is not built, so the moment has no gradient and the report no moment row for that pattern.
 Any other source kind is refused by name.
 
 ## Moment evidence
@@ -215,28 +212,27 @@ At 4 K the same model gives 2.125 ± 0.045 μ<sub>B</sub>, a ratio of 47, and `s
 ### Directions a powder cannot see
 
 A direction the powder average cannot determine is held, not fitted.
-After the orbit average, a cubic collinear structure's intensity does not depend on the moment direction at all, and a uniaxial one measures only the angle to its unique axis.
+After the orbit average, a cubic collinear structure's intensity does not depend on the moment direction, and a uniaxial one measures only the angle to its unique axis.
 Those are flat directions of the least-squares problem, so the stage holds them, names them in `StageResult.held`, and reports them in `MomentEvidence.unmeasured_directions`.
 
-The flat rotation is one angle's column only when the frame's polar axis lies along the unique axis.
-On tetragonal and hexagonal axes it does, and the azimuth is held.
+The flat rotation is one angle's column only when the frame's polar axis lies along the unique axis, as on tetragonal and hexagonal axes, where the azimuth is held.
 On rhombohedral axes the unique axis is [111], so the flat rotation mixes the polar angle and the azimuth.
-The fit finds that axis from the two angles' response, and before holding it turns the moment about the axis onto the meridian through it.
-The data cannot see that turn, and the fit checks this before it writes it.
+The fit finds that axis from the two angles' response and turns the moment about it onto the meridian through it, a turn the data cannot see and the fit checks before writing it.
 The azimuth is then the flat rotation and is held, and the polar angle measures the angle to the axis.
 The turn changes the direction the fit reports.
-`StageResult.moment_flat_axes` gives the axis per site, `StageResult.moment_turned` lists the sites turned, and the moment's note says the reported direction is one of a cone of equally good ones.
+`StageResult.moment_flat_axes` gives the axis per site, `StageResult.moment_turned` lists the sites turned, and the moment's note says the direction is one of a cone of equally good ones.
 Quote the angle to the axis, not the direction.
+
+[Tie a supercell's pairs first](structure-files.md#a-supercell-phase-refined-directly).
 
 ### An angle at a symmetry direction
 
 A free angle can end at a direction the site symmetry fixes, such as a moment along a in an orthorhombic group.
 It can also end at one the powder average cannot tell from its mirror image, whatever the site symmetry: a moment at 90° to the axis of a uniaxial structure {cite}`shirane1959`, on a site whose symmetry is only an inversion.
-The test sees the same vanishing column in both cases, so the finding names both and does not say which.
-The data determine the angle there and the fit does not hold it.
-But the angle's Jacobian column vanishes at that direction, so an esd read from it would depend on where the solver stopped, and so would the esds of everything correlated with it.
+The test sees the same vanishing column in both cases, so the finding names both without saying which.
+The data determine the angle there, so the fit does not hold it, but its Jacobian column vanishes there, so an esd read from it would depend on where the solver stopped, as would those of everything correlated with it.
 After each solve the fit tests for this with {eq}`est-stationary-angle` ([A moment angle at a direction the symmetry fixes](../theory/esds.md#a-moment-angle-at-a-direction-the-symmetry-fixes)).
-An angle that passes keeps its value, has no esd, and is named by [`MOMENT_ANGLE_STATIONARY`](diagnostics-structures.md#moment_angle_stationary).
+An angle that passes keeps its value, has no esd, and is named by [`MOMENT_ANGLE_STATIONARY`](diagnostics-structures.md#moment_angle_stationary), or by [`MOMENT_ANGLE_FLAT_ROTATION`](diagnostics-structures.md#moment_angle_flat_rotation) where the fit was left free to turn the moment about an axis the powder cannot see.
 `StageResult.moment_angle_tests` holds each round of the test:
 
 | Field | Holds |
@@ -248,6 +244,7 @@ An angle that passes keeps its value, has no esd, and is named by [`MOMENT_ANGLE
 | `MomentAngleTest.zeroed` | whether these angles left the covariance |
 | `MomentAngleTest.stationary_at` | each angle's value at the direction where its column vanishes, the image nearest the fitted value; empty where the direction was not reached |
 | `MomentAngleTest.half_widths` | on a passing round, each angle's distance either side of that direction at which χ², everything else held, rises by χ²<sub>red</sub>·f² |
+| `MomentAngleTest.flat_rotation` | on a passing round, each site's flat-rotation check (theory page above) |
 
 Such an angle carries its profile interval in place of an esd ([How to quote a parameter that ended on its bound](../guides/interval.md)).
 After the last stage, a single-pattern fit runs `Refinement.profile_interval` for each angle the test left out, stepping from its half-width, and stores the answer on the row as `RefinedParameter.interval`.
@@ -263,65 +260,13 @@ Where that drop reaches the interval's own cut, the fit did not reach its minimu
 The row then keeps no interval, and the message gives the lowest point and says to refit from it.
 A site whose modulus the data do not support (`MOMENT_UNSUPPORTED`) is profiled too, but the message does not read its angles as a direction.
 
-The refits run on a copy of the models, so the history gains no node.
-They are the only cost, and only a fit whose test passed pays it: 20-32 refits an angle, 2.6-16.7 s on the two-site test fits of 0.2-1.2 s, and 22-36 refits a modulus, 2.5-11.8 s each.
+The refits run on a copy, so the history gains no node, and only a fit whose test passed pays for them: 20-32 refits an angle, 2.6-16.7 s on the two-site test fits of 0.2-1.2 s, and 22-36 refits a modulus, 2.5-11.8 s each.
 A sequential series pays it once a pattern, on the attempt it keeps.
 A joint fit computes no interval, and its rows read `None`.
 
-(sec-magnetic-width)=
 ## Magnetic peak width
 
-A phase's nuclear and magnetic contributions share one scale and one peak shape.
-If the observed magnetic reflections are broader than the calculated ones, the fit has one way to lower the residual under them: shrink the moment until the narrow calculated peak's height matches the broad observed peak's.
-Since |F<sub>m</sub>|² ∝ m², the moment comes back low by roughly the ratio of the two widths, the fit converges, and no number in the result says what happened.
-
-`Phase.magnetic_lor_size` and `Phase.magnetic_lor_strain` remove that route.
-Both are extra Lorentzian FWHM terms applied to the magnetic component alone, following the 1/cos θ and tan θ laws of `Phase.lor_size` and `Phase.lor_strain`.
-The magnetic peak is then drawn broader than its nuclear neighbour at the same position, with the same scale and every other correction unchanged, {eq}`int-two-component`.
-The size term is Scherrer's with the magnetic coherence length in place of the crystallite size.
-Antiphase and domain boundaries, an order parameter not fully grown near T<sub>N</sub>, and disorder that couples to the exchange all cut that length below the structural one.
-Both terms default to 0, which is off, and exist only on a phase with `Phase.magnetic_symmetry`.
-
-The moment and the width both lower the calculated magnetic peak's height, so freed together from a cold start they trade against each other.
-The `magnetic_width` preset, `RefinementPlan.magnetic_width`, frees them in order: the moment with the widths at zero, then the widths beside the converged moment, then both together as the last stage.
-Staging is cumulative, so the moment keeps refining in the middle stage, and enters it at the value the first stage left it.
-The preset continues from a converged nuclear fit and frees no cell, coordinate or instrument width.
-
-<!-- api-doc: no-exec — it needs a converged magnetic structure -->
-```python
-result = ref.fit(data, plan="magnetic_width")
-```
-
-A plan that frees a magnetic width in the stage that first frees the moment is reported as [`STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT`](diagnostics-stages.md#stage_frees_magnetic_width_with_moment) before the first stage runs, by `Refinement.fit` and `Refinement.run_stage` alike.
-
-While the terms are held at zero, [`MAGNETIC_WIDTH_UNMODELLED`](diagnostics-structures.md#magnetic_width_unmodelled) says whether they are needed.
-It reads the shape of the converged residual, since the package measures no observed width.
-A calculated peak too narrow for a broad observed one leaves a residual that is negative at the centre and positive in both tails.
-The diagnostic compares that centre-against-tails split at the magnetic-only reflections with the same statistic at the nuclear-only ones.
-A wrong instrument profile, a wrong `Phase.lor_size` or a wrong background moves both sets together and cancels, so only a width belonging to the magnetic component survives.
-
-On a synthetic MnF<sub>2</sub> pattern (λ = 2.4 Å) with a planted magnetic size width of 0.22° and a 4.60 μ<sub>B</sub> moment, three noise draws gave these results with the `magnetic_width` preset: widths of 0.211° to 0.224° with esds near 0.011°, and moments of 4.600 to 4.615 μ<sub>B</sub> with esds near 0.033 μ<sub>B</sub>.
-With the widths held at zero, the same patterns gave moments of 3.34 to 3.41 μ<sub>B</sub> with esds near 0.13 μ<sub>B</sub>, about nine esds low, and `MAGNETIC_WIDTH_UNMODELLED` fired on all three.
-The fixture is `tests/test_magnetic_width.py`.
-
-The terms are identifiable only where the ratio of magnetic to nuclear intensity changes from one reflection to the next.
-A k ≠ 0 structure with magnetic-only reflections measures them.
-A k = 0 collinear structure, whose magnetic and nuclear intensities track each other, generally cannot, and a paramagnetic pattern has no magnetic component to broaden.
-The preset frees both terms, because which one carries an excess is a property of the data, so expect one of them back unmeasured.
-[`MAGNETIC_WIDTH_UNMEASURED`](diagnostics-structures.md#magnetic_width_unmeasured) names a freed width below three of its own esds, or one with no esd.
-
-An unmeasured width is not necessarily one you can drop.
-The preset fits the moment twice, with the widths at zero in the first stage and with them free in the last.
-[`MAGNETIC_WIDTH_MOVED_MOMENT`](diagnostics-refinement.md#magnetic_width_moved_moment) fires when releasing the widths moved the moment by more than the tighter of the two esds.
-Beside `MAGNETIC_WIDTH_UNMEASURED` on the same term, it means the width is correlated with the moment rather than absent, and holding it at zero puts the moment back where the first stage had it.
-Quote the released moment, and give the width as an upper bound, value plus esd, not as a coherence length.
-
-On the Cr<sub>2</sub>WO<sub>6</sub> tutorial pattern at 4 K, which has magnetic-only intensity on the parent's absences, the preset returned a size term of 0.034 ± 0.024°, 1.4 esds and so unmeasured, and a strain term on its floor at 0 ± 0.059°.
-The moment moved from 2.125 ± 0.031 μ<sub>B</sub> with the widths at zero to 2.171 ± 0.035 μ<sub>B</sub> with them free, and `MAGNETIC_WIDTH_MOVED_MOMENT` fired.
-On the 150 K pattern, which has no magnetic order, the size term stopped at 0.19° with an esd of 15° and the strain term at 0 with an esd of 45°.
-
-There is no Gaussian partner, because magnetic coherence broadening is Lorentzian in shape.
-There is no magnetic position offset either: magnetic peaks in the wrong place need two nuclear phases.
+The magnetic peak width, `Phase.magnetic_lor_size`, `Phase.magnetic_lor_strain` and the `magnetic_width` preset are on [their own page](magnetic-width.md).
 
 ## `solve_magnetic`
 
@@ -347,8 +292,8 @@ solution.write_magcifs("candidates/")
 | Argument | Default | Sets |
 |---|---|---|
 | `phase` | 0 | the phase to solve |
-| `sites`, `species` | every site whose species is a magnetic form-factor key | the sites that carry a moment, by label or by species |
-| `ion`, `g` | the site's species where the form-factor table carries it, else, for a bare symbol, its most common ICSD ion (none for a d⁰ one, which is not a magnetic site); g = 2 for a 3d or 4d ion and the free-ion g for an assumed 4f or 5f ion | the form-factor key and Landé g, one value or a mapping from label or species; an ion or g it had to assume is reported as [`MAGNETIC_ION_ASSUMED`](diagnostics-structures.md#magnetic_ion_assumed) or [`LANDE_G_ASSUMED`](diagnostics-structures.md#lande_g_assumed) |
+| `sites`, `species` | every site whose species is a magnetic form-factor key; a site whose species is a bare element that could carry a moment is refused until `ion` states it | the sites that carry a moment, by label or by species |
+| `ion`, `g` | the site's species where the form-factor table carries it; g = 2 for a 3d or 4d ion and the free-ion g for a 4f or 5f ion the species states | the form-factor key and Landé g, one value or a mapping from label or species (one `ion` is read only for the sites `sites` or `species` names, and with neither it is refused where the species of a site taken that way states another ion); a g it had to assume is reported as [`LANDE_G_ASSUMED`](diagnostics-structures.md#lande_g_assumed) |
 | `k` | chosen from the satellite evidence | the propagation vector, when a single crystal has given it |
 | `top_k`, `k_trials`, `k_tie_width` | 3, 2, 10.0 | how many ranked k to carry, how many to refine in full, and the ΔBIC gap below which two k are not separated |
 | `d_min` | 1.5 Å | the d limit the equivalence classes are a statement about |
@@ -380,7 +325,7 @@ On the Cr<sub>2</sub>WO<sub>6</sub> 4 K tutorial pattern f is 3.38, so ΔBIC cha
 It is reported and ranks nothing.
 A supported moment is a condition for winning.
 A trial whose every moment fails the support test cannot win whatever its ΔBIC, and neither can one whose ΔBIC is not positive.
-When no trial passes both, the verdict is `"nothing to solve"`.
+When no trial passes both, the verdict is `"nothing to solve"`, or `"abstained"` if no moment has an esd.
 
 Classes whose ΔBIC lies within `MagneticSolution.tie_width` of the leader's are tied on ΔBIC.
 A tie is an abstention: `MagneticSolution.tied` names the classes, the verdict is `"abstained"`, and the reason gives each tied class's moment-parameter count and magnetic-only R.
@@ -400,6 +345,8 @@ Places are told apart by their moduli, not their Rwp: two starts count apart whe
 Two sites related by a translation that leaves the magnetic intensity unchanged at equal Biso can swap moduli for about one unit of χ², so the pattern measures their sum and difference but not which site carries which, and both assignments are on the record.
 Every start frees the moduli before the directions.
 A small moment's direction barely moves the pattern, and the default driver scales every column to the same size, so with both free it took its largest steps along the direction and stopped far from the minimum.
+
+A `plan` that leaves no moment free at its end in some class is refused; `phases.*.atoms.*.moment.dof*` covers every class.
 
 A stage pattern that frees nothing makes the compared models differ from the ones the plan describes, so `solve_magnetic` puts any such pattern in the caveats.
 A trial fit or nuclear reference that stops on its iteration budget is continued up to ten times, and one still short is listed and not ranked.
@@ -500,8 +447,8 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `MomentRow.magnitude`, `MomentRow.esd` | \|m\| in μ<sub>B</sub> and the modulus's esd | the components carry none |
 | `MomentRow.sigma` | \|m\| over its own esd | `None` without an esd |
 | `MomentRow.crystalaxis` | the three components | |
-| `MomentRow.supported` | the support test for this site | |
+| `MomentRow.supported` | the support test for this site | `None` without an esd |
 | `MomentRow.unmeasured_directions` | directions the powder average did not determine | a result about the measurement |
 | `MomentRow.paired_with` | the other site this modulus is powder-degenerate with | |
 | `MomentRow.paired_magnitude`, `MomentRow.paired_magnitude_esd` | the pair's quadrature sum and its esd | the number the powder measures for the pair; `None` without a pair |
-| `MomentRow.pair_supported` | the support test on the quadrature sum | each modulus of a degenerate pair fails alone, its esd being the length of the flat direction, so the gate reads this; false for an ordinary row |
+| `MomentRow.pair_supported` | the support test on the quadrature sum | each modulus of a degenerate pair fails alone, its esd being the length of the flat direction, so the gate reads this; false for an ordinary row, `None` with no esd |

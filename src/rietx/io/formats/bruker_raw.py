@@ -340,10 +340,12 @@ def _v4_axis(scan_type: str, drives: tuple[_Drive, ...], start: float) -> _Axis:
     is the one both pick out.  A ``Locked Coupled`` scan moves θ and 2θ together
     and the flagged record is ``2Theta``, whose 10.0° is the start angle while
     ``Theta`` sits at 5.0 — so the position test is what separates the abscissa
-    from the drives that merely moved.
+    from the drives that merely moved.  The position test is absolute, 1e-6°
+    with no relative term, so a flagged drive near the start but not at it
+    leaves the answer to the scan type (WP-2006 Ruling 5).
     """
     candidates = [d for d in drives
-                  if d.flag and np.isclose(d.position, start, atol=1e-6)]
+                  if d.flag and np.isclose(d.position, start, rtol=0.0, atol=1e-6)]
     if len(candidates) != 1:
         # fall back to what the file calls the *kind* of scan.  Less specific —
         # it names the coupling rather than the axis — but it is a statement the

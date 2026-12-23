@@ -2530,3 +2530,67 @@ def test_the_pointer_is_registered_for_file_tools_and_tolerates_an_older_tree(
         env={**os.environ, "CLAUDE_PROJECT_DIR": str(ROOT)},
     )
     assert (here.returncode, here.stdout) == (0, "")
+
+
+# --- main's slow suite, after merging (WP-2413) ---------------------------
+
+
+def _slow_gh(*conclusions):
+    """A ``_gh`` whose newest-first nightly runs end the slow job this way."""
+    def fake(root, *a, **k):
+        if a[:2] == ("run", "list"):
+            return json.dumps([
+                {"databaseId": i, "headSha": f"{i}" * 40, "createdAt": f"day {i}", "url": f"run/{i}"}
+                for i in range(len(conclusions))
+            ])
+        return json.dumps({"jobs": [
+            {"name": "fast suite (Windows)", "conclusion": "failure"},
+            {"name": f"{claim.SLOW_JOB} (Linux)", "conclusion": conclusions[int(a[2])]},
+        ]})
+    return fake
+
+
+@pytest.mark.parametrize("conclusions, said", [
+    (("success", "failure"), "green at 000000000"),
+    (("failure", "success"), "RED at 000000000"),
+    (("", "cancelled", "failure"), "RED at 222222222"),  # going, cancelled: no verdict
+    (("", "skipped"), "no verdict"),
+])
+def test_the_slow_suite_line_reads_the_newest_verdict(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, conclusions, said
+) -> None:
+    monkeypatch.setattr(claim, "_gh", _slow_gh(*conclusions))
+    assert said in claim.describe_slow(claim.slow_suite(repo))
+
+
+def test_a_slow_run_cut_off_at_its_time_limit_is_said_beside_an_older_green(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GitHub calls a job past ``timeout-minutes`` cancelled (the 2026-10-30 and
+    10-31 nightlies), so a hung test would otherwise read as the last green."""
+    monkeypatch.setattr(claim, "_gh", _slow_gh("", "cancelled", "success"))
+    said = claim.describe_slow(claim.slow_suite(repo))
+    assert "green at 222222222" in said and "1 newer run(s) cancelled" in said and "run/1" in said
+    monkeypatch.setattr(claim, "_gh", _slow_gh("", "success", "cancelled"))
+    assert "cancelled" not in claim.describe_slow(claim.slow_suite(repo))
+
+
+@pytest.mark.parametrize("answer", [None, "not json{", '[{"number": 1}]'])
+def test_an_unreadable_slow_suite_is_never_called_green(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, answer
+) -> None:
+    monkeypatch.setattr(claim, "_gh", lambda root, *a, **k: answer)
+    assert "could not say" in claim.describe_slow(claim.slow_suite(repo))
+
+
+def test_the_slow_suite_job_and_scopes_are_the_workflow_s() -> None:
+    """A renamed job reads as "no verdict", and a scope the nightly does not
+    declare makes ``gh workflow run`` fail on every merge."""
+    flows = ROOT / ".github" / "workflows"
+    nightly = (flows / "nightly.yml").read_text(encoding="utf-8")
+    assert f"\n    name: {claim.SLOW_JOB}" in nightly
+    options = re.search(r"options: \[(.*)\]", nightly)[1].split(", ")
+    handover = (ROOT / ".claude/skills/wp-handover/SKILL.md").read_text(encoding="utf-8")
+    due = (flows / "slow-due.yml").read_text(encoding="utf-8")
+    used = re.findall(r"-f scope=(\w+)", due + handover)
+    assert set(used) == {"slow", "branch"} and set(used) < set(options)

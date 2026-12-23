@@ -51,11 +51,15 @@ from .statistics import _is_blocked, block_projection_r2, column_norms
 #: threshold (the report decides where comment starts)
 TOP_CORRELATIONS_K = 5
 
-#: how many of the softest modes the carrier keeps
+#: how many of the softest modes the carrier keeps.  A listing cap: a mode left
+#: out has a larger eigenvalue than the last one listed, and there are as many
+#: modes as free parameters with a nonzero column
 SOFT_MODES_K = 3
 
 #: eigenvector components below this magnitude are omitted from a mode's
-#: ``loadings`` — display floor for a unit vector, not a gate
+#: ``loadings`` — display floor for a unit vector.  The share left out is
+#: 1 − Σ loading², which a reader has.  ``RefinementResult.for_pattern`` keeps
+#: or drops a mode by its listed loadings, so there the floor decides
 SOFT_MODE_MIN_LOADING = 0.10
 
 #: partner loadings below this magnitude are omitted from an exchange row

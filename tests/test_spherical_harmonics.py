@@ -110,6 +110,50 @@ def test_every_setting_is_invariant_and_spans_the_orbit_average(sg):
         assert np.allclose(k[:, cols] @ fit, average, atol=1e-9), degree
 
 
+def test_the_projector_tolerance_sits_in_a_wide_gap(monkeypatch):
+    """``_TOL`` separates round-off from a harmonic the operators mix.
+
+    Every function asked for under every rotation set of the table is allowed (the
+    projector returns it, to 1e-13) or forbidden (it returns nothing, to
+    1e-13), and the other of the two norms is 1. A rotation axis off the
+    frame's own is neither, and is refused.
+    """
+    near, far = [], []
+    real = H._in_range
+
+    def recorded(p, v, what):
+        image = p @ v
+        norms = sorted((np.linalg.norm(image - v), np.linalg.norm(image)))
+        near.append(norms[0])
+        far.append(norms[1])
+        return real(p, v, what)
+
+    monkeypatch.setattr(H, "_in_range", recorded)
+    # one setting per distinct rotation set: the projector reads nothing else
+    settings = {np.unique(np.rint(rotation_matrices(sg)), axis=0).tobytes(): sg
+                for sg in _all_settings()}
+    for sg in settings.values():
+        H.texture_basis(sg.xhm(), 8, generic_cell(sg))
+    assert len(near) > 1000
+    assert max(near) < 1e-4 * H._TOL
+    assert min(far) == pytest.approx(1.0, abs=1e-12)
+
+    # the sign of a cubic function is read off its first cosine coefficient
+    # past the same bar: none lies near it at the orders the tests reach
+    for label in ("m-3", "m-3m"):
+        sg = gemmi.SpaceGroup(CLASSES[label])
+        for coef in H.texture_basis(sg.xhm(), 16, generic_cell(sg)).coefficients:
+            sizes = np.abs(coef)
+            assert np.all((sizes < 1e-4 * H._TOL) | (sizes > 1e4 * H._TOL))
+
+    tilt = np.radians(10.0)
+    c, s = np.cos(tilt), np.sin(tilt)
+    lean = np.array([[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]])
+    turn = lean @ np.diag([-1.0, -1.0, 1.0]) @ lean.T
+    with pytest.raises(ValueError, match="neither allowed nor forbidden"):
+        H._non_cubic_terms(2, H.projector(2, [np.eye(3), turn]))
+
+
 def test_the_untransposed_action_is_not_invariant():
     """The guard above can fail: under h → Rh a hexagonal basis is not invariant."""
     sg = gemmi.SpaceGroup("P 6/m m m")

@@ -109,7 +109,7 @@ different laboratory, instrument and material:
 | N. Hand rows | Le Bail and Pawley intensity seed, `refine._FLAT_AXIS_TEST_DIRECTIONS`, `arpls`'s `max_iter` and `tol`, `vector.FLOOR_SEEDS` | a test for each claim of invariance | named by each test | open |
 | O. Domain tests | `interval.PARAMETER_INTERVAL_*` (five), `fraction.FRACTION_PROFILE_FWHM_MIN`, `_N_FWHM`, `_FWHM_MAX_SPAN` | state a domain, then 0.1 σ of a point and 0.1 esd | the two-site Pnma fixtures; `fap`, `cpd1a` | open |
 | P. Window numerics | `forward.AXIAL_SIZING_FLOOR`, `REFLECTION_MARGIN_DEG`, `STAGE_WINDOWS_STALE`, `report.NOMINAL_AXIAL_APERTURE` | each side | the four; a second and third family that runs away | open |
-| Q. Le Bail passes | `refine.LEBAIL_CONVERGED_REL`, `StageSpec:lebail_tol`, `report.schemas.LEBAIL_GAP_CYCLES` | each side | LaB₆ + cBN, `fap`, `cpd1a` | open |
+| Q. Le Bail passes | `refine.LEBAIL_CONVERGED_REL`, `StageSpec:lebail_tol` | each side | LaB₆ + cBN, `fap`, `cpd1a` | open |
 | R. Width terms | `StageResult.width_twins_held`, `ProfileTCHZ:y` unfloored | see below | a real multi-phase fit freeing a twin pair; SRM 660c | open |
 | S. Tier-2 citations | `SCHERRER_K`, `BOND_SLACK_ANG`, `STEPS_PER_FWHM_*` | read each citation | none: they stay at tier 2 unless a source fails | open |
 
@@ -172,8 +172,8 @@ and have no free factor to measure, so this file's old list named them without c
   settled partitions. `StageSpec:lebail_tol` (1e-7) joined the audit table at tier 3 on five
   families of six patterns, with FAP as its stated failing case (a pair 1e-4 Å apart, 1.23 σ at
   that peak). Neither bar reads the split of such a pair. `report.schemas.LEBAIL_GAP_CYCLES`
-  (5 plain cycles from flat) was left alone and now sits beside a partition that runs to a
-  tolerance. Both are this WP's to weigh in its second pass.
+  (5 plain cycles from flat) was left alone there. WP-2004 removed it on 2026-12-23: the report's
+  gap now stops where a Le Bail stage does. `lebail_tol` is this WP's to weigh in its second pass.
 - **R.** `width_twins_held` has one real two-phase family, 11-BM LaB₆ + cBN. Y's floor went on a
   physical argument with one synthetic cost (Y −0.0059 against 0, `lor_size` 55 % low). The test:
   SRM 660c with Y free and with Y ≥ 0, read on the certified cell and a sample's size and strain.
@@ -274,6 +274,12 @@ and have no free factor to measure, so this file's old list named them without c
   it xpasses too, so the change is not WP-2314's.
   Whether the walk to b = 4.92 ± 3.52 still happens, or the mark is stale,
   is this WP's to read; nobody changed the mark.
+  *From WP-2004 (2026-12-23).* It xpasses on Windows too (Python 3.12, `[dev]`), and it is the only
+  one of the three non-strict xfails that does, so it is taken to be the "1 xpassed" of the Linux
+  nightly 51257676105, whose log does not name it. The walk is gone: `b` ends at 0.0 ± 0.17 on its
+  bound, `a` has no esd, Rwp does not move (0.143581 in both fits), and `ROUGHNESS_UNCONSTRAINED`
+  fires. That is what the test asserts, so the mark is stale and should go, once a macOS run shows
+  the same values.
 - **From WP-2317 / WP-2316 (2026-11-27): group Q's `lebail_tol` has a cost
   measured on a large cell.**
   - On a synthetic large cell (899 / 1 601 reflections, Cu Kα), a Le
@@ -345,6 +351,14 @@ and have no free factor to measure, so this file's old list named them without c
   (root CLAUDE.md, WP-1448). If it does not, the group's own handover entry is the record of
   that day. Settled by Claude 2026-11-28 under WP-1448's rule: no record is written after the
   fact.
+
+- **From WP-2064 (2026-11-16, PR #1601).** Once #1601 merges, CI's audit delta fails a pull
+  request that changes the value of a row carrying `approved` and leaves it at any tier but 1
+  or `invariant`, until a new ruling on the new value carries a later date. A group whose measurement moves a
+  tier-3 value therefore waits on that ruling before CI passes. A value demoted to tier 1 or
+  `invariant` passes; one demoted to tier 2 or `unaudited` still waits, since the demotion is
+  itself a ruling. An evidence-only change, which every group so far has been, reads exactly
+  as before (measured on #1577's head 539ef7fc7: 24 changed, no failure).
 
 ## Non-goals
 

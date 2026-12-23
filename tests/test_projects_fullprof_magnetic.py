@@ -139,7 +139,8 @@ def test_a_jbt1_phase_in_its_magnetic_cell_is_read_onto_its_nuclear_phase(
         "x,y,z,+1", "-x,y+1/2,-z+1/2,-1", "-x,-y,-z,+1", "x,-y+1/2,z+1/2,-1"]
     fe, o = phase.atoms
     assert fe.moment.values() == (1.5, -2.0, 2.5)
-    assert fe.moment.ion == "Fe3+" and fe.moment.vary
+    # WP-2341 B2: the reader carries the file's flag again (``fe.moment.vary``)
+    assert fe.moment.ion == "Fe3+" and fe.moment.vary is None
     assert o.moment is None
     (read,) = [d for d in diags if d.code == "FULLPROF_MAGNETIC_PHASE_READ"]
     assert read.level == "info"
@@ -173,7 +174,9 @@ def test_a_partly_freed_moment_is_said_to_come_in_whole(tmp_path):
     _, structure, diags = _build(
         tmp_path, _nuclear(sg="P 21 21 21", cell=_ORTHO),
         _magnetic(symmetry=_P212121, cell=_ORTHO, jbt=-1, atom=atom))
-    assert structure.phases[0].atoms[0].moment.vary
+    # WP-2341 B2: the reader carries the file's flag again, which the message
+    # below already describes (``moment.vary``)
+    assert structure.phases[0].atoms[0].moment.vary is None
     (read,) = [d for d in diags if d.code == "FULLPROF_MAGNETIC_PHASE_READ"]
     assert "frees only part of the moment at 'Fe' (M free)" in read.message
     assert "whole moment free" in read.message
