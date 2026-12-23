@@ -10385,7 +10385,10 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_lebail_cycles.py::test_the_tolerance_meets_its_bar asserts 2x on "
                   "the fit's partitions on six patterns from four kinds of instrument, the "
                   "largest 329 reflections; past that domain a cut says so "
-                  "(LEBAIL_CYCLES_AT_CAP); "
+                  "(LEBAIL_CYCLES_AT_CAP); the report's Le Bail gap has the same cap (WP-2004): "
+                  "at most 362 cycles over 9 standards, 9 round-robin patterns and simulated "
+                  "cells to 877 reflections (2026-12-23, Windows), and LeBailGap.settled says "
+                  "where it was met; "
                   "GSAS-II's DoLeBail runs a fixed 10 (GSASIIstrMain.py:761, checked)"),
         grounds=("B11 (ruled 2026-10-19): repeat until the intensities stop changing, with a cap, "
                  "and a budget is treated as not affecting the answer once a test confirms its "
@@ -10405,7 +10408,7 @@ ROWS: tuple[Row, ...] = (
                   "on LaMnO3, and FAP failed bar 1 at 1.23; "
                   "tests/test_lebail_cycles.py, WP-2316, 2026-11-29, macOS arm64; the report's "
                   "Le Bail gap stops here too (WP-2004), its ratio within 1e-4 of the fixed "
-                  "point's: tests/test_fitreport_layers.py::"
+                  "point's on one simulated 294-reflection pattern: tests/test_fitreport_layers.py::"
                   "test_the_lebail_gap_is_the_settled_partitions"),
         grounds=("B11 (ruled 2026-10-19): repeat until the intensities stop changing, with a cap.  "
                  "The method, a Newton solve of the partition's fixed point, is the maintainer's "

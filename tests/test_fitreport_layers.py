@@ -1303,8 +1303,8 @@ def test_the_lebail_gap_is_the_settled_partitions(overlapped, monkeypatch):
 
     report = overlapped.report()
     gap = report.lebail_gap
-    assert gap.settled is True and gap.n_cycles > 5
     assert "intensity model carries the misfit" in report.summary
+    assert gap.settled is True and gap.n_cycles > 5
 
     model, rwp = overlapped._model, overlapped.result_.statistics.rwp
     table = ParameterTable(overlapped.fitted_structure, overlapped.fitted_instrument)

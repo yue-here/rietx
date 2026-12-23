@@ -315,9 +315,9 @@
   "where": "src/rietx/report/schemas.py:210",
   "tier": 1,
   "class": "N",
-  "route": "numerical settings and listing caps: tier 1 once the named test or count lands; unaudited until then",
+  "route": "removed 2026-12-23: the gap stops where a Le Bail stage does (StageSpec:lebail_tol, lebail_cycles)",
   "evidence": "a numerical setting (generality.md § The rule, tier 1's B10 clause) with no test of its error under a stated bar: LEBAIL_GAP_CYCLES's fixed point is reached by cycle 2 on one LaB6 fixture (schemas.py:196-200); tests/test_report_cost.py:95-100 counts the four Gauss-Newton steps and checks no convergence. Route to tier 1: a stated-bar test over the inputs each claims, which for the Le Bail gap needs a heavily overlapped pattern; if a value fails its bar, the change goes to the maintainer",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.LEBAIL_GAP_NOTABLE",
