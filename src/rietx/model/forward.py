@@ -186,6 +186,7 @@ from .preferred_orientation import (
 from .profiles.box import box_width, pv_box, pv_box_basis, pv_box_derivs
 from .profiles.caglioti import (
     _GAUSS_FLOOR_FACTOR,
+    _MIN_GAMMA_G2,
     floored_sqrt,
     gaussian_fwhm,
     gaussian_fwhm_along,
@@ -1794,6 +1795,10 @@ class CompiledModel:
     # rule.  A phase carrying ``window_slack_shape`` is sized by that instead
     # (WP-2317 R7), and this is then its ceiling.
     window_slack_deg: float = WINDOW_MIN_DEG
+    # Whether a Gaussian width column takes the root's tangent (WP-2317) or the
+    # forward difference of the width.  Set by the solver before it builds its
+    # columns, from what the stage frees (``least_squares.set_width_tangent``).
+    width_tangent: bool = True
     # WP-2107.  The instrument's ``shift`` equation, which moves every phase's
     # peaks and reads only the angle, so it sits in ``_position_shift_deg``
     # beside the zero and the geometry's shifts.  ``None`` is exactly off.
@@ -2293,7 +2298,7 @@ class CompiledModel:
         tangents = [None] * len(tt_bragg_lines)
         if tangent_at is not None:
             tangents = self._gauss_tangent(ip, tangent_at)
-        elif get_backend().name != "numpy":
+        elif self.width_tangent and get_backend().name != "numpy":
             g2 = [get_backend().stop_gradient(
                       self._line_gauss_squared(ip, values, tt, d)[0])
                   for tt in tt_bragg_lines]
@@ -2317,7 +2322,9 @@ class CompiledModel:
     def _gauss_tangent(self, ip: int, base: dict[str, float]) -> list[tuple]:
         """Per emission line, (Γ_G², the Γ_G² its slope is read at) of phase
         ip at the expansion point ``base``, numpy.  Memoised: every column of
-        a Jacobian asks it of the same point."""
+        a Jacobian asks it of the same point.  With ``width_tangent`` off the
+        slope is the width's own, and Γ_G² reads 0 on its floor, where the
+        width is constant."""
         cp = self.phases[ip]
         cell = self._phase_cell(ip, base)
         lams = self.line_lambdas(base)
@@ -2329,12 +2336,16 @@ class CompiledModel:
             d, tt_lines = self._memo(cp, "cell", cell_key,
                                      lambda: self._cell_block(cp, cell, lams))
             g2 = [self._line_gauss_squared(ip, base, tt, d)[0] for tt in tt_lines]
+            if not self.width_tangent:
+                return [(np.where(g <= _MIN_GAMMA_G2, 0.0, g),
+                         np.maximum(g, _MIN_GAMMA_G2)) for g in g2]
             return list(zip(g2, gaussian_tangent_variance(
                 g2, self._drawn_masks(ip)), strict=True))
 
         return self._memo(cp, "gauss_tangent", lambda: (
             cell_key(), *(float(base[q]) for q in self.gauss_paths(ip)),
-            self._peq_key(ip, base, WIDTH_TARGETS), _GAUSS_FLOOR_FACTOR.get()),
+            self._peq_key(ip, base, WIDTH_TARGETS), _GAUSS_FLOOR_FACTOR.get(),
+            self.width_tangent),
             build)
 
     @staticmethod
@@ -2347,6 +2358,8 @@ class CompiledModel:
     def reads_gauss_floor(self, ip: int, values: dict[str, float]) -> bool:
         """Whether a drawn reflection of phase ip takes its Gaussian width's
         derivative at the tangent's floor at ``values`` and has one to take."""
+        if not self.width_tangent:
+            return False
         for (g2, read_at), used in zip(self._gauss_tangent(ip, values),
                                        self._drawn_masks(ip), strict=True):
             if np.any((np.asarray(g2) > 0.0) & (np.asarray(read_at) != g2) & used):
@@ -3769,7 +3782,8 @@ class CompiledModel:
                     float(self.lor_strain_term(ip, values)),
                     self._peq_key(ip, values, WIDTH_TARGETS))
 
-        if tangent_at is not None and self._gauss_moves(ip, values, tangent_at):
+        if (tangent_at is not None and self.width_tangent
+                and self._gauss_moves(ip, values, tangent_at)):
             # the column's own widths, so never memoised
             widths = self._width_block(ip, values, tt_bragg_lines, aniso,
                                        magnetic=component == 1, d=d,

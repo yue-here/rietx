@@ -1749,6 +1749,51 @@ def _without_esds(stderr: np.ndarray, subspace: DiscardedSubspace | None,
     return stderr, subspace
 
 
+def _gauss_names(model: CompiledModel) -> list[set[str]]:
+    """Per phase, the parameters of its Γ_G²: U, V, W, the two sample terms and
+    a width equation's coefficients.  None on a time-of-flight bank, whose
+    σ²(d) has rows of its own and no tangent."""
+    out = []
+    for ip, cp in enumerate(() if is_tof_model(model) else model.phases):
+        own = set(model.gauss_paths(ip))
+        if cp.peq is not None:
+            own |= {p for target in ("gauss_fwhm", "gauss_fwhm_squared")
+                    if target in cp.peq.equations
+                    for _, p in cp.peq.equations[target].paths}
+        out.append(own)
+    return out
+
+
+def set_width_tangent(models: list[CompiledModel],
+                      tables: list[ParameterTable]) -> None:
+    """Decide, for one solve, whether each pattern's Gaussian width columns take
+    the root's tangent (:func:`~rietx.model.profiles.caglioti.gaussian_fwhm_along`)
+    or the plain forward difference of the width.
+
+    The tangent where two or more columns move one phase's Γ_G².  The solver
+    then holds Γ_G² ≥ ε as rows over several columns
+    (:func:`gaussian_width_inequalities`), and the columns must agree with each
+    other about the slope or the step along a held row predicts nothing.
+
+    **A lone column keeps the forward difference.**  It has nothing to disagree
+    with: a wrong slope there is a wrong step length, which the damping
+    corrects, so no fit stalls.  The tangent has a cost there.  Every shipped
+    plan with a width stage of its own frees W first and alone, at a time when
+    a fit started from a poor cell may not have found its peaks.  On simulated
+    LaB₆ with the cell 2 % low the tangent in that stage found them on 324 of
+    400 noise draws, against 338 without it and 336 under this rule (WP-2317).
+
+    Read off the free set at the solve, after the stage's holds, and fixed
+    until the next one.
+    """
+    for model, table in zip(models, tables, strict=True):
+        if is_tof_model(model):
+            continue
+        reach = table.column_reach().values()
+        model.width_tangent = any(sum(not own.isdisjoint(r) for r in reach) > 1
+                                  for own in _gauss_names(model))
+
+
 def _gauss_floor_columns(models: list[CompiledModel], tables: list[ParameterTable],
                          col_maps: list[np.ndarray], jacobian,
                          x: np.ndarray, fun: np.ndarray, stationary: list[int],
@@ -1775,29 +1820,26 @@ def _gauss_floor_columns(models: list[CompiledModel], tables: list[ParameterTabl
     ``jacobian`` is the numpy one whatever backend solved, because a compiled
     trace keeps the floor it was traced with.  ``stderr`` is the solve's own
     esds where numpy built its columns, and ``None`` where another backend
-    did: both esds are then read off ``jacobian``.
+    did: both esds are then read off ``jacobian``.  So are they where a lone
+    width column solved on the plain difference (:func:`set_width_tangent`),
+    since the test asks about the tangent whichever the solve took.
     ``models``, ``tables`` and ``col_maps`` are a joint fit's patterns, one
     entry each for a single fit.
     """
     n_table = 1 + max((int(m.max()) for m in col_maps if len(m)), default=-1)
-    names = []
-    for model in models:
-        own = set()
-        # a time-of-flight bank's σ²(d) has rows of its own and no tangent
-        for ip, cp in enumerate(() if is_tof_model(model) else model.phases):
-            own |= set(model.gauss_paths(ip))
-            if cp.peq is not None:
-                own |= {p for target in ("gauss_fwhm", "gauss_fwhm_squared")
-                        if target in cp.peq.equations
-                        for _, p in cp.peq.equations[target].paths}
-        names.append(own)
+    names = [set().union(*_gauss_names(model)) for model in models]
     columns = [c for c, reach in enumerate(_column_entries(tables, col_maps, n_table))
                if any(p in names[h] for h, p in reach)]
     if not columns:
         return {}
     values = [table.decode(np.asarray(x, dtype=np.float64)[m])
               for table, m in zip(tables, col_maps, strict=True)]
+    banks = [m for m in models if not is_tof_model(m)]
+    solved = [m.width_tangent for m in banks]
+    for model in banks:
+        model.width_tangent = True
     token = _GAUSS_FLOOR_FACTOR.set(_FACE_TEST_FLOOR_FACTOR)
+    own_jacobian = None
     try:
         if not any(model.reads_gauss_floor(ip, v)
                    for model, v in zip(models, values, strict=True)
@@ -1805,16 +1847,21 @@ def _gauss_floor_columns(models: list[CompiledModel], tables: list[ParameterTabl
                    for ip in range(len(model.phases))):
             return {}
         lowered = jacobian(x)
+        if stderr is None or not all(solved):
+            _GAUSS_FLOOR_FACTOR.set(1.0)
+            own_jacobian = jacobian(x)
     except (_NonFiniteJacobian, DegenerateCellError):
         return {}
     finally:
         _GAUSS_FLOOR_FACTOR.reset(token)
+        for model, tangent in zip(banks, solved, strict=True):
+            model.width_tangent = tangent
 
     def esds(j):
         return _guarded_covariance(_without_columns(j, stationary), fun, len(x),
                                    n_data=n_data)[0]
 
-    own = stderr if stderr is not None else esds(jacobian(x))
+    own = stderr if own_jacobian is None else esds(own_jacobian)
     low = esds(lowered)
     if own is None or low is None:
         return {}
@@ -5028,6 +5075,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     _freeze_cell_windows(model, table, phase_support_sigma)
     _freeze_strain_cap(model, table)
     _freeze_size_cap(model, table)
+    set_width_tangent([model], [table])
     residual = _make_residual(model, table)
     cell_guard = _DegenerateCellGuard(residual)
     residual = cell_guard
@@ -5605,6 +5653,7 @@ def run_multi_least_squares(models: list[CompiledModel],
     if solver not in SOLVERS:
         raise ValueError(f"unknown solver {solver!r}; available: {', '.join(SOLVERS)}")
     lapack_start = lapack.retries()
+    set_width_tangent(models, mtable.tables)
     # dense below a size, blocked above it (WP-1325, ``blocked.choose_layout``)
     n_table = len(mtable.free_paths)
     aux = _joint_aux_slices(models, n_table)
