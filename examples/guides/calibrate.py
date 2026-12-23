@@ -100,8 +100,8 @@ def show_wavelength(label, result):
 
 
 silicon = rx.Structure.from_standard("SRM 640c")
-at_beamline = rx.Refinement(silicon, beamline()).fit(
-    scan, plan="instrument_calibrate", two_theta_limits=(5, 50))
+beam = rx.Refinement(silicon, beamline())
+at_beamline = beam.fit(scan, plan="instrument_calibrate", two_theta_limits=(5, 50))
 show_wavelength("library standard", at_beamline)
 # guide: wavelength end
 

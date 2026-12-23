@@ -164,7 +164,7 @@ So treat a wavelength from one scan as good to a few tens of ppm, and compare it
 
 If the standard's cell is not fixed, the wavelength stays where you put it, and the result carries the warning [`WAVELENGTH_HELD`](../reference/diagnostics-refinement.md#wavelength_held).
 
-Save the result as above.
+Save `beam.instrument` with `save_instrument_profile`, as above.
 `load_instrument_profile` returns the calibrated wavelength fixed.
 
 ## Use a standard rietx does not list
