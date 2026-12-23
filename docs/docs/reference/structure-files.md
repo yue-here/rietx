@@ -123,7 +123,7 @@ A part-occupied split pair that a fit left within 5e-4 of the position loses con
 A split site, further than that from every special position, is left as stated.
 The occupancy test sums over every atom sharing the position, so Fe 0.5 and Mn 0.5 on one site merge together.
 A hold or user tie on a coordinate degree of freedom (`…dof.k`) follows its direction when the site's symmetry changes, or is dropped and named in the message where the position fixes that direction.
-Two sites of one species on one orbit with identical properties are one site listed twice, and the second is dropped, [`CIF_SITE_LISTED_TWICE`](diagnostics-structures.md#cif_site_listed_twice).
+Two sites of one species on one orbit, to within 0.005 of a cell edge on every axis, with occupancies that sum to more than 1 and identical properties are one site listed twice, and the second is dropped, [`CIF_SITE_LISTED_TWICE`](diagnostics-structures.md#cif_site_listed_twice).
 A pair that differs in any property is refused.
 
 ## Space-group settings
@@ -243,6 +243,18 @@ Both refusals name what would be needed.
 `rietx.crystallography.magnetic.supercell.magnetic_supercell` builds a supercell phase from its parent instead.
 
 Also refused: moments with no magnetic operator loop, a moment row whose label is not an `_atom_site_label`, and a moment row that states no form.
+
+### A supercell phase refined directly
+
+A phase from `magnetic_supercell` refined directly in one `Refinement` has two free columns for each anti-centring pair.
+Only `solve_magnetic` ties them, so the pair gets no esd and `FLAT_DIRECTION`.
+Tie it first with `rietx.crystallography.magnetic.supercell.anti_translation_ties`:
+
+<!-- api-doc: no-exec — it needs a refinement of the child -->
+```python
+for target, source, scale, offset in anti_translation_ties(ref.structure.phases[0]):
+    ref.tie(target, source, scale=scale, offset=offset)
+```
 
 ### Magnetic symmetry
 

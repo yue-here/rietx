@@ -15,16 +15,16 @@
    * loud"). Then the candidates, ranked by rietx, each a row with its
    * relation to another marked rather than merged (calls 7, 8). A row chooses
    * the candidate and draws its lines on the Pattern graph (call 9). Never a
-   * confident singleton: the list is the answer, and the gate's pick is said
-   * in Judge beside Adopt (`src/rietx/indexing/CLAUDE.md`).
+   * confident singleton: the list is the answer, and no row is marked as
+   * rietx's pick (the maintainer, 2026-12-22).
    *
    * Judge (calls 10-12, 17). One candidate's evidence: its cell with esds,
    * its relation to another row, the grade and its caveats in words (a
    * refuting one in the danger colour), the Pawley check, every figure of
    * merit with its blind spot a click away, and the engines that found it.
    * Screen extinctions ranks the extinction classes by ΔBIC; a refuted class
-   * stays, muted, as evidence, and "rietx's pick" marks the class the gate
-   * names. A class offers its space groups, its representative first. Adopt
+   * stays, muted, as evidence. A class offers its space groups, its
+   * representative first. Adopt
    * takes any candidate (the maintainer's ruling B, 2026-11-08) with its
    * grade and caveats beside it, and is pending until Apply, which adopts the
    * cell as a Pawley start (the maintainer, 2026-11-23: Pawley is the
@@ -151,8 +151,8 @@
   let extinction = $state.raw<any>(null);
   const screen = $derived(extinction?.candidate === chosen ? extinction?.result ?? null : null);
   const screening = $derived(busy && run?.run?.kind === "extinction");
-  /** the class and the space group chosen; until then the gate's pick and
-   *  its representative (calls 10, 12) */
+  /** the class and the space group chosen; until then the first class not
+   *  refuted and its representative (calls 10, 12) */
   let chosenClass = $state<number | null>(null);
   let chosenGroup = $state<string | null>(null);
   /** Adopt pressed and not yet applied: the space group it will adopt in */
@@ -179,7 +179,7 @@
       || (x.c.screened ? x.c.delta_bic : Infinity) - (y.c.screened ? y.c.delta_bic : Infinity));
   });
   const activeClass = $derived<number | null>(chosenClass
-    ?? (screen ? extinction?.best ?? classOrder.find((x: any) => !x.c.refuted)?.k ?? null : null));
+    ?? classOrder.find((x: any) => !x.c.refuted)?.k ?? null);
   const activeGroups = $derived.by<string[]>(() => {
     const cls = activeClass === null ? null : screen?.candidates?.[activeClass];
     if (!cls) return [];
@@ -863,7 +863,7 @@
               <!-- a refuted class stays, muted, as evidence (call 17) -->
               <tr class:off={cls.refuted} class:sel={activeClass === k} data-class={k}
                 onclick={() => { chosenClass = k; chosenGroup = null; pending = null; }}>
-                <td><SpaceGroup symbol={cls.symbol} />{#if extinction?.best === k}<span class="mark">rietx's pick</span>{/if}</td>
+                <td><SpaceGroup symbol={cls.symbol} /></td>
                 <td class="r num">{cls.screened ? cls.delta_bic.toFixed(1) : "–"}</td>
                 <td class="r num">{#if cls.n_absent}{cls.screened ? cls.n_testable ?? "–" : "–"}<span
                   class="u">{" "}of {cls.n_absent}</span>{:else}–{/if}</td>
@@ -905,11 +905,11 @@
       {:else}
         <button disabled={busy} onclick={() => (pending = { index: i, group: activeGroup })} title="Choose this cell. Nothing changes until you apply it."
           >Adopt as a Pawley start</button>
-        <!-- the grade and its caveats beside Adopt, and the gate's own
-             sentence a click away (ruling B, WP-2124) -->
-        <span class="why">{#if verdicts[i]?.picked}rietx's pick, grade {c.confidence}{:else}<Help
+        <!-- the grade and its caveats beside Adopt, and the sentence an
+             adoption records a click away (ruling B, WP-2124) -->
+        <span class="why"><Help
           text={verdicts[i]?.why || "The grade and its caveats are recorded with the adoption."}
-          >Grade {c.confidence}{c.confidence_caveats.length ? `: ${c.confidence_caveats.map(caveat).join(", ")}` : ""}</Help>{/if}</span>
+          >Grade {c.confidence}{c.confidence_caveats.length ? `: ${c.confidence_caveats.map(caveat).join(", ")}` : ""}</Help></span>
       {/if}
     </div>
   {/if}
@@ -1309,12 +1309,6 @@
 
   .classes tr.off td {
     color: var(--muted);
-  }
-
-  /* "rietx's pick": the gate's class, in the accent's text role */
-  .mark {
-    margin-left: 8px;
-    color: var(--accent-ink);
   }
 
   .sgs {
