@@ -1187,6 +1187,13 @@ consumer that switched exhaustively on the background's ``kind`` now has a
 case it has never seen. Nothing existing changes meaning, and an older build
 refuses a document carrying the new kind.
 
+Also in 0.64 (WP-2073, the follow-up on #1477): ``QuantitativePhaseAnalysis.scale_cov``,
+the covariance of the scales the fractions were formed from, and
+``QuantitativePhaseAnalysis.scale_cov_paths``, the scale path of each of its
+rows. Additive and defaulted to ``None``, the 0.25 → 0.26 rule: ``None`` where
+no covariance reached the fractions and in a result written before the fields.
+An older build refuses a result carrying either key.
+
 Also in 0.64 (#1576, WP-2018 question 6, ruled by Mike 2026-11-18):
 ``MomentAngleTest.flat_rotation``, on a passing round the flat-rotation check
 of each three-DOF site its angles move that has a flat axis
@@ -1241,3 +1248,13 @@ largest shift over its esd in the last undamped step the shift test read,
 the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
 to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
 the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
+
+Also in 0.64 (WP-2018 C12, the maintainer's ruling of 2026-11-17):
+``StageResult.strain_start_moved``, a mapping from each Stephens DOF path a
+stage moved onto the isotropic ray before solving to the value it held when
+the stage first moved it, because under the LM driver a block that starts a
+stage outside its positivity cone is moved inside it (``StageResult.seeded``
+holds the values written). Additive and defaulted to ``None``, "a result
+stored before the field", the 0.25 → 0.26 rule; every runner writes a mapping,
+empty on a stage that moved nothing. An older build refuses a record carrying
+the key.
