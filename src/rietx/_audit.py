@@ -914,9 +914,16 @@ ROWS: tuple[Row, ...] = (
                   "there the value read is a precision-weighted fit over the operations (the "
                   "average of the metric over them where every value weighs alike): the "
                   "symmetric cell nearest the printed six, each value weighted by 1/su^2 (its "
-                  "su where printed, else half a unit of its last digit). A value that moves by "
-                  "more than that precision is reported, naming the shift in su; past the "
-                  "digits the read refuses (tests/test_cif_parent.py)")),
+                  "su where printed, else half a unit of its last digit: the most a rounded "
+                  "number can be off, and so also the limit a move is reported at, where "
+                  "half/sqrt(3), the standard deviation of a rounding error, would report "
+                  "moves the rounding explains). A lattice strain is zero only where the cell "
+                  "fitted without it agrees with every printed value to that precision "
+                  "(or is no further off than with it), and "
+                  "is kept as fitted elsewhere, so the cell is the nearest one with the "
+                  "strains it keeps. A value that moves by more than that precision is "
+                  "reported, naming the shift in su; past the digits the read refuses "
+                  "(tests/test_cif_parent.py)")),
     Row("CIF_EMPTY_BLOCK_SKIPPED", "code", tier=1, ambiguity=1,
         evidence=("a reading rule from the format's definition: cif_core.dic 3.3.0 files the "
                   "AUDIT category and its children under PUBLICATION, recording the data "
@@ -1030,7 +1037,9 @@ ROWS: tuple[Row, ...] = (
                   "under _parent_space_group.name_H-M, which cif_mag.dic 0.9.9 does not "
                   "define, with or without an alias, and which can mean only "
                   "_parent_space_group.name_H-M_alt; the two tags naming different settings "
-                  "is refused (MagCifError), never chosen between (issue #1063, item 2); "
+                  "are never chosen between: a magnetic file, or a nuclear one whose cell "
+                  "needs the parent, is refused (MagCifError; issue #1063, item 2), and any "
+                  "other nuclear file is read without the parent (CIF_PARENT_CONTRADICTED); "
                   "two symbols differ only if both can be read, so one gemmi cannot read "
                   "(the long form P 21/n 21/m 21/a) is said to be unread, and the "
                   "dictionary's _alt item is the one used"),
@@ -1083,19 +1092,21 @@ ROWS: tuple[Row, ...] = (
         response="info",
         responds=("read the phase as the child alone; restate it with displacive_statement "
                   "to refine the parent's cell or the mode amplitudes")),
-    Row("CIF_PARENT_CONTRADICTED", "code", tier=1, ambiguity=1,
+    Row("CIF_PARENT_CONTRADICTED", "code", tier=1, ambiguity=3,
         evidence=("arithmetic and a record: a nuclear file states a parent, "
                   "_parent_space_group.name_H-M_alt with .child_transform_Pp_abc, that the "
                   "file's own operations are not a child of at any origin or on any axes its "
                   "type is tabulated on (a group-membership test, computed), or two parent "
-                  "symbols that both read and name different groups; the child's group has a "
+                  "symbols that both read and name different settings; the child's group has a "
                   "tabulated type, so its own cell constraints hold and nothing built uses the "
-                  "parent. The parent is dropped and every side is quoted. The magCIF "
+                  "parent. The parent is dropped and every side is quoted; which is wrong is "
+                  "outside the file, and where the operations fit one of two symbols and not "
+                  "the other the message says so. The magCIF "
                   "reader already lets its operators decide over a parent item it ignores "
                   "(magcif.IGNORED_TAGS, silently) and warns on a site multiplicity that "
                   "disagrees. The dissenter is a user "
-                  "whose file's space group was edited by hand: the parent was the only thing "
-                  "that showed it, so the message says any of the symbol, the transform and "
+                  "whose file's space group was edited by hand: the parent can be what shows "
+                  "it, so the message says any of the symbol, the transform and "
                   "the child's group may be wrong. A child whose group is not tabulated, a "
                   "magnetic file and writing are refused as before (tests/test_cif_parent.py)"),
         response="warning",
@@ -5687,10 +5698,7 @@ ROWS: tuple[Row, ...] = (
                   "test_an_indexing_candidate_still_builds). Measured 2026-11-19: 25351 tie "
                   "checks over the fast suite, round-off at most 1e-14 relative and real "
                   "disagreements 1e-4 and up; indexing acceptance candidates at most 1.9e-16, "
-                  "so any value from 1e-12 to 1e-4 refuses the same inputs (WP-2150). Second "
-                  "use: a lattice strain read back from a CIF counts as zero below the larger "
-                  "of it, the same 10 ppm on a d-spacing, and what the rounding beside the "
-                  "cell's su explains (parent_record.parent_cell_from_file, #2466)")),
+                  "so any value from 1e-12 to 1e-4 refuses the same inputs (WP-2150)")),
     Row("rietx.crystallography.symmetry.TWIN_COORD_TOL", "constant", tier=1, value=0.0005,
         evidence=("arithmetic on the gate's role: under the one gate the reach decides only "
                   "whether atoms that would overfill one place are the same place, so the "

@@ -187,10 +187,10 @@ def stated_parent(block, sg, path: str, diagnostics=None, *,
         symbols = [(tag, _value(block, tag))
                    for tag in (PARENT_SYMBOL_TAG, PARENT_HM_UNDEFINED)]
         return _dropped(
-            f"states two parent space groups that name different groups, "
+            f"states two parent space groups that name different settings, "
             f"{' and '.join(f'{tag} {value!r}' for tag, value in symbols)}, "
             f"beside {CHILD_TRANSFORM_TAG} {transform!r}",
-            symbols[0][1], transform, sg, path, diagnostics, two=True)
+            symbols[0][1], transform, sg, path, diagnostics, two=symbols)
     if symbol is None and transform is None:
         return None
     try:
@@ -207,25 +207,44 @@ def stated_parent(block, sg, path: str, diagnostics=None, *,
             symbol, transform, sg, path, diagnostics)
 
 
+def _fits(symbol, transform, sg, path: str) -> bool:
+    """Whether the operations are those of a child of this stated parent."""
+    try:
+        return match_parent(symbol, transform, sg, path).setting is not None
+    except ValueError:
+        return False
+
+
 def _dropped(what: str, symbol, transform, sg, path: str, diagnostics,
-             *, two: bool = False) -> StatedParent:
-    """The parent a file states and contradicts, dropped and said."""
+             *, two: list[tuple[str, str]] | None = None) -> StatedParent:
+    """The parent a file states and contradicts, dropped and said.
+
+    ``two`` is the ``(tag, symbol)`` pairs of a file that states two parents.
+    Where the operations fit one of them and not the other, the message names it.
+    """
     from ..schemas.common import Diagnostic
 
     if diagnostics is not None:
         fix = ("whichever of the two parent symbols does not match the source"
                if two else "the one that does not match the source")
+        blame = (f"One of the three may be the wrong one, with nothing here to say "
+                 f"which: the parent's symbol, the transform, or the child's own space "
+                 f"group {sg.xhm()!r}.")
+        if two:
+            fit = [_fits(value, transform, sg, path) for _, value in two]
+            if fit[0] != fit[1]:
+                (yes, held), (no, other) = two if fit[0] else two[::-1]
+                blame = (f"The operations of the child's own space group {sg.xhm()!r}, "
+                         f"carried by that transform, fit {yes} {held!r} and do not fit "
+                         f"{no} {other!r}.")
         diagnostics.append(Diagnostic(
             level="warning", code="CIF_PARENT_CONTRADICTED",
             where=["phases.0.space_group"],
-            message=(f"{path} {what}. One of the three may be the wrong one, with "
-                     f"nothing here to say which: the parent's symbol, the transform, "
-                     f"or the child's own space group {sg.xhm()!r}. The parent record "
+            message=(f"{path} {what}. {blame} The parent record "
                      f"was ignored: the cell, the atoms and the symmetry are read from "
                      f"the child's own space group, {sg.xhm()!r}, unchanged. If that "
-                     f"space group is the wrong one, nothing here checks it, because "
-                     f"the parent was the only thing that could have shown it: check "
-                     f"it first."),
+                     f"space group is the wrong one, nothing else in this read checks "
+                     f"it: check it first."),
             suggestion=(f"Compare the space group, the parent's symbol and the "
                         f"transform with the source of the structure (the paper or "
                         f"the database entry). If the parent is not needed, delete "
@@ -356,8 +375,7 @@ def _belongs(child, parent: gemmi.SpaceGroup, anywhere: bool) -> bool:
 
 
 def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
-                          rounding: dict[str, float], su_rounding: dict[str, float],
-                          precision: dict[str, float],
+                          rounding: dict[str, float], precision: dict[str, float],
                           parent: StatedParent | None, path: str):
     """The :class:`~rietx.schemas.structure.ParentCell` a file's cell is, and that cell.
 
@@ -371,10 +389,8 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
     and the symmetric metric is split into the parent's metric and the strains
     (Campbell, Stokes, Tanner & Hatch 2006, *J. Appl. Cryst.* **39**, 607,
     § 4.5).  ``rounding`` is half a unit in each number's last printed digit
-    and ``su_rounding`` the same where the number carries an su, zero
-    elsewhere: a number printed beside its su was rounded to it, and one
-    without may be exact.  ``precision`` is each number's own uncertainty: its
-    su where the file gives one, else ``rounding``.
+    and ``precision`` each number's own uncertainty: its su where the file
+    gives one, else ``rounding``.
 
     The symmetric cell is the one nearest the printed six in the sense of
     weighted least squares, each value weighted by 1/``precision``².  An
@@ -391,9 +407,14 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
       table's own tolerance, allow contradicts the operations and is refused.
     * A value that still moves by more than its own ``precision`` is returned
       in ``moved``, for the caller to report.
-    * A strain counts as zero below the tolerance the table holds a tied length
-      to (``SYMMETRY_LENGTH_RTOL``) or the largest value the su rounding alone
-      can give it.  Any other is kept, held, as the file's own cell states it.
+    * A strain is zero where the cell fitted without it still agrees with every
+      printed value to its ``precision``: the file then does not show it.  (A
+      value the fit with every strain already leaves further off than that is
+      held to where that fit puts it.)  The other terms are fitted again
+      without it, so the cell returned is always the nearest one with the
+      strains it keeps.  Of several such strains the one whose loss costs the
+      fit least goes first, and each further one is asked of the cell that is
+      left.  Any other strain is kept, held, as fitted.
 
     Raises ``ValueError`` where the parent is missing or could not be read.
     """
@@ -452,7 +473,7 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
     projector = np.column_stack([vec(average(unvec(e), child_floats)) for e in unit_vectors])
     left, singular, _ = np.linalg.svd(projector)
     invariant = [unvec(left[:, k]) for k in range(int((singular > 1e-9 * singular[0]).sum()))]
-    columns = np.column_stack([vec(b) for b in invariant])
+    every = np.column_stack([vec(b) for b in invariant])
     # A value printed to the last digit of a double has a precision below what
     # the arithmetic resolves (a few ulp), so that is the least a weight or a
     # reported move is taken from; one printed with no digits to weigh it by is
@@ -476,10 +497,11 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
             cosines = np.clip(cosines, -1.0, 1.0)
         return np.concatenate([lengths, np.arccos(cosines) * (180.0 / np.pi)])
 
-    def symmetric(values, g0) -> np.ndarray:
-        """The metric of the child's symmetry nearest ``values``: the minimiser
-        of Σ((xᵢ(G) − valueᵢ)/σᵢ)² over G in the invariant subspace, by
-        Gauss-Newton from the metric's plain average.
+    def symmetric(values, g0, columns) -> np.ndarray:
+        """The metric nearest ``values`` in the span of ``columns``: the minimiser
+        of Σ((xᵢ(G) − valueᵢ)/σᵢ)² over G there, by Gauss-Newton from the
+        metric's plain average.  The span is every metric of the child's
+        symmetry, or those of them without some of the strains.
 
         The weights differ by many orders of magnitude (a cell printed to a
         double beside one printed to a degree).  A plain solve of the weighted
@@ -547,9 +569,10 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
         best = min((descend(c) for c in starts), key=lambda pair: pair[1])
         return unvec(columns @ best[0])
 
-    def split(values) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def split(values, columns=every) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         carried = symmetric(np.asarray(values, dtype=float),
-                            inverse.T @ np.asarray(direct_metric_tensor(*values)) @ inverse)
+                            inverse.T @ np.asarray(direct_metric_tensor(*values)) @ inverse,
+                            columns)
         named = dict(zip(CELL_NAMES, cell_from_metric(average(carried, parent_rotations)),
                          strict=True))
         named.update({n: named[source] for n, source in fixed.ties.items()})
@@ -570,20 +593,13 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
             f"The reader cannot tell which is wrong: correct the cell, or state the "
             f"operations of the lower symmetry it has.")
 
-    def reach(halves) -> tuple[np.ndarray, np.ndarray]:
-        """How far that rounding can move each strain and each averaged value."""
-        on_strain, on_cell = np.zeros(len(strains)), np.zeros(6)
-        for i, name in enumerate(CELL_NAMES):
-            if halves[name] > 0.0:
-                step = stated.copy()
-                step[i] += halves[name]
-                _, s, c = split(step)
-                on_strain += np.abs(s - strains)
-                on_cell += np.abs(c - averaged)
-        return on_strain, on_cell
-
-    strain_by_su, _ = reach(su_rounding)
-    _, by_print = reach(rounding)
+    # how far the printed rounding can move each value of the symmetric cell
+    by_print = np.zeros(6)
+    for i, name in enumerate(CELL_NAMES):
+        if rounding[name] > 0.0:
+            step = stated.copy()
+            step[i] += rounding[name]
+            by_print += np.abs(split(step)[2] - averaged)
     apart = []
     for i, name in enumerate(CELL_NAMES):
         if cell_tie_deviation(name, stated[i], averaged[i]) <= cell_tie_tolerance(name):
@@ -599,13 +615,43 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
             f"cannot tell which is wrong: correct the cell, or state the operations of "
             f"the lower symmetry it has.")
 
-    noise = np.maximum(strain_by_su, cell_tie_tolerance("a"))
-    strains = np.where(np.abs(strains) <= noise, 0.0, strains)
-    derived = cell_from_metric(child_metric(six, p, strains, basis))
-    # what the read changed, measured on the cell it returns, strains zeroed included
-    moved = {name: (float(stated[i]), float(derived[i]))
-             for i, name in enumerate(CELL_NAMES)
-             if abs(derived[i] - stated[i]) > max(precision[name], resolved[name])}
+    def read_as(six, strains) -> tuple[tuple[float, ...], dict[str, tuple[float, float]]]:
+        """The child's cell of that parent and strains, and what it moves by
+        more than the value's own precision."""
+        derived = cell_from_metric(child_metric(six, p, strains, basis))
+        return derived, {
+            name: (float(stated[i]), float(derived[i])) for i, name in enumerate(CELL_NAMES)
+            if abs(derived[i] - stated[i]) > max(precision[name], resolved[name])}
+
+    # The metrics of the parent's own symmetry, and one direction per strain: the
+    # lengths a pattern mixes are tied in the parent, so L·E·L keeps its direction
+    # whatever the lengths are.
+    of_parent = np.column_stack([vec(average(unvec(e), parent_rotations)) for e in unit_vectors])
+    left, singular, _ = np.linalg.svd(of_parent)
+    of_parent = left[:, singular > 1e-9 * singular[0]]
+    edges = np.diag(six[:3])
+    of_strain = [vec(edges @ np.asarray(e, dtype=float) @ edges) for e in basis]
+    kept = list(range(len(basis)))
+    derived, moved = read_as(six, strains)
+    allowed = np.array([max(precision[n], resolved[n]) for n in CELL_NAMES])
+    allowed = np.maximum(allowed, np.abs(np.array(derived) - stated) + floor)
+    while kept:
+        trials = []
+        for k in kept:
+            rest = [j for j in kept if j != k]
+            columns = np.column_stack([of_parent, *(of_strain[j] / np.linalg.norm(of_strain[j])
+                                                    for j in rest)])
+            left_six, left_strains, _ = split(stated, columns)
+            left_strains = np.where(np.isin(np.arange(len(basis)), rest), left_strains, 0.0)
+            cell_left, moved_left = read_as(left_six, left_strains)
+            off = np.array(cell_left) - stated
+            if (np.abs(off) <= allowed).all():
+                trials.append((float(np.sum((off / sigma) ** 2)), k,
+                               left_six, left_strains, cell_left, moved_left))
+        if not trials:
+            break
+        _, gone, six, strains, derived, moved = min(trials, key=lambda t: t[:2])
+        kept.remove(gone)
     record = ParentCell(
         space_group=group.xhm(), transform=format_transform(exact, parent.origin),
         cell=Cell(**{n: Parameter(value=float(v))

@@ -214,25 +214,25 @@ def _cell_through_the_parent(sg, cell: dict[str, float], source, parent, path: s
 
     :func:`~rietx.crystallography.parent_record.parent_cell_from_file` splits
     it from the digits the block prints.  A value the operations move by more
-    than the rounding beside an su explains, and by no more than its printed
-    digits allow, is reported as ``CIF_CELL_TIE_CORRECTED``, as a tied value is.
+    than its own precision (its su, else half a unit of its last digit), and by
+    no more than the printed digits allow, is reported as ``CIF_CELL_TIE_CORRECTED``, as a tied value is.
     """
-    half, half_with_su, precision = {}, {}, {}
+    half, has_su, precision = {}, {}, {}
     for name, token in _printed_cell_tokens(source).items():
         known = _token_of(token, cell[name])
         half[name] = 0.0 if known is None else float(_printed_half(known))
         su = _su_of(source, name)
         su = su or None                   # an su of 0 says nothing: its last digit weighs it
-        half_with_su[name] = half[name] if su is not None else 0.0
+        has_su[name] = su is not None
         precision[name] = half[name] if su is None else su
     record, derived, moved = parent_record.parent_cell_from_file(
-        sg, cell, half, half_with_su, precision, parent, path)
+        sg, cell, half, precision, parent, path)
     if diagnostics is not None:
         for name, (was, now) in moved.items():
             unit = " Å" if name in ("a", "b", "c") else "°"
             shift = now - was
             scale = precision[name] or abs(shift)
-            own = ("its su" if half_with_su[name] else
+            own = ("its su" if has_su[name] else
                    "half a unit of its last printed digit")
             diagnostics.append(Diagnostic(
                 level="warning", code="CIF_CELL_TIE_CORRECTED",

@@ -184,7 +184,7 @@ A magCIF usually states no ordinary space group, since the magnetic block replac
 The nuclear group's type then comes from `_parent_space_group.name_H-M_alt`.
 FullProf writes that item as `_parent_space_group.name_H-M`, which the magnetic dictionary does not define.
 It is read where `_alt` is absent, and [`CIF_MAGNETIC_PARENT_TAG_UNDEFINED`](diagnostics-structures.md#cif_magnetic_parent_tag_undefined) names the tag.
-A file stating both tags with different groups is refused, quoting both.
+A magnetic file stating both tags with different settings is refused, quoting both.
 The IUCr underscore spelling of a screw axis (`P 2_1/c`) is normalised to the one gemmi's tables accept (`P 21/c`), and every message keeps the file's own spelling.
 A file that also states an ordinary `_space_group_name_H-M_alt`, as an ISODISTORT export can, takes that group as stated, and `nuclear_group=` has no effect.
 
@@ -380,15 +380,16 @@ Reading such a file has two outcomes.
 
 - Where the child's group has no tabulated type in the file's axes, the cell comes back stated through its parent, as `Phase.parent_cell`.
   The parent's cell and the strains are computed from the printed cell, the operations and the transform.
-  A strain comes back held, and reads as zero below one part in 100 000 or below what rounding to the stated uncertainties can cause.
+  A strain comes back held.
+  It reads as zero where the cell fitted without it agrees with every printed value to its uncertainty, or to half a unit of its last digit where none is printed.
   Without both parent items the file is refused, naming the one missing.
 - Where the group has a tabulated type, the phase comes back with its own six cell parameters, and [`CIF_PARENT_NOT_KEPT`](diagnostics-structures.md#cif_parent_not_kept) names the parent it was read without.
 
 A file whose operations are not operations of the parent it names, on any axes that parent's type is tabulated on, is refused where the child's group has no tabulated type, since the parent is what gives the cell its constraints.
 Where the group has a tabulated type nothing built uses the parent, so the file is read without it and [`CIF_PARENT_CONTRADICTED`](diagnostics-structures.md#cif_parent_contradicted) (a warning) quotes the symbol, the transform and the child's group.
 Any of the three may be the wrong one, so check the space group against the source before using the structure.
-The same holds for a file that gives its parent under both spellings of the tag (`_parent_space_group.name_H-M_alt` and `.name_H-M`) with different symbols.
-Two symbols differ only if both can be read and name different groups: one that cannot be read, such as `P 21/n 21/m 21/a`, is named as unread and is no difference.
+The same holds for a file that gives its parent under both spellings of the tag (`_parent_space_group.name_H-M_alt` and `.name_H-M`) with different symbols, and the warning then names the symbol the operations fit where they fit only one.
+Two symbols differ only if both can be read and name different settings: one that cannot be read, such as `P 21/n 21/m 21/a`, is named as unread and is no difference.
 A magnetic file with two different parent symbols is refused as before, and `Structure.to_cif` refuses to write a parent the phase's operations contradict.
 
 ## Magnetic phases in a TOPAS input file

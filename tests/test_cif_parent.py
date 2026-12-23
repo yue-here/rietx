@@ -351,13 +351,120 @@ def test_an_su_in_its_own_item_counts_as_one_in_the_value(tmp_path):
     assert not [d for d in found if d.code == "CIF_CELL_TIE_CORRECTED"]
 
 
-@pytest.mark.parametrize("planted,back_at", [(8e-6, 0.0), (2e-5, 2e-5)])
-def test_a_strain_counts_as_zero_below_the_tables_length_tolerance(
-        planted, back_at, tmp_path):
+@pytest.mark.parametrize("planted", [8e-6, 2e-5])
+def test_a_strain_the_digits_show_is_kept_however_small(planted, tmp_path):
+    """rietx prints a cell without an su in full, so its file shows a strain of a
+    few parts per million, and no tolerance of ours sets it to zero."""
     phase = _strained(_child(*REFUSED_FIVE[0][0]).phase, planted)
     back, _ = _read(_write(phase, tmp_path / "c.cif"))
     (strain,) = back.parent_cell.strain
-    assert strain.value == pytest.approx(back_at, rel=1e-6)
+    assert strain.value == pytest.approx(planted, rel=1e-6)
+
+
+def _print_rounded(path, phase, on_lengths, on_angles, su):
+    """Print the cell to those decimals, with ``(1)`` where ``su``; the printed
+    values and each one's precision."""
+    values, sigma, items = [], [], {}
+    for n in CELL_NAMES:
+        true = getattr(phase.cell, n).value
+        digits = on_lengths if n in "abc" else on_angles
+        text = f"{true:.{digits}f}"
+        given = su and not (n not in "abc" and abs(true - 90.0) < 1e-9)
+        values.append(float(text))
+        sigma.append(10.0 ** -digits * (1.0 if given else 0.5))
+        items[f"_cell_{'length' if n in 'abc' else 'angle'}_{n}"] = (
+            text + ("(1)" if given else ""))
+    _edit(path, **items)
+    return np.array(values), np.array(sigma)
+
+
+def _free_fit(phase, printed, sigma, *, strained=True):
+    """The symmetric cell nearest the printed one, by an optimiser that shares
+    nothing with the reader: over the parent's edges and, with ``strained``,
+    every strain.  Returns the cell and its weighted misfit."""
+    from scipy.optimize import least_squares
+
+    basis = _basis(phase)
+    p = [[float(v) for v in row] for row in parse_transform(phase.parent_cell.transform)[0]]
+    edges = _values(phase.parent_cell.cell)[:3]
+    held = [s.value for s in phase.parent_cell.strain]
+
+    def cell(x):
+        strains = list(x[3:]) if strained else [0.0] * len(basis)
+        return np.array(metric.cell_from_metric(metric.child_metric(
+            [*x[:3], 90.0, 90.0, 90.0], p, strains, basis)))
+
+    fit = least_squares(lambda x: (cell(x) - printed) / sigma,
+                        [*edges, *(held if strained else [])], x_scale="jac",
+                        xtol=1e-15, ftol=1e-15, gtol=1e-15)
+    return cell(fit.x), 2 * fit.cost
+
+
+@pytest.mark.parametrize("su", [True, False], ids=["su", "no-su"])
+@pytest.mark.parametrize("case", FIVE)
+def test_the_cell_read_is_the_nearest_with_the_strains_it_keeps(case, su, tmp_path):
+    """A strain is zero only where the file does not show it.
+
+    The fitted strain was set to zero below what the coarse angles could give
+    it, and the other terms were left as fitted beside it, so a length printed
+    to five decimals moved by 4 su and one printed to six by thousands.  Each
+    rounded cell is read and compared with a free fit made apart from the
+    reader, which also says that the reader's own fit reached its minimum."""
+    path = _write(_child(*case).phase, tmp_path / "c.cif")
+    text = path.read_text(encoding="utf-8")
+    zeroed = kept = 0
+    for amplitude in (0.0, 4e-5, 1.5e-3):
+        phase = _strained(_child(*case).phase, amplitude)
+        for digits in ((3, 0), (4, 1), (5, 1), (5, 3), (6, 0), (6, 3), (6, 4)):
+            path.write_text(text, encoding="utf-8")
+            printed, sigma = _print_rounded(path, phase, *digits, su)
+            back, _ = _read(path)
+            got = _values(back.cell)
+            misfit = float((((got - printed) / sigma) ** 2).sum())
+            strains = [s.value for s in back.parent_cell.strain]
+            free, least = _free_fit(phase, printed, sigma)
+            if any(s == 0.0 for s in strains):
+                zeroed += 1
+                assert np.abs((got - printed) / sigma).max() <= 1 + 1e-6, (amplitude, digits)
+                _, least = _free_fit(phase, printed, sigma, strained=False)
+            else:
+                kept += 1
+                assert np.abs((got - free) / sigma).max() < 1e-3, (amplitude, digits)
+            assert misfit <= least + 1e-6 * max(least, 1.0), (amplitude, digits)
+    assert kept
+    assert zeroed or not back.parent_cell.strain
+
+
+def test_of_several_strains_only_those_the_digits_show_are_kept(tmp_path):
+    """Each strain is asked for itself: one the file shows stays beside others
+    it does not show, and the cell is fitted again without those."""
+    parent = _one_atom("P m -3 m", (3.9, 3.9, 3.9, 90, 90, 90), (0.0, 0.0, 0.0))
+    seen = 0
+    for cand in isotropy.candidates("P m -3 m", (0, 0, 0), (H, H, 0),
+                                    kind="displacive").candidates:
+        phase = sc.magnetic_supercell(parent, cand, nuclear_group="magnetic").phase
+        if phase.parent_cell is None or len(phase.parent_cell.strain) < 2:
+            continue
+        basis = _basis(phase)
+        p = [[float(v) for v in row]
+             for row in parse_transform(phase.parent_cell.transform)[0]]
+        for shown in range(len(basis)):
+            strains = [0.004 if j == shown else 0.0 for j in range(len(basis))]
+            cell = _cell([float(v) for v in metric.cell_from_metric(metric.child_metric(
+                _values(phase.parent_cell.cell), p, strains, basis))])
+            path = _write(phase.model_copy(update={
+                "cell": cell, "parent_cell": phase.parent_cell.model_copy(update={
+                    "strain": [rx.Parameter(value=v) for v in strains]})}),
+                tmp_path / "c.cif")
+            printed, sigma = _print_rounded(
+                path, phase.model_copy(update={"cell": cell}), 4, 2, True)
+            back, _ = _read(path)
+            got = [s.value for s in back.parent_cell.strain]
+            assert got[shown] == pytest.approx(0.004, abs=2e-4)
+            assert [j for j, v in enumerate(got) if v != 0.0] == [shown]
+            assert np.abs((_values(back.cell) - printed) / sigma).max() <= 1 + 1e-6
+            seen += 1
+    assert seen
 
 
 # ---------------------------------------------------------------------------
@@ -549,26 +656,44 @@ def test_a_coarse_angle_does_not_pull_a_length_printed_beside_a_small_su(
                 and d.where == [f"phases.0.cell.{name}"]]
 
 
-def test_no_value_moves_by_more_than_its_su_without_saying_so(tmp_path):
-    """Whatever the read changes beyond a value's su is a warning that names the
-    value, the shift and the su, on every child and both spellings of the su."""
+@pytest.mark.parametrize("su,own", [
+    (True, "its su"), (False, "half a unit of its last printed digit")])
+def test_no_value_moves_by_more_than_its_su_without_saying_so(su, own, tmp_path):
+    """Whatever the read changes beyond a value's own precision is a warning that
+    names the value, the shift and the precision, on every child.  A cell that
+    is only rounded moves nothing that far; one value two last digits off its
+    symmetry does, where the digits of the others still allow it."""
     said = 0
     for case, _, _ in REFUSED_FIVE:
         phase = _child(*case).phase
         path = _write(phase, tmp_path / "c.cif")
-        given = _printed_beside_su(path, phase)
-        back, found = _read(path)
-        for n in CELL_NAMES:
-            if not given[n][2]:
+        text = path.read_text(encoding="utf-8")
+        for edited in (None, *(n for n in CELL_NAMES
+                               if abs(getattr(phase.cell, n).value - 90.0) > 1e-9)):
+            path.write_text(text, encoding="utf-8")
+            printed, sigma = _print_rounded(path, phase, 3, 2, su)
+            if edited is not None:
+                i, digits = CELL_NAMES.index(edited), 3 if edited in "abc" else 2
+                off = f"{printed[i] + 2 * 10.0 ** -digits:.{digits}f}"
+                printed[i] = float(off)
+                _edit(path, **{f"_cell_{'length' if edited in 'abc' else 'angle'}_{edited}":
+                               off + ("(1)" if su else "")})
+            try:
+                back, found = _read(path)
+            except ValueError as refused:
+                assert edited is not None and "contradict each other" in str(refused)
                 continue
-            shift = getattr(back.cell, n).value - given[n][1]
-            hits = [d for d in found if d.code == "CIF_CELL_TIE_CORRECTED"
-                    and d.where == [f"phases.0.cell.{n}"]]
-            assert bool(hits) == (abs(shift) > given[n][2]), (case, n, shift)
-            for d in hits:
-                said += 1
-                assert f"{abs(shift) / given[n][2]:.1f} times its su" in d.message
-                assert f"{shift:+.3g}" in d.message and f"{given[n][1]} " in d.message or f"{given[n][1]}°" in d.message
+            for n, was, own_size in zip(CELL_NAMES, printed, sigma, strict=True):
+                shift = getattr(back.cell, n).value - was
+                hits = [d for d in found if d.code == "CIF_CELL_TIE_CORRECTED"
+                        and d.where == [f"phases.0.cell.{n}"]]
+                assert bool(hits) == (abs(shift) > own_size), (case, edited, n, shift)
+                assert not (hits and edited is None), (case, n)
+                for d in hits:
+                    said += 1
+                    assert f"{abs(shift) / own_size:.1f} times {own}" in d.message
+                    assert f"{shift:+.3g}" in d.message
+                    assert f"{was} " in d.message or f"{was}°" in d.message
     assert said
 
 
@@ -704,8 +829,35 @@ def test_two_stated_parents_that_differ_are_dropped_with_a_warning_where_nothing
     (said,) = _said(found)
     assert "'P n m a'" in said.message and "'P m m m'" in said.message
     assert TRANSFORM in said.message and repr(back.space_group) in said.message
-    assert "of the three" in said.message and "two parent symbols" in said.suggestion
+    assert "name different settings" in said.message
+    # the operations fit one of the two, and the message says which
+    assert (f"fit {SYMBOL} 'P n m a' and do not fit {FULLPROF} 'P m m m'"
+            in said.message)
+    assert "of the three" not in said.message and "two parent symbols" in said.suggestion
     assert "CIF_PARENT_NOT_KEPT" not in {d.code for d in found}
+    assert back == _read(_without_parent(path))[0]
+
+
+@pytest.mark.parametrize("alt,other,fitting", [
+    ("P n m a", "P b n m", 0),       # one group, No. 62, in two settings
+    ("P b n m", "P n m a", 1),       # the fitting one under the undefined tag
+    ("P m m m", "P b a m", None),    # neither: nothing says which is wrong
+])
+def test_two_parents_name_settings_and_the_one_the_operations_fit_is_said(
+        alt, other, fitting, tmp_path):
+    path = _edit(_write(_named_child(), tmp_path / "c.cif"), **{SYMBOL: f"'{alt}'"})
+    path.write_text(path.read_text(encoding="utf-8")
+                    + f"{FULLPROF} '{other}'\n", encoding="utf-8")
+    back, found = _read(path)
+    (said,) = _said(found)
+    assert "name different settings" in said.message
+    assert "different groups" not in said.message
+    pair = [f"{SYMBOL} {alt!r}", f"{FULLPROF} {other!r}"]
+    if fitting is None:
+        assert "nothing here to say which" in said.message
+    else:
+        assert f"fit {pair[fitting]} and do not fit {pair[1 - fitting]}" in said.message
+        assert "nothing here to say which" not in said.message
     assert back == _read(_without_parent(path))[0]
 
 
