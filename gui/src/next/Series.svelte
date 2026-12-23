@@ -170,8 +170,10 @@
   const axis = $derived(settings?.x_label ?? "index");
   const span = $derived(spanOf(patterns));
   const sorted = $derived(inOrder(patterns));
-  /** the run in flight, which `busy` says for good in a window that watches */
-  const inFlight = $derived(watch ? run?.state !== "idle" : busy);
+  /** `run` describes a run in flight. `busy` says more: it is true for good in a
+   *  window that watches, and while the next run is only asked for. */
+  const inFlight = $derived(watch ? run?.state !== "idle"
+    : run?.state === "running" || run?.state === "cancelling");
   const running = $derived(inFlight && run?.run?.kind === "series");
   const editable = $derived(!busy && !reading && !watch);
   const walks = $derived(walksOf(settings?.direction ?? "forward"));
@@ -189,7 +191,7 @@
   const ffFit = $derived(ff?.fit ?? null);
   /** the held fit seeds the next run */
   const ffDone = $derived(seeds(ff));
-  const fitting = $derived(busy && run?.run?.kind === "series_first");
+  const fitting = $derived(inFlight && run?.run?.kind === "series_first");
   const heading = $derived(patterns.length
     ? `${patterns.length} file${patterns.length === 1 ? "" : "s"}`
       + (span ? `, ${span[0].toFixed(1)}–${span[1].toFixed(1)}° 2θ` : "") : "");
