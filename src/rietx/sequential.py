@@ -1654,6 +1654,7 @@ class SequentialRefinement:
             require_two_theta(pat, f"refine_sequential(), pattern {i} of "
                                    f"{len(patterns)}", instrument=self.instrument)
         check_mode(mode)
+        self.structure._refuse_unstated_moment_ions()
         check_staged(staged)
         check_choice("direction", direction, DIRECTIONS)
         check_choice("on_error", on_error, ON_ERROR_POLICIES)

@@ -3711,6 +3711,22 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the restraint is put right."
         ),
     ),
+    "HISTORY_MOMENT_ION_UNSTATED": HelpEntry(
+        title="Stored moment site with no oxidation state",
+        description=(
+            "A magnetic form factor depends on the ion, and a bare element label "
+            "('Fe') states none. Release 1.14.0 read such a label as the element's "
+            "most common ICSD ion and saved it as written; this release refuses a "
+            "bare label and picks no ion for it. The history opens as stored and its "
+            "saved numbers stay readable, but the next fit, and every other "
+            "Refinement.edit, refuses the structure until the ion of each named "
+            "site is stated. The message names the ion 1.14.0 fitted the label as, "
+            "or says that 1.14.0 refused it, and lists the ions the table carries "
+            "for the element. If the record "
+            "holds 1.14.0's own note on the site, the message quotes it as "
+            "information; it does not choose for you."
+        ),
+    ),
     "HISTORY_CELL_TIE_CORRECTED": HelpEntry(
         title="Tied cell parameter in a history set to its source",
         description=(
@@ -4147,8 +4163,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "LANDE_G_ASSUMED": HelpEntry(
         title="Landé g taken from the free ion",
         description=(
-            "The file gives no Landé g, and the assumed magnetic ion needs one. The "
-            "package used the Hund's-rule value for the free ion. The magnetic form "
+            "The site's species states its magnetic ion but nothing states its Landé "
+            "g, which a rare-earth or actinide ion needs. The package used the "
+            "Hund's-rule value for the free ion. The magnetic form "
             "factor of a rare-earth or actinide ion depends on g, so a different value "
             "changes the calculated intensities and the refined moment. State g for the "
             "site if you know the value in the compound."
@@ -4232,20 +4249,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Little rests on it: past Brown's ranges f² is 6 × 10⁻⁵ (Mn²⁺) "
             "to 7 × 10⁻³ (Nd³⁺) of its low-angle value, so this is a record "
             "and nothing is owed."
-        ),
-    ),
-    "MAGNETIC_ION_ASSUMED": HelpEntry(
-        title="Magnetic ion chosen by the package",
-        description=(
-            "A moment's ion is a bare element label ('Fe'), which states no charge. "
-            "The package reads it as the element's most common oxidation state in one "
-            "census of the ICSD (Ding, Kumagai, Oba & Burton 2020, SI Table 1): Fe3+ "
-            "for Fe, Mn2+ for Mn, Dy3+ for Dy. The pick is often wrong, and the form "
-            "factor depends on the ion, so a moment refined under the wrong one absorbs "
-            "the difference into its size. The message names the pick, its share of the "
-            "element's ICSD reports and the alternatives. State the ion ('Fe2+'), or "
-            "'Fe0' for the neutral atom. Where the common ion carries no moment (Ti4+, "
-            "Nb5+, Eu3+, U6+) a bare label on a moment is refused instead."
         ),
     ),
     "MAGNETIC_SITE_CHARGE_NOT_STATED": HelpEntry(

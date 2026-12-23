@@ -4088,10 +4088,10 @@ def _magnetic_build_diagnostics(model: TopasModel, phases_in, specs,
       **measured** against TOPAS's own calculated intensities, so the
       diagnostic says both.
 
-    A site written ``occ Cr`` (no charge) keeps that species as its moment's
-    ion; the form-factor table reads a bare label as the element's most common
-    ICSD oxidation state, and the fit reports that as ``MAGNETIC_ION_ASSUMED``
-    (the #1806 ruling), so the reader adds no code of its own.
+    A moment on a site written ``occ Cr`` (no charge) is refused, naming the
+    ions to choose from: the moment depends on the oxidation state, and no ion
+    is assumed (the 2026-12-20 ruling, reversing #1806's most-common-ion
+    reading).  ``occ Cr+3``, TOPAS's own spelling, states it.
     """
     out: list[Diagnostic] = []
     path = model.path or "<model>"
@@ -4480,9 +4480,36 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 # writes. The ion is the
                 # site's own species where TOPAS wrote a charge (`occ Cr+3`
                 # normalises to `Cr3+`, which is a magnetic form-factor key);
-                # where it did not, the neutral atom is used and the diagnostic
-                # says so, because <j0> for Mn and for Mn3+ are different
-                # curves.
+                # where it did not, the site is refused, because <j0> for
+                # Mn2+ and for Mn3+ are different curves and nothing in the
+                # file says which (the 2026-12-20 ruling).
+                from ...crystallography.magnetic.form_factor import (
+                    bare_label_error,
+                    has_moment_ion,
+                    is_bare,
+                    needs_explicit_g,
+                )
+                if is_bare(s.species):
+                    refusal = bare_label_error(s.species).args[0].rstrip(".") + "."
+                    head = (f"{model.path or '<model>'}: phase {ph.name!r}: site "
+                            f"{s.label!r} carries a moment, and its species "
+                            f"is the ion it scatters with. {refusal}")
+                    if not has_moment_ion(s.species):  # no charge gives it one
+                        raise TopasInpError(
+                            f"{head} No charge on the site line changes that: write "
+                            f"mlx/mly/mlz only on a site line whose element has an "
+                            f"ion in the table.")
+                    need_g = (" A 4f/5f ion also needs its Landé g on that line: mg."
+                              if needs_explicit_g(s.species) and s.moment.get("mg") is None
+                              else "")
+                    # the example is the first ion the refusal offers, never a
+                    # fixed charge (Eu3+ would be the J = 0 ion it refuses)
+                    first = re.search(r"'([A-Z][a-z]?)(\d)\+'", refusal)
+                    example = (f" (occ {first[1]}+{first[2]} for "
+                               f"{first[1]}{first[2]}+)" if first else "")
+                    raise TopasInpError(
+                        f"{head} Write the charge on the site line, TOPAS's own "
+                        f"spelling{example}.{need_g}")
                 edges = (c["a"], c.get("b", c["a"]), c.get("c", c["a"]))
                 magnetic["moment"] = rx.Moment.from_values(
                     [s.moment.get(k, 0.0) * edge

@@ -1229,6 +1229,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              "no 2θ axis to place them on. Use a Chebyshev background on a "
              "time-of-flight bank.")
     require_intensity_basis(pattern, "compile_tof_model()")
+    structure._refuse_unstated_moment_ions()
     _require(restraint_weight_scale >= 0.0,
              f"restraint_weight_scale must be >= 0 "
              f"(got {restraint_weight_scale})")

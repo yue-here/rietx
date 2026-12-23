@@ -32,7 +32,7 @@ The magnetic diagnostic family lives in this file and `magnetic-interchange.md`,
 
 ## The determination verb
 
-`rx.solve_magnetic` (signatures: [`api-magnetic.md`](api-magnetic.md)) answers with a `MagneticSolution`, provisional by declaration. Its codes ride on `MagneticSolution.diagnostics`, never on `result.diagnostics`; `MAGNETIC_ION_ASSUMED` and `LANDE_G_ASSUMED` (interchange rows below) arrive there too when the solve had to resolve a site's ion.
+`rx.solve_magnetic` (signatures: [`api-magnetic.md`](api-magnetic.md)) answers with a `MagneticSolution`, provisional by declaration. Its codes ride on `MagneticSolution.diagnostics`, never on `result.diagnostics`; `LANDE_G_ASSUMED` (interchange rows below) arrives there too when a site's species states a 4f/5f ion and nothing states its g.
 
 | reading or code | what you must not assume, and what to do |
 |---|---|

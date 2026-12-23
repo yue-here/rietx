@@ -2818,6 +2818,12 @@ class GuiSession:
             if refused:
                 raise GuiError(refused, where=["kind"], code=(
                     "NO_ATOMS" if p.doc.mode == "rietveld" else "METHOD_UNAVAILABLE"))
+            # a project saved by 1.14.0 can hold a bare moment ion; it opens,
+            # and every fit of it refuses
+            try:
+                p.refinement.structure._refuse_unstated_moment_ions()
+            except ValueError as exc:
+                raise GuiError(str(exc), code="MODEL_REFUSED", where=["kind"]) from None
         summarize = _summarize_refinement
         ticked = None
         if kind == "fit" and body.get("ticked"):
@@ -5131,7 +5137,12 @@ class GuiSession:
         from . import preview
 
         self._require_idle(writes=False)
-        return preview.evaluate(self._need_project(), body)
+        try:
+            return preview.evaluate(self._need_project(), body)
+        except ValueError as exc:
+            # a model the compile refuses (a stored bare moment ion) is an
+            # answer for the person, not an internal error
+            raise GuiError(str(exc), code="MODEL_REFUSED") from None
 
     def background(self, hold: list[str] | None = None) -> Packed:
         """The background curve and the band it may move in, writing nothing
@@ -5145,6 +5156,8 @@ class GuiSession:
             return background.answer(self._need_project(), hold)
         except background.UnknownHold as exc:
             raise GuiError(str(exc), where=exc.missing) from exc
+        except ValueError as exc:
+            raise GuiError(str(exc), code="MODEL_REFUSED") from None
 
     def report(self, plan: str | None = None) -> dict:
         """The three-layer :class:`FitReport` for the last fit, plus what applies.

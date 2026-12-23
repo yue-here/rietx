@@ -4290,6 +4290,14 @@ class Refinement:
         """
         self._before_write()
         candidate = self.structure if structure is None else structure
+        # every edit writes a node holding the structure, so one that leaves a
+        # stored bare ion in place is a new write of it (an instrument-only
+        # edit included)
+        try:
+            candidate._refuse_unstated_moment_ions()
+        except ValueError as exc:
+            raise ValueError(
+                f"the edit is refused rather than recorded: {exc}") from None
         # a proposed structure meets the twin merge before its table is built,
         # since moving a site changes the symmetry its table is checked against
         merged: list[Diagnostic] = []
@@ -7751,6 +7759,9 @@ class Refinement:
         """
         refuse_retired("fit()", retired, RETIRED_FIT_KEYWORDS)
         _refuse_read_only(self._read_only, "fit")
+        # a project 1.14.0 saved can hold a bare moment ion and still open; no
+        # ion is picked for it, so the fit waits until one is stated
+        self.structure._refuse_unstated_moment_ions()
         check_mode(mode)
         plan = (self._plan_from_flags(mode) if plan is None
                 else resolve_plan(plan, mode, self.instrument.geometry.kind))
@@ -8327,7 +8338,6 @@ class Refinement:
                 + _species_fallback_diagnostics(self.structure, self.instrument)
                 + _charge_not_stated_diagnostics(self.structure,
                                                  self.instrument)
-                + _bare_magnetic_ion_diagnostics(self.structure)
                 # WP-1343: the one check in the package that reads a *plan*
                 # rather than a solved state, and it is here because that is
                 # the only place it can be true to its own claim — the
@@ -9445,13 +9455,10 @@ class Refinement:
         window_area_tol=recorded_window_tol(result.stages[-1].window_area_tol))``
         rebuilds a fit's curve from its record alone.
 
-        **A moment whose ion is a bare element label is read as that
-        element's most common ion, and ``predict`` does not say so.**  A site
-        with ``Moment(ion="Mn")`` is evaluated with the ``"Mn2+"`` form
-        factor, the most common Mn oxidation state in the ICSD, and only a fit
-        records the pick, as ``MAGNETIC_ION_ASSUMED``.  State the charge
-        (``"Mn3+"``), or ``"Mn0"`` for the neutral atom, before quoting a
-        predicted magnetic intensity.
+        A moment's ion always states its oxidation state (``"Mn3+"``, or
+        ``"Mn0"`` for the neutral atom): a bare ``Moment(ion="Mn")`` is
+        refused when the phase is built, so no predicted magnetic intensity
+        rests on an assumed ion.
         """
         table = ParameterTable(self.structure, self.instrument)
         if two_theta is None:
@@ -14167,47 +14174,14 @@ def _form_factor_range_diagnostics(model: CompiledModel) -> list[Diagnostic]:
                     "intensity."))]
 
 
-def _bare_magnetic_ion_diagnostics(structure: Structure) -> list[Diagnostic]:
-    """``MAGNETIC_ION_ASSUMED``: a moment whose ion is a bare element label
-    (``Moment(ion="Fe")``), which the form-factor table reads as the
-    element's most common ICSD oxidation state (the #1806 ruling,
-    :func:`~.crystallography.magnetic.form_factor.read_bare_label`).  A
-    warning, one row per site: the moment depends on the pick.  A label the
-    census cannot read was refused when the phase was built, so every bare
-    label here has a reading.  The CIF reader and ``solve_magnetic`` state the
-    ion they read on the site and report it themselves, so they never reach
-    this.
-    """
-    from .crystallography.magnetic.form_factor import is_bare, read_bare_label
-
-    out: list[Diagnostic] = []
-    for ip, phase in enumerate(structure.phases):
-        for j, atom in enumerate(phase.atoms):
-            if atom.moment is None or not is_bare(atom.moment.ion):
-                continue
-            reading = read_bare_label(atom.moment.ion)
-            out.append(Diagnostic(
-                level="warning", code="MAGNETIC_ION_ASSUMED",
-                where=[f"phases.{ip}.atoms.{j}.moment.ion"],
-                message=(f"site {atom.label!r} states its moment's ion as the "
-                         f"bare {atom.moment.ion!r}, so its form factor is "
-                         f"{reading.text()}. The moment depends on that "
-                         f"pick."),
-                suggestion=(f"State the ion before quoting the moment: "
-                            f"Atom.moment.ion = '{reading.ion}', another "
-                            f"charge, or '{atom.moment.ion}0' for the "
-                            f"neutral atom.")))
-    return out
-
-
 def _charge_not_stated_diagnostics(structure: Structure,
                                    instrument: Instrument) -> list[Diagnostic]:
     """``MAGNETIC_SITE_CHARGE_NOT_STATED``: on an X-ray histogram, a site that
     carries a moment and whose species is a bare element.  Its X-ray
     scattering factor is the neutral atom's, as every program and the
     International Tables read a bare label, while its magnetic form factor
-    (on a neutron histogram) is read as the most common ICSD ion (the
-    #1806 ruling).  An ``info`` record: the X-ray reading is the standard one and
+    (on a neutron histogram) is the moment's own stated ion (a bare one is
+    refused).  An ``info`` record: the X-ray reading is the standard one and
     nothing is owed.  Read narrowly (moment sites only), since a row on every
     bare species would fire on nearly every X-ray fit (WP-2037, "Attention
     is a cost", clause 1).
