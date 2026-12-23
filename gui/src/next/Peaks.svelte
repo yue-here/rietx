@@ -244,8 +244,8 @@
     ctx.clearRect(0, 0, W, H);
     const style = getComputedStyle(document.body);
     const c = curveColors((n) => style.getPropertyValue(n));
-    const muted = style.getPropertyValue("--muted").trim() || "#888";
-    const band = style.getPropertyValue("--hover").trim() || "#eee";
+    const muted = style.getPropertyValue("--muted").trim();
+    const band = style.getPropertyValue("--hover").trim();
     const { arrays } = curves, tt = arrays.two_theta, obs = arrays.y_obs;
     const calc = arrays.y_calc, delta = arrays.delta;
     const data = show === "data";
