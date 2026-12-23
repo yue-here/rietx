@@ -15,6 +15,7 @@ CI. Headless chromium draws with SwiftShader, a CPU rasteriser.
 from __future__ import annotations
 
 import io
+import time
 from pathlib import Path
 
 import numpy as np
@@ -52,7 +53,7 @@ def _serve(tmp_path_factory, cif: str, aniso: bool):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("viewer-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/"
+        yield httpd.link
     finally:
         httpd.shutdown()
 
@@ -90,7 +91,7 @@ def _open(browser, url: str):
     page.goto(url)
     page.locator("section.graphs .tabs").get_by_role("tab", name="Structure", exact=True).click()
     page.wait_for_selector(".structgraph .key")
-    _settle(page)
+    _first_drawing(page)
     page.asked = asked
     yield page
     page.close()
@@ -148,6 +149,26 @@ def _settle(page, frames: int = 4) -> None:
                   frames)
 
 
+#: a runaway guard, never a timer (``tests/CLAUDE.md`` § Budgets in tests):
+#: the canvas is drawn at the first look on a quiet machine, in 0.2 s
+FIRST_DRAWING_GUARD_S = 30.0
+
+
+def _first_drawing(page) -> None:
+    """Wait until the canvas shows a drawing.
+
+    The key is in the page before the GPU process has put the first frame on
+    screen, and four animation frames were not always enough on a loaded
+    machine: the first row read a blank canvas in ten or more runs and passed
+    alone (WP-2413).  A viewer that never draws runs out the guard, and
+    ``test_the_viewer_draws_the_structure...`` says so.
+    """
+    _settle(page)
+    stop = time.monotonic() + FIRST_DRAWING_GUARD_S
+    while _drawn(_picture(page)) <= DRAWN_FRACTION and time.monotonic() < stop:
+        page.wait_for_timeout(100)
+
+
 def _centre(page) -> tuple[float, float]:
     """The canvas's centre in the viewport, scrolled into view first: in a
     narrow window the model pane stacks and the viewer sits below the fold,
@@ -164,6 +185,10 @@ def _picture(page) -> np.ndarray:
     return np.asarray(imread(io.BytesIO(png)), dtype=float)[..., :3]
 
 
+#: the share of the canvas a drawn structure covers at least; NAC covers 0.155
+DRAWN_FRACTION = 0.05
+
+
 def _drawn(picture: np.ndarray) -> float:
     """The fraction of the canvas that is not its background (the corner pixel)."""
     return float((np.abs(picture - picture[0, 0]).sum(axis=2) > 0.06).mean())
@@ -176,7 +201,7 @@ def _dark_green(picture: np.ndarray) -> int:
 
 
 def test_the_viewer_draws_the_structure_and_asks_for_no_plotly(page):
-    assert _drawn(_picture(page)) > 0.05
+    assert _drawn(_picture(page)) > DRAWN_FRACTION
     assert not [url for url in page.asked if "plotly" in url]
 
 
