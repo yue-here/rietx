@@ -163,7 +163,7 @@ coefficients. Two points give a straight line under either curve. A fitted
 channel outside the points is refused rather than extrapolated, as for a
 measured curve.
 
-A placed point is an estimate of the background, so a new point is refined.
+A placed point is an estimate of the background, so refine it.
 Each height may be held on its own, but a held curve takes the error of the
 placement with it. In the troughs between broad peaks the placed level still
 holds peak tails. On a synthetic LaB₆ with broad peaks, twelve held points sat

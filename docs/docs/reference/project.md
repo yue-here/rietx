@@ -14,8 +14,9 @@ The tree comes from a project built from the `fap` example, so the entries are t
 <!-- api-doc: no-exec — it creates a directory from the reader's own files -->
 ```python
 project = rx.Project.create("my_sample.rex", pattern="my_sample.xye",
-                            structure=structure, instrument=instrument)
-project.fit()
+                            structure=structure, instrument=instrument,
+                            plan="mccusker_default")
+project.fit(plan=project.doc.plan)   # the stored plan; fit() alone follows your refine flags
 project.save()
 
 project = rx.Project.open("my_sample.rex")

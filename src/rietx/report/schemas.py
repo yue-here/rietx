@@ -30,28 +30,11 @@ from ..schemas.results import (
     SoftMode,
 )
 from ..schemas.structure import Phase
-from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
 
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.18"
-
-#: WP-1343.  How far the moment must move when a magnetic width is released
-#: before the release is called a *measurement of the correlation*, in units
-#: of the tighter of the two fits' own esds.
-#:
-#: **1.0, and the unit is the point.**  The question this answers is not "is
-#: the width significant" — that is ``MOMENT_SUPPORT_SIGMA``'s question one
-#: parameter over — but "did holding the width at zero bias the number a
-#: reader would have quoted".  So the bar is one error bar: a shift the
-#: off-state fit's own uncertainty does not cover is a shift that fit got
-#: wrong by more than it claimed.  The denominator is
-#: ``min(esd_off_state, esd_released)``: the off-state number is the one that
-#: would have been quoted, so its error bar is the honest yardstick, and
-#: taking the minimum keeps that without making the answer depend on which of
-#: the two fits happened to be looser.
-MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA = 1.0
+THRESHOLDS_VERSION = "1.25"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -78,6 +61,17 @@ MAGNETIC_WIDTH_TAIL_FWHM = 2.0
 #: exactly zero (measured: 12 such rows against 3 masked ones on a Pnma →
 #: P2₁/m ``2a,b,a+c`` cell).
 MAGNETIC_WIDTH_PURITY = 0.05
+#: Below this fraction of the phase's strongest |F|² a row's is the round-off of
+#: a structure factor that is zero, and it is in neither set (#1831; ruled by
+#: Mike, 2026-12-15: a numerical floor, for the magnetic and the nuclear set
+#: alike).  Without it a row both of whose terms cancel is read by the ratio of
+#: two round-offs.  The value is one ulp of the strongest row.  Measured over 20
+#: k ≠ 0 children, round-off reaches 7.3e-30 and the weakest real row is 1.3e-7,
+#: so on a child built exactly any value between classifies every row the same
+#: way (``tests/test_magnetic_width_roundoff_rows.py``).  A child read from
+#: rounded coordinates does not cancel, and its forbidden rows can stay in
+#: either set, 1e-9 to 1e-8 of the strongest.
+MAGNETIC_WIDTH_ROUNDOFF_F2 = 2.0 ** -52
 #: How many times its own noise the differential split must exceed before the
 #: diagnostic fires.  3.0 is this package's standing significance bar
 #: (``MIN_COEF_SIGNIFICANCE`` one layer over) and the noise is *measured* —
@@ -178,12 +172,6 @@ SHIFT_TICK_PROXIMITY_FWHM = 1.0
 #: the position-error evidence — deliberately below the reindex action's 0.4,
 #: because on that evidence the phase is the less likely explanation.
 IMPURITY_SHIFT_CAP = 0.3
-#: how far below a coexisting ``add_impurity_phase`` call the texture action is
-#: capped: an un-modelled foreign peak leaks into the per-reflection extraction
-#: and can manufacture the texture signature (measured: a pure impurity
-#: injection scored a phantom (1,0,1) axis at R²=0.66, outranking the impurity
-#: call at 0.40), so the detection must never outrank its likely cause.
-TEXTURE_IMPURITY_MARGIN = 0.05
 #: ``collect_better_data`` on a resolution-limited abstention (WP-1106).  A
 #: level, not a measurement: the abstention evidence cannot separate
 #: instrumental breadth (better data exists — finer optics, longer counting)
@@ -195,21 +183,26 @@ TEXTURE_IMPURITY_MARGIN = 0.05
 COLLECT_DATA_CONFIDENCE = 0.5
 
 #: Le Bail gap (WP-1057) — the structural-vs-profile triage statistic.
-#: ``LEBAIL_GAP_CYCLES`` partition cycles at the frozen converged state: the
-#: fixed point is reached by cycle 2 on the LaB₆ pore-proxy fixture
-#: (Rwp_lebail 0.01708 after one cycle, 0.01706 from two onward, 2026-11-02),
-#: so 5 is margin, not tuning.  ``LEBAIL_GAP_NOTABLE`` is the ratio above
-#: which the summary quotes the gap; measured separation on the same fixtures:
-#: 2.36 on the pore proxy (re-measured 2026-11-02; guest scatterer in truth
+#: ``LEBAIL_GAP_NOTABLE`` is the ratio above which the summary quotes the gap;
+#: measured separation on the LaB₆ fixtures of ``tests/test_fitreport_layers.py``:
+#: 2.82 on the pore proxy (re-measured 2026-12-23; guest scatterer in truth
 #: only — intensity model wrong) against ≤ 1.00 on every position/profile
-#: control (2026-08-12: +0.4 % cell 1.00, broad+0.05° zero 1.00, broad clean
+#: control (2026-12-23: +0.4 % cell 1.00, broad+0.05° zero 1.00, broad clean
 #: 1.00, sharp+0.008° zero 0.96) and 0.79 on the converged clean fit — the
 #: partition is *not* a noise-floor
 #: estimator (its net = max(y_obs − bkg, 0) clip and profile-share weighting
 #: put its own floor above a converged least-squares fit), which is why the
 #: notable test is on the ratio, never on rwp_lebail alone.
-LEBAIL_GAP_CYCLES = 5
 LEBAIL_GAP_NOTABLE = 1.5
+#: the share of the ratio that the gap's partition may predict it has still to
+#: gain when it stops (``misfit_tol`` of
+#: :meth:`~rietx.model.forward.CompiledModel.lebail_update`).  The ratio is
+#: printed to two decimals and read against ``LEBAIL_GAP_NOTABLE``, so it is
+#: wanted to 0.5 %, half a unit of the second decimal at 1.  The prediction can
+#: read low, so it is asked for a fifth of that.  *(Chosen: WP-2004, 2026-12-23
+#: — over 504 partitions of up to 4 003 reflections, run on to their settled
+#: value, the ratio stopped at most 0.44 % off; at 0.002 it stopped 0.53 % off.)*
+LEBAIL_GAP_TOL = 1e-3
 
 #: Resolution-limited abstention flavour (WP-1057) — classification of an
 #: abstention *already decided* by the maturity gate; nothing here moves any
@@ -262,9 +255,9 @@ CONTENTS_MIN_SIGN_MINORITY = 0.25
 #: 0.02, and a converged clean fit reads 0.02 / 0.97 / 2.00 — so neither gate
 #: can fire on the other's failure and the clean control fires neither.
 #:
-#: ``BACKGROUND_ABSORPTION_NOTABLE`` is deliberately
-#: :data:`~rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD` itself rather
-#: than a second number: the report and the ``BACKGROUND_ABSORPTION``
+#: The flexible direction reads
+#: :data:`~rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD` itself: the
+#: report and the ``BACKGROUND_ABSORPTION``
 #: diagnostic describe one measurement, and a report recommending a stiffer
 #: background while the guard stays silent would be two verdicts on it.
 #:
@@ -279,11 +272,10 @@ CONTENTS_MIN_SIGN_MINORITY = 0.25
 #: gate from reading a weighting error as a background error.  Measured
 #: d: 0.18-0.44 across three under-flexible backgrounds against 1.99-2.04 on
 #: every converged control.
-BACKGROUND_ABSORPTION_NOTABLE = BACKGROUND_ABSORPTION_GUARD
 OFF_REGION_CHI2_RED_HIGH = 1.5
 OFF_REGION_DW_LOW = 1.0
 
-#: Identifiability section (WP-1056) — all three measured on the LaB₆
+#: Identifiability section (WP-1056) — both measured on the LaB₆
 #: fixtures (tests/test_fitreport_layers.py, 2026-08-12; the spike table is
 #: in the WP handover).
 #:
@@ -320,17 +312,6 @@ EXCHANGE_PARTNER_MIN_SIGNIFICANCE = 5.0
 #: :class:`RivalComparison` — the package states the reading rule and never
 #: applies it (WP-1063's no-``decisive`` fence).
 RIVAL_DECISIVE_MIN_CHI2_RATIO = 1.10
-#: A soft mode earns a summary sentence only below this eigenvalue of the
-#: unit-column Gram (for a pair, 1 − |ρ|).  Prince's |ρ| > 0.95 (eigenvalue
-#: 0.05) is the citable "worthwhile" line, but it cannot be the *comment*
-#: threshold: the TCHZ u/v/w family is collinear on every finite window —
-#: measured, the clean full-range control's softest mode is the u/v/w
-#: combination at 1.21e-02 (its worst *pair* only 0.9465 — Watkin's point
-#: that the combination is worse than any pair shows), against 6.68e-04 for
-#: the same mode on a 20-56° window.  The threshold sits between those two;
-#: the carrier keeps the softest modes whatever their eigenvalues, so
-#: nothing below comment level is lost.
-SOFT_MODE_NOTABLE_EIGENVALUE = 3e-3
 
 #: a fit worse than this is "immature": Layer 1 abstains from parameter-level
 #: statements entirely
@@ -397,6 +378,12 @@ class FlankEvidence(Base):
     valley_over_sigma: float | None
     lines_as_strong: int | None
     lines_with_lobe: int | None
+    #: The drawn peak's flight time and width, in µs, on a time-of-flight
+    #: row (:class:`TOFUnmatchedPeak`, #1978).  There ``peak_two_theta`` and
+    #: ``peak_fwhm_deg`` are ``None`` and these two take their place, ``None``
+    #: on the same terms.  ``None`` on every angular row.
+    peak_tof: float | None = None
+    peak_fwhm_us: float | None = None
 
 
 class UnmatchedPeak(Base):
@@ -414,6 +401,73 @@ class UnmatchedPeak(Base):
     # "unmatched_obs" (no calc tick within LAYER0_MATCH_TOL_DEG) |
     # "unmatched_calc"
     kind: str
+    flank: FlankEvidence | None = None
+
+
+class UnidentifiedPhase(Base):
+    """Layer 0's impurity evidence as numbers; ``FitReport.unidentified_phase``.
+
+    The counts the ``add_impurity_phase`` action states in its rationale, read
+    from the same computation (``layer2.unidentified_phase``), so a program
+    need not parse the prose.  ``present`` is whether Layer 0 emitted that
+    action at all: some strong unmatched observed peak survives the
+    small-shift region test.  ``n_foreign`` counts those the position-error
+    evidence does not account for; ``n_shift_matched`` counts those it does
+    (they sit near a calculated position or pair with a missing calculated
+    line).  ``present`` with ``n_foreign == 0`` is the capped call, where a
+    wrong cell or zero error is the likelier reading than a new phase.
+    ``strongest_two_theta`` (degrees) is the strongest counted peak, foreign
+    ones first, the position the action names; ``None`` when nothing counted.
+    """
+
+    present: bool
+    n_foreign: int
+    n_shift_matched: int
+    strongest_two_theta: float | None = None
+
+
+class TOFRegion(Base):
+    """One Layer-0 peak-cluster region of a time-of-flight bank (#1978).
+
+    :class:`Region`'s statistics with its ends in the bank's own abscissa, a
+    flight time in µs: ``Region`` names them ``two_theta_*``, and a field
+    of that name holds degrees.  The list is ``FitReport.tof_regions``,
+    sorted by ``chi2_share`` as ``FitReport.regions`` is.
+    """
+
+    tof_lo: float
+    tof_hi: float
+    local_rwp: float
+    chi2_share: float
+    max_abs_delta_over_sigma: float
+    n_reflections: int
+
+
+class TOFUnmatchedPeak(Base):
+    """One Layer-0 peak-accounting row of a time-of-flight bank (#1978).
+
+    :class:`UnmatchedPeak` with its position as a flight time in µs; the list
+    is ``FitReport.tof_unmatched``.  ``kind`` reads as it does there.  A
+    residual peak is matched when a reflection of the model lies within
+    ``match_tol_us`` of it, whether or not it has calculated intensity, as on
+    a scan.  The distance is taken from the top of that reflection's drawn
+    profile, and ``match_tol_us`` is :data:`VALIDITY_RADIUS_FWHM` times its
+    FWHM, the radius the satellite arm already matches within on a scan, or
+    half a channel where that is wider.  A fixed window in µs would be too
+    wide at short flight times and too narrow at long ones, since a bank's
+    widths grow with the flight time.  ``match_tol_us`` is the radius of
+    the reflection that came nearest to matching, counted in its own radii;
+    ``None`` where the model has no reflection at all.
+
+    ``flank`` is :class:`FlankEvidence` with the drawn peak in
+    ``peak_tof``/``peak_fwhm_us``; ``None`` on the same terms as on
+    :class:`UnmatchedPeak`.
+    """
+
+    tof: float
+    height_over_sigma: float
+    kind: str
+    match_tol_us: float | None
     flank: FlankEvidence | None = None
 
 
@@ -538,8 +592,8 @@ class BackgroundEvidence(Base):
     (:class:`~rietx.schemas.results.Identifiability`).  Pairwise ρ cannot see
     it — measured ~0.2 per coefficient while the block absorbed ~46 %.  Every
     screened pair is reported, not just the ones over
-    :data:`BACKGROUND_ABSORPTION_NOTABLE`, because the number is the evidence
-    and the threshold is only where the comment starts.  ``None`` — never an
+    :data:`~rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD`, because the
+    number is the evidence and the threshold is only where the comment starts.  ``None`` — never an
     empty table, never a zero headline — whenever nothing was screened
     (WP-1465): the result carried no Jacobian-time measurement at all, or the
     answer stage had no target or no block to screen it against.  Le Bail and
@@ -692,14 +746,18 @@ class LeBailGap(Base):
     inventory item of DESIGN.md § Outputs).
 
     **Convention.**  ``rwp_lebail`` is measured by running
-    :meth:`~rietx.model.forward.CompiledModel.lebail_update` for
-    ``n_cycles`` with θ frozen at the converged values — background, cell,
-    zero, profile all held; only the per-hkl intensities move, seeded flat.
+    :meth:`~rietx.model.forward.CompiledModel.lebail_update` until this Rwp
+    settles: it predicts a further fall under ``LEBAIL_GAP_TOL`` of itself, and
+    ``ratio`` was then at most 0.44 % off its settled value on the 504
+    partitions traced (2026-12-23).  The cap is a Le Bail
+    stage's (``Stage.lebail_cycles``), and θ is frozen at the
+    converged values — background, cell, zero, profile all held; only the
+    per-hkl intensities move, seeded flat.
     No refinement runs, so this is the cheapest description the *positions
     and profile* alone support, not a Le Bail fit (a fit would also relax
     the background and cell).  The partition is not a noise-floor estimator
     either: its ``max(y_obs − bkg, 0)`` clip and profile-share weighting
-    leave it above a converged least-squares fit (measured 2026-11-02: 0.0174
+    leave it above a converged least-squares fit (measured 2026-12-23: 0.0174
     against a converged Rwp of 0.0137 on clean LaB₆ data), which is why
     ``ratio`` — not ``rwp_lebail`` — is the statistic.
 
@@ -708,7 +766,7 @@ class LeBailGap(Base):
     the profile is right — the *intensity model* (structure, contents,
     occupancies) is what is wrong, and phase ID is safe at any absolute Rwp.
     Measured on the LaB₆ pore-proxy fixture (guest scatterer in the data
-    only): 2.36 (2026-11-02), against ≤ 1.00 on every position/profile
+    only): 2.82 (2026-12-23), against ≤ 1.00 on every position/profile
     control — a wrong cell or zero displaces the partition's peaks
     identically, so the gap stays flat and cannot be confused with position
     error.  ``ratio`` ≲ 1
@@ -720,7 +778,13 @@ class LeBailGap(Base):
     rwp_lebail: float
     #: rwp_rietveld / rwp_lebail — the triage number (see class docstring)
     ratio: float
+    #: the cycles the partition ran, a Newton iteration counting as one
     n_cycles: int
+    #: did the partition meet its stop under its cap?  ``False`` means
+    #: ``ratio`` may be far below its settled value.  ``None`` where a fixed count was
+    #: asked, and on a report written before the partition had a stop.
+    #: Writer: :func:`rietx.report.layer0.lebail_gap`.
+    settled: bool | None = None
 
 
 # ----------------------------------------------------------------------
@@ -886,10 +950,32 @@ class StrainAnalysis(Base):
     templates already cover, but of hkl — and a Stephens block on it is worth
     declaring.  ``anisotropy`` is the fitted broadest/narrowest Λ ratio with
     ``broadest_hkl``/``narrowest_hkl`` naming the directions, so the finding
-    reads as "widths along (00l) are 3.4× those along (hk0)".  Its ceiling
-    value (10⁶) means the fit wants *zero* strain along ``narrowest_hkl``, so
-    the ratio is unbounded rather than measured; the hkl fields are ``None``
-    when no two reflections carry enough leverage to contrast at all.
+    reads as "widths along (00l) are 3.4× those along (hk0)".  The ratio
+    and the hkl fields are ``None`` when no two reflections carry enough
+    leverage to contrast at all, and when the fitted width reaches zero along
+    a quotable direction, where a ratio has no value.
+
+    ``instrument_y_included`` says which widths were read.  ``False``: the
+    phase's own strain width, with the instrument's Lorentzian ``Y`` taken
+    as instrumental.  ``True``: the whole tanθ width, ``Y`` added, because
+    the phase's own width reached zero along a quotable direction, which is
+    what a fit that refined ``Y`` and not ``lor_strain`` leaves.  ``None`` when
+    fewer than two quotable directions were read.
+
+    ``instrument_y_refined`` says what that ``Y`` is.  ``True``: a stage
+    refined it on this pattern, so it holds the specimen's strain, together
+    with any instrumental tanθ width the pattern has.  ``False``: no stage
+    refined it, so it is the value the fit was given.  One held from a
+    standard is instrument width alone, and the ratio read with it is a lower
+    bound on the specimen's.  A stage that refines ``Y`` and a later one that
+    fixes it leave ``True``, and writing another value over it leaves
+    ``False``.  The record is the refinement object's own, so a ``Y`` refined
+    on this specimen elsewhere and carried in reads ``False``.  ``None``: the
+    report was built without the record.  It is set on every row, whatever
+    ``instrument_y_included`` says.
+
+    ``r2`` and ``gram_condition`` are ``None`` when the phase had too few
+    reflections with leverage to read at all.
 
     The measurement is of the **specimen**, not of the residual: refining a
     ``microstrain`` block does not make ``detected`` go False, it makes the two
@@ -909,14 +995,16 @@ class StrainAnalysis(Base):
 
     phase_index: int
     n_reflections_used: int = 0
-    r2: float = 0.0
-    anisotropy: float = 1.0
+    r2: float | None = None
+    anisotropy: float | None = None
     broadest_hkl: tuple[int, int, int] | None = None
     narrowest_hkl: tuple[int, int, int] | None = None
     n_patterns: int = 0
-    gram_condition: float = 0.0
+    gram_condition: float | None = None
     separable: bool = False
     detected: bool = False
+    instrument_y_included: bool | None = None
+    instrument_y_refined: bool | None = None
 
 
 # ----------------------------------------------------------------------
@@ -1060,13 +1148,23 @@ class FreedComparison(Base):
 
     **Which freed columns carried information** (issue #1686).
     ``n_identified`` counts the freed parameters with an esd that do not sit
-    on a bound.  ``delta_bic`` stays charged at ``n_added``, so a comparison
+    on a bound.  ``delta_bic`` is charged at ``n_charged``, so a comparison
     whose fuller fit could not move a freed column pays ln N_eff for it and
     errs towards the restricted model.
+
+    **Which parameters are charged** (WP-2018, pair C22).  ``n_charged``
+    counts the parameters the fuller model states and the restricted one does
+    not.  A model states its free parameters and any its last stage held
+    because the data could not move them.  ``n_added`` is the solver's count,
+    fuller minus restricted, and differs only where a stage held something.  A
+    parameter the restricted fit held and the fuller one refined is in
+    ``freed`` and is not charged.  A held moment component is not charged and
+    not listed: a powder pattern determines no azimuth of a uniaxial moment.
     """
 
     freed: list[FreedParameter]
     n_added: int
+    n_charged: int
     n_points: int
     #: the unreduced Σw·Δ² :func:`~rietx.report.delta_bic` takes, which is
     #: each fit's ``Statistics.chi2`` times its own N − P
@@ -1095,10 +1193,12 @@ class DistortionBlockTest(Base):
     profile at A_B = 0 (Kerman et al. 2012, *Acta Cryst.* A**68**, 222, p. 231).
     ``m`` is the number of free amplitudes held.
 
-    ``delta_bic`` is :func:`~rietx.report.compare_freed`'s figure,
+    ``delta_bic`` is :func:`~rietx.report.compare_freed`'s form,
     N_eff·ln(χ²_r/χ²_f) − m·ln N_eff at N_eff = N/f², with f the **restricted**
     fit's ``esd_inflation`` (Schwarz 1978; Kass & Raftery 1995); positive
-    favours the blocks.  ``lambda_`` is Δχ²/(χ²_red·f²) with χ²_red and f both
+    favours the blocks.  ``m`` is the solver's count, so where a stage held a
+    column this differs from ``compare_freed``, which charges it (WP-2018).
+    ``lambda_`` is Δχ²/(χ²_red·f²) with χ²_red and f both
     of the **full** fit, Hamilton's (1965) F form on rietx's esd scale, and
     ``lambda_p`` its upper tail against χ²_m.  ``chi2_restricted`` and
     ``chi2_full`` are the unreduced Σw·Δ², as :class:`FreedComparison` carries
@@ -1466,9 +1566,8 @@ class VerificationOutcome(Base):
     ``accepted`` is the fractional χ² rule and nothing else.  ``comparison``
     rides beside it (WP-1417): the trial's ΔBIC at N_eff and each newly freed
     parameter's t-ratio, written by :func:`~rietx.report.predict_then_verify`
-    alone.  ``None`` when there was no trial fit, when the action freed
-    nothing that was not already free, or when a stage hold made the two fits
-    stop being nested.
+    alone.  ``None`` when there was no trial fit, or when every parameter the
+    action freed was already free or held in the caller's fit.
 
     **``accepted`` is ``None`` where the trial was not judged** (WP-2220,
     issue #1685).  A trial that stopped on its budget (``status``
@@ -1612,6 +1711,9 @@ class StageReport(Base):
     #: ``lebail_gap.ratio`` — structural-vs-profile triage (None outside
     #: Rietveld mode, absent for cause)
     lebail_gap_ratio: float | None = None
+    #: ``lebail_gap.settled`` — ``False`` where that ratio's partition stopped
+    #: at its cap.  Writer: :meth:`FitReport.for_stage`.
+    lebail_gap_settled: bool | None = None
     #: the two background triggers (WP-1055), and only those two: the
     #: too-stiff detector and the too-flexible one.  The Rwp /
     #: Rwp-background-subtracted pair is deliberately absent — measured, every
@@ -1753,6 +1855,16 @@ class FitReport(Base):
     regions: list[Region] = Field(default_factory=list)
     n_regions_total: int = 0
     unmatched: list[UnmatchedPeak] = Field(default_factory=list)
+    #: Layer 0 on a time-of-flight bank (#1978): the regions and the
+    #: unmatched-peak census in µs, since ``regions`` and ``unmatched`` name
+    #: their positions in degrees and stay empty on a bank.  Filled when the
+    #: report is built with the compiled model (``Refinement.report()`` passes
+    #: it), because the matching radius is read off the widths the fit drew;
+    #: empty on every angular report, and on a bank report built from the
+    #: result alone, which then says so in ``abstained_reason``.
+    #: ``n_regions_total`` counts the regions of whichever list is filled.
+    tof_regions: list[TOFRegion] = Field(default_factory=list)
+    tof_unmatched: list[TOFUnmatchedPeak] = Field(default_factory=list)
     #: the satellite arm (WP-1326): per phase, whether the unexplained
     #: intensity indexes as satellites of an enumerated candidate set of
     #: propagation vectors.  Empty when no compiled model was supplied — the
@@ -1783,6 +1895,11 @@ class FitReport(Base):
     #: channels to read residuals from — its carrier-derived fields are
     #: individually None when the fit did not measure them.
     identifiability: IdentifiabilityEvidence | None = None
+    #: the impurity evidence behind ``add_impurity_phase`` as numbers, written
+    #: by ``build_report`` from ``layer2.unidentified_phase`` (the computation
+    #: ``layer0_actions`` reads).  None when that pass did not run (no
+    #: compiled model supplied), never "no unidentified phase"
+    unidentified_phase: UnidentifiedPhase | None = None
     summary: str = ""
 
     # -- Layer 1
@@ -1868,12 +1985,16 @@ class FitReport(Base):
             actions=active[:max_actions],
             n_actions_omitted=max(0, len(active) - max_actions),
             n_actions_vetoed=len(self.suggested_actions) - len(active),
-            n_unmatched_obs=sum(1 for u in self.unmatched
+            n_unmatched_obs=sum(1 for u in [*self.unmatched,
+                                            *self.tof_unmatched]
                                 if u.kind == "unmatched_obs"),
-            n_unmatched_calc=sum(1 for u in self.unmatched
+            n_unmatched_calc=sum(1 for u in [*self.unmatched,
+                                             *self.tof_unmatched]
                                  if u.kind == "unmatched_calc"),
             lebail_gap_ratio=None if self.lebail_gap is None
             else self.lebail_gap.ratio,
+            lebail_gap_settled=None if self.lebail_gap is None
+            else self.lebail_gap.settled,
             off_region_chi2_reduced=None if bg is None
             else bg.off_region_chi2_reduced,
             worst_absorption=None if bg is None else bg.worst_absorption,

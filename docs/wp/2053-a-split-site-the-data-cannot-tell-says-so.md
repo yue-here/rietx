@@ -1,9 +1,8 @@
 # WP-2053 — a split site the data cannot tell from one elongated atom says so
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — the on-demand test is on `main` (PR #2412); the opt-in refit comparison is settled as not built; one manual sentence and the history-node half remain
+Milestone: unscheduled · Status: ✅ 2026-12-23 — `Refinement.split_site_tests` says on demand whether the data can tell the two apart (PR #2412), and the manual says how to check it by a refit (PR #2558); the split between calls is WP-2418
 Track: What fires, and what stays silent
 Depends on: 2052 soft (#1088's WP: the stage compile halved a collapsed split pair, which corrupted this WP's d = 0 arm; fixed within one call by PR #1307)
-Priority: P3 2026-10-26 — a diagnostic that would say more than the fit does today, with nothing wrong in the numbers; its first task is the maintainer's ruling on the reporter's two questions
 
 ## Goal
 
@@ -63,16 +62,8 @@ in triage (not checked). FullProf and TOPAS v6 have no built-in anharmonic ADPs 
 the reporter); Jana2020 has Gram-Charlier terms to sixth order (Petříček et al. 2023). Add the
 row to `docs/practice.md` once checked.
 
-**Between calls** (folded from WP-2052's Inherited entry of 2026-11-01, still true at
-2026-12-20). A fit keeps each site's orbit split from start to answer, so the d = 0 arm runs.
-Between calls the split is decided afresh from the stored coordinates, so a collapsed split
-pair is halved again at the next call: a second `run_stage`, the next pattern of a series,
-`replay`, `predict()` on a new grid, `suggest()`'s probe and the CIF writer's
-`_multiplicities`. `SITE_MULTIPLICITY_KEPT` says so at the end of every call. The fix is to
-keep the answer's split on the `Refinement` until an edit or a checkout, and to record it on
-the history node for `replay`. The node half is a stored-format change, so it is the
-maintainer's, and the 2026-11-17 ruling did not cover it. The split-site test reads the
-fit's own split (`orbit_split_of(refinement._model)`), so it is not affected.
+**Between calls.** That question moved to [2418](2418-a-collapsed-split-pair-is-halved-at-the-next-call.md)
+on 2026-12-23.
 
 ## Non-goals
 
@@ -98,7 +89,7 @@ fit's own split (`orbit_split_of(refinement._model)`), so it is not affected.
   with a positive arm, Williams-Kloot λ, bond-valence sums, the alternatives named).~~
   **Not built**, settled by Claude 2026-12-22 (handover log). A named case that the test and an
   ordinary refit cannot answer reopens it.
-- [ ] One sentence in `docs/docs/reference/comparison.md`, beside "To compare them by a refit,
+- [x] One sentence in `docs/docs/reference/comparison.md`, beside "To compare them by a refit,
   fit `SplitSiteTest.alternative` yourself": repeat that refit from several separations,
   because the two descriptions can each hold a stable minimum at nearly equal χ² (Kwei et al.
   1993, BaTiO₃) and a prediction from one linearised step cannot see the second.
@@ -129,6 +120,17 @@ fit's own split (`orbit_split_of(refinement._model)`), so it is not affected.
 - The full list is in issue #1010 and its comment.
 
 ## Handover log
+
+- **2026-12-23** — The manual now tells a user who checks a split site by a refit to start it
+  from several separations, and with that this WP closes (PR #2558, ghostshift runner).
+  - *Built.* One sentence and one citation in `docs/docs/reference/comparison.md`. The claim about
+    BaTiO₃ is as the reporter read it from Kwei et al. (1993), Table V, on issue #1010. The paper is
+    not held on this machine, so this session did not read it.
+  - *Settled by Claude, with a blind check:* the question of a split kept between calls is filed as
+    WP-2418, since no open WP owns it and it came from WP-2052. The runner leaned to keeping this WP
+    open for it. The check's reason decided: under this title the defect is hidden, and it would hold
+    an answered issue open. Issue #1010 closes with the PR, as the 2026-12-22 entry foresaw.
+  - *Next.* None here. WP-2418 has the rest.
 
 - **2026-12-22** — The two-fit comparison of a split site will not be built as a verb. A caller
   who wants it already has the pieces: `SplitSiteTest.alternative` is the other description

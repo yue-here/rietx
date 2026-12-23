@@ -491,6 +491,28 @@ def test_serve_defaults_to_the_working_directory(tmp_path, monkeypatch):
     assert len(payload["runs"]) == 1
 
 
+def test_the_banner_names_the_configured_root_only_where_it_is_not_scanned(
+        tmp_path, monkeypatch, capsys):
+    """A ``watch`` that defaulted to the working directory says where a fit
+    records when that is elsewhere (WP-1950). A directory the caller named
+    prints no pointer."""
+    here, fits = tmp_path / "here", tmp_path / "fits"
+    here.mkdir()
+    monkeypatch.chdir(here)
+
+    def banner(directory):
+        with _served(directory):
+            return capsys.readouterr().out
+
+    was, root_was = runs.set_enabled(True), runs.set_root(fits)
+    try:
+        assert f"a fit here records under {fits} " in banner(None)
+        assert "records under" not in banner(here)
+    finally:
+        runs.set_enabled(was)
+        runs.set_root(root_was)
+
+
 def test_serve_refuses_a_path_that_is_not_a_directory(tmp_path):
     missing = tmp_path / "nope"
     with pytest.raises(FileNotFoundError):

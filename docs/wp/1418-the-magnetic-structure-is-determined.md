@@ -1,6 +1,6 @@
 # WP-1418 — the magnetic structure is determined, not only stated
 
-Milestone: magnetic · Status: 🔄 2026-12-07 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732), #835's analytic chance level `kgrid_bound` (PR #1734) with its in-stratum cut test (PR #1918) and #1424's record of every distinct minimum (PR #1726); M-8's K1b, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
+Milestone: magnetic · Status: 🔄 2026-12-23 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732), #835's analytic chance level `kgrid_bound` (PR #1734) with its in-stratum cut test (PR #1918) #1424's record of every distinct minimum (PR #1726), #2510 and #1851 (PR #2543), and #724's hold on the fallback route (PR #2327); M-8's K1b, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
 Depends on: PR #290's `crystallography.magnetic` (landed 2026-09-10);
 1326 (the k candidates) for the k-search rung; 1327 (the moment, the hold)
 for the determination verb. The irrep and isotropy rungs depend on nothing
@@ -125,6 +125,28 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-23, from the issue triage (#2485, a bug): `solve_magnetic` drops every phase but the
+  magnetic one, so a real moment can come back as "nothing to solve".** Both the reference fit and
+  every trial are built as one-phase structures (`strategy/magnetic.py:2729`, `:2781` and `:2800`).
+  A nuclear fit with a second phase, a sample can or an impurity, then leaves that phase's peaks
+  as misfit. The moment's esd grows and ΔBIC collapses, and no diagnostic says a phase was left out.
+  *Reproduced at `a46df2922`* (Windows, `[dev]`) with the issue's script, a synthetic perovskite
+  with a 0.3 μ_B moment. Alone, the pattern solves. With aluminium in both the pattern and the
+  model, the fit handed in has GoF 3.00, the solve's own nuclear reference has GoF 10.49, the
+  verdict is "nothing to solve", and the true class reads 0.299(41) μ_B at ΔBIC −2.5. PR #2487,
+  merged since the report, uses this example and does not change it.
+  The reporter's 240 synthetic patterns, not re-run here, found no wrong class reported as solved.
+  With the fitted impurity kept in every trial and in the reference, all 192 patterns with a
+  moment solved on the true class.
+  **Direction:** keep the other fitted phases in the reference and in every trial. Mike's to
+  decide (magnetic path, #1075): whether their parameters are held at the nuclear fit's values or
+  refined with the scale. #2467 above touches the same reference fit, so one session does both.
+
+- **2026-12-23, from the issue triage: #2542 (a proposal) is in PR #2546 (Mike's, open).** Each
+  rival class would carry two numbers against the leading one: how far the calculated patterns
+  differ in the channels left out of the fit, and in the channels fitted. No threshold and no
+  change of rank. It is the magnetic half of #2488, whose general half is WP-2075's.
+
 - **2026-12-22, from the issue triage (#2467, a bug): `solve_magnetic` never checks that `data` is
   the pattern the nuclear fit saw.** M-9's verb. The solve takes its mask of magnetic channels from
   `refinement.result_` and fits every class to `data`. *Reproduced at cd0d18090* (Windows, `[dev]`)
@@ -180,8 +202,8 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
   children get no automatic tie. The flip PR carries the skip of
   already-symmetry-tied targets, `where` and counts on
   `SOLVE_B_TIED_PER_PARENT_SITE`, an info row for the opt-out, the audit
-  re-tier and every moved pin. Landed: the opt-in (`a82b16acb`, PR #746). In
-  flight: PR #2327 (the fallback route holds cell and Biso). Remains: steps
+  re-tier and every moved pin. Landed: the opt-in (`a82b16acb`, PR #746)
+  and the fallback route's hold on cell and Biso (PR #2327). Remains: steps
   1-4. Mike asked for the atoms of the three-site Pnma fixture (k = (½, 0, ½),
   BNS 11.55) behind the 2026-10-05 comment; they are recorded nowhere in the
   tree. Checked at `286820c77`.
@@ -317,30 +339,6 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
   **Its two questions are Mike's** (magnetic path, #1075): refit verdict or esd ratio, and
   everywhere or only inside `solve_magnetic`. They reach no non-magnetic fit. Placed here
   because this WP owns #1692's support test and PR #1725; it waits on #1725's merge.
-- **2026-11-28, from the issue triage (#1851, a bug): the ≤ 64 denominator fence
-  on k holds for a float only.** Reproduced at `02341ffdb` on a `P 1` phase:
-  `propagation_vector=("0.3354", "0", "0")`, `("1677/5000", "0", "0")` and
-  `(Fraction(1677, 5000), 0, 0)` are each accepted and stored as
-  `('1677/5000', '0', '0')`; `(0.3354, 0, 0)` is refused. `_as_fraction`
-  (`crystallography/representation/irreps.py:214`) returns a `Fraction` as it
-  is and parses a `str` with `Fraction(value)`, and only the float branch
-  compares against `K_MAX_DENOMINATOR`. `Phase._canonical_k` and
-  `satellites.check_propagation_vector` both route through it. The code holds
-  two readings of what 64 fences. The float branch uses it to read a float as
-  a rational (`limit_denominator(64)` within `K_FLOAT_TOL`) and its message
-  ends "Pass an exact Fraction if the value is rational", which invites any
-  denominator. `as_propagation_vector`'s docstring and
-  `check_candidate_denominators` treat 64 as the commensurate fence for every
-  spelling. The reporter offers (a) refuse a string or `Fraction` past 64 as
-  the float is refused, and drop the invitation from the float message; (b)
-  sanction an exact rational past 64 as a commensurate approximant the caller
-  chose, documented, with the misuse test, deciding whether a decimal string
-  counts as exact; (c) route every spelling past 64 to the incommensurate rung
-  once it exists (WP-1993, #678). Rule 1's input paragraph bears on it: one
-  value, two spellings, two outcomes. Which option is a magnetic-path call
-  (`K_MAX_DENOMINATOR` already holds by Mike's ruling, WP-2006), so it is Mike's
-  under #1075, asked on the issue and not ruled here. No test passes a decimal
-  string or a large-denominator `Fraction` as k today.
 - **2026-11-19, from the issue triage (PR #1697; issue #1692): on co-sited magnetic atoms the support
   test reads Σ occ·f·m, not each modulus. Ruled by Mike on #1692 (2026-11-18), a magnetic-path
   call under #1075.** Decided 2026-11-18 (Mike): at a position shared by co-sited magnetic
@@ -1258,6 +1256,72 @@ no magnetic model declared.
 - The full register with DOIs is issue #256's comment of 2026-09-06.
 
 ## Handover log
+
+### 2026-12-23 — a class the parent's group cannot state is ranked on the parent's nuclear model (PR #2327, part of #724)
+
+At a k where the parent's group cannot state a class, for example one that lowers the crystal
+class, `solve_magnetic` now ranks that class on the parent's nuclear model without being asked:
+the child's cell stays where the parent's cell puts it, and the copies of one parent atom share
+one Biso, in the trial and in its nuclear reference. Two moments whose sizes the pattern cannot
+separate are reported as one measured quadrature sum, also when neither size has an esd. The
+solve abstains more often in return: where a class and a P-1 class nested in it fit equally well,
+it names neither.
+
+*Done.* The hold covers every row that moves the child's cell, the lattice strains included, so a
+caller's plan cannot free it; the caveat names such an entry as held, tied or fixed.
+`SOLVE_B_TIED_PER_PARENT_SITE` records the hold and says how to rank the child untied
+(`nuclear_group="magnetic"`). `_pair_degenerate_moments` pairs two moduli without esds when their
+sum is estimable, whatever their ρ, and the message gives the value each would have if the two
+were equal, as a condition. Report thresholds 1.25.
+
+*Measured,* on development data, CW neutron only. Ba₂FeSbSe₅ at 1.5 K (LLB G4.1): 11.55 is solved
+with and without the hold. The two Fe orbits read 5.65 and 0.01 μ_B before, with child Biso from
+−14 to +20 Å². Held, they fold into one pair with a quadrature sum of 5.44(18) μ_B, and Biso runs
+from 0.02 to 2.0 Å². On synthetic trirutile at k = (0, ½, ½) no planted truth is solved wrong: a
+P-1 truth at 3 μ_B is solved, with equal and with unequal Biso, and a 1 μ_B or strained one
+abstains. Three planted 12.64 truths that were solved without the hold now abstain.
+
+*Ruled by Mike:* the hold is a provisional heuristic at tier 3 (2026-12-17), re-validated when
+children of several irreps (WP-2069) and multi-k children land and when `tie_to_parent`'s default
+is settled. The per-site number is stated only as a condition (2026-12-23).
+
+*Open.* At a k where some classes take the parent route and some do not, the first keep a free
+cell and free Biso unless `tie_to_parent=True`; that goes with the default's four steps (#724,
+2026-12-20 above). The 2026-10-13 decision on a parent-route child's cell under
+`tie_to_parent=True` is not built.
+
+*Next:* unchanged from 2026-12-20.
+
+### 2026-12-23 — a plan that frees a moment's variable is not told its moment is held, and a decimal k has one reading (PR #2543, issues #2510 and #1851)
+
+A user who ties a moment to a named variable and refines the variable is no longer warned that
+the moment is held. A propagation vector typed as 0.3354 gets the same answer as a number and as
+a string: a refusal that says to write 1677/5000. The rest of this pull request is in
+[1343](1343-the-moment-pays-for-the-width.md)'s entry of the same date.
+
+*Done, #2510.* `_held_moment_diagnostics` asks which rows the freed columns move
+(`ParameterTable.entry_reach`), and a formula-set moment is one of the rows it asks about. Where
+the plan leaves the variable out, the suggestion names it, since the moment glob frees nothing
+there. A moment whose variable the caller holds is the caller's, and says nothing.
+
+*Done, #1851,* option (b2) of Mike's ruling of 2026-12-15. A ratio is exact at any denominator. A
+decimal is read as a rational of denominator ≤ 64 within `K_FLOAT_TOL`, whether a float or a
+string, and is refused otherwise. `Fraction(0.3354)` is refused by name in
+`satellite_reflections` and `satellite_d_spacings`, through `_check_code_width`.
+`check_candidate_denominators` no longer refuses a generator's 1/97, because the ruling says the
+bound "is not a commensurate fence on a ratio". `kgrid_strata` still takes no step finer than 1/64;
+that is a limit on the search, and only its message changed.
+
+*Ruled by Mike,* 2026-12-23, on [#1075](https://github.com/yue-here/rietx/issues/1075#issuecomment-7984006339):
+a generator's 1/97 is accepted, because the bound says how a decimal is read and does not limit a
+ratio. The k-grid step stays capped at 1/64. The `K_MAX_DENOMINATOR` audit row carries that date.
+
+*For Mike, not blocking.* The sentence added to the `PLAN_FREES_NO_MOMENT` suggestion is new
+wording on the magnetic path.
+
+*Checks:* in 1343's entry of the same date.
+
+*Next:* unchanged from 2026-12-20.
 
 ### 2026-12-20 — a Farkas dual ascent that overflows no longer stops `analyse` (PR #2259, issue #2256)
 
