@@ -1360,17 +1360,21 @@ def _merged_line(members: list[dict]) -> dict:
     ``frac``, the line's magnetic share, is the members' average weighted by
     drawn intensity, **unless the share is not known**: a member of a phase
     that is not in Rietveld mode puts its intensity where the data and the
-    partition leave it, so where the members' magnetic fractions differ the
-    share of the sum depends on a split nothing determines.  It is then
-    ``nan`` and ``unknown`` is true.  Members of one fraction (all nuclear,
-    or all magnetic) have a known share however the split falls.
+    partition leave it, so the share of the sum can fall anywhere between the
+    smallest and the largest member fraction.  When that range holds more
+    than one class of line (nuclear-only, half-magnetic, magnetic-only, by
+    :data:`~.schemas.MAGNETIC_WIDTH_PURITY`'s cut) the class depends on a
+    split nothing determines: ``frac`` is ``nan`` and ``unknown`` is true.
+    Members that are all nuclear-only, all magnetic-only or all half-magnetic
+    have a known class however the split falls.
     """
     if len(members) == 1:
         return members[0]
     drawn = [m for m in members if not m["empty"]]
     fracs = [m["frac"] for m in members]
-    unknown = (any(m["indeterminate"] for m in members)
-               and max(fracs) - min(fracs) > np.finfo(np.float64).eps)
+    classes = {0 if f <= MAGNETIC_WIDTH_PURITY
+               else 2 if f >= 1.0 - MAGNETIC_WIDTH_PURITY else 1 for f in fracs}
+    unknown = any(m["indeterminate"] for m in members) and len(classes) > 1
     w = np.array([m["inten"] for m in drawn])
     i0 = min(m["i0"] for m in drawn)
     y = np.zeros(max(m["i0"] + len(m["y"]) for m in drawn) - i0)
@@ -1661,9 +1665,11 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     its intensity-weighted fraction decides, so a nuclear impurity line 1e-5°
     either side of a magnetic one gives the same answer.  Such a line names
     every phase drawing magnetic intensity in it, and the message says it is
-    read as one line and how magnetic it is.  In a Le Bail or Pawley fit a
-    line holding a magnetic and a nuclear member has **no known share**, since
-    the fit puts their intensity where the data and its partition leave it:
+    read as one line and how magnetic it is.  Where a phase's intensities are
+    extracted (Le Bail or Pawley), a line whose members' magnetic fractions
+    span more than one class of line (nuclear-only, half-magnetic,
+    magnetic-only) has **no known share**, since the fit puts their intensity
+    where the data and its partition leave it:
     the line is neither called magnetic nor taken as the nuclear-only
     anchor, the message says that the share is not known, and when it is the
     lowest line of all the finding still comes.  The message gives each
@@ -1792,25 +1798,27 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
         message = (
             f"No nuclear-only line the data sees lies {where_from}, and the "
             f"lowest line the data sees is one whose magnetic share is not "
-            f"known, so it may be magnetic and the axial asymmetry is not "
-            f"determinable from this sample's nuclear-only lines where it is "
-            f"largest.")
-    # a line whose share is not known says so, and why: it is lines of two
-    # phases on one position, one magnetic and one nuclear, and a Le Bail or
-    # Pawley fit puts their intensity where the data and the partition leave it
+            f"known, so it is not a nuclear-only line and the axial asymmetry "
+            f"is not determinable from this sample's nuclear-only lines where "
+            f"it is largest.")
+    # a line whose share is not known says so, and why: it is lines of several
+    # phases on one position whose magnetic fractions differ, and a Le Bail or
+    # Pawley phase puts its intensity where the data and the partition leave it
     for ln in unsure[:4]:
         members = sorted({ip for ip, _ in ln[6]})
         message += (
             f" The line at {ln[1]:.2f} deg, {name(ln)}, is lines of phases "
-            f"{', '.join(map(str, members))} too close to tell apart, one "
-            f"magnetic and one nuclear. In a Le Bail or Pawley fit how their "
-            f"intensity is shared is not known, so the line's magnetic share "
+            f"{', '.join(map(str, members))} too close to tell apart, whose "
+            f"magnetic fractions differ. Where a phase's intensities are "
+            f"extracted (Le Bail or Pawley) how their intensity is shared is "
+            f"not known, so the line's magnetic share "
             f"is not known: it is neither called magnetic nor taken as a "
             f"nuclear-only line. Its best-fit rigid position shift is "
             f"{1e3 * ln[4]:+.1f}({1e3 * ln[5]:.1f}) mdeg.")
     if len(unsure) > 4:
-        message += (f" {len(unsure) - 4} more lines of unknown magnetic share "
-                    f"lie below the first nuclear-only line.")
+        more_n = len(unsure) - 4
+        message += (f" {more_n} more line{'s' if more_n > 1 else ''} of unknown "
+                    f"magnetic share also lie{'' if more_n > 1 else 's'} there.")
     # a line below the anchor may hold another phase's nuclear reflection, which
     # "no nuclear-only line" above would otherwise seem to deny: every such line
     # says so, the ones past the four quoted too

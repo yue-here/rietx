@@ -907,7 +907,7 @@ def test_a_line_with_no_known_share_neither_anchors_nor_is_called_magnetic(mode,
         assert [ip for ip, _ in first[6]] == [0, 1]
         (d,) = found
         assert "whose magnetic share is not known" in d.message, d.message
-        assert "In a Le Bail or Pawley fit how their intensity is shared is not known" in d.message
+        assert "how their intensity is shared is not known" in d.message
         assert "neither called magnetic nor taken as a nuclear-only line" in d.message
         assert "magnetic-only line" not in d.message
         assert "The first nuclear-only line, at 17.80 deg" in d.message
@@ -972,6 +972,14 @@ def test_only_a_mixed_group_of_a_fit_that_extracts_intensities_has_no_share():
         line = M._merged_line(members)
         assert math.isnan(line["frac"]) and line["unknown"]
         assert [ip for ip, _ in line["hkl"]] == [0, 1]
+    # a split moves the share only between the members' own fractions: a range
+    # inside one class is known (0 and 0.03 are both nuclear-only, 1 and 0.97
+    # both magnetic-only, 0.3 and 0.6 both half-magnetic)
+    for fa, fb, known in ((0.0, 0.03, True), (1.0, 0.97, True), (0.3, 0.6, True),
+                          (0.0, 0.3, False), (0.6, 1.0, False), (0.0, 1.0, False)):
+        line = M._merged_line([_member(0, fa, indeterminate=True),
+                               _member(1, fb, indeterminate=True, empty=True)])
+        assert line["unknown"] is not known, (fa, fb)
     # a line with no member that draws anything is no line at all
     nothing = [_member(0, nuc, indeterminate=True, empty=True),
                _member(1, mag, indeterminate=True, empty=True)]
@@ -988,6 +996,10 @@ def test_the_message_of_a_line_with_no_share_in_the_cases_the_ruling_names(monke
                                         (17.8, 0.0, -0.002, 0.001)], merged=(0,))
     assert "the lowest line the data sees is one whose magnetic share is not known" in d.message
     assert "The line at 9.00 deg" in d.message and "is not known, so" in d.message
+    (many,) = _stub_findings(monkeypatch, [(9.0 + k, nan, -0.001, 0.002)
+                                           for k in range(6)], merged=range(6))
+    assert "2 more lines of unknown magnetic share also lie there." in many.message
+    assert "below the first nuclear" not in many.message
     assert "The first nuclear-only line, at 17.80 deg" in d.message
     assert d.value == pytest.approx(-0.001)
     assert _stub_findings(monkeypatch, [(5.0, 0.0, 0.0, 0.001),
