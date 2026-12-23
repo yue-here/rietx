@@ -98,7 +98,7 @@ fit's own split (`orbit_split_of(refinement._model)`), so it is not affected.
   with a positive arm, Williams-Kloot λ, bond-valence sums, the alternatives named).~~
   **Not built**, settled by Claude 2026-12-22 (handover log). A named case that the test and an
   ordinary refit cannot answer reopens it.
-- [ ] One sentence in `docs/docs/reference/comparison.md`, beside "To compare them by a refit,
+- [x] One sentence in `docs/docs/reference/comparison.md`, beside "To compare them by a refit,
   fit `SplitSiteTest.alternative` yourself": repeat that refit from several separations,
   because the two descriptions can each hold a stable minimum at nearly equal χ² (Kwei et al.
   1993, BaTiO₃) and a prediction from one linearised step cannot see the second.
