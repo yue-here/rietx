@@ -2031,7 +2031,7 @@ def test_the_pov_refusal_of_occlusion_names_the_switch_that_draws_it(nac, tmp_pa
     assert "POV" not in str(glb.value) and "RIETX" not in str(glb.value)
     path = tmp_path / "plain.pov"
     render_structure(nac, path=path, size=64)
-    assert "#declare RIETX_RADIOSITY = off;" in path.read_text()
+    assert "#declare RIETX_RADIOSITY = off;" in path.read_text(encoding="utf-8")
 
 
 def test_the_png_only_refusal_names_every_switch_it_refuses(nac, tmp_path):
