@@ -201,9 +201,6 @@ NOT_WALKED: dict[str, str] = {
                    "that reaches a fit"),
     "_nearmiss.py": "difflib's own 0.6 cutoff, ranking the names a 'did you mean' error offers",
     "multi.py": "the joint call's old module, which raises on import naming rietx.joint",
-    "phase_id": ("a phase's calculated lines (issue #990 slice 1): no module-level number; the "
-                 "merge width is the caller's argument, and a scoring slice that adds a "
-                 "threshold moves the package to WALKED"),
     "backend": ("two bars the tests hold an fp32 Jacobian column to, and a chunk size that "
                 "moves memory use and no value"),
     "capabilities.py": "reads the registries and decides nothing",

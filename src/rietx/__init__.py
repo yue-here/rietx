@@ -61,7 +61,6 @@ from .io.recipe import Recipe, RecipeError, read_recipe, write_recipe_tables
 from .joint import JointRefinement, refine_joint
 from .model.geometry import geometry_table
 from .optimize.cancel import CancelToken, RefinementCancelled
-from .phase_id import CalculatedLine, CalculatedLines, calculated_lines
 from .project import Project, ProjectInUseError
 
 # ``__version__`` is the universal python spelling of "what am I running", and
@@ -145,8 +144,6 @@ __all__ = [
     "__version__",
     "AnisoU",
     "Atom",
-    "CalculatedLine",
-    "CalculatedLines",
     "CancelToken",
     "CandidateGroup",
     "Cell",
@@ -237,7 +234,6 @@ __all__ = [
     "index_pattern",
     "load_instrument_profile",
     "fit_peaks",
-    "calculated_lines",
     "pick_peaks",
     "identify_project_format",
     "read_gsas2_instprm",

@@ -134,10 +134,6 @@ to move are declared rather than left to be inferred:
   (`Capabilities.indexing_thresholds_version`, and the engine and search-preset
   capability types), so a consumer that parses an answer sees a bump when the
   answer's shape or meaning moves.
-- Phase identification is provisional as a subsystem. `calculated_lines` and the list it
-  returns (`rietx.phase_id`: `CalculatedLines`, `CalculatedLine`) are given in
-  [](phase-lines.md). They are the first part of a search-match that is still being
-  built (issue #990), so their arguments and fields may change when the scoring lands.
 - `rietx.viz.render_structure` ([API: techniques](api-techniques.md)). It draws what the GUI's
   structure viewer draws, so its look and its keywords move when the viewer's
   do.

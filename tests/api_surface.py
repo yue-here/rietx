@@ -197,11 +197,6 @@ PROVISIONAL_MODULES: dict[str, str] = {
         "measured against real data, and WP-1077 had to change what the "
         "extinction screen answers in a patch release."
     ),
-    "rietx.phase_id": (
-        "phase identification (issue #990) is being built a slice at a time: "
-        "calculated_lines is the first, and its arguments and fields may change "
-        "when the scoring that reads them lands."
-    ),
     "rietx.schemas.indexing": (
         "the answer types those calls return, which move with them: a "
         "candidate, its figures of merit, the caveats and the evidence "

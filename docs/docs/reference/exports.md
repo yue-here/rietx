@@ -148,9 +148,46 @@ background = refinement.background(data)
 
 ## The reflection list
 
-`Refinement.reflection_table` returns one row per emission line and reflection of every phase, after a fit.
+`Refinement.reflection_table` returns one row per emission line and reflection of every phase.
+With no argument it lists the last fit's rows.
 Given a pattern, `refinement.reflection_table(data)`, it needs no fit: the rows are those of `Refinement.evaluate` on that pattern, so a tick list before a fit needs no extinction rule of its own.
 It takes the same `mode` and `two_theta_limits` as `Refinement.evaluate`, with the same defaults, so after a fit both forms list the reflections of the fitted range; it writes nothing.
+
+Given a range and no pattern, it lists where a structure's reflections fall and how strong they are, for instance to lay a candidate phase's ticks over a pattern before adding it:
+
+```python
+import rietx as rx
+
+lab6 = rx.Phase(
+    name="LaB6", space_group="P m -3 m", cell=rx.Cell.cubic(4.1566),
+    atoms=[rx.Atom(label="La", species="La", x=rx.Parameter(value=0.0),
+                   y=rx.Parameter(value=0.0), z=rx.Parameter(value=0.0)),
+           rx.Atom(label="B", species="B", x=rx.Parameter(value=0.1993),
+                   y=rx.Parameter(value=0.5), z=rx.Parameter(value=0.5))])
+ref = rx.Refinement(rx.Structure(phases=[lab6]),
+                    rx.Instrument.bragg_brentano(radiation="CuKa"))
+for row in ref.reflection_table(two_theta_limits=(15.0, 90.0)):
+    if row.line == 0:     # the Kα1 rows
+        print(f"{row.two_theta:7.3f}  {row.relative_intensity:5.1f}  {row.h} {row.k} {row.l}")
+```
+
+The limits are degrees 2θ with 0 < low < high < 180, and a row is kept when its 2θ lies inside them, ends included.
+The rows are those the pattern form gives for a pattern over that range, at the current values.
+Every emission line has its own rows, so under a Cu Kα doublet a reflection appears at its Kα1 and its Kα2 position.
+Reflections that coincide stay separate rows, such as LaB6's (2 2 1) and (3 0 0); add their intensities for the height of the line a diffractometer draws.
+
+A range has no pattern to take intensities from, so they come from each phase's atoms, or from the table a phase with `intensities="extracted"` holds.
+The call raises `ValueError` before any work in these cases.
+
+| Case | What to do instead |
+|---|---|
+| the mode is Le Bail or Pawley, given or left by the last fit | `mode="rietveld"` lists what the atoms give; the pattern, or no argument, gives the fitted intensities |
+| a phase has `intensities="pawley"` | set it to `"structure"`, or pass the pattern |
+| a cell-only phase from `lebail_scaffold`, whose one atom is a placeholder | give it its atoms, or pass the pattern with `mode="lebail"` |
+| a time-of-flight instrument | the rows of a fit on the bank |
+
+A phase holding extracted intensities with no value for some reflection of the range is refused too: ask for a range inside the one they were extracted over.
+A range with no reflection returns an empty list.
 `reflection_table` is the same table as a function.
 It takes the compiled model, the decoded parameter values and the structure, for a program that holds those instead of a `Refinement`.
 `Refinement.write_reflection_table` writes it to a file, with every column below but `phase_index`.
@@ -166,6 +203,7 @@ It takes the compiled model, the decoded parameter values and the structure, for
 | `ReflectionRow.multiplicity` | the Laue-group multiplicity of the orbit |
 | `ReflectionRow.f_squared` | \|F\|², or `None` in Le Bail and Pawley mode; read the paragraphs below on a phase with moments |
 | `ReflectionRow.intensity` | the modelled integrated intensity of this row |
+| `ReflectionRow.relative_intensity` | `intensity` over the strongest row of the same phase in the table, × 100, or `None` (below) |
 | `ReflectionRow.satellite_order` | the m of Q = H + m·k, with k the propagation vector; 0 on every nuclear reflection |
 | `ReflectionRow.component` | `"total"`, or `"nuclear"` and `"magnetic"` where a magnetic peak width is active |
 | `ReflectionRow.phase_index` | the phase's index in the structure, which holds where two phases share a name |
@@ -180,6 +218,10 @@ On a time-of-flight bank each reflection has one row, placed by `ReflectionRow.t
 The written table has a `tof` column in place of `line`, `wavelength` and `two_theta`.
 `ReflectionRow.intensity` on a bank is scale × multiplicity × \|F\|² × d⁴ sin θ × absorption × extinction.
 The incident spectrum and the channel width multiply the pattern channel by channel, so they are not in it.
+
+`ReflectionRow.relative_intensity` compares the rows of one phase as they stand, without summing coincident reflections or a reflection's nuclear and magnetic rows.
+The fit's rows and a pattern's also list reflections just outside the data, whose tails reach it, so the row at 100 may be one of those; a range lists only what lies inside it.
+It is `None` where every row of the phase is zero, and where the intensities are computed from the placeholder atom of a cell-only phase, whose positions are still right.
 
 `ReflectionRow.intensity` is the whole modelled contribution under the tick.
 In Rietveld mode it is scale × multiplicity × \|F\|² × preferred orientation × line weight × Lp × extinction × absorption × roughness.

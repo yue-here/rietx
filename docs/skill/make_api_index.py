@@ -522,24 +522,6 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
             ),
         ),
     ),
-    "phaseid": (
-        "The phase identification index",
-        "Load it when a candidate phase is to be checked against a pattern "
-        "before it is added: where its lines fall on your instrument, and how "
-        "strong each is.",
-        (
-            (
-                "A candidate's lines",
-                "`rx.calculated_lines(phase, instrument, two_theta_limits)` "
-                "lists a phase's lines on the instrument with no pattern and no "
-                "fit, from the forward model's own rows, every emission line "
-                "included. `merge_width=` (degrees 2θ) joins lines a peak search "
-                "would not separate; exact coincidences are joined always. "
-                "Provisional (issue #990).",
-                ("rx.calculated_lines", "rx.CalculatedLines", "rx.CalculatedLine"),
-            ),
-        ),
-    ),
     "magnetic": (
         "The magnetic structure index",
         "Load it when you are about to determine a magnetic structure: a "
