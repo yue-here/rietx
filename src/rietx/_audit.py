@@ -2149,9 +2149,9 @@ ROWS: tuple[Row, ...] = (
                   "section states equation/restric/fixed/keep commands (Jana98 manual "
                   "p. 224), which the reader keeps on JanaModel.constraints and applies "
                   "to no vary flag; a command is found whole, extended or abbreviated, "
-                  "anywhere on its line (two letters only where a line starts), so a line "
-                  "that is no constraint can be listed and one that is cannot be missed "
-                  "for its spelling; fires when one is found and diagnostics= is passed; "
+                  "anywhere on its line, so a line that is no constraint can be listed; a "
+                  "two-letter abbreviation is recognised only where a line starts, since an "
+                  "argument may be an element; fires when one is found and diagnostics= is passed; "
                   "acts on nothing (test_a_constraint_is_reported_wherever_and_however_"
                   "it_is_written)"),
         response="warning",
@@ -2182,21 +2182,24 @@ ROWS: tuple[Row, ...] = (
                   "refined before its vary flags are taken as the plan"),
         scope=("all",)),
     Row("JANA_NOT_CARRIED", "code", tier=1, ambiguity=1,
-        evidence=("info; a record of what a build did not carry and that differs "
+        evidence=("info; a record of four things a build did not carry and that differ "
                   "from file to file: a phase the .m41 gives no cell (the .m50 cell "
                   "taken and held), a stated fneutron or formtab (rietx computes its "
-                  "own scattering factors), nonzero or keyed extinction parameters "
-                  "(test_nonzero_extinction_is_reported_not_carried), and .m40 lines "
-                  "after the declared atoms; "
+                  "own scattering factors), keys on extinction parameters that are zero "
+                  "(nonzero ones are refused: test_nonzero_extinction_is_refused), and .m40 "
+                  "lines after the declared atoms "
+                  "(test_rows_after_the_declared_atoms_are_counted_and_named); "
                   "fires only when one of them is present and diagnostics= is passed "
                   "(test_clauses_that_read_the_same_on_every_file_are_cut, "
                   "test_a_stated_form_factor_table_is_reported_not_carried); the no-.m41-cell "
                   "clause holds the .m50 cell, which states no keys, and the record acts on "
                   "nothing else"),
         grounds=("A capability limit of the reader, named item by item; the clauses "
-                 "that read the same on every file were cut (PR #1627 review)."),
+                 "that read the same on every file were cut (PR #1627 review), except the "
+                 "count of trailing .m40 lines, which any s.u. block triggers."),
         response="info",
-        responds="note which parts of the Jana set the structure does not hold",
+        responds=("note which parts of the Jana set the structure does not hold; where the "
+                  ".m50 cell was taken, free it if it should refine"),
         scope=("all",)),
     Row("JANA_PRINTED_DIGIT_REPAIRED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic on the file's own digits, read off each token as "
@@ -2205,8 +2208,8 @@ ROWS: tuple[Row, ...] = (
                   "of its last digit times that order of a full site is read as full (never a "
                   "printed zero, which is an absent atom: "
                   "test_an_ai_printed_zero_is_an_absent_atom), "
-                  "and a U^ij within the same box of its site's allowed form is moved "
-                  "onto it (cif._project_printed_adps' rule, CIF_ADP_SYMMETRY_PROJECTED); "
+                  "and a U^ij with an allowed tensor within half a unit of each component's "
+                  "own last digit (a printed zero held exact) is moved onto it (cif._project_printed_adps' rule, CIF_ADP_SYMMETRY_PROJECTED); "
                   "an ai more than the box above full is refused, one further below full is read "
                   "as a partial site, and a tensor past the box is refused by the table; "
                   "tests: test_ai_is_read_to_its_own_last_printed_digit, "
@@ -2215,12 +2218,13 @@ ROWS: tuple[Row, ...] = (
                   "test_a_build_says_each_kind_under_its_own_code (Fm-3m 4a, ai "
                   "0.020833 x 48 = 0.999984)"),
         grounds=("Arithmetic: the move is no larger than the file's own rounding, so the "
-                 "value stored is one the file printed; past it a tensor or an occupancy "
+                 "value stored is one the file's print admits; past it a tensor or an occupancy "
                  "above full is refused, naming the site, and one below full is read as "
                  "the partial site it states."),
         response="info",
         responds=("note which sites' ai or U^ij were read within their last printed digit; "
-                  "nothing to do")),
+                  "where ai is printed to few digits, check that the site is meant to be "
+                  "full")),
     Row("JANA_REFINE_KEY_MERGED", "code", tier=1, ambiguity=1,
         evidence=("warning; a record of an action the structure's flag model forces: "
                   "ParameterTable frees an atom's allowed coordinates on one flag and its "

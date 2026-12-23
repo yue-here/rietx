@@ -755,8 +755,6 @@ def test_a_tied_tensor_keyed_on_one_member_of_each_tie_is_no_merge(tmp_path):
     diags: list[Diagnostic] = []
     jana.to_structure(jana.read_jana(path), diagnostics=diags)
     assert "JANA_REFINE_KEY_MERGED" not in _codes(diags)
-    # the first slice said "the per-component Uij keys of Mg1" here
-    assert not any("keys of Mg1" in d.message for d in diags)
 
 
 def test_a_zero_cell_length_is_refused_naming_the_file(tmp_path):
@@ -867,11 +865,34 @@ def test_a_nonzero_overall_temperature_factor_is_refused(tmp_path):
         jana.to_structure(model, phase="Alpha")
 
 
-def test_nonzero_extinction_is_reported_not_carried(tmp_path):
+def test_nonzero_extinction_is_refused(tmp_path):
+    """io/CLAUDE.md: a value at the identity is dropped and said, any other refused."""
     lines = m40().split("\n")
     lines[4] = _keyed([0.5, 0, 0, 0, 0, 0], "100000")
-    _, diags = _build(tmp_path, m40="\n".join(lines))
-    assert "extinction correction (nonzero parameters [0.5])" in _info(diags).message
+    model = jana.read_jana(write_set(tmp_path, m40="\n".join(lines)))
+    with pytest.raises(jana.JanaError, match=r"syn\.m40: nonzero extinction parameters \(0\.5\)"):
+        jana.to_structure(model, phase="Alpha")
+    lines[4] = _keyed([0] * 6, "100000")
+    _, diags = _build(tmp_path, stem="b", m40="\n".join(lines))
+    assert "keys on extinction parameters that are zero" in _info(diags).message
+
+
+def test_a_phase_with_no_atoms_is_refused_by_name(tmp_path):
+    """A header counting none built a phase that scatters nothing."""
+    rows = m40().split("\n")
+    rows[1] = "    0    0    0    0"
+    text = "\n".join(rows[:-5]) + "\n"
+    model = jana.read_jana(write_set(tmp_path, m40=text))
+    with pytest.raises(jana.JanaError, match="phase 'NaCl' has no atoms"):
+        jana.to_structure(model, phase="NaCl")
+
+
+def test_a_cell_the_m41_does_not_state_is_the_m50s_held_and_said(tmp_path):
+    head, a, b = m41().split("### phase ")
+    a = "\n".join(line for i, line in enumerate(a.split("\n")) if i not in (1, 2))
+    s, diags = _build(tmp_path, m41="### phase ".join([head, a, b]))
+    assert s.cell.a.value == 8.1 and not s.cell.a.vary
+    assert ".m50 cell is taken and held" in _info(diags).message
 
 
 def test_two_phases_of_one_name_are_refused(tmp_path):

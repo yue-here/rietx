@@ -260,14 +260,15 @@ The shipping PR carries `Closes #147`.
 - **2026-12-23** — a defect review and `/code-review` of the whole diff, PR #1627.
   **What it means:** statements the reader used to pass over in silence are now
   refused by name or reported, so a set that builds is closer to the one Jana ran.
-  - *Refused now:* a nonzero overall temperature factor; two phases of one name;
+  - *Refused now:* a nonzero overall temperature factor; nonzero extinction
+    parameters; a phase with no atoms; two phases of one name;
     a named `.m41` block at another phase's position; a magnetic (primed) symbol
     and one whose group is not the operators'; a phase stating neither lattice
     letter nor group number; a control section without its `end`; an atom the
     header does not count; an isotropic atom stating U22..U23; an atom type with
     no form factor here; two cell sections for one phase; key digits other than
     0 and 1.
-  - *Reported now:* extinction parameters; a constraint that is not the first
+  - *Reported now:* keys on zero extinction parameters; a constraint that is not the first
     command on its line, or is spelt out, cut short or run into its colon.
   - *Read right now:* keys only on symmetry-fixed components free nothing; a key
     on a tied cell length frees the one it follows; an `ai` printed as zero is an

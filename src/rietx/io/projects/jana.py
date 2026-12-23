@@ -306,6 +306,8 @@ class JanaModel:
     extinction: Keyed | None = None
     atoms: list[list[JanaAtom]] = field(default_factory=list)
     m40_trailing: int = 0
+    #: the keyword part's first statement of each keyword, for inspection only:
+    #: a later phase's are not kept, and to_structure reads none of them
     m41_header: dict[str, str] = field(default_factory=dict)
     m41_common: dict[str, Keyed] = field(default_factory=dict)
     m41_phases: list[JanaM41Phase] = field(default_factory=list)
@@ -637,7 +639,7 @@ def _read_control_sections(lines: list[str], model: JanaModel, where: str, *,
         if not text or text.startswith("*"):
             continue
         tokens = text.split()
-        head = tokens[0].lower()
+        head = tokens[0].lower().rstrip(":")
         if current is None:
             if head == "end":
                 raise JanaError(f"{where} line {n}: an 'end' that closes no "
@@ -1123,8 +1125,9 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
     follows; where the ``.m41`` states no cell for the phase, the ``.m50`` cell is
     taken and held (``JANA_NOT_CARRIED``).
 
-    A nonzero overall temperature factor, a nonzero ``sgshift``, an atom type
-    with no form factor here and a symbol whose group is not the operators' are
+    A nonzero overall temperature factor, nonzero extinction parameters, a
+    nonzero ``sgshift``, a phase with no atoms, an atom type with no form factor
+    here and a symbol whose group is not the operators' are
     refused, naming what is stated.
     """
     import gemmi
@@ -1201,6 +1204,16 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
             f"say how it combines with the atoms' own displacement parameters, so "
             f"no atom's U is established. Set it to zero in Jana, with the atoms' "
             f"own parameters refined, and read the set again")
+    if model.extinction and any(model.extinction.values):
+        raise JanaError(
+            f"{model.files['.m40']}: nonzero extinction parameters "
+            f"({', '.join(f'{v:g}' for v in model.extinction.values if v)}), whose "
+            f"correction the structure cannot state from what the Jana manuals say "
+            f"of it. Set them to zero in Jana and read the set again")
+    if not model.atoms[index]:
+        raise JanaError(f"{model.files['.m40']}: phase {label!r} has no atoms, so "
+                        f"there is no structure to build; its cell and symmetry "
+                        f"are on model.phases[{index}]")
     for atom in model.atoms[index]:
         species = chosen.atom_types[atom.type_index - 1].symbol
         try:
@@ -1246,11 +1259,8 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
     else:
         raise JanaError(f"{named}: phase {label!r} states no cell")
 
-    if model.extinction and any(model.extinction.values + model.extinction.keys):
-        values = [v for v in model.extinction.values if v]
-        not_carried.append("the .m40's extinction correction ("
-                           + (f"nonzero parameters {values}" if values
-                              else "keyed, every parameter zero") + ")")
+    if model.extinction and any(model.extinction.keys):
+        not_carried.append("the .m40's keys on extinction parameters that are zero")
 
     general = len(list(sg.operations()))
     # by index throughout: a Jana file may repeat a label

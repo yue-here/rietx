@@ -4121,9 +4121,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The message lists what the Jana files state that the structure does not "
             "hold: the .m50 cell, taken and held, where the .m41 states none for the "
             "phase; a stated neutron scattering length or tabulated form factor, which "
-            "rietx replaces with its own; extinction parameters; and .m40 lines after "
-            "the declared atoms. "
-            "The model returned by the reader still has every number."
+            "rietx replaces with its own; keys on extinction parameters that are zero; "
+            "and the number of .m40 lines after the declared atoms. Where the .m50 cell "
+            "was taken, free it yourself if it should refine."
         ),
     ),
     "JANA_PRINTED_DIGIT_REPAIRED": HelpEntry(
@@ -4134,8 +4134,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "read as full, and a `U^ij` that lies that close to the form its site's "
             "symmetry allows is moved onto it, as the CIF reader does. Further off, a "
             "tensor or an occupancy above full is refused, naming the site, and an "
-            "occupancy below full is read as a partial site. Nothing to do; the message "
-            "names the sites."
+            "occupancy below full is read as a partial site. The message names the "
+            "sites; where an occupancy is printed to few digits, check that the site is "
+            "meant to be full."
         ),
     ),
     "JANA_REFINE_KEY_MERGED": HelpEntry(
