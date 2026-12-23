@@ -4,7 +4,8 @@ free is held for the stage.
 U and ``gauss_strain`` both multiply tan²θ in Γ_G², Y and ``lor_strain`` tanθ
 in Γ_L, X and ``lor_size`` 1/cosθ in Γ_L, so a pattern sees each pair only as
 a sum.  With both free the pair walks along a flat direction, which the U, V
-and Y floors used to bound.  The test is a null space read off **C**
+and Y floors used to bound.  The test is a null space read off the table's
+local Jacobian, **C** where no formula is declared
 (``refine._width_twin_flats``), so the cases below are the ones where the
 answer is not "both free, so hold": a second phase that pins the instrument, an
 unseen phase that does not, a Stephens block, and a joint fit.
@@ -74,6 +75,23 @@ def test_a_twin_a_variable_drives_is_still_a_twin(how):
     held, _, twins = _hold_width_twins(table, set())
     assert held == ["instrument.profile.u"]
     assert twins == {"instrument.profile.u": ["vars.s"]}
+
+
+@pytest.mark.parametrize("target, twin", [
+    ("phases.0.lor_size", "vars.s"),
+    ("phases.0.atoms.0.biso", "phases.0.lor_size"),
+])
+def test_a_formula_with_no_finite_slope_at_the_start_does_not_stop_the_stage(target, twin):
+    """``sqrt(s)`` at s = 0 has slope inf, and nan in every other column of its
+    row, which stopped the fit in the SVD.  The row is read as what it reaches:
+    a width it sets is still X's twin, and a Biso it sets pins nothing."""
+    table = _table(make_lab6(), ["instrument.profile.x"]
+                   + ([twin] if not twin.startswith("vars.") else []))
+    table.add_parameter("vars.s", 0.0, vary=True, lo=0.0)
+    table.add_expression(target, "sqrt(s)", variables={"s": "vars.s"})
+    held, _, twins = _hold_width_twins(table, set())
+    assert held == ["instrument.profile.x"]
+    assert twins == {"instrument.profile.x": [twin]}
 
 
 def test_an_instrument_width_alone_is_not_held():

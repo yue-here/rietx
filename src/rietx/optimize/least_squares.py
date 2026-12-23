@@ -3207,6 +3207,10 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
     bkg_formula = {c: [table._paths[q] for q in (path, *extra) if q in bkg_cols]
                    for c, (path, extra, _) in enumerate(identities)
                    if any(q in bkg_cols and q in derived for q in (path, *extra))}
+    #: per column a formula carries further, the rows the formula sets
+    formula_rows = {c: [table._paths[q] for q in (path, *extra) if q in derived]
+                    for c, (path, extra, _) in enumerate(identities)
+                    if any(q in derived for q in (path, *extra))}
 
     typicals = _fd_typicals(table, identities)
     hump_reach, peak_cols = _component_columns(model, table, identities)
@@ -3335,6 +3339,12 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                  else get_lj()[bkg_formula[c], c].toarray().ravel())
             return part[:, 0].astype(np.intp), w
 
+        def steep(c: int) -> bool:
+            """No finite slope at this θ in a formula the column drives, such as
+            ``sqrt(a)`` at a = 0: no closed form, so the forward difference."""
+            return c in formula_rows and not np.isfinite(
+                get_lj()[formula_rows[c], c].toarray()).all()
+
         # the site columns' ∂p/∂θ as dense vectors, one sparse read for them
         # all (a scalar index into a sparse matrix costs ~5 µs a call)
         lj_cols: dict[int, np.ndarray] = {}
@@ -3350,7 +3360,9 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
         site_pending: dict[int, list[tuple[int, np.ndarray | None]]] = {}
 
         for c, (path, extra, own) in enumerate(identities):
-            if bkg_mix[c] is not None:
+            if steep(c):
+                fd_cols.append(c)
+            elif bkg_mix[c] is not None:
                 # y is linear in the coefficient: ∂y/∂c_n = basis row; the
                 # penalty rows are linear too (√λ·D₂)
                 n, w = bkg_weights(bkg_mix[c], c)
@@ -3514,10 +3526,17 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                 h = fd_step(theta_t[c], typicals[c])
                 tp = theta_t.copy()
                 tp[c] += h
-                rp = sqrt_w * (model.y_obs - model.evaluate(table.decode(tp), intens))
+                moved = table.decode(tp)
+                rp = sqrt_w * (model.y_obs - model.evaluate(moved, intens))
                 J[:n_data, c] = (rp - r0) / h
-                if n_bkg_pen and bkg_part[c] is not None:
-                    n, w = bkg_weights(bkg_part[c], c)
+                # a steep background-only column is ``bkg_mix``'s
+                part = bkg_part[c] if bkg_part[c] is not None else bkg_mix[c]
+                if n_bkg_pen and part is not None:
+                    n, w = bkg_weights(part, c)
+                    if not np.isfinite(w).all():          # steep: the same step's slope
+                        w = np.array([(moved[p] - values[p]) / h
+                                      for p in (identities[c][0], *identities[c][1])
+                                      if p in bkg_cols])
                     J[n_data:n_data + n_bkg_pen, c] = model.bkg_penalty[:, n] @ w
 
         if model.pawley is not None:

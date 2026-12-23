@@ -923,6 +923,8 @@ def test_a_decimal_has_one_reading_whichever_way_it_is_typed(value, written):
     with pytest.raises(ValueError, match="write the ratio") as err:
         as_propagation_vector((value, 0, 0))
     assert str(value) in str(err.value) and f'"{written}"' in str(err.value)
+    if written != "1677/5000":              # a rounded 1/3 is offered as 1/3 too
+        assert '"1/3"' in str(err.value)
 
 
 @pytest.mark.parametrize("value, read", [

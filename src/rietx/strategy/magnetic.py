@@ -3084,7 +3084,7 @@ def _free_row_rank(structure, instrument, data, ref, plan, *,
             theta[c] = value if scale is None else value / scale
         values = table.decode(theta)
         # C on an affine table; a moment a formula sets has its row only here
-        reach = table.local_jacobian(theta).tocsr()[index, :].toarray()[:, cols]
+        reach = table.finite_slopes(theta).tocsr()[index, :].toarray()[:, cols]
         blocks = []
         for ip in sorted({w[0] for w in where}):
             grads = model.moment_f2_grads(ip, values)

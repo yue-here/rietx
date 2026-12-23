@@ -2179,6 +2179,27 @@ def test_jacobian_matches_analytic(method, config):
                     what=f"{config}/{method} ")
 
 
+@pytest.mark.parametrize("config, path", [
+    ("magnetic", "phases.0.atoms.0.moment.dof0"),
+    ("families", "phases.0.atoms.0.biso"),
+    ("extra_components_tied", "instrument.background.c1")])
+def test_a_formula_with_no_finite_slope_takes_the_forward_difference(config, path):
+    """``v + sqrt(s)`` at s = 0.  Its slope is inf there, which a closed form
+    writes into the column, and the stage ends ``STAGE_NOT_FINITE``."""
+    model, table = _state(config)
+    value = table.entries[table._paths[path]].value
+    table.set_vary(["*"], False)
+    table.add_parameter("vars.s", 0.0, vary=True, lo=0.0)
+    table.add_expression(path, f"{value!r} + sqrt(s)", variables={"s": "vars.s"})
+    residual = _make_residual(model, table)
+    theta = _theta(model, table)
+    got = _make_jacobian(model, table)(theta)[:, 0]
+    fd = residual(theta + 1e-8) - residual(theta)
+    assert np.isfinite(got).all() and np.linalg.norm(got) > 0
+    cos = got @ fd / (np.linalg.norm(got) * np.linalg.norm(fd))
+    assert cos > 0.999, f"{path}: {cos}"
+
+
 @pytest.mark.parametrize("config", CONFIG_PARAMS)
 def test_a_column_a_formula_drives_matches_central_differences(config):
     """Every parameter these configs free, set by a formula of a variable.

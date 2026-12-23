@@ -250,16 +250,17 @@ def _decimal_as_fraction(exact: Fraction, text: str, *, what: str) -> Fraction:
     away = abs(float(f) - float(exact))
     if away <= K_FLOAT_TOL:
         return f
-    # the decimal as written; past this length no pattern's satellites could be
-    # coded exactly (satellites._check_code_width), so none is proposed
+    # a decimal of up to four places is offered as its own ratio; a longer one
+    # is usually too long to code (satellites._check_code_width) and is not
     ratio = Fraction(text)
-    spelling = (f'"{ratio}" or Fraction({ratio.numerator}, {ratio.denominator})'
-                if ratio.denominator <= 10**5 else '"p/q" or Fraction(p, q)')
+    own = (f'"{ratio}" or Fraction({ratio.numerator}, {ratio.denominator}) for '
+           f"this decimal exactly" if ratio.denominator <= 10**4
+           else '"p/q" or Fraction(p, q)')
     raise ValueError(
         f"{what} component {text} is a decimal that no rational of denominator "
-        f"<= {K_MAX_DENOMINATOR} matches (the nearest, {f}, is {away:.2g} away). "
-        f"If it is rational, write the ratio: {spelling} is exact at any "
-        f"denominator. This entry point is for a commensurate k; for an "
+        f"<= {K_MAX_DENOMINATOR} matches. If it is rational, write the ratio it "
+        f'stands for: "{f}" if that was rounded ({away:.2g} away), or {own}. A '
+        f"ratio is exact at any denominator. This entry point is for a commensurate k; for an "
         f"incommensurate one declare its line and use little_group_on_line("
         f"space_group, q, lambdas) with q a superspace.ModulationVector such as "
         f"'(0,0,γ)'."

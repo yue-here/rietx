@@ -987,6 +987,11 @@ def test_a_moment_tied_to_a_variable_is_charged_only_when_the_plan_frees_it():
     ref.tie(row, expression="2 * m")
     assert count("vars.m").k == 1
     assert count().k == 0
+    # no finite slope at the stated value: counted as a zero moment is, no raise
+    ref.untie(row)
+    ref.set_values({"vars.m": 0.0})
+    ref.tie(row, expression="sqrt(m)")
+    assert count("vars.m").k == 0
 
 
 def test_a_counted_singular_value_near_the_floor_is_said():
