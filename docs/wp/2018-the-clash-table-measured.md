@@ -56,9 +56,14 @@ measuring, and drop a pair one of these changes dissolved, saying why.
     limit. It keeps the rule and stops the false "no", and it raises no finding.
   - (d) Nothing.
 
-  *Lean, not settled:* (b), with (c) where the split is not unique. Under (a) or (b)
-  `profile_interval` must take the side from the finding's limit, since the sign of the residual
-  cosine can point the other way. PR #2268 edits `bound_findings`, so this follows it.
+  *Settled by Claude, 2026-12-23, and not ruled by Yue:* (b), with (c) where the split is not
+  unique. Yue had said that day "resolve anything you're sure of, and bring any real decisions to me
+  as full briefs". *Grounds:* WP-1434's rule stands, that the test asks whether the limit carried
+  load. The reporter's (a) would amend that rule, and (b) answers its question correctly. *To
+  build, after PR #2268, which edits `bound_findings`:* solve the bounds' and the rows'
+  multipliers together and read the bound's own. Report `at_bound=None` where more limits meet than
+  there are columns. `profile_interval` takes the side from the finding's limit, since the sign of
+  the residual cosine can point the other way. Issue #2507 stays open until it is built.
 
 - **From WP-2002 (2026-10-21, 5th session, PR #1085).** The closing stage meets every per-stage action, measured by WP-2002's test lanes. `AIR_SCATTER_UNDECLARED` scores lower under it only because its fixture is drawn at the 2 % windows (redrawn at 1e-3, every claim holds). The stopped-early `BOUND_HIT` case and the interval's short-of-minimum case no longer occur, since the closing stage carries the fit to its minimum. `HOLD_BLOCKED_PLAN`, `STAGE_PATH_UNKNOWN` and `HIGH_CORRELATION` name the closing stage. A per-stage finding repeated on the same paths is now reported once, the latest (`refine._run_plan`). Under TRF the closing stage stops CPD brucite where one S_HKL esd collapses (t = -268), LM unaffected.
 - **From WP-2002 (2026-10-21, PR #1085).** C20 measured: the Suortti roughness seed, 0.3 against 0, leaves Biso, the scale and b within 2.7e-3 of an esd on five lab patterns from three laboratories (`tests/test_seed_invariance.py`), but Pitschke's c under the same literal is not invariant (zincite lands in the turned-over regime from 0). C18 measured in part: the absent-phase hold flips between `intermediate_ftol` 1e-6 and 1e-9 on cpd-1a with zircon declared, under LM (`docs/wp/2002-batch/waiting.md` § B7). Polish both orderings to a fixed point from one common start: LaB6's polish fixed points are not unique.
