@@ -276,7 +276,8 @@ def _refuse_empty_columns(model, values: dict, phase: int, nuisance: str) -> Non
     satellite or a λ/n-only reflection keeps its own message.  The test is the
     one :func:`omega_lines` drops on: a column is empty where no line both
     reaches the reflection and carries a nonzero factor, the factor being the
-    line's intensity over the reference (the held |F|² on the solved phase,
+    line's intensity over the reference (the held |F|² on the solved phase, its
+    own where f′ differs between lines (WP-2416),
     line 0's intensity on a ``"pawley"`` nuisance phase) and 0 where the
     reference is not > 0.  The held atoms decide it, not the group: an atom on
     a special position, or at a coordinate adding a pseudo-translation (y = ¼
@@ -291,15 +292,15 @@ def _refuse_empty_columns(model, values: dict, phase: int, nuisance: str) -> Non
         peaks = model.phase_peaks(j, values)
         if j == phase:
             cell = _cell(values, j)
-            ref = np.asarray(model._total_f2(j, d_spacings(cp.reflections.index, *cell),
-                                             values, cell), dtype=np.float64)
+            refs = [np.asarray(f2, dtype=np.float64) for f2 in model._line_f2(
+                j, d_spacings(cp.reflections.index, *cell), values, cell)]
         else:
-            ref = np.asarray(peaks[0][3], dtype=np.float64)
-        carried = np.zeros(len(ref), dtype=bool)
-        for il, p in enumerate(peaks):
-            carried |= ((np.asarray(p[3], dtype=np.float64) != 0.0)
+            refs = [np.asarray(peaks[0][3], dtype=np.float64)] * len(peaks)
+        carried = np.zeros(len(cp.reflections), dtype=bool)
+        for il, (p, ref) in enumerate(zip(peaks, refs, strict=True)):
+            carried |= ((np.asarray(p[3], dtype=np.float64) != 0.0) & (ref > 0)
                         & (cp.win[il, :, 1] > cp.win[il, :, 0]))
-        rows = np.flatnonzero(_in_range(cp) & ~(carried & (ref > 0)))
+        rows = np.flatnonzero(_in_range(cp) & ~carried)
         if not rows.size:
             continue
         fix = (f"compile blind_structure(structure, {phase}, {nuisance!r}) and build "
