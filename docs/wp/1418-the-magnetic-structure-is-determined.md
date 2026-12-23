@@ -1257,6 +1257,15 @@ no magnetic model declared.
 
 ## Handover log
 
+### 2026-12-23 — round 7 on #1725: an untested position is not called unmagnetised, and the position interval's refit moves (PR #1725)
+
+`solve_magnetic` no longer says a result looks like an unmagnetised pattern when a mixed position
+was not tested. Merging main brought in #2511's Jacobian column for a moment variable set by a
+formula. The position interval is refitted through such formulas, so until then its refits barely
+moved. On the on-axis Fe/Cr test fixture the interval's upper end goes from 1.005 to 1.012 μ_B, and
+its "fit is at its minimum" flag now reads false: the profile finds χ² 0.29 below the fit, on
+Linux. No support verdict moved, because the zero-moment refit uses plain ties.
+
 ### 2026-12-23 — a plan that frees a moment's variable is not told its moment is held, and a decimal k has one reading (PR #2543, issues #2510 and #1851)
 
 A user who ties a moment to a named variable and refines the variable is no longer warned that
