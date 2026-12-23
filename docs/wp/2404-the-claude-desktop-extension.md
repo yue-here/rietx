@@ -242,7 +242,10 @@ not answer in time has its own error code, `NO_ANSWER`.
 *Measured.* `tests/test_gui_addon.py`: each tool on a served window, each failure's message, and
 the built file driven from a look to an accepted proposal in both protocol revisions.
 `mcpb validate` 2.1.2 passes the manifest. The person's own clicks (Run plan, the Agent tab, Accept)
-were made in a headless browser. @@GATES@@
+were made in a headless browser. Fast suite on the
+tree merged with main: 21 321 passed, 603 skipped, 36 expected failures (`[dev]`, macOS arm64,
+Python 3.12). CI's lint steps pass, Vale with 0 errors. `tests.reader_output` was not run, since no
+printout changed.
 
 *Review.* `/code-review high` gave eleven findings, all fixed. The ones a person would have met: an
 edit quoting a shortened number wrote a wrong value, a proposal was refused after the person changed
