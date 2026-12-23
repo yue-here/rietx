@@ -352,6 +352,21 @@ reading defaults.
 
 ## Handover log
 
+- **2026-12-23 (3rd session)** — `MODE_ATOL`'s gap depends on the machine, and its audit row now says so.
+  The slow test of PR #2554 failed on one GitHub runner (run 51400876094: 3.1e-12 against its bar of
+  1e-12) and passed on the same base in run 51370918250.
+  *Cause*: an irrep of dimension over 1 has a gauge the linear-algebra library picks, and the gauge
+  sets how long each kept projector column is. `basis_vectors` divides by that length, so the
+  orthonormality residual is round-off over it. In planted gauges it is 6e-15 to 5e-10 for a column
+  of 4e-2 to 4e-7, and the product of the two stays under 2e-15. The runner's own column was not seen.
+  *Done*: the test holds that product to 1e-12, and a second test plants the short column. The bar
+  for irreps of dimension 1 is unchanged. No value and no tier moved.
+  *Measured* (win32, Python 3.12, `[dev]`): the sweep over 23 groups in eight random gauges has a
+  product of at most 6.7e-15; `ISOTROPY_ATOL`'s algebraic uses stay under 5e-15 in all of them.
+  *For Mike*: a gauge whose kept column is near 1e-7 or shorter makes `basis_vectors` refuse a correct
+  irrep ("this is a bug, not a tolerance"): planted at 4e-8, four of five did. No library has been
+  seen to pick one. Orthogonalising a second time, or taking the longest column left, would remove
+  the dependence with the cut as it is. Whether tier 1 stands until then is his too.
 - **2026-12-23 (2nd session)** — PR #2554. Seven of the small
   numbers in the magnetic and symmetry-mode code now each have a test that shows what the number
   separates, and by how much. Six more were expected to be as safe, and the measurement says
