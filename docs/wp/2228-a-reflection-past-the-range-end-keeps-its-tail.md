@@ -218,7 +218,7 @@ and the carried Pawley chain within 0.1 esd of its closing-stage answer.
   exact zeros on such a peak. The ridge's width is `_off_data_ridge_width`, one function for both
   modes. The place is recorded per node (`ReflectionState.off_data_positions`), because the
   node's own values cannot give it back. `replay`, a checkout, `predict`, the report and the
-  GUI's preview read it. `_off_data_diagnostics` writes both messages.
+  GUI's preview read it. `_off_data_words` writes both messages.
 
   *One step past the prototype.* The prototype froze only the drawn angle, and the peak's width
   still followed the cell through d and θ. Here both are frozen, so no cell column is left. The

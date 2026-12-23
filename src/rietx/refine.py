@@ -14168,8 +14168,10 @@ def _pawley_off_data_diagnostics(model: CompiledModel, structure: Structure,
         members = pb.column_members(gi)
         peaks.setdefault(members[0][0], []).append(
             (_pawley_label(pb, model, structure, gi), members[0][1], len(members)))
-    return _off_data_diagnostics("PAWLEY_OFF_DATA_RIDGED", model, structure,
-                                 values, peaks)
+    return [Diagnostic(level="info", code="PAWLEY_OFF_DATA_RIDGED", where=where,
+                       message=message, suggestion=suggestion)
+            for where, message, suggestion
+            in _off_data_words(model, structure, values, peaks)]
 
 
 def _lebail_off_data_diagnostics(model: CompiledModel, structure: Structure,
@@ -14194,29 +14196,29 @@ def _lebail_off_data_diagnostics(model: CompiledModel, structure: Structure,
                 (f"{structure.phases[ip].name} "
                  f"{reflection_label(cp.reflections.hklm[k])}", int(k), 1))
         at += n
-    return _off_data_diagnostics("LEBAIL_OFF_DATA_RIDGED", model, structure,
-                                 values, peaks)
+    return [Diagnostic(level="info", code="LEBAIL_OFF_DATA_RIDGED", where=where,
+                       message=message, suggestion=suggestion)
+            for where, message, suggestion
+            in _off_data_words(model, structure, values, peaks)]
 
 
-#: how many peaks an off-data message names in words; ``where`` names them all
-_OFF_DATA_NAMED = 3
+def _off_data_words(model: CompiledModel, structure: Structure,
+                    values: dict[str, float],
+                    peaks: dict[int, list[tuple[str, int, int]]]
+                    ) -> list[tuple[list[str], str, str]]:
+    """``(where, message, suggestion)`` per phase: which peaks are centred
+    past which end, and where the range could end to leave their tails out
+    (WP-2228).
 
-
-def _off_data_diagnostics(code: str, model: CompiledModel, structure: Structure,
-                          values: dict[str, float],
-                          peaks: dict[int, list[tuple[str, int, int]]]
-                          ) -> list[Diagnostic]:
-    """One info per phase: which peaks are centred past which end, and where
-    the range could end to leave their tails out (WP-2228).
-
-    ``peaks`` holds, per phase, ``(label, row, reflections)``.  The maintainer,
+    ``peaks`` holds, per phase, ``(label, row, reflections)``.  The message
+    names the nearest three and ``where`` all of them.  The maintainer,
     2026-12-23: "the real judgment should be whether to use the data at all or
     to cut it."  That judgment is the caller's, so the message gives both
-    numbers it needs, where the peak is centred and where its tail
-    stops (:func:`~rietx.model.forward.peak_reach`, the half-width holding
-    98 % of the area), and recommends neither.  The angle leaves out the peaks
-    this message names.  A new end can fall just short of another peak, which
-    the next fit then names.
+    numbers it needs, where the peak is centred and where its tail stops
+    (:func:`~rietx.model.forward.peak_reach`, the half-width holding 98 % of
+    the area), and recommends neither.  The angle leaves out the peaks this
+    message names.  A new end can fall just short of another peak, which the
+    next fit then names.
     """
     reach = peak_reach(model, values)
     lo, hi = float(model.tt_min), float(model.tt_max)
@@ -14246,9 +14248,9 @@ def _off_data_diagnostics(code: str, model: CompiledModel, structure: Structure,
                    else f"below the start of the fitted data at {lo:.2f}°")
             if tails:
                 tails.sort()
-                shown = [f"{hkl} at {c:.2f}°" for _, hkl, c in tails[:_OFF_DATA_NAMED]]
-                if len(tails) > _OFF_DATA_NAMED:
-                    shown.append(f"{len(tails) - _OFF_DATA_NAMED} more")
+                shown = [f"{hkl} at {c:.2f}°" for _, hkl, c in tails[:3]]
+                if len(tails) > 3:
+                    shown.append(f"{len(tails) - 3} more")
                 shown = " and ".join([", ".join(shown[:-1]), shown[-1]]
                                      if len(shown) > 1 else shown)
                 one = len(tails) == 1
@@ -14273,9 +14275,8 @@ def _off_data_diagnostics(code: str, model: CompiledModel, structure: Structure,
                     "than their tails reach, so the restraint sets their "
                     "intensities.")
         suggestion.append("Do not export or use the named intensities.")
-        out.append(Diagnostic(
-            level="info", code=code, where=[label for label, _k, _n in entries],
-            message=" ".join(message), suggestion=" ".join(suggestion)))
+        out.append(([label for label, _k, _n in entries],
+                    " ".join(message), " ".join(suggestion)))
     return out
 
 
