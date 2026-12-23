@@ -7431,6 +7431,29 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.model.profiles.caglioti.SCHERRER_K", "constant", tier=2, value=0.9,
         evidence=("Scherrer (1918); Langford & Wilson (1978) J. Appl. Cryst. 11, 102 (0.89 sphere "
                   "FWHM; docstring; not checked)")),
+    Row("rietx.model.profiles.caglioti._GAUSS_TANGENT_FLOOR", "constant", tier=3, value=0.001,
+        evidence=("WP-2317: gaussian_tangent_variance reads the slope of Gamma_G = "
+                  "sqrt(Gamma_G^2) at no less than this times the phase's largest Gamma_G^2 "
+                  "over its drawn reflections, floored at _MIN_GAMMA_G2, so a reflection on "
+                  "the width floor keeps a column the constrained step can follow. It moves "
+                  "a fit's path and never its chi2 at fixed parameters. Development data, "
+                  "macOS arm64, 2026-12-23. Lower edge: 1e-4 leaves CPD cpd-1d stopped at "
+                  "slow_descent, 0.083 joint esd^2 above the rest; 3e-4, 1e-3, 3e-3, 1e-2, "
+                  "3e-2 and 1e-1 reach one chi2 there to 3e-7 relative. Upper edge: 1e-1 ends "
+                  "Si 640c 1.9 joint esd^2 higher (V 0.75 esd), and 1e-4 to 3e-2 end it at "
+                  "main's chi2; a perturbed acridine start ends 0.63 higher at 1e-1, 0.08 at "
+                  "3e-2 and 0.02 at 1e-2. Corundum with reflections 20 deg past the data is cured at "
+                  "1e-4 to 3e-2. Main against 1e-3 over 351 distinct test fits: 25 end "
+                  "lower by over 0.01 joint esd^2 and 6 higher, 0.07 at most, two flat-pattern "
+                  "fits left out. Where it fails: CPD brucite sits in a valley no value "
+                  "reaches the end of (chi2 2.39252 at 1e-3, 2.39210 at 3e-2, 2.39109 at 1e-1, "
+                  "main 2.39267), and an esd resting on the floor is the floor's number, "
+                  "which least_squares._gauss_floor_columns leaves absent. A fixed floor in "
+                  "deg^2 is wrong: at 1e-5, a whole synchrotron Gamma_G^2, Si 640c ends 1.4 "
+                  "joint esd^2 higher. Held-out family: none measured"),
+        grounds=("A numerical setting in a derivative no refiner has a view on; rietx's own "
+                 "value, inside the window measured on lab and synchrotron data. The "
+                 "maintainer ruled the rule built, one chosen number included, 2026-12-23.")),
     Row("rietx.model.profiles.caglioti._MIN_GAMMA_G2", "constant", tier=3, value=1e-08,
         evidence=("Gaussian-variance floor (WP-2002, 2026-10-21, tests/test_gaussian_width_floor.py): "
                   "max |dy|/sigma at fixed parameters 0 on SRM 660c, FAP and NAC and 4.8e-9 on cpd-1a; "
@@ -7992,7 +8015,8 @@ ROWS: tuple[Row, ...] = (
                   "f = 0.1, 0.01 and 0.001, a share of 0.67, 0.95 and 0.99; dof.3 reads 0.951, "
                   "0.925 and 0.920 (0.11, 0.15, 0.15). The share read at 0.1 is the lowest of "
                   "the three, and every f gives the same absent and kept esds. The maintainer's "
-                  "ruling states its line at the tenfold lowering. WP-2317 R11")),
+                  "ruling states its line at the tenfold lowering. WP-2317 R11. Second use: "
+                  "_gauss_floor_columns lowers the Gaussian width tangent's floor by it")),
     Row("rietx.optimize.least_squares._FACE_TEST_MOVE", "constant", tier=3, value=0.05,
         evidence=("WP-2317 R11: the relative move of a Stephens column's esd, with the "
                   "tangent's floor lowered tenfold, past which STEPHENS_ESD_FACE_DEPENDENT "
@@ -8027,7 +8051,10 @@ ROWS: tuple[Row, ...] = (
                   "Development data, macOS arm64; two families (brucite, the user's data), "
                   "Stephens being a rare feature. Where it fails: an esd 45 % set by the floor "
                   "keeps its number, 55 % set has none, and nothing in the data marks the "
-                  "difference"),
+                  "difference. Second use (WP-2317, 2026-12-23): the Gaussian width columns "
+                  "under _GAUSS_TANGENT_FLOOR. On the CPD mixtures and brucite each such esd "
+                  "read a ratio of 0.13-0.21 or within 0.98-1.02, so any line between gives "
+                  "the same split; no Gaussian esd was seen part set"),
         grounds=("A reporting line no program has a view on (no program holds the cone, "
                  "docs/practice.md). The maintainer ruled option (c) of the R11 handover "
                  "brief (PR #2031) on 2026-12-05, which reads \"withhold an S esd once the "

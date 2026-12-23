@@ -10899,7 +10899,8 @@ def _constraint_diagnostics(stage_name: str, outcome) -> list[Diagnostic]:
     if any(label.startswith("instrument.profile (") for label in bare):
         suggestion += (" At some reflection the data asked for no Gaussian "
                        "width (the Γ_G² floor, 1e-8 deg²), so U, V, W and the "
-                       "phase's Gaussian size and strain describe that floor.")
+                       "phase's Gaussian size and strain describe that floor. "
+                       "One whose esd rests on that floor carries none.")
     return [Diagnostic(
         level="info", code="CONSTRAINT_ACTIVE",
         message=(f"The bounded-LM driver held {n} step(s) on a linear "

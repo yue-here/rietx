@@ -92,8 +92,9 @@ _MIN_GAMMA_G2 = 1e-8  # deg²; keeps Γ_G real when U,V,W make the quadratic dip
 #: width takes its derivative at this value (:func:`gaussian_tangent_variance`).
 #: Γ_G = √Γ_G² has a corner at its floor, and the slope there, 1/(2√ε) = 5000,
 #: holds for only 1e-8 deg² around the point.  Measured, not derived (WP-2317).
-#: *(Chosen: WP-2317, 2026-12-23 — 1e-3, inside the window that cures the four
-#: stalled acceptance fits.)*
+#: 1e-4 leaves the CPD mixture cpd-1d stalled and 1e-1 ends the Si 640c fit
+#: 1.9 joint esd² higher; 3e-4 to 3e-2 do neither.
+#: *(Chosen: WP-2317, 2026-12-23 — 1e-3, inside that window.)*
 _GAUSS_TANGENT_FLOOR = 1e-3
 
 #: the multiplier on that floor, 1 except inside the one Jacobian
