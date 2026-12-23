@@ -28,9 +28,9 @@ from scipy.signal import find_peaks, peak_prominences, peak_widths
 
 from ..schemas.pattern import TOF_NOT_EVALUATED
 from ..schemas.results import RefinementResult, require_two_theta_grid
+from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
 from .background import assess_background
 from .schemas import (
-    BACKGROUND_ABSORPTION_NOTABLE,
     LEBAIL_GAP_CYCLES,
     OFF_REGION_CHI2_RED_HIGH,
     OFF_REGION_DW_LOW,
@@ -267,7 +267,7 @@ def too_flexible(bg: BackgroundEvidence) -> bool:
     either way, so it cannot fire.
     """
     return (bg.worst_absorption is not None
-            and bg.worst_absorption >= BACKGROUND_ABSORPTION_NOTABLE)
+            and bg.worst_absorption >= BACKGROUND_ABSORPTION_GUARD)
 
 
 def too_stiff(bg: BackgroundEvidence) -> bool:

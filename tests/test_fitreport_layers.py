@@ -974,10 +974,9 @@ def test_texture_crosstalk_cap_is_pinned_directly():
     rather than manufactured: the detection cannot outrank the impurity
     action that likely feeds it, the mechanism is stated in both the action
     and the analysis, and the evidence itself is preserved untouched."""
-    from rietx.report import cap_texture_crosstalk
+    from rietx.report import _stamped, cap_texture_crosstalk
     from rietx.report.layer2 import IMPURITY_SIGMA
     from rietx.report.schemas import (
-        TEXTURE_IMPURITY_MARGIN,
         SuggestedAction,
         TextureAnalysis,
         UnmatchedPeak,
@@ -998,8 +997,10 @@ def test_texture_crosstalk_cap_is_pinned_directly():
     out = cap_texture_crosstalk(actions, [tex], unmatched)
     po = next(a for a in out if a.kind == "refine_preferred_orientation")
     imp = next(a for a in out if a.kind == "add_impurity_phase")
-    assert po.confidence == pytest.approx(
-        imp.confidence - TEXTURE_IMPURITY_MARGIN)
+    assert po.confidence == imp.confidence == 0.4
+    # the tie is broken by the order they were emitted in, the impurity first
+    assert [a.kind for a in _stamped(out)] == [
+        "add_impurity_phase", "refine_preferred_orientation"]
     assert po.alternatives[0] == "add_impurity_phase"
     assert "manufacture" in po.rationale
     assert tex.caveat and "manufacture" in tex.caveat

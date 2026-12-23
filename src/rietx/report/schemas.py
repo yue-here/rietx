@@ -30,7 +30,6 @@ from ..schemas.results import (
     SoftMode,
 )
 from ..schemas.structure import Phase
-from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
 
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
@@ -178,12 +177,6 @@ SHIFT_TICK_PROXIMITY_FWHM = 1.0
 #: the position-error evidence — deliberately below the reindex action's 0.4,
 #: because on that evidence the phase is the less likely explanation.
 IMPURITY_SHIFT_CAP = 0.3
-#: how far below a coexisting ``add_impurity_phase`` call the texture action is
-#: capped: an un-modelled foreign peak leaks into the per-reflection extraction
-#: and can manufacture the texture signature (measured: a pure impurity
-#: injection scored a phantom (1,0,1) axis at R²=0.66, outranking the impurity
-#: call at 0.40), so the detection must never outrank its likely cause.
-TEXTURE_IMPURITY_MARGIN = 0.05
 #: ``collect_better_data`` on a resolution-limited abstention (WP-1106).  A
 #: level, not a measurement: the abstention evidence cannot separate
 #: instrumental breadth (better data exists — finer optics, longer counting)
@@ -262,9 +255,9 @@ CONTENTS_MIN_SIGN_MINORITY = 0.25
 #: 0.02, and a converged clean fit reads 0.02 / 0.97 / 2.00 — so neither gate
 #: can fire on the other's failure and the clean control fires neither.
 #:
-#: ``BACKGROUND_ABSORPTION_NOTABLE`` is deliberately
-#: :data:`~rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD` itself rather
-#: than a second number: the report and the ``BACKGROUND_ABSORPTION``
+#: The flexible direction reads
+#: :data:`~rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD` itself: the
+#: report and the ``BACKGROUND_ABSORPTION``
 #: diagnostic describe one measurement, and a report recommending a stiffer
 #: background while the guard stays silent would be two verdicts on it.
 #:
@@ -279,7 +272,6 @@ CONTENTS_MIN_SIGN_MINORITY = 0.25
 #: gate from reading a weighting error as a background error.  Measured
 #: d: 0.18-0.44 across three under-flexible backgrounds against 1.99-2.04 on
 #: every converged control.
-BACKGROUND_ABSORPTION_NOTABLE = BACKGROUND_ABSORPTION_GUARD
 OFF_REGION_CHI2_RED_HIGH = 1.5
 OFF_REGION_DW_LOW = 1.0
 
@@ -538,8 +530,8 @@ class BackgroundEvidence(Base):
     (:class:`~rietx.schemas.results.Identifiability`).  Pairwise ρ cannot see
     it — measured ~0.2 per coefficient while the block absorbed ~46 %.  Every
     screened pair is reported, not just the ones over
-    :data:`BACKGROUND_ABSORPTION_NOTABLE`, because the number is the evidence
-    and the threshold is only where the comment starts.  ``None`` — never an
+    :data:`~rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD`, because the
+    number is the evidence and the threshold is only where the comment starts.  ``None`` — never an
     empty table, never a zero headline — whenever nothing was screened
     (WP-1465): the result carried no Jacobian-time measurement at all, or the
     answer stage had no target or no block to screen it against.  Le Bail and
