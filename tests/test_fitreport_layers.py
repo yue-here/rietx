@@ -445,8 +445,7 @@ def test_immature_fit_makes_layer1_abstain():
     assert report.abstained_reason
     assert "abstained" in report.summary
     # no *parameter-level* claims survive abstention
-    assert all(a.kind in ("add_impurity_phase", "reindex_or_recheck_cell")
-               for a in report.suggested_actions)
+    assert all(a.kind == "add_impurity_phase" for a in report.suggested_actions)
     assert report.trends == []
     # the model-free layer must still work — that is its whole point
     assert report.rwp > 0.2 and report.regions
@@ -840,13 +839,14 @@ def _doped(data, two_theta=29.35, height=900.0, width=0.06):
                           sigma=data.sigma)
 
 
-def test_wrong_cell_abstained_leads_with_reindex(truth):
+def test_wrong_cell_abstained_caps_the_impurity_and_names_the_cell(truth):
     """The WP-1054 headline state: a +0.4 % cell error abstains (correctly)
     and its displaced peaks read as 32 unmatched lines — before the WP the
     only surviving action was ``add_impurity_phase`` at 0.9, the phantom-phase
     invitation an on-haiku consumer quoted verbatim in WP-1053's pilot.  Now
-    the abstained branch leads with the position-family pointer and the
-    impurity call is capped, evidence intact on both."""
+    the impurity call is capped and names the cell first among its rivals,
+    with the calibration errors after it.  The separate re-index suggestion
+    that led the list is gone (WP-2004, #2456)."""
     from rietx.report.schemas import IMPURITY_SHIFT_CAP
 
     structure, ins, data = truth
@@ -861,48 +861,40 @@ def test_wrong_cell_abstained_leads_with_reindex(truth):
               if u.kind == "unmatched_obs" and u.height_over_sigma > 8.0]
     assert len(strong) >= 20, len(strong)
 
-    # the verdict layer: reindex tops the active set, carrying the whole
-    # position family — never a confident reindex singleton
-    active = [a for a in report.suggested_actions if a.active]
-    assert active and active[0].kind == "reindex_or_recheck_cell", (
-        [a.kind for a in active])
-    assert active[0].confidence <= 0.5, active[0]
-    assert set(active[0].alternatives) == {"refine_zero_shift",
-                                           "refine_sample_displacement",
-                                           "refine_sample_transparency"}
-    assert "have not chosen" in active[0].rationale
-    assert "lower bound" not in active[0].rationale     # #2456: it bounds nothing
-
+    # the verdict layer: no confident phantom phase, and the whole position
+    # family named beside it
+    assert "reindex_or_recheck_cell" not in [a.kind for a in report.suggested_actions]
     impurity = report.action("add_impurity_phase")
     assert impurity.confidence <= IMPURITY_SHIFT_CAP, impurity
-    assert impurity.alternatives[0] == "reindex_or_recheck_cell", impurity
+    assert impurity.alternatives == ["reindex_or_recheck_cell",
+                                     "refine_zero_shift",
+                                     "refine_sample_displacement",
+                                     "refine_sample_transparency"]
     assert f"all {len(strong)} unmatched" in impurity.rationale
     assert "re-check the cell" in impurity.rationale
 
     _plot_state(perturbed, ins, data, "wp1054_cell_wrong_abstained")
 
 
-def test_the_reindex_sentence_prints_no_fitted_offset(truth):
-    """#2456: an ill-conditioned region can fit a position of any size, and the
-    sentence quoted the largest as a lower bound.  One such region is planted,
-    at the reporter's 6.9e7 degrees: the count holds and the text does not move."""
-    from rietx.report.layer2 import reindex_action
+@pytest.mark.parametrize("factor", [1.001, 1.004])
+def test_widespread_far_offsets_are_numbers_and_not_a_suggestion(truth, factor):
+    """#2456: ``reindex_or_recheck_cell`` counted regions with an offset past
+    the validity radius, and fired on right cells (14 of 45 fits, against 5 of
+    10 with a wrong one).  The maintainer dropped it on 2026-12-23 (WP-2004).
 
+    What it counted stays a number: each region keeps its position
+    coefficient, esd and gate failures, on a fit whose cell is wrong."""
     structure, ins, data = truth
     perturbed = structure.model_copy(deep=True)
-    perturbed.phases[0].cell = rx.Cell.cubic(4.1568 * 1.004)
-    regions = [a.model_copy(deep=True)
-               for a in _report_for(perturbed, ins, data).attribution]
-    before = reindex_action(regions)
-    codes = {"gram_condition", "outside_validity_radius"}
-    bad = next(a for a in regions if codes <= {f.code for f in a.gate_failures})
-    next(c for c in bad.coefficients if c.kind == "position").value = 6.9e7
-
-    after = reindex_action(regions)
-    assert after.rationale == before.rationale
-    assert "misfitting region(s)" in after.rationale
-    assert "fitted peak offset beyond" in after.rationale
-    assert "\u00d7FWHM" not in after.rationale
+    perturbed.phases[0].cell = rx.Cell.cubic(4.1568 * factor)
+    report = _report_for(perturbed, ins, data)
+    far = [a for a in report.attribution
+           if any(f.code == "outside_validity_radius" for f in a.gate_failures)]
+    assert len(far) >= 3, len(far)
+    for a in far:
+        position = next(c for c in a.coefficients if c.kind == "position")
+        assert position.stderr > 0 and abs(position.value) > 0
+    assert "reindex_or_recheck_cell" not in [a.kind for a in report.suggested_actions]
 
 
 def test_abstained_branch_actions_carry_execution_too(truth):
@@ -919,7 +911,7 @@ def test_abstained_branch_actions_carry_execution_too(truth):
         assert action.execution == RECIPES[action.kind].how, action.kind
 
 
-def test_broad_peak_lobes_cap_impurity_without_reindex():
+def test_broad_peak_lobes_cap_impurity():
     """The broad-peak variant: residual lobes of 0.66°-wide peaks under a
     0.05° zero error read as unmatched (the 0.08° matching tolerance is tiny
     against the peak), and pre-WP-1054 they bought ``add_impurity_phase`` at
@@ -930,10 +922,9 @@ def test_broad_peak_lobes_cap_impurity_without_reindex():
     for such a row.  The rows stay listed.  Layer 2's older guard stays
     measured on the same rows with the flank evidence taken off: they sit
     within a fraction of a FWHM of a calculated position, so the call is
-    capped, and *no* reindex pointer is emitted, because the validity
-    failures here are saturated-fit artefacts (4 of 12 misfitting regions,
-    below the widespread-failure fraction; the true shift is inside the
-    validity radius of these broad peaks)."""
+    capped.  The validity failures here are saturated-fit artefacts (4 of 12
+    misfitting regions; the true shift is inside the validity radius of these
+    broad peaks)."""
     from rietx.report.layer2 import layer0_actions
     from rietx.report.schemas import IMPURITY_SHIFT_CAP
 
@@ -949,7 +940,6 @@ def test_broad_peak_lobes_cap_impurity_without_reindex():
     assert all(u.flank.on_flank for u in strong), strong
     kinds = [a.kind for a in report.suggested_actions]
     assert "add_impurity_phase" not in kinds, kinds
-    assert "reindex_or_recheck_cell" not in kinds, kinds
 
     unmeasured = [u.model_copy(update={"flank": None}) for u in report.unmatched]
     ticks = [t for v in _result_for(structure, perturbed, data)[0].ticks.values()
@@ -1046,7 +1036,7 @@ def test_double_injection_keeps_the_impurity_call(truth):
     widespread (10 of 14 misfitting regions beyond the radius), yet the
     foreign line pairs with nothing — nearest missing calculated line 1.18°
     away, outside the 1.0° pairing window — so the impurity call keeps its
-    full strength beside the reindex pointer instead of drowning in it."""
+    full strength, with the cell named as its rival."""
     structure, ins, data = truth
     perturbed = ins.model_copy(deep=True)
     perturbed.zero_shift.value = 0.05
@@ -1058,8 +1048,8 @@ def test_double_injection_keeps_the_impurity_call(truth):
     impurity = report.action("add_impurity_phase")
     assert impurity.confidence == pytest.approx(0.4, abs=1e-6), impurity
     assert "29.34" in impurity.rationale     # the genuine line, named
+    assert impurity.alternatives == ["reindex_or_recheck_cell"]
     kinds = [a.kind for a in report.suggested_actions]
-    assert "reindex_or_recheck_cell" in kinds
     # no manufactured texture arises to cap: the WP-1112 windows cut the
     # extraction leak at its root (the test above measures it)
     assert "refine_preferred_orientation" not in kinds
@@ -1220,8 +1210,8 @@ def test_wrong_cell_abstentions_classify_as_model_error(truth):
     — which is why gram dominance alone cannot separate the flavours — and
     classifies "immature" on the Rwp arm (0.72); a milder +0.1 % state
     (Rwp 0.33) abstains via the explained-fraction clause with widespread
-    validity failures and defers to the position family: "unreadable", the
-    reindex pointer leading, no resolution wording."""
+    validity failures and defers to the position family: "unreadable", with
+    no resolution wording."""
     structure, ins, data = truth
 
     p = structure.model_copy(deep=True)
@@ -1234,8 +1224,6 @@ def test_wrong_cell_abstentions_classify_as_model_error(truth):
     report2 = _report_for(p2, ins, data)
     assert report2.abstained_kind == "unreadable"
     assert "resolution-limited" not in (report2.abstained_reason or "")
-    assert any(a.kind == "reindex_or_recheck_cell"
-               for a in report2.suggested_actions)
 
 
 # ----------------------------------------------------------------------
@@ -1557,8 +1545,8 @@ _OFFSETS = ["refine_capillary_offset_along_beam",
 ])
 def test_wrong_cell_alternatives_belong_to_the_geometry(truth, kind, radius,
                                                         rivals):
-    """The re-index action and the capped impurity call list the calibration
-    errors a wrong cell could be mistaken for.  Before WP-2004 both named
+    """The capped impurity call lists the cell and the calibration errors a
+    wrong cell could be mistaken for.  Before WP-2004 it named
     ``refine_sample_displacement`` on every geometry, though the table
     force-fixes it outside ``bragg_brentano``.
 
@@ -1588,7 +1576,6 @@ def test_wrong_cell_alternatives_belong_to_the_geometry(truth, kind, radius,
                              geometry=kind)
     for actions in (report.suggested_actions, mature):
         by_kind = {a.kind: a for a in actions}
-        assert by_kind["reindex_or_recheck_cell"].alternatives == expected
         assert by_kind["add_impurity_phase"].alternatives == [
             "reindex_or_recheck_cell", *expected]
 

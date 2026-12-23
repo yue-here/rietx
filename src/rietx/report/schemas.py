@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.25"
+THRESHOLDS_VERSION = "1.27"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -140,7 +140,7 @@ STRAIN_MAX_GRAM_CONDITION = 1e3
 #: Abstained-branch honesty (WP-1054) — all four measured on the LaB₆ misfit-
 #: injection fixtures (tests/test_fitreport_layers.py), 2026-08-12.
 #:
-#: ``reindex_or_recheck_cell`` is emitted when at least
+#: Position failures are called *widespread* when at least
 #: ``REINDEX_MIN_FAR_FRACTION`` of the *misfitting* regions (with an absolute
 #: floor of ``REINDEX_MIN_FAR_REGIONS``) fail the validity radius — the
 #: position failure must be *widespread*, which is what separates a wrong
@@ -153,7 +153,10 @@ STRAIN_MAX_GRAM_CONDITION = 1e3
 #: 0.60 on a mature broad-peak gross zero (Rwp 0.14 — the old ``rwp > 0.2``
 #: arm missed it), 0.71 on a gross zero beside a real impurity, against 0.33
 #: on the artefact state and 0.00 on every control (all 2026-08-12, the LaB₆
-#: misfit-injection fixtures).
+#: misfit-injection fixtures).  Read by ``layer1.abstention_flavour`` alone:
+#: the ``reindex_or_recheck_cell`` suggestion they also gated is gone, since it
+#: fired on 14 of 45 fits with a right cell and on 5 of 10 with a wrong one
+#: (ruled by the maintainer 2026-12-23, WP-2004).
 REINDEX_MIN_FAR_FRACTION = 0.5
 REINDEX_MIN_FAR_REGIONS = 3
 #: A strong unmatched observed peak with an ``unmatched_calc`` partner within
@@ -169,8 +172,9 @@ SHIFT_PAIR_WINDOW_DEG = 1.0
 #: from their tick on broad data; a genuine impurity at 12–14 FWHM.
 SHIFT_TICK_PROXIMITY_FWHM = 1.0
 #: ``add_impurity_phase`` confidence when *every* strong unmatched peak matches
-#: the position-error evidence — deliberately below the reindex action's 0.4,
-#: because on that evidence the phase is the less likely explanation.
+#: the position-error evidence — below every impurity call that rests on a
+#: foreign peak (0.4 up), because on that evidence the phase is the less likely
+#: explanation.
 IMPURITY_SHIFT_CAP = 0.3
 #: ``collect_better_data`` on a resolution-limited abstention (WP-1106).  A
 #: level, not a measurement: the abstention evidence cannot separate
@@ -207,8 +211,8 @@ LEBAIL_GAP_TOL = 1e-3
 #: Resolution-limited abstention flavour (WP-1057) — classification of an
 #: abstention *already decided* by the maturity gate; nothing here moves any
 #: threshold that decides one.  The classifier defers to the position-family
-#: evidence first: when validity failures are widespread (the same counts the
-#: reindex action fires on, ``REINDEX_MIN_FAR_*``), the abstention reads as
+#: evidence first: when validity failures are widespread
+#: (``REINDEX_MIN_FAR_*``), the abstention reads as
 #: model error however collinear the rest — necessary, because a wrong cell
 #: fails the Gram gate widely too (measured: the +0.4 % cell state fails gram
 #: in 8 of its 10 failing regions).  Past that, resolution-limited requires
@@ -245,9 +249,9 @@ CONTENTS_MIN_REGIONS = 4
 CONTENTS_MIN_SIGN_MINORITY = 0.25
 
 #: Background evidence (WP-1055) — the comment thresholds of
-#: :class:`BackgroundEvidence`.  They decide where an action may be emitted,
-#: and where a time-of-flight bank's *summary* starts talking (a scan's says
-#: nothing of them since WP-2004); the section publishes every
+#: :class:`BackgroundEvidence`.  They decide where a time-of-flight bank's
+#: *summary* starts talking (since WP-2004 a scan's says nothing of them, and
+#: no action reads them); the section publishes every
 #: number either way, because a threshold here is context and not a
 #: publish/withhold switch.  The two failure modes are measurably orthogonal
 #: (LaB₆ fixtures, `tests/test_background_auto.py`, 2026-08-12): a 1°-knot
@@ -609,7 +613,8 @@ class BackgroundEvidence(Base):
     makes that remainder explicit and ``off_region_durbin_watson`` says whether
     it is systematic: d ≈ 2 is uncorrelated noise, d ≪ 2 is a run of same-sign
     residuals — the background shape fighting the data (Hill & Flack, 1987,
-    J. Appl. Cryst. 20, 356).  It is pooled over the *contiguous* runs of
+    J. Appl. Cryst. 20, 356).  Line tails broader than the drawn profile give
+    the same numbers, so no action reads them (WP-2004).  It is pooled over the *contiguous* runs of
     off-region channels, never across the peak regions cut out between them: a
     difference taken over a gap is not a serial difference.
 
@@ -1941,9 +1946,9 @@ class FitReport(Base):
     #: readable in aggregate (Rwp, the Le Bail gap) and not attributable per
     #: kind — **not** evidence the model is wrong, and often a legitimate
     #: stopping point on broad data; ``"unreadable"`` — real misfit the local
-    #: gates refuse to read, including widespread validity failure (the
-    #: position-family evidence the reindex action carries).  None whenever
-    #: Layer 1 spoke.
+    #: gates refuse to read, including widespread validity failure, which a
+    #: wrong cell and a gross zero or displacement error both give.  None
+    #: whenever Layer 1 spoke.
     abstained_kind: AbstentionKind | None = None
 
     # -- Layer 2

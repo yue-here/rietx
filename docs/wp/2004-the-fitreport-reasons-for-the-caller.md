@@ -1,6 +1,6 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: 🔄 2026-12-23 — three briefs are with the maintainer (the Layer-1 gates, two misfiring suggestions, the agent round); 17 constants wait for a measurement or a fix (`2004-batch/rows.json` says which)
+Milestone: generality · Status: 🔄 2026-12-23 — the three briefs are answered; two suggestions are gone and the nine gates stay; the twelve limits behind sentences become numbers next, and 17 constants wait for a measurement or a fix (`2004-batch/rows.json` says which)
 Track: The audits
 Depends on: 2002, 2003
 Priority: P2 2026-12-20 — the inventory is in `2004-batch/`; the tiering and the batch to the maintainer are next, and the version bump waits on this WP's own demotions
@@ -99,6 +99,7 @@ open under the same track; neither tiers a gate.
   firing of the count rule, and it is evidence for class G of this WP's batch
   (`REINDEX_MIN_FAR_FRACTION`, `REINDEX_MIN_FAR_REGIONS`), which goes to the maintainer. PR #2455
   (open) edits the same function's `alternatives`, so build on it.
+  *Superseded 2026-12-23:* the maintainer dropped the suggestion itself ("Drop both").
 
 - **2026-12-19, from [2392](2392-approval-and-auto-modes.md) (an agent trial): three places the
   report slowed an agent.** The summary says "81 observed peak(s) match no reflection", and most
@@ -246,10 +247,17 @@ open under the same track; neither tiers a gate.
       sees without it.
 - [ ] Tier each row per part; for the three quoted screens, open the paper and record
       whether it sets the band or the band is ours.
-- [ ] Register and run the `eval_report_agent` round for the contested demotions
-      (`tests/eval_report_agent/PROTOCOL.md` § Episode validity: expected answers checked
-      against the data first), after the maintainer approves the spend. Where agents do
-      worse, rework the number's explanation and run once more; the demotion is not held.
+- [x] Register and run the `eval_report_agent` round for the contested demotions: waived by the
+      maintainer on 2026-12-23 ("3, skip it").
+- [ ] The twelve limits behind sentences (`CONTENTS_*`, `LEBAIL_GAP_NOTABLE`, the exchange pair,
+      `RIVAL_DECISIVE_MIN_CHI2_RATIO`, `RESOLUTION_LIMITED_*`, `COLLECT_DATA_CONFIDENCE`) become
+      numbers, and `HIGH_CORRELATION` becomes `info` (its brief's option (a), `2005-batch/rulings.md`).
+- [x] The suggestions `reindex_or_recheck_cell` and `increase_background_flexibility` are gone
+      ("Drop both", 2026-12-23), and the nine Layer-1 limits are dated ("Stay silent").
+- [ ] An impurity suggested on noise: a hump under a stiff background raises the residual, noise on it
+      clears the 5σ peak floor in 146 places, and `add_impurity_phase` reads 0.90 on a specimen with no
+      impurity (`test_stiff_background_reports_the_misfit_between_the_peaks`). Fix the peak floor's
+      baseline.
 - [ ] The clash table: gates that read the same misfit, the background screen against the
       Layer-0 peak-cluster regions (WP-1055), abstention against maturity.
 - [ ] The batch to the maintainer, each brief opening with its stakes line (the record
@@ -312,6 +320,31 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-23 (last) — the three briefs answered: two suggestions dropped, nine gates kept (ghostshift runner, branch `wp2004-rulings-1223`)
+
+**Ruled by Yue 2026-12-23**, on the three briefs of the entry below: "1. Drop both. 2. Stay silent.
+3, skip it."
+1. The fit report stops suggesting `reindex_or_recheck_cell` and `increase_background_flexibility`. The
+   numbers behind them stay, and re-indexing stays a named alternative of `add_impurity_phase`. #2456 is met: the
+   suggestion that counted ill-conditioned regions is gone, and no fitted offset is quoted.
+2. The nine limits that keep the report silent stay. No behaviour changes.
+3. The agent run is waived for the twelve limits behind sentences and for `HIGH_CORRELATION`, whose run was
+   deferred on 2026-11-22. Both follow on branch `wp2004-limits-to-numbers`.
+
+**What a reader sees.** `tests.reader_output` (SRM 660c) is unchanged. On fluorite as fitted the list is
+empty, where the wrong-cell suggestion was its one entry. On 11-BM NAC it loses the background entry
+(0.355) and keeps the impurity one.
+
+**Done.** `reindex_action`, `note_background_crosstalk` and `BACKGROUND_INCREASE_CAP` are deleted. Both kinds stay
+in `ActionKind` as alternatives. `REINDEX_MIN_FAR_*` now only sorts an abstention, and `OFF_REGION_*` only
+switches on a time-of-flight bank's sentence, which is Mike's. The nine limits are tier 3, dated.
+`THRESHOLDS_VERSION` is 1.27, since stack 7 takes 1.26.
+
+**Settled by Claude**, checked blind: the impurity suggestion loses its remark that "the background is also
+under-flexible here", which read the same two thresholds. Ground: a removed verdict leaves its number in a
+field and prints nowhere new (2026-11-21). Alternative: name `increase_background_flexibility` on every
+impurity suggestion. The cost is a task above: on a hump, noise is still suggested as an impurity.
 
 ### 2026-12-23 (latest) — the thresholds that were left, sorted (ghostshift runner, branch `wp2004-gates-settled`)
 

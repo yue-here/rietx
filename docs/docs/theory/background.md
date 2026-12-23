@@ -65,8 +65,7 @@ cell and `BACKGROUND_ABSORPTION` fires in none, so on this pattern the lower λ
 buys the hump without reaching the lines. The rows are invariant to the step:
 the k = 1 cell at λ = 1 reads 3.761 at 0.001° steps. The default stays 1. On a
 well-counted pattern with a broad hump, the signature of a λ stiffer than the
-data supports is the one `increase_background_flexibility` reports: an
-off-region χ²_red well above 1 at a Durbin–Watson d well under 2 (here 4.04 and
+data supports is an off-region χ²_red (`FitReport.background`) well above 1 at a Durbin–Watson d well under 2 (here 4.04 and
 0.48 at λ = 1, 1.08 and 1.79 at λ = 0.01). Lower `lambda_smooth` a decade at a
 time, and read `worst_absorption` and `BACKGROUND_ABSORPTION` at each step before
 keeping one.

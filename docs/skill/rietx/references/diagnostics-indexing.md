@@ -237,17 +237,11 @@ Six things about that sequence are load-bearing:
 6. **`cell` is the conventional setting** (monoclinic: b unique, β obtuse);
    the search's own is `engine_cell`. One lattice? `same_lattice` on `af`.
 
-The reverse direction closes too. When a refinement's Layer 2 emits
-`reindex_or_recheck_cell` — peak offsets beyond the linearisation radius in most
-of the misfitting regions, i.e. the cell is wrong (or the calibration grossly
-off) rather than slightly off — that action has something to call: pick peaks
-and run `index_pattern` on the same data. Since WP-1054 it survives abstention,
-which is where it matters most: the wrong-cell state abstains, and before the
-fix it surfaced only a confident `add_impurity_phase` built from its own
-displaced peaks. The action carries `refine_zero_shift` and the geometry's own
-position errors in `alternatives` because the validity-radius
-signature cannot choose between a wrong cell and a gross calibration error —
-re-indexing is still the safe first move, because `index_pattern` searches
+The reverse direction closes too. A wrong cell leaves peaks no reflection
+explains, so `add_impurity_phase` names `reindex_or_recheck_cell` among its
+`alternatives`. When every such peak pairs with a missing calculated line, the
+geometry's own position errors follow it there. Pick peaks and run
+`index_pattern` on the same data: it is the safe first move, because it searches
 under its own shift allowance.
 
 ---

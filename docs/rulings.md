@@ -127,6 +127,11 @@ Claude, and listed under **Settled for you**.
   clear about whether or not we should free other things, then I think we just drop that
   information." `Refinement.summary()` no longer counts parameters worth freeing
   (replaces WP-2350's ruling of 2026-12-09). Source: [WP-2350](wp/2350-the-audit-rows-2002-handed-to-nobody.md).
+- **2026-12-23, Yue.** On the fit report: "Drop both", of two suggestions that often
+  pointed to the wrong cause; the numbers stay. "Stay silent", where the
+  report judges its own reading unreliable, chosen over listing it under a label. "skip it",
+  of the paid agent run before twelve limits and `HIGH_CORRELATION` become numbers: the run
+  is waived for these. Source: [WP-2004](wp/2004-the-fitreport-reasons-for-the-caller.md).
 - **2026-12-22, Yue.** No print, exit status or GUI badge picks one cell or extinction
   class: "remove it". A caller may still ask with `best_or_none()`. Source:
   [WP-2007](wp/2007-indexing-codes-constants-and-gates.md).

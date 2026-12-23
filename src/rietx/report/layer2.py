@@ -47,11 +47,8 @@ from .schemas import (
     COLLECT_DATA_CONFIDENCE,
     IMPURITY_SHIFT_CAP,
     MIN_COEF_SIGNIFICANCE,
-    REINDEX_MIN_FAR_FRACTION,
-    REINDEX_MIN_FAR_REGIONS,
     SHIFT_PAIR_WINDOW_DEG,
     SHIFT_TICK_PROXIMITY_FWHM,
-    VALIDITY_RADIUS_FWHM,
     ActionKind,
     ExchangeFinding,
     FreedComparison,
@@ -900,58 +897,36 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
     return out
 
 
-#: ``increase_background_flexibility`` is capped here however strong the
-#: evidence.  The same off-region signature is produced by a background that
-#: is too stiff, by an amorphous hump, by an un-modelled broad crystalline
-#: phase, and by line tails broader than the drawn profile — and bending the
-#: background over any of the last three *hides* it while improving every
-#: statistic.  The evidence cannot separate them, so
-#: this direction is never a confident call (the never-a-confident-wrong-
-#: singleton rule; ``add_impurity_phase`` rides in ``alternatives``, and so do
-#: the two sample-width kinds, since a Lorentzian width is theirs to carry:
-#: ``refine_profile_widths`` frees the Gaussian U, V, W only).
-BACKGROUND_INCREASE_CAP = 0.6
-
-
 def background_actions(background) -> list[SuggestedAction]:
-    """The two background-flexibility hypotheses, finally emitted (WP-1055).
-
-    Both kinds have been in ``ActionKind`` since v0.2 and were emitted
-    **nowhere**: they existed only as :data:`~rietx.report.apply.RECIPES`
-    advice and as an ``alternatives`` member on ``refine_biso``.  The recipe
-    notes were already the right words — they name the ADP/QPA-bias trap and
-    the statistic to read — and had no action to travel on.
+    """The over-flexible background, from its absorption screen (WP-1055).
 
     Emitted from :attr:`FitReport.background`, on both sides of the maturity
-    gate: the evidence is model-free (plus one fit-time projection), and a
-    background failure is a common *cause* of an immature fit, the same
-    reasoning that puts texture and strain before the gate.
+    gate: the evidence is a fit-time projection, and a background failure is a
+    common *cause* of an immature fit, the same reasoning that puts texture
+    and strain before the gate.
 
-    Both stay ``how="advice"``.  Changing what a background can absorb is not
-    a stage over parameters, and — the reason that matters — the cost of
-    getting it wrong is invisible in the evidence that proposes it, so a
-    one-click version would be a button whose own report cannot see what it
-    did.  ``parameter_paths`` is therefore **empty** rather than
-    ``instrument.background.*``: that glob would read as "free the background"
-    (which every plan already does, so the strategy veto would grey out the
-    suggestion for the wrong reason) when the edit being proposed is to the
-    background's *shape*, not to its free set.
+    The other direction has no action (ruled by the maintainer 2026-12-23,
+    WP-2004).  Misfit between the peaks is given by line tails as much as by a
+    stiff background, so ``increase_background_flexibility`` led the list on
+    fits whose background was right.  Its four numbers are the
+    ``off_region_*`` fields of the same section, and the kind stays an
+    alternative of ``refine_biso``.
 
-    Confidence follows the Layer-2 importance × quality shape, with the
-    directions weighted differently because their evidence differs in kind.
-    For the decrease direction there is no χ²-share importance term **by
-    construction** — the whole signature of an over-flexible background is
-    that it does not show up in χ² — so the projection R² carries both roles:
-    how much of the parameter the background can reproduce *is* how much of it
-    is at risk.  For the increase direction the misfit is real χ², so the
-    off-region share is a genuine importance weight (it is a poor *detector*,
-    tracking channel count, but a sound measure of how much of the misfit the
-    edit would address), and the quality term is how far the off-region
-    Durbin-Watson sits below 2.
+    It stays ``how="advice"``: changing what a background can absorb is not
+    a stage over parameters.  ``parameter_paths`` is therefore **empty**
+    rather than ``instrument.background.*``: that glob would read as "free the
+    background" (which every plan already does, so the strategy veto would
+    grey out the suggestion for the wrong reason) when the edit being proposed
+    is to the background's *shape*, not to its free set.
+
+    Confidence has no χ²-share importance term **by construction** — the whole
+    signature of an over-flexible background is that it does not show up in
+    χ² — so the projection R² carries both roles: how much of the parameter
+    the background can reproduce *is* how much of it is at risk.
     """
     if background is None:
         return []
-    from .layer0 import too_flexible, too_stiff
+    from .layer0 import too_flexible
 
     out: list[SuggestedAction] = []
     if too_flexible(background):
@@ -974,38 +949,6 @@ def background_actions(background) -> list[SuggestedAction]:
                 f"you stiffen it — that is the cost, and an unbiased ADP is "
                 f"what it buys"),
             alternatives=[]))
-    if too_stiff(background):
-        d = float(background.off_region_durbin_watson)
-        quality = float(np.clip(1.0 - d / 2.0, 0.0, 1.0))
-        importance = min(1.0, background.off_region_chi2_share / 0.25)
-        out.append(SuggestedAction(
-            kind="increase_background_flexibility",
-            confidence=round(min(BACKGROUND_INCREASE_CAP,
-                                 quality * importance), 3),
-            rationale=(
-                f"between the peak regions the residual is systematic rather "
-                f"than noise: χ²_red={background.off_region_chi2_reduced:.1f} "
-                f"over {background.off_region_points} channels "
-                f"({background.off_region_chi2_share:.0%} of total χ²) at "
-                f"Durbin-Watson d={d:.2f} (2 = uncorrelated).  Layer 0's "
-                f"regions are peak clusters, so this misfit sits in no region "
-                f"entry and no attribution can reach it.  An amorphous hump, "
-                f"an un-modelled broad crystalline phase, or line tails "
-                f"broader than the drawn profile produce exactly this "
-                f"signature, and a background bent over any of them *hides* "
-                f"it while improving every statistic — so check the "
-                f"between-peak shape before adding flexibility.  A misfit "
-                f"that decays away from each line, on both sides, is line "
-                f"tails, and points at the profile's Lorentzian width, which "
-                f"the sample size and strain terms carry; a hump is broad and "
-                f"ignores where the lines are.  A hump is "
-                f"declared as instrument.extra_components = "
-                f"[HumpComponent(...)], which the plans then free; if you "
-                f"add it anyway, read any QPA from the result as fractions of "
-                f"the crystalline content you did model"),
-            alternatives=["add_impurity_phase",
-                          "refine_sample_size_broadening",
-                          "refine_sample_strain_broadening"]))
     return out
 
 
@@ -1051,104 +994,6 @@ def resolution_limited_action(abstained_kind: str | None
             "fewer free parameters and restraints. A standard's instrument "
             "profile (lab_calibrate) is what separates the two"),
         parameter_paths=[])]
-
-
-def note_background_crosstalk(actions: list[SuggestedAction], background
-                              ) -> list[SuggestedAction]:
-    """Name the background as a rival explanation for unmatched peaks.
-
-    Measured on the too-stiff fixture (a Gaussian hump fitted with a 2-term
-    Chebyshev): the residual runs 12σ over hundreds of channels, noise on top
-    of it clears the 5σ peak-detection floor in 146 places, and
-    ``add_impurity_phase`` is emitted at 0.90 — above the background call at
-    0.60 — on a specimen with no impurity in it.
-
-    Deliberately **not** a confidence cap, unlike
-    :func:`cap_texture_crosstalk`.  There the impurity was the plausible
-    *cause* of the texture signature, measured on the same reflections.  Here
-    the two findings are about disjoint channels by construction — Layer 0
-    segments a region around every residual peak, so an unmatched peak is
-    never off-region — and both statements can be true at once.  What the
-    evidence does not support is treating them as unrelated, so the rival
-    rides in ``alternatives`` and the ranking is left alone (rule 2 of this
-    module: ambiguity is reported, never resolved by fiat).
-    """
-    from .layer0 import too_stiff
-
-    if background is None or not too_stiff(background):
-        return actions
-    for action in actions:
-        if (action.kind == "add_impurity_phase"
-                and "increase_background_flexibility" not in action.alternatives):
-            action.alternatives = list(action.alternatives) + [
-                "increase_background_flexibility"]
-            action.rationale += (
-                f"; note the background is also under-flexible here "
-                f"(off-region χ²_red="
-                f"{background.off_region_chi2_reduced:.1f} at d="
-                f"{background.off_region_durbin_watson:.2f}), and a residual "
-                f"riding that high clears the peak-detection floor on noise "
-                f"alone — check the between-peak shape before naming a phase")
-    return actions
-
-
-def reindex_action(attributions: list[RegionAttribution],
-                   *, geometry: str | None = None) -> SuggestedAction | None:
-    """The position-family pointer, emitted on widespread validity failure.
-
-    One emitter for both branches (WP-1054): before it, the condition lived in
-    :func:`suggest_actions` as ``far and rwp > 0.2``, which made the action
-    structurally unreachable exactly when the cell is most wrong — an abstained
-    report never ran that code, so the one state that most needs the indexing
-    pointer surfaced only ``add_impurity_phase`` (and a real model quoted it as
-    grounds for a phantom phase, WP-1053 E7).  The condition is now that the
-    validity failures are *widespread* — a count fraction of the misfitting
-    regions (:data:`REINDEX_MIN_FAR_FRACTION`, floored by
-    :data:`REINDEX_MIN_FAR_REGIONS`; the schema comment holds the measured
-    separation, including why a χ² share was rejected) — which also reaches
-    mature fits the old Rwp arm missed (measured: Rwp 0.14 on broad-peak data
-    with 60 % of misfitting regions beyond the radius).
-
-    Two rules from the WP bound what this emitter may say.  The evidence
-    consulted is the *gate failure*, its kind and its χ² share, never the
-    failed coefficients.  So no fitted offset is printed: past the radius the
-    linear fit can fall short of the true offset (measured: 0.03° for 0.18°)
-    or overshoot it, by any amount where the region is also ill-conditioned
-    (issue #2456: 5.7e7 FWHM on a right cell), so it bounds nothing.
-    And the same signature is produced by a wrong cell *and* by a gross
-    zero/displacement error, so the action carries the whole family — the
-    calibration candidates of ``geometry`` ride in ``alternatives``
-    (:func:`_shift_alternatives`) and the rationale says the
-    data has not chosen.  Re-indexing is still the safe *first* member:
-    ``index_pattern`` searches under its own shift allowance
-    (``INDEX_SHIFT_ALLOWANCE``), so a calibration offset does not poison it.
-    """
-    far = [a for a in attributions
-           if any(f.code == "outside_validity_radius"
-                  for f in a.gate_failures)]
-    misfitting = [a for a in attributions if a.has_significant_misfit]
-    if (len(far) < REINDEX_MIN_FAR_REGIONS
-            or len(far) < REINDEX_MIN_FAR_FRACTION * len(misfitting)):
-        return None
-    share = sum(a.chi2_share for a in far)
-    return SuggestedAction(
-        kind="reindex_or_recheck_cell", confidence=0.4,
-        rationale=(
-            f"{len(far)} of {len(misfitting)} misfitting region(s), carrying "
-            f"{share:.0%} of χ², have a fitted peak offset beyond the "
-            f"linearisation radius ({VALIDITY_RADIUS_FWHM:g}·FWHM), so "
-            f"shift-based corrections do not "
-            f"apply.  A wrong cell and a grossly wrong zero/displacement "
-            f"calibration both produce this signature and these data have "
-            f"not chosen between them; re-indexing is the safe first move "
-            f"(index_pattern searches under its own shift allowance, so a "
-            f"calibration offset does not poison it).  Re-determine the cell "
-            f"from the data: pick_peaks(data, instrument) then "
-            f"index_pattern(peaks, data=data, instrument=instrument), and "
-            f"read best_or_none() — it returns None rather than a cell "
-            f"whenever the evidence does not choose one (the agent skill §7d)"),
-        parameter_paths=["phases.*.cell.*"],
-        alternatives=_shift_alternatives(geometry))
 
 
 def cap_texture_crosstalk(actions: list[SuggestedAction],
@@ -1349,14 +1194,6 @@ def suggest_actions(attributions: list[RegionAttribution],
 
     actions += layer0_actions(unmatched, attributions, ticks=ticks,
                               geometry=geometry)
-
-    # regions that failed the validity radius: the model is far enough off that
-    # linearising is wrong — say so instead of proposing a small correction.
-    # One emitter with the abstained branch (WP-1054; the shared condition and
-    # its history are in reindex_action's docstring).
-    reindex = reindex_action(attributions, geometry=geometry)
-    if reindex is not None:
-        actions.append(reindex)
 
     actions.sort(key=lambda a: -a.confidence)
     return actions

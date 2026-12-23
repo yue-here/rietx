@@ -380,6 +380,16 @@ fields of ``BackgroundEvidence``, and ``increase_background_flexibility``
 carries them as before.  A time-of-flight bank's summary is unchanged.  No
 threshold moved.
 
+1.26 → 1.27 (WP-2004, #2456, the maintainer's ruling of 2026-12-23):
+``reindex_or_recheck_cell`` and ``increase_background_flexibility`` are
+suggested by no emitter.  Both stay in ``ActionKind`` as ``alternatives``:
+the first of ``add_impurity_phase``, the second of ``refine_biso``.
+``add_impurity_phase`` no longer takes the second as an alternative, nor a
+clause about the background, when ``OFF_REGION_*`` pass.
+``BACKGROUND_INCREASE_CAP`` is removed.  ``REINDEX_MIN_FAR_*`` are read by
+``abstained_kind`` alone and ``OFF_REGION_*`` by a time-of-flight bank's
+summary alone.  No threshold moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

@@ -14833,9 +14833,7 @@ def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
     The defect this exists for is a *silent* one — the refinement does not
     error at Rwp = 7225 %, it returns ``status="converged"`` with the profile
     terms pinned to bounds, and a batch caller reads the status and believes
-    it (WP-1028 §(c)).  ``report/layer2.py`` has emitted
-    ``reindex_or_recheck_cell`` since v0.2, but at that Rwp nobody builds a
-    report.
+    it (WP-1028 §(c)), and at that Rwp nobody builds a report.
 
     The **cause is measured, not asserted**: the diagnostic reports what share
     of the observed above-background intensity the model actually put

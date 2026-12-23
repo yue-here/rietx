@@ -18,6 +18,8 @@ Every number a reader checks looks better, so the report measures the effect dir
 
 A background too stiff leaves smooth misfit between the peaks.
 Layer 0's regions are peak clusters, so that misfit lands in no region and no attribution reaches it.
+An amorphous hump, a missing broad phase and line tails wider than the drawn profile leave the same numbers, so the report gives them with no suggestion.
+The difference curve tells them apart: tails decay away from each line on both sides, and a hump ignores where the lines are.
 
 [How flexible a background should be](../concepts/parameters.md#how-flexible-a-background-should-be) explains the trade between the two.
 
