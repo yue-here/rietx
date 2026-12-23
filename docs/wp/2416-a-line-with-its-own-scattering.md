@@ -1,6 +1,6 @@
 # WP-2416 — An emission line with its own f′ and f″ has its own structure factor
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — built and verified; PR open
+Milestone: unscheduled · Status: ✅ 2026-12-23 — a line whose f′ or f″ differs has its own |F|² (PR #PRNUM)
 Track: What fires, and what stays silent
 Depends on: 2006 soft (PR #2524 edits the refusal and the audit row this removes)
 
@@ -101,4 +101,69 @@ Cromer & Liberman (1970, 1981); Kissel & Pratt (1990). Line wavelengths: NIST SR
 
 ## Handover log
 
-- **2026-12-23** — (written at the close of the session)
+- **2026-12-23** — a source with a declared Kβ line can be fitted. rietx used to refuse it for
+  two elements in three, because it drew every line of the source with one structure factor. The
+  Kβ line now scatters with its own f′ and f″, as a real one does. Every Cu Kα fit that ran before
+  gives the same bits. PR #PRNUM (a ghostshift runner).
+
+  *Done.* `dispersion.resolve_lines` decides which lines share, `CompiledPhase.line_sites` holds
+  the pairs, and `CompiledModel._line_f2` is what a reader of |F|² takes. The compiled kernels and
+  the phase sum needed no change: they consume each line's intensities. The calls settled, the
+  open one and the brief's two wrong premises are in § Context.
+
+  *Measured*, Windows, Python 3.12, `[dev,jax,torch]`. The fast suite on
+  `767469781` gave 20135 passed, 152 skipped, 31 xfailed and 4 failed in 18:03. The four were
+  documentation checks (two on a bibliography entry, one on a hand-written source line, one on the
+  index of an edit in progress). They are fixed, and the manual, help, matrix and docs files pass
+  on the tree after (1577 passed, 1 skipped). Residual and
+  Jacobian bytes are equal to `main`'s in 33 cases: eight bundled standards and seven round-robin
+  patterns, dispersion on, Rietveld, and Le Bail and Pawley for nine of them. With a split line,
+  every intensity column meets central differences to 2e-5, and jax and torch agree with it. A
+  simulated NiO pattern with Kβ at 0.2 of Kα1 gives back its scale to 0.02 % and the nickel Biso
+  as 0.351 against 0.350 Å². With one shared |F|² the nickel Biso reads 0.287. With counting noise
+  the plot shows Kβ peaks left over by 6σ when shared, and nothing left over otherwise. The slow
+  sweep `test_what_sharing_costs_over_every_anode_and_host` passes. The acceptance suites were not
+  run, since the bits they rest on are equal. `tests.reader_output` exits 0. The 17 added fast tests cost 2.4 s in that run, the slowest 0.7 s
+  a case.
+
+  *Review* (`/code-review high`): five findings, four fixed. A CIF export after a Le Bail or
+  Pawley fit of an element at an edge raised. The record lost a phase when two phases had one
+  name. The solve's free-intensity nuisance phase had line ratios that moved with its first atom.
+  The FullProf refusal advised a step the same writer refuses. Declined: a TOPAS export warning.
+  That file has never stated any f′, and what TOPAS gives a Kβ line is not checked, so the manual
+  says that.
+
+  *Gotchas.* PR #2524 edits the refusal and the audit row this deletes, so whichever merges second
+  resolves `dispersion.py` and `_audit.py` by hand. `NEAR_EDGE_EV` and the Theory page's false
+  sentence on it are that PR's. The slow suite was not dispatched on this branch; the shift lead
+  starts it.
+
+  *Generality*, the judge's last reading, unedited. Its first two were `weak`, and the sweep over
+  compounds and the outside source for the Biso bar came from them:
+
+  > **holds**, with one sentence to correct. The case for sharing one |F|² (squared structure
+  > factor) between near-identical lines is the stronger. I read the tests and did not run them.
+  >
+  > | Question | Author's answer | What I found | Verdict |
+  > |---|---|---|---|
+  > | 3. Case against | "at most 1.4 esd ... looser than the 0.1 esd ... and a bias" | Stated openly. The Biso bar rose from 0.012 to 0.015 to 0.04 Å² as worse cases appeared, but now has an outside source. The occupancy bar (0.003) has none. | acceptable |
+  > | 4. Case for | 0.39 %, 0.029 Å² | Small beside what a user reads. Exact costs 9 % of a Jacobian. | strong |
+  > | 5. Tier, test | "all 69 pairs ... in six host structures" | Meets my last condition: six anodes, compounds, occupancy free. Kβ is tested for single elements only. Kα2 and Kβ sharing together is named as not covered. | holds |
+  > | 7. Record | `Radiation.dispersion` | Pairs used are recorded. | holds |
+  >
+  > **Correct before merge:** the row calls Hill's sigma_ext (0.081-0.132 Å²) the "spread between"
+  > participants, and the Theory page says their Biso "scatter" by that. It is the esd of their
+  > weighted mean. `tests/validation_matrix.py` gives the spread as sigma_ext·√n, about 0.32 Å² at
+  > least. So 0.04 Å² is about an eighth of the spread, and the bar is stricter than claimed.
+  >
+  > **Who approves:** the maintainer. The constant also sets a write refusal and a warning, and
+  > whether Kα1 and Kα2 should share at all is his open question.
+  >
+  > **What would change the verdict:** a compound past these bars, or his ruling that 0.1 esd
+  > applies here.
+
+  The sentence is corrected. It judged the deleted `LINE_DISPERSION_TOL` row `holds`.
+
+  Next: (1) Yue rules whether Kα1 and Kα2 stop sharing (§ The calls). A yes is
+  `LINE_SHARE_TOL = 0`, new pins for the Cu acceptance numbers, and a release note. (2) A measured
+  Cu pattern with its Kβ line in, of a weighed mixture holding Ni, Co or Fe, would validate this.

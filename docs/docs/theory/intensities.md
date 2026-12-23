@@ -366,8 +366,10 @@ factor of its own:
 S_j = \mathrm{occ}_j \sum_m T_{jm}\, e^{2\pi i \mathbf{h}\cdot\mathbf{x}_{jm}}
 ```
 
-*Source:* {eq}`int-friedel` at each line's $f'$ and $f''$, with those from
-{cite}`cromer1981`. {source}`rietx.crystallography.dispersion.resolve_lines`
+{source}`rietx.crystallography.dispersion.resolve_lines`
+
+This is {eq}`int-friedel` at each line's $f'$ and $f''$, read from the table of
+{cite}`cromer1981`.
 
 $S_j$ and $f_{0,j}$ depend on the reflection alone, so a second line costs two
 more sums and no second pass over the atoms. The two lines of a Kα doublet are
