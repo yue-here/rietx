@@ -6086,7 +6086,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "cells, nothing needs doing. To calibrate the wavelength, fix the cell of a "
             "certified standard in the mixture, with `Refinement.hold` or by leaving it "
             "out of `turn_on`. One held phase is enough, and the other phases' cells "
-            "then refine beside it."
+            "then refine beside it. A phase whose scale is fixed at 0 is not in the data "
+            "and does not count."
         ),
     ),
     "XRDML_ATTENUATOR_APPLIED": HelpEntry(
