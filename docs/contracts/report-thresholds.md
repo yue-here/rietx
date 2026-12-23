@@ -383,6 +383,13 @@ Every number its message gave is on ``BodyMisfitRow``.  ``f_statistic`` and
 ``rietx.report.delta_bic``, are ``None`` where either χ² is not positive, and
 were 0.  No other number moved.
 
+1.25 → 1.26 (WP-2004): a scan's summary has no sentence on misfit between the
+peak regions.  It spoke when ``OFF_REGION_CHI2_RED_HIGH`` and
+``OFF_REGION_DW_LOW`` both passed; its four numbers are the ``off_region_*``
+fields of ``BackgroundEvidence``, and ``increase_background_flexibility``
+carries them as before.  A time-of-flight bank's summary is unchanged.  No
+threshold moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

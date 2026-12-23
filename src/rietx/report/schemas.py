@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.25"
+THRESHOLDS_VERSION = "1.26"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -245,8 +245,9 @@ CONTENTS_MIN_REGIONS = 4
 CONTENTS_MIN_SIGN_MINORITY = 0.25
 
 #: Background evidence (WP-1055) — the comment thresholds of
-#: :class:`BackgroundEvidence`.  They decide where the *summary* starts
-#: talking and where an action may be emitted; the section publishes every
+#: :class:`BackgroundEvidence`.  They decide where an action may be emitted,
+#: and where a time-of-flight bank's *summary* starts talking (a scan's says
+#: nothing of them since WP-2004); the section publishes every
 #: number either way, because a threshold here is context and not a
 #: publish/withhold switch.  The two failure modes are measurably orthogonal
 #: (LaB₆ fixtures, `tests/test_background_auto.py`, 2026-08-12): a 1°-knot

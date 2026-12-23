@@ -1113,10 +1113,11 @@ def reindex_action(attributions: list[RegionAttribution],
     with 60 % of misfitting regions beyond the radius).
 
     Two rules from the WP bound what this emitter may say.  The evidence
-    consulted is the *gate failure* — its kind, its |Δ2θ|-vs-FWHM magnitude,
-    its χ² share — never the failed coefficients as causes; and the offset is
-    quoted as a lower bound, because a linearisation pushed past its radius
-    saturates (measured: 0.03° fitted where the true displacement is 0.18°).
+    consulted is the *gate failure*, its kind and its χ² share, never the
+    failed coefficients.  So no fitted offset is printed: past the radius the
+    linear fit can fall short of the true offset (measured: 0.03° for 0.18°)
+    or overshoot it, by any amount where the region is also ill-conditioned
+    (issue #2456: 5.7e7 FWHM on a right cell), so it bounds nothing.
     And the same signature is produced by a wrong cell *and* by a gross
     zero/displacement error, so the action carries the whole family — the
     calibration candidates of ``geometry`` ride in ``alternatives``
@@ -1133,19 +1134,13 @@ def reindex_action(attributions: list[RegionAttribution],
             or len(far) < REINDEX_MIN_FAR_FRACTION * len(misfitting)):
         return None
     share = sum(a.chi2_share for a in far)
-    ratios = [abs(next((c.value for c in a.coefficients
-                        if c.kind == "position"), 0.0)) / a.mean_fwhm
-              for a in far if a.mean_fwhm > 0]
-    worst_ratio = max(ratios, default=0.0)
     return SuggestedAction(
         kind="reindex_or_recheck_cell", confidence=0.4,
         rationale=(
             f"{len(far)} of {len(misfitting)} misfitting region(s), carrying "
-            f"{share:.0%} of χ², have peak offsets beyond the linearisation "
-            f"radius "
-            f"({VALIDITY_RADIUS_FWHM:g}·FWHM; the worst measures "
-            f"≥{worst_ratio:.1f}×FWHM — a lower bound, the saturated linear "
-            f"fit cannot see further), so shift-based corrections do not "
+            f"{share:.0%} of χ², have a fitted peak offset beyond the "
+            f"linearisation radius ({VALIDITY_RADIUS_FWHM:g}·FWHM), so "
+            f"shift-based corrections do not "
             f"apply.  A wrong cell and a grossly wrong zero/displacement "
             f"calibration both produce this signature and these data have "
             f"not chosen between them; re-indexing is the safe first move "

@@ -1721,7 +1721,8 @@ def test_stiff_background_reports_the_misfit_between_the_peaks():
     # to imitate anything, which is the whole point of measuring both
     assert bg.worst_absorption < 0.1, bg
 
-    assert "the residual is systematic" in report.summary
+    # the summary passes no verdict on them (WP-2004): the fields above do
+    assert "the residual is systematic" not in report.summary
     action = report.action("increase_background_flexibility")
     assert action.active and 0.0 < action.confidence <= 0.6
     assert "amorphous hump" in action.rationale

@@ -68,6 +68,8 @@ That structure is a beamstop halo and air scatter rather than the specimen.
 Fitting a background through it describes non-specimen structure at several times the interior's fractional error.
 `signal_cutoffs` reports a boundary at each end.
 The leading one is within half a degree of the window the data owner's own TOPAS refinements of that file declare, and the trailing one a little further out.
+The settings were chosen on three scans from private neutron detectors and checked on 24 scans from ILL's D1B.
+They are untested on any other detector.
 
 :::{warning}
 `diagnose` trims nothing and re-measures nothing.
@@ -152,7 +154,7 @@ An end region can be a detector bank's coverage running out in steps, or a synch
 An interior one can be a dead or excluded detector, two scans stitched together, a variable counting-time or slit schedule, or threshold-crossing chatter a channel or two wide.
 :::
 
-Three bundled patterns with a measured σ fire, and none of them is the plain detector falloff of the BT-1 patterns:
+Three of the lab and synchrotron patterns in the repository's test data show other causes:
 
 | Pattern | Fires | Reading |
 |---|---|---|
@@ -160,7 +162,7 @@ Three bundled patterns with a measured σ fire, and none of them is the plain de
 | `11BM_LaB6_660a.fxye` | high 53.0-67.0°, 2.82× | the same taper |
 | `nist_srm660c_100a.cif` | low 20.3-62.5°, 5.50×; interior 66.7-75.0°, 2.74×; interior 140.5-147.5°, 1.58× | a ladder that is not monotonic in either direction, which reads as a variable counting-time or slit schedule rather than a detector count; the two interior regions are threshold-crossing chatter |
 
-It is silent on the one other bundled pattern with σ (`panalytical_attenuator.xrdml`), and returns `None` on the two with no σ column.
+It is silent on `panalytical_attenuator.xrdml`, whose σ follows its counts, and returns `None` on a pattern with no σ column.
 The σ column is structured on all three that fire, so `edge` locates the structure and this table names its cause.
 
 The test does settle one thing: a σ column that shows this structure was measured.

@@ -58,4 +58,4 @@ all:
 | `no_significant_misfit` | this region's local χ²_red is at the noise floor | Nothing. A report full of these is what a good fit looks like |
 | `local_r2` | the basis explains too little of a real misfit | Suspect what the basis cannot express: an unmatched peak (Layer 0), the background shape, the peak shape |
 | `gram_condition` | the edit directions are indistinguishable on these merged peaks | The per-region form of `abstained_kind="resolution_limited"`. Do not pick one coefficient. A wider range or better resolution separates them |
-| `outside_validity_radius` | the fitted offset is past the 0.4·FWHM linearisation radius | **Re-detect, never shift**: the offset is a lower bound. Widespread, it emits `reindex_or_recheck_cell` |
+| `outside_validity_radius` | the fitted offset is past the 0.4·FWHM linearisation radius | **Re-detect, never shift**: the fitted offset is neither a value nor a bound. Widespread, it emits `reindex_or_recheck_cell` |

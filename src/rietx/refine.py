@@ -6256,12 +6256,8 @@ class Refinement:
         require_intensity_basis(data, "Refinement.suggest()")
         require_counts(data, "Refinement.suggest()",
                        two_theta_limits=two_theta_limits or self._two_theta_limits)
-        from .strategy.suggest import (
-            SUGGEST_SEED_ROUGHNESS,
-            SUGGEST_SEED_STEPHENS,
-            Candidate,
-            build_suggestion,
-        )
+        from .strategy.staged import ROUGHNESS_SEED, STRAIN_SEED_PPM
+        from .strategy.suggest import Candidate, build_suggestion
 
         mode = mode or self._mode
         limits = two_theta_limits or self._two_theta_limits
@@ -6339,11 +6335,11 @@ class Refinement:
         seeded: dict[str, float] = {}
         rough = [p for p in cand_paths
                  if p.startswith("instrument.geometry.surface_roughness.")]
-        for p in table.seed_floored(rough, SUGGEST_SEED_ROUGHNESS):
-            seeded[p] = SUGGEST_SEED_ROUGHNESS
+        for p in table.seed_floored(rough, ROUGHNESS_SEED):
+            seeded[p] = ROUGHNESS_SEED
         strain = [p for p in cand_paths if ".microstrain.dof." in p]
         entries = {e.path: e for e in table.entries}
-        for p in table.seed_stephens(strain, SUGGEST_SEED_STEPHENS):
+        for p in table.seed_stephens(strain, STRAIN_SEED_PPM):
             seeded[p] = entries[p].value
         # an FCJ aperture on zero, from where a stage freeing it starts
         # (WP-1955): S/L first, so H/L reads its partner's lifted value and

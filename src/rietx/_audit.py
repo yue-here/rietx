@@ -5086,14 +5086,123 @@ ROWS: tuple[Row, ...] = (
                  "is on the default path (B12's ruling) and travels with its score on "
                  "BackgroundChoice.air_scatter_gain (B12, ruled 2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.background.diagnostics.COVERAGE_INFLATION_THRESHOLD", "constant", value=1.5),
-    Row("rietx.background.diagnostics.COVERAGE_SMOOTH_DEG", "constant", value=1.0),
-    Row("rietx.background.diagnostics.CUTOFF_FRACTION", "constant", value=0.25),
-    Row("rietx.background.diagnostics.CUTOFF_INTERIOR_FRACTION", "constant", value=0.7),
+    Row("rietx.background.diagnostics.COVERAGE_INFLATION_THRESHOLD", "constant", tier=3, value=1.5,
+        evidence=("Report only (PatternDiagnostics.coverage_regions). Set on one NIST BT-1 "
+                  "pattern, whose ratio drifts to 1.37 and steps to 2.25. Over the 98 "
+                  "readable patterns of tests/data (2026-12-23) it lists regions on APS 11-BM "
+                  "(2.6 to 2.8 at the high end), BT-1 (2.0 to 2.6), ORNL HB-2A (1.5) and NIST "
+                  "SRM 660c (5.5, where the counting schedule changes) and none on a uniform "
+                  "PANalytical scan: four families, differing in detector bank and counting "
+                  "schedule, all development data. Failing case: SRM 660c's interior region "
+                  "at 1.58 is threshold chatter (tests/test_background_auto.py pins it)"),
+        grounds=("Reported, never acted on: the regions are "
+                 "PatternDiagnostics.coverage_regions, which print(rx.diagnose(...)) lists "
+                 "on request with each region's own inflation, and a caller passes another "
+                 "value by keyword to background.counting_coverage. No competent refiner "
+                 "refuses the number, since the pattern's own sigma/count ratio is beside "
+                 "it."),
+        approved="2026-12-23", approved_by="checked"),
+    Row("rietx.background.diagnostics.COVERAGE_SMOOTH_DEG", "constant", tier=3, value=1.0,
+        evidence=("Report only (PatternDiagnostics.coverage_regions). The median width that "
+                  "removes single-channel excursions of the variance ratio, 2.27 and 2.43 on "
+                  "two BT-1 patterns; 11, 21 and 41 channels give the same regions there. The "
+                  "width was swept on BT-1 only; APS 11-BM, HB-2A and SRM 660c were read at 1 "
+                  "degree alone (2026-12-23), all development data. Failing case: it leaves "
+                  "SRM 660c's interior region of threshold chatter at 1.58"),
+        grounds=("Reported, never acted on: the regions are "
+                 "PatternDiagnostics.coverage_regions, which print(rx.diagnose(...)) lists "
+                 "on request with each region's own inflation, and a caller passes another "
+                 "value by keyword to background.counting_coverage. No competent refiner "
+                 "refuses the number, since the pattern's own sigma/count ratio is beside "
+                 "it."),
+        approved="2026-12-23", approved_by="checked"),
+    Row("rietx.background.diagnostics.CUTOFF_FRACTION", "constant", tier=3, value=0.25,
+        evidence=("Report only (PatternDiagnostics.signal_cutoffs). Swept on 94 public "
+                  "patterns of tests/data (2026-12-23, Windows): 24 fire, all ILL D1B scans "
+                  "of one position-sensitive detector, a boundary at 2.8 to 3.1 degrees, and "
+                  "none of the other 70 (lab, synchrotron, BT-1, HB-2A); D1B has no reference "
+                  "boundary, so it shows stability. Reference: synthetic cliffs at 12 and 130 "
+                  "degrees, each found within 0.1 (tests/test_background_auto.py). At 0.2 and "
+                  "0.3 the same files fire and no boundary moves more than 0.1 degree. "
+                  "Failing case: at 0.35 and above the leading boundary moves out by degrees "
+                  "on private neutron scans (0.15 to 0.40 swept there)"),
+        grounds=("Rare feature on disk, judged on the judgement ground alone (generality.md, "
+                 "the rare-feature clause): two detector families show it, the private "
+                 "neutron scans that set the values and ILL D1B. Reported, never acted on: "
+                 "diagnose() lists each cutoff with its boundary, its floor fraction and its "
+                 "channel count. No dissenter found: nothing is trimmed, and a refiner who "
+                 "wants another boundary passes the keyword to background.signal_cutoffs."),
+        approved="2026-12-23", approved_by="checked"),
+    Row("rietx.background.diagnostics.CUTOFF_INTERIOR_FRACTION", "constant", tier=3, value=0.7,
+        evidence=("Report only (PatternDiagnostics.signal_cutoffs). Swept on 94 public "
+                  "patterns of tests/data (2026-12-23, Windows): 24 fire, all ILL D1B scans "
+                  "of one position-sensitive detector, a boundary at 2.8 to 3.1 degrees, and "
+                  "none of the other 70 (lab, synchrotron, BT-1, HB-2A); D1B has no reference "
+                  "boundary, so it shows stability. Reference: synthetic cliffs at 12 and 130 "
+                  "degrees, each found within 0.1 (tests/test_background_auto.py). At 0.6 and "
+                  "0.8 every boundary is the same. Fails where the dead ends exceed 15 % of "
+                  "the channels: the interior median drops with them and the measure under- "
+                  "reports"),
+        grounds=("Rare feature on disk, judged on the judgement ground alone (generality.md, "
+                 "the rare-feature clause): two detector families show it, the private "
+                 "neutron scans that set the values and ILL D1B. Reported, never acted on: "
+                 "diagnose() lists each cutoff with its boundary, its floor fraction and its "
+                 "channel count. No dissenter found: nothing is trimmed, and a refiner who "
+                 "wants another boundary passes the keyword to background.signal_cutoffs."),
+        approved="2026-12-23", approved_by="checked"),
     Row("rietx.background.diagnostics.CUTOFF_MIN_DEG", "constant", value=1.0),
-    Row("rietx.background.diagnostics.CUTOFF_ONSET_FRACTION", "constant", value=0.9),
-    Row("rietx.background.diagnostics.CUTOFF_PLATEAU_DEG", "constant", value=2.0),
-    Row("rietx.background.diagnostics.CUTOFF_SMOOTH_DEG", "constant", value=0.5),
+    Row("rietx.background.diagnostics.CUTOFF_ONSET_FRACTION", "constant", tier=3, value=0.9,
+        evidence=("Report only (PatternDiagnostics.signal_cutoffs). Swept on 94 public "
+                  "patterns of tests/data (2026-12-23, Windows): 24 fire, all ILL D1B scans "
+                  "of one position-sensitive detector, a boundary at 2.8 to 3.1 degrees, and "
+                  "none of the other 70 (lab, synchrotron, BT-1, HB-2A); D1B has no reference "
+                  "boundary, so it shows stability. Reference: synthetic cliffs at 12 and 130 "
+                  "degrees, each found within 0.1 (tests/test_background_auto.py). At 0.8 and "
+                  "0.95 the same files fire and a boundary moves at most 0.2 degree. It has "
+                  "no break: each boundary slides with the fraction. At 0.9 the leading "
+                  "boundary of a private scan is within half a degree of the window its "
+                  "owner's TOPAS refinements declare"),
+        grounds=("Rare feature on disk, judged on the judgement ground alone (generality.md, "
+                 "the rare-feature clause): two detector families show it, the private "
+                 "neutron scans that set the values and ILL D1B. Reported, never acted on: "
+                 "diagnose() lists each cutoff with its boundary, its floor fraction and its "
+                 "channel count. No dissenter found: nothing is trimmed, and a refiner who "
+                 "wants another boundary passes the keyword to background.signal_cutoffs."),
+        approved="2026-12-23", approved_by="checked"),
+    Row("rietx.background.diagnostics.CUTOFF_PLATEAU_DEG", "constant", tier=3, value=2.0,
+        evidence=("Report only (PatternDiagnostics.signal_cutoffs). Swept on 94 public "
+                  "patterns of tests/data (2026-12-23, Windows): 24 fire, all ILL D1B scans "
+                  "of one position-sensitive detector, a boundary at 2.8 to 3.1 degrees, and "
+                  "none of the other 70 (lab, synchrotron, BT-1, HB-2A); D1B has no reference "
+                  "boundary, so it shows stability. Reference: synthetic cliffs at 12 and 130 "
+                  "degrees, each found within 0.1 (tests/test_background_auto.py). At 1 and 3 "
+                  "degrees the same files fire and a boundary moves at most 0.5 degree, the "
+                  "largest effect of the five. Failing cases, on the private scans: 0.5 "
+                  "degree puts the boundary half-way down the cliff, and 3 degrees reaches "
+                  "over a peak into live data"),
+        grounds=("Rare feature on disk, judged on the judgement ground alone (generality.md, "
+                 "the rare-feature clause): two detector families show it, the private "
+                 "neutron scans that set the values and ILL D1B. Reported, never acted on: "
+                 "diagnose() lists each cutoff with its boundary, its floor fraction and its "
+                 "channel count. No dissenter found: nothing is trimmed, and a refiner who "
+                 "wants another boundary passes the keyword to background.signal_cutoffs."),
+        approved="2026-12-23", approved_by="checked"),
+    Row("rietx.background.diagnostics.CUTOFF_SMOOTH_DEG", "constant", tier=3, value=0.5,
+        evidence=("Report only (PatternDiagnostics.signal_cutoffs). Swept on 94 public "
+                  "patterns of tests/data (2026-12-23, Windows): 24 fire, all ILL D1B scans "
+                  "of one position-sensitive detector, a boundary at 2.8 to 3.1 degrees, and "
+                  "none of the other 70 (lab, synchrotron, BT-1, HB-2A); D1B has no reference "
+                  "boundary, so it shows stability. Reference: synthetic cliffs at 12 and 130 "
+                  "degrees, each found within 0.1 (tests/test_background_auto.py). At 0.25 "
+                  "and 1 degree every boundary is the same. On the private scans 1 to 2 "
+                  "degrees moves the trailing boundary by one channel"),
+        grounds=("Rare feature on disk, judged on the judgement ground alone (generality.md, "
+                 "the rare-feature clause): two detector families show it, the private "
+                 "neutron scans that set the values and ILL D1B. Reported, never acted on: "
+                 "diagnose() lists each cutoff with its boundary, its floor fraction and its "
+                 "channel count. No dissenter found: nothing is trimmed, and a refiner who "
+                 "wants another boundary passes the keyword to background.signal_cutoffs."),
+        approved="2026-12-23", approved_by="checked"),
     Row("rietx.background.diagnostics.DEAD_LEVEL_FRACTION", "constant", value=0.1),
     Row("rietx.background.diagnostics.DEAD_LEVEL_WINDOW_DEG", "constant", value=3.0),
     Row("rietx.background.diagnostics.DEAD_WEIGHT_RATIO_MIN", "constant", value=100.0),
@@ -10902,8 +11011,9 @@ ROWS: tuple[Row, ...] = (
                   "tau at c = 0 and corundum's Biso by up to 0.8 esd. WP-2002 recorded zincite "
                   "once in the turned-over regime from 0 (scale x2.1, ROUGHNESS_OUTSIDE_REGIME), "
                   "not reproduced since; a tau started at 0.3 reaches both; no program supplies a Pitschke start (FullProf's examples start at "
-                  "1.2-1.5; docs/practice.md); suggest.SUGGEST_SEED_ROUGHNESS and "
-                  "viz.compare's two roughness variants take it by reference since the B14 lift"),
+                  "1.2-1.5; docs/practice.md); Refinement.suggest's probe and "
+                  "viz.compare's two roughness variants read it; the probe's own start is "
+                  "unmeasured"),
         grounds=("Both starts are answer-invariant, and Pitschke's stays at 0.3 because from "
                  "0.3 the fit reached the switched-off branch inside the model's valid range "
                  "when from 0 it reached a lower chi2 the model flags as invalid (the sixth "
@@ -10922,8 +11032,8 @@ ROWS: tuple[Row, ...] = (
                   "from 1000 ppm against 1.482 from the previous stage's strain. Second family, "
                   "2026-10-20 (tests/test_acceptance_stephens.py's plan): CPD brucite chi2 7.7662 "
                   "from 1000 ppm against 8.3241 from the isotropic value; CPD corundum both starts "
-                  "equal to 2e-10; suggest.SUGGEST_SEED_STEPHENS and viz.compare's Stephens "
-                  "variant take it by reference since the B14 lift. WP-1467 (2026-11-02, the "
+                  "equal to 2e-10; Refinement.suggest's probe (its own start unmeasured) and "
+                  "viz.compare's Stephens variant read it. WP-1467 (2026-11-02, the "
                   "lor_strain floor removed), 1000 ppm against the carried lor_strain on the "
                   "ray (29 ppm on brucite): LM chi2 7.8943 against 7.8939, TRF 7.9267 against "
                   "7.7965; operando pattern 41 LM 1.170 against 1.112 with the two phase "
@@ -10931,24 +11041,6 @@ ROWS: tuple[Row, ...] = (
                   "carries no lor_strain (patterns 0 and 16, and any phase given its block at "
                   "the outset, since the block replaces lor_strain), and where it has one LM "
                   "favoured it twice and TRF once each way, so the fixed seed stands"),
-        grounds=("Some start is forced, since the width's square root has unbounded slope at "
-                 "zero; kept at 1000 ppm until a second dataset compares the starts (B3, ruled "
-                 "2026-10-19); the second compared them on 2026-10-20 and favoured 1000 ppm."),
-        approved="2026-10-19"),
-    Row("rietx.strategy.suggest.SUGGEST_SEED_ROUGHNESS", "constant", value=0.3),
-    Row("rietx.strategy.suggest.SUGGEST_SEED_STEPHENS", "constant", tier=3, value=1000.0,
-        evidence=("= strategy.staged.STRAIN_SEED_PPM by reference (B14 lift), 1000 ppm on the "
-                  "isotropic ray: GSAS-II "
-                  "5.8.4's isotropic microstrain default, its generalised start 0.01 each "
-                  "(GSASIIddataGUI.py:180-190, :1432; checked); WP-1467, one pattern: chi2 1.160 "
-                  "from 1000 ppm against 1.482 from the previous stage's strain. Second family, "
-                  "2026-10-20 (tests/test_acceptance_stephens.py's plan): CPD brucite, whose "
-                  "isotropic strain folds to 0.35 ppm, chi2 7.7662 from 1000 ppm (800 ppm the "
-                  "same to 0.01 esd) against 8.3241 from the isotropic value, the block left at "
-                  "the singularity; CPD corundum (903 ppm) both starts equal to 2e-10. So 1000 "
-                  "ppm reached the lower or equal minimum in all three comparisons; brucite "
-                  "tests only a near-zero start, and these are the plan's solve seed: the "
-                  "suggestion probe's own start is unmeasured, as SUGGEST_SEED_ROUGHNESS's is"),
         grounds=("Some start is forced, since the width's square root has unbounded slope at "
                  "zero; kept at 1000 ppm until a second dataset compares the starts (B3, ruled "
                  "2026-10-19); the second compared them on 2026-10-20 and favoured 1000 ppm."),
@@ -13219,14 +13311,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "STEPHENS_STRAIN_NOT_POSITIVE.suggestion",
     "STRAIN_UNUSUALLY_LARGE",
     "STRAIN_UNUSUALLY_LARGE.suggestion",
-    "rietx.background.diagnostics.COVERAGE_INFLATION_THRESHOLD",
-    "rietx.background.diagnostics.COVERAGE_SMOOTH_DEG",
-    "rietx.background.diagnostics.CUTOFF_FRACTION",
-    "rietx.background.diagnostics.CUTOFF_INTERIOR_FRACTION",
     "rietx.background.diagnostics.CUTOFF_MIN_DEG",
-    "rietx.background.diagnostics.CUTOFF_ONSET_FRACTION",
-    "rietx.background.diagnostics.CUTOFF_PLATEAU_DEG",
-    "rietx.background.diagnostics.CUTOFF_SMOOTH_DEG",
     "rietx.background.diagnostics.DEAD_LEVEL_FRACTION",
     "rietx.background.diagnostics.DEAD_LEVEL_WINDOW_DEG",
     "rietx.background.diagnostics.DEAD_WEIGHT_RATIO_MIN",
@@ -13429,7 +13514,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD",
     "rietx.strategy.staged.HUMP_MIN_WIDTH_MULT",
     "rietx.strategy.staged.ROUGHNESS_ABSORPTION_GUARD",
-    "rietx.strategy.suggest.SUGGEST_SEED_ROUGHNESS",
 )
 
 #: The code rows still without a response, sorted.  Written once when the
