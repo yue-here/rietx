@@ -213,6 +213,7 @@ from .crystallography.wyckoff import adp_basis, coordinate_basis, stabilizer_rot
 from .history.events import EventStream, _attach_progress, as_event_stream
 from .history.store import holds_a_log
 from .history.tree import RefinementTree
+from .optimize import lapack
 from .optimize.cancel import RefinementCancelled
 from .optimize.least_squares import DEFAULT_SOLVER, NFEV_PER_ITERATION, SOLVERS
 from .params.vector import VAR_PREFIX, ParameterTable, is_variable_path
@@ -1082,7 +1083,7 @@ def _take_written(value: dict[str, float], names: Sequence[str], basis: np.ndarr
         want = np.array([wrote[names[r]] for r in rows]) - start[rows]
         trial = np.zeros(len(names))
         if len(directions):
-            theta = np.linalg.lstsq(directions[:, rows].T, want, rcond=None)[0]
+            theta = lapack.lstsq(directions[:, rows].T, want)[0]
             trial = theta @ directions
         if np.max(np.abs(trial[rows] - want)) <= _HELD_TOL:
             held, step = rows, trial
