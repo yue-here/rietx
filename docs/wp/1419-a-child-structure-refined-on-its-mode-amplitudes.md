@@ -1,6 +1,6 @@
 # WP-1419 — a child structure refined on its mode amplitudes
 
-Milestone: magnetic · Status: 🔄 2026-12-20 — C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; C3b's candidate route merged from outside as PR #1533 (`2545fdfd2`), 2026-12-03; the block tests' records (pre-restart rows, statuses, untested list, reduced-child retest, collinearity) merged from outside as PR #1916 (`45e87c26a`), 2026-12-05; the stated parent cell as the amplitude reference merged from outside as PR #2024 (`a05d5cad3`), and a centred parent's smaller child stated as PR #2046 (`f7cc67329`, #2026), 2026-12-07; a complex irrep checked against a printed AMPLIMODES table as PR #2008 (`dde20c7f9`), 2026-12-05; one pairing with its margin as PR #1998 (`1dc7d769b`) and `DistortionTotal.driving` renamed `primary` as PR #2058 (`fd9a5f4d9`, #2020), 2026-12-13; the totals read off the fitted structure, with `DISTORTION_LATTICE_SHIFTED`, as PR #2011 (`a8193e957`), 2026-12-14, and its message glossed as PR #2222 (`e16325a43`), 2026-12-20; a test's Howard & Stokes 1998 credit narrowed to the tilt children as PR #2226 (`e2dbf130e`), 2026-12-20; #1533's follow-up 4, a public inverse of `metric.child_metric` (`metric.strain_amplitudes`), as PR #2225 (`97de64548`), 2026-12-20; C4b (the verdict) remains
+Milestone: magnetic · Status: 🔄 2026-12-23 — #1998's follow-ups merged from outside as PR #2275 (`34159f957`); C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; C3b's candidate route merged from outside as PR #1533 (`2545fdfd2`), 2026-12-03; the block tests' records (pre-restart rows, statuses, untested list, reduced-child retest, collinearity) merged from outside as PR #1916 (`45e87c26a`), 2026-12-05; the stated parent cell as the amplitude reference merged from outside as PR #2024 (`a05d5cad3`), and a centred parent's smaller child stated as PR #2046 (`f7cc67329`, #2026), 2026-12-07; a complex irrep checked against a printed AMPLIMODES table as PR #2008 (`dde20c7f9`), 2026-12-05; one pairing with its margin as PR #1998 (`1dc7d769b`) and `DistortionTotal.driving` renamed `primary` as PR #2058 (`fd9a5f4d9`, #2020), 2026-12-13; the totals read off the fitted structure, with `DISTORTION_LATTICE_SHIFTED`, as PR #2011 (`a8193e957`), 2026-12-14, and its message glossed as PR #2222 (`e16325a43`), 2026-12-20; a test's Howard & Stokes 1998 credit narrowed to the tilt children as PR #2226 (`e2dbf130e`), 2026-12-20; #1533's follow-up 4, a public inverse of `metric.child_metric` (`metric.strain_amplitudes`), as PR #2225 (`97de64548`), 2026-12-20; C4b (the verdict) remains
 Depends on: 1418 (the mode vectors: irreps, projection, isotropy subgroups);
 1327 soft (the operator-list phase both would share)
 Priority: P2 2026-12-05 — was P3: 1418's mode vectors landed (C1, PR #950), so this line's own "P2 when they land" applies; and #2026 is a raise that costs every double-perovskite user a workaround (`mode_amplitudes` with the fit's covariance), the rubric's P2 row
@@ -851,6 +851,29 @@ every shipped fixture are bit-identical.
   `operator-list-basis`, as a reference implementation only.
 
 ## Handover log
+
+### 2026-12-23 — PR #2275 lands #1998's three follow-ups, and one warning beyond them
+
+Mike's PR #2275 merged on 2026-12-23 as `34159f957`, after review. rietx pairs each atom of a child
+structure with a site of its parent before it reads the mode amplitudes. On a strongly skewed child cell
+it could measure the distance to the wrong copy of that site and refuse a good structure. It now measures
+to the copy nearest in Å. Where two readings of one structure are equally good, a fit now says so and
+leaves the choice to the person. C4b, the verdict, remains.
+
+- *Done.* The pairing of `mode_amplitudes` and `displacive_statement` takes the nearest image in the
+  reference metric. The refusal of a field its own modes do not reach opens with `CHILD_FIELD_UNREACHED`.
+  `DISTORTION_READING_UNDECIDED` (warning) names what was open where a shifted reading exists and is not
+  settled. The totals are then the refined parameters' own, and the suggestion gives the `set_values`
+  call that takes the shorter vector. `_RESIDUAL_TOL` has its audit row.
+- *Measured.* The review's two skewed one-atom cells were refused on `main` at 8.089 and 8.006 Å and now
+  decompose (PR body). The full suite ran on the tree that `main` reached with #2328 and #2342 (Windows,
+  Python 3.12, `[dev,jax]`): 21211 passed, 384 skipped, 49 xfailed, 1 xpassed, 2 failed. Neither failure
+  is this PR's. `test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]` fails on Windows
+  without it, at the same value, and waits on Mike (#1075). The other was the skill's size budget, which
+  #2328 and the PRs merged beside it passed together.
+- *Next.* Mike has two follow-ups from the review, neither blocking: the new warning's wording, and one
+  refusal that misstates a distance at a tie. PR #1622 needs one docstring paragraph merged by hand
+  against this. Post-merge bookkeeping by a ghostshift lead, PR #2521.
 
 ### 2026-12-20 (3rd session) — PR #2225 gives `child_metric` a public inverse
 
