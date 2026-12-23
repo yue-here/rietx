@@ -171,7 +171,7 @@ def test_the_printed_value_stops_at_the_digits_its_esd_carries():
     ("a0 + log(k*x)", {"a0": _free(4.0), "k": _free(-1.0)}, {}, "not finite at its start"),
     ("a0 + k*T", {"a0": _free(4.0), "k": _free(0.0)},
      {"coordinates": rx.CoordinateTable(columns={"T": TEMPS[:3]})},
-     "3 rows for a series of at least 7"),
+     "3 rows for a series of 7 patterns"),
     ("a0 + k*T", {"a0": _free(4.0), "k": _free(0.0)},
      {"coordinates": rx.CoordinateTable(columns={"T": [*TEMPS[:6], None]})},
      "pattern 6 ('p6') has no value for coordinate 'T'"),
@@ -314,9 +314,15 @@ def test_a_cancelled_chain_takes_the_full_coordinate_table():
     for the rest, so the table of every pattern passed is longer than it."""
     series = _series()
     del series.entries[5:]
-    fit = rx.fit_trajectory(series, PATH, "a0 + k*(T - 600)",
-                            {"a0": _free(4.16), "k": _free(0.0)},
-                            coordinates=rx.CoordinateTable(columns={"T": TEMPS}))
+    start = {"a0": _free(4.16), "k": _free(0.0)}
+    table = rx.CoordinateTable(columns={"T": TEMPS})
+    # the same length on a chain that ran to its end is another list's table,
+    # whose rows would pair with the wrong patterns
+    with pytest.raises(ValueError, match="7 rows for a series of 5 patterns"):
+        rx.fit_trajectory(series, PATH, "a0 + k*(T - 600)", start, coordinates=table)
+    series.diagnostics.append(Diagnostic(code="SEQUENTIAL_CANCELLED", level="warning",
+                                         message="cancelled after 5 of 7"))
+    fit = rx.fit_trajectory(series, PATH, "a0 + k*(T - 600)", start, coordinates=table)
     coef, _, _ = _weighted_line(TEMPS[:5], VALUES[:5], ESDS[:5])
     assert [v.value for v in fit.variables] == pytest.approx(list(coef), rel=1e-8)
 
@@ -363,6 +369,38 @@ def test_the_answer_does_not_depend_on_the_coordinates_unit(start):
     assert all(f.converged for f in fits)
     assert abs(there.value / 1e9 - here.value) < 1e-4 * here.esd_unscaled
     assert fits[1].chi2 == pytest.approx(fits[0].chi2, rel=1e-8)
+
+
+@pytest.mark.parametrize("start", [0.5, 0.05, -0.5])
+def test_a_start_far_steeper_than_its_esd_still_moves(start):
+    """At k = 0.5 the start's own esd is 2e-26, under the rounding of k itself:
+    a solve measured from the start took steps that changed nothing and said it
+    had converged there."""
+    x = np.linspace(0.0, 100.0, 11)
+    fit = rx.fit_trajectory(_trajectory(x, np.exp(0.01 * x), [0.01] * 11), PATH, "exp(k*x)",
+                            {"k": _free(start)})
+    assert fit.converged and fit.variables[0].value == pytest.approx(0.01, rel=1e-9)
+
+
+@pytest.mark.parametrize("expression, names, named", [
+    ("1 + a*b*x", ("a", "b"), "a"), ("1 + a^2*x", ("a",), "a"),
+    ("1 + a + b*(x - x)", ("a", "b"), "b")])
+def test_a_start_the_equation_does_not_move_from_is_refused(expression, names, named):
+    """Every derivative there is zero, which the solver's gradient stop reads as
+    an answer, so the start came back as one."""
+    with pytest.raises(ValueError, match=f"does not change with {named!r} at its start"):
+        rx.fit_trajectory(_series(), PATH, expression, {n: _free(0.0) for n in names})
+
+
+def test_a_variable_left_flat_at_the_answer_leaves_no_covariance():
+    """Once E is under 5 the equation no longer moves with it, so its esd is
+    ``None``; the matrix had an infinity there."""
+    series = _trajectory([1.0, 2.0, 3.0, 4.0, 5.0], [4.0, 3.9, 3.8, 3.7, 3.6], [0.01] * 5)
+    fit = rx.fit_trajectory(series, PATH, "a + max(E - 5, 0)*x",
+                            {"a": _free(4.0), "E": _free(6.0)})
+    a, flat = fit.variables
+    assert flat.value < 5.0 and flat.esd is None and a.esd is not None
+    assert fit.covariance is None
 
 
 def test_a_coordinate_with_a_constants_name_is_refused():

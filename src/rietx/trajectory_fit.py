@@ -91,8 +91,8 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
     expression, a variable that shadows a column or is never used, no free
     variable, fewer usable points than free variables, a pattern with no
     value for a coordinate the expression uses, an equation that is not finite
-    at its start, or one whose derivative stops being finite on the way.  A
-    malformed expression raises
+    at its start, does not change with a free variable there, or whose
+    derivative stops being finite on the way.  A malformed expression raises
     :class:`~rietx.params.expression.ExpressionError`.
     """
     if not isinstance(series, SeriesResult):
@@ -108,7 +108,7 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
         if path in (paths or ()):
             raise ValueError(f"{path!r} is {why}")
     expr = Expression(expression)
-    columns = _columns(read, coordinates)
+    columns = _columns(series, read, coordinates)
     variables = dict(variables)
     _check_names(expr, variables, columns)
 
@@ -204,22 +204,29 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
 
     from scipy.optimize import least_squares
 
-    # Solved for each variable's distance from its start in its own esd there
-    # (the one it has with the others held).  scipy's gradient and step stops
-    # compare absolute numbers, so in the variables' own units a pressure in Pa
-    # stopped on its start where the same fit in GPa moved 10 esds.
+    # No gradient stop: scipy compares an absolute number, so a fit in Pa stopped
+    # on its start where the same fit in GPa moved 10 esds.  The other two are
+    # relative, χ² by nature and the step once each variable is in units of its
+    # own esd at the start, where a large offset cannot hide a small slope.
     norms = np.linalg.norm(jacobian(x0), axis=0)
-    scale = 1.0 / np.where(norms > 0.0, norms, 1.0)
+    if not np.all(norms > 0.0):
+        flat = varied[int(np.flatnonzero(~(norms > 0.0))[0])]
+        raise ValueError(
+            f"{expression!r} does not change with {flat!r} at its start ("
+            + ", ".join(f"{n} = {t:g}" for n, t in zip(varied, x0, strict=True))
+            + "), so the fit cannot move it; start the variables elsewhere, such as "
+            f"away from 0, or hold {flat!r} (vary=False)")
+    scale = 1.0 / norms
 
-    def moved(u: np.ndarray) -> np.ndarray:
-        return np.clip(x0 + scale * u, lo, hi)
+    def own(u: np.ndarray) -> np.ndarray:
+        """The variables in their own units, inside their bounds."""
+        return np.clip(u * scale, lo, hi)
 
-    solution = least_squares(lambda u: residual(moved(u)), np.zeros(len(varied)),
-                             jac=lambda u: jacobian(moved(u)) * scale,
-                             bounds=((lo - x0) / scale, (hi - x0) / scale),
-                             method="trf", x_scale="jac",
-                             ftol=1e-12, xtol=1e-12, gtol=1e-8)
-    theta = moved(np.asarray(solution.x, dtype=np.float64))
+    solution = least_squares(lambda u: residual(own(u)), np.clip(x0 / scale, lo / scale, hi / scale),
+                             jac=lambda u: jacobian(own(u)) * scale,
+                             bounds=(lo / scale, hi / scale), method="trf", x_scale="jac",
+                             ftol=1e-12, xtol=1e-12, gtol=None)
+    theta = own(np.asarray(solution.x, dtype=np.float64))
     resid = residual(theta)
     jac = jacobian(theta)
     chi2 = float(resid @ resid)
@@ -246,7 +253,7 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
     raw = [float(d * math.sqrt(max(k[i, i], 0.0))) if d > 0.0 and i not in flat else None
            for i, d in enumerate(inv_d)]
     factor = math.sqrt(reduced) if reduced is not None else None
-    covariance = (None if reduced is None or n_gone else
+    covariance = (None if reduced is None or n_gone or None in raw else
                   (covariance_from_factors(k, inv_d) * reduced).tolist())
 
     # no bound test is made: scipy's active set is a proximity reading, and the
@@ -295,13 +302,13 @@ def _chain(series: SeriesResult, chain: str | None) -> tuple[SeriesResult, str]:
     return series, chain
 
 
-def _columns(read: SeriesResult, coordinates: CoordinateTable | None
+def _columns(series: SeriesResult, read: SeriesResult, coordinates: CoordinateTable | None
              ) -> dict[str, list[float | None]]:
     """Each coordinate a name can bind, as one value per pattern of the series."""
     # the series as passed: an entry or a failure per pattern, though a
     # cancelled chain records neither for the patterns it never reached
-    n = max([len(read.entries) + len(read.failures),
-             *(e.index + 1 for e in read.entries)])
+    n = max(n for s in (series, read) for n in
+            (len(s.entries) + len(s.failures), *(e.index + 1 for e in s.entries)))
     if coordinates is None:
         axis: list[float | None] = [None] * max(
             [n, *(e.index + 1 for e in read.entries)])
@@ -311,10 +318,13 @@ def _columns(read: SeriesResult, coordinates: CoordinateTable | None
     if not isinstance(coordinates, CoordinateTable):
         raise TypeError(f"coordinates must be an rx.CoordinateTable, got "
                         f"{type(coordinates).__name__}")
-    if coordinates.n_patterns < n:
+    cancelled = any(d.code == "SEQUENTIAL_CANCELLED"
+                    for d in (*series.diagnostics, *read.diagnostics))
+    if coordinates.n_patterns < n or (coordinates.n_patterns > n and not cancelled):
         raise ValueError(
-            f"the coordinate table has {coordinates.n_patterns} rows for a series "
-            f"of at least {n} patterns: one row per pattern, in the order passed")
+            f"the coordinate table has {coordinates.n_patterns} rows for a series of "
+            + ("at least " if cancelled else "") + f"{n} patterns: one row per pattern, "
+            "in the order passed to refine_sequential")
     return dict(coordinates.columns)
 
 

@@ -1530,14 +1530,14 @@ def _sequential_equation(source: str, stored: Any, pseudo: dict) -> Gsas2Sequent
         return _refused(blank, "it is a distance or angle between atoms, which GSAS-II "
                                "computes from the structure")
     free = getattr(stored, "freeVars", None) or {}
-    bound = getattr(stored, "assgnVars", None) or {}
-    if not isinstance(free, dict) or not isinstance(bound, dict):
+    bindings = _bound_columns(stored)
+    if not isinstance(free, dict) or bindings is None:
         return _refused(blank, "its variables are not stored as this reader knows them")
     variables: dict[str, Parameter] = {}
     names: dict[str, str] = {}
     for label, row in free.items():
         if not (isinstance(row, (list, tuple)) and len(row) == 3
-                and _float(row[1]) is not None):
+                and isinstance(row[0], str) and _float(row[1]) is not None):
             return _refused(blank, f"its variable {label!r} is not stored as "
                                    "[name, value, refine flag]")
         if not math.isfinite(_float(row[1])):
@@ -1545,7 +1545,6 @@ def _sequential_equation(source: str, stored: Any, pseudo: dict) -> Gsas2Sequent
                                    f"{_float(row[1])!r}, which is not finite")
         variables[str(label)] = Parameter(value=_float(row[1]), vary=bool(row[2]))
         names[str(label)] = str(row[0])
-    bindings = {str(k): str(v) for k, v in bound.items()}
     dependent = getattr(stored, "depVar", None)
     found = {"variables": variables, "names": names, "bindings": bindings,
              "dependent": dependent if isinstance(dependent, str) else None}
@@ -1597,9 +1596,11 @@ def _sequential_equation(source: str, stored: Any, pseudo: dict) -> Gsas2Sequent
 
 def _bound_columns(stored: Any) -> dict[str, str] | None:
     """A stored expression's labels and the column each reads; ``None`` where
-    they are not stored as a mapping."""
+    they are not stored as a mapping of names."""
     bound = getattr(stored, "assgnVars", None) or {}
-    return {str(k): str(v) for k, v in bound.items()} if isinstance(bound, dict) else None
+    if not isinstance(bound, dict) or not all(isinstance(v, str) for v in bound.values()):
+        return None
+    return {str(k): str(v) for k, v in bound.items()}
 
 
 def _misread_labels(variables: dict[str, Parameter], names: dict[str, str],

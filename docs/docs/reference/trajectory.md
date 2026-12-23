@@ -7,7 +7,7 @@ It is GSAS-II's fit to the sequential table: the equation is fitted after the se
 
 `expression` is text in the [expression grammar](expressions.md) for the value of `path` at each pattern.
 Its free names are the keys of `variables`, each an `rx.Parameter` whose `value` is the start, `vary` whether it is fitted and `min` and `max` its bounds, and the coordinates.
-`coordinates=` takes the `rx.CoordinateTable` that `refine_joint` takes, one row per pattern of the series.
+`coordinates=` takes the `rx.CoordinateTable` that `refine_joint` takes, one row per pattern of the series in the order passed. A table of another length is refused, unless it is longer and the chain was cancelled.
 Without it the series axis, `SeriesResult.x`, is the one coordinate, and the expression calls it `x`.
 `path` is any name `SeriesResult.resolve_trajectory` takes, `qpa.<phase>` included.
 A step path (`SeriesResult.relative_paths`) is refused, since its values are displacements from where each fit began, and so is an angle path (`SeriesResult.angle_paths` and `SeriesResult.dihedral_paths`), whose values wrap at a turn.
@@ -25,6 +25,7 @@ On `magnetic.<site>` the esd is withheld where the moment is not supported, so t
 A pattern whose fit stopped at its iteration limit is not quarantined, and its point is fitted like any other: check `SeriesEntry.status`.
 
 An equation that is not finite at its start, or whose derivative stops being finite on the way, raises and names the pattern, its coordinates and the variable.
+So does one that doesn't change with a free variable at its start, as `a*b*x` with both at 0, since the fit couldn't move it.
 On the default axis the first index is 0, where `x^n` with `n` free has no finite derivative, so give such an equation a coordinate that starts above 0.
 
 | Field | Meaning |

@@ -113,9 +113,9 @@ its code. Any reader takes the stored format from a file's contents.
 - **2026-12-23 (a defect review of our own, on `main` merged in)** — Twelve defects in the code, the
   messages and the docs, each reproduced by a probe; the code ones have a test that failed first.
   *The fit.* A Z-matrix dihedral (`SeriesResult.dihedral_paths`) is refused as an angle path is.
-  The solve runs in each variable's own esd at its start, since scipy's gradient stop is an
-  absolute number: a bulk modulus fitted in Pa stopped on its start, up to 10 esd from the same
-  fit in GPa, with `converged` true. A derivative that is not finite raises, naming the variable,
+  The solve has no gradient stop, and runs in each variable's own esd at its start: scipy's stop
+  is an absolute number, so a bulk modulus fitted in Pa stopped on its start, up to 10 esd from
+  the same fit in GPa, with `converged` true. A derivative that is not finite raises, naming the variable,
   the pattern and its coordinates. A coordinate column named `pi` is refused, since the grammar
   reads the number. Four messages now name the cause that applied.
   *The `.gpx`.* An integer too large for a float, a text nested past python's recursion limit and a
@@ -124,6 +124,13 @@ its code. Any reader takes the stored format from a file's contents.
   variable, a label it both fits and reads, a stored variable its text does not use, or a
   dependent that is a stored distance. A label that reads a pseudo-variable is reported with that
   column's equation.
+  *From a `/code-review` of the same tree:* a coordinate table longer than a chain that ran to its
+  end is refused, since its rows pair with the wrong patterns; an equation that does not change
+  with a free variable at its start is refused, where the start came back as a converged answer;
+  a variable left flat at the answer leaves `covariance` `None`; a stored column or variable name
+  that is not text refuses its equation. Not changed: a series saved before `relative_paths` and
+  `angle_paths` were recorded holds `None` there, which is read as no such path, as `moved_paths`
+  reads it.
   *Said in `reference/trajectory.md`, not changed:* `qpa.<phase>` is in percent and its basis can
   change along a series; a point that stopped at the iteration limit is fitted; an unsupported
   moment on `magnetic.<site>` has no esd and is left out. The milestone section moved from

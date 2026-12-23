@@ -1540,7 +1540,13 @@ def test_a_dependent_pseudo_variable_that_cannot_be_read_refuses_its_equation(
      {"x": "load"}, "label 'x' is both a variable it fits and a column it reads"),
     ({"a": ["a", 1.0, True], "b": ["b", 1.0, True], "c": ["c", 1.0, True], "k": ["k", 1.0, True]},
      {"x": "load"}, "variable 'k', which its text does not use"),
-], ids=["one-variable-two-labels", "fitted-and-read", "unused"])
+    # a column that is no name would come back as an object's repr
+    ({"a": ["a", 1.0, True], "b": ["b", 1.0, True], "c": ["c", 1.0, True]},
+     {"x": 7}, "its variables are not stored as this reader knows them"),
+    ({"a": [None, 1.0, True], "b": ["b", 1.0, True], "c": ["c", 1.0, True]},
+     {"x": "load"}, "variable 'a' is not stored as [name, value, refine flag]"),
+], ids=["one-variable-two-labels", "fitted-and-read", "unused", "column-not-a-name",
+        "variable-not-named"])
 def test_an_equation_fit_trajectory_would_misread_or_refuse_is_refused(
         tmp_path, monkeypatch, free, bound, fragment):
     equation, notes = _one_equation(tmp_path, monkeypatch, expression="a*(1 + b*x) + c*x**2",
