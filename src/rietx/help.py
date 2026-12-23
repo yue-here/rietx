@@ -4614,11 +4614,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "empty stretch of baseline. If a background was left in, hold that curve "
             "additively (`BackgroundFixedPlusChebyshev`) when y − it reaches zero, "
             "otherwise refine a Chebyshev background, with a hump component for a broad "
-            "amorphous or capillary hump. The 5σ "
+            "amorphous or capillary hump. Where "
+            "`PATTERN_WEIGHT_SCALES_AS_ESD` also fires, σ here is the file's weight "
+            "column itself, as the message says. The 5σ "
             "threshold was measured on four unrelated deposits labelled net (a "
             "synchrotron capillary, a laboratory Stoe Stadi-P, a laboratory "
             "PANalytical MPD Pro and a neutron powder pattern), whose smallest y/σ run "
-            "from 14 to about 6 000, against a synthetic zero baseline. It misfires "
+            "from 14 to 32, against a synthetic zero baseline. It misfires "
             "on a subtracted pattern windowed onto a peak cluster with no empty "
             "baseline in range."
         ),
@@ -4751,6 +4753,26 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "measurement recovers them. Integrated intensities, displacement parameters "
             "and phase fractions can all be affected. The fit still runs. Measure again "
             "with a smaller step."
+        ),
+    ),
+    "PATTERN_WEIGHT_SCALES_AS_ESD": HelpEntry(
+        title="A weight column that looks like esds",
+        description=(
+            "A pdCIF file's `_pd_proc_ls_weight` column grows with the intensity y. For "
+            "counts a weight 1/σ² falls as 1/y and an esd grows as √y, so the column "
+            "probably holds esds. Of 69 real deposits, 15 had this fault. The reader still "
+            "takes the column as 1/σ², as the pdCIF dictionary defines it. If it holds esds, "
+            "the σ read is wrong at every point and the strongest points weigh the most, so χ², "
+            "Rwp, the esds and the refined values are all wrong. The message gives the "
+            "median of the σ read and of the column, each against √y; a column of esds on "
+            "counts has a median near 1·√y. The code's value is the power b in "
+            "w ∝ y^b, fitted over the points above zero, and the warning fires above 1/4, "
+            "midway between a constant weight (0) and an esd (1/2). If the column holds "
+            "esds, write 2θ, intensity and the right σ to a three-column `.xye` file and "
+            "read that, because a project reads the original file again when it opens. The "
+            "check is silent on a flat pattern, and on a subtracted one whose background "
+            "carried most of the variance. A short, flat, noisy pattern can fire it by "
+            "chance."
         ),
     ),
     "PATTERN_WEIGHT_UNUSABLE": HelpEntry(

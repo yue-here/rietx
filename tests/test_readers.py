@@ -4756,6 +4756,106 @@ def test_a_single_zero_weight_excludes_that_point_and_keeps_the_column(tmp_path)
     assert np.isfinite(pat.sigma).all()
 
 
+def _esd_deposit(weights=None, scale=1.0) -> str:
+    """Issue #1449's snippet: one peak on 1000 counts, the weight column √y."""
+    import numpy as np
+
+    tt = 5.0 + 0.01 * np.arange(41)
+    y = scale * (1000 + 500 * np.exp(-((tt - 5.2) / 0.03) ** 2))
+    w = scale * np.sqrt(y / scale) if weights is None else weights(y)
+    return ("data_demo_profile\nloop_\n _pd_proc_point_id\n"
+            " _pd_proc_2theta_corrected\n _pd_proc_intensity_net\n"
+            " _pd_calc_intensity_net\n _pd_proc_ls_weight\n"
+            + "".join(f"{i} {a:.2f} {b:.8g} {0.98 * b:.8g} {c:.8g}\n"
+                      for i, (a, b, c) in enumerate(zip(tt, y, w), 1)))
+
+
+def _read_text(path, text):
+    path.write_text(text, encoding="utf-8")
+    found: list = []
+    return rx.read_pattern(path, diagnostics=found), {d.code: d for d in found}
+
+
+@pytest.mark.parametrize("suffix", [".rtv", ".cif"])
+def test_a_weight_column_of_esds_is_read_and_reported(tmp_path, suffix):
+    """Issue #1449.  The column is still 1/σ², the dictionary's definition, and
+    the warning gives the σ that makes against √y.  The net column's own check
+    divides by the column itself, never by that σ."""
+    import numpy as np
+
+    pat, found = _read_text(tmp_path / f"demo{suffix}", _esd_deposit())
+    y = np.array(pat.intensity)
+    assert np.array(pat.sigma) == pytest.approx(y ** -0.25, rel=1e-6)
+    warn = found["PATTERN_WEIGHT_SCALES_AS_ESD"]
+    assert warn.level == "warning" and warn.where == ["_pd_proc_ls_weight"]
+    assert warn.value == pytest.approx(0.5, abs=1e-6)
+    assert "as y^0.50" in warn.message
+    assert "a median σ of 0.00562·√y" in warn.message
+    assert "own median is 1·√y" in warn.message
+    assert "original file again" in warn.suggestion
+    net = found["PATTERN_NET_HAS_BACKGROUND"]
+    assert net.value == pytest.approx(1000 ** 0.5, rel=1e-6)
+    assert "with the weight column taken as σ" in net.message
+    assert found["PATTERN_WEIGHT_SCALES_AS_ESD"] in pat.diagnostics
+
+
+def test_the_advice_for_an_esd_column_gives_the_right_sigma(tmp_path):
+    """Written out as 2θ, intensity and σ, the file reads with σ = √y."""
+    import numpy as np
+
+    pat, _ = _read_text(tmp_path / "demo.cif", _esd_deposit())
+    esd = 1.0 / np.array(pat.sigma) ** 2
+    out = "".join(f"{a} {b} {c}\n" for a, b, c in
+                  zip(pat.two_theta, pat.intensity, esd, strict=True))
+    again, found = _read_text(tmp_path / "demo.xye", out)
+    assert again.sigma == pytest.approx(np.sqrt(pat.intensity), rel=1e-6)
+    assert found == {}
+
+
+@pytest.mark.parametrize("weights", [
+    lambda y: 1.0 / y,             # counts
+    lambda y: 100.0 / y,           # counts under a scaled weight
+    lambda y: 0.0 * y + 0.01,      # one weight for every point
+], ids=["counts", "scaled", "constant"])
+def test_a_column_of_weights_is_not_called_esds(tmp_path, weights):
+    pat, found = _read_text(tmp_path / "w.cif", _esd_deposit(weights))
+    assert "PATTERN_WEIGHT_SCALES_AS_ESD" not in found
+    assert "with the weight column" not in "".join(d.message for d in found.values())
+
+
+@pytest.mark.parametrize("w", ["31.623", "0.001"])
+def test_a_flat_pattern_says_nothing_about_its_weight_column(tmp_path, w):
+    """The stated limit: every intensity equal leaves no slope to read, and a
+    mean of equal logarithms that rounds must not make one."""
+    rows = "".join(f"{10 + 0.01 * i:.2f} 1000.1 {w}\n" for i in range(41))
+    _, found = _read_text(tmp_path / "flat.cif", (
+        "data_flat\nloop_\n_pd_proc_2theta_corrected\n_pd_proc_intensity_total\n"
+        "_pd_proc_ls_weight\n" + rows))
+    assert set(found) == {"PATTERN_SIGMA_CONSTANT"}
+
+
+@pytest.mark.parametrize("scale", [1e-6, 0.01, 1e5])
+def test_rescaled_intensities_and_esds_give_the_same_warning(tmp_path, scale):
+    """Intensity and σ scaled together are the same measurement."""
+    _, one = _read_text(tmp_path / "a.cif", _esd_deposit())
+    _, other = _read_text(tmp_path / "b.cif", _esd_deposit(scale=scale))
+    assert set(other) == set(one)
+    for code in ("PATTERN_WEIGHT_SCALES_AS_ESD", "PATTERN_NET_HAS_BACKGROUND"):
+        assert other[code].value == pytest.approx(one[code].value, rel=1e-5)
+
+
+def test_the_slope_skips_points_with_no_logarithm():
+    """A net column can go below zero and a zero weight marks an unused point."""
+    import numpy as np
+
+    from rietx.io.formats.pdcif import weight_slope
+
+    y = np.array([-3.0, 0.0, 10.0, 100.0, 1000.0, 50.0])
+    w = np.array([5.0, 5.0, 10.0, 100.0, 1000.0, 0.0]) ** 0.5
+    assert weight_slope(y, w) == pytest.approx(0.5, rel=1e-12)
+    assert weight_slope(-y[2:5], w[2:5]) is None
+
+
 def _zero_weight_pdcif(path):
     w = list(_W)
     w[2] = 0.0

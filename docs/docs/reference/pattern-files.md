@@ -60,7 +60,7 @@ The two peak-list refusals and the total-scattering refusal come next, then the 
 | Bruker/Siemens DIFFRAC-AT export | `uxd` | `.uxd` | `scan` | Poisson for a `_COUNTS` block, √(y·t)/t from `_STEPTIME` for a `_CPS` block |
 | PANalytical/Malvern XRDML | `xrdml` | `.xrdml` | `scan` | through the attenuation factor and counting time the file names |
 | PANalytical scan | `udf` | `.udf` | none | Poisson |
-| Powder CIF | `pdcif` | `.cif`, `.rtv` | `block`, `nonpositive_sigma` | an `_su` or `_esd` loop, then an uncertainty in parentheses on every intensity, then `_pd_proc_ls_weight` read as 1/σ², else Poisson |
+| Powder CIF | `pdcif` | `.cif`, `.rtv` | `block`, `nonpositive_sigma` | an `_su` or `_esd` loop, then an uncertainty in parentheses on every intensity, then `_pd_proc_ls_weight` read as 1/σ² ([`PATTERN_WEIGHT_SCALES_AS_ESD`](diagnostics-files.md#pattern_weight_scales_as_esd) warns when it looks like esds), else Poisson |
 | GSAS raw powder data | `gsas` | `.fxye`, `.gsas`, `.gda`, `.xra`, `.raw` | `bank`, `nonpositive_sigma` | the third column of an `FXYE` record or the second of an `ESD` record; Poisson for `STD` |
 | FIT2D or pyFAI integrated pattern | `chi` | `.chi` | `nonpositive_sigma` | the third column where written, else Poisson |
 | PSI HRPT or DMC counts and σ, FullProf `Ins = 8` | `fullprof_ins8` | `.dat` | `nonpositive_sigma` | the file's σ block |
