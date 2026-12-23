@@ -376,7 +376,8 @@ primary's $|F|^2$. The cut-off is a difference of {{ LINE_SHARE_TOL_PC }} % of
 $Z$ in $f'$ or $f''$, for any element of the phase. Sharing below it moves a phase
 scale by at most 0.4 %, which is at most 0.1 wt % of a phase fraction, and a
 $B_\mathrm{iso}$ by at most 0.04 Å². The round robin on PbSO₄ {cite}`hill1992`
-found its participants' $B_\mathrm{iso}$ to scatter by 0.08 to 0.13 Å². The
+found the $B_\mathrm{iso}$ of its X-ray refinements to scatter by at least
+0.3 Å². The
 bound is computed over $Z$ = 3 to 98 for the six Kα doublets, alone and in six
 host structures, and for a Kβ line at 14 % of its doublet. On a simulated
 pattern with 10 000 counts in its strongest peak nothing moves by 2 esd. The
