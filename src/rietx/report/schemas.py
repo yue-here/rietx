@@ -34,23 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.19"
-
-#: WP-1343.  How far the moment must move when a magnetic width is released
-#: before the release is called a *measurement of the correlation*, in units
-#: of the tighter of the two fits' own esds.
-#:
-#: **1.0, and the unit is the point.**  The question this answers is not "is
-#: the width significant" — that is ``MOMENT_SUPPORT_SIGMA``'s question one
-#: parameter over — but "did holding the width at zero bias the number a
-#: reader would have quoted".  So the bar is one error bar: a shift the
-#: off-state fit's own uncertainty does not cover is a shift that fit got
-#: wrong by more than it claimed.  The denominator is
-#: ``min(esd_off_state, esd_released)``: the off-state number is the one that
-#: would have been quoted, so its error bar is the honest yardstick, and
-#: taking the minimum keeps that without making the answer depend on which of
-#: the two fits happened to be looser.
-MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA = 1.0
+THRESHOLDS_VERSION = "1.21"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -940,10 +924,32 @@ class StrainAnalysis(Base):
     templates already cover, but of hkl — and a Stephens block on it is worth
     declaring.  ``anisotropy`` is the fitted broadest/narrowest Λ ratio with
     ``broadest_hkl``/``narrowest_hkl`` naming the directions, so the finding
-    reads as "widths along (00l) are 3.4× those along (hk0)".  Its ceiling
-    value (10⁶) means the fit wants *zero* strain along ``narrowest_hkl``, so
-    the ratio is unbounded rather than measured; the hkl fields are ``None``
-    when no two reflections carry enough leverage to contrast at all.
+    reads as "widths along (00l) are 3.4× those along (hk0)".  The ratio
+    and the hkl fields are ``None`` when no two reflections carry enough
+    leverage to contrast at all, and when the fitted width reaches zero along
+    a quotable direction, where a ratio has no value.
+
+    ``instrument_y_included`` says which widths were read.  ``False``: the
+    phase's own strain width, with the instrument's Lorentzian ``Y`` taken
+    as instrumental.  ``True``: the whole tanθ width, ``Y`` added, because
+    the phase's own width reached zero along a quotable direction, which is
+    what a fit that refined ``Y`` and not ``lor_strain`` leaves.  ``None`` when
+    fewer than two quotable directions were read.
+
+    ``instrument_y_refined`` says what that ``Y`` is.  ``True``: a stage
+    refined it on this pattern, so it holds the specimen's strain, together
+    with any instrumental tanθ width the pattern has.  ``False``: no stage
+    refined it, so it is the value the fit was given.  One held from a
+    standard is instrument width alone, and the ratio read with it is a lower
+    bound on the specimen's.  A stage that refines ``Y`` and a later one that
+    fixes it leave ``True``, and writing another value over it leaves
+    ``False``.  The record is the refinement object's own, so a ``Y`` refined
+    on this specimen elsewhere and carried in reads ``False``.  ``None``: the
+    report was built without the record.  It is set on every row, whatever
+    ``instrument_y_included`` says.
+
+    ``r2`` and ``gram_condition`` are ``None`` when the phase had too few
+    reflections with leverage to read at all.
 
     The measurement is of the **specimen**, not of the residual: refining a
     ``microstrain`` block does not make ``detected`` go False, it makes the two
@@ -963,14 +969,16 @@ class StrainAnalysis(Base):
 
     phase_index: int
     n_reflections_used: int = 0
-    r2: float = 0.0
-    anisotropy: float = 1.0
+    r2: float | None = None
+    anisotropy: float | None = None
     broadest_hkl: tuple[int, int, int] | None = None
     narrowest_hkl: tuple[int, int, int] | None = None
     n_patterns: int = 0
-    gram_condition: float = 0.0
+    gram_condition: float | None = None
     separable: bool = False
     detected: bool = False
+    instrument_y_included: bool | None = None
+    instrument_y_refined: bool | None = None
 
 
 # ----------------------------------------------------------------------
