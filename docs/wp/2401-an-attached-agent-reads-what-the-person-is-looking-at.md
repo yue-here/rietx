@@ -166,8 +166,11 @@ The trial row is met as milestone session 3 states it.
   load 30 to 90): the browser files that touch the panel and the status bar, with the GUI server
   and agent files, 595 passed, 11 skipped and 3 failed. Each of the 3 passed when run alone; one
   needed its waits corrected. Vitest 1300 passed with its 5 s limit raised to 40 s;
-  `svelte-check` 0 errors; CI's lint steps clean; `reader_output` unchanged. The fast suite has
-  not finished on this tree.
+  `svelte-check` 0 errors; CI's lint steps clean; `reader_output` unchanged. The fast suite, on
+  `14df1db13` with playwright installed: 21 683 passed, 590 skipped, 36 xfailed and 1 failed. The
+  failure was this session's: a script's request to a route of the person's was refused after its
+  body was read, so a bad body got 400 and not 403. It is refused before the body again. The five
+  server and agent files that cover it then passed (135), and the suite was not run again.
 
   *Gotchas.* The page reports nothing until it has read the settings, or a window opened with the
   box unticked would send one view. The × and the words prevent the mouse press's default, since

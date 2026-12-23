@@ -430,11 +430,12 @@ PERSON_ROUTES = frozenset({("POST", "/api/agent/mode"), ("POST", "/api/agent/ans
                            ("POST", "/api/agent/view")})
 
 
-def _the_persons(method: str, path: str, body: dict) -> bool:
-    """Whether only the person makes this request: a :data:`PERSON_ROUTES` row,
-    or the setting that lets an agent read their screen (WP-2401)."""
-    ui = body.get("ui") if path == "/api/settings" else None
-    return (method, path) in PERSON_ROUTES or (isinstance(ui, dict) and AGENT_VIEW in ui)
+def _person_only() -> GuiError:
+    """The answer to a script that asks for what only the person does."""
+    return GuiError(
+        "this is the person's, in the window. A script reads the mode from "
+        "attach().proposal_mode, what they look at from attach().view and their "
+        "answers from attach().wait_for_reply()", code="PERSON_ONLY", status=403)
 
 
 #: ``(method, path) → upload kind``.  The **only** routes in this surface whose
@@ -639,17 +640,19 @@ def _handler(session: GuiSession, holder: dict):
                         options=_upload_options(query)))
                     return
                 handler = ROUTES.get((method, path))
+                a_page = bool(self.headers.get("Origin"))
+                if (method, path) in PERSON_ROUTES and not a_page:
+                    raise _person_only()
                 if path == "/api/agent/wait_for_reply":
                     self._json(session.agent_wait_for_reply(query, gone=self._gone))
                     return
                 if handler is not None:
                     body = self._body() if method != "GET" else {}
-                    if not self.headers.get("Origin") and _the_persons(method, path, body):
-                        raise GuiError(
-                            "this is the person's, in the window. A script reads the "
-                            "mode from attach().proposal_mode, what they look at from "
-                            "attach().view and their answers from "
-                            "attach().wait_for_reply()", code="PERSON_ONLY", status=403)
+                    # the setting that lets an agent read their screen (WP-2401),
+                    # which only the body names
+                    if (path == "/api/settings" and not a_page
+                            and isinstance(body.get("ui"), dict) and AGENT_VIEW in body["ui"]):
+                        raise _person_only()
                     answer = handler(session, query, body)
                     if method != "GET":
                         session.wake()
