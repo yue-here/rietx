@@ -221,7 +221,7 @@ describe("the action bar", () => {
 });
 
 describe("what an agent is told of the screen (WP-2401)", () => {
-  const whole = { graph: "pattern", two_theta: null, selected: [], peak: null, pattern: null };
+  const whole = { graph: "pattern", two_theta: null, selected: [], selected_peak: null, pattern_label: null };
 
   it("is the graph that is up, said once as it settles, and none while the graphs are hidden", async () => {
     await boot();

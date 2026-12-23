@@ -275,10 +275,10 @@ own window and type no number. With the Pattern graph zoomed and an atom selecte
 | Field | Holds |
 |---|---|
 | `graph` | the graph that is up, or `None` while the graphs are hidden |
-| `two_theta` | the 2θ range it is zoomed to, or `None` at full scale |
+| `two_theta` | the 2θ range it is zoomed to, or `None` at full scale and on a graph with no zoom |
 | `selected` | the paths of the values and the atom you have selected in the Parameters panel, the atom in the Structure graph, or the background point |
-| `peak` | the 2θ of the line you have selected in Peaks and indexing |
-| `pattern` | the pattern of a series the graph draws, which `result()` does not read |
+| `selected_peak` | the 2θ of the line you have selected in Peaks and indexing |
+| `pattern_label` | the label of the pattern of a series the graph draws, which `result()` does not read |
 
 It holds what shows at that moment, and `attach` reads it once, so the agent attaches again
 for a later look. A selection on a tab you have left is not in it. `view` is `None` once you

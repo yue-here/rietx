@@ -415,9 +415,11 @@ class Reply:
 class View:
     """What the person has on screen, as their page last said it (WP-2401).
 
-    Read it when they say "this peak" or "this atom".  It holds what shows now:
-    a choice made on a tab they have left is not in it.  It follows the page
-    within a second.
+    Read it when they say "this peak" or "this atom".  The reflections in
+    ``two_theta`` are in ``result().ticks``, and ``result().tick_hkl`` beside
+    them.  It holds what shows: a choice made on a tab they have left is not in
+    it.  It follows the page within a second, and a browser that crashed leaves
+    its last one.
     """
 
     #: The graph that is up, such as ``"pattern"`` or ``"structure"``; ``None``
@@ -430,20 +432,20 @@ class View:
     #: ``"phases.0.atoms.4"``.
     selected: list[str]
     #: The 2theta of the peak they have selected in the peak list.
-    peak: float | None
-    #: The pattern of a series that is drawn, by its name.  ``None``: the
+    selected_peak: float | None
+    #: The label of the series' pattern that is drawn.  ``None``: the
     #: project's own, which :meth:`AttachedGui.result` reads.
-    pattern: str | None
+    pattern_label: str | None
 
     def __str__(self) -> str:
         at = ("" if self.graph is None else f"the {self.graph} graph" + (
             "" if self.two_theta is None else
             " at {:.2f} to {:.2f} degrees 2theta".format(*self.two_theta)))
-        if self.pattern is not None:
-            at += f", drawing {self.pattern} of a series, which result() does not read"
+        if self.pattern_label is not None:
+            at += f", drawing {self.pattern_label} of a series, which result() does not read"
         chosen = list(self.selected)
-        if self.peak is not None:
-            chosen.append(f"the peak at {self.peak:.3f}")
+        if self.selected_peak is not None:
+            chosen.append(f"the peak at {self.selected_peak:.3f}")
         return "; ".join(filter(None, [
             at, "selected " + ", ".join(chosen) if chosen else ""])) or "no graph"
 

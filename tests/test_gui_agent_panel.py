@@ -50,8 +50,8 @@ def _turns(session):
 # ----------------------------------------------------------------------
 # what the person has on screen (WP-2401)
 # ----------------------------------------------------------------------
-WHOLE = {"graph": "pattern", "two_theta": None, "selected": [], "peak": None,
-         "pattern": None}
+WHOLE = {"graph": "pattern", "two_theta": None, "selected": [],
+         "selected_peak": None, "pattern_label": None}
 
 
 def _shows(session, **view):
@@ -76,7 +76,8 @@ def test_an_agent_reads_what_the_person_has_on_screen(window):  # noqa: F811
     assert live.view is None  # read once, as every field is
     live = attach(state_dir=state)
     assert live.view == View(graph="pattern", two_theta=(31.2, 32.9),
-                             selected=["phases.0.atoms.4"], peak=None, pattern=None)
+                             selected=["phases.0.atoms.4"], selected_peak=None,
+                             pattern_label=None)
     assert ("on the person's screen: the pattern graph at 31.20 to 32.90 degrees 2theta; "
             "selected phases.0.atoms.4\n") in str(live)
     # nothing was written, and no page is told to ask again
@@ -85,10 +86,12 @@ def test_an_agent_reads_what_the_person_has_on_screen(window):  # noqa: F811
 
 
 def test_a_view_says_when_the_curve_is_not_the_projects():
-    said = str(View(graph="pattern", two_theta=None, selected=[], peak=None, pattern="T300"))
+    said = str(View(graph="pattern", two_theta=None, selected=[],
+                    selected_peak=None, pattern_label="T300"))
     assert said == ("the pattern graph, drawing T300 of a series, which result() does "
                     "not read")
-    said = str(View(graph=None, two_theta=None, selected=[], peak=31.774, pattern=None))
+    said = str(View(graph=None, two_theta=None, selected=[],
+                    selected_peak=31.774, pattern_label=None))
     assert said == "selected the peak at 31.774"
     assert str(View(None, None, [], None, None)) == "no graph"
 
@@ -112,8 +115,8 @@ def test_a_view_is_of_the_project_it_names_and_goes_with_it(window):  # noqa: F8
 
 @pytest.mark.parametrize("wrong", [
     {"two_theta": [1]}, {"two_theta": [1, "x"]}, {"two_theta": [1, float("nan")]},
-    {"selected": "phases.0"}, {"selected": [4]}, {"peak": True}, {"graph": 3},
-    {"pattern": 3}, {"hovered": 31.2}], ids=str)
+    {"selected": "phases.0"}, {"selected": [4]}, {"selected_peak": True}, {"graph": 3},
+    {"pattern_label": 3}, {"hovered": 31.2}], ids=str)
 def test_a_view_of_another_shape_is_refused(window, wrong):  # noqa: F811
     session, _, _ = window
     with pytest.raises(GuiError):

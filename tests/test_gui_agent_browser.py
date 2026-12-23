@@ -608,7 +608,8 @@ def test_an_agent_reads_the_zoom_and_the_row_the_person_has(window):
     session, state, page = window
     _fit_on_screen(session, page)
     head = session.project.refinement._head_id
-    _view_is(state, graph="pattern", two_theta=None, selected=[], peak=None, pattern=None)
+    _view_is(state, graph="pattern", two_theta=None, selected=[],
+             selected_peak=None, pattern_label=None)
     _drag(page, 0.3, 0.5)
     time.sleep(1)
     lo, hi = _view_is(state, graph="pattern").two_theta
@@ -685,7 +686,13 @@ def test_an_agent_reads_the_atom_the_point_and_the_peak_picked_on_a_graph(window
     expect(page.locator("table.lines tbody tr").nth(1)).to_have_class(re.compile(r"\bsel\b"))
     peaks = [p["two_theta"] for p in session.peaks()["peaks"]]
     end = time.monotonic() + 5
-    while (view := attach(state_dir=state).view).peak is None:
+    while (view := attach(state_dir=state).view).selected_peak is None:
         assert time.monotonic() < end, view
         time.sleep(0.05)
-    assert view.peak in peaks and view.selected == []
+    assert view.selected_peak in peaks and view.selected == []
+
+    # with the graph hidden and the list a step behind, no peak is on screen
+    page.get_by_role("button", name="Hide the graphs").click()
+    _view_is(state, graph=None, selected_peak=view.selected_peak)
+    page.locator("nav.steps button.step").nth(2).click()
+    _view_is(state, graph=None, selected_peak=None)

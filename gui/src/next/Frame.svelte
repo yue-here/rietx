@@ -575,15 +575,16 @@
   const onScreen = $derived.by(() => {
     if (!project) return "";
     const graph = graphsUp ? graphTab : null;
-    const peak = wf === "index" ? peaksPayload?.peaks?.find((p) => p.index === selectedPeak) : null;
+    // drawn on the Pattern graph, and listed in the workflow's first step
+    const peak = wf === "index" && (graph === "pattern" || (modelUp && step === 0)) ? peaksPayload?.peaks?.find((p) => p.index === selectedPeak) : null;
     const view: OnScreen = {
       graph, two_theta: graph === "map" ? seriesZoom : graph === "pattern" ? viewed : null,
       selected: [...new Set([
         ...(graphsUp ? [...(structurePanel?.selectedPaths() ?? []), ...(backgroundPanel?.selectedPaths() ?? [])] : []),
         ...(modelUp && wf === "refine" && modelTab === "params" ? paramsPanel?.selectedPaths() ?? [] : []),
       ])],
-      peak: peak?.two_theta ?? null,
-      pattern: (graph === "pattern" && seriesShown?.name) || null,
+      selected_peak: peak?.two_theta ?? null,
+      pattern_label: (graph === "pattern" && seriesShown?.name) || null,
     };
     return JSON.stringify(view);
   });

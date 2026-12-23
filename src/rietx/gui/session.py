@@ -56,7 +56,7 @@ import warnings
 from collections import deque
 from collections.abc import Callable
 from contextlib import contextmanager
-from dataclasses import fields
+from dataclasses import fields as dataclass_fields
 from datetime import UTC, datetime
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -5628,19 +5628,20 @@ class GuiSession:
                            where=["view"])
         view = body["view"]
         if view is not None:
-            names = {f.name for f in fields(View)}
+            names = {f.name for f in dataclass_fields(View)}
             if not isinstance(view, dict) or set(view) != names:
                 raise GuiError(f"'view' is null, or an object of {sorted(names)}",
                                where=["view"])
-            peak, selected = view["peak"], view["selected"]
-            for name in ("graph", "pattern"):
+            peak, selected = view["selected_peak"], view["selected"]
+            for name in ("graph", "pattern_label"):
                 if not isinstance(view[name], str | None):
                     raise GuiError(f"{name!r} is a string or null", where=[name])
             if not isinstance(selected, list) or not all(
                     isinstance(path, str) for path in selected):
                 raise GuiError("'selected' is a list of paths", where=["selected"])
             if peak is not None and not _is_number(peak):
-                raise GuiError("'peak' is a 2theta or null", where=["peak"])
+                raise GuiError("'selected_peak' is a 2theta or null",
+                               where=["selected_peak"])
             view = {**view, "two_theta": _zoom(view["two_theta"])}
         with self._cond:
             self.agents_project(_need(body, "project"))

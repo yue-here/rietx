@@ -13,9 +13,9 @@ export interface OnScreen {
   /** the dot-paths selected */
   selected: string[];
   /** the selected picked peak's 2θ */
-  peak: number | null;
+  selected_peak: number | null;
   /** the series' pattern drawn, null for the project's own */
-  pattern: string | null;
+  pattern_label: string | null;
 }
 
 /** One row for a stretch of the history (`rietx.gui.agent.turns`). */
