@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), R11 in a joint fit and the joint re-solve (free to start: #2018 merged 2026-12-22), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
+Milestone: unscheduled · Status: 🔄 2026-12-22 — R7 amended, the merge is the maintainer's: a Rietveld stage whose sized windows cut off its walk starts over on 0.3°. Loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), R11 in a joint fit and the joint re-solve (wait on #2018), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -494,6 +494,10 @@ what it costs here.
     windows when `window_loss` passes its tolerance. No surveyed program adds
     movement slack, since they rebuild windows or freeze them with none
     (`docs/practice.md` § Room for a peak to move inside its window).
+  - *Amended 2026-12-23, the maintainer's to approve with the merge.* The sized
+    windows lost single fits that start about 2 % off in the cell. A Rietveld
+    stage that outgrows them and fits no better now starts over on 0.3°
+    (handover of that date).
 - **R8 — the bench measures the shapes it was built on.** No
   `bench_refinement.py` case has more than ~1 200 (line, reflection) pairs or
   ~15 atoms in a phase. So v1.1's ranking under-weights every term that grows with
@@ -858,6 +862,8 @@ what it costs here.
       parameters, one re-solve on fresh windows past the window fraction.
       *Done 2026-11-28 in PR #1881 (`wp2317-window-slack`); its four held
       items settled for landing before v1.13.0 (handover, 4th session).*
+- [x] A single fit from a cell about 2 % off recovers what R7 cost it.
+      *Done 2026-12-23 (handover): the stage starts over on the uniform slack.*
 - [ ] The joint runner's re-solve (`multi.py`, now `joint.py`), which R7 left out.
       *2026-12-20: waits on #2018 alone (#2131 merged; #2129 changes five lines
       of `joint.py`). #2018 rewrites the joint runner for
@@ -1009,6 +1015,94 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-23 — R7's narrower windows lost fits that start 2 % off in the cell; the stage now starts over on the wide ones (ghostshift runner)
+
+A single fit whose cell starts about 2 % off failed more often since R7. Such a fit finds its cell
+in the width stage: the peaks widen until they overlap the real ones. Windows sized for 3 FWHM of
+movement cut that walk off, and R7's re-solve refuses an answer that fits no better than the
+stage's start. The stage now goes back to its start and solves once on the uniform 0.3°.
+
+**Measured, the reach.** `tests/test_instrument_hold_noise.py`'s synthetic LaB₆ pattern redrawn at
+seeds 101-200, `mccusker_default`, how many of 100 draws reach the cell (Rwp < 0.06 and a within
+1e-4). Pre-R7 is `8b98e1882`, the parent of PR #1881's merge.
+
+| cell start | before R7 | main | uniform 0.3° everywhere | as built |
+|---|---|---|---|---|
+| 1.5 % off | 98 | 94 | 98 | 100 |
+| 2 % off | 90 | 81 | 93 | 93 |
+| 2.25 % | 86 | 68 | 86 | 83 |
+| 2.5 % | 37 | 33 | 35 | 36 |
+| 3 % | 4 | 3 | 4 | 3 |
+
+- Draw by draw against main, the restart gained 6, 14, 16 and 3 at 1.5, 2, 2.25 and 2.5 %. It lost
+  none, 2 (seeds 133, 178), 1 (seed 105) and none. From 1 and 1.25 % both reach all 100, bit for bit.
+  The mean fit takes 120 evaluations from 2 %, against 140 on main.
+- November's tree (`a9ee5a0f6`) reads 92, 86, 37 and 4. A failed fit ends at Rwp 0.92-0.96 on a
+  wrong cell.
+- A series with a jump at its fifth pattern, restarts included: 98, 83 and 39 at 2, 2.25 and 2.5 %,
+  against 95, 79 and 36 on main.
+- NAC, SRM 660c and fluorapatite are bit-identical to main under their own plans, and NAC and
+  SRM 660c under the default plan too. So are the ten bench cases below and an unseeded Le Bail one.
+- Le Bail and Pawley, 30 draws each (seeds 101-130), reached at 2 and 2.25 %. Le Bail: main 22
+  and 18, uniform 2 and 0, the restart 22 and 18. Pawley: main 28 and 23, uniform 28 and 24, the
+  restart 28 and 23. So R7 helps Le Bail's reach, and the restart is Rietveld's alone.
+
+**Measured, what uniform windows cost a large cell.** The four bench cases, HKUST-1, and the bench's
+Nb₁₈W₁₆O₉₃ on an 11-BM-like instrument (λ 0.4139 Å, 0.001° step, 2-26°). Five interleaved rounds an
+arm, one thread. The machine ran other suites, so CPU time spreads by up to a factor of two and
+resolves about 20 %. Instructions retired repeat within 1-2 %.
+
+| case | evaluations, main / uniform | window points | instructions | CPU s, median [range], main / uniform |
+|---|---|---|---|---|
+| Rietveld, default plan | 35 / 35 | 1.01× | 1.01× | 2.9 [2.2-3.7] / 3.2 [2.3-3.7] |
+| Rietveld, structural plan | 104 / 104 | 1.00× | 1.00× | 10.3 [8.7-13.4] / 10.3 [8.2-12.9] |
+| Pawley to 90° | 43 / 43 | 1.01× | 1.01× | 5.7 [4.1-7.9] / 5.5 [4.5-7.8] |
+| Pawley to 120° | 45 / 45 | 1.01× | 1.00× | 18.7 [11.9-24.2] / 14.4 [11.6-20.7] |
+| Le Bail | 23 / 23 | 1.02× | 1.06× | 2.9 [2.2-3.8] / 3.0 [2.3-5.0] |
+| HKUST-1, structural | 74 / 74 | 1.01× | 1.00× | 2.2 [1.6-3.1] / 2.4 [1.8-3.2] |
+| 0.001° step, Rietveld default | 24 / 24 | 1.21× | 1.07× | 3.4 [1.9-4.3] / 3.6 [2.3-4.2] |
+| 0.001° step, Rietveld structural | 49 / 46 | 1.11× | 1.04× | 12.2 [7.1-13.7] / 12.6 [7.5-15.2] |
+| 0.001° step, Pawley | 38 / 39 | 1.23× | 0.87× | 53 [42-69] / 62 [42-71] |
+| 0.001° step, Le Bail, seeded background | 28 / 29 | 1.23× | 1.52× | 52 [41-54] / 78 [53-80] |
+
+The user's own large-cell script declares `window_slack_deg`, so neither form reaches it.
+
+**Settled by Claude, checked blind** (`decision-check`; it agreed on the first three).
+1. *The restart, not uniform windows everywhere.* Uniform windows cost Rietveld and Pawley nothing
+   this machine can resolve. They cost a fine-step Le Bail fit half as much work again, and lose
+   20 of the 22 cells Le Bail finds from 2 % off, measured after the blind check. They would also
+   strand `NodeAction.movement_slack`, which 1.13 and 1.14 wrote as `True`. The checker called this
+   a lean, and sent the merge to the maintainer: it extends an action he ruled.
+2. *The record reuses `StageResult.window_refit_loss`.* No schema version moves. The iterations of
+   both solves are summed, and the history node's `movement_slack` reads `False`, so `replay`
+   compiles the windows the answer ran on. The alternative was a new field naming the kind.
+3. *The restart's answer is always kept.* The better of the two by Rwp would keep an answer already
+   shown no better than the start. Rule 4 admits no Rwp comparison as evidence.
+4. *Rietveld only.* The blind check did not see this one. In Le Bail mode the restart gained no
+   cell, and it ended the alternation's +2 % start at Rwp 1.49 where main ends at 0.91. Settled
+   under the 2026-12-12 delegation on Le Bail; for Pawley, nothing is built before a case needs it.
+
+The generality judge read the two changed audit rows. It kept both tiers and kinds, found the
+restart needs no row of its own, and asked for corrected figures and a stated case for acting. Those
+are in, and the restart's approval is recorded as pending.
+
+**Not done.** The reach was measured on one synthetic family, with the cell started too short.
+A joint fit keeps 0.3° on every stage, so it never lost these fits, and it still has
+no re-solve (the open item above).
+
+**Gates** (darwin/arm64, worktree `[dev]` venv, cpython 3.12, compiled tier on).
+- Fast selection, on main `87bb88cb1` merged in: 19 650 passed, 592 skipped, 31 xfailed, 0 failed.
+- 58 related files with their slow rows, before that merge (main moved by a GUI change alone):
+  3 491 passed, 2 skipped, 16 xfailed, 0 failed. They include the Le Bail alternation, cell runaway,
+  sequential, NAC, SRM 660c, fluorapatite, Stephens, extinction and large-cell rows. The full slow
+  suite was not run.
+- CI's lint steps clean, Vale at 0 errors. `tests.reader_output`: unchanged.
+- `/code-review high --fix` found five things. Four are fixed: a restart could begin from the wrong
+  rigid-body pose, two cases repeated a solve for nothing, and one test needed its older assertion
+  back. The fifth, a Le Bail restart that ended worse, led to call 4 above.
+
+**Next.** The maintainer's merge. Then as the 2026-12-20 entry.
 
 ### 2026-12-22 (2nd session) — PR #2018 merged, so the two joint-fit items can start
 

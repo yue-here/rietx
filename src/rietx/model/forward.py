@@ -278,7 +278,10 @@ WINDOW_MIN_DEG = 0.3
 #: The bound on a stage's movement is not this number but the re-solve the
 #: staged runner makes, once, when a stage ends past its window tolerance
 #: (``StageResult.window_refit_loss``): the allowance only sets how often that
-#: re-solve is paid.  It sizes only a stage that a later stage refits, since
+#: re-solve is paid.  Where a Rietveld walk that outgrew it fits no better,
+#: the re-solve starts over on :data:`WINDOW_MIN_DEG`: from a cell about 2 % off,
+#: peaks must widen until they overlap the real ones, past any modest
+#: allowance.  It sizes only a stage that a later stage refits, since
 #: the answer stage's tail room is in the esds a result reports.  3 covers the movements measured on the four acceptance
 #: protocols with room: 1.17 FWHM at most from their own starts and 2.43 from a
 #: zero 0.1° off (cpd-1a, the ``zero_disp`` stage).  A cell 0.3 % off moves
@@ -1606,6 +1609,10 @@ class CompiledPhase:
     # is the uniform ``CompiledModel.window_slack_deg``: a caller's declared
     # slack, a compile making no claim, or a phase a shift equation moves.
     window_slack_shape: np.ndarray | None = None  # (n_lines, N)
+    # whether that slack came out under the uniform one at any reflection.
+    # False where every window sits at the cap (peaks 0.1 deg wide, a free
+    # zero), so a compile on the uniform slack draws the same windows
+    slack_below_uniform: bool = False
     # WP-2380.  The phase's row block: every reflection row labelled by its
     # harmonic, one contribution per scattering kind, and the width family
     # each contribution draws on (:class:`RowBlock`).  ``compile_model``
@@ -7092,6 +7099,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                                           ip, geom.kind))
         slack_shape = (None if move_families is None
                        else np.zeros((n_lines, n), dtype=np.float64))
+        below_uniform = np.zeros(n_lines, dtype=bool)
 
         def _size_family(win, fcj_n, extra_size: float, extra_strain: float,
                          *, primary: bool):
@@ -7186,6 +7194,8 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                         np.isfinite(pos) & (pos >= tt_min) & (pos <= tt_max))
                     slack_shape[il] = shape
                     slack = movement_slack_deg(shape, gamma_est, grid_half_step(tt, pos))
+                    below_uniform[il] |= bool(
+                        (slack[np.isfinite(pos)] < WINDOW_MIN_DEG).any())
                 half = window_fwhm_mult(eta_est, window_area_tol) * gamma_est + slack
                 if box_on:
                     # the box's half-width, at the values the stage starts
@@ -7247,7 +7257,8 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                            satellites=satellites,
                            win_mag=win_mag, fcj_n_mag=fcj_n_mag,
                            peq=None if frame is None else PhasePeakEquations(eqs, frame),
-                           window_slack_shape=slack_shape)
+                           window_slack_shape=slack_shape,
+                           slack_below_uniform=bool(below_uniform.any()))
         # WP-2380: the row block, and ``nuclear_mask`` as its nuclear
         # support (the same array) for the readers outside this module
         support = None

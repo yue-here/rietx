@@ -4339,16 +4339,38 @@ ROWS: tuple[Row, ...] = (
                   "reads 2.2-4.4 %.  What the re-solve moves: a solo width stage reads a "
                   "synthetic 400 A size as 400.35 and 401.91 A where the stale windows read "
                   "about 409 (tests/test_joint_report.py); the paired and unpaired dBIC "
-                  "branches of examples/guides/next.py, 148 apart on the stale answer, agree; "
-                  "a hold of the zero and W the stale windows caused is released "
-                  "(tests/test_instrument_hold_noise.py)"),
+                  "branches of examples/guides/next.py, 148 apart on the stale answer, agree.  "
+                  "Where that test refuses the answer "
+                  "of a Rietveld stage on windows sized from what it frees, and under WINDOW_MIN_DEG at some "
+                  "reflection (CompiledPhase.slack_below_uniform), the stage solves from its "
+                  "start instead, once, on the uniform WINDOW_MIN_DEG (2026-12-22, WP-2317): "
+                  "one synthetic LaB6 pattern redrawn 100 times, mccusker_default, reaches its "
+                  "cell from 2, 2.25, 2.5 and 3 % off in 93, 83, 36 and 3 draws, against 81, "
+                  "68, 33 and 3 without it, 93, 86, 35 and 4 on the uniform slack at every stage, "
+                  "and 90, 86, 37 and 4 on the commit before the slack was sized (cells too "
+                  "short, reached is a within 1e-4 of the true cell and Rwp under 0.06; "
+                  "development data, one family, untested beyond it; "
+                  "tests/test_window_slack.py pins four of the draws); "
+                  "NAC, SRM 660c, FAP and the Nb18W16O93 and HKUST-1 bench cases are "
+                  "bit-identical with it (docs/wp/2317-*.md, 2026-12-23).  NodeAction.movement_slack False tells a restart from a "
+                  "re-solve; the stage record alone does not.  Tried in the "
+                  "structure-free modes on 30 of those draws from 2 and 2.25 % off, it gained no cell "
+                  "in either and ended the Le Bail alternation's +2 % start at Rwp 1.49 "
+                  "where 0.91 was, so it is Rietveld's alone"),
         grounds=("Ruled 2026-11-27 (WP-2317 R7): windows stay frozen within a solve, and a "
                  "stage that ends past its own fraction re-solves once on fresh windows.  Kind 1: "
                  "an answer computed on windows that miss its peaks is an arithmetic error.  "
                  "GSAS-II, MAUD, RIETAN-FP and EasyDiffraction rebuild their windows every "
                  "evaluation and TOPAS's peak buffer tracks positions; FullProf freezes them "
                  "for a run, and its user's next run is this re-solve (docs/practice.md § Room "
-                 "for a peak to move inside its window)."),
+                 "for a peak to move inside its window).  The restart from the stage's start "
+                 "came later and reads no new number.  Kind 1 too: the refused answer was "
+                 "computed on windows that dropped its peaks, and the restart repeats the "
+                 "solve on the slack every unsized stage uses.  No refiner who would keep the "
+                 "truncated answer was found.  It is Claude's: a blind check on 2026-12-22 "
+                 "agreed, called it a lean, and did not see the limit to Rietveld fits.  The "
+                 "date below is the re-solve's alone; the restart is the maintainer's to "
+                 "approve with its pull request."),
         approved="2026-11-27"),
     Row("rietx.schemas.results.StageResult.pawley_regrouped", "action", tier=3, ambiguity=1,
         evidence=("the count of Pawley columns whose overlap group or data flag the stage's "
@@ -7413,7 +7435,7 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-22"),
     Row("rietx.model.forward.WINDOW_MIN_DEG", "constant", tier=3, value=0.3,
         evidence=("uniform movement slack of every compile but the staged runner's stage "
-                  "compiles for a stage a later one refits: the stage whose answer is the "
+                  "compiles for a stage a later one refits: such a Rietveld stage starting over, the stage whose answer is the "
                   "result, a stage run on its own, a fresh compile at an answer, a joint fit, "
                   "a declared shift equation, and the ceiling of the slack sized from what a "
                   "stage frees (WINDOW_MOVE_FWHM, WP-2317 R7); measured 2026-10-21 on SRM 660c, "
@@ -7429,7 +7451,9 @@ ROWS: tuple[Row, ...] = (
                  "tier 3 under B10 option 2 (ruled 2026-10-19).  The cell start is measured "
                  "since WP-2317; Refinement's runners re-solve a stage once when its window "
                  "loss passes the stage's fraction, which covers a peak that moved or widened "
-                 "past it.  A joint fit has no re-solve, and the shift-equation stage was not "
+                 "past it where the answer fits better than the stage's start; a Rietveld stage "
+                 "on a sized slack that fits no better starts over on this one "
+                 "(StageResult.window_refit_loss).  A joint fit has no re-solve, and the shift-equation stage was not "
                  "measured from the cell start."),
         approved="2026-10-19"),
     Row("rietx.model.forward.WINDOW_MOVE_FWHM", "constant", tier=3, value=3.0,
@@ -7454,22 +7478,32 @@ ROWS: tuple[Row, ...] = (
                   "0.31, inside the 0.35 a rounding-level change gives on that chain; the CuCr2O4 "
                   "ramp (17 11-BM patterns, mccusker_default with the closing stage declared, "
                   "every warm stage sized; 5 starts, 425 quantities) moves none past 0.005 esd, "
-                  "and on its default route, where only the first pattern's stages size, 0.001"),
+                  "and on its default route, where only the first pattern's stages size, 0.001; "
+                  "in Le Bail mode, unlike Rietveld, the sized windows widen the reach: of 30 draws of a "
+                  "synthetic LaB6 pattern (2026-12-22) 22 and 18 find their cell from 2 and "
+                  "2.25 % off, against 2 and 0 on the uniform slack"),
         grounds=("Ours, a speed setting (Rule 5, Arithmetic accuracy).  A stage re-solves once "
                  "on fresh windows when its window loss passes its fraction (R7, ruled "
                  "2026-11-27, WP-2317), never a third time; a second solve still past it is "
-                 "warned only on the last stages (STAGE_WINDOWS_STALE).  So the allowance sets "
-                 "how often the re-solve is paid, and the measured answers moved under a tenth "
+                 "warned only on the last stages (STAGE_WINDOWS_STALE).  From a start "
+                 "whose cell is within 0.3 % the allowance sets only how often the re-solve is "
+                 "paid, and the measured answers moved under a tenth "
                  "of an esd against the uniform slack's.  Widening peaks and a growing axial "
-                 "extent lose the 0.3 deg headroom they had and are covered by the re-solve "
-                 "alone.  3 is the smallest whole multiple covering every measured warm and "
+                 "extent lose the 0.3 deg headroom they had.  Where a widening stage outgrows "
+                 "its windows and fits better, the re-solve covers it.  Where it fits no better, "
+                 "as when peaks widen to find a cell 2 % off, the re-solve's own test refuses "
+                 "it, and the stage starts over on the uniform slack "
+                 "(StageResult.window_refit_loss, 2026-12-22): until then one synthetic LaB6 "
+                 "pattern redrawn 100 times reached its cell 81 times from 2 % off and 68 from "
+                 "2.25 %, where the uniform slack reaches 93 and 86; with the restart it "
+                 "reaches 93 and 83.  3 is the smallest whole multiple covering every measured warm and "
                  "cold-zero movement.  The value is Claude's under R7's ruling; the generality "
                  "judge called it weak on 2026-11-28 for want of a series sized against "
                  "uniform, and on the two series above judged it holds: no systematic "
                  "departure, under the 0.071 esd the shipped stop and the 0.08 FullProf's "
                  "leave on the cpd-1 chain.  Not measured: a series from a cold cell start or "
                  "with a free wavelength."),
-        approved="2026-11-28", approved_by="checked"),
+        approved="2026-12-22", approved_by="checked"),
     Row("rietx.model.forward._BASES_CHUNK_ROWS", "constant", tier="invariant", value=128,
         evidence=("chunking of the derivative bases; bit-identical at 1, 7, 128 and 4096 rows on a "
                   "298-row node bucket, every derivative plane and the forward pattern, tchz_pv and "
@@ -10846,7 +10880,8 @@ ROWS: tuple[Row, ...] = (
                   "(WINDOW_MOVE_FWHM, WP-2317 R7) where a later stage of its plan frees every "
                   "path it frees again (strategy.staged.refit_later), and WINDOW_MIN_DEG on "
                   "the answer stage, a stage a later turn_off leaves final, a stage run on "
-                  "its own, a joint fit and a shift equation (tests/test_window_slack.py); a "
+                  "its own, a joint fit, a shift equation and a Rietveld stage starting over "
+                  "(StageResult.window_refit_loss; tests/test_window_slack.py); a "
                   "declared value keeps the caller's windows and is never re-solved"),
         grounds=("A numerical setting whose domain test covers less than the domain it claims; "
                  "tier 3 under B10 option 2 (ruled 2026-10-19), sized per stage since R7 "
