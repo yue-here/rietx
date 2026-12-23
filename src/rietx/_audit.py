@@ -5339,8 +5339,9 @@ ROWS: tuple[Row, ...] = (
                  "satellite rung and in the k grid whatever its form, and only as_kvector "
                  "admits it exactly, as a Fraction; the float refusal says to pass one. No "
                  "dissenter found. Tier 3 ruled by Mike on PR #1636 (2026-11-23) under #1075; "
-                 "a refusal threshold's approval is the maintainer's, the generality judge's "
-                 "check of 2026-11-24 its evidence. Ruled by Mike on PR #2335."),
+                 "a refusal threshold's approval is the maintainer's (Mike, #1636, "
+                 "2026-12-17), the generality judge's check of 2026-11-24 its evidence. "
+                 "Ruled by Mike on PR #2335."),
         approved="2026-12-17"),
     Row("rietx.crystallography.representation.irreps._H", "constant", tier=1, value=0.5,
         evidence=('arithmetic: the exact rational Fraction(1, 2) used to write the '
@@ -6309,7 +6310,8 @@ ROWS: tuple[Row, ...] = (
                  "the bank's own range is a design for its own change. "
                  "Ruling: #1548, review round 3 of 2026-11-25 (pullrequestreview-6055554267), "
                  "item 2, where the generality judge confirmed tier 3; a refusal threshold's "
-                 "approval is the maintainer's, the judge's check its evidence. "
+                 "approval is the maintainer's (Mike, #1636, 2026-12-17), the judge's check "
+                 "its evidence. "
                  "Ruled by Mike on PR #2335."),
         approved="2026-12-17"),
     Row("rietx.io.projects.topas_tof._EXACT", "constant", tier=1, value=1e-09,
@@ -9534,7 +9536,7 @@ ROWS: tuple[Row, ...] = (
                  "stated before these fits and not read off them; the count says the starts "
                  "ended apart, not that the data choose between them. Provisional, untested "
                  "beyond synthetic k = 0 neutron P n m a sets of two and four magnetic sites "
-                 "(the B12 clause, ruled 2026-10-19; this row ruled 2026-11-25)."),
+                 "(the B12 clause, ruled 2026-10-19; this row ruled by Mike on #1726 (2026-11-25))."),
         approved="2026-11-25"),
     Row("rietx.strategy.magnetic.SOLVE_RELEASE_FRACTION", "constant", tier=3, value=0.05,
         evidence=("WP-1327: Ba6Co6 (GSAS-II Magnetic-III tutorial, not vendored), released from "
