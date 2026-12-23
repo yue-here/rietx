@@ -984,9 +984,10 @@ def test_the_deposit_files_read_with_the_range_their_count_line_states(
         name, n, first, last, y0, zero_last):
     """WP-2309, issue #1834: the WinPLOTR files of the Mendeley deposit read as
     FullProf reads them, with FullProf's point counts (its ``.out`` files).
-    σ is √y, and a final count of 0 has no weight, as FullProf and GSAS-II fit
-    it.  That holds under WinPLOTR's sigma warning too: withheld, σ would
-    fall back to √max(y, 1) and fit that 0 as a measured zero."""
+    The file carries no σ, so none is read and every counted channel is
+    weighted by √y, as FullProf weights it (WP-2337).  A final count of 0 has
+    no weight, as FullProf and GSAS-II fit it: it becomes an excluded region,
+    since the fallback would fit it at σ = 1 as a measured zero."""
     path = DATA / "fullprof_ins0" / name
     found: list = []
     pattern = rx.read_pattern(path, diagnostics=found)
@@ -999,11 +1000,14 @@ def test_the_deposit_files_read_with_the_range_their_count_line_states(
     assert np.diff(tt) == pytest.approx(0.15, abs=1e-9)
     assert pattern.intensity[0] == y0
     y = np.asarray(pattern.intensity)
-    assert np.asarray(pattern.sigma)[y > 0] == pytest.approx(np.sqrt(y[y > 0]))
+    assert pattern.sigma is None
+    assert pattern.sig()[y > 0] == pytest.approx(np.sqrt(y[y > 0]))
     codes = [d.code for d in found]
-    assert ("PATTERN_SIGMA_NONPOSITIVE" in codes) is zero_last
-    assert list(np.flatnonzero(pattern.nonpositive_sigma_mask())) == (
+    assert "PATTERN_SIGMA_NONPOSITIVE" not in codes
+    assert ("PATTERN_ZERO_WEIGHT_EXCLUDED" in codes) is zero_last
+    assert list(np.flatnonzero(~pattern.in_range_mask())) == (
         [n - 1] if zero_last else [])
+    assert len(pattern.excluded_regions) == int(zero_last)
 
 
 def test_winplotr_s_sigma_warning_is_reported_with_the_file_it_came_from():
@@ -1076,15 +1080,87 @@ def test_a_line_after_the_count_line_that_is_not_numbers_is_refused(tmp_path):
 
 def test_a_count_of_zero_or_below_has_no_weight(tmp_path):
     """FullProf fits a count of 0 or -5 at no weight ("Intensity fixed to 1.0
-    and variance to 1E6").  The value stays the file's."""
+    and variance to 1E6").  The run of them becomes one excluded region and is
+    reported as the reader's act, never as a σ the file wrote (WP-2337).  The
+    values stay the file's, and every other point keeps σ = √y."""
     p = _ins0(tmp_path, "! t\n 10.0 0.5 12.0\n9 0 -5 16 25\n")
     found: list = []
     pattern = rx.read_pattern(p, diagnostics=found)
     assert list(pattern.intensity) == [9, 0, -5, 16, 25]
-    assert list(pattern.sigma) == [3, 0, 0, 4, 5]
-    assert list(pattern.nonpositive_sigma_mask()) == [False, True, True, False,
-                                                      False]
-    assert "PATTERN_SIGMA_NONPOSITIVE" in {d.code for d in found}
+    assert pattern.sigma is None
+    assert pattern.excluded_regions == [(10.25, 11.25)]
+    assert list(pattern.in_range_mask()) == [True, False, False, True, True]
+    assert list(pattern.sig()[pattern.in_range_mask()]) == [3, 4, 5]
+    (note,) = [d for d in found if d.code == "PATTERN_ZERO_WEIGHT_EXCLUDED"]
+    assert note.level == "info" and note.value == 2.0
+    assert note.message == (
+        "f.dat: 2 of 5 points have a count of zero or below, at 2θ 10.5-11°. "
+        "FullProf gives such a point no weight, so they became 1 excluded "
+        "region(s); the counts stay as written.")
+    assert "PATTERN_SIGMA_NONPOSITIVE" not in {d.code for d in found}
+
+
+def test_an_ins0_file_reads_as_the_poisson_fallback_it_is(tmp_path):
+    """WP-2337: the format carries no σ, so the reader returns none, and the
+    checks that read a missing σ run.  A value no count can take is reported
+    by ``PATTERN_INTENSITY_NOT_COUNTS``, which a computed σ = √y used to
+    silence.  The count below zero is excluded and still counted, since one
+    such value shows the column is not raw counts (a background-subtracted
+    file).  ``nonpositive_sigma`` has no σ to act on and is reported as
+    ignored."""
+    p = _ins0(tmp_path, "! t\n 10.0 0.5 12.0\n0.5 -2 3 4 5\n")
+    found: list = []
+    pattern = rx.read_pattern(p, diagnostics=found, nonpositive_sigma="poisson")
+    assert pattern.sigma is None
+    (not_counts,) = [d for d in found if d.code == "PATTERN_INTENSITY_NOT_COUNTS"]
+    assert not_counts.value == 2.0
+    assert "1 between 0 and 1 and 1 below 0" in not_counts.message
+    assert "each fitted point is weighted" in not_counts.message
+    codes = [d.code for d in found]
+    assert "PATTERN_ZERO_WEIGHT_EXCLUDED" in codes
+    assert "READER_OPTION_IGNORED" in codes
+
+
+def _rate_scan(tmp_path, background, seed, *, dead=False, t=2.0):
+    """A Poisson scan written as a ``_2THETACPS`` block, so the reader derives
+    σ = √(y·t)/t: ``background`` raw counts a step under one peak."""
+    rng = np.random.default_rng(seed)
+    tt = 10 + 0.02 * np.arange(1500)
+    peak = np.exp(-4 * np.log(2) * ((tt - 20) / 0.1) ** 2)
+    counts = rng.poisson(background * (1 + 5 * peak)).astype(float)
+    if dead:
+        counts[750:752] = [2.0, 3.0]
+    path = write_uxd(tmp_path / f"b{background}-{seed}-{dead}.uxd", [dict(
+        drive="COUPLED", marker="_2THETACPS", steptime=t,
+        rows=[(f"{a:.4f}", f"{c / t:.4f}") for a, c in zip(tt, counts)])])
+    found: list = []
+    data = rx.read_pattern(path, diagnostics=found)
+    assert data.sigma is not None
+    return tt, data, [d for d in found if d.code == "PATTERN_DEAD_CHANNELS"]
+
+
+@pytest.mark.parametrize("background", [0.3, 1, 3, 10, 30, 100, 300, 2000])
+def test_honest_counting_never_looks_dead_under_a_derived_sigma(tmp_path, background):
+    """WP-2337, ruled 2026-12-22: the dead-channel check stays on for a σ the
+    reader derived from a counting time.  Its weight-ratio test needs a level
+    about 100 times the count, and Poisson scatter does not reach that at any
+    background, a channel that counted zero included."""
+    from rietx.background.diagnostics import diagnose
+
+    for seed in range(3):
+        _, data, warned = _rate_scan(tmp_path, background, seed)
+        assert not warned, (background, seed)
+        assert diagnose(data).dead_channels == []
+
+
+@pytest.mark.parametrize("background", [300, 2000])
+def test_a_dead_pair_is_found_under_a_derived_sigma(tmp_path, background):
+    """Two channels of 2-3 counts under a level whose own scatter is √level:
+    no live channel reads that, so the pair is reported at its 2θ."""
+    for seed in range(3):
+        tt, _, warned = _rate_scan(tmp_path, background, seed, dead=True)
+        (found,) = warned
+        assert f"{tt[750]:.2f}" in found.message, found.message
 
 
 def test_a_count_line_with_a_negative_step_reads_reversed(tmp_path):

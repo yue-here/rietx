@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-22 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; Yue approved the two CIF angle constants and the hkl-grid ceiling (2026-12-22, dates not yet in the table), two constants still wait on him, `TWIN_DISTANCE` is to be measured, Ruling 15 remains; PR #2524 closed 15 numbers' rows with tests, removed two, and built the export dialog's `.instprm`; four thresholds wait on Yue
+Milestone: generality · Status: 🔄 2026-12-22 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; the two CIF angle constants and the hkl-grid ceiling carry Yue's date, two constants still wait on him, a site listed twice is judged at 0.005 of a cell edge (his ruling), a CIF with embedded reflections reads very slowly (open task), Ruling 15 remains; PR #2524 closed 15 numbers' rows with tests, removed two, and built the export dialog's `.instprm`
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -184,10 +184,19 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
       Release note: what a caller receives changes. (2026-12-22, PR #2192: both codes gone.
       The import form reads rietx's own profile file alone, so a test pins that a profile
       saved from a `.prm` imports as unstated, and no GUI code changed.)
-- [ ] Date the three constants Yue approved on 2026-12-22 (§ Rulings 16) in `rietx._audit`. The
+- [x] Date the three constants Yue approved on 2026-12-22 (§ Rulings 16) in `rietx._audit`. The
       hkl-grid refusal names its fix, a larger d_min or a smaller cell.
-- [ ] `TWIN_DISTANCE` as a fractional bar, measured (§ Rulings 16). A duplicate site typed to two
-      decimals in a 20 Å cell lies 0.1 Å from its twin, so the 0.02 Å bar keeps both.
+- [x] `TWIN_DISTANCE` as a fractional bar, measured (§ Rulings 16). A duplicate site typed to two
+      decimals in a 20 Å cell lies 0.1 Å from its twin, so the 0.02 Å bar keeps both. *Measured
+      2026-12-22 (handover entry); the constant is unchanged.*
+- [x] Set `TWIN_DISTANCE`'s bar (§ Rulings 16): 0.005 on each fractional coordinate, in
+      `_sites_listed_twice`, the moment test in `_drop_listed_twice` and the messages. The
+      constant is now `DUPLICATE_COORD_TOL`.
+- [ ] A CIF with a long embedded text field reads in quadratic time. Five patterns begin `^\s*`
+      under `(?m)`, and `\s` crosses line ends, so each blank line rescans the rest of the run:
+      `magcif.refuse_draft_tags` and `refuse_modulation` (run once per tag, on text whose fields
+      were just blanked), and three in `cif._magnetic_content`. `[^\S\n]*` stays on the line.
+      Measured in the 2026-12-22 (later) entry.
 - [x] The export dialog writes a GSAS-II `.instprm` for an unstated instrument, with no
       `Diff-type` line and the omission named, where it refuses today. Yue ruled on
       2026-12-17 (WP-2378) that a person exports "just without those settings", and
@@ -289,7 +298,9 @@ generality judge calls it `holds`; any other verdict sends it to the maintainer.
     approved as it stands, so its row takes his date in place of `checked`; `TWIN_DISTANCE` not
     approved, and a fractional bar is measured first, as `TWIN_COORD_TOL` is one. Whether a
     refusal threshold needs his date in general was not ruled. `LINE_DISPERSION_TOL` and
-    `NEAR_EDGE_EV` were not asked. **2026-12-22, checked blind:** `NEAR_EDGE_EV` is removed,
+    `NEAR_EDGE_EV` were not asked. **Ruled by Yue 2026-12-22 (later)** ("go with your leans on
+    everything"): the fractional bar is 0.005 of a cell edge on each coordinate.
+    **2026-12-22, checked blind:** `NEAR_EDGE_EV` is removed,
     since nothing under `src` used it. `LINE_DISPERSION_TOL` has its census, the judge called it
     weak again (a Cu Kβ line, handover entry of the day), and it waits on Yue.
 17. Keep at tier 3 under the rare-feature clause, each naming its one family:
@@ -332,7 +343,7 @@ reading defaults.
 
 ## Handover log
 
-- **2026-12-22** — PR #2524, by a second ghostshift runner (shift c4aacd). Fifteen small
+- **2026-12-22 (4th session)** — PR #2524, by a second ghostshift runner (shift c4aacd). Fifteen small
   numbers in the file readers, the GUI and the crystallography code now each have a test that
   says what the number protects, and the audit table says why it is the value it is. Two more
   numbers turned out to protect nothing and are gone. A project whose instrument has no stated
@@ -398,6 +409,82 @@ reading defaults.
   recommendation is one |F|² per line, which `dispersion.py` calls cheap: it removes the
   constant and the refusal together. (2) `_USER_B_ATOL_FM` on a machine with FullProf.
   (3) PRs #2502 and #2519 edit this file and the table; whichever lands second merges.
+
+- **2026-12-22 (3rd session)** — A CIF that lists one atom twice, the second time with
+  rounded coordinates, is now read as one atom in a cell of any size. Before, both copies were
+  kept in a large cell and the atom scattered twice.
+
+  *Done*: Yue's 0.005 (§ Rulings 16) on every fractional axis, both users together. The
+  comparison rounds to 1e-9, so 0.335 against 0.33 is on the bar and inside it. The message
+  says "of a cell edge, on every axis" where it said Å. `_cartesian_gap` had no other caller
+  and is gone.
+
+  *Settled by Claude*: the constant is renamed `DUPLICATE_COORD_TOL`, after `TWIN_COORD_TOL`
+  and `DUPLICATE_U_TOLERANCE`, because a fraction is not a distance. The alternative was to
+  keep the name with a new unit. No code outside the reader imported it.
+
+  *Found while building*: the moment test took the first magnetic operation that brought the
+  site within the bar. A site just off a mirror has two within 0.005, whose image moments
+  differ in sign, so an exact copy could be refused, or a contradicting one dropped. It takes
+  the closest now. `test_a_copys_moment_is_judged_under_the_closest_operation` fails both ways
+  on the old rule.
+
+  *Next*: the slow read of a CIF with embedded reflections, the open task.
+
+- **2026-12-22 (later)** — A reflection list too large to build is still refused, and the
+  refusal now says how to get past it: a larger d_min or a smaller cell. The three limits
+  Yue approved carry the date. A duplicate atom typed to two decimals is still kept twice in a
+  large cell. Measured on every CIF stored on this machine, a wider bar would catch it and
+  touch no other atom. The measurement also found that a CIF with its reflections embedded can
+  take minutes to hours to read, which is not fixed here.
+
+  *Done*: `CIF_ANGLE_CORRECT_MAX_DEG`, `SYMMETRY_ANGLE_TOL_DEG` and `MAX_HKL_GRID_POINTS` at
+  tier 3, `approved="2026-12-22"`, the first two out of `UNAUDITED_BASELINE`. `HKL_GRID_FIX`
+  (`symmetry.py`) closes all three refusals that quote the ceiling: `generate_reflections`,
+  `lattice_two_theta` and `_parent_grid`. One test covers the three; a release note.
+
+  *Measured: the bar for a site listed twice.* Windows x64, `[dev]` venv, numpy. 1 358 CIF
+  files on disk, 23 of them the repository's, read with gemmi rather than `structure_from_cif`.
+  They hold 958 structures, 686 distinct by cell and site count, 279 of the 958 with an edge of
+  20 Å or more. Online-only files in cloud folders were not opened. An *eligible* pair is one
+  the duplicate test looks at: same species, occupancies summing past 1.01. There are 2 255 170.
+  The bar is on the largest of the three fractional differences, as `TWIN_COORD_TOL` is.
+
+  | Bar | duplicates typed to 2 decimals caught | in cells of 20 Å or more | to 3 decimals | both copies to 2 decimals | eligible pairs reached beyond today's |
+  |---|---|---|---|---|---|
+  | 0.02 Å (today) | 5.6 % | 2.0 % | 91.3 % | 98.8 % | 0 |
+  | 0.001 | 4.2 % | 2.2 % | 100 % | 98.8 % | 0 |
+  | **0.005** | 100 % | 100 % | 100 % | 99.2 % | **0** |
+  | 0.01 | 100 % | 100 % | 100 % | 100 % | 245, in 7 distinct structures |
+
+  The duplicates are planted: a random symmetry image of each real site, typed to the stated
+  number of decimals. 27 097 real pairs, in 102 distinct structures, are duplicates already, and
+  every one agrees to 0.0005.
+
+  *Harm.* The nearest eligible pair that is not a duplicate is 0.0057 apart (0.071 Å), in
+  disorder left at full occupancy and not resolved. Between 0.0005 and 0.0057 there is none. A
+  genuine split site never reaches the test, since its occupancies sum to 1 or less. Of 643
+  split pairs 0.02-0.9 Å apart (76 distinct structures), five lie within 0.005, so a file that
+  lost those occupancies would have the pair merged or refused. Two are 0.09 Å and 0.06 Å apart
+  and three under 0.05 Å. At 0.01 it is 23.
+
+  *Recommendation, for Yue: 0.005 on each fractional coordinate*, compared with the slack a
+  float needs. It is half the last digit of a coordinate typed to two decimals, so it is
+  arithmetic on what the file printed. 0.01 is refused by the measurement. The bar grows with
+  the cell: 0.3 Å along a 60 Å edge, and it would meet a C-H bond (0.95 Å) only past 110 Å on the
+  cell diagonal. One edge here is 163 Å, and no pair in that structure is reached. *Runner-up*: the
+  rounding each file printed (`CIF_PRINTED_ROUNDING`), which is tighter for a file of four
+  decimals and needs each site's digits carried to the test. *Would flip it*: a real file whose
+  distinct full atoms lie within 0.005. A caller would see `CIF_SITE_LISTED_TWICE` for the
+  duplicate, or a refusal where the two copies differ in occupancy or displacement.
+
+  *Found, not fixed: a CIF with embedded reflections.* `refuse_draft_tags` takes 0.28, 1.14 and
+  4.9 s at 2 000, 4 000 and 8 000 embedded reflections, and `refuse_modulation` 0.45, 1.87 and
+  7.5 s, four times as long for twice the lines. 102 of the 1 358 files carry a field of over
+  5 000 lines, 24 one of over 20 000, and the longest has 167 897. SHELXL writes them. Open task
+  above.
+
+  *Next*: Yue's word on the 0.005 bar, then the slow read.
 
 - **2026-12-22** — PR #2192, by a ghostshift runner (shift c4aacd), carrying the two rulings
   of the day. A GSAS `.prm`, or a GSAS-II `.instprm` with no `Diff-type`, no longer comes

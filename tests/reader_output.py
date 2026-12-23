@@ -59,9 +59,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 #: The standard fit's printout, pinned at what it printed on 2026-12-04
-#: (macOS arm64): 30 lines, 3 of them diagnostics' heads.  Raise it only in a
-#: change of its own (the module docstring).
-PRINTOUT_BUDGET: dict[str, int] = {"lines": 30, "diagnostics": 3}
+#: (macOS arm64): 30 lines, 3 of them diagnostics' heads, then 31 lines from
+#: the one ``at:`` line of ``CONSTRAINT_ACTIVE``'s ``where``.  Raise it only in
+#: a change of its own (the module docstring).
+PRINTOUT_BUDGET: dict[str, int] = {"lines": 31, "diagnostics": 3}
 
 #: Each diagnostic's text opens at column 0 with its level, after rustc's
 #: ``warning[CODE]:`` (``Diagnostic.__str__``).  The result's and the report's
