@@ -1266,11 +1266,9 @@ def test_a_bank_report_built_from_the_result_alone_abstains_and_says_how(
     assert report.abstained_reason == TOF_LAYER0_ABSTENTION
     assert "Refinement.report()" in report.abstained_reason
     # the census runs on a bank now, so the summary names the call that runs
-    # it; only Layers 1 and 2 are said not to be evaluated for the axis
-    census, layers = report.summary.split("Layer 1 and Layer 2")
-    assert "Refinement.report() runs them" in census
-    assert TOF_NOT_EVALUATED not in census
-    assert TOF_NOT_EVALUATED in layers
+    # it and no longer says it is not evaluated for the axis
+    assert "Refinement.report() runs them" in report.summary
+    assert TOF_NOT_EVALUATED not in report.summary
 
 
 def test_the_result_plots_on_its_own_axis(tof_fit):
