@@ -634,6 +634,48 @@ def test_a_joint_fit_judges_a_variable_over_every_pattern():
     joint.fit(data, plan=plan)
 
 
+def test_a_joint_fit_keeps_a_length_that_moves_an_atom_in_one_pattern():
+    """``vars.L`` drives the dummy's shared length, inert by itself, and an
+    atom's length that pattern 1 declares its own."""
+    from rietx import Declaration
+    from rietx.joint import JointRefinement
+
+    s = zbody_structure([*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0),
+                         ("H", 0, 1.0, 8, 109.5, 1, 60.0)], dummies=(8,))
+    joint = JointRefinement(s, [INS, INS.model_copy(deep=True)],
+                            declare=Declaration(per_pattern=[f"{B0}.zmatrix.7.r"]))
+    joint.add_variable("L", 0.96, vary=True)
+    joint.tie(f"{B0}.zmatrix.8.r", "vars.L")
+    joint.tie(f"pattern.1.{B0}.zmatrix.7.r", "vars.L")
+    joint.fit([synthesize(s), synthesize(s, seed=4)],
+              plan=RefinementPlan(stages=[Stage("L", ["phases.*.scale", "vars.L"],
+                                                max_iter=2)]))
+    esd = {r.path: r.esd for r in joint.parameters()}["vars.L"]
+    assert esd is not None and esd > 0.0
+
+
+def test_a_joint_fit_refuses_one_patterns_dead_length():
+    """Two per-pattern columns share a bare path; pattern 1's drives its
+    background and pattern 0's moves nothing."""
+    from rietx import Declaration
+    from rietx.joint import JointRefinement
+
+    s = zbody_structure([*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0),
+                         ("H", 0, 1.0, 8, 109.5, 1, 60.0)], dummies=(8,))
+    joint = JointRefinement(s, [INS, INS.model_copy(deep=True)],
+                            declare=Declaration(per_pattern=[f"{B0}.zmatrix.8.r"]))
+    joint.tie("pattern.1.instrument.background.c0", f"pattern.1.{B0}.zmatrix.8.r",
+              scale=50.0)
+    plan = RefinementPlan(stages=[Stage("r", ["phases.*.scale", f"{B0}.zmatrix.8.r"],
+                                        max_iter=2)])
+    data = [synthesize(s), synthesize(s, seed=4)]
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_INERT_INTERNAL: .*"
+                       r"hold it \(JointRefinement\.hold\('pattern\.0\.phases"):
+        joint.fit(data, plan=plan)
+    joint.hold(f"pattern.0.{B0}.zmatrix.8.r")
+    joint.fit(data, plan=plan)
+
+
 def _two_bodies(lines, dummies) -> Structure:
     phase = zbody_structure(lines, dummies=dummies).phases[0].model_dump()
     other = zbody_structure(lines, dummies=dummies,
