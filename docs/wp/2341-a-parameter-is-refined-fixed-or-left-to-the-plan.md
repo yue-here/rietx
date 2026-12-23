@@ -1,6 +1,6 @@
 # WP-2341 — A parameter is refined, fixed or left to the plan, and the model says which
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — part A ready for review (PR #2129); part F (the flags decide what refines, in single, series and joint fits and the GUI) built, reviewed twice and ready for Yue; D8 ruled; parts B and C open
+Milestone: unscheduled · Status: 🔄 2026-12-23 — part A (the setting) and part F (the flags decide what refines, in single, series and joint fits and the GUI) land with PR #2464; D8 ruled; parts B and C open
 Depends on: —
 Priority: P2 2026-12-08 — the scoping WP for a silent wrong number on a shipped path (NAC's cell moves 9 esd, `hold` is the workaround); D1, D2, D3, D4(a), D6 call 2 and D7 ruled 2026-12-07 (D6's other five settled by Claude), so parts A and B can start; D4(b) and D5 wait on Yue and gate part C only
 
@@ -1055,6 +1055,26 @@ measured number.
   (the package's per-stage hold).
 
 ## Handover log
+
+### 2026-12-23 — an example opens on a built-in plan, and the branch is merged over main
+
+An example project now opens as a new one does, on the plan Standard (profile only). It used to
+carry its acceptance suite's private stage list, which the window called "this project's plan".
+Yue approved the merge once that was in. Main had moved by about 40 PRs, so this session's other
+work was merging them without losing either side's change.
+
+- **Done.** The examples' plan. The merge of main at `95fc17323`. `Frame.svelte` keeps #2536's
+  repair of a second Apply and this branch's two runs. `strategy/magnetic.py` keeps the shared trial
+  refinement of #2487 and pins on a copy, where it used `ref.hold`.
+- **Tests that arrived with main** called `fit()` with nothing set to refine, which is now refused.
+  They name a plan. A magnetic start that a nuclear plan leaves out is built with `vary=None`.
+- **Audit table.** Nine rows carry a dated approval, which WP-2064's check now asks of a default
+  whose value moved (§ Rulings).
+- **WP-2101** is closed and gains one line: a correction to its own record, asking for no work.
+- **Gotcha.** PR #2523 left main's queue. Its test of a held azimuth in `test_magnetic.py` needs
+  `vary=None` on the nuclear fit's start when it comes back.
+- **Next.** Part B first: B1 to B3 decide what a reader writes, and an imported project's flags now
+  decide what a bare `fit()` refines. Then part C, whose C2 waits on D5. F6 waits on Mike.
 
 ### 2026-12-22 (3rd session) — two buttons, each one Python call
 
