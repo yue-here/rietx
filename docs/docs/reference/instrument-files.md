@@ -253,7 +253,7 @@ Such an item comes back at this package's default.
 
 ### Writing an .instprm
 
-`write_gsas2_instprm(instrument, path, diagnostics=)` writes what the reader reads back: the wavelengths and the doublet ratio, the polarisation, `U`, `V`, `W`, `X` and `Y` converted back, `SH/L`, `Zero` in degrees and the geometry as `Diff-type`.
+`write_gsas2_instprm(instrument, path, diagnostics=, strict=)` writes what the reader reads back: the wavelengths and the doublet ratio, the polarisation, `U`, `V`, `W`, `X` and `Y` converted back, `SH/L`, `Zero` in degrees and the geometry as `Diff-type`.
 `Z` is written at 0.
 Each value is written as its Python `repr`, so it reads back exactly.
 The refine flags are not written, because an `.instprm` states none.
@@ -268,6 +268,10 @@ An `.instprm` has no items for the background, the absorption, the displacement 
 
 Refused by name: a `flat_plate_transmission` geometry, which `Diff-type` cannot name; an unstated geometry, which GSAS-II would fill in by its wavelength rule; more than two emission lines; a harmonic on a neutron source; a time-of-flight bank; and a non-finite value.
 A value `read_gsas2_instprm` refuses is refused too, so that every file written reads back: a negative `profile.w` or `profile.x`, an `x` and `y` whose Lorentzian width is negative anywhere below 2θ = 180° (as [for a `.prm`](#writing-a-prm)), an X-ray polarisation outside 0 to 1, a negative weight on the second line, and a negative `axial_sl + axial_hl`.
+
+With `strict=False` and `diagnostics=[]` an unstated geometry is written with no `Diff-type` and named as [`EXPORT_SETTING_CHANGED`](diagnostics-projects.md#export_setting_changed).
+GSAS-II then reads a file with one wavelength as Debye-Scherrer and one with two as Bragg-Brentano, and the message says which.
+The rest stay refused.
 
 The structure half of what GSAS-II imports is a phase CIF from `write_gsas2_phase_cif`.
 
