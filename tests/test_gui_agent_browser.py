@@ -750,3 +750,67 @@ def test_a_selected_atom_an_agent_removes_meanwhile_is_not_told(window):
     expect(row).to_have_count(0)
     page.bring_to_front()
     _view_is(state, selected=[])
+
+
+def test_the_person_sees_what_the_agent_sees_and_withholds_it(window):
+    """WP-2401: a line that names another thing than the agent reads, a × whose
+    press clears the very row it is about, and a setting that is only the page's."""
+    session, state, page = window
+    _fit_on_screen(session, page)
+    _drag(page, 0.3, 0.5)
+    rows = [page.locator(f"tr[data-atom='phases.0.atoms.{k}']") for k in (0, 1)]
+    labels = [a.label for a in session.project.refinement.structure.phases[0].atoms]
+    rows[0].locator("td").nth(2).click()
+    line = page.locator("footer .sees .words")
+    time.sleep(0.6)  # past the page's own wait
+    expect(line).to_have_count(0)  # no agent is attached
+
+    lo, hi = _view_is(state, selected=["phases.0.atoms.0"]).two_theta
+    zoom = f"{lo:.1f}–{hi:.1f}° 2θ"
+    expect(line).to_have_text(f"Agent sees: {zoom}, atom {labels[0]}")
+    keep = page.get_by_role("button", name="Withhold from the agent")
+    keep.click()
+    expect(line).to_have_text("Agent sees: Pattern graph, range and selection withheld")
+    expect(keep).to_have_count(0)
+    expect(rows[0]).to_have_attribute("aria-selected", "true")
+    kept = attach(state_dir=state).view
+    assert (kept.two_theta, kept.selected) == (None, None)
+    assert kept.withheld == ["two_theta", "selected"]
+    # a look at another tab and back is no new choice
+    page.get_by_role("tab", name="Plan").click()
+    _view_is(state, selected=[])
+    page.get_by_role("tab", name="Parameters", exact=True).click()
+    rows[0].locator("td").nth(2).click()
+    _view_is(state, selected=None)
+    rows[1].locator("td").nth(2).click()
+    _view_is(state, two_theta=None, selected=["phases.0.atoms.1"])
+    expect(line).to_have_text(f"Agent sees: atom {labels[1]}, range withheld")
+
+    # a narrow bar shortens the words and keeps the × whole
+    page.set_viewport_size({"width": 560, "height": 900})
+    _frames(page)
+    bar, x = page.locator("footer").bounding_box(), keep.bounding_box()
+    assert x["width"] >= 24 and x["x"] + x["width"] <= bar["x"] + bar["width"]
+    page.set_viewport_size({"width": 1440, "height": 900})
+
+    line.click()
+    box = page.get_by_role("checkbox", name="Sees your 2θ range and selection")
+    expect(box).to_be_checked()
+    box.click()
+    expect(line).to_have_count(0)
+    _view_is(state, turned_off=True, selected=None)
+    page.get_by_role("button", name="Done").click()
+    rows[0].locator("td").nth(2).click()
+    time.sleep(0.6)
+    assert attach(state_dir=state).view.turned_off
+    page.reload()  # the choice is the person's, and outlives the page
+    page.wait_for_selector("section.graphs .u-over")
+    time.sleep(0.6)
+    assert attach(state_dir=state).view.turned_off
+    expect(line).to_have_count(0)
+    page.get_by_role("button", name="Settings").click()
+    expect(box).not_to_be_checked()
+    box.click()
+    page.get_by_role("button", name="Done").click()
+    expect(line).to_have_text("Agent sees: Pattern graph")
+    assert not _view_is(state, graph="pattern").turned_off

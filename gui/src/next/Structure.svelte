@@ -32,6 +32,7 @@
    * "Preview, not refined" as the Pattern graph's does (`gui/STYLE.md` § Layout:
    * a preview never reads as a changed fit).
    */
+  import type { Picked } from "./agent";
   import { type Say } from "./console";
   import { onDestroy, untrack } from "svelte";
 

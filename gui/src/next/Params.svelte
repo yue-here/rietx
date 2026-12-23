@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Picked } from "./agent";
   import { untrack } from "svelte";
 
   /**

@@ -52,7 +52,7 @@
   import Tooltip from "./Tooltip.svelte";
   import { follow, type EngineEvent, type RunState } from "../lib/stream";
   import { applyTheme, readChoice, resolveTheme, type ThemeChoice } from "../lib/theme";
-  import { applyDensity, numberFormat, readDensity, readNumberFormat,
+  import { applyDensity, numberFormat, readAgentView, readDensity, readNumberFormat,
            type Density, type NumberFormat } from "../lib/prefs.svelte";
   import type { PeakRow, PeaksPayload } from "../lib/peaks";
   import type { CandidateOverlay } from "../lib/plot";
@@ -651,7 +651,7 @@
   }
   const agentSees = $derived(agentView && run?.agent?.attached && seen && !seen.turned_off
     ? seesText(seen, new Map(pickedItems.map((item) => [item.path, item.words])),
-               GRAPH_TABS.find((t) => t.id === seen?.graph)?.label ?? (seen.graph && seen.graph[0].toUpperCase() + seen.graph.slice(1)))
+               GRAPH_TABS.find((t) => t.id === seen?.graph)?.label ?? null)
     : "");
   /** The zoom a note carries: none that the agent is kept from. */
   const noteRange = $derived(agentView && !seen?.withheld.includes("two_theta") ? viewed : null);
@@ -1218,7 +1218,7 @@
     } catch (error) {
       // unlike a theme, a choice the server did not take is not in force
       agentView = !next;
-      say("error", `# the agent's view of your screen was not changed: ${(error as Error).message}`);
+      say("refusal", `# the agent's view of your screen was not changed: ${(error as Error).message}`);
     }
   }
 
@@ -2859,7 +2859,7 @@
 {#if settingsOpen}
   <Settings choice={themeChoice} onchoose={chooseTheme}
     {density} ondensity={chooseDensity} numbers={numberFormat.value} onnumbers={chooseNumbers}
-    agentView={agentView ?? true} onagentview={chooseAgentView}
+    agentView={agentView === true} onagentview={chooseAgentView}
     version={version?.package_version ?? ""} onclose={() => (settingsOpen = false)} />
 {/if}
 
