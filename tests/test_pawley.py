@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 
 from rietx import Dispersion, Instrument, PatternData, Refinement
-from rietx.model.forward import compile_model
+from rietx.model.forward import _off_data_ridge_width, compile_model
 from rietx.optimize.least_squares import _make_jacobian, _make_residual
 from rietx.params.vector import ParameterTable
 from rietx.refine import replay
@@ -973,24 +973,31 @@ def test_lebail_gap_of_a_true_structure_is_one_with_a_reflection_past_the_end():
     assert gap.ratio == pytest.approx(1.0, abs=0.02)
 
 
-def test_lebail_cell_survives_a_cut_below_a_phases_strongest_line():
-    """WP-2228: the off-data ridge is as wide as the *pattern's* strongest
-    on-data line.  A three-phase pattern (corundum, zincite, fluorite) ends
-    0.15° below fluorite (2 2 0), so only weak fluorite lines stay on the
-    data.  With the ridge as wide as the phase's own strongest on-data line,
-    Pawley's width, the step held (2 2 0)'s tail far under the data and
-    fluorite's cell landed 28 esd (2460 ppm) off, ``converged``; at this width
-    1.3 esd, and the partition alone 1.6 (macOS arm64, 2026-12-22)."""
+@pytest.mark.parametrize("mode", ["lebail", "pawley"])
+def test_the_off_data_ridge_is_as_wide_as_the_patterns_strongest_line(mode):
+    """WP-2228: one width for both modes, over every phase.  A phase's own
+    strongest on-data line is too narrow where the cut took the strongest away:
+    at that width fluorite (2 2 0)'s tail was held far under the data, and
+    fluorite's cell landed 28 esd off by Le Bail and 42 by Pawley while the
+    peak followed the cell (macOS arm64, 2026-12-22).  The cell with the peak
+    held is ``tests/test_off_data_peaks.py``'s."""
     truth, data = _cut_below_fluorite_220()
     ref = Refinement(*truth(), history=False)
-    result = ref.fit(data, mode="lebail", plan="mccusker_default")
+    result = ref.fit(data, mode=mode, plan="mccusker_default")
     assert result.status == "converged"
-    cp = ref._model.phases[2]
-    hkl = [tuple(h) for h in cp.reflections.hkl.tolist()]
-    assert cp.off_data[hkl.index((2, 2, 0))]
-    row = result.parameter("phases.2.cell.a")
-    true = truth()[0].phases[2].cell.a.value
-    assert abs(row.value - true) < 3.0 * row.stderr, (row.value, true, row.stderr)
+    model = ref._model
+    x = np.concatenate([cp.hkl_intensity for cp in model.phases])
+    off = np.concatenate([cp.off_data for cp in model.phases])
+    own = model.phases[2]
+    top = float(x[~off].max())
+    assert top > 3.0 * float(own.hkl_intensity[~own.off_data].max())
+    assert _off_data_ridge_width(x, off) == top
+    if mode == "pawley":
+        model.build_pawley_restraint()
+        rows = np.asarray(model.pawley.restraint)
+        assert len(model.pawley.off_data) == 1
+        np.testing.assert_allclose(rows[:, model.pawley.off_data[0]].max(), 1.0 / top,
+                                   rtol=1e-12)
 
 
 def _fap_lebail_model(mode: str = "lebail"):
