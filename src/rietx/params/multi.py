@@ -2612,11 +2612,19 @@ class MultiParameterTable:
             self._hi[idx] = np.minimum(self._hi[idx], hih)
 
     def _moving_scoped(self) -> list[str]:
-        """Every path any pattern's table can move, named as :attr:`free_paths` names them."""
+        """Every path any pattern's table can move, named as :meth:`row_path` names a row.
+
+        A tied row is per pattern when its source is (:func:`row_shared`), so
+        ``b`` of a cell whose ``a`` is declared per pattern comes out as
+        ``pattern.h.…`` although no glob names it; a bare name reads as moving
+        in every pattern.
+        """
         out: dict[str, None] = {}
         for h, table in enumerate(self.tables):
-            for p in table.moving_paths:
-                out[p if self.sharing.is_shared(p) else f"pattern.{h}.{p}"] = None
+            moving = set(table.moving_paths)
+            for e in table.entries:
+                if e.path in moving:
+                    out[self.row_path(h, e)] = None
         return list(out)
 
     # -- optimiser interface -------------------------------------------
@@ -2630,8 +2638,9 @@ class MultiParameterTable:
 
         :attr:`free_paths` names the columns of θ; this names what changes
         when θ does, the way :attr:`ParameterTable.moving_paths` does for one
-        pattern, with the same scoping (a shared path bare, a per-pattern one
-        as ``pattern.{h}.…``).  A check that asks whether a DIFC, a cell length
+        pattern, spelled as :meth:`row_path` spells a row (a shared row bare, a
+        per-pattern one, a tied row with a per-pattern source included, as
+        ``pattern.{h}.…``).  A check that asks whether a DIFC, a cell length
         or a scale is held must ask this: a row moved only through a tie is not
         in ``free_paths`` and is not held.
         """

@@ -648,6 +648,33 @@ def test_two_phases_whose_cells_follow_one_column_are_one_cell(through_variable)
         ref.mtable.set_vary([f"pattern.0.{_DIFC}"], True)
 
 
+def _cubic_cell_per_pattern_by_a(per_pattern: list[str]) -> rx.JointRefinement:
+    return rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)],
+        declare=rx.Declaration(per_pattern=per_pattern))
+
+
+def test_a_cell_declared_per_pattern_by_its_a_alone_holds_the_other_patterns_scale():
+    """``per_pattern=["phases.0.cell.a"]`` leaves ``b`` and ``c`` as rows tied to
+    ``a``, per pattern because their source is (:func:`row_shared`), though no
+    glob names them.  Only pattern 0's cell is free here, so pattern 1's
+    cell is held and its DIFC is measurable against it (the cell is not free
+    in pattern 1): admitted, as on ``main``.  Read bare, ``b`` and ``c`` moved
+    in every pattern and the fit was refused (yue-here #2520, round 1).
+    Controls: pattern 0's own DIFC free beside its own free cell is still
+    refused, and the same fit with the whole cell per pattern is admitted."""
+    ref = _cubic_cell_per_pattern_by_a(["phases.0.cell.a"])
+    ref.mtable.set_vary(["pattern.0.phases.0.cell.a", f"pattern.1.{_DIFC}"], True)
+    moving = ref.mtable.moving_paths
+    assert "pattern.0.phases.0.cell.b" in moving
+    assert not any(p in moving for p in ("phases.0.cell.b", "pattern.1.phases.0.cell.b"))
+    with pytest.raises(ValueError, match=r"cannot vary while the cell is per-pattern"):
+        ref.mtable.set_vary([f"pattern.0.{_DIFC}"], True)
+
+    whole = _cubic_cell_per_pattern_by_a(["phases.*.cell.*"])
+    whole.mtable.set_vary(["pattern.0.phases.0.cell.a", f"pattern.1.{_DIFC}"], True)
+
+
 def test_the_reference_bank_is_the_one_whose_difc_nothing_moves():
     """Bank 0's DIFC is held and bank 1's moves through its tie, beside a free
     cell: the 90° bank is the reference, so the highest-angle bank is free
