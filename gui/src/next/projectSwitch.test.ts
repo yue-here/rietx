@@ -10,10 +10,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../lib/stream", async (original) => ({
   ...(await original<typeof import("../lib/stream")>()),
-  follow: () => () => {},
+  follow: (_event: unknown, state: (frame: unknown) => void) => { sendFrame = state; return () => {}; },
 }));
 
 import Frame from "./Frame.svelte";
+
+/** The stream's run frame, handed to the page as the server would send it. */
+let sendFrame: (frame: unknown) => void = () => {};
+/** What the stub server does as it answers an open. */
+let onOpen: () => void = () => {};
 
 const A = { path: "/tmp/fap.rex", name: "fap", head: "n0001", n_nodes: 2, n_phases: 1,
             doc: { mode: "rietveld", ui: {}, plan: null, two_theta_limits: null,
@@ -45,7 +50,7 @@ function serve() {
     "/api/capabilities": () => ({}),
     "/api/help": () => ({ docs_url: "https://example.invalid/docs/" }),
     "/api/project": () => A,
-    "/api/project/open": () => B,
+    "/api/project/open": () => { onOpen(); return B; },
     "/api/run/state": () => IDLE,
     "/api/recent": () => ({ recent: RECENT }),
     "/api/examples": () => ({ examples: [] }),
@@ -112,6 +117,7 @@ function reads(from = 0): Map<string, number> {
 
 beforeEach(() => {
   calls = [];
+  onOpen = () => {};
   serve();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 });
@@ -164,5 +170,28 @@ describe("another project opened in the same window (WP-2242)", () => {
     // the fit is read before the project is published, so the Pattern graph
     // mounts once on the next project's and asks for its curves once
     expect(after.get("/api/result/curves")).toBe(1);
+  });
+
+  it("loads the next project once, where its run frame comes before the open's answer (WP-2378)", async () => {
+    // the frame made the last project's panels load the next one, and the
+    // open then started them over: the tables drew, went blank and drew again
+    app = mount(Frame, { target: document.body });
+    await settle();
+    sendFrame(IDLE);
+    await settle();
+    let mark = calls.length;
+    await openB();
+    const plain = reads(mark);
+    unmount(app);
+    document.body.innerHTML = "";
+
+    app = mount(Frame, { target: document.body });
+    await settle();
+    sendFrame({ ...IDLE, head: "n0002" });
+    await settle();
+    onOpen = () => sendFrame({ ...IDLE, project: B.path });
+    mark = calls.length;
+    await openB();
+    expect([...reads(mark)]).toEqual([...plain]);
   });
 });

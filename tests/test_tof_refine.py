@@ -680,7 +680,8 @@ def test_a_banks_reader_notes_reach_its_fit():
     its own is settled, so it stays with the file; so is the reader's
     undeclared-basis note on a bank whose basis was declared afterwards (the
     refusal's own remedy, ``model_copy``, keeps the note), since a fit that
-    ran was not refused.
+    ran was not refused, and so is the note that σ was derived from a stated
+    count per µs, once that σ was set to ``None``.
     """
     from rietx.schemas.common import Diagnostic
 
@@ -694,8 +695,11 @@ def test_a_banks_reader_notes_reach_its_fit():
                        message="a fit of it is refused until one is declared "
                                "(test note)",
                        where=["intensity_basis"])
+    derived = Diagnostic(level="info", code="PATTERN_SIGMA_FROM_DENSITY",
+                         message="σ was set to √max(y·W, 1)/W (test note)",
+                         where=["sigma"])
     data = _synthetic_pattern().model_copy(
-        update={"diagnostics": [scaled, constant, basis]})
+        update={"diagnostics": [scaled, constant, basis, derived]})
     assert data.sigma is None
     assert data.intensity_basis == "density"
     structure = silicon()
@@ -711,6 +715,7 @@ def test_a_banks_reader_notes_reach_its_fit():
     assert codes.count("PATTERN_INTENSITY_SCALED") == 1
     assert "PATTERN_SIGMA_CONSTANT" not in codes
     assert "PATTERN_INTENSITY_BASIS_UNKNOWN" not in codes
+    assert "PATTERN_SIGMA_FROM_DENSITY" not in codes
 
 
 def test_the_engine_recovers_the_generating_bank(tof_fit):
@@ -907,9 +912,9 @@ def test_a_mismatched_pair_is_refused_at_fit_both_ways():
     cw = rx.Instrument.constant_wavelength_neutron(wavelength=1.5401)
 
     with pytest.raises(ValueError, match="tof_neutron_bank"):
-        rx.Refinement(silicon(), cw, history=False).fit(tof_data)
+        rx.Refinement(silicon(), cw, history=False).fit(tof_data, plan="mccusker_default")
     with pytest.raises(ValueError, match="2θ in degrees"):
-        rx.Refinement(silicon(), bank(), history=False).fit(cw_data)
+        rx.Refinement(silicon(), bank(), history=False).fit(cw_data, plan="mccusker_default")
     # both matched pairs construct and compile — the arm that makes the control
     # able to fail rather than a bar chosen to pass
     assert rx.Refinement(silicon(), bank(), history=False)
@@ -1473,7 +1478,8 @@ def test_a_propagation_vector_is_refused_on_a_bank():
     with pytest.raises(ValueError, match=r"phases\.0 declares propagation_vector"):
         compile_tof_model(structure, bank(), _blank_bank())
     with pytest.raises(ValueError, match=r"propagation_vector = None"):
-        rx.Refinement(structure, bank(), history=False).fit(_synthetic_pattern())
+        rx.Refinement(structure, bank(), history=False).fit(_synthetic_pattern(),
+                                                            plan="mccusker_default")
     structure.phases[0].propagation_vector = None
     compile_tof_model(structure, bank(), _blank_bank())
 

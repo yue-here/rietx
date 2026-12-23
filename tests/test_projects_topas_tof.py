@@ -85,8 +85,9 @@ def test_tof_x_axis_calibration_is_tzero_difc_difa_with_its_flags(tmp_path):
     """Measured: `Xo = t0 + t1·d + t2·d²` exactly. A name is a refine flag."""
     _, bank = _bank(tmp_path)
     cal = {k: (p.value, p.vary) for k, p in bank.calibration.items()}
-    assert cal == {"tzero": (7.5, False), "difc": (10000.0, True),
-                   "difa": (-3.25, False), "difb": (0.0, False)}
+    # WP-2341 B2: the reader carries the file's flag again
+    assert cal == {"tzero": (7.5, None), "difc": (10000.0, None),
+                   "difa": (-3.25, None), "difb": (0.0, False)}
 
 
 def test_pk_xo_in_an_argument_free_macro_is_the_calibration(tmp_path):
@@ -98,8 +99,9 @@ def test_pk_xo_in_an_argument_free_macro_is_the_calibration(tmp_path):
             '  tof_axis\n  scale_pks = D_spacing^4;\n')
     _, bank = _bank(tmp_path, head=head, phase=_PHASE + _SHAPE.replace("t1", "difc"))
     cal = {k: (p.value, p.vary) for k, p in bank.calibration.items()}
-    assert cal == {"tzero": (3.0, False), "difc": (9000.0, True),
-                   "difa": (1.5, False), "difb": (0.0, False)}
+    # WP-2341 B2: the reader carries the file's flag again
+    assert cal == {"tzero": (3.0, None), "difc": (9000.0, None),
+                   "difa": (1.5, None), "difb": (0.0, None)}
 
 
 def test_tof_pv_is_a_tch_pair_that_reproduces_its_fwhm_and_eta(tmp_path):
@@ -146,8 +148,9 @@ def test_the_range_the_background_and_tof_lam_are_read(tmp_path):
     head = _HEAD + "  bkg @ 10 -2 0.5\n  extra_X_left 40\n"
     _, bank = _bank(tmp_path, head=head)
     assert (bank.start_x, bank.finish_x, bank.tof_lam) == (5000.0, 30000.0, 0.001)
+    # WP-2341 B2: the reader carries the file's flag again
     assert [(c.value, c.vary) for c in bank.background] == [
-        (10.0, True), (-2.0, True), (0.5, True)]
+        (10.0, None), (-2.0, None), (0.5, None)]
     assert bank.extra_x == (40.0, 0.5)
 
 
@@ -276,7 +279,8 @@ def test_the_scale_is_converted_by_the_measured_factor(tmp_path):
     assert st.phases[0].scale.value == pytest.approx(
         0.001 * 0.01 / math.sin(math.radians(30.0)), rel=1e-15)
     assert ins.source.two_theta_bank_deg == 60.0
-    assert ins.source.difc.vary and not ins.source.tzero.vary
+    # WP-2341 B2: the reader carries the file's flag again
+    assert ins.source.difc.vary is None and ins.source.tzero.vary is None
 
 
 def test_a_bank_with_refusals_does_not_build(tmp_path):
@@ -323,14 +327,21 @@ def test_a_written_bank_reads_back_identical(tmp_path, gam, difb, vary):
     st2, ins2 = TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0)
     for key in ("difc", "difa", "tzero", "difb"):
         a, b = getattr(ins.source, key), getattr(ins2.source, key)
-        assert (a.value, a.vary) == (b.value, b.vary), key
+        assert a.value == b.value, key
+        # WP-2341 B2: the reader carries the file's flag again
+        # (a DIFB the file does not state is held by the reader, not read)
+        assert b.vary is (False if key == "difb" and b.value == 0.0 else None), key
     for key in ProfileTOF.model_fields:
         a, b = getattr(ins.source.profile_tof, key), getattr(ins2.source.profile_tof, key)
-        assert (a.value, a.vary) == (b.value, b.vary), key
+        assert a.value == b.value, key
+        # WP-2341 B2: the reader carries the file's flag again
+        assert b.vary is None, key
     assert [c.value for c in ins2.background.coefficients] == [10.0, -2.0, 0.5]
     assert st2.phases[0].scale.value == st.phases[0].scale.value
-    assert [(at.x.value, at.biso.value, at.biso.vary) for at in st2.phases[0].atoms] == [
-        (at.x.value, at.biso.value, at.biso.vary) for at in st.phases[0].atoms]
+    assert [(at.x.value, at.biso.value) for at in st2.phases[0].atoms] == [
+        (at.x.value, at.biso.value) for at in st.phases[0].atoms]
+    # WP-2341 B2: the reader carries the file's flag again
+    assert all(at.biso.vary is None for at in st2.phases[0].atoms)
 
 
 def test_the_writer_states_nothing_topas_refuses(tmp_path):

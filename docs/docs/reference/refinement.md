@@ -1,6 +1,6 @@
 # The refinement
 
-This page gives the calls that run a refinement, where each setting goes, the fit modes, plans and stages and their storage, what each stage records, guards, events, cancellation, and what a result records about the run.
+This page gives the calls that run a refinement, its settings, modes, plans and stages, and what a run records.
 
 [About a fit](../concepts/fit.md) follows one stage from freeing its parameters to committing its history node.
 [Plan presets](plans.md) draws each preset's stages, and [Stage settings, flags and options](settings.md#stage-settings) gives each stage setting with its meaning.
@@ -17,10 +17,14 @@ import rietx as rx
 result = rx.refine(data, structure, instrument, plan="mccusker_default")
 
 ref = rx.Refinement(structure, instrument)
+ref.use_preset("mccusker_default")
 result = ref.fit(data)
 ```
 
-`Refinement.fit` runs a whole plan from the current values, and the plan's stages decide what is free.
+`Refinement.fit` refines the parameters set to refine from the current values, or runs the plan you name.
+Without a plan it raises a `ValueError` before any work where nothing is set to refine, and where nobody has set the background or a phase's scale.
+`Refinement.use_preset(name)` sets every parameter a preset frees to refine, except those you fixed, and returns the paths it changed.
+It refuses `lab_calibrate`: pass that one as `plan=`.
 `Refinement.run_stage` runs one `Stage` from the current values and stops ([How to run a plan one stage at a time](../guides/stage.md)).
 A plan with no stages is refused, because it frees nothing.
 `Refinement.predict` evaluates the model without refining it.
@@ -33,21 +37,12 @@ A setting about one pattern, or one run in flight, belongs to the call.
 | `backend`, `solver` | `Refinement(...)` and `refine` | `"numpy"` and `"lm"` |
 | `history` | `Refinement(...)` and `refine` | on for `Refinement`, off for `refine`, which discards the tree with the object ([The refinement history](history.md)) |
 | `mode`, `two_theta_limits` | `Refinement.fit`, `Refinement.run_stage` and `refine` | `"rietveld"` and the whole pattern; `run_stage` reuses the last call's when given `None` |
-| `plan`, `refit` | `Refinement.fit` and `refine` | `"mccusker_default"`, `"single"` (one-stage re-fit) |
+| `plan`, `staged` | `Refinement.fit` and `refine` | `None` (refine the parameters set to refine, [What refines](../concepts/fit.md#what-refines)), `None` (in stages, or in one when repeating a converged fit) |
 | `events`, `cancel`, `telemetry`, `label` | `Refinement.fit`, `Refinement.run_stage` and `refine` | none; a run records itself unless told not to ([How to watch or stop a running fit](../guides/watch.md)) |
 | `stage_reports`, `progress` | `Refinement.fit` | off ([Reports at every stage](report.md#reports-at-every-stage), [Progress lines](result.md#progress-lines)) |
 | `correlation_guard`, `phase_support_sigma` | `Refinement.run_stage` | 0.98 and 3, since no plan supplies them; `Project.run_stage` passes the `phase_support_sigma` of the plan the project stores |
 
-`Refinement.fit` therefore takes no `backend=` or `solver=`.
-Choose them when you build the object:
-
-<!-- api-doc: no-exec — it needs the reader's own structure and instrument -->
-```python
-ref = rx.Refinement(structure, instrument, backend="numpy", solver="trf")
-```
-
-`backend` selects how the arrays are computed, and `solver` selects the least-squares driver.
-`"numpy"` and `"lm"`, a bounded Levenberg-Marquardt, are the defaults.
+`backend` selects how the arrays are computed, and `solver` the least-squares driver, where `"lm"` is a bounded Levenberg-Marquardt.
 `solver="trf"` selects scipy's Trust Region Reflective, the default before 1.8, which reproduces a number measured before then.
 From a poor start it can stop in a basin the default driver leaves ([Solvers](../theory/estimation.md#solvers)).
 An unknown solver or backend raises `ValueError` that names the valid choices.
@@ -86,7 +81,6 @@ At 1, the default, `fit` runs the plan once.
 Above 1 under `mode="lebail"`, `fit` runs the plan again from where it ended and stops at the first pass that does not lower Rwp.
 A pass that lowers Rwp by less than 1e-4 of its value counts as a fixed point.
 The fit then restores the pass with the lowest Rwp, and `LEBAIL_ALTERNATION_STOPPED` in `RefinementResult.diagnostics` gives the stop reason, the Rwp of every pass and the pass kept.
-The setting does nothing in the other two modes.
 
 <!-- api-doc: no-exec — it refines the reader's own pattern -->
 ```python
@@ -108,7 +102,7 @@ On the 11-BM LaB<sub>6</sub> + cBN pattern, fitted from 5.1° to 25° 2θ with `
 | 2 % long | 807.219, 188.584, 209.594 | pass 2 |
 
 The answer depends on the start, so check the lattice parameters and the background before you read a kept pass.
-Measured on macOS arm64 with the `[dev]` install, 2026-10-20; the compiled and numpy kernels gave the same figures.
+Measured on macOS arm64 with the `[dev]` install, 2026-10-20.
 
 A background that starts too low can stall the alternation as well.
 The first extraction hands the reflections the counts the background lacks.
@@ -126,7 +120,7 @@ H is the median FWHM of the strongest picked peaks, and each mode is compared wi
 A measured lab pattern of NIST SRM 660c stalled from the same two starts, at 6 and 9 times.
 Pawley refines the intensities and the background in one solve, so it has no alternation to stall.
 For a structure-free fit of lab data with Lorentzian peaks, use `mode="pawley"`.
-Measured on macOS arm64 with the `[dev]` install, 2026-12-13; `tests/test_lebail_false_minimum.py` holds the synthetic figures.
+Measured on macOS arm64 with the `[dev]` install, 2026-12-13.
 
 Calibrating an instrument on a standard whose structure is known is one staged Rietveld fit, because the structure fixes the intensities and there is nothing to alternate.
 
@@ -135,7 +129,6 @@ Calibrating an instrument on a standard whose structure is known is one staged R
 `PLAN_PRESETS` maps each preset name to the function that builds it.
 Call the function to get a fresh `RefinementPlan`, so that an edit to one plan never reaches another.
 `PLAN_INFO` maps the same names to a `PlanInfo` that says what the preset is for.
-A test holds the two in step, so a preset cannot ship without its description.
 
 ```python
 import rietx as rx
@@ -179,8 +172,6 @@ A `RefinementPlan` holds its stages and six settings.
 import rietx as rx
 
 plan = rx.RefinementPlan.mccusker_default()
-assert plan.correlation_guard == 0.98
-
 strict = rx.RefinementPlan(stages=plan.stages, correlation_guard=0.9)
 ```
 
@@ -314,8 +305,8 @@ A stage that reaches it ends with status `max_iter` and reports [`STAGE_MAX_ITER
 
 `Stage.seed` and `Stage.strain_seed` both start a parameter away from an exact zero, and they are not interchangeable.
 
-- `Stage.seed` lifts each parameter the stage frees that sits exactly on a lower bound of 0 or above to the given value. A value already above its bound starts where it is, and a parameter that can go negative, such as Caglioti `U` and `V` or the zero shift, is never seeded. The surface-roughness stage seeds at 0.3, because Suortti roughness has no effect at b = 0 and the data see it best near b = 0.2 to 0.5. It is the only built-in stage that seeds. Extinction and the two magnetic widths are freed from 0 with no seed, since each one's column at 0 is its physical one. `StageResult.seeded` lists every row a stage lifted.
-- `Stage.strain_seed` puts a freed, all-zero Stephens block on a small isotropic microstrain, in ppm of ΔM/M. Those coefficients can go negative, so `Stage.seed` does not reach them, and at zero the square root in their width law has unbounded slope.
+- `Stage.seed` lifts each parameter the stage frees that sits exactly on a lower bound of 0 or above to the given value. A value already above its bound starts where it is, and a parameter that can go negative, such as Caglioti `U` and `V` or the zero shift, is never seeded. The surface-roughness stage, the only built-in one that seeds, uses 0.3, because Suortti roughness has no effect at b = 0 and the data see it best near b = 0.2 to 0.5. Extinction and the two magnetic widths are freed from 0 with no seed, since each one's column at 0 is its physical one. `StageResult.seeded` lists every row a stage lifted.
+- `Stage.strain_seed` puts a freed Stephens block on a small isotropic microstrain, in ppm of ΔM/M, and has two jobs. It starts an all-zero block: those coefficients can go negative, so `Stage.seed` does not reach them, and at zero the square root in their width law has unbounded slope. And under the default LM driver it is where a block that starts the stage outside the positivity cone is moved, since LM holds the cone only from a start inside it. A stage that names no `strain_seed` moves such a block to 1000 ppm. `StageResult.strain_start_moved` records the move.
 
 `Stage.lebail_cycles` caps the Le Bail cycles run before and after each solve, and `Stage.lebail_tol` ends them early ([the stop](../theory/forward-model.md#le-bail-mode)).
 At `0.0` exactly `lebail_cycles` plain cycles run.
@@ -406,16 +397,19 @@ for stage in result.stages:
 | `StageResult.released` | parameters held at the start and freed again within the stage |
 | `StageResult.scale_b_held` | per phase whose displacement parameters this stage held as inseparable from its scale over the fitted range, the measured separation; `{}` when it held nothing |
 | `StageResult.width_twins_held` | per instrument width held beside its free specimen twin, that twin |
-| `StageResult.blocked_by_hold` | parameters the patterns matched and a `Refinement.hold` kept fixed ([How to keep a parameter fixed whatever the plan frees](../guides/hold.md)) |
+| `StageResult.blocked_by_hold` | parameters the patterns matched and their refine setting kept fixed ([How to keep a parameter fixed whatever the plan frees](../guides/hold.md)) |
+| `StageResult.kept_by_setting` | parameters the stage's `turn_off` matched and left free, because the model sets them to refine (`vary=True`) |
+| `StageResult.fixed_by_mode` | parameters set to refine (`vary=True`) that the stage's Le Bail or Pawley mode fixed, since those modes fit no structure |
 | `StageResult.unknown_paths` | literal names in `turn_on` naming no parameter of this model, or under a retired spelling |
 | `StageResult.unreached_patterns` | joint fits: per pattern, the patterns that freed parameters of another pattern and matched none of this one; `{}` on a single pattern |
-| `StageResult.seeded` | each parameter this stage lifted before solving, with the value it started from, `Stage.strain_seed`'s Stephens DOFs included |
+| `StageResult.seeded` | each parameter this stage lifted before solving, with the value it started from, `Stage.strain_seed`'s Stephens DOFs included, a block it moved onto the isotropic ray too |
+| `StageResult.strain_start_moved` | each Stephens DOF of a block the stage moved onto the isotropic ray before solving, because under the LM driver it started outside the positivity cone, with the value it held when the stage first moved it; `{}` when nothing moved ([Positivity cone](../theory/microstructure.md#the-positivity-cone-the-seed-and-the-guard)) |
 | `StageResult.cell_reset` | the free cell parameters this stage put back at their starting values because their phase's cell left the safety window ([`CELL_RUNAWAY`](diagnostics-refinement.md#cell_runaway) says more) |
 | `StageResult.collapsed` | the parameters in `held` put back at their starting values because the stage's first solve found them flat ([Held parameters](#held-parameters)) |
 | `StageResult.moment_flat_axes`, `StageResult.moment_turned` | magnetic sites whose moment direction the stage held about a flat axis ([Magnetic refinement](magnetic.md#directions-a-powder-cannot-see)) |
 | `StageResult.moment_angle_tests` | each round of the stationary-angle test, one `MomentAngleTest` per round; `None` when no test ran ([Magnetic refinement](magnetic.md#an-angle-at-a-symmetry-direction)) |
 
-`StageResult.scale_b_held`, `unknown_paths`, `unreached_patterns`, `seeded`, `cell_reset`, `collapsed` and `width_twins_held` are `None` on a result stored before the field existed, meaning that nothing looked.
+`StageResult.scale_b_held`, `unknown_paths`, `unreached_patterns`, `seeded`, `strain_start_moved`, `cell_reset`, `collapsed` and `width_twins_held` are `None` on a result stored before the field existed, meaning that nothing looked.
 The status type also admits `diverged`, which neither driver produces today.
 Both drivers accept a step only when it lowers the cost, so `cost_final` never exceeds `cost_initial`.
 
