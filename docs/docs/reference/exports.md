@@ -220,7 +220,7 @@ The written table has a `tof` column in place of `line`, `wavelength` and `two_t
 The incident spectrum and the channel width multiply the pattern channel by channel, so they are not in it.
 
 `ReflectionRow.relative_intensity` compares the rows of one phase as they stand, without summing coincident reflections or a reflection's nuclear and magnetic rows.
-The fit's rows and a pattern's also list reflections just outside the data, whose tails reach it, so the row at 100 may be one of those; a range lists only what lies inside it.
+The fit's rows and a pattern's also list reflections beyond the ends of the data, whose tails reach into it, so the row at 100 may be one of those; a range lists only what lies inside it.
 It is `None` where every row of the phase is zero, and where the intensities are computed from the placeholder atom of a cell-only phase, whose positions are still right.
 
 `ReflectionRow.intensity` is the whole modelled contribution under the tick.
