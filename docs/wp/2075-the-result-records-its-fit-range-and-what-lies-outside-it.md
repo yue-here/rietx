@@ -104,7 +104,6 @@ TOPAS, GSAS-II and FullProf treat a reason was not checked.
 
 ### Inherited
 
-
 - **2026-12-11, from the issue triage: #2174, an axis-neutral name for `two_theta_limits`.**
   On a time-of-flight bank `two_theta_limits` holds flight times in µs, as built; Mike ruled
   that on PR #2135 (item 5), and his PR #2175 documents it and makes both empty-window
