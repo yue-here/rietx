@@ -4,6 +4,8 @@
 Pass `two_theta_limits` to `Refinement.fit` to fit one stretch of 2θ, and set `PatternData.excluded_regions` to leave intervals inside it out.
 
 Both leave the measured points in the pattern, and both include their end points.
+Both are in the pattern's own abscissa unit: degrees 2θ on a scan, µs on a time-of-flight bank.
+On a bank, a range written in degrees falls below the first channel, and the refusal then gives the bank's range in µs.
 
 ## Set the range and exclude a region
 
@@ -28,7 +30,7 @@ The interval stands in for a sample-holder line or a dead detector strip in your
 The range holds 5001 channels, and the excluded degree holds 51 of them.
 The result's arrays, such as `RefinementResult.two_theta`, hold only the channels the fit used, and every statistic counts only those.
 
-`excluded_regions` takes a list of `(low, high)` pairs in degrees.
+`excluded_regions` takes a list of `(low, high)` pairs, in degrees on this scan.
 An interval written high to low, or with equal ends, is refused with a `ValidationError`.
 A `two_theta_limits` written high to low is refused too.
 

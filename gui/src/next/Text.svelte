@@ -83,6 +83,11 @@
   let loaded = $state(false);
   /** bumped by `forget`, so a read begun for the project left is dropped */
   let generation = 0;
+  /** The text an Apply on its way carries, else null. Until its answer comes,
+   *  the revision here is the one before it, so the buffer is neither read
+   *  again nor checked. A Revert empties it: then nothing typed since is kept. */
+  let sending: string | null = null;
+  let landing: Promise<unknown> = Promise.resolve();
 
   // -- the preview -----------------------------------------------------------
   // A typed number previews on the plot as a slider move does (the
@@ -162,8 +167,10 @@
   /** Read the rendering. A kept buffer waiting in `restoring` goes back over
    *  it instead, once a read has succeeded (WP-2213). */
   async function load(force = false) {
-    const kept = restoring;
     const at = generation;
+    if (!force) await landing;
+    if (at !== generation) return;
+    const kept = restoring;
     try {
       const payload = await api.textdoc();
       if (at !== generation) return;
@@ -210,6 +217,7 @@
   export async function revert() {
     if (timer) clearTimeout(timer);
     restoring = null;
+    sending = null;
     if (!loaded) return;
     await load(true);
   }
@@ -220,6 +228,7 @@
     dropPreview();
     generation += 1;
     restoring = null;
+    sending = null;
     sync = initial();
     loaded = false;
     bootError = "";
@@ -228,8 +237,13 @@
 
   function typed(text: string) {
     dispatch({ kind: "edited", text });
+    checkSoon();
+  }
+
+  /** Have the server read the buffer once the typing pauses. */
+  function checkSoon() {
     if (timer) clearTimeout(timer);
-    if (busy || sync.stale) return;
+    if (busy || sync.stale || sending !== null) return;
     timer = setTimeout(check, DEBOUNCE_MS);
   }
 
@@ -269,19 +283,53 @@
     }
     if (!canApply(sync, busy)) return false;
     if (timer) clearTimeout(timer);
-    const text = sync.buffer;
+    const sent = send(sync.buffer);
+    landing = sent;
+    return sent;
+  }
+
+  async function send(text: string): Promise<boolean> {
+    const at = generation;
+    sending = text;
     dispatch({ kind: "applying" });
     try {
       const payload = await api.putTextdoc(text, sync.revision, false);
       const verbs: string[] = payload.applied ?? [];
       for (const call of verbs) say("call", call, serverScript(call));
-      dispatch({ kind: "applied", text: payload.text, revision: payload.revision, verbs });
+      // typed into since it went: what was typed stays (`lib/sync.ts`)
+      const more = () => sending !== null && sync.buffer !== text;
+      const reads = more() ? await readsAsNow(text, payload.revision) : undefined;
+      if (at !== generation) return true;
+      dispatch({ kind: "applied", text: payload.text, revision: payload.revision, verbs,
+                 typedOn: more() ? reads : undefined });
+      sending = null;
+      if (sync.phase === "dirty") checkSoon();
       if (verbs.length) onmoved();
       if (payload.delta?.plan) onplanned();
       return true;
     } catch (error) {
-      absorb(error);
+      // a Revert took the text back, so there is nothing to say of it
+      if (at !== generation || sending === null) return false;
+      sending = null;
+      if (sync.buffer === text) absorb(error);
+      else {
+        // typed into since: the lines the server names are the sent text's, so
+        // its sentence is said and the buffer is read again
+        absorb(error instanceof ApiError && error.code === "TEXTDOC_INVALID"
+          ? new Error(error.message) : error);
+        if (sync.phase === "dirty") checkSoon();
+      }
       return false;
+    }
+  }
+
+  /** Whether the server reads the text it has just applied as the project now
+   *  stands. A tied length that followed the one typed says otherwise. */
+  async function readsAsNow(text: string, revision: string): Promise<"current" | "stale"> {
+    try {
+      return (await api.putTextdoc(text, revision, true)).would_change ? "stale" : "current";
+    } catch {
+      return "stale";
     }
   }
 

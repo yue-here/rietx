@@ -3866,6 +3866,23 @@ class ParameterTable:
             p[outs] = block.evaluate(x)
         return sparse.csr_matrix(jac)
 
+    def finite_slopes(self, theta: np.ndarray) -> sparse.csr_matrix:
+        """:meth:`local_jacobian`, for a reader that factorises it at one θ.
+
+        A formula can have no finite slope where a stage starts: ``sqrt(a)`` at
+        a = 0, whose row is then inf in its own column and nan in the others.
+        The row moves all the same, so it is read as its declared reach
+        (:meth:`reach_block`), 1.0 in every column that moves it.  C itself on
+        a table without a block.
+        """
+        if not self.derived:
+            return self._C
+        with np.errstate(invalid="ignore"):
+            jac = self.local_jacobian(theta).toarray()
+        bad = np.flatnonzero(~np.isfinite(jac).all(axis=1))
+        jac[bad] = self._reach[bad].toarray()
+        return sparse.csr_matrix(jac)
+
     def reach_block(self) -> sparse.csr_matrix:
         """C's sparsity with each derived row's **declared** reach (WP-1804).
 
@@ -6265,6 +6282,30 @@ class ParameterTable:
         if done:
             self._refresh_derived()
         return done
+
+    def body_anchors(self) -> list[tuple]:
+        """Every body's rotation and torsion anchors, for :meth:`seat_body_anchors`.
+
+        An anchor is rebound at a commit, never written in place, so holding
+        the arrays is enough (:meth:`_commit_state`).
+        """
+        return [(b.q0, b.r0, b.axes, b.phi0) for _, _, b in self._bodies]
+
+    def seat_body_anchors(self, anchors: Iterable[tuple]) -> None:
+        """Put every body back on ``anchors``, however many commits ago.
+
+        :meth:`restore_body_anchors` steps back one commit, and a stage that
+        re-solved after a hold or a release has made two.  So a caller going
+        back to the stage's start keeps :meth:`body_anchors` from there, seats
+        them here, and then restores the values.  The one-commit record is
+        dropped, or that restore would step off the anchors seated here.
+        """
+        for (_, _, block), (q0, r0, axes, phi0) in zip(self._bodies, anchors,
+                                                       strict=True):
+            block.restore_anchor(q0, r0, axes)
+            block.restore_torsions(phi0)
+        self._precommit_anchor = {}
+        self._precommit_torsions = {}
 
     def stderr_physical(self, theta: np.ndarray, stderr_internal: np.ndarray,
                         correlation: np.ndarray | None = None, *,
