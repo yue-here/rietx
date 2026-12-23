@@ -377,18 +377,25 @@ _RESULT_TYPE_LEADS = {
     "UnmatchedPeak": (
         "One row of `FitReport.unmatched`: a residual peak with no calculated tick "
         "near it, or a calculated line with no intensity under it."),
+    "TOFUnmatchedPeak": (
+        "One row of `FitReport.tof_unmatched`: an `UnmatchedPeak` of a "
+        "time-of-flight bank, in µs."),
     "FlankEvidence": (
         "An `unmatched_obs` row's `flank`: where the residual peak sits against the "
         "peaks the model draws."),
+    "StrainAnalysis": (
+        "One phase's row of `FitReport.strain`: whether its peak widths depend on "
+        "direction, and what the ratio was read from."),
 }
 
 
-#: Which page each result type is on.  One page held all six until it met
+#: Which page each result type is on.  One page held them all until it met
 #: the page cap; a fit's own types stay together, and a series' go beside
 #: `diagnostics-series.md`'s naming.
 RESULT_FIELD_PAGES = {
     "result-fields.md": (
-        "RefinementResult", "StageResult", "UnmatchedPeak", "FlankEvidence"),
+        "RefinementResult", "StageResult", "UnmatchedPeak", "TOFUnmatchedPeak",
+        "FlankEvidence", "StrainAnalysis"),
     "result-fields-series.md": ("SeriesEntry", "SeriesResult"),
 }
 
@@ -497,7 +504,29 @@ def plan_ladder() -> str:
         if not shared:
             out += [_ftol_sentence(plan.intermediate_ftol), ""]
         out += _ladder(plan)
+    out += _family_order()
     return "\n".join(out)
+
+
+def _family_order() -> list[str]:
+    """The plans page's family-order section, from ``PARAMETER_FAMILY_ORDER``."""
+    from rietx.strategy.staged import PARAMETER_FAMILY_ORDER
+
+    out = ["", "## Family order", "",
+           "The order the presets free each parameter family in. A fit with no "
+           "plan frees the parameters set to refine in this order. A family "
+           "with no place is freed by no preset in a staged order: such a fit "
+           "frees it beside the families it acts with, or last. Under a plan "
+           "you name, a parameter set to refine that no stage frees is refused "
+           "before the fit starts. Two families share a place where no preset "
+           "frees both.", "",
+           "| Place | Family | Paths | Source |", "| --- | --- | --- | --- |"]
+    for family in sorted(PARAMETER_FAMILY_ORDER,
+                         key=lambda f: (f.place is None, f.place or 0)):
+        place = "—" if family.place is None else str(family.place)
+        paths = ", ".join(f"`{g}`" for g in family.globs)
+        out.append(f"| {place} | {family.name} | {paths} | {_cell(family.source)} |")
+    return out
 
 
 # ----------------------------------------------------------------------

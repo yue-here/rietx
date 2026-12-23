@@ -320,7 +320,7 @@ def refuse_magnetic_phase(phase, fmt: str, why: str | None = None) -> None:
 
 
 def refuse_modulation(phase, fmt: str) -> None:
-    """Refuse, by name, a phase carrying ``Phase.modulation`` (WP-2416).
+    """Refuse, by name, a phase carrying ``Phase.modulation`` (WP-2420).
 
     The writers' common check: no format rietx writes is given a refined
     modulation vector, so the file would hold the average phase and read back

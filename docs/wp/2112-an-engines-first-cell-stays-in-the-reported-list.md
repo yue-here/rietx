@@ -1,6 +1,6 @@
 # WP-2112 — an engine's first cell stays in the reported list
 
-Milestone: unscheduled · Status: ⬜ 2026-12-09 — tasks 3-6 done (PR #2133); whether task 2's close condition is met is the maintainer's call
+Milestone: unscheduled · Status: 🔄 2026-12-23 — tasks 3-6 merged (PR #2133); whether task 2's close condition is met is Mike's call
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-11-05 — a ranking defect on one synthetic list, seen before WP-2079 and WP-2082 changed the ranking key and not re-run; a caller's workaround is a larger `max_candidates`
@@ -75,6 +75,19 @@ that batch's `judgements.json`.
 - Issues #1375 and #780 (the reporter's 2026-10-14 table); WP-1046; WP-1924; WP-2079; WP-2082.
 
 ## Handover log
+
+- **2026-12-23** — PR #2133 merged as `dcf75c37b`. When the reported list of 12 is full,
+  `INDEX_CANDIDATES_TRUNCATED` now names each engine and crystal system whose own first cell was
+  left out. No answer changes. Entry from the 2026-12-23 merge round, docs only.
+  - *Open, and Mike's to answer:* whether the synthetic list that fills the cap meets task 2's
+    close condition of 2026-11-13. Indexing calls are his since 2026-12-15
+    ([rulings.md](../rulings.md) § Triggers), so the "maintainer" of the entries below is now
+    Mike. Issue #1375 stays open until he answers. The review asked him on the PR.
+  - *Checked at the review* (Windows 11, `[dev]`): `tests/test_acceptance_indexing.py` 45 passed.
+  - *Follow-up, wording:* the skill row's "the last clause names the second kind" does not say
+    whether it means the row or the message. "The sentences that begin 'The first cell' name the
+    second kind" does. "The cap cuts cells one engine found alone first" also reads two ways.
+  - *Next:* Mike's answer. If yes, tick task 2, close this WP and #1375.
 
 - **2026-12-10** — a CI fix on PR #2133, nothing else changed. CI's lint step "Rulebook size limits" failed on `644c9ed35`: the line this WP added to `src/rietx/indexing/CLAUDE.md` took the file to 25159 B, over the base's budget of 24935 B. The line now keeps only the rule, that a unit's lost rank 1 is named and never seated (WP-2112), and the file is 24933 B. Its reasons moved out: a seat would outrank the corroboration key, and the corpus gave no truth to rescue. Both are in the entry below and in the PR body.
   - *Gates, local `.venv`, CPython 3.12, macOS arm64, against `origin/main` `bf3f21d2d`:* `tests.rulebook_limits`, `skill_caps`, `skill_surface`, `audit_delta`, `code_references --delta` and `reader_output --cap` all exit 0. `tests/test_rulebook_limits.py`: 7 passed. `tests/test_docs_consistency.py`: 64 passed, 1 skipped. ruff and `ruff format --check examples/tutorials`: clean. Vale (CI's lint steps): 0 errors. The suites were not rerun: the change is prose in a rulebook.

@@ -1,4 +1,4 @@
-"""``Phase.modulation`` (WP-2416): a real modulation vector, refined by profile alone.
+"""``Phase.modulation`` (WP-2420): a real modulation vector, refined by profile alone.
 
 A phase that declares one gains the satellites of its declared orders as reflection
 rows, labelled by order through the forward seam (WP-2380), and the free components λ
@@ -255,7 +255,7 @@ def test_pawley_recovers_a_planted_q_offset(offset):
     start = GAMMA + offset
     ref = Refinement(rx.Structure(phases=[_phase(_mod(start))]), _instrument(),
                      history=False)
-    result = ref.fit(_planted(), mode="pawley")
+    result = ref.fit(_planted(), mode="pawley", plan="mccusker_default")
     row = next(r for r in result.parameters if r.path == LAM_PATH)
     assert row.stderr is not None and row.stderr > 0
     assert abs(row.value - GAMMA) < 4.0 * row.stderr, (row.value, row.stderr)
@@ -268,6 +268,16 @@ def test_pawley_recovers_a_planted_q_offset(offset):
 
     OUTPUT.mkdir(parents=True, exist_ok=True)
     plot_result(result, path=OUTPUT / f"modulation_planted_{offset:+.3f}.png")
+
+
+def test_a_preset_plan_leaves_a_fixed_vector_fixed():
+    """``vary=False`` is a choice the caller made, as on a cell length (WP-2341)."""
+    start = GAMMA + 0.003
+    ref = Refinement(rx.Structure(phases=[_phase(_mod(start, vary=False))]),
+                     _instrument(), history=False)
+    ref.fit(_planted(), mode="pawley", plan="mccusker_default")
+    lam = ref.fitted_structure.phases[0].modulation.vectors[0].lambdas[0]
+    assert lam.value == start
 
 
 # ------------------------------------------------------------------ refusals
@@ -348,7 +358,7 @@ def test_an_explicit_mode_decides_the_reflection_table():
     ref = Refinement(rx.Structure(phases=[_phase(_mod())]), _instrument(), history=False)
     rows = ref.reflection_table(_planted(), mode="pawley")
     assert any(r.satellite_order for r in rows)
-    ref.fit(_planted(), mode="pawley")
+    ref.fit(_planted(), mode="pawley", plan="mccusker_default")
     with pytest.raises(ValueError, match="^reflection_table: "):
         ref.reflection_table(_planted(), mode="rietveld")
 
@@ -421,7 +431,7 @@ def test_solve_magnetic_refuses_a_modulated_parent_at_entry():
     """It abstained with every candidate refused and the cause cut off mid-message."""
     ref = Refinement(rx.Structure(phases=[_phase(_mod())]), _instrument(), history=False)
     data = _planted()
-    ref.fit(data, mode="pawley")
+    ref.fit(data, mode="pawley", plan="mccusker_default")
     with pytest.raises(ValueError, match=r"solve_magnetic\(\): .* declares a modulation"):
         rx.solve_magnetic(ref, data, k=(0, 0, "1/2"))
 

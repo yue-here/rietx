@@ -193,7 +193,7 @@ def biphenyl() -> np.ndarray:
 LABELS = [f"C{i}" for i in range(12)]
 
 
-def _structure(angle: float, *, vary: bool = False) -> Structure:
+def _structure(angle: float, *, vary: bool | None = None) -> Structure:
     seed = Atom(label="seed", species="C", x=Parameter(value=0.0),
                 y=Parameter(value=0.0), z=Parameter(value=0.0))
     P = Parameter

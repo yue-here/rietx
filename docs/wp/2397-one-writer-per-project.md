@@ -244,3 +244,15 @@ GUI dist needs the venv's python first on `PATH`.
   Python 3.12). The failure was `tests/silence.py` writing a file without `newline=`, which a check new
   on main refuses, and it is fixed. vitest passed 1,217. The fast suite runs in CI from here, now
   that #2411 is marked ready.
+
+- **2026-12-22 (after the close): a take-over could be lost.** `test_take_over_and_take_back` failed
+  at times on "Not saving" staying. The label was right: the server had answered the take-over with
+  a 200 and lost the project again 2 ms later. A window looked at the claim and wrote in two steps,
+  and a take-over could land between them. The loser then wrote its claim back over the new one
+  (`_writer.check` read the file twice), or saved settings the winner had already read, which stopped
+  the winner as "changed". Two servers passing one project back and forth, without a browser: 1 bad
+  take-over in 548, and 306 in 683 with the loser saving settings meanwhile. After the fix, 0 in 964.
+  The look and the write are now one turn (`_writer.turn`, a lock on the project's folder), which the
+  claim, `Project.save` and `RefinementTree._append` share. Windows has no lock for a folder, so there
+  only the double read is closed. One page defect hid it: the late answer to Take over closed the newer
+  question saying the project was lost again (`Frame.svelte:open`).

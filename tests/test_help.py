@@ -355,7 +355,7 @@ def _distortion_phase() -> Phase:
 
 
 def _modulated_models() -> list[tuple[Structure, Instrument]]:
-    """A modulated copy of the default phase (WP-2416): its λ is a family
+    """A modulated copy of the default phase (WP-2420): its λ is a family
     no other model declares."""
     from rietx.schemas.modulation import Modulation, ModulationVector
 

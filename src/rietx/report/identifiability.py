@@ -24,11 +24,10 @@ clean reference, full window           0.999945   zero: 1.6      1.21e-02
 =====================================  ========  =============  ==========
 
 R² and the soft spectrum are *identical* between E2 and clean — both are
-design-matrix properties of the sampled range — so each clause requires the
-half a design matrix cannot supply: the exchange clause a partner
-significantly off its null, the soft-mode clause an eigenvalue below what
-every full-window TCHZ fit carries anyway (the u/v/w family combination,
-softer than its worst pair shows, 1.21e-02 on the clean control).
+design-matrix properties of the sampled range — so the exchange clause also
+requires what a design matrix cannot supply, a partner significantly off its
+null.  The soft modes get no clause: every full-window TCHZ fit carries the
+u/v/w combination, softer than its worst pair shows (WP-2004).
 """
 
 from __future__ import annotations
@@ -42,10 +41,8 @@ from .schemas import (
     EXCHANGE_PARTNER_MIN_SIGNIFICANCE,
     EXCHANGEABLE_MIN_R2,
     RIVAL_DECISIVE_MIN_CHI2_RATIO,
-    SOFT_MODE_NOTABLE_EIGENVALUE,
     ExchangeFinding,
     IdentifiabilityEvidence,
-    SoftMode,
 )
 
 
@@ -133,25 +130,17 @@ def assess_identifiability(result: RefinementResult
         top_correlations=top, soft_modes=modes, exchanges=exchanges)
 
 
-def _render_mode(mode: SoftMode) -> str:
-    """A soft mode as the named combination, largest loading first."""
-    parts = []
-    for path, v in sorted(mode.loadings.items(), key=lambda kv: -abs(kv[1])):
-        sign = "−" if v < 0 else ("+" if parts else "")
-        parts.append(f"{sign}{abs(v):.2f}·{path}")
-    return " ".join(parts)
-
-
 def identifiability_clause(evidence: IdentifiabilityEvidence | None
                            ) -> str | None:
     """The summary's identifiability clause(s), or None when nothing crosses
     a comment threshold.  One line, with no newline inside: the eval shim
     excises it as the exact substring ``"\\n" + clause``.
 
-    At most two statements: the strongest firing exchange (others counted,
-    never listed — the exchanges table has them), and the softest notable
-    mode.  Thresholds decide where the *comment* starts, never what the
-    section carries.
+    One statement: the strongest firing exchange (others counted, never
+    listed — the exchanges table has them).  The threshold decides where the
+    *comment* starts, never what the section carries.  The soft modes are read
+    in ``soft_modes`` and earn no sentence: the eigenvalue at which one is
+    worth saying has no source (WP-2004).
 
     **The exchange sentence makes a claim about this *fit*, and names the
     experiment** (WP-1063).  Both halves are corrections, each with its own
@@ -199,13 +188,12 @@ def identifiability_clause(evidence: IdentifiabilityEvidence | None
     """
     if evidence is None:
         return None
-    clauses = []
     firing = [e for e in (evidence.exchanges or []) if e.exchangeable]
     if firing:
         worst = max(firing, key=lambda e: e.r2)
         others = (f" (and {len(firing) - 1} more held candidate(s), "
                   f"see identifiability.exchanges)" if len(firing) > 1 else "")
-        clauses.append(
+        return (
             f"Fitted {worst.partner} = {worst.partner_value:.6g} stands "
             f"{worst.partner_significance:.0f}σ from {worst.partner_null:g} "
             f"but is exchangeable with the held {worst.held} "
@@ -220,13 +208,4 @@ def identifiability_clause(evidence: IdentifiabilityEvidence | None
             f"A smaller gap leaves the pair unresolved. "
             f"Fix it by protocol (a calibrant-fixed zero, a wider window) or "
             f"say the data has not chosen.")
-    softest = min((m for m in (evidence.soft_modes or [])
-                   if m.eigenvalue < SOFT_MODE_NOTABLE_EIGENVALUE),
-                  key=lambda m: m.eigenvalue, default=None)
-    if softest is not None:
-        clauses.append(
-            f"The combination {_render_mode(softest)} is unconstrained at "
-            f"the {softest.eigenvalue:.1e} level. "
-            f"These parameters trade freely, so their individual esds are "
-            f"not independent.")
-    return " ".join(clauses) if clauses else None
+    return None

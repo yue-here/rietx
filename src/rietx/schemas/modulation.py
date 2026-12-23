@@ -1,4 +1,4 @@
-"""``Phase.modulation``: an incommensurate phase's modulation vector (WP-2416).
+"""``Phase.modulation``: an incommensurate phase's modulation vector (WP-2420).
 
 Profile only.  A phase that declares a modulation gains satellites at H + m·q
 as reflection rows, and the free components of q refine with the cell.  Nothing
@@ -82,9 +82,10 @@ class ModulationVector(Base):
 
     ``lambdas`` holds one :class:`~rietx.schemas.common.Parameter` per free
     direction, in the order of the line's free directions:
-    ``Parameter(value=0.2496, vary=True)``.  The cell stage of every preset
-    plan refines it with the cell, whatever its ``vary``, as it does a cell
-    length; :meth:`~rietx.Refinement.hold` keeps it fixed.
+    ``Parameter(value=0.2496, vary=True)``.  It refines as a cell length does:
+    a ``fit()`` that names no plan refines it where ``vary=True``; the cell
+    stage of every preset plan refines it unless ``vary=False``; and
+    :meth:`~rietx.Refinement.hold` keeps it fixed.
     """
 
     line: str

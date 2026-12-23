@@ -31,21 +31,22 @@ DATA = Path(__file__).parent / "data"
 
 
 def _pnma():
-    """A synthetic Pnma phase: one general and one mirror site, as a plan leaves
-    it (every stored flag False)."""
+    """A synthetic Pnma phase: one general and one mirror site, every setting
+    left to the plan (``vary=None``), as a plan-driven fit leaves it."""
     from rietx.schemas.common import Parameter as P
     from rietx.schemas.structure import Atom, Cell, Phase
 
     def at(label, sp, xyz):
         return Atom(label=label, species=sp, x=P(value=xyz[0]), y=P(value=xyz[1]),
                     z=P(value=xyz[2]), biso=P(value=0.7, min=0.0, max=25.0))
-    return Phase(name="synthetic Pnma", space_group="P n m a",
-                 cell=Cell(a=P(value=10.0), b=P(value=6.0), c=P(value=5.0),
-                           alpha=P(value=90.0), beta=P(value=90.0), gamma=P(value=90.0)),
-                 atoms=[at("A1", "Ba", (0.17, 0.02, 0.38)),
-                        at("B1", "Fe", (0.10, 0.25, 0.66)),
-                        at("B2", "Fe", (0.30, 0.25, 0.16))],
-                 scale=P(value=0.01, min=0.0, transform="softplus"))
+    return Phase(
+        name="synthetic Pnma", space_group="P n m a",
+        cell=Cell(a=P(value=10.0), b=P(value=6.0), c=P(value=5.0),
+                  alpha=P(value=90.0), beta=P(value=90.0), gamma=P(value=90.0)),
+        atoms=[at("A1", "Ba", (0.17, 0.02, 0.38)),
+               at("B1", "Fe", (0.10, 0.25, 0.66)),
+               at("B2", "Fe", (0.30, 0.25, 0.16))],
+        scale=P(value=0.01, min=0.0, transform="softplus"))
 
 
 def _ref():
@@ -61,11 +62,15 @@ def _site(text, label):
 
 
 def test_a_plan_driven_fit_writes_no_refine_flag_by_default():
-    """The gap #722 reports, pinned: the models carry the input's flags."""
+    """The gap #722 reports, pinned: the models carry the caller's refine
+    settings, never the plan's free set.  A row left to the plan is written held
+    by default; a row the caller set to refine is the model's own and is written
+    free (WP-2341)."""
     ref = _ref()
-    text = from_structure(ref.fitted_structure)
-    assert "@" not in text
-    assert sum(1 for p in ref.parameters() if p.vary) > 10
+    assert sum(1 for p in ref.parameters() if p.free) > 10
+    assert "a @ 10.0" in from_structure(ref.fitted_structure)
+    ref.set_vary(["phases.0.*"], None)               # every row back to the plan
+    assert "@" not in from_structure(ref.fitted_structure)
 
 
 def test_free_writes_every_parameter_the_fit_freed():
@@ -257,11 +262,11 @@ def test_a_result_writes_a_symmetry_tied_row_from_its_source():
     ref = rx.Refinement(structure, rx.Instrument.constant_wavelength_neutron(2.4),
                         history=False)
     ref.set_vary(["phases.0.cell.*"], True)
-    rows = [r for r in ref.parameters() if r.vary or r.tie is not None]
-    assert {"phases.0.cell.b", "phases.0.cell.c"} <= {r.path for r in rows if not r.vary}
+    rows = [r for r in ref.parameters() if r.free or r.tie is not None]
+    assert {"phases.0.cell.b", "phases.0.cell.c"} <= {r.path for r in rows if not r.free}
 
     class _Result:
-        parameters = [RefinedParameter(path=r.path, value=r.value, vary=r.vary)
+        parameters = [RefinedParameter(path=r.path, value=r.value, vary=r.free)
                       for r in rows]
 
     text = from_structure(ref.fitted_structure, free=_Result())
@@ -318,11 +323,15 @@ def test_the_refined_file_is_read_back_by_this_packages_own_reader(tmp_path):
         for key in ("x", "y", "z", "biso"):
             assert getattr(g, key).value == pytest.approx(getattr(w, key).value, abs=1e-12)
     # the general site refines x, y, z; the mirror sites hold y
-    assert [getattr(got.atoms[0], k).vary for k in "xyz"] == [True, True, True]
+    # WP-2341 B2: the reader carries the file's flag again
+    assert [getattr(got.atoms[0], k).vary for k in "xyz"] == [None, None, None]
     for atom in got.atoms[1:]:
-        assert [getattr(atom, k).vary for k in "xyz"] == [True, False, True]
-    assert got.atoms[0].biso.vary is False                # an equation, not a parameter
-    assert got.atoms[1].biso.vary and got.atoms[2].biso.vary
+        # WP-2341 B2: the reader carries the file's flag again
+        assert [getattr(atom, k).vary for k in "xyz"] == [None, None, None]
+    # WP-2341 B2: the reader carries the file's flag again
+    assert got.atoms[0].biso.vary is None                 # an equation, not a parameter
+    # WP-2341 B2: the reader carries the file's flag again
+    assert got.atoms[1].biso.vary is None and got.atoms[2].biso.vary is None
     for key in ("a", "b", "c"):
         assert getattr(got.cell, key).value == pytest.approx(getattr(want.cell, key).value)
     assert got.scale.value == pytest.approx(want.scale.value)

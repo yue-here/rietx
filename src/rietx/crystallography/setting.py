@@ -98,6 +98,7 @@ from .representation.subgroups import (
     _metric,
     _mm,
     _mv,
+    _NoExactSettingInEitherBasis,
     _NotIntegral,
     _q,
     _standardise,
@@ -503,15 +504,82 @@ def _eps(G: np.ndarray) -> float:
     return NIGGLI_EPS_RELATIVE * float(np.linalg.det(G)) ** (1.0 / 6.0)
 
 
+class _LostLattice(ValueError):
+    """:func:`_niggli`'s ``reduce_cell`` refused the metric's six numbers (#2283):
+    in float64 they no longer fix a lattice.  A subclass, so that
+    :func:`standard_setting` restates the refusal for its own caller without
+    catching any other ``ValueError`` that rule 3 might raise."""
+
+
 def _niggli(G: np.ndarray):
     from ..indexing.reduce import _basis_change, _cell_from_metric, reduce_cell
 
-    red = reduce_cell(_cell_from_metric(G), "P")
+    try:
+        red = reduce_cell(_cell_from_metric(G), "P")
+    except ValueError as error:
+        raise _LostLattice(str(error)) from error
     M = np.rint(_basis_change(red.change_of_basis)).astype(int)  # reduced rows = M · input rows
     P = _mat(M.T.tolist())
     if _det(P) < 0:  # -P is the same metric; for P1 and P-1 the same operation list
         P = tuple(tuple(-v for v in row) for row in P)
     return P
+
+
+def _too_oblique(phase, step: str = "setting") -> str:
+    """:func:`standard_setting`'s refusal when the phase's basis is too oblique
+    for float64 (#2283), naming the re-set to try and that its answer is to be
+    checked: a cell whose volume is finite but wrong is not caught here.
+
+    ``step`` says where the call failed: ``"setting"``, the probe failed in the
+    phase's own axes and on a reduced basis, or its averaged metric is not
+    positive definite; ``"cell"``, rule 3's Niggli reduction (triclinic groups)
+    refused the cell in the standard setting's axes.  The re-set is read off the phase's own cell, not the metric
+    averaged over its group: measured on three synthetic re-sets (C 1 2/c 1,
+    P m m m, I m m m, largest elements 153, 336 and 128), the cell reduces correctly
+    while the averaged metric, written back as six numbers, has a volume of
+    NaN.
+    """
+    from ..indexing.reduce import reduce_cell
+
+    if step == "cell":
+        head = (f"standard_setting: rule 3 cannot reduce the cell of {phase.space_group!r} in "
+                f"float64, which can happen where the basis is very oblique. ")
+    else:
+        head = (f"standard_setting: no exact standard setting for {phase.space_group!r}: the "
+                f"search failed in float64, in the phase's axes and on a reduced basis, which "
+                f"can happen where the basis is very oblique. ")
+    try:
+        reduce_cell(_six_numbers(phase), "P")  # as the caller wrote it, for the reason's text
+        P = _niggli(_phase_metric(phase))
+    except ValueError as error:
+        tail = (f"The phase's own cell fixes no lattice in float64, so no re-set can be read "
+                f"off it: restate the phase from its source. The reason given: {error}")
+    else:
+        P = [[int(v) for v in row] for row in P]
+        tail = (f"Re-set the phase to its reduced basis first: "
+                f"standard_setting(change_basis(phase, {P})). Check the cell it returns "
+                f"against the phase's source: the re-set is read off the same rounded "
+                f"numbers, and where they no longer fix the lattice it answers a wrong "
+                f"cell with nothing said.")
+    if step == "cell" and _keeps_its_axes(phase):
+        tail += (" Or keep the phase's own axes, with no rule-3 cell: "
+                 "standard_setting(phase, reduce_cell=False).")
+    return head + tail
+
+
+def _six_numbers(phase) -> tuple[float, ...]:
+    c = phase.cell
+    return tuple(float(getattr(c, k).value) for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+
+
+def _keeps_its_axes(phase) -> bool:
+    """Whether ``standard_setting(phase, reduce_cell=False)`` answers with six finite
+    numbers, asked before :func:`_too_oblique` offers it."""
+    try:
+        kept = standard_setting(phase, reduce_cell=False)
+    except (ValueError, RuntimeError):
+        return False
+    return bool(np.all(np.isfinite(_six_numbers(kept.phase))))
 
 
 def _reset_monoclinic(G: np.ndarray):
@@ -688,7 +756,10 @@ def standard_setting(phase, *, origin_choice: int = 2, smaller_screw: bool = Fal
     """
     group = _group_of_phase(phase)
     G0 = _symmetrised(_phase_metric(phase), group)
-    number = _type_number(group, G0)
+    try:
+        number = _type_number(group, G0)
+    except _NoExactSettingInEitherBasis as error:
+        raise ValueError(_too_oblique(phase)) from error
     inverted = False
     target_number = number
     if smaller_screw:
@@ -705,7 +776,11 @@ def standard_setting(phase, *, origin_choice: int = 2, smaller_screw: bool = Fal
     work = group.transformed(P, p)
     if work.key() != target_key:
         Pf = _floats(P)
-        _, _, (P2, p2) = _standardise(work, Pf.T @ G0 @ Pf, 1, hall_number=_hall_number(target.xhm()))
+        try:
+            _, _, (P2, p2) = _standardise(work, Pf.T @ G0 @ Pf, 1,
+                                          hall_number=_hall_number(target.xhm()))
+        except _NoExactSettingInEitherBasis as error:
+            raise ValueError(_too_oblique(phase)) from error
         P, p = _compose(P, p, P2, p2)
     if group.transformed(P, p).key() != target_key:  # pragma: no cover - _standardise checked it
         raise RuntimeError(f"no exact standard setting for {phase.space_group!r}; this is a bug")
@@ -713,7 +788,10 @@ def standard_setting(phase, *, origin_choice: int = 2, smaller_screw: bool = Fal
     rule = "R2: setting only (reduce_cell=False)"
     if reduce_cell:
         Pf = _floats(P)
-        P3, p3, rule = _cell_rule(target_number, target.xhm(), Pf.T @ G0 @ Pf)
+        try:
+            P3, p3, rule = _cell_rule(target_number, target.xhm(), Pf.T @ G0 @ Pf)
+        except _LostLattice as error:  # rule 3(a)'s reduce_cell refused the cell
+            raise ValueError(_too_oblique(phase, "cell")) from error
         P, p = _compose(P, p, P3, p3)
         if group.transformed(P, p).key() != target_key:  # pragma: no cover - checked per rule
             raise RuntimeError(f"rule 3 left the setting of {phase.space_group!r}; this is a bug")

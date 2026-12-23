@@ -215,6 +215,7 @@ FEATURES: dict[str, Feature] = {
         "Anomalous scattering f′ and f″ (Source.dispersion)",
         theory=(
             "intensities § Anomalous scattering and the powder average",
+            "intensities § One structure factor per emission line",
         ),
     ),
     "displacement_parameters": Feature(
@@ -420,7 +421,7 @@ FEATURES: dict[str, Feature] = {
     ),
     "satellites": Feature(
         "Satellites of a propagation vector (Phase.propagation_vector)",
-        # WP-2416: a modulation's λ places the same kind of row at a refined q
+        # WP-2420: a modulation's λ places the same kind of row at a refined q
         parameters=(
             "phases.*.modulation.vectors.*.lambdas.*",
         ),
@@ -580,6 +581,8 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "parameterisation § Distortion-mode amplitudes",
             "representation-analysis § The irrep blocks of a child on mode amplitudes",
+            "representation-analysis § Which modes have no first-order term",
+            "representation-analysis § Domains of a child on mode amplitudes",
         ),
     ),
     "subgroup_enumeration": Feature(

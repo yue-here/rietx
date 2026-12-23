@@ -296,7 +296,7 @@ Each row is rietx's own choice. The rule's two grounds are given: **Q1**, would 
 
 ## Left at `unaudited` (36)
 
-A numerical setting is tier 1 only where a test bounds its error (B10, ruled 2026-10-19). These have no such test yet, or need one the lane could not write read-only. Each line says what would close it. The gui, io, fullprof and topas rows below, `spherical_harmonics._TOL` and `symmetry._SNAP_MESSAGE_SITES` were closed or routed on 2026-12-22 (the WP's handover entry of the day); `_USER_B_ATOL_FM` was not.
+A numerical setting is tier 1 only where a test bounds its error (B10, ruled 2026-10-19). These have no such test yet, or need one the lane could not write read-only. Each line says what would close it. The gui, io, fullprof and topas rows below, `spherical_harmonics._TOL` and `symmetry._SNAP_MESSAGE_SITES` were closed or routed on 2026-12-22 (the WP's handover entry of the day); `_USER_B_ATOL_FM` was not. The magnetic, irrep, mode and distortion rows were tested on 2026-12-23 in `tests/test_representation_tolerances.py`: seven closed and eight stay, as Mike ruled that day on #1075. Each of the eight says why in its row; two of those, `METRIC_TOL` and `TRANSFER_FLOAT_STACK`, were expected here to reach tier 1, and the measured values rule it out.
 
 | Row | Why it waits, and what closes it |
 |---|---|

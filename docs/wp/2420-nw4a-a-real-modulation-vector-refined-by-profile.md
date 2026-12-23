@@ -1,4 +1,4 @@
-# WP-2416 — N-W4a: a real modulation vector refined with the cell, by profile alone
+# WP-2420 — N-W4a: a real modulation vector refined with the cell, by profile alone
 
 Milestone: unscheduled · Status: 🔄 2026-12-22 — built with this file, in one draft PR
 Track: Data and metadata in, a structure out

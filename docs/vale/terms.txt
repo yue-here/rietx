@@ -447,9 +447,9 @@ aspherical
 covalency
 Kobayashi
 Nagao
-# The ICSD oxidation-state census a bare magnetic label is read through (#1806).
+# The ICSD oxidation-state census the refusal of a bare magnetic label quotes.
 Kumagai
 Oba
-# The papers whose patterns show the limits on a modulation vector's esd (WP-2416).
+# The papers whose patterns show the limits on a modulation vector's esd (WP-2420).
 Howieson
 Werhahn

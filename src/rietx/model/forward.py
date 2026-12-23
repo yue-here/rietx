@@ -60,11 +60,10 @@ from ..background.models import (
 from ..crystallography.adp import U_NAMES, reciprocal_axis_lengths
 from ..crystallography.cif import species_spelling_hint
 from ..crystallography.dispersion import (
-    dispersion,
-    normalize_element,
+    resolve as resolve_dispersion,
 )
 from ..crystallography.dispersion import (
-    resolve as resolve_dispersion,
+    resolve_lines as resolve_line_dispersion,
 )
 from ..crystallography.lattice import (
     cell_volume,
@@ -109,6 +108,7 @@ from ..crystallography.structure_factor import (
     d_f2_d_sites,
     structure_factors_squared,
     structure_factors_squared_columns,
+    structure_factors_squared_lines,
 )
 from ..crystallography.symmetry import (
     D_RANGE_SLACK,
@@ -123,6 +123,7 @@ from ..schemas.common import Mode, phase_modes
 from ..schemas.instrument import (
     CAPILLARY_OFFSETS,
     HUMP_FIELDS,
+    NEUTRON_SOURCE_KINDS,
     PEAK_FIELDS,
     BackgroundChebyshev,
     BackgroundFixedPlusChebyshev,
@@ -216,6 +217,7 @@ from .profiles.voigt import (
 from .restraints import (
     CompiledRestraints,
     resolve_phase_restraints,
+    resolve_structure_restraints,
     restraint_residual,
 )
 
@@ -280,7 +282,10 @@ WINDOW_MIN_DEG = 0.3
 #: The bound on a stage's movement is not this number but the re-solve the
 #: staged runner makes, once, when a stage ends past its window tolerance
 #: (``StageResult.window_refit_loss``): the allowance only sets how often that
-#: re-solve is paid.  It sizes only a stage that a later stage refits, since
+#: re-solve is paid.  Where a Rietveld walk that outgrew it fits no better,
+#: the re-solve starts over on :data:`WINDOW_MIN_DEG`: from a cell about 2 % off,
+#: peaks must widen until they overlap the real ones, past any modest
+#: allowance.  It sizes only a stage that a later stage refits, since
 #: the answer stage's tail room is in the esds a result reports.  3 covers the movements measured on the four acceptance
 #: protocols with room: 1.17 FWHM at most from their own starts and 2.43 from a
 #: zero 0.1° off (cpd-1a, the ``zero_disp`` stage).  A cell 0.3 % off moves
@@ -321,7 +326,7 @@ def moving_position_families(moving_paths: set[str] | None, ip: int,
         return None
     if any(p.startswith(f"phases.{ip}.modulation.") for p in moving_paths):
         # a modulation's λ moves each satellite by its own order and direction
-        # (WP-2416), a shape no family below has, so no claim is made
+        # (WP-2420), a shape no family below has, so no claim is made
         return None
     out = []
     if "instrument.zero_shift" in moving_paths:
@@ -1056,6 +1061,14 @@ LEBAIL_NEWTON_START_SHARE = 1e-3
 #: *(Chosen: WP-2316, 2026-11-29 — the probe's value; bar 1 against a solve
 #: stopped on rounding alone is 1e-8 to 4e-6 σ on its six patterns.)*
 LEBAIL_NEWTON_DECREMENT = 2e-9
+#: how many Newton iterations running must predict that the misfit is within
+#: ``misfit_tol`` of its settled value before a partition stops there.  One is
+#: not enough: while reflections are still leaving the floor the prediction can
+#: fall to nothing for an iteration and rise again.  *(Chosen: WP-2004, 2026-12-23 — a dip of one
+#: iteration came twice in 504 traced partitions, and none was longer.  At a
+#: ``misfit_tol`` of 0.1 % stopping on one iteration ended up to 1.7 % short, on
+#: two 0.47 % and on three 0.44 %.)*
+LEBAIL_MISFIT_STREAK = 3
 
 
 def _partition_matrix(terms: list[list[_PartitionLine]], sizes: list[int],
@@ -1083,7 +1096,9 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
                       x: np.ndarray, cap: int, tol: float, area: np.ndarray,
                       a: sp.csr_matrix, net: np.ndarray, groups: list[list[int]],
                       check: Callable[[], None] | None,
-                      variance: float = 1.0) -> tuple[np.ndarray, int, bool]:
+                      variance: float = 1.0,
+                      near: Callable[[np.ndarray, float], bool] | None = None
+                      ) -> tuple[np.ndarray, int, bool]:
     """Solve a Le Bail partition's fixed point, in at most ``cap`` cycles.
 
     With the profiles frozen, the cycle ``cycle`` repeats is the Richardson-Lucy
@@ -1123,7 +1138,9 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     in their esds, and 2e-9 is 4.5e-5 esd.  Data scaled by c from counts scale
     the decrement by c, so ``variance`` is the data's variance per unit of
     intensity, Σσ²/Σy: 1 on counts, c on counts scaled by c.  A cycle
-    of the plain start that meets ``tol`` stops it as well.  ``check`` runs
+    of the plain start that meets ``tol`` stops it as well.  ``near``, given the
+    curve and the decrement in counts, stops it once true for
+    :data:`LEBAIL_MISFIT_STREAK` iterations running.  ``check`` runs
     before every cycle and every Newton iteration, and each counts once
     against ``cap``.  Returns the intensities, the cycles run and whether the
     stop was met.
@@ -1165,6 +1182,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
         return np.maximum(np.divide(v * (bt @ r), area_b, out=v.copy(), where=~dead), floor)
 
     fs = objective(s)
+    streak = 0
     while run < cap:
         if check is not None:
             check()
@@ -1200,9 +1218,14 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
         # with the move a held reflection above the floor has still to make
         out = held & ~dead
         moved = np.maximum(s[out] + step[out], floor) - s[out]
-        if (-float(grad[free] @ step[free]) - float(grad[out] @ moved)
-                <= max(LEBAIL_NEWTON_DECREMENT * variance, 64 * np.finfo(float).eps * abs(fs))):
+        decrement = -float(grad[free] @ step[free]) - float(grad[out] @ moved)
+        if decrement <= max(LEBAIL_NEWTON_DECREMENT * variance,
+                            64 * np.finfo(float).eps * abs(fs)):
             break
+        if near is not None:
+            streak = streak + 1 if near(y, decrement / variance) else 0
+            if streak == LEBAIL_MISFIT_STREAK:
+                break
         alpha, accepted = 1.0, False
         for _ in range(40):
             trial = np.maximum(s + alpha * step, floor)
@@ -1359,8 +1382,7 @@ class RowBlock:
       phase with **no** reflection rows in the pattern's range, where
       ``width`` is (0, k) and names nothing, it still says which families
       were built, so :meth:`draws` and every reader of it agree with the
-      windows ``compile_model`` built (decided by the desktop coordinator on
-      Mike's delegation, MDD D206).
+      windows ``compile_model`` built (WP-2380).
     """
     harmonic: np.ndarray
     contributions: tuple[RowContribution, ...]
@@ -1417,7 +1439,7 @@ class RowBlock:
 
 @dataclass(frozen=True)
 class CompiledModulation:
-    """A modulated phase's q at a stage: the rows frozen, λ free (WP-2416).
+    """A modulated phase's q at a stage: the rows frozen, λ free (WP-2420).
 
     The rows (``hkl``, ``m``) are the merged reflection list's, frozen at
     compile like every other row; what moves inside a least-squares run is
@@ -1466,6 +1488,11 @@ class CompiledPhase:
     win: np.ndarray  # (n_lines, N, 2) int
     # frozen FCJ quadrature node counts, 0 → symmetric peak
     fcj_n: np.ndarray  # (n_lines, N) int
+    # one ``PhaseSites`` per emission line where a line has its own f′ + i·f″
+    # (``dispersion.resolve_lines``, WP-2416), and ``sites`` itself on a line
+    # that shares line 0's.  ``None`` where every line does, which keeps the
+    # one-|F|² path and its bits.
+    line_sites: tuple[PhaseSites, ...] | None = None
     # per-hkl integrated intensity buffer, set in lebail *and* pawley mode:
     # storage AT REST (between stages, for history/plots/exporters).  The hot
     # loop never reads it — the residual/Jacobian closures pass the intensity
@@ -1650,6 +1677,10 @@ class CompiledPhase:
     # is the uniform ``CompiledModel.window_slack_deg``: a caller's declared
     # slack, a compile making no claim, or a phase a shift equation moves.
     window_slack_shape: np.ndarray | None = None  # (n_lines, N)
+    # whether that slack came out under the uniform one at any reflection.
+    # False where every window sits at the cap (peaks 0.1 deg wide, a free
+    # zero), so a compile on the uniform slack draws the same windows
+    slack_below_uniform: bool = False
     # WP-2380.  The phase's row block: every reflection row labelled by its
     # harmonic, one contribution per scattering kind, and the width family
     # each contribution draws on (:class:`RowBlock`).  ``compile_model``
@@ -1659,7 +1690,7 @@ class CompiledPhase:
     # above keep their values for the readers outside the forward model:
     # ``nuclear_mask`` is the block's nuclear support, the same array.
     rows: RowBlock | None = None
-    # WP-2416.  A modulated phase's q, whose free λ move every satellite row's
+    # WP-2420.  A modulated phase's q, whose free λ move every satellite row's
     # index during a run (:class:`CompiledModulation`); ``None`` on every
     # other phase, whose positions read ``reflections.index`` as before.
     modulation: CompiledModulation | None = None
@@ -2560,7 +2591,7 @@ class CompiledModel:
 
         ``cp.reflections.index`` (the same object, so every unmodulated phase
         reads exactly what it read before), or, on a modulated phase, H + m·q
-        at the λ in ``values`` (:class:`CompiledModulation`, WP-2416).
+        at the λ in ``values`` (:class:`CompiledModulation`, WP-2420).
         """
         if cp.modulation is None:
             return cp.reflections.index
@@ -2971,6 +3002,56 @@ class CompiledModel:
             out = f2 if out is None else out + f2
         return out
 
+    def _line_f2(self, ip: int, d, values: dict[str, float], cell: tuple
+                 ) -> list:
+        """:meth:`_total_f2` per emission line (WP-2416), in line order.
+
+        f′ and f″ are functions of λ, so |F|² is one too:
+        ⟨|F|²⟩_l = |Σ_j occ_j·(f₀_j + f′_j(λ_l))·G_j|² + |Σ_j occ_j·f″_j(λ_l)·G_j|²
+        with the orbit sums G_j common to every line.  A line sharing line 0's
+        dispersion gets line 0's array, the **same object**, so a caller can
+        reuse what it built from it.  Entry 0 is :meth:`_total_f2`, bit for bit.
+        """
+        cp = self.phases[ip]
+        if cp.line_sites is None:
+            return [self._total_f2(ip, d, values, cell)] * len(self.line_wavelengths)
+        nuclear = self._nuclear_line_f2(ip, d, values, cell)
+        contributions = self._rows(ip).contributions
+        others = [None if c.kind == "nuclear"
+                  else self._contribution_f2(ip, j, d, values, cell)
+                  for j, c in enumerate(contributions)]
+        built: dict[int, object] = {}
+        for own in nuclear:
+            if id(own) in built:
+                continue
+            out = None
+            for c, f2 in zip(contributions, others, strict=True):
+                if c.kind == "nuclear":
+                    f2 = own if c.support is None else own * get_backend().asarray(
+                        c.support, dtype=np.float64)
+                if f2 is not None:
+                    out = f2 if out is None else out + f2
+            built[id(own)] = out
+        return [built[id(own)] for own in nuclear]
+
+    def _nuclear_line_f2(self, ip: int, d, values: dict[str, float], cell: tuple
+                         ) -> list:
+        """:meth:`_nuclear_structure_f2` per emission line of a phase whose
+        lines do not share one f′ + i·f″, before the support."""
+        cp = self.phases[ip]
+        if type(d) is np.ndarray and d.ndim == 2:
+            # a batch of cell columns (WP-1945), one row a column
+            rows = [structure_factors_squared_lines(
+                cp.reflections.hkl, dk, cp.sites, cp.line_sites,
+                *self._site_values(ip, values, one))
+                for dk, one in zip(d, _column_cells(cell), strict=True)]
+            stacked = {id(s): np.stack([row[il] for row in rows])
+                       for il, s in enumerate(cp.line_sites)}
+            return [stacked[id(s)] for s in cp.line_sites]
+        return structure_factors_squared_lines(
+            cp.reflections.hkl, d, cp.sites, cp.line_sites,
+            *self._site_values(ip, values, cell))
+
     def _attach_contribution(self, ip: int, contribution: RowContribution,
                              width: np.ndarray | int = 0) -> None:
         """Append ``contribution`` to phase ip's row block, drawn on ``width``
@@ -2990,7 +3071,7 @@ class CompiledModel:
         col = np.broadcast_to(np.asarray(width, dtype=np.int64),
                               (len(cp.reflections),))
         # the declared families, not the rows': on a phase with no rows the
-        # declaration is all ``RowBlock.draws`` reads (MDD D206)
+        # declaration is all ``RowBlock.draws`` reads (WP-2380)
         fams = np.unique(np.asarray(width, dtype=np.int64))
         if np.any(fams == 1) and cp.batch_mag is None:
             raise ValueError(
@@ -3407,7 +3488,7 @@ class CompiledModel:
         ``compile_model`` declares it only where it built the family.  The
         declaration is the block's ``families``, kept apart from the rows, so
         a phase with no reflection rows in range still reads the family it
-        was built with, as ``batch_mag`` does (MDD D206).
+        was built with, as ``batch_mag`` does.
         """
         return self._rows(ip).draws(1)
 
@@ -3538,7 +3619,7 @@ class CompiledModel:
                 raise _BatchedRead("cell")
             key = (tuple(float(c) for c in cell)
                    + tuple(float(x) for x in lams))
-            # WP-2416: a modulated phase's d also follow its λ, so the key
+            # WP-2420: a modulated phase's d also follow its λ, so the key
             # carries them; every other phase's key is unchanged
             return key if cp.modulation is None else key + cp.modulation.key(values)
 
@@ -3551,9 +3632,11 @@ class CompiledModel:
             # identical from here on
             base = cp.hkl_intensity if hkl_intensity is None else hkl_intensity
         else:
-            # |F|² samples the form factors at sinθ/λ = 1/2d — line-independent,
-            # and a function of the cell and this phase's atoms alone, so a
-            # column perturbing a width or the background reuses it.
+            # |F|² samples the form factors at sinθ/λ = 1/2d — line-independent
+            # but for f′ and f″, and a function of the cell and this phase's
+            # atoms alone, so a column perturbing a width or the background
+            # reuses it.  Lines whose f′ + i·f″ differ carry one |F|² each
+            # (``CompiledPhase.line_sites``, WP-2416).
             #
             # This survives a **λ/n monochromator harmonic**, which is the one
             # case where sharing looks wrong at first glance: that line's λ is
@@ -3565,17 +3648,24 @@ class CompiledModel:
             # is only *where* each reflection lands, and that is the per-line
             # ``tt_bragg`` below, with its own Lorentz factor, profile width and
             # window.  The single exception is anomalous dispersion, whose f′/f″
-            # are functions of λ alone — which is exactly why a harmonic is
-            # refused on a dispersive source rather than sharing one f_anom
-            # across a factor-of-two wavelength gap
-            # (``schemas.instrument.check_harmonics``).
+            # are functions of λ alone: a line whose pair differs from line 0's
+            # draws the |F|² of its own.
             def f2_key():
                 return (cell_key(), self._atom_key(ip, values))
 
             # WP-2380: each component draws the contributions whose width
             # slot names its family (``RowBlock.width``).  With one family
             # that is every contribution, the total |F|².
-            if not split:
+            f2_lines = None
+            if cp.line_sites is not None:
+                # a phase with a moment is a neutron phase and has no f′, so
+                # this never meets the two-family draw below
+                f2_lines = self._memo(
+                    cp, "f2", f2_key,
+                    lambda: self._line_f2(ip, d, values, cell))
+                f2 = f2_lines[0]
+                f2_ext = f2
+            elif not split:
                 f2 = self._memo(
                     cp, "f2", f2_key,
                     lambda: self._family_f2(ip, 0, d, values, cell))
@@ -3602,6 +3692,7 @@ class CompiledModel:
             # product with traced values (backend/api.py)
             mult = xp.asarray(cp.reflections.multiplicity, dtype=np.float64)
             base = values[f"phases.{ip}.scale"] * mult * f2
+            multipliers = []
             # March-Dollase preferred orientation: a line-independent per-hkl
             # intensity multiplier folded into ``base`` (P ≡ 1 when off, so this
             # leaves the intensity bit-identical then).  It rides ahead of the
@@ -3614,6 +3705,7 @@ class CompiledModel:
                              float(values[f"phases.{ip}.preferred_orientation.r"])),
                     lambda: self._po_factors(ip, values, cell))
                 base = base * P
+                multipliers.append(P)
             # spherical-harmonics texture (WP-1960): the same kind of
             # line-independent multiplier, folded in the same place; a phase
             # carries this or March-Dollase, never both
@@ -3624,6 +3716,19 @@ class CompiledModel:
                              *(float(values[p]) for p in cp.tex_paths)),
                     lambda: self._texture_factors(ip, values, cell))
                 base = base * P
+                multipliers.append(P)
+            # the same product for each line with a |F|² of its own (WP-2416)
+            line_base = None
+            if f2_lines is not None:
+                line_base = [base]
+                for own in f2_lines[1:]:
+                    if own is f2:
+                        line_base.append(base)
+                        continue
+                    b = values[f"phases.{ip}.scale"] * mult * own
+                    for P in multipliers:
+                        b = b * P
+                    line_base.append(b)
             # primary extinction (model/extinction.py): a per-(line,
             # reflection) intensity multiplier folded in below.  ext=0 makes E
             # exactly 1 (Sabine's blend is sin²θ·1 + cos²θ·1, which is exactly
@@ -3716,6 +3821,8 @@ class CompiledModel:
                 # extracted/refined intensities already absorb Lp
                 intensity = base * w_line
             else:
+                if line_base is not None:
+                    base, f2_ext = line_base[il], f2_lines[il]
                 intensity = base * w_line * lp_lines[il]
                 if not cp.skip_extinction:
                     # the radiation sets |F|²'s unit, fm² or electrons²,
@@ -4268,15 +4375,29 @@ class CompiledModel:
         bit-identical to the single-atom kernels'
         (``tests/test_structural_hoist.py``); the Biso and occupancy arrays
         are held to their exact oracles (``tests/test_biso_occ_columns.py``).
+
+        Where the phase's lines do not share one f′ + i·f″
+        (``CompiledPhase.line_sites``, WP-2416) every array carries a
+        **leading axis over the emission lines**: (L, N, 3) and so on.
         """
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
         d = d_spacings(self._row_index(cp, values), *cell)
         xyz, occ, biso, uaniso, astar = self._site_values(ip, values, cell)
-        return d_f2_d_sites(cp.reflections.hkl, d, cp.sites, xyz, occ, biso,
-                            uaniso, astar, xyz_atoms=xyz_atoms, u_atoms=u_atoms,
-                            biso_atoms=biso_atoms, occ_atoms=occ_atoms)
+
+        def grads(sites):
+            return d_f2_d_sites(cp.reflections.hkl, d, sites, xyz, occ, biso,
+                                uaniso, astar, xyz_atoms=xyz_atoms, u_atoms=u_atoms,
+                                biso_atoms=biso_atoms, occ_atoms=occ_atoms)
+
+        if cp.line_sites is None:
+            return grads(cp.sites)
+        built = {id(s): s for s in cp.line_sites}
+        built = {key: grads(s) for key, s in built.items()}
+        lines = [built[id(s)] for s in cp.line_sites]
+        return tuple({j: np.stack([line[kind][j] for line in lines])
+                      for j in lines[0][kind]} for kind in range(4))
 
     def coordinate_intensity_grad(self, ip: int, j: int, coeffs: np.ndarray,
                                   values: dict[str, float], f2_grads=None
@@ -4442,6 +4563,8 @@ class CompiledModel:
         ``df2`` may be (N, K), K columns at once; each comes back as a
         one-column call would return it, bit for bit (the chain's docstring
         says why).  The Jacobian asks this once per phase (WP-2314 angle 2).
+        On a phase with ``line_sites`` it carries the leading line axis of
+        :meth:`structural_f2_grads`: (L, N) or (L, N, K).
         """
         if self.phases[ip].mode != "rietveld" or not self.structural_grad_supported(ip):
             return None
@@ -4456,7 +4579,8 @@ class CompiledModel:
         # forward model puts at exactly zero
         nuc = self._nuclear_mask(ip)
         if nuc is not None:
-            df2 = df2 * (nuc[:, None] if np.ndim(df2) == 2 else nuc)
+            columns = np.ndim(df2) == (2 if cp.line_sites is None else 3)
+            df2 = df2 * (nuc[:, None] if columns else nuc)
         return self._f2_derivative_chain(ip, values, cell, d, df2)
 
     def _structural_intensity_grad(self, ip: int, j: int, coeffs: np.ndarray,
@@ -4471,8 +4595,7 @@ class CompiledModel:
             ip, f2_grads[j] @ np.asarray(coeffs, dtype=np.float64), values)
 
     def _f2_derivative_chain(self, ip: int, values: dict[str, float],
-                             cell: tuple, d: np.ndarray, df2: np.ndarray,
-                             f2_total: np.ndarray | None = None
+                             cell: tuple, d: np.ndarray, df2: np.ndarray
                              ) -> list[np.ndarray]:
         """Per-line ∂intensity from a ∂|F|² that moves the phase's whole term.
 
@@ -4484,10 +4607,9 @@ class CompiledModel:
         are terms of the one total |F|² that the non-split draw scales and
         attenuates.
 
-        ``f2_total`` is that total, when the caller already holds it; it is
-        read only where extinction is evaluated, and built here only then —
-        a stage that cannot move extinction off zero pays no structure-factor
-        evaluation per column for a factor it multiplies by exactly 1.
+        That total is built only where extinction is evaluated: a stage that
+        cannot move extinction off zero pays no structure-factor evaluation
+        for a factor it multiplies by exactly 1.
 
         ``df2`` may carry a column axis, (N, K) for K columns of one phase
         (WP-2314 angle 2).  Every factor is then built once and broadcast
@@ -4495,9 +4617,14 @@ class CompiledModel:
         the same order as a one-column call, so column k of the result is
         bit-identical to the call with ``df2[:, k]``.  The chain's cost is
         then one per phase per Jacobian, where it was one per column.
+
+        On a phase with ``line_sites`` (WP-2416) ``df2`` leads with the line
+        axis, (L, N) or (L, N, K), and line l carries ``df2[l]`` through the
+        same factors.
         """
         cp = self.phases[ip]
-        if np.ndim(df2) == 2:
+        per_line = cp.line_sites is not None
+        if np.ndim(df2) == (3 if per_line else 2):
             def ax(f):
                 return f[:, None] if np.ndim(f) == 1 else f
         else:
@@ -4528,8 +4655,7 @@ class CompiledModel:
         # magnetic term belongs in it exactly as it does in ``phase_peaks``
         f2 = None
         if not cp.skip_extinction:
-            f2 = (self._total_f2(ip, d, values, cell) if f2_total is None
-                  else f2_total)
+            f2 = self._line_f2(ip, d, values, cell)
         vol = cell_volume(*cell)
         out = []
         # λ read through ``line_lambdas``, never off the frozen tuple: a joint
@@ -4539,11 +4665,11 @@ class CompiledModel:
         for il, lam in enumerate(self.line_lambdas(values)):
             w_line = values[f"instrument.source.lines.{il}.weight"]
             tt_bragg = two_theta_deg(d, lam)
-            col = d_base * w_line * ax(lorentz_polarization(
+            col = (d_base[il] if per_line else d_base) * w_line * ax(lorentz_polarization(
                 tt_bragg, values["instrument.polarization"]))
             if not cp.skip_extinction:
                 E, dEdx, x = sabine_extinction_and_dx(
-                    f2, lam, vol, tt_bragg, ext,
+                    f2[il], lam, vol, tt_bragg, ext,
                     neutron=cp.sites.b_coh is not None)
                 col = col * ax(E + x * dEdx)
             col = col * ax(self._absorption(tt_bragg))
@@ -4580,15 +4706,11 @@ class CompiledModel:
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
         d = d_spacings(self._row_index(cp, values), *cell)
-        # preferred orientation multiplies the whole reflection's intensity, so
-        # the derivative carries the magnetic term with it
-        f2 = self._total_f2(ip, d, values, cell)
         gstar = reciprocal_metric_tensor(*cell)
         r = values[f"phases.{ip}.preferred_orientation.r"]
         _P, dP = march_dollase_and_dr(cp.po_members, cp.po_seg, cp.po_counts,
                                       cp.po_axis, gstar, r)
-        d_base = values[f"phases.{ip}.scale"] * cp.reflections.multiplicity * f2 * dP
-        return self._multiplier_columns(ip, values, cell, d, f2, d_base)
+        return self._multiplier_columns(ip, values, cell, d, dP)
 
     def texture_intensity_grad(self, ip: int, path: str, values: dict[str, float]
                                ) -> list[np.ndarray] | None:
@@ -4609,22 +4731,22 @@ class CompiledModel:
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
         d = d_spacings(self._row_index(cp, values), *cell)
-        # texture multiplies the whole reflection's intensity, magnetic term too
-        f2 = self._total_f2(ip, d, values, cell)
         dP = self._texture_harmonics(ip, cell)[:, t] * float(cp.tex_weights[t])
-        d_base = values[f"phases.{ip}.scale"] * cp.reflections.multiplicity * f2 * dP
-        return self._multiplier_columns(ip, values, cell, d, f2, d_base)
+        return self._multiplier_columns(ip, values, cell, d, dP)
 
     def _multiplier_columns(self, ip: int, values: dict[str, float], cell: tuple,
-                            d: np.ndarray, f2: np.ndarray, d_base: np.ndarray
+                            d: np.ndarray, dP: np.ndarray
                             ) -> list[np.ndarray]:
         """The per-line chain :meth:`phase_peaks` puts after a multiplier P.
 
-        ``d_base`` is scale·multiplicity·|F|²·∂P, line-independent; this carries
-        it through each line's weight, Lp, extinction, absorption and roughness,
-        so the March-Dollase and texture columns share one copy of the chain.
+        scale·multiplicity·|F|²·∂P, carried through each line's weight, Lp,
+        extinction, absorption and roughness, so the March-Dollase and texture
+        columns share one copy of the chain.  P multiplies the whole
+        reflection's intensity, so |F|² here is the total, magnetic term
+        included, and the line's own (:meth:`_line_f2`).
         """
         cp = self.phases[ip]
+        f2 = self._line_f2(ip, d, values, cell)
         # gated exactly like phase_peaks, and unconditional otherwise: E ≡ 1
         # exactly at ext=0 either way (purity (b))
         ext = values.get(f"phases.{ip}.extinction", 0.0)
@@ -4637,11 +4759,14 @@ class CompiledModel:
         for il, lam in enumerate(self.line_lambdas(values)):
             w_line = values[f"instrument.source.lines.{il}.weight"]
             tt_bragg = two_theta_deg(d, lam)
+            if il == 0 or f2[il] is not f2[il - 1]:
+                d_base = (values[f"phases.{ip}.scale"]
+                          * cp.reflections.multiplicity * f2[il] * dP)
             col = d_base * w_line * lorentz_polarization(
                 tt_bragg, values["instrument.polarization"])
             if not cp.skip_extinction:
                 col = col * sabine_extinction(
-                    f2, lam, vol, tt_bragg, ext,
+                    f2[il], lam, vol, tt_bragg, ext,
                     neutron=cp.sites.b_coh is not None)
             col = col * self._absorption(tt_bragg)
             rough = self._roughness_factor(tt_bragg, values)
@@ -4755,7 +4880,7 @@ class CompiledModel:
         # |F|² does not follow a refining λ — legitimate, because a calibration
         # error is ppm-scale and the dispersion tables are flat over that
         # (a 215 ppm move at 1.2 Å is 0.26 mÅ, far inside
-        # ``LINE_DISPERSION_TOL``), and *required*, because a θ-dependent
+        # ``LINE_SHARE_TOL``), and *required*, because a θ-dependent
         # dispersion would break the frozen-per-stage contract.  And the
         # reflection list, point windows and FCJ node counts are compile-time
         # discreteness, sized from ``line_wavelengths``: a free λ moves peaks
@@ -5002,7 +5127,7 @@ class CompiledModel:
 
     # ------------------------------------------------------------------
     def lebail_update(self, values: dict[str, float], n_cycles: int = 1,
-                      *, tol: float = 0.0,
+                      *, tol: float = 0.0, misfit_tol: float = 0.0,
                       check: Callable[[], None] | None = None
                       ) -> tuple[int, bool | None]:
         """Refresh per-hkl intensities by observed-intensity partitioning.
@@ -5049,6 +5174,14 @@ class CompiledModel:
         for bit.  A partition with a stop has no such loop to match, so it
         takes ``reduceat``.
 
+        ``misfit_tol`` above zero stops a partition with a ``tol`` earlier, for a
+        caller that reads its Rwp and not its intensities (the report's Le Bail
+        gap, WP-2004).  In counts the Newton decrement predicts the fall in χ²
+        still to come, so half of it over χ² is the relative fall in Rwp.  The
+        partition stops once that is no larger than ``misfit_tol`` for
+        :data:`LEBAIL_MISFIT_STREAK` iterations running.  It is a prediction and
+        not a bound: at 1e-3 the Rwp ended up to 4.4e-3 from its settled value.
+
         ``check`` runs before every cycle and every Newton iteration, because
         a partition can outlast a whole solve and a cancel must not wait for it.  What it raises leaves
         the at-rest buffers as they were.
@@ -5057,7 +5190,7 @@ class CompiledModel:
         buffers — but it threads the intensity vectors functionally through its
         own cycles and writes each phase's buffer exactly once at the end.
 
-        Returns the cycles it ran, and whether a cycle met ``tol``: ``None`` at
+        Returns the cycles it ran, and whether a stop was met: ``None`` at
         ``tol=0``, or where nothing ran, since nothing was asked.
         """
         # the structure-free phases partition; a phase fitted from its
@@ -5137,10 +5270,16 @@ class CompiledModel:
             weighted = np.isfinite(sigma) & (sigma > 0.0)
             total = float(np.abs(np.asarray(self.y_obs)[weighted]).sum())
             variance = float((sigma[weighted] ** 2).sum()) / total if total > 0.0 else 1.0
+            aim = np.asarray(rest, dtype=np.float64)[weighted]
+
+            def near(y: np.ndarray, fall: float) -> bool:
+                misfit = (aim - y[weighted]) / sigma[weighted]
+                return fall <= 2.0 * misfit_tol * float(misfit @ misfit)
+
             x, run, settled = _newton_partition(
                 cycle, x, n_cycles, tol, area,
                 _partition_matrix(terms, [vec.size for vec in intens], self.tt.size),
-                net, groups, check, variance)
+                net, groups, check, variance, near if misfit_tol > 0.0 else None)
         else:
             run, settled = n_cycles, None
             for _ in range(n_cycles):
@@ -5389,7 +5528,8 @@ class CompiledModel:
                             (contrib[good] / denom[good] * net[i0:i1][good]).sum())
             # I_calc as the paper defines it: multiplicity × |F|², with the
             # scale and every angle-dependent correction left out (they are in
-            # the ratio above, on both sides).  Recomputed rather than unpicked
+            # the ratio above, on both sides).  Line 0's |F|² where the lines
+            # carry their own (WP-2416).  Recomputed rather than unpicked
             # from phase_peaks' product, which folds preferred orientation in.
             cell = tuple(values[f"phases.{ip}.cell.{key}"]
                          for key in ("a", "b", "c", "alpha", "beta", "gamma"))
@@ -6044,29 +6184,21 @@ def _reraise_species_fault(phase, disp, lams, exc, *, neutron=False):
     So on each arm pass one runs to completion before pass two begins, and the
     boundary re-walks the same sequence the compile did.
 
-    Within the X-ray dispersion pass the per-atom check is the *whole* of what
-    ``dispersion.resolve`` does per species — the primary line **and** the
-    emission-line edge guard over the secondary lines — because a walk that
-    checked the primary alone would fall straight through an edge-crossing
-    species and pin the source's fault on some later atom that fails for an
-    unrelated reason.  The guard is run by calling ``resolve_dispersion``
-    itself rather than by copying its drift arithmetic, so there is one
-    tolerance in the codebase and not two.
+    The X-ray dispersion pass is itself one pass per emission line, line 0
+    first, as ``dispersion.resolve_lines`` makes them (WP-2416): an atom
+    unreadable at line 0 is named before one whose edge sits at line 1.
 
     The sign-first spelling hint (``Cu+1`` → ``Cu1+``) is an X-ray-table
     artifact and is added on the X-ray arm only: the neutron parser accepts the
     sign-first charge, so on that arm the charge is never the fault and naming a
-    rewrite of it would be false advice.  A failure that belongs to *no* atom is
-    re-raised untouched — the edge guard is about the source's two wavelengths
-    and an element's core levels, not about one atom's spelling, and every atom
-    of that species shares it, so there is no index to name that would not be
-    arbitrary.
+    rewrite of it would be false advice.  A failure no walk reproduces belongs
+    to no atom and is re-raised untouched.
 
     **This function is a hand-maintained mirror** of ``compile_phase_sites``'s
-    loops and ``dispersion.resolve``'s per-species checks, tied to them by this
+    loops and ``dispersion.resolve_lines``'s passes, tied to them by this
     prose alone.  Anything that changes the *number or order* of lookups on
     either side — a pass added to ``compile_phase_sites``, a check added to
-    ``resolve``, a lookup moved between them — has to be mirrored here in the
+    ``resolve_lines``, a lookup moved between them — has to be mirrored here in the
     same order, or this boundary starts naming the wrong atom and the wrong
     table with full confidence, which is worse than the anonymous ``KeyError``
     it replaced.
@@ -6099,36 +6231,10 @@ def _reraise_species_fault(phase, disp, lams, exc, *, neutron=False):
     # X-ray: the dispersion pass first (all atoms), then the form-factor pass
     # (all atoms) — matching compile_model's two passes, so the atom named is
     # the one the compile actually choked on and in the table it choked in.
-    overrides = disp.overrides if disp is not None else None
-
-    def _line_guard_fires(species):
-        """True when ``resolve``'s edge guard is what refused this species.
-
-        Called only once the primary line has resolved for this species, so the
-        guard is the only refusal ``resolve`` has left; running the real
-        function keeps the drift tolerance in one place.
-        """
-        try:
-            resolve_dispersion([species], lams, overrides)
-        except ValueError:
-            return True
-        return False
-
     if disp is not None:
-        for index, atom in enumerate(phase.atoms):
-            try:
-                sym = normalize_element(atom.species)
-                if not overrides or sym not in overrides:
-                    dispersion(sym, lams[0])
-            except (KeyError, ValueError) as atom_exc:
-                _name_atom(index, atom, atom_exc)
-            if _line_guard_fires(atom.species):
-                # Found the species resolve refused, and it is not a spelling:
-                # re-raise the compile's own message rather than pin an
-                # absorption edge on one atom, and stop — walking on would
-                # reach a later atom failing for an unrelated reason and name
-                # that one instead.
-                raise exc
+        for lam in lams:
+            _walk(lambda species, lam=lam: resolve_dispersion(
+                [species], lam, disp.overrides))
     _walk(normalize_species)
     raise exc
 
@@ -6175,7 +6281,7 @@ def _fill_rows(phase, group, refl, cell, lam_gen: float, hi_eff: float,
             phase.propagation_vector, two_theta_min=gen_min)
         refl = merge_satellites(refl, satellites)
     if getattr(phase, "modulation", None) is not None:
-        # WP-2416: the satellites of the declared orders at a real q, the rows
+        # WP-2420: the satellites of the declared orders at a real q, the rows
         # of ``satellite_rows``, merged exactly as WP-1326's are;
         # ``CompiledModulation`` then lets their index follow λ during the run
         satellites = _modulation_satellites(phase, group, cell, lam_gen, hi_eff,
@@ -6193,7 +6299,7 @@ def _fill_rows(phase, group, refl, cell, lam_gen: float, hi_eff: float,
 
 def _modulation_satellites(phase, group, cell, lam_gen: float, hi_eff: float,
                            gen_min: float, refl) -> ReflectionSet:
-    """The satellites of a modulated phase as a ReflectionSet (WP-2416).
+    """The satellites of a modulated phase as a ReflectionSet (WP-2420).
 
     The rows are :func:`~rietx.crystallography.satellites.satellite_rows`'
     at the stored q, for the declared ``satellite_orders``, under ``group``,
@@ -6220,7 +6326,7 @@ def _modulation_satellites(phase, group, cell, lam_gen: float, hi_eff: float,
 
 def _compiled_modulation(phase, ip: int, refl) -> CompiledModulation | None:
     """The phase's :class:`CompiledModulation` over the merged list, or
-    ``None`` where it declares no modulation (WP-2416)."""
+    ``None`` where it declares no modulation (WP-2420)."""
     from ..schemas.modulation import lambda_parameters
 
     mod = getattr(phase, "modulation", None)
@@ -6816,6 +6922,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     microsecond.
     """
     require_two_theta(pattern, "compile_model()", instrument=instrument)
+    structure._refuse_unstated_moment_ions()
     # the mirror of compile_tof_model's: a size a bank stored as K/L, held
     # here, would be read as degrees (#1548's follow-up, ruled 2026-11-26)
     from ..params.multi import _longest_wavelength
@@ -6998,8 +7105,8 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
 
     # Anomalous scattering: f′ + i·f″ per species, frozen for the stage.  The
     # source owns it (it is a property of the wavelength, not the structure),
-    # and ``resolve`` refuses rather than averages when an emission line is far
-    # enough from the primary for one |F|² not to serve both.
+    # and a line far enough from the primary for one |F|² not to serve both
+    # gets its own (``dispersion.resolve_lines``, WP-2416).
     disp = instrument.source.dispersion
 
     phases: list[CompiledPhase] = []
@@ -7068,20 +7175,31 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         refl, satellites, magnetic_mask, magnetic_group = _fill_rows(
             phase, group, refl, cell, lam_gen, hi_eff, gen_min,
             instrument.source)
-        f_anom = None
+        lines_anom = None
         # The source decides the radiation, exactly as it decides f_anom: a
         # neutron source resolves bound coherent scattering lengths instead of
         # X-ray form factors, and the two are mutually exclusive.
-        neutron = instrument.source.kind == "neutron_cw"
+        neutron = instrument.source.kind in NEUTRON_SOURCE_KINDS
+        # Le Bail and Pawley intensities and an hkl phase's table (PONKCS) are
+        # one number per hkl, not computed from the atoms, so no f′ enters and
+        # an edge the table cannot cross refuses nothing there (WP-2416)
+        phase_disp = disp if pm == "rietveld" and not extracted else None
         try:
-            if disp is not None:
-                f_anom = resolve_dispersion([a.species for a in phase.atoms],
-                                            lams, disp.overrides)
+            if phase_disp is not None:
+                lines_anom = resolve_line_dispersion(
+                    [a.species for a in phase.atoms], lams, phase_disp.overrides)
             sites = compile_phase_sites(
-                phase, f_anom, neutron=neutron,
+                phase, None if lines_anom is None else lines_anom[0], neutron=neutron,
                 ops=None if orbit_split is None else orbit_split[ip])
         except (KeyError, ValueError) as exc:
-            _reraise_species_fault(phase, disp, lams, exc, neutron=neutron)
+            _reraise_species_fault(phase, phase_disp, lams, exc, neutron=neutron)
+        line_sites = None
+        if lines_anom is not None and any(f is not lines_anom[0] for f in lines_anom):
+            line_sites = tuple(
+                sites if f is lines_anom[0] else replace(
+                    sites, f_anom=np.array([f[a.species] for a in phase.atoms],
+                                           dtype=np.complex128))
+                for f in lines_anom)
 
         n = len(refl)
         n_lines = len(lams)
@@ -7142,6 +7260,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                                           ip, geom.kind))
         slack_shape = (None if move_families is None
                        else np.zeros((n_lines, n), dtype=np.float64))
+        below_uniform = np.zeros(n_lines, dtype=bool)
 
         def _size_family(win, fcj_n, extra_size: float, extra_strain: float,
                          *, primary: bool):
@@ -7236,6 +7355,8 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                         np.isfinite(pos) & (pos >= tt_min) & (pos <= tt_max))
                     slack_shape[il] = shape
                     slack = movement_slack_deg(shape, gamma_est, grid_half_step(tt, pos))
+                    below_uniform[il] |= bool(
+                        (slack[np.isfinite(pos)] < WINDOW_MIN_DEG).any())
                 half = window_fwhm_mult(eta_est, window_area_tol) * gamma_est + slack
                 if box_on:
                     # the box's half-width, at the values the stage starts
@@ -7292,11 +7413,13 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                          primary=False)
 
         cp = CompiledPhase(reflections=refl, sites=sites, win=win, fcj_n=fcj_n,
+                           line_sites=line_sites,
                            strain_monomials=strain_monomials,
                            satellites=satellites,
                            win_mag=win_mag, fcj_n_mag=fcj_n_mag,
                            peq=None if frame is None else PhasePeakEquations(eqs, frame),
-                           window_slack_shape=slack_shape)
+                           window_slack_shape=slack_shape,
+                           slack_below_uniform=bool(below_uniform.any()))
         # WP-2380: the row block, and ``nuclear_mask`` as its nuclear
         # support (the same array) for the readers outside this module
         support = None
@@ -7446,6 +7569,12 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                     "(parenthesised names are no CIF's) or drop the "
                     "PeakComponent.")
 
+    # Structure-level rows (WP-1942) follow every phase's own, in list order:
+    # Rietveld-only for the reason the phase rows are, since a linear sum over
+    # phase scales is a statement about the intensities Le Bail and Pawley
+    # extract rather than compute.
+    if mode == "rietveld":
+        restraint_items.extend(resolve_structure_restraints(structure))
     pawley = (_build_pawley_block(phases)
               if any(cp.mode == "pawley" for cp in phases) else None)
     restraints = (CompiledRestraints(restraint_items, restraint_findings)
