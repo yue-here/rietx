@@ -9493,9 +9493,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.strain._QUOTABLE_WEIGHT_FRAC", "constant", value=0.01),
     Row("rietx.report.strain._SHARED_STEPS_MAX", "constant", tier=3, value=4,
         evidence=("ours, a runaway guard on the extraction's shared steps, which end at the "
-                  "first that lands inside every group's trust region (one or two steps on the "
+                  "first whose width step no group's trust region holds (one or two steps on the "
                   "48 planted runs of docs/wp/2348-probe/step_limits.py, where a cap of 2 or 8 "
-                  "gives the same readings, and two on the planted 50 deg pattern). A cap of 1 "
+                  "gives the same readings; two on the planted 50 deg pattern, profile held). A cap of 1 "
                   "is too few: it loses the direction at 50 deg with the profile held. "
                   "Synthetic case that reaches it: a "
                   "fit whose instrument width is twice the pattern's, with no Lorentzian width "
@@ -9505,53 +9505,70 @@ ROWS: tuple[Row, ...] = (
                   "and reads the same answer (2026-12-23)"),
         grounds=("A solver constant ordinary fits never reach (generality.md § The rule, "
                  "2026-11-05). It bounds a cost, one column build a step. At the cap the "
-                 "per-reflection steps start where the last shared one stopped, and a width "
-                 "held at zero leaves the row with no ratio.")),
+                 "per-reflection steps start where the last shared one stopped. Not tried: a "
+                 "start whose shared steps still make progress at the cap."),
+        approved="2026-12-23", approved_by="checked"),
     Row("rietx.report.strain._STEP_AMPLITUDE", "constant", tier=3, value=0.5,
-        evidence=("ours: one extraction step changes a peak's height by at most half. No "
+        evidence=("ours: one extraction step changes a peak's intensity by at most half. No "
                   "program found bounds an intensity's step by its size: TOPAS's scale and I "
                   "have only a floor, 1e-11 (Tech Ref v9 Table 2-1, read 2026-12-23), GSAS-II "
                   "takes the damped step (docs/practice.md), the others were not checked. "
-                  "Measured 2026-12-23 on 48 simulated runs with a planted axis twice as broad "
-                  "(docs/wp/2348-probe/step_limits.py: LaMnO3 synchrotron, fluorapatite lab "
-                  "flat plate, acridine lab capillary, profile free and held, 4 to 8 noise "
-                  "seeds each). The arm names the planted axis or no axis; it named it in 28 "
-                  "runs at 0.5, 18 at 0.25, 33 at 0.75 and 17 with no limit, where one run "
-                  "named a wrong axis. With no limit it also names none at 50 deg. Fails: it "
-                  "sets how often the arm speaks on an overlapped pattern, and acridine is "
-                  "never read at any value"),
-        grounds=("Three simulated families, all development data; the one real pattern with a "
-                 "known direction, CPD brucite, names 00l at 0.5 and 0.75 and not at 0.25. "
-                 "0.75 did better here and was not taken, since these runs would then have "
-                 "chosen it. The step decides no fitted value: a poor one costs a reading, "
-                 "which the row shows as anisotropy None.")),
-    Row("rietx.report.strain._STEP_BROADEN_FWHM", "constant", tier=2, value=1.0,
-        evidence=("practice: TOPAS by default lets a peak's FWHM (pv_fwhm, h1, h2, spv_h1, "
-                  "spv_h2) grow in one iteration to at most 2 Val + 20 calculation steps, so "
-                  "it at most about doubles, 'to stabilize refinement' (Tech Ref v9 § 2.18, "
-                  "Table 2-1, read 2026-12-23). GSAS-II bounds no step by type (source) and "
-                  "FullProf scales its shifts (manual), docs/practice.md; the others not "
-                  "checked. Here one step adds at most one FWHM, taken along the strain "
-                  "coefficient. Measured 2026-12-23 on the 48 planted runs of "
-                  "docs/wp/2348-probe/step_limits.py: 1, 2 and no limit name the planted axis "
-                  "in 28, 28 and 29 and never another, and 0.5 names another in 4. With no "
-                  "limit a reflection's strain width (the coefficient of tan theta) moved by "
-                  "554 deg on the 50 deg pattern, against 0.09 planted")),
+                  "Measured 2026-12-23 on 48 simulated runs, one axis planted twice as broad "
+                  "(docs/wp/2348-probe/step_limits.py, 4 to 8 noise seeds a case). The axis "
+                  "was named in 28 at 0.5, 18 at 0.25, 33 at 0.75 and 17 with no limit; the "
+                  "rest named none, but for one wrong axis with no limit. By structure at 0.5: "
+                  "LaMnO3 26 of 28, fluorapatite 2 of 12, acridine 0 of 8; YBa2Cu3O7, one seed, "
+                  "none at any value. At 50 deg, one seed, 0.75 names h00 with a higher r2 (0.52 "
+                  "against 0.35 with the profile free, 0.27 against 0.05 held), and with the "
+                  "profile free `detected` is True there and False at 0.5; 0.25 names "
+                  "none. Silent control: CPD corundum, isotropic, names no "
+                  "pair at any value. CPD brucite reads 00l at 0.5 and 0.75 and (2 -1 4) at "
+                  "0.25; its true direction is not known independently"),
+        grounds=("Stephens strain is a rare feature, kept at the value it had (generality.md "
+                 "§ The rule, \"Where three families do not exist\"): LaMnO3 is the one "
+                 "structure read regularly, all of it is simulated development data, and the "
+                 "help entry of StrainAnalysis.anisotropy says so. 0.75 named the axis more "
+                 "often and was not taken, since these runs would then have chosen it. It "
+                 "moves no fitted value. No field says a step was cut."),
+        approved="2026-12-23", approved_by="checked"),
+    Row("rietx.report.strain._STEP_BROADEN_FWHM", "constant", tier=3, value=1.0,
+        evidence=("ours: one extraction step adds at most one FWHM. Having a limit is TOPAS's "
+                  "default practice: a peak's FWHM (pv_fwhm, h1, h2, spv_h1, spv_h2) may grow in "
+                  "one iteration to 2 Val + 20 calculation steps (Tech Ref v9 § 2.18, Table "
+                  "2-1, read 2026-12-23), four times the width at ten steps across the FWHM. "
+                  "GSAS-II bounds no step by type (source) and FullProf scales its shifts "
+                  "(manual), docs/practice.md, so a doubling is stricter than every program "
+                  "checked. Measured on the 48 runs of _STEP_AMPLITUDE's row: 1, 2 and no limit "
+                  "named the planted axis in 28, 28 and 29 and never another, and 0.5 named "
+                  "another in 4. With no limit a reflection's strain width (the coefficient of "
+                  "tan theta) moved by 554 deg on the 50 deg pattern, against 0.09 planted. "
+                  "At 50 deg, one seed, 0.5 names none; 2 names h00 with the profile free (r2 "
+                  "0.46 against 0.35) and none with it held, where 1 names h00. Corundum names no pair and brucite 00l "
+                  "at every value"),
+        grounds=("A rare feature, kept at the value it had, as _STEP_AMPLITUDE. The limit keeps "
+                 "each reflection's width physical; on the 48 runs it buys no better verdict "
+                 "than 2 or none, and 0.5 is too tight. It moves no fitted value. No field says "
+                 "a step was cut."),
+        approved="2026-12-23", approved_by="checked"),
     Row("rietx.report.strain._STEP_NARROW_FWHM", "constant", tier=3, value=0.5,
         evidence=("ours: one extraction step takes at most half a peak's FWHM, and the width's "
                   "own zero is a separate floor. TOPAS lets a width fall to its floor in one "
-                  "iteration and halves at most a z-matrix distance (Tech Ref v9 Table 2-1, "
-                  "read 2026-12-23), so a halving has no program's default behind it for a "
-                  "width. Measured 2026-12-23 on the 48 planted runs of "
-                  "docs/wp/2348-probe/step_limits.py: the planted axis is named in 28 runs at "
-                  "0.5, 34 at 0.25, 21 at 0.75 and 16 with no limit. No value named a wrong "
-                  "axis but 0.25, which gave one pair the wrong way round. With no limit the "
-                  "arm names none at 50 deg, profile free or held, where 0.5 names h00. Fails: "
-                  "as _STEP_AMPLITUDE, it sets how often the arm speaks"),
-        grounds=("Three simulated families, all development data, and CPD brucite, which names "
-                 "00l at every value tried. Without the limit peaks jump to zero width and the "
-                 "row has no ratio. The step decides no fitted value: a poor one costs a "
-                 "reading, which the row shows as anisotropy None.")),
+                  "iteration; it halves a z-matrix distance and, but for 0.05, a diagonal u_ij "
+                  "(Tech Ref v9 Table 2-1, read 2026-12-23), so no program found halves a "
+                  "width. Measured on the 48 runs of _STEP_AMPLITUDE's row: the planted axis "
+                  "was named in 28 at 0.5, 34 at 0.25, 21 at 0.75 and 16 with no limit. None "
+                  "named another, but 0.25 named one pair the wrong way round. With no limit "
+                  "the arm names none at 50 deg, profile free or held, where 0.5 names h00. "
+                  "At 50 deg, one seed, 0.25 names h00 with a higher r2 (0.54 against 0.35 with "
+                  "the profile free, 0.23 against 0.05 held), and with the profile free `detected` "
+                  "is True there and False at 0.5; 0.75 names none. Corundum names "
+                  "no pair and brucite 00l at every value, no limit "
+                  "included"),
+        grounds=("A rare feature, kept at the value it had, as _STEP_AMPLITUDE. 0.25 named the "
+                 "axis more often and gave the one reversed pair. It was not taken, since these "
+                 "runs would then have chosen it. It moves no fitted value. No field says a "
+                 "step was cut."),
+        approved="2026-12-23", approved_by="checked"),
     Row("rietx.report.tof_banks.LEAVE_ONE_OUT_MAX_ITER", "constant", tier=3, value=10,
         evidence=("ours, a runaway guard: one stage, no closing stage, 40 residual "
                   "evaluations (10 x NFEV_PER_ITERATION) per leave-one-out refit. On the "

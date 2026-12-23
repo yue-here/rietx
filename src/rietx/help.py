@@ -8351,7 +8351,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "The fitted ratio of the broadest strain width to the narrowest. Where the "
             "widths include a Y held from a standard it is a lower bound "
             "(`instrument_y_refined`). `None` where no two reflections contrast, or where a "
-            "width reached zero, so a ratio has no value."
+            "width reached zero, so a ratio has no value. That is common on an overlapped "
+            "pattern, so `None` does not mean the specimen is isotropic. The limits on how "
+            "the widths are extracted were measured on simulated patterns, chiefly of "
+            "LaMnO₃, and are untested beyond them."
         ),
         anchor="reference/report.html#directional-strain",
     ),

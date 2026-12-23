@@ -321,7 +321,7 @@ def test_a_joint_fit_answers_for_each_patterns_own_y():
 
 
 # ---------------------------------------------------------------------------
-# the step limits: each reached by a case, since most fits meet none of them
+# the step limits: each reached by a case
 # ---------------------------------------------------------------------------
 
 
@@ -339,6 +339,17 @@ def _full_height_solves(monkeypatch, model) -> list[int]:
     return widths
 
 
+def test_one_step_is_held_at_each_limit_of_the_width():
+    """Each side of ``_bounded`` on its own: up by ``_STEP_BROADEN_FWHM``
+    reaches, down by ``_STEP_NARROW_FWHM``, and never below the floor."""
+    current, reach = np.full(5, 0.2), np.full(5, 0.1)
+    floor = np.array([-1.0, -1.0, 0.18, -1.0, -1.0])
+    step = np.array([9.0, -9.0, -9.0, 0.03, -0.03])
+    want = [0.2 + 0.1 * strain_mod._STEP_BROADEN_FWHM,
+            0.2 - 0.1 * strain_mod._STEP_NARROW_FWHM, 0.18, 0.23, 0.17]
+    assert strain_mod._bounded(current, step, reach, floor) == pytest.approx(want)
+
+
 def test_without_its_trust_region_the_extraction_runs_away(monkeypatch):
     """The issue's clearest row again, with the three step limits lifted: a
     reflection's width runs to hundreds of times the widest planted one.  No
@@ -346,7 +357,13 @@ def test_without_its_trust_region_the_extraction_runs_away(monkeypatch):
     ref, _result, truth = _planted(20.0, held=False)
     model, values = ref._model, ref._answer["values"]
     kept = strain_mod._strain_errors(model, values, 0)[0]
-    for name in ("_STEP_BROADEN_FWHM", "_STEP_NARROW_FWHM", "_STEP_AMPLITUDE"):
+    limits = ("_STEP_BROADEN_FWHM", "_STEP_NARROW_FWHM", "_STEP_AMPLITUDE")
+    for name in limits:         # each holds a step here, so each does work
+        with monkeypatch.context() as patch:
+            patch.setattr(strain_mod, name, 1e12)
+            alone = strain_mod._strain_errors(model, values, 0)[0]
+        assert np.abs(alone).max() > 1.5 * np.abs(kept).max(), name
+    for name in limits:
         monkeypatch.setattr(strain_mod, name, 1e12)
     lifted = strain_mod._strain_errors(model, values, 0)[0]
     widest = max(truth.values())
