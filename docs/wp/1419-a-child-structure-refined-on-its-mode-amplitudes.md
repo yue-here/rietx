@@ -852,6 +852,28 @@ every shipped fixture are bit-identical.
 
 ## Handover log
 
+### 2026-12-23 — PR #2028 gives the mode amplitudes a map of their domains
+
+A distorted structure can be written with some of its mode amplitudes reversed in sign and still
+be the same crystal, seen in another domain. Two fits that differ only that way agree. rietx can
+now list which sign patterns are equivalent, so such a pair need not be read as two answers.
+`AmplitudeAction.domain_map()` returns the list as numbers. It gives no verdict and changes no
+fit. Mike's PR #2028 merged on 2026-12-23 through #2561. Entry from that merge round, docs only.
+
+- *Done.* A frozen `DomainMap` (`crystallography/representation/distortion.py`): each parent
+  operation's action on each irrep block, the block's sign where the action is ±1, and the
+  products of signs that no operation changes. `representatives` holds one sign pattern per
+  class, made as it is read. It is `None` where a block has no sign, with the reason beside it.
+  The source is Perez-Mato, Orobengoa & Aroyo (2010), *Acta Cryst.* A66, 558, § 7. The Theory
+  tab carries the equations. Verified by exact identities, and not yet validated.
+- *Ruled by Mike, in the PR.* The method's shape, and that the patterns are made as they are read.
+- *Measured.* On a P 1 child with 2²⁵ classes, peak memory fell from 9.82 GB to 0.18 GB and the
+  time from 57 s to 1.3 s (the PR, Linux x86_64). The review ran 1650 tests passed and 1 xfailed
+  on Windows.
+- *Not in it.* Displacive amplitudes only. A magnetic one needs the axial law and the
+  time-reversal signs in `AmplitudeAction.act` first.
+- *Next.* C4b, the verdict, as before.
+
 ### 2026-12-20 (3rd session) — PR #2225 gives `child_metric` a public inverse
 
 Mike's PR #2225 merged on 2026-12-20 as `97de64548`, after review. A child's cell is
