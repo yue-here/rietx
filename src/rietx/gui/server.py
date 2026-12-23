@@ -40,7 +40,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .._about import SERVER_TOKEN, STATE_DIR_ENV, STATE_DIR_NAME
-from .._http import CLIENT_LEFT, LingeringClose
+from .._http import CLIENT_LEFT, LingeringClose, LocalServer
 from .._writer import WRITER_FILE, ProjectInUseError
 from ..history.store import _locked
 from ..optimize.least_squares import DEFAULT_SOLVER
@@ -49,7 +49,7 @@ from ..viz.packed import MEDIA_TYPE as PACKED_MEDIA_TYPE
 from ..viz.packed import Packed
 from . import access, watching
 from .attached import write_record
-from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS
+from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS, over_upload_limit
 from .session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError, GuiSession
 
 #: ``compare`` owns 8730 and ``watch`` 8899; the GUI takes the next one up.
@@ -515,9 +515,8 @@ def _handler(session: GuiSession, holder: dict):
             """
             length = int(self.headers.get("Content-Length") or 0)
             if length > MAX_UPLOAD_BYTES:
-                raise GuiError(
-                    f"{length} bytes is over the {MAX_UPLOAD_BYTES}-byte upload "
-                    "limit", code="UPLOAD_TOO_LARGE", status=413)
+                raise GuiError(over_upload_limit(length),
+                               code="UPLOAD_TOO_LARGE", status=413)
             return self.rfile.read(length) if length else b""
 
         def _gone(self) -> bool:
@@ -751,7 +750,7 @@ def _handler(session: GuiSession, holder: dict):
 # ----------------------------------------------------------------------
 # serving
 # ----------------------------------------------------------------------
-class _Server(http.server.ThreadingHTTPServer):
+class _Server(LocalServer):
     # http.server sets allow_reuse_address (SO_REUSEADDR), which on POSIX
     # means "rebind a TIME_WAIT port" — but on Windows it means "bind over a
     # port another process is actively LISTENING on".  With it set there, a
