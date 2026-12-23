@@ -1,9 +1,9 @@
 # WP-2221 — A phase whose group has no tabulated type still gets its report and its CIF
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — (b) landed, (a) and (c) in part, PR #2404; the printed texts and MOMENT_ANGLE_STATIONARY wait on Mike, the new page's symmetry line on the maintainer
+Milestone: unscheduled · Status: 🔄 2026-12-23 — (a) and (b) landed, PR #2404, their printed texts for Mike to check; (c)'s server half landed, and where the new page shows an unnamed group's facts waits on the maintainer
 Track: What fires, and what stays silent
 Depends on: — (1918 soft: its I-d reads phases of this kind)
-Priority: P3 2026-12-20 — PR #2404 fixed the wrong R-group k-points and the off-axis moment direction; what remains is wording on a path few fits run (Mike) and where the new GUI page shows an unnamed group's facts (the maintainer)
+Priority: P3 2026-12-23 — Mike's two rulings are built (PR #2404); what remains is where the new GUI page shows an unnamed group's facts, a visual call on a path few fits run
 
 ## Goal
 
@@ -113,7 +113,7 @@ follow-up"). The ruling's measurements are on the issue.
       caller's generator takes the group alone (#257 A1). `test_satellite_positions`' case
       count falls 133 → 132 (`R -3 c:H` loses (⅓, ⅓, ½)). The manual's sentence in
       `reference/magnetic.md` says the same.
-- [ ] (a) The magnetic sections state a `parent_cell` phase in the parent's frame. The phase
+- [x] (a) The magnetic sections state a `parent_cell` phase in the parent's frame. The phase
       is named by the parent's setting, the transform and its BNS number ("child of
       `R -3 m:R` by (2a,a+b,a+c;0,0,0), magnetic group BNS 2.7"), saying which crystal system
       belongs to which. Every direction a magnetic note names is a lattice direction [uvw] of
@@ -141,6 +141,14 @@ follow-up"). The ruling's measurements are on the issue.
       the printed texts above, whose form (the phase's own name kept in front, the systems
       in parentheses, no backticks) is this runner's reading of his examples. A drafted
       comment is in the handover entry.
+      *Finished, 2026-12-23.* #1576's warning landed as `MOMENT_ANGLE_FLAT_ROTATION` (#2271,
+      2026-12-22). It and the moment note beside it now name the flat axis as the parent's
+      [1, 1, 1] first. `MOMENT_ANGLE_STATIONARY` keeps each angle's value and adds one sentence
+      per site: "On phases.0.atoms.0 that direction is [-0.5, -0.5, 1] of the R -3 m:R parent
+      ([-0.5, -0.5, 1] in this cell), the other angle held and not measured." It fires on the
+      NiO child with the moment along [111] and at 90° to it. The frame is rebuilt from the
+      fitted structure, so the three call sites pass only `structure=`. The sentence is left out
+      where the round moved a variable or the site's other angle is tied.
 
 **Ruled by the maintainer, 2026-11-21** (a GUI panel question, which #1075 leaves with the maintainer).
 
@@ -191,6 +199,77 @@ present.
 - Issue #1688; related #614, #612 (both closed), #757.
 
 ## Handover log
+
+- **2026-12-23** — Mike's ruling on a child stated through its parent is now built on every
+  surface it names, by a ghostshift runner (PR #2404, second session). When a magnetic fit stops
+  at a direction its pattern is even about, or along a rotation the powder cannot see, the
+  message now gives that direction in the parent's axes, with this cell's beside it. On NiO a
+  reader sees [1, 1, 1] of the parent, the [111] of the literature. The branch is on current
+  main. The package stays open for one question: where the rebuilt GUI should show the facts of a
+  group no table names.
+
+  *Done.* Main merged (05b436ec1), one conflict in `reference/magnetic.md`. #1576's warning
+  had landed since (#2271), so ruling (a) 3 applied to it and to the note beside it.
+  `report/magnetic._axis_phrase` is the one writer of a direction in the note,
+  `MOMENT_ANGLE_FLAT_ROTATION` and `MOMENT_ANGLE_STATIONARY`. It keeps the two vectors in one
+  sense. `_stationary_direction` rebuilds the round's point from the fitted structure and the
+  round's own step, in whichever image of the angles the table holds. The release note
+  `2404.magnetic-structures.md` covers (a) and (b), which had none.
+
+  *Measured.* @@MEASURED@@
+
+  *Review (step 6).* `/code-review high --fix` on the new commit found five. Four are fixed: a
+  site whose two angles are tied printed a direction the round never reached, an azimuth held
+  through a variable read as fitted, an angle the plan never freed read as fitted, and a manual
+  sentence had lost its neighbour. Declined: a variable in the round removes the direction line
+  for every site, because `MomentAngleTest` does not record which angles a variable drives.
+
+  *Generality.* Not dispatched. No `_audit` row changed and no condition added decides an action.
+  The two literals added (four printed decimals, a 1e-6 tie between equal entries) shape text
+  only.
+
+  *Settled by Claude* (one checker, given the options without the picks, though it could read the
+  built code; it picked the same on C7 to C9). (C7) `MOMENT_ANGLE_STATIONARY` prints the [uvw],
+  since ruling (a) 3 names it. The last entry's second question to Mike is withdrawn.
+  Alternative: ask him first. (C8) One added sentence per site, and the angle's value stays.
+  Alternative: the vector inside each angle's line. (C9) A round that moved a caller's variable
+  prints no direction, and the manual says so. Alternative: a new field on the stored record. The
+  wording of C8 and the exception in C9 are in the draft below, since magnetic texts are Mike's.
+
+  *Left for a ruling.* `Refinement.summary()` prints "azimuth held about [x, y, z]" in unit-axis
+  components and names no frame. Ruling (a) 2 says every note or message, and 3 does not list
+  this line. The checker sent it to Mike rather than widening his ruling. The code is unchanged.
+
+  *For Mike (magnetic path, #1688), replacing the last entry's draft. For the maintainer to
+  approve before posting:*
+
+  > **WP-2221 (a) and (b) on #1688: built in PR #2404, with the printed texts for your check.**
+  > On the NiO `R -3 m:R` child the moment row's phase reads
+  > "NiO (2a,a+b,a+c;0,0,0): child of R -3 m:R (trigonal) by (2a,a+b,a+c;0,0,0), magnetic group
+  > BNS 2.7 (triclinic)". There is no UNI symbol, because `magnetic_supercell` stores none.
+  > The note and `MOMENT_ANGLE_FLAT_ROTATION` read "the rotation of the moment about [1, 1, 1] of
+  > the R -3 m:R parent ([-0.5, 1, 1] in this cell)". `MOMENT_ANGLE_STATIONARY` keeps the angle's
+  > value and adds "On phases.0.atoms.0 that direction is [-0.5, -0.5, 1] of the R -3 m:R parent
+  > ([-0.5, -0.5, 1] in this cell), the other angle held and not measured." The ending can also
+  > read "at its fitted value" or "not refined by this stage". The sentence is left out where the
+  > test moved a caller's variable, or the site's other angle is tied, because the stored record
+  > does not give the driven angle.
+  > Two questions. (1) Keep the phase's own name in front of your sentence, or print your
+  > sentence alone? (2) `Refinement.summary()` prints the same flat axis as "azimuth held about
+  > [x, y, z]", in unit-axis components with no frame named. Should it follow the rule too?
+  >
+  > *Drafted with Claude Code on behalf of yue-here.*
+
+  *For the maintainer (visual).* His ruling of 2026-11-21 put one line under the space-group
+  field of the old Model panel: "unnamed group · trigonal · 24 operations · centrosymmetric · no
+  tabulated setting". The swap deleted that panel. The new page's phase header takes the symbol
+  and the crystal system from the same route, so it gets "trigonal" from the server half (read
+  from `Params.svelte`, not looked at). The options are to drop the line and delete
+  `symmetryLine`, or to show it in that header with the full reason on hover. Lean: drop it. The
+  header carries the fact a reader uses, and few fits have such a phase.
+
+  Next: the maintainer's answer on that line, then delete or re-home `symmetryLine` and tick (c).
+  Mike's answers to the draft change text only. Close the WP once both are in.
 
 - **2026-12-20** — Mike's two rulings built, the maintainer's in part, by a ghostshift runner
   (PR #2404). A rhombohedral phase no longer lists two satellite k-vectors that are not points
