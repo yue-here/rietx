@@ -1,6 +1,6 @@
 # WP-2005 — `refine.py`'s codes and its inline literals
 
-Milestone: generality · Status: 🔄 2026-12-22 — PR #2136: rulings dated, 6 codes removed, 4 to info; 18 codes left, each itemised in the 2026-12-09 handover entry
+Milestone: generality · Status: 🔄 2026-12-23 — rulings dated, 6 codes removed here and 2 by PR #2312, 4 to info; 16 codes left, each itemised in the 2026-12-09 handover entry
 Track: The audits
 Depends on: 2002
 Priority: P3 2026-10-23 — 2002 closed, its last item touching no code here; codes, not actions; a verdict here is a flag the caller reads, and the workaround is to read past it
@@ -52,11 +52,11 @@ its tier.
 
 ### Inherited
 
-- **2026-12-23, on PR #2136 (open): the field keeps the name `air_scatter_chi2_share`.** *Settled by
-  Claude, and not ruled by Yue,* who had said that day "resolve anything you're sure of, and bring
-  any real decisions to me as full briefs". *Grounds:* `air_scatter` is what rietx calls the
-  background term, and `chi2_share` is the report's word for a fraction of χ². It is a new public
-  name, so Yue can still change it before the PR merges.
+- **2026-12-23, ruled by Yue: the field is named `air_scatter_chi2_share`.** Claude proposed
+  keeping the name on PR #2136 and Yue answered "Go with your call". *Grounds of the proposal:*
+  `air_scatter` is what rietx calls the background term, and `chi2_share` is the report's word for
+  a fraction of χ². It names `RefinementResult.air_scatter_chi2_share` and the same field on
+  `PatternResult`.
 - **2026-12-23, from [1942](1942-a-soft-restraint-on-a-sum-across-phases.md) at its close (PR #1642):
   two pieces on declared restraints.** (1) In Le Bail and Pawley mode a declared restraint is
   dropped without a word, a phase's own rows and `Structure.restraints` alike (`model/forward.py`,
@@ -205,6 +205,36 @@ its tier.
 
 ## Handover log
 
+- **2026-12-23** — PR #2136 synced onto `main` `3567b5ee9` on our branch `wp2005-sync-c4aacd`, about 60
+  PRs after its last merge (ghostshift runner, unattended; no commit was pushed to Mike's branch).
+  Every fix of the two reviews is in. Yue ruled the field's name, under `### Inherited`.
+  *What `main` had changed under it:*
+  - PR #2312 removed the two magnetic codes and their threshold, so the three rows that carried
+    Mike's ruling meanwhile are gone, and the 2026-12-09 entry's magnetic line is done.
+  - WP-1942's `LinearRestraint` reported through `RESTRAINT_TENSION`. The code goes there too, as
+    1942's closing entry foresaw. Its tests, page and release note read the row's
+    `deviation_over_sigma`, and `LINEAR_RESTRAINT_STALE` stays.
+  - WP-1532's band refusal said that no `DISPERSION_NEGLECTED` follows outside 3-70 keV. This PR
+    makes it speak there, which is [1925](1925-anomalous-scattering-above-70-kev.md)'s task 4, so the
+    refusal's text and its test changed with it and that task is ticked.
+  - `THRESHOLDS_VERSION` 1.24 → 1.25, where the PR had shared 1.17.
+  *Settled by Claude, 2026-12-23:*
+  1. `RESTRAINT_TENSION` goes for a linear row as well. *Grounds:* the 2026-11-22 settlement removes
+     the code for its threshold, which a linear row shares. *Alternative:* keep it for linear rows.
+  2. `DISPERSION_NEGLECTED` speaks outside the table's band. *Grounds:* 1925's task 4 asks for it
+     whichever table is chosen, and `main`'s test named the change it was waiting for. *Alternative:*
+     stay silent there until 1925 lands.
+  *Known gap:* in a series, a pattern's `restraints`, `absorption` and `air_scatter_chi2_share` are on
+  `SequentialRefinement.results_[i]` and not on `SeriesEntry`, so `rx.refine_sequential`, which returns
+  the `SeriesResult` alone, no longer says that a restraint is strained.
+  *Left:* 58 names of `refine.py`'s on `UNAUDITED_BASELINE`: 16 codes, 31 `.suggestion` rows, 10
+  constants and one default. *Next:* `ROUGHNESS_UNCONSTRAINED` to a field and the three splits, in one PR.
+  *Gates* (Windows 11, Python 3.12, `[dev]`, other suites running): the 91 touched, tree-walking and
+  reader-facing test files, fast selection 5996 passed, 9 skipped, 2 xfailed; the slow tests of the
+  touched files 34 passed, 1 xfailed, `test_suite_alarms.py` among them. GUI vitest 1296 passed,
+  svelte-check clean. `tests.reader_output`: unchanged, exit 0. `tests.audit_delta`: 0 new at
+  `unaudited`. Ruff clean, Vale 0 errors on the manual pages it touches. Not run: the whole suite,
+  the browser tests, and a jax or torch environment.
 - **2026-12-22** — PR #2136 brought up to `main` `8322d47b8`, with a defect review of the merged
   tree. Two lines of the 2026-12-09 entry no longer hold, by Yue's review of 2026-12-12:
   `RESOLUTION_UNCONSTRAINED` is tier 1, with its one-half in the tier-3 row

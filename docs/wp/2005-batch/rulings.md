@@ -209,6 +209,6 @@ recorded here and dated into the two code rows and `MAGNETIC_WIDTH_MOMENT_SHIFT_
 - (3) `SEQUENTIAL_MOMENT_ONSET` (WP-2003's, not this WP's): the magnetic case keeps the
   not-quotable warning; #1410 can merge as it stands.
 
-The removals themselves are not in WP-2005's PR #2136: Mike said the wording comes with the
+*Done 2026-12-23 by PR #2312, Mike's removal PR.* The removals themselves are not in WP-2005's PR #2136: Mike said the wording comes with the
 removal PR, and the result field's design is his (magnetic path, `docs/milestones/magnetic.md`
 § Who decides).
