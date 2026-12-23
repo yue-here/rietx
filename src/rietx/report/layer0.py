@@ -30,6 +30,7 @@ from ..schemas.results import RefinementResult, require_two_theta_grid
 from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD, Stage
 from .background import assess_background
 from .schemas import (
+    LEBAIL_GAP_TOL,
     OFF_REGION_CHI2_RED_HIGH,
     OFF_REGION_DW_LOW,
     VALIDITY_RADIUS_FWHM,
@@ -242,7 +243,8 @@ def _flank_evidence(rows: list[int], tt: np.ndarray, y_obs: np.ndarray,
 
 def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
                n_cycles: int = Stage.lebail_cycles,
-               tol: float = Stage.lebail_tol) -> LeBailGap | None:
+               tol: float = Stage.lebail_tol,
+               misfit_tol: float = LEBAIL_GAP_TOL) -> LeBailGap | None:
     """Evaluate-only Le Bail partition at the converged state → the gap.
 
     The one Layer-0 inventory item that takes the compiled model: like the
@@ -251,13 +253,16 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
     convention (and how to read the ratio) is the
     :class:`~rietx.report.schemas.LeBailGap` docstring.
 
-    ``n_cycles`` and ``tol`` are the cap and the stop of
-    :meth:`~rietx.model.forward.CompiledModel.lebail_update`, and their
-    defaults are a Le Bail stage's own.  A partition stopped early leaves
+    ``n_cycles``, ``tol`` and ``misfit_tol`` are the cap and the two stops of
+    :meth:`~rietx.model.forward.CompiledModel.lebail_update`.  The first two
+    are a Le Bail stage's own.  ``misfit_tol`` ends the partition once its Rwp
+    has settled, which is all the ratio needs and comes well before the
+    intensities a stage hands on have: at 2 900 reflections, after 26-39 % of
+    the time.  A partition stopped by a small step leaves
     overlapped intensities part-way from the flat start, and the ratio then
     reads low.  With one occupancy 15 % off on a simulated 294-reflection
     pattern (Lorentzian size width 0.1°) it is 1.17 after five cycles and 1.93
-    settled (2026-12-23).  A looser ``tol`` does not save the time: at 1e-3 the
+    settled (2026-12-23).  A looser ``tol`` is no substitute: at 1e-3 the
     plain cycles stop while still crawling, 39 % low on issue #740's pattern,
     and below that the Newton solve runs to its end anyway.
 
@@ -282,7 +287,8 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
         for cp in model.phases:
             cp.mode = "lebail"
             cp.hkl_intensity = np.full(len(cp.reflections), seed)
-        run, settled = model.lebail_update(values, n_cycles=n_cycles, tol=tol)
+        run, settled = model.lebail_update(values, n_cycles=n_cycles, tol=tol,
+                                           misfit_tol=misfit_tol)
         y_calc = model.evaluate(values)
     finally:
         model.mode = "rietveld"

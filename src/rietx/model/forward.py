@@ -1049,6 +1049,14 @@ LEBAIL_NEWTON_START_SHARE = 1e-3
 #: *(Chosen: WP-2316, 2026-11-29 — the probe's value; bar 1 against a solve
 #: stopped on rounding alone is 1e-8 to 4e-6 σ on its six patterns.)*
 LEBAIL_NEWTON_DECREMENT = 2e-9
+#: how many Newton iterations running must predict that the misfit is within
+#: ``misfit_tol`` of its settled value before a partition stops there.  One is
+#: not enough: while reflections are still leaving the floor the prediction can
+#: fall to nothing for an iteration and rise again.  *(Chosen: WP-2004, 2026-12-23 — a dip of one
+#: iteration came twice in 504 traced partitions, and none was longer.  At a
+#: ``misfit_tol`` of 0.1 % stopping on one iteration ended up to 1.7 % short, on
+#: two 0.47 % and on three 0.44 %.)*
+LEBAIL_MISFIT_STREAK = 3
 
 
 def _partition_matrix(terms: list[list[_PartitionLine]], sizes: list[int],
@@ -1076,7 +1084,9 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
                       x: np.ndarray, cap: int, tol: float, area: np.ndarray,
                       a: sp.csr_matrix, net: np.ndarray, groups: list[list[int]],
                       check: Callable[[], None] | None,
-                      variance: float = 1.0) -> tuple[np.ndarray, int, bool]:
+                      variance: float = 1.0,
+                      near: Callable[[np.ndarray, float], bool] | None = None
+                      ) -> tuple[np.ndarray, int, bool]:
     """Solve a Le Bail partition's fixed point, in at most ``cap`` cycles.
 
     With the profiles frozen, the cycle ``cycle`` repeats is the Richardson-Lucy
@@ -1116,7 +1126,9 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     in their esds, and 2e-9 is 4.5e-5 esd.  Data scaled by c from counts scale
     the decrement by c, so ``variance`` is the data's variance per unit of
     intensity, Σσ²/Σy: 1 on counts, c on counts scaled by c.  A cycle
-    of the plain start that meets ``tol`` stops it as well.  ``check`` runs
+    of the plain start that meets ``tol`` stops it as well.  ``near``, given the
+    curve and the decrement in counts, stops it once true for
+    :data:`LEBAIL_MISFIT_STREAK` iterations running.  ``check`` runs
     before every cycle and every Newton iteration, and each counts once
     against ``cap``.  Returns the intensities, the cycles run and whether the
     stop was met.
@@ -1158,6 +1170,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
         return np.maximum(np.divide(v * (bt @ r), area_b, out=v.copy(), where=~dead), floor)
 
     fs = objective(s)
+    streak = 0
     while run < cap:
         if check is not None:
             check()
@@ -1193,9 +1206,14 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
         # with the move a held reflection above the floor has still to make
         out = held & ~dead
         moved = np.maximum(s[out] + step[out], floor) - s[out]
-        if (-float(grad[free] @ step[free]) - float(grad[out] @ moved)
-                <= max(LEBAIL_NEWTON_DECREMENT * variance, 64 * np.finfo(float).eps * abs(fs))):
+        decrement = -float(grad[free] @ step[free]) - float(grad[out] @ moved)
+        if decrement <= max(LEBAIL_NEWTON_DECREMENT * variance,
+                            64 * np.finfo(float).eps * abs(fs)):
             break
+        if near is not None:
+            streak = streak + 1 if near(y, decrement / variance) else 0
+            if streak == LEBAIL_MISFIT_STREAK:
+                break
         alpha, accepted = 1.0, False
         for _ in range(40):
             trial = np.maximum(s + alpha * step, floor)
@@ -5023,7 +5041,7 @@ class CompiledModel:
 
     # ------------------------------------------------------------------
     def lebail_update(self, values: dict[str, float], n_cycles: int = 1,
-                      *, tol: float = 0.0,
+                      *, tol: float = 0.0, misfit_tol: float = 0.0,
                       check: Callable[[], None] | None = None
                       ) -> tuple[int, bool | None]:
         """Refresh per-hkl intensities by observed-intensity partitioning.
@@ -5070,6 +5088,14 @@ class CompiledModel:
         for bit.  A partition with a stop has no such loop to match, so it
         takes ``reduceat``.
 
+        ``misfit_tol`` above zero stops a partition with a ``tol`` earlier, for a
+        caller that reads its Rwp and not its intensities (the report's Le Bail
+        gap, WP-2004).  In counts the Newton decrement predicts the fall in χ²
+        still to come, so half of it over χ² is the relative fall in Rwp.  The
+        partition stops once that is no larger than ``misfit_tol`` for
+        :data:`LEBAIL_MISFIT_STREAK` iterations running.  It is a prediction and
+        not a bound: at 1e-3 the Rwp ended up to 4.4e-3 from its settled value.
+
         ``check`` runs before every cycle and every Newton iteration, because
         a partition can outlast a whole solve and a cancel must not wait for it.  What it raises leaves
         the at-rest buffers as they were.
@@ -5078,7 +5104,7 @@ class CompiledModel:
         buffers — but it threads the intensity vectors functionally through its
         own cycles and writes each phase's buffer exactly once at the end.
 
-        Returns the cycles it ran, and whether a cycle met ``tol``: ``None`` at
+        Returns the cycles it ran, and whether a stop was met: ``None`` at
         ``tol=0``, or where nothing ran, since nothing was asked.
         """
         # the structure-free phases partition; a phase fitted from its
@@ -5158,10 +5184,16 @@ class CompiledModel:
             weighted = np.isfinite(sigma) & (sigma > 0.0)
             total = float(np.abs(np.asarray(self.y_obs)[weighted]).sum())
             variance = float((sigma[weighted] ** 2).sum()) / total if total > 0.0 else 1.0
+            aim = np.asarray(rest, dtype=np.float64)[weighted]
+
+            def near(y: np.ndarray, fall: float) -> bool:
+                misfit = (aim - y[weighted]) / sigma[weighted]
+                return fall <= 2.0 * misfit_tol * float(misfit @ misfit)
+
             x, run, settled = _newton_partition(
                 cycle, x, n_cycles, tol, area,
                 _partition_matrix(terms, [vec.size for vec in intens], self.tt.size),
-                net, groups, check, variance)
+                net, groups, check, variance, near if misfit_tol > 0.0 else None)
         else:
             run, settled = n_cycles, None
             for _ in range(n_cycles):
