@@ -59,7 +59,7 @@ from rietx.schemas.instrument import (
 )
 from rietx.schemas.modulation import Modulation, ModulationVector
 from rietx.schemas.peak_equation import PeakEquation
-from rietx.schemas.structure import AnisoU, StephensStrain
+from rietx.schemas.structure import AnisoU, SphericalHarmonicTexture, StephensStrain
 from tests.api_surface import (
     DEFERRED_CEILING,
     EXCLUDED_TYPES,
@@ -366,9 +366,12 @@ def _parameter_paths() -> set[str]:
     modulated.phases[0].modulation = Modulation(
         vectors=[ModulationVector(line="(0,0,γ)", lambdas=[Parameter(value=0.31)])],
         satellite_orders=(1,))
+    # the harmonic texture, which a phase never declares beside March-Dollase
+    textured = make_lab6()
+    textured.phases[0].texture = SphericalHarmonicTexture(order=4)
     models = [(make_lab6(), plain), (make_rutile(vary_coords=True), plain),
               _fully_declared(), _magnetic(), (make_lab6(), bank), (modulated, plain),
-              (_distortion(), plain), (make_lab6(), manual)]
+              (_distortion(), plain), (make_lab6(), manual), (textured, plain)]
     paths: set[str] = set()
     for structure, instrument in models:
         paths.update(entry.path for entry in ParameterTable(structure, instrument).entries)
