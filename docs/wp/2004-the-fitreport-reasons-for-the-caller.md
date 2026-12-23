@@ -301,7 +301,7 @@ split) and the version bump's diff.
 
 ## Handover log
 
-### 2026-12-23 — five constants settled, and what each other one waits for (ghostshift runner, PR #NNNN)
+### 2026-12-23 — five constants settled, and what each other one waits for (ghostshift runner, PR #2555)
 
 The report's summary no longer says that a combination of parameters is "unconstrained". The number
 that switched the sentence on was set between two readings of one LaB₆ pattern. The three softest
