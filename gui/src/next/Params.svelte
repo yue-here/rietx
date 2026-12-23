@@ -75,6 +75,7 @@
   // the typeset symbol, named apart from the symmetry editor above
   import SymbolText from "../SpaceGroup.svelte";
   import { shortTitle, unitText } from "./words";
+  import { put, unsent, unsentFields } from "../lib/pending";
   import { formulaExamples, formulaName, hintValue, insertName, isFormula, nameList, namedPaths, renamePath,
            tieFormula, tieSources, variableFor, variableNameProblem, type Candidate,
            type NameContext, type ResolveContext } from "./formula";
@@ -165,6 +166,14 @@
   /** Make equal (the popover, several values): each follower and the path it
    *  follows, sent as `tie_equal` groups */
   let equalEdits = $state(new Map<string, string>());
+  /** Every pending edit, by kind. A setter replaces its map and never writes
+   *  into one, so what this returns stays as it was read. */
+  const pendingMaps = () => ({ edits, vary: varyEdits, hold: holdEdits, limits: limitEdits,
+    restraints: restraintEdits, positions: positionEdits, names: nameEdits, ties: tieEdits,
+    vars: varEdits, equal: equalEdits });
+  const noEdits = untrack(pendingMaps);
+  /** the edits an Apply on its way carries (`lib/pending.ts`), else null */
+  let sent = $state.raw<ReturnType<typeof pendingMaps> | null>(null);
   /** the functions a formula may call, from `GET /api/params` */
   let functions = $state<string[]>([]);
   /** the formula editor's name list: the highlighted entry, whether Escape
@@ -495,6 +504,22 @@
     tieValues = new Map();
   }
 
+  /** The Apply carrying `went` landed: what it took is no longer pending, and
+   *  an edit made since it was sent stays. */
+  function settle(went: ReturnType<typeof pendingMaps>) {
+    edits = unsent(edits, went.edits);
+    varyEdits = unsent(varyEdits, went.vary);
+    holdEdits = unsent(holdEdits, went.hold);
+    limitEdits = unsent(limitEdits, went.limits);
+    restraintEdits = unsent(restraintEdits, went.restraints);
+    positionEdits = unsentFields(positionEdits, went.positions);
+    nameEdits = unsentFields(nameEdits, went.names, Object.is);
+    tieEdits = unsent(tieEdits, went.ties);
+    varEdits = unsent(varEdits, went.vars);
+    equalEdits = unsent(equalEdits, went.equal);
+    tieValues = new Map([...tieValues].filter(([path]) => tieEdits.has(path)));
+  }
+
   /** One `PATCH /api/params`: the route's answer when it landed, null when it
    *  was refused, which is drawn as `refusal`. */
   async function patch(body: Record<string, unknown>): Promise<any | null> {
@@ -540,6 +565,9 @@
     if (!touched) return true;
     if (invalid.length) return false;
     const { values } = valueState;
+    // everything below reads `went`: an edit made from here on is not in this
+    // request, so it is neither echoed nor dropped
+    const went = pendingMaps();
     const body: Record<string, unknown> = { values, vary: Object.fromEntries(varyEdits) };
     if (holdEdits.size) body.hold = Object.fromEntries(holdEdits);
     if (limitEdits.size) body.limits = Object.fromEntries(limitEdits);
@@ -556,8 +584,15 @@
     if (tieEdits.size) body.ties = Object.fromEntries(tieEdits);
     if (equalEdits.size) body.equal = equalGroups();
     // a refused patch ran nothing, so nothing is echoed and every edit stays
+    sent = went;
     const landed = await patch(body);
-    if (!landed) return false;
+    // `patch` brought the rows; the names and the restraints are the
+    // structure's, which stands as it was until the read below
+    sent = landed ? { ...noEdits, names: went.names, restraints: went.restraints } : null;
+    if (!landed) {
+      dropMoot();
+      return false;
+    }
     // landed, so echoed, in the order the route ran them
     // (`session._apply_param_arms`): limits and restraints, the releases,
     // values, positions, the vary flags, the holds. The script repeats this
@@ -565,7 +600,7 @@
     // declared before all of it and removed after; a tie is released before
     // the values and set after the positions.
     const declared: Record<string, unknown> = landed.changed?.variables ?? {};
-    for (const [name, spec] of varEdits) {
+    for (const [name, spec] of went.vars) {
       const done = declared[name] as true | { calls: string[] } | null | undefined;
       if (!spec || !done) continue;
       // a declared variable's new limits are a removal and a declaration,
@@ -574,15 +609,15 @@
       else say("call", `ref.add_variable(${JSON.stringify(name)}, ${py(spec.value)}${
         spec.min != null ? `, min=${py(spec.min)}` : ""}${spec.max != null ? `, max=${py(spec.max)}` : ""})`);
     }
-    if (limitEdits.size || restraintEdits.size) {
-      const onInstrument = [...limitEdits.keys()].some((p) => p.startsWith("instrument."));
-      const onStructure = restraintEdits.size > 0
-        || [...limitEdits.keys()].some((p) => !p.startsWith("instrument."));
+    if (went.limits.size || went.restraints.size) {
+      const onInstrument = [...went.limits.keys()].some((p) => p.startsWith("instrument."));
+      const onStructure = went.restraints.size > 0
+        || [...went.limits.keys()].some((p) => !p.startsWith("instrument."));
       const args = [onStructure ? "structure=…" : "", onInstrument ? "instrument=…" : ""]
         .filter(Boolean).join(", ");
       say("call", `ref.edit(${args})  # limits and restraints`, null);
     }
-    for (const [path, flag] of holdEdits) {
+    for (const [path, flag] of went.hold) {
       if (!flag) say("call", `ref.unhold(${JSON.stringify(path)})`);
     }
     const tied: Record<string, any> = landed.changed?.ties ?? {};
@@ -605,27 +640,28 @@
       if (group.untied.length) say("call", `ref.untie(${py(group.untied)})`);
       say("call", `ref.tie_equal(${py(group.followers)}, source=${JSON.stringify(group.source)})`);
     }
-    for (const [path, flag] of varyEdits) {
+    for (const [path, flag] of went.vary) {
       if (flag) say("call", `ref.set_vary(${JSON.stringify(path)}, True)`);
       else sayCleared([path]);
     }
-    for (const [path, flag] of holdEdits) {
+    for (const [path, flag] of went.hold) {
       if (flag) say("call", `ref.hold(${JSON.stringify(path)})`);
     }
     for (const name of Object.keys(declared).filter((n) => declared[n] === null)) {
       say("call", `ref.remove_variable(${JSON.stringify(name)})`);
     }
-    const renamed = [...nameEdits].flatMap(([atom, fields]) => {
+    const renamed = [...went.names].flatMap(([atom, fields]) => {
       const [, phase, , j] = atom.split(".");
       return Object.entries(fields).map(([field, text]) =>
         `structure.phases[${phase}].atoms[${j}].${field} = ${JSON.stringify(text)}`);
     });
     // what the verbs warned, under the calls (WP-2303)
     const warnings = warned(landed);
-    clearPending();
+    settle(went);
     // a limit, a restraint and a position change the structure as well as the
     // rows, so the whole panel re-reads
     await load();
+    sent = null;
     if (renamed.length) {
       // the last node of the Apply, and a whole-model edit as the menus' are:
       // the script repeats it with the structure as it now stands
@@ -635,6 +671,15 @@
     }
     for (const line of warnings) say("output", line);
     return true;
+  }
+
+  /** An Apply was refused, so an untie or a removal made while it was on its
+   *  way (`willTie`, `removeVariable`) may name a tie or a variable that never
+   *  came to be, and would get the next Apply refused. */
+  function dropMoot() {
+    tieEdits = new Map([...tieEdits].filter(([path, text]) => text !== null || byPath.get(path)?.tie?.user));
+    varEdits = new Map([...varEdits].filter(([name, spec]) => spec !== null
+      || served.some((r) => r.path === `vars.${name}`)));
   }
 
   export function revert() {
@@ -675,18 +720,26 @@
     return dropped;
   }
 
+  /** An Apply on its way carries an edit of this path, such as a value typed
+   *  for a variable it removes. */
+  function inFlight(key: string): boolean {
+    return !!sent && [sent.edits, sent.vary, sent.hold, sent.limits, sent.restraints, sent.ties,
+                      sent.equal].some((m: ReadonlyMap<string, unknown>) => m.has(key));
+  }
+
   /** Drop the pending edits on paths the loaded rows no longer have: the
    *  reload's question, asked also of a restored draft. Before the first
    *  load the rows are empty and say nothing about any path. */
   function dropUnknown() {
     if (!rows.length) return;
     const known = rows.map((r) => r.path);
-    dropPending((key) => !known.some((path) => fnmatch(path, key)));
+    dropPending((key) => !inFlight(key) && !known.some((path) => fnmatch(path, key)));
     // a declaration the head already has, or a removal of one it no longer
     // has, would get every Apply refused the same way
     const stored = new Set(served.map((r) => r.path));
     // (an entry carrying limits for a stored one is its limits changing)
-    const stale = [...varEdits].filter(([name, spec]) =>
+    // (nor one an Apply on its way carries: it has landed, and `settle` drops it)
+    const stale = [...varEdits].filter(([name, spec]) => !sent?.vars.has(name) &&
       stored.has(`vars.${name}`) === (spec !== null) && !(spec && "min" in spec))
       .map(([name]) => name);
     if (stale.length) {
@@ -751,10 +804,7 @@
    *  "Hold at last fit" chips (WP-2218). One pending set, so the action bar
    *  counts it once, Apply sends it once, and the recovery copy carries it. */
   export function setHold(path: string, held: boolean, serverHeld: boolean) {
-    const next = new Map(holdEdits);
-    if (held === serverHeld) next.delete(path);
-    else next.set(path, held);
-    holdEdits = next;
+    holdEdits = put(holdEdits, path, held, held === serverHeld, sent?.hold);
   }
 
   /** The phases' names, and the two dialogs the palette opens (WP-2214 row
@@ -1258,17 +1308,13 @@
   function setVary(targets: ParamRow[], flag: boolean) {
     let next = varyEdits;
     for (const row of targets) {
-      if (row.refinable || row.vary) next = varyEdit(next, row, flag);
+      if (row.refinable || row.vary) next = varyEdit(next, row, flag, sent?.vary);
     }
     varyEdits = next;
   }
 
   function toggleHold(glob: string, current: boolean, serverHeld: boolean) {
-    const next = new Map(holdEdits);
-    const want = !current;
-    if (want === serverHeld) next.delete(glob);
-    else next.set(glob, want);
-    holdEdits = next;
+    holdEdits = put(holdEdits, glob, !current, !current === serverHeld, sent?.hold);
   }
 
   function atomGlob(atom: AtomRow): string {
@@ -1424,7 +1470,8 @@
   function withName(key: string, text: string): Map<string, AtomNames> {
     const [, atom, phase, j, field] = NAME.exec(key)!;
     const fields: AtomNames = { ...(nameEdits.get(atom) ?? {}) };
-    if (text === structure?.phases?.[+phase]?.atoms?.[+j]?.[field]) delete fields[field as NameField];
+    if (text === structure?.phases?.[+phase]?.atoms?.[+j]?.[field]
+        && !(field in (sent?.names.get(atom) ?? {}))) delete fields[field as NameField];
     else fields[field as NameField] = text;
     const next = new Map(nameEdits);
     if (Object.keys(fields).length) next.set(atom, fields);
@@ -1544,7 +1591,7 @@
       const given = new Map(tieValues);
       dropEqual(editor.keys);
       for (const key of editor.keys) {
-        if (byPath.get(key)?.tie?.user) ties.set(key, null);
+        if (willTie(key)) ties.set(key, null);
         else if (ties.get(key)) ties.delete(key);
         given.delete(key);
       }
@@ -1565,21 +1612,25 @@
       const m = COORD.exec(key);
       if (m) {
         const fields = { ...(nextPositions.get(m[1]) ?? {}) };
-        if (same) delete fields[m[2]];
+        if (same && !(m[2] in (sent?.positions.get(m[1]) ?? {}))) delete fields[m[2]];
         else fields[m[2]] = text;
         nextPositions = new Map(nextPositions);
         if (Object.keys(fields).length) nextPositions.set(m[1], fields);
         else nextPositions.delete(m[1]);
       } else {
-        nextEdits = new Map(nextEdits);
-        if (same) nextEdits.delete(key);
-        else nextEdits.set(key, own);
+        nextEdits = put(nextEdits, key, own, same, sent?.edits);
       }
     }
     edits = nextEdits;
     positionEdits = nextPositions;
     if (editor.keys.length > 1) say("comment", `# ${editor.keys.length} values set to ${text}`);
     return true;
+  }
+
+  /** Whether the person's tie on `key` is there to release: the project's, or
+   *  one an Apply on its way is making. */
+  function willTie(key: string): boolean {
+    return !!byPath.get(key)?.tie?.user || !!sent?.ties.get(key) || !!sent?.equal.has(key);
   }
 
   /** A typed formula, or a number typed over a tie: the tie side of
@@ -1597,16 +1648,17 @@
     dropEqual([key]);
     const ties = new Map(tieEdits);
     const values = new Map(tieValues);
-    const stored = byPath.get(key)?.tie?.user ?? false;
+    const stored = byPath.get(key)?.tie;
     values.delete(key);
     if (isFormula(text)) {
-      if (stored && text === tieFormula(byPath.get(key)!.tie!, names)) ties.delete(key);
+      if (stored?.user && text === tieFormula(stored, names)
+          && !sent?.ties.has(key) && !sent?.equal.has(key)) ties.delete(key);
       else ties.set(key, text);
       const next = new Map(edits);
       next.delete(key);
       edits = next;
     } else {
-      if (stored) ties.set(key, null);
+      if (willTie(key)) ties.set(key, null);
       else ties.delete(key);
       if (text !== "") edits = new Map(edits).set(key, text);
     }
@@ -1784,7 +1836,7 @@
   function untieRow(path: string) {
     dropEqual([path]);
     const ties = new Map(tieEdits);
-    if (byPath.get(path)?.tie?.user) ties.set(path, null);
+    if (willTie(path)) ties.set(path, null);
     else ties.delete(path);
     tieEdits = ties;
     const values = new Map(tieValues);
@@ -1822,7 +1874,8 @@
   function removeVariable(path: string) {
     const name = path.slice(5);
     const next = new Map(varEdits);
-    const stored = served.some((r) => r.path === path);
+    // or declared by an Apply on its way
+    const stored = served.some((r) => r.path === path) || !!sent?.vars.get(name);
     if (stored) next.set(name, null);
     else next.delete(name);
     varEdits = next;
@@ -2050,10 +2103,8 @@
     const pair: Limits = side === 0 ? [value, current[1]] : [current[0], value];
     const stored: Limits = [Number.isFinite(editRow.lo) ? editRow.lo : null,
                             Number.isFinite(editRow.hi) ? editRow.hi : null];
-    const next = new Map(limitEdits);
-    if (pair[0] === stored[0] && pair[1] === stored[1]) next.delete(editRow.path);
-    else next.set(editRow.path, pair);
-    limitEdits = next;
+    limitEdits = put(limitEdits, editRow.path, pair,
+                     pair[0] === stored[0] && pair[1] === stored[1], sent?.limits);
     editor!.error = pair[0] !== null && pair[1] !== null && pair[0] > pair[1]
       ? "The lower limit is above the upper one." : "";
   }
@@ -2086,16 +2137,11 @@
     editor.error = "";
     const name = editRow.path.slice(5);
     const stored = served.find((r) => r.path === editRow!.path);
-    const next = new Map(varEdits);
-    if (!stored) {
-      next.set(name, { ...varEdits.get(name)!, min: pair[0], max: pair[1] });
-    } else if (pair[0] === (Number.isFinite(stored.lo) ? stored.lo : null)
-               && pair[1] === (Number.isFinite(stored.hi) ? stored.hi : null)) {
-      next.delete(name);
-    } else {
-      next.set(name, { value: stored.value, min: pair[0], max: pair[1] });
-    }
-    varEdits = next;
+    varEdits = !stored
+      ? new Map(varEdits).set(name, { ...varEdits.get(name)!, min: pair[0], max: pair[1] })
+      : put(varEdits, name, { value: stored.value, min: pair[0], max: pair[1] },
+            pair[0] === (Number.isFinite(stored.lo) ? stored.lo : null)
+            && pair[1] === (Number.isFinite(stored.hi) ? stored.hi : null), sent?.vars);
   }
 
   /** The `variables` arm as Apply sends it. A declared variable whose limits
@@ -2119,12 +2165,9 @@
 
   function setRestraint(path: string, next: Restraint) {
     const stored = restraintsOf.get(path) ?? null;
-    const map = new Map(restraintEdits);
     const same = (next === null && stored === null) || (next && stored
       && next.target === stored.target && next.sigma === stored.sigma);
-    if (same) map.delete(path);
-    else map.set(path, next);
-    restraintEdits = map;
+    restraintEdits = put(restraintEdits, path, next, !!same, sent?.restraints);
   }
 
   function toggleRestrain(row: ParamRow, on: boolean) {

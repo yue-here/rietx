@@ -106,6 +106,16 @@ export function newStageName(stages: readonly Stage[]): string {
 }
 
 /**
+ * Fills in the stages a request sent, as the server stored them. A stage added
+ * on the page holds only what was typed, and the stored one every field, so an
+ * edit made while that request was on its way would read as more than it is.
+ */
+export function asStored(sent: readonly Stage[], stored: readonly Stage[]): (stages: readonly Stage[]) => Stage[] {
+  const full = new Map(sent.map((s, i) => [JSON.stringify(s), stored[i]]));
+  return (stages) => stages.map((s) => structuredClone(full.get(JSON.stringify(s)) ?? s));
+}
+
+/**
  * An undo stack of whole states.  `record` stores the state an edit is about
  * to leave and clears the redo side, as every editor's undo does.  States are
  * copied in and out, so a caller's later mutation cannot rewrite the past.
@@ -117,6 +127,14 @@ export class Undo<T> {
   record(state: T): void {
     this.past.push(JSON.stringify(state));
     this.future = [];
+  }
+
+  /** Every held state as `fn` rewrites it: what the server added to a plan it
+   *  stored belongs in the states that hold that plan too. */
+  rewrite(fn: (state: T) => T): void {
+    const each = (s: string) => JSON.stringify(fn(JSON.parse(s)));
+    this.past = this.past.map(each);
+    this.future = this.future.map(each);
   }
 
   get canUndo(): boolean {

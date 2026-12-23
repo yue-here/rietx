@@ -8,7 +8,7 @@
   µs reads one pattern per delay as before. `list_scans` now refuses a file whose axis
   is in microseconds where `read_pattern` does. It listed such a file before, in degrees.
 - The intensity basis of such a pattern comes from the signal's `@units` (a count per µs
-  is `'density'`, any other count `'counts'`), as the `.xy` reader takes it from the y
+  is `'density'`, a count and nothing more `'counts'`, anything else `None`), as the `.xy` reader takes it from the y
   unit. With no such unit it is `None`, `PATTERN_INTENSITY_BASIS_UNKNOWN` says so, and a
   fit refuses until you set `pattern.intensity_basis`. The same happens where the unit
   disagrees with the axis's `@distribution` flag, which Mantid's processed files carry

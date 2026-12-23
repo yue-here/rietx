@@ -44,7 +44,10 @@ program's file (TOPAS, FullProf, GSAS, GSAS-II, a PowderLine recipe): a session
 reaches them only with such a file in front of it, and the body's routing table
 named that situation before the file existed.  It took `api.md` from 39 789 to
 33 292 B (WP-1920, issue #808).  The cap history in `tests/skill_caps.py` had
-run out of raises.  An alphabetical or per-module split was measured and declined: no
+run out of raises.  `api-series.md` is the second cut (WP-2008, 2026-12-23): the
+calls that take several patterns, as a chain or as one joint fit, with the types
+a chain returns, which §9b's row routes.  It took `api.md` from 38 966 to
+34 408 B.  An alphabetical or per-module split was measured and declined: no
 session knows which half or module holds a name it has not met, so it loads
 them all.  **Where a name lands** is decided once, by whoever adds it to
 ``SECTIONS`` or to a ``TECHNIQUES`` entry (the coverage gate in
@@ -53,7 +56,9 @@ placed twice); a new keyword or field lands in whichever file already holds
 its name, with no decision at all.  A technique's own classes go to its index
 beside its verbs, and a reader of another program's file goes to `api-io.md`
 whatever technique it serves.  The first pull request that documents a
-technique creates its index.
+technique creates its index.  **A merge conflict in an `api*.md` is never
+resolved by hand**: merge ``SECTIONS`` and ``TECHNIQUES``, then run the two
+commands above.
 
 **Rendering is deliberately its own.**  ``str(inspect.signature(f))`` quotes
 every annotation under ``from __future__ import annotations`` and pydantic's
@@ -152,10 +157,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "coordinates, with no fit.",
         ("rx.RefinementResult", "rx.StageResult", "rx.Statistics",
          "rx.RefinedParameter", "rx.Diagnostic", "rx.geometry_table",
-         "rx.SeriesResult",
-         "rx.SeriesResult.trajectory", "rx.SeriesResult.to_table",
-         "rx.SeriesResult.write_csv", "rx.SeriesResult.summary",
-         "rx.SeriesEntry", "rx.IndexingResult", "rx.IndexingResult.best_or_none",
+         "rx.IndexingResult", "rx.IndexingResult.best_or_none",
          "rx.IndexingResult.evidence", "rx.SuggestionResult",
          "rx.CandidateGroup"),
     ),
@@ -170,15 +172,12 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
          "rx.report.FreedComparison", "rx.report.FreedParameter"),
     ),
     (
-        "Series, history, projects",
-        "`refine_sequential` chains N patterns by warm start (§9b); "
-        "`refine_joint` stacks them into one joint residual. The history verbs "
-        "work the DAG every fit commits to "
+        "History, projects",
+        "The history verbs work the DAG every fit commits to "
         "(§9); a `Project` owns a `.rex` directory; a `CancelToken` cancels "
-        "cooperatively, between residual evaluations.",
-        ("rx.refine_sequential", "rx.SequentialRefinement", "rx.refine_joint",
-         "rx.JointRefinement", "rx.JointRefinement.report",
-         "rx.Refinement.checkout",
+        "cooperatively, between residual evaluations. Several patterns, as a "
+        "chain or in one joint fit (§9b), are in `api-series.md`.",
+        ("rx.Refinement.checkout",
          "rx.Refinement.branch", "rx.Refinement.merge",
          "rx.Refinement.cherry_pick", "rx.replay", "rx.Project",
          "rx.Project.create", "rx.Project.open", "rx.Project.save",
@@ -212,6 +211,28 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 #: A technique's own index, ``api-<name>.md``: its title, the load
 #: condition the body's routing row names, and its sections, as above.
 TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ...]]] = {
+    "series": (
+        "The series index",
+        "Load it when you have several patterns to fit together: a ramp or a "
+        "sweep as a chain, or several patterns in one joint fit. How to run "
+        "and read them is `references/series.md` (§9b).",
+        (
+            (
+                "Several patterns",
+                "`rx.refine_sequential` chains N patterns by warm start and "
+                "returns a `rx.SeriesResult`, one `rx.SeriesEntry` a pattern; "
+                "`rx.refine_joint` stacks them into one joint residual and "
+                "returns a `rx.RefinementResult`. `rx.SequentialRefinement` "
+                "and `rx.JointRefinement` are the same two, stateful.",
+                ("rx.refine_sequential", "rx.SequentialRefinement",
+                 "rx.SeriesResult", "rx.SeriesResult.trajectory",
+                 "rx.SeriesResult.to_table", "rx.SeriesResult.write_csv",
+                 "rx.SeriesResult.summary", "rx.SeriesEntry",
+                 "rx.refine_joint", "rx.JointRefinement",
+                 "rx.JointRefinement.report"),
+            ),
+        ),
+    ),
     "batch": (
         "The batch index",
         "Load it when you hold many results fitted as separate jobs and want "
@@ -248,7 +269,9 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "(both readers are in `api-io.md`), and "
                 "`rx.Instrument.tof_neutron_bank` builds one by hand. "
                 "`Refinement.fit` refines one bank like a scan; the result "
-                "carries `tof`, not `two_theta`, and `result.axis` says which.",
+                "carries `tof`, not `two_theta`, and `result.axis` says which. "
+                "Several banks are one joint fit, `rx.refine_joint` in "
+                "`api-series.md`.",
                 ("rx.Instrument.tof_neutron_bank", "rx.TOFSource",
                  "rx.ProfileTOF", "rx.IncidentSpectrum"),
             ),

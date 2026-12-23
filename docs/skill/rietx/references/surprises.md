@@ -35,7 +35,7 @@ not the symbol.**
 
 **8.11 Take a laboratory tube's wavelength from the `radiation=` preset.** All six
 anodes come from one evaluation (NIST SRD 128). Bearden's values are on another scale, 24-26
-ppm away at Mo and Ag. A specimen with an absorption edge between the Kα lines is
+ppm away at Mo and Ag. An element with an absorption edge at one of the Kα lines is
 refused (Ru at Ag Kα): supply a measured override. `contamination == []` means
 not checked when `contamination_searches == []`. `kbeta=None` is undeclared, not
 "no filter".
