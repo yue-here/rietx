@@ -169,6 +169,10 @@ point number as 2θ and its 2θ as the intensity.
   esds, so its σ comes out about 26 times too small with no warning. That is WP-1933's
   half of #1449, and it now matters more.
 
+- *Tests*, for the whole of PR #2558 (macOS arm64, Python 3.12, `[dev]`), before main was merged
+  in: fast 20 376 passed, 592 skipped, 31 xfailed, 0 failed. The 11 added tests take 8.7 s. The
+  slow suite was not run, since no fit's numbers move.
+
 *Next*: the unticked half of the naming task. Then this WP closes.
 
 ### 2026-12-02 — PR #1659 merged, Inherited pruned (close-only, ghostshift runner)
