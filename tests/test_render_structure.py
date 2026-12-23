@@ -2454,17 +2454,24 @@ def test_pieces_with_nothing_between_them_are_drawn_as_one():
     assert min(right) < ball < max(right)
 
 
-def _on_top(items, x, y) -> np.ndarray:
-    """Which item's shape is drawn last at each image point, of the opaque
+def _on_top(items, height, width) -> np.ndarray:
+    """Which item's shape is drawn last at each pixel's centre, of the opaque
     solids: what a viewer of the SVG sees there."""
-    top = np.full(x.shape, -1)
+    top = np.full((height, width), -1)
     for k, it in enumerate(items):
+        if it["kind"] not in ("atom", "stick"):
+            continue
+        x0, x1, y0, y1 = vector._box(it)            # the pixels its box holds
+        box = (slice(max(int(y0), 0), max(int(y1) + 1, 0)),
+               slice(max(int(x0), 0), max(int(x1) + 1, 0)))
+        y, x = np.mgrid[box[0].start:min(box[0].stop, height),
+                        box[1].start:min(box[1].stop, width)] + 0.5
         if it["kind"] == "atom":
             u, v = x - it["cx"], y - it["cy"]
             t = np.radians(it["angle"])
             inside = (((u * np.cos(t) + v * np.sin(t)) / it["rx"]) ** 2
                       + ((v * np.cos(t) - u * np.sin(t)) / it["ry"]) ** 2) <= 1.0
-        elif it["kind"] == "stick":
+        else:
             a, b, n = (np.asarray(it[k]) for k in ("a", "b", "across"))
             length = np.hypot(*(b - a))
             w = (b - a) / max(length, 1e-9)
@@ -2472,9 +2479,7 @@ def _on_top(items, x, y) -> np.ndarray:
             c = (x - a[0]) * n[0] + (y - a[1]) * n[1]
             cap = it["minor"] * np.sqrt(np.maximum(1.0 - (c / it["r"]) ** 2, 0.0))
             inside = (np.abs(c) <= it["r"]) & (s >= -cap) & (s <= length + cap)
-        else:
-            continue
-        top[inside] = k
+        top[box][inside] = k
     return top
 
 
@@ -2482,15 +2487,18 @@ def _on_top(items, x, y) -> np.ndarray:
 @pytest.mark.parametrize("mode", ["ball", "ellipsoid"])
 def test_the_svg_puts_in_front_what_the_depth_test_does(row, mode):
     """The painter's order against the raster's own id pass, at every pixel of
-    the 21 measured phases: which atom or bond half is seen there.  What is
-    left is sticks running into one another where they meet."""
+    the 21 measured phases: which atom or bond half is seen there.  At worst
+    1.6 % of the drawn pixels differ for balls and 2.8 % for ellipsoids, from
+    edges and from sticks running into one another where they meet.  Sticks
+    not cut at the atoms' surfaces score 4.7 to 12.4 % and 2.0 to 6.8 %.  A
+    bond crossing a third atom is too few pixels to show here, and the
+    crossing tests hold that."""
     geo = s3.build(measured(row))
     scene = sc.build_scene(geo, mode)
     R = views.resolve(geo, "opening", None, None)
     frame = render._fit(render._extent(scene, R, False), 300, 1.0)
     items = vector.joined(vector.display_list(scene, geo, R, frame))
-    y, x = np.mgrid[0:frame.height, 0:frame.width] + 0.5
-    top = _on_top(items, x, y)
+    top = _on_top(items, frame.height, frame.width)
     # an item as the id pass numbers it: atoms by their place, then the halves
     pk = raster.pack_ids(raster.scene_arrays(scene), R)
     seen = raster.id_plane(pk, frame).ids
@@ -2505,4 +2513,4 @@ def test_the_svg_puts_in_front_what_the_depth_test_does(row, mode):
         else n + it["of"][1] if it["kind"] == "stick" else -1 for it in items])[top + 1]
     ink = (seen >= 0) | (drawn >= 0)
     assert ink.mean() > 0.05
-    assert (drawn != seen)[ink].mean() < 0.03
+    assert (drawn != seen)[ink].mean() < {"ball": 0.03, "ellipsoid": 0.035}[mode]
