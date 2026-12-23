@@ -1059,8 +1059,8 @@ ROWS: tuple[Row, ...] = (
     Row("CIF_SITE_LISTED_TWICE", "code", tier=1, ambiguity=1,
         evidence=('read the raise site at cif.py:465-535 (_drop_listed_twice) and its pair '
                   'finder cif.py:414-440: fires when a listed site of the same species lies '
-                  'within TWIN_DISTANCE (0.02 A) of an image of another, their occupancies sum '
-                  'past 1 + OCCUPANCY_TOLERANCE, and nothing else tells them apart (occupancy to '
+                  'within DUPLICATE_COORD_TOL (0.005 of a cell edge, per axis) of an image of '
+                  'another, their occupancies sum past 1 + OCCUPANCY_TOLERANCE, and nothing else tells them apart (occupancy to '
                   'OCCUPANCY_TOLERANCE, B and U^ij to DUPLICATE_U_TOLERANCE, disorder assembly '
                   'and group exactly, and the image moment where either carries one); the copy '
                   'is dropped; any difference is refused by name '
@@ -1174,14 +1174,37 @@ ROWS: tuple[Row, ...] = (
                   "the value sits on the restored limit; its level is computed, so it keeps "
                   "no response until split")),
     Row("DISPERSION_NEGLECTED", "code"),
+    Row("DISTORTION_READING_UNDECIDED", "code", tier=1, ambiguity=3,
+        response="warning",
+        responds=("do not quote the block totals as the size of the distortion before deciding: "
+                  "keep the refined amplitudes, or set an equivalent vector and refit"),
+        evidence=("fires when the parameters are not themselves a shortest reading of the fitted "
+                  "structure and the shorter one is open: a paired atom has a second image equally "
+                  "near, a second pairing is as short, or the decomposed amplitudes do not rebuild "
+                  "the paired field up to one uniform translation; each is an equality of lengths "
+                  "to _RESIDUAL_TOL, a round-off bound. The totals stay the parameters' own, which "
+                  "can be far above the shortest vector of the crystal: on the P 3 m 1 child 36 of "
+                  "70 undecided readings have one that moving whole atoms by symmetric lattice "
+                  "steps finds and nearest images do not, up to 6.9 times shorter "
+                  "(distortion.py fitted_reading; report/distortion.py _reading_undecided). "
+                  "Verified on synthetic children only (hexagonal P 1 and P 3 m 1, cubic P 1, "
+                  "tests/test_mode_pairing.py); no real fit has reached it"),
+        grounds=("the pattern cannot tell: the vectors left open describe one crystal, so they "
+                 "give the same pattern and chi2, and which one to quote is a convention of the "
+                 "caller's. It reports and stops. The firing tests are arithmetic, and "
+                 "amplitudes that do not rebuild the atoms describe another crystal, so those "
+                 "are never offered")),
     Row("DISTORTION_LATTICE_SHIFTED", "code", tier=1, ambiguity=1,
-        evidence=("fires exactly when the fitted structure of a child on mode amplitudes, "
+        evidence=("fires when the fitted structure of a child on mode amplitudes, "
                   "paired with the record's reference images as mode_amplitudes pairs a "
-                  "child (same element, minimal image, least total distance in the frozen "
+                  "child (same element, nearest image and least total distance in the frozen "
                   "reference metric), puts some image with another image of its species or "
                   "a nonzero lattice vector away from the parameters' own displacement; "
                   "both tests are discrete (a permutation, and components rounded to the "
-                  "integers they equal to round-off), so no tolerance of ours enters; the "
+                  "integers they equal to round-off). The reading is taken only where it is "
+                  "settled, each to _RESIDUAL_TOL: no second image as near, no second pairing "
+                  "as short, and amplitudes that rebuild the paired field; else "
+                  "DISTORTION_READING_UNDECIDED fires in its place. The "
                   "totals then read the decomposed amplitudes, the esd and T2 through their "
                   "linear map (distortion.py fitted_reading; report/distortion.py "
                   "distortion_totals; tests/test_distortion_wrapped_readout.py)"),
@@ -2435,10 +2458,21 @@ ROWS: tuple[Row, ...] = (
                   "a channel holds (a SaveGSS header stating the bin-width multiplication, "
                   "an STD raw-histogram layout, a TIME_MAP bintype; an ESD layout is not one, "
                   "#1980; "
-                  "io/formats/gsas.py _intensity_basis) and leaves intensity_basis None; "
+                  "io/formats/gsas.py _intensity_basis), and the HDF5 reader when a "
+                  "declared flight-time pattern's signal states no unit, one naming neither a "
+                  "count nor a per-us division, "
+                  "or one with a time word the reading does not understand (counts us, "
+                  "counts/ms; io/formats/base.py basis_from_unit; the .xy reader shares "
+                  "that reading and leaves the saying to the fit's refusal), or when that "
+                  "unit contradicts the axis's @distribution flag (hdf5.py _distribution: "
+                  "counts with 1, a count per us with 0; the file states one fact twice and "
+                  "neither statement is taken, #2328; a flag beside no usable unit is quoted "
+                  "and not taken, being one program's word, Mantid's, at the cost of one "
+                  "assignment), and leaves "
+                  "intensity_basis None; "
                   "it tests no value, a count per channel and a count per us being both "
                   "plausible positive reals, and changes nothing in the read: which one the "
-                  "bank holds is how it was reduced, a fact outside the file (DESIGN.md "
+                  "bank holds is how it was reduced, a fact the file does not settle (DESIGN.md "
                   "Rules, 1, third kind), so a fit of the bank is refused until it is "
                   "declared (schemas.pattern.require_intensity_basis, ruled 2026-11-24 on "
                   "#1548)"),
@@ -2478,15 +2512,20 @@ ROWS: tuple[Row, ...] = (
                   "carried from the raw counts where the intensities were scaled or had a "
                   "background subtracted")),
     Row("PATTERN_INTENSITY_SCALED", "code", tier=1, ambiguity=1,
-        evidence=('warning; seven send sites in six modules, one meaning: the stored values are y '
-                  '= c*s for a scale s the reader cannot establish. Six sites withhold sigma, so the '
+        evidence=('warning; eight send sites in seven modules, one meaning: the stored values do '
+                  'not give the raw counts by a scale the reader can establish. Seven sites withhold sigma, so the '
                   'Poisson fallback applies to a quantity that may be a rate (wrong by sqrt(t)). '
-                  'Sites: base.py:744-754 (neither y nor y*t whole numbers, or no counting time, '
+                  'Sites: base.py sigma_by_arithmetic (neither y nor y*t whole numbers, or no counting time, '
                   'the Rigaku and Bruker RAW path), brml.py:321-333 (unit not counts), '
                   'uxd.py:210-222 (cps with no usable _STEPTIME), xrdml.py:305-324 (cps with no '
-                  'counting time, or an unrecognised unit), gsas.py:1027-1040 (an STD bank with '
+                  'counting time, or an unrecognised unit), gsas.py:1162 (an STD bank with '
                   'counter number above 1, whose value the manual does not say is a total or a '
-                  "mean). The seventh, fullprof_ins0.py:242-251, reports a WinPLOTR header "
+                  'mean), hdf5.py _withhold_density_sigma (a flight-time signal stated as a '
+                  'density per us that is not a count over us alone, counts/us/uAh or 1/us, or '
+                  'holds a negative value: y*W is then not the count, for an unnamed or extra divisor '
+                  'or a subtraction, and the Poisson fallback on y is wrong by sqrt(W), which '
+                  'varies along a logarithmic bank, besides that divisor or subtraction, #2328). '
+                  "The eighth, fullprof_ins0.py:242-251, reports a WinPLOTR header "
                   "saying its sigmas 'will not be rigourously right' and keeps sigma = sqrt(y), "
                   "the weight FullProf 8.20 (measured) and GSAS-II's G2pwd_FP.py both give the "
                   "format: withheld, the fallback sqrt(max(y, 1)) would fit the deposit's final "
@@ -2497,9 +2536,14 @@ ROWS: tuple[Row, ...] = (
                   'every COUNTS block of 3774 .uxd points integral (io/CLAUDE.md § σ; '
                   'tests/test_readers.py::test_the_declared_intensity_unit_is_a_claim_and_does_not_decide_sigma, '
                   '::test_the_real_v4_fixture_withholds_sigma_because_no_scale_verifies, '
-                  '::test_a_udf_with_scaled_intensities_withholds_sigma_and_says_so)'),
+                  '::test_a_udf_with_scaled_intensities_withholds_sigma_and_says_so; '
+                  'tests/test_reader_hdf5.py::test_a_density_that_is_not_a_count_over_us_alone_withholds_sigma, '
+                  '::test_a_density_with_a_negative_value_withholds_sigma)'),
         grounds=('The act is withholding a number that cannot be derived, never faking one; the '
-                 "base site's decision rests on INTEGRAL_TOL, which has its own row.")),
+                 "base site's decision rests on INTEGRAL_TOL, which has its own row. For "
+                 "counts/us/uAh a refiner could weight by sqrt(y/W), right up to a constant; "
+                 "the reader does not, because the constant, and so the one-count floor, is "
+                 "unknown.")),
     Row("PATTERN_NET_HAS_BACKGROUND", "code", tier=3, ambiguity=3,
         evidence=("warning; fires when a column the file labels background-subtracted "
                   "(_pd_proc_intensity_net, the IUCr pdCIF definition) never comes within "
@@ -2600,6 +2644,54 @@ ROWS: tuple[Row, ...] = (
                   "the software that wrote the column, and where the points are zero counts "
                   "read the file with nonpositive_sigma='poisson'; RefinementResult.sigma_rule "
                   "counts what the fit weighted by which rule")),
+    Row("PATTERN_SIGMA_FROM_DENSITY", "code", tier=1, ambiguity=1,
+        evidence=("info; the NeXus/HDF5 reader raises it on a flight-time scan whose "
+                  "signal states a count over µs and nothing else (intensity_basis "
+                  "'density', base.is_count_per_us), holds no negative value, and whose "
+                  "NXdata group has no errors dataset, or one with no positive entry, which "
+                  "the message names with what it held (hdf5.py read_hdf5, "
+                  "base.sigma_from_density). Any other density (counts/us/uAh, 1/us, a "
+                  "negative value) has sigma withheld with PATTERN_INTENSITY_SCALED. "
+                  "Such a channel holds N/W, so sigma is the "
+                  "Poisson sigma of N = y*W divided by W, sqrt(max(y*W, 1))/W, the composition "
+                  "base.sigma_from_scaled already makes for a rate (uxd's _2THETACPS). W is "
+                  "numpy.gradient of the file's finite flight times (base.channel_widths, "
+                  "from the first channel read to the last, taken before a row with a NaN "
+                  "intensity is dropped), the width the "
+                  "flight-time model multiplies a counts bank by "
+                  "(CompiledTOFModel.channel_width_factor): exact on a constant step, and on "
+                  "a logarithmic one W is off by (rho-1)^2/(4 rho) inside and about (rho-1)/2 "
+                  "at the two end channels, so sigma by (rho-1)^2/(8 rho) and about "
+                  "(rho-1)/4, rho = 1 + dt/t, both pinned in closed form; where the step "
+                  "changes inside a bank W is the mean of the two centre spacings beside "
+                  "the channel (5 and 7 us for 4 and 8; no test pins this, and the error "
+                  "grows with the step ratio), which puts sigma "
+                  "about 11 % low and 7 % high at the pair of channels where 4 us meets "
+                  "8 us. No threshold. Checked on synthetic files only: no file held "
+                  "states a count per us in NXdata. This "
+                  "reader refused every flight-time axis before #2328, so no earlier sigma "
+                  "is replaced; the Poisson fallback sqrt(y) would be sqrt(W) too large (2.0 "
+                  "on a 4 us bank). "
+                  "tests/test_reader_hdf5.py::test_a_stated_density_on_a_constant_step_takes_the_counts_sigma, "
+                  "::test_a_stated_density_on_a_log_binned_bank_is_within_the_gradients_error, "
+                  "::test_a_density_with_errors_or_a_stated_count_takes_no_derived_sigma, "
+                  "::test_a_density_whose_errors_dataset_has_no_positive_entry_takes_the_derived_sigma, "
+                  "::test_a_row_with_no_intensity_leaves_its_neighbours_widths"),
+        grounds=("Arithmetic on a declared unit: a count per µs times the channel's width "
+                 "is the count, and a count's sigma is Poisson (Larson & Von Dreele 2004, "
+                 "GSAS manual LAUR 86-748, p. 127, for the normalisation). No refiner "
+                 "found acts otherwise on what the file states. One who knows the label is "
+                 "wrong would: a charge, monitor or vanadium spectrum also divided out, or a "
+                 "subtraction that left every value positive (above the one-count floor, "
+                 "sqrt(y) carries the same error times sqrt(W)); or channels that hold "
+                 "counts, where this sigma is sqrt(W) too small and sqrt(y) is right, but "
+                 "the stated basis is wrong too. The code records the derivation and its "
+                 "suggestion names each way out. A unit that names another division or no "
+                 "count, and a negative value, withhold sigma (PATTERN_INTENSITY_SCALED)."),
+        response="info",
+        responds=("note that sigma was derived from the stated unit and the channel "
+                  "spacing; if the channels hold counts, set intensity_basis to 'counts' "
+                  "and sigma to None")),
     Row("PATTERN_SUB_POISSON", "code", tier=1, ambiguity=3,
         evidence=("warning; the NeXus/HDF5 reader raises it on a scan it read as counts "
                   "with the Poisson sigma (no errors dataset, every value whole) whose "
@@ -4049,6 +4141,29 @@ ROWS: tuple[Row, ...] = (
                  "chi2 is one the model flags as invalid (the sixth round's Q3, ruled (c) "
                  "2026-10-21: one number in the code, the two models recorded apart)."),
         approved="2026-10-21"),
+    Row("rietx.schemas.results.StageResult.strain_start_moved", "action", tier=3, ambiguity=1,
+        evidence=("WP-2018 C12: under LM a caller's Stephens block that starts a stage "
+                  "outside its cone (the drop test of strain_cone_outside) had its cone "
+                  "rows dropped at every stage, so the block was fitted with no cone and "
+                  "nothing recorded it. IUCr QPA round-robin brucite, the WP's plan: from "
+                  "the 800 ppm ray with s004 negated, 19 of 43 reflections ended outside "
+                  "before the move and 0 after; TRF's answer refitted under LM, 18 of 43 "
+                  "before and 0 after. The block moves onto the isotropic ray at the "
+                  "stage's strain_seed, else STRAIN_SEED_PPM's 1000 ppm; seeded carries "
+                  "the values written, this field the values the block held when the stage first "
+                  "moved it (the caller's on a stage that starts from the caller's model)."),
+        grounds=("Ruled by the maintainer 2026-11-17 on #1576 (Q7b), the ruling of exactly "
+                 "this action: the start moves onto "
+                 "the isotropic ray, and the move is recorded. On the ray σ²(M) is "
+                 "ε²·(hᵀG*h)², above zero at every reflection, so it is a start inside "
+                 "every cone (ParameterTable.seed_stephens); solver='trf' holds no cone "
+                 "and moves nothing. Of the three families measured, the move changed an "
+                 "answer only on brucite, where the optimum sits on the cone's face: "
+                 "round-robin corundum (64 reflections) and NIST SRM 660c LaB6 (lab, 30 "
+                 "reflections), each from an outside start under LM, ended inside the cone "
+                 "with the same Rwp to six digits on main and with the move, and only the "
+                 "record differs."),
+        approved="2026-12-22"),
     Row("rietx.schemas.results.StageResult.moment_angle_tests", "action", tier=3, ambiguity=1,
         evidence=("WP-1929: two-site Pnma moduli 0.0015/0.0011 mu_B with the angle columns out, "
                   "0.031/0.159 in, 0.0035-0.47 as ftol moved; LaMnO3 BT-1: an angle 5.2 deg off "
@@ -5173,14 +5288,30 @@ ROWS: tuple[Row, ...] = (
                   "and LaMnO3 Pnma, two perovskites, untested beyond them; tests/"
                   "test_displacive_statement.py::test_the_seed_magnitude_does_not_move_the_answer")),
     Row("rietx.crystallography.representation.distortion._POSITION_TOL", "constant", tier=1, value=1e-06,
-        evidence=("numerical round-off bound: two fractions this close are one position, and a "
-                  "paired displacement field the child's own modes reach leaves a residual of "
-                  "4e-16 to 6e-15 A (WO3 P2_1/n, LaMnO3 Pnma, the hand chains), against 6.6 to "
-                  "7.5 A where the pairing broke the stated group; above it mode_amplitudes and "
-                  "displacive_statement refuse (tests/test_mode_pairing.py)")),
+        evidence=("numerical round-off bound on fractions: two parent or child fractions this "
+                  "close are one position (_wrap, _is_lattice, the co-site check, the "
+                  "window of parent images inside the child cell), and an operation matrix this close to integers keeps "
+                  "the child lattice; each compares generated or snapped positions and exact "
+                  "matrices, which differ from the exact value by round-off (the #1998 review's "
+                  "reading of the numerical-floor clause). The residual bound in A is "
+                  "_RESIDUAL_TOL")),
     Row("rietx.crystallography.representation.distortion._PROBE_AMPLITUDE", "constant", value=0.05),
     Row("rietx.crystallography.representation.distortion._PROBE_SYMPREC", "constant", value=0.001),
     Row("rietx.crystallography.representation.distortion._RANK_TOL", "constant", value=1e-08),
+    Row("rietx.crystallography.representation.distortion._RESIDUAL_TOL", "constant", tier=1, value=1e-06,
+        evidence=("numerical round-off bound in A: a paired displacement field the child's own "
+                  "modes reach leaves a residual of 4e-16 to 6e-15 A (WO3 P2_1/n, LaMnO3 Pnma, the "
+                  "hand chains) and up to 5e-14 A on the skewed child cells, against 6.6 to 7.5 A "
+                  "where the pairing broke the stated group; above it mode_amplitudes and displacive_statement "
+                  "refuse with CHILD_FIELD_UNREACHED (tests/test_mode_pairing.py). fitted_reading "
+                  "takes two lengths this close as equal when it looks for tied images and "
+                  "pairings (a pairing's total to this much an atom), and checks its rebuilt field "
+                  "to it. Over eight synthetic children on 118 multiples of their amplitudes each, "
+                  "the two nearest images of an atom differ by at most 9e-15 A or by at least "
+                  "0.014 A, and a rebuilt field misses by at most 6.3e-15 A or by at least 0.027 A. "
+                  "It is a round-off bound and not an esd: images 1e-5 A apart are ranked, however "
+                  "large the atom's esd. Split from "
+                  "_POSITION_TOL, a fraction, so a retune of one does not move the other")),
     Row("rietx.crystallography.representation.incommensurate.DELTA_GRID", "constant", tier=1, value=24,
         evidence=('a numerical setting measured against a finer grid: the internal translations of a (3+1)D operation are multiples of 1/2, 1/3, 1/4 and 1/6 (the commensurate part of q takes components 0, 1/2, 1/3, 2/3), and the M.v cross terms of centred and screw operations are not derived to stay on the grid; tests/test_incommensurate_irreps.py::test_the_isotropy_search_finds_the_same_groups_on_a_finer_delta_grid runs isotropy_superspace_groups at 24 and at 72 (which holds the cross products 1/3*1/3 and 1/3*1/6) over P n m a (0,0,g) and (0,g,0), P 63/m m c (0,0,g) and (1/3,1/3,g), C m c a, I 41/a m d, R -3 m, F d -3 m and P 31 2 1 (all (0,0,g) unless stated) and asserts the same groups irrep by irrep, with a positive arm (a grid of 4 finds different groups), so the 1/24 search lost no group on those lines (those cases only, at one lambda)')),
     Row("rietx.crystallography.representation.incommensurate.LINE_ATOL", "constant", tier=1, value=1e-08,
@@ -5512,21 +5643,29 @@ ROWS: tuple[Row, ...] = (
                   "0.2 A apart enters the reach is 200 A (0.2 / (2 x 5e-4); P m m m, "
                   "c = 200 A, a site at z = 5e-4 gives a pair 0.200 A apart and merges "
                   "8 -> 4)")),
-    Row("rietx.crystallography.symmetry.TWIN_DISTANCE", "constant", value=0.02,
+    Row("rietx.crystallography.symmetry.DUPLICATE_COORD_TOL", "constant", tier=3, value=0.005,
         evidence=("decides whether one listed site is another's image: same species, "
                   "occupancies summing past 1 + OCCUPANCY_TOLERANCE, and an operation "
-                  "carrying one within 0.02 A of the other (cif._sites_listed_twice); "
-                  "CIF_SITE_LISTED_TWICE (#765) then drops or refuses "
-                  "(cif._drop_listed_twice). After #1014's round 4 it no longer decides a "
-                  "site's own twin (TWIN_COORD_TOL does). "
-                  "tests/test_cif_sites_coincide.py::test_an_orbit_listed_twice_is_counted_"
-                  "once. Synthetic files only: the 16 real CIFs on disk (14 under "
-                  "tests/data, 2 bundled examples; probe of 2026-11-17) fire none of the "
-                  "site or cell codes. A fixed Cartesian bar, unlike TWIN_COORD_TOL's "
-                  "fractional one; fails on a duplicate typed to two decimals in a 20 A "
-                  "cell (0.1 A apart, outside: both copies kept, the orbit counted "
-                  "twice). GSAS-II has no duplicate test"
-                  ". The generality judge (2026-12-07) called it weak: a split site never reaches the distance test, since a pair whose occupancies sum to at most 1 + OCCUPANCY_TOLERANCE is skipped first, so the narrow reach protects nothing, while a duplicate typed to two decimals in a large cell is counted twice in silence. It sets the reach of an automatic action, so its tier is the maintainer's")),
+                  "carrying one within 0.005 of the other on every fractional axis "
+                  "(cif._sites_listed_twice); CIF_SITE_LISTED_TWICE (#765) then drops or "
+                  "refuses (cif._drop_listed_twice). Half the last digit of a coordinate "
+                  "typed to two decimals. Measured on 1358 CIFs, 686 distinct structures "
+                  "(WP-2006 handover, 2026-12-22): it catches every planted copy typed to "
+                  "two decimals, where the 0.02 A bar it replaces caught 5.6 %, and reaches "
+                  "no pair of distinct atoms among 2.26 million; 0.01 reaches 245, in 7 "
+                  "structures. Fails on a file whose distinct, fully occupied atoms of one "
+                  "species lie within it: the nearest measured is 0.0057 (0.071 A), "
+                  "unresolved disorder left at full occupancy. A split site never reaches the "
+                  "test, since a pair whose occupancies sum to at most 1 + "
+                  "OCCUPANCY_TOLERANCE is skipped first "
+                  "(tests/test_cif_sites_coincide.py)"),
+        grounds=("Counting one orbit twice doubles its share of every structure factor, and "
+                 "the drop is a warning that names both labels; copies that differ in any "
+                 "property are refused, never chosen between. Approved at its value by the "
+                 "maintainer (WP-2006 § Rulings 16). Practice is unsettled: GSAS-II has no "
+                 "duplicate-row test, and the special-position reaches surveyed run from 1e-4 "
+                 "of an edge (pymatgen) to 0.5 A (cctbx), docs/practice.md."),
+        approved="2026-12-22"),
     Row("rietx.crystallography.symmetry._TWIN_SEARCH_FACTOR", "constant", tier=1, value=3.0,
         evidence=("arithmetic: a rotation of a crystal-axes site group has entries 0 and +-1, so "
                   "its rows sum to at most 2 in absolute value and |(R - I) d|inf <= 3 |d|inf; "
@@ -10697,6 +10836,15 @@ ROWS: tuple[Row, ...] = (
                   "an explicit range on the Parameter, and sets no limit itself "
                   "(schemas/migrate.py _restored_note)")),
     Row("DISPERSION_NEGLECTED.suggestion", "suggestion", value=1),
+    Row("DISTORTION_READING_UNDECIDED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("leaves the choice to the caller: keep the parameters' own amplitudes, or the "
+                  "one call that writes a shorter vector, each with its length. The vector is given "
+                  "only where it was checked to rebuild the crystal to _RESIDUAL_TOL and is read as "
+                  "it stands once set (distortion.py _standing_offer); it is never run. Of tied "
+                  "images it takes the lexicographically first, an order with no physical meaning, "
+                  "and the text says so. With none to give it says that only nearest images were "
+                  "tried and that a shorter vector may exist (report/distortion.py "
+                  "_reading_undecided; tests/test_mode_pairing.py)")),
     Row("DISTORTION_LATTICE_SHIFTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: gives the one call that writes the decomposed amplitudes "
                   "back, each at full precision, so the structure and pattern stay the "
@@ -10976,15 +11124,21 @@ ROWS: tuple[Row, ...] = (
                   "scaled, background-subtracted or rebinned is the writer's fact, not "
                   "the pattern's. It moves nothing by itself")),
     Row("PATTERN_INTENSITY_BASIS_UNKNOWN.suggestion", "suggestion", tier=1, ambiguity=3,
-        value=1,
-        evidence=("arithmetic: names the field a fit of the bank refuses to run without "
-                  "and both of its values, with what tells them apart (whether the export "
-                  "multiplied by the bin width); ranks neither, the answer being how the "
-                  "bank was reduced, and moves nothing")),
-    Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=7,
-        evidence=('seven sites, all the same advice: export the scan in counts, or supply the esds '
-                  '(base.py:753, brml.py:332, gsas.py:1040, uxd.py:219, xrdml.py:311, 324; '
-                  'fullprof_ins0.py:251 reads the original file). Each '
+        value=2,
+        evidence=("two sites, the same advice (gsas.py and hdf5.py _no_basis_diagnostic). "
+                  "arithmetic: names the field a fit of the bank refuses to run without "
+                  "and both of its values, with what tells them apart (gsas.py: whether the "
+                  "export multiplied by the bin width; hdf5.py: whether the recorded count "
+                  "was divided by the channel width); ranks neither, the answer being how the "
+                  "bank was reduced, and moves nothing. Beside a @distribution flag the "
+                  "hdf5.py site adds the file fix (correct the wrong statement, or state "
+                  "@units) and, for a 'density' with no esds, sigma = sqrt(max(y*W, 1))/W if "
+                  "nothing else was divided out")),
+    Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=8,
+        evidence=('eight sites, all the same advice: export the scan in counts, or supply the esds '
+                  '(base.py sigma_by_arithmetic, brml.py:332, gsas.py:1162, uxd.py:219, xrdml.py:311, 324; '
+                  'fullprof_ins0.py:251 reads the original file; hdf5.py '
+                  '_withhold_density_sigma adds that nothing be subtracted). Each '
                   'is the arithmetic remedy for a withheld sigma, names two ways out and ranks '
                   'neither; takes no action itself')),
     Row("PATTERN_NET_HAS_BACKGROUND.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
@@ -11009,6 +11163,14 @@ ROWS: tuple[Row, ...] = (
                   'weights) and a real uniform esd (re-export with the esd where the reader '
                   "looks), conditional on each ('If the column is a placeholder... Otherwise'); "
                   'prescribes neither and takes no action (readers.py:206-213)')),
+    Row("PATTERN_SIGMA_FROM_DENSITY.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("names each reading conditionally, channels that hold counts under a "
+                  "per-µs unit (set intensity_basis to 'counts' and sigma to None) and a "
+                  "reduction that computed esds (write them to the errors dataset the "
+                  "reader takes as sigma), and a signal also divided by something its "
+                  "unit does not name or background-subtracted (set sigma from the raw "
+                  "counts); prescribes none and takes no action "
+                  "(base.py sigma_from_density)")),
     Row("PATTERN_SUB_POISSON.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("names each reading conditionally, a simulated pattern (quote no chi2, "
                   "GoF or esd from it) and smoothed or interpolated counts (write the "
@@ -11542,7 +11704,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.representation.order_parameter.ISOTROPY_ATOL",
     "rietx.crystallography.spherical_harmonics._TOL",
     "rietx.crystallography.symmetry.SITE_TOL",
-    "rietx.crystallography.symmetry.TWIN_DISTANCE",
     "rietx.crystallography.symmetry._SNAP_MESSAGE_SITES",
     "rietx.gui.imports.MAX_UPLOAD_BYTES",
     "rietx.gui.imports.PREVIEW_POINTS",

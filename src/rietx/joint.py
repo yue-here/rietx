@@ -82,6 +82,7 @@ from .optimize.least_squares import (
     rechart_outcome,
     run_multi_least_squares,
     stationary_columns,
+    strain_cone_outside,
 )
 from .optimize.statistics import (
     background_absorption,
@@ -258,6 +259,7 @@ from .sequential import _SeriesStream
 from .strategy.staged import (
     BACKGROUND_ABSORPTION_GUARD,
     ROUGHNESS_ABSORPTION_GUARD,
+    STRAIN_SEED_PPM,
     GuardFinding,
     GuardReport,
     RefinementPlan,
@@ -3145,27 +3147,47 @@ class JointRefinement:
                     seeded.update(_seeded_values(
                         self.mtable,
                         self.mtable.seed_stephens(freed, stage.strain_seed)))
-                self.mtable.apply_to_models()
-                # the single-pattern runner's rule (``_run_stage``, #598): the
-                # moment frames follow the cell this stage starts from, and the
-                # compile reads the DOFs in the table's frames, not its own
-                self.mtable.reframe_moments()
                 previous = models
-                # one compiler per pattern, chosen by the (pattern,
-                # instrument) pair at the single fit's one routing point
-                # (``refine._compile_for``, T-5), so a bank compiles here as it
-                # does there; ``lim`` is on each pattern's own axis
-                models = [
-                    _compile_pattern(
-                        h, len(data), s, ins, d, mode=mode, limits=lim,
-                        moving_paths=set(tab.moving_paths),
-                        restraint_weight_scale=stage.restraint_weight_scale,
-                        window_area_tol=recorded_window_tol(window_tol),
-                        orbit_split=split, lorentz_window_tol=lorentz_tol)
-                    for h, (s, ins, d, lim, tab, split) in enumerate(zip(
-                        self.mtable.structures, self.mtable.instruments, data, limits,
-                        self.mtable.tables, orbit_splits, strict=True))]
-                self.mtable.push_moment_frames(models)
+                # the single runner's move (``_run_stage``, WP-2018 C12, ruled
+                # by the maintainer 2026-11-17): under LM a Stephens block
+                # that starts outside any pattern's cone, on that pattern's
+                # compiled reflections, moves onto the isotropic ray, the
+                # move recorded, and the stage compiles again from there
+                strain_moved: dict[str, float] = {}
+                while True:
+                    self.mtable.apply_to_models()
+                    # the single-pattern runner's rule (``_run_stage``, #598): the
+                    # moment frames follow the cell this stage starts from, and the
+                    # compile reads the DOFs in the table's frames, not its own
+                    self.mtable.reframe_moments()
+                    # one compiler per pattern, chosen by the (pattern,
+                    # instrument) pair at the single fit's one routing point
+                    # (``refine._compile_for``, T-5), so a bank compiles here as
+                    # it does there; ``lim`` is on each pattern's own axis
+                    models = [
+                        _compile_pattern(
+                            h, len(data), s, ins, d, mode=mode, limits=lim,
+                            moving_paths=set(tab.moving_paths),
+                            restraint_weight_scale=stage.restraint_weight_scale,
+                            window_area_tol=recorded_window_tol(window_tol),
+                            orbit_split=split, lorentz_window_tol=lorentz_tol)
+                        for h, (s, ins, d, lim, tab, split) in enumerate(zip(
+                            self.mtable.structures, self.mtable.instruments, data,
+                            limits, self.mtable.tables, orbit_splits,
+                            strict=True))]
+                    self.mtable.push_moment_frames(models)
+                    outside = ({h: [b.removesuffix(".microstrain") for b in
+                                    strain_cone_outside(m, tab, tab.x0())]
+                                for h, (m, tab) in enumerate(
+                                    zip(models, self.mtable.tables, strict=True))}
+                               if self._solver == "lm" and not strain_moved else {})
+                    moved = (self.mtable.move_stephens_onto_ray(
+                        outside, stage.strain_seed or STRAIN_SEED_PPM)
+                        if any(outside.values()) else {})
+                    if not moved:
+                        break
+                    strain_moved.update(moved)
+                    seeded.update(_seeded_values(self.mtable, list(moved)))
                 if mode == "pawley":
                     _seed_joint_pawley(models, previous)
                 pawley_start = ([None if m.pawley is None else m.pawley_x0()
@@ -3476,7 +3498,8 @@ class JointRefinement:
                     moment_flat_axes=kept_axes,
                     moment_turned=[b for b in kept_axes if b in moment_turned],
                     unknown_paths=unknown_paths, unreached_patterns=unreached,
-                    seeded=seeded, blocked_by_hold=blocked_by_hold, fixed=fixed,
+                    seeded=seeded, strain_start_moved=strain_moved,
+                    blocked_by_hold=blocked_by_hold, fixed=fixed,
                     moment_angle_tests=outcome.moment_angle_tests,
                     cell_reset=cell_reset, collapsed=restored,
                     window_loss=max(losses) if losses else None, rwp=rwp,
