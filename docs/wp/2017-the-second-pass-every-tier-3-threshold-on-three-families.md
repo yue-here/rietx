@@ -896,6 +896,10 @@ A second reviewer, who had not seen the first round, tried to break the far-from
 - *Corrected text:* the docstring's range for a partial capture (0.2 to 25 % of the true scale, from `group_k_summary.md`), and the release note's cost of a blank frame (two extra fits by default).
 - *`SOLVE_TOP_K`:* Michael reworded the grounds and re-dated them. The count also cuts the k's a solve may try after a refusal, so "and not the pick" claimed too much.
 - *FAP's Pawley cell,* left untraced below: PR #1405 moved it. On Bragg-Brentano data the default plan frees the specimen displacement in place of the zero.
+- *Measured again:* groups E, G, I, J, M, N, P and R, which the entry below lists as not run again. No conclusion changes. `2017-batch/remeasured_20261223.md` lists every number a row quotes that reads differently today. The rows still quote November. Two of its lines matter beyond a digit:
+  - `STAGE_WINDOWS_STALE`: the runaway chain its row cites no longer runs away on `main`.
+  - 11-BM NAC from a cell 3 % too large ends at Rwp 0.802 with no far-from-data error. The old bar would have flagged it.
+- *Scripts repaired:* `group_m.py`, whose harmonic arms raised, and then ran without the closing stage they were meant to measure.
 - *Next:* the maintainer's answer on the effective count. It would be a small change here and, with one added parameter, would also flag a correct phase whose scale is under about 2 esd.
 
 ### 2026-12-23 — PR #1577 read again before review; the far-from-data test repaired and the stale rows re-measured
@@ -911,7 +915,7 @@ The far-from-data test had three faults that this PR brought in, and all three a
   - `LEBAIL_CONVERGED_REL`, `lebail_tol`, `LEBAIL_GAP_CYCLES`: the same reading, with new Rwp values.
   - `FLOOR_SEED_UM2`: reached for the first time (`2017-batch/group_n_um2.py`). SRM 660c's extinction ends at 0 with its esd the same to 1e-5 at ×10 and ÷10.
 - *Scripts repaired* so that they run on `main`: `group_d_2026-11-16.py`, `group_f.py`, `group_l.py`.
-- *Not run again:* groups E, G, I, J and L to P. Their numbers are the November ones.
+- *Not run again in this session:* groups E, G, I, J and L to P (they were in the next one, above).
 - *Next:* the maintainer's answers to the questions in the PR body. A test that keeps power in Pawley and Le Bail, and a series check for partial captures, would each be a change of behaviour and need their own PR.
 
 ### 2026-12-20 (2nd session) — group S read again; its rows stay with PR #1577
