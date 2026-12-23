@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.18"
+THRESHOLDS_VERSION = "1.19"
 
 #: WP-1343.  How far the moment must move when a magnetic width is released
 #: before the release is called a *measurement of the correlation*, in units
@@ -378,6 +378,12 @@ class FlankEvidence(Base):
     valley_over_sigma: float | None
     lines_as_strong: int | None
     lines_with_lobe: int | None
+    #: The drawn peak's flight time and width, in µs, on a time-of-flight
+    #: row (:class:`TOFUnmatchedPeak`, #1978).  There ``peak_two_theta`` and
+    #: ``peak_fwhm_deg`` are ``None`` and these two take their place, ``None``
+    #: on the same terms.  ``None`` on every angular row.
+    peak_tof: float | None = None
+    peak_fwhm_us: float | None = None
 
 
 class UnmatchedPeak(Base):
@@ -418,6 +424,51 @@ class UnidentifiedPhase(Base):
     n_foreign: int
     n_shift_matched: int
     strongest_two_theta: float | None = None
+
+
+class TOFRegion(Base):
+    """One Layer-0 peak-cluster region of a time-of-flight bank (#1978).
+
+    :class:`Region`'s statistics with its ends in the bank's own abscissa, a
+    flight time in µs: ``Region`` names them ``two_theta_*``, and a field
+    of that name holds degrees.  The list is ``FitReport.tof_regions``,
+    sorted by ``chi2_share`` as ``FitReport.regions`` is.
+    """
+
+    tof_lo: float
+    tof_hi: float
+    local_rwp: float
+    chi2_share: float
+    max_abs_delta_over_sigma: float
+    n_reflections: int
+
+
+class TOFUnmatchedPeak(Base):
+    """One Layer-0 peak-accounting row of a time-of-flight bank (#1978).
+
+    :class:`UnmatchedPeak` with its position as a flight time in µs; the list
+    is ``FitReport.tof_unmatched``.  ``kind`` reads as it does there.  A
+    residual peak is matched when a reflection of the model lies within
+    ``match_tol_us`` of it, whether or not it has calculated intensity, as on
+    a scan.  The distance is taken from the top of that reflection's drawn
+    profile, and ``match_tol_us`` is :data:`VALIDITY_RADIUS_FWHM` times its
+    FWHM, the radius the satellite arm already matches within on a scan, or
+    half a channel where that is wider.  A fixed window in µs would be too
+    wide at short flight times and too narrow at long ones, since a bank's
+    widths grow with the flight time.  ``match_tol_us`` is the radius of
+    the reflection that came nearest to matching, counted in its own radii;
+    ``None`` where the model has no reflection at all.
+
+    ``flank`` is :class:`FlankEvidence` with the drawn peak in
+    ``peak_tof``/``peak_fwhm_us``; ``None`` on the same terms as on
+    :class:`UnmatchedPeak`.
+    """
+
+    tof: float
+    height_over_sigma: float
+    kind: str
+    match_tol_us: float | None
+    flank: FlankEvidence | None = None
 
 
 class SatelliteCandidate(Base):
@@ -1756,6 +1807,16 @@ class FitReport(Base):
     regions: list[Region] = Field(default_factory=list)
     n_regions_total: int = 0
     unmatched: list[UnmatchedPeak] = Field(default_factory=list)
+    #: Layer 0 on a time-of-flight bank (#1978): the regions and the
+    #: unmatched-peak census in µs, since ``regions`` and ``unmatched`` name
+    #: their positions in degrees and stay empty on a bank.  Filled when the
+    #: report is built with the compiled model (``Refinement.report()`` passes
+    #: it), because the matching radius is read off the widths the fit drew;
+    #: empty on every angular report, and on a bank report built from the
+    #: result alone, which then says so in ``abstained_reason``.
+    #: ``n_regions_total`` counts the regions of whichever list is filled.
+    tof_regions: list[TOFRegion] = Field(default_factory=list)
+    tof_unmatched: list[TOFUnmatchedPeak] = Field(default_factory=list)
     #: the satellite arm (WP-1326): per phase, whether the unexplained
     #: intensity indexes as satellites of an enumerated candidate set of
     #: propagation vectors.  Empty when no compiled model was supplied — the
@@ -1876,9 +1937,11 @@ class FitReport(Base):
             actions=active[:max_actions],
             n_actions_omitted=max(0, len(active) - max_actions),
             n_actions_vetoed=len(self.suggested_actions) - len(active),
-            n_unmatched_obs=sum(1 for u in self.unmatched
+            n_unmatched_obs=sum(1 for u in [*self.unmatched,
+                                            *self.tof_unmatched]
                                 if u.kind == "unmatched_obs"),
-            n_unmatched_calc=sum(1 for u in self.unmatched
+            n_unmatched_calc=sum(1 for u in [*self.unmatched,
+                                             *self.tof_unmatched]
                                  if u.kind == "unmatched_calc"),
             lebail_gap_ratio=None if self.lebail_gap is None
             else self.lebail_gap.ratio,

@@ -9193,6 +9193,29 @@ ROWS: tuple[Row, ...] = (
                  "Ruled by Mike on PR #1916."),
         approved="2026-12-04"),
     Row("rietx.report.layer0.LAYER0_MATCH_TOL_DEG", "constant", value=0.08),
+    Row("rietx.report.layer0.TOF_REGION_GAP_CHANNELS", "constant", tier=3, value=20.0,
+        evidence=("ours, inherited and untested on a bank: lines and residual peaks at most "
+                  "this many channels apart share a region, and a region reaches half of it "
+                  "past its outer ones. It is the channel half of the scan's "
+                  "max(20 * median_step, 0.15), which has stood since rietx's first commit "
+                  "(2026-07-22) with no recorded reason; no other value has been tried on a "
+                  "bank. What 20 does, on 14 banks fitted from NPDF, NOMAD, POWGEN and WISH "
+                  "(development data, 2026-12-22), with the share of the chi2 outside the "
+                  "regions that lies where the calculated peaks stand over 3 esds above the "
+                  "background: on the 7 with 13 to 32 channels per FWHM a lone line's region "
+                  "spans 0.6 to 1.5 FWHM and the share is 5 to 84 %; on the 7 with 2.5 to 6 "
+                  "it spans 3.4 to 8 FWHM and the share is 0 to 24 %"),
+        grounds=("It sets where a bank's regions end, how many there are, each one's statistics "
+                 "and rank, and which channels the off-region numbers of BackgroundEvidence "
+                 "read, so it moves the summary's count of regions and can decide whether its "
+                 "sentence on misfit outside the regions prints; that sentence names line "
+                 "flanks beside the background. No fit result and no unmatched-peak row moves. "
+                 "A refiner who counts in FWHM would choose differently: above 20 channels per "
+                 "FWHM a lone line's region is narrower than its FWHM, and somewhat below that "
+                 "it still cuts off the flanks. A floor of 2 drawn FWHM each side of a line, "
+                 "and a comparison of 10, 20 and 40 channels, follow in their own PR. Ruled by "
+                 "Mike on PR #2253."),
+        approved="2026-12-23"),
     Row("rietx.report.layer2.BACKGROUND_INCREASE_CAP", "constant", value=0.6),
     Row("rietx.report.layer2.IMPURITY_SIGMA", "constant", value=8.0),
     Row("rietx.report.layer2.NESTED_COST_MARGIN", "constant", tier=2, value=2.0,

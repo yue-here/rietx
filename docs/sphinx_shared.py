@@ -120,7 +120,11 @@ from rietx.refine import (
     SIZE_FLAG_SIZE_A,
     STRAIN_FLAG_WIDTH,
 )
-from rietx.report.layer0 import LAYER0_MATCH_TOL_DEG, build_layer0
+from rietx.report.layer0 import (
+    LAYER0_MATCH_TOL_DEG,
+    TOF_REGION_GAP_CHANNELS,
+    build_layer0,
+)
 from rietx.report.layer2 import IMPURITY_SIGMA
 from rietx.report.schemas import (
     MATURITY_MAX_RWP,
@@ -391,6 +395,8 @@ MYST_SUBSTITUTIONS = {
     # refuses it, RIGID_BODY_IMAGE_OVERLAP (WP-1807)
     "RIGID_BODY_OVERLAP_FACTOR": RIGID_BODY_OVERLAP_FACTOR,
     "THRESHOLDS_VERSION": THRESHOLDS_VERSION,
+    # how far apart two lines of a bank may be and share a misfit region (#1978)
+    "TOF_REGION_GAP_CHANNELS": f"{TOF_REGION_GAP_CHANNELS:g}",
     "VALIDITY_RADIUS_FWHM": VALIDITY_RADIUS_FWHM,
     "WINDOW_AREA_TOL": WINDOW_AREA_TOL,
 }

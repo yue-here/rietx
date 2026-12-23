@@ -3797,9 +3797,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "instrumental one being the bank's peak at the hump's flight time, and a "
             "hump given no width keeps the 5.0 default, 5 µs there, which this reports "
             "too. The factor of 4 that decides it was measured on one "
-            "constant-wavelength case and is applied unmeasured on a bank, and a "
-            "bank has no unmatched-peak report to read, so compare the hump's width "
-            "with the reflections near it yourself."
+            "constant-wavelength case and is applied unmeasured on a bank, so compare "
+            "the hump's width with the reflections near it yourself. A bank's "
+            "unmatched peaks are in `FitReport.tof_unmatched`."
         ),
     ),
     "INDEX_ABSTAINED": HelpEntry(
@@ -6909,7 +6909,7 @@ SEARCH_FIELD_HELP: dict[str, HelpEntry] = {
 #: standard library at its top.
 RESULT_FIELD_TYPES: tuple[str, ...] = (
     "RefinementResult", "StageResult", "SeriesEntry", "SeriesResult",
-    "UnmatchedPeak", "FlankEvidence")
+    "UnmatchedPeak", "TOFUnmatchedPeak", "FlankEvidence")
 
 #: One entry per field of every type in :data:`RESULT_FIELD_TYPES`, keyed
 #: ``"<Type>.<field>"`` (WP-2037).  A number in a result field costs nothing
@@ -8213,6 +8213,38 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         ),
         anchor="reference/report.html#unmatched-peaks",
     ),
+    # ---------------------------------------------------------- TOFUnmatchedPeak
+    "TOFUnmatchedPeak.tof": HelpEntry(
+        title="Position",
+        description="Where the residual peak or trough sits, as a flight time.",
+        unit="µs",
+    ),
+    "TOFUnmatchedPeak.height_over_sigma": HelpEntry(
+        title="Height",
+        description="As `UnmatchedPeak.height_over_sigma`, in units of the local esd.",
+    ),
+    "TOFUnmatchedPeak.kind": HelpEntry(
+        title="Which side is missing",
+        description=(
+            "As `UnmatchedPeak.kind`, with `match_tol_us` in place of the 0.08°."
+        ),
+    ),
+    "TOFUnmatchedPeak.match_tol_us": HelpEntry(
+        title="Matching radius",
+        description=(
+            "How near the top of a reflection's drawn profile had to be. `None` "
+            "where the model has no reflection."
+        ),
+        unit="µs",
+    ),
+    "TOFUnmatchedPeak.flank": HelpEntry(
+        title="Against the drawn peaks",
+        description=(
+            "As `UnmatchedPeak.flank`, with the drawn peak in `peak_tof` and "
+            "`peak_fwhm_us`."
+        ),
+        anchor="reference/report.html#on-a-time-of-flight-bank",
+    ),
     # ---------------------------------------------------------- FlankEvidence
     "FlankEvidence.on_flank": HelpEntry(
         title="Unresolved from a drawn peak",
@@ -8274,6 +8306,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "is no row and is not counted. "
             "`None` where `on_flank` is False."
         ),
+    ),
+    "FlankEvidence.peak_tof": HelpEntry(
+        title="Drawn peak flight time",
+        description="`peak_two_theta` on a time-of-flight bank's row, where that is `None`.",
+        unit="µs",
+    ),
+    "FlankEvidence.peak_fwhm_us": HelpEntry(
+        title="Drawn peak width",
+        description="`peak_fwhm_deg` on a time-of-flight bank's row, where that is `None`.",
+        unit="µs",
     ),
 }
 

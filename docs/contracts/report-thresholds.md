@@ -327,3 +327,16 @@ also carries WP-2003's earlier removal of ``SEQUENTIAL_DISCONTINUITY`` with
 ``DISCONTINUITY_FACTOR``, ``DISCONTINUITY_SIGMA`` and
 ``MIN_POINTS_FOR_DISCONTINUITY``, which no version recorded; its statistic
 is ``SeriesResult.steps``.
+
+1.18 → 1.19 (#1978, the maintainer's ruling of 2026-12-04): Layer 0 runs on
+a time-of-flight bank in µs.  ``FitReport`` gains ``tof_regions``
+(``TOFRegion``) and ``tof_unmatched`` (``TOFUnmatchedPeak``), and
+``FlankEvidence`` gains ``peak_tof`` and ``peak_fwhm_us``, on 1.11 → 1.12's
+precedent.  A bank's residual peak is matched to a reflection within
+``VALIDITY_RADIUS_FWHM`` times that reflection's FWHM, the satellite arm's
+radius; ``match_tol_deg`` is refused there.  Lines more than
+``TOF_REGION_GAP_CHANNELS`` (20) apart go to separate regions, the channel
+half of the scan's rule.
+``StageReport.n_unmatched_obs`` and ``n_unmatched_calc``, always 0 on a bank
+before, now count its rows, and ``abstained_reason`` says that Layer 1 and
+Layer 2 did not run.  Nothing moved on a scan.

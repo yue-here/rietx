@@ -9936,9 +9936,14 @@ class Refinement:
         # the report's own sentences, one a line; its abstention sentence
         # names the kind, so it is printed here once (WP-1985)
         lines = ["  report:"] + [f"    {line}" for line in report.summary.splitlines()]
-        worst = sorted(report.regions, key=lambda r: r.chi2_share, reverse=True)[:3]
+        # one of the two lists is empty: a bank's regions are in µs (#1978)
+        worst = sorted([*report.regions, *report.tof_regions],
+                       key=lambda r: r.chi2_share, reverse=True)[:3]
         for r in worst:
-            lines.append(f"    region {r.two_theta_lo:.1f}-{r.two_theta_hi:.1f}°: "
+            ends = (f"{r.tof_lo:.0f}-{r.tof_hi:.0f} µs"
+                    if self.result_.axis == "tof" else
+                    f"{r.two_theta_lo:.1f}-{r.two_theta_hi:.1f}°")
+            lines.append(f"    region {ends}: "
                          f"{r.chi2_share:.0%} of χ², "
                          f"max|Δ|/σ={r.max_abs_delta_over_sigma:.1f}")
         stats = self.result_.statistics
@@ -10005,7 +10010,9 @@ class Refinement:
         result = self.result_
         lines = [f"  deliverable: {deliverable}"]
         if deliverable == "phase_id":
-            n_unmatched_obs = sum(1 for u in report.unmatched
+            # a bank's rows are in tof_unmatched (#1978), a scan's in unmatched
+            n_unmatched_obs = sum(1 for u in [*report.unmatched,
+                                              *report.tof_unmatched]
                                   if u.kind == "unmatched_obs")
             lines.append(f"    unmatched obs peaks: {n_unmatched_obs}")
             if report.lebail_gap is not None:
@@ -10194,12 +10201,8 @@ class Refinement:
 
             plot_for_vlm(self.result_, report, path=plot)
             return f"  visual check written: {plot}"
-        # a bank has no misfit regions (Layer 0 abstains on a flight-time
-        # axis), so what the montage draws there is the overview and Δ/σ
-        drawn = ("the fit and its Δ/σ" if self.result_.axis == "tof"
-                 else "these regions")
         return ("  visual check: call summary(plot='fit.png') or "
-                f"plot_for_vlm(result, report) to draw {drawn}")
+                "plot_for_vlm(result, report) to draw these regions")
 
     # ------------------------------------------------------------------
     # exporters (WP-0309): reflection table, refinement CIF, QPA table
@@ -10992,8 +10995,10 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                         "off the pattern, and free it in a stage. Until then "
                         "do not report these peak parameters as measured."
                         if finding.detail else
-                        # a bank's Layer 0 abstains (TOF_LAYER0_ABSTENTION), so
-                        # it has no unmatched-peak report to read (#1548 round 6)
+                        # a bank's census is FitReport.tof_unmatched (#1978),
+                        # not the Layer 0 report this sentence names on a scan,
+                        # and the width comparison asks the hump question
+                        # directly (#1548 round 6)
                         "Add a second phase for a real unindexed line, or "
                         "compare the hump's width in µs with the narrowest "
                         "reflection near it in the pattern. Do not report "
