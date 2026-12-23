@@ -15,7 +15,7 @@ row carries its evidence: `(Measured: …)` names the run and its number,
 
 **9d.1 You did not have to arrange any of this, and you cannot forget to.**
 Every `fit`, `run_stage`, `refine` and `refine_sequential` writes a run
-directory to disk whether or not you passed `events=`. There is no flag to set,
+directory to disk whether or not you passed `events=`. No flag is needed,
 so when a human asks to watch, point them at a command; never restart the fit
 with telemetry on.
 
@@ -195,4 +195,4 @@ or their next fit frees it. Then loop on `live.wait_for_reply()` for their notes
 and answers. After a decline with no reason, stop and wait.
 *(Measured: WP-2390.)*
 
-**9d.12 Live plot:** [api-figure](api-figure.md). *(Measured: WP-1949)*
+**9d.12 `preview=True`:** [api-figure](api-figure.md). *(Measured: WP-1949)*
