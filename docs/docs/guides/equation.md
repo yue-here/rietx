@@ -88,8 +88,8 @@ A row of `result.parametric` with `vary` False did not refine, so its esd is `No
 An esd of `None` alone does not say this, because a freed coefficient the data cannot see has none either.
 Two declarations leave a coefficient at its start.
 
-A formula equation's variable is held when it is declared with `vary=False`, which is the default of `rx.Parameter`.
-This writes the same line as a formula and leaves the slope held at 0:
+A formula equation's variable stays fixed when it is declared with `vary=False`.
+This writes the same line as a formula and fixes the slope at 0:
 
 ```{literalinclude} ../../../examples/guides/equation.py
 :language: python
@@ -101,14 +101,12 @@ This writes the same line as a formula and leaves the slope held at 0:
 ```text
 Rwp 0.568 against 0.041 with the slope free
 slope 0.0 +/- None
-['PARAMETRIC_FORM_REJECTED', 'VARIABLE_NOT_FREED']
+['PARAMETRIC_FORM_REJECTED']
 ```
 
-With the slope held at 0, every pattern has the same lattice parameter.
+With the slope fixed at 0, every pattern has the same lattice parameter.
 The form test then rejects the line.
-[`VARIABLE_NOT_FREED`](../reference/diagnostics-series.md#variable_not_freed) names `vars.a1` as the coefficient no stage freed.
-The rejection's suggestion names it too, before it suggests revising the expression.
-Free the variable and refit before changing the formula.
+The row of `vars.a1` has `vary` False, so check that before changing the formula.
 [Formula equations](../reference/parametric.md#formula-equations) says which stage frees a variable.
 
 A plan also frees an equation's coefficients only where one of its stages reaches the target.
@@ -131,7 +129,7 @@ b [T] 0 +/- None
 ```
 
 The cell line refines and the B line keeps its starting values.
-`VARIABLE_NOT_FREED` names the equation `b` and its two coefficients, and `result.parameters` has no row for them.
+[`VARIABLE_NOT_FREED`](../reference/diagnostics-series.md#variable_not_freed) names the equation `b` and its two coefficients, and `result.parameters` has no row for them.
 `mccusker_structural` adds the coordinates and B.
 An equation on any other kind of target needs a `PlanSpec` stage that names it ([Targets](../reference/parametric.md#targets)).
 

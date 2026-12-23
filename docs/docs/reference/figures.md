@@ -14,10 +14,10 @@ It forwards to `rietx.viz.plots.plot_result`.
 | Keyword | Default | Effect |
 |---|---|---|
 | `path` | `None` | writes the figure to that file as well |
-| `two_theta_limits` | the whole pattern | a window in degrees 2θ, whatever the x axis |
+| `two_theta_limits` | the whole pattern | a window in the pattern's own abscissa unit, whatever the x axis: degrees 2θ on a scan, µs on a time-of-flight bank |
 | `show_background` | `True` | draws the background curve |
 | `weighted` | `False` | draws Δ/σ in a panel of its own, with a ±3σ band |
-| `x_axis` | `"two_theta"` | `"q"` or `"d"` redraws against Q or d-spacing |
+| `x_axis` | the result's own axis: `"two_theta"`, or `"tof"` on a time-of-flight bank | `"q"` or `"d"` redraws a scan against Q or d-spacing |
 | `wavelength` | `None` | the λ in Å written on the 2θ axis in place of the recorded one, and the one Q and d are derived through |
 | `y_scale` | `"linear"` | `"sqrt"`, `"log"` or `"asinh"` |
 | `label_align` | `"bottom"` | `"curve"` puts each curve's name level with the end of its curve |
@@ -29,7 +29,7 @@ It forwards to `rietx.viz.plots.plot_result`.
 `two_theta_limits` selects channels rather than cropping a whole-range figure.
 The intensity scale, the difference offset and the tick rows are built from what the window contains, so a zoom into a weak region is a figure of its own data.
 An argument that requests a window is named `two_theta_limits`, and a field that describes the span something covers is named `two_theta_range`, as `DataRef.two_theta_range` is.
-A window holding no points raises `ValueError`.
+A window holding no points raises `ValueError`. Where it misses every fitted channel of a time-of-flight bank's result, the message gives the fitted range in µs.
 
 `weighted=True` puts the residual on an absolute statistical scale.
 A raw difference shares the intensity axis, so the eye reads a small deviation on a strong peak as a large error.
@@ -39,6 +39,7 @@ It is not the default because its panel separates the residual from the peak tha
 The 2θ axis label names the radiation the fit used, which `RefinementResult.radiation` records as a `Radiation`.
 `Radiation.kind` is the source's `kind`, `"xray_cw"` or `"neutron_cw"`.
 `Radiation.wavelengths` holds each emission line's λ in Å at the answer, primary first, so a refined wavelength is recorded as refined.
+`Radiation.dispersion` holds the f′ and f″ each phase was computed with: one entry per phase, holding one per emission line, holding a pair per species.
 The label reads `2θ (degrees), Cu Kα, λ = 1.54059 Å`, by the rule `PatternData.plot` uses ([Plotting a pattern](data.md#plotting-a-pattern)).
 A refined wavelength, a synchrotron or a neutron source shows λ alone.
 A joint fit records each pattern's own in `PatternResult.radiation`, so `result.for_pattern(h).plot()` names pattern `h`'s.
@@ -247,18 +248,22 @@ three cases:
 ### Vector output
 
 A `path` ending `.svg` writes the same picture as vector shapes.
-Each atom is an ellipse, each stick a run of short pieces, each polyhedron face a polygon at the viewer's translucency, and the letters are text.
+Each atom is an ellipse, each stick an outline, each polyhedron face a polygon at the viewer's translucency, and the letters are text.
 Every element carries a class naming its kind and its site (`atom Ca1`, `stick Ca1`, `cell`, and `face` with the polyhedron's formula), so a CSS rule such as `.Ca1` or a search by class finds every element of one site.
 User units are the PNG's pixels, so `.atoms` and `.letters` hold for both files, and `dpi=` sets the printed size.
 The returned figure's `.image` and `.report` are the PNG's either way.
 
 The shapes are sorted back to front rather than depth-tested.
-Sticks and lines are cut into pieces so that a bond passing behind an atom is hidden where it passes, but where a translucent face cuts an atom, or two large ellipsoids overlap, one is drawn whole in front of the other.
-Shading is a gradient per atom and per stick, so a depth-cued picture fades each element as a whole rather than each pixel.
+A stick is one shape unless something passes between its ends or `depth_cue=True` fades it along its length, and then it is cut into pieces.
+A bond passing behind an atom is hidden where it passes, a line of the cell frame running through an atom is hidden inside it, and a face starts where it leaves the atoms at its corners.
+Two large ellipsoids that overlap are each drawn whole, the nearer centre in front.
+Shading and the depth cue are gradients within each shape.
+The letters are set in the reader's own sans-serif font, and the PNG's are drawn strokes, so letters are where the two files differ most.
 
 ### Limits
 
-There is no PDF writer: the SVG is the vector form, and a vector editor converts it.
+There is no PDF writer.
+`rsvg-convert -f pdf -o figure.pdf figure.svg` turns the SVG into a PDF that keeps the shapes and gradients as vectors and embeds the letters' font.
 Perspective and cast shadows are not drawn either; a ray tracer draws shadows from the scene `render_structure` writes for it. Ambient occlusion is drawn in the PNG only (`ambient_occlusion=True`): the SVG has no per-pixel darkening, and a scene file leaves it to the ray tracer, which draws it only when asked: `RIETX_RADIOSITY` in the `.pov`, Blender's ambient occlusion for the `.glb`.
 The function follows the GUI's viewer, and the viewer is still changing, so its look and its keywords are {ref}`provisional <provisional-by-declaration>`.
 For a picture in another program's style, `Structure.to_cif` writes each phase with its anisotropic displacement loop, which VESTA and Jmol both read.

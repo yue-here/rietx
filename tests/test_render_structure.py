@@ -1567,7 +1567,7 @@ def test_carbon_is_lighter_on_a_dark_ground_only(monkeypatch):
 # ambient occlusion (WP-1538)
 # ----------------------------------------------------------------------
 
-def _ball(index: int, pos, r: float) -> dict:
+def _sphere(index: int, pos, r: float) -> dict:
     return {"index": index, "pos": list(pos), "shape": [r, 0, 0, 0, r, 0, 0, 0, r],
             "inverse": [1 / r, 0, 0, 0, 1 / r, 0, 0, 0, 1 / r], "color": [0.6, 0.6, 0.6],
             "rings": False}
@@ -1604,14 +1604,14 @@ def test_an_isolated_atom_is_unoccluded_everywhere():
     """A convex surface shadows only points facing away from the light, which
     weigh nothing, so the share is 1 up to the texel's grazing error."""
     n = _sphere_points()
-    maps = raster.occlusion_maps(_balls(_ball(0, (0, 0, 0), 1.0)))
+    maps = raster.occlusion_maps(_balls(_sphere(0, (0, 0, 0), 1.0)))
     share = raster.occlusion(maps, n, n)
     assert share.min() > 0.98 and share.mean() > 0.999
 
 
 def test_a_point_between_two_touching_atoms_is_darker_than_either_far_side():
     n = _sphere_points()
-    maps = raster.occlusion_maps(_balls(_ball(0, (-1, 0, 0), 1.0), _ball(1, (1, 0, 0), 1.0)))
+    maps = raster.occlusion_maps(_balls(_sphere(0, (-1, 0, 0), 1.0), _sphere(1, (1, 0, 0), 1.0)))
     share = raster.occlusion(maps, n + [-1.0, 0.0, 0.0], n)
     near, far = share[n[:, 0] > 0.9], share[n[:, 0] < -0.9]
     assert near.mean() < 0.5 < 0.99 < far.mean()
@@ -1626,8 +1626,8 @@ def test_a_stick_casts_occlusion_on_an_atom_above_it():
     balls joined by a stick, and a third ball 0.2 Å above the stick, whose
     underside the stick darkens and whose top it leaves alone."""
     n = _sphere_points()
-    ends = [_ball(0, (-2, 0, 0), 0.5), _ball(1, (2, 0, 0), 0.5)]
-    top = _ball(2, (0, 0, 1.0), 0.5)
+    ends = [_sphere(0, (-2, 0, 0), 0.5), _sphere(1, (2, 0, 0), 0.5)]
+    top = _sphere(2, (0, 0, 1.0), 0.5)
     stick = [{"bond": 0, "from": [-2.0, 0.0, 0.0], "to": [0.0, 0.0, 0.0], "radius": 0.3,
               "color": [0.6, 0.6, 0.6]},
              {"bond": 0, "from": [2.0, 0.0, 0.0], "to": [0.0, 0.0, 0.0], "radius": 0.3,
@@ -1668,7 +1668,7 @@ def test_the_shading_stays_on_the_side_that_faces_the_neighbour_in_any_view(eye)
     without this row only the browser test, which CI skips, saw any of them."""
     centres = [(-0.6, 0.1, -0.2), (0.5, 0.5, 0.1), (0.1, -0.5, 0.75)]
     radii = [0.65, 0.5, 0.45]
-    scene = _balls(*(_ball(k, c, r) for k, (c, r) in enumerate(zip(centres, radii))))
+    scene = _balls(*(_sphere(k, c, r) for k, (c, r) in enumerate(zip(centres, radii))))
     R = np.asarray(sc.look_from(eye, (0.0, 1.0, 0.0))).reshape(3, 3)
     size, reach = 160, 1.6
     frame = raster.Frame(size, size, -reach, reach, size / (2 * reach), 1.0)
@@ -2111,16 +2111,23 @@ def test_the_svg_ellipse_lies_on_the_rasters_silhouette():
     assert checked >= 24
 
 
+def _exit(atom, w, r=0.0) -> float:
+    """How far from ``atom``'s centre along ``w`` a tube of radius ``r`` comes
+    out of it, as the writer asks: 0 where it is never inside."""
+    pos = np.asarray(atom["pos"], dtype=np.float64)
+    return vector._Solids([atom]).shown(pos, np.asarray(w), 100.0, r)[0][0]
+
+
 def test_a_trimmed_stick_starts_where_its_rim_leaves_its_atom():
     """A stick is cut where the first point of its rim leaves the ellipsoid,
     so no wedge of background opens between stick and ball (D2): exactly
     √(R² − r²) on a sphere, and on an ellipsoid one rim point on the surface
     with the rest inside."""
-    sphere = sc.invert3([0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5])
+    sphere = {"pos": [1.0, 2.0, 3.0], "inverse": sc.invert3([0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5])}
     w = np.array([0.6, 0.0, 0.8])
-    assert vector.trim_length(sphere, w, 0.08) == pytest.approx(np.sqrt(0.25 - 0.0064), abs=1e-3)
-    assert vector.trim_length(sphere, w) == pytest.approx(0.5, abs=1e-12)
-    assert vector.trim_length(sphere, w, 0.6) == 0.0          # wider than the ball
+    assert _exit(sphere, w, 0.08) == pytest.approx(np.sqrt(0.25 - 0.0064), abs=1e-3)
+    assert _exit(sphere, w) == pytest.approx(0.5, abs=1e-12)
+    assert _exit(sphere, w, 0.6) == 0.0          # wider than the ball
     geo = s3.build(_rutile())                # an anisotropic Ti, and bonds
     scene = sc.build_scene(geo, "ellipsoid")
     # a half starts at its atom's centre, or at an image of it drawn there
@@ -2133,8 +2140,8 @@ def test_a_trimmed_stick_starts_where_its_rim_leaves_its_atom():
         A, B = np.asarray(h["from"]), np.asarray(h["to"])
         w = (B - A) / np.linalg.norm(B - A)
         r = h["radius"]
-        t = vector.trim_length(own["inverse"], w, r)
-        assert 0.0 < t < vector.trim_length(own["inverse"], w)
+        t = _exit(own, w, r)
+        assert 0.0 < t < _exit(own, w)
         minv = np.asarray(own["inverse"]).reshape(3, 3)
         e1 = np.cross(w, [1.0, 0.0, 0.0] if abs(w[0]) < 0.9 else [0.0, 1.0, 0.0])
         e1 /= np.linalg.norm(e1)
@@ -2151,7 +2158,7 @@ def test_a_trimmed_stick_starts_where_its_rim_leaves_its_atom():
     own = atoms[tuple(np.round(h["from"], 8))]
     A, B = np.asarray(h["from"]), np.asarray(h["to"])
     w = (B - A) / np.linalg.norm(B - A)
-    p = A + w * vector.trim_length(own["inverse"], w, h["radius"])
+    p = A + w * _exit(own, w, h["radius"])
     want = ((p[0] - frame.x0) * frame.ppa, (frame.y0 - p[1]) * frame.ppa)
     starts = [it["a"] for it in items if it["kind"] == "stick"]
     assert min(np.hypot(s[0] - want[0], s[1] - want[1]) for s in starts) < 1e-6
@@ -2174,7 +2181,7 @@ def test_a_line_ending_at_an_atom_is_trimmed_at_its_surface():
     pieces = [it for it in items if it["kind"] == "line"]
     w = np.array([2.0, 0.0, 1.0]) / np.sqrt(5.0)
     half = 0.5 * sc.EDGE_WIDTH_PX / frame.ppa
-    t = vector.trim_length(scene["atoms"][0]["inverse"], w, half)
+    t = _exit(scene["atoms"][0], w, half)
     assert t == pytest.approx(np.sqrt(r * r - half * half), abs=1e-3)
     first = min(pieces, key=lambda it: it["a"][0])
     assert first["a"] == pytest.approx((150.0 + w[0] * t * frame.ppa, 150.0), abs=1e-9)
@@ -2193,8 +2200,8 @@ def _crossing(sign: float) -> tuple[dict, dict]:
         m = [r, 0.0, 0.0, 0.0, r, 0.0, 0.0, 0.0, r]
         return {"pos": list(pos), "shape": m, "inverse": sc.invert3(m),
                 "color": [0.5, 0.5, 0.5], "rings": False}
-    mid = (0.0, 0.0, -0.8 if sign > 0 else 1.5)
-    ends = [(-2.0, 0.0, mid[2]), (2.0, 0.0, 3.0 * sign)]
+    mid = (0.0, 0.0, -2.2 * sign)
+    ends = [(-2.0, 0.0, mid[2]), (2.0, 0.0, 3.6 * sign)]
     geo = {"sites": [{"label": "A1"}, {"label": "B1"}],
            "atoms": [{"site": 0}, {"site": 0}, {"site": 1}],
            "bonds": [{"i": 0, "j": 1, "a": list(ends[0]), "b": list(ends[1])}],
@@ -2270,6 +2277,8 @@ def test_the_svg_is_the_pngs_picture_in_shapes(tmp_path, nac):
         at = next(L for L in fig.letters if L["text"] == t.text)
         assert float(t.get("x")) == pytest.approx(at["x"], abs=0.01)
         assert float(t.get("y")) == pytest.approx(at["y"], abs=0.01)
+        # the stroke font's baseline, where the PNG's letters stand
+        assert t.get("dy") == "0.3em"
     assert root.find(f"{SVG}rect").get("class") == "background"
     # every fill url names a gradient the document defines
     ids = {g.get("id") for g in root.iter() if g.tag.endswith("Gradient")}
@@ -2340,11 +2349,11 @@ def test_the_svg_draws_each_planar_ring_as_one_polygon(tmp_path, paracetamol_blo
                      planar_rings=True)
     assert not [c for c in _classes(tmp_path / "plain.svg") if c[:2] == ["fill", "ring"]]
     filled = [e for e in _svg_tree(tmp_path / "rings.svg").iter(f"{SVG}polygon")
-              if (e.get("class") or "").split()[:2] == ["fill", "ring"]]
+              if e.get("class").split()[:2] == ["fill", "ring"]]
     found = rings.planar_rings(paracetamol_block)
     assert len(filled) == len(found) > 0
-    # a six-ring's outline has its six corners, a five-ring's five
-    assert {len(e.get("points").split()) for e in filled} <= {len(r) for r in found}
+    # translucent as a whole: Preview draws a gradient's fill-opacity wrongly in a PDF
+    assert {e.get("opacity") for e in filled} == {str(sc.POLY_ALPHA)}
 
 
 def test_the_svg_draws_named_faces_and_leaves_hidden_atoms_out(tmp_path, nac):
@@ -2416,14 +2425,14 @@ def test_a_mixed_sites_atoms_sort_with_their_rings_and_trim_at_the_largest(order
         return np.array([(c[0] - frame.x0) * frame.ppa, (frame.y0 - c[1]) * frame.ppa])
 
     checked = 0
-    for h in scene["halves"]:
+    for number, h in enumerate(scene["halves"]):
         if not np.allclose(h["from"], centre):
             continue
         w = np.asarray(h["to"]) - centre
         w /= np.linalg.norm(w)
-        trims = [vector.trim_length(a["inverse"], w, h["radius"]) for a in shared]
+        trims = [_exit(a, w, h["radius"]) for a in shared]
         d = px(centre + w) - px(centre)
-        first = min((it for it in items if it.get("half") == id(h)),
+        first = min((it for it in items if it.get("of") == ("half", number)),
                     key=lambda it: np.hypot(*(np.asarray(it["a"]) - px(centre))))
         s = float((np.asarray(first["a"]) - px(centre)) @ d / (d @ d))
         assert s == pytest.approx(max(trims), abs=1e-6)
@@ -2438,3 +2447,267 @@ def test_a_quote_in_a_site_label_keeps_the_svg_well_formed(tmp_path):
     render_structure(geo, size=200, path=tmp_path / "q.svg")
     root = _svg_tree(tmp_path / "q.svg")
     assert any((e.get("class") or "").endswith('"x') for e in root.iter())
+
+
+# --- the same picture (issue #1614)
+
+def _ball(pos, r=0.5, color=(0.5, 0.5, 0.5), index=0) -> dict:
+    m = [r, 0.0, 0.0, 0.0, r, 0.0, 0.0, 0.0, r]
+    return {"index": index, "pos": list(pos), "shape": m, "inverse": sc.invert3(m),
+            "color": list(color), "rings": False}
+
+
+def _bare(atoms=(), lines=(), faces=(), halves=(), bonds=()) -> tuple[dict, dict]:
+    """A scene of what is given, every atom of one site, and its payload."""
+    scene = {"atoms": [dict(a, index=k) for k, a in enumerate(atoms)], "lines": list(lines),
+             "faces": list(faces), "halves": list(halves), "labels": []}
+    return scene, {"sites": [{"label": "A1"}], "atoms": [{"site": 0}] * max(len(atoms), 1),
+                   "bonds": list(bonds), "polyhedra": []}
+
+
+FLAT = raster.Frame(width=300, height=300, x0=-3.0, y0=3.0, ppa=50.0, px_scale=1.0)
+
+
+def _gradient_at(focus, centre, stops, p) -> np.ndarray:
+    """What an SVG renderer paints at the unit-disc points ``p``: the largest
+    ``t`` whose circle, from the focus to the outer one, passes through."""
+    out = []
+    ts = np.linspace(0.0, 2.0, 4001)
+    circles = focus + ts[:, None] * (centre - focus)
+    for q in p:
+        t = ts[np.argmin(np.abs(np.hypot(*(q - circles).T) - ts * vector.GRADIENT_RADIUS))]
+        out.append([np.interp(min(t, 1.0), np.linspace(0, 1, len(stops)), stops[:, c])
+                    for c in range(3)])
+    return np.array(out)
+
+
+def test_an_svg_ball_is_lit_as_the_rasters_is():
+    """One gradient cannot hold a sphere's shade exactly, and circles closing
+    on the rim put the far rim's ambient dark on the lit rim, about 50 levels
+    in 255 too dark there.  Fitted, it is within 2.5 levels on average."""
+    base = (0.5, 0.5, 0.5)
+    scene, geo = _bare([_ball((0.0, 0.0, 0.0), 1.0, base)])
+    ball = vector.display_list(scene, geo, np.eye(3), FLAT)[0]
+    focus, centre, stops = ball["gradient"]
+    p = vector._disc()
+    z = np.sqrt(1.0 - (p * p).sum(axis=1))
+    # the ball's axes are the image's, y down
+    lit = vector.shade(base, np.stack([p[:, 0], -p[:, 1], z], axis=1))
+    miss = 255 * np.abs(_gradient_at(focus, centre, stops, p) - lit).mean(axis=1)
+    assert miss.mean() < 2.5
+    toward = p @ (vector.highlight() / np.hypot(*vector.highlight()))
+    rim = (np.hypot(*p.T) > 0.9) & (toward > 0.7)
+    assert rim.sum() > 10 and miss[rim].mean() < 8.0
+
+
+def test_a_cell_edge_is_hidden_inside_an_atom_it_passes_through():
+    """An atom on a cell edge: the edge's near half, inside the ball, sorted
+    in front of the ball's centre and was drawn over it."""
+    line = {"a": [-2.0, 0.0, -1.0], "b": [2.0, 0.0, 1.0], "color": [0, 0, 0],
+            "width": sc.CELL_WIDTH_PX}
+    scene, geo = _bare([_ball((0.0, 0.0, 0.0))], lines=[line])
+    items = vector.display_list(scene, geo, np.eye(3), FLAT)
+    half = 0.5 * sc.CELL_WIDTH_PX / FLAT.ppa
+    out = np.sqrt(0.25 - half * half) * 2.0 / np.sqrt(5.0) * FLAT.ppa    # on the screen
+    xs = sorted((it["a"][0] - 150.0, it["b"][0] - 150.0) for it in items if it["kind"] == "line")
+    assert all(b <= -out + 1e-3 or a >= out - 1e-3 for a, b in xs)
+    assert (xs[0][0], xs[-1][1]) == pytest.approx((-100.0, 100.0))
+    order = [it["kind"] for it in vector.joined(items)]
+    assert order == ["line", "atom", "line"]           # behind it, then before it
+
+
+def _triangle(tilt: float) -> tuple[np.ndarray, dict]:
+    c, s = np.cos(tilt), np.sin(tilt)
+    v = np.array([[-1.5, -1.0, 0.0], [1.5, -1.0, 0.0], [0.0, 1.8, 0.0]])
+    v = v @ np.array([[1, 0, 0], [0, c, s], [0, -s, c]])
+    n = np.cross(v[1] - v[0], v[2] - v[0])
+    return v, {"kind": "face", "index": 0, "triangles": v.tolist(),
+               "normals": (n / np.linalg.norm(n)).tolist(), "color": [0.2, 0.6, 0.2],
+               "centroid": v.mean(axis=0).tolist()}
+
+
+def test_a_face_starts_where_it_comes_out_of_the_balls_at_its_corners():
+    """Its corners are atom centres, so the raster shows a face from where it
+    leaves each ball; drawn whole it tinted the atoms it was nearer than."""
+    v, face = _triangle(0.0)
+    scene, geo = _bare([_ball(p, 0.5) for p in v], faces=[face])
+    (shape,) = [it for it in vector.display_list(scene, geo, np.eye(3), FLAT)
+                if it["kind"] == "face"]
+    p = np.asarray(shape["points"]) / FLAT.ppa * [1, -1] + [FLAT.x0, FLAT.y0]
+    away = np.hypot(*(p[:, None] - v[None, :, :2]).transpose(2, 0, 1)).min(axis=1)
+    assert away == pytest.approx(np.full(len(p), 0.5), abs=1e-9)     # flat on: the outline
+    # its top turned to the viewer, it comes out through the lower balls'
+    # fronts, inside their outlines, and goes in behind the top one's
+    v, face = _triangle(np.radians(60.0))
+    assert v[2, 2] > 1.0
+    scene, geo = _bare([_ball(p, 0.5) for p in v], faces=[face])
+    (shape,) = [it for it in vector.display_list(scene, geo, np.eye(3), FLAT)
+                if it["kind"] == "face"]
+    p = np.asarray(shape["points"]) / FLAT.ppa * [1, -1] + [FLAT.x0, FLAT.y0]
+    away = np.hypot(*(p[:, None] - v[None, :, :2]).transpose(2, 0, 1))
+    top = away.argmin(axis=1) == 2
+    assert top.sum() >= 3 and away[top, 2] == pytest.approx(np.full(top.sum(), 0.5), abs=1e-9)
+    low = away[~top].min(axis=1)
+    assert low.max() == pytest.approx(0.5, abs=1e-9) and low.min() < 0.35
+
+
+def test_an_outline_lies_inside_the_atom_and_fades_with_it():
+    """The raster inks inside the silhouette: a stroke centred on the rim
+    widened every ball, and stayed black where depth cueing had paled it."""
+    scene, geo = _bare([_ball((-1.0, 0.0, 1.0)), _ball((1.0, 0.0, -1.0))])
+    fog = (0.0, -1.0, 0.7, (1.0, 1.0, 1.0))
+    items = vector.display_list(scene, geo, np.eye(3), FLAT, fog=fog)
+    text = vector.svg(items, FLAT, outline=(1.0, 0.08, (0.0, 0.0, 0.0)))
+    found = re.findall(r'cx="(\S+)".*? rx="(\S+)".*? stroke="(\S+)" stroke-width="(\S+)"', text)
+    ink = {float(cx): (float(rx) + float(w) / 2, colour, float(w)) for cx, rx, colour, w in found}
+    assert ink[100.0][0] == ink[200.0][0] == pytest.approx(25.0, abs=0.01)
+    assert (ink[100.0][1], ink[200.0][1]) == ("#000000", "#b3b3b3")
+    # a ball this deep falls the raster's depth step before its edge: where
+    # sqrt(R² − ρ²) drops 0.08 Å over a pixel, and out from there
+    rho = 0.5 - ink[100.0][2] / FLAT.ppa
+    drop = np.sqrt(0.25 - rho ** 2) - np.sqrt(0.25 - (rho + 1.0 / FLAT.ppa) ** 2)
+    assert drop == pytest.approx(0.08, abs=2e-3)
+
+
+def test_a_cued_face_and_line_fade_along_their_depth():
+    """Depth is linear across a plane, so two or four stops are the raster's
+    fog; one colour a shape was not."""
+    fog = (0.5, -0.5, 0.7, (1.0, 1.0, 1.0))
+    v, face = _triangle(np.radians(40.0))
+    line = {"a": [0.0, 2.6, 1.0], "b": [2.0, 2.6, -1.0], "color": [0, 0, 0], "width": 2}
+    scene, geo = _bare(lines=[line], faces=[face])
+    items = vector.joined(vector.display_list(scene, geo, np.eye(3), FLAT, fog=fog))
+    (ln,), (fc,) = ([it for it in items if it["kind"] == k] for k in ("line", "face"))
+    start, end, stops = ln["gradient"]                  # far to near
+    assert (start, end) == (pytest.approx((250.0, 20.0)), pytest.approx((150.0, 20.0)))
+    assert [t for t, _ in stops] == pytest.approx([0.0, 0.25, 0.75, 1.0])
+    assert [c[0] for _, c in stops] == pytest.approx([0.7, 0.7, 0.0, 0.0])
+    start, end, stops = fc["gradient"]
+    flat = np.array(face["normals"])
+    for corner in v:
+        at = np.array([(corner[0] - FLAT.x0) * FLAT.ppa, (FLAT.y0 - corner[1]) * FLAT.ppa])
+        axis = np.subtract(end, start)
+        t = float((at - start) @ axis / (axis @ axis))
+        base = np.array(face["color"]) * (sc.LOOK["ambient"] + sc.LOOK["face_diffuse"]
+                                          * max(float(flat @ vector._light()), 0.0))
+        got = [np.interp(t, [s for s, _ in stops], [c[k] for _, c in stops]) for k in range(3)]
+        assert got == pytest.approx(raster._fogged(base, corner[2], (*fog[:3], np.ones(3))))
+
+
+def test_a_puckered_face_seen_face_on_is_cued_in_one_colour():
+    """Its corners differ in depth and its mean plane does not, so there is no
+    direction to fade along: the gradient's ends were 0/0, written as ``nan``."""
+    v = np.array([[1, 1, 0.08], [-1, 1, -0.08], [-1, -1, 0.08], [1, -1, -0.08]])
+    tri = v[[[0, 1, 2], [0, 2, 3]]]
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    face = {"kind": "face", "index": 0, "triangles": tri.tolist(),
+            "normals": (n / np.linalg.norm(n, axis=1)[:, None]).tolist(),
+            "color": [0.2, 0.6, 0.2], "centroid": [0.0, 0.0, 0.0]}
+    scene, geo = _bare(faces=[face])
+    (shape,) = vector.display_list(scene, geo, np.eye(3), FLAT, fog=(1.0, -1.0, 0.7, (1, 1, 1)))
+    assert shape["gradient"] is None
+    assert "nan" not in vector.svg([shape], FLAT)
+
+
+def test_every_half_reaches_over_its_bonds_middle():
+    """Half a pixel past it, or an antialiased seam shows there: rounding in
+    the last cut left about one half in ten short of its own length."""
+    geo = s3.build(measured(next(r for r in MEASURED if r["name"] == "LaB6")))
+    scene = sc.build_scene(geo, "ball")
+    R = np.asarray(views.resolve(geo, "opening", None, None)).reshape(3, 3)
+    items = vector.display_list(scene, geo, R, FLAT)
+    checked = 0
+    for number, h in enumerate(scene["halves"]):
+        x, y, _ = R @ np.asarray(h["to"])
+        mid = np.array([(x - FLAT.x0) * FLAT.ppa, (FLAT.y0 - y) * FLAT.ppa])
+        ends = [it for it in items if it.get("of") == ("half", number)
+                and np.hypot(*(np.asarray(it["b"]) - mid)) < 0.6]
+        if ends:
+            last = max(ends, key=lambda it: it["piece"])
+            assert np.hypot(*(np.asarray(last["b"]) - mid)) == pytest.approx(0.5, abs=1e-6)
+            assert last["continues"][1]
+            checked += 1
+    assert checked > 100
+
+
+def test_pieces_with_nothing_between_them_are_drawn_as_one():
+    """A bond half nothing crosses is one shape; the crossing one stays cut,
+    and what covers what is unchanged."""
+    halves = [{"bond": 0, "from": [-2.0, 0.0, 0.5], "to": [0.0, 0.0, 0.0], "radius": 0.1,
+               "color": [0.9, 0.1, 0.1]}]
+    bond = {"i": 0, "j": 0, "a": [-2.0, 0.0, 0.5], "b": [2.0, 0.0, -0.5]}
+    scene, geo = _bare([_ball((-2.0, 0.0, 0.5), 0.3)], halves=halves, bonds=[bond])
+    items = vector.display_list(scene, geo, np.eye(3), FLAT)
+    whole = [it for it in vector.joined(items) if it["kind"] == "stick"]
+    cut_up = sorted((it for it in items if it["kind"] == "stick"), key=lambda it: it["piece"])
+    assert len(cut_up) > 3 and len(whole) == 1
+    assert (whole[0]["a"], whole[0]["b"]) == (cut_up[0]["a"], cut_up[-1]["b"])
+    assert whole[0]["continues"] == (False, True)
+    # over the ball a rising bond goes from in front to behind: two shapes at least
+    scene, geo = _crossing(1.0)
+    crossed = vector.joined(vector.display_list(scene, geo, np.eye(3), FLAT))
+    ball = next(k for k, it in enumerate(crossed) if it["cls"] == "atom B1")
+    right = [k for k, it in enumerate(crossed) if it.get("of") == ("half", 1)]
+    assert min(right) < ball < max(right)
+
+
+def _on_top(items, height, width) -> np.ndarray:
+    """Which item's shape is drawn last at each pixel's centre, of the opaque
+    solids: what a viewer of the SVG sees there."""
+    top = np.full((height, width), -1)
+    for k, it in enumerate(items):
+        if it["kind"] not in ("atom", "stick"):
+            continue
+        x0, x1, y0, y1 = vector._box(it)            # the pixels its box holds
+        box = (slice(max(int(y0), 0), max(int(y1) + 1, 0)),
+               slice(max(int(x0), 0), max(int(x1) + 1, 0)))
+        y, x = np.mgrid[box[0].start:min(box[0].stop, height),
+                        box[1].start:min(box[1].stop, width)] + 0.5
+        if it["kind"] == "atom":
+            u, v = x - it["cx"], y - it["cy"]
+            t = np.radians(it["angle"])
+            inside = (((u * np.cos(t) + v * np.sin(t)) / it["rx"]) ** 2
+                      + ((v * np.cos(t) - u * np.sin(t)) / it["ry"]) ** 2) <= 1.0
+        else:
+            a, b, n = (np.asarray(it[k]) for k in ("a", "b", "across"))
+            length = np.hypot(*(b - a))
+            w = (b - a) / max(length, 1e-9)
+            s = (x - a[0]) * w[0] + (y - a[1]) * w[1]
+            c = (x - a[0]) * n[0] + (y - a[1]) * n[1]
+            cap = it["minor"] * np.sqrt(np.maximum(1.0 - (c / it["r"]) ** 2, 0.0))
+            inside = (np.abs(c) <= it["r"]) & (s >= -cap) & (s <= length + cap)
+        top[box][inside] = k
+    return top
+
+
+@pytest.mark.parametrize("row", MEASURED, ids=[row["name"] for row in MEASURED])
+@pytest.mark.parametrize("mode", ["ball", "ellipsoid"])
+def test_the_svg_puts_in_front_what_the_depth_test_does(row, mode):
+    """The painter's order against the raster's own id pass, at every pixel of
+    the 21 measured phases: which atom or bond half is seen there.  At worst
+    1.6 % of the drawn pixels differ for balls and 2.8 % for ellipsoids, from
+    edges and from sticks running into one another where they meet.  Sticks
+    not cut at the atoms' surfaces score 4.7 to 12.4 % and 2.0 to 6.8 %.  A
+    bond crossing a third atom is too few pixels to show here, and the
+    crossing tests hold that."""
+    geo = s3.build(measured(row))
+    scene = sc.build_scene(geo, mode)
+    R = views.resolve(geo, "opening", None, None)
+    frame = render._fit(render._extent(scene, R, False), 300, 1.0)
+    items = vector.joined(vector.display_list(scene, geo, R, frame))
+    top = _on_top(items, frame.height, frame.width)
+    # an item as the id pass numbers it: atoms by their place, then the halves
+    pk = raster.pack_ids(raster.scene_arrays(scene), R)
+    seen = raster.id_plane(pk, frame).ids
+    n = len(pk["atom_c"])
+    # two sites sharing a position are one ball to look at
+    at = [tuple(np.round(((c[0] - frame.x0) * frame.ppa, (frame.y0 - c[1]) * frame.ppa, c[2]), 6))
+          for c in pk["atom_c"]]
+    centres = {key: k for k, key in enumerate(at)}
+    seen = np.array([-1, *(centres[key] for key in at), *range(n, n + len(pk["half_a"]))])[seen + 1]
+    drawn = np.array([-1] + [
+        centres[tuple(np.round((it["cx"], it["cy"], it["depth"]), 6))] if it["kind"] == "atom"
+        else n + it["of"][1] if it["kind"] == "stick" else -1 for it in items])[top + 1]
+    ink = (seen >= 0) | (drawn >= 0)
+    assert ink.mean() > 0.05
+    assert (drawn != seen)[ink].mean() < {"ball": 0.03, "ellipsoid": 0.035}[mode]

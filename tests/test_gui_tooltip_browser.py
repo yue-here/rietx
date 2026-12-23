@@ -106,12 +106,12 @@ def test_the_words_follow_a_click_and_a_key_puts_them_away(browser, gui):
 
 def test_the_keyboard_shows_it_at_once(browser, gui):
     page = _open(browser, gui, 1280)
-    page.locator(".segmented button.staged").focus()
-    page.keyboard.press("Shift+Tab")
-    expect(page.locator(f"{TIP} .words")).to_contain_text("Refine every ticked parameter together", timeout=300)
+    page.locator(".actions button.plan").focus()
+    page.keyboard.press("Tab")
+    expect(page.locator(f"{TIP} .words")).to_contain_text("Choose the plan that Run plan runs", timeout=300)
     focused = page.evaluate("document.activeElement.getAttribute('aria-describedby')")
     assert focused == "window-tip"
-    page.keyboard.press("Tab")
+    page.keyboard.press("Shift+Tab")
     expect(page.locator(f"{TIP} .words")).to_contain_text("Run the project's plan")
     assert page.locator(TIP).count() == 1
     page.close()
@@ -165,7 +165,7 @@ def test_a_wide_strip_has_the_rails_icons_while_they_fit(browser, gui):
     wide = {t.inner_text(): t.locator("path").get_attribute("d")
             for t in page.locator("section > .tabs:has(.icon) [role=tab]").all()}
     # at the two floors' sum neither strip has the room, and no word is cut
-    page.set_viewport_size({"width": 382 + 435, "height": 900})
+    page.set_viewport_size({"width": 382 + 470, "height": 900})
     expect(page.locator(drawn.format("Graphs")).first).to_be_hidden()
     assert page.locator("section > .tabs").evaluate_all(
         "s => s.every(e => e.scrollWidth <= e.clientWidth)")

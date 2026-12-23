@@ -266,7 +266,7 @@ def test_a_phase_with_no_rows_in_range_still_names_the_family_it_built():
     (0, 2) and names nothing, yet ``compile_model`` built the magnetic family.
     The block's declared ``families`` carry it, so every reader agrees with
     ``batch_mag``: the pattern is zeros and a moving magnetic width is
-    accepted, as on ``main`` (MDD D206)."""
+    accepted, as on ``main``."""
     from rietx.optimize.least_squares import _check_magnetic_width_compiled
 
     model, table, values = _state(_mnf2(size=SIZE), lo=2.0, hi=3.0)

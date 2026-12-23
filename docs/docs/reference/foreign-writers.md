@@ -93,7 +93,7 @@ Each writes the atom rietx computes, in its own program's spelling.
 
 ## Magnetic phases and propagation vectors
 
-`write_topas_inp` writes a magnetic phase ([Structure files](structure-files.md#writing-a-magnetic-phase)).
+`write_topas_inp` writes a magnetic phase ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#writing-a-magnetic-phase)).
 The other three writers refuse a phase carrying `Phase.magnetic_symmetry` or a site moment, by name, because none of their programs would read the moments back.
 GSAS-II 5.6.3's CIF import was measured to drop the magCIF loops without a warning.
 `Structure.to_cif` writes the magCIF.
@@ -118,7 +118,7 @@ The remaining difference is between two pseudo-Voigt approximations: TOPAS's con
 
 ### Refined parameters and ties
 
-A plan replaces the vary flags at each stage, so after `ref.fit(data, plan=...)` the fitted structure carries each flag as the input had it.
+A fit does not change a refine setting, so after `ref.fit(data, plan=...)` the fitted structure carries each setting as the input had it, mostly `None`.
 A file written from it alone states almost nothing refinable.
 The free set and the ties are in `Refinement.parameters()`, so pass the refinement as `free=`:
 
@@ -158,7 +158,7 @@ The X-ray factor is the Technical Reference's definition, and no TOPAS output in
 
 Without `free=`, `scale=`, `instrument=` or `pattern=` the writer writes the plain form above.
 `p1_expand` (`False`, `True` or `"auto"`) restates a magnetic phase in P1, and anything else, such as `1` or `np.True_`, raises.
-[Structure files](structure-files.md#writing-a-magnetic-phase) gives what each value writes.
+[Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#writing-a-magnetic-phase) gives what each value writes.
 
 ### Whole TOPAS input
 
@@ -224,6 +224,10 @@ The magnetic-only width with extinction stays refused.
 
 ### Terms a TOPAS file omits
 
+The file states no f′ or f″, for one emission line or for several.
+TOPAS computes with its own.
+rietx gives a Kβ line its own pair ([One structure factor per emission line](#int-per-line)), and what TOPAS gives it has not been checked.
+
 A `str` written without `instrument=` does not state a phase's magnetic-only widths, its extinction, a preferred orientation with r ≠ 1 or a spherical-harmonics texture.
 TOPAS then computes the phase without them.
 [`TOPAS_FIELD_NOT_WRITTEN`](diagnostics-projects.md#topas_field_not_written) names each one.
@@ -242,7 +246,8 @@ FullProf will not run a file without widths and a radiation, so these come from 
 - on an X-ray file, rietx's own anomalous dispersion, as one LINE-12 `nam f′ f″ 2` per `Typ`. Without it FullProf applies its own f′ and f″, which were measured against FullProf 8.20 to differ from rietx's away from Cu Kα.
 
 Without `instrument=` the file states Cu Kα1 and Kα2 and a default `ProfileTCHZ()`'s widths, since zero widths stop FullProf.
-The dispersion is then taken at Cu Kα, so an element with an absorption edge there, such as Eu or Ho, is refused until an instrument with its own wavelength is passed.
+The dispersion is then taken at Cu Kα, so an element with an absorption edge there, such as Eu, is refused until an instrument with its own wavelength is passed.
+A `.pcr` states one f′ and f″ per `Typ`, so a source whose second line has a pair of its own (Kβ, or Ho at Cu Kα) is refused, or under `strict=False` written with the first line's and reported as [`EXPORT_SETTING_CHANGED`](diagnostics-projects.md#export_setting_changed).
 A dispersion override, or `dispersion=None`, is refused at write, because this module's reader would refuse the file.
 With `strict=False`, `dispersion=None` is written as f′ = f″ = 0 for every species, which FullProf computes with, and [`EXPORT_NOT_READ_BACK`](diagnostics-projects.md#export_not_read_back) says so.
 

@@ -83,6 +83,8 @@ under test where it belongs, as the v0.2 harness
 
 from __future__ import annotations
 
+import copy
+
 import numpy as np
 import pytest
 
@@ -456,6 +458,44 @@ def _state_toy_torsion():
     return model, table, {}
 
 
+def _state_toy_linear():
+    """A structure-level linear restraint across two phases (WP-1942).
+
+    One row Σ cₖ·pₖ over both phases' scales and one phase's cell edge: its
+    numpy Jacobian is the constant coefficient row chained through C (the cubic
+    cell ties b and c to a, so the edge's column carries one term), the traced
+    backends differentiate the python-float-times-value sum, and the fd row
+    differences the residual.  Every scale and cell free.
+    """
+    from rietx.schemas.common import Parameter as P
+    from rietx.schemas.pattern import PatternData
+    from rietx.schemas.structure import Atom, Cell, LinearRestraint, Phase, Structure
+
+    def fcc(name, species, a, scale):
+        return Phase(name=name, space_group="F m -3 m",
+                     cell=Cell(a=P(value=a, vary=True), b=P(value=a), c=P(value=a),
+                               alpha=P(value=90.0), beta=P(value=90.0),
+                               gamma=P(value=90.0)),
+                     scale=P(value=scale, vary=True, min=0.0),
+                     atoms=[Atom(label=species, species=species, x=P(value=0.0),
+                                 y=P(value=0.0), z=P(value=0.0))])
+
+    structure = Structure(
+        phases=[fcc("cu", "Cu", 3.615, 1e-3), fcc("ni", "Ni", 3.524, 6e-4)],
+        restraints=[LinearRestraint(
+            terms=[("phases.0.scale", 2.0), ("phases.1.scale", -3.0),
+                   ("phases.1.cell.a", 0.25)],
+            target=0.5, sigma=0.01, weight=2.0)])
+    ins = Instrument.debye_scherrer(wavelength=1.5406)
+    tt = np.arange(40.0, 80.0, 0.1)
+    pattern = PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
+    table = ParameterTable(structure, ins)
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths))
+    assert model.restraints is not None and model.restraints.n_rows == 1
+    return model, table, {}
+
+
 def _state_families_variable():
     """A **named variable** carrying the columns instead of a model path (WP-1119).
 
@@ -550,7 +590,9 @@ def _state_tie_expression():
     formula, as the maintainer's ruling of 2026-11-07 has a model parameter
     read (tie it to a variable, name the variable), so its column reaches an
     affine row and a derived row at once.  The second variable reaches the
-    formula alone, through a Debye function.
+    formula alone, through a Debye function.  The third sets a background
+    coefficient through a formula, whose column read off C was zero (found
+    with issue #2511).
     """
     from rietx.refine import Refinement
 
@@ -561,6 +603,8 @@ def _state_tie_expression():
     ref.tie("phases.0.atoms.0.biso", "vars.B_La")
     ref.tie("phases.0.atoms.1.biso",
             expression="B_La * debye(thD / 300) + 1062.9 * 300 / thD^2")
+    ref.add_variable("bk", 1.2, vary=True)
+    ref.tie("instrument.background.c1", expression="0.5 * bk^2 - bk")
     table = ref._working_table()
     table.set_vary(["*"], False)
     for path in ("vars.*", "phases.0.cell.a", "instrument.background.c0"):
@@ -1541,6 +1585,43 @@ def _state_site_cross_atom():
     return model, table, {}
 
 
+def _state_line_dispersion():
+    """A Kβ line with an |F|² of its own beside the Kα doublet's (WP-2416).
+
+    The new derivative path: every intensity column takes the |F|² and the
+    ∂|F|² of its own emission line, so a column that reads line 0's on every
+    line is wrong on Kβ alone.  Zincite is polar, so the f″ half of ⟨|F|²⟩ is
+    live, and Zn's f′ moves by 6 % of Z between the lines.  Extinction and a
+    March factor are on, since both chain through the line's own |F|².
+    """
+    from rietx.crystallography.dispersion import dispersion
+    from rietx.schemas.structure import PreferredOrientation, Structure
+    from tests.test_line_dispersion import KA1, KB, P, instrument, zincite
+
+    assert dispersion("Zn", KB) != dispersion("Zn", KA1)
+    phase = zincite(preferred_orientation=PreferredOrientation(
+        axis=(0, 0, 1), r=P(value=0.8)))
+    phase.extinction = P(value=2.0, min=0.0)
+    structure, ins = Structure(phases=[phase]), instrument()
+    tt = np.arange(28.0, 60.0, 0.03)
+    rng = np.random.default_rng(2416)
+    pattern = PatternData(two_theta=tt.tolist(),
+                          intensity=(50.0 + 10.0 * rng.random(len(tt))).tolist())
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for glob in ("phases.0.scale", "phases.0.cell.a", "phases.0.cell.c",
+                 "phases.0.atoms.*.biso", "phases.0.atoms.1.occ",
+                 "phases.0.atoms.*.dof.*", "phases.0.extinction",
+                 "phases.0.preferred_orientation.r", "phases.0.lor_size",
+                 "instrument.source.lines.2.weight"):
+        assert table.set_vary([glob], True), glob
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    assert model.phases[0].line_sites is not None
+    return model, table, {}
+
+
 def _state_distortion_modes():
     """WP-1419: a child refined on its mode amplitudes, the coordinates derived.
 
@@ -1839,6 +1920,7 @@ CONFIGS = {"families": _state_families,
            "distortion_modes": _state_distortion_modes,
            "site_scalars": _state_site_scalars,
            "site_cross_atom": _state_site_cross_atom,
+           "line_dispersion": _state_line_dispersion,
            "texture": _state_texture,
            "bodies": _state_bodies,
            "bodies_site": _state_bodies_site,
@@ -1858,6 +1940,7 @@ CONFIGS = {"families": _state_families,
            "toy_body": _state_toy_body,
            "toy_planarity": _state_toy_planarity,
            "toy_torsion": _state_toy_torsion,
+           "toy_linear": _state_toy_linear,
            "capillary_offsets": _state_capillary_offsets,
            "extra_components": _state_extra_components,
            "extra_components_tied": _state_extra_components_tied,
@@ -1906,6 +1989,7 @@ CONFIG_PARAMS = [
     _config("centroid_origin"),
     _config("toy_body"),
     _config("toy_planarity"),
+    _config("toy_linear"),
     _config("toy_torsion"),
     _config("capillary_offsets"),
     _config("extra_components"),
@@ -1922,6 +2006,7 @@ CONFIG_PARAMS = [
     _config("distortion_modes"),
     _config("site_scalars"),
     _config("site_cross_atom"),
+    _config("line_dispersion"),
     _config("bodies_site"),
     _config("bodies_zmatrix"),
     # the state imports test_parent_cell's LaMnO₃ child, whose candidate search
@@ -2171,6 +2256,72 @@ def test_jacobian_matches_analytic(method, config):
                     rel_max=rel_max, cos_min=cos_min,
                     kink=_kink_paths(model, table),
                     what=f"{config}/{method} ")
+
+
+@pytest.mark.parametrize("config, path", [
+    ("magnetic", "phases.0.atoms.0.moment.dof0"),
+    ("families", "phases.0.atoms.0.biso"),
+    ("extra_components_tied", "instrument.background.c1")])
+def test_a_formula_with_no_finite_slope_takes_the_forward_difference(config, path):
+    """``v + sqrt(s)`` at s = 0.  Its slope is inf there, which a closed form
+    writes into the column, and the stage ends ``STAGE_NOT_FINITE``."""
+    model, table = _state(config)
+    value = table.entries[table._paths[path]].value
+    table.set_vary(["*"], False)
+    table.add_parameter("vars.s", 0.0, vary=True, lo=0.0)
+    table.add_expression(path, f"{value!r} + sqrt(s)", variables={"s": "vars.s"})
+    residual = _make_residual(model, table)
+    theta = _theta(model, table)
+    got = _make_jacobian(model, table)(theta)[:, 0]
+    fd = residual(theta + 1e-8) - residual(theta)
+    assert np.isfinite(got).all() and np.linalg.norm(got) > 0
+    cos = got @ fd / (np.linalg.norm(got) * np.linalg.norm(fd))
+    assert cos > 0.999, f"{path}: {cos}"
+
+
+@pytest.mark.parametrize("config", CONFIG_PARAMS)
+def test_a_column_a_formula_drives_matches_central_differences(config):
+    """Every parameter these configs free, set by a formula of a variable.
+
+    A row a formula sets is written after C, so it has none there.  A closed
+    form that reads its coefficient off C is then identically zero: the
+    variable keeps its start value and gets no esd, and nothing is reported
+    (issue #2511, a moment; the same hole held every background coefficient).
+    The formula is nonlinear, so a slope frozen at the stage's start fails
+    here too: the column is asked away from where the closure was built.
+    """
+    if config in ("nac", "srm660c"):
+        pytest.skip("real patterns: the same families as the synthetic states")
+    model, table = _state(config)
+    kink = _kink_paths(model, table)
+    asked = 0
+    for path in table.free_paths:
+        if path in kink or path.startswith("vars."):
+            continue
+        t = copy.deepcopy(table)
+        value = t.entries[t._paths[path]].value
+        k = (value or 1e-3) / 1.056          # 0.8 + 0.4·0.8²: value at b = 0.8
+        t.set_vary(["*"], False)
+        t.add_parameter("vars.formula_b", 0.8, vary=True)
+        try:
+            t.add_expression(path, f"({k!r}) * (b + 0.4 * b^2)",
+                             variables={"b": "vars.formula_b"})
+        except ValueError:                   # another formula reads this row
+            continue
+        jacobian = _make_jacobian(model, t)
+        residual = _make_residual(model, t)
+        theta = _theta(model, t)
+        theta[0] += 1e-3
+        up, down = theta.copy(), theta.copy()
+        up[0] += 1e-6
+        down[0] -= 1e-6
+        fd = (residual(up) - residual(down)) / 2e-6
+        got = jacobian(theta)[:, 0]
+        err = np.linalg.norm(got - fd) / max(np.linalg.norm(fd), 1e-300)
+        print(config, path, err)
+        assert err < 1e-3, f"{config} {path}: rel-L2 {err:.2e}"
+        asked += 1
+    assert asked, "no free path could take a formula: the config asks nothing"
 
 
 @pytest.mark.parametrize("config", ["magnetic", "magnetic_width",
@@ -3250,11 +3401,13 @@ _FD_ANSWER_FAILS = {
              "on the scale of the floor itself and a step of FD_STEP*|u| moves "
              "Gamma_G^2 by about 0.7 of it: profile.u's column is 2.2e-2 off the "
              "right derivative (oracle's own 4.9e-4), the answer shift 0.018 esd on "
-             "profile.y, the esd ratio 0.38 %"),
-    "cpd1a": ("corundum's reflections past 150 deg sit on the Gamma_G^2 floor too, "
-              "and there even the oracle does not converge: gauss_strain's column is "
-              "1.5e-2 off it and the oracle 1.6e-2 off itself, while the flat "
-              "gauss_size/w direction turns that into 100 esd and an esd ratio of 2"),
+             "profile.y, the esd ratio 0.38 %; left so by WP-1955 task 7, since an "
+             "exact column cost a series its restarts"),
+    "cpd1a": ("corundum's gauss_size and gauss_strain sit on their bound of 0, where "
+              "the package steps by 1e-12 and rounding fills the column: gauss_strain's is "
+              "1.5e-2 off the oracle and the oracle 1.6e-2 off itself, while the flat "
+              "gauss_size/w direction turns that into 100 esd and an esd ratio of 2 "
+              "(no reflection is near the Gamma_G^2 floor: WP-1955, 2026-12-19)"),
 }
 
 
@@ -3277,9 +3430,11 @@ def test_fd_columns_hold_at_every_protocol_answer(family, monkeypatch):
     1.8e-6 and 1.0e-6 on the worst column, 3.3e-5 and 8.2e-6 esd, esd ratios
     2.8e-6 and 1.1e-6.
 
-    SRM 660c and cpd-1a fail where a reflection sits on the Γ_G² floor
-    (``caglioti._MIN_GAMMA_G2``), which their answers reach at the
-    high-angle end.  No step fixes it: at 1e-8 SRM 660c's column error falls
+    SRM 660c fails where a reflection sits near the Γ_G² floor
+    (``caglioti._MIN_GAMMA_G2``), which its answer reaches at the high-angle
+    end, and cpd-1a where two widths sit on their bound of 0.  WP-1955 task 7
+    built the exact column and did not ship it (Yue, 2026-12-22).  No step
+    fixes SRM 660c's: at 1e-8 its column error falls
     to 2.1e-4, but a polish from its answer at 1e-8 or at 5e-7 stops 1.2
     plain esd away on ``profile.u`` with χ² 0.25 % higher, as a floor of
     1e-10 does, while ×2 on the step moves it 0.2 esd and ×1.01 on the

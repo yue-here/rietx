@@ -464,7 +464,7 @@ def kgrid_strata(space_group, *, denominator: int) -> tuple[KStratum, ...]:
     if n > K_MAX_DENOMINATOR:
         raise ValueError(
             f"denominator {n} exceeds K_MAX_DENOMINATOR = {K_MAX_DENOMINATOR}, the "
-            "largest a commensurate k is read with; a finer search is a real-k search")
+            "finest grid this search takes; a finer search is a real-k search")
     sg = space_group if isinstance(space_group, gemmi.SpaceGroup) else get_spacegroup(str(space_group))
     return _kgrid_strata(sg.xhm(), n)
 

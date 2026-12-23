@@ -627,6 +627,50 @@ def test_a_species_refused_in_a_list_names_its_place_in_the_project(
     assert not (tmp_path / "species.rex").exists()   # refused before anything is made
 
 
+def test_a_list_member_s_structure_restraints_are_refused_not_dropped(
+        blank, tmp_path, pattern_file):
+    """The join keeps each member's phases and nothing else, so a member's
+    ``Structure.restraints`` (WP-1942) would vanish without a word; their phase
+    indices count within the member, and nothing re-keys them yet (#1653).
+    Refused, naming the member; the same member with no rows joins as before,
+    and alone (not in a list) it keeps its rows."""
+    from rietx.schemas.structure import lebail_scaffold
+
+    session, client = blank
+    member = lebail_scaffold("F m -3 m", [5.463, 5.463, 5.463, 90, 90, 90],
+                             name="CaF2").model_dump(mode="json")
+    member["restraints"] = [{"terms": [["phases.0.cell.a", 1.0]],
+                             "target": 5.463, "sigma": 0.01}]
+    cell = {"space_group": "P m -3 m", "cell": {"a": 4.160}, "name": "LaB6"}
+    body = {"pattern": str(pattern_file), "mode": "lebail",
+            "instrument": {"preset": "debye_scherrer", "wavelength": 0.4139}}
+
+    status, payload = client.post("/api/project/new", {
+        **body, "structure": [cell, member], "path": str(tmp_path / "rows.rex")})
+    assert status == 400, payload
+    error = payload["error"]
+    assert error["where"] == ["structure.1.restraints"]
+    for words in ("structure member 1", "'CaF2'", "1 structure-level restraint",
+                  "cannot carry", "one inline structure"):
+        assert words in error["message"], (words, error["message"])
+    assert not (tmp_path / "rows.rex").exists()   # refused before anything is made
+
+    for empty in ({**member, "restraints": []},
+                  {k: v for k, v in member.items() if k != "restraints"}):
+        status, payload = client.post("/api/project/new", {
+            **body, "structure": [cell, empty],
+            "path": str(tmp_path / f"joined{len(empty)}.rex")})
+        assert status == 200, payload
+        assert [p.name for p in session.project.refinement.structure.phases] \
+            == ["LaB6", "CaF2"]
+
+    status, payload = client.post("/api/project/new", {
+        **body, "structure": member, "path": str(tmp_path / "alone.rex")})
+    assert status == 200, payload
+    kept = session.project.refinement.structure.restraints
+    assert [r.terms for r in kept] == [[("phases.0.cell.a", 1.0)]]
+
+
 def test_new_refuses_an_instrument_it_would_have_to_guess(blank, tmp_path,
                                                           pattern_file):
     """A default anode would put a wavelength nobody chose into every cell."""
@@ -2662,12 +2706,59 @@ def test_a_plan_replaces_the_vary_flags_it_does_not_continue_them(blank, tmp_pat
     aside = _ladder(client)["set_aside"]
     assert aside == freed["changed"]["vary"]["phases.*.atoms.*.biso"]
 
-    # …and the claim is about the run, not about this route: no stage of
-    # mccusker_default frees a biso, and the fit refines none
-    project.fit()
-    assert not [p for p in project.refinement.result_.parameters
-                if p.path in aside]
-    assert _ladder(client)["set_aside"] == []
+    # …and the claim is about the run, not about this route: the tick sets
+    # each biso to refine in every fit (WP-2341), no stage of mccusker_default
+    # frees one, and the fit refuses before any work rather than choosing
+    with pytest.raises(ValueError, match="freed by no stage of this plan"):
+        project.fit(plan=project.doc.plan or 'mccusker_default')
+    assert _ladder(client)["set_aside"] == aside
+
+    # the page is refused before a run starts, with the page's own ways out
+    head = client.get("/api/project")[1]["head"]
+    status, refused = client.post("/api/run", {"kind": "fit"})
+    assert status == 400 and refused["error"]["where"] == aside, refused
+    assert "Press Refine ticked" in refused["error"]["message"]
+    assert "set_vary" not in refused["error"]["message"]
+    assert client.get("/api/project")[1]["head"] == head
+    # unticking is one of them
+    client.patch("/api/params", {"vary": {"phases.*.atoms.*.biso": False}})
+    assert client.post("/api/run", {"kind": "fit"})[0] == 200
+    _wait_idle(client)
+
+
+def test_together_refines_the_ticks_in_order_and_reaches_the_plans_answer(
+        blank, tmp_path, pattern_file):
+    """Every ticked row and nothing else, staged by the package (WP-2341)."""
+    session, client = blank
+
+    def run(project, body):
+        status, reply = client.post("/api/run", body)
+        assert status == 200
+        record = _wait_idle(client)["run"]
+        # the plan it ran, which the exported script repeats
+        ran = [s["name"] for s in reply.get("plan", {}).get("stages", [])]
+        assert bool(ran) == (record["name"] == "cycle" and record["kind"] == "fit")
+        if len(record["completed_stages"]) > 1 and ran:
+            assert record["completed_stages"] == ran
+        return record, {r.path for r in project.parameters() if r.free}
+
+    project = _open(session, tmp_path / "staged.rex", pattern_file)
+    staged, free = run(project, {"kind": "fit"})
+
+    project = _open(session, tmp_path / "together.rex", pattern_file)
+    ticked = {"kind": "fit", "ticked": True}
+    nothing, none_free = run(project, ticked)
+    assert nothing["kind"] == "stage" and nothing["name"] == "cycle"
+    assert nothing["moves"]["n_free"] == 0 and not none_free
+    client.patch("/api/params", {"vary": dict.fromkeys(sorted(free), True)})
+    together, after = run(project, ticked)
+    assert together["kind"] == "fit" and together["name"] == "cycle"
+    assert after == free
+    assert together["completed_stages"][0] == "scale_bkg"
+    assert together["completed_stages"][-1] == "final"
+    assert together["rwp"] == pytest.approx(staged["rwp"], rel=1e-6)
+    # a model at rest is refined again in one stage
+    assert len(run(project, ticked)[0]["completed_stages"]) == 1
 
 
 def test_a_pattern_only_project_resolves_to_the_stages_that_reach_nothing(
@@ -2840,7 +2931,7 @@ def test_running_the_same_plan_twice_shows_the_second_run(blank, tmp_path,
     for _ in range(2):
         # in stages, as a caller may ask: the default re-fits a converged
         # model in one stage, whose ladder WP-2227's test below reads
-        assert client.post("/api/run", {"kind": "fit", "refit": "stages"})[0] == 200
+        assert client.post("/api/run", {"kind": "fit", "staged": True})[0] == 200
         _wait_idle(client)
         rwps.append([s["rwp"] for s in _ladder(client)["stages"]])
     first, second = rwps
@@ -4060,27 +4151,27 @@ def test_patching_vary_on_a_held_path_is_a_refusal_rather_than_a_crash(
 
     The first refusal it could raise would have left the route with an
     unhandled ``ValueError``, which is a 500 on a request the caller got
-    wrong — and the message naming ``unhold`` would never have reached them.
-    A glob is a sweep and still succeeds, holding nothing back but the held
-    row, which is the same split ``Refinement.set_vary`` makes.
+    wrong.  A literal the model lacks is one it still refuses (WP-1951).  A
+    held row is not: a later ``set_vary`` replaces the fix (WP-2341), so the
+    tick frees it.
     """
     session, client = blank
     project = _open(session, tmp_path / "heldroute.rex", pattern_file)
     project.refinement.hold("phases.0.cell.a")
 
     status, payload = client.patch("/api/params",
-                                   {"vary": {"phases.0.cell.a": True}})
+                                   {"vary": {"phases.0.atoms.9.biso": True}})
     assert status == 400, payload
-    assert "unhold" in payload["error"]["message"]
-    assert payload["error"]["where"] == ["phases.0.cell.a"]
+    assert "phases.0.atoms.9.biso" in payload["error"]["message"]
+    assert payload["error"]["where"] == ["phases.0.atoms.9.biso"]
 
     status, payload = client.patch("/api/params",
-                                   {"vary": {"phases.*.cell.*": True}})
+                                   {"vary": {"phases.0.cell.a": True}})
     assert status == 200, payload
-    assert payload["changed"]["vary"]["phases.*.cell.*"] == []
+    assert payload["changed"]["vary"]["phases.0.cell.a"] == ["phases.0.cell.a"]
     row = next(r for r in payload["parameters"]
                 if r["path"] == "phases.0.cell.a")
-    assert row["held"] and not row["vary"]
+    assert row["vary"] and not row["held"]
 
 
 def test_the_client_draws_a_mark_for_every_reason_a_row_can_be_held():
@@ -4120,7 +4211,11 @@ def test_the_client_draws_a_mark_for_every_reason_a_row_can_be_held():
     read = {node.attr for node in ast.walk(tree)
             if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
             and node.value.id == "self" and node.attr in ParameterRow.model_fields}
-    assert read == {"locked", "tie", "mode_fixed", "held", "needs_held_cell"}
+    assert read == {"locked", "tie", "mode_fixed", "held", "needs_held_cell", "vary"}
+    # ``vary`` is read only to except a row fixed by its own setting, which
+    # ``set_vary`` can free (WP-2341); it is no reason of its own, and the
+    # client draws such a row's hold with the ``held`` branch
+    read.discard("vary")
 
     source = (Path(__file__).parents[1] / "gui" / "src" / "lib"
               / "table.ts").read_text(encoding="utf-8")
@@ -4355,7 +4450,7 @@ def test_the_run_record_says_what_the_run_did_to_the_model(blank, tmp_path,
     that decides the words is a converged model refined again."""
     session, client = blank
     project = _open(session, tmp_path / "moves.rex", pattern_file)
-    ticked = {"kind": "stage", "stage": {"name": "cycle", "turn_on": []}}
+    ticked = {"kind": "fit", "ticked": True}
 
     def run(body) -> dict:
         assert client.post("/api/run", body)[0] == 200
@@ -4430,7 +4525,7 @@ def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(
     intensities with no parameter free (WP-2389)."""
     session, client = blank
     project = _open(session, tmp_path / "atoms.rex", pattern_file)
-    ticked = {"kind": "stage", "stage": {"name": "cycle", "turn_on": []}}
+    ticked = {"kind": "fit", "ticked": True}
 
     def run(body) -> dict:
         assert client.post("/api/run", body)[0] == 200
@@ -4440,7 +4535,7 @@ def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(
 
     run({"kind": "fit"})
     for row in project.parameters():
-        if row.vary:
+        if row.free:     # what the fit left free (WP-2341: ``vary`` is the setting)
             project.refinement.set_vary(row.path, False)
     project.refinement.set_vary("phases.*.atoms.*.dof.*", True)
     before = {r.path: r.value for r in project.parameters()}
@@ -4568,7 +4663,8 @@ def test_the_series_setup_answers_before_anything_is_staged(blank, tmp_path,
     # the defaults are WP-0505's measured results, and the choices come from
     # ``sequential``'s own tuples — a menu that could offer a value the chain
     # refuses would be a second authority
-    from rietx.sequential import DIRECTIONS, REFIT_MODES
+    from rietx.gui.series import REFIT_MODES
+    from rietx.sequential import DIRECTIONS
 
     assert setup["settings"] == setup["defaults"]
     assert setup["settings"]["refit"] == "single"
@@ -5394,6 +5490,17 @@ def test_the_series_is_not_in_the_project_document(series):
     assert doc["n_nodes"] == 1
 
 
+def test_a_series_refused_for_a_tick_offers_only_what_a_series_has(series):
+    """A series runs a plan and has no Together (WP-2341)."""
+    session, client, _ = series
+    assert client.patch("/api/params", {"vary": {"phases.0.atoms.0.occ": True}})[0] == 200
+    for kind in ("series", "series_first"):
+        status, reply = client.post("/api/run", {"kind": kind})
+        assert status == 400 and reply["error"]["code"] == "PLAN_LEAVES_TICKED", reply
+        said = reply["error"]["message"]
+        assert "Add it to a stage, or untick it." in said and "Together" not in said
+
+
 def test_a_series_run_holds_the_same_409_as_every_other(series, monkeypatch):
     """A mutating verb during a series is the one refusal, and the run machine is
     single-slot — a second run kind cannot start beside it."""
@@ -5832,7 +5939,9 @@ def test_opening_an_example_builds_it_once_and_then_reuses_it(examples):
         [False] * (len(listed) - 1), "opening one example built the others"
 
     # an example is a project like any other from the moment it exists
-    assert doc["doc"]["plan"]["stages"], doc
+    # that nobody has planned, so it opens on the default preset (WP-2341)
+    assert doc["doc"]["plan"] is None, doc
+    assert client.get("/api/plan")[1]["preset"] == "mccusker_default"
     stamp = (root / "project.json").stat().st_mtime_ns
 
     assert client.post("/api/examples/open", {"name": SMALL_EXAMPLE})[0] == 200
@@ -6259,7 +6368,8 @@ def test_the_parameters_panel_holds_limits_and_restrains_through_one_patch(
     assert status == 200, payload
     assert payload["changed"]["hold"][path] == [path]
     row = next(r for r in payload["parameters"] if r["path"] == path)
-    assert row["held"] and not row["refinable"]
+    # fixed by its setting, which a tick replaces (WP-2341)
+    assert row["held"] and not row["vary"] and row["refinable"]
 
     # release and free in one call: the unhold runs before the vary flag
     status, payload = client.patch("/api/params", {"hold": {path: False},
@@ -6287,7 +6397,8 @@ def test_the_parameters_panel_holds_limits_and_restrains_through_one_patch(
     assert project.refinement.structure.phases[0].restraints == []
 
     kinds = [n.action.kind for n in project.history.nodes.values()][before:]
-    assert kinds == ["set_hold", "set_hold", "set_vary", "edit_model",
+    # a hold is set_vary(path, False), an unhold set_vary(path, None) (WP-2341)
+    assert kinds == ["set_vary", "set_vary", "set_vary", "edit_model",
                      "edit_model", "edit_model"]
 
 
@@ -6331,7 +6442,7 @@ def _untouched(project) -> tuple:
     return (ref._head_id, len(project.history), dict(project.history.refs),
             ref.structure.model_dump(mode="json"),
             ref.instrument.model_dump(mode="json"),
-            sorted(ref._user_holds), list(ref._free_paths))
+            list(ref._free_paths))
 
 
 def test_a_refused_params_patch_applies_none_of_its_arms(blank, tmp_path,
@@ -6348,14 +6459,15 @@ def test_a_refused_params_patch_applies_none_of_its_arms(blank, tmp_path,
     assert client.patch("/api/params", {"hold": {held: True}})[0] == 200
     before = _untouched(project)
 
-    # the value lands first, then freeing the held literal refuses
+    # the value lands first, then a literal the model lacks refuses
+    unknown = "phases.0.atoms.9.biso"
     status, payload = client.patch("/api/params", {
-        "values": {"phases.0.cell.a": 4.17}, "vary": {held: True}})
+        "values": {"phases.0.cell.a": 4.17}, "vary": {unknown: True}})
     assert status == 400, payload
-    assert "unhold it first" in payload["error"]["message"]
-    assert payload["error"]["where"] == [held]
+    assert unknown in payload["error"]["message"]
+    assert payload["error"]["where"] == [unknown]
     assert _untouched(project) == before
-    assert payload["error"]["details"][0] == {"arm": "vary", "where": [held]}
+    assert payload["error"]["details"][0] == {"arm": "vary", "where": [unknown]}
 
     # the limits-and-restraints node commits first, then a tied value refuses
     status, payload = client.patch("/api/params", {
@@ -6541,8 +6653,9 @@ def test_a_refused_text_apply_runs_none_of_its_verbs(blank, tmp_path,
     held = "phases.0.atoms.0.biso"
     assert client.patch("/api/params", {"hold": {held: True}})[0] == 200
     before = _untouched(project)
-    delta = td.Delta(values={"phases.0.cell.a": 4.17}, vary={held: True})
-    with pytest.raises(ValueError, match="unhold it first"):
+    delta = td.Delta(values={"phases.0.cell.a": 4.17},
+                     vary={"phases.0.atoms.9.biso": True})  # no such atom
+    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.9\.biso"):
         td.apply(project, delta)
     assert _untouched(project) == before
 
@@ -6591,10 +6704,10 @@ def test_a_refine_says_how_it_ran_on_the_run_and_result_routes(
     assert ladder["stages"][0]["n_free"] > 0     # the rows keep their counts
 
     # asked for the stages, the page with no view of one stage gets them
-    run = _refine(client, refit="stages")
+    run = _refine(client, staged=True)
     assert len(run["completed_stages"]) > 1 and run["how"]["reason"] is None
     assert _ladder(client)["one_stage"] is None
-    assert client.post("/api/run", {"kind": "fit", "refit": "staged"})[0] == 400
+    assert client.post("/api/run", {"kind": "fit", "staged": "yes"})[0] == 400
 
     # in stages: the plan frees what the last fit held
     plan = client.get("/api/plan")[1]["plan"]
@@ -6928,7 +7041,8 @@ def test_a_variables_limits_change_keeps_what_reads_it(blank, tmp_path, pattern_
     assert after == before
     calls = payload["changed"]["variables"]["Bm"]["calls"]
     assert calls[1:3] == ['ref.remove_variable("Bm")',
-                          'ref.add_variable("Bm", 0.5, min=0.0, max=3.0)'], calls
+                          # the tick above set it to refine (WP-2341)
+                          'ref.add_variable("Bm", 0.5, vary=True, min=0.0, max=3.0)'], calls
 
     head = ref._head_id
     status, payload = client.patch("/api/params", {
@@ -6979,7 +7093,8 @@ def test_typed_names_land_with_the_rest_of_the_apply(blank, tmp_path, pattern_fi
     assert (atom.label, atom.species) == ("B2", "C")
     rows = {r["path"]: r for r in out["parameters"]}
     assert rows[biso]["tie"]["user"] and rows[biso]["value"] == pytest.approx(0.41)
-    assert "phases.0.atoms.1.occ" in project.refinement._user_holds
+    # the hold is the atom's own refine setting, ``False`` (WP-2341)
+    assert atom.occ.vary is False
 
 
 @pytest.mark.parametrize("field, text, says", [
