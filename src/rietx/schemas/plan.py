@@ -304,6 +304,10 @@ def check_closing_window_tol(value: Any) -> float | None:
 #: raises the peak 1.6 % of its height at η = 0.27 (against 0.18 % left
 #: unrenormalised) while buying no measured parameter agreement.
 #: ``None`` = 1e-4 in every stage, bit for bit the pre-schedule windows.
+#:
+#: **It also ends a bank's reflection list at short d**, in every stage
+#: (``model.forward_tof._generate_bank_reflections``, #2531): a line past the
+#: data is listed when a window held to this reaches it.
 INTERMEDIATE_LORENTZ_WINDOW_TOL = 1e-2
 
 

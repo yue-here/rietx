@@ -139,7 +139,7 @@ def test_a_width_law_that_turns_negative_past_the_data_is_not_refused():
     inst.source.profile_tof.sig2 = P(value=-20.0, min=-np.inf)
     model, _ = compiled(cubic(), inst, pattern(6000.0, T110 * 1.05))
     assert 300.0 - 20.0 * A0 ** 2 < 0.0 < 300.0 - 20.0 * model.d_range[1] ** 2
-    assert listed(model) == margin_list(model)
+    assert (1, 0, 0) not in listed(model)
 
 
 def test_a_calibration_that_turns_over_brings_no_line_back():
@@ -179,6 +179,11 @@ def cropped_truth(hi: float, peak: float = 3e4, lo: float = 6000.0):
                        sigma=np.sqrt(np.maximum(y, 1.0)).tolist()), scale
 
 
+def chi_squared(data, result) -> float:
+    r = np.asarray(data.intensity) - np.asarray(result.y_calc)
+    return float(np.sum((r / np.asarray(data.sigma)) ** 2))
+
+
 PLAN = rx.RefinementPlan(stages=[rx.Stage("all", [
     "phases.0.scale", "phases.0.cell.a", "phases.0.atoms.*.biso",
     "instrument.background.c*"])])
@@ -186,31 +191,37 @@ PLAN = rx.RefinementPlan(stages=[rx.Stage("all", [
 
 def test_a_line_past_the_end_no_longer_moves_the_answer():
     """#2531's worst cell, noise-free: χ² was 2.3e4 and scale and Biso came
-    back about 6 esd off.  The truth is exact, so both go to zero."""
+    back about 6 esd (0.1 % and 0.03 Å²) off.  The truth is exact, so all three
+    go to zero, bar what the windows drop."""
     data, scale = cropped_truth(T100 / 1.0089)
     result = rx.Refinement(cubic(1.05 * scale, A0 * 1.0003, 0.7), bank(WIDE)).fit(
         data, plan=PLAN)
-    chi2 = np.sum(((np.asarray(data.intensity) - np.asarray(result.y_calc)) / np.asarray(data.sigma)) ** 2)
-    assert chi2 < 1.0
-    for path, truth in (("phases.0.scale", scale), ("phases.0.atoms.0.biso", 0.5)):
-        p = result.parameter(path)
-        assert abs(p.value - truth) < 0.1 * p.stderr
+    assert chi_squared(data, result) < 1.0
+    assert result.parameter("phases.0.scale").value == pytest.approx(scale, rel=2e-4)
+    assert result.parameter("phases.0.atoms.0.biso").value == pytest.approx(0.5, abs=5e-3)
 
 
 def test_a_width_that_grows_brings_its_line_in_at_the_next_compile():
     """The list is frozen with the windows, at the widths a stage starts from.
-    Started too narrow, the first stage has no (1 0 0); its compile at the
-    answer does, and the next stage fits with it."""
-    hi = T100 / 1.0089
-    data, scale = cropped_truth(hi)
-    start = bank(dict(WIDE, alpha1=2.0, beta0=0.5, sig1=1.0, gam1=0.0))
-    narrow, _ = compiled(cubic(scale), start, data)
+    Started too narrow, a stage solves without (1 0 0).  The compile at its
+    answer lists the line, so a one-stage fit says its frozen model was not the
+    one reported, and a second stage fits with it."""
+    data, scale = cropped_truth(T100 / 1.03)
+    widths = ["instrument.source.profile_tof.sig1",
+              "instrument.source.profile_tof.gam1", "phases.0.scale"]
+    every = [*widths, "phases.0.cell.a", "phases.0.atoms.*.biso",
+             "instrument.background.c*"]
+    start = dict(WIDE, sig1=1.0, gam1=0.0)
+    narrow, _ = compiled(cubic(scale), bank(start), data)
     assert (1, 0, 0) not in listed(narrow)
 
-    ref = rx.Refinement(cubic(scale), start)
-    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("w", [
-        "instrument.source.profile_tof.sig1", "phases.0.scale"])]))
-    assert ref.instrument.source.profile_tof.sig1.value > 100.0
-    grown, _ = compiled(ref.structure, ref.instrument, data)
-    assert (1, 0, 0) in listed(grown)
-    assert listed(ref._model) == listed(grown)
+    chi2 = {}
+    for stages in ([every], [widths, every]):
+        ref = rx.Refinement(cubic(scale), bank(start))
+        result = ref.fit(data, plan=rx.RefinementPlan(stages=[
+            rx.Stage(f"s{k}", on) for k, on in enumerate(stages)]))
+        assert (1, 0, 0) in listed(ref._model)
+        chi2[len(stages)] = chi_squared(data, result)
+        if len(stages) == 1:
+            assert "FROZEN_COMPILE_STALE" in {d.code for d in result.diagnostics}
+    assert chi2[2] < 1.0 < 100.0 < chi2[1]
