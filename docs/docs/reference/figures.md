@@ -253,9 +253,9 @@ The returned figure's `.image` and `.report` are the PNG's either way.
 
 The shapes are sorted back to front rather than depth-tested.
 A stick is one shape unless something passes between its ends or `depth_cue=True` fades it along its length, and then it is cut into pieces.
-A bond passing behind an atom is hidden where it passes, a cell edge running through an atom is hidden inside it, and a face starts where it leaves the atoms at its corners.
+A bond passing behind an atom is hidden where it passes, a line of the cell frame running through an atom is hidden inside it, and a face starts where it leaves the atoms at its corners.
 Two large ellipsoids that overlap are each drawn whole, the nearer centre in front.
-Shading and depth cueing are gradients within each shape.
+Shading and the depth cue are gradients within each shape.
 The letters are set in the reader's own sans-serif font, and the PNG's are drawn strokes, so letters are where the two files differ most.
 
 ### Limits
