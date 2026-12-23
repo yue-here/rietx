@@ -410,14 +410,12 @@ def test_a_parent_that_cannot_be_checked_is_named_as_such(tag, value, why, tmp_p
     (SYMBOL, "'P m m m'"),               # lacks the glides the child keeps
     (TRANSFORM, "'a,a+b,c;0,0,0'"),      # a cell no setting of Pnma has
 ])
-@pytest.mark.parametrize("named", [False, True], ids=["unnamed", "named"])
-def test_operations_the_parent_does_not_have_are_refused(tag, value, named, tmp_path):
-    if named:
-        cand = next(c for c in _candidates((0, 0, 0)) if c.direction.label)
-        phase = sc.magnetic_supercell(_lamno3(), cand, nuclear_group="magnetic").phase
-    else:
-        phase = _child(*REFUSED_FIVE[1][0]).phase
-    assert (phase.parent_cell is None) == named
+def test_operations_the_parent_does_not_have_are_refused_where_the_cell_needs_it(
+        tag, value, tmp_path):
+    """A child whose group has no tabulated type needs its parent (a named child
+    reads with a warning instead: the tests below)."""
+    phase = _child(*REFUSED_FIVE[1][0]).phase
+    assert phase.parent_cell is not None
     path = _edit(_write(phase, tmp_path / "c.cif"), **{tag: value})
     with pytest.raises(ValueError, match="contradict each other") as caught:
         _read(path)
@@ -637,3 +635,132 @@ def test_the_five_are_the_groups_the_table_lacks():
     for case, _, _ in REFUSED_FIVE:
         phase = _child(*case).phase
         assert _closest_type(tuple(phase.symmetry_operations)) is None
+
+
+# ---------------------------------------------------------------------------
+# a parent the file contradicts, where nothing built needs it
+# ---------------------------------------------------------------------------
+
+CONTRADICTED = "CIF_PARENT_CONTRADICTED"
+FULLPROF = "_parent_space_group.name_H-M"
+
+
+def _named_child():
+    """A child whose group has a tabulated type, so no parent is needed to read it."""
+    phase = sc.magnetic_supercell(_lamno3(), _candidates((0, 0, 0))[0],
+                                  nuclear_group="magnetic").phase
+    assert phase.parent_cell is None
+    return phase
+
+
+def _without_parent(path):
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    path.write_text("".join(ln for ln in lines if not ln.startswith("_parent")),
+                    encoding="utf-8")
+    return path
+
+
+def _said(found, code=CONTRADICTED):
+    return [d for d in found if d.code == code]
+
+
+@pytest.mark.parametrize("tag,value", [
+    (SYMBOL, "'P m m m'"),               # lacks the glides the child keeps
+    (TRANSFORM, "'a,a+b,c;0,0,0'"),      # a cell no setting of Pnma has
+])
+def test_a_contradicting_parent_is_dropped_with_a_warning_where_nothing_needs_it(
+        tag, value, tmp_path):
+    """The child's own group sets its cell and nothing downstream uses the
+    parent, so the file reads, as one with no parent items does."""
+    path = _edit(_write(_named_child(), tmp_path / "c.cif"), **{tag: value})
+    back, found = _read(path)
+    (said,) = _said(found)
+    assert said.level == "warning" and said.where == ["phases.0.space_group"]
+    # the symbol, the transform and the child's group are all quoted, and any of the three may be wrong
+    for quoted in (SYMBOL, TRANSFORM, repr(value.strip("'")), repr(back.space_group)):
+        assert quoted in said.message, quoted
+    assert "any of the three" in said.message.lower() and "source" in said.suggestion
+    assert said.suggestion
+    assert "CIF_PARENT_NOT_KEPT" not in {d.code for d in found}
+    without, silent = _read(_without_parent(path))
+    assert back == without and not _said(silent)
+
+
+def test_a_contradicting_parent_is_still_refused_where_the_cell_needs_it(tmp_path):
+    """The positive arm: the same edit on a child whose group is not tabulated."""
+    path = _edit(_write(_child(*REFUSED_FIVE[1][0]).phase, tmp_path / "c.cif"),
+                 **{SYMBOL: "'P m m m'"})
+    with pytest.raises(ValueError, match="contradict each other"):
+        _read(path)
+
+
+def test_two_stated_parents_that_differ_are_dropped_with_a_warning_where_nothing_needs_them(
+        tmp_path):
+    path = _write(_named_child(), tmp_path / "c.cif")
+    path.write_text(path.read_text(encoding="utf-8")
+                    + f"{FULLPROF} 'P m m m'\n", encoding="utf-8")
+    back, found = _read(path)
+    (said,) = _said(found)
+    assert "'P n m a'" in said.message and "'P m m m'" in said.message
+    assert TRANSFORM in said.message and repr(back.space_group) in said.message
+    assert "any of the three" in said.message.lower()
+    assert "CIF_PARENT_NOT_KEPT" not in {d.code for d in found}
+    assert back == _read(_without_parent(path))[0]
+
+
+def test_two_stated_parents_that_differ_are_still_refused_where_the_cell_needs_one(
+        tmp_path):
+    path = _write(_child(*REFUSED_FIVE[1][0]).phase, tmp_path / "c.cif")
+    path.write_text(path.read_text(encoding="utf-8")
+                    + f"{FULLPROF} 'P m m m'\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="names two parent space groups"):
+        _read(path)
+
+
+@pytest.mark.parametrize("needed", [False, True], ids=["tabulated", "not-tabulated"])
+def test_one_group_under_two_spellings_is_one_parent(needed, tmp_path):
+    """``P n m a`` and ``P 21/n 21/m 21/a`` name one group; gemmi cannot read the
+    long symbol, which was taken for a difference.  It is now said to be unread."""
+    phase = _child(*REFUSED_FIVE[1][0]).phase if needed else _named_child()
+    path = _write(phase, tmp_path / "c.cif")
+    plain, _ = _read(path)
+    path.write_text(path.read_text(encoding="utf-8")
+                    + f"{FULLPROF} 'P 21/n 21/m 21/a'\n", encoding="utf-8")
+    back, found = _read(path)
+    assert back == plain
+    assert not _said(found)
+    # gemmi cannot read the long symbol, so it is said to be unread, not different
+    (unread,) = _said(found, "CIF_MAGNETIC_PARENT_TAG_UNDEFINED")
+    assert "'P 21/n 21/m 21/a'" in unread.message and "was not read" in unread.message
+    assert ("CIF_PARENT_NOT_KEPT" in {d.code for d in found}) is not needed
+
+
+def test_a_symbol_that_cannot_be_read_is_said_to_be_unread_and_is_no_difference(tmp_path):
+    path = _write(_named_child(), tmp_path / "c.cif")
+    path.write_text(path.read_text(encoding="utf-8")
+                    + f"{FULLPROF} 'P n m q'\n", encoding="utf-8")
+    back, found = _read(path)
+    assert not _said(found)
+    (said,) = _said(found, "CIF_MAGNETIC_PARENT_TAG_UNDEFINED")
+    assert said.level == "info"
+    assert "'P n m q'" in said.message and "was not read" in said.message
+    assert "'P n m a'" in said.message
+    assert back == _read(_without_parent(path))[0]
+
+
+def test_a_magnetic_file_with_two_differing_parents_is_still_refused(tmp_path):
+    """A magCIF builds its model from the parent, so its refusal stays."""
+    from tests.test_magcif import _IONS, _PARENT_ALT, _parent_tags
+
+    path = _parent_tags(
+        tmp_path, f"{_PARENT_ALT}\n{FULLPROF}  'P 4/m m m'")
+    with pytest.raises(ValueError, match="names two parent space groups"):
+        structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"])
+
+
+def test_the_new_code_has_its_help_and_audit_rows():
+    from rietx import _audit, help as rhelp
+
+    assert CONTRADICTED in rhelp.DIAGNOSTIC_HELP
+    row = next(r for r in _audit.ROWS if r.name == CONTRADICTED)
+    assert row.tier == 1 and row.kind == "code"

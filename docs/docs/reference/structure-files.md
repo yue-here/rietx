@@ -372,8 +372,12 @@ Reading such a file has two outcomes.
   Without both parent items the file is refused, naming the one missing.
 - Where the group has a tabulated type, the phase comes back with its own six cell parameters, and [`CIF_PARENT_NOT_KEPT`](diagnostics-structures.md#cif_parent_not_kept) names the parent it was read without.
 
-A file whose operations are not operations of the parent it names, on any axes that parent's type is tabulated on, is refused, naming the symbol and the transform.
-`Structure.to_cif` refuses to write one.
+A file whose operations are not operations of the parent it names, on any axes that parent's type is tabulated on, is refused where the child's group has no tabulated type, since the parent is what gives the cell its constraints.
+Where the group has a tabulated type nothing built uses the parent, so the file is read without it and [`CIF_PARENT_CONTRADICTED`](diagnostics-structures.md#cif_parent_contradicted) (a warning) quotes the symbol, the transform and the child's group.
+Any of the three may be the wrong one, so check the space group against the source before using the structure.
+The same holds for a file that gives its parent under both spellings of the tag (`_parent_space_group.name_H-M_alt` and `.name_H-M`) with different symbols.
+Two symbols differ only if both can be read and name different groups: one that cannot be read, such as `P 21/n 21/m 21/a`, is named as unread and is no difference.
+A magnetic file with two different parent symbols is refused as before, and `Structure.to_cif` refuses to write a parent the phase's operations contradict.
 
 ## Magnetic phases in a TOPAS input file
 

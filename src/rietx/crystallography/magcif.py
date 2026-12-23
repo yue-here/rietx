@@ -1157,18 +1157,28 @@ def refuse_a_magnetic_supercell(block, text: str, path: str) -> None:
 PARENT_HM_UNDEFINED = "_parent_space_group.name_H-M"
 
 
-def _same_symbol(one: str, two: str) -> bool:
-    """Whether two H-M symbols name one setting: the same text up to spacing,
-    or one gemmi entry, looked up as :func:`resolve_nuclear_symmetry` does."""
+def _setting_of(symbol: str) -> str | None:
+    """The Hall symbol of the gemmi entry a symbol names, looked up as
+    :func:`resolve_nuclear_symmetry` does, or ``None`` where gemmi cannot read
+    it (it reads no long symbol such as ``P 21/n 21/m 21/a``)."""
     from .symmetry import get_spacegroup
 
+    try:
+        return get_spacegroup(symbol.replace("_", "")).hall
+    except ValueError:
+        return None
+
+
+def _same_symbol(one: str, two: str) -> bool | None:
+    """Whether two H-M symbols name one setting: the same text up to spacing,
+    or one gemmi entry.  ``None`` where either cannot be read, which is no
+    difference: the caller says which one was not read."""
     if "".join(one.split()) == "".join(two.split()):
         return True
-    try:
-        return (get_spacegroup(one.replace("_", "")).hall
-                == get_spacegroup(two.replace("_", "")).hall)
-    except ValueError:
-        return False
+    first, second = _setting_of(one), _setting_of(two)
+    if first is None or second is None:
+        return None
+    return first == second
 
 
 def parent_space_group(block, path: str, *,
@@ -1187,7 +1197,10 @@ def parent_space_group(block, path: str, *,
     absent that tag is read and ``CIF_MAGNETIC_PARENT_TAG_UNDEFINED`` (info)
     names it.  Where both are present and name different settings the file
     contradicts itself, and the reader cannot tell which is wrong, so it
-    raises :class:`MagCifError` quoting both.
+    raises :class:`MagCifError` quoting both.  Two symbols differ only if both
+    can be read: one gemmi cannot read (a long symbol such as
+    ``P 21/n 21/m 21/a``) is named as unread, the other is used, and the file
+    is not refused.
     """
     stated = _value(block, "_parent_space_group.name_H-M_alt")
     other = _value(block, PARENT_HM_UNDEFINED)
@@ -1207,13 +1220,30 @@ def parent_space_group(block, path: str, *,
                          f"it was read as _parent_space_group.name_H-M_alt, "
                          f"the item that tag can only mean.")))
         return other
-    if not _same_symbol(stated, other):
+    same = _same_symbol(stated, other)
+    if same is False:
         raise MagCifError(
             f"{path} names two parent space groups: "
             f"_parent_space_group.name_H-M_alt {stated!r} and "
             f"{PARENT_HM_UNDEFINED} {other!r}. The file contradicts itself and "
             f"the reader cannot tell which is wrong; remove the one that does "
             f"not describe the structure.")
+    if same is None:
+        # two symbols differ only where both can be read: the one that cannot is
+        # said to be unread, and the other is used
+        other_unread = _setting_of(other) is None
+        tag, symbol, kept = ((PARENT_HM_UNDEFINED, other, stated) if other_unread
+                             else ("_parent_space_group.name_H-M_alt", stated, other))
+        if diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="info", code="CIF_MAGNETIC_PARENT_TAG_UNDEFINED",
+                where=["phases.0.space_group"],
+                message=(f"{path} names its parent space group twice, "
+                         f"_parent_space_group.name_H-M_alt {stated!r} and "
+                         f"{PARENT_HM_UNDEFINED} {other!r}. The symbol under "
+                         f"{tag}, {symbol!r}, was not read, so the two are not "
+                         f"taken to differ; {kept!r} was used.")))
+        return kept
     return stated
 
 

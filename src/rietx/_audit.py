@@ -1027,7 +1027,10 @@ ROWS: tuple[Row, ...] = (
                   "under _parent_space_group.name_H-M, which cif_mag.dic 0.9.9 does not "
                   "define, with or without an alias, and which can mean only "
                   "_parent_space_group.name_H-M_alt; the two tags naming different settings "
-                  "is refused (MagCifError), never chosen between (issue #1063, item 2)"),
+                  "is refused (MagCifError), never chosen between (issue #1063, item 2); "
+                  "two symbols differ only if both can be read, so one gemmi cannot read "
+                  "(the long form P 21/n 21/m 21/a) is said to be unread and the other is "
+                  "used"),
         response="info",
         responds=("note that the parent symbol came from a tag no dictionary defines; the "
                   "phase is the one the _alt tag would have built")),
@@ -1076,6 +1079,24 @@ ROWS: tuple[Row, ...] = (
         response="info",
         responds=("read the phase as the child alone; restate it with displacive_statement "
                   "to refine the parent's cell or the mode amplitudes")),
+    Row("CIF_PARENT_CONTRADICTED", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic and a record: a nuclear file states a parent, "
+                  "_parent_space_group.name_H-M_alt with .child_transform_Pp_abc, that the "
+                  "file's own operations are not a child of at any origin or on any axes its "
+                  "type is tabulated on (a group-membership test, computed), or two parent "
+                  "symbols that both read and name different groups; the child's group has a "
+                  "tabulated type, so its own cell constraints hold and nothing built uses the "
+                  "parent. The parent is dropped and every side is quoted, as the magCIF "
+                  "reader drops a parent item its operators contradict (magcif.IGNORED_TAGS) "
+                  "and warns on a site multiplicity that disagrees. The dissenter is a user "
+                  "whose file's space group was edited by hand: the parent was the only thing "
+                  "that showed it, so the message says any of the symbol, the transform and "
+                  "the child's group may be wrong. A child whose group is not tabulated, a "
+                  "magnetic file and writing are refused as before (tests/test_cif_parent.py)"),
+        response="warning",
+        responds=("hold back the cell and the coordinates until the space group, the "
+                  "parent's symbol and the transform are checked against the source of the "
+                  "structure; the phase was read in its own group")),
     Row("CIF_SITE_LISTED_TWICE", "code", tier=1, ambiguity=1,
         evidence=('read the raise site at cif.py:465-535 (_drop_listed_twice) and its pair '
                   'finder cif.py:414-440: fires when a listed site of the same species lies '
@@ -10726,6 +10747,10 @@ ROWS: tuple[Row, ...] = (
     Row("CIF_MAGNETIC_SYMMFORM.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: on disagreement only, asks that the operator loop and the '
                   'symmform be checked against each other; ranks neither (magcif.py:2036-2038)')),
+    Row("CIF_PARENT_CONTRADICTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the three statements to check against the source, "
+                  "the space group, the parent's symbol and the transform, and picks none "
+                  "as the wrong one")),
     Row("CIF_PARENT_NOT_KEPT.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the verb that states the child against its parent, what "
                   "it needs, and the JSON export for a file rietx wrote; recommends neither "

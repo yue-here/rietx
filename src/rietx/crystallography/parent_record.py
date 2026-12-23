@@ -145,7 +145,9 @@ class StatedParent:
     item is absent.  ``setting`` is the parent group in the setting the file's
     operations belong to and ``basis``/``origin`` the exact (P, p); all three
     are ``None`` where the file does not settle them, and ``unread`` then says
-    what is missing, could not be read or does not fit.
+    what is missing, could not be read or does not fit.  ``dropped`` is a
+    parent the file's operations contradict, or two that differ, where nothing
+    built needs one (:func:`stated_parent`): it is not used and was reported.
     """
 
     symbol: str | None
@@ -154,22 +156,76 @@ class StatedParent:
     basis: tuple[tuple[Fraction, ...], ...] | None = None
     origin: tuple[Fraction, ...] | None = None
     unread: str | None = None
+    dropped: bool = False
 
 
-def stated_parent(block, sg, path: str, diagnostics=None) -> StatedParent | None:
+def stated_parent(block, sg, path: str, diagnostics=None, *,
+                  needed: bool = True) -> StatedParent | None:
     """The parent a nuclear block states, or ``None`` where it states none.
 
     The symbol is read as a magCIF's is
     (:func:`~rietx.crystallography.magcif.parent_space_group`), FullProf's
     spelling of the tag included; :func:`match_parent` checks it.
-    """
-    from .magcif import _value, parent_space_group
 
-    symbol = parent_space_group(block, path, diagnostics=diagnostics)
+    ``needed`` is whether the parent is what gives the cell its constraints,
+    the case of a child whose group has no tabulated type in the file's axes.
+    Where it is, a parent the operations contradict, or two that differ, are
+    refused: the model would be built from one of them.  Where it is not,
+    nothing built uses the parent, so the file is read without it and
+    ``CIF_PARENT_CONTRADICTED`` (warning) quotes the symbol, the transform and
+    the child's group, any of which may be the wrong one.  The refusal on
+    writing (:func:`parent_items`) is unchanged.
+    """
+    from .magcif import PARENT_HM_UNDEFINED, MagCifError, _value, parent_space_group
+
     transform = _value(block, CHILD_TRANSFORM_TAG)
+    try:
+        symbol = parent_space_group(block, path, diagnostics=diagnostics)
+    except MagCifError:
+        if needed:
+            raise
+        symbols = [(tag, _value(block, tag))
+                   for tag in (PARENT_SYMBOL_TAG, PARENT_HM_UNDEFINED)]
+        return _dropped(
+            f"states two parent space groups that name different groups, "
+            f"{' and '.join(f'{tag} {value!r}' for tag, value in symbols)}, "
+            f"beside {CHILD_TRANSFORM_TAG} {transform!r}",
+            symbols[0][1], transform, sg, path, diagnostics)
     if symbol is None and transform is None:
         return None
-    return match_parent(symbol, transform, sg, path)
+    try:
+        return match_parent(symbol, transform, sg, path)
+    except ValueError:
+        if needed:
+            raise
+        return _dropped(
+            f"states a parent its own operations contradict: carried into the "
+            f"parent's cell by {CHILD_TRANSFORM_TAG} {transform!r}, the operations "
+            f"and cell translations of {sg.xhm()!r} are not all operations of "
+            f"{PARENT_SYMBOL_TAG} {symbol!r}, at any origin or on any axes its type "
+            f"is tabulated on",
+            symbol, transform, sg, path, diagnostics)
+
+
+def _dropped(what: str, symbol, transform, sg, path: str, diagnostics
+             ) -> StatedParent:
+    """The parent a file states and contradicts, dropped and said."""
+    from ..schemas.common import Diagnostic
+
+    if diagnostics is not None:
+        diagnostics.append(Diagnostic(
+            level="warning", code="CIF_PARENT_CONTRADICTED",
+            where=["phases.0.space_group"],
+            message=(f"{path} {what}. Any of the three may be the wrong one: the "
+                     f"parent's symbol, the transform, or the child's space group "
+                     f"{sg.xhm()!r}. The phase was read without the parent, in its "
+                     f"own group, which gives its cell its constraints, so a wrong "
+                     f"space group is the one error here that no parent would have "
+                     f"caught."),
+            suggestion=("Check the space group, the parent's symbol and the "
+                        "transform against the source of the structure before "
+                        "using it, and correct or remove the parent's two items.")))
+    return StatedParent(symbol, transform, dropped=True)
 
 
 def match_parent(symbol: str | None, transform: str | None, sg, source: str

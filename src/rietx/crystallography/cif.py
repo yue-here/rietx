@@ -1087,13 +1087,18 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
 
     **A nuclear file that states a parent** (``_parent_space_group.name_H-M_alt``
     with ``.child_transform_Pp_abc``, what :meth:`Structure.to_cif` writes for a
-    displacive child) is held to it: operations that are not the parent's under
-    that transform are refused, naming both.  Where the group has no tabulated
+    displacive child) is read against it.  Where the group has no tabulated
     type in the file's axes the parent gives the cell its constraints and comes
     back as ``Phase.parent_cell``
     (:func:`~rietx.crystallography.parent_record.parent_cell_from_file`), and
-    without it such a file is refused.  Elsewhere the phase keeps its own cell
-    and ``CIF_PARENT_NOT_KEPT`` (info) names what was not kept.
+    there operations that are not the parent's under that transform, or two
+    parents that differ, are refused, naming both, and so is a file without it.
+    Elsewhere the phase keeps its own cell and nothing built uses the parent:
+    ``CIF_PARENT_NOT_KEPT`` (info) names what was not kept, and a parent the
+    operations contradict, or two that differ, is dropped with
+    ``CIF_PARENT_CONTRADICTED`` (warning), which says that the symbol, the
+    transform or the child's group may be the wrong one.  A magCIF's parent is
+    refused as before.
 
     **A magCIF** — a file carrying ``_space_group_symop_magn_operation.xyz``
     and an ``_atom_site_moment`` loop, which is what MAGNDATA, ISODISTORT and
@@ -1272,7 +1277,12 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
 
     # a magCIF's parent is magcif's to read; a nuclear file that states one is
     # held to its own operations before anything is built from them
-    parent = (parent_record.stated_parent(source, sg, path, diagnostics)
+    # (a child whose group has no tabulated type in these axes needs it: the
+    # parent gives its cell its constraints; any other child is read without it)
+    parent_needed = (block is None and isinstance(sg, OperatorGroup)
+                     and _closest_type(sg.xyz) is None)
+    parent = (parent_record.stated_parent(source, sg, path, diagnostics,
+                                          needed=parent_needed)
               if block is None else None)
 
     cell = small.cell
@@ -1348,7 +1358,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
 
     angles = {"alpha": cell.alpha, "beta": cell.beta, "gamma": cell.gamma}
     parent_cell = None
-    if block is None and isinstance(sg, OperatorGroup) and _closest_type(sg.xyz) is None:
+    if parent_needed:
         # no tabulated type in these axes, so the table has no angles to fix or
         # lengths to tie: the parent the file states carries the constraints
         parent_cell, tied = _cell_through_the_parent(
@@ -1359,7 +1369,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         tied = _correct_cell_ties(
             sg, {"a": cell.a, "b": cell.b, "c": cell.c, **angles},
             _printed_cell_tokens(source), path, diagnostics)
-        if parent is not None and diagnostics is not None:
+        if parent is not None and not parent.dropped and diagnostics is not None:
             diagnostics.append(_parent_not_kept(parent, sg, path))
     lengths = {name: tied[name] for name in ("a", "b", "c")}
     angles = {name: tied[name] for name in ("alpha", "beta", "gamma")}
