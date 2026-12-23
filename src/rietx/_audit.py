@@ -2712,6 +2712,26 @@ ROWS: tuple[Row, ...] = (
                   "fires exactly when such reflections exist; the ridge's floor "
                   "(model.forward.PAWLEY_OFF_DATA_SCALE_FLOOR, tier 3) shapes the ridge and "
                   "decides nothing here")),
+    Row("PAWLEY_OFF_DATA_UNDETERMINED", "code", tier=3, ambiguity=1,
+        evidence=("statistic: esd over value of a time-of-flight bank's Pawley intensity whose "
+                  "peak is centred outside the fitted flight times; threshold: the overlap "
+                  "groups' PAWLEY_UNRESOLVED_REL (0.3), read and not copied; action: the value "
+                  "is left out of ReflectionState and not carried to the next stage.  Planted "
+                  "lines, synthetic bank (#1982): 576 cells over distance past the edge "
+                  "(0.02-3 FWHM), both ends, spectrum flat, rising and falling 100x, two "
+                  "widths, height 0.05-5x the other lines, one and two stages.  Noise-free, "
+                  "every line in the list comes back within 1 esd.  With counting noise, 1440 "
+                  "cells, a third with Gaussian peaks: 5 of 964 reported lines over 3 esd, "
+                  "worst 3.3; 20 cells hold a line over 10x the tallest channel (up to 2400x) "
+                  "and the code names every one.  Synthetic only"),
+        grounds=("An intensity its data do not fix is unmeasured, so it is None rather than a "
+                 "number that reads as an answer.  Dissenter: a refiner who wants the value "
+                 "with its large esd, as a scan's ridge gives it.  The scan's ridge was tried "
+                 "on a bank in four forms, and each held some planted line off its value "
+                 "while the fit said converged"),
+        response="info",
+        responds=("Leave the named reflections out of any intensity list, and widen the fitted "
+                  "range if one is needed")),
     Row("PAWLEY_OVERLAP_UNRESOLVED", "code"),
     Row("PEAK_ASYMMETRY_UNMODELLED", "code"),
     Row("PEAK_AXIAL_TAIL", "code"),
@@ -10849,6 +10869,8 @@ ROWS: tuple[Row, ...] = (
                   "reflection lies there; the exclusion is the caller's to make "
                   '(readers.py:268-273)')),
     Row("PAWLEY_OFF_DATA_RIDGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence="arithmetic: the one input that measures them, a wider fitted range"),
+    Row("PAWLEY_OFF_DATA_UNDETERMINED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: the one input that measures them, a wider fitted range"),
     Row("PAWLEY_OVERLAP_UNRESOLVED.suggestion", "suggestion", value=1),
     Row("PEAK_ASYMMETRY_UNMODELLED.suggestion", "suggestion", value=1),

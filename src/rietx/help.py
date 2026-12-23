@@ -4753,6 +4753,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "intensities. Widen the fitted range if you need them."
         ),
     ),
+    "PAWLEY_OFF_DATA_UNDETERMINED": HelpEntry(
+        title="Pawley intensities the data do not determine",
+        description=(
+            "Some reflections of a time-of-flight bank lie outside the fitted flight "
+            "times, and too little of each peak reaches the data to fix its intensity: "
+            "the esd is over 30 % of the value, or there is none. No restraint holds "
+            "such an intensity on a bank, so its value means nothing. It is left out of "
+            "the reflection list and is not carried into the next stage. A reflection "
+            "outside the range that the data do determine is reported as any other. "
+            "Widen the fitted range if you need the named ones."
+        ),
+    ),
     "PAWLEY_OVERLAP_UNRESOLVED": HelpEntry(
         title="Overlapping Pawley reflections cannot be split",
         description=(

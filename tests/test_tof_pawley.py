@@ -381,7 +381,13 @@ def test_intensities_survive_the_history_and_carry_on(pawley_fit, data):
     node = ref.history.nodes[ref.history.head]
     (state,) = node.state.reflections
     assert state.kind == "pawley_refined" and len(state.stderr) == len(state.hkl)
-    np.testing.assert_array_equal(state.intensity, ref._model.phases[0].hkl_intensity)
+    phase = ref._model.phases[0]
+    kept = dict(zip(map(tuple, phase.reflections.hkl.tolist()), phase.hkl_intensity, strict=True))
+    np.testing.assert_array_equal(state.intensity, [kept[tuple(h)] for h in state.hkl])
+    # only lines off the data are ever left out, and these are the ones named
+    out = set(kept) - {tuple(h) for h in state.hkl}
+    off = {tuple(h) for h in phase.reflections.hkl[phase.off_data].tolist()}
+    assert out <= off and bool(out) == bool(withheld(result))
     again = ref.fork() if hasattr(ref, "fork") else ref
     again.checkout(ref.history.head)
     more = again.run_stage(data, rx.Stage("cell", SHAPE[:2]), mode="pawley",
@@ -392,7 +398,8 @@ def test_intensities_survive_the_history_and_carry_on(pawley_fit, data):
 def test_the_overlaps_and_the_edge_are_reported(pawley_fit):
     _ref, result = pawley_fit
     codes = {d.code for d in result.diagnostics}
-    assert {"PAWLEY_OVERLAP_UNRESOLVED", "PAWLEY_OFF_DATA_RIDGED"} <= codes
+    assert "PAWLEY_OVERLAP_UNRESOLVED" in codes
+    assert "PAWLEY_OFF_DATA_RIDGED" not in codes       # a bank has no ridge
     assert result.phase_agreement == [] and not result.qpa
 
 
@@ -461,51 +468,146 @@ def test_a_spectrum_freed_before_a_pawley_stage_is_held_for_that_stage(data):
         assert row.stderr and abs(row.value - SPECTRUM[1]) < 4.0 * row.stderr
 
 
-def test_a_line_just_past_the_data_is_not_ridged_away_in_a_first_stage(truth):
-    """(1 1 1), the strongest near the cut, centred 15 µs past the last channel
-    with half its peak on the data.  The ridge's width was read off the flat
-    start, a count where a bank's intensity is an area in µs, so one stage
-    ended at a twentieth of it with χ² 24 and said converged."""
-    model, _t, values = compiled(perovskite(), bank(), pattern(truth[0]))
-    k = [tuple(h) for h in model.phases[0].reflections.hkl.tolist()].index((1, 1, 1))
-    cut = float(model.pawley_peaks(0, values)[0][k]) - 15.0
-    ref = rx.Refinement(perovskite(), bank(), history=False)
-    result = ref.run_stage(pattern(truth[0]), rx.Stage("bkg", ["instrument.background.c*"]),
-                           mode="pawley", two_theta_limits=(11000.0, cut), telemetry=False)
-    cp = ref._model.phases[0]
-    k = [tuple(h) for h in cp.reflections.hkl.tolist()].index((1, 1, 1))
-    assert cp.off_data[k]
-    assert cp.hkl_intensity[k] == pytest.approx(truth[1][1, 1, 1], rel=0.03)
-    assert result.statistics.chi2 < 0.05
+# ----------------------------------------------------------------------
+# a line past the end of the data
+# ----------------------------------------------------------------------
+EDGE = np.exp(np.arange(np.log(11000.0), np.log(56000.0), 1e-3))
+PLANTED = {"high": (1, 1, 1), "low": (2, 0, 0)}
+BKG = rx.Stage("bkg", ["instrument.background.c*"])
 
 
-def test_a_ridge_stays_as_wide_as_the_data_can_show():
-    """A Maxwellian spectrum eightyfold weaker at one end.  A ridge as wide as
-    the largest area anywhere times the tallest count anywhere let lines well
-    past the cut come back hundreds of times too strong."""
-    ins = bank()
-    ins.source.incident_spectrum = IncidentSpectrum(
-        itype=2, coefficients=[P(value=v) for v in [1e-3, 3e7, 2500.0] + [0.0] * 8])
-    s = perovskite()
-    model, _t, values = compiled(s, ins, pattern(np.ones(len(GRID))))
-    spectrum = model.incident_spectrum(values)
-    assert spectrum.max() / spectrum.min() > 50.0
-    s.phases[0].scale.value *= 2000.0 / np.max(model.bragg_component(values))
-    model, _t, values = compiled(s, ins, pattern(np.ones(len(GRID))))
-    noisy = pattern(np.random.default_rng(3).poisson(model.evaluate(values)))
-    (peaks,) = model.phase_peaks(0, values)
+def edge_cell(end, shape, height, past, seed=None):
+    """One planted line centred ``past`` FWHM beyond one end of the data,
+    ``height`` times as tall as every line on them, on a simple cubic bank.
+
+    Returns the fitted refinement, its pattern, the window, the added χ² (the
+    noise-free truth's is zero), the line's planted intensity and its esd at
+    unit χ²."""
+    gam1, strain = (0.0, 0.0) if shape == "gaussian" else (2.0, 0.12)
+    s = rx.Structure(phases=[rx.Phase(
+        name="T", space_group="P m -3 m",
+        cell=rx.Cell(a=P(value=4.05), b=P(value=4.05), c=P(value=4.05), alpha=P(value=90.0),
+                     beta=P(value=90.0), gamma=P(value=90.0)),
+        scale=P(value=1.0, min=0.0), lor_strain=P(value=strain, min=0.0),
+        atoms=[rx.Atom(label="Fe", species="Fe", x=P(value=0.0), y=P(value=0.0),
+                       z=P(value=0.0), biso=P(value=0.5))])])
+    ins = bank((60.0, -5.0, 0.0), spectrum=False, gam1=gam1)
+
+    def channels(y, sigma):
+        return PatternData(intensity_basis="counts", tof=EDGE.tolist(),
+                           intensity=np.asarray(y, dtype=float).tolist(),
+                           sigma=sigma.tolist())
+
+    one = np.ones(len(EDGE))
+    model, _t, values = compiled(s, ins, channels(one, one), mode="pawley")
+    pos, fwhm, _on = model.pawley_peaks(0, values)
     hkl = [tuple(h) for h in model.phases[0].reflections.hkl.tolist()]
-    want = dict(zip(hkl, map(float, peaks[5])))
-    cut = float(peaks[0][hkl.index((1, 1, 1))]) - 15.0
-    ref = rx.Refinement(s, ins, history=False)
-    for _ in range(2):
-        ref.run_stage(noisy, rx.Stage("bkg", ["instrument.background.c*"]),
-                      mode="pawley", two_theta_limits=(11000.0, cut), telemetry=False)
-        cp = ref._model.phases[0]
-        found = {tuple(h): float(i) for h, i, off in
-                 zip(cp.reflections.hkl.tolist(), cp.hkl_intensity, cp.off_data) if off}
-        assert found.pop((1, 1, 1)) == pytest.approx(want[1, 1, 1], rel=0.1)
-        assert found and max(found.values()) < 3.0 * max(want.values())
+    k, n = hkl.index(PLANTED[end]), len(hkl)
+    factor, top = model.channel_factor(values), np.zeros(n)
+    for _il, q, a, b, omega, *_ in model.derivative_bases(
+            values, [np.ones(n)], profile_derivs=False).entries[0]:
+        top[q] = np.max(omega * factor[a:b])
+    tall = np.full(n, 1000.0)
+    tall[(pos < EDGE[0]) | (pos > EDGE[-1])] = 0.0
+    tall[k] *= height
+    y = np.asarray(model.evaluate(values, [tall / top]))
+    sigma = np.sqrt(np.maximum(y, 1.0))
+    if seed is not None:
+        y = np.random.default_rng(seed).poisson(y)
+    data = channels(y, sigma)
+    lim = ((EDGE[0], pos[k] - past * fwhm[k]) if end == "high"
+           else (pos[k] + past * fwhm[k], EDGE[-1]))
+    ref = rx.Refinement(s, ins)
+    result = ref.run_stage(data, BKG, mode="pawley", two_theta_limits=lim, telemetry=False)
+    model = ref._model
+    chi2 = float(np.sum(((model.y_obs - result.y_calc) / model.sigma) ** 2))
+    table = ParameterTable(ref.structure, ref.instrument)
+    table.set_vary(["*"], False)
+    table.set_vary(BKG.turn_on, True)
+    J = _make_jacobian(model, table)(np.concatenate([table.x0(), model.pawley_x0()]))
+    size = np.where(np.linalg.norm(J, axis=0) > 0, np.linalg.norm(J, axis=0), 1.0)
+    cov = np.linalg.pinv((J / size).T @ (J / size), rcond=1e-14)
+    at = [tuple(h) for h in model.phases[0].reflections.hkl.tolist()].index(PLANTED[end])
+    c = len(table.free_paths) + int(model.pawley.refl_col[at])
+    return ref, data, lim, chi2, (tall / top)[k], float(np.sqrt(cov[c, c]) / size[c])
+
+
+def withheld(result):
+    return {w for d in result.diagnostics if d.code == "PAWLEY_OFF_DATA_UNDETERMINED"
+            for w in d.where}
+
+
+@pytest.mark.parametrize("shape", ["gaussian", "lorentzian"])
+@pytest.mark.parametrize("end", ["high", "low"])
+def test_a_line_past_the_data_is_right_or_not_reported(end, shape):
+    """Distance past the edge, by height, at both ends, for both line shapes.
+
+    The compact form of the sweep the design was judged on (#1982: 576 cells
+    noise-free and 1 440 with counting noise, over spectra rising and falling
+    100×, two widths and one- and two-stage plans too).  A scan's ridge, in four
+    forms, returned a line at down to a hundredth of its planted intensity here
+    with the fit converged; so did leaving such lines out, by 3e4 in χ².  The
+    bar is the sweep's: no misfit added, and the line within its esd or named
+    as not determined.
+    """
+    for height in (0.05, 1.0, 5.0):
+        for past in (0.02, 0.6, 1.2):
+            ref, _d, _lim, chi2, want, esd = edge_cell(end, shape, height, past)
+            assert ref.result_.status == "converged"
+            assert chi2 < 1.0, (height, past)
+            h = PLANTED[end]
+            row = {tuple(q): x for q, x in zip(
+                *(getattr(ref.history.nodes[ref.history.head].state.reflections[0], f)
+                  for f in ("hkl", "intensity")), strict=True)}.get(h)
+            named = any("".join(map(str, h)) in w.replace(", ", "")
+                        for w in withheld(ref.result_))
+            assert named == (row is None), (height, past)
+            assert named or abs(row - want) < esd, (height, past)
+
+
+def test_a_runaway_past_the_data_is_withheld_everywhere():
+    """A small Gaussian line two widths out, with counting noise: nothing of it
+    reaches the data, so its free intensity ran to thousands of times the
+    tallest channel.  It is named, not listed, not carried and not drawn, and
+    the lines on the data stay within their esds."""
+    ref, data, lim, _chi2, _want, _esd = edge_cell("high", "gaussian", 0.05, 2.0, seed=1)
+    model, h = ref._model, PLANTED["high"]
+    at = [tuple(q) for q in model.phases[0].reflections.hkl.tolist()].index(h)
+    ran_to = model.phases[0].hkl_intensity[at]
+    assert ran_to > 100.0 * max(model.phases[0].hkl_intensity[~model.phases[0].off_data])
+    assert any("1, 1, 1" in w for w in withheld(ref.result_))
+    (state,) = ref.history.nodes[ref.history.head].state.reflections
+    assert h not in {tuple(q) for q in state.hkl}
+    assert len(state.hkl) == len(state.intensity) == len(state.stderr)
+    # drawn as nothing where a model is only evaluated
+    wide = data.model_copy()
+    y = np.asarray(ref.predict(wide))
+    assert np.max(y) < 3.0 * np.max(data.intensity)
+    # the next stage is a fresh start's
+    again = rx.Refinement(ref.structure.model_copy(deep=True),
+                          ref.instrument.model_copy(deep=True), history=False)
+    stage = rx.Stage("cell", ["phases.*.cell.a"])
+    a = ref.run_stage(data, stage, mode="pawley", two_theta_limits=lim, telemetry=False)
+    b = again.run_stage(data, stage, mode="pawley", two_theta_limits=lim, telemetry=False)
+    # the sums, since the reduced value also counts the first stage's background terms
+    total = [float(np.sum(((q._model.y_obs - f.y_calc) / q._model.sigma) ** 2))
+             for q, f in ((ref, a), (again, b))]
+    assert total[0] == pytest.approx(total[1], abs=0.05)
+    row = a.parameter("phases.0.cell.a")
+    assert abs(row.value - 4.05) < 4.0 * row.stderr
+
+
+def test_a_fit_does_not_read_the_scale_of_the_spectrum(data):
+    """A spectrum's scale is arbitrary, so a millionth of it asks for
+    intensities a million times larger and the same fit."""
+    fits = []
+    for k in (1.0, 1e-6, 1e6):
+        ins = bank((40.0, 0.0, 0.0, 0.0))
+        for q in (0, 1, 3):
+            ins.source.incident_spectrum.coefficients[q].value *= k
+        ref = rx.Refinement(perovskite(A * 1.0005, C * 0.9995, 0.06), ins, history=False)
+        fits.append(ref.fit(data, plan=PLAN, mode="pawley", telemetry=False).statistics.chi2)
+    assert fits[1:] == pytest.approx([fits[0]] * 2, rel=1e-7)
 
 
 def test_the_overlap_walk_sorts_a_turned_over_calibration():

@@ -231,6 +231,9 @@ plan = rx.RefinementPlan(stages=[
 An intensity is the area of the peak before the incident spectrum and the channel width multiply it, so it compares with a Rietveld fit's scale·m·|F|²·d⁴·sin θ, absorption and extinction included.
 The intensities, their esds and the merged groups are on the history node, in `RefinementState.reflections`.
 
+A reflection centred outside the fitted flight times is fitted on the part of its peak that reaches the data.
+Where that part does not fix the intensity, the reflection is left out of the list and [`PAWLEY_OFF_DATA_UNDETERMINED`](diagnostics-refinement.md#pawley_off_data_undetermined) names it.
+
 Two cautions follow from the free intensities.
 Where the lines leave no gap between them, usually at short d, nothing separates the background from the intensities: draw `RefinementResult.y_background` and raise the lower limit if it dives below the data.
 A minor phase whose cell is close to another's can settle on a false cell, so start from a Rietveld answer and hold it with `Refinement.hold`.
