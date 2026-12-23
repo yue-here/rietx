@@ -312,11 +312,11 @@ of that morning, which refuses a CIF whose cell length is `?` or `.` (PR #2240, 
 lead), stands for an item symmetry leaves free. The standing entry is in `docs/rulings.md`. An
 earlier build of this PR refused every missing item.
 
-**One answer is open, and the merge does not wait for it.** *Mike, on #1075: does a magCIF fill too?* It
+**One answer is open, and the merge does not wait for it.** *Mike, on #2474: does a magCIF fill too?* It
 is refused, naming the tag, since a magnetic reader's behaviour is his. An absent item and a null one
 are both refused, the null as #2240 left it. The parent group and the magnetic operators can give
-different answers, so filling needs him to say which one supplies the value. The question is drafted
-and not posted.
+different answers, so filling needs him to say which one supplies the value. The question was posted
+there on 2026-12-23.
 
 *How the space group is settled.* `_fill_cell` in `crystallography/cif.py` runs before gemmi resolves
 the group, because gemmi reads a bare R symbol's axes off the cell. It takes every statement the file

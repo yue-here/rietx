@@ -106,7 +106,7 @@ def test_a_cell_item_symmetry_gives_is_filled_and_said(tmp_path, symbol, cell,
             diagnostic.message.split("gives ")[1])
     group = filled.phases[0].space_group
     # the value does not depend on the origin, so the message claims none
-    assert repr(group.removesuffix(":2")) in diagnostic.message
+    assert repr(group.removesuffix(":1").removesuffix(":2")) in diagnostic.message
 
 
 @pytest.mark.parametrize("null", ["?", "."])

@@ -40,9 +40,8 @@ An area becomes a trigger after two of his reversals in it, or when he says so.
   affordances and layout, in the GUI, the manual and rietx.org. In the GUI rebuild he reviews
   whole screens beside the prototype at a review point. Small values are settled under
   `gui/STYLE.md` and the prototype and listed as settled, since he called single-value
-  questions "litigating every small change to the old gui". Plot colours and mark styles in
-  a GUI step were reversed twice (WP-2218, WP-2240) and GUI table layout once (WP-2240).
-  Those are always brought, drawn in the step's real context. Source:
+  questions "litigating every small change to the old gui". Plot colours, mark styles
+  and GUI table layout are always brought, drawn in the step's real context. Source:
   [WP-2214](wp/2214-the-gui-rebuild-plan-and-inventory.md),
   [WP-2218](wp/2218-hand-fitting-and-the-other-graphs.md),
   [WP-2240](wp/2240-the-peaks-and-indexing-workflow.md).
@@ -79,13 +78,10 @@ An area becomes a trigger after two of his reversals in it, or when he says so.
   distortion modes, time of flight, and indexing can go to him". His general triggers still
   apply: Claude's reading. (recorded here)
 - **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
-  names isn't really a rule, it just felt weird there." A wording note applies where it was
-  given. Widening one is reading into his words a meaning they do not state, which his own
-  instructions already send to him. A reported defect is different: its siblings are found
-  and fixed. A second reversal in the same area came on 2026-12-02: sessions had widened
-  his API-naming delegation (§ Delegations) to every name, and he kept it to the names it
-  was given for. So a ruling of his applies to the case it was given for, and widening one
-  goes to him. Source: [WP-2227](wp/2227-the-gui-shows-how-a-refine-ran.md),
+  names isn't really a rule, it just felt weird there." A ruling of his applies to the case it
+  was given for, and widening one goes to him. On 2026-12-02 he reversed a second one: sessions
+  had widened his API-naming delegation (§ Delegations) to every name. A reported defect is
+  different: its siblings are found and fixed. Source: [WP-2227](wp/2227-the-gui-shows-how-a-refine-ran.md),
   [WP-2238](wp/2238-the-decision-funnel.md).
 
 ## Delegations
@@ -96,8 +92,7 @@ Claude, and listed under **Settled for you**.
 - **2026-11-23, Yue.** The names of the series declarations and the rest of the joint call,
   judged by Rules 4 and 5, with no weight on how many names a rename touches ("you make the
   calls"). On 2026-12-02 he confirmed it covers only these names. Any other public API name
-  with no standard term goes to him, under his own trigger for names on the main user
-  surface. Source: [WP-2300](wp/2300-a-series-declares-each-parameter.md),
+  with no standard term goes to him. Source: [WP-2300](wp/2300-a-series-declares-each-parameter.md),
   [WP-2305](wp/2305-the-joint-call-speaks-of-patterns.md).
 - **2026-12-12, Yue.** Calls that concern Le Bail alone: "Your call on all le bail stuff". It is
   deprioritised and stays supported. Removing it is his. (recorded here)
@@ -218,8 +213,6 @@ Claude, and listed under **Settled for you**.
   [WP-2003](wp/2003-the-chain-actions.md).
 - **2026-12-22, Yue.** Blind checks and code reviews stay as they are: "I lean to a".
   Recount their yield at a model update ([WP-2413](wp/2413-the-merge-path-at-agent-volume.md)).
-  A blind pick that differs is settled "by reason" (2026-12-04, step 3,
-  [WP-2238](wp/2238-the-decision-funnel.md)).
 - **2026-12-16, Yue.** The root `CLAUDE.md` keeps its rules, and none moves to a core or
   folder rulebook: "Leave it". The question re-opens only on new evidence about how a moved
   rule reaches a subagent. Source:
@@ -227,8 +220,7 @@ Claude, and listed under **Settled for you**.
 - **2026-12-08, Yue.** A call whose brief rates it minor never amends
   [DESIGN-RULES.md](DESIGN-RULES.md): "things of minor importance should definitely not change
   our core design rules". Where only an amendment admits an option, the option that leaves
-  the rules alone is taken, and funnel step 1 settles the call on this ruling. Given on
-  WP-2308's tier question. Source:
+  the rules alone is taken, and funnel step 1 settles the call on this ruling. Source:
   [WP-2308](wp/2308-the-extinction-symbols-against-published-space-groups.md).
 - **2026-11-27, Yue.** Every change to [DESIGN-RULES.md](DESIGN-RULES.md) is reviewed by a
   fresh agent before push. It gets the diff and his words, never the drafter's reasoning.
