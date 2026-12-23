@@ -248,6 +248,8 @@ An angle that passes keeps its value, has no esd, and is named by [`MOMENT_ANGLE
 Such an angle carries its profile interval in place of an esd ([How to quote a parameter that ended on its bound](../guides/interval.md)).
 After the last stage, a single-pattern fit runs `Refinement.profile_interval` for each angle the test left out, stepping from its half-width, and stores the answer on the row as `RefinedParameter.interval`.
 `MOMENT_ANGLE_STATIONARY` then gives each angle's distance from the direction and says whether the interval includes it.
+For a phase that states its cell through a parent (`Phase.parent_cell`), both findings name the direction, and the axis of a flat rotation, as the parent's lattice direction first with this cell's beside it.
+They leave the direction out where the round moved a variable of yours.
 Where it does, the data cannot tell the moment from one along that direction.
 
 The modulus of each such site gets its profile interval too, on its own row.

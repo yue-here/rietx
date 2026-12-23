@@ -15,6 +15,7 @@ Every structure here is synthetic and stated inline; no data file is read.
 from __future__ import annotations
 
 import functools
+import re
 from fractions import Fraction
 from pathlib import Path
 
@@ -25,6 +26,8 @@ import pytest
 import rietx as rx
 from rietx.crystallography import symmetry as sym
 from rietx.crystallography.magnetic import isotropy
+from rietx.crystallography.magnetic.moments import unit_metric
+from rietx.crystallography.magnetic.operators import parse_transform
 from rietx.crystallography.magnetic.supercell import magnetic_supercell
 from rietx.schemas.common import Parameter
 from rietx.schemas.structure import Atom, Cell, Phase, StephensStrain, Structure
@@ -262,12 +265,39 @@ def test_the_gui_facts_are_the_operators_own(case):
     assert "error" in phase_facts(bad, 0)
 
 
-@functools.lru_cache(maxsize=1)
-def _nio_moment_fit():
-    """The NiO child with its moment free: the fit holds a flat combination."""
-    phase = _nio_child()
+def _nio_with_moment(parent_uvw) -> Phase:
+    """The NiO child with 2 μ_B along a lattice direction of its parent."""
+    phase = _nio_child().model_copy(deep=True)
+    p = _transform_matrix(phase)
+    cell = phase.cell.lengths_angles()
+    # [uvw] of the parent → the child's, → magCIF unit-axis components
+    m = np.linalg.solve(p, np.asarray(parent_uvw, dtype=float)) * np.array(cell[:3])
+    m *= 2.0 / np.sqrt(m @ unit_metric(cell) @ m)
+    moment = phase.atoms[0].moment
+    for name, value in zip(("crystalaxis_x", "crystalaxis_y", "crystalaxis_z"), m,
+                           strict=True):
+        getattr(moment, name).value = float(value)
+        getattr(moment, name).vary = None  # the plan's to free (WP-2341)
+    return phase
+
+
+def _transform_matrix(phase: Phase) -> np.ndarray:
+    return np.array([[float(c) for c in row]
+                     for row in parse_transform(phase.parent_cell.transform)[0]])
+
+
+@functools.lru_cache(maxsize=4)
+def _nio_moment_fit(truth_uvw=None, start_uvw=None,
+                    moment_globs=("phases.*.atoms.*.moment.*",), intervals=True):
+    """The NiO child with its moment free: the fit holds a flat combination.
+
+    ``intervals=False`` skips the profile refits, most of the cost, and leaves
+    the finding as the result builder wrote it.
+    """
+    phase = _nio_child() if start_uvw is None else _nio_with_moment(start_uvw)
+    true = phase if truth_uvw is None else _nio_with_moment(truth_uvw)
     inst = rx.Instrument.constant_wavelength_neutron(NEUTRON)
-    truth = rx.Refinement(Structure(phases=[phase.model_copy(deep=True)]),
+    truth = rx.Refinement(Structure(phases=[true.model_copy(deep=True)]),
                           inst.model_copy(deep=True), history=False)
     y = np.asarray(truth.predict(TWO_THETA))
     rng = np.random.default_rng(2221)
@@ -276,10 +306,11 @@ def _nio_moment_fit():
         intensity=rng.poisson(y / y.max() * 2e4 + 50.0).astype(float).tolist())
     ref = rx.Refinement(Structure(phases=[phase.model_copy(deep=True)]),
                         inst.model_copy(deep=True), history=False)
+    ref._auto_intervals = intervals
     free = ["phases.*.scale", "instrument.background.c*"]
     plan = rx.RefinementPlan(stages=[
         rx.Stage("scale", free),
-        rx.Stage("moment", [*free, "phases.*.atoms.*.moment.*"])])
+        rx.Stage("moment", [*free, *moment_globs])])
     result = ref.fit(pattern, plan=plan, telemetry=False)
     return ref, result
 
@@ -317,6 +348,110 @@ def test_a_parent_cell_moment_is_stated_in_the_parents_frame():
     angle = np.degrees(np.arctan2(np.linalg.norm(np.cross(printed, axis)),
                                   abs(printed @ axis)))
     assert angle < 1e-6, angle
+
+
+AXIS = "about [1, 1, 1] of the R -3 m:R parent ([-0.5, 1, 1] in this cell)"
+
+
+def _direction_line(message: str) -> tuple[np.ndarray, np.ndarray, str]:
+    """(parent's [uvw], this cell's, the tail) of the finding's direction line."""
+    found = re.search(r"On phases\.0\.atoms\.0 that direction is \[(.*?)\] of the "
+                      r"R -3 m:R parent \(\[(.*?)\] in this cell\)(.*?)\. ", message)
+    assert found, message
+    return (*(np.array([float(c) for c in g.split(",")]) for g in found.groups()[:2]),
+            found[3])
+
+
+@pytest.mark.parametrize("truth, psi, intervals", [
+    ((1, 1, 1), 0.0, False), ((1, -1, 0), 90.0, True)])
+def test_a_stationary_angle_names_the_parents_direction(truth, psi, intervals):
+    """Mike's ruling (a) 3 on #1688, on ``MOMENT_ANGLE_STATIONARY``.
+
+    The pattern is even about the axis and about the plane at 90° to it
+    (Shirane 1959), so the printed direction must sit at exactly ψ to [1 1 1]
+    of the parent: it is the round's stationary point, not the fitted moment,
+    which stopped 2.24° short in the second case.  One case reads the finding
+    the result builder wrote, the other the one rebuilt with its intervals.
+    """
+    start = tuple(np.array(truth) + [0.3, 0.1, -0.1])
+    ref, result = _nio_moment_fit(truth, start, intervals=intervals)
+    message = next(d.message for d in result.diagnostics
+                   if d.code == "MOMENT_ANGLE_STATIONARY")
+    parent, child, tail = _direction_line(message)
+    assert tail == ", the other angle held and not measured"
+    # one vector in two frames, in one sense: x = P·x'
+    phase = ref.fitted_structure.phases[0]
+    carried = _transform_matrix(phase) @ child
+    assert carried / np.abs(carried).max() == pytest.approx(parent, abs=2e-4)
+    # the parent is rhombohedral, a = b = c and α = β = γ
+    c = phase.parent_cell.cell
+    g = np.full((3, 3), np.cos(np.radians(c.alpha.value))) + np.eye(3) * (
+        1.0 - np.cos(np.radians(c.alpha.value)))
+    u = np.ones(3)
+    cosine = abs(u @ g @ parent) / np.sqrt((u @ g @ u) * (parent @ g @ parent))
+    assert np.degrees(np.arccos(min(cosine, 1.0))) == pytest.approx(psi, abs=0.02)
+
+
+def test_the_flat_rotation_warning_names_the_parents_axis():
+    """The same rule on #1576's warning and the note beside it."""
+    base = "phases.*.atoms.*.moment"
+    ref, result = _nio_moment_fit((1.5, 2, 3), (1, 0.2, 0.1),
+                                  (f"{base}.dof0", f"{base}.dof1"), intervals=False)
+    message = next(d.message for d in result.diagnostics
+                   if d.code == "MOMENT_ANGLE_FLAT_ROTATION")
+    note = ref.report().magnetic[0].note
+    for text in (message, note):
+        assert AXIS in text and "(crystal axes)" not in text, text
+    assert _direction_line(message)[2] == ", the other angle at its fitted value"
+
+
+@pytest.mark.parametrize("image", ["same", "flipped", "minus", "both"])
+def test_the_direction_is_the_same_from_every_image_of_the_angles(image):
+    """(μ, θ, φ), (μ, −θ, φ+π), (−μ, π+θ, φ) and (−μ, π−θ, φ+π) are one moment.
+
+    The table may hold any of them, and the round's step in θ changes sign in
+    the second and the fourth, so the printed direction must not move.
+    """
+    from types import SimpleNamespace
+
+    from rietx.crystallography.magnetic.moments import dofs_from_moment, moment_frame
+    from rietx.report.magnetic import moment_angle_stationary_diagnostics
+    from rietx.schemas.results import MomentAngleTest, RefinedParameter
+
+    phase = _nio_with_moment((1.0, 0.4, -0.3))
+    cell, atom = phase.cell.lengths_angles(), phase.atoms[0]
+    frame = moment_frame(phase.magnetic_symmetry.group().allowed_moment_basis(
+        (atom.x.value, atom.y.value, atom.z.value)), cell)
+    mu, theta, phi = dofs_from_moment(frame, cell, atom.moment.values())
+
+    def as_image(t, f):
+        return {"same": (t, f), "flipped": (-t, f + np.pi),
+                "minus": (np.pi + t, f), "both": (np.pi - t, f + np.pi)}[image]
+
+    site = "phases.0.atoms.0"
+    paths = [f"{site}.moment.dof1", f"{site}.moment.dof2"]
+    fitted = as_image(theta, phi)
+    test = MomentAngleTest(
+        paths=paths, reached=True, statistic=0.1, cut=4.23, zeroed=True,
+        stationary_at=dict(zip(paths, as_image(theta + 0.2, phi + 0.1), strict=True)))
+    rows = [RefinedParameter(path=p, value=v, vary=True)
+            for p, v in zip(paths, fitted, strict=True)]
+    (finding,) = moment_angle_stationary_diagnostics(
+        SimpleNamespace(moment_angle_tests=[test]), rows,
+        structure=Structure(phases=[phase]))
+    parent, _child, tail = _direction_line(finding.message)
+    assert tail == ""
+    s = np.array([np.sin(theta + 0.2) * np.cos(phi + 0.1),
+                  np.sin(theta + 0.2) * np.sin(phi + 0.1), np.cos(theta + 0.2)])
+    want = _transform_matrix(phase) @ ((s @ frame) / np.array(cell[:3]))
+    want /= want[np.argmax(np.abs(want))]
+    assert parent == pytest.approx(want, abs=1e-4)
+    # without the structure, or without a parent, the text is main's
+    phase.parent_cell = None
+    for structure in (None, Structure.model_construct(phases=[phase])):
+        (plain,) = moment_angle_stationary_diagnostics(
+            SimpleNamespace(moment_angle_tests=[test]), rows, structure=structure)
+        assert "that direction is" not in plain.message
 
 
 @pytest.mark.parametrize("bns", ["?", "unknown", "999.1"])

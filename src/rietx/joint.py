@@ -4181,7 +4181,7 @@ class JointRefinement:
             # The rows carry no interval: the joint fit has no profile verb,
             # so the finding says none was computed (WP-2002)
             diagnostics = diagnostics + moment_angle_stationary_diagnostics(
-                stage_results[-1], parameters)
+                stage_results[-1], parameters, structure=mt.structures[0])
         # Every stage, not only the last one, exactly as the single-pattern
         # path sums it (``refine._degenerate_cell_diagnostics``): a degenerate
         # probe is a fact about the search and not about the final point.
