@@ -4690,7 +4690,9 @@ ROWS: tuple[Row, ...] = (
                   "recorded blocks first in its suggestion")),
     Row("rietx.schemas.results.Statistics.esd_inflation", "action", tier=3, ambiguity=1,
         evidence=("Berar & Lelann (1991) J. Appl. Cryst. 24, 1, § IV (docstring; not in the "
-                  "corpus); f 1.13 on uncorrelated residuals, 2.15 on FAP, 8.07 on NAC; GSAS-II "
+                  "corpus); f 1.13 on uncorrelated residuals, 2.15 on FAP, 4.45 on NAC with a "
+                  "background that follows its low-angle humps (8.07, given here before, came "
+                  "mostly from a background that missed two of them); GSAS-II "
                   "5.8.4 does not apply it (GSASIIstrMain.py:397, checked); FullProf prints SCOR "
                   "and advises multiplying by it (fp2k strings, checked); TOPAS not checked; the "
                   "textbook esd beside it is owed"),
