@@ -6093,6 +6093,10 @@ class Refinement:
         never give.  ``chi2_red`` and ``noise_floor`` are therefore the
         *current state's*, seeds excluded.
 
+        ``two_theta_limits`` is :meth:`fit`'s range, in the pattern's own
+        abscissa unit (degrees 2θ on a scan, µs on a time-of-flight bank);
+        ``None`` uses the last call's.
+
         ``report`` takes a :class:`~rietx.report.FitReport` (or its
         ``suggested_actions``): candidates whose path matches an action's
         paths are annotated with the action's kind — two independent methods
@@ -7663,6 +7667,10 @@ class Refinement:
         its stages say what refines and when, and a parameter fixed with
         ``set_vary(paths, False)`` stays fixed under it.
 
+        ``two_theta_limits`` — the ``(low, high)`` fit range, in the pattern's
+        own abscissa unit: degrees 2θ on a scan, µs on a time-of-flight bank.
+        ``None`` fits the whole pattern.
+
         ``staged`` — ``False`` frees everything the fit refines at once, in one
         solve.  The default, ``None``, frees it in stages, and repeats a
         converged fit in one; ``True`` uses the stages there too.  Stages take
@@ -8954,6 +8962,10 @@ class Refinement:
         This is the incremental verb: after ``checkout``, it continues down a
         new branch.  (``fit`` is the other verb — it resets the free set and
         runs a whole plan from wherever the working state currently is.)
+
+        ``two_theta_limits`` is :meth:`fit`'s range, in the pattern's own
+        abscissa unit (degrees 2θ on a scan, µs on a time-of-flight bank);
+        ``None`` reuses the last call's.
 
         ``events``, ``cancel``, ``telemetry`` and ``label`` mean exactly what
         they mean on :meth:`fit`, and are here for the same reason the GUI
@@ -17514,6 +17526,9 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
     here for the reason below: the run directory is all that survives the call,
     so a batch written as a loop over ``refine`` is the case with nothing else
     to tell its runs apart.
+
+    ``two_theta_limits`` is :meth:`Refinement.fit`'s: degrees 2θ on a scan,
+    µs on a time-of-flight bank.
 
     ``staged`` is :meth:`Refinement.fit`'s too: ``False`` frees everything at
     once.  A new ``Refinement`` has no fit behind it, so it repeats one only
