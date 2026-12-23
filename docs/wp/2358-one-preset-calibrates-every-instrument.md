@@ -360,7 +360,7 @@ npm --prefix gui test   # the GUI mentions the plan
 Still nothing built. Fixing a tube's wavelength where the instrument is created works on `main`,
 and it needs no new stored field. NIST's certificates corrected two things in the 2026-12-09
 table: its silicon standards are certified for line shape as well as position, and the alumina
-cell copied from GSAS-II is 55 ppm short. Three questions are left for Yue, below. PR #PRNUM,
+cell copied from GSAS-II is 55 ppm short. Three questions are left for Yue, below. PR #2564,
 docs only. It contains PR #2521's commits until that merges.
 
 **Measured** (`main` at `9b436537f`, which has PR #2464; win32/x86-64, worktree venv; the
@@ -457,7 +457,7 @@ The lead owes it before these stand.
    name. Settled by Claude under Rule 5 (*Convention*): since PR #2464 a `Structure` carries its
    fixed cell into any plan. Alternative: a `Calibrant` class.
 
-#### The brief: R3 and R4
+**The brief: R3 and R4**
 
 Three questions. The first decides how the preset behaves. The second is two names. The third
 decides what a calibration does with the standard's own peak width.
