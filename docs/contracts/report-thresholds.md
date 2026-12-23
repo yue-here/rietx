@@ -316,6 +316,63 @@ after it; ``TEXTURE_IMPURITY_MARGIN`` is removed.
 ``BACKGROUND_ABSORPTION_NOTABLE``, a second name for
 ``BACKGROUND_ABSORPTION_GUARD``, is removed.
 
+1.19 → 1.20 (#1075, the magnetic path's ruling of 2026-11-25):
+``MAGNETIC_WIDTH_MOVED_MOMENT`` is removed with its threshold
+``MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA``, and
+``STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT``, which read the plan and had no
+threshold, is removed with it.  In the linear regime the shift the first
+code measured, in the held fit's esds, is ρ/√(1−ρ²) times the width's own
+value/esd, so the bar measured how strongly the width correlates with the
+moment, not whether the width is real.  Both rungs stay on the result,
+with no verdict: ``RefinementResult.magnetic_width_rungs`` (schema
+0.63 → 0.64).  A consumer counting either code sees it vanish, and
+``MAGNETIC_WIDTH_UNMEASURED`` no longer changes its wording when the
+moment moved.  No other threshold moved.
+
+1.20 → 1.21 (WP-2348, issue #2105): ``StrainAnalysis.anisotropy`` becomes
+``float | None``, default ``None``.  A fitted width of zero along a quotable
+direction now leaves the ratio and both hkl fields ``None``, where it used
+to quote the 10⁶ cap beside a pair.  ``StrainAnalysis`` gains
+``instrument_y_included``: where the phase's own widths reach zero and the
+instrument's Y is positive, the arm reads the whole tanθ width, Y included,
+so its ``r2``, ``anisotropy`` and ``detected`` move on such a phase.  It
+also gains ``instrument_y_refined``: whether that Y was refined on this
+pattern, and so holds the specimen's strain, or held at the value the fit
+was given.  The extraction's steps now sit in a trust region, after a step
+shared by the phase, which moves the arm's numbers on every phase.  No
+threshold moved.
+
+1.21 → 1.22 (WP-1343, issue #1831): :data:`MAGNETIC_WIDTH_ROUNDOFF_F2`
+lands, and ``MAGNETIC_WIDTH_UNMODELLED`` no longer reads a reflection whose
+magnetic or nuclear |F|² is the round-off of a zero.  A k ≠ 0 child lists
+rows its parent forbids, and those were counted among the magnetic
+reflections or the nuclear control.  On such a child the code can fire where
+it was silent, or the reverse, and the reflections its message names change.
+A child whose coordinates were rounded is not covered: its forbidden rows
+stay above the floor.  No other threshold moved.
+
+1.22 → 1.23 (WP-2004): ``LeBailGap.ratio`` is
+measured on a partition whose Rwp has settled, where it ran five cycles from
+a flat start.  ``LEBAIL_GAP_TOL`` (new, 0.001) is the share of the ratio the
+partition may predict it has still to gain, and the ratio was then within 0.5 %
+of its settled value on every partition traced.  The cap is a Le Bail stage's.  On patterns with heavy
+overlap it reads higher: 1.17 to 1.93 on a simulated 294-reflection pattern
+with one occupancy 15 % off.  ``LeBailGap.settled`` and
+``StageReport.lebail_gap_settled`` are new and read ``False`` where a partition
+stopped at its cap, and ``n_cycles`` counts what ran.
+``LEBAIL_GAP_CYCLES`` is removed.  ``LEBAIL_GAP_NOTABLE`` did not move, so its
+sentence appears on more patterns.
+
+1.23 → 1.24 (WP-2018, pair C22): ``FreedComparison`` and ``BodyMisfitRow``
+gain ``n_charged``, the parameters the fuller model states and the
+restricted one does not, a column either fit's last stage held included.
+``delta_bic``, ``delta_bic_raw_n`` and the rigid-body check's two tests
+charge it in place of ``n_added``, so they move by ln N per held column.
+``FreedComparison.freed`` lists a column the fuller fit held, and
+``compare_freed`` prices pairs it refused for a hold, and refuses a pair
+whose restricted fit held a column the fuller one never freed.  No threshold moved,
+and no number moved where neither fit held a column.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

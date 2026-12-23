@@ -333,6 +333,31 @@ def test_each_bank_reports_its_own_rwp_and_its_own_channel_width(two_bank_fit):
         assert "TOF_CHANNEL_WIDTH_APPLIED" in codes
 
 
+def test_each_banks_view_plots_and_writes_its_cif(two_bank_fit, tmp_path):
+    """#1985 on the joint path.  A joint fit has no reflection table and no
+    ``write_cif`` for any kind of pattern, so what a bank of one has after the
+    fit is its view: ``for_pattern(h)`` draws on its own flight times with no
+    ``x_axis``, and its refinement CIF names neutrons.  Both read the single
+    fit's code, which took 2θ and X-rays for granted."""
+    import gemmi
+
+    from rietx.io.exporters import write_refinement_cif
+
+    ref, result = two_bank_fit
+    for h in range(2):
+        view = result.for_pattern(h)
+        ax = view.plot().get_axes()[0]
+        assert "flight" in ax.get_xlabel()
+        write_refinement_cif(view, ref.fitted_structures[h],
+                             ref.fitted_instruments[h], tmp_path / f"{h}.cif")
+        block = gemmi.cif.read(str(tmp_path / f"{h}.cif"))[0]
+        assert block.find_value("_diffrn_radiation_probe") == "neutron"
+        assert all(gemmi.cif.as_string(v).startswith("Sears")
+                   for v in block.find_loop("_atom_type_scat_source"))
+    # the joint result mirrors pattern 0, so its bare plot is that bank's
+    assert "flight" in result.plot().get_axes()[0].get_xlabel()
+
+
 def test_a_joint_fit_report_builds_per_bank(two_bank_fit):
     ref, _result = two_bank_fit
     for h in range(2):
@@ -830,6 +855,49 @@ def test_a_standard_pins_only_the_banks_it_shares_a_phase_with(
             plan=_anchor_plan(difc="instrument.source.difc"), telemetry=False)
 
 
+def test_a_two_phase_joint_fit_returns_each_banks_weight_fractions():
+    """#2073 on the joint path.  Each bank's result is built by the single
+    fit's ``_quantify_phases``, so a mixture on two banks raised there as it
+    did on one.  Each bank keeps its own scales, and both see one specimen, so
+    each bank's fractions are the generating ones.  Both phases are Si with
+    Z·M equal: W₀ = S₀V₀/(S₀V₀ + S₁V₁)."""
+    from rietx.model.forward_tof import compile_tof_model
+
+    a_b = 5.6
+
+    def mixture(s0: float, s1: float) -> Structure:
+        st = silicon()
+        st.phases.append(silicon(a_b).phases[0].model_copy(update={"name": "Si-b"}))
+        st.phases[0].scale.value, st.phases[1].scale.value = s0, s1
+        return st
+
+    data = []
+    for seed, (gen, grid, k) in enumerate(((BANK_90, GRID_90, 1.0),
+                                           (BANK_150, GRID_150, 0.5)), start=21):
+        lo, hi, step = grid
+        x = np.arange(lo, hi + 0.5 * step, step)
+        blank = PatternData(tof=x.tolist(), intensity=[1.0] * len(x),
+                            intensity_basis="counts")
+        ins = bank(**gen)
+        ins.background.coefficients[0].value = 40.0
+        # the banks' absolute scales differ and the ratio of the phases does not
+        truth = mixture(12.0 * k, 6.0 * k)
+        y = _poisson_from(compile_tof_model(truth, ins, blank), truth, ins, seed)
+        data.append(PatternData(tof=x.tolist(), intensity=y.tolist(),
+                                sigma=np.sqrt(np.maximum(y, 1.0)).tolist(),
+                                intensity_basis="counts"))
+    result = rx.JointRefinement(
+        mixture(8.0, 8.0), [bank(**BANK_90), bank(**BANK_150)]).fit(
+            data, plan=rx.RefinementPlan(stages=[rx.Stage(
+                "scale_bkg", ["phases.*.scale", "instrument.background.c*"])]),
+            telemetry=False)
+    s0v0, s1v1 = 2.0 * A_GEN ** 3, a_b ** 3
+    for h, pattern in enumerate(result.patterns):
+        assert pattern.axis == "tof" and pattern.qpa is not None, h
+        assert [p.weight_fraction for p in pattern.qpa.phases] == pytest.approx(
+            [s0v0 / (s0v0 + s1v1), s1v1 / (s0v0 + s1v1)], abs=5e-3), h
+
+
 # ----------------------------------------------------------------------
 # 5. what the joint fit says about its banks (report.tof_banks)
 # ----------------------------------------------------------------------
@@ -1228,6 +1296,15 @@ def test_a_mixed_list_shares_the_cell_and_keeps_both_axes(mixed_fit):
     assert abs(a.value - A_GEN) < 3.0 * a.stderr
     assert result.patterns[2].two_theta is not None
     assert result.patterns[2].tof is None
+
+
+def test_each_pattern_of_a_mixed_fit_plots_on_its_own_axis(mixed_fit):
+    """The view's own axis, not pattern 0's (#1985)."""
+    _ref, result = mixed_fit[:2]
+    for h, pattern in enumerate(result.patterns):
+        label = result.for_pattern(h).plot().get_axes()[0].get_xlabel()
+        assert ("flight" in label) == (pattern.axis == "tof"), (h, label)
+        assert ("theta" in label) == (pattern.axis == "two_theta"), (h, label)
 
 
 def test_the_shared_column_is_the_full_finite_difference_on_a_mixed_pair(mixed_fit):

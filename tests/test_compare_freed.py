@@ -357,3 +357,95 @@ def test_a_position_on_its_bound_is_marked():
     assert rows["center"].t_ratio is not None      # computed, and marked
     assert c.n_identified == 2
     assert _projected(c, full)
+
+
+# -------------------------------------------- what a stage held (WP-2018, C22)
+def _priced(c) -> float:
+    """ΔBIC written out from the record, charging ``n_charged``."""
+    return (c.n_effective * math.log(c.chi2_restricted / c.chi2_full)
+            - c.n_charged * math.log(c.n_effective))
+
+
+@pytest.fixture(scope="module")
+def absent_phase():
+    """LaB6 beside a phase the pattern has none of, whose cell a stage holds."""
+    from tests.test_absent_phase import _absent_phase_inputs
+    from tests.test_refine_synthetic import synthesize
+
+    structure, ins = _absent_phase_inputs()
+    data = synthesize()
+    ref = rx.Refinement(structure, ins)
+    ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("scale_bkg", BASE[:2]),
+        rx.Stage("all", BASE[:3] + ["phases.0.cell.*"])]))
+    return ref, data
+
+
+def test_a_freed_column_the_fuller_fit_held_is_charged(absent_phase):
+    """The hold drops the absent phase's cell from the solver's count, and the
+    fuller model is still charged for it."""
+    ref, data = absent_phase
+    full = ref.branch()
+    full.run_stage(data, rx.Stage("add", ["phases.1.cell.a", "phases.0.atoms.0.biso"]),
+                   telemetry=False)
+    _plot(full.result_, "wp2018_held")
+    assert "phases.1.cell.a" in full.result_.stages[-1].held
+    c = compare_freed(ref, full)
+    assert (c.n_added, c.n_charged) == (1, 2)
+    assert c.delta_bic == pytest.approx(_priced(c), rel=1e-12)
+    rows = {p.path: p for p in c.freed}
+    assert set(rows) == {"phases.1.cell.a", "phases.0.atoms.0.biso"}
+    cell = rows["phases.1.cell.a"]
+    assert cell.value == cell.held_at == 5.2
+    assert cell.esd is None and cell.t_ratio is None and "held it" in cell.t_reason
+    assert c.n_identified == 1
+
+
+def test_a_model_whose_every_new_column_is_held_is_priced(absent_phase):
+    """Before the charge this pair was refused as adding nothing."""
+    ref, data = absent_phase
+    full = ref.branch()
+    full.run_stage(data, rx.Stage("add", ["phases.1.cell.a"]), telemetry=False)
+    c = compare_freed(ref, full)
+    assert (c.n_added, c.n_charged, c.n_identified) == (0, 1, 0)
+    assert c.delta_bic == pytest.approx(_priced(c), rel=1e-12)
+    # an unmoved χ² leaves the charge alone, against the added column
+    assert c.delta_bic == pytest.approx(-math.log(c.n_effective), abs=0.1)
+
+
+def test_a_column_the_restricted_fit_held_is_not_charged_to_the_fuller():
+    """A support bar no phase clears makes the restricted fit hold the cell it
+    freed; the fuller fit refines it, and it is no new parameter."""
+    structure, ins, data = _truth()
+    ref = rx.Refinement(structure, ins)
+    ref.fit(data, plan=rx.RefinementPlan(
+        stages=[rx.Stage("all", [*BASE[:2], "phases.*.cell.*"])],
+        phase_support_sigma=1e9))
+    assert ref.result_.stages[-1].held == ["phases.0.cell.a"]
+    full = ref.branch()
+    full.run_stage(data, rx.Stage("add", ["phases.0.atoms.0.biso"]), telemetry=False)
+    c = compare_freed(ref, full)
+    assert {p.path for p in c.freed} == {"phases.0.cell.a", "phases.0.atoms.0.biso"}
+    assert (c.n_added, c.n_charged) == (2, 1)
+    assert c.delta_bic == pytest.approx(_priced(c), rel=1e-12)
+    # the same model again, with its cell now refined: nothing is added
+    same = ref.branch()
+    same.run_stage(data, rx.Stage("again", ["phases.0.cell.a"]), telemetry=False)
+    with pytest.raises(ValueError, match="freed and held"):
+        compare_freed(ref, same)
+
+
+def test_a_column_only_the_restricted_fit_stated_is_not_nested():
+    """The restricted fit held the cell it freed and the other fit never freed
+    it, so neither model contains the other."""
+    structure, ins, data = _truth()
+    held = rx.Refinement(structure, ins)
+    held.fit(data, plan=rx.RefinementPlan(
+        stages=[rx.Stage("all", [*BASE[:2], "phases.*.cell.*"])],
+        phase_support_sigma=1e9))
+    assert held.result_.stages[-1].held == ["phases.0.cell.a"]
+    other = rx.Refinement(structure, ins)
+    other.fit(data, plan=rx.RefinementPlan(
+        stages=[rx.Stage("all", [*BASE[:2], "phases.0.atoms.0.biso"])]))
+    with pytest.raises(ValueError, match=r"not nested.*cell\.a.*held it"):
+        compare_freed(held, other)

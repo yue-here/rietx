@@ -198,7 +198,8 @@ def test_shift_screen_needs_a_reference_and_says_so_when_it_has_none():
     assert report.shift.sigma_sys_deg == 0.0
     # but the separability geometry is still reported
     assert report.shift.max_collinearity > 0.0
-    assert {d.code for d in report.diagnostics} & {"PEAK_POSITION_PRECISION"}
+    assert not {d.code for d in report.diagnostics} & {"INDEX_SHIFT_DETECTED",
+                                                       "INDEX_SHIFT_MODEL_AMBIGUOUS"}
 
     declared = assess_peak_list(_peak_list(WIDE), sigma_sys_deg=0.01)
     assert declared.shift.sigma_sys_deg == 0.01
@@ -649,7 +650,8 @@ def test_gate_on_a_picked_lab_pattern():
     assert report.relative_sigma_q_median < MAX_RELATIVE_SIGMA_Q
     assert report.supports_indexing == (len(peaks.usable())
                                         >= PEAK_MIN_USABLE_LINES)
-    assert quality_diagnostics(report, peaks)
+    # nothing is wrong with this list, and a message on every list says nothing
+    assert quality_diagnostics(report, peaks) == []
 
 
 # ----------------------------------------------------------------------

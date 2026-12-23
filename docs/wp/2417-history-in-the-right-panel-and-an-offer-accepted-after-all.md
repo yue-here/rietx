@@ -196,6 +196,12 @@ npm --prefix gui test && npm --prefix gui run check
   under load. All three pass on the tree with that head merged in, where the attach, agent, server and
   History files also gave 448 passed and 1 skipped. No full suite has run on that tree.
 
+  Later that evening #2537's final head `2ae7eeb8e` was merged in, and main at `3567b5ee9` with it.
+  On that tree the 24 files where the branches meet gave 736 passed, 11 skipped and 2 failed, at a load
+  average of 30. Both failures waited for a file dialog that New project opens. Both passed
+  alone, and again in a run of their whole files. Vitest 1311 passed; `svelte-check` 0 errors. The fast
+  suite was not run again.
+
   *Gotchas.* A branch leaves the built page out of its commits, so build it before a browser test
   (`npm --prefix gui run build`). `test_a_run_too_fast_to_see_is_held_and_then_answered` needs 480 ms
   between two frames, and it read 466 ms while other suites ran on the same machine.

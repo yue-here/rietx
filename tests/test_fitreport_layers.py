@@ -7,6 +7,8 @@ cause — and, just as importantly, that deliberately-collinear setups are
 reported as *unresolved* rather than as a confident wrong singleton.
 """
 
+import functools
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -1076,7 +1078,7 @@ def _pore_proxy_data(seed=17):
 def test_pore_proxy_gap_and_contents_clause():
     """The WP-1057 headline scenario: a converged host fit over data whose
     scattering contents it lacks.  Measured (2026-11-02): Rwp 0.0403,
-    GoF 2.96, partition Rwp 0.0171 → ratio 2.36; intensity carries 82 % of
+    GoF 2.96, partition Rwp 0.0143 → ratio 2.82; intensity carries 82 % of
     χ² in 8 gated regions split 5+/3−, best angular template R² = 0.01.  The
     report must carry the gap and name the contents signature — and still
     invent no action, because none applies."""
@@ -1090,7 +1092,7 @@ def test_pore_proxy_gap_and_contents_clause():
     assert gap is not None
     assert gap.rwp_rietveld == pytest.approx(result.statistics.rwp, rel=1e-6)
     assert gap.rwp_lebail < gap.rwp_rietveld
-    assert gap.ratio > 2.0, gap                    # measured 2.36
+    assert gap.ratio > 2.0, gap                    # measured 2.82
     assert "Le Bail partition" in report.summary
     assert "intensity model carries the misfit" in report.summary
 
@@ -1262,6 +1264,122 @@ def test_lebail_gap_mechanics(truth):
 
     lb = compile_model(structure, ins, data, mode="lebail")
     assert lebail_gap(lb, values, rwp_rietveld=0.1) is None
+
+
+def _overlapped(stem, scale=1.0, occ=0.85):
+    """A P 2₁2₁2₁ cell with ``scale`` times the edges of one that puts 294
+    reflections in 10-80°, so most peaks overlap, fitted with one occupancy at
+    ``occ``: the misfit is all intensity."""
+    p = rx.Parameter
+    _, ins, _ = _truth()
+    sites = [("Ti1", "Ti", .12, .21, .33), ("O1", "O", .31, .42, .17),
+             ("O2", "O", .71, .13, .62), ("Si1", "Si", .55, .66, .81)]
+    phase = rx.Phase(
+        name="overlapped", space_group="P 21 21 21",
+        cell=rx.Cell(a=p(value=7.3 * scale), b=p(value=9.1 * scale),
+                     c=p(value=11.2 * scale),
+                     alpha=p(value=90.0), beta=p(value=90.0), gamma=p(value=90.0)),
+        atoms=[rx.Atom(label=label, species=species, x=p(value=x), y=p(value=y),
+                       z=p(value=z), biso=p(value=0.6))
+               for label, species, x, y, z in sites],
+        scale=p(value=3 * _truth()[0].phases[0].scale.value * scale**3),
+        lor_size=p(value=0.1, min=0.0))
+    truth = rx.Structure(phases=[phase])
+    tt = np.arange(10.0, 80.0, 0.02)
+    y = np.maximum(np.asarray(
+        rx.Refinement(truth, ins, history=False).predict(tt)), 1.0)
+    data = rx.PatternData(
+        two_theta=tt.tolist(), sigma=np.sqrt(y).tolist(),
+        intensity=np.random.default_rng(3).poisson(y).astype(float).tolist())
+    start = truth.model_copy(deep=True)
+    start.phases[0].atoms[0].occ.value = occ
+    ref = rx.Refinement(start, ins, history=False)
+    ref.fit(data, plan="mccusker_default", telemetry=False)
+    from rietx.viz.plots import plot_result
+    _OUT.mkdir(exist_ok=True)
+    plot_result(ref.result_, path=str(_OUT / f"{stem}.png"))
+    plot_result(ref.result_, path=str(_OUT / f"{stem}_zoom.png"),
+                two_theta_limits=(30.0, 45.0))
+    return ref
+
+
+@pytest.fixture(scope="module")
+def overlapped():
+    return _overlapped("wp2004_lebail_gap_overlapped")
+
+
+def _gap_and_fixed_point(ref, monkeypatch):
+    """The gap as shipped, and the same solve carried on to rounding."""
+    from rietx.report import lebail_gap
+
+    table = ParameterTable(ref.fitted_structure, ref.fitted_instrument)
+    values, rwp = table.decode(table.x0()), ref.result_.statistics.rwp
+    gap = lebail_gap(ref._model, values, rwp_rietveld=rwp)
+    monkeypatch.setattr(sys.modules["rietx.model.forward"],
+                        "LEBAIL_NEWTON_DECREMENT", 0.0)
+    return gap, lebail_gap(ref._model, values, rwp_rietveld=rwp, tol=1e-30,
+                           misfit_tol=0.0)
+
+
+def test_the_lebail_gap_is_the_settled_partitions(overlapped, monkeypatch):
+    """The gap's partition stops once its ratio has settled.  A fixed five
+    cycles, which the report ran until 2026-12-23, left this pattern's
+    intensities near their flat start: the ratio read 1.17 against 1.93, and the
+    summary said nothing of a structure that is wrong."""
+    from rietx.report import lebail_gap
+
+    report = overlapped.report()
+    gap = report.lebail_gap
+    assert "intensity model carries the misfit" in report.summary
+    assert gap.settled is True and gap.n_cycles > 5
+
+    model, rwp = overlapped._model, overlapped.result_.statistics.rwp
+    table = ParameterTable(overlapped.fitted_structure, overlapped.fitted_instrument)
+    values = table.decode(table.x0())
+    five = lebail_gap(model, values, rwp_rietveld=rwp, n_cycles=5, tol=0.0)
+    assert (five.n_cycles, five.settled) == (5, None)
+    assert five.ratio < LEBAIL_GAP_NOTABLE < gap.ratio
+
+    again, fixed_point = _gap_and_fixed_point(overlapped, monkeypatch)
+    assert again == gap
+    assert gap.ratio == pytest.approx(fixed_point.ratio, rel=5e-3)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("occ", [1.0, 0.85])
+def test_the_gap_stops_within_its_bound_where_peaks_crowd(occ, monkeypatch):
+    """1 091 reflections, where the ratio settles long before the intensities
+    do: it is within 0.5 % of the settled value, for fewer cycles.  The bound is
+    measured and not proved, so a change to the solve is held to it here."""
+    ref = _overlapped(f"wp2004_lebail_gap_crowded_{occ}", scale=1.59, occ=occ)
+    gap, fixed_point = _gap_and_fixed_point(ref, monkeypatch)
+    assert gap.settled and fixed_point.settled
+    assert gap.ratio == pytest.approx(fixed_point.ratio, rel=5e-3)
+    assert gap.n_cycles < 0.8 * fixed_point.n_cycles
+
+
+def test_a_gap_cut_at_its_cap_says_so(overlapped, monkeypatch):
+    """A cut partition's ratio is not the gap, so both records that carry the
+    ratio say it was cut."""
+    import rietx.report as report_module
+
+    monkeypatch.setattr(report_module, "lebail_gap", functools.partial(
+        report_module.lebail_gap, n_cycles=6))
+    report = overlapped.report()
+    assert (report.lebail_gap.n_cycles, report.lebail_gap.settled) == (6, False)
+    assert report.for_stage("s").lebail_gap_settled is False
+
+
+def test_a_gap_at_a_state_with_no_numbers_ends(truth):
+    """The cap is far above what five cycles cost, so a state whose curve is
+    not finite must not run to it."""
+    from rietx.report import lebail_gap
+
+    structure, ins, data = truth
+    _, model, values = _result_for(structure, ins, data)
+    values = dict(values) | {"instrument.background.c0": float("nan")}
+    gap = lebail_gap(model, values, rwp_rietveld=float("nan"))
+    assert gap.n_cycles < 5
 
 
 # ----------------------------------------------------------------------
