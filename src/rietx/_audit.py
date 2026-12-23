@@ -10151,9 +10151,10 @@ ROWS: tuple[Row, ...] = (
         grounds=("Rare feature inside solve_magnetic, a pick verb whose whole ranking travels "
                  "with the pick (B12, ruled 2026-10-19). A constant the measured solves barely "
                  "reach closes on a named synthetic case (generality.md, ruled 2026-11-05; "
-                 "Q17, ruled by Michael 2026-11-18): it cuts the reported list and not the "
-                 "pick."),
-        approved="2026-11-18"),
+                 "Q17, ruled by Michael 2026-11-18): it cuts the reported list, and the k's a "
+                 "solve may try after a refusal or as a runner-up. No measured arm changed the "
+                 "pick, and none reached the walk after a refusal."),
+        approved="2026-12-23"),
     Row("rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD", "constant", value=0.25),
     Row("rietx.strategy.staged.BOUND_HIT_COS_MIN", "constant", tier=3, value=0.0001,
         evidence=("WP-1434: |cos| 1.5e-2 to 2.1e-1 over the 32 binding cases against 5.0e-10 at a "
