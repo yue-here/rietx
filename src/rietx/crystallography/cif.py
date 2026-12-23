@@ -215,39 +215,54 @@ def _cell_through_the_parent(sg, cell: dict[str, float], source, parent, path: s
     than the rounding beside an su explains, and by no more than its printed
     digits allow, is reported as ``CIF_CELL_TIE_CORRECTED``, as a tied value is.
     """
-    half, half_with_su = {}, {}
+    half, half_with_su, precision = {}, {}, {}
     for name, token in _printed_cell_tokens(source).items():
         known = _token_of(token, cell[name])
         half[name] = 0.0 if known is None else float(_printed_half(known))
-        half_with_su[name] = half[name] if _states_su(source, name) else 0.0
+        su = _su_of(source, name)
+        su = su if su else None            # an su of zero weighs nothing
+        half_with_su[name] = half[name] if su is not None else 0.0
+        precision[name] = half[name] if su is None else su
     record, derived, moved = parent_record.parent_cell_from_file(
-        sg, cell, half, half_with_su, parent, path)
+        sg, cell, half, half_with_su, precision, parent, path)
     if diagnostics is not None:
         for name, (was, now) in moved.items():
             unit = " Å" if name in ("a", "b", "c") else "°"
+            shift, scale = now - was, precision[name]
+            own = ("its su" if half_with_su[name] else
+                   "half a unit of its last digit, it printed no su")
             diagnostics.append(Diagnostic(
                 level="warning", code="CIF_CELL_TIE_CORRECTED",
                 where=[f"phases.0.cell.{name}"],
                 message=(f"{path} stores {name} = {was}{unit}, and the operations of "
                          f"{sg.xhm()!r} tie it to the other cell parameters at "
-                         f"{now:.6g}{unit}. The two agree within the digits the file "
-                         f"prints, so {name} was read as {now:.6g}{unit}."),
+                         f"{now:.6g}{unit}, an average over those operations. The two "
+                         f"agree within the digits the file prints, so {name} was read "
+                         f"as {now:.6g}{unit}: a shift of {shift:+.3g}{unit}, "
+                         f"{abs(shift) / scale:.1f} times {own} ({scale:.3g}{unit})."),
                 suggestion=(f"If {name} differs from that in the specimen, give the "
                             f"phase the operations of the lower symmetry it has."),
             ))
     return record, derived
 
 
-def _states_su(source, name: str) -> bool:
-    """Whether the block gives this cell parameter an su: inside the value,
-    ``5.5396(2)``, or as a number in its own ``_su`` item, which the core
-    dictionary holds equivalent."""
+def _su_of(source, name: str) -> float | None:
+    """The su the block gives this cell parameter, in its unit, or ``None``:
+    inside the value, ``5.5396(2)`` → 2e-4, or as a number in its own ``_su``
+    item, which the core dictionary holds equivalent."""
     tag = f"length_{name}" if name in ("a", "b", "c") else f"angle_{name}"
     raw = source.find_value(f"_cell_{tag}") or source.find_value(f"_cell.{tag}")
     apart = source.find_value(f"_cell_{tag}_su") or source.find_value(f"_cell.{tag}_su")
-    return ((raw is not None and gemmi.cif.as_string(raw).endswith(")"))
-            or (apart is not None
-                and _printed_decimal(gemmi.cif.as_string(apart)) is not None))
+    if raw is not None:
+        held = re.fullmatch(r"\s*([^()\s]+)\((\d+)\)\s*", gemmi.cif.as_string(raw))
+        number = _printed_decimal(held.group(1)) if held else None
+        if held and number is not None:
+            return float(int(held.group(2)) * Decimal(1).scaleb(number.as_tuple().exponent))
+    if apart is not None:
+        number = _printed_decimal(gemmi.cif.as_string(apart))
+        if number is not None:
+            return float(number)
+    return None
 
 
 def _parent_not_kept(parent, sg, path: str) -> Diagnostic:

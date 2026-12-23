@@ -92,16 +92,32 @@ def parent_items(phase) -> list[tuple[str, str]]:
     """The ``(tag, value)`` pairs a nuclear phase's block states of its parent.
 
     ``Phase.parent_cell`` first: its symbol goes out as the setting rietx reads
-    it in (``xhm()``), since a bare ``F d -3 m`` names two origins.  Otherwise
-    the record a displacive ``magnetic_supercell`` child keeps
+    it in (``xhm()``), since a bare ``F d -3 m`` names two origins.  A phase
+    that states its child as modes (``Phase.distortion_modes``) holds the same
+    symbol and transform, and is read the same way where ``parent_cell`` is
+    ``None``, the state for refining the child's own cell.  Where both are
+    held and name different parents the phase is refused, naming both, as
+    ``Phase`` does when it is built (``model_copy`` skips that check).
+    Otherwise the record a displacive ``magnetic_supercell`` child keeps
     (``MagneticSymmetry.parent``), as stated, because a symbol read from
     another program's file may be in a setting rietx did not choose.  A parent
     the phase's own operations contradict is refused, as the reader would
     refuse the file (:func:`match_parent`).
     """
-    if phase.parent_cell is not None:
-        symbol = get_spacegroup(phase.parent_cell.space_group).xhm()
-        transform = phase.parent_cell.transform
+    from ..schemas.structure import _parent_records_disagree
+
+    cell, modes = phase.parent_cell, phase.distortion_modes
+    disagree = _parent_records_disagree(modes, cell)
+    if disagree is not None:
+        raise ValueError(f"phase {phase.name!r}: {disagree}")
+    if cell is not None:
+        symbol, transform = get_spacegroup(cell.space_group).xhm(), cell.transform
+    elif modes is not None:
+        try:
+            symbol = get_spacegroup(modes.parent_space_group).xhm()
+        except ValueError:
+            symbol = modes.parent_space_group     # match_parent says it was not read
+        transform = modes.transform
     elif phase.magnetic_symmetry is not None and phase.magnetic_symmetry.parent:
         symbol = phase.magnetic_symmetry.parent.space_group
         transform = phase.magnetic_symmetry.parent.child_transform_Pp_abc
@@ -277,6 +293,7 @@ def _belongs(child, parent: gemmi.SpaceGroup, anywhere: bool) -> bool:
 
 def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
                           rounding: dict[str, float], su_rounding: dict[str, float],
+                          precision: dict[str, float],
                           parent: StatedParent | None, path: str):
     """The :class:`~rietx.schemas.structure.ParentCell` a file's cell is, and that cell.
 
@@ -285,16 +302,31 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
     them, and the values that moved by more than the printing explains, for the
     caller to report.
 
-    The printed cell is averaged over the child's point group first, since a
-    cell printed to a few digits misses that symmetry by its rounding, and the
-    average is split into the parent's metric and the strains (Campbell, Stokes,
-    Tanner & Hatch 2006, *J. Appl. Cryst.* **39**, 607, § 4.5).  ``rounding`` is
-    half a unit in each number's last printed digit and ``su_rounding`` the
-    same where the number carries an su, zero elsewhere: a number printed
-    beside its su was rounded to it, and one without may be exact.
+    The printed cell is made symmetric under the child's point group first,
+    since a cell printed to a few digits misses that symmetry by its rounding,
+    and the symmetric metric is split into the parent's metric and the strains
+    (Campbell, Stokes, Tanner & Hatch 2006, *J. Appl. Cryst.* **39**, 607,
+    § 4.5).  ``rounding`` is half a unit in each number's last printed digit
+    and ``su_rounding`` the same where the number carries an su, zero
+    elsewhere: a number printed beside its su was rounded to it, and one
+    without may be exact.  ``precision`` is each number's own uncertainty: its
+    su where the file gives one, else ``rounding``.
 
-    * A cell further from the average than those digits, or the parameter
+    The symmetric cell is the one nearest the printed six in the sense of
+    weighted least squares, each value weighted by 1/``precision``².  An
+    unweighted average of the metric lets a coarsely printed angle (``(1)`` in
+    the first decimal) pull a length printed to five decimals by many times its
+    su.  Inverse-variance weights are the minimum-variance combination of
+    measurements of different precision (the Gauss-Markov theorem), and an su
+    in brackets is a standard uncertainty (IUCr core dictionary, ``_cell_length_a_su``);
+    half a unit of the last digit is the largest error of a number printed
+    without one.  With every value exact the weights do not matter, so a cell
+    that already has the child's symmetry comes back unchanged.
+
+    * A cell further from the symmetric one than those digits, or the parameter
       table's own tolerance, allow contradicts the operations and is refused.
+    * A value that still moves by more than its own ``precision`` is returned
+      in ``moved``, for the caller to report.
     * A strain counts as zero below the tolerance the table holds a tied length
       to (``SYMMETRY_LENGTH_RTOL``) or the largest value the su rounding alone
       can give it.  Any other is kept, held, as the file's own cell states it.
@@ -339,9 +371,70 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
     def average(metric, rotations):
         return sum(r.T @ metric @ r for r in rotations) / len(rotations)
 
+    # The metrics the child's point group leaves unchanged: the image of the
+    # average, as six-vectors (xx, yy, zz, √2·xy, √2·xz, √2·yz).
+    pairs = ((0, 1), (0, 2), (1, 2))
+
+    def unvec(v) -> np.ndarray:
+        m = np.diag(v[:3]).astype(float)
+        for k, (i, j) in enumerate(pairs):
+            m[i, j] = m[j, i] = v[3 + k] / np.sqrt(2.0)
+        return m
+
+    def vec(m) -> np.ndarray:
+        return np.concatenate([np.diag(m), [np.sqrt(2.0) * m[i, j] for i, j in pairs]])
+
+    unit_vectors = np.eye(6)
+    projector = np.column_stack([vec(average(unvec(e), child_floats)) for e in unit_vectors])
+    left, singular, _ = np.linalg.svd(projector)
+    invariant = [unvec(left[:, k]) for k in range(int((singular > 1e-9 * singular[0]).sum()))]
+    columns = np.column_stack([vec(b) for b in invariant])
+    # A value printed to the last digit of a double has a precision below what
+    # the arithmetic resolves (a few ulp), so that is the least a weight or a
+    # reported move is taken from; one printed with no digits to weigh it by is
+    # held to the parameter table's own tolerance.
+    resolved = {n: 16 * float(np.spacing(max(abs(float(cell[n])), 1.0))) for n in CELL_NAMES}
+    sigma = np.array([
+        max(precision[n] if precision[n] > 0.0 else
+            cell_tie_tolerance(n) * (abs(float(cell[n])) if n in ("a", "b", "c") else 1.0),
+            resolved[n]) for n in CELL_NAMES])
+
+    def symmetric(values, g0) -> np.ndarray:
+        """The metric of the child's symmetry nearest ``values``, by weighted
+        least squares on the six cell values (Gauss-Newton from the average)."""
+        def made(c):
+            return sum(ck * b for ck, b in zip(c, invariant, strict=True))
+
+        def off(c):
+            return (np.array(cell_from_metric(p.T @ made(c) @ p)) - values) / sigma
+
+        def cost(c):
+            r = off(c)
+            return float(r @ r) if np.isfinite(r).all() else np.inf
+
+        c = np.linalg.lstsq(columns, vec(average(g0, child_floats)), rcond=None)[0]
+        for _ in range(12):
+            r = off(c)
+            jac = np.empty((6, len(c)))
+            for k in range(len(c)):
+                h = 1e-7 * max(abs(c[k]), 1.0)
+                step = np.zeros(len(c))
+                step[k] = h
+                jac[:, k] = (off(c + step) - off(c - step)) / (2 * h)
+            step = np.linalg.lstsq(jac, r, rcond=None)[0]
+            # weights a double apart in size make a full step overshoot: halve it
+            # until the weighted misfit falls
+            now, t = cost(c), 1.0
+            while t > 1e-6 and not cost(c - t * step) < now:
+                t /= 2.0
+            if t <= 1e-6:
+                break
+            c = c - t * step
+        return made(c)
+
     def split(values) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        carried = average(inverse.T @ np.asarray(direct_metric_tensor(*values)) @ inverse,
-                          child_floats)
+        carried = symmetric(np.asarray(values, dtype=float),
+                            inverse.T @ np.asarray(direct_metric_tensor(*values)) @ inverse)
         named = dict(zip(CELL_NAMES, cell_from_metric(average(carried, parent_rotations)),
                          strict=True))
         named.update({n: named[source] for n, source in fixed.ties.items()})
@@ -365,18 +458,14 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
                 on_cell += np.abs(c - averaged)
         return on_strain, on_cell
 
-    strain_by_su, by_su = reach(su_rounding)
+    strain_by_su, _ = reach(su_rounding)
     _, by_print = reach(rounding)
-    moved: dict[str, tuple[float, float]] = {}
     apart = []
     for i, name in enumerate(CELL_NAMES):
-        gap = abs(averaged[i] - stated[i])
         if cell_tie_deviation(name, stated[i], averaged[i]) <= cell_tie_tolerance(name):
             continue
-        if gap > rounding[name] + by_print[i]:
+        if abs(averaged[i] - stated[i]) > rounding[name] + by_print[i]:
             apart.append(f"{name} = {stated[i]:g} where they give {averaged[i]:g}")
-        elif gap > su_rounding[name] + by_su[i]:
-            moved[name] = (float(stated[i]), float(averaged[i]))
     if apart:
         raise ValueError(
             f"{path}: the cell and the operation list of {sg.label!r} contradict each "
@@ -389,6 +478,10 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
     noise = np.maximum(strain_by_su, cell_tie_tolerance("a"))
     strains = np.where(np.abs(strains) <= noise, 0.0, strains)
     derived = cell_from_metric(child_metric(six, p, strains, basis))
+    # what the read changed, measured on the cell it returns, strains zeroed included
+    moved = {name: (float(stated[i]), float(derived[i]))
+             for i, name in enumerate(CELL_NAMES)
+             if abs(derived[i] - stated[i]) > max(precision[name], resolved[name])}
     record = ParentCell(
         space_group=group.xhm(), transform=format_transform(exact, parent.origin),
         cell=Cell(**{n: Parameter(value=float(v))

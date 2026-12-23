@@ -149,6 +149,53 @@ def test_a_statement_child_states_its_parent_in_the_setting_rietx_reads(tmp_path
     assert gemmi.cif.as_string(block.find_value(SYMBOL)) == "F d -3 m:1"
 
 
+def _lamno3_modes_child():
+    """LaMnO3's displacive child at k = (1/2, 0, 0), stated as modes."""
+    parent = _lamno3()
+    la = parent.atoms[0]
+    candidate = next(c for c in isotropy.distortion_candidates(parent, (H, 0, 0), sites=[la.label])
+                     if c.child is not None)
+    phase = displacive_statement(parent, candidate=candidate).phase
+    assert phase.distortion_modes is not None and phase.parent_cell is not None
+    return phase
+
+
+def test_a_child_stated_as_modes_names_its_parent_with_no_parent_cell(tmp_path):
+    """``Phase`` accepts ``distortion_modes`` with ``parent_cell=None``, the state
+    for refining the child's own cell; the file still states the parent, as it
+    does with ``parent_cell``."""
+    phase = _lamno3_modes_child()
+    stated = _tags(_write(phase, tmp_path / "with.cif"))
+    assert {SYMBOL, TRANSFORM} <= stated
+    bare = phase.model_copy(update={"parent_cell": None})
+    path = _write(bare, tmp_path / "without.cif")
+    block = gemmi.cif.read(str(path)).sole_block()
+    assert {SYMBOL, TRANSFORM} <= _tags(path)
+    assert gemmi.cif.as_string(block.find_value(SYMBOL)) == "P n m a"
+    assert (gemmi.cif.as_string(block.find_value(TRANSFORM))
+            == phase.distortion_modes.transform)
+    with_cell = gemmi.cif.read(str(tmp_path / "with.cif")).sole_block()
+    assert (gemmi.cif.as_string(with_cell.find_value(TRANSFORM))
+            == gemmi.cif.as_string(block.find_value(TRANSFORM)))
+
+
+def test_modes_and_a_parent_cell_that_name_different_parents_are_refused(tmp_path):
+    """``model_copy`` skips ``Phase``'s own check, so the writer asks again and
+    names both records."""
+    phase = _lamno3_modes_child()
+    other = phase.parent_cell.model_copy(update={"space_group": "P m m m"})
+    path = tmp_path / "d.cif"
+    with pytest.raises(ValueError, match="name different parents") as caught:
+        _write(phase.model_copy(update={"parent_cell": other}), path)
+    message = str(caught.value)
+    assert "distortion_modes.parent_space_group" in message
+    assert "parent_cell.space_group" in message and "'P m m m'" in message
+    assert not path.exists()
+    shifted = phase.parent_cell.model_copy(update={"transform": "2a,b,c;0,0,0"})
+    with pytest.raises(ValueError, match="different \\(P, p\\)"):
+        _write(phase.model_copy(update={"parent_cell": shifted}), path)
+
+
 def _magnetic_child():
     parent = _lamno3()
     mn = next(a for a in parent.atoms if a.species.startswith("Mn"))
@@ -463,15 +510,79 @@ def test_a_cell_its_operations_do_not_allow_is_refused(tmp_path):
     assert "gamma" in str(caught.value) and "P n m a" in str(caught.value)
 
 
-def test_a_cell_read_onto_its_symmetry_within_the_print_is_reported(tmp_path):
-    """Two decimals, no su: the digits allow the symmetric cell, and say so."""
+def _printed_beside_su(path, phase):
+    """Print the lengths to five decimals with ``(5)`` and the oblique angles to
+    one with ``(1)``, as a refinement that fixes the lengths far better than the
+    angles does.  Returns each value's printed number and its su."""
+    given = {}
+    for n in CELL_NAMES:
+        value = getattr(phase.cell, n).value
+        if n in "abc":
+            given[n] = (f"{value:.5f}(5)", float(f"{value:.5f}"), 5e-5)
+        elif abs(value - 90.0) > 1e-9:
+            given[n] = (f"{value:.1f}(1)", float(f"{value:.1f}"), 0.1)
+        else:
+            given[n] = ("90.0", 90.0, 0.0)
+    _edit(path, **{f"_cell_{'length' if n in 'abc' else 'angle'}_{n}": given[n][0]
+                   for n in CELL_NAMES})
+    return given
+
+
+def _row(n):
+    """The five Pnma children's index of the child Yue's review built it from."""
+    return [case for case, _, _ in REFUSED_FIVE][n]
+
+
+@pytest.mark.parametrize("index,name", [(0, "b"), (1, "c")], ids=["62su", "7su"])
+def test_a_coarse_angle_does_not_pull_a_length_printed_beside_a_small_su(
+        index, name, tmp_path):
+    """Each printed value counts for its own precision.  Averaging the metric
+    with an equal weight on every number moved a length printed to
+    ``(5)`` in the fifth decimal by 62 su (``Cm`` in 2a,a+b,c) and by 7 su
+    (``Cmc21`` in a,2b,b+c) when the angles were printed to ``(1)`` in the
+    first, and said nothing."""
+    phase = _child(*_row(index)).phase
+    path = _write(phase, tmp_path / "c.cif")
+    given = _printed_beside_su(path, phase)
+    back, found = _read(path)
+    shift = abs(getattr(back.cell, name).value - given[name][1])
+    assert shift <= given[name][2], (shift / given[name][2])
+    assert not [d for d in found if d.code == "CIF_CELL_TIE_CORRECTED"
+                and d.where == [f"phases.0.cell.{name}"]]
+
+
+def test_no_value_moves_by_more_than_its_su_without_saying_so(tmp_path):
+    """Whatever the read changes beyond a value's su is a warning that names the
+    value, the shift and the su, on every child and both spellings of the su."""
+    said = 0
+    for case, _, _ in REFUSED_FIVE:
+        phase = _child(*case).phase
+        path = _write(phase, tmp_path / "c.cif")
+        given = _printed_beside_su(path, phase)
+        back, found = _read(path)
+        for n in CELL_NAMES:
+            if not given[n][2]:
+                continue
+            shift = getattr(back.cell, n).value - given[n][1]
+            hits = [d for d in found if d.code == "CIF_CELL_TIE_CORRECTED"
+                    and d.where == [f"phases.0.cell.{n}"]]
+            assert bool(hits) == (abs(shift) > given[n][2]), (case, n, shift)
+            for d in hits:
+                said += 1
+                assert f"{abs(shift) / given[n][2]:.1f} times its su" in d.message
+                assert f"{shift:+.3g}" in d.message and f"{given[n][1]} " in d.message or f"{given[n][1]}°" in d.message
+    assert said
+
+
+def test_a_value_printed_without_an_su_is_held_to_half_a_unit_of_its_last_digit(tmp_path):
+    """Two decimals and no su: the move to the symmetric cell stays inside the
+    digits, so nothing is said, and the cell is the symmetric one to the print."""
     phase = _child(*REFUSED_FIVE[1][0]).phase
     path = _write(phase, tmp_path / "c.cif")
     _edit(path, **{f"_cell_{'length' if n in 'abc' else 'angle'}_{n}":
                    f"{getattr(phase.cell, n).value:.2f}" for n in CELL_NAMES})
     back, found = _read(path)
-    said = [d for d in found if d.code == "CIF_CELL_TIE_CORRECTED"]
-    assert said and all(d.where[0].startswith("phases.0.cell.") for d in said)
+    assert not [d for d in found if d.code == "CIF_CELL_TIE_CORRECTED"]
     np.testing.assert_allclose(_values(back.cell), _values(phase.cell), atol=0.02)
 
 

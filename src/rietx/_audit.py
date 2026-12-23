@@ -840,10 +840,12 @@ ROWS: tuple[Row, ...] = (
                   "where that is wider; a move within the entry's own rounding is not "
                   "reported. Past the band the value is left and the table refuses it "
                   "(WP-2150, issue #1669; tests/test_cell_ties.py). A cell stated through its "
-                  "parent (issue #2466) is held to its operations by the same digits; there a "
-                  "move the rounding beside an su explains, or one inside the table's own "
-                  "tolerance, stays silent, since averaging moves every value a little, and "
-                  "past the digits the read refuses (tests/test_cif_parent.py)")),
+                  "parent (issue #2466) is held to its operations by the same digits, and "
+                  "there the value read is an average over the operations: the symmetric "
+                  "cell nearest the printed six, each value weighted by 1/su^2 (its su where "
+                  "printed, else half a unit of its last digit). A value that still moves by "
+                  "more than that precision is reported, naming the shift in su; past the "
+                  "digits the read refuses (tests/test_cif_parent.py)")),
     Row("CIF_EMPTY_BLOCK_SKIPPED", "code", tier=1, ambiguity=1,
         evidence=("a reading rule from the format's definition: cif_core.dic 3.3.0 files the "
                   "AUDIT category and its children under PUBLICATION, recording the data "
@@ -5425,8 +5427,9 @@ ROWS: tuple[Row, ...] = (
                   "checks over the fast suite, round-off at most 1e-14 relative and real "
                   "disagreements 1e-4 and up; indexing acceptance candidates at most 1.9e-16, "
                   "so any value from 1e-12 to 1e-4 refuses the same inputs (WP-2150). Second "
-                  "use: a lattice strain read back from a CIF counts as zero below it, the "
-                  "same 10 ppm on a d-spacing (parent_record.parent_cell_from_file, #2466)")),
+                  "use: a lattice strain read back from a CIF counts as zero below the larger "
+                  "of it, the same 10 ppm on a d-spacing, and what the rounding beside the "
+                  "cell's su explains (parent_record.parent_cell_from_file, #2466)")),
     Row("rietx.crystallography.symmetry.TWIN_COORD_TOL", "constant", tier=1, value=0.0005,
         evidence=("arithmetic on the gate's role: under the one gate the reach decides only "
                   "whether atoms that would overfill one place are the same place, so the "
