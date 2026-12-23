@@ -1310,6 +1310,69 @@ def test_a_standard_whose_scale_is_fixed_at_zero_is_not_in_the_pattern():
     assert WL in ParameterTable(pawley, _ds(1.5406)).set_vary([WL], True)
 
 
+@pytest.mark.parametrize("mode", ["lebail", "pawley"])
+def test_a_structure_free_fit_calibrates_whatever_the_scale(mode):
+    """Le Bail and Pawley intensities do not carry ``Phase.scale``, so a
+    standard at scale 0 is in the pattern and its held cell pins λ."""
+    from rietx.schemas.structure import Structure
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    data = _synth(LAM_CU, 15.0, 140.0, seed=16)
+    st = Structure(phases=_mixture(si_scale=0.0).phases)
+    st.phases[1].scale.value = 0.0
+    plan = RefinementPlan(stages=[Stage("bkg", ["instrument.background.*"]),
+                                  Stage("lam", [CEO2_A, WL])])
+    result = Refinement(st, _ds(1.5406), history=False).fit(data, plan=plan, mode=mode)
+    row = next(p for p in result.parameters if p.path == WL)
+    assert abs(row.value / LAM_CU - 1) < 50e-6          # started 500 ppm away
+    assert "WAVELENGTH_NOT_FREED" not in _codes(result)
+
+
+def test_one_wavelength_shared_by_two_patterns_is_one_scale():
+    """A beamline's two scans at one λ: the standard in one, the sample in the other.
+
+    The shared λ is one column, so the standard's cell pins both patterns.
+    With nothing held each row says it needs a held cell, as the refusal does.
+    """
+    def joint(structure):
+        return JointRefinement(structure, [_ds(1.5406), _ds(1.5406)],
+                               declare=Declaration(shared=["instrument.source.*"]))
+
+    j = joint(_mixture())
+    j.set_values({"pattern.0.phases.1.scale": 0.0, "pattern.1.phases.0.scale": 0.0})
+    assert set(j.mtable.set_vary([WL, CEO2_A], True)) == {WL, CEO2_A}
+    assert j.mtable.wavelength_pins() == ["phases.0.cell.a"] * 2
+    flat = joint(_mixture(si_free=True))
+    rows = [r for r in flat.parameters() if r.path.endswith(WL)]
+    assert rows and all(r.needs_held_cell for r in rows)
+    with pytest.raises(ValueError, match="hold one"):
+        flat.mtable.set_vary([WL, CEO2_A], True)
+
+
+def test_a_lifted_support_hold_does_not_leave_the_wavelength_free():
+    """λ freed against a cell the last stage's support hold froze goes back.
+
+    The lift re-frees that cell after the glob is applied, so the stage must
+    drop λ and say so, on ``freed`` as well as on ``blocked_by_hold``.
+    """
+    from rietx.refine import _wavelength_pinned_by
+    from rietx.schemas.structure import Structure
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    data = _synth(LAM_CU, 15.0, 140.0, seed=17, si_scale=0.0)
+    ceo2 = _mixture().phases[1]
+    st = Structure(phases=[_ni_unseen(), ceo2])
+    plan = RefinementPlan(stages=[
+        Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+        Stage("cells", ["phases.*.cell.*"]), Stage("lam", [WL])])
+    result = Refinement(st, _ds(1.5406), history=False).fit(data, plan=plan)
+    assert any("phases.0.cell" in p for p in result.stages[1].held)
+    assert WL not in result.stages[2].freed
+    assert result.stages[2].blocked_by_hold == [WL]
+    assert "WAVELENGTH_NOT_FREED" in _codes(result)
+    assert "no held cell" in _wavelength_pinned_by(None)
+
+
 def test_a_phase_absent_from_a_pattern_neither_pins_nor_links_it():
     """The joint fence reads a scale fixed at zero as the bank rule does.
 

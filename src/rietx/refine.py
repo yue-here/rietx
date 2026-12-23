@@ -4493,6 +4493,7 @@ class Refinement:
         # Whether a wavelength could be freed depends on the cells' *current*
         # state, so it is read here rather than stored on the entry: the glob
         # skip's own predicate, so the row and the skip agree (WP-2148).
+        table.set_fit_mode(mode)
         blocked = (table._wavelength_paths()
                    if table.wavelength_pin() is None else frozenset())
         # the same test the stage's drop applies, so the report and the drop
@@ -6395,6 +6396,7 @@ class Refinement:
     # ------------------------------------------------------------------
     def _prepare_table(self, *, restore: bool) -> ParameterTable:
         table = ParameterTable(self.structure, self.instrument)
+        table.set_fit_mode(self._mode)
         self._declare_variables(table)
         table.set_vary(["*"], False)
         # before the free set, not after: a tied entry never matches set_vary,
@@ -6686,6 +6688,7 @@ class Refinement:
         # the threshold the answer's significance is read against: the hold's
         # own, or the default where there is no hold and only the report reads
         report_sigma = _reported_support_sigma(phase_support_sigma)
+        table.set_fit_mode(mode)
         free_before = frozenset(table.free_paths)
         freed = table.set_vary(stage.turn_on, True)
         # What the glob matched and the hold refused (WP-1435).  Read off the

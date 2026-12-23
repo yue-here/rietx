@@ -2138,6 +2138,7 @@ class JointRefinement:
             last = self._restart_from
             mode = last.mode if last is not None else "rietveld"
         mt = self.mtable
+        mt.set_fit_mode(mode)
         esd = ({p.path: p.stderr for p in self.result_.parameters}
                if self.result_ is not None else {})
         # a shared row's window is what the solver holds: the **intersection**
@@ -2625,6 +2626,7 @@ class JointRefinement:
         # whether each pattern's σ is the file's (``BANK_SIGMA_SUSPECT``)
         self._sigma_measured = [d.sigma is not None for d in data]
         _refuse_joint_mode(self.mtable, mode)
+        self.mtable.set_fit_mode(mode)
         # the one crossing of the plan mirror (WP-1110, WP-2102): a preset
         # name, a ``PlanSpec`` or a plan, read as ``Refinement.fit`` reads it
         # the geometry the patterns share; none where they differ, which

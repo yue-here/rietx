@@ -169,7 +169,8 @@ def _cell_length_phase(path: str) -> str | None:
 
 
 def wavelength_pins(wavelength_held: list[bool],
-                    cells: list[Mapping[object, str | None]]) -> list[str | None]:
+                    cells: list[Mapping[object, str | None]],
+                    columns: list[object] | None = None) -> list[str | None]:
     """Per pattern, what pins its d scale — the wavelength fence's one rule.
 
     A powder pattern measures d = λ/(2 sin θ), so scaling a pattern's λ and
@@ -189,6 +190,9 @@ def wavelength_pins(wavelength_held: list[bool],
     answer per pattern is the path of one pin its set reaches — a held cell
     length, else ``"pattern.{k}"`` for a held wavelength of pattern *k* — or
     ``None`` where nothing pins it, which is the flat direction.
+    ``columns[h]`` keys pattern *h*'s wavelength column, the same key where one
+    wavelength is shared: one column is one scale, so its patterns are one
+    node.  Omitted, each pattern has its own.
 
     One pattern is the case ``ParameterTable`` asks; N sharing one free cell
     with one λ held is the "N − 1 free" count this replaces; a per-pattern
@@ -206,8 +210,9 @@ def wavelength_pins(wavelength_held: list[bool],
         return x
 
     pin: dict[object, str] = {}
+    columns = list(range(len(cells))) if columns is None else columns
     for h, (held, phases) in enumerate(zip(wavelength_held, cells, strict=True)):
-        node = ("hist", h)
+        node = ("scale", columns[h])
         find(node)
         if held:
             pin.setdefault(node, f"pattern.{h}")
@@ -226,7 +231,7 @@ def wavelength_pins(wavelength_held: list[bool],
 
     for node, what in sorted(pin.items(), key=lambda kv: is_wavelength_pin(kv[1])):
         by_root.setdefault(find(node), what)
-    return [by_root.get(find(("hist", h))) for h in range(len(wavelength_held))]
+    return [by_root.get(find(("scale", column))) for column in columns]
 
 
 def check_wavelength_freedom(unpinned: list[str], n_wavelengths: int,
@@ -1604,9 +1609,12 @@ class ParameterTable:
         self._joint = joint
         #: phases fitted without a structure by their own declaration, whose
         #: intensities do not carry ``Phase.scale`` (:meth:`_phase_absent`)
-        self._scale_free_phases = frozenset(
+        self._declared_pawley = frozenset(
             str(ip) for ip, ph in enumerate(structure.phases)
             if ph.intensities == "pawley")
+        #: the fit's own mode, which can make every phase one of those
+        #: (:meth:`set_fit_mode`)
+        self._fit_mode = "rietveld"
         self.entries: list[Entry] = []
         #: phase base path → the Stephens DOF vector of the *unit* isotropic
         #: limit (1 ppm), kept so :meth:`seed_stephens` can put a freed block
@@ -3906,13 +3914,20 @@ class ParameterTable:
     def _phase_absent(self, ip: str, *, moving: Collection[str] = ()) -> bool:
         """Whether phase ``ip`` is declared out of the pattern: its scale is a
         plain row fixed at exactly zero.  A structure-free phase's intensities
-        do not carry the scale, so one declared ``intensities="pawley"`` is
-        never absent by it."""
+        do not carry the scale, so no phase of a Le Bail or Pawley fit, nor one
+        declared ``intensities="pawley"``, is absent by it."""
         i = self._paths.get(f"phases.{ip}.scale")
-        if i is None or ip in self._scale_free_phases:
+        if i is None or self._fit_mode != "rietveld" or ip in self._declared_pawley:
             return False
         e = self.entries[i]
         return e.value == 0.0 and e.tie is None and not self._row_moves(e, moving=moving)
+
+    def set_fit_mode(self, mode: str) -> None:
+        """Tell the table which intensity mode the fit runs in.
+
+        The table freezes no intensities itself; the one rule here that depends
+        on them is whether a scale of zero takes a phase out of the pattern."""
+        self._fit_mode = mode
 
     def _absent_held_phases(self) -> list[str]:
         """The phases whose whole cell is held and which are not in the pattern."""

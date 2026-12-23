@@ -1940,6 +1940,7 @@ class GuiSession:
         mode = p.doc.mode
         rows = {row.path: row for row in p.parameters()}
         table = p.refinement._prepare_table(restore=False)
+        table.set_fit_mode(mode)
 
         stages: list[dict] = []
         for stage in plan.stages:

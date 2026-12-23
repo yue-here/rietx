@@ -311,10 +311,11 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "the wavelength and the cell scale, so the two cannot be separated. A free "
             "wavelength beside free lattice parameters is a flat direction. One phase "
             "whose whole cell is held pins the scale, so a standard held in the mixture "
-            "lets the wavelength and every other phase's cell refine together. With no "
-            "held cell the row reports `needs_held_cell` and `set_vary` leaves the "
-            "wavelength fixed. A plan's stage does too, and the result says so "
-            "(`WAVELENGTH_NOT_FREED`). Refine it against a standard with a "
+            "lets the wavelength and every other phase's cell refine together. In a "
+            "one-pattern fit with no held cell the row reports `needs_held_cell` and "
+            "`set_vary` leaves the wavelength fixed. A plan's stage does too, and the "
+            "result says so (`WAVELENGTH_NOT_FREED`). A joint fit refuses a wavelength "
+            "nothing pins. Refine it against a standard with a "
             "certified cell, or leave it at the tabulated value."
         ),
         unit="Å", default=None,

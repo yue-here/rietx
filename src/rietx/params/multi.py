@@ -2589,10 +2589,17 @@ class MultiParameterTable:
         """
         held: list[bool] = []
         cells: list[dict[object, str | None]] = []
+        lams = [[e for e in table.entries
+                 if _is_wavelength(e.path) and not e.locked] for table in self.tables]
+        # one shared λ is one column, so its patterns share one scale, and
+        # freeing it in one frees it in all of them
+        columns: list[object] = [
+            "shared" if rows and self.sharing.is_shared(rows[0].path) else h
+            for h, rows in enumerate(lams)]
         for h, table in enumerate(self.tables):
-            rows = [e for e in table.entries
-                    if _is_wavelength(e.path) and not e.locked]
-            held.append(h != freed and bool(rows)
+            rows = lams[h]
+            asked = freed is not None and columns[h] == columns[freed]
+            held.append(not asked and bool(rows)
                         and not any(table._row_moves(e) for e in rows))
             own: dict[object, str | None] = {}
             own_moving = {q for p in moving
@@ -2603,7 +2610,12 @@ class MultiParameterTable:
                     None if path is None
                     else path if shared else f"pattern.{h}.{path}")
             cells.append(own)
-        return wavelength_pins(held, cells)
+        return wavelength_pins(held, cells, columns)
+
+    def set_fit_mode(self, mode: str) -> None:
+        """Each sub-table's :meth:`ParameterTable.set_fit_mode`."""
+        for table in self.tables:
+            table.set_fit_mode(mode)
 
     def refresh_bounds(self) -> None:
         """Re-read the sub-tables' bounds after a per-stage freeze changed them.
