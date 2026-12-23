@@ -345,10 +345,12 @@ It needs its own change: stop on convergence, or a count that meets a stated bar
   confidences and the eight `background.diagnostics` cut-offs. Each is the maintainer's to keep or
   demote, or needs a known truth on three families.
 
-**Settled by Claude, blind-checked** (`decision-check`, 2026-12-23, four calls, the picks agreed):
+**Settled by Claude, blind-checked** (`decision-check`, 2026-12-23, four calls; three picks agreed, and
+the checker's was taken on the fourth):
 the soft-mode sentence goes (alternative: keep it at tier 3 for approval); the texture cap ties
 (alternatives: keep 0.05, or no cap); the contents and Le Bail sentences wait for the agent round
-(alternative: remove them now); the rigid-body demotion waits for #2523 (alternative: now). The checker
+(alternative: remove them now); the rigid-body demotion waits for #2523 (alternative: now, which
+this session had planned until the check; the checker calls its pick a lean). The checker
 asked for the soft modes' meaning in `rietx.help`, which was added, and proposed one round shared with
 the one owed for `HIGH_CORRELATION`.
 
