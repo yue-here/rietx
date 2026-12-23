@@ -106,6 +106,7 @@ On a synthetic LaB₆ fit whose model lacks the data's Lorentzian width (21 400 
 |---|---|---|
 | `FreedComparison.freed` | one `FreedParameter` per path the fuller fit frees beyond the restricted one | |
 | `FreedComparison.n_added` | the difference in free-parameter count | the solver's count, so a tied row adds nothing |
+| `FreedComparison.n_charged` | the parameters ΔBIC charges: those the fuller model frees and the restricted one does not | a parameter a fit's last stage held (`StageResult.held`) counts as one that fit frees, because a hold leaves the model as you stated it. A held moment component is the exception: it is not charged. Equal to `n_added` where neither fit held anything |
 | `FreedComparison.n_points` | the channel count both fits saw | |
 | `FreedComparison.chi2_restricted`, `FreedComparison.chi2_full` | each fit's Σw·Δ², its `Statistics.chi2` times N − P | what ΔBIC takes |
 | `FreedComparison.esd_inflation` | the restricted fit's Bérar-Lelann factor f | the residual `suggest` measures f on, so a prediction and its refit are charged alike |
@@ -114,7 +115,7 @@ On a synthetic LaB₆ fit whose model lacks the data's Lorentzian width (21 400 
 | `FreedComparison.delta_bic_raw_n` | the same at the channel count | an upper bound on the evidence, kept so the gap is visible |
 | `FreedComparison.status_restricted`, `FreedComparison.status_full` | each fit's own `status` | a fit not `converged` may not sit at its optimum |
 | `FreedComparison.chi2_ordered` | whether the fuller fit's last `StageResult.cost_final`, the data χ² plus any restraint and penalty rows it minimised, is at or below the restricted fit's plus 2, the absolute margin `rietx.report.layer2.NESTED_COST_MARGIN` in cost units | `False` proves the fuller fit short of its minimum, since a model that contains another cannot fit worse at its optimum |
-| `FreedComparison.n_identified` | the freed parameters with an esd and off their bounds | fewer than `n_added` means some charged columns carried no information; `delta_bic` still charges `n_added` |
+| `FreedComparison.n_identified` | the freed parameters with an esd and off their bounds | fewer than `n_charged` means some charged columns carried no information; `delta_bic` still charges them |
 | `FreedComparison.diagnostics` | [`COMPARISON_UNCONVERGED`](diagnostics-refinement.md#comparison_unconverged) when either status is not `converged` or the ordering fails | read it before quoting `delta_bic` |
 
 | Field | Is | Reads as |
@@ -125,7 +126,7 @@ On a synthetic LaB₆ fit whose model lacks the data's Lorentzian width (21 400 
 | `FreedParameter.esd` | the fuller fit's esd | already inflated by that fit's Bérar-Lelann factor |
 | `FreedParameter.t_ratio` | `(value - held_at) / esd` | how far the parameter moved, in its own esds; `None` where either is |
 | `FreedParameter.at_bound` | the fuller fit's own `RefinedParameter.at_bound` for the row | `True` means a limit carried load, so the t-ratio is no Wald number |
-| `FreedParameter.t_reason` | why `t_ratio` is `None` | `None` wherever `t_ratio` is a number |
+| `FreedParameter.t_reason` | why `t_ratio` is `None` | `None` wherever `t_ratio` is a number; a parameter the fuller fit held says so here |
 
 There is no verdict field.
 A comparison that rests on a fit short of its optimum is flagged and not refused, because a fit stopped on its budget can still sit at its optimum.
@@ -134,7 +135,7 @@ That margin is the lower edge of the "positive evidence" band of Kass and Rafter
 Two converged fits stop about 1e-7 of their cost apart, so above a cost of about 10⁷ a converged pair can read as unordered.
 On the synthetic LaB₆ pattern of `tests/test_compare_freed.py`, freeing La Biso gave ΔBIC +264 when the fuller fit converged.
 Stopped after one iteration from Biso = 4, the same comparison gave −1941, with `status_full` `max_iter`, `chi2_ordered` `False` and `COMPARISON_UNCONVERGED` on `diagnostics`.
-A pair that is not nested raises `ValueError`: a different channel count, different intensities or a different mode, a path the restricted fit frees and the fuller one does not, nothing added, or a free count that moved by other than the added paths.
+A pair that is not nested raises `ValueError`: a different channel count, different intensities or a different mode, a path the restricted fit frees or held and the fuller one neither frees nor held, nothing added, or a free count that moved by other than the free paths.
 A refinement that has not been fitted raises `RuntimeError`.
 
 ### Trying a suggestion
@@ -151,7 +152,7 @@ It accepts the action when the reduced χ² falls by more than `min_improvement`
 | `VerificationOutcome.observed_delta_chi2` | the fall in the reduced χ² the stage achieved |
 | `VerificationOutcome.accepted` | whether that fall passed the `min_improvement` rule; `None` where a fit short of its optimum could flip the rule, so the action was not judged |
 | `VerificationOutcome.reason` | the χ² before and after, as a sentence |
-| `VerificationOutcome.comparison` | the trial's `FreedComparison`; `None` when no trial fit ran, when the action freed nothing new, or when a hold in the stage broke the nesting |
+| `VerificationOutcome.comparison` | the trial's `FreedComparison`; `None` when no trial fit ran, or when every parameter the action freed was already free or held in your fit |
 
 An action with no parameter paths, and a trial whose fit fails, come back rejected with the reason.
 A trial that stopped on its iteration budget and fell short of the rule comes back with `accepted` `None`, since more iterations could only lower its χ².
@@ -256,6 +257,7 @@ It returns a `rietx.report.body_misfit.BodyMisfitResult`, whose `rows` hold one 
 | `BodyMisfitRow.chi2_body`, `BodyMisfitRow.chi2_released` | the data χ² of each refit, restraint rows excluded |
 | `BodyMisfitRow.n_points`, `BodyMisfitRow.n_effective` | the channel count and the effective count both tests used |
 | `BodyMisfitRow.n_free_body`, `BodyMisfitRow.n_added` | the free parameters of the body refit, and how many the released refit adds |
+| `BodyMisfitRow.n_charged` | the parameters both tests charge: `n_added`, with those each refit's stage held counted too |
 | `BodyMisfitRow.f_statistic`, `BodyMisfitRow.p_value` | Hamilton's test |
 | `BodyMisfitRow.delta_bic` | ΔBIC, positive favouring the released atoms |
 | `BodyMisfitRow.fires` | whether both tests prefer the released atoms; `None` where a refit short of its optimum could flip the answer |

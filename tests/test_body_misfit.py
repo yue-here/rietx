@@ -26,6 +26,7 @@ from rietx import Refinement
 from rietx.optimize.statistics import _chi2_absolute
 from rietx.report.body_misfit import MISFIT_ALPHA, MISFIT_BIC, _element, rigid_body_misfit
 from rietx.report.layer2 import _hamilton_f, delta_bic, hamilton_justified
+from rietx.schemas.structure import Structure
 from rietx.strategy.staged import RefinementPlan, Stage
 
 pytestmark = pytest.mark.xdist_group("body-misfit")
@@ -138,6 +139,28 @@ def test_the_statistics_are_the_packages_own(wrong):
     assert hamilton_justified(row.chi2_body, row.chi2_released, row.n_points,
                               row.n_free_body, row.n_added, alpha=1e-3,
                               n_effective=row.n_effective)
+
+
+def test_a_held_body_is_charged_the_parameters_it_released():
+    """A body in a phase the pattern has none of: both arms hold the whole
+    phase, so the solver's counts are equal, and the released arm still states
+    3 per atom less the body's 6 (WP-2018, pair C22)."""
+    from tests.test_schemas import make_lab6
+
+    host = make_lab6()
+    host.phases[0].scale.value = 1e-3
+    pattern = trb.synthesize(host)
+    body = trb.body_structure(trb.Q_TRUE).phases[0]
+    body.scale.value = 1e-9
+    ref = Refinement(Structure(phases=[host.phases[0], body]), trb.INS, history=False)
+    ref.fit(pattern, plan=RefinementPlan(stages=[Stage("body", trb.BODY_GLOBS)]))
+    arms: list = []
+    (row,) = ref.check_rigid_bodies(pattern, on_arm=_png(arms, "body_misfit_held")).rows
+    assert [len(r.stages[-1].held) for _, r in arms] == [6, 21]
+    assert (row.n_added, row.n_charged) == (0, 15)
+    assert row.delta_bic == pytest.approx(delta_bic(
+        row.chi2_body, row.chi2_released, row.n_points, 15, n_effective=row.n_effective))
+    assert row.delta_bic < -15.0 and row.fires is False
 
 
 def test_no_body_no_rows():
