@@ -86,6 +86,7 @@ from .optimize.least_squares import (
 )
 from .optimize.statistics import (
     background_absorption,
+    blank_unmeasured_pairs,
     compute_statistics,
     extra_peak_absorption,
     resolved_correlation,
@@ -4521,22 +4522,23 @@ def _resolved_joint_correlation(outcome, free: list[str]) -> np.ndarray | None:
     so a pair the data do not determine is ``nan`` and never a number.  The
     result's matrix and the ``HIGH_CORRELATION`` loop both read this one, so
     they cannot disagree (WP-1990).  ``None`` where no correlation was formed.
+    It is resolved on every row the covariance held, so a direction only a soft
+    restraint or a background penalty fixes stays determined, as in a single fit.
 
     The single fit's guards, word for word: a Pawley solve (``n_aux``) keeps
-    the solver's matrix, and a Gram that does not eigensolve is the stage's
+    the solver's matrix, a column that moved nothing is ``nan``, and a Gram that does not eigensolve is the stage's
     ``COVARIANCE_UNAVAILABLE`` to report, not a second raise.
     """
     if outcome.correlation is None:
         return None
     corr = np.asarray(outcome.correlation)
-    if outcome.jac is None or outcome.n_aux or len(free) < 2:
-        return corr
-    try:
-        corr, _ = resolved_correlation(corr, covariance_jacobian(outcome, free))
-    except np.linalg.LinAlgError:
-        if getattr(outcome, "covariance_error", None) is None:
-            raise
-    return corr
+    if outcome.jac is not None and not outcome.n_aux and len(free) > 1:
+        try:
+            corr, _ = resolved_correlation(corr, covariance_jacobian(outcome, free))
+        except np.linalg.LinAlgError:
+            if getattr(outcome, "covariance_error", None) is None:
+                raise
+    return blank_unmeasured_pairs(corr, outcome.stderr_internal)
 
 
 @dataclasses.dataclass

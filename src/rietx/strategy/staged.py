@@ -2928,7 +2928,9 @@ def check_guards(table, outcome, threshold: float,
     from ..optimize.identifiability import exchangeability_scan, soft_modes, top_correlations
     from ..optimize.statistics import (
         background_absorption,
+        blank_unmeasured_pairs,
         extra_peak_absorption,
+        resolved_correlation,
         roughness_absorption,
     )
     from ..schemas.results import CorrelationMatrix
@@ -2953,7 +2955,6 @@ def check_guards(table, outcome, threshold: float,
             # It is not shown to a user; the unresolved mask is the developer's
             # signal, asserted by a nightly test (ruled 2026-11-01)
             from ..optimize.least_squares import covariance_jacobian
-            from ..optimize.statistics import resolved_correlation
 
             try:
                 corr, _ = resolved_correlation(
@@ -2962,6 +2963,9 @@ def check_guards(table, outcome, threshold: float,
                 # ``soft_modes``' rule below: the stage already said so
                 if getattr(outcome, "covariance_error", None) is None:
                     raise
+        # a column that moved nothing is undetermined too, not independent
+        corr = blank_unmeasured_pairs(
+            corr, getattr(outcome, "stderr_internal", None))
         report.high_correlations, report.flat_directions = (
             _correlation_findings(corr, free, threshold))
         # measured once (WP-1056): the same matrix the loop above thresholds

@@ -226,3 +226,33 @@ def test_a_refinement_writes_its_matrix_in_one_call(lab6_fit, tmp_path):
     m = np.array([[float(v) for v in r[1:]] for r in rows[1:]])
     np.testing.assert_allclose(m, result.identifiability.correlation.matrix(),
                                rtol=1e-7, atol=1e-8)
+
+
+def test_a_parameter_the_data_never_see_is_undetermined_not_uncorrelated():
+    """The displacement of an atom at zero occupancy moves no channel, so its
+    esd is ``None`` and so is each of its pairs.  The covariance gives such a
+    column an infinite variance, hence a ρ of 0 against every other, which
+    read as "measured, and independent"."""
+    import rietx as rx
+    from rietx.schemas.instrument import Instrument
+    from rietx.strategy.staged import RefinementPlan, Stage
+    from tests.test_high_correlation_dedup import _lab6_pattern
+    from tests.test_schemas import make_lab6
+
+    structure = make_lab6()
+    structure.phases[0].atoms[1].occ.value = 0.0
+    dead = "phases.0.atoms.1.biso"
+    result = rx.Refinement(
+        structure, Instrument.debye_scherrer(wavelength=1.5406), history=False,
+    ).fit(_lab6_pattern(), plan=RefinementPlan([Stage("all", [
+        "phases.*.scale", "phases.*.cell.*", "phases.*.atoms.*.biso",
+        "instrument.background.*"])]))
+    row = next(r for r in result.parameters if r.path == dead)
+    assert row.vary and row.stderr is None
+    c = result.identifiability.correlation
+    others = [p for p in c.paths if p != dead]
+    assert [c.rho(dead, p) for p in others] == [None] * len(others)
+    assert c.rho(dead, dead) == 1.0
+    assert all(c.rho(a, b) is not None for a in others for b in others)
+    assert all(dead not in (q.path_a, q.path_b)
+               for q in result.identifiability.top_correlations)

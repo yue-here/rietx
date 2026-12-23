@@ -565,6 +565,32 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray
     return rho, unresolved
 
 
+def blank_unmeasured_pairs(corr: np.ndarray, stderr) -> np.ndarray:
+    """``corr`` with ``nan`` for every pair holding a column that moved nothing.
+
+    The covariance gives a zero column an infinite variance, so its ρ against
+    every other column is exactly 0 (``_without_columns``) and reads as
+    "measured, and independent".  Such a column is the one whose esd is not
+    finite and whose off-diagonal row is all zero.  A column a discarded
+    direction touches has no finite esd either (WP-2219), but keeps the ρ that
+    names its partners.  The diagonal stays.
+    """
+    corr = np.asarray(corr, dtype=float)
+    if stderr is None or np.shape(stderr) != corr.shape[:1]:
+        return corr
+    off = corr != 0.0
+    np.fill_diagonal(off, False)
+    dead = np.flatnonzero(~np.isfinite(np.asarray(stderr, dtype=float))
+                          & ~off.any(axis=1))
+    if not len(dead):
+        return corr
+    out = corr.copy()
+    out[dead, :] = np.nan
+    out[:, dead] = np.nan
+    out[dead, dead] = corr[dead, dead]
+    return out
+
+
 def normal_covariance(jac: np.ndarray, resid: np.ndarray, n_free: int, *,
                       chi2_floor: bool = False,
                       what: str = "residual entering the covariance solve",

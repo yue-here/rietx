@@ -1010,6 +1010,45 @@ def test_a_joint_fit_of_one_pattern_twice_is_the_single_fit():
     assert joint.for_pattern(1).restraints == joint.patterns[1].restraints
 
 
+@pytest.mark.parametrize("layout", ["dense", "blocked"])
+def test_a_joint_correlation_matrix_reads_the_rows_a_restraint_adds(layout):
+    """Gaussian size, Gaussian strain and W are one flat direction of any
+    pattern (1/cos²θ = 1 + tan²θ), which restraints on the first two settle.
+    A single fit's covariance holds the restraint rows, so each of its pairs is
+    a number.  The joint fit resolved its matrix on the data rows alone and
+    blanked every pair of the triple that its own covariance determined
+    (WP-1990, #1475).  One pattern twice at weight ½ is the single fit, so the
+    shared rows' correlations are the single fit's too."""
+    from rietx.optimize import blocked
+
+    pattern = synthesize_rutile()
+    size, strain = "phases.0.gauss_size", "phases.0.gauss_strain"
+    plan = RefinementPlan(stages=[Stage("widths", [
+        "phases.*.scale", "instrument.background.*", "phases.*.gauss_size",
+        "phases.*.gauss_strain", "instrument.profile.w"])])
+
+    def start(n):
+        s, instruments = _joint_rutile([
+            ValueRestraint(path=p, target=0.05, sigma=0.005)
+            for p in (size, strain)], n=n)
+        s.phases[0].gauss_size.value = s.phases[0].gauss_strain.value = 0.05
+        return s, instruments
+
+    s, (ins,) = start(1)
+    single = Refinement(s, ins, history=False).fit(pattern, plan=plan, telemetry=False)
+    was = blocked.set_layout(layout)
+    try:
+        s, instruments = start(2)
+        joint = JointRefinement(s, instruments).fit(
+            [pattern, pattern], plan=plan, weights=[0.5, 0.5], telemetry=False)
+    finally:
+        blocked.set_layout(was)
+    one, both = (r.identifiability.correlation for r in (single, joint))
+    assert None not in one.lower
+    assert None not in both.lower
+    assert both.rho(size, strain) == pytest.approx(one.rho(size, strain), abs=1e-6)
+
+
 def test_a_joint_stage_weights_its_restraints_by_its_cw():
     """``Stage.restraint_weight_scale`` acts in a joint stage as in a single
     one: one pattern fitted twice at weight ½ under a one-stage plan carrying
