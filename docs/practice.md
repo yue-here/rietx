@@ -217,6 +217,18 @@ is free from the current values, so a re-fit in one stage is what their users do
 
 Surveyed 2026-11-27 for WP-2317 (R5(c)), which replaced the GSAS-II, FullProf and TOPAS rows and added the last five.
 
+**When every step is rejected.** A solve can also stop because no step lowers χ², away from any
+minimum. The programs do not agree on what to call that. Surveyed 2026-12-23 for WP-2317.
+
+| Program | What it reports | Status |
+|---|---|---|
+| GSAS-II 5.8.4 | not converged: once λ passes 10 with χ² still rising, `HessianLSQ` returns `'Converged': False` (`GSASIImath.py:164-432`) | checked (source) |
+| RIETAN-FP 3.12 | "Too large Marquardt parameter", then the Powell check in the table above | checked (manual) |
+| MINPACK `lmder` | success (`info` = 2) once the trust radius is under `xtol`·‖x‖, tested after rejected steps too. Its cost test needs the actual and the predicted reduction both under `ftol` | checked (source, read through a summary) |
+| SciPy 1.18 `least_squares` | success under `xtol`, whatever the step's quality. Its `ftol` test needs the actual reduction to be over a quarter of the predicted one (`_lsq/common.py:705-717`) | checked (source) |
+| TOPAS, FullProf | not found | not checked |
+| rietx | `converged`, with `StageResult.termination` `slow_descent` or `exhausted_fp64`; only the first adds a diagnostic (`STAGE_SLOW_DESCENT`, info) | checked (source) |
+
 ### What a reported refinement is expected to show
 
 A test the field applies to the final cycle, separate from what stops a program.

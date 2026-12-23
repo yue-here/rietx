@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), R11 in a joint fit and the joint re-solve (wait on #2018), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
+Milestone: unscheduled · Status: 🔄 2026-12-23 — the Gaussian width floor stalls four acceptance fits, 0.2-1.2 esd in the axial ratio, the fix waits on the maintainer (PR #2556); before it, loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), R11 in a joint fit and the joint re-solve (wait on #2018), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -985,6 +985,13 @@ what it costs here.
       their places: R11's two codes in `references/abstention.md`, the shift
       test's `None` in `references/surprises.md`, `pawley_regrouped` in
       `help.py`. The interim advice stays out.*
+- [ ] The Gaussian width floor's cusp (the handover entry of 2026-12-23 has the evidence and
+      options A-E). Γ_G = √max(Γ_G², 1e-8 deg²) has the same corner the Stephens cone had. Where a
+      fit ends on it, a width column stops describing the width, and the solve crawls or freezes
+      and still reports `converged`. Recommended: the cone's fix, a tangent with a floor relative
+      to the phase's largest Γ_G² (option A). It moves answers and the esds of widths on the
+      floor, so it waits on the maintainer. Do it before #2531 widens the reflection list, which
+      puts more fits on the floor.
 
 ## Acceptance
 
@@ -1007,6 +1014,106 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-23 — a fit that ends on the Gaussian width floor can crawl or freeze and still read `converged`: measured, not changed (solver-stall runner; PR #2556)
+
+Raised by the runner on #2531 (list reflections further past the data). With a wider list, one of
+two starts of `test_seed_invariance.py`'s corundum fit stopped after 106 evaluations, read
+`converged`, and sat 0.6 esd from the other's scale. The cause is the floor under the Gaussian
+width, the same kind of corner PR #1944 fixed on the Stephens cone. It reaches fits on main today.
+Four acceptance fits stop between 0.2 and 1.2 esd from a lower-cost answer, all in the axial
+divergence ratio. No code changed for this. The fix moves answers, so it waits on the maintainer.
+
+**Mechanism.**
+- Γ_G = √max(Γ_G², ε) with ε = 1e-8 deg². `gaussian_width_inequalities` holds each line's
+  Γ_G² ≥ ε exactly in the step, so a step may land a line on the floor. At the floor the √ has a
+  slope of 1/(2√ε) = 5000 and curves within about 1e-8.
+- The width columns are forward differences of step 1e-6, a hundred times ε. On the floor they
+  are secants of the √, and not proportional to the row the step holds. The model then promises a
+  drop the function does not give. On the corundum stall the full step raised the cost by 1.00
+  where the model promised a drop of 1.98.
+- Every step leaving the floor is rejected until it is about 1e-6 small. λ climbs to 1e2-1e4 and
+  the cost creeps. The slow-descent rule then stops the solve (`slow_descent`), or no step
+  lowers the cost at all (`exhausted_fp64`). Both read `converged`.
+- On the corundum fit the line is the Kα1 one near 153°, past the 150° data end. Only the wider
+  list has it. The reflection lists of the two starts are identical, so no recompile jump
+  is involved.
+
+**Taking causes out** (corundum with the list 20° past the data; the shipped start and nudges of
+1e-14 around it):
+
+| change | evaluations | stop | scale, esd from the other start |
+|---|---|---|---|
+| none | 106-107, 12 of 12 | `slow_descent` | 0.58-0.60 |
+| the slow-descent rule off | 400 (the cap) | `max_nfev` | 0.45-0.48 |
+| the exact derivative at the floor | 108 | `slow_descent` | 0.59 |
+| the rows removed | 8 | shift test | 0.01 |
+| ε raised to 1e-6 or 1e-4 | 8 | shift test | 0.01 |
+| rows interior, as the cone's | 8 | shift test | ≤ 0.04 |
+| tangent floored at 1e-4 to 1e-2 of the phase's largest Γ_G² | 8 | shift test | 0.01 |
+
+So the corner is the cause and the stopping rule is not. The exact derivative is no cure, since
+it holds only within 1e-8 of the point.
+
+**On unmodified main.** Twenty acceptance files under their own protocols.
+- *Refitted from its own end* with the same settings, 1 fit of 130 moves by more than 0.1 esd:
+  cpd-1d, 0.14 esd in `axial_sl`. Of 213 refits from nudged starts (−3e-14, +7e-14) and different
+  starts (widths ×1.3 and ×0.77, scale ×1.1 and ×0.9, Biso +0.2 in the first), none does.
+- *That test cannot see the worst cases.* A frozen fit does not move. Brucite with March-Dollase
+  texture stops `exhausted_fp64`, and refitting it moves nothing at all.
+- *Refitted with tight settings* (shift test at 0.001), 17 of 130 move by more than 0.1 esd, the
+  largest by 0.43. Most are the shift test's own 0.1 esd showing in one parameter. The 0.43 is
+  the PowderLine LaB₆ recipe, whose cost still falls by 27 joint esd² along a valley between the
+  background polynomial and a broad hump. Scale and widths move under 0.05 esd there.
+- *Against the relative tangent* (option A), which finds a lower cost, the four fits are:
+
+| fit | main's stop | cost above, joint esd² | `axial_sl`, esd | other parameters |
+|---|---|---|---|---|
+| cpd-1d | `slow_descent`, 102 | 0.084 | 0.25 | fractions ≤ 0.004 wt% |
+| cpd-1f | `exhausted_fp64`, 25 | 0.057 | 0.23 | fractions ≤ 0.002 wt% |
+| brucite, March-Dollase | `exhausted_fp64`, 11 | 0.44 | 0.96 | brucite cell a 0.2 |
+| brucite, harmonics order 6 | `exhausted_fp64` | 0.58 | 1.18 | brucite cell a 0.3 |
+
+  At a floor of 1e-2 brucite goes lower still (0.98 joint esd², `axial_sl` 1.3 esd, cell a 0.3).
+- cpd-1d stalls from all seven starts tried (the protocol's, three nudges, widths ×0.7, ×1.5 and
+  ×2). Of the eight mixtures, cpd-1d to cpd-1h end on the floor and only cpd-1d stops
+  `slow_descent`. `test_zincite_cell_does_not_move` stops that way from one changed start.
+- *A different cause with the same stop.* Four Cr₂WO₆ solves also stop `slow_descent`, with no
+  line on the floor. There the solve follows an angle of the magnetic moment that the data barely
+  hold. One atom coordinate ends 0.25 esd off. Not pursued.
+
+**Options.**
+- **A. Floor the tangent, relative to the phase's largest Γ_G²** (recommended). The width columns
+  take the √'s derivative, read no closer to the corner than a fraction of that width. This is
+  `_strain_tangent`'s rule on a second √. At 1e-3 it cures every stall above. Of 48 acceptance
+  fits compared, two move by more than 0.1 esd (the two brucite fits, both to a lower cost).
+  Worse by more than 0.01 joint esd²: cpd-1e and a PONKCS fit by under 0.03 (0.06 esd at most),
+  and the LaB₆ valley by 0.07. It needs four things. The fraction is a new
+  chosen number with an audit row (1e-4 leaves cpd-1d stalled; 1e-3 and 1e-2 work). The esds of
+  `gauss_size` and `gauss_strain` on the floor change by 10 to 2000 times, because no
+  derivative exists there and either number is a convention, so R11's mark has to cover them. The
+  batched, joint and traced column builders must match. The goldens that move need re-pinning.
+- **A fixed floor is wrong.** At 1e-5 deg² it cures cpd-1d too, but sharp synchrotron lines have a
+  whole Γ_G² near 1e-5. Si 640c ended 1.4 joint esd² higher and acridine 1.1; at 1e-4, 8.0 and 1.4.
+- **B. Interior rows** (`LinearInequality.interior`, the cone's other half). Cures the corundum
+  case. It does not cure cpd-1d or cpd-1f, whose earlier stages end on the floor. It moved no
+  acceptance answer by more than 0.1 esd, and helps nothing on main.
+- **C. Raise ε.** Changes the model: ε's audit row already records U moving by 1.2 esd with it.
+- **D. Report such a stop as not converged**, as GSAS-II does. Honest, and no answer improves. It
+  changes the ruling of 2026-11-03, and would mark cpd-1d, 0.25 esd off, as failed.
+- **E. Nothing.** Holds while #2531 waits. That change puts more fits on the floor.
+
+**Practice.** `docs/practice.md` § When a fit stops now says what each program reports when every
+step is rejected. GSAS-II and RIETAN-FP say so to the user; MINPACK and SciPy can return success.
+
+**Overlap.** PR #2539 edits the constrained step in `optimize/lm.py`; A edits the columns in
+`optimize/least_squares.py`. #2532 and #1843 touch neither.
+
+**Not run.** The full suite, since no `src/` line changed for this item. `test_acceptance_sequential`,
+joint fits, the jax and torch columns, and any data outside the acceptance set. The survey's nudged
+starts cover the first two fits of each dataset.
+
+**Next.** The maintainer's answer on A, then the task above, before #2531.
 
 ### 2026-12-22 — PR #2410 merged
 
