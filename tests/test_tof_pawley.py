@@ -763,6 +763,35 @@ def test_a_bank_phase_is_not_an_hkl_phase(pawley_fit, rietveld_fit):
     assert "history" not in str(exc.value) and "'pawley'" not in str(exc.value)
 
 
+def test_a_banks_reflection_table_gives_a_pawley_line_no_f_squared(
+        pawley_fit, tmp_path):
+    """The intensities are refined, so the placeholder structure's |F|² is not
+    reported, in the rows or in the refinement CIF, as on a scan."""
+    ref = pawley_fit[0]
+    rows = ref.reflection_table()
+    assert rows and all(r.f_squared is None and r.tof is not None for r in rows)
+    ref.write_cif(tmp_path / "pawley.cif")
+    text = (tmp_path / "pawley.cif").read_text()
+    assert "_refln_d_spacing" in text and "_refln_F_squared_calc" not in text
+
+
+def test_a_banks_reflection_table_numbers_its_merged_groups():
+    """Lines that share a d in every cell share one intensity, and say so."""
+    from rietx.io.exporters import reflection_table
+
+    grid = np.arange(8000.0, 52000.0, 10.0)
+    wide = PatternData(intensity_basis="counts", tof=grid.tolist(),
+                       intensity=[1.0] * len(grid))
+    structure = perovskite()
+    model, _t, values = compiled(structure, bank(), wide, mode="pawley")
+    rows = reflection_table(model, values, structure)
+    got = {}
+    for k, row in enumerate(rows):
+        if row.merged_group is not None:
+            got.setdefault(row.merged_group, []).append(k)
+    assert got and [got[n] for n in sorted(got)] == [list(g) for g in model.pawley.merged]
+
+
 def test_an_extracted_phase_on_a_bank_is_told_a_way_that_works(data):
     from rietx.schemas.structure import ExtractedIntensities
 

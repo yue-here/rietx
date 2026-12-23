@@ -982,8 +982,9 @@ class CompiledTOFModel:
 
     def _nuclear_f2(self, ip: int, d, values: dict[str, float], cell: tuple):
         """⟨|F|²⟩ of every reflection of phase ``ip``: the one structure-factor
-        call :meth:`phase_peaks` multiplies into the intensity, and the one
-        :meth:`structure_intensity_partition` reads.
+        call :meth:`phase_peaks` multiplies into the intensity, the one
+        :meth:`structure_intensity_partition` reads, and the one the
+        reflection table reads (issue #1985).
 
         The name and signature are
         :meth:`rietx.model.forward.CompiledModel._nuclear_f2`'s.  Nothing is

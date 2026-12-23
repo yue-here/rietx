@@ -377,6 +377,9 @@ _RESULT_TYPE_LEADS = {
     "FlankEvidence": (
         "An `unmatched_obs` row's `flank`: where the residual peak sits against the "
         "peaks the model draws."),
+    "StrainAnalysis": (
+        "One phase's row of `FitReport.strain`: whether its peak widths depend on "
+        "direction, and what the ratio was read from."),
 }
 
 
@@ -386,7 +389,7 @@ _RESULT_TYPE_LEADS = {
 RESULT_FIELD_PAGES = {
     "result-fields.md": (
         "RefinementResult", "StageResult", "UnmatchedPeak", "TOFUnmatchedPeak",
-        "FlankEvidence"),
+        "FlankEvidence", "StrainAnalysis"),
     "result-fields-series.md": ("SeriesEntry", "SeriesResult"),
 }
 

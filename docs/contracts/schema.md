@@ -1270,6 +1270,17 @@ so a stored record says what its closing stage ran at; an explicit ``null``
 declines the closing stage.  A consumer that reads the field as a number reads
 the record's plan, or checks for ``"auto"`` first.
 
+Also in 0.64 (#1075, the magnetic path's ruling of 2026-11-25), the same
+unreleased number, since 1.14.0 shipped 0.63: ``RefinementResult.magnetic_width_rungs``,
+a list of ``MagneticWidthRungs``, one per moment (tied moments share one) of
+a plan that fitted the moment with every magnetic width held and later freed a width: both
+stages' names, |m| and esds, Δ|m| in μ_B, the widths with their esds, and
+the other paths free since the held stage and not in it.  It carries no verdict.  Additive and
+defaulted to ``None``, the 0.25 → 0.26 rule: ``None`` when the plan never
+fitted the moment with the widths held, on a joint fit's and a
+``run_stage`` result, and in a result written before the field.  An older
+build refuses a result carrying the key.
+
 Also in 0.64 (WP-1998): ``ParameterCandidate.gain_unbounded`` and
 ``SuggestionResult.bound_limited``, both additive and defaulted (``None``
 and an empty list).  0.26 → 0.27 recorded the same kind of change on the
@@ -1283,6 +1294,13 @@ into equal-count shells of d, each a ``DataSupportShell`` carrying its d limits
 (``d_res_low``, ``d_res_high``), its reflection count and its share of the
 Altomare count.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an
 older build refuses a result carrying the key.
+
+Also in 0.64 (WP-2350): ``CandidateGroup.rho2``, how alike a tie's members
+are, and ``SuggestionResult.below_floor``, the separable candidates at or
+below the noise floor.  Both are additive and default to ``None``.  A
+candidate in ``non_separable`` that is a listed one's twin is now a member of
+that group, so ``resolved`` is ``False`` there and ``best_or_none`` abstains.
+An older build refuses a document carrying either new key.
 
 Also in 0.64 (WP-2317, R6's record): ``StageResult.shift_over_esd``, the
 largest shift over its esd in the last undamped step the shift test read,
@@ -1320,3 +1338,12 @@ computed with, per emission line and species. Additive and defaulted to
 A source whose line differs from line 0 by more than 1 % of Z in f′ or f″, a
 Cu Kβ line above all, was refused and now fits with a structure factor of the
 line's own.
+
+Also in 0.64 (WP-2348): ``StrainAnalysis.anisotropy``, ``r2`` and
+``gram_condition`` are ``None`` where nothing was measured.  ``anisotropy`` was
+``1.0`` with no reading and ``1e6`` beside a zero width; ``r2`` and
+``gram_condition`` were ``0.0`` with no reading.  Two fields are new, both
+defaulted to ``None``: ``StrainAnalysis.instrument_y_included``, whether the
+widths read include the instrument's Y, and
+``StrainAnalysis.instrument_y_refined``, whether that Y was refined on this
+pattern.

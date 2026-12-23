@@ -61,7 +61,7 @@ called a flight time (``tof``, ``time_of_flight``) in µs, or one whose unit is
 Mantid's word ``TOF``, which is µs (read as ``xy`` reads ``Time-of-flight``),
 reads onto ``PatternData.tof``.  A µs unit says how long and not what was
 timed, a flight time, a delay and an elapsed time being all stated in it, so
-an axis in ``us`` or ``microsecond`` under any other name is refused, alone or
+an axis in µs, however spelled, under any other name is refused, alone or
 beside another axis (:func:`_refuse_unnamed_time`).  A flight-time name with no unit,
 or another one, is refused too (the container holds µs, and which unit the
 file meant is not the reader's to assume), and a µs unit on an axis whose name
@@ -230,14 +230,12 @@ _OTHER_UNITS: dict[str, str] = {
 #: unit's place, and that unit is µs; ``xy`` reads its ``Time-of-flight`` the
 #: same way, so as a unit either word says both things.
 _TOF_NAMES = frozenset({"tof", "timeofflight"})
-#: Spellings of µs that contradict or leave open a name that is no flight
-#: time, normalised (``µs`` and ``μs`` normalise to ``us``).
-_US_ANY_NAME = frozenset({"us", "microsecond", "microseconds"})
-#: Every spelling of µs, the one unit ``PatternData.tof`` holds, read under a
-#: flight-time name.  Under another name the four added here are units this
-#: reader does not know, as before they were read at all: an axis within 180
-#: then reads as 2θ and says so, and refusing it is a change of its own.
-_MICROSECOND_UNITS = _US_ANY_NAME | {"usec", "usecs", "microsec", "microsecs"}
+#: Every spelling of µs, the one unit ``PatternData.tof`` holds, normalised
+#: (``µs`` and ``μs`` normalise to ``us``).  Read under a flight-time name; it
+#: contradicts or leaves open any other (:func:`_classify`).
+_MICROSECOND_UNITS = frozenset({
+    "us", "usec", "usecs", "microsec", "microsecs", "microsecond",
+    "microseconds"})
 #: Name suffixes that are a unit of time other than µs: ``tof_ms`` in ``us``
 #: states two units.
 _OTHER_TIME_SUFFIXES = frozenset({"s", "sec", "ms", "msec", "ns", "nsec"})
@@ -366,7 +364,7 @@ def _classify(name: str, units: str | None, *,
                           f"in {units!r} by its unit, a declaration that "
                           "contradicts itself")
         return "tof", None
-    if unit in _US_ANY_NAME:
+    if unit in _MICROSECOND_UNITS:
         if key in known and suffix not in _TOF_NAMES:
             return None, ("a time by its unit and not by its name, a "
                           "declaration that contradicts itself")
@@ -713,9 +711,11 @@ def _found_reel(f: Any, *, path: Path, h5py: Any) -> _Reel:
     pairs = [(b, dim, a) for b in blocks for dim, n in enumerate(f[b].shape)
              for a in axes if f[a].shape[0] == n]
     if len(pairs) > 1:
-        # a name that says what the axis is outranks one that says nothing
-        named = [p for p in pairs if any(_classify(p[2], _attr(f[p[2]], "units"),
-                                                   declared=False))]
+        # a name that says what the axis is outranks one that says nothing, and
+        # a µs unit under a name that is no flight time says nothing
+        said = {a: _classify(a, _attr(f[a], "units"), declared=False) for a in axes}
+        named = [p for p in pairs
+                 if any(said[p[2]]) and said[p[2]][1] is not _UNNAMED_TIME]
         pairs = named or pairs
     if not pairs:
         raise ValueError(
@@ -1353,7 +1353,7 @@ def list_hdf5_scans(path: str | Path) -> list[ScanInfo]:
             # then in µs, which the listing and a picker say
             key, units = _key(reel.axis, _attr(f[reel.axis], "units"))
             axis: AxisKind | None = None
-            if (key in _TOF_NAMES or _norm(units or "") in _US_ANY_NAME | _TOF_NAMES):
+            if (key in _TOF_NAMES or _norm(units or "") in _MICROSECOND_UNITS | _TOF_NAMES):
                 kind, _ = _check_axis(f, reel, path=p, diagnostics=None)
                 axis = "tof" if kind == "tof" else None
             span = (f"{lo:g}–{hi:g} µs" if axis == "tof" else

@@ -228,20 +228,18 @@ plan = rx.RefinementPlan(stages=[
 ```
 
 An intensity is the area of the peak before the incident spectrum and the channel width multiply it, so it compares with a Rietveld fit's scale·m·|F|²·d⁴·sin θ, absorption and extinction included.
-The intensities, their esds and the merged groups are on the history node, in `RefinementState.reflections`.
+The intensities, their esds and the merged groups are in `RefinementState.reflections`.
 
 A reflection centred outside the fitted flight times is fitted on the tail that reaches the data, so its esd does not cover an error in the peak shape.
 It is listed with its value and esd, and [`PAWLEY_OFF_DATA_UNDETERMINED`](diagnostics-refinement.md#pawley_off_data_undetermined) names it.
 With no tail on the data the value is no measurement and has no esd.
 
-Two cautions follow from the free intensities.
 Where the lines leave no gap between them, usually at short d, nothing separates the background from the intensities: draw `RefinementResult.y_background` and raise the lower limit if it dives below the data.
 A minor phase whose cell is close to another's can settle on a false cell, so start from a Rietveld answer and hold it with `Refinement.hold`.
 
-Pawley holds the incident spectrum's coefficients, as it holds the phase scale: each intensity takes up the spectrum at its own peak.
-`Refinement.parameters` marks those rows `mode_fixed`, and a coefficient you had freed is free again in the next Rietveld stage.
-A Pawley phase beside Rietveld phases (`Phase.intensities = "pawley"`) and `Refinement.extracted_phase` are refused on a bank, and a joint Pawley fit may not hold one.
-`Refinement.suggest` in Pawley mode needs a stage already run, because the partition that starts a cold one is not written on a bank.
+Pawley holds the incident spectrum's coefficients, since each intensity takes up the spectrum at its own peak.
+A Pawley phase beside Rietveld phases and `Refinement.extracted_phase` are refused on a bank.
+`Refinement.suggest` in Pawley mode needs a stage already run on a bank.
 
 ### The Lorentzian window on a bank
 
@@ -372,7 +370,7 @@ That tests whether unindexed intensity in a neutron pattern indexes as satellite
 
 The field enforces three rules.
 
-- Each component is an exact rational. `"1/2"`, `Fraction(1, 2)` and `0.5` are stored as the same string, and a float that is not a rational of small denominator is refused. An incommensurate k needs superspace, which this version does not model.
+- Each component is an exact rational. `"1/2"`, `Fraction(1, 2)` and `0.5` are stored as the same string. A ratio such as `"1677/5000"` is exact at any denominator. A decimal, typed as a float or as a string, is read only where it equals a rational of denominator 64 or less. Any other is refused, and the message gives the ratio to write. An incommensurate k needs superspace, which this version does not model.
 - A k that is a reciprocal-lattice vector of the phase is k = 0 and is refused, because every satellite would land on a nuclear reflection. The test accounts for centring.
 - `None` is off, and a phase with no k compiles to the reflection list it always had.
 
