@@ -10,8 +10,7 @@ is conditional on a quirk that file happens to have. That separates them from
 `result.diagnostics`, and several of §7's own rows are equally the reader's.
 They are here because of how often you will meet one. A vendor attenuator, a
 scan stored backwards, a dead detector cell: none of these is a thing a fit
-does, and a table an agent loads to look up what its fit just said should not
-be carrying rows about file quirks it does not have.
+does, so the table an agent loads to look up what its fit said leaves them out.
 
 They share the readers' rule. A reader may repair a stranger's file only where
 it can say that it did, so every repair below is on this channel and none of
