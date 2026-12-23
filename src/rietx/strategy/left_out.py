@@ -176,25 +176,25 @@ class _Curves:
         return out
 
 
-def _by_reflection(rival: _Curves, leader: _Curves, rival_index: int,
-                   leader_index: int, left_out: np.ndarray, weighted: np.ndarray
-                   ) -> tuple[ReflectionDifference, ...]:
+def _by_reflection(rival: dict, leader: dict, rival_index: int,
+                   leader_index: int, x: np.ndarray, left_out: np.ndarray,
+                   weighted: np.ndarray) -> tuple[ReflectionDifference, ...]:
     """``weighted`` (((y_rival − y_leader)/σ)² per channel) shared out over the
-    left-out channels as :class:`ReflectionDifference` says.
+    left-out channels as :class:`ReflectionDifference` says.  ``rival`` and
+    ``leader`` are each model's :meth:`_Curves.reflections`.
 
     A reflection of the rival is the leader's where both give it one hkl and
     line and the rival draws it inside the leader's window.  Two classes can be
     stated in different magnetic cells, where one hkl is two reflections.
     """
-    n = left_out.size
-    grid = leader.model.tt
+    n = x.size
     rows = {("leader", *key): [parts[0][0], leader_index, key,
                                [(i0, -p) for _pos, i0, p in parts]]
-            for key, parts in leader.reflections(left_out).items()}
-    for key, parts in rival.reflections(left_out).items():
+            for key, parts in leader.items()}
+    for key, parts in rival.items():
         pieces = [(i0, p) for _pos, i0, p in parts]
         row = rows.get(("leader", *key))
-        at = int(np.searchsorted(grid, parts[0][0]))
+        at = int(np.searchsorted(x, parts[0][0]))
         if row is not None and any(i0 <= at <= i0 + p.size for i0, p in row[3]):
             row[3].extend(pieces)
         else:
@@ -239,6 +239,7 @@ def rival_differences(trials, leader, data: PatternData,
     # the channels alone: no count and no σ of the pattern reaches the models
     grid = PatternData(two_theta=x.tolist(), intensity=[0.0] * x.size)
     lead = _Curves(leader, grid)
+    lead_reflections = lead.reflections(left_out)
 
     result = leader._result
     background = np.asarray(result.y_background, dtype=np.float64)
@@ -258,6 +259,7 @@ def rival_differences(trials, leader, data: PatternData,
             left_out=float(weighted[left_out].sum()),
             fitted=float(weighted[fitted].sum()),
             n_left_out=int(left_out.sum()), n_fitted=int(fitted.sum()),
-            reflections=_by_reflection(curves, lead, trial.class_index,
-                                       leader.class_index, left_out, weighted))
+            reflections=_by_reflection(
+                curves.reflections(left_out), lead_reflections,
+                trial.class_index, leader.class_index, x, left_out, weighted))
     return out
