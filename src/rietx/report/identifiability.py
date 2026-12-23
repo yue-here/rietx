@@ -24,11 +24,10 @@ clean reference, full window           0.999945   zero: 1.6      1.21e-02
 =====================================  ========  =============  ==========
 
 R² and the soft spectrum are *identical* between E2 and clean — both are
-design-matrix properties of the sampled range — so each clause requires the
-half a design matrix cannot supply: the exchange clause a partner
-significantly off its null, the soft-mode clause an eigenvalue below what
-every full-window TCHZ fit carries anyway (the u/v/w family combination,
-softer than its worst pair shows, 1.21e-02 on the clean control).
+design-matrix properties of the sampled range — so the exchange clause also
+requires what a design matrix cannot supply, a partner significantly off its
+null.  The soft modes get no clause: every full-window TCHZ fit carries the
+u/v/w combination, softer than its worst pair shows (WP-2004).
 """
 
 from __future__ import annotations

@@ -96,18 +96,18 @@
   "tier": 1,
   "class": "N",
   "route": "tier 1 in the table, 2026-12-23",
-  "evidence": "a cap on the identifiability carrier's lists (identifiability.py:49-55) that counts nothing it leaves out, so tier 1's cap clause does not hold yet; TOP_CORRELATIONS_K's list also feeds the magnetic moment-pair test. Route to tier 1: an omitted count on the record (a new public field, whose name is the maintainer's); the moment-pair test misses a pair with |rho| >= 0.95 that ranks sixth or lower, which is Mike's",
+  "evidence": "the three softest modes, whatever their size; the count left out is the nonzero columns less three, on a whole fit",
   "applied": true
  },
  {
   "name": "rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING",
   "value": 0.1,
   "where": "src/rietx/optimize/identifiability.py:59",
-  "tier": 1,
+  "tier": 3,
   "class": "D",
-  "route": "tier 1 in the table, 2026-12-23",
+  "route": "RefinementResult.for_pattern keeps or drops a mode by its listed loadings, so the floor decides a joint fit's view (the generality judge, 2026-12-23). Tier 1 once the view filters on every loading; the cap half is tested",
   "evidence": "a display floor on a unit vector's components (identifiability.py:57-62); it decides which parameters a soft mode or an exchange row names, and counts nothing it omits",
-  "applied": true
+  "applied": false
  },
  {
   "name": "rietx.optimize.identifiability.TOP_CORRELATIONS_K",

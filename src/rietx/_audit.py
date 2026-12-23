@@ -7852,19 +7852,16 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-19"),
     Row("rietx.optimize.identifiability.EXCHANGE_MIN_LOADING", "constant", value=0.05),
     Row("rietx.optimize.identifiability.SOFT_MODES_K", "constant", tier=1, value=3,
-        evidence=("cap on what a report lists (generality.md § The rule, tier 1): "
+        evidence=("cap on what a report lists (generality.md § The rule, tier 1): a fit's "
                   "Identifiability.soft_modes keeps the three smallest eigenvalues of the unit-column "
                   "normal matrix, softest first, whatever their size, so every mode left out is "
-                  "stiffer than the last one listed; the count outside is the free parameters with a "
-                  "nonzero column less three; tests/test_fitreport_layers.py::test_the_soft_mode_list "
-                  "ing_accounts_for_what_it_leaves_out asserts both. Nothing in src/ decides on a "
-                  "mode since the summary sentence went (WP-2004)")),
-    Row("rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING", "constant", tier=1, value=0.1,
-        evidence=("display floor on what a report lists (generality.md § The rule, tier 1): a mode is "
-                  "a unit eigenvector, so the listed loadings state what the floor drops, 1 - sum of "
-                  "loading squared; tests/test_fitreport_layers.py::test_the_soft_mode_listing_accoun "
-                  "ts_for_what_it_leaves_out holds that sum to the full vector's. Nothing in src/ "
-                  "decides on a loading (WP-2004)")),
+                  "stiffer than the last one listed, and the number left out is the free parameters "
+                  "with a nonzero column less three; tests/test_fitreport_layers.py::test_the_soft_mo "
+                  "de_listing_accounts_for_what_it_leaves_out asserts both, a zero column included. "
+                  "RefinementResult.for_pattern then drops the modes made of other patterns' rows, so "
+                  "the count is the whole fit's, not a view's. No verdict reads a mode since the "
+                  "summary sentence went (WP-2004)")),
+    Row("rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING", "constant", value=0.1),
     Row("rietx.optimize.identifiability.TOP_CORRELATIONS_K", "constant", value=5),
     Row("rietx.optimize.least_squares._CHAIN_RANK_RTOL", "constant", tier="invariant",
         value=1e-10,
@@ -9315,14 +9312,14 @@ ROWS: tuple[Row, ...] = (
         value=2097152),
     Row("rietx.report.texture._EQUIV_REF_R", "constant", tier=1, value=0.5,
         evidence=("numerical setting (generality.md § The rule, tier 1): the r at which two March "
-                  "axes' orbit-averaged patterns are compared for identity, and any r other than 1 "
-                  "gives the same answer; "
-                  "tests/test_texture.py::test_the_equivalence_reference_r_decides_no_verdict finds "
-                  "the same merged pairs at every r from 0.2 to 3 over the 11 Laue classes and a "
-                  "rhombohedral cell, a full scan and a short one: merged pairs agree to rounding "
-                  "(4e-12), every other pair differs by more than 1e-4. On the full scan the merged "
-                  "pairs are the ones the class's rotations relate, so the merge loses no distinct "
-                  "axis (WP-2004)")),
+                  "axes' orbit-averaged patterns are compared for identity, to name the runner-up "
+                  "axis; tests/test_texture.py::test_the_equivalence_reference_r_decides_no_verdict "
+                  "finds the same merged pairs at every r tried from 0.2 to 3 (0.95 and 1.05 the "
+                  "nearest to 1, where every pattern is flat) over the 11 Laue classes and a "
+                  "rhombohedral cell: merged pairs agree to rounding (4e-12), every other pair "
+                  "differs by more than 1e-4. On a full scan the merged pairs are the ones the "
+                  "class's rotations relate. A scan of a few reflections can merge up to 9 of 1176 "
+                  "more (-3 and 6/m), at every r alike, and then the tied axis is not named (WP-2004)")),
     Row("rietx.report.texture._ORDER_RANK_TOL", "constant", tier=1, value=1e-08,
         evidence=("numerical floor: the rank cut of the order screen's weighted solve "
                   "(WP-1974), on columns scaled to their unpartitioned norm, so for a column "
@@ -12390,6 +12387,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.io.projects.fullprof._OCCUPANCY_RTOL",
     "rietx.io.projects.fullprof._USER_B_ATOL_FM",
     "rietx.optimize.identifiability.EXCHANGE_MIN_LOADING",
+    "rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING",
     "rietx.optimize.identifiability.TOP_CORRELATIONS_K",
     "rietx.refine.AIR_SCATTER_UNDECLARED_FRACTION",
     "rietx.refine.AIR_SCATTER_UNDECLARED_SCORE",

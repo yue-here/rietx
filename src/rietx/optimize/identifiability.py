@@ -57,8 +57,9 @@ TOP_CORRELATIONS_K = 5
 SOFT_MODES_K = 3
 
 #: eigenvector components below this magnitude are omitted from a mode's
-#: ``loadings`` — display floor for a unit vector, not a gate.  The share left
-#: out is 1 − Σ loading², which a reader has
+#: ``loadings`` — display floor for a unit vector.  The share left out is
+#: 1 − Σ loading², which a reader has.  ``RefinementResult.for_pattern`` keeps
+#: or drops a mode by its listed loadings, so there the floor decides
 SOFT_MODE_MIN_LOADING = 0.10
 
 #: partner loadings below this magnitude are omitted from an exchange row

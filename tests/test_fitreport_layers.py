@@ -1587,6 +1587,9 @@ def test_the_soft_mode_listing_accounts_for_what_it_leaves_out():
         jac[:, 1:] += mix * 5 * jac[:, :1]          # collinear, then diffuse modes
         paths = [f"p{i}" for i in range(n)]
         listed = soft_modes(jac, paths)
+        # a column with no leverage adds no mode, so the count is of the others
+        dead = np.column_stack([jac, np.zeros(len(jac))])
+        assert len(soft_modes(dead, [*paths, "dead"], k=n + 1)) == n
         every = soft_modes(jac, paths, k=n, min_loading=0.0)
         assert len(listed) == SOFT_MODES_K and len(every) == n
         eig = [m.eigenvalue for m in every]
