@@ -10228,6 +10228,8 @@ class Refinement:
 
         See :func:`rietx.io.exporters.reflection_table`.  In Le Bail/Pawley
         mode the intensities are the extracted/refined ones held on the model.
+        On a time-of-flight bank there is one row per reflection, placed by
+        ``tof`` in µs, with ``wavelength`` and ``two_theta`` ``None``.
 
         With no ``data``, the rows of the last fit.  **With ``data`` no fit is
         needed** (WP-1947, issue #891): the rows of :meth:`evaluate` on that
@@ -10238,7 +10240,8 @@ class Refinement:
         the no-pattern form reads them) mean what they mean to
         :meth:`evaluate`, and only with ``data``; after a fit, on the pattern it
         ran on, the two forms therefore list the same reflections.  Nothing
-        on this refinement is written or replaced.
+        on this refinement is written or replaced.  That form is a scan's:
+        a bank's pattern is refused by name, as :meth:`evaluate` refuses it.
         """
         from .io.exporters import reflection_table
 

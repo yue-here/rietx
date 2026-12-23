@@ -151,22 +151,6 @@ pull `alpha1` down.
   it.
 - **2026-12-08, from WP-2331: the bank's function-3 shape and GSAS-II's differ by up to 3.3e-3 of peak height once γ is a large share of the width.** Every width (position, σ², α, β, γ) agrees with GSAS-II 5.8.4's own reflection list exactly; the gap is the shape, worst at 0.27 Γ on the rising edge, and it grows with η. `back_to_back_pseudovoigt` agrees with a numerical pulse ⊗ TCH pseudo-Voigt convolution to 3.6e-8, so rietx computes its combined-Γ reading exactly. A cross-code check of a Lorentzian-rich bank against GSAS-II should expect this gap rather than read it as a defect (`docs/wp/2331-measure/README.md`).
 - **2026-12-02, from WP-2132: `reference/instrument.md` has 16 characters to spare.** Its built Markdown twin measured 49 984 characters on 2026-12-02, against the page contract's 50 000 (`tests/test_manual.py`, `PAGE_CHAR_CAP`). The task that adds text there fails that test unless it trims the page or splits it. The cap counts the built twin, rendered equations included, so measure it after a build.
-- **2026-12-03, from the issue triage: #1985, three post-fit verbs raise on a
-  bank fit.** `Refinement.reflection_table()`, `write_reflection_table()` and
-  `write_cif()` raise `AttributeError: 'CompiledTOFModel' object has no
-  attribute '_nuclear_f2'` after a converged bank fit. Reproduced at
-  `81eb1425f` with the issue's own synthetic-silicon script
-  (`io/exporters.py:217`, `reflection_table`, which also reads the
-  constant-wavelength per-line four-tuples and a wavelength). Siblings probed
-  on the same fit: `predict`, `geometry`, `write_qpa_table`, `parameters`,
-  `summary`, `report`, `profile_interval` and `write_html` run.
-  `result.plot()` with no arguments raises `ValueError`, because its default
-  `x_axis="two_theta"` is refused on a flight-time result and `"tof"` is the
-  only value it accepts there (`viz/plots.py`, `plot_result`). That default is
-  the second defect: it should follow the result's own abscissa. The issue's
-  expected row is h k l, d, multiplicity, |F|², intensity and the flight time,
-  with no wavelength or 2θ, and a refinement CIF whose `_refln` loop holds d
-  and |F|². A task, so the item is ticked or declined at handover.
 - **2026-12-03, from the issue triage: #1978, Layer 0 on a bank.** The
   report abstains from the residual-peak census and the region list on a
   bank, by design (`report/layer0.py`, `TOF_LAYER0_ABSTENTION`): `Region`
@@ -321,10 +305,16 @@ pull `alpha1` down.
       by name; the `neutron_tof` capabilities note read from a registry rather
       than written by hand; `PatternData.tof` through `TECHNIQUE_FIELDS` into
       `api-tof.md`.
-- [ ] A bank fit's reflection table and refinement CIF (#1985, Inherited
+- [x] A bank fit's reflection table and refinement CIF (#1985, Inherited
       2026-12-03): one row per reflection in the bank's own terms, and
       `result.plot()`'s default axis follows the result's abscissa. A test
       runs each post-fit verb on a fitted bank.
+      *(2026-12-09, this WP's second PR: `ReflectionRow.tof`, a bank's own
+      CSV columns, and `plot_result(x_axis=None)` reading `result.axis`.)*
+- [ ] `Refinement.evaluate(data)` and `reflection_table(data)` on a bank's
+      pattern, with no fit. Both refuse it by name today (`require_two_theta`).
+      A fit's own empty stage already evaluates a bank, so the door is what
+      is left. *(Found 2026-12-22, PR #2135.)*
 - [x] The `ESD` basis (#1980, Inherited 2026-12-03), in the form Mike picks
       (Yue's ruling of 2026-12-04). Reader output (`tests.reader_output`).
       *(PR #2079, Mike's: an `ESD` record states no basis.)*
@@ -390,12 +380,114 @@ unit, and each other task is ticked or declined with its reason.
   *Next.* Yue's word on the hump's stored unit (the task above). Then PR #2135, the post-fit
   verbs. Layer 0 on a bank is Mike's open PR #2253.
 
+- **2026-12-22** — PR #2135 taken over from a closed shift (ghostshift runner) and brought up
+  to date with `main`. After a time-of-flight bank fit a user can list the reflections, write
+  them to a file, write the refinement CIF and call `plot()` with no arguments. On `main` all
+  four still raise. Each bank of a joint fit gains the same bare plot, and a CIF that says
+  neutron.
+  *#1985 on `main`.* It reproduces at `bd170509d`: `reflection_table()`,
+  `write_reflection_table()` and `write_cif()` raise the issue's `AttributeError`, and
+  `result.plot()` raises `ValueError`.
+  *Mike's rulings* (PR #2135, 2026-12-10), on the five calls of the 2026-12-09 entry. Calls 1 to
+  4 are "as built". Call 5, `two_theta_limits` in µs on a bank: "keep the behaviour, and make
+  it taught", in his own PR #2175. The axis-neutral keyword is a public rename he brings to
+  Yue as an issue. So no call on this PR is open.
+  *The joint fit* (PR #2018, merged since). `JointRefinement` has no reflection table and no
+  `write_cif` for a scan or a bank, so nothing raises there. A bank's view,
+  `result.for_pattern(h)`, had the same two defects as a single fit: its bare `plot()` raised,
+  and `write_refinement_cif` on it said x-ray. The fixes cover both.
+  `test_each_banks_view_plots_and_writes_its_cif` and
+  `test_each_pattern_of_a_mixed_fit_plots_on_its_own_axis` pin that, and both fail on `main`.
+  *Conflicts.* `reflection_table` gained a pattern argument on `main` (WP-1947). That form
+  refuses a bank's pattern by name, as `Refinement.evaluate` does, and the docstring now says
+  so. Lifting both is a new task below. The CIF writer keeps `main`'s "?" for an unstated
+  geometry. `ReflectionRow` is a dataclass that no stored document holds, so the new field
+  moves no schema version.
+  *Measured.* Fast suite on `9fa7fb259` (this branch merged with `main` `4b132fb21`), `[dev]` venv,
+  darwin arm64, Python 3.12.10: 19632 passed, 590 skipped, 31 xfailed. The 32 bank, joint,
+  exporter, recipe, figure, QPA and manual test files, slow rows included, ran before that
+  merge: 1271 passed, 9 skipped. `tests.reader_output` exits 0 and CI's lint steps are clean.
+  `/code-review` was not run again: the takeover adds tests, one docstring sentence and prose.
+  *Next.* This PR and #2107 both add entries here, so whichever merges second keeps both. Then
+  the `TOFSource` refusals and the `api-tof.md` placement.
+
 - **2026-12-11** — a ruling recorded, docs only, by a cloud session. **Ruled by Yue,
   2026-12-11: "mike approves"**, asked whether the twelve tier-3 audit rows of PR #2018 (the
   joint fit over time-of-flight banks: the four `BANK_*` codes and the constants in
   `report/tof_banks.py`) take Yue's dated approval or Mike's. So the dated `approved` on a
   time-of-flight row of `rietx._audit` is Mike's, as on a distortion-mode row, even on a row his
   own PR adds. `docs/rulings.md` carries it beside the 2026-12-09 ruling.
+- **2026-12-09** — PR #2135, this WP's second PR (the first, #2107, waits on
+  Yue's answer about the bank hump's unit). After a time-of-flight bank fit, a
+  user can now list its reflections, write them to a file, and write a
+  refinement CIF. Before, all three raised after every converged bank fit
+  (#1985). Each reflection is one row in the bank's own terms: its flight
+  time, with no wavelength or 2θ. A bare `result.plot()` now draws a bank on
+  its flight-time axis instead of refusing. The bank's CIF now says neutron;
+  it would have said x-ray. Five of the calls behind this go to Yue as one
+  batch of clear calls (below).
+  *Done.* `ea2534561`: `ReflectionRow.tof` (µs), with `wavelength` and
+  `two_theta` `None` on a bank and `line` 0; `CompiledTOFModel._nuclear_f2`,
+  the one |F|² call `phase_peaks` now makes too; a bank's file is written under
+  `BANK_REFLECTION_COLUMNS`; `plot_result(x_axis=None)` reads `result.axis`.
+  The test runs every post-fit verb on the fitted synthetic bank and checks
+  |F|² against diamond's closed form (32b²T² on all-odd hkl, 64b²T² on
+  h+k+l = 4n, b = 4.1491 fm), the intensity against
+  scale·m·|F|²·d⁴·sin θ_bank, the flight times against the tick list, and the
+  CIF's `_refln` loop against the rows. The unfixed tree raised the issue's
+  `AttributeError` on all three verbs and `ValueError` on the bare plot
+  (probe, all other verbs ran). `1ee0e059e`: the review's fixes (below).
+  Manual: `reference/exports.md` gains the `tof` row and the bank paragraph,
+  `reference/figures.md` the default. Release note
+  `docs/releases/unreleased/2135.changed.md`. The Status line is left as
+  #2107 writes it, so the two PRs do not both edit it.
+  *Review.* `/code-review high --fix` found five. Fixed: the CIF's probe and
+  scattering-factor source tested `neutron_cw` alone, so a bank's file said
+  x-ray; `write_recipe_tables` wrote two files on a bank before its refusal
+  (now refuses first); mixed bank and scan rows half-wrote a file (now
+  refused before opening it); `Refinement.reflection_table`'s docstring.
+  Declined: `plot(two_theta_limits=)` on a bank windows flight times in µs
+  while its name and the manual say degrees (call 5 below). The other
+  `neutron_cw`-only checks (`topas_input.py`, `fullprof.py`,
+  `topas_refined.py`, `solve/moves.py`) were checked: the TOPAS and FullProf
+  writers refuse a bank by name first, and the others are not reached on a
+  bank.
+  *For Yue: five clear calls, one batch* (`docs/rulings.md` § Triggers,
+  2026-12-04: other time-of-flight calls go to Yue even when clear). Each was
+  blind-checked, and the checker made the same pick on 1-4.
+  (1) A bank row is `ReflectionRow` with `tof` set and `wavelength`/
+  `two_theta` `None`, as `RefinementResult` carries `two_theta`/`tof`.
+  Rejected: a second row type; µs in `two_theta`.
+  (2) A bank's file has its own columns, `tof` where a scan has `line`,
+  `wavelength`, `two_theta`; every other column kept, since Pawley (#1982)
+  and the magnetic term (T-6) will fill `merged_group` and `component` on a
+  bank. Rejected: one column set, which adds an empty column to every scan's
+  file.
+  (3) A bank row's `intensity` is the per-reflection factor
+  scale·m·|F|²·L·absorption·extinction, without the incident spectrum and
+  channel width, which the model applies per channel. GSAS divides the
+  observed counts by both (I_o = I'_o/W·I_i), so its reflection intensities
+  are in this space. Rejected: both factors evaluated at the peak, an
+  approximation.
+  (4) `plot()`'s `x_axis` defaults to the result's own axis; a scan's default
+  is 2θ as before. Rejected: keep the refusal.
+  (5) `two_theta_limits` on a bank: left as it is and recorded here. `fit`,
+  `run_stage` and `suggest` already take it in µs on a bank (`refine.py`'s
+  deferred rename), so the plot matches the fit and only the manual's
+  "degrees" is wrong (`reference/figures.md`, `reference/history.md`). The
+  checker leans to documenting µs on a bank everywhere, with leaving it the
+  runner-up. Not done here: it reaches beyond #1985.
+  *Settled by Claude:* the CIF's probe on a bank is neutron (a defect; no
+  alternative a refiner would take).
+  *Measured.* `tests.reader_output` exits 0 (the standard scan fit's text is
+  unchanged). Fast suite on `1ee0e059e` (origin/main `403444d17` plus this
+  branch), `[dev]` venv, darwin/arm64, alone through the serial queue: 17410
+  passed, 497 skipped, 31 xfailed. Two tests added, 0.02 s together. Full
+  suite not run: no measured number moves.
+  *Next.* Yue's word on the batch above, and on #2107's hump unit. Then the
+  `TOFSource` refusals and `api-tof.md` placement; the `ESD` basis is Mike's
+  form; Layer 0 on a bank is Mike's to build.
+
 - **2026-12-08** — A Rietveld fit of a time-of-flight bank with two or more
   phases now returns its result with the weight fractions filled; before, every
   such fit converged and then raised while its result was built (#2073). Three

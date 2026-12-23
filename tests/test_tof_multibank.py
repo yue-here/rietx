@@ -333,6 +333,31 @@ def test_each_bank_reports_its_own_rwp_and_its_own_channel_width(two_bank_fit):
         assert "TOF_CHANNEL_WIDTH_APPLIED" in codes
 
 
+def test_each_banks_view_plots_and_writes_its_cif(two_bank_fit, tmp_path):
+    """#1985 on the joint path.  A joint fit has no reflection table and no
+    ``write_cif`` for any kind of pattern, so what a bank of one has after the
+    fit is its view: ``for_pattern(h)`` draws on its own flight times with no
+    ``x_axis``, and its refinement CIF names neutrons.  Both read the single
+    fit's code, which took 2θ and X-rays for granted."""
+    import gemmi
+
+    from rietx.io.exporters import write_refinement_cif
+
+    ref, result = two_bank_fit
+    for h in range(2):
+        view = result.for_pattern(h)
+        ax = view.plot().get_axes()[0]
+        assert "flight" in ax.get_xlabel()
+        write_refinement_cif(view, ref.fitted_structures[h],
+                             ref.fitted_instruments[h], tmp_path / f"{h}.cif")
+        block = gemmi.cif.read(str(tmp_path / f"{h}.cif"))[0]
+        assert block.find_value("_diffrn_radiation_probe") == "neutron"
+        assert all(gemmi.cif.as_string(v).startswith("Sears")
+                   for v in block.find_loop("_atom_type_scat_source"))
+    # the joint result mirrors pattern 0, so its bare plot is that bank's
+    assert "flight" in result.plot().get_axes()[0].get_xlabel()
+
+
 def test_a_joint_fit_report_builds_per_bank(two_bank_fit):
     ref, _result = two_bank_fit
     for h in range(2):
@@ -1271,6 +1296,15 @@ def test_a_mixed_list_shares_the_cell_and_keeps_both_axes(mixed_fit):
     assert abs(a.value - A_GEN) < 3.0 * a.stderr
     assert result.patterns[2].two_theta is not None
     assert result.patterns[2].tof is None
+
+
+def test_each_pattern_of_a_mixed_fit_plots_on_its_own_axis(mixed_fit):
+    """The view's own axis, not pattern 0's (#1985)."""
+    _ref, result = mixed_fit[:2]
+    for h, pattern in enumerate(result.patterns):
+        label = result.for_pattern(h).plot().get_axes()[0].get_xlabel()
+        assert ("flight" in label) == (pattern.axis == "tof"), (h, label)
+        assert ("theta" in label) == (pattern.axis == "two_theta"), (h, label)
 
 
 def test_the_shared_column_is_the_full_finite_difference_on_a_mixed_pair(mixed_fit):
