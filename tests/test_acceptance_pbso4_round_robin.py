@@ -91,9 +91,12 @@ known.  The bar is the published range itself, for each of 22 values.
 Five ranges span both signs, S, O1, O2 and O3 β₁₃ and O3 β₂₃, the components two
 equivalent sites would state with opposite signs.  Being inside says little there
 beyond the size.  Each row prints Miyake's single-crystal value at Table 7's site
-with its esd.  Nothing is asserted on it: another specimen's value is no
-independent measurement (ruled 2026-12-08, WP-2308), and its O esds are up to the
-size of the values.
+with its esd and the difference.  Nothing is asserted on it, settled by Claude under
+``docs/DESIGN-RULES.md`` Rule 2: validation asks whether the model matches the
+specimen, against an independent measurement, and Miyake measured another crystal.
+So the row claims no validation.  Rule 2 has a validation report its mismatch with
+both uncertainties, never only a pass, and the printed row does that for a reader
+who wants to weigh it.  The O esds are up to the size of the values.
 
 **Measured on this tree (2026-11-09, darwin/arm64, ``[dev]``)** — neutron:
 Rwp 4.27 %, GoF 2.20, 19/19 inside, worst 1.52 spreads (O3 x); X-ray: Rwp

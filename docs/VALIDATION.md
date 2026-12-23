@@ -2472,7 +2472,7 @@ WP-1943: the IUCr CPD Rietveld round robin on PbSO4 (Hill 1992), the **inter-lab
 
 **Claims:** the neutron fit with every atom anisotropic puts 18 of Hill's 22 beta_ij inside the range six participants reported, the four others named in the test; with the physical axial model all 22 are inside
 
-**Referenced to:** Hill (1992) Table 9 p. 604: the range over six anisotropic neutron refinements, each beta_ij = 2 pi^2 a*_i a*_j U_ij (the exponent of Miyake et al. 1978, whose values are the table's single-crystal column).  The participants' protocols varied, so the comparison is a characterisation.  Five ranges span both signs and test little beyond the size.  The single-crystal values are another specimen's: printed beside each row, never asserted
+**Referenced to:** Hill (1992) Table 9 p. 604: the range over six anisotropic neutron refinements, each beta_ij = 2 pi^2 a*_i a*_j U_ij (the exponent of Miyake et al. 1978, whose values are the table's single-crystal column).  The participants' protocols varied, so the comparison is a characterisation.  Five ranges span both signs and test little beyond the size.  The single-crystal values were measured on another crystal, so under Rule 2 they validate nothing about this specimen: printed beside each row, never asserted
 
 **Measured:** no axial term: Rwp 3.23 %, GoF 1.67, Pb b11, S b11, S b22 and O3 b13 above the range by 0.00015, 0.00004, 0.00036 and 0.00009 (0.04-0.4 esd); axial: Rwp 2.24 %, GoF 1.16, nearest end Pb b13 at 0.00004 (0.2 esd)
 

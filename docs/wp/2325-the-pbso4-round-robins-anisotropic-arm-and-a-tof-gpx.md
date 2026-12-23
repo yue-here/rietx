@@ -32,8 +32,9 @@ None of the three items blocks that case.
    convention is settled from Table 9's own source instead (§ Findings), and GSAS-II
    was run on the pattern as the cross-check. Rule 2: Table 9 is a spread of
    refinements, so the arm characterises against other codes. The single-crystal value
-   is printed beside it as another specimen's value: under the 2026-12-08 ruling (WP-2308)
-   a result from another specimen is no independent measurement, so it validates nothing.
+   is printed beside it, with both uncertainties and the difference, and validates
+   nothing: Rule 2's validation asks whether the model matches the specimen, and Miyake et
+   al. measured another crystal. Settled by Claude under Rule 2.
 2. **Time-of-flight histograms.** The new reader refuses a `PNT` histogram by name. Its data
    tree stores a flight-time abscissa whose unit has not been measured against GSAS-II's
    own output, and `src/rietx/io/CLAUDE.md` forbids adopting it from prose (root CLAUDE.md:
@@ -166,9 +167,14 @@ the Table 9 arm reporting each β's distance from its reference.
     named set. Grounds: the bar stays the table's (Rule 2), and the arm fixed before any fit
     stays visible. Alternatives: the declared arm alone, or as an expected failure.
   - The single-crystal value is printed and never asserted, and the matrix row stays a
-    characterisation. Grounds: the ruling of 2026-12-08 (WP-2308) that another specimen's
-    result is no independent measurement. That ruling was on space groups, and the checker
-    read it as covering this. Alternative: assert three combined esds, near vacuous for O.
+    characterisation. Settled by Claude under DESIGN-RULES Rule 2. The kind of reference
+    value decides what a check is. A validation asks whether the model matches the specimen,
+    against an independent measurement of it, and Miyake et al. measured another crystal.
+    The mismatch is printed with both uncertainties, as Rule 2 asks of a validation.
+    Rule 2 does not name the case of a second crystal, so this is Claude's reading of it.
+    *Corrected the same day:* this entry first cited the maintainer's ruling of 2026-12-08
+    (WP-2308), which was about space groups and does not say this. Alternative: assert
+    three combined esds, near vacuous for O.
 
   *Not done, on purpose.* Hill's cause for the sign reversals stays an inference. Why GSAS-II's
   Rwp stays at 3.0 % with the flags matched was not looked for. `docs/wp/2368-probe/` still

@@ -3544,8 +3544,9 @@ CLAIMS: tuple[Claim, ...] = (
                   "table's single-crystal column).  The participants' protocols "
                   "varied, so the comparison is a characterisation.  Five "
                   "ranges span both signs and test little beyond the size.  "
-                  "The single-crystal values are another specimen's: printed "
-                  "beside each row, never asserted",
+                  "The single-crystal values were measured on another crystal, "
+                  "so under Rule 2 they validate nothing about this specimen: "
+                  "printed beside each row, never asserted",
         measured="no axial term: Rwp 3.23 %, GoF 1.67, Pb b11, S b11, S b22 and "
                  "O3 b13 above the range by 0.00015, 0.00004, 0.00036 and "
                  "0.00009 (0.04-0.4 esd); axial: Rwp 2.24 %, GoF 1.16, nearest "
