@@ -7685,6 +7685,12 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.model.profiles.caglioti.GAUSSIAN_VARIANCE_TO_FWHM_SQUARED", "constant", tier=1, value=5.545177444479562,
         evidence=("arithmetic: FWHM = 2 sqrt(2 ln2) sigma; pinned against GSAS-II's drawn LaB6 "
                   "peaks, tests/test_gsas2_instprm.py")),
+    Row("rietx.crystallography.standards.NIST_SIZE_K", "constant", tier=2, value=1.0,
+        evidence=("the source's own convention: the SRM 640 and 660 certificates read the size "
+                  "off the FWHM term varying as 1/cos(theta), fitted with TOPAS, whose Lorentzian "
+                  "size term is lambda/(L cos(theta)) (docs/practice.md, the CS_L row); SRM 640c "
+                  "prints both 0.0065(5) deg and 1.4 um, which give 1.03(8) "
+                  "(tests/test_standards.py)")),
     Row("rietx.model.profiles.caglioti.SCHERRER_K", "constant", tier=2, value=0.9,
         evidence=("Scherrer (1918); Langford & Wilson (1978) J. Appl. Cryst. 11, 102 (0.89 sphere "
                   "FWHM; docstring; not checked)")),

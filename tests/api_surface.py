@@ -304,7 +304,9 @@ def _defining_class(cls: type, name: str) -> type | None:
 # "declared in a rietx module" by the letter of rule 1 and machinery by its
 # intent.  Filtered structurally rather than listed as exclusions: they are
 # not this package's surface at all.
-_PYDANTIC_CLASS_ATTRS = frozenset({"model_config", "model_fields", "model_computed_fields"})
+# ``model_post_init`` is written where a model has a private attribute.
+_PYDANTIC_CLASS_ATTRS = frozenset({"model_config", "model_fields", "model_computed_fields",
+                                   "model_post_init"})
 
 
 def _instance_attributes(cls: type) -> set[str]:

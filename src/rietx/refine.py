@@ -49,6 +49,7 @@ from .crystallography.magnetic.moments import (
     MOMENT_DOF_PATH as _MOMENT_DOF,
 )
 from .crystallography.magnetic.scattering import check_group_is_structure_symmetry
+from .crystallography.standards import with_own_width
 from .crystallography.structure_factor import (
     _multiplicity_kept_diagnostics,
     phase_orbit_split,
@@ -3588,7 +3589,7 @@ class Refinement:
         # check belongs (:func:`~rietx.schemas.pattern.require_matched_axis`).
         self._backend = backend
         self._solver = solver
-        self.structure = structure.model_copy(deep=True)
+        self.structure = with_own_width(structure, instrument.source).model_copy(deep=True)
         #: ``SITE_TWINS_MERGED`` findings a verb has made and no result has
         #: yet carried (#1007): the schema is strict and has no channel, so a
         #: verb that takes a structure in merges its twin sites and the next
@@ -4392,7 +4393,8 @@ class Refinement:
         entry refuses it: make one change per edit.
         """
         self._before_write()
-        candidate = self.structure if structure is None else structure
+        candidate = self.structure if structure is None else with_own_width(
+            structure, (instrument or self.instrument).source)
         # every edit writes a node holding the structure, so one that leaves a
         # stored bare ion in place is a new write of it (an instrument-only
         # edit included)

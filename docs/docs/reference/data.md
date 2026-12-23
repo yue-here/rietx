@@ -272,6 +272,44 @@ The phase scale and the broadening, extinction and preferred-orientation fields 
 `to_cif` does not write them, and `from_cif` returns them at their defaults.
 `from_cif` reads an anisotropic displacement loop only when called with `aniso=True`, so reading a file never changes what a plan frees.
 
+(certified-standards)=
+### Certified standards
+
+`Structure.from_standard` returns a NIST standard as one phase, with every cell length and angle fixed at the certificate's value.
+A fixed cell lets a calibration measure the instrument against it.
+
+```python
+import rietx as rx
+
+silicon = rx.Structure.from_standard("SRM 640c")
+assert silicon.phases[0].cell.a.value == 5.4311946
+assert silicon.phases[0].cell.a.vary is False
+```
+
+| Name | Powder | NIST's stated use |
+|---|---|---|
+| `SRM 640c`, `640d`, `640e`, `640f`, `640g` | silicon | line position and line shape |
+| `SRM 660a`, `660c` | LaB₆ | line position and line shape |
+| `SRM 674b ZnO`, `674b TiO2`, `674b Cr2O3`, `674b CeO2` | four oxides, one phase each | internal standard for quantitative analysis |
+| `SRM 676a` | corundum | internal standard for quantitative analysis |
+
+Write the name in full, as `"SRM 640f"`.
+`Capabilities.standards` gives each certified cell, its uncertainty, the certificate's address and the source of the atomic coordinates.
+Each edition is its own entry, because the certified cell changed between editions.
+The cell is certified at 22.5 °C, and nothing corrects it for the temperature of your scan.
+On silicon or LaB₆ a kelvin moves the cell by a few parts per million.
+
+A standard also brings its own peak width, so that a calibration does not give that width to the instrument.
+`from_standard` fixes `lor_strain` at the strain the certificate states.
+It fixes `lor_size` too, once the structure meets an instrument in `Refinement` or `JointRefinement`, because a size in degrees needs a wavelength.
+A copy written to JSON before that point loses the size.
+NIST gives these as information values, without an uncertainty for the size.
+For SRM 674b it gives a distribution of sizes, and the width used is the Lorentzian of the same area and height.
+SRM 640g and 676a state neither size nor strain, and both are left to the plan.
+`own_width=False` leaves them to the plan for any standard.
+
+For a standard of your own, build a `Structure` and fix its cell with `vary=False`.
+
 ## Phase
 
 `Phase` is one crystalline phase.

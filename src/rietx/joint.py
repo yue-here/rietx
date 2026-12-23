@@ -51,6 +51,7 @@ import numpy as np
 from . import runs
 from ._nearmiss import check_choice, refuse_retired
 from .backend.api import backend_dtype_note
+from .crystallography.standards import with_own_width
 from .crystallography.structure_factor import phase_orbit_split
 from .crystallography.twins import merge_site_twins
 from .history.events import _attach_progress, as_event_stream
@@ -1989,7 +1990,10 @@ class JointRefinement:
         # twin sites meet the merge here, once per distinct structure so a
         # shared one stays shared, and are said on the first result (#1007)
         self._twin_findings: list[Diagnostic] = []
-        merged = {id(s): merge_site_twins(s, diagnostics=self._twin_findings)
+        # a certified standard's own size is written for pattern 0's wavelength,
+        # the one a shared size coefficient is stated at (``SIZE_LAMBDA_POWER``)
+        merged = {id(s): merge_site_twins(with_own_width(s, instruments[0].source),
+                                          diagnostics=self._twin_findings)
                   for s in {id(s): s for s in starts}.values()}
         starts = [merged[id(s)] for s in starts]
         structure = starts[0] if isinstance(structure, Structure) else starts

@@ -279,7 +279,7 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
 - [x] Bring R3 (how λ is known to be a constant) and R4 (the names) with
       those numbers and the survey. Briefed 2026-12-09 (2nd session); rulings pending.
 - [x] The two anode constructors fix λ, and `debye_scherrer` takes an anode's name (R3).
-- [ ] The standards library, `rx.Structure.from_standard` (R4): entries for the NIST SRMs a user is likeliest to
+- [x] The standards library, `rx.Structure.from_standard` (R4): entries for the NIST SRMs a user is likeliest to
       hold (the 640, 660, 674 and 676 series), each with its certified cell,
       temperature, uncertainty, certificate and certified uses (line
       position, line shape, quantitative intensity). Each builds a phase with
