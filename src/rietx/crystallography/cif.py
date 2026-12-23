@@ -416,22 +416,26 @@ def _gemmi_or_value_error(call, path: str, what: str):
         ) from exc
 
 
-def _file_text(path: str) -> tuple[str, bool]:
-    """The CIF's text, and whether its bytes are UTF-8.
+def _file_text(path: str) -> tuple[str, str | None]:
+    """The CIF's text by lines, and its characters unchanged if not UTF-8.
 
     A file that is not UTF-8 is decoded as Latin-1, which gives every byte its
     own character: a replacement character would make two labels that differ in
     one accented letter the same label.  A gzipped file, which
     ``gemmi.cif.read`` opens by itself, is decompressed first.
+
+    The second text is for gemmi, which lets a quoted value hold a lone carriage
+    return and ends an unclosed one at a newline: ``None`` for a UTF-8 file,
+    which gemmi reads itself.
     """
     raw = Path(path).read_bytes()
     if raw.startswith(b"\x1f\x8b"):
         raw = gzip.decompress(raw)
     try:
-        text, utf8 = raw.decode("utf-8"), True
+        text, latin1 = raw.decode("utf-8"), None
     except UnicodeDecodeError:
-        text, utf8 = raw.decode("latin-1"), False
-    return text.replace("\r\n", "\n").replace("\r", "\n"), utf8
+        text = latin1 = raw.decode("latin-1")
+    return text.replace("\r\n", "\n").replace("\r", "\n"), latin1
 
 
 #: Characters a CIF value takes from a word processor rather than a keyboard:
@@ -1684,13 +1688,13 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         if fault is None:
             raise
         raise ValueError(f"{exc}. {fault}") from exc
-    text, utf8 = _file_text(path)
+    text, latin1 = _file_text(path)
     # gemmi keeps a quoted value's bytes and decodes them as UTF-8 only when
     # asked, so a Latin-1 file parses and then raises a bare UnicodeDecodeError
     # at whichever value is read first (#2508): read such a file from this text
-    if not utf8:
+    if latin1 is not None:
         doc = _gemmi_or_value_error(
-            lambda: gemmi.cif.read_string(text), path,
+            lambda: gemmi.cif.read_string(latin1), path,
             "could not be read as a small-molecule CIF")
     # before the atom-site test: a file written wholly in the draft's tags has
     # no atom sites under the dictionary's names, and "no atom sites found"
