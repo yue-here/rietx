@@ -37,6 +37,7 @@ from rietx.schemas.instrument import (
     BackgroundChebyshev,
     ProfileTCHZ,
 )
+from tests.test_result_rows import _bound_hit_paths
 from tests.test_schemas import make_lab6
 
 OUT = Path(__file__).parent / "output"
@@ -516,6 +517,11 @@ def test_the_widths_a_gaussian_row_holds_are_named_and_read_at_bound(touching):
     assert rows["instrument.profile.x"].at_bound is False
     assert not [d for d in result.diagnostics if d.code in ("BOUND_HIT", "FLOOR_HIT")]
     assert {p.path for p in result.parameters if p.at_bound} == set(held)
+    # the pin of the root CLAUDE.md: ``at_bound`` is set-equal to the paths
+    # the bound diagnostics name, and the rows' finding names its paths
+    assert active.where == held
+    flagged = {p.path for p in result.parameters if p.at_bound}
+    assert flagged == _bound_hit_paths(result)
 
 
 def test_a_width_a_gaussian_row_holds_is_profiled_on_both_sides(touching_fit):

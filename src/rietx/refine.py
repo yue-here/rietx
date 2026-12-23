@@ -10891,11 +10891,11 @@ def _constraint_diagnostics(stage_name: str, outcome,
     order (WP-2018 Q4: on a touching-truth LaB₆, and on the SRM 660c
     standard fit, the Γ_G² rows held U, V and W at the answer while nothing
     said so).  A stage whose rows shaped a step and let go holds nothing at
-    the answer, and names nothing.  They are not in ``where`` yet: an
-    ``at:`` line takes the standard fit's printout one line past
-    ``tests.reader_output``'s budget, which is raised only in a change of
-    its own, settled there with a blind check (that module's docstring).
-    ``where`` is filled once that raise has merged.
+    the answer, and names nothing.  ``where`` carries the same paths, so
+    the ``at_bound`` flag and the bound diagnostics stay set-equal (the
+    root ``CLAUDE.md``'s pin; ``tests/test_result_rows.py``).  The ``at:``
+    line that adds takes the standard fit's printout to 31 lines, the
+    budget ``tests.reader_output`` has held since its own raise.
 
     Only the stage whose θ becomes the result is examined: earlier stages'
     counts are on their :class:`StageResult` rows, but a constrained step
@@ -10937,6 +10937,7 @@ def _constraint_diagnostics(stage_name: str, outcome,
                  + (f" The answer sits on its rows, which hold "
                     f"{', '.join(held)}." if held else "")),
         suggestion=suggestion,
+        where=held,
     )]
 
 
