@@ -463,6 +463,8 @@ Each stage of a plan after the first also reads the previous stage's answer, and
 `Refinement.run_stage`, `Refinement.cherry_pick` and the GUI's stage-by-stage path have no previous answer, so they decide from the screen alone.
 If the phase appears while a stage solves, the stage lifts the hold, solves a second time, and lists the parameters in `StageResult.released`.
 It never solves a third time.
+Where the data saw no phase at all when the stage started, that second solve starts from the instrument widths the stage started with.
+The first solve had no other way to reach a misplaced peak than to widen every peak.
 `n_iterations` counts both solves, and `cost_initial` is still the cost the stage started at.
 A displacement hold is never lifted within a stage, because a phase with one d-spacing in range keeps it whatever the solve does.
 

@@ -7683,7 +7683,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Paths held at the start of the stage and freed again within it, because "
             "their phase rose above support while the stage solved, which then solved "
-            "once more with them free. They refined, so they are not in `held`."
+            "once more with them free. They refined, so they are not in `held`. Where no "
+            "phase was seen at the stage's start, that solve starts from the instrument "
+            "widths the stage started with."
         ),
     ),
     "StageResult.moment_flat_axes": HelpEntry(

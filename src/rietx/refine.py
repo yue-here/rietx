@@ -2535,6 +2535,40 @@ def _start_support(screen: np.ndarray, prior, moving: set[str],
     return out
 
 
+#: The instrument's constant-wavelength peak widths, Γ_G² = U·tan²θ + V·tanθ + W
+#: and Γ_L = X/cosθ + Y·tanθ: what :func:`_restart_widths` puts back.
+INSTRUMENT_WIDTHS = frozenset(f"instrument.profile.{n}" for n in "uvwxy")
+
+
+def _restart_widths(table: ParameterTable, start_values: dict[str, float]) -> list[str]:
+    """Put the free instrument widths back where the stage found them, and
+    return the columns moved (WP-2317).
+
+    Called when a stage releases a phase and no phase was seen at its start.
+    The first solve then held every cell and left the widths free, which is how
+    a phase whose peaks missed climbs into view (WP-2049, WP-2086).  The widths
+    it ends on make up for a wrong position, so they say nothing about the
+    instrument.  Measured on simulated LaB₆ with its cell 2 % low: one
+    reflection ended at zero width and the others 0.5° wide, against 0.016° in
+    the data.  A second solve started there often stays there, with that one
+    reflection on a peak and the rest spread out as background.
+
+    The zero shift stays where the first solve took it.  Put back as well, the
+    second solve found the cell less often (WP-2317's handover, 2026-12-23).
+    A column that also moves something else, a shared ``vars.X`` say, stays.
+    """
+    walked = [p for p, reach in table.column_reach().items()
+              if (moved := {q for q in reach if not is_variable_path(q)})
+              and moved <= INSTRUMENT_WIDTHS]
+    by_path = {e.path: e for e in table.entries}
+    walked = [p for p in walked if by_path[p].value != start_values[p]]
+    for path in walked:
+        by_path[path].value = start_values[path]
+    if walked:
+        table.refresh_ties()
+    return walked
+
+
 def _escaped_cell_paths(table: ParameterTable, start_values: dict[str, float]
                         ) -> list[str]:
     """The free cell parameters outside ``CELL_SAFETY_FRACTION`` /
@@ -7474,6 +7508,7 @@ class Refinement:
         released = (_released_phases(model, table, phase_held, support, held_reach,
                                      sigma=phase_support_sigma)
                     if phase_held else [])
+        appeared = bool(released)
         # A combination found by either question below is turned before the
         # re-solve, as at stage start (review of #624, item 1): a site held at
         # stage start as two flat *columns* (its modulus under the floor) can
@@ -7546,7 +7581,7 @@ class Refinement:
         cell_reset = list(reset_hold)
         if stopped:
             released, collapsed, late_turned, reset_hold = [], [], [], []
-            reframed = []
+            reframed, appeared = [], False
         if released or collapsed or late_turned or reset_hold or reframed:
             if collapsed:
                 # Restore before holding.  A phase whose scale is not 3σ from
@@ -7594,6 +7629,8 @@ class Refinement:
                 # from a value the data saw.
                 reset_hold = table.set_vary(reset_hold, False)
                 cell_reset = list(reset_hold)
+            if appeared and _every_phase_unseen(model, unseen):
+                _restart_widths(table, start_values)
             if released:
                 released_set = set(released)
                 table.set_vary(released, True)

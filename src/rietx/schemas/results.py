@@ -1892,7 +1892,9 @@ class StageResult(Base):
     #: and the stage solved a second time (once — never a third) with them
     #: free.  They refined in this stage, which is why they are not in
     #: :attr:`held`; the cost of both solves is in :attr:`n_iterations`, and
-    #: :attr:`cost_initial` is still the cost the stage started at.
+    #: :attr:`cost_initial` is still the cost the stage started at.  Where no
+    #: phase was seen at the stage's start, the second solve begins from the
+    #: instrument widths the stage started with (``refine._restart_widths``).
     released: list[str] = Field(default_factory=list)
     #: per three-DOF moment site whose azimuth this stage held as part of a
     #: flat **combination** of its two angles (issue #599) — a uniaxial powder
