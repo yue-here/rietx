@@ -1,6 +1,6 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: 🔄 2026-12-23 — five more report constants are settled (PR #2555) and the Le Bail gap stops once its ratio has settled (PR #2563); 57 of ours still wait (`2004-batch/rows.json` says for what); an agent round and the batch to the maintainer are next
+Milestone: generality · Status: 🔄 2026-12-23 — three briefs are with the maintainer (the Layer-1 gates, two misfiring suggestions, the agent round); 17 constants wait for a measurement or a fix (`2004-batch/rows.json` says which)
 Track: The audits
 Depends on: 2002, 2003
 Priority: P2 2026-12-20 — the inventory is in `2004-batch/`; the tiering and the batch to the maintainer are next, and the version bump waits on this WP's own demotions
@@ -283,6 +283,11 @@ open under the same track; neither tiers a gate.
 - [x] The report's Le Bail gap is measured on a settled partition, and `LEBAIL_GAP_CYCLES` is
       removed (2026-12-23, from the inventory's route: a stated-bar test on a heavily
       overlapped pattern, which the five cycles failed).
+- [ ] The four items under "Defects found, not fixed" in the 2026-12-23 (latest) entry: the strain
+      screen's unconverged solve, the texture axis at the grid's end, the impurity match window in
+      line widths, and the planted-texture measurement. The 15 constants they hold follow them.
+- [ ] `EXCHANGE_MIN_LOADING` and `SOFT_MODE_MIN_LOADING`: decide the partner and the pattern view
+      off every loading, so each floor only lists.
 - [ ] Skill: none here. List each `references/judging.md` (5 546 words) and
       `diagnostics-reading.md` row that names a demoted gate, for 2008 (DESIGN.md § Rules,
       3; the record § Decisions, the skill's role).
@@ -307,6 +312,80 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-23 (latest) — the thresholds that were left, sorted (ghostshift runner, branch `wp2004-gates-settled`)
+
+Every constant this WP still had at `unaudited` now has a route in `2004-batch/rows.json`: 8 settled
+here, 26 in three briefs to the maintainer, 17 that need a measurement or a fix first, 10 of Mike's and
+one of WP-2005's. No refined number moves.
+
+**Done.**
+- #2456: the wrong-cell suggestion prints no fitted offset.
+- `SUGGEST_SEED_ROUGHNESS` and `SUGGEST_SEED_STEPHENS` are gone. `suggest()` reads the plan's own two seeds.
+- A scan's summary has no sentence on misfit between the peak regions. `THRESHOLDS_VERSION` is 1.25.
+  WP-2018's branch `wp2018-rigid-body-misfit-field` also takes 1.25, so the second to land renumbers.
+- `COVERAGE_*` (2) and five `CUTOFF_*` are at tier 3, report only.
+- `MISFIT_ALPHA`, `MISFIT_BIC` and `RIGID_BODY_MISFIT` are removed on WP-2018's branch, not here.
+
+**What a reader sees.** `tests.reader_output` (the SRM 660c fit) is unchanged. On 11-BM NAC the
+summary loses two lines: "Between the peak regions the residual is systematic (χ²_red=2.5 over 12275
+channels, Durbin-Watson d=0.40 where 2 is uncorrelated)." and "No region entry covers this misfit."
+`tests/data/nac_termination_golden.txt` was edited by hand to match, and its slow test was not run.
+
+**Measured** (Windows, Python 3.12, `[dev]`, a loaded PC; development data). One error at a time was
+planted, without a refit, in five converged standards (CPD corundum, fluorite and zincite, NIST SRM 660c,
+11-BM NAC): 80 fits, and the 5 as fitted.
+
+| Position reading, planted shift | regions passing the gates, wrong | failing, wrong |
+|---|---|---|
+| 0.05-0.2 FWHM | 33 % of 180 | 82 % of 99 |
+| 0.6 FWHM | 49 % of 68 | 85 % of 79 |
+| 2 FWHM | 100 % of 68 | 94 % of 65 |
+
+"Wrong" is off by more than half the shift, or 0.05 FWHM if larger. The fit's own misfit is in it.
+
+| Report abstained as | fits | true cause listed (first) | with the four gates and the Rwp bar open |
+|---|---|---|---|
+| immature | 23 | 12 (4) of 2.4 actions | 12 (3) of 6.5 |
+| unreadable | 8 | 0 of 1.8 | 8 (2) of 5.8 |
+
+Opening the explained-fraction bar alone lists the cause in 4 of those 8, first in one.
+
+- *Wrong-cell suggestion:* on 14 of 45 fits with the cell and zero right (first in 8), and on 5 of 10
+  whose cell was off by 0.6 or 2 FWHM.
+- *Stiff-background suggestion:* first on corundum, fluorite and zincite when only the size was wrong. A hump of half the
+  median background made it appear on zincite and SRM 660c alone.
+
+**Defects found, not fixed** (task added):
+- **The Stephens strain screen has not converged after its four Gauss-Newton steps.** On CPD brucite
+  `ref.report()` gives r² 0.81, ratio 3.2 and `detected=True`. At 40 steps it gives 0.25, 1.8 and `False`.
+  Fluorite, zincite, NAC and both LaB₆ patterns agree to 0.001. The GUI prints a sentence from this flag.
+  The six strain rows wait on it.
+- **The texture suggestion can name a wrong axis as if it were resolved.** Brucite is platy on (001). The
+  report names (2,0,−1) at r = 4.0, the end of the search grid, and says to use that axis.
+- **`LAYER0_MATCH_TOL_DEG` is an angle.** Its 0.08° is about half a FWHM on the lab standards and 15 on 11-BM
+  NAC, where a foreign line that far from a reflection counts as matched. The time-of-flight arm uses 0.4 FWHM.
+  Put it in line widths, then measure the impurity thresholds again. `EXTRA_PEAK_ON_REFLECTION` reads it too.
+- The three `TEXTURE_MIN_*` rows: plant March textures and read them through `build_report`. This session's
+  probe used other peak windows (r² 0.17 against the report's 0.05 on corundum), so its numbers are not
+  quoted. The rows also need an injected case for the reflection count and one for the strength.
+
+**Settled by Claude**, checked blind (`decision-check`, eleven calls):
+- The between-peaks sentence goes, on the ruling of 2026-11-16 (a summary line on a tuned threshold).
+  Alternative: keep it at tier 3. The bank's sentence stays, since time of flight is Mike's.
+- The seven report-only settings stay. Alternative: bring them to the maintainer.
+- Both seed aliases go. This session had leaned to keep them at tier 3, and the checker's ground was better.
+- The strain and impurity rows are held for the defects above. Alternative: tier them now.
+- The checker would have removed the two suggestions without asking. They went to the maintainer, because the shift's
+  brief sends every change to a default report there unless a ruling names it.
+
+**Generality.** The `generality-review` judge: the seven report-only rows hold once corrected, and the
+corrections are in. Both removals hold. The three texture rows did not hold, and went back to `unaudited`.
+
+**Tests.** Fast files touched, on this tree or an earlier commit of the branch: `test_background_auto`,
+`test_fitreport_layers`, `test_capabilities`, `test_audit_table`, `test_suggest`, `test_skill`,
+`test_flank_lobes`, `test_docs_consistency`, `test_portability`, and one test of `test_tof_refine`. All passed. No
+suite and no slow row was run.
 
 ### 2026-12-23 (later) — the Le Bail gap stops once its ratio has settled (ghostshift runner, PR #2563)
 
