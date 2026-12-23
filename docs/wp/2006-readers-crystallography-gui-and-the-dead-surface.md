@@ -385,6 +385,7 @@ reading defaults.
   *Replayed* on `main` at `95fc17323`, from a branch cut on a commit that never landed.
   *Tests* (win32, Python 3.12, `[dev]`): the new file with its slow arms and the audit-table tests
   give 69 passed. `tests.reader_output` exits 0.
+  A local merge of this branch, PR #2535 and PR #2553 gave 20403 passed, 625 skipped and 31 xfailed on the fast suite (win32, Python 3.12, `[dev]`).
   Next, when Mike wants it: a scale-free floor in `_fit_residual` for `INTENSITY_RTOL`, which changes
   printed classes, and a separate constant in `_certify`.
 
