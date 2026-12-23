@@ -531,6 +531,60 @@ def test_a_superspace_number_beside_an_unknown_name_is_still_refused(tmp_path):
     assert "ssg_name" not in str(err.value)
 
 
+@pytest.mark.parametrize("value", ["?", "."])
+@pytest.mark.parametrize("tag", [
+    "_space_group_magn.ssg_name",
+    "_space_group_magn.ssg_number",
+    "_space_group_magn_ssg_name",
+    "_space_group_magn.transform_BNS_Pp",
+], ids=str)
+def test_an_unknown_value_on_the_next_line_states_nothing(tmp_path, tag, value):
+    """CIF allows an item's value on the line after its tag, so whether an item
+    states anything is decided from the parsed value, not from the tag's line.
+    The positive arm: the same layout with a value is still refused."""
+    without = _read_with_codes(_cr2wo6(tmp_path, "", "without"))
+    assert _read_with_codes(_cr2wo6(tmp_path, f"{tag}\n{value}",
+                                    "next_line")) == without
+    stated = _cr2wo6(tmp_path, f"{tag}\n{_SPELLINGS.get(tag, _SUPERSPACE['_space_group_magn.ssg_number'])}",
+                     "next_line_stated")
+    with pytest.raises(magcif.MagCifError):
+        _read_cr2wo6(stated)
+
+
+@pytest.mark.parametrize("prefix, columns", [
+    ("_space_group_magn_transforms.", ("id", "Pp_abc", "source")),
+    ("_space_group_magn_transforms_", ("id", "Pp_abc", "source")),
+    ("_space_group_magn_ssg_transforms.", ("id", "Pp_superspace", "source")),
+], ids=["dotted", "flat", "superspace"])
+@pytest.mark.parametrize("row", ["? ? ?", ". . .", "? . ?"])
+def test_a_loop_whose_only_row_is_unknown_states_nothing(tmp_path, prefix,
+                                                         columns, row):
+    """A template's loop with one row of ``?`` states no transform and names no
+    superspace group: the file reads as it does without the loop.  The positive
+    arm is the loop with a stated row, above and below."""
+    without = _read_with_codes(_cr2wo6(tmp_path, "", "without"))
+    loop = ("loop_\n" + "".join(f"{prefix}{c}\n" for c in columns)
+            + f"{row}\n")
+    assert _read_with_codes(_cr2wo6(tmp_path, loop, "unknown_row")) == without
+    stated = loop + "2 'b,-a,c;0,0,0' BNS\n"
+    with pytest.raises(magcif.MagCifError):
+        _read_cr2wo6(_cr2wo6(tmp_path, stated, "stated_row"))
+
+
+@pytest.mark.parametrize("tag, value", [
+    ("_space_group_magn.ssg_name", "'P(0,0,g)'"),
+    ("_space_group_magn.ssg_number", "185.1.13.1.m197.1"),
+])
+def test_an_item_second_on_its_line_is_seen(tmp_path, tag, value):
+    """An item written after another on the same line is as stated as one on
+    a line of its own: the superspace group is named, and the file is refused."""
+    path = _cr2wo6(tmp_path, f"{_TRANSFORM_LINE}  {tag} {value}", "second")
+    with pytest.raises(magcif.MagCifError,
+                       match="names a magnetic superspace group") as err:
+        _read_cr2wo6(path)
+    assert tag in str(err.value)
+
+
 def _transforms_loop(rows, columns=("id", "Pp_abc", "source"),
                      prefix="_space_group_magn_transforms."):
     return ("loop_\n" + "".join(f"{prefix}{c}\n" for c in columns)
