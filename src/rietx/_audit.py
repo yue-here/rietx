@@ -5389,7 +5389,9 @@ ROWS: tuple[Row, ...] = (
                   " carries a leak of about 1e-15/r and a leak over 1e-8 reads as proof, so r "
                   "must stay above 1e-7; tests/test_representation_tolerances.py::test_the_span_g"
                   "uard_moves_no_class_until_it_is_gone holds every verdict 3e-3 off at 1e-7 and "
-                  "1e-4, and with no gap the class splits on a direction the draws reproduce. tes"
+                  "1e-4, and through a change of every Gram entry's last bit; with no gap that bit "
+                  "decides, so the class splits in two or three or the certificates contradict "
+                  "each other, by platform. tes"
                   "ts/test_magnetic_isotropy.py::test_a_stack_with_no_gap_at_the_rank_cut_gives_n"
                   "o_subspace_certificate holds a synthetic value and a near-special family set "
                   "inside it to None")),
@@ -5645,9 +5647,12 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_representation_tolerances.py::test_the_mode_and_order_parameter_cuts_sit_in_a_gap: "
                   "every value is under 1e-12 or over 1e-2 on a special site at Gamma, three "
                   "zone-boundary k and three k with a third, a quarter and a sixth in them, and "
-                  "on a general site at Gamma. Measured apart over all 230 groups at the origin, "
-                  "at Gamma and the zone-boundary k: largest dropped 5.3e-15, smallest kept "
-                  "0.0156. No compared value depends on a refined number: a projector is built "
+                  "on a general site at Gamma. An irrep of dimension over 1 has a gauge the "
+                  "linear-algebra library picks, so a kept column there has no lower edge of its "
+                  "own (one of P a -3 is 0.63 on Windows and 0.0081 on Linux); its length under "
+                  "the whole irrep's projector, which no gauge moves, is under 1e-12 or over 0.5. "
+                  "Measured apart over all 230 groups at the same sites and k, on both platforms: "
+                  "that length is at most 1.6e-15 or at least 0.51. No compared value depends on a refined number: a projector is built "
                   "from the operations, k and the group's own metric. Ruled by Mike on #1075 "
                   "(2026-12-23).")),
     Row("rietx.crystallography.representation.modes.POSITION_ATOL", "constant", tier=1, value=1e-06,

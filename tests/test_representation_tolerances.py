@@ -185,6 +185,17 @@ def test_a_seed_that_does_not_split_hands_over_to_the_next(monkeypatch):
 # basis vectors, order parameters, orbits
 # --------------------------------------------------------------------------
 
+def _gauge_free_lengths(rep, irrep):
+    """Each column's length under the irrep's whole projector, over its largest entry.
+
+    Σ_g conj(χ(g))·Γ(g) is the sum of ``basis_vectors``' row projectors, and it
+    is built from the character alone, so no choice of irrep matrices moves it.
+    """
+    projector = np.einsum("g,gab->ab", np.conj(irrep.characters), rep.matrices)
+    columns = np.kron(np.eye(rep.n_atoms), np.linalg.cholesky(rep.metric).T) @ projector
+    return np.linalg.norm(columns, axis=0) / np.abs(columns).max()
+
+
 @pytest.mark.parametrize("numbers", SWEEPS)
 def test_the_mode_and_order_parameter_cuts_sit_in_a_gap(monkeypatch, numbers):
     """The audit row for ``modes.MODE_ATOL``, and the algebraic uses of ``order_parameter.ISOTROPY_ATOL``.
@@ -196,8 +207,17 @@ def test_the_mode_and_order_parameter_cuts_sit_in_a_gap(monkeypatch, numbers):
     singular value of the fixed-subspace search (relative) likewise.  Neither
     depends on a refined number: a projector is built from the operations, k
     and the group's own metric.
+
+    An irrep of dimension d > 1 is fixed only up to a unitary gauge, and the
+    linear-algebra library picks it: one column of P a -3 is kept at 0.63 on
+    Windows and 0.0081 on Linux.  There the kept value is the column's length
+    under the whole irrep's projector, which no gauge moves, times a gauge's
+    share of it.  So that length carries the gap for d > 1, and the recorded
+    values carry the dropped side alone.
     """
     mode = _record(monkeypatch, (modes, "MODE_ATOL"))
+    several = Recorder(modes.MODE_ATOL.value)
+    lengths = []
     iso = _record(monkeypatch, (order_parameter, "ISOTROPY_ATOL"))
     monkeypatch.setattr(order_parameter._nullspace, "__defaults__", (iso,))
     for symbol in _standard_settings(numbers):
@@ -206,7 +226,15 @@ def test_the_mode_and_order_parameter_cuts_sit_in_a_gap(monkeypatch, numbers):
             if site == GENERAL_SITE and k != GAMMA:
                 continue
             rep = modes.magnetic_representation(symbol, site, k)
-            for basis in modes.mode_table(rep, irreps.small_irreps(symbol, k)).bases:
+            found = modes.decompose(rep, irreps.small_irreps(symbol, k))
+            for irrep, multiplicity in zip(found.irreps, found.multiplicities):
+                if not multiplicity:
+                    continue
+                lengths.append(_gauge_free_lengths(rep, irrep))
+                with monkeypatch.context() as gauge:
+                    if irrep.dimension > 1:
+                        gauge.setattr(modes, "MODE_ATOL", several)
+                    basis = modes.basis_vectors(rep, irrep)
                 if not rep.little.has_minus_k:
                     continue
                 space = order_parameter.order_parameter_space(basis)
@@ -215,6 +243,10 @@ def test_the_mode_and_order_parameter_cuts_sit_in_a_gap(monkeypatch, numbers):
     _assert_gap(mode, 1e-12, 1e-2, functions=("magnetic_representation", "decompose",
                                               "basis_vectors"))
     _assert_gap(iso, 1e-12, 1e-2, functions=("_nullspace", "order_parameter_space"))
+    assert several.edges()["basis_vectors"][0] <= 1e-12
+    length = np.concatenate(lengths)
+    assert np.all((length <= 1e-12) | (length >= 0.5))
+    assert length.min() <= 1e-12
 
 
 #: A site just past ``SITE_TOL`` (1e-4) of a special position: its images are
@@ -382,20 +414,43 @@ def test_the_span_guard_moves_no_class_until_it_is_gone(monkeypatch):
     A span whose singular values fall in the gap gives no subspace
     certificate and the draws decide.  At 3e-3 off a special position, where
     a real singular value is 3.7e-8, every verdict is the same with the upper
-    edge at 1e-7 or 1e-4.  With no gap at all the class splits, on a
-    direction the draws reproduce.  The upper edge has a floor from
+    edge at 1e-7 or 1e-4, and stays so when every Gram entry moves by its
+    last bit.  With no gap at all that last bit decides: the class splits in
+    two or three, or two certificates contradict each other and it raises,
+    and which of these comes differs by platform.  The upper edge has a floor from
     arithmetic: a direction kept at a relative value r is known to about
     1e-15/r, and the certificate reads a leak over ``ISOTROPY_ATOL`` = 1e-8
     as proof, so r has to stay above 1e-7.
     """
-    assert 1e-15 / isotropy._SPAN_GAP[1] < isotropy.ISOTROPY_ATOL / 5
+    shipped_gap = isotropy._SPAN_GAP
+    assert 1e-15 / shipped_gap[1] < isotropy.ISOTROPY_ATOL / 5
     found, refl = _near("4/mmm", 3e-3, slice(9, 12))
     shipped = _verdicts(found, refl)
     for gap in ((1e-12, 1e-7), (1e-12, 1e-4)):
         monkeypatch.setattr(isotropy, "_SPAN_GAP", gap)
         assert _verdicts(found, refl) == shipped, gap
+    assert len(shipped[0]) == 1
+
+    def rounded(seed):
+        rng, eps = np.random.default_rng(seed), np.finfo(np.float64).eps
+
+        def moved(factors, shells):
+            grams = gram(factors, shells)
+            noise = rng.uniform(-1.0, 1.0, grams.shape)
+            return grams * (1.0 + eps * (noise + np.swapaxes(noise, 1, 2)) / 2.0)
+
+        monkeypatch.setattr(isotropy, "gram", moved)
+        try:
+            return _verdicts(found, refl)
+        except RuntimeError as refused:
+            assert "two certificates disagree" in str(refused)
+            return None
+
+    gram = isotropy.gram
+    monkeypatch.setattr(isotropy, "_SPAN_GAP", shipped_gap)
+    assert all(rounded(seed) == shipped for seed in range(8))
     monkeypatch.setattr(isotropy, "_SPAN_GAP", (1e-9, 1e-9))
-    assert len(_verdicts(found, refl)[0]) == 2 and len(shipped[0]) == 1
+    assert any(rounded(seed) != shipped for seed in range(8))
 
 
 @pytest.mark.parametrize("delta, edge", [(3e-4, (1e-11, 1e-6)), (1.1e-4, (1e-12, 1e-7))],

@@ -14,6 +14,9 @@ import sys
 
 import numpy as np
 
+#: The frames python gives a comprehension or a generator expression.
+_NESTED = frozenset({"<listcomp>", "<setcomp>", "<dictcomp>", "<genexpr>"})
+
 
 class Recorder:
     """A float tolerance ``value`` whose comparisons are kept in ``seen``.
@@ -41,7 +44,12 @@ class Recorder:
     __radd__ = __add__
 
     def _keep(self, other):
-        name = sys._getframe(2).f_code.co_name
+        frame = sys._getframe(2)
+        # Python 3.11 runs a list comprehension in a frame of its own and 3.12
+        # does not; the name kept is the function holding it on either
+        while frame.f_code.co_name in _NESTED:
+            frame = frame.f_back
+        name = frame.f_code.co_name
         relative = np.abs(np.asarray(other, dtype=np.float64)) / self.scale
         self.seen.setdefault(name, []).append(np.ravel(relative))
         return self.value * self.scale + self.offset
