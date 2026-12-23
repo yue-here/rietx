@@ -402,7 +402,44 @@ def test_the_flat_rotation_warning_names_the_parents_axis():
     note = ref.report().magnetic[0].note
     for text in (message, note):
         assert AXIS in text and "(crystal axes)" not in text, text
-    assert _direction_line(message)[2] == ", the other angle at its fitted value"
+    # the plan never freed the azimuth, so its value is the caller's
+    assert _direction_line(message)[2] == ", the other angle not refined by this stage"
+
+
+@pytest.mark.parametrize("case, tail", [
+    ("fitted", ", the other angle at its fitted value"),
+    ("not freed", ", the other angle not refined by this stage"),
+    ("held", ", the other angle held and not measured"),
+    ("held variable", ", the other angle held and not measured"),
+    ("tied", None)])
+def test_the_direction_says_where_the_other_angle_stands(case, tail):
+    """An angle the round did not move is named by what the stage did with it.
+
+    A held ``vars.X`` names its angle only in ``held_reach``.  A tied angle may
+    have moved with the round, whose record does not say, so no direction is
+    printed.
+    """
+    from types import SimpleNamespace
+
+    from rietx.report.magnetic import moment_angle_stationary_diagnostics
+    from rietx.schemas.results import MomentAngleTest, RefinedParameter
+
+    polar, azimuth = (f"phases.0.atoms.0.moment.dof{k}" for k in (1, 2))
+    test = MomentAngleTest(paths=[polar], reached=True, statistic=0.1, cut=2.71,
+                           zeroed=True, stationary_at={polar: 1.0})
+    rows = [RefinedParameter(path=polar, value=1.0)]
+    if case in ("fitted", "tied"):
+        rows.append(RefinedParameter(path=azimuth, value=0.5, vary=case == "fitted"))
+    stage = SimpleNamespace(
+        moment_angle_tests=[test],
+        held={"held": [azimuth], "held variable": ["vars.phi"]}.get(case, []),
+        held_reach={"vars.phi": [azimuth]} if case == "held variable" else {})
+    (finding,) = moment_angle_stationary_diagnostics(
+        stage, rows, structure=Structure(phases=[_nio_with_moment((1.0, 0.4, -0.3))]))
+    if tail is None:
+        assert "that direction is" not in finding.message
+    else:
+        assert _direction_line(finding.message)[2] == tail
 
 
 @pytest.mark.parametrize("image", ["same", "flipped", "minus", "both"])

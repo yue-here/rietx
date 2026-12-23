@@ -433,15 +433,17 @@ def _stationary_direction(structure, site: str, passed, rows, held) -> str | Non
 
     Only for a phase with a ``parent_cell``: elsewhere the finding names the
     direction by its angle's value alone, as it always has (#1688, (a) 3).
-    The direction is the moment at the round's ``stationary_at``, an angle the
-    round did not move at its fitted value, or held (in ``held``) where the
-    data cannot see it.  ``structure`` holds the fit's
-    moments, so the frame and the angles are rebuilt from it, and each angle
-    then moves by the round's own step, ``stationary_at`` less the fitted
-    value.  The rebuilt angles may be another image of the same moment, (θ, φ)
-    against (−θ, φ + π): the azimuth's step is the same in every image and the
-    polar step changes sign with θ.  ``None`` too where the round moved a
-    variable, whose angles its record does not give.
+    The direction is the moment at the round's ``stationary_at``, with an angle
+    the round did not move where the fit left it.  The sentence says which that
+    is: held (in ``held``) because the data cannot see it, fitted (it has a
+    row), or not refined by the stage at all (it has none).  ``structure``
+    holds the fit's moments, so the frame and the angles are rebuilt from it,
+    and each angle then moves by the round's own step, ``stationary_at`` less
+    the fitted value.  The rebuilt angles may be another image of the same
+    moment, (θ, φ) against (−θ, φ + π): the azimuth's step is the same in every
+    image and the polar step changes sign with θ.  ``None`` too where the round moved a
+    variable, or where the site's other angle is tied: the round's record does
+    not say which angles follow the columns it moved.
     """
     from ..crystallography.magnetic.moments import (
         dofs_from_moment,
@@ -470,8 +472,12 @@ def _stationary_direction(structure, site: str, passed, rows, held) -> str | Non
         path = f"{site}.moment.dof{k}"
         row, at = rows.get(path), passed.stationary_at.get(path)
         if path not in passed.paths:
+            if row is not None and not row.vary:
+                return None  # tied, so it may have moved with the round
             other_angle = (", the other angle held and not measured" if path in held
-                           else ", the other angle at its fitted value")
+                           else ", the other angle at its fitted value"
+                           if row is not None
+                           else ", the other angle not refined by this stage")
             continue
         if row is None or at is None:
             return None
@@ -681,7 +687,9 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
                      f"{_rad(interval.lower)} to {_rad(interval.upper)}, "
                      f"{'includes' if inside else 'excludes'} the direction.")
         message += line
-    held = set(getattr(stage, "held", None) or [])
+    # a held ``vars.X`` stops the angle it drives, which only the reach names
+    held = set(getattr(stage, "held", None) or []).union(
+        *(getattr(stage, "held_reach", None) or {}).values())
     for site in dict.fromkeys(p.rsplit(".moment.", 1)[0] for p in passed.paths
                               if ".moment." in p):
         if f"{site}.moment.dof0" not in unsupported:
