@@ -483,9 +483,9 @@ def test_near_edge_flags_the_xanes_region():
     from rietx.crystallography.dispersion import edges, near_edge
 
     zn_k = edges("Zn")[0]
-    assert near_edge("Zn", _HC_EV_ANGSTROM / (zn_k + 30.0)) == pytest.approx(zn_k)
-    assert near_edge("Zn", _HC_EV_ANGSTROM / (zn_k + 500.0)) is None
-    assert near_edge("Zn", CU_KA1_LAMBDA) is None
+    assert near_edge("Zn", _HC_EV_ANGSTROM / (zn_k + 30.0), 50.0) == pytest.approx(zn_k)
+    assert near_edge("Zn", _HC_EV_ANGSTROM / (zn_k + 500.0), 50.0) is None
+    assert near_edge("Zn", CU_KA1_LAMBDA, 50.0) is None
 
 
 def test_ions_resolve_to_the_element():
@@ -758,7 +758,7 @@ def test_resolve_serves_the_doublet_at_every_anode():
 
 
 def test_the_doublet_assumption_has_real_exceptions_off_cu():
-    """A census over Z = 3-98 × the six anodes: 7 of 576 combinations refuse.
+    """A census over Z = 3-98 × the six anodes: 8 of 576 combinations refuse.
 
     Cr and Fe Kα refuse nothing — their lines are 9 and 13 eV apart, so no edge
     can fit between them.  The exceptions concentrate at Mo and Ag, whose
@@ -789,6 +789,62 @@ def test_the_doublet_assumption_has_real_exceptions_off_cu():
     assert refused["AgKa"] == ["Ru", "Pu"]
 
 
+def test_what_sharing_one_structure_factor_over_the_doublet_costs():
+    """``LINE_DISPERSION_TOL`` against the error it bounds, over Z = 3-98 × the
+    six anodes.  The edge-interval check refuses four pairs by itself; the
+    tolerance refuses four more, the anode's own energy just under an edge.
+    Every pair it lets through keeps a lone atom's Kα1 + Kα2 intensity within
+    2.4 % at every angle (Kα2 a third of it, computed on Kα1's f′ and f″).
+    The ones it refuses run from the same size (Eu at Co) to 7.3 % (Ho at Cu)."""
+    import gemmi
+
+    from rietx.crystallography.dispersion import LINE_DISPERSION_TOL, resolve
+    from rietx.crystallography.scattering import f0
+
+    drifts, costs, at_an_edge = {}, {}, set()
+    for name, lines in _anodes().items():
+        for z in range(3, 99):
+            el = gemmi.Element(z).name
+            try:
+                (p1, q1), (p2, q2) = (dispersion(el, lam) for lam in lines[:2])
+            except ValueError:
+                at_an_edge.add((el, name))
+                continue
+            f = f0(el, np.linspace(0.0, 1.0 / lines[0], 60))
+            true = (f + p2) ** 2 + q2 ** 2
+            shared = (f + p1) ** 2 + q1 ** 2
+            costs[el, name] = float((np.abs(true - shared) / 3.0 / shared).max())
+            drifts[el, name] = max(abs(p2 - p1), abs(q2 - q1)) / z
+            if drifts[el, name] > LINE_DISPERSION_TOL:
+                with pytest.raises(ValueError, match="cannot serve both.  Refine"):
+                    resolve([el], lines)
+            else:
+                resolve([el], lines)
+    assert at_an_edge == {("At", "MoKa"), ("Eu", "CuKa"), ("Ru", "AgKa"), ("Pu", "AgKa")}
+    refused = {k for k, d in drifts.items() if d > LINE_DISPERSION_TOL}
+    assert refused == {("Ho", "CuKa"), ("Rn", "MoKa"), ("Np", "MoKa"), ("Eu", "CoKa")}
+    assert max(c for k, c in costs.items() if k not in refused) < 0.024
+    assert max(costs[k] for k in refused) == costs["Ho", "CuKa"] > 0.07
+
+
+def test_a_kbeta_line_is_refused_for_elements_with_no_edge_near():
+    """``LINE_DISPERSION_TOL``'s failing case. The bar is on f″ and f″ falls
+    smoothly between edges, so Cu Kβ, 860 eV away, is past 1 % of Z for Ca,
+    whose |f|² moves 0.4 %. The refusal names an edge only for the elements
+    that have one between the lines."""
+    from rietx.crystallography.dispersion import resolve
+    from rietx.crystallography.scattering import f0
+
+    ka, kb = 1.5405929, 1.39222
+    with pytest.raises(ValueError, match="cannot serve both") as refusal:
+        resolve(["Ca"], (ka, kb))
+    assert "edge" not in str(refusal.value)
+    f = f0("Ca", np.linspace(0.0, 1.0 / ka, 60))
+    (p1, q1), (p2, q2) = dispersion("Ca", ka), dispersion("Ca", kb)
+    true = (f + p2) ** 2 + q2 ** 2
+    assert (np.abs((f + p1) ** 2 + q1 ** 2 - true) / true).max() < 0.005
+
+
 def test_the_neglected_dispersion_message_is_anode_dependent():
     """Choosing the anode *is* choosing the size of the correction being
     skipped: Co Kα sits 180 eV below the Fe K edge, where f′ = −3.3 e, and the
@@ -803,7 +859,7 @@ def test_the_neglected_dispersion_message_is_anode_dependent():
     # 180 eV out is well beyond the 50 eV XANES window, so the table is fine
     # here — the correction is merely large, which is a different thing
     from rietx.crystallography.dispersion import near_edge
-    assert near_edge("Fe", _KA_DOUBLETS["CoKa"][0]) is None
+    assert near_edge("Fe", _KA_DOUBLETS["CoKa"][0], 50.0) is None
 
     hematite = rx.Structure(phases=[rx.Phase(
         name="Fe2O3", space_group="R -3 c", cell=rx.Cell(

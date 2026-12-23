@@ -186,7 +186,8 @@ window.__state = (frame) => window.__streams.forEach((s) =>
 """
 
 #: Each run of visible text in `row` set to a capital H, whose foot is flat on
-#: the baseline, then the text boxes and the icon's: [words, x, y, width, height].
+#: the baseline, then the text boxes and the icons': [words, x, y, width, height],
+#: and for an icon the top and foot of its shapes, exact where a picture's are not.
 FLAT = """(row) => {
   const bar = document.querySelector(row), walk = document.createTreeWalker(bar, NodeFilter.SHOW_TEXT);
   const nodes = [];
@@ -201,16 +202,27 @@ FLAT = """(row) => {
     range.selectNodeContents(n);
     return box(was.trim(), range.getBoundingClientRect());
   });
-  return [out, [...bar.querySelectorAll('svg')].map((s) => box('icon', s.getBoundingClientRect())),
+  const span = (s) => {
+    const ys = [...s.querySelectorAll('path, rect, circle, ellipse, line, polyline, polygon')].flatMap((e) => {
+      const b = e.getBBox(), m = e.getScreenCTM();
+      return [m.b * b.x + m.d * b.y + m.f, m.b * (b.x + b.width) + m.d * (b.y + b.height) + m.f];
+    });
+    return [Math.min(...ys), Math.max(...ys)].map((y) => Math.round(100 * y) / 100);
+  };
+  return [out, [...bar.querySelectorAll('svg')].map(
+            (s) => [...box('icon', s.getBoundingClientRect()), ...span(s)]),
           (window.__flat = nodes).length];
 }"""
 
 
 def _ink(page, row: str, scale: int = 2) -> tuple[list, list]:
-    """The painted top and foot of each text and icon in ``row``, in CSS px.
+    """The top and foot of each text and icon in ``row``, in CSS px.
 
-    Read from the picture, since chromium rounds a baseline to a whole pixel as
-    it paints and no DOM box says which way."""
+    A text's are read from the picture, since chromium rounds a baseline to a whole
+    pixel as it paints and no DOM box says which way.  An icon's are its shapes', where
+    the picture shows one at all: a chevron's thin tips fade over a pixel, and its
+    painted rows put the centre 0.25 px low.  Windows paints the words of a Compact bar
+    0.75 px above the icons' centre, the whole of `_lined_up`'s allowance (WP-2378)."""
     from PIL import Image
 
     texts, icons, _ = page.evaluate(FLAT, row)
@@ -219,7 +231,7 @@ def _ink(page, row: str, scale: int = 2) -> tuple[list, list]:
     page.evaluate("() => window.__flat.forEach(([n, was]) => { n.data = was; })")
 
     def rows(box):
-        _, x, y, w, h = box
+        _, x, y, w, h = box[:5]
         top = int(y * scale)
         cut = shot[top:int(np.ceil((y + h) * scale)), int(x * scale):int(np.ceil((x + w) * scale))]
         off = np.abs(cut - cut[0, 0]).max(axis=(1, 2))
@@ -228,17 +240,18 @@ def _ink(page, row: str, scale: int = 2) -> tuple[list, list]:
         inked = np.flatnonzero(off > off.max() / 2)
         return float(top + inked[0]) / scale, float(top + inked[-1] + 1) / scale
 
-    return [(t[0], *rows(t)) for t in texts], [at for i in icons if (at := rows(i))]
+    return [(t[0], *rows(t)) for t in texts], [tuple(i[5:]) for i in icons if rows(i)]
 
 
 def _lined_up(page, row: str, where: str) -> list:
     """The rule of `gui/STYLE.md` § Type: the words of a row share one baseline,
-    and an icon beside them is centred on their capitals."""
+    and an icon beside them is centred on their capitals.  An icon's offset is read to
+    the quarter pixel, the step a picture gives the words' middle at this scale."""
     texts, icons = _ink(page, row)
     feet = [foot for _, _, foot in texts]
     assert max(feet) - min(feet) <= 0.5, (where, texts)
     middle = np.median([(top + foot) / 2 for _, top, foot in texts])
-    assert all(abs((a + b) / 2 - middle) <= 0.75 for a, b in icons), (where, middle, icons)
+    assert all(round(4 * abs((a + b) / 2 - middle)) <= 3 for a, b in icons), (where, middle, icons)
     return texts
 
 
@@ -310,6 +323,9 @@ def test_an_atom_s_row_holds_still_through_a_run(browser, gui, density):  # noqa
     client.post("/api/settings", {"ui": {"density": density}})
     page = _open_next(browser, url, 1440, scale=2, script=STREAM)
     atom = ".atomtab tr:has(td.aname .ink.name)"
+    # the letters are a route of their own, answered after the table is drawn
+    page.wait_for_function("(row) => document.querySelector(row + ' td.site')?.textContent.trim()",
+                           arg=atom)
     page.locator(atom).first.scroll_into_view_if_needed()
     page.mouse.move(400, 400)
     seen = [_lined_up(page, atom, "before")]

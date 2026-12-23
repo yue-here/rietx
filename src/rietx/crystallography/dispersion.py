@@ -34,8 +34,9 @@ Its known weaknesses, recorded so they are not rediscovered as bugs:
 * **Near an edge it is wrong in principle.** From DABAX's own header, it "does
   not account for the effects of neighboring atoms, which can be critical near
   an absorption edge" — within a few tens of eV the true f″ is the XANES of
-  the *compound*, which no atomic table knows.  Hence :data:`NEAR_EDGE_EV` and
-  the ``overrides`` escape hatch on the schema block.
+  the *compound*, which no atomic table knows.  Hence the
+  ``overrides`` escape hatch on the schema block, and :func:`near_edge` for a
+  caller who wants to ask.
 * **It produces occasional spurious f′** at the extremes of its range;
   xraylarch, which ships both, recommends Chantler over it wherever the two
   differ.  Between edges in the 3–70 keV powder band the two agree closely,
@@ -81,13 +82,6 @@ _DATA_FILE = "f1f2_CromerLiberman.dat"
 #: factor of 1-2: exactly zero is a better answer than a refusal, and it lets a
 #: hydrous phase (brucite, fluorapatite) refine with dispersion on.
 _ZERO_DISPERSION = frozenset({"H", "D", "He"})
-
-#: Within this distance of an absorption edge the *tabulation* is wrong in
-#: principle, not merely coarsely sampled: f″ there is the near-edge structure
-#: of the compound, which depends on coordination and oxidation state.  Values
-#: are still returned (they are the best atomic estimate available) but the
-#: caller is expected to warn, and to prefer a measured override.
-NEAR_EDGE_EV = 50.0
 
 #: The way out a refusal outside the tabulated band names (issue #661,
 #: WP-1532).  An agent at a beamline above the band met the refusal and found
@@ -327,9 +321,14 @@ def _continuation(sym: str, rows: np.ndarray) -> np.ndarray | None:
     return np.column_stack([new_e, fp, fpp])
 
 
-def near_edge(element: str, wavelength: float,
-              window_ev: float = NEAR_EDGE_EV) -> float | None:
-    """The absorption edge within ``window_ev`` of this wavelength, or None."""
+def near_edge(element: str, wavelength: float, window_ev: float) -> float | None:
+    """The absorption edge within ``window_ev`` of this wavelength, or None.
+
+    Near an edge f″ is the near-edge structure of the compound, which depends
+    on coordination and oxidation state, so the atomic values
+    :func:`dispersion` returns there are unreliable and a measured override is
+    better.  How near matters is the caller's, so the window has no default.
+    """
     energy = _HC_EV_ANGSTROM / wavelength
     for e in edges(element):
         if abs(energy - e) <= window_ev:
@@ -406,9 +405,12 @@ def dispersion_map(species: list[str], wavelength: float) -> dict[str, complex]:
 #: is nothing unless an edge lands between them — but a modelled Kβ line sits
 #: ~860 eV away, and there the assumption fails.  A line whose f′ or f″ differs
 #: from the primary's by more than this fraction of Z is refused rather than
-#: averaged.  (The fix, if a real dataset ever needs one, is cheap: the orbit
-#: sums in ``structure_factor`` are line-independent, so a per-line |F|² costs
-#: one extra combine per line, not a re-evaluation.)
+#: averaged.  Over Z = 3-98 at the six anodes the sharing then moves a lone
+#: atom's Kα1 + Kα2 intensity by at most 2.4 % at any angle.  A Cu Kβ line is
+#: another matter: 67 elements are refused there, Ca among them for 0.4 % of
+#: |f|² (WP-2006).  (The fix is cheap: the orbit sums in
+#: ``structure_factor`` are line-independent, so a per-line |F|² costs one
+#: extra combine per line, not a re-evaluation.)
 LINE_DISPERSION_TOL = 0.01
 
 
@@ -436,13 +438,19 @@ def resolve(species: list[str], wavelengths: tuple[float, ...],
             other = dispersion(sym, lam)
             drift = max(abs(other[0] - primary[0]), abs(other[1] - primary[1]))
             if drift > LINE_DISPERSION_TOL * z:
+                # an edge is named only where one is: a distant line moves f″ by
+                # more than the limit with no edge near (Ca at Cu Kβ)
+                ends = sorted((_HC_EV_ANGSTROM / wavelengths[0],
+                               _HC_EV_ANGSTROM / lam))
+                crossed = any(ends[0] < e < ends[1] for e in edges(sym))
                 raise ValueError(
                     f"{sym} dispersion differs by {drift:.3f} e between the "
                     f"source's {wavelengths[0]} A and {lam} A lines "
                     f"({LINE_DISPERSION_TOL:.0%} of Z = {z:.0f} is the limit), "
-                    "so one structure factor cannot serve both: an absorption "
-                    "edge lies between them.  Refine the lines as separate "
-                    "patterns, drop the distant line, or supply a measured "
-                    "pair through the source's dispersion overrides")
+                    "so one structure factor cannot serve both"
+                    + (": an absorption edge lies between them" if crossed else "")
+                    + ".  Refine the lines as separate patterns, drop the "
+                    "distant line, or supply a measured pair through the "
+                    "source's dispersion overrides")
         out[label] = complex(*primary)
     return out
