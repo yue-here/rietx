@@ -199,9 +199,30 @@ def test_a_phase_with_no_line_in_range_stays_unseen():
     """Both neighbours of an empty window reach it.  The phase still has no line
     in the fitted range, so it is held as before and draws nothing."""
     model, v = compiled(cubic(), bank(WIDE), pattern(T110 + 300.0, T100 - 300.0))
-    assert model.past_margin[0].all() and {(1, 0, 0), (1, 1, 0)} <= set(listed(model))
+    refl, past = ftof._generate_bank_reflections(
+        bank(WIDE).source, cubic().phases[0], 0, (A0, A0, A0, 90.0, 90.0, 90.0),
+        *model.d_range, model.tof_min, model.tof_max, None)
+    assert past.all() and len(refl) >= 2
+    assert listed(model) == margin_list(model) == []
     assert model.phase_line_counts().tolist() == [0]
     assert not np.any(model.phase_component(0, v))
+
+
+def test_the_topas_export_generates_as_far_as_the_list():
+    from rietx.io.projects.topas_tof import _extra_x
+
+    broad = cubic(lor_strain=0.5)
+    inst = bank(dict(alpha1=0.3, beta0=0.03, beta1=0.02, sig1=4.0, gam1=1.0))
+    data = pattern(1.5 * DIFC, T100 / 1.06)
+    model, v = compiled(broad, inst, data)
+    assert (1, 0, 0) in listed(model)
+    x = (model.tof_min, model.tof_max)
+    pos = np.asarray(model.reflection_positions(0, v)[0])
+    left, right = _extra_x(inst.source, x, broad)
+    assert pos.min() >= x[0] - left and pos.max() <= x[1] + right
+    # and an export nothing lies outside of keeps the range it had
+    sharp, ends = bank(NARROW).source, (3000.0, 24000.0)
+    assert _extra_x(sharp, ends, cubic()) == _extra_x(sharp, ends)
 
 
 # ------------------------------------------------------------------- the fit

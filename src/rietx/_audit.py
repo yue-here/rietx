@@ -6775,7 +6775,13 @@ ROWS: tuple[Row, ...] = (
                   "lor_size) and background 2.1-5.1 esd (tests/test_window_domain.py); 1e-3 passes "
                   "at 1.2-3.5x fit time. Against: FAP's chi2 is 110 higher with converged tails; "
                   "GSAS-II 5.8.4 drops about 0.6 % of a pure Lorentzian (50 FWHM below, 75 "
-                  "above, getWidthsCW)"),
+                  "above, getWidthsCW).  Second "
+                  "use (#2531), which the ruling below does not cover: how far a "
+                  "time-of-flight bank's Lorentzian tail lists a line past the data; one "
+                  "synthetic cubic bank, gamma1 3.6 to 120 us/A, strongest peak 30 000 counts: "
+                  "a listed line leaves scale, cell and Biso within 0.23 esd of a list held to "
+                  "a tenth of it, and a strong line 7 to 11 FWHM past the long end, left off, "
+                  "moves scale and Biso up to 1.3 esd"),
         grounds=("A numerical setting whose domain test fails over part of the domain it claims; "
                  "tier 3 under B10 option 2 (ruled 2026-10-19).  Ruled on 2026-10-21 (the sixth "
                  "round's Q1 and Q2): it stays for the declared stages, which only steer, and the "

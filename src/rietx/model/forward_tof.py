@@ -1224,6 +1224,31 @@ def _line_reach(src, phase: Phase, ip: int, d, window_slack_us: float | None,
     return ok, pos, *_window_halves(alpha, beta, resolution, slack, efolds)
 
 
+def _margin_d_range(src, tof_min: float, tof_max: float) -> tuple[float, float]:
+    """``(d_lo, d_hi)``: the fitted window and its fixed margin, in Å."""
+    edge = max(WINDOW_MIN_US, WINDOW_SLACK_FRAC * tof_max) * 4.0
+    return (float(src.d_from_tof(max(tof_min - edge, 1e-6))),
+            float(src.d_from_tof(tof_max + edge)))
+
+
+def listed_extent(structure: Structure, src: TOFSource, tof_min: float,
+                  tof_max: float) -> tuple[float, float]:
+    """How far, in µs, the outermost listed lines lie before ``tof_min`` and
+    past ``tof_max``: what a program told how far to generate must be told
+    (``io.projects.topas_tof``).  0 where no line lies past the fixed margin."""
+    before = after = 0.0
+    d_lo, d_hi = _margin_d_range(src, tof_min, tof_max)
+    for ip, phase in enumerate(structure.phases):
+        refl, past = _generate_bank_reflections(
+            src, phase, ip, phase.cell.lengths_angles(), d_lo, d_hi,
+            tof_min, tof_max, None)
+        if past.any():
+            pos = np.asarray(src.tof_from_d(refl.d[past]), dtype=np.float64)
+            before = max(before, tof_min - float(pos.min()))
+            after = max(after, float(pos.max()) - tof_max)
+    return before, after
+
+
 def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
                                d_lo: float, d_hi: float,
                                tof_min: float, tof_max: float,
@@ -1589,9 +1614,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     # list: a peak whose tail reaches into the data must be modelled.  The
     # margin is a floor.  :func:`_generate_bank_reflections` lists a line
     # further out where its own width and tail carry it into the data (#2531).
-    edge = max(WINDOW_MIN_US, WINDOW_SLACK_FRAC * tof_max) * 4.0
-    d_hi = float(src.d_from_tof(tof_max + edge))
-    d_lo = float(src.d_from_tof(max(tof_min - edge, 1e-6)))
+    d_lo, d_hi = _margin_d_range(src, tof_min, tof_max)
     _require(d_hi > d_lo > 0.0,
              f"compile_tof_model(): the fitted window {tof_min:.1f}-"
              f"{tof_max:.1f} µs maps to d = {d_lo:.4g}-{d_hi:.4g} Å under this "
@@ -1717,7 +1740,6 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                  else np.full(n, float(window_slack_us)))
         half_lo, half_hi = _window_halves(alpha, beta, resolution, slack)
 
-        win = np.zeros((1, n, 2), dtype=np.int64)
         valid = np.isfinite(pos)
         pos_v = np.where(valid, pos, 0.0)
         i0 = np.searchsorted(tof, pos_v - np.where(valid, half_lo, 0.0),
@@ -1726,12 +1748,17 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                              side="right")
         i0[~valid] = 0
         i1[~valid] = 0
-        if not (i1 > i0)[~past].any():
+        if past.any() and not (i1 > i0)[~past].any():
             # a phase with no line of its own in the fitted range stays one
-            # the fit holds (``phase_line_counts``): a far tail measures no
-            # scale, and at a held one it would put unfitted intensity here
-            i1[past] = i0[past]
+            # the fit holds (``phase_line_counts``), so its far lines go: a
+            # tail measures no scale, and at a held one it would put
+            # intensity nothing fits on the data
+            own = ~past
+            refl = replace(refl, hkl=refl.hkl[own], d=refl.d[own],
+                           multiplicity=refl.multiplicity[own])
+            i0, i1, past, n = i0[own], i1[own], past[own], len(refl)
         past_margin.append(past)
+        win = np.zeros((1, n, 2), dtype=np.int64)
         win[0, :, 0], win[0, :, 1] = i0, i1
 
         cp = CompiledPhase(reflections=refl, sites=sites, win=win,
