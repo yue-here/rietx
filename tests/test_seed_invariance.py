@@ -392,6 +392,26 @@ def test_the_pitschke_seed_does_not_change_the_answer(family):
         assert move <= PLAIN_ESD_BAR, path
 
 
+def test_the_pitschke_seed_holds_with_reflections_past_the_data(monkeypatch):
+    """Corundum's row of the test above with the reflection list carried 20°
+    past the last channel (WP-2317).  The extra reflections put more lines on
+    the Gaussian width's floor, and until that width's columns were read on
+    its tangent the seeded fit stopped there as ``slow_descent`` after 106
+    evaluations, its scale 0.58 plain esd from the other start's.  Both now
+    stop on the step, 0.013 apart."""
+    from rietx.model import forward
+
+    monkeypatch.setattr(forward, "REFLECTION_MARGIN_DEG", 20.0)
+    seeded, zero = _pitschke_fit("corundum", None), _pitschke_fit("corundum", 0.0)
+    OUT.mkdir(exist_ok=True)
+    seeded.plot(path=str(OUT / "seed_invariance_corundum_margin20.png"))
+    seeded.plot(path=str(OUT / "seed_invariance_corundum_margin20_zoom.png"),
+                two_theta_limits=(34.0, 46.0))
+    assert seeded.stages[-1].termination == "shift_over_esd"
+    for path, move in _moves(seeded, zero).items():
+        assert move <= PLAIN_ESD_BAR, path
+
+
 def test_the_pitschke_tau_start_picks_between_two_answers_on_corundum():
     """CPD corundum has two Pitschke answers, and the start of τ picks one
     (WP-2018 C20).
