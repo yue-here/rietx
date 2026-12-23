@@ -32,6 +32,17 @@ export const MODEL_HELP: Record<ModelTab, HelpBoxEntry> = {
     anchor: "working-with-your-agent",
     page: "gui-agent",
   },
+  history: {
+    title: "History",
+    lead: "Each refinement adds a row, the newest at the bottom.",
+    items: [
+      "Compare overlays that fit on the pattern. Press it again to take it off.",
+      "Restore loads its values as pending edits. Nothing changes until Apply.",
+      "Click a row to open its details, with Make current and Compare values…",
+      "Right-click a row to branch from it, name it or write a note on it.",
+    ],
+    anchor: "history",
+  },
   params: {
     title: "Parameters",
     items: [
@@ -139,18 +150,6 @@ export const GRAPH_HELP: Record<GraphTab, HelpBoxEntry> = {
 
 /** The bottom panel's History tab (WP-2211), in the design's words, with the
  *  node's menu named where the screen cannot say it. */
-export const HISTORY_HELP: HelpBoxEntry = {
-  title: "History",
-  lead: "Each refinement adds a row, the newest at the bottom.",
-  items: [
-    "Compare overlays that fit on the pattern. Press it again to take it off.",
-    "Restore loads its values as pending edits. Nothing changes until Apply.",
-    "Click a row to read its details at the right: the call that made it, how it ended, its note and its diagnostics.",
-    "Right-click a row to compare its values with the current state, make it current, branch from it, name it or write a note on it.",
-  ],
-  anchor: "history",
-};
-
 /** What the Report tab's `?` box says (WP-2247). */
 export const REPORT_HELP: HelpBoxEntry = {
   title: "Report",

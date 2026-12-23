@@ -6,7 +6,7 @@
    * The prototype's shape, restated in WP-2215 § Context: a top bar holding the
    * graphs toggle, the workflow menu, the project name (the File menu), a gap,
    * Settings and the model toggle; the graphs on the left and the model on the
-   * right, split by a sash; the bottom panel (Console, History) under both,
+   * right, split by a sash; the bottom panel (Console, Report) under both,
    * hidden at first; a status bar along the foot with the console toggle at its
    * left. The bars never change shape, so no toggle in them moves
    * (`gui/STYLE.md` § Layout and panels). Both bars are drawn without a project
@@ -76,7 +76,7 @@
   import History from "./History.svelte";
   import { howComment, howWords } from "./howran";
   import { MIN_RUN_MS, lastRun, pct } from "./lastrun";
-  import { GRAPH_HELP, HISTORY_HELP, MODEL_HELP, REPORT_HELP, WORKFLOW_HELP } from "./helpbox";
+  import { GRAPH_HELP, MODEL_HELP, REPORT_HELP, WORKFLOW_HELP } from "./helpbox";
   import Keys from "./Keys.svelte";
   import Menu, { type MenuAt } from "./Menu.svelte";
   import Params from "./Params.svelte";
@@ -209,11 +209,7 @@
   const SERIES_STRIP_TABS: readonly GraphTab[] = ["pattern", "trends", "map"];
   let modelTab = $state<ModelTab>("params");
   let bottomTab = $state<BottomTab>("console");
-  /** The History tab (WP-2211): its view, a view choice kept for the session
-   *  like the panels' layout; its node count, for the tab's label; and the
-   *  node whose fit is overlaid on the pattern. */
-  let historyView = $state<"graph" | "table">("graph");
-  let historyCount = $state<number | null>(null);
+  /** The step whose fit is overlaid on the pattern, by History or the Agent tab. */
   let compared = $state.raw<StepOverlay | null>(null);
   /** The Agent tab (WP-2398): the agent's running fit, drawn over the graphs
    *  as Compare's is; what it last said of the agent; and the 2θ range in
@@ -584,6 +580,11 @@
   const seriesShown = $derived(wf === "series" ? seriesView : lastCurve);
 
   const agentUp = $derived(modelUp && wf === "refine" && modelTab === "agent");
+  /** The History tab mounts when it is first shown, and stays. */
+  let historyMounted = $state(false);
+  $effect(() => {
+    if (modelTab === "history") historyMounted = true;
+  });
   /** What is on screen, told to the server for an agent asked about "this
    *  peak" (WP-2401). A panel that is not up says nothing, so a selection left
    *  on a hidden tab is not taken for the one meant. The graphs unmount with
@@ -649,9 +650,15 @@
     if (graphTab !== "peaks") graphTab = "pattern";
   }
 
+  /** The Agent and History tabs answer from any workflow, by going to the one
+   *  that has them. */
   function openAgent() {
     if (wf !== "refine") chooseWorkflow("refine");
     showModelTab("agent");
+  }
+  function openHistory() {
+    if (wf !== "refine") chooseWorkflow("refine");
+    showModelTab("history");
   }
 
   const head = $derived(run?.head ?? project?.head ?? null);
@@ -1357,7 +1364,6 @@
     // is cleared here, never by looking for its id in the next history
     compared = null;
     agentSaid = agentFit = agentSeen = viewed = null;
-    historyCount = null;
   }
 
   /** Offer the open project's kept edits, or start keeping new ones. */
@@ -1967,7 +1973,7 @@
     if (!short) showModel = false;
   }
 
-  /** The tabs ⌃1 to ⌃9 pick, in the rail's order: the graphs, then the model.
+  /** The tabs ⌃1 to ⌃9 and ⌃0 pick, in the rail's order: the graphs, then the model.
    *  A workflow drawn in steps has only the graphs. */
   const placed = $derived<{ id: string; pick: () => void }[]>([
     ...graphTabs.map((t) => ({ id: t.id, pick: () => showGraphTab(t.id) })),
@@ -2004,11 +2010,6 @@
         count: t.id === "agent" ? agentSaid?.waiting.length : 0 })),
       onpick: (id: string) => showModelTab(id as ModelTab), onhide: hideModel, help: modelHelp }]),
   ]);
-
-  /** The History tab, as the report's command opens the Report tab. */
-  function toggleHistory() {
-    toggleBottomTab("history");
-  }
 
   /** The palette's Run indexing: the Index step's own verb, from wherever the
    *  window is, the workflow and the step brought up first. */
@@ -2073,7 +2074,7 @@
     { id: "maximise", label: filled ? "Restore the bottom panel" : "Maximise the bottom panel",
       echo: "", disabled: !project, run: toggleMaxed },
     { id: "report", label: showBottom && bottomTab === "report" ? "Hide the report" : "Show the report",
-      echo: "ref.report()", key: tabKeyText(3, true), disabled: !project, run: toggleReport },
+      echo: "ref.report()", key: tabKeyText(2, true), disabled: !project, run: toggleReport },
     { id: "stop", label: "Stop the run", echo: "token.cancel()", key: keyText("stop"),
       disabled: !running, run: watching ? askStop : stop },
     { id: "refine", label: touched ? "Apply the edits and refine" : "Refine",
@@ -2105,14 +2106,13 @@
       disabled: !canRedo, run: () => undoWindow(false) },
     { id: "ticked", label: TICKED.command, echo: TICKED_CALL,
       disabled: !project || busy || noPhases || !!invalid, run: () => refine("ticked") },
-    { id: "history", label: showBottom && bottomTab === "history" ? "Hide the history" : "Show the history",
-      echo: "", key: tabKeyText(2, true), disabled: !project, run: toggleHistory },
     ...graphTabs.map((t): Command => ({
       id: `graph:${t.id}`, label: `Show the ${t.label} graph`, echo: "", key: placeKey(t.id),
       disabled: !project, run: () => showGraphTab(t.id) })),
     ...modelTabs.map((t): Command => ({
       id: `model:${t.id}`, label: `Show the ${t.label} tab`, echo: "", key: placeKey(t.id),
-      disabled: !project || wf !== "refine", run: () => showModelTab(t.id) })),
+      disabled: !project || (wf !== "refine" && t.id !== "agent" && t.id !== "history"),
+      run: t.id === "agent" ? openAgent : t.id === "history" ? openHistory : () => showModelTab(t.id) })),
     { id: "instrument", label: "Edit the instrument…", echo: "ref.edit(instrument=…)",
       disabled: !project || wf !== "refine" || !!paramsPanel?.structureWait(),
       run: () => { showModelTab("params"); paramsPanel?.openInstrument(); } },
@@ -2137,7 +2137,7 @@
   ]);
   /** What the palette and the key list offer: a watching window's looking only. */
   const offered = $derived(watching ? commands.filter((c) => looks(c.id)
-    && !(record && /^(model|filter|history|report)/.test(c.id) && c.id !== "model")) : commands);
+    && !(record && /^(model|filter|report)/.test(c.id) && c.id !== "model")) : commands);
 
   /** A single letter and the palette command it runs (WP-2214 rows 231, 233,
    *  234). Pressed outside a text field only; `.` and `?` keep their own
@@ -2149,7 +2149,7 @@
   const layered = $derived(!!inUse || settingsOpen || paletteOpen || keysOpen || newOpen || !!wfAt || !!offer);
 
   /** The frame's keys (WP-2214 rows 12, 228, 239, 240; WP-2410): ⌘B and ⌥⌘B
-   *  the side panels, ⌃1 to ⌃9 the tabs, ⌘J the bottom panel, ⌘, Settings, ⌘K the palette, ⌘. stops a
+   *  the side panels, ⌃1 to ⌃9 and ⌃0 the tabs, ⌘J the bottom panel, ⌘, Settings, ⌘K the palette, ⌘. stops a
    *  run, and `?` lists them. Ctrl elsewhere. Esc is each layer's own. */
   function keydown(event: KeyboardEvent) {
     if (event.key === "?" && isShortcutTarget(event)) {
@@ -2673,6 +2673,13 @@
             onagent={(a) => (agentSaid = a)} onout={(out) => (agentOut = out)} onmoved={() => void structureMoved()} />
         </div>
         {/if}
+        {#if historyMounted && !record}
+        <div class="pane" class:gone={!!wfSteps || modelTab !== "history"}>
+          <History stamp={run?.agent?.n ?? 0} {head} {busy} {watch} onshow={(id) => void showStep(id)} {say}
+            compared={compared?.id ?? null} oncompare={(c) => { compared = c; if (c) showCompared(); }}
+            onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} />
+        </div>
+        {/if}
         {/key}
         {#if !wfSteps && !watching}
           <ActionBar mode={refineMode} onmode={chooseRefine} {planName} refining={refineRuns} {touched} {invalid}
@@ -2685,7 +2692,7 @@
 
   {/if}
   {#if project && showBottom}
-    <section class="bottom" class:filled aria-label="Console, history and report"
+    <section class="bottom" class:filled aria-label="Console and report"
       style:--bottom-min="{BOTTOM_MIN}px" style:flex={filled ? "1 1 0px" : `0 0 ${bottomHeight}px`}>
       {#if !filled}
       <Splitter size={bottomHeight} grow="up" min={BOTTOM_MIN} keep={240}
@@ -2702,25 +2709,16 @@
       {/if}
       <!-- a double click on the row's empty part maximises too, as on a
            JetBrains tool window's header; a tab's own click only picks it -->
-      <div class="tabs" role="tablist" tabindex="-1" aria-label="Console, history and report"
+      <div class="tabs" role="tablist" tabindex="-1" aria-label="Console and report"
         onkeydown={tabListKey}
         ondblclick={(e) => { if (e.target === e.currentTarget) toggleMaxed(); }}>
         {#each bottomTabs as t, i (t.id)}
           <button class="tab" role="tab" aria-selected={bottomTab === t.id}
             tabindex={tabStop(bottomTab, t.id, bottomTabs[0].id)}
-            onclick={() => (bottomTab = t.id)} title={withKey(`Show the ${t.label} tab`, tabKeyText(i + 1, true))}>{t.label}{#if t.id === "history" && historyCount != null}<span
-              class="count">{historyCount}</span>{/if}</button>
+            onclick={() => (bottomTab = t.id)} title={withKey(`Show the ${t.label} tab`, tabKeyText(i + 1, true))}>{t.label}</button>
         {/each}
         <span class="hright">
-        {#if bottomTab === "history"}
-          <span class="segmented hview" role="group" aria-label="History view">
-            {#each [["graph", "Graph", "Draw the nodes as lanes"], ["table", "Table", "List the nodes with their numbers"]] as [id, label, words] (id)}
-              <button class:on={historyView === id} aria-pressed={historyView === id} title={words}
-                onclick={() => (historyView = id as "graph" | "table")}>{label}</button>
-            {/each}
-          </span>
-          <HelpBox entry={HISTORY_HELP} {docsUrl} label="About the History tab" />
-        {:else if bottomTab === "report"}
+        {#if bottomTab === "report"}
           <HelpBox entry={REPORT_HELP} {docsUrl} label="About the Report tab" />
         {/if}
           <!-- last, so it holds one place whichever tab shows -->
@@ -2736,18 +2734,8 @@
         <Console {lines} {dropped} shown={bottomTab === "console"} />
       </div>
       {#if !record}
-      <div class="pane" class:gone={bottomTab !== "history"}>
-        <!-- keyed on the project: two projects' heads can share an id, and
-             History re-reads only when its head changes -->
-        {#key opens}
-          <History stamp={run?.agent?.n ?? 0} {head} {busy} {watch} onshow={(id) => void showStep(id)} {say} view={historyView} compared={compared?.id ?? null}
-            oncount={(n) => (historyCount = n)} oncompare={(c) => { compared = c; if (c) maxed = false; }}
-            onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} />
-        {/key}
-      </div>
       <div class="pane" class:gone={bottomTab !== "report"}>
-        <!-- keyed on the project, as History is: a head id names a node of
-             one project only -->
+        <!-- keyed on the project: a head id names a node of one project only -->
         {#key opens}
           <Report head={readAt} {busy} {watching} {say} bind:applied shown={bottomTab === "report"}
             chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
@@ -3027,14 +3015,13 @@
     display: none;
   }
 
-  /* the History tab's node count, in the muted register (the design's
-     "History 8") */
+  /* the Agent tab's count of waiting proposals, in the muted register */
   .count {
     margin-left: 6px;
     color: var(--muted);
   }
 
-  /* the History tab's view choice and ? box, at the strip's right */
+  /* the ? box and the maximise button, at the strip's right */
   .hright {
     display: flex;
     align-items: center;

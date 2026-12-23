@@ -1,9 +1,12 @@
 <script lang="ts">
   /**
-   * The bottom panel's History tab (WP-2211): every node of the project's
-   * history, oldest first and the newest at the bottom, as a graph of lanes
-   * or as a table (the maintainer's ruling of 2026-11-21 on question 1, Graph
-   * by default). Both views share the row actions and the node's menu.
+   * The right panel's History tab (WP-2211, WP-2417): every node of the
+   * project's history, oldest first and the newest at the bottom, as a graph of
+   * lanes or as a table (the maintainer's ruling of 2026-11-21 on question 1,
+   * Graph by default). Both views share the row actions and the node's menu.
+   *
+   * A row's words wrap and its Rwp and buttons do not: they stand at the
+   * panel's right edge at every width, and a note runs under them.
    *
    * - **Compare** overlays a node's fit on the Pattern graph, through
    *   `GET /api/history/curves`, which replays the node. One node at a time;
@@ -17,12 +20,13 @@
    *   Make current, Name…, Note… and Branch from here. Each tooltip says what
    *   the click does with the Python call on its second line, and the Console
    *   echoes the call. Compare values… opens the diff pane.
-   * - **The pane at the tab's right** (questions 6 and 7, ruled 2026-12-01)
-   *   shows the clicked node's details, 440 px wide, the current node until a
-   *   row is clicked (WP-2214 inventory row 155). Compare values… swaps it for
-   *   the values that differ between that node and another, the current one
-   *   by default, 640 px wide; × returns to the details (row 158). Neither
-   *   writes anything, so neither echoes.
+   * - **A click on a row opens it**, as in the Agent tab: its details under
+   *   it, with Make current and Compare values… in the open, since a menu on
+   *   right-click is found by nobody who was not told. Compare values… opens
+   *   the values that differ between that node and another, the current one by
+   *   default, beside the list at 640 px (question 7, ruled 2026-12-01) or in
+   *   its place; × returns to the list. Neither writes anything, so neither
+   *   echoes.
    */
   import Facts from "../Facts.svelte";
   import { tick } from "svelte";
@@ -32,8 +36,8 @@
   import Ask, { type AskField } from "./Ask.svelte";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import {
-    DETAILS_W, DIFF_W, diffMetrics, freeText, gofText, lanes, nodeFacts, paneSpot, restoreCount, restorePlan,
-    nodeName, overlay, rwpText, stepName, whenText, type HistoryNode, type HistoryPayload, type Overlay, type RestorePlan, ROW_PX,
+    DIFF_W, answerText, diffMetrics, freeText, gofText, lanes, nodeFacts, NARROW_W, paneSpot, restoreCount, restorePlan, ROW_PX,
+    nodeName, overlay, rwpText, stepName, WIDE_W, whenText, type HistoryNode, type HistoryPayload, type Overlay, type RestorePlan,
   } from "./history";
   import {
     DIFF_CAP, diffRows, formatDelta, formatPercent, formatSide, laneColor, passVerdict,
@@ -44,10 +48,8 @@
     head,
     stamp = 0,
     busy = false,
-    view = "graph",
     compared = null,
     say,
-    oncount = () => {},
     oncompare,
     onrestore,
     onmoved,
@@ -59,12 +61,9 @@
     /** rises when an agent's proposal adds steps, or is answered */
     stamp?: number;
     busy?: boolean;
-    view?: "graph" | "table";
     /** the node whose fit is overlaid on the pattern */
     compared?: string | null;
     say: (kind: LineKind, text: string, script?: string | null) => void;
-    /** the node count, for the tab's label */
-    oncount?: (n: number) => void;
     /** overlay a node's curve, or clear it with null */
     oncompare: (compare: Overlay | null) => void;
     /** put a node's values into the pending edits */
@@ -80,6 +79,8 @@
     onshow?: (node: string | null) => void;
   } = $props();
 
+  /** a view choice kept for the session, like the panels' layout */
+  let view = $state<"graph" | "table">("graph");
   let payload = $state.raw<HistoryPayload | null>(null);
   let error = $state("");
   let note = $state("");
@@ -89,12 +90,14 @@
 
   const nodes = $derived(payload?.nodes ?? []);
   const current = $derived(payload?.head ?? null);
-  const drawn = $derived(lanes(nodes));
+  /** The middle of each row's first line, measured, since a row is as tall as
+   *  its words and its details; null until a browser has laid them out. */
+  let rowAt = $state.raw<number[] | null>(null);
+  const drawn = $derived(lanes(nodes, rowAt));
   const byId = $derived(new Map(nodes.map((n) => [n.id, n])));
 
-  /** The node the details pane shows: the clicked one, else the current one. */
+  /** The opened row, whose details show under it. */
   let picked = $state<string | null>(null);
-  const shown = $derived(byId.get(picked ?? "") ?? byId.get(current ?? "") ?? null);
 
   /** The diff pane: `diffOf` against `against`, the current node when null. */
   let diffOf = $state<string | null>(null);
@@ -164,45 +167,39 @@
     diffError = "";
   }
 
-  /** The tab's width, and the list's floor: the width its rows take whole,
-   *  read off the rows drawn (their content laid out at its own width, then
-   *  put back), so a longer step name raises it. */
+  /** The tab's width, which says where the diff goes and how a row is drawn. */
   let tabW = $state(0);
-  let floor = $state(0);
-  let scroller = $state<HTMLElement | undefined>();
-  const spot = $derived(paneSpot(tabW, floor, diffOf !== null));
+  const spot = $derived(paneSpot(tabW));
+  const listW = $derived(diffOf && spot === "beside" ? tabW - DIFF_W : tabW);
+  const narrow = $derived(listW > 0 && listW < NARROW_W);
+  /** the numbers a row has room for; its details hold them all */
+  const wide = $derived(!listW || listW >= WIDE_W);
 
-  function measureFloor() {
-    const rows = scroller?.firstElementChild as HTMLElement | null | undefined;
-    // a list folded away has no width to read; it keeps the floor it had
-    if (!rows || !rows.offsetParent) return;
-    const { width, minWidth } = rows.style;
-    rows.style.width = "max-content";
-    rows.style.minWidth = "0";
-    floor = Math.ceil(rows.getBoundingClientRect().width);
-    rows.style.width = width;
-    rows.style.minWidth = minWidth;
+  let graph = $state<HTMLElement | undefined>();
+  function measure() {
+    if (!graph?.offsetParent) return; // folded away: nothing is laid out
+    const at = [...graph.querySelectorAll<HTMLElement>(":scope > .grow > .id")].map((id) => id.offsetTop + id.offsetHeight / 2);
+    if (!rowAt || at.length !== rowAt.length || at.some((y, i) => y !== rowAt![i])) rowAt = at;
   }
-
-  // the rows change, or the tab first gets a width (it mounts hidden while the
-  // bottom panel is closed) or a new one
   $effect(() => {
-    void nodes;
-    void view;
-    void current;
-    void compared;
-    void tabW;
-    void tick().then(measureFloor);
+    if (!graph) return;
+    // the words of one row can change without the list's height changing
+    const sized = new ResizeObserver(measure);
+    sized.observe(graph);
+    return () => sized.disconnect();
+  });
+  $effect(() => {
+    void [nodes, picked, current, narrow];
+    void tick().then(measure);
   });
 
-  $effect(() => {
-    void document.fonts?.ready.then(measureFloor);
-  });
+  const toggle = (node: HistoryNode) => (picked = picked === node.id ? null : node.id);
 
-  /** A click on a row shows its details; a click on one of its buttons does not. */
+  /** A click on a row opens or closes it. A click on one of its buttons, or in
+   *  the details, where words are selected to copy, does neither. */
   function pick(event: MouseEvent, node: HistoryNode) {
-    if ((event.target as HTMLElement).closest("button")) return;
-    picked = node.id;
+    if ((event.target as HTMLElement).closest("button, .dt")) return;
+    toggle(node);
   }
 
   async function load() {
@@ -212,12 +209,10 @@
       if (seq !== loading) return;
       payload = answer;
       error = "";
-      oncount(answer.n_nodes);
     } catch (exc) {
       if (seq !== loading) return;
       payload = null;
       error = (exc as Error).message;
-      oncount(0);
     }
   }
 
@@ -280,6 +275,8 @@
       return;
     }
     onrestore(plan);
+    // the edits land on a tab that is not up, so the list says what the press did
+    note = `${node.id}'s values are ${count} pending edit${count === 1 ? "" : "s"} now. Apply or Refine sets them.`;
     say("comment", `# ${node.id}'s values loaded as ${count} pending edit${count === 1 ? "" : "s"}; Apply sets them`);
   }
 
@@ -314,7 +311,7 @@
     if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) openMenu(event, node);
     else if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) {
       event.preventDefault();
-      picked = node.id;
+      toggle(node);
     }
   }
 
@@ -411,25 +408,32 @@
 {/snippet}
 
 {#snippet step(node: HistoryNode)}
-  {stepName(node)}{#each node.tags as tag (tag)}<span class="tag muted">{tag}</span>{/each}{#if node.label}<span
-    class="note-text muted">{node.label}</span>{/if}{#if node.id === current}<span class="cur-mark muted">current</span>{/if}{#if node.notes?.proposal_answer === "declined"}<span
-    class="cur-mark muted">declined</span>{/if}
+  {@const said = answerText(node, byId, current)}
+  {stepName(node)}{#each node.tags as tag (tag)}<span class="tag muted">{tag}</span>{/each}{#if node.id === current}<span
+    class="cur-mark muted">current</span>{/if}{#if said}<span class="cur-mark muted">{said}</span>{/if}
 {/snippet}
 
 {#snippet details(n: HistoryNode)}
-  <div class="dt">
-    <h3 class="dth">{stepName(n)}{#if n.id === current}<span class="cur-mark muted">current</span>{/if}</h3>
+  <section class="dt" aria-label="Node details">
+    {#if n.label}<p class="whole">{n.label}</p>{/if}
     <div class="facts"><Facts facts={nodeFacts(n)} /></div>
     <p class="mono call">{n.api_call}</p>
     {#if passVerdict(n)}<p class="muted">{passVerdict(n)}.</p>{/if}
-    {#if n.label}<p>Note: {n.label}</p>{/if}
     {#each n.diagnostics as d, i (i)}
       <p class="dg"><span class="code" data-level={d.level}>{d.code}</span> {d.message}{#if d.where?.length}{" "}<span
         class="mono muted">{d.where.slice(0, 3).join(" ")}{d.where.length > 3 ? " …" : ""}</span>{/if}</p>
     {:else}
       <p class="muted">No diagnostics</p>
     {/each}
-  </div>
+    {#if n.id !== current}
+      <p class="more">
+        {#if !watch}<button class="ghost" disabled={busy} onclick={() => makeCurrent(n.id)}
+          title={`Make this the working state now\nref.checkout(${call(n.id)})`}>Make current</button>{/if}
+        <button class="ghost" onclick={() => openDiff(n)}
+          title="Show which values differ from the current state">Compare values…</button>
+      </p>
+    {/if}
+  </section>
 {/snippet}
 
 {#snippet diffPane(a: HistoryNode | null)}
@@ -448,7 +452,7 @@
       <span class="spacer"></span>
       <input class="filt" placeholder="filter" bind:value={query} aria-label="Filter parameters"
         title="Show only the parameters whose name has these letters" />
-      <button class="ib words" aria-label="Close" title={spot === "over" ? "Back to the list" : "Back to the node's details"}
+      <button class="ib words" aria-label="Close" title="Back to the list"
         onclick={closeDiff}>×</button>
     </div>
     {#if diffError}
@@ -475,37 +479,47 @@
   </div>
 {/snippet}
 
-<div class="hwrap" bind:clientWidth={tabW} style:--details-w="{DETAILS_W}px" style:--diff-w="{DIFF_W}px">
-<div class="hlist" class:gone={spot === "over"}>
-<div class="history" bind:this={scroller}>
+<div class="htop">
+  <span class="many">{nodes.length ? `${nodes.length} step${nodes.length === 1 ? "" : "s"}` : ""}</span>
+  <span class="segmented hview" role="group" aria-label="History view">
+    {#each [["graph", "Graph", "Draw the nodes as lanes"], ["table", "Table", "List the nodes with their numbers"]] as [id, label, words] (id)}
+      <button class:on={view === id} aria-pressed={view === id} title={words}
+        onclick={() => (view = id as "graph" | "table")}>{label}</button>
+    {/each}
+  </span>
+</div>
+<div class="hwrap" bind:clientWidth={tabW} style:--diff-w="{DIFF_W}px">
+<div class="hlist" class:gone={diffOf && spot === "over"}>
+<div class="history" class:narrow>
   {#if error}
     <p class="empty muted">{error}</p>
   {:else if view === "table"}
     <table class="hist">
       <thead>
-        <tr><th>Node</th><th>Step</th><th class="num">Rwp</th><th class="num">GoF</th>
-          <th class="num">Free</th><th>When</th><th><span class="sr">Actions</span></th></tr>
+        <tr><th>Node</th><th>Step</th><th class="num">Rwp</th>{#if wide}<th class="num">GoF</th>
+          <th class="num">Free</th><th>When</th>{/if}<th><span class="sr">Actions</span></th></tr>
       </thead>
       <tbody>
         {#each nodes as node (node.id)}
           <tr class:cur={node.id === current} class:cmp={node.id === compared && node.id !== current}
-            class:sel={node.id === shown?.id} aria-selected={node.id === shown?.id}
+            class:sel={node.id === picked} aria-selected={node.id === picked}
             title={node.api_call} tabindex="0" data-node={node.id} onclick={(e) => pick(e, node)}
             oncontextmenu={(e) => openMenu(e, node)} onkeydown={(e) => rowKey(e, node)}>
             <td>{node.id}</td>
-            <td class="what">{@render step(node)}</td>
+            <td class="what">{@render step(node)}{#if node.label && node.id !== picked}<span class="note-text">{node.label}</span>{/if}</td>
             <td class="num mono">{rwpText(node.rwp)}</td>
-            <td class="num mono">{gofText(node.gof)}</td>
+            {#if wide}<td class="num mono">{gofText(node.gof)}</td>
             <td class="num mono">{freeText(node.n_free)}</td>
-            <td class="when mono">{whenText(node.created_utc)}</td>
-            <td class="acts">{@render actions(node)}</td>
+            <td class="when mono">{whenText(node.created_utc)}</td>{/if}
+            <td class="acts"><span>{@render actions(node)}</span></td>
           </tr>
+          {#if node.id === picked}<tr class="opened"><td colspan={wide ? 7 : 4}>{@render details(node)}</td></tr>{/if}
         {/each}
       </tbody>
     </table>
   {:else}
-    <div class="graph" style:--lanes="{drawn.width}px">
-      <svg class="rails" width={drawn.width} height={nodes.length * ROW_PX} aria-hidden="true">
+    <div class="graph" bind:this={graph} style:--lanes="{drawn.width}px" style:--row="{ROW_PX}px">
+      <svg class="rails" width={drawn.width} height={drawn.height} aria-hidden="true">
         {#each drawn.paths as p (p.key)}
           <path d={p.d} stroke={laneColor(p.lane)} class:merge={p.merge} />
         {/each}
@@ -519,13 +533,14 @@
       </svg>
       {#each nodes as node (node.id)}
         <div class="grow" class:cur={node.id === current} class:cmp={node.id === compared && node.id !== current}
-          class:sel={node.id === shown?.id} aria-selected={node.id === shown?.id}
+          class:sel={node.id === picked} aria-selected={node.id === picked}
           title={node.api_call} tabindex="0" role="row" data-node={node.id} onclick={(e) => pick(e, node)}
           oncontextmenu={(e) => openMenu(e, node)} onkeydown={(e) => rowKey(e, node)}>
           <span class="id">{node.id}</span>
           <span class="what">{@render step(node)}</span>
           <span class="num mono">{rwpText(node.rwp)}</span>
-          <span class="acts">{@render actions(node)}</span>
+          {#if node.kind !== "root" || watch}<span class="acts">{@render actions(node)}</span>{/if}
+          {#if node.id === picked}{@render details(node)}{:else if node.label}<span class="note-text">{node.label}</span>{/if}
         </div>
       {/each}
     </div>
@@ -546,10 +561,8 @@
 </div>
 
 {#if diffOf}
-  <aside class="side wide" class:over={spot === "over"} aria-label="Compare values">{@render
+  <aside class="side" class:over={spot === "over"} aria-label="Compare values">{@render
     diffPane(byId.get(diffOf) ?? null)}</aside>
-{:else if shown && spot === "beside"}
-  <aside class="side" aria-label="Node details">{@render details(shown)}</aside>
 {/if}
 </div>
 
@@ -565,13 +578,28 @@
 {/if}
 
 <style>
+  .htop {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    padding: 4px 12px 4px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .many {
+    flex: 1 1 0;
+    min-width: 0;
+    color: var(--muted);
+  }
+
   .hwrap {
     display: flex;
     flex: 1;
     min-height: 0;
   }
 
-  /* the list and the note floating over it; the pane beside it never takes
+  /* the list and the note floating over it; the diff beside it never takes
      the width its rows need (`./history.ts:paneSpot`) */
   .hlist {
     position: relative;
@@ -588,7 +616,7 @@
   .history {
     flex: 1;
     min-height: 0;
-    overflow: auto;
+    overflow: hidden auto;
   }
 
   .empty {
@@ -617,9 +645,16 @@
 
   .hist td {
     height: 30px;
-    padding: 0 12px 0 0;
+    padding: 4px 12px 4px 0;
     border-top: 1px solid var(--line);
+    vertical-align: baseline;
     white-space: nowrap;
+  }
+
+  .hist tr.opened td {
+    padding: 0 12px;
+    border-top: 0;
+    white-space: normal;
   }
 
   .hist td:first-child,
@@ -641,13 +676,17 @@
     background: color-mix(in srgb, var(--hover) 60%, transparent);
   }
 
-  .what {
-    white-space: nowrap;
+  /* the words give and nothing beside them does, so no name or note can move
+     a button (Yue, 2026-12-23, WP-2417) */
+  .what,
+  .hist td.what {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
-  table.hist,
-  .graph {
-    min-width: max-content;
+  .hist td.what {
+    width: 100%;
   }
 
   .hist tr.sel td:first-child,
@@ -659,10 +698,21 @@
     color: var(--muted);
   }
 
-  .acts {
-    text-align: right;
+  .acts,
+  .acts > span {
+    display: flex;
+    justify-content: flex-end;
+    gap: 2px;
   }
 
+  .hist td.acts {
+    display: table-cell;
+    padding-right: 8px;
+  }
+
+  .narrow .hist .acts > span {
+    flex-direction: column;
+  }
 
   .act[aria-pressed="true"] {
     border-color: var(--line-strong);
@@ -670,9 +720,19 @@
   }
 
   .cur-mark,
-  .tag,
-  .note-text {
+  .tag {
     margin-left: 8px;
+  }
+
+  /* a note under its step, three lines of it; an opened row gives it whole */
+  .note-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    color: var(--muted);
   }
 
   tr:focus-visible,
@@ -689,9 +749,9 @@
     clip-path: inset(50%);
   }
 
-  /* One grid for every row, each row a subgrid of it, so a column is as wide
-     as its widest cell and Rwp and the row's actions sit beside the step name.
-     Two rows then read across at a glance; the free width is the last track. */
+  /* One grid for every row, each row a subgrid of it. The step name takes what
+     is left, so Rwp and the buttons read down as columns at the panel's right
+     edge. */
   /* `--rail-in` sets the rails in from the row's edge, where a picked row's
      accent bar stands (3px), so a node never touches the bar: 10px leaves the
      current node's ring 8px clear of it (Yue, 2026-12-18: "I don't like how
@@ -701,10 +761,8 @@
     --rail-in: 10px;
     position: relative;
     display: grid;
-    grid-template-columns: calc(var(--rail-in) + var(--lanes)) 6ch fit-content(48ch) 9ch auto 1fr;
-    grid-auto-rows: 30px;
+    grid-template-columns: calc(12px + var(--rail-in) + var(--lanes)) 6ch minmax(0, 1fr) auto auto;
     column-gap: 12px;
-    padding-left: 12px;
   }
 
   .rails {
@@ -731,7 +789,10 @@
     display: grid;
     grid-template-columns: subgrid;
     grid-column: 1 / -1;
-    align-items: center;
+    align-items: baseline;
+    min-height: var(--row);
+    box-sizing: border-box;
+    padding: 4px 8px 4px 0;
   }
 
   .grow > .id {
@@ -740,6 +801,27 @@
 
   .grow > .num {
     text-align: right;
+    white-space: nowrap;
+  }
+
+  .grow > .note-text,
+  .grow > .dt {
+    grid-column: 3 / -1;
+  }
+
+  /* too narrow for a step's name beside its numbers and its buttons: the
+     buttons take the second line, at the same right edge */
+  .narrow .graph {
+    grid-template-columns: calc(12px + var(--rail-in) + var(--lanes)) 6ch minmax(0, 1fr) auto;
+  }
+
+  .narrow .grow > .acts {
+    grid-column: 2 / -1;
+  }
+
+  .narrow .grow > .note-text,
+  .narrow .grow > .dt {
+    grid-column: 2 / -1;
   }
 
   .hnote {
@@ -762,38 +844,46 @@
     flex: 1;
   }
 
-  /* the pane at the tab's right: a node's details at 440 px, the value diff
-     at 640 px (questions 6 and 7, ruled 2026-12-01) */
+  /* the value diff at the tab's right, at 640 px (question 7, ruled 2026-12-01) */
   .side {
-    flex: 0 0 var(--details-w);
+    flex: 0 0 var(--diff-w);
     min-width: 0;
-    overflow: auto;
+    overflow: hidden;
     border-left: 1px solid var(--line);
     background: var(--panel);
   }
 
-  .side.wide {
-    flex-basis: var(--diff-w);
-    overflow: hidden;
-  }
-
   /* the diff in the list's place, where the two cannot sit side by side */
-  .side.wide.over {
+  .side.over {
     flex: 1 1 auto;
     border-left: 0;
   }
 
   .dt {
-    padding: 8px 12px;
+    min-width: 0;
+    padding: 4px 0 8px;
+    cursor: auto;
+  }
+
+  .dt .whole {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .dt .more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0 0;
   }
 
   .dt .facts {
     margin: 0 0 6px;
   }
 
-  .dt p,
-  .dt h3 {
+  .dt p {
     margin: 0 0 4px;
+    overflow-wrap: anywhere;
   }
 
   .call {
