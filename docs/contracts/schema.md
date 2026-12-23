@@ -1250,3 +1250,13 @@ reflections (no default). A list of more than one vector is refused by name for
 now, so a second one will need no format change. Additive and defaulted to
 ``None``; an older build refuses a document carrying the key. The type is
 provisional by declaration. Nothing about what is modulated is stored.
+
+Also in 0.64 (WP-2018 C12, the maintainer's ruling of 2026-11-17):
+``StageResult.strain_start_moved``, a mapping from each Stephens DOF path a
+stage moved onto the isotropic ray before solving to the value it held when
+the stage first moved it, because under the LM driver a block that starts a
+stage outside its positivity cone is moved inside it (``StageResult.seeded``
+holds the values written). Additive and defaulted to ``None``, "a result
+stored before the field", the 0.25 → 0.26 rule; every runner writes a mapping,
+empty on a stage that moved nothing. An older build refuses a record carrying
+the key.

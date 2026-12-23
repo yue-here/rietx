@@ -1389,10 +1389,14 @@ def expand_positions(sg: gemmi.SpaceGroup, xyz: np.ndarray, *, tol: float = SITE
     return [p for p, _ in expand_orbit(sg, xyz, tol=tol)]
 
 
-#: Two images of one site closer than this are one atom stated twice (Å).  It
-#: now decides only whether a *listed* site is another site's image
+#: How far a *listed* site may sit from an image of another site and still be
+#: that site stated twice, per coordinate, fractional
 #: (``cif._sites_listed_twice``); a site's own twin is :data:`TWIN_COORD_TOL`'s.
-TWIN_DISTANCE = 0.02
+#: Half the last digit of a coordinate typed to two decimals, so a rounded copy
+#: is found in a cell of any size.  Only a same-species pair that overfills the
+#: position is asked, so a split site never is.  Measured on 1358 CIFs
+#: (WP-2006, 2026-12-22): 0.01 reaches 245 pairs of distinct atoms, this none.
+DUPLICATE_COORD_TOL = 5e-3
 
 #: How far a coordinate may sit from a special position and still be taken as
 #: *on* it, per coordinate, fractional (#1014, rounds 4-5).  Under the gate in
