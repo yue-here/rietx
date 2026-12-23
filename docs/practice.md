@@ -3443,6 +3443,25 @@ open window.
   own feature). So a person reviews a whole piece of work, with its reason.
 - No source compares live edits with offers on the same task (searched, none found).
 
+### Telling an agent what the person is looking at
+
+Surveyed 2026-12-23 for WP-2401. How a program gives an agent the person's current view, so
+"this" needs no name. Read, not run.
+
+| Program | What the agent gets | When it is sent | What the person sees and controls |
+|---|---|---|---|
+| Claude Code in VS Code ([guide](https://code.claude.com/docs/en/vs-code)) | the selected text and the open file's path | with each prompt | a line `Selected N lines` in the conversation; a setting turns each off, and a click drops one |
+| claudecode.nvim, the same protocol ([PROTOCOL.md](https://github.com/coder/claudecode.nvim/blob/main/PROTOCOL.md)) | file, text, start and end of the selection | a message at each change, after 100 ms at rest (checked (source)); two tools also read it, one for the active editor and one for the last selection | nothing in the protocol |
+| VS Code Copilot ([context](https://code.visualstudio.com/docs/copilot/chat/copilot-chat-context)) | the selection | when the person writes `#selection` | the words they typed |
+| Blender, a community MCP server | the selected objects, the active one and the mode | when the agent asks | not read; search result only |
+
+- **The page or editor reports, and the server keeps the last report.** An agent then reads it
+  when it needs it.
+- **A selection goes by its name or place in the document**, with the range beside it.
+- **They differ on a selection the person has moved away from.** claudecode.nvim has a tool for
+  each reading.
+- Not checked: ChimeraX, ParaView, GSAS-II, and Jupyter past its third-party extensions.
+
 ### Approving an agent's changes, or letting them through
 
 Surveyed 2026-12-19 for WP-2392, from each product's own pages. All of it was read; none is
