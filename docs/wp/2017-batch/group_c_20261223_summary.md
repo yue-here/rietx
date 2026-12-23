@@ -1,6 +1,6 @@
 # WP-2017 group C: the seven `bccg` constants on Pawley fits, re-run 2026-12-23
 
-Run at `a0bc017b9`, Linux x86_64, Python 3.12.14, numpy 2.5.3, rietx-kernels 1.5.0, 2 workers, compiled tier on, one kernel thread.  Written by `group_c.py summary`; arms and reads in its docstring.
+Run at `099a91e68`, Linux x86_64, Python 3.12.14, numpy 2.5.3, rietx-kernels 1.5.0, 2 workers, compiled tier on, one kernel thread.  Written by `group_c.py summary`; arms and reads in its docstring.
 
 ## Each family's shipped fit
 
@@ -16,6 +16,12 @@ Plain esd over the larger of the two arms' esds (`_shift`); `unreached` is bit-i
 
 | Constant | Arm | Family | Rwp | evaluations (× shipped) | model | background | unreached | `solve` calls | reference |
 |---|---|---|---|---|---|---|---|---|---|
+| `_PCG_TOL` | 0.1 | fap | 0.0785768 | 43 (1.23) | 1.34 | 0.122 | no | 0 | a_gsas 9.02e-04 (9.03e-04); c_gsas 7.04e-04 (7.06e-04) |
+| `_PCG_TOL` | 0.1 | nac | 0.0755715 | 28 (1.00) | 0 | 0 | yes | 0 | a_nac 2.11e-04 (2.11e-04); a_caf2 1.47e-03 (1.47e-03) |
+| `_PCG_TOL` | 0.1 | cpd1a | 0.1742748 | 110 (1.00) | 0 | 0 | yes | 0 | — |
+| `_PCG_TOL` | 0.0001 | fap | 0.0785642 | 36 (1.03) | 7.21e-08 | 4.1e-09 | no | 0 | a_gsas 9.03e-04 (9.03e-04); c_gsas 7.06e-04 (7.06e-04) |
+| `_PCG_TOL` | 0.0001 | nac | 0.0755715 | 28 (1.00) | 0 | 0 | yes | 0 | a_nac 2.11e-04 (2.11e-04); a_caf2 1.47e-03 (1.47e-03) |
+| `_PCG_TOL` | 0.0001 | cpd1a | 0.1742748 | 110 (1.00) | 0 | 0 | yes | 0 | — |
 | `_PCG_TOL` | 1e-08 | fap | 0.0785642 | 35 (1.00) | 0 | 0 | yes | 0 | a_gsas 9.03e-04 (9.03e-04); c_gsas 7.06e-04 (7.06e-04) |
 | `_PCG_TOL` | 1e-08 | nac | 0.0755715 | 28 (1.00) | 0 | 0 | yes | 0 | a_nac 2.11e-04 (2.11e-04); a_caf2 1.47e-03 (1.47e-03) |
 | `_PCG_TOL` | 1e-08 | cpd1a | 0.1742748 | 110 (1.00) | 0 | 0 | yes | 0 | — |
@@ -59,4 +65,4 @@ Plain esd over the larger of the two arms' esds (`_shift`); `unreached` is bit-i
 | `_SMALL_RUNS` | 12 | nac | 0.0755715 | 28 (1.00) | 0 | 0 | yes | 0 | a_nac 2.11e-04 (2.11e-04); a_caf2 1.47e-03 (1.47e-03) |
 | `_SMALL_RUNS` | 12 | cpd1a | 0.1742748 | 110 (1.00) | 0 | 0 | yes | 0 | — |
 
-Spy positive arm: 48 of 48 fits counted the extra `bccg.solve` call.
+Spy positive arm: 54 of 54 fits counted the extra `bccg.solve` call.

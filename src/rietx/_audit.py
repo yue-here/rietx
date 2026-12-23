@@ -8670,7 +8670,7 @@ ROWS: tuple[Row, ...] = (
                   "FAP's solves reach 220 columns and it alone passes the cut (NAC 76, cpd-1a 122); "
                   "1e-8 and 1e-12 are now bit-identical to 1e-10 on it, so the 1e-8 case above no "
                   "longer fails. A looser 1e-1 still moves it 1.3 plain esd with every stage converged, "
-                  "1e-4 moves it 5e-8. One family reached "
+                  "1e-4 moves it 7e-8. One family reached "
                   "(docs/wp/2017-batch/group_c_20261223_summary.md). It also ends "
                   "lm._proximal_block_step (WP-2315)"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
@@ -9740,13 +9740,14 @@ ROWS: tuple[Row, ...] = (
                   "open (PR #1577). Group N scaled the whole step table at once, and none of "
                   "the four protocols refines extinction, so the um2 size (FLOOR_SEED_UM2) was "
                   "not reached by any arm: every esd that moved was a width or W row. "
-                  "Reached 2026-12-23 (docs/wp/2017-batch/group_n_um2.py): SRM 660c with extinction "
-                  "freed from 1e-3 ends on the bound at 0, and its esd is 0.709539, 0.709535 and "
-                  "0.709545 at x1, x10 and /10, Rwp unchanged to 1e-9; one family"),
+                  "Reached 2026-12-23 (docs/wp/2017-batch/group_n_um2.py, output in "
+                  "group_n_um2_20261223_summary.md): SRM 660c with extinction "
+                  "freed from 1e-3 ends on the bound at 0, and its esd is 0.709537, 0.709535 and "
+                  "0.709559 at x1, x10 and /10, Rwp unchanged to 1e-9; one family"),
         grounds=("The cpd-1a width and W esds follow the finite-difference step (51, 511, 4.26 "
                  "at x1, x10, /10), and Q22a says a live column's esd should not depend on it; "
                  "tier 3 as _MIN_GAMMA_G2. The um2 size is measured on one family (SRM 660c, "
-                 "2026-12-23): extinction's esd is the same at x1, x10 and /10. A test on the "
+                 "2026-12-23): extinction's esd agrees to 3e-5 at x1, x10 and /10. A test on the "
                  "real width state showing the esds steady would move the width size back to "
                  "tier 1 (Yue's review of #1577, 2026-11-21)."),
         approved="2026-11-21"),
@@ -9922,11 +9923,12 @@ ROWS: tuple[Row, ...] = (
                   "straddle alpha (FAP p 0.0318 silent, 0.055 to 0.0941 flagged). Of the batch's 281 "
                   "displaced fits that missed the answer 112 are silent, 102 of them above the old Rwp "
                   "0.8 bar, so a series can accept such a frame and seed the next from it "
-                  "(docs/wp/2017-batch/group_k_followups.py: a synthetic LaB6 ramp with one frame's "
-                  "cell 3 % larger keeps the next two at Rwp 0.947 and 0.941, silent). The batch is "
+                  "(docs/wp/2017-batch/group_k_followups_20261223_summary.md: on a synthetic LaB6 ramp the "
+                  "frame whose cell jumps 3 % is kept at Rwp 0.932, silent, where main at 3567b5ee9 "
+                  "retries it and reaches 0.039; the frame after it is rejected and recovers). The batch is "
                   "Rietveld. On a correct weak phase (same script, two draws a level) Rietveld is "
                   "silent at 10.7, 14.3 and 17.9 matched-filter sigma, while Pawley is flagged at 10.7 "
-                  "(2 of 2) and Le Bail at all three (2, 2, 1 of 2). Both spend a free intensity per "
+                  "(2 of 2) and Le Bail at all three (2, 2, 1 of 2) and at 35.8 (2 of 2). Both spend a free intensity per "
                   "reflection; Le Bail's flagged partitions end above the background-only "
                   "chi-squared"),
         grounds=("Hamilton (1965, Acta Cryst. 18, 502) at the conventional 0.05, the level not "
