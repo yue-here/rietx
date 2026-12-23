@@ -981,12 +981,6 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def _free_port() -> int:  # pragma: no cover - helper for scripts and tests
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
-
-
 # ----------------------------------------------------------------------
 _PLACEHOLDER = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>rietx gui</title>
