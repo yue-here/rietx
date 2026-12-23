@@ -37,6 +37,7 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `mode` | `fit`, `refine_joint` | `"rietveld"` | `"rietveld"` or `"pawley"` ([Modes](#modes)); `"lebail"` raises `NotImplementedError` |
 | `two_theta_limits` | `fit`, `refine_joint` | `None` | one `(low, high)` for every pattern, or one per pattern |
 | `weights` | `fit`, `refine_joint` | `None`, 1.0 each | one positive relative weight per pattern's residual block |
+| `staged` | `fit`, `refine_joint` | `None` | `False` frees everything the fit refines at once, in one stage named `all_at_once`; `None` and `True` free it in stages |
 | `events`, `cancel`, `telemetry`, `label`, `progress` | `fit`, `refine_joint` | `None` | as on `Refinement.fit` ([Events and cancellation](#events-and-cancellation)) |
 
 | Attribute | Holds |
@@ -145,7 +146,7 @@ The joint call was `refine_multi` and `MultiHistogramRefinement`, and each old n
 A shared parameter is one row and a per-pattern one is a row per pattern.
 A row tied to a per-pattern source is that pattern's own and carries its scope too: with `Declaration(per_pattern=["phases.0.cell.a"])` on a cubic phase, `b` follows each pattern's `a` and lists as `pattern.1.phases.0.cell.b`.
 After a fit, each row carries that fit's esd.
-A joint fit frees parameters through its plan's globs and has no `set_vary`; the verbs that edit a row are in [Steering a joint fit](#steering-a-joint-fit).
+The verbs that edit a row are in [Steering a joint fit](#steering-a-joint-fit).
 
 The cell is the one entry in that rule that is a judgement.
 The structure is shared because it is one structure: space group, coordinates, ADPs and occupancies together.
@@ -368,15 +369,42 @@ On a single `Refinement` the scan composes verbs that exist:
 | refine the rest | `Refinement.fit` or `Refinement.run_stage` |
 | read the curve | `RefinementResult.statistics` for χ² and Rwp; `RefinementResult.phase_agreement` for that phase's R<sub>Bragg</sub> |
 
-`set_values` and `hold` commit history nodes, so the whole scan is recoverable.
+`set_values` and `set_vary` commit history nodes, so the whole scan is recoverable.
 Branching per grid point keeps one point from seeding the next.
 
 `JointRefinement` keeps no history, so a joint scan records no nodes.
-Scan a joint fit with one fit per grid point, each from a structure carrying the grid value, under a plan whose stages do not free the scanned path, and read each result's `RefinementResult.statistics`.
-Set the value on the shared model.
-`Declaration` decides whether the scanned path is shared, and scanning a per-pattern path pins it in one pattern only, a different experiment.
+Keep the answer instead, and restart every grid point from it.
+This scan is the oxygen displacement parameter of the X-ray and neutron pair in [the joint guide](../guides/joint.md), over ±2 esd:
 
-The minimum gives the value, and the interval where χ² rises by 1 above the minimum is the 1σ range for one parameter.
+```{literalinclude} ../../../examples/guides/joint.py
+:language: python
+:start-after: "# guide: scan start"
+:end-before: "# guide: scan end"
+```
+
+<!-- output of examples/guides/joint.py -->
+```text
+B(O) = 0.2981 Å²  rise / σ rise = 3.86
+B(O) = 0.3155 Å²  rise / σ rise = 1.00
+B(O) = 0.3330 Å²  rise / σ rise = 0.00
+B(O) = 0.3504 Å²  rise / σ rise = 0.97
+B(O) = 0.3678 Å²  rise / σ rise = 3.99
+```
+
+`JointRefinement.set_vary` with `False` keeps the row fixed in every later fit.
+`JointRefinement.refit` with `result=best` puts every other row back to the answer, so one grid point never seeds the next, and it leaves alone a row you have both set and fixed.
+Take `best` from a `refit`, as here, so that the answer and the grid points are solved on the same peak windows.
+The last stage of this fit moved the neutron peaks by 300 ppm of λ inside windows placed before the move, and the `refit` that placed them again moved one peak-width parameter by 0.28 esd.
+Pass `two_theta_limits` to each `refit` if the fit had them, because a result does not keep its limits.
+Scan a path under the name `JointRefinement.parameters()` prints.
+A shared path moves in every pattern, and scanning a `pattern.{h}.` path pins it in one pattern only, a different experiment.
+
+The minimum gives the value, on a single fit's scan or a joint one.
+The 1σ range is where χ² has risen above that minimum by the fit's reduced χ² times `Statistics.esd_inflation` squared, the scaling the reported esds and `Refinement.profile_interval` carry.
+Read that rise on the whole χ², because `Statistics.chi2` is the reduced one: multiply it by `n_points - n_free_parameters`.
+That pooled χ² counts every pattern at weight 1, so it is what the fit minimised only where `weights` was left out.
+In the scan above, χ² is close to a parabola, so the rise is close to 1 at one esd and 4 at two, and the esd describes the data well.
+A curve that rises faster on one side has no symmetric esd, and the range read off the curve is the one to quote.
 A scan measures only the surface it searched.
 A coarse grid can step over a narrow minimum, and the interval is only as good as the grid spacing, so refine the grid near the minimum before quoting a number.
 

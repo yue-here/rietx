@@ -2939,10 +2939,11 @@ class JointRefinement:
         """
         raise NotImplementedError(
             "JointRefinement has no profile_interval: its search is not built "
-            "on the joint solve. Scan the row by hand: one joint fit per grid "
-            "value, each from a structure carrying that value, under a plan "
-            "whose stages do not free the row, and read each "
-            "result.statistics. The manual's joint refinement page has the "
+            "on the joint solve. Scan the row by hand, one joint fit per grid "
+            "value: take best = refit(data), fix the row with "
+            "set_vary(path, False), then for each value call "
+            "set_values({path: value}) and refit(data, result=best), and "
+            "read each result.statistics. The manual's joint refinement page has the "
             "recipe (Profile scan).")
 
     def remove_variable(self, name: str | None = None):
