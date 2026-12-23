@@ -13,7 +13,7 @@ from rietx.schemas.suggest import (
     ParameterCandidate,
     SuggestionResult,
 )
-from rietx.strategy.suggest import SUGGEST_SEED_STEPHENS
+from rietx.strategy.staged import STRAIN_SEED_PPM
 from tests.test_fitreport_layers import _report_for, _result_for, _truth
 
 
@@ -983,7 +983,7 @@ def test_pawley_floor_seed_that_changes_the_overlap_groups_still_suggests(monkey
     # on the all-zero block moves the restraint block
     seeded = start()
     seeded.phases[0].microstrain = StephensStrain.isotropic(
-        SUGGEST_SEED_STEPHENS, seeded.phases[0].cell)
+        STRAIN_SEED_PPM, seeded.phases[0].cell)
     assert restraint_rows(start()) != restraint_rows(seeded)
 
     specimen = lebail_scaffold("P 1 21/c 1", cell)

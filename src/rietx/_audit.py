@@ -10887,8 +10887,9 @@ ROWS: tuple[Row, ...] = (
                   "tau at c = 0 and corundum's Biso by up to 0.8 esd. WP-2002 recorded zincite "
                   "once in the turned-over regime from 0 (scale x2.1, ROUGHNESS_OUTSIDE_REGIME), "
                   "not reproduced since; a tau started at 0.3 reaches both; no program supplies a Pitschke start (FullProf's examples start at "
-                  "1.2-1.5; docs/practice.md); suggest.SUGGEST_SEED_ROUGHNESS and "
-                  "viz.compare's two roughness variants take it by reference since the B14 lift"),
+                  "1.2-1.5; docs/practice.md); Refinement.suggest's probe and "
+                  "viz.compare's two roughness variants read it; the probe's own start is "
+                  "unmeasured"),
         grounds=("Both starts are answer-invariant, and Pitschke's stays at 0.3 because from "
                  "0.3 the fit reached the switched-off branch inside the model's valid range "
                  "when from 0 it reached a lower chi2 the model flags as invalid (the sixth "
@@ -10907,8 +10908,8 @@ ROWS: tuple[Row, ...] = (
                   "from 1000 ppm against 1.482 from the previous stage's strain. Second family, "
                   "2026-10-20 (tests/test_acceptance_stephens.py's plan): CPD brucite chi2 7.7662 "
                   "from 1000 ppm against 8.3241 from the isotropic value; CPD corundum both starts "
-                  "equal to 2e-10; suggest.SUGGEST_SEED_STEPHENS and viz.compare's Stephens "
-                  "variant take it by reference since the B14 lift. WP-1467 (2026-11-02, the "
+                  "equal to 2e-10; Refinement.suggest's probe (its own start unmeasured) and "
+                  "viz.compare's Stephens variant read it. WP-1467 (2026-11-02, the "
                   "lor_strain floor removed), 1000 ppm against the carried lor_strain on the "
                   "ray (29 ppm on brucite): LM chi2 7.8943 against 7.8939, TRF 7.9267 against "
                   "7.7965; operando pattern 41 LM 1.170 against 1.112 with the two phase "
@@ -10916,24 +10917,6 @@ ROWS: tuple[Row, ...] = (
                   "carries no lor_strain (patterns 0 and 16, and any phase given its block at "
                   "the outset, since the block replaces lor_strain), and where it has one LM "
                   "favoured it twice and TRF once each way, so the fixed seed stands"),
-        grounds=("Some start is forced, since the width's square root has unbounded slope at "
-                 "zero; kept at 1000 ppm until a second dataset compares the starts (B3, ruled "
-                 "2026-10-19); the second compared them on 2026-10-20 and favoured 1000 ppm."),
-        approved="2026-10-19"),
-    Row("rietx.strategy.suggest.SUGGEST_SEED_ROUGHNESS", "constant", value=0.3),
-    Row("rietx.strategy.suggest.SUGGEST_SEED_STEPHENS", "constant", tier=3, value=1000.0,
-        evidence=("= strategy.staged.STRAIN_SEED_PPM by reference (B14 lift), 1000 ppm on the "
-                  "isotropic ray: GSAS-II "
-                  "5.8.4's isotropic microstrain default, its generalised start 0.01 each "
-                  "(GSASIIddataGUI.py:180-190, :1432; checked); WP-1467, one pattern: chi2 1.160 "
-                  "from 1000 ppm against 1.482 from the previous stage's strain. Second family, "
-                  "2026-10-20 (tests/test_acceptance_stephens.py's plan): CPD brucite, whose "
-                  "isotropic strain folds to 0.35 ppm, chi2 7.7662 from 1000 ppm (800 ppm the "
-                  "same to 0.01 esd) against 8.3241 from the isotropic value, the block left at "
-                  "the singularity; CPD corundum (903 ppm) both starts equal to 2e-10. So 1000 "
-                  "ppm reached the lower or equal minimum in all three comparisons; brucite "
-                  "tests only a near-zero start, and these are the plan's solve seed: the "
-                  "suggestion probe's own start is unmeasured, as SUGGEST_SEED_ROUGHNESS's is"),
         grounds=("Some start is forced, since the width's square root has unbounded slope at "
                  "zero; kept at 1000 ppm until a second dataset compares the starts (B3, ruled "
                  "2026-10-19); the second compared them on 2026-10-20 and favoured 1000 ppm."),
@@ -13409,7 +13392,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD",
     "rietx.strategy.staged.HUMP_MIN_WIDTH_MULT",
     "rietx.strategy.staged.ROUGHNESS_ABSORPTION_GUARD",
-    "rietx.strategy.suggest.SUGGEST_SEED_ROUGHNESS",
 )
 
 #: The code rows still without a response, sorted.  Written once when the
