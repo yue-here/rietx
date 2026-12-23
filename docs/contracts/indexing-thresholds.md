@@ -259,3 +259,13 @@ raised gemmi's own ``RuntimeError``.  Candidate dedup
 (``engines.dedup_groups``) drops a candidate whose reduction raises, as it
 already did, so a candidate that meets the new refusal now leaves the
 ranking.  No flag, caveat or threshold moved.
+
+1.15 (WP-2007), after 1.14: two codes are
+withdrawn and one is narrowed; no threshold, grade or rank moves.
+``INDEX_IMPURITY_LINES`` fired on most correct cells of real patterns (10-188
+lines, 0 on SRM 660c), so its count is read from
+``PawleyValidation.unmatched_observed``.
+``INDEX_CELL_SYSTEMATIC_UNQUANTIFIED`` fired on every Bragg-Brentano run, and
+quoted one pattern's 85 ppm as every cell's error.
+``PEAK_POSITION_PRECISION`` now fires on an assumed σ only, at ``info``; a
+fitted list's precision is ``DataQualityReport``'s own fields.

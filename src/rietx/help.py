@@ -3843,24 +3843,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "`max_candidates` to see further down the ranking."
         ),
     ),
-    "INDEX_CELL_SYSTEMATIC_UNQUANTIFIED": HelpEntry(
-        title="Cell accuracy is worse than its esd",
-        description=(
-            "The esd on an indexed cell comes from the line positions alone. It measures "
-            "precision, not accuracy. Instrument geometry adds a systematic error, such "
-            "as the goniometer radius of a Bragg-Brentano diffractometer, that the data "
-            "cannot identify and no esd reports. Quote the cell to a coarser level than "
-            "its esd, or calibrate against a certified standard."
-        ),
-    ),
     "INDEX_DATA_INSUFFICIENT": HelpEntry(
         title="Data cannot support an indexing search",
         description=(
             "The peak list cannot constrain a lattice. It has fewer than two usable "
             "lines, too few lines for the free cell parameters of any crystal system, or "
             "line positions too imprecise to tell cells apart. A search would return a "
-            "ranking with nothing behind it. Extend the 2θ range, count for longer, or "
-            "re-pick the peaks with a lower detection threshold."
+            "ranking with nothing behind it. Extend the 2θ range or count for "
+            "longer."
         ),
     ),
     "INDEX_DOMINANT_ZONE": HelpEntry(
@@ -3883,16 +3873,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "measurement. Neither cell can be quoted with confidence. Look for the "
             "reflections that only one of the lattices predicts, at the 2θ positions "
             "listed."
-        ),
-    ),
-    "INDEX_IMPURITY_LINES": HelpEntry(
-        title="Observed peaks have no matching reflection",
-        description=(
-            "After the whole-pattern fit of this cell, some observed peaks sit "
-            "where it predicts no reflection. A handful of such lines points to a second "
-            "phase. Many of them point to a wrong cell. This package does not index "
-            "multi-phase patterns, so subtract the solved phase before you index the "
-            "remainder."
         ),
     ),
     "INDEX_INLIER_RETRY": HelpEntry(
@@ -3924,11 +3904,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "INDEX_NOT_VALIDATED": HelpEntry(
         title="Candidates were not checked against the pattern",
         description=(
-            "No pattern was supplied, so no candidate was tested against the whole "
+            "No whole-pattern fit ran, so no candidate was tested against the whole "
             "profile. The figure-of-merit panel sees only the strongest lines. It is "
             "blind to impurity peaks and to reflections a cell predicts where the "
-            "pattern has none. Every candidate is capped below high confidence. Pass the "
-            "data and the instrument to validate them."
+            "pattern has none. Every candidate is capped below high confidence. To "
+            "validate them, pass the data and the instrument and leave `validate` on."
         ),
     ),
     "INDEX_PANEL_REDUCED": HelpEntry(
@@ -4003,9 +3983,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The line positions show a systematic 2θ shift, and one physical template "
             "fits it clearly better than the others. The causes differ in how they "
-            "change with angle. Folding the shift into the cell biases the cell. Correct "
-            "the instrument parameter that matches the template, and carry that template "
-            "into the cell refinement."
+            "change with angle. Folding the shift into the cell biases the cell, so carry "
+            "the template into the cell refinement. A displaced specimen shifts lines as "
+            "an instrument error does. Check the shift on a standard before you correct "
+            "the instrument."
         ),
     ),
     "INDEX_SHIFT_FROM_PAIRS": HelpEntry(
@@ -4014,8 +3995,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The size of a systematic 2θ shift was measured from pairs of harmonic "
             "reflections in the peak list, with no reference positions. That size set "
             "the search window. The pair method fixes the amplitude but cannot name the "
-            "cause, because a zero-point shift and a specimen displacement look alike "
-            "over a short range. A wider 2θ range separates them."
+            "cause, because a zero-point shift and a specimen displacement agree on the "
+            "pairs about equally well. Reference positions, from an internal standard "
+            "or a known cell, can tell them apart."
         ),
     ),
     "INDEX_SHIFT_MODEL_AMBIGUOUS": HelpEntry(
@@ -4040,7 +4022,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "INDEX_SUPERCELL_REFUTED": HelpEntry(
         title="A smaller cell explains the same lines",
         description=(
-            "This lattice is a superlattice of a higher-ranked candidate. The extra "
+            "This lattice indexes every observed line that a higher-ranked candidate "
+            "indexes, and it predicts more lines than that candidate does. The extra "
             "lines it predicts, which no extinction could remove, are seen no more often "
             "than chance would place them. So it ranks below the smaller cell. A real "
             "superstructure with extra lines too weak to pick escapes this test. Check "
@@ -4933,10 +4916,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PEAK_LIST_TOO_SHORT": HelpEntry(
         title="Too few usable lines to index",
         description=(
-            "The list has fewer usable lines than an indexing search needs. The "
-            "classical figures of merit are also undefined below that count, which caps "
-            "confidence rather than refuting any cell. Widen the 2θ range, count for "
-            "longer, or lower the detection threshold and check what arrives."
+            "The list has fewer usable lines than the classical figures of merit are "
+            "defined on. It can still be searched. Those figures are left out of the "
+            "ranking, which caps confidence and refutes no cell. Widen the 2θ range or count "
+            "for longer."
         ),
         anchor="reference/peaks.html#enough-lines-and-precise-enough",
     ),
@@ -4949,12 +4932,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "PEAK_POSITION_PRECISION": HelpEntry(
-        title="Position precision relative to the line spacing",
+        title="Every position's σ was assumed",
         description=(
-            "States the measured position precision against what an indexing search "
-            "needs. A cell search matches within an assumed systematic allowance rather "
-            "than within σ, so this is context for reading a search result, not a "
-            "refusal."
+            "The list came as positions without a pattern, so σ(2θ) is the assumed one "
+            "and every esd the search reports rests on it. Pick the peaks from the "
+            "pattern to measure σ. A cell search matches within a systematic allowance "
+            "wider than this σ, so nothing is refused for it."
         ),
         anchor="reference/peaks.html#enough-lines-and-precise-enough",
     ),

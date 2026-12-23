@@ -1202,7 +1202,7 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
                               validated=True, provenance=Provenance(package_version="t")))
     assert "Pawley check failed" in text and "reflections absent" not in text
     codes = {d.code for d in candidate_diagnostics(cand)}
-    assert not codes & {"INDEX_PREDICTED_BUT_ABSENT", "INDEX_IMPURITY_LINES"}
+    assert "INDEX_PREDICTED_BUT_ABSENT" not in codes
 
     matplotlib.use("Agg")
     fig = plot_validation(failed)

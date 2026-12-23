@@ -627,8 +627,10 @@ def _dominant_zone_probe(peaks: PeakList, spec: SearchSpec, q_all: np.ndarray,
                     where=[f"{system}, lowest line {lowest:.2f}° 2θ"],
                     suggestion=(
                         "Extend the measured range to lower angle if you can. "
-                        "Otherwise use the dichotomy engine, or raise "
-                        f"BASE_INDEX_MAX past {wider} for this pattern."))
+                        "Otherwise give the dichotomy engine more time "
+                        "(engines=['dichotomy'] with a longer budget_seconds), "
+                        "since it assumes no index for a base line. One engine "
+                        "alone grades every candidate low."))
                 break
         if progress is not None:
             progress.end(f"probe:{system}", engine="trial_error",

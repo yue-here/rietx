@@ -195,9 +195,11 @@ from .qspace import (
     trial_hkl,
 )
 
-#: Iterations of Table 1 step (iv) before a call gives up.  Coelho's N_T1 = 20,
-#: and it is generous: the corpus converges in 3-9, and his §2.4 reports ~5 for
-#: the first pass and ~1 for the second and third.
+#: Iterations of Table 1 step (iv) before a call gives up.  Coelho's N_T1 = 20.
+#: A call near the truth converges in 3-9 on the corpus, and his §2.4 reports ~5
+#: for the first pass and ~1 for the second and third.  A call from a far start
+#: often reaches the cap: 7-51 % of the calls in four synthetic searches (cubic,
+#: tetragonal, hexagonal, trigonal; WP-2007, 2026-12-23).
 MAX_ITERATIONS = 20
 #: Table 1 step (ii): the ratio of calculated to observed lines outside which a
 #: trial is abandoned.  Coelho's own reading of what it costs — *"this condition

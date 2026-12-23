@@ -1223,11 +1223,25 @@ ROWS: tuple[Row, ...] = (
         responds=("quote the reported totals; to seed a next fit or a series step on the "
                   "decomposed amplitudes, run the suggestion's set_values; nothing else to "
                   "do")),
-    Row("EXTINCTION_CONDITIONS_PARTIAL", "code"),
+    Row("EXTINCTION_CONDITIONS_PARTIAL", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: fires exactly when the class's own absence set holds one its "
+                  "printed conditions do not name; the screen scored the full set, so nothing "
+                  "moves")),
     Row("EXTINCTION_FORBIDDEN_INTENSITY", "code"),
-    Row("EXTINCTION_GROUPS_NOT_SEPARABLE", "code"),
-    Row("EXTINCTION_PRIOR_APPLIED", "code"),
-    Row("EXTINCTION_SCREEN_FAILED", "code"),
+    Row("EXTINCTION_GROUPS_NOT_SEPARABLE", "code", tier=1, ambiguity=3,
+        evidence=("physics: fires exactly when the leading class admits more than one space "
+                  "group; lists them all and picks none")),
+    Row("EXTINCTION_PRIOR_APPLIED", "code", tier=1, ambiguity=1,
+        evidence=("fires exactly when the caller declared a prior (ExtinctionPrior, no "
+                  "default) and a class was screened, and says what it removed, nothing "
+                  "included. The level rises to a warning when the class the data lead with "
+                  "was emptied, or when the declared density contradicts the declared Z or "
+                  "gives no whole Z, by DENSITY_Z_TOLERANCE, whose own row carries that "
+                  "number; the filter moves no delta BIC")),
+    Row("EXTINCTION_SCREEN_FAILED", "code", tier=1, ambiguity=1,
+        evidence=("a statement about the run: fires exactly when the prefit or reference fit "
+                  "raised, or the lattice group predicts no reflection in the range; no class "
+                  "was scored, so an error is what the result is worth")),
     Row("EXTINCTION_SCREEN_UNRELIABLE", "code", tier=3, ambiguity=2,
         evidence=("warning; fires when the absence-free reference fit leaves more than "
                   "REFERENCE_NET_RWP_MAX of the net weighted power unexplained; the silent side "
@@ -2085,18 +2099,35 @@ ROWS: tuple[Row, ...] = (
                   "so a pin reaches only the trial's result; reports which turn_on glob "
                   "met the caller's fix and moves no value")),
     Row("HUMP_TOO_NARROW", "code"),
-    Row("INDEX_ABSTAINED", "code"),
+    Row("INDEX_ABSTAINED", "code", tier=1, ambiguity=1,
+        evidence=("a statement about the run: fires exactly when the list of candidates is "
+                  "empty (Yue, 2026-12-22, WP-2007); names the systems searched")),
     Row("INDEX_BRAVAIS_AMBIGUOUS", "code"),
-    Row("INDEX_BUDGET_EXHAUSTED", "code"),
-    Row("INDEX_CANDIDATES_TRUNCATED", "code"),
-    Row("INDEX_CELL_SYSTEMATIC_UNQUANTIFIED", "code"),
+    Row("INDEX_BUDGET_EXHAUSTED", "code", tier=1, ambiguity=1,
+        evidence=("a statement about the run: fires exactly when the run's own clock, and not "
+                  "a caller's cancel, stopped it, and names each engine, system and candidate "
+                  "left; the budgets are constants with their own rows")),
+    Row("INDEX_CANDIDATES_TRUNCATED", "code", tier=1, ambiguity=1,
+        evidence=("a statement about the run: fires exactly when the merge held more distinct "
+                  "lattices than the list, which it counts, or a unit returned a full pool, "
+                  "which it flags; the caps are constants with their own rows")),
     Row("INDEX_DATA_INSUFFICIENT", "code"),
-    Row("INDEX_DOMINANT_ZONE", "code"),
+    Row("INDEX_DOMINANT_ZONE", "code", tier=1, ambiguity=1,
+        evidence=("a statement about the run: fires exactly when a search that returned "
+                  "nothing finds a cell once larger base-line indices are allowed, and states "
+                  "both limits and the system; it adds no candidate. The two limits are "
+                  "constants with their own rows")),
     Row("INDEX_GEOMETRIC_AMBIGUITY", "code"),
-    Row("INDEX_IMPURITY_LINES", "code"),
     Row("INDEX_INLIER_RETRY", "code"),
-    Row("INDEX_MULTIPLE_SOLUTIONS", "code"),
-    Row("INDEX_NOT_VALIDATED", "code"),
+    Row("INDEX_MULTIPLE_SOLUTIONS", "code", tier=1, ambiguity=2,
+        evidence=("counts the candidates graded high and fires above one; lists them all and "
+                  "picks none. The grade is the caveats', each with its own row")),
+    Row("INDEX_NOT_VALIDATED", "code", tier=1, ambiguity=1,
+        evidence=("a statement about the run: fires exactly when result.validated is False: "
+                  "no pattern or no instrument, validate=False, or a list refused before the "
+                  "search. A run cut short before its first fit reads validated and is "
+                  "INDEX_BUDGET_EXHAUSTED's to report. Until WP-2007 the text said no pattern "
+                  "was supplied, whichever it was")),
     Row("INDEX_PANEL_REDUCED", "code"),
     Row("INDEX_PREDICTED_BUT_ABSENT", "code", tier=3, ambiguity=2,
         evidence=("warning; fires when a candidate's line screen counts a non-zero number of "
@@ -2111,13 +2142,23 @@ ROWS: tuple[Row, ...] = (
                  "window, the > 0 trigger is rietx's own (C3, ruled 2026-10-21; a density "
                  "compared across candidates is owed)."),
         approved="2026-10-21"),
-    Row("INDEX_PRIOR_USED", "code"),
-    Row("INDEX_SEARCH_INCOMPLETE", "code"),
+    Row("INDEX_PRIOR_USED", "code", tier="caller", ambiguity=1,
+        evidence=("fires exactly when the caller declared SearchSpec.prior_cells or "
+                  "prior_spacegroups, both empty by default, and says what each prior did; a "
+                  "prior-only candidate is appended after the ranked list and moves no rank "
+                  "(indexing/CLAUDE.md, WP-1045; grep 2026-12-23: nothing under src/ fills "
+                  "either field on a default path)")),
+    Row("INDEX_SEARCH_INCOMPLETE", "code", tier=1, ambiguity=1,
+        evidence=("a statement about the run: fires exactly when an engine left a system "
+                  "before exhausting it, and names the cause, the systems and the centrings "
+                  "never entered; the budget and caps are constants with their own rows")),
     Row("INDEX_SHIFT_ALLOWANCE", "code"),
     Row("INDEX_SHIFT_DETECTED", "code"),
     Row("INDEX_SHIFT_FROM_PAIRS", "code"),
     Row("INDEX_SHIFT_MODEL_AMBIGUOUS", "code"),
-    Row("INDEX_SINGLE_ENGINE", "code"),
+    Row("INDEX_SINGLE_ENGINE", "code", tier=1, ambiguity=1,
+        evidence=("a statement about the run: fires exactly when one engine ran, so agreement "
+                  "between engines was not asked")),
     Row("INDEX_SUPERCELL_REFUTED", "code", tier=3, ambiguity=2,
         evidence=("warning; fires when the containment refuter reads 'refuted' for a pair "
                   "beyond index 4: the extra lines no extinction could remove sit on an "
@@ -2131,8 +2172,12 @@ ROWS: tuple[Row, ...] = (
                  "indexed by its subcell first, as ruled on WP-1968 (C3, ruled 2026-10-21); "
                  "#1263's narrower null approved at PR #1302 (ruled 2026-11-01)."),
         approved="2026-11-01"),
-    Row("INDEX_SYSTEMS_NOT_COVERED", "code"),
-    Row("INDEX_VALIDATION_FAILED", "code"),
+    Row("INDEX_SYSTEMS_NOT_COVERED", "code", tier=1, ambiguity=1,
+        evidence=("a statement about the run: fires exactly when a crystal system is missing "
+                  "from systems_searched, and names each")),
+    Row("INDEX_VALIDATION_FAILED", "code", tier=1, ambiguity=1,
+        evidence=("a statement about the run: fires exactly when a candidate's Pawley fit "
+                  "raised, and carries the exception")),
     Row("INDEX_VOLUME_TOO_LARGE", "code", tier=3, ambiguity=2,
         response="warning",
         responds=("quote the candidate's volume beside the max_volume the search was given, "
@@ -2223,7 +2268,9 @@ ROWS: tuple[Row, ...] = (
     Row("LANDE_G_ASSUMED", "code", tier=1, ambiguity=1,
         evidence=("physics: g_J from (S, L, J), Ashcroft & Mermin (1976) eq. 31.27 (docstring); "
                   "fires exactly when used")),
-    Row("LAUE_CLASS_NOT_SEPARABLE", "code"),
+    Row("LAUE_CLASS_NOT_SEPARABLE", "code", tier=1, ambiguity=3,
+        evidence=("physics: fires exactly when the leading class's groups fall in more than "
+                  "one Laue class; lists them all and picks none")),
     Row("LEBAIL_ALTERNATION_STOPPED", "code"),
     Row("LEBAIL_CYCLES_AT_CAP", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: fires exactly when StageResult.lebail_settled is False on the "
@@ -2862,7 +2909,12 @@ ROWS: tuple[Row, ...] = (
     Row("PEAK_EXPECTED_FALSE_LINES", "code"),
     Row("PEAK_KALPHA2_ALIAS", "code"),
     Row("PEAK_KALPHA2_RESIDUAL", "code"),
-    Row("PEAK_LIST_TOO_SHORT", "code"),
+    Row("PEAK_LIST_TOO_SHORT", "code", tier=2, ambiguity=1,
+        evidence=("de Wolff (1968), J. Appl. Cryst. 1, 108, defines M20 on the first twenty "
+                  "lines, and DICVOL and TREOR search twenty by default (docs/practice.md, "
+                  "The search domain an indexing program starts from). Fires exactly under "
+                  "twenty usable lines, states the count and moves nothing, the search "
+                  "included")),
     Row("PEAK_NOT_SEPARABLE", "code"),
     Row("PEAK_NO_INTENSITY", "code", tier=1, ambiguity=1,
         response="info",
@@ -2917,9 +2969,21 @@ ROWS: tuple[Row, ...] = (
         responds=("bound the named equation's coefficients or rewrite its term so it "
                   "cannot go negative, refit, and do not quote the widths or coefficients "
                   "until it is silent")),
-    Row("PEAK_POSITION_PRECISION", "code"),
-    Row("PEAK_SHOULDER_SEEDED", "code"),
-    Row("PEAK_SIGMA_ASSUMED", "code"),
+    Row("PEAK_POSITION_PRECISION", "code", tier=1, ambiguity=1,
+        evidence=("a statement about the run: fires at info exactly when the list came as "
+                  "positions, so every sigma was assumed, and states their median. Until "
+                  "WP-2007 it fired on every list and split its level at 0.3 x "
+                  "MAX_RELATIVE_SIGMA_Q, a factor with no source; a fitted list's precision "
+                  "is DataQualityReport's own fields. Mike's answer 7 on #1059 gives "
+                  "index_pattern one code for the assumption, which then takes this one's "
+                  "place")),
+    Row("PEAK_SHOULDER_SEEDED", "code", tier=1, ambiguity=1,
+        evidence=("a statement about the run: fires exactly when detection offered seeds with "
+                  "no local maximum, and counts them; delta BIC decided each, with its own row")),
+    Row("PEAK_SIGMA_ASSUMED", "code", tier=1, ambiguity=1,
+        evidence=("a statement about the run: peak_diagnostics raises it exactly when the "
+                  "list is positions without a pattern, so every sigma(2theta) is the assumed "
+                  "one; index_pattern does not call that yet (Mike's answer 7, #1059)")),
     Row("PEAK_UNRESOLVED_SHOULDER", "code"),
     Row("PEAK_UNRESOLVED_SPLIT", "code"),
     Row("PEAK_WIDTH_CAPPED", "code"),
@@ -6132,14 +6196,26 @@ ROWS: tuple[Row, ...] = (
                   "nearest position the site can reach"),
         grounds=("The two sides are the arithmetic's and the file's digits, ten decades apart.")),
     Row("rietx.indexing.ambiguity.AMBIGUITY_DISCREPANCY_SLACK", "constant", value=1.5),
-    Row("rietx.indexing.ambiguity.AMBIGUITY_EXTEND_FACTOR", "constant", value=1.5),
+    Row("rietx.indexing.ambiguity.AMBIGUITY_EXTEND_FACTOR", "constant", tier="invariant", value=1.5,
+        evidence=("how far past the range tie-breaking reflections are listed; at 1, 1.5 and "
+                  "2 the partners, their transformations and so the grade are the same "
+                  "(tests/test_indexing_thresholds.py). The in-range absences alone refute a "
+                  "partner")),
     Row("rietx.indexing.ambiguity.MAX_AMBIGUITY_INDEX", "constant", value=4),
-    Row("rietx.indexing.ambiguity.MAX_DISCRIMINATING", "constant", value=6),
+    Row("rietx.indexing.ambiguity.MAX_DISCRIMINATING", "constant", tier="invariant", value=6,
+        evidence=("a cap on two lists of where to look: a partner's tie-breaking lines, "
+                  "nearest the range first, and the absent lines a supercell check names, "
+                  "lowest angle first. At 1, 6 and 40 the partners are the same "
+                  "(tests/test_indexing_thresholds.py); a check's verdict reads its counts, "
+                  "n_extra and n_seen, never the list")),
     Row("rietx.indexing.ambiguity.SUPERCELL_CHANCE_ALPHA", "constant", value=0.01),
     Row("rietx.indexing.ambiguity.UNCANCELLABLE_METRIC_RTOL", "constant", value=0.052335956242943835),
-    Row("rietx.indexing.ambiguity._DERIVATIVE_VOLUME_RTOL", "constant", value=0.01),
+    Row("rietx.indexing.ambiguity._DERIVATIVE_VOLUME_RTOL", "constant", tier="invariant", value=0.01,
+        evidence=("skips a pair before _same_reduced_metric decides it on 0.5 % per "
+                  "component; ten times the band pairs the same candidates over 108 parent "
+                  "and child pairs, index 2 to 4, jittered by 0, 0.1 and 1 % "
+                  "(tests/test_indexing_thresholds.py)")),
     Row("rietx.indexing.consensus.CONSENSUS_CHECK_TOP", "constant", value=3),
-    Row("rietx.indexing.diagnostics.BRAGG_BRENTANO_CELL_PPM", "constant", value=85.0),
     Row("rietx.indexing.diagnostics.LAB_LINE_TOLERANCE_ANGSTROM", "constant", tier=1,
         evidence=("arithmetic: the digits a person types (1.5405, 1.540593, 1.5406 for Cu "
                   "Ka1 1.5405929) and the weighted-mean 1.5418 of a vendor header differ "
@@ -6160,10 +6236,27 @@ ROWS: tuple[Row, ...] = (
         evidence=("0.4 A is DICVOL's own top-level step (International Tables Vol. H ch. 3.4, "
                   "section 3.4.3.1.5, which describes the program); indexing programs count "
                   "for indexing (generality.md, 2026-12-22)")),
-    Row("rietx.indexing.dichotomy.DEDUP_EVERY", "constant", value=2000),
-    Row("rietx.indexing.dichotomy.MAX_ANGLE_COSINE", "constant", value=0.8660254037844387),
+    Row("rietx.indexing.dichotomy.DEDUP_EVERY", "constant", tier="invariant", value=2000,
+        evidence=("bounds memory between systems: a harvest above it is deduplicated once "
+                  "more, by the same rule the end of the search applies. At 2, which every "
+                  "list of the test passes, and at 1e9 the cells are the same "
+                  "(tests/test_indexing_thresholds.py). Monoclinic and triclinic are not "
+                  "tested")),
+    Row("rietx.indexing.dichotomy.MAX_ANGLE_COSINE", "constant", tier=1, value=0.8660254037844387,
+        evidence=("geometry: every lattice has a setting whose reciprocal angles have |cos| "
+                  "at most 1/sqrt(2) (monoclinic C at worst; 0.5 for P), and 0.75 bounds 400 "
+                  "reduced triclinic cells, so cos 30 deg = 0.866 leaves none out "
+                  "(tests/test_indexing_thresholds.py)")),
     Row("rietx.indexing.dichotomy.MAX_ASSIGN_PASSES", "constant", value=4),
-    Row("rietx.indexing.dichotomy.MAX_DEPTH", "constant", value=60),
+    Row("rietx.indexing.dichotomy.MAX_DEPTH", "constant", tier=1, value=60,
+        evidence=("a termination guard: the test that ends a box is its Q width, and a box "
+                  "that reaches the depth is refined as a leaf and not dropped. The free "
+                  "parameters share it, so 60 is 30 halvings each in tetragonal and 10 in "
+                  "triclinic. At 40 and at 200 the cells are the same "
+                  "(tests/test_indexing_thresholds.py). Twenty synthetic lattices, cubic to "
+                  "orthorhombic, answer alike too wherever the search finished "
+                  "(docs/wp/2007-batch/guard_sweep.py). Monoclinic and triclinic are not "
+                  "tested")),
     Row("rietx.indexing.dichotomy.MAX_GRID_BYTES", "constant", tier=3,
         evidence="an overflow ends the grid as MAX_GRID_CELLS' does, reported as "
                  "INDEX_SEARCH_INCOMPLETE 'outgrew a size cap'; finished units replay to "
@@ -6211,9 +6304,22 @@ ROWS: tuple[Row, ...] = (
                   "BMAX and CMAX default to 25 A (card 3) and TREOR90 CEM = 25 A "
                   "(docs/practice.md, The search domain an indexing program starts from). "
                   "They bound a cell edge and this bounds d(100), which is never longer")),
-    Row("rietx.indexing.engines.DEFAULT_MIN_D_AXIS", "constant", value=2.0),
-    Row("rietx.indexing.engines.DEFAULT_MIN_VOLUME", "constant", value=15.0),
-    Row("rietx.indexing.engines.DEFAULT_N_UNINDEXED", "constant", value=2),
+    Row("rietx.indexing.engines.DEFAULT_MIN_D_AXIS", "constant", tier=2, value=2.0,
+        evidence=("McMaille's automatic mode takes Pmin = 2 A; TOPAS's index_min_lp is 2.5 A "
+                  "and GSAS-II's amin 2.5 A (docs/practice.md, The search domain an indexing "
+                  "program starts from). They bound a cell edge and this bounds d(100), which "
+                  "is never longer, so at 2 A rietx refuses a hexagonal a under 2.31 A that "
+                  "McMaille would search")),
+    Row("rietx.indexing.engines.DEFAULT_MIN_VOLUME", "constant", tier=2, value=15.0,
+        evidence=("McMaille's automatic mode refuses under Vmin = 8 A^3; GSAS-II's volume "
+                  "ladder starts at 25 A^3 by default, which searches nothing smaller "
+                  "(docs/practice.md, The search domain an indexing program starts from). Not "
+                  "physics: a one-atom primitive cell can be smaller (Yue, 2026-12-03, "
+                  "#1999), and INDEX_VOLUME_TOO_SMALL caps one")),
+    Row("rietx.indexing.engines.DEFAULT_N_UNINDEXED", "constant", tier=2, value=2,
+        evidence=("2 lies between TREOR90's NIX = 1 and McMaille's automatic NIND = 3, each "
+                  "among about twenty lines (docs/practice.md, The search domain an indexing "
+                  "program starts from)")),
     Row("rietx.indexing.engines.DEFAULT_SEARCH_LINES", "constant", tier=2, value=20,
         evidence=("Indexing programs count as established practice for indexing where the "
                   "manual or source was read (generality.md, 2026-12-22). DICVOL06 drives its "
@@ -6223,7 +6329,13 @@ ROWS: tuple[Row, ...] = (
                   "Conograph 48, N-TREOR09 43, ITO15 up to 40, GSAS-II every fitted line. "
                   "Which twenty is SEARCH_POOL_MULTIPLE's row")),
     Row("rietx.indexing.engines.DEFAULT_UNKNOWN_SHIFT_DEG", "constant", value=0.05),
-    Row("rietx.indexing.engines.DEFAULT_VOLUME_CEILING", "constant", value=8000.0),
+    Row("rietx.indexing.engines.DEFAULT_VOLUME_CEILING", "constant", tier=2, value=8000.0,
+        evidence=("read only where no quality report gives an envelope. Coelho (2003) places "
+                  "'no hard limit' on volume, TOPAS and GSAS-II bound it by Nc/No alone, and "
+                  "McMaille's cubic search has no limit. Where a program does fix one it is "
+                  "lower: TREOR90 2000 A^3, DICVOL06 2500, McMaille 4000 (trigonal, "
+                  "hexagonal, tetragonal), 3000 (orthorhombic, monoclinic), 2000 (triclinic) "
+                  "(docs/practice.md, The search domain an indexing program starts from)")),
     Row("rietx.indexing.engines.DRIVEN_MIN_LINES", "constant", tier=1,
         evidence="Arithmetic: the triclinic reciprocal metric Q(hkl) has six independent "
                  "components, so fewer than six driven lines cannot determine every "
@@ -6245,8 +6357,20 @@ ROWS: tuple[Row, ...] = (
                   "(test_the_estimate_s_measured_seconds_move_no_answer) runs one search with "
                   "it changed and compares the results. The range was timed on Le Bail "
                   "validation fits, and Pawley ones have taken longer")),
-    Row("rietx.indexing.engines.MIN_AGREEMENT", "constant", value=2),
-    Row("rietx.indexing.engines.PROVISIONAL_STREAM_TOP", "constant", value=3),
+    Row("rietx.indexing.engines.MIN_AGREEMENT", "constant", tier=3, value=2,
+        evidence=("agreement needs two engines, and three run by default. It grades a "
+                  "candidate one engine found low (found_by and engines_disagree say so), "
+                  "ranks it below every agreed one, and sets off both retries when nothing "
+                  "agrees. In Mike's runs on #1059, dropping the floor where the clock cut "
+                  "the search let in more wrong cells than true ones"),
+        grounds=("Ruled by Mike on #1059, answer 6, 2026-12-23. A cell under the floor keeps "
+                 "its evidence, and only the reported cap can cut it. Provisional: looked at "
+                 "again once #2476's record of what the engines never entered is on main."),
+        approved="2026-12-23"),
+    Row("rietx.indexing.engines.PROVISIONAL_STREAM_TOP", "constant", tier="invariant", value=3,
+        evidence=("a cap on what a unit_end event shows; its one reader is "
+                  "provisional_payload, and the unit hands on the same candidates at 1 and at "
+                  "3 (tests/test_indexing_thresholds.py)")),
     Row("rietx.indexing.engines.QUICK_TOTAL_BUDGET_SECONDS", "constant", value=120.0),
     Row("rietx.indexing.engines.SAME_SOLUTION_RTOL", "constant", value=0.001),
     Row("rietx.indexing.engines.SEARCH_POOL_MULTIPLE", "constant", value=2),
@@ -6374,7 +6498,10 @@ ROWS: tuple[Row, ...] = (
                  "in g/cm3, V in A3 and M in g/mol (WP-2033).  The same value qpa.ZMV.density "
                  "uses inline.",
         value=0.602214076),
-    Row("rietx.indexing.fom.FOM_N", "constant", value=20),
+    Row("rietx.indexing.fom.FOM_N", "constant", tier=2, value=20,
+        evidence=("de Wolff (1968) defines M20 on the first twenty lines, and McMaille 4 "
+                  "ranks on 'F(20) and M(20)' (its manual), so F_N at twenty is a program's "
+                  "own choice too; Smith & Snyder (1979) fix no N and recommend 30")),
     Row("rietx.indexing.fom.LINE_COINCIDENCE_RTOL", "constant", tier=1, value=1e-09,
         evidence=("A numerical floor nine orders below any measurement precision, merging "
                   "exact coincidences only; tests/test_indexing_screen.py reads it")),
@@ -6399,7 +6526,11 @@ ROWS: tuple[Row, ...] = (
                   "2026-11-16; consensus.py names it in a docstring) and "
                   "indexing/CLAUDE.md § Engines and the FoM panel says it stays unwired, so "
                   "today it moves nothing returned")),
-    Row("rietx.indexing.fom._BOUNDARY_RTOL", "constant", value=1e-09),
+    Row("rietx.indexing.fom._BOUNDARY_RTOL", "constant", tier=1, value=1e-09,
+        evidence=("arithmetic: a tie rule between the rounding of one lattice's Q in two "
+                  "settings, a hundredth of it or less, and the closest lines data can part, "
+                  "sigma(Q)/Q above a hundred times it at sigma(2theta) = 1e-4 deg "
+                  "(tests/test_indexing_thresholds.py)")),
     Row("rietx.indexing.kvector._BLOCK", "constant", tier="invariant", value=2000.0,
         evidence=("answer-invariant layout: the degrees each k's windows are shifted by so one "
                   "searchsorted locates a peak in every k's list; any value past the 2θ axis and "
@@ -6436,7 +6567,12 @@ ROWS: tuple[Row, ...] = (
                   "ripple on a flat top from counting as one, a numerical floor. No test pins "
                   "it")),
     Row("rietx.indexing.peaks.MIN_GROUP_POINTS", "constant", value=8),
-    Row("rietx.indexing.peaks.TRIAL_GAP_STEPS", "constant", value=3.0),
+    Row("rietx.indexing.peaks.TRIAL_GAP_STEPS", "constant", tier="invariant", value=3.0,
+        evidence=("a misread step adds its own width over a FWHM to a look-elsewhere count of "
+                  "hundreds: at 1.5, 3 and 30 the count agrees to 1 % over a 90 deg range of "
+                  "uniform step with three exclusions (tests/test_indexing_thresholds.py), "
+                  "and the bar's z moves with the logarithm of the count. A variable-step "
+                  "scan is not tested")),
     Row("rietx.indexing.peaks._LN2_8", "constant", tier=1, value=5.545177444479562,
         evidence="Arithmetic: FWHM² = 8 ln 2 σ² for a Gaussian"),
     Row("rietx.indexing.priors.CLASSIFY_ATOL_DEG", "constant", value=0.25),
@@ -6488,11 +6624,29 @@ ROWS: tuple[Row, ...] = (
                   "1 and 5 of them breaking a Niggli condition, the macOS five as cells of "
                   "thousands of Å.  Cell geometry only; untested beyond those cells."),
         value=1e-05),
-    Row("rietx.indexing.reduce.SELLING_GATE_RELATIVE", "constant", value=0.05),
-    Row("rietx.indexing.reduce.SELLING_GATE_SIGMAS", "constant", value=5.125289625962615),
-    Row("rietx.indexing.reduce._SELLING_DEPTH", "constant", value=(1, 2)),
-    Row("rietx.indexing.reduce._SELLING_STEPS", "constant", value=1000),
-    Row("rietx.indexing.reduce._SETTING_STEPS", "constant", value=200),
+    Row("rietx.indexing.reduce.SELLING_GATE_RELATIVE", "constant", tier="invariant", value=0.05,
+        evidence=("the same selector without covariances, ten times the rule it stands before "
+                  "(CELL_EQUALITY_RELATIVE); twice the gate gives 181 pairs, joined and "
+                  "distinct, the same verdict, and one of them straddles a reduction boundary "
+                  "and is lost with the gate shut (tests/test_indexing_thresholds.py)")),
+    Row("rietx.indexing.reduce.SELLING_GATE_SIGMAS", "constant", tier="invariant", value=5.125289625962615,
+        evidence=("selects which descriptions of b the chi-squared test is asked of, and "
+                  "decides none: a pair passing chi-squared has every linear function of its "
+                  "difference within sqrt(chi-squared) of that function's esd "
+                  "(Cauchy-Schwarz). Twice the gate gives every #834 pair, joined and "
+                  "distinct, the same verdict (tests/test_indexing_thresholds.py)")),
+    Row("rietx.indexing.reduce._SELLING_DEPTH", "constant", tier="invariant", value=(1, 2),
+        evidence=("boundaries crossed looking for b's other descriptions; one more on each "
+                  "side gives every #834 pair and 180 jittered ones the same verdict "
+                  "(tests/test_indexing_thresholds.py)")),
+    Row("rietx.indexing.reduce._SELLING_STEPS", "constant", tier=1, value=1000,
+        evidence=("a termination guard: Selling's reduction lowers the sum of the squared "
+                  "vectors every step. A tenth of it finishes on 200 lattices with axis "
+                  "ratios to 100 in a sheared basis (tests/test_indexing_thresholds.py)")),
+    Row("rietx.indexing.reduce._SETTING_STEPS", "constant", tier=1, value=200,
+        evidence=("a termination guard that raises: each Gauss step halves |a.c| or shortens "
+                  "a vector. A tenth of it finishes on 400 sheared P and C cells with axis "
+                  "ratios to 100 (tests/test_indexing_thresholds.py)")),
     Row("rietx.indexing.reduce._SETTING_TIE", "constant", tier=1, value=1e-12,
         evidence=("A numerical floor four orders above double rounding; "
                   "tests/test_indexing_reduce.py::test_rounding_is_not_a_setting_to_re_set "
@@ -6507,18 +6661,54 @@ ROWS: tuple[Row, ...] = (
         evidence="Arithmetic: ln 2 in the unit-area Gaussian of FWHM Γ, "
                  "2√(ln2/π)/Γ · exp(−4 ln2 x²/Γ²).",
         value=0.6931471805599453),
-    Row("rietx.indexing.svd.ANGLE_HI", "constant", value=130.0),
-    Row("rietx.indexing.svd.ANGLE_LO", "constant", value=90.0),
-    Row("rietx.indexing.svd.IMPURITY_CUT_DEG", "constant", value=0.05),
+    Row("rietx.indexing.svd.ANGLE_HI", "constant", tier=2, value=130.0,
+        evidence=("Coelho (2003) section 3 draws its test lattices from 90 to 130 deg; in "
+                  "monoclinic that lies between DICVOL06's BEMAX, 125 deg (card 3), and "
+                  "GSAS-II's draw, to 140 deg (GSASIIindex.py rancell) (docs/practice.md, The "
+                  "search domain an indexing program starts from). A start only: no angle a "
+                  "fit reaches is refused")),
+    Row("rietx.indexing.svd.ANGLE_LO", "constant", tier=2, value=90.0,
+        evidence=("Coelho (2003) section 3 draws its test lattices from 90 to 130 deg; "
+                  "GSAS-II draws a random monoclinic beta from 90 deg (GSASIIindex.py "
+                  "rancell) and DICVOL06's BEMIN is 90 deg (card 3) (docs/practice.md, The "
+                  "search domain an indexing program starts from). In triclinic, three of the "
+                  "four vectors of a Selling-reduced basis meet at 90 deg or more pairwise, "
+                  "so no lattice is lost; GSAS-II draws those angles acute too, the dissent. "
+                  "A start only: no angle a fit reaches is refused")),
+    Row("rietx.indexing.svd.IMPURITY_CUT_DEG", "constant", tier=2, value=0.05,
+        evidence=("Coelho (2003) section 2.4 leaves out of the third pass a line 'more than "
+                  "0.05 2theta deg away' from its nearest calculated one; TOPAS's "
+                  "index_max_th2_error is 0.05 by default (Technical Reference 23.4) "
+                  "(docs/practice.md, The search domain an indexing program starts from)")),
     Row("rietx.indexing.svd.KAPPA_PROBES", "constant", value=24),
     Row("rietx.indexing.svd.KAPPA_VOLUME", "constant", value=500.0),
     Row("rietx.indexing.svd.MAX_BOX_INDEX", "constant", value=40),
     Row("rietx.indexing.svd.MAX_ITERATIONS", "constant", value=20),
-    Row("rietx.indexing.svd.NC_NO_HI", "constant", value=4.0),
-    Row("rietx.indexing.svd.NC_NO_LO", "constant", value=0.3333333333333333),
+    Row("rietx.indexing.svd.NC_NO_HI", "constant", tier=2, value=4.0,
+        evidence=("Coelho (2003) Table 1 step (ii) ends a trial at Nc/No > 4; GSAS-II's "
+                  "default Nc/No is 4 (GSASIIdataGUI.py, 'max Nc/No'); TOPAS's "
+                  "index_max_Nc_on_No is 5 (Technical Reference 23.4) (docs/practice.md, The "
+                  "search domain an indexing program starts from)")),
+    Row("rietx.indexing.svd.NC_NO_LO", "constant", tier=2, value=0.3333333333333333,
+        evidence=("GSAS-II drops a volume rung at 3*Nc < Nobs (GSASIIindex.py DoIndexPeaks, "
+                  "read at ecf29b9f), and Coelho (2003) Table 1 step (ii) ends a trial at "
+                  "Nc/No < 1/3 (docs/practice.md, The search domain an indexing program "
+                  "starts from). rietx turns the same ratio into the bottom of a volume "
+                  "window, since Nc grows with V; the window held the true volume on all nine "
+                  "corpus lists (WP-1040)")),
     Row("rietx.indexing.svd.TRIM_RETRY", "constant", value=1),
-    Row("rietx.indexing.svd.VOLUME_LADDER_RATIO", "constant", value=1.1),
-    Row("rietx.indexing.svd.WEIGHT_EXPONENT", "constant", value=4.0),
+    Row("rietx.indexing.svd.VOLUME_LADDER_RATIO", "constant", tier=2, value=1.1,
+        evidence=("Coelho (2003) Table 3 gives nu_1 = 1.1 for all seven systems, and p. 2 "
+                  "says those defaults found the solution 'without fail for thousands of "
+                  "randomly chosen test lattices'; GSAS-II steps V by 1.1 too (GSASIIindex.py "
+                  "DoIndexPeaks), and by 1.025 in monoclinic and triclinic, the dissent "
+                  "(docs/practice.md, The search domain an indexing program starts from)")),
+    Row("rietx.indexing.svd.WEIGHT_EXPONENT", "constant", tier=2, value=4.0,
+        evidence=("Coelho (2003) varied m from 0 to 10 at 10 000 lists each (Fig. 2): 'an "
+                  "optimum setting for m occurs around m = 4', and success is significantly "
+                  "better from 4 up. He then randomises m over a range and calls the gain "
+                  "hard to prove; here that helped LaB6 and hurt 11-BM NAC, so the fixed "
+                  "optimum is kept. GSAS-II weights by its own rule")),
     Row("rietx.indexing.svd.ZERO_ERROR_LIMIT_DEG", "constant", value=0.1),
     Row("rietx.indexing.trial_error.BASE_INDEX_MAX", "constant", value=2),
     Row("rietx.indexing.trial_error.BASE_POOL_MIN", "constant", value=8),
@@ -6543,7 +6733,10 @@ ROWS: tuple[Row, ...] = (
                 "and a centred truth cannot be among its candidates.",
         approved="2026-11-17",
         value=4000000),
-    Row("rietx.indexing.trial_error.SOLVE_CHUNK", "constant", value=200000),
+    Row("rietx.indexing.trial_error.SOLVE_CHUNK", "constant", tier="invariant", value=200000,
+        evidence=("how many small linear systems one numpy call solves, each on its own; at "
+                  "50, which splits every base set of the test's list, and at 1e7 the cells "
+                  "are the same (tests/test_indexing_thresholds.py)")),
     Row("rietx.indexing.workflow.ABSENT_SIGMA", "constant", value=3.0),
     Row("rietx.indexing.workflow.ABSENT_WINDOW_FWHM", "constant", value=0.5),
     Row("rietx.indexing.workflow.VALIDATION_METRIC_REL", "constant", value=0.01),
@@ -9655,7 +9848,12 @@ ROWS: tuple[Row, ...] = (
                   "carrying −0.182°")),
     Row("rietx.schemas.indexing.PEAK_ALIAS_RATIO_RANGE", "constant", value=(0.25, 4.0)),
     Row("rietx.schemas.indexing.PEAK_ALIAS_TOL_FWHM_FRAC", "constant", value=0.3),
-    Row("rietx.schemas.indexing.PEAK_ASSUMED_ESD_DEG", "constant", value=0.02),
+    Row("rietx.schemas.indexing.PEAK_ASSUMED_ESD_DEG", "constant", tier=2, value=0.02,
+        evidence=("for positions without a pattern. Times MATCH_SIGMA it is a window of 0.06 "
+                  "deg 2theta, ITO15's TOLG; DICVOL06's EPS is 0.03 deg by default "
+                  "(docs/practice.md, The search domain an indexing program starts from). The "
+                  "assumed shift allowance, whose row is its own, widens the window by "
+                  "default. Every such line carries sigma_assumed")),
     Row("rietx.schemas.indexing.PEAK_ASYMMETRY_MIN_SIGMA", "constant", value=4.0),
     Row("rietx.schemas.indexing.PEAK_AXIAL_TAIL_MAX_FWHM", "constant", value=3.5),
     Row("rietx.schemas.indexing.PEAK_DETECT_SEPARATION_FWHM_FRAC", "constant", value=0.25),
@@ -9684,8 +9882,15 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.indexing.PEAK_WIDTH_SCALE_BOUNDS", "constant", value=(0.5, 50.0)),
     Row("rietx.schemas.indexing.PEAK_WINDOW_FWHM_MULT", "constant", value=4.0),
     Row("rietx.schemas.indexing.SHIFT_ALLOWANCE_K_ESD", "constant", value=3.0),
-    Row("rietx.schemas.indexing.SMITH_VOLUME_C1", "constant", value=0.6),
-    Row("rietx.schemas.indexing.SMITH_VOLUME_C2", "constant", value=0.0052),
+    Row("rietx.schemas.indexing.SMITH_VOLUME_C1", "constant", tier=2, value=0.6,
+        evidence=("Smith (1977), J. Appl. Cryst. 10, 252, eq. (2): V = 0.60 d^3/(1/N - a), "
+                  "fitted to and tested on known triclinic cells in Table 1 (average "
+                  "discrepancy 10.6 %, range 32 % high to 29 % low); the paper itself uses it "
+                  "at N = 25 and 30")),
+    Row("rietx.schemas.indexing.SMITH_VOLUME_C2", "constant", tier=2, value=0.0052,
+        evidence=("Smith (1977), J. Appl. Cryst. 10, 252: a = 0.0052 in eq. (2), from V = "
+                  "13.39 d20^3 over the high-quality patterns of Table 1 (average discrepancy "
+                  "10.6 %); the paper itself uses it at N = 25 and 30")),
     Row("rietx.schemas.instrument.BRAGG_BRENTANO_RADIUS_MM", "constant", tier=3, value=217.5,
         evidence=("no source stated; 217.5 mm is the Bruker D8 Advance's standard radius "
                   "(recalled); the bragg_brentano geometry refuses a missing radius, so the "
@@ -10103,7 +10308,10 @@ ROWS: tuple[Row, ...] = (
                   "holds that edge on P2_12_12_1: a = b gains isometries beyond the "
                   "general 16, a cell 1e-9 relative from a = b gives the same index, "
                   "and one 5e-3 off gives 16 again")),
-    Row("rietx.solve.cost.NAMED_REFLECTIONS", "constant", value=5),
+    Row("rietx.solve.cost.NAMED_REFLECTIONS", "constant", tier="invariant", value=5,
+        evidence=("how many reflections a refusal names before it counts the rest; the case "
+                  "is refused either way and names plus count is the whole set "
+                  "(tests/test_indexing_thresholds.py)")),
     Row("rietx.solve.cost.NUISANCE_RCOND", "constant", tier=1, value=1e-12,
         evidence=("A numerical floor on a unit-diagonal matrix; "
                   "tests/test_solve_cost.py::test_chi2_does_not_depend_on_the_impurity_s_stored_scale "
@@ -11377,10 +11585,22 @@ ROWS: tuple[Row, ...] = (
         evidence=("The caller's input; None with no peaks raises rather than assuming a "
                   "wavelength. Dated grep, 2026-12-22: no default path under src/ sets it "
                   "unasked")),
-    Row("rietx.indexing.workflow.index_pattern:spec", "default", value=None),
+    Row("rietx.indexing.workflow.index_pattern:spec", "default", tier=1, ambiguity=1, value=None,
+        evidence=("arithmetic: None builds SearchSpec(), and each of its fields has a row of "
+                  "its own; nothing is chosen here")),
     Row("rietx.indexing.workflow.index_pattern:preset", "default", value=None),
-    Row("rietx.indexing.workflow.index_pattern:engines", "default", value=None),
-    Row("rietx.indexing.workflow.index_pattern:quality", "default", value=None),
+    Row("rietx.indexing.workflow.index_pattern:engines", "default", tier=2, ambiguity=2, value=None,
+        evidence=("None runs every engine. Practice runs several programs on one list and "
+                  "reads their agreement: Crysfire carries nine to eleven of them, and 'the "
+                  "physically correct solution will usually appear at the top of this list, "
+                  "found repeatedly by different programs' (Bergmann, Le Bail, Shirley & "
+                  "Zlokazov 2004, Z. Kristallogr. 219, 783); Le Bail (2004) recommends 'using "
+                  "all these complementary programs, not only one'. Each program is one "
+                  "method, so none has this default itself; engines_run records which ran")),
+    Row("rietx.indexing.workflow.index_pattern:quality", "default", tier=1, ambiguity=1, value=None,
+        evidence=("arithmetic: None calls assess_peak_list on the same peaks, the call a "
+                  "caller would make; its thresholds have their own rows, and the report is "
+                  "on the result")),
     Row("rietx.indexing.workflow.index_pattern:shift_from_pairs", "default", value=True),
     Row("rietx.indexing.workflow.index_pattern:validate", "default", value=True),
     Row("rietx.indexing.workflow.index_pattern:check_top", "default", value=None),
@@ -11418,19 +11638,31 @@ ROWS: tuple[Row, ...] = (
         evidence=("Off by default; a token is the caller's, and a cancelled run returns a "
                   "complete result over what it reached. Dated grep, 2026-12-22: no default "
                   "path under src/ sets it unasked")),
-    Row("rietx.indexing.engines.SearchSpec:systems", "default", value=("cubic", "hexagonal", "trigonal", "tetragonal", "orthorhombic", "monoclinic", "triclinic")),
+    Row("rietx.indexing.engines.SearchSpec:systems", "default", tier=2, ambiguity=2, value=("cubic", "hexagonal", "trigonal", "tetragonal", "orthorhombic", "monoclinic", "triclinic"),
+        evidence=("McMaille's automatic mode, its recommended one, searches every symmetry; "
+                  "TREOR90 runs from cubic to triclinic by its keywords, high symmetry first, "
+                  "the order kept here (docs/practice.md, The search domain an indexing "
+                  "program starts from). systems_searched says which were reached")),
     Row("rietx.indexing.engines.SearchSpec:centrings", "default", tier=1, ambiguity=1, value=None,
         evidence=("Physics: CENTRINGS lists the fourteen Bravais lattices in conventional "
                   "settings (cubic P I F, trigonal P R, tetragonal P I, orthorhombic P C I F, "
                   "monoclinic P C, hexagonal and triclinic P); a centred filter prunes rather "
                   "than adds work")),
-    Row("rietx.indexing.engines.SearchSpec:min_d_axis", "default", value=2.0),
+    Row("rietx.indexing.engines.SearchSpec:min_d_axis", "default", tier=2, ambiguity=2, value=2.0,
+        evidence=("DEFAULT_MIN_D_AXIS by reference: McMaille 2 A, TOPAS and GSAS-II 2.5 A "
+                  "(docs/practice.md, The search domain an indexing program starts from)")),
     Row("rietx.indexing.engines.SearchSpec:max_d_axis", "default", tier=2, ambiguity=2, value=25.0,
         evidence=("DEFAULT_MAX_D_AXIS by reference: 25 A in DICVOL06 and TREOR90 "
                   "(docs/practice.md; generality.md, 2026-12-22)")),
-    Row("rietx.indexing.engines.SearchSpec:min_volume", "default", value=15.0),
+    Row("rietx.indexing.engines.SearchSpec:min_volume", "default", tier=2, ambiguity=2, value=15.0,
+        evidence=("DEFAULT_MIN_VOLUME by reference: McMaille 8 A^3, GSAS-II 25 A^3 "
+                  "(docs/practice.md, The search domain an indexing program starts from)")),
     Row("rietx.indexing.engines.SearchSpec:max_volume", "default", value=None),
-    Row("rietx.indexing.engines.SearchSpec:n_unindexed", "default", value=None),
+    Row("rietx.indexing.engines.SearchSpec:n_unindexed", "default", tier=2, ambiguity=2, value=None,
+        evidence=("None starts from DEFAULT_N_UNINDEXED, between TREOR90's 1 and McMaille's 3 "
+                  "(docs/practice.md, The search domain an indexing program starts from); the "
+                  "two further searches None allows after no agreement are "
+                  "INDEX_INLIER_RETRY's and INDEX_WEAK_LINE_RETRY's own rows")),
     Row("rietx.indexing.engines.SearchSpec:n_search_lines", "default", tier=2, ambiguity=2, value=20,
         evidence=("DEFAULT_SEARCH_LINES by reference: TREOR90 (19, at most 20) and McMaille "
                   "(docs/practice.md; generality.md, 2026-12-22)")),
@@ -11727,18 +11959,33 @@ ROWS: tuple[Row, ...] = (
                   "back, each at full precision, so the structure and pattern stay the "
                   "fit's; offered as a seed, not run (report/distortion.py "
                   "_lattice_shifted)")),
-    Row("EXTINCTION_CONDITIONS_PARTIAL.suggestion", "suggestion", value=1),
-    Row("EXTINCTION_FORBIDDEN_INTENSITY.suggestion", "suggestion", value=1),
-    Row("EXTINCTION_GROUPS_NOT_SEPARABLE.suggestion", "suggestion", value=1),
-    Row("EXTINCTION_PRIOR_APPLIED.suggestion", "suggestion", value=1),
-    Row("EXTINCTION_SCREEN_FAILED.suggestion", "suggestion", value=2),
+    Row("EXTINCTION_CONDITIONS_PARTIAL.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: points at space_groups, which lists the class whole, where the "
+                  "printed conditions leave an absence out; moves nothing")),
+    Row("EXTINCTION_FORBIDDEN_INTENSITY.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("names two readings besides the class itself (an impurity line, a hump) and "
+                  "the field that records the first (pawley.unmatched_observed_two_theta); "
+                  "others exist, such as multiple diffraction. Picks none, and drops no class")),
+    Row("EXTINCTION_GROUPS_NOT_SEPARABLE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("physics: one extinction symbol's groups share every position and absence, "
+                  "so only facts outside the pattern or a structure solution separate them; "
+                  "names both and picks no group")),
+    Row("EXTINCTION_PRIOR_APPLIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: sends the caller back to the declaration, the one input the "
+                  "filter used, and lists the ways it can be wrong; picks no class")),
+    Row("EXTINCTION_SCREEN_FAILED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
+        evidence=("arithmetic: names the inputs of the step that raised: the cell, the range "
+                  "and the wavelength, or the fit to run first")),
     Row("EXTINCTION_SCREEN_UNRELIABLE.suggestion", "suggestion", tier=3, ambiguity=2, value=1,
         evidence=("lists the causes without ranking them: the cell, a phase the reference does "
                   "not model, weak data (S < N), the range, the wavelength, the width law"),
         grounds=("No order is claimed, so no cause is steered away from; ruled 2026-10-21 "
                  "(PR #939) once it listed them unranked."),
         approved="2026-10-21"),
-    Row("EXTINCTION_SYMBOL_AMBIGUOUS.suggestion", "suggestion", value=4),
+    Row("EXTINCTION_SYMBOL_AMBIGUOUS.suggestion", "suggestion", tier=1, ambiguity=2, value=4,
+        evidence=("arithmetic: each names the measurement or rerun that would add the missing "
+                  "evidence for the reason given (counts at the disputed positions, range, a "
+                  "finished screen, the cell and wavelength); picks no class")),
     Row("EXTRA_PEAK_NO_INTENSITY.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names dropping the component or checking its centre bounds; "
                   "picks neither")),
@@ -11835,30 +12082,89 @@ ROWS: tuple[Row, ...] = (
         evidence=("opt-in, as its code: names unhold(), the verb that lifts the caller's "
                   "hold")),
     Row("HUMP_TOO_NARROW.suggestion", "suggestion", value=1),
-    Row("INDEX_ABSTAINED.suggestion", "suggestion", value=1),
-    Row("INDEX_BRAVAIS_AMBIGUOUS.suggestion", "suggestion", value=1),
-    Row("INDEX_BUDGET_EXHAUSTED.suggestion", "suggestion", value=1),
-    Row("INDEX_CANDIDATES_TRUNCATED.suggestion", "suggestion", value=1),
-    Row("INDEX_CELL_SYSTEMATIC_UNQUANTIFIED.suggestion", "suggestion", value=2),
-    Row("INDEX_DATA_INSUFFICIENT.suggestion", "suggestion", value=4),
-    Row("INDEX_DOMINANT_ZONE.suggestion", "suggestion", value=1),
-    Row("INDEX_GEOMETRIC_AMBIGUITY.suggestion", "suggestion", value=1),
-    Row("INDEX_IMPURITY_LINES.suggestion", "suggestion", value=1),
-    Row("INDEX_INLIER_RETRY.suggestion", "suggestion", value=1),
-    Row("INDEX_MULTIPLE_SOLUTIONS.suggestion", "suggestion", value=1),
-    Row("INDEX_NOT_VALIDATED.suggestion", "suggestion", value=1),
-    Row("INDEX_PANEL_REDUCED.suggestion", "suggestion", value=1),
-    Row("INDEX_PREDICTED_BUT_ABSENT.suggestion", "suggestion", value=1),
-    Row("INDEX_PRIOR_USED.suggestion", "suggestion", value=2),
-    Row("INDEX_SEARCH_INCOMPLETE.suggestion", "suggestion", value=1),
-    Row("INDEX_SHIFT_ALLOWANCE.suggestion", "suggestion", value=1),
-    Row("INDEX_SHIFT_DETECTED.suggestion", "suggestion", value=1),
-    Row("INDEX_SHIFT_FROM_PAIRS.suggestion", "suggestion", value=1),
-    Row("INDEX_SHIFT_MODEL_AMBIGUOUS.suggestion", "suggestion", value=1),
-    Row("INDEX_SINGLE_ENGINE.suggestion", "suggestion", value=1),
-    Row("INDEX_SUPERCELL_REFUTED.suggestion", "suggestion", value=1),
-    Row("INDEX_SYSTEMS_NOT_COVERED.suggestion", "suggestion", value=1),
-    Row("INDEX_VALIDATION_FAILED.suggestion", "suggestion", value=1),
+    Row("INDEX_ABSTAINED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the field that says whether the search finished; an "
+                  "empty list from an unfinished search is no evidence")),
+    Row("INDEX_BRAVAIS_AMBIGUOUS.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
+        evidence=("arithmetic: the lower symmetry's metric holds the higher one's as a "
+                  "special case, so a fit in it can reach either; asks for the test and picks "
+                  "neither")),
+    Row("INDEX_BUDGET_EXHAUSTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the two inputs that set what the ceiling cut, "
+                  "total_budget_seconds and systems, and the fields that say what was reached")),
+    Row("INDEX_CANDIDATES_TRUNCATED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the argument whose value cut the list (max_candidates) "
+                  "and what else it moves")),
+    Row("INDEX_DATA_INSUFFICIENT.suggestion", "suggestion", tier=1, ambiguity=1, value=4,
+        evidence=("arithmetic: too few lines or too coarse ones are mended by more lines, "
+                  "more counts or the instrument the default stood in for, and no argument "
+                  "lowers the bar; the engines' own three sites name the report that says why")),
+    Row("INDEX_DOMINANT_ZONE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the lines that would fix the long axis, its first orders "
+                  "at lower angle, and an engine that assumes no base-line index, with the "
+                  "grade one engine alone can reach; until WP-2007 it told the caller to "
+                  "raise BASE_INDEX_MAX, which no argument reaches")),
+    Row("INDEX_GEOMETRIC_AMBIGUITY.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
+        evidence=("arithmetic: names the 2theta at which each partner predicts a line the "
+                  "other does not; picks neither")),
+    Row("INDEX_INLIER_RETRY.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("names the two fields that hold the lines left out, both readings of them, "
+                  "and the argument that forbids or declares the retry; until WP-2007 it "
+                  "stated one reading as fact")),
+    Row("INDEX_MULTIPLE_SOLUTIONS.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
+        evidence=("arithmetic: names the recorded figures to compare, where the profile one "
+                  "cannot compare, and the range that would separate them; picks none")),
+    Row("INDEX_NOT_VALIDATED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the two arguments whose absence skipped the validation "
+                  "fit")),
+    Row("INDEX_PANEL_REDUCED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the field holding the reason for each absent figure, and "
+                  "the one input that restores it")),
+    Row("INDEX_PREDICTED_BUT_ABSENT.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
+        evidence=("arithmetic: a cell that predicts every reflection of another has all of "
+                  "its fit's freedom, so its converged Rwp is no worse and cannot separate "
+                  "them; names the pairwise check that can. The quoted 0.164 against 0.164 "
+                  "illustrates that and bounds nothing")),
+    Row("INDEX_PRIOR_USED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
+        evidence=("arithmetic: names the box argument that admits a refused prior, with its "
+                  "value computed from the prior, and says what a prior-only candidate is")),
+    Row("INDEX_SEARCH_INCOMPLETE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: each part names the input that set its own cause: the unit "
+                  "budget, the run's ceiling or the size of the domain; more time is not "
+                  "advised for a size cap, where it changes nothing")),
+    Row("INDEX_SHIFT_ALLOWANCE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: an allowance finds lines and moves no cell, so the cell to "
+                  "quote is one refined with a shift template or against reference positions; "
+                  "names both calls")),
+    Row("INDEX_SHIFT_DETECTED.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
+        evidence=("physics: a shift left out of the refinement goes into the cell, so it is "
+                  "carried; an instrument and a displaced specimen can shift lines alike, so "
+                  "it names the standard that tells them apart. Until WP-2007 it told the "
+                  "caller to correct the instrument")),
+    Row("INDEX_SHIFT_FROM_PAIRS.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("physics: harmonic pairs give a shift's size and cannot choose between a "
+                  "constant and a cos theta one (Dong et al. 1999; indexing/pairs.py: "
+                  "corundum gave ten clustered pairs for each); reference positions measure "
+                  "the shift line by line, so it names them and picks no cause. Until WP-2007 "
+                  "it named a wider range, which corundum's 5-150 deg did not need more of")),
+    Row("INDEX_SHIFT_MODEL_AMBIGUOUS.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("physics: cos theta and sin 2theta separate from a constant only at high "
+                  "angle; gives the measured disagreement to carry until then and picks no "
+                  "cause")),
+    Row("INDEX_SINGLE_ENGINE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: agreement needs two engines, and the default set is the one "
+                  "that has them")),
+    Row("INDEX_SUPERCELL_REFUTED.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
+        evidence=("arithmetic: the smaller cell predicts every line the larger one was seen "
+                  "to have; asks for a look at the named positions where chemistry expects a "
+                  "superstructure, and picks neither. Until WP-2007 it opened by reading the "
+                  "smaller cell as the lattice")),
+    Row("INDEX_SYSTEMS_NOT_COVERED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: splits the missing systems by whether the list can determine a "
+                  "cell there, and names a search or more lines for each kind (WP-2149)")),
+    Row("INDEX_VALIDATION_FAILED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the two inputs every candidate's fit shares, so the ones "
+                  "that fail all alike")),
     Row("INDEX_VOLUME_TOO_LARGE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names missed weak lines first, since each raises Smith's "
                   "estimate, then a narrower max_volume, which drops the cell from the "
@@ -11883,7 +12189,10 @@ ROWS: tuple[Row, ...] = (
                   "and ranks neither")),
     Row("LANDE_G_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the argument that overrides the default"),
-    Row("LAUE_CLASS_NOT_SEPARABLE.suggestion", "suggestion", value=1),
+    Row("LAUE_CLASS_NOT_SEPARABLE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("physics: Laue classes differ in which reflections are equivalent, which an "
+                  "overlapped multiplet hides, so one class's solution cannot stand for "
+                  "another's; asks for at least one per class and picks none")),
     Row("LEBAIL_ALTERNATION_STOPPED.suggestion", "suggestion", value=1),
     Row("LEBAIL_CYCLES_AT_CAP.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the stage setting that lifts the cap"),
@@ -12067,7 +12376,10 @@ ROWS: tuple[Row, ...] = (
     Row("PAWLEY_OFF_DATA_RIDGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: the one input that measures them, a wider fitted range"),
     Row("PAWLEY_OVERLAP_UNRESOLVED.suggestion", "suggestion", value=1),
-    Row("PEAK_ASYMMETRY_UNMODELLED.suggestion", "suggestion", value=1),
+    Row("PEAK_ASYMMETRY_UNMODELLED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("physics: axial divergence is the odd aberration the picker's profile has "
+                  "terms for, and they take the diffractometer's own aperture ratios, a fact "
+                  "the caller holds; sets nothing")),
     Row("PEAK_AXIAL_TAIL.suggestion", "suggestion", value=1),
     Row("PEAK_CONTAMINATION_LINE.suggestion", "suggestion", tier=3, value=1,
         evidence=("says when leaving the lines out is right, when it is not, and the exact "
@@ -12077,11 +12389,21 @@ ROWS: tuple[Row, ...] = (
                  "(WP-2007). Domain: tested only on copper lab data; detection proven only on "
                  "simulated leaks."),
         approved="2026-12-22"),
-    Row("PEAK_EXPECTED_FALSE_LINES.suggestion", "suggestion", value=1),
-    Row("PEAK_KALPHA2_ALIAS.suggestion", "suggestion", value=1),
+    Row("PEAK_EXPECTED_FALSE_LINES.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: the flag marks a line noise could have made and does not say "
+                  "it did, so the default is to keep it; names counting time as what "
+                  "separates them")),
+    Row("PEAK_KALPHA2_ALIAS.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("physics: a line at a stronger line's K-alpha-2 position is told from it "
+                  "only without the second emission line; names that measurement")),
     Row("PEAK_KALPHA2_RESIDUAL.suggestion", "suggestion", value=1),
-    Row("PEAK_LIST_TOO_SHORT.suggestion", "suggestion", value=1),
-    Row("PEAK_NOT_SEPARABLE.suggestion", "suggestion", value=1),
+    Row("PEAK_LIST_TOO_SHORT.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: a count is raised by more range or more counts; until WP-2007 "
+                  "it also named PEAK_MIN_HEIGHT_SIGMA, which no argument reaches")),
+    Row("PEAK_NOT_SEPARABLE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: two overlapped components share one intensity and position, so "
+                  "removing one moves the other; keeps both and names the instrument fact to "
+                  "check first")),
     Row("PEAK_NO_INTENSITY.suggestion", "suggestion", value=1, tier=1, ambiguity=1,
         evidence="Arithmetic: says only what holds for all three causes, that the "
                  "component is excluded from usable() and kept in peaks so a report "
@@ -12102,12 +12424,23 @@ ROWS: tuple[Row, ...] = (
     Row("PEAK_WIDTH_NOT_POSITIVE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names a bound, a square or max(x, 0) as ways to keep the "
                   "width positive; picks none")),
-    Row("PEAK_POSITION_PRECISION.suggestion", "suggestion", value=1),
-    Row("PEAK_SHOULDER_SEEDED.suggestion", "suggestion", value=1),
-    Row("PEAK_SIGMA_ASSUMED.suggestion", "suggestion", value=1),
-    Row("PEAK_UNRESOLVED_SHOULDER.suggestion", "suggestion", value=1),
-    Row("PEAK_UNRESOLVED_SPLIT.suggestion", "suggestion", value=1),
-    Row("PEAK_WIDTH_CAPPED.suggestion", "suggestion", value=1),
+    Row("PEAK_POSITION_PRECISION.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: given only for an assumed sigma, where a fit to the pattern is "
+                  "what measures one")),
+    Row("PEAK_SHOULDER_SEEDED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence="arithmetic: names the argument that turns the seeds off"),
+    Row("PEAK_SIGMA_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence="arithmetic: names the call that replaces an assumed sigma with a fitted one"),
+    Row("PEAK_UNRESOLVED_SHOULDER.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: two components closer than half a FWHM are correlated, and the "
+                  "fitted sigma carries the correlation; so the pair stays and is not quoted "
+                  "as two measurements")),
+    Row("PEAK_UNRESOLVED_SPLIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("physics: a closer pair needs a finer step or a narrower known profile to "
+                  "resolve; names both, and the shape misfit that looks the same")),
+    Row("PEAK_WIDTH_CAPPED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("names the two causes of a component too wide for the instrument, the "
+                  "background and a broad second phase, and the check of each; picks neither")),
     Row("PEAK_WIDTH_LAW_MISMATCH.suggestion", "suggestion", value=2),
     Row("PHASE_UNCONSTRAINED.suggestion", "suggestion", value=1),
     Row("PLAN_FREES_NO_MOMENT.suggestion", "suggestion", value=1, tier=1, ambiguity=1,
@@ -12389,18 +12722,8 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "DATA_SUPPORT_LOW.suggestion",
     "DISPERSION_NEGLECTED",
     "DISPERSION_NEGLECTED.suggestion",
-    "EXTINCTION_CONDITIONS_PARTIAL",
-    "EXTINCTION_CONDITIONS_PARTIAL.suggestion",
     "EXTINCTION_FORBIDDEN_INTENSITY",
-    "EXTINCTION_FORBIDDEN_INTENSITY.suggestion",
-    "EXTINCTION_GROUPS_NOT_SEPARABLE",
-    "EXTINCTION_GROUPS_NOT_SEPARABLE.suggestion",
-    "EXTINCTION_PRIOR_APPLIED",
-    "EXTINCTION_PRIOR_APPLIED.suggestion",
-    "EXTINCTION_SCREEN_FAILED",
-    "EXTINCTION_SCREEN_FAILED.suggestion",
     "EXTINCTION_SYMBOL_AMBIGUOUS",
-    "EXTINCTION_SYMBOL_AMBIGUOUS.suggestion",
     "EXTRA_PEAK_ON_REFLECTION",
     "EXTRA_PEAK_ON_REFLECTION.suggestion",
     "FLOOR_HIT.suggestion",
@@ -12414,54 +12737,15 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "HIGH_CORRELATION.suggestion",
     "HUMP_TOO_NARROW",
     "HUMP_TOO_NARROW.suggestion",
-    "INDEX_ABSTAINED",
-    "INDEX_ABSTAINED.suggestion",
     "INDEX_BRAVAIS_AMBIGUOUS",
-    "INDEX_BRAVAIS_AMBIGUOUS.suggestion",
-    "INDEX_BUDGET_EXHAUSTED",
-    "INDEX_BUDGET_EXHAUSTED.suggestion",
-    "INDEX_CANDIDATES_TRUNCATED",
-    "INDEX_CANDIDATES_TRUNCATED.suggestion",
-    "INDEX_CELL_SYSTEMATIC_UNQUANTIFIED",
-    "INDEX_CELL_SYSTEMATIC_UNQUANTIFIED.suggestion",
     "INDEX_DATA_INSUFFICIENT",
-    "INDEX_DATA_INSUFFICIENT.suggestion",
-    "INDEX_DOMINANT_ZONE",
-    "INDEX_DOMINANT_ZONE.suggestion",
     "INDEX_GEOMETRIC_AMBIGUITY",
-    "INDEX_GEOMETRIC_AMBIGUITY.suggestion",
-    "INDEX_IMPURITY_LINES",
-    "INDEX_IMPURITY_LINES.suggestion",
     "INDEX_INLIER_RETRY",
-    "INDEX_INLIER_RETRY.suggestion",
-    "INDEX_MULTIPLE_SOLUTIONS",
-    "INDEX_MULTIPLE_SOLUTIONS.suggestion",
-    "INDEX_NOT_VALIDATED",
-    "INDEX_NOT_VALIDATED.suggestion",
     "INDEX_PANEL_REDUCED",
-    "INDEX_PANEL_REDUCED.suggestion",
-    "INDEX_PREDICTED_BUT_ABSENT.suggestion",
-    "INDEX_PRIOR_USED",
-    "INDEX_PRIOR_USED.suggestion",
-    "INDEX_SEARCH_INCOMPLETE",
-    "INDEX_SEARCH_INCOMPLETE.suggestion",
     "INDEX_SHIFT_ALLOWANCE",
-    "INDEX_SHIFT_ALLOWANCE.suggestion",
     "INDEX_SHIFT_DETECTED",
-    "INDEX_SHIFT_DETECTED.suggestion",
     "INDEX_SHIFT_FROM_PAIRS",
-    "INDEX_SHIFT_FROM_PAIRS.suggestion",
     "INDEX_SHIFT_MODEL_AMBIGUOUS",
-    "INDEX_SHIFT_MODEL_AMBIGUOUS.suggestion",
-    "INDEX_SINGLE_ENGINE",
-    "INDEX_SINGLE_ENGINE.suggestion",
-    "INDEX_SUPERCELL_REFUTED.suggestion",
-    "INDEX_SYSTEMS_NOT_COVERED",
-    "INDEX_SYSTEMS_NOT_COVERED.suggestion",
-    "INDEX_VALIDATION_FAILED",
-    "INDEX_VALIDATION_FAILED.suggestion",
-    "LAUE_CLASS_NOT_SEPARABLE",
-    "LAUE_CLASS_NOT_SEPARABLE.suggestion",
     "LEBAIL_ALTERNATION_STOPPED",
     "LEBAIL_ALTERNATION_STOPPED.suggestion",
     "LOW_ANGLE_UNMODELLED",
@@ -12484,31 +12768,16 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PAWLEY_OVERLAP_UNRESOLVED",
     "PAWLEY_OVERLAP_UNRESOLVED.suggestion",
     "PEAK_ASYMMETRY_UNMODELLED",
-    "PEAK_ASYMMETRY_UNMODELLED.suggestion",
     "PEAK_AXIAL_TAIL",
     "PEAK_AXIAL_TAIL.suggestion",
     "PEAK_EXPECTED_FALSE_LINES",
-    "PEAK_EXPECTED_FALSE_LINES.suggestion",
     "PEAK_KALPHA2_ALIAS",
-    "PEAK_KALPHA2_ALIAS.suggestion",
     "PEAK_KALPHA2_RESIDUAL",
     "PEAK_KALPHA2_RESIDUAL.suggestion",
-    "PEAK_LIST_TOO_SHORT",
-    "PEAK_LIST_TOO_SHORT.suggestion",
     "PEAK_NOT_SEPARABLE",
-    "PEAK_NOT_SEPARABLE.suggestion",
-    "PEAK_POSITION_PRECISION",
-    "PEAK_POSITION_PRECISION.suggestion",
-    "PEAK_SHOULDER_SEEDED",
-    "PEAK_SHOULDER_SEEDED.suggestion",
-    "PEAK_SIGMA_ASSUMED",
-    "PEAK_SIGMA_ASSUMED.suggestion",
     "PEAK_UNRESOLVED_SHOULDER",
-    "PEAK_UNRESOLVED_SHOULDER.suggestion",
     "PEAK_UNRESOLVED_SPLIT",
-    "PEAK_UNRESOLVED_SPLIT.suggestion",
     "PEAK_WIDTH_CAPPED",
-    "PEAK_WIDTH_CAPPED.suggestion",
     "PEAK_WIDTH_LAW_MISMATCH",
     "PEAK_WIDTH_LAW_MISMATCH.suggestion",
     "PHASE_UNCONSTRAINED",
@@ -12570,21 +12839,14 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.representation.distortion._PROBE_SYMPREC",
     "rietx.crystallography.representation.order_parameter.ISOTROPY_ATOL",
     "rietx.indexing.ambiguity.AMBIGUITY_DISCREPANCY_SLACK",
-    "rietx.indexing.ambiguity.AMBIGUITY_EXTEND_FACTOR",
     "rietx.indexing.ambiguity.MAX_AMBIGUITY_INDEX",
-    "rietx.indexing.ambiguity.MAX_DISCRIMINATING",
     "rietx.indexing.ambiguity.SUPERCELL_CHANCE_ALPHA",
     "rietx.indexing.ambiguity.UNCANCELLABLE_METRIC_RTOL",
-    "rietx.indexing.ambiguity._DERIVATIVE_VOLUME_RTOL",
     "rietx.indexing.consensus.CONSENSUS_CHECK_TOP",
-    "rietx.indexing.diagnostics.BRAGG_BRENTANO_CELL_PPM",
     "rietx.indexing.diagnostics.WIDTH_MISMATCH_RATIO",
     "rietx.indexing.dichotomy.ACCEPT_SPACING_FRAC",
     "rietx.indexing.dichotomy.ANNEAL_FACTOR",
-    "rietx.indexing.dichotomy.DEDUP_EVERY",
-    "rietx.indexing.dichotomy.MAX_ANGLE_COSINE",
     "rietx.indexing.dichotomy.MAX_ASSIGN_PASSES",
-    "rietx.indexing.dichotomy.MAX_DEPTH",
     "rietx.indexing.dichotomy.MAX_GRID_CELLS",
     "rietx.indexing.dichotomy.MAX_TRIAL_HKL",
     "rietx.indexing.dichotomy._SAME_BOX_RTOL",
@@ -12592,17 +12854,11 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.engines.DEDUP_VOLUME_RTOL",
     "rietx.indexing.engines.DEFAULT_BUDGET_SECONDS",
     "rietx.indexing.engines.DEFAULT_MAX_CANDIDATES",
-    "rietx.indexing.engines.DEFAULT_MIN_D_AXIS",
-    "rietx.indexing.engines.DEFAULT_MIN_VOLUME",
-    "rietx.indexing.engines.DEFAULT_N_UNINDEXED",
     "rietx.indexing.engines.DEFAULT_UNKNOWN_SHIFT_DEG",
-    "rietx.indexing.engines.DEFAULT_VOLUME_CEILING",
     "rietx.indexing.engines.ENGINE_POOL_MULTIPLE",
     "rietx.indexing.engines.INLIER_DOF_MARGIN",
     "rietx.indexing.engines.INLIER_FRACTION",
     "rietx.indexing.engines.MAX_PREDICTED_REFLECTIONS",
-    "rietx.indexing.engines.MIN_AGREEMENT",
-    "rietx.indexing.engines.PROVISIONAL_STREAM_TOP",
     "rietx.indexing.engines.QUICK_TOTAL_BUDGET_SECONDS",
     "rietx.indexing.engines.SAME_SOLUTION_RTOL",
     "rietx.indexing.engines.SEARCH_POOL_MULTIPLE",
@@ -12610,22 +12866,15 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.engines.SearchSpec:k_sigma",
     "rietx.indexing.engines.SearchSpec:max_candidates",
     "rietx.indexing.engines.SearchSpec:max_volume",
-    "rietx.indexing.engines.SearchSpec:min_d_axis",
-    "rietx.indexing.engines.SearchSpec:min_volume",
-    "rietx.indexing.engines.SearchSpec:n_unindexed",
     "rietx.indexing.engines.SearchSpec:seed",
     "rietx.indexing.engines.SearchSpec:shift_allowance_deg",
     "rietx.indexing.engines.SearchSpec:shift_template",
-    "rietx.indexing.engines.SearchSpec:systems",
     "rietx.indexing.engines.SearchSpec:total_budget_seconds",
     "rietx.indexing.engines.WIDTH_ALLOWANCE_FWHM",
     "rietx.indexing.engines.WIDTH_ALLOWANCE_QUANTILE",
-    "rietx.indexing.fom.FOM_N",
     "rietx.indexing.fom.MATCH_SIGMA",
-    "rietx.indexing.fom._BOUNDARY_RTOL",
     "rietx.indexing.peakfit._SEED_GAUSS_FRACTION",
     "rietx.indexing.peaks.MIN_GROUP_POINTS",
-    "rietx.indexing.peaks.TRIAL_GAP_STEPS",
     "rietx.indexing.priors.CLASSIFY_ATOL_DEG",
     "rietx.indexing.priors.CLASSIFY_RTOL",
     "rietx.indexing.priors.MAX_PRIOR_INDEX",
@@ -12636,23 +12885,11 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.reduce.BRAVAIS_SYMPREC_SIGMAS",
     "rietx.indexing.reduce.CELL_EQUALITY_CHI2",
     "rietx.indexing.reduce.CELL_EQUALITY_RELATIVE",
-    "rietx.indexing.reduce.SELLING_GATE_RELATIVE",
-    "rietx.indexing.reduce.SELLING_GATE_SIGMAS",
-    "rietx.indexing.reduce._SELLING_DEPTH",
-    "rietx.indexing.reduce._SELLING_STEPS",
-    "rietx.indexing.reduce._SETTING_STEPS",
-    "rietx.indexing.svd.ANGLE_HI",
-    "rietx.indexing.svd.ANGLE_LO",
-    "rietx.indexing.svd.IMPURITY_CUT_DEG",
     "rietx.indexing.svd.KAPPA_PROBES",
     "rietx.indexing.svd.KAPPA_VOLUME",
     "rietx.indexing.svd.MAX_BOX_INDEX",
     "rietx.indexing.svd.MAX_ITERATIONS",
-    "rietx.indexing.svd.NC_NO_HI",
-    "rietx.indexing.svd.NC_NO_LO",
     "rietx.indexing.svd.TRIM_RETRY",
-    "rietx.indexing.svd.VOLUME_LADDER_RATIO",
-    "rietx.indexing.svd.WEIGHT_EXPONENT",
     "rietx.indexing.svd.ZERO_ERROR_LIMIT_DEG",
     "rietx.indexing.trial_error.BASE_INDEX_MAX",
     "rietx.indexing.trial_error.BASE_POOL_MIN",
@@ -12660,17 +12897,13 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.trial_error.DOMINANT_ZONE_PROBE_LADDER",
     "rietx.indexing.trial_error.DOMINANT_ZONE_PROBE_SECONDS",
     "rietx.indexing.trial_error.MAX_ASSIGN_PER_BASE",
-    "rietx.indexing.trial_error.SOLVE_CHUNK",
     "rietx.indexing.workflow.ABSENT_SIGMA",
     "rietx.indexing.workflow.ABSENT_WINDOW_FWHM",
     "rietx.indexing.workflow.VALIDATION_METRIC_REL",
     "rietx.indexing.workflow.VALIDATION_SLACK_BOUNDS_DEG",
     "rietx.indexing.workflow.index_pattern:check_top",
-    "rietx.indexing.workflow.index_pattern:engines",
     "rietx.indexing.workflow.index_pattern:preset",
-    "rietx.indexing.workflow.index_pattern:quality",
     "rietx.indexing.workflow.index_pattern:shift_from_pairs",
-    "rietx.indexing.workflow.index_pattern:spec",
     "rietx.indexing.workflow.index_pattern:validate",
     "rietx.io.formats.peaklist._MIN_ROWS",
     "rietx.io.projects.fullprof._MAGNETIC_MATCH_ATOL",
@@ -12763,7 +12996,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.indexing.PAIR_REFUTE_K_FRACTION",
     "rietx.schemas.indexing.PEAK_ALIAS_RATIO_RANGE",
     "rietx.schemas.indexing.PEAK_ALIAS_TOL_FWHM_FRAC",
-    "rietx.schemas.indexing.PEAK_ASSUMED_ESD_DEG",
     "rietx.schemas.indexing.PEAK_ASYMMETRY_MIN_SIGMA",
     "rietx.schemas.indexing.PEAK_AXIAL_TAIL_MAX_FWHM",
     "rietx.schemas.indexing.PEAK_DETECT_SEPARATION_FWHM_FRAC",
@@ -12783,14 +13015,11 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.indexing.PEAK_WIDTH_SCALE_BOUNDS",
     "rietx.schemas.indexing.PEAK_WINDOW_FWHM_MULT",
     "rietx.schemas.indexing.SHIFT_ALLOWANCE_K_ESD",
-    "rietx.schemas.indexing.SMITH_VOLUME_C1",
-    "rietx.schemas.indexing.SMITH_VOLUME_C2",
     "rietx.schemas.plan.CORRELATION_GUARD",
     "rietx.schemas.plan.PlanSpec:correlation_guard",
     "rietx.schemas.suggest.SUGGEST_ABSORPTION_MAX",
     "rietx.schemas.suggest.SUGGEST_GROUP_R2",
     "rietx.schemas.suggest.SUGGEST_MIN_GAIN",
-    "rietx.solve.cost.NAMED_REFLECTIONS",
     "rietx.strategy.magnetic.SOLVE_D_MIN",
     "rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD",
     "rietx.strategy.staged.HUMP_MIN_WIDTH_MULT",
@@ -12867,11 +13096,9 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "INDEX_BRAVAIS_AMBIGUOUS",
     "INDEX_BUDGET_EXHAUSTED",
     "INDEX_CANDIDATES_TRUNCATED",
-    "INDEX_CELL_SYSTEMATIC_UNQUANTIFIED",
     "INDEX_DATA_INSUFFICIENT",
     "INDEX_DOMINANT_ZONE",
     "INDEX_GEOMETRIC_AMBIGUITY",
-    "INDEX_IMPURITY_LINES",
     "INDEX_INLIER_RETRY",
     "INDEX_MULTIPLE_SOLUTIONS",
     "INDEX_NOT_VALIDATED",
