@@ -1,6 +1,6 @@
 # WP-2358 — One preset calibrates every instrument on a calibrant, and refines λ where a monochromator sets it
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — survey and design measurements landed (PR #2146); R3, R4 and the LaB6 gate wait on the maintainer, the build on them, WP-2012's tie and WP-2341
+Milestone: unscheduled · Status: 🔄 2026-12-22 — survey and design measurements landed (PR #2146); the LaB6 gate is settled; R3 and R4 are re-asked once PR #2464 merges, the build after them and WP-2012's tie
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: 2148 soft (an internal standard mixed into the sample)
 Priority: P2 2026-12-09 — a silent wrong answer on a path few fits run: `lab_calibrate` on a synchrotron standard converges, never refines λ, and no code says so; every later cell inherits the λ error by the same fraction; a hand-written plan is the workaround and no page describes it. R3 and R4 wait on the maintainer, after measurements this WP makes first
@@ -254,7 +254,7 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
 - **The axial ratios (design point 2).** Settled by Claude 2026-12-09 under the
   maintainer's 2026-11-30 ruling on #1910 (WP-2012): S/L = H/L tied where no slit
   height is declared, a declared one held. The build waits on WP-2012's tie channel.
-- **The LaB6 acceptance gate (open).** Brought 2026-12-09 with the measurements; see the
+- **The LaB6 acceptance gate (settled 2026-12-22, handover log).** Brought 2026-12-09 with the measurements; see the
   handover entry.
 
 ## Non-goals
@@ -325,7 +325,9 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
 ## Acceptance
 
 On `11BM_Si640c.xy` and `11BM_LaB6_660a.fxye`, `instrument_calibrate` with
-the library's calibrant refines λ inside the envelope of its references. On
+the library's calibrant refines λ, and each row reports its mismatch from the beamline's
+stated λ in ppm, with the fit's esd and the asymmetry model beside it and no pass bar
+(settled 2026-12-22, handover log). A pin on rietx's own value catches drift. On
 `tests/test_v02_core.py`'s lab calibration it reproduces `lab_calibrate`'s
 numbers bit for bit.
 `lab_calibrate` runs it and warns. A user's own calibrant with a cell and a
@@ -351,6 +353,32 @@ npm --prefix gui test   # the GUI mentions the plan
   calibration frees).
 
 ## Handover log
+
+### 2026-12-22 — the LaB6 gate settled; R3 and R4 wait for PR #2464
+
+Nothing is built yet. The check on LaB6 will report how far the calibrated wavelength lands
+from the beamline's, without a pass mark. The two questions for Yue are held, because the work
+on refine flags may answer one of them more simply (docs only, PR #2521).
+
+- **The LaB6 gate. Settled by Claude under DESIGN-RULES Rule 2** (a validation result reports
+  the mismatch, "never only a pass"), with a blind `decision-check` whose pick this is. The row
+  reports −7.1(1.1) ppm with its asymmetry model, a pin on rietx's own value catches drift, and
+  the no-axial-term fit is asserted against its written prediction (+16 ppm). Passed over: a
+  10 ppm tolerance, proposed after the −7.1 was seen, and the first "envelope of its
+  references", which has one outside reference. Not checked: whether the `.prm`'s λ was
+  calibrated under the same asymmetry model.
+- **R3 (how λ is known to be a constant) waits. Settled by Claude with the same blind check.**
+  Its options predate `vary`'s three values (WP-2341). The checker added one: the anode
+  constructor writes λ as fixed, a typed wavelength stays undecided, and the preset lists λ.
+  That needs no new field, tolerance or seam. To check first: a hand plan can still free an
+  anode's λ, and a loaded profile, which arrives fixed, can be recalibrated.
+- **R4 (the calibrant names) goes with R3.** The checker's added option:
+  `rx.Structure.calibrant("SRM 640c")`, no `Calibrant` class, and a user's own calibrant as a
+  `Structure` with its cell fixed. The table's certified uses for SRM 674b and 676a are recall,
+  so fetch both certificates before the brief.
+
+**Next.** PR #2464 merges; then R3's two checks and the two certificates; then R3 and R4 in
+one brief.
 
 ### 2026-12-09 (2nd session) — the survey and the three design measurements; R3 and R4 brought
 

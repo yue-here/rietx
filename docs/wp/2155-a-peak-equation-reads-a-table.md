@@ -1,8 +1,7 @@
 # WP-2155 — a peak equation reads a table the user supplied
 
-Milestone: parametric · Status: 🔄 2026-12-13 — built and merged (PR #2147, 2026-12-11); the names and the stored format (task 2) wait on the maintainer
+Milestone: parametric · Status: ✅ 2026-12-22 — a peak equation calls a table by name (PR #2147); Yue kept the three names
 Depends on: —
-Priority: P2 2026-12-08 — a primitive the parametric milestone was opened for, asked for by a named user; the expression length limit blocks the workaround past about 50 nodes
 
 ## Goal
 
@@ -104,7 +103,7 @@ which is a fixed input and not a function inside an equation.
 
 - [x] Survey practice: does any of the seven programs in `docs/practice.md` let an
       equation read a user table, and how is it spelled and stored. Save the survey there.
-- [ ] Decide with the maintainer before the stored format: the type's public name (the
+- [x] Decided 2026-12-22 by Yue, all three as built (handover log). Decide with the maintainer before the stored format: the type's public name (the
       sketch says `rx.Table1D`), its owner (a `tables` mapping on the holder, which lets two
       equations share one table, or a field on each equation), and the call spelling
       (`G(two_theta)` or `table(G, two_theta)`). These name the main user surface and
@@ -146,6 +145,17 @@ B3 as XPASS, and `pytest -m today` still passes.
 - The outside request of 2026-12-08, held locally (see Context).
 
 ## Handover log
+
+- **2026-12-22 (2nd entry)** — The names are settled and the WP closes. A user writes
+  `rx.Table1D` for the table, puts it in `tables` on the instrument or phase, and calls it by
+  their own name, as in `G(two_theta)`. Nothing changes for a saved project (docs only, PR #2521).
+  - **Ruled by Yue, 2026-12-22:** "Go with your leans", his answer to a brief whose lean was to
+    keep all three. Decided 2026-12-22: the type `rx.Table1D`, the owner `tables`, the call
+    `G(two_theta)`. Passed over: renaming the type (`rx.LookupTable`) and the call
+    `table(G, two_theta)`. Grounds in the brief: TOPAS calls a table like a function, astropy's
+    type is `Tabular1D`, four fresh agents read both spellings correctly, and saved projects
+    hold the names.
+  - *Next.* Nothing here. WP-2351 is closed.
 
 - **2026-12-22** — The three names were probed on fresh agents, and nothing separates the
   spellings. The names still wait on the maintainer (decision funnel, PR #2468, a ghostshift

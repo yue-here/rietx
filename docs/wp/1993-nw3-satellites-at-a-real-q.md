@@ -143,6 +143,19 @@ branch merges clean.
 
 ## Handover log
 
+- **2026-12-22 (2nd entry)** — Fitting an incommensurate structure's cell and repeat vector is
+  now approved work. A full modulated structure is not (docs only, PR #2521).
+  - **Ruled by Yue, 2026-12-22:** "Go with your leans", his answer to a brief on issue #678
+    whose lean was the first step only. The step is N-W4a in the issue's table of 2026-12-17:
+    a profile-only `Phase.modulation`, the cell and the modulation vector refined with esds,
+    Pawley rows at a real q (#1452), and no structural model.
+  - Its stored form holds a list of vectors and refuses more than one by name for now.
+  - Not approved: the waves on `Atom` and what follows them (N-W4b, N-W5, N-W6, N-W10). Mike's
+    correction of 2026-12-22 on #678 says that format still lacks crenel sites, Legendre
+    displacement terms and the stored superspace group. N-W4a stores none of these.
+  - *Next.* N-W4a needs its own WP, cut with its build. No open WP owns it. PR #2333 cuts the
+    forward seam (WP-2380) and the subspace builder (WP-2381), and neither is this step.
+
 - **2026-12-22** — A caller can now give the harmonic orders and the modulation value of a
   satellite call as a Python set. Before, `harmonics={1, 2}` was refused with a message that
   asked for a set. PR #2254 is on `main`, and it answers the first follow-up of #1871's review.

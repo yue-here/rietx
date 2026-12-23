@@ -591,8 +591,9 @@ scope creep. Each item names what fenced it.
   structure completion; #197); internal-standard and amorphous QPA; **modulated
   structures** (superspace — 1314 reads Jana's files without them; #258 the shared
   design, #678 its cut, N-W1 landed as PR #682; N-W2's group half and N-W3 cut 2026-10-16
-  after T-1 merged, as [1992](wp/1992-nw2-magnetic-superspace-groups.md) and [1993](wp/1993-nw3-satellites-at-a-real-q.md)). **Magnetic structures left this fence 2026-09-02** for § Unscheduled's track (1326–1329); the incommensurate
-  case, polarised neutrons and magnetic X-rays stay fenced (1327's non-goals).
+  after T-1 merged, as [1992](wp/1992-nw2-magnetic-superspace-groups.md) and [1993](wp/1993-nw3-satellites-at-a-real-q.md)). **Magnetic structures left this fence 2026-09-02** for § Unscheduled's track (1326–1329). **A fit of an
+  incommensurate cell and vector with no structural model (N-W4a) left it 2026-12-22** (ruling: 1993's
+  log); the rest of the incommensurate case, polarised neutrons and magnetic X-rays stay fenced (1327's non-goals).
   **Rigid bodies (#195), direct-space solution and stacking faults left it
   2026-09-28** for scoping in § Unscheduled (1514–1516; DESIGN.md has why); body TLS and the TOPAS rigid import stay (#759, 2026-10-16; 1433 found four archive files needing it).
   **Spherical-harmonics texture (#131) left it 2026-10-14** as [1960](wp/1960-spherical-harmonics-texture.md).

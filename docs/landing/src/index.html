@@ -174,11 +174,10 @@ result = ref.fit(data, plan=<span class="s">"mccusker_structural"</span>, two_th
     <thead><tr><th>Data</th><th>What is checked</th><th>Result</th><th>Referenced to</th></tr></thead>
     <tbody>
       <tr><td>NIST SRM 660c LaB₆, lab Cu Kα (the certification measurement)</td><td>Lattice parameter</td><td>a = 4.156882(21) Å<br>+24 ppm</td><td><a href="https://tsapps.nist.gov/srmext/certificates/660c.pdf">NIST certificate</a>, cell recomputed for the measurement's 20.85 °C: 4.156780 Å</td></tr>
-      <tr><td>NIST SRM 676a corundum, lab Cu Kα</td><td>Axial ratio c/a</td><td>+29 ppm</td><td><a href="https://tsapps.nist.gov/srmext/certificates/676a.pdf">NIST certificate</a>: a = 4.759355(80), c = 12.99231(15) Å (k = 2)</td></tr>
       <tr><td>IUCr CPD QPA round robin, sample 1: eight corundum, zincite and fluorite mixtures</td><td>Weight fractions</td><td>worst error 1.37 wt %</td><td>The weighed compositions. The participants' spread was 6 wt % on major phases (<a href="https://doi.org/10.1107/S0021889801007476">Madsen et al. 2001</a>)</td></tr>
       <tr><td>Fluorapatite, GSAS-II tutorial data, lab Cu Kα</td><td>Cross-code, same protocol</td><td>Rwp 0.0928 vs 0.1005<br>cell +84 / +84 ppm</td><td>GSAS's converged fit of the same file (<a href="https://github.com/AdvancedPhotonSource/GSAS-II-tutorials">FAP.EXP</a>); the uniform cell offset is a d-scale convention</td></tr>
       <tr><td>APS 11-BM, SRM 660b LaB₆ with cubic BN</td><td>Two-phase QPA</td><td>LaB₆ 17.787 ± 0.319 wt %</td><td>TOPAS: 17.907 and 17.950 wt % from its two models of the pattern (no weighed composition exists)</td></tr>
-      <tr><td>NIST SRM 676a corundum, peak list only</td><td>Indexing</td><td>correct cell first<br>a +89, c +60 ppm</td><td>The certificate cell; 44 of 46 lines indexed, graded low on its own caveats rather than accepted</td></tr>
+      <tr><td>Round-robin corundum, lab Cu Kα, peak list only</td><td>Indexing</td><td>correct cell first<br>a +89, c +60 ppm</td><td>The cell of <a href="https://tsapps.nist.gov/srmext/certificates/676a.pdf">NIST SRM 676a</a>, certified for another specimen; 44 of 46 lines indexed, graded low on its own caveats rather than accepted</td></tr>
     </tbody>
   </table></div>
   <p class="caption">Test-data provenance and licences: <a href="https://github.com/yue-here/rietx/blob/main/tests/data/README.md">tests/data/README.md</a>.</p>
