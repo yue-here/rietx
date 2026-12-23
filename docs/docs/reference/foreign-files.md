@@ -78,7 +78,7 @@ It is not one shape with blanks where a file was silent, because a blank reads a
 
 | Format | Keywords |
 |---|---|
-| TOPAS `.inp` | `dataset=` picks one dataset of a multi-dataset file. `scale=` is `"file"` (the default) or `"rietx"`, which converts TOPAS's scale. `constraints=` collects the ties the file states. `aniso=True` builds a stated displacement tensor, which is otherwise refused. `cell_limits=False` drops the file's own cell bounds. `magnetic_symmetry=` names a magnetic group the file states as a symbol ([Structure files](structure-files.md#reading-a-magnetic-phase)) |
+| TOPAS `.inp` | `dataset=` picks one dataset of a multi-dataset file. `scale=` is `"file"` (the default) or `"rietx"`, which converts TOPAS's scale. `constraints=` collects the ties the file states. `aniso=True` builds a stated displacement tensor, which is otherwise refused. `cell_limits=False` drops the file's own cell bounds. `magnetic_symmetry=` names a magnetic group the file states as a symbol ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#reading-a-magnetic-phase)) |
 | FullProf `.pcr` | `dataset=` picks one pattern of a multi-pattern (`NPATT`) file, counted from 0, so `dataset=0` is the file's `Pattern# 1`; such a file refuses a build without it and lists its patterns. `nuclear_only=True` builds the nuclear phases alone where a magnetic phase does not map. `drop_parameter_ties=True` accepts the model without a codeword tie on an atom that would otherwise refuse. `cell_limits=False` drops the file's own `Nre` limits on the cell, with no diagnostic; the limits on `Biso` and March `r` still apply |
 | GSAS `.EXP` | `phase=` picks a phase by number |
 | GSAS-II `.gpx` | `phase=` picks a phase by name or by number |
@@ -234,6 +234,6 @@ It leaves a path as it is, and says why in `TopasConstraints.skipped`, when:
 
 `to_structure(scale="rietx")` converts TOPAS's scale from what the file states about its radiation: ÷ 100 under `neutron_data`, and ÷ K under `LP_Factor`.
 It refuses a file stating neither.
-A `"<name> magnetic part"` `str` of `mag_only` sites is merged back into its phase where it agrees with it ([Structure files](structure-files.md#reading-a-magnetic-phase)).
+A `"<name> magnetic part"` `str` of `mag_only` sites is merged back into its phase where it agrees with it ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#reading-a-magnetic-phase)).
 The magnetic widths and the extinction come back from parameters named `p<i>_magnetic_lor_size`, `p<i>_magnetic_lor_strain` and `p<i>_extinction`, since TOPAS has no keyword for them.
 A file whose own parameter carries one of those names is read as the phase term, so each one read is reported as [`TOPAS_PHASE_TERM_READ`](diagnostics-projects.md#topas_phase_term_read).

@@ -356,10 +356,12 @@ It runs whether or not the phase declares a `Phase.microstrain` block.
 |---|---|---|
 | `StrainAnalysis.phase_index` | which phase | |
 | `StrainAnalysis.detected` | true when `r2`, `anisotropy` and the reflection count all clear the thresholds in `rietx.report.schemas` | the widths are directional, and a Stephens block is the model for them |
-| `StrainAnalysis.anisotropy` | the fitted ratio of the broadest to the narrowest strain width | reads as "widths along (0 0 l) are 3.4 times those along (h k 0)"; its ceiling, 10⁶, means the fit wants zero strain along the narrowest direction, so the ratio is unbounded rather than measured |
-| `StrainAnalysis.broadest_hkl`, `StrainAnalysis.narrowest_hkl` | the two directions | `None` when fewer than two reflections carry enough leverage to contrast; a satellite informs the fit and is never named |
+| `StrainAnalysis.anisotropy` | the fitted ratio of the broadest to the narrowest strain width | reads as "widths along (0 0 l) are 3.4 times those along (h k 0)"; `None` when no two reflections contrast, or when a width reached zero along a quotable direction, where a ratio has no value |
+| `StrainAnalysis.broadest_hkl`, `StrainAnalysis.narrowest_hkl` | the two directions | `None` wherever `anisotropy` is; a satellite informs the fit and is never named |
+| `StrainAnalysis.instrument_y_included` | whether the widths read include `instrument.profile.y` | true when the phase's own widths reached zero along a quotable direction and Y is positive, so the phase alone gave no ratio. `instrument_y_refined` says what the ratio then means. `None` when fewer than two quotable directions were read |
+| `StrainAnalysis.instrument_y_refined` | whether a stage of this refinement refined that Y | true: Y holds the specimen's strain, as when a plan frees Y and not `lor_strain`, together with any instrumental tan θ width. False: Y is the value the fit was given; one held from a standard is instrument width alone, so a ratio read with it is a lower bound on the specimen's. `None` when the report was built without the fit's record |
 | `StrainAnalysis.r2` | the share of the width variation the block explains, against an isotropic-strain baseline | answers "how much of the width variation is directional", not "how much of it is strain"; a specimen uniformly too broad scores near zero, and belongs to `instrument.profile.y` and the phase's `lor_strain` |
-| `StrainAnalysis.n_reflections_used` | reflections with leverage on the widths | |
+| `StrainAnalysis.n_reflections_used` | reflections with leverage on the widths | under the floor (six, or one more than `n_patterns`) nothing is read, and `r2` and `gram_condition` are `None` |
 | `StrainAnalysis.n_patterns` | the number of independent Stephens coefficients in the phase's Laue class | what a declared block would refine |
 | `StrainAnalysis.gram_condition` | the conditioning of those patterns over the sampled reflections | |
 | `StrainAnalysis.separable` | whether the patterns are individually resolved | false leaves the ratio and the directions standing while the per-pattern breakdown does not, so refine the block and read the fit, and do not quote coefficients |
@@ -368,6 +370,11 @@ It runs whether or not the phase declares a `Phase.microstrain` block.
 Refining a `Phase.microstrain` block does not turn it false.
 The block makes the model and the analysis agree, because the anisotropy is still there and is now modelled.
 Suppressing the matching suggestion once the parameters are free is the job of Layer 2's veto.
+
+`StrainAnalysis.instrument_y_refined` follows every stage, so it stays true when a later stage fixes Y or holds it beside a free `lor_strain`.
+It turns false when `set_values` writes another Y.
+In a joint fit each pattern's report answers for that pattern's own Y.
+The record belongs to the `Refinement` object: a Y refined on the same specimen elsewhere and carried in reads false, although it holds strain.
 
 ### Satellites and moments
 
@@ -475,6 +482,7 @@ On the NAC Le Bail plan the five rungs are 2.5 kB to 2.6 kB each, against 38 kB 
 | `StageReport.n_actions_vetoed` | suggestions the veto marked inactive | what the plan already covers |
 | `StageReport.n_unmatched_obs`, `StageReport.n_unmatched_calc` | the two Layer 0 counts | a phase arriving or leaving shows here first |
 | `StageReport.lebail_gap_ratio` | `LeBailGap.ratio` at that rung, or `None` | the intensity triage, carried forward |
+| `StageReport.lebail_gap_settled` | `LeBailGap.settled` at that rung, or `None` | `False`: that ratio's partition stopped at its cap |
 | `StageReport.off_region_chi2_reduced` | `BackgroundEvidence.off_region_chi2_reduced` at that rung, or `None` | the sign of a background too stiff |
 | `StageReport.worst_absorption`, `StageReport.worst_absorption_path` | the background-absorption headline, or `None` | the sign of a background too flexible |
 

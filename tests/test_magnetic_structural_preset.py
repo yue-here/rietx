@@ -50,6 +50,7 @@ import pytest
 import rietx as rx
 from rietx.crystallography.magnetic.isotropy import candidates
 from rietx.crystallography.magnetic.supercell import anti_translation_ties, magnetic_supercell
+from rietx.refine import _held_moment_diagnostics
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.schemas.structure import Atom, Cell, Parameter, Phase
 from rietx.strategy.staged import PLAN_INFO, PLAN_PRESETS, RefinementPlan
@@ -238,6 +239,59 @@ def test_a_moment_the_caller_holds_is_the_callers(data):
     _ref, result = _fit(data, "mccusker_default",
                         hold=["phases.*.atoms.*.moment.dof*"])
     assert not _codes(result)
+
+
+@pytest.mark.parametrize("how", ["linear", "formula"])
+def test_a_moment_a_variable_drives_counts_when_the_variable_is_freed(data, how):
+    """Issue #2510: the test asks what moves, not which names are freed.  A
+    plan naming ``vars.m`` refines the moment, so nothing is owed; the same
+    model under a plan that never names it is told which variable to name, the
+    one at the head of a chain."""
+    def fit(*globs):
+        ref = rx.Refinement(rx.Structure(phases=[_start()]), _instrument())
+        _tie(ref)
+        ref.add_variable("m", START_M, vary=True, min=0.0)
+        if not globs:                      # a tied variable cannot be freed
+            # left to the plan: one set to refine that no stage frees is refused
+            ref.add_variable("m0", START_M, min=0.0)
+            ref.tie("vars.m", "vars.m0")
+        if how == "linear":
+            ref.tie(MODULI[0], "vars.m")
+        else:
+            ref.tie(MODULI[0], expression="m")
+        result = ref.fit(data, telemetry=False, plan=RefinementPlan(stages=[
+            rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+            *([rx.Stage("moments", list(globs))] if globs else [])]))
+        return result, {p.path: p for p in result.parameters}
+
+    result, rows = fit("vars.m")
+    assert abs(rows["vars.m"].value - TRUE_M) < 5 * rows["vars.m"].stderr
+    assert not _codes(result)
+    (diag,) = _codes(fit()[0])
+    assert diag.where == [*MODULI, "phases.0.scale"]
+    assert "name vars.m0 in a stage" in diag.suggestion
+
+
+@pytest.mark.parametrize("how", ["linear", "formula"])
+def test_a_moment_whose_variable_the_caller_holds_is_the_callers(how):
+    """A held ``vars.m`` is a held moment: no stage can free it, so the plan
+    owes nothing and is not told to name it."""
+    ref = rx.Refinement(rx.Structure(phases=[_start()]), _instrument(), history=False)
+    _tie(ref)
+    ref.add_variable("m", START_M, vary=True, min=0.0)
+    if how == "linear":
+        ref.tie(MODULI[0], "vars.m")
+    else:
+        ref.tie(MODULI[0], expression="m")
+    plan = RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])
+
+    def found():
+        return _held_moment_diagnostics(plan, ref._table_for(ref.structure),
+                                        ref.structure, "rietveld")
+
+    assert [d.code for d in found()] == ["PLAN_FREES_NO_MOMENT"]
+    ref.hold("vars.m")
+    assert found() == []
 
 
 # ----------------------------------------------------------------- the series
