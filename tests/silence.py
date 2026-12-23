@@ -479,27 +479,29 @@ def _multiplicity_kept(y_returned: float) -> list:
         Structure(phases=[_toy(y_returned, occ=0.5)]), split)
 
 
-def _renumbered(y: float, *, hold: bool) -> list:
-    """O5 (Pnma 8d) set to ``y`` with y and z held, as ``set_values`` writes it."""
+def _renumbered(y: float, *, carry: bool) -> list:
+    """O5 (Pnma 8d) set to ``y`` with z free, as a stage that freed it leaves
+    the plan's free set, as ``set_values`` writes it.  A fix rides on the
+    coordinate itself (WP-2341), so the plan's free path is what renumbers."""
     import rietx as rx
     from tests.test_site_twins_merged import INSTRUMENT, _o5
     structure = _pbso4()
     j = _o5(structure.phases[0])
     site = f"phases.0.atoms.{j}"
     ref = rx.Refinement(structure, INSTRUMENT, history=False)
-    if hold:
-        ref.hold([f"{site}.dof.1", f"{site}.dof.2"])
+    if carry:
+        ref._free_paths = [f"{site}.dof.2"]
     ref.set_values({f"{site}.dof.1": y - structure.phases[0].atoms[j].y.value})
     return ref._twin_findings
 
 
 def _dofs_renumbered_fires():
-    return _renumbered(0.25004, hold=True)
+    return _renumbered(0.25004, carry=True)
 
 
 def _dofs_renumbered_silent():
     # no constraint to carry, and a move that renumbers nothing
-    return _renumbered(0.25004, hold=False) + _renumbered(0.3, hold=True)
+    return _renumbered(0.25004, carry=False) + _renumbered(0.3, carry=True)
 
 
 def _screen_diagnostics(status: str, net: float | None) -> list:
@@ -932,7 +934,7 @@ def _failed_series(fails) -> list:
         return orig_fit(self, data, *args, **kwargs)
 
     with mock.patch.object(refine_mod.Refinement, "fit", patched_fit):
-        return _series().fit(patterns, on_error="carry").diagnostics
+        return _series().fit(patterns, on_error="carry", plan="mccusker_default").diagnostics
 
 
 def _pattern_failed_fires() -> list:
@@ -1187,8 +1189,11 @@ def _flat_rotation_fit(truth: tuple, *moment: str) -> list:
     flat-rotation guard has run."""
     from tests.test_magnetic import _fit, _rh_stages, _rhombohedral
 
-    _, result = _fit(_rhombohedral(truth), _rhombohedral((3.0, 0.2, 0.2)),
-                     stages=_rh_stages(*moment))
+    start = _rhombohedral((3.0, 0.2, 0.2))
+    # left to the plan (WP-2341), so the stage's own list of angles is what frees
+    for name in ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z"):
+        getattr(start.atoms[0].moment, name).vary = None
+    _, result = _fit(_rhombohedral(truth), start, stages=_rh_stages(*moment))
     return result.diagnostics
 
 
@@ -1967,6 +1972,38 @@ def _point_above_silent() -> list:
     return _held_points(1.0)
 
 
+def _distortion_totals_at(*vectors) -> list:
+    """``distortion_totals``' diagnostics on the hexagonal P 1 child at each amplitude vector."""
+    from types import SimpleNamespace
+
+    import rietx as rx
+    from rietx.report.distortion import distortion_totals
+    from tests.test_mode_pairing import _p1_hexagonal
+
+    phase, amps, _ = _p1_hexagonal(0.04, -0.04)
+    found: list = []
+    for vector in vectors:
+        values = {f"phases.0.distortion_modes.modes.{i}.amplitude": float(a)
+                  for i, a in enumerate(vector(phase, amps))}
+        distortion_totals(SimpleNamespace(_paths={}), None, rx.Structure(phases=[phase]), values,
+                          diagnostics=found)
+    return found
+
+
+def _reading_undecided_fires() -> list:
+    """Twenty times the amplitudes: each atom is equally near two images, neither of them its own."""
+    return _distortion_totals_at(lambda phase, amps: 20.0 * amps)
+
+
+def _reading_undecided_silent() -> list:
+    """The same direction before the tie (16 times), and the same crystal on the offered vector."""
+    from rietx.crystallography.representation.distortion import fitted_reading
+
+    return _distortion_totals_at(
+        lambda phase, amps: 16.0 * amps,
+        lambda phase, amps: fitted_reading(phase, 20.0 * amps).unsettled.amplitudes)
+
+
 SILENCE: dict[str, Pair] = {
     "BACKGROUND_POINT_ABOVE_DATA": Pair(
         _point_above_fires, _point_above_silent, "tests/test_background_manual.py"),
@@ -1991,6 +2028,9 @@ SILENCE: dict[str, Pair] = {
     "COMPARISON_UNCONVERGED": Pair(
         _comparison_fires, _comparison_silent,
         "tests/test_compare_freed.py (stub fits: the #1685 pair's fits take seconds)"),
+    "DISTORTION_READING_UNDECIDED": Pair(
+        _reading_undecided_fires, _reading_undecided_silent,
+        "tests/test_mode_pairing.py::test_the_totals_carry_the_warning_and_the_suggestions_vector_settles_it"),
     "EXPORT_SETTING_CHANGED": Pair(
         _export_changed_fires, _export_changed_silent, "tests/test_export_loss.py"),
     "EXTINCTION_SCREEN_UNRELIABLE": Pair(

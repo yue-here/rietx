@@ -1076,8 +1076,9 @@ def test_each_moment_is_recorded_from_the_stages_that_refined_it():
     assert rows[b].held_esd is not None and rows[b].held_moment != 2.0
     # what else was freed since each moment's own held fit
     assert rows[a].freed_between == [b] and rows[b].freed_between == []
+    # b left to the plan, whose stages never free it
     _res, rows = _rungs_of(_two_magnetic_phases(0.0, (3.0, 2.0)), data,
-                           first, widths)
+                           first, widths, setup=lambda ref: ref.set_vary(b, None))
     assert set(rows) == {a}
 
 

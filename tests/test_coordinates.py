@@ -24,14 +24,14 @@ from tests.test_schemas import make_lab6
 RUTILE_OX = 0.3053
 
 
-def make_rutile(o_x: float = RUTILE_OX, *, vary_coords: bool = False) -> Structure:
+def make_rutile(o_x: float = RUTILE_OX, *, vary_coords: bool | None = None) -> Structure:
     return Structure(phases=[Phase(
         name="rutile",
         space_group="P42/mnm",
         cell=Cell(
-            a=Parameter(value=4.5937, vary=True, min=0.1),
+            a=Parameter(value=4.5937, min=0.1),
             b=Parameter(value=4.5937, min=0.1),
-            c=Parameter(value=2.9587, vary=True, min=0.1),
+            c=Parameter(value=2.9587, min=0.1),
             alpha=Parameter(value=90.0), beta=Parameter(value=90.0),
             gamma=Parameter(value=90.0),
         ),

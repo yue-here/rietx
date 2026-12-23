@@ -597,7 +597,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "The linear term of the flight-time relation, `TOF = DIFC·d + DIFA·d² + "
             "TZERO + DIFB/d`. It equals `(m_N/h)(L1 + L2)·2 sin θ_bank`, so it holds "
             "the whole flight path and the bank angle. To leading order d = TOF/DIFC. "
-            "It is fixed by default because it is a calibration, refined against a "
+            "No preset plan frees it, because it is a calibration, refined against a "
             "standard. Freeing it beside a free lattice parameter is the time-of-flight "
             "form of the wavelength-cell degeneracy. Free one of the two and hold the "
             "other."
@@ -903,7 +903,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "It has no default value and no default bounds. It is not a Bragg "
             "position, so only the data "
             "constrain it. Set min and max if you know the fitted range. A declared "
-            "term is inert (`vary=False`, height 0) until a stage frees it, and nothing "
+            "term is inert (height 0) until a stage frees it, and nothing "
             "in the package adds one on its own. Freeing position, height and width "
             "together amounts to a reflection with no cell behind it. `HUMP_TOO_NARROW` "
             "flags a fitted width near the instrumental resolution."
@@ -962,7 +962,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "d-spacing from it. Unlike a hump's position, it needs finite min and max. "
             "The evaluation window is frozen when the stage starts and is sized from "
             "those bounds. That freezing lets the centre refine without leaving its "
-            "window. A declared peak is inert (`vary=False`, area 0) until a stage "
+            "window. A declared peak is inert (area 0) until a stage "
             "frees it. Of the presets only `mccusker_structural` frees it, in its "
             "`extra_components` stage. Nothing adds a peak that you did not declare."
         ),
@@ -1247,7 +1247,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "on its special position. rietx refines only the directions that the site "
             "symmetry leaves free, so the site symmetry holds exactly. The coordinates "
             "x, y and z are tied to these directions. Each value is a step from where "
-            "the fit began. A site with no free direction produces no `dof` entry, and "
+            "the fit began, so it reads 0 again after a fit: quote the tied `x`, `y` "
+            "or `z` row, which carries the coordinate and its own esd. "
+            "A site with no free direction produces no `dof` entry, and "
             "its coordinates are locked. Free these parameters with "
             "`phases.*.atoms.*.dof.*`. In a polar space group, `Phase.floating_origin = "
             "\"hold\"` holds, for each direction in which the origin floats, the first "
@@ -1474,8 +1476,11 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "coefficients as a cone, so it cannot be a bound on each coefficient. The "
             "default Levenberg-Marquardt solver holds it as a linear inequality, one row "
             "per fitted reflection, in a joint fit too. It holds a block only from a start "
-            "inside the cone. Under `solver=\"trf\"`, or for a block that starts a stage "
-            "outside the cone, `STEPHENS_STRAIN_NOT_POSITIVE` reports it instead. Read "
+            "inside the cone, so a stage that frees a block starting outside first moves "
+            "it onto the isotropic ray, recorded in `StageResult.strain_start_moved`. "
+            "Under `solver=\"trf\"`, which moves and holds nothing, or for a block no "
+            "stage frees, `STEPHENS_STRAIN_NOT_POSITIVE` reports a block outside the cone "
+            "instead. Read "
             "that flag as 'these coefficients are not quotable, and the fit leaned on the "
             "clamp'. It is no evidence of anisotropy. The solver and the flag both read "
             "the fitted reflections only: between them σ² can still go negative, so the "
@@ -1859,7 +1864,7 @@ PEAK_FLAG_HELP: dict[str, HelpEntry] = {
             "on those patterns, not a property of the two flags: in a synthetic sweep "
             "the rule also flagged 16 of 112 real weak lines 0.6-1.0 FWHM below a strong "
             "one (S/L = 0.03). The flag reports it and the line stays usable; exclude it "
-            "with `use_for_indexing=False` if you judge it a tail. Detection judges it on "
+            "by appending `excluded` to its `flags` if you judge it a tail. Detection judges it on "
             "a list it picked; a position you named is never flagged."
         ),
         anchor="theory/profiles.html#finger-cox-jephcoat-axial-divergence",
@@ -2642,7 +2647,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "CIF_SITE_LISTED_TWICE": HelpEntry(
         title="One site listed twice, second dropped",
         description=(
-            "Two sites of the same species lie on one symmetry orbit and share their "
+            "Two sites of the same species lie on one symmetry orbit, to within 0.005 of "
+            "a cell edge on every axis, and share their "
             "occupancy and other properties. The file lists the same atoms twice, and "
             "counting both would double them in the cell. The reader dropped the second. "
             "Nothing needs changing if the two labels are one site. If they are meant as "
@@ -2797,6 +2803,25 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "vector and gives both sets of block norms. The parameters keep the values "
             "the fit left. The suggestion's `set_values` writes the decomposed "
             "amplitudes back, which changes neither the structure nor the pattern."
+        ),
+    ),
+    "DISTORTION_READING_UNDECIDED": HelpEntry(
+        title="Mode amplitudes with no settled smaller reading",
+        description=(
+            "A child refined on its mode amplitudes converged where the amplitudes move "
+            "some atoms past their nearest reference images, so a smaller amplitude "
+            "vector might describe the structure, but which one is not settled. An atom "
+            "may have two images equally near, as on a mirror or halfway along an edge, "
+            "two atoms of one element may trade places at equal cost, or the nearest "
+            "images, taken atom by atom, may not rebuild the crystal. The fit, the "
+            "structure and the pattern are not in doubt, only the size of the distortion "
+            "quoted from it: the totals are then the refined parameters' own. The message "
+            "says which of these it was, naming the atoms and lattice translations that "
+            "tie, and gives the refined block norms. The caller decides: keep the "
+            "amplitudes, or set another vector and rerun. The suggestion gives one only "
+            "where it rebuilds the same crystal, and that vector, once set, does not "
+            "raise this warning or DISTORTION_LATTICE_SHIFTED. Where it gives none, a "
+            "shorter vector may still exist."
         ),
     ),
     "EXTINCTION_CONDITIONS_PARTIAL": HelpEntry(
@@ -3763,13 +3788,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "INDEX_ABSTAINED": HelpEntry(
-        title="No cell reached the confidence gate",
+        title="No candidate cell was found",
         description=(
-            "No candidate passed every check needed to name it, or no cell was found in "
-            "the systems searched. The best candidates are listed with the reasons they "
-            "fell short, so you can see what was considered. The abstention is the "
-            "result, and no cell is implied by the ranking. Most reasons are closed by "
-            "better data, and a different search seldom helps."
+            "The search listed no cell in the systems it covered. That is evidence only "
+            "where the search finished: `search_complete` says so for each system. A "
+            "search cut short by its budget, a volume or axis limit below the true cell, "
+            "or too few lines gives the same empty list."
         ),
     ),
     "INDEX_BRAVAIS_AMBIGUOUS": HelpEntry(
@@ -3798,7 +3822,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The search found more distinct lattices than the list reports, so "
             "lower-ranked cells are left out. The limit exists because each reported "
             "candidate costs a validation fit. An engine that returned a full pool may also "
-            "have held more. The omitted cells were never judged and rejected. Raise "
+            "have held more. The limit keeps cells found by two engines before cells found "
+            "by one, so the message names each engine and crystal system whose own first "
+            "cell is left out. The omitted cells were never judged and rejected. Raise "
             "`max_candidates` to see further down the ranking."
         ),
     ),
@@ -3942,7 +3968,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "for a system, outgrew a size limit on its grid, or was stopped by the "
             "overall time limit. Finding no cell there is then no evidence that none "
             "exists. More time helps only when time was the cause. A size limit is eased "
-            "by narrowing the search."
+            "by narrowing the search. A trial-and-error search names the lattice "
+            "centrings a stopped system never entered: a cell with one of them cannot "
+            "be among its candidates."
         ),
     ),
     "INDEX_SHIFT_ALLOWANCE": HelpEntry(
@@ -4159,7 +4187,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "LOW_ANGLE_ASYMMETRY_UNCALIBRATED": HelpEntry(
         title="The lowest lines are magnetic, so nothing checks the asymmetry",
         description=(
-            "A magnetic-only line the data sees lies below every nuclear-only one. The "
+            "A magnetic-only line the data sees lies below every nuclear-only one. Lines "
+            "of different phases too close to tell apart are read as one line, magnetic "
+            "or nuclear by its share of magnetic intensity, and the message says which "
+            "lines those are. The "
             "axial asymmetry of a constant-wavelength pattern is largest at low angle, "
             "and a magnetic line's shape also carries the moment's form factor and any "
             "magnetic broadening, so no nuclear-only line in this sample says how much "
@@ -4508,9 +4539,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PATTERN_INTENSITY_BASIS_UNKNOWN": HelpEntry(
         title="A flight-time file did not say what a channel holds",
         description=(
-            "This is a time-of-flight bank, and nothing in the file says whether a "
+            "This is a time-of-flight bank, and the file does not settle whether a "
             "channel holds the counts it recorded or those counts already divided by "
-            "the channel width. The two differ by the width W(T), which grows with the "
+            "the channel width: it says nothing usable, or, in a NeXus/HDF5 file, the "
+            "signal's unit and the axis's `@distribution` flag disagree, and the "
+            "message quotes both. The two differ by the width W(T), which grows with the "
             "flight time on most banks. That is a slope across the bank, not a scale, "
             "and a displacement parameter pays for it if it is wrong. Set "
             "`pattern.intensity_basis` by hand from how the bank was reduced: "
@@ -4550,11 +4583,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PATTERN_INTENSITY_SCALED": HelpEntry(
         title="The intensity scale could not be established",
         description=(
-            "The file does not settle whether its intensities are raw counts or a rate "
-            "already divided by a counting time. No esds were supplied, so the weights "
-            "fall back to Poisson statistics. Those suit counts and are wrong by the "
-            "square root of the counting time for a rate. The fit runs, but quote no "
-            "esds or χ² from it unless you re-export in counts or supply the esds."
+            "The file does not settle how its intensities relate to raw counts. They may "
+            "be a rate already divided by a counting time, or, on a flight-time pattern, "
+            "a density divided by a charge or a monitor besides the channel width, or "
+            "left with negative values by a subtraction. The file gives no usable esds, "
+            "so the weights fall back to Poisson statistics. Those suit counts and are "
+            "wrong by the square root of whatever divided them: a counting time is one "
+            "factor for the whole pattern, a channel width can vary along it. The fit "
+            "runs, but quote no esds or χ² from it unless you re-export in counts or "
+            "supply the esds."
         ),
     ),
     "PATTERN_NET_HAS_BACKGROUND": HelpEntry(
@@ -4620,6 +4657,27 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "weight and the fit is unweighted. The reader kept the values, because a "
             "uniform error is legal. Goodness of fit and χ² mean something only if every "
             "point has that error. A placeholder in the error field is the usual cause."
+        ),
+    ),
+    "PATTERN_SIGMA_FROM_DENSITY": HelpEntry(
+        title="σ derived for a flight-time signal stated per µs",
+        description=(
+            "The NeXus/HDF5 signal states its unit as a count over µs and nothing else, "
+            "holds no negative value, and the file gives no esds: no errors dataset, or "
+            "one with no positive entry, as the message says. Such a channel holds the "
+            "count N it recorded divided by its own width W, so the counted quantity is "
+            "y·W and the reader set σ = √max(y·W, 1)/W, the Poisson σ of that count, "
+            "floored at one count as every Poisson σ is. The file states no width, so W "
+            "is the spacing of the file's finite flight times, the width the flight-time "
+            "model multiplies a counts bank by: exact on a constant step, and on a step "
+            "that grows with the flight time a centred estimate, one-sided at the two end "
+            "channels, where W is off by about Δt/2t and σ by about Δt/4t. "
+            "The message gives W's range. √y would be √W too large, a factor that grows "
+            "across a logarithmic bank. A density that is not a count over µs alone "
+            "(counts/us/uAh, 1/us) or holds a negative value gets no σ "
+            "(PATTERN_INTENSITY_SCALED). If the channels in fact hold counts and only "
+            "the unit says per µs, set pattern.intensity_basis to 'counts' and "
+            "pattern.sigma to None."
         ),
     ),
     "PATTERN_SIGMA_NONPOSITIVE": HelpEntry(
@@ -4818,11 +4876,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Several strong reflections carry a line at their Kβ or tungsten position at "
             "one common ratio, so the beam is leaking that line and those lines were "
-            "excluded. The peak list carries the flag and not the size of the leak. For "
-            "that, run `background.diagnose(data, wavelength=...)` and read "
-            "`ContaminationFlag.leak_ratio`: an unfiltered tube sits near 0.14, and a "
-            "filter or monochromator only cuts it. They are excluded and never stripped, "
-            "because stripping redistributes the counting noise."
+            "left out of indexing. The message gives the ratio and how many reflections "
+            "agree on it, and `where` names each line and the reflection it copies. An "
+            "unfiltered tube sits near 0.14 and a filter only cuts it, so a ratio well "
+            "above that suggests real reflections. The wavelength alone decides that a "
+            "tube was used, so a synchrotron tuned near Cu Kα is searched too: declare "
+            "`source.kbeta = \"monochromator\"` for any monochromated beam, then pick the "
+            "peaks again. "
+            "`flag_contamination=False` on `index_pattern`, `pick_peaks` or `fit_peaks` "
+            "keeps every line. The lines are excluded and never stripped, because "
+            "stripping redistributes the counting noise. Only the eight strongest "
+            "reflections are searched for copies."
         ),
         anchor="theory/peak-positions.html#wavelength-scales",
     ),
@@ -5140,7 +5204,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The recipe states axial divergence as one combined number, and this package "
             "holds two. The number was halved between them, the symmetric reading. No "
             "recipe available can tell that apart from an uneven split, so treat the two "
-            "values as assumed and not measured."
+            "values as assumed and not measured. Where the recipe flags the number for "
+            "refinement, only `axial_sl` is freed and `axial_hl` holds its half: swapping "
+            "the two gives the same pattern, so a fit freeing both could return either."
         ),
     ),
     "RECIPE_DISPERSION_DECLINED": HelpEntry(
@@ -5625,8 +5691,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "or a second phase. If the size is on its limit, the bound set the width and "
             "nothing was measured. If the answer stage held the size rather than "
             "refining it (a phase the data cannot see, your own hold, or a plan that "
-            "never freed it), the message says held at: the number is the value that "
-            "stage started from, not a measurement."
+            "never freed it or fixed it again), the message says held at and the "
+            "suggestion names which: the number is the value that stage started "
+            "from, not a measurement."
         ),
     ),
     "SOLVE_B_TIED_PER_PARENT_SITE": HelpEntry(
@@ -5644,10 +5711,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Space group setting chosen by default",
         description=(
             "The symbol names a space group that the tables hold in more than one "
-            "setting, and it does not name the setting. The package took the first. The "
+            "setting, and it does not name the setting. The package took the first, "
+            "which is origin choice 1 for a group with two origins. A symbol typed into "
+            "a phase and a CIF whose operators and Hall symbol fix no setting (absent, a "
+            "? placeholder, or an entry that cannot be used) are read the same way. The "
             "settings put different numbers of atoms on the same coordinates, so the "
             "choice changes the cell contents and every weight fraction while leaving "
-            "Rwp alone. If the first is the one you meant, write its setting into the "
+            "Rwp alone. If the setting taken is the one you meant, write it into the "
             "symbol. Otherwise name the setting your coordinates use."
         ),
     ),
@@ -5806,10 +5876,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "on those reflections too. A negative value is not evidence of large "
             "anisotropy. Under `solver=\"trf\"`, refit with the default "
             "Levenberg-Marquardt driver, which holds the variance at or above zero, in "
-            "a joint fit too. That driver holds it only from a start inside the "
-            "physical set. Under it, this finding means a stage started the block "
-            "outside, so restart the block from inside, such as "
-            "`StephensStrain.isotropic`. Either refit "
+            "a joint fit too. That driver moves a block that starts a stage outside "
+            "the physical set onto the isotropic limit, recorded in "
+            "`StageResult.strain_start_moved`. Under it, this finding means no stage "
+            "freed the block, or a later stage's reflections left the set, so free "
+            "the block in the last stage. Either refit "
             "makes the coefficients admissible, not measured, so compare a few starts. "
             "Do not quote the coefficients."
         ),
@@ -5824,9 +5895,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "to this phase and not to an unmodelled peak shape, an amorphous component "
             "or a second phase. If the strain is on its limit, the bound set the width. "
             "If the answer stage held the strain rather than refining it (a phase the "
-            "data cannot see, your own hold, or a plan that never freed it), the "
-            "message says held at: the number is the value that stage started from, "
-            "not a measurement."
+            "data cannot see, your own hold, or a plan that never freed it or fixed "
+            "it again), the message says held at and the suggestion names which: the "
+            "number is the value that stage started from, not a measurement."
         ),
     ),
     "TEXTURE_NOT_POSITIVE": HelpEntry(
@@ -6022,15 +6093,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "No stage of the plan freed a variable, so it kept its starting value. In "
             "a joint fit the variable is a coefficient of a parametric equation. A "
-            "stage that frees the equation's target frees its coefficients. A "
-            "formula's variable declared `vary=False` is freed only by a stage naming "
-            "its `vars.<name>` path. In a single fit a variable that other parameters "
-            "are tied to is freed only by a stage naming its `vars.<name>` path. The "
+            "stage that frees the equation's target frees its coefficients. In a "
+            "single fit a variable that other parameters are tied to is freed only by "
+            "a stage naming its `vars.<name>` path. The "
             "parameters that follow the variable are set from its start, and the data "
             "did not measure them. The result has no row for the variable in "
-            "`parameters`. Add a stage that frees it before you quote what it sets. In a "
-            "single fit, hold the variable with `Refinement.hold` to say the start is "
-            "meant, and it is not named."
+            "`parameters`. Add a stage that frees it before you quote what it sets. "
+            "To say the start is meant, fix the variable with `set_vary(path, False)`, "
+            "and it is not named."
         ),
     ),
     "WARM_REFIT_REJECTED": HelpEntry(
@@ -6042,7 +6112,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the message names. It was discarded, the model went back to where it "
             "started, and the staged plan ran from there. The result is the staged "
             "plan's answer, so nothing needs redoing. No ordinary fit has been seen to "
-            "fire it. `refit=\"stages\"` skips the one-stage attempt."
+            "fire it. `staged=True` skips the one-stage attempt."
         ),
     ),
     "WAVELENGTH_CALIBRATION": HelpEntry(
@@ -6136,7 +6206,9 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "starts. For example, `phases.*.cell.*` frees every lattice parameter of "
             "every phase. Staging is cumulative, so a parameter freed here keeps "
             "refining in every later stage unless a later stage's `turn_off` fixes it. Paths contain no square brackets, because "
-            "the matching reads brackets as a character class."
+            "the matching reads brackets as a character class. The order the presets free "
+            "each parameter family in is listed on the plans page, as advice for writing "
+            "a plan."
         ),
         default="[]",
         typical="one or two patterns per stage",
@@ -6150,8 +6222,9 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "the profile a Pawley fit settled while the structure refines. A fixed "
             "parameter stays fixed in later stages until a later stage frees it again, "
             "and the closing stage keeps it fixed too. The `.rxt` document writes the "
-            "patterns as a `fix` clause. To keep a parameter fixed in every plan, "
-            "use `Refinement.hold` instead."
+            "patterns as a `fix` clause. A parameter set to refine stays free. To keep "
+            "a parameter fixed in every plan, use `Refinement.set_vary(path, False)` "
+            "instead."
         ),
         default="[]",
         typical="empty; one pattern where a stage takes back what an earlier one freed",
@@ -6232,11 +6305,15 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
     "strain_seed": HelpEntry(
         title="Stephens strain seed",
         description=(
-            "Microstrain in ppm that starts an all-zero Stephens block on the isotropic "
-            "limit. At S = 0 the square root in the width law has unbounded slope, so "
-            "the block needs a starting value of its own. `seed` cannot do this, "
-            "because it reaches only parameters bounded below at 0 and these "
-            "coefficients can go negative."
+            "Microstrain in ppm of the isotropic ray that a freed Stephens block is put "
+            "on before solving. It does two jobs. It starts an all-zero block: at S = 0 "
+            "the square root in the width law has unbounded slope, so the block needs a "
+            "starting value of its own, and `seed` cannot supply it, because it reaches "
+            "only parameters bounded below at 0 and these coefficients can go negative. "
+            "And under the default LM driver it is where a block that starts the stage "
+            "outside the positivity cone is moved, because LM holds the cone only from a "
+            "start inside it. A stage that names none moves such a block to 1000 ppm. "
+            "`StageResult.strain_start_moved` records the move."
         ),
         unit="ppm", default="0.0",
         typical="100-1000 ppm where a stage frees an anisotropic strain block",
@@ -7534,9 +7611,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "StageResult.blocked_by_hold": HelpEntry(
         title="Blocked by a hold",
         description=(
-            "Paths this stage's `turn_on` matched and did not free, because the caller "
-            "declared a hold on them with `Refinement.hold`. A hold outranks a plan's "
-            "pattern and lasts until `Refinement.unhold`. It feeds `HOLD_BLOCKED_PLAN`."
+            "Paths this stage's `turn_on` matched and did not free, because the "
+            "parameter is fixed (`vary=False` on the model, or `Refinement.set_vary` "
+            "with `False`). A fix outranks a plan's pattern and lasts until a later "
+            "`set_vary` changes it. It feeds `HOLD_BLOCKED_PLAN`."
         ),
     ),
     "StageResult.fixed": HelpEntry(
@@ -7545,6 +7623,22 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "The parameter paths this stage's `turn_off` patterns fixed after its "
             "frees: the free paths they took, never a row that was already fixed. "
             "Empty when the stage declares no `turn_off`."
+        ),
+    ),
+    "StageResult.kept_by_setting": HelpEntry(
+        title="Kept by a setting",
+        description=(
+            "Paths this stage's `turn_off` patterns matched and left free, because the "
+            "parameter is set to refine (`vary=True` on the model). A parameter set to "
+            "refine is refined in every fit, so a plan's fix does not take it."
+        ),
+    ),
+    "StageResult.fixed_by_mode": HelpEntry(
+        title="Fixed by the mode",
+        description=(
+            "Paths set to refine (`vary=True` on the model) that this stage's intensity "
+            "mode fixed. Le Bail and Pawley fit no structure, so they fix every atom "
+            "row, the phase scale and texture whatever the setting says."
         ),
     ),
     "StageResult.unknown_paths": HelpEntry(
@@ -7571,8 +7665,24 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "Each row this stage moved before solving, with the value it started at. An "
             "axial ratio the stage newly frees at zero starts at 0.02 (`axial_sl`) or 0.01 "
             "(`axial_hl`), a freed row sitting on a floor starts at the stage's `seed`, and an all-zero "
-            "Stephens block is put on its isotropic ray by `strain_seed`. An empty "
-            "mapping lifted nothing; `None` means a result stored before the field."
+            "Stephens block is put on its isotropic ray by `strain_seed`, as is a block "
+            "moved there because it started outside its cone (`strain_start_moved`). An "
+            "empty mapping lifted nothing; `None` means a result stored before the field."
+        ),
+    ),
+    "StageResult.strain_start_moved": HelpEntry(
+        title="Stephens starts moved inside the cone",
+        description=(
+            "Each Stephens strain DOF this stage moved onto the isotropic ray before "
+            "solving, with the value the block held when the stage first moved it. On a "
+            "stage that starts from your model that is your value. On a later stage it "
+            "is the previous stage's answer. Under the default "
+            "LM driver a block that starts a stage outside the physical cone would be "
+            "fitted with no cone at all, so the stage starts it on the ray, at its "
+            "`strain_seed` or at 1000 ppm, and `seeded` holds the values written. The "
+            "coefficients it held before did not reach the solve. `solver=\"trf\"` moves "
+            "nothing. An empty mapping moved nothing; `None` means a result stored "
+            "before the field."
         ),
     ),
     "StageResult.moment_angle_tests": HelpEntry(
@@ -7772,8 +7882,12 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "misfit do: compare the counts before reading a jump as a worse fit. A warm "
             "fit that kept a minor phase's c 0.34 Å off read about 2.0, where a right fit "
             "reads about 1. A high ratio is a reason to rerun that pattern with "
-            "`refit=\"stages\"`. Recorded under `refit=\"stages\"` and `reseed=False` "
-            "too. `None` without a warm start or when the first attempt raised."
+            "`staged=True`. Under a caller's `first_rung_factor`, a first rung "
+            "the bound cut short still sets it, so a high ratio there can be an early "
+            "stop rather than a wrong basin; the ladder climbs that rung anyway, and "
+            "`rungs_tried` shows it. Recorded under `staged=True` and "
+            "`reseed=False` too. `None` without a warm start or when the first attempt "
+            "raised."
         ),
     ),
     "SeriesEntry.seeded_from": HelpEntry(

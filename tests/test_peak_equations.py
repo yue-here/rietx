@@ -1022,7 +1022,13 @@ def test_a_table_survives_save_and_load_and_moves_the_refit_key(tmp_path):
     rx.save_instrument_profile(ins, path)
     back = rx.load_instrument_profile(path)
     assert back.tables == ins.tables
-    assert back.peak_equations == ins.peak_equations
+    # the loader fixes every calibrated term, the coefficients included
+    # (WP-2341, WP-2365), so they come back set False and otherwise equal
+    frozen = [e.model_copy(deep=True) for e in ins.peak_equations]
+    for e in frozen:
+        for c in e.coefficients.values():
+            c.vary = False
+    assert back.peak_equations == frozen
     phase = brucite()
     data = rx.PatternData(two_theta=TT[:200].tolist(), intensity=[1.0] * 200)
     keys = []

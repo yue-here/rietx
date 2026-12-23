@@ -67,6 +67,11 @@ def _codes(recipe: Recipe) -> set[str]:
     return {d.code for d in recipe.diagnostics}
 
 
+def _freed(recipe: Recipe) -> set[str]:
+    """The paths the recipe's plan frees: its flags, now carried by the plan."""
+    return {p for stage in recipe.plan.stages for p in stage.turn_on}
+
+
 # --- both fixtures parse ----------------------------------------------------
 
 
@@ -78,8 +83,9 @@ def test_lab6_parses_into_the_declared_model(lab6):
     (phase,) = lab6.structure.phases
     assert phase.space_group == "P m -3 m"
     assert phase.cell.a.value == pytest.approx(4.15682)
-    assert not phase.cell.a.vary          # an SRM cell, held by the recipe
-    assert phase.scale.vary
+    # the recipe's flags are its plan; the model is left to it (WP-2341)
+    assert "phases.0.cell.a" not in _freed(lab6)   # an SRM cell, held by the recipe
+    assert "phases.0.scale" in _freed(lab6)
     assert [a.species for a in phase.atoms] == ["B", "La"]
 
 
@@ -88,9 +94,10 @@ def test_drx_parses_two_phases_with_the_flagged_cells_free(drx):
     cubic, mono = drx.structure.phases
     assert cubic.space_group == "F m -3 m"
     assert mono.space_group == "C2/m"
-    assert cubic.cell.a.vary
-    assert mono.cell.beta.vary
-    assert not mono.cell.alpha.vary       # symmetry-fixed, flagged false
+    freed = _freed(drx)
+    assert "phases.0.cell.a" in freed
+    assert "phases.1.cell.beta" in freed
+    assert "phases.1.cell.alpha" not in freed   # symmetry-fixed, flagged false
     assert mono.cell.beta.value == pytest.approx(109.96)
 
 
@@ -208,7 +215,8 @@ def test_an_interior_eta_frees_both_halves(drx_doc):
     total = SIZE_COEF_DEG * lam / math.pi
     assert phase.lor_size.value == pytest.approx(0.25 * total)
     assert phase.gauss_size.value == pytest.approx((0.75 * total) ** 2)
-    assert phase.lor_size.vary and phase.gauss_size.vary
+    freed = _freed(recipe)
+    assert "phases.0.lor_size" in freed and "phases.0.gauss_size" in freed
     assert "RECIPE_FLAG_TRANSLATED" in _codes(recipe)
 
 
@@ -216,9 +224,10 @@ def test_an_off_state_half_is_held_and_said(drx):
     """LG_eta = 1: the Gaussian half starts at 0, and freed there it splits the
     width in a way the data does not resolve (``io.recipe._split``), so it is
     held and the hold is said."""
-    for phase in drx.structure.phases:
-        assert phase.lor_size.vary
-        assert not phase.gauss_size.vary
+    freed = _freed(drx)
+    for i in range(len(drx.structure.phases)):
+        assert f"phases.{i}.lor_size" in freed
+        assert f"phases.{i}.gauss_size" not in freed
     dropped = [d for d in drx.diagnostics if d.code == "RECIPE_FLAG_DROPPED"]
     assert len(dropped) == 4          # size and strain, both phases
     assert all("off state" in d.message for d in dropped)
@@ -230,6 +239,80 @@ def test_the_sh_l_split_is_declared_not_measured(lab6, lab6_doc):
     assert g.axial_sl.value == pytest.approx(shl / 2.0)
     assert g.axial_hl.value == pytest.approx(shl / 2.0)
     assert "RECIPE_CONVENTION_ASSUMED" in _codes(lab6)
+    # unflagged in the fixture, so neither ratio is freed and the plan has none
+    assert not g.axial_sl.vary and not g.axial_hl.vary
+    note = next(d for d in lab6.diagnostics
+                if d.code == "RECIPE_CONVENTION_ASSUMED")
+    assert "held" not in note.message
+
+
+def test_a_flagged_sh_l_frees_s_l_alone(lab6_doc):
+    """GSAS-II refines one SH/L; the FCJ profile is symmetric under
+    S/L <-> H/L, so freeing both would let the fit report either assignment
+    (WP-2012).  The flag frees S/L and holds H/L at its half, as the lab
+    presets do, and the convention note says so."""
+    doc = _edit(lab6_doc)
+    shl = doc["payload"]["instrument"]["initialization"][0]["SH/L"][1]
+    corrections = doc["payload"]["instrument"]["parameterization"][
+        "corrections"]
+    corrections["axial_divergence"] = [None, True, None, None]
+    recipe = read_recipe(doc)
+    g = recipe.instrument.geometry
+    assert g.axial_sl.value == pytest.approx(shl / 2.0)
+    assert g.axial_hl.value == pytest.approx(shl / 2.0)
+    freed = _freed(recipe)
+    assert "instrument.geometry.axial_sl" in freed
+    assert "instrument.geometry.axial_hl" not in freed
+    note = next(d for d in recipe.diagnostics
+                if d.code == "RECIPE_CONVENTION_ASSUMED")
+    assert "only axial_sl is freed" in note.message
+    assert f"held at {shl / 2.0:g}" in note.message
+
+
+def test_an_sh_l_stated_only_on_the_entry_is_reported(lab6_doc):
+    """The split is reported wherever it is made: an ``axial_divergence``
+    entry carrying its own value, with Iparm's SH/L at zero, is split the
+    same way and must say so (WP-2012 review)."""
+    doc = _edit(lab6_doc)
+    doc["payload"]["instrument"]["initialization"][0]["SH/L"][1] = 0.0
+    doc["payload"]["instrument"]["parameterization"]["corrections"][
+        "axial_divergence"] = [0.002, False, None, None]
+    recipe = read_recipe(doc)
+    g = recipe.instrument.geometry
+    assert g.axial_sl.value == g.axial_hl.value == pytest.approx(0.001)
+    assert "RECIPE_CONVENTION_ASSUMED" in _codes(recipe)
+
+
+def test_a_flagged_sh_l_reports_its_bounds_once(lab6_doc):
+    """H/L copies S/L's bounds without a second ``_apply``, so the entry's
+    min/max is honoured once and reported once."""
+    doc = _edit(lab6_doc)
+    doc["payload"]["instrument"]["parameterization"]["corrections"][
+        "axial_divergence"] = [None, True, 0.0, 0.01]
+    recipe = read_recipe(doc)
+    g = recipe.instrument.geometry
+    freed = _freed(recipe)
+    assert "instrument.geometry.axial_sl" in freed
+    assert "instrument.geometry.axial_hl" not in freed
+    assert g.axial_hl.max == g.axial_sl.max == pytest.approx(0.005)
+    bound_notes = [d for d in recipe.diagnostics
+                   if d.code == "RECIPE_BOUND_HONOURED"
+                   and "axial_divergence" in d.where[0]]
+    assert len(bound_notes) == 1
+
+
+def test_a_flag_with_no_sh_l_claims_no_split(lab6_doc):
+    """A flag beside no stated SH/L starts both ratios at zero, and the note
+    does not invent an ``SH/L = 0`` the recipe never wrote."""
+    doc = _edit(lab6_doc)
+    doc["payload"]["instrument"]["initialization"][0]["SH/L"][1] = 0.0
+    doc["payload"]["instrument"]["parameterization"]["corrections"][
+        "axial_divergence"] = [None, True, None, None]
+    recipe = read_recipe(doc)
+    note = next(d for d in recipe.diagnostics
+                if d.code == "RECIPE_CONVENTION_ASSUMED")
+    assert "SH/L = 0 " not in note.message
+    assert "only axial_sl is freed" in note.message
 
 
 def test_this_pattern_cannot_distinguish_the_sh_l_split(lab6):
@@ -479,6 +562,7 @@ def test_dispersion_is_declined_off_the_table_and_said(lab6):
     (d,) = [x for x in lab6.diagnostics
             if x.code == "RECIPE_DISPERSION_DECLINED"]
     assert "74.4" in d.message                        # E = 74.465 keV
+    assert "dispersion = None" not in d.message      # already taken: not advised
 
 
 def test_dispersion_stays_on_inside_the_table(lab6_doc):
@@ -550,7 +634,9 @@ def test_the_background_carries_its_count_its_flag_and_its_curve(lab6, lab6_doc)
     cheb = lab6_doc["payload"]["background"]["chebyshev"]
     coefficients = lab6.instrument.background.coefficients
     assert len(coefficients) == cheb["num_coefficients"]
-    assert all(c.vary is cheb["refine_flag"] for c in coefficients)
+    freed = _freed(lab6)
+    assert all((f"instrument.background.c{n}" in freed) is cheb["refine_flag"]
+               for n in range(len(coefficients)))
     assert any(c.value != 0.0 for c in coefficients)
     assert "RECIPE_BACKGROUND_RESEEDED" not in _codes(lab6)
 

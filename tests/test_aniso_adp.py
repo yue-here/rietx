@@ -227,7 +227,7 @@ def test_anisotropy_actually_changes_the_pattern():
 
 def make_aniso_rutile(u_ti=(0.006, 0.006, 0.005, 0.001, 0.0, 0.0),
                       u_o=(0.009, 0.009, 0.007, -0.003, 0.0, 0.0),
-                      *, vary: bool = False) -> Structure:
+                      *, vary: bool | None = None) -> Structure:
     structure = make_rutile()
     structure.phases[0].atoms[0].aniso = AnisoU.from_values(u_ti, vary=vary)
     structure.phases[0].atoms[1].aniso = AnisoU.from_values(u_o, vary=vary)
