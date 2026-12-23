@@ -134,6 +134,14 @@ No flag, threshold or automatic action. The inventory walk is a test.
   which is false until the server answers a run's request (14 to 84 ms here). A click in that
   interval would move the run's start. If one can be made to land there, counting the request on
   its way as `busy` closes all of them at once.
+- **An edit made while an Apply is on its way is dropped (2026-12-23, read in the code, not tried).**
+  Each panel empties its pending edits when its request lands, and an edit made after the request
+  went is emptied with them: `next/Params.svelte:clearPending`, `next/Interactive.svelte:apply`,
+  `next/Plan.svelte:put`, and `lib/sync.ts` on `applied`. The edit leaves the screen without a
+  word. A Refine pressed on it now waits for the Apply and then fits without it, where the press
+  used to be dropped. Params also echoes such an edit to the Console as if it had run. A panel that
+  notes what it sent, and drops only what still equals that, closes it. The Text tab needs a call
+  first, since it merges nothing (WP-1013).
 - **Where the browser tests run, proposed 2026-12-23 and not built.** No CI job installs a
   browser, so all 27 files skip there. The proposal and its cost are in the handover entry of
   2026-12-23. The maintainer's word starts it.

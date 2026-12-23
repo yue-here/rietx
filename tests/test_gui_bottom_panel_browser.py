@@ -245,12 +245,13 @@ def _ink(page, row: str, scale: int = 2) -> tuple[list, list]:
 
 def _lined_up(page, row: str, where: str) -> list:
     """The rule of `gui/STYLE.md` § Type: the words of a row share one baseline,
-    and an icon beside them is centred on their capitals."""
+    and an icon beside them is centred on their capitals.  An icon's offset is read to
+    the quarter pixel, the step a picture gives the words' middle at this scale."""
     texts, icons = _ink(page, row)
     feet = [foot for _, _, foot in texts]
     assert max(feet) - min(feet) <= 0.5, (where, texts)
     middle = np.median([(top + foot) / 2 for _, top, foot in texts])
-    assert all(abs((a + b) / 2 - middle) <= 0.75 for a, b in icons), (where, middle, icons)
+    assert all(round(4 * abs((a + b) / 2 - middle)) <= 3 for a, b in icons), (where, middle, icons)
     return texts
 
 

@@ -1463,8 +1463,8 @@
   async function applyPending(): Promise<boolean> {
     // a second Apply or ⌘⏎ while one is in flight would find each panel
     // mid-apply, read that as a refusal and pull its tab forward. It waits, then
-    // applies what was edited since: the buttons are lit by such an edit, so a
-    // press dropped there did nothing and said nothing (WP-2378)
+    // applies what is still pending: a press dropped there did nothing and said
+    // nothing (WP-2378)
     while (applying) if (!(await applyRun)) return false;
     if (!touched) return true;
     if (busy || invalid) return false;
@@ -1550,6 +1550,7 @@
   async function runStage(stage: any, echo: string) {
     if (refining || busy || noPhases || invalid || !project) return;
     refining = true;
+    const path = project.path;
     try {
       if (!(await applyText())) return;
       if (pendingTouched + sliderTouched) {
@@ -1564,6 +1565,7 @@
           return;
         }
       }
+      if (awaited || project?.path !== path) return; // as in `refine`
       await startRun({ kind: "stage", stage }, echo, stageScript(stage));
     } catch (error) {
       say("refusal", `refused: ${(error as Error).message}`);
@@ -1579,8 +1581,13 @@
   async function refine(choice?: RefineChoice) {
     if (refining || busy || noPhases || invalid || !project) return;
     refining = true;
+    const path = project.path;
     try {
-      if (touched && !(await applyPending())) return;
+      if (touched) {
+        if (!(await applyPending())) return;
+        // another project was asked for during that wait: the fit would run on it
+        if (awaited || project?.path !== path) return;
+      }
       if ((choice ?? refineMode) === "staged") {
         await startRun({ kind: "fit" }, "p.fit()");
       } else {
