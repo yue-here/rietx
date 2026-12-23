@@ -94,6 +94,7 @@ from .model.forward import (
     off_data_positions_of,
     orbit_split_of,
     pawley_layout_at,
+    peak_reach,
     recorded_window_tol,
     rewindow,
     window_loss,
@@ -8481,12 +8482,14 @@ class Refinement:
 
             if model.pawley is not None:
                 diagnostics.extend(_pawley_unresolved_diagnostics(model, self.structure))
-                diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
+                diagnostics.extend(_pawley_off_data_diagnostics(
+                    model, self.structure, table.decode(outcome.theta)))
             elif mode == "lebail":
                 # the solved model's set, which the off-data step ran on: the
                 # fresh compile carries the intensities by hkl at the fitted
                 # cell, where a reflection may have crossed the range end
-                diagnostics.extend(_lebail_off_data_diagnostics(solved, self.structure))
+                diagnostics.extend(_lebail_off_data_diagnostics(
+                    solved, self.structure, table.decode(outcome.theta)))
             diagnostics.extend(_constraint_diagnostics(plan.run_stages()[-1].name,
                                                        outcome))
             diagnostics.extend(_strain_face_diagnostics(plan.run_stages()[-1].name,
@@ -9189,9 +9192,11 @@ class Refinement:
                                                        answer=True))
             if model.pawley is not None:
                 diagnostics.extend(_pawley_unresolved_diagnostics(model, self.structure))
-                diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
+                diagnostics.extend(_pawley_off_data_diagnostics(
+                    model, self.structure, table.decode(outcome.theta)))
             elif mode == "lebail":
-                diagnostics.extend(_lebail_off_data_diagnostics(model, self.structure))
+                diagnostics.extend(_lebail_off_data_diagnostics(
+                    model, self.structure, table.decode(outcome.theta)))
             diagnostics.extend(_constraint_diagnostics(stage.name, outcome))
             diagnostics.extend(_strain_face_diagnostics(stage.name, outcome, table))
             diagnostics.extend(_degenerate_cell_diagnostics(
@@ -14144,72 +14149,133 @@ def _value_pm_esd(value: float, esd: float) -> str:
     return f"{value:.{places}f} ± {esd:.{places}f}"
 
 
-def _pawley_off_data_diagnostics(model: CompiledModel,
-                                 structure: Structure) -> list[Diagnostic]:
-    """Name, per phase, the reflections whose intensity came from the ridge.
+def _pawley_off_data_diagnostics(model: CompiledModel, structure: Structure,
+                                 values: dict[str, float]) -> list[Diagnostic]:
+    """Name, per phase, the Pawley reflections centred off the data.
 
     A reflection with no emission line centred on the fitted data is kept in
     the list (so a stage can move it onto the data) and ridged toward zero
-    (:meth:`CompiledModel.build_pawley_restraint`, WP-1459).  Its reported
-    intensity is then the ridge's answer, not the data's, and nothing in the
-    value or its esd says so — the overlap rows' precedent
-    (:func:`_pawley_unresolved_diagnostics`) is to name what the restraint set.
+    (:meth:`CompiledModel.build_pawley_restraint`, WP-1459).  Its tail is
+    drawn, and its place is the stage's (:class:`~rietx.model.forward.
+    OffDataPositions`), so it gives the cell nothing (WP-2228).  A
+    lattice-merged column is one entry, its members joined (WP-2315).
     """
     pb = model.pawley
     if pb is None or not pb.off_data:
         return []
-    by_phase: dict[int, list[str]] = {}
-    n_refl: dict[int, int] = {}
+    peaks: dict[int, list[tuple[str, int, int]]] = {}
     for gi in pb.off_data:
         members = pb.column_members(gi)
-        ip = members[0][0]
-        by_phase.setdefault(ip, []).append(_pawley_label(pb, model, structure, gi))
-        # a lattice-merged column is several reflections (WP-2315)
-        n_refl[ip] = n_refl.get(ip, 0) + len(members)
-    return [Diagnostic(
-        level="info", code="PAWLEY_OFF_DATA_RIDGED", where=labels,
-        message=(f"{n_refl[ip]} reflection(s) of {structure.phases[ip].name} have "
-                 f"no emission line centred on the fitted data, so their "
-                 f"intensities come from the restraint."),
-        suggestion="Do not export or use these intensities. Widen the fitted "
-                   "range if you need them.",
-    ) for ip, labels in by_phase.items()]
+        peaks.setdefault(members[0][0], []).append(
+            (_pawley_label(pb, model, structure, gi), members[0][1], len(members)))
+    return _off_data_diagnostics("PAWLEY_OFF_DATA_RIDGED", model, structure,
+                                 values, peaks)
 
 
-def _lebail_off_data_diagnostics(model: CompiledModel,
-                                 structure: Structure) -> list[Diagnostic]:
-    """Name, per phase, the Le Bail intensities that came from the ridge.
+def _lebail_off_data_diagnostics(model: CompiledModel, structure: Structure,
+                                 values: dict[str, float]) -> list[Diagnostic]:
+    """Name, per phase, the Le Bail reflections centred off the data.
 
-    The Le Bail twin of :func:`_pawley_off_data_diagnostics` (WP-2228).  A
-    reflection with no emission line centred on the fitted data meets the
-    data through a tail at most, and the partition does not own its
-    intensity: it is a least-squares fit of that tail with Pawley's off-data
-    ridge (``model.forward._off_data_step``), and zero where no tail reaches
-    the data.  On issue #440's ramp at pattern 2 that fit put (5 -2 4) at 29,
-    where the partition had put 122, and a tail trades against the
-    background, so the value is not a measurement and nothing in it says so.
+    The Le Bail twin of :func:`_pawley_off_data_diagnostics` (WP-2228).  The
+    partition does not own such an intensity: it is a least-squares fit of the
+    tail with Pawley's off-data ridge (``model.forward._off_data_step``), and
+    zero where no tail reaches the data.  A tail trades against the
+    background, so the value is not a measurement.
     """
     off = model._lebail_off_data()
     if off is None:
         return []
-    out, at = [], 0
+    peaks: dict[int, list[tuple[str, int, int]]] = {}
+    at = 0
     for ip, cp in enumerate(model.phases):
         n = len(cp.reflections)
-        ks = np.flatnonzero(off[at:at + n])
+        for k in np.flatnonzero(off[at:at + n]):
+            peaks.setdefault(ip, []).append(
+                (f"{structure.phases[ip].name} "
+                 f"{reflection_label(cp.reflections.hklm[k])}", int(k), 1))
         at += n
-        if not ks.size:
-            continue
+    return _off_data_diagnostics("LEBAIL_OFF_DATA_RIDGED", model, structure,
+                                 values, peaks)
+
+
+#: how many peaks an off-data message names in words; ``where`` names them all
+_OFF_DATA_NAMED = 3
+
+
+def _off_data_diagnostics(code: str, model: CompiledModel, structure: Structure,
+                          values: dict[str, float],
+                          peaks: dict[int, list[tuple[str, int, int]]]
+                          ) -> list[Diagnostic]:
+    """One info per phase: which peaks are centred past which end, and where
+    the range could end to leave their tails out (WP-2228).
+
+    ``peaks`` holds, per phase, ``(label, row, reflections)``.  The maintainer,
+    2026-12-23: "the real judgment should be whether to use the data at all or
+    to cut it."  That judgment is the caller's, so the message gives both
+    numbers it needs, where the peak is centred and where its tail
+    stops (:func:`~rietx.model.forward.peak_reach`, the half-width holding
+    98 % of the area), and recommends neither.  The angle leaves out the peaks
+    this message names.  A new end can fall just short of another peak, which
+    the next fit then names.
+    """
+    reach = peak_reach(model, values)
+    lo, hi = float(model.tt_min), float(model.tt_max)
+    out = []
+    for ip, entries in peaks.items():
         name = structure.phases[ip].name
+        drawn, half = reach[ip]
+        message, suggestion = [], []
+        for above in (True, False):
+            tails, far, cuts = [], 0, []
+            for label, k, n_refl in entries:
+                # the line nearest the data speaks for the reflection
+                ok = np.isfinite(drawn[:, k]) & np.isfinite(half[:, k])
+                pos = drawn[ok, k]
+                if not pos.size or (pos.min() > hi) != above:
+                    continue
+                edge = (float((pos - half[ok, k]).min()) if above
+                        else float((pos + half[ok, k]).max()))
+                if (edge < hi) if above else (edge > lo):
+                    centre = float(pos.min() if above else pos.max())
+                    tails.append((abs(centre - (hi if above else lo)),
+                                  label.removeprefix(f"{name} "), centre))
+                    cuts.append(edge)
+                else:
+                    far += n_refl
+            end = (f"past the end of the fitted data at {hi:.2f}°" if above
+                   else f"below the start of the fitted data at {lo:.2f}°")
+            if tails:
+                tails.sort()
+                shown = [f"{hkl} at {c:.2f}°" for _, hkl, c in tails[:_OFF_DATA_NAMED]]
+                if len(tails) > _OFF_DATA_NAMED:
+                    shown.append(f"{len(tails) - _OFF_DATA_NAMED} more")
+                shown = " and ".join([", ".join(shown[:-1]), shown[-1]]
+                                     if len(shown) > 1 else shown)
+                one = len(tails) == 1
+                message.append(
+                    f"{name} {shown} {'is' if one else 'are'} centred {end}. "
+                    + ("Its tail was drawn and not used for the cell, and its "
+                       "intensity is not a measurement." if one else
+                       "Their tails were drawn and not used for the cell, and "
+                       "their intensities are not measurements."))
+                # rounded away from the peak, so the printed end leaves it out
+                cut = (math.floor(100.0 * min(cuts)) if above
+                       else math.ceil(100.0 * max(cuts))) / 100.0
+                them = "it" if one else "them"
+                choice = f"Widen the fitted range to measure {them}"
+                if lo < cut < hi:
+                    choice += (f", or {'end' if above else 'start'} it at "
+                               f"{cut:.2f}° to leave {them} out")
+                suggestion.append(choice + ".")
+            if far:
+                message.append(
+                    f"{far} reflection(s) of {name} are centred {end}, further "
+                    "than their tails reach, so the restraint sets their "
+                    "intensities.")
+        suggestion.append("Do not export or use the named intensities.")
         out.append(Diagnostic(
-            level="info", code="LEBAIL_OFF_DATA_RIDGED",
-            where=[f"{name} {reflection_label(cp.reflections.hklm[k])}" for k in ks],
-            message=(f"{ks.size} reflection(s) of {name} have no emission line "
-                     f"centred on the fitted data. Their intensities are fitted "
-                     f"to their tails alone, or set to zero where no tail reaches "
-                     f"the data, and are not measurements."),
-            suggestion="Do not export or use these intensities. Widen the fitted "
-                       "range if you need them.",
-        ))
+            level="info", code=code, where=[label for label, _k, _n in entries],
+            message=" ".join(message), suggestion=" ".join(suggestion)))
     return out
 
 

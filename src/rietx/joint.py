@@ -3953,7 +3953,7 @@ class JointRefinement:
                 # this pattern's intensity block, its overlap groups and its
                 # ridge (WP-2104): the single fit's two findings, per pattern
                 diags.extend(_pawley_unresolved_diagnostics(model, struct))
-                diags.extend(_pawley_off_data_diagnostics(model, struct))
+                diags.extend(_pawley_off_data_diagnostics(model, struct, values))
             # specimen absorption, per pattern — each may sit at its own
             # wavelength and geometry, hence its own µR/µt.  Only the failure
             # modes are surfaced here; the applied value lives on

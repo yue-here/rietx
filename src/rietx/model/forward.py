@@ -7989,6 +7989,23 @@ def window_sizing(model: CompiledModel, values: dict[str, float],
     return out
 
 
+def peak_reach(model: CompiledModel, values: dict[str, float]
+               ) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Per phase, where each peak is drawn and how far it reaches, °2θ, both
+    (lines, reflections).
+
+    The reach is :func:`window_sizing`'s half-width at the declared stages'
+    fraction (``WINDOW_AREA_TOL``, 98 % of the area inside) with no movement
+    slack: the peak's own extent, whatever window its stage drew it on.
+    """
+    bare = replace(model, window_area_tol=WINDOW_AREA_TOL, window_slack_deg=0.0,
+                   phases=[replace(cp, window_slack_shape=None, scalar_cache={})
+                           for cp in model.phases])
+    return [(np.asarray([pos for pos, *_ in bare.phase_peaks(ip, values)],
+                        dtype=np.float64), halves)
+            for ip, (_win, _nodes, halves) in enumerate(window_sizing(bare, values))]
+
+
 def rewindow(model: CompiledModel, values: dict[str, float]) -> CompiledModel:
     """``model`` with its windows and FCJ node counts sized at ``values``
     (:func:`window_sizing`).

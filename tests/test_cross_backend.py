@@ -1868,6 +1868,45 @@ def _state_pawley_penalty():
     return model, table, {}
 
 
+def _state_off_data(mode: str):
+    """WP-2228: a line centred past each end of the range, both tails on it.
+    Its place is the stage's, so the columns that place a peak (cell, zero
+    shift, the two flat-plate offsets, a ``shift`` equation of the instrument
+    and one of the phase) say nothing there, on two emission lines."""
+    from rietx.schemas.peak_equation import PeakEquation
+    from tests.test_off_data_peaks import HI, LO, _lab6_on_a_flat_plate
+
+    structure, ins = _lab6_on_a_flat_plate()
+    ins.source.dispersion = None
+    structure.phases[0].lor_size.value = 0.05
+    for owner, name in ((ins, "q"), (structure.phases[0], "r")):
+        owner.peak_equations = [PeakEquation(
+            target="shift", expression=f"{name}*cos(theta)",
+            coefficients={name: Parameter(value=0.004)})]
+    grid = np.arange(LO, HI, 0.02)
+    pattern = PatternData(two_theta=grid.tolist(),
+                          intensity=(50.0 + 0.0 * grid).tolist())
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for path in ("phases.0.cell.a", "phases.0.lor_size", "phases.0.peak_equations.0.r",
+                 "instrument.peak_equations.0.q", "instrument.zero_shift",
+                 "instrument.geometry.sample_displacement",
+                 "instrument.geometry.sample_transparency", "instrument.profile.w",
+                 "instrument.background.c0"):
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, ins, pattern, mode=mode,
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    cp = model.phases[0]
+    held = cp.off_data_positions
+    assert held is not None and held.rows.sum() == 3
+    # intensities by hand, so the held tails carry a good part of the pattern
+    cp.hkl_intensity = np.linspace(500.0, 900.0, len(cp.reflections))
+    if mode == "pawley":
+        model.build_pawley_restraint()
+    return model, table, {}
+
+
 def _state_pawley_mixed():
     """WP-2321: a Pawley phase beside a Rietveld phase.  The block owns the
     Pawley phase's columns alone (the Rietveld phase's slices are empty), the
@@ -1906,6 +1945,8 @@ def _state_pawley_mixed():
 CONFIGS = {"families": _state_families,
            "manual_background": _state_manual_background,
            "pawley_merged": _state_pawley_merged,
+           "off_data_lebail": lambda: _state_off_data("lebail"),
+           "off_data_pawley": lambda: _state_off_data("pawley"),
            "pawley_mixed": _state_pawley_mixed,
            "pawley_penalty": _state_pawley_penalty,
            "peak_equations": _state_peak_equations,
@@ -2011,6 +2052,8 @@ CONFIG_PARAMS = [
     _config("toy_lebail"),
     _config("toy_pawley"),
     _config("pawley_merged"),
+    _config("off_data_lebail"),
+    _config("off_data_pawley"),
     _config("pawley_mixed"),
     _config("pawley_penalty"),
     _config("toy_rich"),
