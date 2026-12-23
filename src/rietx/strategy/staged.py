@@ -14,8 +14,9 @@ from __future__ import annotations
 import dataclasses
 import fnmatch
 import functools
+import math
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -267,13 +268,17 @@ class Stage:
 #: default is above its floor, so it starts where it is (issue #499).
 #:
 #: The one 0.3 starts both models' strength, and the two are recorded apart
-#: (WP-2002, the sixth round's Q3, ruled (c)).  Suortti's start does not change
-#: the answer (``tests/test_seed_invariance.py``, five patterns, three families).
-#: Pitschke's does: from c = 0 CPD zincite lands in the model's turned-over
-#: regime, which ``ROUGHNESS_OUTSIDE_REGIME`` flags, and from 0.3 it reaches the
-#: switched-off branch inside the valid range.  No program supplies a Pitschke
-#: start, so 0.3 stays, at tier 3.  A per-model value would need a per-path seed
-#: or a second stage, and an inert stage re-solves everything already freed.
+#: (WP-2002, the sixth round's Q3, ruled (c)).  Neither model's answer depends
+#: on whether its strength starts at 0.3 or at 0 (``tests/test_seed_invariance.py``,
+#: five patterns, three families).  Pitschke's did until WP-2412: at c = 0 the
+#: column of ``tau`` is exactly zero and rounding moved it, to its 0.3 bound on
+#: CPD corundum.  The ruling's own measurement had CPD zincite land in the
+#: model's turned-over regime, which ``ROUGHNESS_OUTSIDE_REGIME`` flags; no run
+#: since has reproduced it.  Of the starts measured since, only ``tau`` at 0.3
+#: reaches either.  No program
+#: supplies a Pitschke start, so 0.3 stays, at tier 3.  A per-model value would
+#: need a per-path seed or a second stage, and an inert stage re-solves
+#: everything already freed.
 ROUGHNESS_SEED = 0.3
 _ROUGHNESS_STAGE = (
     Stage("roughness", ["instrument.geometry.surface_roughness.*"],
@@ -1143,8 +1148,17 @@ def resolve_plan(plan: "RefinementPlan | PlanSpec | str", mode: Mode,
     """
     if isinstance(plan, PlanSpec):
         return plan.to_plan()
-    if not isinstance(plan, str):
+    if isinstance(plan, RefinementPlan):
         return plan
+    if not isinstance(plan, str):
+        # refused here, before any work, for every caller at once (WP-2335,
+        # carried by WP-2341): ``fit(plan=None)`` reached the first stage loop
+        # as an AttributeError naming ``.stages``, which says nothing of the fix
+        raise TypeError(
+            f"plan={plan!r} is not a plan; plan takes a preset name "
+            f"({', '.join(repr(n) for n in sorted(PLAN_PRESETS))}), a "
+            "RefinementPlan or a PlanSpec. To run one stage of your own "
+            "without a plan, call ref.run_stage(data, rx.Stage('mine', [...])).")
     name = _MODE_SUBSTITUTES.get((plan, mode), plan)
     try:
         built = PLAN_PRESETS[name]()
@@ -1353,6 +1367,236 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "measurement."),
     ),
 }
+
+
+@dataclass(frozen=True)
+class ParameterFamily:
+    """One family of parameters and where the presets free it.
+
+    ``globs`` are :data:`rietx.help.PARAMETER_HELP` keys, so a family says
+    nothing about a name that the help entries do not already define, and
+    ``tests/test_params_surface.py`` holds the families to a partition of those
+    keys.  ``place`` is the family's rank in the order every preset frees its
+    families in, counted from 1.  McCusker, Von Dreele, Cox, Louër & Scardi
+    (1999, J. Appl. Cryst. 32, 36-50, §§ 5 and 7) give the outline: scale, then
+    cell and 2θ correction together, peak width, asymmetry, positions, thermal
+    parameters.  The finer steps are rietx's.  Two families share a place where
+    no preset frees both.  No preset frees both the axial terms and the sample
+    broadening either, and that order (6 before 7) is rietx's too, against the
+    paper's width before asymmetry.  ``None`` means no
+    preset frees the family in a staged order, so it has no established place.
+
+    ``joins`` is where :func:`plan_from_flags` frees such a family when a caller
+    flags it: the place of the families it acts beside (a capillary offset moves
+    peaks, so it joins the zero shift).  ``None`` there puts it after every
+    placed family.  It is rietx's own grouping and no source states it.
+    """
+
+    name: str
+    globs: tuple[str, ...]
+    place: int | None
+    source: str
+    joins: float | None = None
+
+
+_PRESETS = "the presets' stage order"
+_UNPLACED = "freed by no preset"
+
+#: The order the presets free each parameter family in (WP-2341 task A6).  A
+#: fit with no plan named frees the flagged rows in it (:func:`plan_from_flags`).
+#: Under a plan the caller named it is advice only (ruled 2026-12-07): a row set
+#: to refine that such a plan never frees is refused, never slotted into a stage.
+PARAMETER_FAMILY_ORDER: tuple[ParameterFamily, ...] = (
+    ParameterFamily("scale and background",
+                    ("phases.*.scale", "instrument.background.c*",
+                     "instrument.background.h*",
+                     "instrument.background.scale", "instrument.background.air"),
+                    1, _PRESETS),
+    ParameterFamily("zero shift and specimen displacement",
+                    ("instrument.zero_shift",
+                     "instrument.geometry.sample_displacement"),
+                    2, _PRESETS),
+    ParameterFamily("lattice parameters",
+                    ("phases.*.cell.a", "phases.*.cell.b", "phases.*.cell.c",
+                     "phases.*.cell.alpha", "phases.*.cell.beta",
+                     "phases.*.cell.gamma"),
+                    3, _PRESETS),
+    ParameterFamily("Caglioti W", ("instrument.profile.w",), 4, _PRESETS),
+    ParameterFamily("peak width and shape",
+                    ("instrument.profile.u", "instrument.profile.v",
+                     "instrument.profile.x", "instrument.profile.y"),
+                    5, _PRESETS),
+    ParameterFamily("emission-line weights and axial divergence",
+                    ("instrument.source.lines.*.weight", "instrument.geometry.axial_sl"),
+                    6, _PRESETS),
+    ParameterFamily("additive non-Bragg components",
+                    ("instrument.extra_components.*.position",
+                     "instrument.extra_components.*.height",
+                     "instrument.extra_components.*.fwhm",
+                     "instrument.extra_components.*.center",
+                     "instrument.extra_components.*.area",
+                     "instrument.extra_components.*.eta"),
+                    6, _PRESETS),
+    ParameterFamily("sample broadening",
+                    ("phases.*.lor_size", "phases.*.lor_strain",
+                     "phases.*.gauss_size", "phases.*.gauss_strain",
+                     "phases.*.microstrain.s*", "phases.*.microstrain.dof.*"),
+                    7, _PRESETS),
+    ParameterFamily("atomic coordinates",
+                    ("phases.*.atoms.*.x", "phases.*.atoms.*.y", "phases.*.atoms.*.z",
+                     "phases.*.atoms.*.dof.*",
+                     "phases.*.distortion_modes.modes.*.amplitude"),
+                    8, _PRESETS),
+    ParameterFamily("displacement parameters",
+                    ("phases.*.atoms.*.biso", "phases.*.atoms.*.u11",
+                     "phases.*.atoms.*.u22", "phases.*.atoms.*.u33",
+                     "phases.*.atoms.*.u12", "phases.*.atoms.*.u13",
+                     "phases.*.atoms.*.u23", "phases.*.atoms.*.adp.*"),
+                    9, _PRESETS),
+    ParameterFamily("preferred orientation and texture",
+                    ("phases.*.preferred_orientation.r", "phases.*.texture.*"),
+                    10, _PRESETS),
+    ParameterFamily("extinction", ("phases.*.extinction",), 11, _PRESETS),
+    ParameterFamily("surface roughness",
+                    ("instrument.geometry.surface_roughness.a",
+                     "instrument.geometry.surface_roughness.b",
+                     "instrument.geometry.surface_roughness.c",
+                     "instrument.geometry.surface_roughness.tau"),
+                    12, _PRESETS),
+    ParameterFamily("magnetic moments",
+                    ("phases.*.atoms.*.moment.crystalaxis_*",
+                     "phases.*.atoms.*.moment.dof*"),
+                    None, "the two magnetic presets free them in orders of their own",
+                    joins=1.5),
+    ParameterFamily("magnetic broadening",
+                    ("phases.*.magnetic_lor_size", "phases.*.magnetic_lor_strain"),
+                    None, "the `magnetic_width` preset frees them after the moments",
+                    joins=7),
+    ParameterFamily("site occupancy", ("phases.*.atoms.*.occ",), None, _UNPLACED),
+    ParameterFamily("wavelength", ("instrument.source.lines.*.wavelength",),
+                    None, _UNPLACED, joins=3),
+    ParameterFamily("polarisation", ("instrument.polarization",), None, _UNPLACED),
+    ParameterFamily("other peak-position corrections",
+                    ("instrument.geometry.sample_transparency",
+                     "instrument.geometry.capillary_offset_along_beam",
+                     "instrument.geometry.capillary_offset_across_beam"),
+                    None, _UNPLACED, joins=2),
+    ParameterFamily("axial divergence, second term", ("instrument.geometry.axial_hl",),
+                    None, _UNPLACED, joins=6),
+    ParameterFamily("monochromator box",
+                    ("instrument.profile.box_a", "instrument.profile.box_b"),
+                    None, _UNPLACED, joins=5),
+    ParameterFamily("time-of-flight calibration",
+                    ("instrument.source.difc", "instrument.source.difa",
+                     "instrument.source.tzero", "instrument.source.difb"),
+                    None, _UNPLACED, joins=2),
+    ParameterFamily("time-of-flight peak profile",
+                    ("instrument.source.profile_tof.alpha0",
+                     "instrument.source.profile_tof.alpha1",
+                     "instrument.source.profile_tof.beta0",
+                     "instrument.source.profile_tof.beta1",
+                     "instrument.source.profile_tof.sig0",
+                     "instrument.source.profile_tof.sig1",
+                     "instrument.source.profile_tof.sig2",
+                     "instrument.source.profile_tof.gam0",
+                     "instrument.source.profile_tof.gam1",
+                     "instrument.source.profile_tof.gam2"),
+                    None, _UNPLACED, joins=5),
+    ParameterFamily("incident spectrum", ("instrument.source.incident_spectrum.p*",),
+                    None, _UNPLACED, joins=1),
+    ParameterFamily("peak equations",
+                    ("instrument.peak_equations.*.*", "phases.*.peak_equations.*.*"),
+                    None, _UNPLACED),
+    ParameterFamily("parent-cell strain", ("phases.*.parent_cell.strain.*",),
+                    None, _UNPLACED, joins=3),
+    ParameterFamily("rigid bodies",
+                    ("phases.*.rigid_bodies.*.origin.x", "phases.*.rigid_bodies.*.origin.y",
+                     "phases.*.rigid_bodies.*.origin.z",
+                     "phases.*.rigid_bodies.*.origin.dof.*",
+                     "phases.*.rigid_bodies.*.rotation.*",
+                     "phases.*.rigid_bodies.*.torsions.*.twist",
+                     "phases.*.rigid_bodies.*.zmatrix.*.r",
+                     "phases.*.rigid_bodies.*.zmatrix.*.angle",
+                     "phases.*.rigid_bodies.*.zmatrix.*.dihedral"),
+                    None, _UNPLACED, joins=8),
+    ParameterFamily("named variables", ("vars.*",), None, _UNPLACED),
+)
+
+
+#: What a flag-driven stage is called, by the place it frees.
+_FLAG_STAGE_NAMES: dict[float, str] = {
+    1: "scale_bkg", 1.5: "moments", 2: "positions", 3: "cell", 4: "profile_w",
+    5: "profile", 6: "lines_axial", 7: "sample_profile", 8: "coordinates",
+    9: "displacement", 10: "preferred_orientation", 11: "extinction",
+    12: "roughness", math.inf: "others"}
+
+
+def _flag_place(rows: Iterable[str]) -> float:
+    """The earliest place among ``rows``, last where no family places any."""
+    places = [math.inf]
+    for row in rows:
+        family = next((f for f in PARAMETER_FAMILY_ORDER
+                       if any(fnmatch.fnmatchcase(row, g) for g in f.globs)), None)
+        if family is not None and (place := family.place or family.joins):
+            places.append(place)
+    return min(places)
+
+
+def plan_from_flags(paths: Iterable[str],
+                    reach: Mapping[str, Sequence[str]] | None = None
+                    ) -> RefinementPlan:
+    """The stages that free exactly ``paths``, in :data:`PARAMETER_FAMILY_ORDER`.
+
+    What ``Refinement.fit`` runs when no plan is named (WP-2341): the caller's
+    flags say *which* parameters refine and this says only *when*.  Every path
+    lands in one stage as a literal, so nothing else is freed and nothing is
+    dropped; one no family names goes last.  Stages are cumulative, as a
+    preset's are (McCusker et al., 1999, J. Appl. Cryst. 32, 36).
+
+    ``reach`` gives the rows each path moves (``ParameterTable.entry_reach``),
+    and a path is placed by the earliest of them.  A named variable a scale
+    follows is a scale: freed last, it left the scale where it started while
+    every other parameter refined, and three standards converged there.
+    Without ``reach`` a path is placed by its own name.
+
+    A plan of two stages or more ends with a ``final`` one that frees nothing
+    more.  The stage before it solved on peak windows cut at the widths it
+    started from, so the answer is solved once more on windows cut at the
+    widths it found, as the presets' own last stage does where the model has
+    nothing for it to free.  It also starts an axial ratio S/L that stands at
+    zero from ``AXIAL_SL_START``.  A stage that frees S/L before the sample's
+    widths can drive it to zero, where its column vanishes and no later stage
+    moves it (:func:`~rietx.model.forward.apertures_to_lift`).  Half of the
+    fluorapatite standard's points ended there, the cell 2.5 esd off.  Where the
+    data want zero, as corundum's do, the solve returns to it.
+
+    A stage carries what the presets give the same family: the surface-roughness
+    seed, the Stephens strain seed, and the moment moduli freed before the
+    angles (:meth:`RefinementPlan.magnetic_structural`).
+    """
+    by_place: dict[float, list[str]] = {}
+    moved: dict[str, Sequence[str]] = {}
+    for path in paths:
+        moved[path] = [path] if reach is None else reach.get(path, [path])
+        by_place.setdefault(_flag_place(moved[path]), []).append(path)
+    options = {7: {"strain_seed": STRAIN_SEED_PPM}, 12: {"seed": ROUGHNESS_SEED}}
+    stages: list[Stage] = []
+    for place in sorted(by_place):
+        group = by_place[place]
+        if place == 1.5 and (moduli := [
+                p for p in group
+                if any(r.endswith(".moment.dof0") for r in moved[p])]):
+            stages.append(Stage("moment_moduli", moduli))
+            group = [p for p in group if p not in moduli]
+        if group:
+            stages.append(Stage(_FLAG_STAGE_NAMES[place], group,
+                                **options.get(place, {})))
+    if len(stages) > 1:
+        from ..model.forward import AXIAL_SL_START
+
+        axial = [p for p in moved if p.endswith(".axial_sl")]
+        stages.append(Stage("final", axial, seed=AXIAL_SL_START if axial else 0.0))
+    return RefinementPlan(stages=stages)
 
 
 def _at_zero_floor(limit: tuple[str, float] | None) -> bool:

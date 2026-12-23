@@ -1,0 +1,159 @@
+
+## verbs after flag fit, biso flagged
+s converged rwp 0.04175 chi2 1.0719 n 14 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'coordinates', 'displacement', 'final'] refit None
+Refinement.summary: converged (rietveld)
+  stage scale_bkg: converged (2 evals, ftol=1e-06)
+  stage positions: converged (17 evals, ftol=1e-06)
+  stage cell: converged (12 evals, ftol=1e-06)
+  stage profile_w: converged (5 evals, ftol=1e-06)
+  stage profile: converged (3 evals, ftol=1e-06)
+  stage coordinates: converged (4 evals, ftol=1e-06)
+  stage displacement: converged (3 evals, ftol=1e-06)
+  stage final: converged (2 evals, ftol=solver default), max|Δθ|/esd=0.002
+  diagnostics: 2 rows, 0 errors; no deliverable given, so none is printed in full
+    PATTERN_UNDERSAMPLED: warning under qpa, structure, microstructure, calibration, magnetic
+    CAPILLARY_OFFSET_UNAVAILABLE at instrument.geometry.goniometer_radius_mm: info
+    pass deliverable= to summary() for the rows that decide your purpose; every row is in result.diagnostics
+  report:
+    15 misfit regions. The top 15 carry 10% of χ².
+    0 observed peak(s) match no reflection.
+    The combination 0.80·instrument.profile.v −0.48·instrument.profile.u −0.37·instrument.profile.w is unconstrained at the 3.0e-03 level. These parameters trade freely, so their individual esds are not independent.
+    Layer 1 read 0 of 15 regions.
+    0 suggestion(s) are active.
+    region 23.6-23.8°: 1% of χ², max|Δ|/σ=2.7
+    region 18.1-18.2°: 1% of χ², max|Δ|/σ=3.4
+    region 22.9-23.1°: 1% of χ², max|Δ|/σ=2.9
+    serial correlation (DW): 1.94, esds inflated ×1.13
+  fixed parameters to consider: none of 9 by predicted ΔBIC, each freed alone; 6 more left out, strongly correlated with the free ones
+    this says nothing about a phase or an effect missing from the model
+  protocol:
+    plan: scale_bkg, positions, cell, profile_w, profile, coordinates, displacement, final
+    held: 13 symmetry-locked, 9 user-fixed, 1 wavelength-blocked
+    N points=4200, N reflections=17, effective obs=15
+    σ source: Poisson √max(y,1)
+  provenance: rietx 1.15.0.dev0, backend=numpy, solver=lm
+  Rwp 0.0418 / Rexp 0.0403 (GoF 1.04), Rp 0.0126, χ² 1.1, DW 1.94
+  visual check: call summary(plot='fit.png') or plot_for_vlm(result, report) to draw these regions
+SuggestionResult
+  non_separable: 6 ParameterCandidate
+    [0] ParameterCandidate
+      path:       'phases.0.lor_size'
+      gain:       0.12171717
+      gradient:   30537.207
+      absorption: 1
+      delta_bic:  -8.0240276
+      seeded:     False
+    [1] ParameterCandidate
+      path:       'phases.0.lor_strain'
+      gain:       0
+      gradient:   2503.1284
+      absorption: 1
+      delta_bic:  -8.1153817
+      seeded:     False
+    [2] ParameterCandidate
+      path:       'phases.0.gauss_size'
+      gain:       0.030089896
+      gradient:   10147.449
+      absorption: 1
+      delta_bic:  -8.0927982
+      seeded:     False
+    [3] ParameterCandidate
+      path:       'phases.0.gauss_strain'
+      gain:       0.37908881
+      gradient:   282.49541
+      absorption: 1
+      delta_bic:  -7.8308506
+      seeded:     False
+    [4] ParameterCandidate
+      path:       'phases.0.atoms.0.occ'
+      gain:       0.92422476
+      gradient:   -571.76836
+      absorption: 0.98955311
+      delta_bic:  -7.4216476
+      seeded:     False
+    [5] ParameterCandidate
+      path:       'instrument.polarization'
+      gain:       0.038797117
+      gradient:   0.65870952
+      absorption: 0.99995534
+      delta_bic:  -8.0862631
+      seeded:     False
+  n_evaluated: 9
+  chi2_red:    1.0648682
+  noise_floor: 9.5838137
+  summary:     'nothing clears the noise floor — the fit is converged for every separable held parameter (9 candidate(s) evaluated, 6 non-separable from the free set, 0 without l
+evaluate rwp 0.041752390958125475
+  RAISED qpa TypeError Refinement.qpa() missing 1 required positional argument: 'data'
+values intact True
+[]
+
+## undecided False scale rows in misfit report
+scale+bkg converged rwp 0.95291 chi2 556.9792 n 4 stages ['scale_bkg'] refit None
+15 misfit regions. The top 15 carry 100% of χ².
+3 observed peak(s) match no reflection.
+Layer 1 abstained (immature). The fit is immature (Rwp=0.953 > 0.35). Fix the model and starting values first.
+SuggestionResult
+  groups: 5 CandidateGroup
+    [0] CandidateGroup
+      members: 2 ParameterCandidate
+        [0] ParameterCandidate
+          path:       'phases.0.cell.a'
+          gain:       45511.946
+          gradient:   22614591
+          absorption: 0.39792118
+          delta_bic:  4.7308506
+          seeded:     False
+        [1] ParameterCandidate
+          path:       'instrument.source.lines.0.wavelength'
+          gain:       45487.213
+          gradient:   -2.2726394e+08
+          absorption: 0.39726659
+          delta_bic:  4.7247791
+          seeded:     False
+      gain:            67959.824
+      resolved:        False
+      delta_bic:       3.9363067
+      delta_bic_raw_n: 107.25632
+    [1] CandidateGroup
+      members: 1 ParameterCandidate
+        [0] ParameterCandidate
+          path:       'instrument.zero_shift'
+          gain:       59986.106
+          gradient:   -6838110.1
+          absorption: 0.47380785
+          delta_bic:  8.2954242
+          seeded:     False
+      gain:            59986.106
+      resolved:        True
+      delta_bic:       8.2954242
+      delta_bic_raw_n: 100.86624
+    [2] CandidateGroup
+      members: 2 ParameterCandidate
+        [0] ParameterCandidate
+          path:       'instrument.profile.y'
+          gain:       22916.291
+          gradient:   -284412.85
+          absorption: 0.4300673
+          delta_bic:  -0.78905339
+          seeded:     False
+        [1] ParameterCandidate
+          path:       'phases.0.lor_strain
+
+## refit after adding flags vs cold
+added converged rwp 0.04179 chi2 1.0728 n 11 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'final'] refit None
+cold converged rwp 0.04179 chi2 1.0728 n 11 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'final'] refit None
+max esd diff (5.416532518356778e-07, 'instrument.profile.v')
+again converged rwp 0.04179 chi2 1.0728 n 11 stages ['warm_refit'] refit single
+removed converged rwp 0.04179 chi2 1.0726 n 10 stages ['warm_refit'] refit single
+cell False
+re-added converged rwp 0.04179 chi2 1.0728 n 11 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'final'] refit ['phases.0.cell.a']
+
+## JSON round trip
+json converged rwp 0.04179 chi2 1.0728 n 11 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'final'] refit None
+
+## Project
+  RAISED fit ValueError nobody has said whether to refine instrument.background.c0; instrument.background.c1; instrument.background.c2. A fit needs an answer for the background, for the scale of each phase, and for whatever a parameter set to refine follows. Refine them, ref.set_vary(['instrument.background.c0', 'instrument.background.c1', 'instrument.background.c2'], True), or keep the values they have, ref.set_vary(['instrument.background.c0', 'instrument.background.c1', 'instrument.background.c2'], False). A phase or a background added after the flags were set has none of its own: check its other parameters too, or call ref.use_preset("mccusker_default") again.
+p converged rwp 0.59564 chi2 217.6763 n 5 stages ['scale_bkg', 'cell', 'final'] refit None
+reopened converged rwp 0.59564 chi2 217.6763 n 5 stages ['warm_refit'] refit single
+single
+['instrument.background.c0', 'instrument.background.c1', 'instrument.background.c2', 'phases.0.cell.a', 'phases.0.scale']

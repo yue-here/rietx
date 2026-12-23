@@ -68,20 +68,20 @@ Never subtract a background, because that breaks the weights. Co-refine one: `rx
 
 **Before you free a parameter, and before you keep it, ask whether it is physically meaningful for this specimen and instrument**: what effect does it describe, and could that effect have this value? `ref.suggest(data)`, a t-ratio and ΔBIC say only whether the data respond to a parameter the model already has; they cannot see a missing phase, a wrong structure or an effect nobody declared. A better fit at an implausible value usually means another error is being absorbed, or that the data do not measure it: hold it at a physical value and look for the cause.
 
-Free parameters in groups, cumulatively, each group converged before the next (McCusker et al. 1999, *J. Appl. Cryst.* **32**, 36). A preset plan does this; `rx.PLAN_INFO` describes each. A second `fit` of a converged model runs one stage (`refit="stages"` walks it).
+Free parameters in groups, cumulatively, each group converged before the next (McCusker et al. 1999, *J. Appl. Cryst.* **32**, 36). `fit(data)` does this for rows you set: `ref.use_preset(…)`, then `ref.set_vary(globs)`. A second `fit` once converged runs one stage (`staged=True`: all; `False`: at once).
 
-| Plan | When |
+| Preset (`rx.PLAN_INFO`) | When |
 |---|---|
 | `mccusker_default` | after a held Pawley profile (rule 4), and to reset a fit gone wrong: scale, background, zero, cell, widths |
 | `mccusker_structural` | the same, then coordinates, Biso and ADPs, declared PO, extinction, roughness. The worked default (§10) |
 | `lab_bragg_brentano` | zero and sample displacement free together (rule 5), with Kα2 ratio and axial S/L. Only where something outside the fit pins one of the two |
-| `lab_calibrate` | a standard, its certified cell held; then `rx.save_instrument_profile` |
+| `lab_calibrate` | `fit(plan=)` only: a standard, its certified cell held; then `rx.save_instrument_profile` |
 | `lab_sample_refine` | a specimen after `rx.load_instrument_profile`, the only plan whose size and strain are the sample's |
 | `pawley_default` | `mode="pawley"`: cell, zero and widths; one free intensity per reflection |
 
 **Pawley** (`mode="pawley"`) fits the profile without a structure, so a structure error cannot reach the widths. It also gives a cell, or intensities for structure solution. Where reflections crowd, check its cell against a structure (judging.md §2). Prefer it to Le Bail (`mode="lebail"`). On broad Lorentzian lines a Le Bail fit can stop far above the minimum with `usable` True (a lab NIST SRM 660c pattern).
 
-4. **With no instrument profile loaded, fit the profile by Pawley, then hold it for Rietveld**: `ref.fit(data, mode="pawley")`, `ref.hold(["instrument.profile.*", "instrument.zero_shift"])`, then `ref.fit(data)`. The held widths include the specimen's broadening, and no later fit warns. Quote no size or strain.
+4. **With no instrument profile loaded, fit the profile by Pawley, then fix it for Rietveld**: `ref.use_preset("mccusker_structural")`, `ref.fit(data, mode="pawley")`, `ref.set_vary(["instrument.profile.*", "instrument.zero_shift"], False)`, then `ref.fit(data)`. The held widths include the specimen's broadening, and no later fit warns. Quote no size or strain.
 
 ---
 
@@ -103,7 +103,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 6. **Above a correlation of 0.98 (`HIGH_CORRELATION`), fix one member or extend the range.** Widening bounds does not help.
 7. **Constrain what chemistry makes one quantity**: `ref.tie_equal([paths])`, `ref.tie(path, source, scale=, offset=)` (`occ₁ = 1 − occ₀` is `scale=-1, offset=1`), `ref.untie`. Tie only values within their combined esds in the free fit, never judged by Rwp (judging.md § rule 7).
 
-To keep a parameter fixed through a plan, call `ref.hold(globs)`: a plan replaces `vary` flags, so `vary=False` alone does not hold (§8.25). `ref.set_vary` can refuse, so read its return.
+`ref.set_vary(globs, False)` fixes a row in every fit (§8.25). It can refuse: read its return.
 
 ---
 
@@ -146,7 +146,7 @@ Before you execute one of `report.suggested_actions`, verify it with `rx.report.
 
 ## 6. Abstention
 
-17. **Propagate an abstention.** With `report.abstained_reason` set, branch on `report.abstained_kind` and do not read `report.attribution`. `INDEX_ABSTAINED` lists candidates for inspection.
+17. **Propagate an abstention.** With `report.abstained_reason` set, branch on `report.abstained_kind` and do not read `report.attribution`.
 18. **Adopt a cell from `IndexingResult.best_or_none()`, not from a rank.** `None` is the usual first outcome: act on each candidate's refuting `confidence_caveats` first (§7c). Adopting an ungated cell is your stated decision, and a refinement checks it (§7d).
 19. **A failed gate names no cause.** With `region.gates_passed` false, read `region.gate_failures`; its coefficients are display only.
 20. **Report collinear answers as unresolved.** A non-separable trend, `PAWLEY_OVERLAP_UNRESOLVED`, `INDEX_GEOMETRIC_AMBIGUITY`, `EXTINCTION_GROUPS_NOT_SEPARABLE`: extend the range, report both, or carry the list forward. A group's sum is the datum.
@@ -174,9 +174,10 @@ h = float(np.median([p.fwhm for p in strong]))                           # §1 w
 instrument.profile.w.value, instrument.profile.x.value = (0.6 * h) ** 2, 0.6 * h
 
 ref = rx.Refinement(structure, instrument)
+ref.use_preset("mccusker_structural")                                    # what refines, §2
 ref.fit(data, mode="pawley", two_theta_limits=limits)                   # rule 4: profile first
-ref.hold(["instrument.profile.*", "instrument.zero_shift"])
-result = ref.fit(data, plan="mccusker_structural", two_theta_limits=limits)
+ref.set_vary(["instrument.profile.*", "instrument.zero_shift"], False)
+result = ref.fit(data, two_theta_limits=limits)
 
 print(result)                                                            # rule 8
 for d in result.diagnostics:

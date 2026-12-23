@@ -31,7 +31,7 @@ def test_roughness_blocks_default_to_the_identity():
     """Attaching a block must change nothing until it is deliberately refined."""
     s = RoughnessSuortti()
     assert s.kind == "suortti"
-    assert s.b.value == 0.0 and s.b.vary is False
+    assert s.b.value == 0.0 and s.b.vary is None
     assert s.b.min == 0.0
     # a is strictly interior on purpose: at b = 0 the gradient
     # dR/db = (1-a)(1 - 1/sin(theta)) vanishes identically when a = 1, so a
@@ -40,7 +40,7 @@ def test_roughness_blocks_default_to_the_identity():
 
     p = RoughnessPitschke()
     assert p.kind == "pitschke"
-    assert p.c.value == 0.0 and p.c.vary is False
+    assert p.c.value == 0.0 and p.c.vary is None
     assert p.c.min == 0.0
     assert 0.0 < p.tau.value < p.tau.max  # interior, same lift-off reason
 
