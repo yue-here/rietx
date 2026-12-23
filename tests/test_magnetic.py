@@ -1857,6 +1857,25 @@ def test_a_flat_rotation_across_two_angles_is_held_and_named():
     assert "cone of equally good ones" in row.note
 
 
+def test_a_held_azimuth_is_not_charged_by_compare_freed():
+    """The powder cannot determine a uniaxial moment's azimuth, so ΔBIC does
+    not charge for it, as `solve_magnetic` does not (WP-2018, Q14 as amended on
+    #2273).  Every other held column is charged: `test_compare_freed.py`."""
+    import rietx as rx
+    from rietx.report import compare_freed
+
+    truth, start = _rhombohedral((1.5, 2.0, 3.0)), _rhombohedral((3.0, 0.2, 0.2))
+    # its plan frees no moment, so the start must not ask for one (WP-2341)
+    unasked = _rhombohedral((3.0, 0.2, 0.2), vary=None)
+    nuclear, _ = _fit(truth, unasked, stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"])])
+    full, result = _fit(truth, start)
+    assert result.stages[-1].held == ["phases.0.atoms.0.moment.dof2"]
+    cmp = compare_freed(nuclear, full)
+    assert (cmp.n_added, cmp.n_charged) == (2, 2)
+    assert "phases.0.atoms.0.moment.dof2" not in [p.path for p in cmp.freed]
+
+
 
 #: The LM row stopped falsely converged until WP-1953.  After the turn λ
 #: climbed to 1e11 and three tiny accepted steps ended the solve on
@@ -2206,7 +2225,8 @@ def _rh_tied(truth, ties, free):
         name = source.removeprefix("vars.")
         if source not in {r.path for r in ref.parameters()}:
             ref.add_variable(name, stated[path], vary=True)
-        ref.tie(path, source, **(kwargs(stated) if callable(kwargs) else kwargs))
+        kwargs = kwargs(stated) if callable(kwargs) else kwargs
+        ref.tie(path, None if "expression" in kwargs else source, **kwargs)
     result = ref.fit(
         rx.PatternData(two_theta=_grid().tolist(), intensity=y.tolist()),
         plan=rx.RefinementPlan(stages=_rh_stages(*free),
@@ -2257,6 +2277,24 @@ def test_an_azimuth_whose_turn_cannot_be_written_is_not_held():
     fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
     assert _angle_to_111(fitted) == pytest.approx(_angle_to_111(truth), abs=0.1)
     assert "FLAT_DIRECTION" in {d.code for d in result.diagnostics}
+
+
+def test_an_azimuth_beside_a_polar_angle_a_formula_sets_is_not_held():
+    """The same rule for a polar angle driven by ``expression=`` (found with
+    issue #2511).  A formula's row carries no tie, so the angle read as untied,
+    its own source.  A value written into it is overwritten from the formula's
+    variable, so the turn did not happen and the azimuth was held anyway.
+    """
+    base = "phases.0.atoms.0.moment"
+    truth = (1.5, 2.0, 3.0)
+    ref, result = _rh_tied(
+        truth, [(f"{base}.dof1", "vars.t", {"expression": "t"})],
+        [f"{base}.dof0", f"{base}.dof2", "vars.t"])
+    stage = result.stages[-1]
+    assert stage.held == [] and stage.moment_turned == []
+    fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
+    assert _angle_to_111(fitted) == pytest.approx(_angle_to_111(truth), abs=0.1)
+    assert "MOMENT_ANGLE_FLAT_ROTATION" in {d.code for d in result.diagnostics}
 
 
 def test_the_flat_rotation_names_the_package_s_own_hold():
@@ -2559,9 +2597,12 @@ def test_the_capability_flag_is_derived_from_the_fields():
     # list, reduced-child retest, collinearity) in the same number,
     # and #1395's review's one-name-per-pattern refusal in the same number,
     # and WP-1453's ``SeriesResult.direction_costs`` in the same number,
-    # and WP-1965's ``ParametricEquation.where`` in the same number.
-    # and WP-2382's ``BackgroundManual`` bumps it to 0.64,
-    # and WP-1998's ``ParameterCandidate.gain_unbounded`` and ``SuggestionResult.bound_limited`` in the same number.
+    # and WP-1965's ``ParametricEquation.where`` in the same number,
+    # and WP-2382's ``BackgroundManual`` bumps it to 0.64, the first change
+    # after 1.14.0 shipped 0.63,
+    # and WP-1998's ``ParameterCandidate.gain_unbounded`` and ``SuggestionResult.bound_limited`` in the same number,
+    # and #1075's ``RefinementResult.magnetic_width_rungs`` rides in that
+    # same 0.64.
     assert caps.schema_version == "0.64"
 
 

@@ -93,7 +93,7 @@ Each writes the atom rietx computes, in its own program's spelling.
 
 ## Magnetic phases and propagation vectors
 
-`write_topas_inp` writes a magnetic phase ([Structure files](structure-files.md#writing-a-magnetic-phase)).
+`write_topas_inp` writes a magnetic phase ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#writing-a-magnetic-phase)).
 The other three writers refuse a phase carrying `Phase.magnetic_symmetry` or a site moment, by name, because none of their programs would read the moments back.
 GSAS-II 5.6.3's CIF import was measured to drop the magCIF loops without a warning.
 `Structure.to_cif` writes the magCIF.
@@ -158,7 +158,7 @@ The X-ray factor is the Technical Reference's definition, and no TOPAS output in
 
 Without `free=`, `scale=`, `instrument=` or `pattern=` the writer writes the plain form above.
 `p1_expand` (`False`, `True` or `"auto"`) restates a magnetic phase in P1, and anything else, such as `1` or `np.True_`, raises.
-[Structure files](structure-files.md#writing-a-magnetic-phase) gives what each value writes.
+[Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#writing-a-magnetic-phase) gives what each value writes.
 
 ### Whole TOPAS input
 

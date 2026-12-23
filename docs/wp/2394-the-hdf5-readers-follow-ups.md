@@ -1,6 +1,6 @@
 # WP-2394 — The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — four of six tasks in PR #2439; the group option's name and a time or pressure key wait on the maintainer, the raw-run wording on Mike
+Milestone: unscheduled · Status: 🔄 2026-12-23 — four of six tasks in PR #2439, every spelling of µs under one rule; the group option's name and a time or pressure key wait on the maintainer, the raw-run wording on Mike
 Track: One file, many patterns
 Depends on: —
 Priority: P3 2026-12-19 — carried from WP-1316 at its close: no user is waiting; each task is a file the reader refuses by name today, a value it leaves out, or a test it lacks
@@ -128,6 +128,7 @@ in it meant WP-1316, the reader's owner until then.
       first; a square block is refused. `@primary=1` picks between two scales on one N.*
 - [ ] A raw spallation run refused by a message that names it (#1446, `### Inherited`
       2026-11-17).
+- [x] Every spelling of µs follows one rule (`usec` and `microsec` were left out by PR #2328).
 - [x] The tests WP-2374 found missing (`### Inherited` 2026-12-17). *Done 2026-12-20:
       four assertions in `tests/test_reader_hdf5.py`, each failing with its fault planted
       (1607-02 to -05).*
@@ -151,6 +152,16 @@ PR #2328): that PR carries Closes #1618.
 - The NeXus format standard (NXdata, NXmonitor, NXmonochromator) — https://www.nexusformat.org.
 
 ## Handover log
+
+- **2026-12-23** — a ghostshift lead, PR #2568. An axis whose unit is written `usec` or
+  `microsec` is now refused under a name that is no flight time, as `us` already was. Before,
+  values within 180 were read as 2θ in degrees, with a warning, or silently under a 2θ name.
+  *Settled by Claude* under Yue's delegation of the same day (a clear-cut time-of-flight
+  question) and DESIGN-RULES Rule 1: the unit does not say what was timed, however it is spelled.
+  The alternative was the old reading with its warning. *Sibling:* in a file that declares no
+  axis, a time in µs no longer counts as a named axis, so a dataset named for 2θ is read
+  beside it. With `us` that file was refused. *Not changed:* a `count_time` in `usec` is still
+  not used, which costs a σ and misreads nothing. *Next:* the three open tasks, unchanged.
 
 - **2026-12-20** — a ghostshift runner, PR #2439. The NeXus/HDF5 reader now reads three
   kinds of file it used to refuse or read in part. A file that declares its axes the

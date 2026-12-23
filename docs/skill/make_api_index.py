@@ -288,8 +288,9 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "`rx.viz.render_structure(ref.structure)` draws one phase as the "
                 "GUI's structure viewer draws it, with no browser: an RGBA array "
                 "in `.image`, a PNG when `path=` is given, with `path=\"x.svg\"` "
-                "the same picture as vector shapes classed by site (Hypothesis: "
-                "WP-1536, its parity with the PNG not yet measured), and with "
+                "the same picture as vector shapes classed by site (Measured: "
+                "WP-1536, within 2.3 levels of 255 of the `supersample=4` PNG on "
+                "21 phases), and with "
                 "`path=\"fig.pov\"` or `\"fig.glb\"` the scene for POV-Ray or "
                 "Blender, with the figure's camera and light (Hypothesis: WP-1537, "
                 "checked by projecting the written camera onto the PNG; not yet "
@@ -661,6 +662,18 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 ("rietx.crystallography.magnetic.supercell.magnetic_supercell",
                  "rx.ParentCell"),
             ),
+            (
+                "A moment with the magnetic widths held and free",
+                "A plan that refines a moment with every magnetic width held, "
+                "then frees a width (`plan=\"magnetic_width\"`), returns "
+                "`RefinementResult.magnetic_width_rungs`: one "
+                "`MagneticWidthRungs` per moment (tied moments share one), both "
+                "stages' |m| and esds, Δ|m|, the widths and any other path free "
+                "since the held stage and not in it. "
+                "Numbers only, no verdict; `None` if no stage fitted the "
+                "moment with every width held.",
+                ("rx.MagneticWidthRungs",),
+            ),
         ),
     ),
 }
@@ -676,7 +689,7 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
 #: raised cap).  ``tests/test_skill.py`` holds every name here to a real field.
 TECHNIQUE_FIELDS: dict[str, frozenset[str]] = {
     "rx.Phase": frozenset({"rigid_bodies", "distortion_modes", "parent_cell"}),
-    "rx.RefinementResult": frozenset({"distortion_totals"}),
+    "rx.RefinementResult": frozenset({"distortion_totals", "magnetic_width_rungs"}),
     "rx.ParameterRow": frozenset({"body"}),
 }
 

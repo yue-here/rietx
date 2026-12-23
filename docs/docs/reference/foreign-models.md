@@ -46,7 +46,7 @@ The models differ from each other because the formats do, and each one changes a
 | `FullProfModel.path`, `FullProfModel.title` | the file, and its title line without a leading word `COMM` |
 | `FullProfModel.pcr_name` | the `PCR-file:` name in the header comment, which is often another refinement's |
 | `FullProfModel.phases` | every phase, nuclear and magnetic |
-| `FullProfModel.nuclear_phases`, `FullProfModel.magnetic_phases` | the same, split. A magnetic phase always reads, and builds only as the moments of the nuclear phase it restates ([Structure files](structure-files.md#magnetic-phases-in-a-fullprof-input-file)) |
+| `FullProfModel.nuclear_phases`, `FullProfModel.magnetic_phases` | the same, split. A magnetic phase always reads, and builds only as the moments of the nuclear phase it restates ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#magnetic-phases-in-a-fullprof-input-file)) |
 | `FullProfModel.chi2` | the converged figure, from the comment FullProf rewrites each cycle |
 | `FullProfModel.control` | the `Job`/`Npr`/`Nph` control line, field by field |
 | `FullProfModel.job` | the experiment the file declares: 0 for X-ray and 1 for neutron constant wavelength. A time-of-flight file (`Job = -1`) is refused at read |

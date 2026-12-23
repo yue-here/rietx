@@ -91,6 +91,19 @@ macro, with the fragment left to the caller and the help entries.
   what users bring. Reading the writer's equations back is left to WP-1911's
   round trip.
 
+### Inherited
+
+- **2026-12-22, from [1933](1933-the-cif-module-beyond-the-structure-block.md) (PR #2499): an absent cell
+  line in an `.inp` is filled in silence.** `topas.to_structure` takes an absent `b` or `c` as `a`, and an
+  absent `al`, `be` or `ga` as 90, whatever the space group (`io/projects/topas.py`, the `rx.Cell(` call and
+  the moment edges above it). Run at `ad06b85a2`: `Pmmm` with a = 4.2, c = 6.2 and no `b` builds
+  b = 4.2, `P21/c` with no `be` builds β = 90, and `P63/mmc` with no `ga` builds γ = 90, all with no diagnostic. An absent
+  `a` is refused. What TOPAS does with each was not checked, and it decides the fix: read its
+  reference or run it first. The CIF reader fills what the space group ties or fixes, says so
+  (`CIF_CELL_FILLED_FROM_SYMMETRY`), and refuses the rest, by Yue's ruling of 2026-12-22
+  (`docs/rulings.md`). He gave it for a CIF. Carrying it to an `.inp`, and refusing a file main reads
+  today (`P21/c` with no `be`), are both his.
+
 ## Non-goals
 
 - Fundamental parameters beyond one radius (`Rp`, TOPAS's full axial model).

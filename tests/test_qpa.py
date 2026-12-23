@@ -133,6 +133,20 @@ def test_zmv_partial_occupancy_falls_back_to_one_formula_unit():
     assert math.isclose(zmv.cell_mass, 4 * 40.078 + 0.3 * 8 * 18.998, abs_tol=0.5)
 
 
+def test_an_occupancy_within_two_percent_of_one_is_a_full_site():
+    """The full-site window is 1 ± 0.02: LaB6 with La at 0.985 reads as whole
+    formula units, and at 0.975 or 1.025 as a partly occupied site."""
+    phase = make_lab6().phases[0]
+    partial = {}
+    for occ in (0.975, 0.985, 1.015, 1.025):
+        phase.atoms[0].occ.value = occ
+        zmv = phase_zmv(phase.space_group, phase.cell.lengths_angles(), _atoms(phase))
+        partial[occ] = zmv.partial_sites
+        assert zmv.z_resolved is (not zmv.partial_sites)
+    assert partial == {0.975: (("La", 0.975),), 0.985: (), 1.015: (),
+                       1.025: (("La", 1.025),)}
+
+
 def test_weight_fractions_no_covariance():
     # Two phases, equal Z·M·V, scales 3:1 → fractions 0.75/0.25.
     w, sc, si = weight_fractions([100.0, 100.0], [3.0, 1.0])
@@ -1568,6 +1582,28 @@ def test_a_bound_is_a_condition_and_a_floor_is_not():
 
 
 @pytest.mark.xdist_group("qpa-issue-1213")
+def test_a_joint_rows_conditions_are_the_bounds_and_never_a_floor():
+    """The joint twin of the test above: LaB6's strain capped at half its true
+    value refines onto the cap (``BOUND_HIT``) and CaF2's size onto its zero
+    floor (``FLOOR_HIT``), so in each pattern LaB6's fraction is conditional
+    on the cap and CaF2's on nothing."""
+    from rietx import JointRefinement
+
+    data, s, ins = _i1213_case("real weak")
+    s.phases[0].lor_strain.value = 0.01             # drawn at 0.02
+    s.phases[0].lor_strain.max = 0.01
+    result = JointRefinement(s, [ins, ins.model_copy(deep=True)]).fit(
+        [data, data.model_copy(deep=True)], plan=_i1213_plan())
+    found = {d.code: d.where for d in result.diagnostics
+             if d.code in ("BOUND_HIT", "FLOOR_HIT")}
+    assert found == {"BOUND_HIT": ["phases.0.lor_strain"],
+                     "FLOOR_HIT": ["phases.1.lor_size"]}
+    for h in range(2):
+        assert [q.conditional_on for q in result.for_pattern(h).qpa.phases] == [
+            ["phases.0.lor_strain"], []]
+
+
+@pytest.mark.xdist_group("qpa-issue-1213")
 def test_the_qpa_table_carries_a_caveat_for_the_unseen_phase_and_none_for_real_weak():
     from rietx.io.exporters import qpa_table_csv
 
@@ -1680,8 +1716,14 @@ def test_refinement_qpa_forms_fractions_at_the_held_values_with_no_fit():
     assert "drops the scales' correlations" in qc.esd_basis
     from rietx.io.exporters import qpa_table_csv
     assert "# weight_fraction_esd: propagated through the scale covariance" in qpa_table_csv(qc)
-    with pytest.raises(ValueError, match="2 x 2"):
+    with pytest.raises(ValueError, match="2 x 2") as wrong:
         ref.qpa(data, scale_cov=np.eye(3))
+    assert "have none" not in str(wrong.value)
+    # LaB6's (100) at 21.4° is in this range and no line of CaF2 is
+    tt = np.arange(20.5, 22.5, 0.02)
+    narrow = PatternData(two_theta=tt.tolist(), intensity=[10.0] * tt.size)
+    with pytest.raises(ValueError, match=r"1 x 1 .*\(phases \[1\] have none\)"):
+        ref.qpa(narrow, scale_cov=np.eye(3))
 
 
 @pytest.mark.parametrize("kernels", [False, True], ids=["numpy", "compiled"])
@@ -1811,8 +1853,9 @@ def test_a_qpa_trajectory_keeps_a_rows_none_and_marks_a_held_variable():
         diags = ([] if where is None else
                  [Diagnostic(level="warning", code="PHASE_UNCONSTRAINED",
                              message="m", where=where, value=1.2)])
-        return SeriesEntry(index=i, x=float(i),
-                           qpa=QuantitativePhaseAnalysis(phases=rows),
+        return SeriesEntry(index=i, x=float(i), label=f"{300 + i} K",
+                           qpa=QuantitativePhaseAnalysis(
+                               phases=rows, unmeasured_phases=["Si"] if i == 1 else []),
                            diagnostics=diags)
 
     series = SeriesResult(entries=[entry(0, None, None), entry(1, [], None),
@@ -1820,7 +1863,10 @@ def test_a_qpa_trajectory_keeps_a_rows_none_and_marks_a_held_variable():
     caf2 = series.qpa_trajectory("CaF2")
     assert caf2.conditional_on == [None, [], ["vars.A"]]
     assert caf2.unconstrained == [False, False, True]
-    assert "conditional on vars.A" in str(caf2)
+    # each caveat names the pattern by its label
+    assert "301 K: relative to the phases seen; Si not measured" in str(caf2)
+    assert ("302 K: PHASE_UNCONSTRAINED on this phase; the fraction is "
+            "conditional on vars.A") in str(caf2)
     assert series.qpa_trajectory("LaB6").unconstrained == [False, False, False]
 
 
