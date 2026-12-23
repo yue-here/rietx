@@ -1331,3 +1331,12 @@ computed with, per emission line and species. Additive and defaulted to
 A source whose line differs from line 0 by more than 1 % of Z in f′ or f″, a
 Cu Kβ line above all, was refused and now fits with a structure factor of the
 line's own.
+
+Also in 0.64 (WP-2348): ``StrainAnalysis.anisotropy``, ``r2`` and
+``gram_condition`` are ``None`` where nothing was measured.  ``anisotropy`` was
+``1.0`` with no reading and ``1e6`` beside a zero width; ``r2`` and
+``gram_condition`` were ``0.0`` with no reading.  Two fields are new, both
+defaulted to ``None``: ``StrainAnalysis.instrument_y_included``, whether the
+widths read include the instrument's Y, and
+``StrainAnalysis.instrument_y_refined``, whether that Y was refined on this
+pattern.
