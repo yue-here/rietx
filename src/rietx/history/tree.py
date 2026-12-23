@@ -9,7 +9,7 @@ over a dict.
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -517,8 +517,16 @@ class RefinementTree:
         could not be written is not in the tree either."""
         if self.path is None:
             return
-        self._check_writer()
-        append_record(self.path, record, end=self._end)
+        with self._turn():
+            self._check_writer()
+            append_record(self.path, record, end=self._end)
+
+    @contextmanager
+    def _turn(self) -> Iterator[None]:
+        """Nobody takes the project over between the check inside and the write."""
+        root = None if self.path is None else _writer.project_root_of(self.path)
+        with self._end.lock, nullcontext() if root is None else _writer.turn(root):
+            yield
 
     def _check_writer(self) -> None:
         """Raise ``ProjectInUseError`` when another program writes this log.
@@ -822,9 +830,12 @@ class RefinementTree:
 
     def save(self, path: str | Path) -> None:
         if self.path is not None and Path(path) == self.path:
-            self._check_writer()
-            if self._end.torn:      # the rewrite below would drop it
-                set_aside(self.path, self._end.torn)
-        write_records(path, self.records())
+            with self._turn():
+                self._check_writer()
+                if self._end.torn:      # the rewrite below would drop it
+                    set_aside(self.path, self._end.torn)
+                write_records(path, self.records())
+        else:
+            write_records(path, self.records())
         self.path = Path(path)
         self._end = LogEnd(size=self.path.stat().st_size)

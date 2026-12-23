@@ -13,6 +13,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -553,6 +554,78 @@ def test_a_claim_written_again_is_never_without_its_lock(rex, other, monkeypatch
     assert second("_writer.check(path)")[1] == "PROJECT_IN_USE"
     _writer.release(claim)
     assert second("_writer.check(path)") == "ok"
+
+
+# -- a take-over that lands between a look and the write that rests on it --
+def _takes_over(rex, other):
+    """Another program's Take over, begun in the middle of a write here. It has
+    half a second to finish, which is ample where nothing makes it wait."""
+    theirs, begun = other(rex), []
+
+    def now():
+        if not begun:
+            begun.append(threading.Thread(target=lambda: said.append(theirs(
+                "c = _writer.hold(path, take_over=True); p = Project.open(path)"))))
+            begun[0].start()
+            begun[0].join(0.5)
+
+    said: list = []
+
+    def ended():
+        begun[0].join(30)
+        return said == ["ok"] and theirs
+
+    return now, ended
+
+
+def test_a_look_never_writes_over_a_claim_made_since_it_read(rex, other, monkeypatch):
+    now, ended = _takes_over(rex, other)
+    _writer.hold(rex, program="window")
+    read = _writer._read
+
+    def then_taken(root):
+        found = read(root)
+        now()
+        return found
+
+    monkeypatch.setattr(_writer, "_read", then_taken)
+    _writer.check(rex)              # it was ours as this began
+    theirs = ended()
+    assert theirs("_writer.check(path)") == "ok"
+    with pytest.raises(rx.ProjectInUseError):
+        _writer.check(rex)
+
+
+@posix
+@pytest.mark.parametrize("write", ["settings", "step"])
+def test_a_take_over_waits_for_a_write_that_has_looked(rex, other, monkeypatch, write):
+    """It would otherwise open on files that change a moment later, and stop."""
+    from rietx import project as project_module
+    from rietx.history import tree
+
+    now, ended = _takes_over(rex, other)
+    _writer.hold(rex, program="window")
+    mine = Project.open(rex)
+    module, name = ((project_module, "_replace") if write == "settings"
+                    else (tree, "append_record"))
+    real = getattr(module, name)
+
+    def late(*args, **kw):
+        now()
+        return real(*args, **kw)
+
+    monkeypatch.setattr(module, name, late)
+    if write == "settings":
+        mine.doc.two_theta_limits = (30, 80)
+        mine.save()
+    else:
+        edit(mine, 0.01)
+    theirs = ended()
+    assert theirs("p._check_writer()") == "ok"
+    assert theirs("assert p.doc.two_theta_limits == (30, 80)" if write == "settings"
+                  else "assert len(p.history) == 2") == "ok"
+    with pytest.raises(rx.ProjectInUseError):
+        mine.save()
 
 
 def test_a_claim_somebody_is_reading_is_still_removed(rex, monkeypatch):

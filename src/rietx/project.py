@@ -409,7 +409,8 @@ class Project:
         opened.
         """
         self._refuse_read_only("save")
-        with self.history._end.lock:     # a window asks `_check_writer` as it saves
+        # a window asks `_check_writer` as it saves, and another may take over
+        with self.history._end.lock, _writer.turn(self.path):
             self._check_settings()
             self.doc.updated_utc = _utcnow()
             text = self.doc.model_dump_json(indent=2).encode("utf-8")

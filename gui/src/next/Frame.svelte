@@ -1651,10 +1651,13 @@
     // a write still on the timer lands first, for the project it was made in
     await recoveryWriter.flush();
     const refused = expectOpen();
+    const answered = inUse;
     try {
       // opened() writes the session's first entry, the open among it
       const doc = await api.openProject(path, how);
-      inUse = null;
+      // the stream may have said since that the project is lost again: that
+      // question is a new one, and this answer is not its
+      if (inUse === answered) inUse = null;
       await opened(doc);
       return "";
     } catch (error) {
