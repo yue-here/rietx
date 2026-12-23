@@ -476,10 +476,10 @@ On a synthetic ramp starved to `max_iter=1`, the moment above the transition cam
 
 ## Rigid bodies along a series
 
-A rigid body's turn refines as an increment, its three `rotation` rows, which every commit folds into the body's orientation and sets back to zero.
-So its row reads 0 on every pattern, with an esd, and a torsion's `twist` row does the same.
-The orientation is on `SeriesEntry.bodies`, one `BodyOrientation` per body.
+A rigid body's turn refines as an increment that every commit folds into the body's orientation, so its `rotation` rows read 0 on every pattern, with an esd, as a torsion's `twist` row does.
+The orientation is on `SeriesEntry.bodies`.
 `SeriesEntry.body` fetches one by its `BodyOrientation.path`, the body's dot-path in the phase, or its `BodyOrientation.name`, and naming nothing takes the only body.
+A name two phases' bodies share is refused.
 
 | Member | Holds |
 |---|---|
@@ -491,9 +491,9 @@ The orientation is on `SeriesEntry.bodies`, one `BodyOrientation` per body.
 | `BodyOrientation.torsions` | one `TorsionAngle` per declared torsion: `TorsionAngle.name`, `TorsionAngle.angle` in degrees, kept continuous across ±180°, and its esd `TorsionAngle.stderr` |
 | `BodyOrientation.path`, `BodyOrientation.name` | which body |
 
-The stored quaternion keeps w ≥ 0, so a body turning through w = 0 changes the sign of every component between neighbours, and a plotted component jumps by more than 1 for a 3° turn.
-Compare orientations through `BodyOrientation.turn`, or through the dot product of two `quaternion` records, never component by component.
-`SeriesResult.body_trajectory` is the turn against the axis with its esds, and `SeriesResult.body_names` lists the bodies.
+Compare orientations through `BodyOrientation.turn`, or through the dot product of two `quaternion` records, never component by component: q and −q are one orientation.
+`SeriesResult.body_trajectory` is the turn against the axis with its esds, and `SeriesResult.body_names` lists the bodies' paths.
+`plot_trajectory` takes the path it returns.
 
 <!-- api-doc: no-exec — it reads the reader's own series result -->
 ```python
@@ -597,10 +597,10 @@ A fit still rejected after the last attempt is quarantined: it seeds no successo
 No gap is called a verdict, and the summary line names the largest.
 
 A rigid body gets one row per pattern, its path the body's `BodyOrientation.path` followed by `.orientation`.
-Its `DirectionGap.gap` is the smallest angle in degrees between the two chains' orientations over the body's proper point group, and `DirectionGap.element` names the element used, as a body-frame quaternion, `(1, 0, 0, 0)` for the identity: the symmetry operation applied before measuring, never the difference between the chains.
-Its `DirectionGap.forward` and `DirectionGap.backward` are each chain's `BodyOrientation.turn`.
-A ring the two chains found with its atoms relabelled reads no gap there, and the body's atom rows are compared under the same relabelling, `DirectionGap.backward_path` naming the backward chain's atom.
-The relabelling removes only a symmetry-equivalent labelling, and the atom rows still compare positions.
+Its `DirectionGap.gap` is the smallest angle in degrees between the two chains' orientations over the body's proper point group, and `DirectionGap.element` names the element used, as a body-frame quaternion, `(1, 0, 0, 0)` for the identity: the symmetry operation applied before measuring.
+Its `DirectionGap.forward` and `DirectionGap.backward` are each chain's `BodyOrientation.turn`, each from its own chain's reference, so their difference is not the gap.
+A ring the two chains found with its atoms relabelled reads no gap there, and the body's atom rows, which still compare positions, are compared under the same relabelling, `DirectionGap.backward_path` naming the backward chain's atom.
+Atoms with different occupancies or displacements are never swapped, and two equal arrangements can still read a turn apart ([limits](../theory/esds.md#a-rigid-bodys-turn-along-a-series)).
 Each torsion gets a row, the body's path followed by `.torsions.t.angle`, compared modulo 360°.
 
 It is the only check that separates a measured trajectory from an ordering artefact.

@@ -553,6 +553,14 @@ def body_rotations(phase: Phase, body: RigidBody, *,
     about 20 Å miss by up to 3.5e-3 Å) keeps only the elements it still
     meets, so an element it lacks is reported as a turn and never assumed.
 
+    Only species and place are matched: whether two atoms an element swaps
+    also agree in occupancy and displacement is the caller's to ask
+    (``sequential._swaps_like_atoms``).  Only the listed atoms and turns about
+    the body's own origin are looked at, so a body on a special position, whose other
+    atoms are symmetry images, or one with its origin on an off-centre atom
+    can lack an element its whole molecule has; two equal arrangements then
+    read as a turn apart, never the reverse.
+
     Restricted to what a refinement keeps equal:
 
     * **torsions**: g must fix each torsion's two axis atoms and map its moved

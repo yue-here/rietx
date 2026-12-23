@@ -247,6 +247,7 @@ from .schemas.sequential import (
     SeriesResult,
     SeriesStep,
     TorsionAngle,
+    _body_key,
     _pattern_name,
     _rejected,
 )
@@ -1346,16 +1347,6 @@ def _body_orientations(ref, result: RefinementResult) -> list[BodyOrientation]:
     return out
 
 
-def _body_key(path: str, name: str) -> tuple[str, str]:
-    """A body's key across patterns: its phase's series path and its name.
-
-    Never the body's place in ``Phase.rigid_bodies``: a ``prepare`` hook that
-    adds or removes a body ahead of another moves that index, and the series
-    numbering (WP-1991) renumbers phases and atoms, not bodies.
-    """
-    return path.rsplit(".rigid_bodies.", 1)[0], name
-
-
 def _body_lines(structure: Structure) -> dict[tuple[str, str], np.ndarray | None]:
     """Each declared body's line direction (body frame) where it is linear,
     keyed by :func:`_body_key`.  A body a ``prepare`` hook adds has no row, and
@@ -1457,12 +1448,15 @@ def _orient_along(entries: Sequence[SeriesEntry],
 
 
 def _body_elements(structure: Structure) -> dict[tuple[str, str], tuple]:
-    """Per body (:func:`_body_key`): its line, its point group's elements and its atoms' paths.
+    """Per body (:func:`_body_key`): its line, its point group's elements, its
+    atoms' paths and each atom's declared ``occ`` and ``biso``.
 
     The elements are ``crystallography.bodies.body_rotations``'s, each with
     its body-frame quaternion; the atom paths ``phases.i.atoms.j`` in the
     declared structure's numbering, which is where the series numbering
-    starts (WP-1991), in the body's atom order.
+    starts (WP-1991), in the body's atom order.  A body with an atom that
+    carries an anisotropic tensor or a moment keeps the identity alone: an
+    element turns those too, and nothing here compares them turned.
     """
     from .crystallography.bodies import body_line, body_rotations
 
@@ -1473,10 +1467,38 @@ def _body_elements(structure: Structure) -> dict[tuple[str, str], tuple]:
             elements = [(g, perm, tuple(float(v) for v in rotation.canonical_quaternion(
                             rotation.quaternion_from_matrix(g))))
                         for g, perm in body_rotations(ph, body)]
+            atoms = [ph.atoms[where[lab]] for lab in body.atoms]
+            if any(a.aniso is not None or a.moment is not None for a in atoms):
+                elements = elements[:1]
             out[(f"phases.{i}", body.name)] = (
                 body_line(body), elements,
-                [f"phases.{i}.atoms.{where[lab]}" for lab in body.atoms])
+                [f"phases.{i}.atoms.{where[lab]}" for lab in body.atoms],
+                [{"occ": a.occ.value, "biso": a.biso.value} for a in atoms])
     return out
+
+
+def _swaps_like_atoms(perm: Sequence[int], atoms: list[str], declared: list[dict],
+                      forward: SeriesEntry, backward: SeriesEntry) -> bool:
+    """Whether every atom pair an element swaps is one atom twice (WP-1811).
+
+    ``body_rotations`` matches species and place, and two carbons at
+    different occupancies are not one atom: swapping them makes another
+    crystal.  A quantity both chains report for both atoms is compared by the
+    relabelled atom rows; one no fit reports stands at its ``declared`` value,
+    which has to agree; one reported for some of the four is compared by no
+    row, so the element is refused.
+    """
+    for j, k in enumerate(perm):
+        if j == k:
+            continue
+        for name, value in declared[j].items():
+            reported = [e.value(f"{atoms[a]}.{name}") is not None
+                        for e in (forward, backward) for a in (j, k)]
+            if all(reported):
+                continue
+            if any(reported) or not math.isclose(value, declared[k][name]):
+                return False
+    return True
 
 
 def _orientation_gaps(forward: SeriesResult, backward: SeriesResult,
@@ -1487,7 +1509,9 @@ def _orientation_gaps(forward: SeriesResult, backward: SeriesResult,
     Per pattern both chains fitted, the element g of the body's proper point
     group minimising the angle between the forward orientation and the
     backward one times g (:func:`_turn_between`), ±q being one rotation; the
-    first such element wins a tie, so the identity wins one.  The row's gap is
+    first such element wins a tie, so the identity wins one.  An element that
+    swaps two atoms the model tells apart is left out
+    (:func:`_swaps_like_atoms`).  The row's gap is
     that angle in degrees, never negative, its size the gap over its esd along
     the turn's axis (:func:`_turn_esd`), 0 where the gap is exactly 0.  Each
     torsion gets a row on ``…torsions.t.angle``, taken modulo 360°, since an
@@ -1512,10 +1536,12 @@ def _orientation_gaps(forward: SeriesResult, backward: SeriesResult,
                 continue
             # a body the declared structure lacks (a ``prepare`` hook's) is
             # compared by the identity alone, its atoms unrelabelled
-            line, elements, atoms = bodies.get(
-                key, (None, [(np.eye(3), (), (1.0, 0.0, 0.0, 0.0))], []))
+            line, elements, atoms, declared = bodies.get(
+                key, (None, [(np.eye(3), (), (1.0, 0.0, 0.0, 0.0))], [], []))
             best = None
             for g, perm, gq in elements:
+                if not _swaps_like_atoms(perm, atoms, declared, fe, be):
+                    continue
                 phi = _turn_between(fr.quaternion, br.quaternion, line, g)
                 theta = float(np.linalg.norm(phi))
                 if best is None or theta < best[0] - 1e-12:

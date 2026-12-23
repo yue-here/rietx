@@ -211,7 +211,6 @@ evaluated at $\sigma = w = 1$. A geometry row is a restraint row, so the two
 cannot drift apart, and the weight scale of {eq}`par-restraint-weight` is kept
 out of them for the same reason.
 
-(est-background-curve)=
 ### A rigid body's turn along a series
 
 A body's turn from a series' reference pattern, and the gap between two chains'
@@ -237,6 +236,16 @@ fixed by both Jacobians of Exp at the turn, so the variance is first order and
 the same in any chart, and two patterns' fits are independent. $\theta_k$ is
 unsigned; for a linear body it is the angle between the two lines.
 
+An element of $G^{+}$ that swaps two atoms is used only where their occupancies
+and displacements agree, or where both chains refined them and the atom rows
+compare them. A body with an anisotropic or a magnetic atom is compared by the
+identity alone. $G^{+}$ is found from the listed atoms and about the body's own
+origin, so a body on a special position, or one with its origin on an off-centre
+atom, can lack an element its whole molecule has. A torsion is compared modulo
+360°, whatever symmetry the group it turns has. In both cases two equal
+arrangements can read as a turn apart, such as 180°, and never the reverse.
+
+(est-background-curve)=
 ### The background curve of a Pawley fit
 
 The fitted background $y_b(2\theta)$ is a derived quantity too, one per channel.

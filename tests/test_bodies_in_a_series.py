@@ -27,15 +27,17 @@ import pytest
 from rietx.crystallography import rotation
 from rietx.crystallography.bodies import add_body, body_line, body_rotations
 from rietx.schemas.common import Parameter
+from rietx.schemas.results import RefinedParameter
 from rietx.schemas.sequential import (
     BodyOrientation,
     SeriesEntry,
     SeriesResult,
     TorsionAngle,
 )
-from rietx.schemas.structure import Atom, BodyTorsion, Phase, ZLine
+from rietx.schemas.structure import AnisoU, Atom, BodyTorsion, Phase, ZLine
 from rietx.sequential import (
     SequentialRefinement,
+    _body_elements,
     _orient_along,
     _orientation_gaps,
     _turn_between,
@@ -300,7 +302,8 @@ def _elements():
     return {("phases.0", "c6br"): (body_line(body),
                    [(g, p, tuple(rotation.canonical_quaternion(
                        rotation.quaternion_from_matrix(g)))) for g, p in body_rotations(ph, body)],
-                   [f"phases.0.atoms.{j}" for j in range(7)])}
+                   [f"phases.0.atoms.{j}" for j in range(7)],
+                   [{}] * 7)}
 
 
 @pytest.mark.parametrize("relabel", [False, True])
@@ -446,3 +449,105 @@ def test_an_end_to_end_flip_of_a_linear_body_reads_a_half_turn():
     flip = (0.0, 1.0, 0.0, 0.0)            # a half turn about x
     phi = _turn_between(flip, (1.0, 0.0, 0.0, 0.0), line)
     assert math.degrees(float(np.linalg.norm(phi))) == pytest.approx(180.0, abs=1e-12)
+
+
+# ------------------------------------------- what an element may take away
+def _half_turned(**changed):
+    """C₆Br, one ring atom changed, and the gap of two chains a half turn
+    about the C–Br line apart: ``(gap, element, relabelled)``."""
+    s = body_structure(Q_TRUE)
+    atom = s.phases[0].atoms[1]
+    for name, value in changed.items():
+        setattr(atom, name, value)
+    r = np.asarray(rotation.matrix_from_quaternion(np.asarray(Q_TRUE)))
+    (row,), relabelled = _orientation_gaps(
+        SeriesResult(entries=[_entry(0, Q_TRUE)]),
+        SeriesResult(entries=[_entry(0, _turned(Q_TRUE, 180.0, r @ [1.0, 0.0, 0.0]))]),
+        _body_elements(s))
+    return row.gap, row.element, relabelled
+
+
+@pytest.mark.parametrize("changed", [
+    {"occ": Parameter(value=0.1)}, {"biso": Parameter(value=5.0)},
+    {"aniso": AnisoU.from_values((0.01, 0.02, 0.03, 0.0, 0.0, 0.0))}],
+    ids=["occ", "biso", "aniso"])
+def test_an_element_never_swaps_atoms_that_differ(changed):
+    """Two atoms of one species with another occupancy or displacement are not
+    one atom: the half turn that swaps them makes another crystal, and the two
+    chains are 180° apart, not in agreement."""
+    gap, element, relabelled = _half_turned(**changed)
+    assert gap == pytest.approx(180.0, abs=1e-6)
+    assert element == (1.0, 0.0, 0.0, 0.0) and not relabelled
+    # the control: with nothing changed the half turn is taken away
+    gap, element, relabelled = _half_turned()
+    assert gap < 1e-6 and element != (1.0, 0.0, 0.0, 0.0) and relabelled
+
+
+def test_a_refined_occupancy_is_compared_under_the_element():
+    """Where both chains refined both occupancies, the relabelled atom rows
+    compare them, so the declared values do not stop the element; where one of
+    the pair was refined, no row compares it with the other and they do."""
+    def entry(q, paths):
+        e = _entry(0, q)
+        e.parameters = [RefinedParameter(path=p, value=0.5, stderr=0.01) for p in paths]
+        return SeriesResult(entries=[e])
+    s = body_structure(Q_TRUE)
+    s.phases[0].atoms[1].occ.value = 0.1
+    r = np.asarray(rotation.matrix_from_quaternion(np.asarray(Q_TRUE)))
+    qb = _turned(Q_TRUE, 180.0, r @ [1.0, 0.0, 0.0])
+    both = ["phases.0.atoms.1.occ", "phases.0.atoms.5.occ"]
+    for paths, want in ((both, 0.0), (both[:1], 180.0)):
+        (row,), _ = _orientation_gaps(entry(Q_TRUE, paths), entry(qb, paths),
+                                      _body_elements(s))
+        assert row.gap == pytest.approx(want, abs=1e-6)
+
+
+# ------------------------------------------------- naming a body in a series
+def _named(place, name, turn, phase=0):
+    return BodyOrientation(path=f"phases.{phase}.rigid_bodies.{place}", name=name,
+                           quaternion=(1.0, 0.0, 0.0, 0.0), turn=turn)
+
+
+def test_a_body_name_two_phases_share_is_refused():
+    """The first match gave one phase's turn on one pattern and the other
+    phase's on the next; the refusal lists the paths that tell them apart."""
+    series = SeriesResult(entries=[
+        SeriesEntry(index=0, label="p0", bodies=[_named(0, "SO4", 10.0),
+                                                 _named(0, "SO4", 20.0, phase=1)]),
+        SeriesEntry(index=1, label="p1", bodies=[_named(0, "SO4", 21.0, phase=1)])])
+    with pytest.raises(ValueError, match=r"phases\.0\.rigid_bodies\.0.*phases\.1"):
+        series.body_trajectory("SO4")
+    with pytest.raises(ValueError, match=r"phases\.0\.rigid_bodies\.0.*phases\.1"):
+        series.entries[0].body("SO4")
+    assert series.body_trajectory("phases.0.rigid_bodies.0").value == [10.0]
+    assert series.body_trajectory("phases.1.rigid_bodies.0").value == [20.0, 21.0]
+
+
+def test_a_body_is_followed_when_its_place_moves():
+    """A ``prepare`` hook removes body a, and b takes its place: the name
+    follows b, and the path two bodies held is refused."""
+    series = SeriesResult(entries=[
+        SeriesEntry(index=0, label="p0", bodies=[_named(0, "a", 1.0), _named(1, "b", 2.0)]),
+        SeriesEntry(index=1, label="p1", bodies=[_named(0, "b", 40.0)])])
+    assert series.body_trajectory("a").value == [1.0]
+    b = series.body_trajectory("b")
+    assert b.value == [2.0, 40.0] and b.path == f"{series.body_names()[1]}.turn"
+    assert series.body_trajectory("phases.0.rigid_bodies.1").value == [2.0, 40.0]
+    with pytest.raises(ValueError, match="'a'.*'b'"):
+        series.body_trajectory("phases.0.rigid_bodies.0")
+    with pytest.raises(ValueError, match="2 rigid bodies"):
+        series.body_trajectory()
+
+
+def test_a_turn_path_resolves_to_its_trajectory():
+    """``resolve_trajectory`` and so ``plot_trajectory`` take the path
+    ``body_trajectory`` returns; it had no points.  A turn is measured from
+    its own chain's reference, so it is a derived path, with no backward
+    chain drawn over it."""
+    series = SeriesResult(entries=[
+        SeriesEntry(index=0, label="p0", bodies=[_named(0, "a", 0.0)]),
+        SeriesEntry(index=1, label="p1", bodies=[_named(0, "a", 3.0)])])
+    path = series.body_trajectory().path
+    assert series.resolve_trajectory(path).value == [0.0, 3.0]
+    assert series.is_derived_path(path)
+    assert not series.is_derived_path("phases.0.rigid_bodies.0.rotation.0")

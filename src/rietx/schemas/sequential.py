@@ -443,7 +443,8 @@ class SeriesEntry(Base):
 
         ``name`` is the body's dot-path (``BodyOrientation.path``) or its
         ``RigidBody.name``; ``None`` takes the only body and refuses when
-        there is more than one, for :meth:`moment`'s reason.
+        there is more than one, for :meth:`moment`'s reason.  A name two
+        phases' bodies share is refused too, its paths listed.
         """
         if name is None:
             if len(self.bodies) > 1:
@@ -452,10 +453,12 @@ class SeriesEntry(Base):
                     f"({', '.join(b.name for b in self.bodies)}); name one by "
                     "its path or name")
             return self.bodies[0] if self.bodies else None
-        for b in self.bodies:
-            if name in (b.path, b.name):
-                return b
-        return None
+        found = [b for b in self.bodies if name in (b.path, b.name)]
+        if len(found) > 1:
+            raise ValueError(
+                f"{len(found)} rigid bodies are named {name!r}; name one by its "
+                f"path: {', '.join(b.path for b in found)}")
+        return found[0] if found else None
 
     def moment(self, site: str | None = None) -> MomentEvidence | None:
         """This pattern's moment row for ``site``, or ``None``.
@@ -613,6 +616,19 @@ class QPATrajectory(Trajectory):
 #: A phase, and an atom of it, at the start of a dot-path.
 _NAMED_PATH = re.compile(r"^phases\.(\d+)(?:\.atoms\.(\d+))?(?=\.|$)")
 
+#: The path :meth:`SeriesResult.body_trajectory` returns (WP-1811).
+_BODY_TURN_PATH = re.compile(r"^phases\.\d+\.rigid_bodies\.\d+\.turn$")
+
+
+def _body_key(path: str, name: str) -> tuple[str, str]:
+    """A body's key across patterns: its phase's series path and its name.
+
+    Never the body's place in ``Phase.rigid_bodies``: a ``prepare`` hook that
+    adds or removes a body ahead of another moves that index, and the series
+    numbering (WP-1991) renumbers phases and atoms, not bodies.
+    """
+    return path.rsplit(".rigid_bodies.", 1)[0], name
+
 
 def _unservable(series: "SeriesResult", path: str) -> str:
     """Why ``path`` reaches no pattern, and what the caller could have meant.
@@ -738,7 +754,9 @@ class DirectionGap(Base):
     #: chains, which is :attr:`gap`.  The orientation row's :attr:`gap` is the
     #: smallest angle (degrees, never negative) between the forward
     #: orientation and the backward one times any element, ``forward`` and
-    #: ``backward`` each chain's :attr:`BodyOrientation.turn`, and
+    #: ``backward`` each chain's :attr:`BodyOrientation.turn`, each from its
+    #: own reference pattern and so not to be subtracted (0 where a chain
+    #: accepted no pattern to measure from), and
     #: :attr:`gap_esd` the gap over √(uᵀ(Σ_f + Σ_b)u) along its axis u.
     #: ``None`` on every other row.
     element: tuple[float, float, float, float] | None = None
@@ -1522,25 +1540,36 @@ class SeriesResult(Base):
         """A body's turn (degrees) against the series axis, with its esds (WP-1811).
 
         ``name`` is the body's dot-path or ``RigidBody.name``; ``None`` takes
-        the only body and refuses when there is more than one.  Each point is
+        the only body and refuses when there is more than one.  A body is
+        followed by its phase and name, since a ``prepare`` hook that removes
+        another moves its place; a name or path that two bodies of the series
+        answer to is refused, and the message lists them.  Each point is
         :attr:`BodyOrientation.turn` and its ``turn_esd``, copied, never
-        recomputed.  The path is ``<body>.turn``.  Patterns with no row or no
+        recomputed.  The path is ``<body>.turn``, the body's first path in the
+        series, and :meth:`resolve_trajectory` takes it.  Patterns with no row or no
         turn are skipped, for :meth:`trajectory`'s reason.
         """
-        bodies = self.body_names()
-        if name is None:
-            if len(bodies) > 1:
-                raise ValueError(
-                    f"this series carries {len(bodies)} rigid bodies "
-                    f"({', '.join(bodies)}); name one by its path or name")
-            name = bodies[0] if bodies else ""
-        traj = Trajectory(path=f"{name}.turn", x_label=self.x_label)
+        # (phase path, body name) -> the paths it held, in first-seen order
+        bodies: dict[tuple[str, str], list[str]] = {}
+        for e in self.entries:
+            for row in e.bodies:
+                held = bodies.setdefault(_body_key(row.path, row.name), [])
+                if row.path not in held:
+                    held.append(row.path)
+        found = [key for key, held in bodies.items()
+                 if name is None or name == key[1] or name in held]
+        if len(found) > 1:
+            listed = ", ".join(f"{key[1]!r} at {bodies[key][0]}" for key in found)
+            which = "this series carries" if name is None else f"{name!r} answers to"
+            raise ValueError(f"{which} {len(found)} rigid bodies ({listed}); name "
+                             "one by a path or name no other has")
+        path = bodies[found[0]][0] if found else name or ""
+        traj = Trajectory(path=f"{path}.turn", x_label=self.x_label)
+        traj.phase, traj.atom = self._names_of(path)
         for i, (e, xv) in enumerate(zip(self.entries, self.x, strict=True)):
-            row = e.body(name) if name else None
+            row = next((r for r in e.bodies if found and _body_key(r.path, r.name) == found[0]), None)
             if row is None or row.turn is None:
                 continue
-            traj.path = f"{row.path}.turn"
-            traj.phase, traj.atom = self._names_of(row.path)
             traj.x.append(xv)
             traj.value.append(float(row.turn))
             traj.stderr.append(row.turn_esd)
@@ -1643,6 +1672,8 @@ class SeriesResult(Base):
         unconditionally: ``instrument.zero_shift`` contains no prefix and
         cannot be mistaken for one.
         """
+        if _BODY_TURN_PATH.match(path):
+            return self.body_trajectory(path.removesuffix(".turn"))
         for prefix in self._TRAJECTORY_PREFIXES:
             if path.startswith(prefix):
                 name = path[len(prefix):]
@@ -1659,7 +1690,8 @@ class SeriesResult(Base):
 
     def is_derived_path(self, path: str) -> bool:
         """Whether the dot-path ``path`` names a *derived* curve rather than a refined
-        parameter — a QPA or one of the McCusker agreement indices.
+        parameter — a QPA, one of the McCusker agreement indices, or a rigid
+        body's turn, which each chain measures from its own reference.
 
         The one question the two layers outside this class need to put to the
         prefix set: the GUI's forward/backward guard (a derived curve gets no
@@ -1668,7 +1700,8 @@ class SeriesResult(Base):
         rather than reading :attr:`_TRAJECTORY_PREFIXES`, so the tuple stays a
         private detail of the dispatch and this class stays its one authority.
         """
-        return path.startswith(self._TRAJECTORY_PREFIXES)
+        return (path.startswith(self._TRAJECTORY_PREFIXES)
+                or _BODY_TURN_PATH.match(path) is not None)
 
     def agreement_phases(self) -> list[str]:
         """Phase names carrying an agreement index, in first-seen order.
