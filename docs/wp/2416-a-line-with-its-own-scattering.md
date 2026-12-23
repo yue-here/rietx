@@ -141,6 +141,10 @@ Cromer & Liberman (1970, 1981); Kissel & Pratt (1990). Line wavelengths: NIST SR
   PR #1596's wording in the `.pcr` writer. The settlements are in § The calls, and WP-2006's task
   on `LINE_DISPERSION_TOL` is closed.
 
+  *Measured.* A local merge of this branch, PR #2553 and PR #2554 on `95fc17323` gave 20403 passed, 625 skipped and 31 xfailed on the fast suite (win32, Python 3.12, `[dev]`).
+  The slow rows of the dispersion, round-robin, held-phase and tolerance files gave 50 passed. The
+  line-dispersion rows of the backend matrix pass on jax and torch. `tests.reader_output` exits 0.
+
   *Generality*, the judge's reading of 2026-12-23, condensed. `StageResult.scale_b_held`
   **holds**: both gaps are closed. It notes that the row omits what a free Biso costs (fractions at
   ±60 to ±1100 wt %), which § The calls states. `LINE_SHARE_TOL` **holds**. No committed test
