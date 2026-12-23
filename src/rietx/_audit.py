@@ -9343,9 +9343,15 @@ ROWS: tuple[Row, ...] = (
                   "; seven programs, 2026-10-21 (docs/practice.md): TOPAS alone floors a cell length, and the other six have no floor; it binds on no real cell")),
     Row("rietx.optimize.step_covariance.RECORD_AGREEMENT", "constant", tier=1, value=0.01,
         evidence=("numerical agreement bar against a reference value, the esd the fit recorded: "
-                  "the IUCr's rule of 19 quotes an esd to at most two digits, so 1 % moves its last "
-                  "digit by at most one; past it the esd is withheld and the export says so, never "
-                  "replaced (WP-1990)")),
+                  "the IUCr's rule of 19 quotes an esd as at most 19 in its last digits, so an error "
+                  "under 2.6 % moves it by less than half a unit there. Past the bar the esd is "
+                  "absent, never replaced. Derived esds are bounded by tests/test_step_covariance.py "
+                  "(two phases, Pawley, a held phase, a bound) and by the four-phase round-robin fit "
+                  "in tests/test_acceptance_qpa_roundrobin.py; the survey over the suite's fits is "
+                  "WP-1990's handover of 2026-12-23. Two steps before the bar are arithmetic it "
+                  "checks: the esds are put on the fit's recorded chi^2 and serial-correlation "
+                  "factor, and of the two free sets a step may have had, the one disagreeing with "
+                  "fewer recorded esds is read")),
     Row("rietx.params.vector.CELL_SAFETY_ANGLE_DEG", "constant", tier=3, value=6.0,
         evidence=("three times CELL_WINDOW_ANGLE_DEG; WP-1110's trigger: a visible phase sharing "
                   "its cell with a 2 % trace copy ran 4.16 -> 3803 A in one stage; fired in none "

@@ -45,11 +45,13 @@ from .least_squares import (
 from .statistics import count_free_parameters
 
 #: How far a recomputed esd may sit from the one the fit recorded, as a
-#: fraction, and still be read as the fit's.  An esd is quoted to two digits
-#: at most (the IUCr's rule of 19), so 1 % moves the last one by at most one.
-#: *(Chosen: WP-1990, 2026-12-23 — over 272 steps of the suite's fits the
-#: Rietveld and Pawley answers sat within 0.2 %, and a misread free set or a
-#: re-divided Le Bail pattern was off by 1.3 % to a factor of 676)*
+#: fraction, and still be read as the fit's.  An esd is quoted as at most 19 in
+#: its last two digits (the IUCr's rule of 19), so an error under 2.6 % moves
+#: it by less than half a unit there, and this bar sits inside that.  It checks
+#: each column's own esd.  What is built on them is measured in WP-1990's
+#: handover of 2026-12-23, and bounded by ``tests/test_step_covariance.py`` and
+#: ``test_sample2_brucite_march_dollase``.
+#: *(Chosen: WP-1990, 2026-12-23 — tight enough that no printed esd changes)*
 RECORD_AGREEMENT = 0.01
 
 
