@@ -195,11 +195,11 @@ TEXTURE_IMPURITY_MARGIN = 0.05
 COLLECT_DATA_CONFIDENCE = 0.5
 
 #: Le Bail gap (WP-1057) — the structural-vs-profile triage statistic.
-#: ``LEBAIL_GAP_NOTABLE`` is the ratio above
-#: which the summary quotes the gap; measured separation on the same fixtures:
-#: 2.36 on the pore proxy (re-measured 2026-11-02; guest scatterer in truth
+#: ``LEBAIL_GAP_NOTABLE`` is the ratio above which the summary quotes the gap;
+#: measured separation on the LaB₆ fixtures of ``tests/test_fitreport_layers.py``:
+#: 2.82 on the pore proxy (re-measured 2026-12-23; guest scatterer in truth
 #: only — intensity model wrong) against ≤ 1.00 on every position/profile
-#: control (2026-08-12: +0.4 % cell 1.00, broad+0.05° zero 1.00, broad clean
+#: control (2026-12-23: +0.4 % cell 1.00, broad+0.05° zero 1.00, broad clean
 #: 1.00, sharp+0.008° zero 0.96) and 0.79 on the converged clean fit — the
 #: partition is *not* a noise-floor
 #: estimator (its net = max(y_obs − bkg, 0) clip and profile-share weighting
@@ -697,7 +697,7 @@ class LeBailGap(Base):
     and profile* alone support, not a Le Bail fit (a fit would also relax
     the background and cell).  The partition is not a noise-floor estimator
     either: its ``max(y_obs − bkg, 0)`` clip and profile-share weighting
-    leave it above a converged least-squares fit (measured 2026-11-02: 0.0174
+    leave it above a converged least-squares fit (measured 2026-12-23: 0.0174
     against a converged Rwp of 0.0137 on clean LaB₆ data), which is why
     ``ratio`` — not ``rwp_lebail`` — is the statistic.
 
@@ -706,7 +706,7 @@ class LeBailGap(Base):
     the profile is right — the *intensity model* (structure, contents,
     occupancies) is what is wrong, and phase ID is safe at any absolute Rwp.
     Measured on the LaB₆ pore-proxy fixture (guest scatterer in the data
-    only): 2.36 (2026-11-02), against ≤ 1.00 on every position/profile
+    only): 2.82 (2026-12-23), against ≤ 1.00 on every position/profile
     control — a wrong cell or zero displaces the partition's peaks
     identically, so the gap stays flat and cannot be confused with position
     error.  ``ratio`` ≲ 1
@@ -1616,6 +1616,9 @@ class StageReport(Base):
     #: ``lebail_gap.ratio`` — structural-vs-profile triage (None outside
     #: Rietveld mode, absent for cause)
     lebail_gap_ratio: float | None = None
+    #: ``lebail_gap.settled`` — ``False`` where that ratio's partition stopped
+    #: at its cap.  Writer: :meth:`FitReport.for_stage`.
+    lebail_gap_settled: bool | None = None
     #: the two background triggers (WP-1055), and only those two: the
     #: too-stiff detector and the too-flexible one.  The Rwp /
     #: Rwp-background-subtracted pair is deliberately absent — measured, every
@@ -1878,6 +1881,8 @@ class FitReport(Base):
                                  if u.kind == "unmatched_calc"),
             lebail_gap_ratio=None if self.lebail_gap is None
             else self.lebail_gap.ratio,
+            lebail_gap_settled=None if self.lebail_gap is None
+            else self.lebail_gap.settled,
             off_region_chi2_reduced=None if bg is None
             else bg.off_region_chi2_reduced,
             worst_absorption=None if bg is None else bg.worst_absorption,

@@ -155,12 +155,12 @@ It is `None` outside Rietveld mode, because a Le Bail or Pawley fit already is t
 | `LeBailGap.rwp_lebail` | Rwp once a Le Bail intensity partition at the converged values has settled | not a Le Bail fit: background, cell, zero and profile are all held, only the per-reflection intensities move, seeded flat, and no refinement runs; the description the positions and profile alone support |
 | `LeBailGap.ratio` | `rwp_rietveld` over `rwp_lebail` | the statistic; neither Rwp is one on its own |
 | `LeBailGap.n_cycles` | the cycles the partition ran, a Newton iteration counting as one | a cost, 2 on LaB₆ and over 100 where hundreds of reflections overlap |
-| `LeBailGap.settled` | whether the partition met a Le Bail stage's own stop, `lebail_tol`, under its cap, `lebail_cycles` | `False`: the ratio is not its settled value, and the summary says so; `None` on a report saved before the partition had a stop |
+| `LeBailGap.settled` | whether the partition met a Le Bail stage's own stop, `lebail_tol`, under its cap, `lebail_cycles` | `False`: the ratio is not its settled value; `None` on a report saved before the partition had a stop |
 
 A ratio well above 1 means the partition, free to reassign every intensity, removes most of the misfit.
 Every line is then indexed and the profile is right, and the intensity model is what is wrong: the structure, the contents or the occupancies.
 Phase identification is then safe at any absolute Rwp.
-On a synthetic LaB₆ fixture with a guest scatterer in the data and not in the model, the ratio is 2.89.
+On a synthetic LaB₆ fixture with a guest scatterer in the data and not in the model, the ratio is 2.82.
 On the position and profile controls it is at most 1.00: 0.99 on the converged fit, and 1.00 with a 0.05° zero-point shift or with the cell 200 ppm off.
 A wrong cell or zero displaces the partition's peaks as much as the model's, so the gap stays flat and cannot be mistaken for a position error.
 A ratio near 1 says the intensities are not where the remaining misfit lives, and does not say the fit is good.

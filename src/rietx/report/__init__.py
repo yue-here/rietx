@@ -591,11 +591,6 @@ def build_report(result: RefinementResult, *, model=None, values=None,
             f"Positions and profile account for the pattern, and the "
             f"intensity model carries the misfit.\n"
             f"Phase identification does not rest on that misfit.")
-    if gap is not None and gap.settled is False:
-        report.summary += (
-            f"\nThe Le Bail partition stopped at its cap of {gap.n_cycles} "
-            f"cycles before its intensities settled, so ×{gap.ratio:.1f} is "
-            f"not a settled gap.")
 
     ticks = [t for positions in result.ticks.values() for t in positions]
     reason = maturity_gate(result.statistics.rwp, attributions)

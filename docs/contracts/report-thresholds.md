@@ -311,8 +311,9 @@ recorded.  No threshold moved.
 measured on a partition that has settled, by a Le Bail stage's own stop and
 cap, where it ran five cycles from a flat start.  On patterns with heavy
 overlap it reads higher: 1.17 to 1.93 on a simulated 294-reflection pattern
-with one occupancy 15 % off.  ``LeBailGap.settled`` is new, ``n_cycles``
-counts what ran, and the summary says so when a partition stops at its cap.
+with one occupancy 15 % off.  ``LeBailGap.settled`` and
+``StageReport.lebail_gap_settled`` are new and read ``False`` where a partition
+stopped at its cap, and ``n_cycles`` counts what ran.
 ``LEBAIL_GAP_CYCLES`` is removed.  ``LEBAIL_GAP_NOTABLE`` did not move, so its
 sentence appears on more patterns.
 
