@@ -6110,8 +6110,8 @@ ROWS: tuple[Row, ...] = (
                   "a rate, a width or a Lorentzian fraction is judged only if it takes an "
                   "Exp, a Ln, a trigonometric function or the Abs of D_spacing or raises "
                   "something to it (topas_tof._judged_at): there 1/d^4 and the ratio of two "
-                  "small widths magnify the fit's rounding past _EXACT, and rietx's own laws "
-                  "would be refused.  So a root's kink or a steep negative power below 0.25 A "
+                  "small widths magnify the fit's rounding past _EXACT, and some of rietx's "
+                  "own laws would be refused.  So a root's kink or a steep negative power below 0.25 A "
                   "is read in silence.  Chosen on the "
                   "archive the reader was built on.  Of the 695 banks in the 303 TOPAS "
                   "time-of-flight files held (2026-12-22; GEM, NOMAD, POWGEN and WISH among "
@@ -6133,7 +6133,8 @@ ROWS: tuple[Row, ...] = (
                  "Ruling: #1548, review round 3 of 2026-11-25 (pullrequestreview-6055554267), "
                  "item 2, where the generality judge confirmed tier 3; a refusal threshold's "
                  "approval is the maintainer's, the judge's check its evidence. "
-                 "Ruled by Mike on PR #2335."),
+                 "Ruled by Mike on PR #2335; judging on out to the file's own range, and "
+                 "refusing there, ruled by Mike on 2026-12-22 (PR #2237)."),
         approved="2026-12-17"),
     Row("rietx.io.projects.topas_tof._EXACT", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: the relative residual under which a file's law counts as "

@@ -95,7 +95,8 @@ LN1000 = math.log(1000.0)
 BARN_PER_FM2 = 0.01
 #: Where a law is sampled to decide whether rietx's reproduces it (Å).  It is
 #: judged on out to the ``start_X`` and ``finish_X`` the file states as well
-#: (:func:`_departs`; :func:`_judged_at` for which d), and here alone on a side where it states none, or none this reader can read.
+#: (:func:`_departs`; :func:`_judged_at` for which d), and here alone on a side
+#: where it states none, or none this reader can read.
 _D_SAMPLE_RANGE = (0.25, 8.0)
 #: How many d the law is sampled at.  A sum of n distinct real powers of d that
 #: vanishes at n distinct positive d vanishes everywhere (Descartes' rule of
@@ -667,9 +668,11 @@ def _departs(stated, built, reached) -> str | None:
         scale = max(abs(stated(d)) for d in _D_SAMPLES)
         for d in reached:
             try:
-                here = stated(d)
-                same = (math.isfinite(here) and
-                        abs(here - built(d)) <= _EXACT * max(scale, abs(here)))
+                here, there = stated(d), built(d)
+                # a width neither has (γ far enough below 0) is the same law
+                same = (math.isnan(there) if math.isnan(here) else
+                        math.isfinite(here) and
+                        abs(here - there) <= _EXACT * max(scale, abs(here)))
             except (ValueError, ZeroDivisionError, OverflowError, TypeError):
                 same = False
             if not same:
@@ -1110,7 +1113,8 @@ def _widths_to_profile(bank, fwhm_law, eta_law) -> None:
     def built(d):
         gg = math.sqrt(8.0 * math.log(2.0) * (s0 + s1 * d ** 2 + s2 * d ** 4))
         gl = float(gam[0] + gam[1] * d + gam[2] * d ** 2)
-        return [float(v) for v in tch_gamma_eta(gg, gl)]
+        gamma, eta = (float(v) for v in tch_gamma_eta(gg, gl))
+        return gamma, math.nan if math.isnan(gamma) else eta    # no width, no blend
 
     def fraction(eta):
         return min(max(eta, 0.0), 1.0)      # as `_tch_inverse` reads one outside
