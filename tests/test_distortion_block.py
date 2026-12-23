@@ -43,7 +43,7 @@ def _atom(label, species, x, y, z):
     return rx.Atom(label=label, species=species, x=P_(value=x), y=P_(value=y), z=P_(value=z))
 
 
-def _phase(amplitude=0.2, *, vector=(W, W, 0.0), vary=False, invariant=False,
+def _phase(amplitude=0.2, *, vector=(W, W, 0.0), vary=None, invariant=False,
            edit=0.0) -> rx.Phase:
     """NaTaO₃ P4/mbm on one mode; ``edit`` moves O2's stored x off the rows."""
     o2 = np.array(BASE[3]) + amplitude * np.array(vector)

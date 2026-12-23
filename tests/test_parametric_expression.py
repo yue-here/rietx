@@ -193,8 +193,8 @@ def test_a_glob_on_the_target_frees_the_variables_bar_a_fixed_one():
     mt.set_vary(["*"], False)
     # scoped to one pattern, the glob still reaches the equation
     assert mt.set_vary(["pattern.1.phases.0.cell.a"], True) == ["vars.zero_a", "vars.grad"]
-    # a glob naming the fixed variable itself frees it
-    assert mt.set_vary(["vars.theta"], True) == ["vars.theta"]
+    # nor does a stage naming the fixed variable itself (WP-2341, clause 3)
+    assert mt.set_vary(["vars.theta"], True) == []
     # a plan's literal on the target is not "a row the stage cannot free"
     assert _joint_fixed_literals([Stage(name="cell", turn_on=["phases.0.cell.a"])], mt) == []
 
@@ -402,25 +402,35 @@ def _line_ramp():
 
 @pytest.mark.xdist_group("parametric-expression")
 def test_a_held_slope_is_named_and_the_rejection_names_it_first():
-    """WP-2101, ruled 2026-11-19: a formula's variable left at ``vary=False`` keeps
-    its start, so a right line reads as a wrong form.  ``VARIABLE_NOT_FREED`` names
+    """WP-2101, ruled 2026-11-19: a formula's variable no stage frees keeps its
+    start, so a right line reads as a wrong form.  ``VARIABLE_NOT_FREED`` names
     the slope, and the form rejection's suggestion names it before a rewrite.
-    Measured (macOS arm64): Rwp 0.043 with the slope free, 0.82 held."""
+    Measured (macOS arm64): Rwp 0.043 with the slope free, 0.82 held.  An
+    undecided slope refines with the target, and one set ``False`` is meant to
+    stay put, so neither message asks for it (WP-2341, WP-2350)."""
+    from rietx.strategy.staged import resolve_plan
     from tests.test_sequential import A0
 
     patterns, structure, instruments, coords = _line_ramp()
-    fits = {}
-    for vary in (True, False):
-        fits[vary] = refine_joint(
-            patterns, structure, instruments, plan="mccusker_default",
-            declare=rx.Declaration(shared=["instrument.zero_shift", "instrument.profile.*"],
-                                   parametric=[_expression(expression="a0 + a1*(T - 300)")]),
+    declare = rx.Declaration(shared=["instrument.zero_shift", "instrument.profile.*"],
+                             parametric=[_expression(expression="a0 + a1*(T - 300)")])
+    # a plan that names one coefficient where the preset names the target
+    one = resolve_plan("mccusker_default", "rietveld")
+    for stage in one.stages:
+        stage.turn_on = ["vars.a0" if ".cell." in g else g for g in stage.turn_on]
+    assert any("vars.a0" in s.turn_on for s in one.stages)
+
+    def fit(vary, plan="mccusker_default"):
+        return refine_joint(
+            patterns, structure, instruments, plan=plan, declare=declare,
             coordinates=coords,
-            variables={"a0": rx.Parameter(value=A0, vary=True),
+            variables={"a0": rx.Parameter(value=A0),
                        "a1": rx.Parameter(value=0.0, vary=vary)})
-    free, held = fits[True], fits[False]
+
+    free, held, caller = fit(None), fit(None, one), fit(False)
     _plot(held, "parametric_expression_held_slope", (0, 4))
     assert held.statistics.rwp > 5 * free.statistics.rwp
+    assert caller.statistics.rwp > 5 * free.statistics.rwp
     assert not [d for d in free.diagnostics if d.code in ("VARIABLE_NOT_FREED",
                                                           "PARAMETRIC_FORM_REJECTED")]
     (idle,) = [d for d in held.diagnostics if d.code == "VARIABLE_NOT_FREED"]
@@ -430,26 +440,13 @@ def test_a_held_slope_is_named_and_the_rejection_names_it_first():
         "its 2 coefficients. It kept the starting value (0), and the others were "
         "fitted with it held there.")
     assert idle.suggestion == ("A stage whose turn_on names phases.0.cell.a frees the "
-                               "formula's variables declared vary=True. One declared "
-                               "vary=False is freed only by a stage naming its path, "
-                               "such as vars.a1.")
+                               "formula's variables, and so does one naming vars.a1.")
     (rejected,) = [d for d in held.diagnostics if d.code == "PARAMETRIC_FORM_REJECTED"]
     assert rejected.suggestion.startswith(
         "No stage freed vars.a1, so it kept its starting value. Free it and refit "
         "before changing the equation. Revise the expression")
     # a fit-wide statement: every pattern's view carries it
     assert "VARIABLE_NOT_FREED" in {d.code for d in held.for_pattern(2).diagnostics}
-    # a slope the caller holds is meant to stay put: the rejection still fires but
-    # does not tell the caller to free it, as VARIABLE_NOT_FREED does not (WP-2350)
-    ref = JointRefinement(
-        structure, instruments,
-        declare=rx.Declaration(shared=["instrument.zero_shift", "instrument.profile.*"],
-                               parametric=[_expression(expression="a0 + a1*(T - 300)")]),
-        coordinates=coords,
-        variables={"a0": rx.Parameter(value=A0, vary=True),
-                   "a1": rx.Parameter(value=0.0, vary=False)})
-    assert ref.hold("vars.a1") == ["vars.a1"]
-    caller = ref.fit(patterns, plan="mccusker_default", telemetry=False)
     assert not [d for d in caller.diagnostics if d.code == "VARIABLE_NOT_FREED"]
     (rejected,) = [d for d in caller.diagnostics if d.code == "PARAMETRIC_FORM_REJECTED"]
     assert rejected.suggestion.startswith("Revise the expression")

@@ -61,7 +61,8 @@ def test_summarise_walks_dicts_and_short_sequences():
 def test_a_schema_prints_as_a_tree_with_one_line_per_parameter(fap):
     text = str(fap["instrument"])
     assert text.startswith("Instrument\n")
-    assert "  zero_shift: 0 deg 2θ" in text.splitlines()
+    # the values align in one column, whose width the longest field sets
+    assert ["zero_shift:", "0", "deg", "2θ"] in [line.split() for line in text.splitlines()]
     assert "None" not in text, "a None field says nothing and is left out"
 
 
