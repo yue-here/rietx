@@ -13,6 +13,8 @@ black-box (each item it reads has a row).
 
 from __future__ import annotations
 
+import re
+
 import gemmi
 import pytest
 
@@ -251,13 +253,175 @@ def test_two_spellings_that_disagree_are_refused_naming_both(tmp_path):
         _read(tmp_path, text)
 
 
-def test_a_loop_whose_two_spellings_disagree_names_the_row(tmp_path):
+def test_a_loop_whose_two_spellings_disagree_names_an_operation(tmp_path):
     ops = list(_ORIGIN_1)
     shifted = ops[:2] + ["-x,-y,-z"] + ops[3:]
     text = _diamond(_loop("_space_group_symop_operation_xyz", ops)
                     + _loop("_space_group_symop.operation_xyz", shifted))
-    with pytest.raises(ValueError, match="in row 3"):
+    with pytest.raises(ValueError, match=r"'-x,-y,-z' is only under "
+                                         r"_space_group_symop\.operation_xyz"):
         _read(tmp_path, text)
+    # the whole list beside x,y,z alone
+    text = _diamond(_loop("_space_group_symop_operation_xyz", ops)
+                    + _loop("_space_group_symop.operation_xyz", ["x,y,z"]))
+    with pytest.raises(ValueError, match="is only under _space_group_symop_operation_xyz"):
+        _read(tmp_path, text)
+
+
+@pytest.mark.parametrize("tag", ["_space_group_symop_operation_xyz",
+                                 "_symmetry_equiv_pos_as_xyz"])
+@pytest.mark.parametrize("respell", [
+    lambda ops: ops[::-1],
+    lambda ops: [re.sub(r"(-?[xyz])\+([13]/[24])", r"\2+\1", o).replace("+-", "-")
+                 .replace("3/4+", "-1/4+") for o in ops],
+    lambda ops: [o.upper().replace(",", ", ") for o in ops],
+], ids=["another order", "other terms", "case and blanks"])
+def test_one_operator_list_written_two_ways_is_one_statement(tmp_path, tag, respell):
+    """Operator loops compare as sets of parsed operations."""
+    other = respell(list(_ORIGIN_1))
+    assert other != _ORIGIN_1
+    structure, diagnostics = _read(tmp_path, _diamond(
+        _loop(tag, _ORIGIN_1) + _loop("_space_group_symop.operation_xyz", other)))
+    assert _group(structure) == "F d -3 m:1"
+    assert diagnostics == []
+
+
+@pytest.mark.parametrize("item, alias", [
+    ("name_H-M_alt", "_space_group_name_H-M_alt"),
+    ("name_H-M_full", "_symmetry_space_group_name_H-M")])
+@pytest.mark.parametrize("one, two, group", [
+    ("F d -3 m:2", "F D -3 M:2", "F d -3 m:2"),
+    ("Fd-3m:2", "F d -3 m:2", "F d -3 m:2"),
+    ("F d -3 m", "F d -3 m:1", "F d -3 m:1"),
+    ("F d -3 m", "F d -3 m:2", "F d -3 m:2"),
+    ("P 42/m n m", "P4(2)/mnm", "P 42/m n m"),
+    ("P 21/c", "P 1 21/c 1", "P 1 21/c 1"),
+])
+def test_two_symbols_of_one_group_are_one_statement(tmp_path, item, alias, one, two,
+                                                    group):
+    """H-M symbols compare by the group and the setting they name.  Where one
+    leaves the setting out, it is read from the other, whichever name holds it."""
+    base = _diamond("").split("_space_group_name")[0]
+    sites = "loop_\n_atom_site" + _diamond("").split("loop_\n_atom_site")[1]
+    for old, new in ((one, two), (two, one)):
+        structure, diagnostics = _read(tmp_path, base + (
+            f"{alias} '{old}'\n_space_group.{item} '{new}'\n") + sites)
+        assert _group(structure) == group
+        assert diagnostics == []
+
+
+@pytest.mark.parametrize("one, two", [("F d -3 m:1", "F d -3 m:2"),
+                                      ("F d -3 m", "F m -3 m"),
+                                      ("R -3 m:H", "R -3 m:R")])
+def test_two_symbols_of_different_settings_are_refused(tmp_path, one, two):
+    text = _diamond(f"_space_group.name_H-M_alt '{two}'\n").replace(
+        "_space_group_name_H-M_alt 'F d -3 m'", f"_space_group_name_H-M_alt '{one}'")
+    with pytest.raises(ValueError, match=f"'{two}' against '{one}'"):
+        _read(tmp_path, text)
+
+
+@pytest.mark.parametrize("legacy, dotted, read", [
+    ("F d -3 m:2", "F d -3 m", "F d -3 m:2"),
+    ("F d -3 m", "F d -3 m:2", "F d -3 m:2"),
+    ("R -3 m:H", "R -3 m", "R -3 m:H"),
+    ("P 1 21/n 1", "not a symbol", "P 1 21/n 1"),
+    ("F d -3 m:2", "F d -3 m:1", None),
+    ("P 1 21/c 1", "P 1 21/n 1", None),
+])
+def test_a_dotted_alt_symbol_does_not_replace_the_older_tags_setting(
+        tmp_path, legacy, dotted, read):
+    """The older tag is ``name_H-M_full``'s alias, so the two are two items, and
+    gemmi reads ``name_H-M_alt`` alone: an origin-2 file read in origin 1."""
+    text = (_diamond("").split("_space_group_name")[0]
+            + f"_symmetry_space_group_name_H-M '{legacy}'\n"
+              f"_space_group.name_H-M_alt '{dotted}'\n"
+              "loop_\n_atom_site" + _diamond("").split("loop_\n_atom_site")[1])
+    if read is None:
+        with pytest.raises(ValueError, match=(
+                "_space_group.name_H-M_alt '" + re.escape(dotted)
+                + "' and _symmetry_space_group_name_H-M '" + re.escape(legacy))):
+            _read(tmp_path, text)
+        return
+    structure, diagnostics = _read(tmp_path, text)
+    assert structure.phases[0].space_group == read
+    assert not diagnostics
+
+
+@pytest.mark.parametrize("extra", [
+    "_space_group_name_H-M_alt 'P b n m'\n_space_group.name_H-M_full 'P n m a'\n",
+    "_symmetry_space_group_name_H-M 'P n m a'\n_space_group.name_H-M_alt 'P b n m'\n"
+    + _loop("_space_group_symop_operation_xyz", [
+        op.triplet() for op in gemmi.SpaceGroup("P b n m").operations()]),
+], ids=["DDL1 alt", "operators"])
+def test_an_alt_symbol_in_an_unconventional_setting_is_read(tmp_path, extra):
+    """The dictionary lets ``name_H-M_alt`` name a setting the full symbol does not."""
+    text = (_diamond("").split("_space_group_name")[0] + extra
+            + "loop_\n_atom_site" + _diamond("").split("loop_\n_atom_site")[1])
+    structure, _ = _read(tmp_path, text)
+    assert structure.phases[0].space_group == "P b n m"
+
+
+def test_a_quoted_placeholder_beside_a_value_is_not_a_second_value(tmp_path):
+    structure, _ = _read(tmp_path, _diamond("").replace(
+        "loop_", "_space_group.name_Hall '?'\n_cell.length_a '?'\nloop_", 1))
+    assert structure.phases[0].cell.a.value == pytest.approx(3.567)
+
+
+def test_an_atom_type_listed_once_per_site_joins_in_any_order(tmp_path):
+    """ICSD files list a type once per site, so the key of the loop repeats."""
+    loops = ("loop_\n_atom_type_symbol\n_atom_type_oxidation_number\nC0+ 0\nSi0+ 0\nC0+ 0\n"
+             "loop_\n_atom_type.symbol\n_atom_type.oxidation_number\nSi0+ 0\nC0+ 0\nC0+ 0\n")
+    structure, _ = _read(tmp_path, _diamond("").replace("loop_", loops + "loop_", 1))
+    assert structure.phases[0].cell.a.value == pytest.approx(3.567)
+
+
+def test_a_placeholder_operator_beside_a_loop_is_not_a_second_list(tmp_path):
+    """A template's lone ``?`` states no operator, whichever name holds it."""
+    for null, loop in (("_space_group_symop_operation_xyz", "_space_group_symop.operation_xyz"),
+                       ("_space_group_symop.operation_xyz", "_symmetry_equiv_pos_as_xyz")):
+        structure, diagnostics = _read(tmp_path, _diamond(
+            f"{null} ?\n" + _loop(loop, _ORIGIN_1)))
+        assert _group(structure) == "F d -3 m:1"
+        assert diagnostics == []
+
+
+@pytest.mark.parametrize("name_first", [True, False])
+def test_the_number_that_says_more_is_read(tmp_path, name_first):
+    """``3.567`` beside ``3.5670(20)`` is one number, and the uncertainty is read
+    whichever name holds it; so is ``3.567(2)`` beside ``3.5670(20)``."""
+    for pair in (("3.567", "3.5670(20)"), ("3.567(2)", "3.5670(20)")):
+        old, new = pair if name_first else pair[::-1]
+        structure, _ = _read(tmp_path, _diamond("").replace(
+            "_cell_length_a 3.567", f"_cell_length_a {old}\n_cell.length_a {new}"))
+        assert structure.phases[0].cell.a.value == pytest.approx(3.567)
+
+
+def test_a_species_typed_two_ways_is_one_statement(tmp_path):
+    text = (_diamond("").split("loop_")[0].replace("F d -3 m", "P 1")
+            + "loop_\n_atom_site_label\n_atom_site_type_symbol\n"
+              "_atom_site.type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n"
+              "_atom_site_fract_z\nFe1 Fe3+ {} 0 0 0\n")
+    structure, _ = _read(tmp_path, text.format("Fe+3"))
+    assert structure.phases[0].atoms[0].species == "Fe3+"
+    with pytest.raises(ValueError, match=r"Fe2\+ against Fe3\+"):
+        _read(tmp_path, text.format("Fe2+"))
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)], ids=["same order", "another order"])
+def test_a_category_split_over_two_loops_is_joined_by_its_key(tmp_path, order):
+    """One loop of sites under each name: the columns are matched by label.  A
+    column of the second loop was dropped, so the occupancy read as 1."""
+    rows = ["Ca1 0.25", "O1 0.5"]
+    text = (_diamond("").split("loop_")[0].replace("F d -3 m", "P 1")
+            + "loop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n"
+              "_atom_site_fract_y\n_atom_site_fract_z\nCa1 Ca 0 0 0\nO1 O 0.5 0.5 0.5\n"
+              "loop_\n_atom_site.label\n_atom_site.occupancy\n"
+            + "".join(rows[k] + "\n" for k in order))
+    structure, _ = _read(tmp_path, text)
+    assert [(a.label, a.occ.value) for a in structure.phases[0].atoms] == [
+        ("Ca1", 0.25), ("O1", 0.5)]
+    with pytest.raises(ValueError, match="_atom_site.label and _atom_site_label"):
+        _read(tmp_path, text.replace("O1 0.5\n", "O2 0.5\n"))
 
 
 def test_two_spellings_that_agree_read_as_one(tmp_path):
@@ -321,10 +485,22 @@ def test_one_value_with_its_uncertainty_under_one_name_only(tmp_path):
 
 
 def test_a_null_in_a_dotted_cell_is_refused_under_the_files_own_tag(tmp_path):
+    """Symmetry leaves ``a`` free in P -1, and gives it in F d -3 m, where it is
+    filled (WP-1933); either way the message names the tag the file holds."""
     text = _diamond("", cell="_cell.length_{}").replace(
-        "_cell.angle_beta 90", "_cell.angle_beta ?")
-    with pytest.raises(ValueError, match=r"_cell\.angle_beta is '\?'"):
-        _read(tmp_path, text)
+        "_cell.length_a 3.567", "_cell.length_a ?")
+    with pytest.raises(ValueError, match=r"states no _cell\.length_a \(written '\?'\)"):
+        _read(tmp_path, text.replace("F d -3 m", "P -1"))
+    structure, diagnostics = _read(tmp_path, text)
+    assert structure.phases[0].cell.a.value == pytest.approx(3.567)
+    filled = [d.message for d in diagnostics if d.code == "CIF_CELL_FILLED_FROM_SYMMETRY"]
+    assert len(filled) == 1 and "_cell.length_a (written '?')" in filled[0]
+
+
+def test_an_unusable_dotted_symmetry_item_is_named_as_the_file_spells_it(tmp_path):
+    _, diagnostics = _read(tmp_path, _diamond("_space_group.name_Hall 'F d -3 m'\n"))
+    assert ["SPACE_GROUP_SETTING_ASSUMED"] == [d.code for d in diagnostics]
+    assert "states _space_group.name_Hall 'F d -3 m', which" in diagnostics[0].suggestion
 
 
 def test_a_refusal_names_the_files_tag_beside_a_renamed_label(tmp_path):
