@@ -1182,7 +1182,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "hkl axis. At r = 1 there is no correction. Whether a value above or below "
             "1 means platy or needle-like crystallites flips between reflection and "
             "transmission geometry, so read r against the mount and not from the number "
-            "alone. The March factor divides by r, so r = 0 is a pole. The default lower "
+            "alone. In a joint fit it is per pattern, because each pattern has its own "
+            "mount, unless Declaration.shared names it. The March factor divides by r, "
+            "so r = 0 is a pole. The default lower "
             "bound of 1e-6 keeps r off it, and there is no default upper bound."
         ),
         unit=None, default="1.0",
@@ -1219,7 +1221,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "One coefficient `C_l^n` of the spherical-harmonics preferred-orientation "
             "correction, named `c<l>_<n>` after GSAS-II's C(l,n). With every "
             "coefficient at 0 there is no correction. The Laue class decides which "
-            "coefficients exist. The texture index J = 1 + Σ C²/(2l+1) summarises their "
+            "coefficients exist. In a joint fit they are per pattern, because each "
+            "pattern has its own mount, unless Declaration.shared names them. "
+            "The texture index J = 1 + Σ C²/(2l+1) summarises their "
             "size, and J = 1 is a random powder. A Bragg-Brentano coefficient is "
             "GSAS-II's multiplied by `P_l(0)`, because rietx measures the sample angle "
             "from the plate normal. In -3m1 the metric makes hkl and `khl` coincide "
@@ -1469,8 +1473,11 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "coefficients as a cone, so it cannot be a bound on each coefficient. The "
             "default Levenberg-Marquardt solver holds it as a linear inequality, one row "
             "per fitted reflection, in a joint fit too. It holds a block only from a start "
-            "inside the cone. Under `solver=\"trf\"`, or for a block that starts a stage "
-            "outside the cone, `STEPHENS_STRAIN_NOT_POSITIVE` reports it instead. Read "
+            "inside the cone, so a stage that frees a block starting outside first moves "
+            "it onto the isotropic ray, recorded in `StageResult.strain_start_moved`. "
+            "Under `solver=\"trf\"`, which moves and holds nothing, or for a block no "
+            "stage frees, `STEPHENS_STRAIN_NOT_POSITIVE` reports a block outside the cone "
+            "instead. Read "
             "that flag as 'these coefficients are not quotable, and the fit leaned on the "
             "clamp'. It is no evidence of anisotropy. The solver and the flag both read "
             "the fitted reflections only: between them σ² can still go negative, so the "
@@ -2637,7 +2644,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "CIF_SITE_LISTED_TWICE": HelpEntry(
         title="One site listed twice, second dropped",
         description=(
-            "Two sites of the same species lie on one symmetry orbit and share their "
+            "Two sites of the same species lie on one symmetry orbit, to within 0.005 of "
+            "a cell edge on every axis, and share their "
             "occupancy and other properties. The file lists the same atoms twice, and "
             "counting both would double them in the cell. The reader dropped the second. "
             "Nothing needs changing if the two labels are one site. If they are meant as "
@@ -4748,12 +4756,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The pdCIF dictionary defines a `_pd_proc_ls_weight` of zero as a data point "
             "not used for refinement, and a GSAS-II `.gpx` histogram's zero weight "
-            "takes a point out of every sum. The reader turned each run of such points "
-            "into an excluded region, so the fit leaves out exactly the points the "
-            "file's author left out, and every other point keeps σ = 1/√w. The code's value is the "
-            "number of points excluded. Their σ is the Poisson value, a placeholder the "
-            "fit never reads; remove a region from `excluded_regions` only if you mean "
-            "to fit those points."
+            "takes a point out of every sum. FullProf and GSAS-II give a count of zero or "
+            "below in a FullProf `Ins = 0` file no weight. The reader turned each run of such points "
+            "into an excluded region, so the fit leaves out exactly those points, and "
+            "every other point keeps its weight. The code's value is the number of points "
+            "excluded. Their σ is the Poisson value, a placeholder the fit never reads; "
+            "remove a region from `excluded_regions` only if you mean to fit those points."
         ),
     ),
     "PAWLEY_OFF_DATA_RIDGED": HelpEntry(
@@ -5835,10 +5843,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "on those reflections too. A negative value is not evidence of large "
             "anisotropy. Under `solver=\"trf\"`, refit with the default "
             "Levenberg-Marquardt driver, which holds the variance at or above zero, in "
-            "a joint fit too. That driver holds it only from a start inside the "
-            "physical set. Under it, this finding means a stage started the block "
-            "outside, so restart the block from inside, such as "
-            "`StephensStrain.isotropic`. Either refit "
+            "a joint fit too. That driver moves a block that starts a stage outside "
+            "the physical set onto the isotropic limit, recorded in "
+            "`StageResult.strain_start_moved`. Under it, this finding means no stage "
+            "freed the block, or a later stage's reflections left the set, so free "
+            "the block in the last stage. Either refit "
             "makes the coefficients admissible, not measured, so compare a few starts. "
             "Do not quote the coefficients."
         ),
@@ -6261,11 +6270,15 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
     "strain_seed": HelpEntry(
         title="Stephens strain seed",
         description=(
-            "Microstrain in ppm that starts an all-zero Stephens block on the isotropic "
-            "limit. At S = 0 the square root in the width law has unbounded slope, so "
-            "the block needs a starting value of its own. `seed` cannot do this, "
-            "because it reaches only parameters bounded below at 0 and these "
-            "coefficients can go negative."
+            "Microstrain in ppm of the isotropic ray that a freed Stephens block is put "
+            "on before solving. It does two jobs. It starts an all-zero block: at S = 0 "
+            "the square root in the width law has unbounded slope, so the block needs a "
+            "starting value of its own, and `seed` cannot supply it, because it reaches "
+            "only parameters bounded below at 0 and these coefficients can go negative. "
+            "And under the default LM driver it is where a block that starts the stage "
+            "outside the positivity cone is moved, because LM holds the cone only from a "
+            "start inside it. A stage that names none moves such a block to 1000 ppm. "
+            "`StageResult.strain_start_moved` records the move."
         ),
         unit="ppm", default="0.0",
         typical="100-1000 ppm where a stage frees an anisotropic strain block",
@@ -7055,7 +7068,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "How many independent observations the pattern holds: the reflections "
             "measured, the count corrected for overlap, and each per structural "
-            "parameter (`optimize.statistics`). It gates nothing. `None` for a joint "
+            "parameter (`optimize.statistics`). Its `shells` split both counts by d. "
+            "Where a shell's overlap-corrected count falls behind its count, its "
+            "reflections share their intensity with stronger neighbours. It gates "
+            "nothing. `None` for a joint "
             "fit, and for a result recorded before the field."
         ),
     ),
@@ -7575,8 +7591,24 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "Each row this stage moved before solving, with the value it started at. An "
             "axial ratio the stage newly frees at zero starts at 0.02 (`axial_sl`) or 0.01 "
             "(`axial_hl`), a freed row sitting on a floor starts at the stage's `seed`, and an all-zero "
-            "Stephens block is put on its isotropic ray by `strain_seed`. An empty "
-            "mapping lifted nothing; `None` means a result stored before the field."
+            "Stephens block is put on its isotropic ray by `strain_seed`, as is a block "
+            "moved there because it started outside its cone (`strain_start_moved`). An "
+            "empty mapping lifted nothing; `None` means a result stored before the field."
+        ),
+    ),
+    "StageResult.strain_start_moved": HelpEntry(
+        title="Stephens starts moved inside the cone",
+        description=(
+            "Each Stephens strain DOF this stage moved onto the isotropic ray before "
+            "solving, with the value the block held when the stage first moved it. On a "
+            "stage that starts from your model that is your value. On a later stage it "
+            "is the previous stage's answer. Under the default "
+            "LM driver a block that starts a stage outside the physical cone would be "
+            "fitted with no cone at all, so the stage starts it on the ray, at its "
+            "`strain_seed` or at 1000 ppm, and `seeded` holds the values written. The "
+            "coefficients it held before did not reach the solve. `solver=\"trf\"` moves "
+            "nothing. An empty mapping moved nothing; `None` means a result stored "
+            "before the field."
         ),
     ),
     "StageResult.moment_angle_tests": HelpEntry(

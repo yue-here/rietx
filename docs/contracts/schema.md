@@ -1230,6 +1230,12 @@ means the gain the candidate's bounds let it reach, so a saved number does
 not compare with 1.14.0's.  An older build refuses a document carrying
 either new key.
 
+Also in 0.64 (WP-2344): ``DataSupport.shells``, the measured reflections cut
+into equal-count shells of d, each a ``DataSupportShell`` carrying its d limits
+(``d_res_low``, ``d_res_high``), its reflection count and its share of the
+Altomare count.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an
+older build refuses a result carrying the key.
+
 Also in 0.64 (WP-2317, R6's record): ``StageResult.shift_over_esd``, the
 largest shift over its esd in the last undamped step the shift test read,
 the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
@@ -1251,3 +1257,13 @@ values (``MOMENT_ANGLE_STATIONARY``'s).  Same rule.  On a
 co-sited modulus row, ``RefinedParameter.interval`` now holds the position's
 profile interval on |Σ occ·m| (its ``value``), a widening of that field's
 meaning on such a row alone (ruled by Mike on PR #1725, 2026-12-10).
+
+Also in 0.64 (WP-2018 C12, the maintainer's ruling of 2026-11-17):
+``StageResult.strain_start_moved``, a mapping from each Stephens DOF path a
+stage moved onto the isotropic ray before solving to the value it held when
+the stage first moved it, because under the LM driver a block that starts a
+stage outside its positivity cone is moved inside it (``StageResult.seeded``
+holds the values written). Additive and defaulted to ``None``, "a result
+stored before the field", the 0.25 → 0.26 rule; every runner writes a mapping,
+empty on a stage that moved nothing. An older build refuses a record carrying
+the key.
