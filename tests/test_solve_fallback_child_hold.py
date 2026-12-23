@@ -330,6 +330,35 @@ def test_a_tied_row_a_plan_names_is_not_called_a_glob_that_matches_nothing(
 
 
 @pytest.mark.xdist_group("magnetic-i4-fallback")
+def test_a_held_reference_closes_at_the_number_its_trials_settle_to(i4_case):
+    """A plan that frees a magnetic width settles its ``"auto"`` closing window on
+    the trial's table.  The held reference has no width row, so it is given that
+    number, and its plan leaves out the cell as the trial's does."""
+    from rietx.schemas.plan import CLOSING_WINDOW_TOL
+    from rietx.strategy import magnetic as m
+
+    ref, data, _statement = i4_case
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("moment", ["phases.*.scale", "phases.*.cell.*",
+                            "phases.*.atoms.*.moment.dof*"]),
+        rx.Stage("width", ["phases.*.magnetic_lor_size"])])
+    assert plan.closing_window_tol == "auto"
+    seen, real = [], m._fit
+
+    def fit(structure, instrument, data_, plan_, *args, **kw):
+        if all(a.moment is None for a in structure.phases[0].atoms):
+            seen.append(plan_)
+        return real(structure, instrument, data_, plan_, *args, **kw)
+
+    with mock.patch.object(m, "_fit", fit):
+        rx.solve_magnetic(ref, data, sites=["Cr1"], ion="Cr3+", k=I4_K, plan=plan)
+    assert seen
+    for reference in seen:
+        assert reference.closing_window_tol == CLOSING_WINDOW_TOL
+        assert not any("cell" in g for stage in reference.stages for g in stage.turn_on)
+
+
+@pytest.mark.xdist_group("magnetic-i4-fallback")
 def test_a_plan_that_fits_no_moment_is_refused_on_a_held_child_too(i4_case):
     """Refused before any fit, on a class only the fallback can state."""
     from rietx.strategy import magnetic as m
