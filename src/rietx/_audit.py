@@ -2028,11 +2028,12 @@ ROWS: tuple[Row, ...] = (
     Row("HOLD_BLOCKED_PLAN", "code", tier='caller', ambiguity=1,
         response="info",
         responds="nothing: the held paths stayed where the caller held them",
-        evidence=("opt-in: Refinement.hold(), nothing held by default "
+        evidence=("opt-in: Refinement.hold() or JointRefinement.hold(), nothing held by default "
                   "(StageResult.blocked_by_hold records what it refused). The package "
-                  "calls hold only to carry a declaration: strategy.magnetic._fit under "
-                  "solve_magnetic(tie_to_parent=True), default False; sequential._declared, "
-                  "Declaration(held=...); and the GUI re-holding a point it renumbered "
+                  "holds on its own only to carry a declaration: strategy.magnetic._fit under "
+                  "solve_magnetic(tie_to_parent=True), default False; Declaration(held=...), "
+                  "through sequential._declared and joint._hold_declared; and the GUI re-holding "
+                  "a point it renumbered "
                   "(searched 2026-12-23). Reports which turn_on glob met the caller's hold "
                   "and moves no value; the floating-origin coordinates and the wavelengths the "
                   "lambda-cell fence declined ride on the same field and are left to their own "
@@ -4041,8 +4042,9 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-04"),
     Row("rietx.schemas.results.StageResult.blocked_by_hold", "action", tier=1, ambiguity=1,
         evidence=("arithmetic: the turn_on paths a stage's glob matched and one of three holds left "
-                  "fixed, recorded and moving no value (a tied, locked, mode-fixed or same-stage "
-                  "turn_off row is not listed). The holds: the caller's, through Refinement.hold or "
+                  "fixed, recorded and moving no value. A locked row, or one the same stage's turn_off "
+                  "names, is not listed; a held row tied to a variable is listed by a joint fit and "
+                  "not by a single one. The holds: the caller's, through Refinement.hold or "
                   "JointRefinement.hold (WP-1435, opt-in, nothing held by default); the "
                   "floating-origin coordinate hold (WP-1912, single and joint); and the lambda-cell "
                   "fence (WP-2148, refine.settle_wavelength_fence, single fits only: a joint fit "

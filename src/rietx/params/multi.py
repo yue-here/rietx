@@ -2612,10 +2612,22 @@ class MultiParameterTable:
             cells.append(own)
         return wavelength_pins(held, cells, columns)
 
-    def set_fit_mode(self, mode: str) -> None:
+    def set_fit_mode(self, mode: str | None) -> None:
         """Each sub-table's :meth:`ParameterTable.set_fit_mode`."""
         for table in self.tables:
             table.set_fit_mode(mode)
+
+    def patterns_needing_a_held_cell(self, mode: str | None) -> list[bool]:
+        """Per pattern, whether nothing would pin its scale were λ freed too,
+        in a fit of ``mode``.  A read: the tables keep the mode they had."""
+        kept = [table._fit_mode for table in self.tables]
+        self.set_fit_mode(mode)
+        try:
+            return [self.wavelength_pins(freed=h)[h] is None
+                    for h in range(len(self.tables))]
+        finally:
+            for table, was in zip(self.tables, kept, strict=True):
+                table.set_fit_mode(was)
 
     def refresh_bounds(self) -> None:
         """Re-read the sub-tables' bounds after a per-stage freeze changed them.

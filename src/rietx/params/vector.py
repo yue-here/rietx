@@ -1613,8 +1613,8 @@ class ParameterTable:
             str(ip) for ip, ph in enumerate(structure.phases)
             if ph.intensities == "pawley")
         #: the fit's own mode, which can make every phase one of those
-        #: (:meth:`set_fit_mode`)
-        self._fit_mode = "rietveld"
+        #: (:meth:`set_fit_mode`); ``None`` until a fit states it
+        self._fit_mode: str | None = None
         self.entries: list[Entry] = []
         #: phase base path → the Stephens DOF vector of the *unit* isotropic
         #: limit (1 ppm), kept so :meth:`seed_stephens` can put a freed block
@@ -3915,15 +3915,18 @@ class ParameterTable:
         """Whether phase ``ip`` is declared out of the pattern: its scale is a
         plain row fixed at exactly zero.  A structure-free phase's intensities
         do not carry the scale, so no phase of a Le Bail or Pawley fit, nor one
-        declared ``intensities="pawley"``, is absent by it."""
+        declared ``intensities="pawley"``, is absent by it.  Nor is any phase
+        of a table no fit has given its mode: the scale may be zero because a
+        Le Bail fit comes next, and the solve, which knows, asks again."""
         i = self._paths.get(f"phases.{ip}.scale")
         if i is None or self._fit_mode != "rietveld" or ip in self._declared_pawley:
             return False
         e = self.entries[i]
         return e.value == 0.0 and e.tie is None and not self._row_moves(e, moving=moving)
 
-    def set_fit_mode(self, mode: str) -> None:
-        """Tell the table which intensity mode the fit runs in.
+    def set_fit_mode(self, mode: str | None) -> None:
+        """Tell the table which intensity mode the fit runs in, or ``None``
+        for not known yet.
 
         The table freezes no intensities itself; the one rule here that depends
         on them is whether a scale of zero takes a phase out of the pattern."""

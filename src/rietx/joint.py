@@ -2134,11 +2134,13 @@ class JointRefinement:
         """
         if mode is not None:
             check_mode(mode)
-        if mode is None:
-            last = self._restart_from
-            mode = last.mode if last is not None else "rietveld"
+        last = self._restart_from
+        stated = mode if mode is not None else last.mode if last is not None else None
+        mode = stated or "rietveld"
         mt = self.mtable
-        mt.set_fit_mode(mode)
+        # the joint fence's predicate, asked as a free λ here would ask it
+        # (WP-2148), so the row and the refusal agree
+        flat = mt.patterns_needing_a_held_cell(stated)
         esd = ({p.path: p.stderr for p in self.result_.parameters}
                if self.result_ is not None else {})
         # a shared row's window is what the solver holds: the **intersection**
@@ -2163,11 +2165,7 @@ class JointRefinement:
         seen: set[str] = set()
         for h, table in enumerate(mt.tables):
             by_path = {e.path: e for e in table.entries}
-            # the joint fence's predicate, asked as a free λ here would ask
-            # it (WP-2148), so the row and the refusal agree
-            blocked = (table._wavelength_paths()
-                       if mt.wavelength_pins(freed=h)[h] is None
-                       else frozenset())
+            blocked = table._wavelength_paths() if flat[h] else frozenset()
             reach = table.entry_reach()
             owned = table.body_rows()
             origin = table.origin_holds

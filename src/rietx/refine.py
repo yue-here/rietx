@@ -4479,7 +4479,11 @@ class Refinement:
             check_mode(mode)
         esd = ({p.path: p.stderr for p in self.result_.parameters}
                if self.result_ is not None else {})
-        return self._table_rows(self._working_table(), mode or self._mode, esd)
+        table = self._working_table()
+        # only a mode the caller states: a verb between fits is not told one
+        # either, so a λ this lists as free to refine is one it frees
+        table.set_fit_mode(mode)
+        return self._table_rows(table, mode or self._mode, esd)
 
     def _table_rows(self, table: ParameterTable, mode: Mode,
                     esd: dict[str, float]) -> list[ParameterRow]:
@@ -4493,7 +4497,6 @@ class Refinement:
         # Whether a wavelength could be freed depends on the cells' *current*
         # state, so it is read here rather than stored on the entry: the glob
         # skip's own predicate, so the row and the skip agree (WP-2148).
-        table.set_fit_mode(mode)
         blocked = (table._wavelength_paths()
                    if table.wavelength_pin() is None else frozenset())
         # the same test the stage's drop applies, so the report and the drop
@@ -6052,6 +6055,7 @@ class Refinement:
         """The working table with the free set a stage in ``mode`` would leave
         free: :meth:`_run_stage`'s mode-fixed drop, mirrored (WP-1050)."""
         table = self._working_table()
+        table.set_fit_mode(mode)
         reach = table.column_reach()
         pmodes = phase_modes(self.structure, mode)
         fixed = [p for p in table.free_paths
@@ -6396,7 +6400,6 @@ class Refinement:
     # ------------------------------------------------------------------
     def _prepare_table(self, *, restore: bool) -> ParameterTable:
         table = ParameterTable(self.structure, self.instrument)
-        table.set_fit_mode(self._mode)
         self._declare_variables(table)
         table.set_vary(["*"], False)
         # before the free set, not after: a tied entry never matches set_vary,
@@ -11349,7 +11352,8 @@ def _wavelength_not_freed_diagnostics(stage_results: list[StageResult],
         where=where, value=float(len(where)),
         suggestion=("Hold the cell of a standard in the pattern if you meant "
                     "to calibrate the wavelength; the other phases' cells then "
-                    "refine beside it."),
+                    "refine beside it. A phase whose scale is fixed at 0 is not "
+                    "in the pattern and does not count."),
     )]
 
 

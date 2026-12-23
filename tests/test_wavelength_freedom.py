@@ -1298,16 +1298,74 @@ def test_a_standard_whose_scale_is_fixed_at_zero_is_not_in_the_pattern():
     the scale), is in it.
     """
     absent = ParameterTable(_mixture(si_scale=0.0), _ds(1.5406))
+    absent.set_fit_mode("rietveld")
     assert WL not in absent.set_vary([CEO2_A, WL], True)
     absent.entries[absent._paths[WL]].vary = True
     absent._rebuild()
     with pytest.raises(ValueError, match="phase 0 is held but its scale is fixed at 0"):
         absent.check_wavelength_against_cell()
     seen = ParameterTable(_mixture(si_scale=0.0), _ds(1.5406))
+    seen.set_fit_mode("rietveld")
     assert WL in seen.set_vary(["phases.0.scale", CEO2_A, WL], True)
     pawley = _mixture(si_scale=0.0)
     pawley.phases[0].intensities = "pawley"
-    assert WL in ParameterTable(pawley, _ds(1.5406)).set_vary([WL], True)
+    declared = ParameterTable(pawley, _ds(1.5406))
+    declared.set_fit_mode("rietveld")
+    assert WL in declared.set_vary([WL], True)
+
+
+def _unscaled():
+    """Si held and CeO₂ free, both scales at 0, as a Le Bail start may leave them."""
+    st = _mixture(si_scale=0.0)
+    st.phases[1].scale.value = 0.0
+    return st
+
+
+def test_a_zero_scale_is_judged_only_once_the_mode_is_known():
+    """Before a fit a zero scale may belong to a Le Bail or Pawley one.
+
+    So the verbs free λ and the row agrees; ``suggest`` answers for the mode it
+    is asked about, and a Rietveld fit refuses, naming the scale.
+    """
+    from rietx.strategy.staged import Stage
+
+    data = _synth(LAM_CU, 15.0, 140.0, seed=18)
+    ref = Refinement(_unscaled(), _ds(1.5406), history=False)
+
+    def needs(**kw):
+        return next(r.needs_held_cell for r in ref.parameters(**kw) if r.path == WL)
+
+    assert (needs(), needs(mode="lebail"), needs(mode="rietveld")) == (False, False, True)
+    ranked = ref.suggest(data, mode="lebail", include=["instrument.source.*"])
+    assert WL in str(ranked.model_dump())
+    assert ref.set_vary([WL], True) == [WL]
+    with pytest.raises(ValueError, match="phase 0 is held but its scale is fixed at 0"):
+        ref.run_stage(data, Stage("bkg", ["instrument.background.*"]), mode="rietveld")
+
+
+def test_a_joint_table_takes_the_mode_from_the_fit_and_not_from_a_listing():
+    """The joint form: built, listed and fitted at scale 0 in Pawley mode."""
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    free = _unscaled()
+    for name in ("a", "b", "c"):
+        getattr(free.phases[0].cell, name).vary = True
+    second = _ds(1.5406)
+    second.source.lines[0].wavelength.vary = True
+    JointRefinement(free, [_ds(1.5406), second])        # a held λ and a shared cell
+
+    lams = [f"pattern.{h}.{WL}" for h in (0, 1)]
+    joint = JointRefinement(_unscaled(), [_ds(1.5406), _ds(0.7107)])
+    data = [_synth(LAM_CU, 15.0, 140.0, seed=19), _synth(LAM_MO, 7.0, 70.0, seed=20)]
+    plan = RefinementPlan(stages=[Stage("bkg", ["instrument.background.*"]),
+                                  Stage("lam", [CEO2_A, WL])])
+    result = joint.fit(data, plan=plan, mode="pawley")
+    rows = {p.path: p.value for p in result.parameters}
+    for path, truth in zip(lams, (LAM_CU, LAM_MO), strict=True):
+        assert abs(rows[path] / truth - 1) < 50e-6
+    listed = {r.path: r.needs_held_cell for r in joint.parameters(mode="rietveld")}
+    assert all(listed[p] for p in lams)
+    joint.hold("instrument.zero_shift")                 # the listing changed nothing
 
 
 @pytest.mark.parametrize("mode", ["lebail", "pawley"])
@@ -1340,6 +1398,7 @@ def test_one_wavelength_shared_by_two_patterns_is_one_scale():
 
     j = joint(_mixture())
     j.set_values({"pattern.0.phases.1.scale": 0.0, "pattern.1.phases.0.scale": 0.0})
+    j.mtable.set_fit_mode("rietveld")
     assert set(j.mtable.set_vary([WL, CEO2_A], True)) == {WL, CEO2_A}
     assert j.mtable.wavelength_pins() == ["phases.0.cell.a"] * 2
     flat = joint(_mixture(si_free=True))
@@ -1384,6 +1443,7 @@ def test_a_phase_absent_from_a_pattern_neither_pins_nor_links_it():
     joint = JointRefinement(_mixture(), [_ds(1.5406), _ds(0.7107)])
     joint.set_values({"pattern.0.phases.0.scale": 0.0,
                       "pattern.1.phases.1.scale": 0.0})
+    joint.mtable.set_fit_mode("rietveld")
     assert joint.mtable.set_vary([f"pattern.1.{WL}", CEO2_A], True)
     with pytest.raises(ValueError, match="cannot vary: no phase in its pattern"):
         joint.mtable.set_vary([f"pattern.0.{WL}"], True)
@@ -1400,6 +1460,7 @@ def test_a_bank_calibration_is_not_pinned_by_a_flat_scan():
     bank = Instrument.tof_neutron_bank(difc=15500.0, tzero=3.0, two_theta_bank_deg=150.0)
     bank.background = BackgroundChebyshev(coefficients=[Parameter(value=1.0)])
     mt = MultiParameterTable(_mixture(si_scale=0.0), [_ds(1.5406), bank])
+    mt.set_fit_mode("rietveld")
     with pytest.raises(ValueError, match="wavelengths are free; hold one"):
         mt.set_vary([CEO2_A, WL, "instrument.source.difc"], True)
 
