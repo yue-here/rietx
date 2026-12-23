@@ -1645,7 +1645,7 @@ def test_over_flexible_background_is_flagged_while_rwp_improves():
     one; only the projection says otherwise, which is the v0.5 rule that a
     correction's evidence is never an Rwp comparison.
     """
-    from rietx.report.schemas import BACKGROUND_ABSORPTION_NOTABLE
+    from rietx.strategy.staged import BACKGROUND_ABSORPTION_GUARD
 
     slack_ref, slack = _absorption_fit(_SLACK, broad=0.15)
     ref_ref, reference = _absorption_fit(BackgroundChebyshev.with_terms(6),
@@ -1660,7 +1660,7 @@ def test_over_flexible_background_is_flagged_while_rwp_improves():
 
     bg = slack_ref.report().background
     assert bg is not None and bg.absorption
-    assert bg.worst_absorption > BACKGROUND_ABSORPTION_NOTABLE, bg
+    assert bg.worst_absorption > BACKGROUND_ABSORPTION_GUARD, bg
     assert bg.worst_absorption_path.endswith((".biso", ".scale"))
     # the section is evidence: every screened pair travels, not just the fired
     assert len(bg.absorption) > 1
@@ -1678,7 +1678,7 @@ def test_over_flexible_background_is_flagged_while_rwp_improves():
 
     # and the correct background says nothing at all
     good = ref_ref.report()
-    assert good.background.worst_absorption < BACKGROUND_ABSORPTION_NOTABLE
+    assert good.background.worst_absorption < BACKGROUND_ABSORPTION_GUARD
     assert "block projection R²" not in good.summary
     assert [a.kind for a in good.suggested_actions
             if a.kind.endswith("_background_flexibility")] == []

@@ -2294,7 +2294,9 @@ def _report_cif(structure, ambiguous: list[str],
         "restraints": "the soft restraints",
     }
     for name, what in extras.items():
-        if any(getattr(p, name, None) for p in structure.phases):
+        # a restraint across phases is the structure's, not a phase's (WP-1942)
+        if any(getattr(p, name, None) for p in structure.phases) or (
+                name == "restraints" and structure.restraints):
             clauses.append(what)
     # the export dialog's lines (WP-2378), per phase
     from .export_loss import record
@@ -2309,6 +2311,8 @@ def _report_cif(structure, ambiguous: list[str],
         for name in extras:
             if getattr(phase, name, None):
                 record(f"phases.{i}.{name}", words[name])
+    if structure.restraints:
+        record("restraints", words["restraints"])
     if clauses:
         diagnostics.append(Diagnostic(
             level="warning", code="GSAS2_CIF_FIELD_NOT_WRITTEN",

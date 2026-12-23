@@ -624,11 +624,12 @@ def test_a_declared_flight_time_axis_is_read_with_the_basis_unknown(tmp_path):
     ("counts/(us)", "density"), ("counts per (microsecond)", "density"),
     ("counts microsecond^-1", "density"), ("counts µs⁻¹", "density"),
     ("counts.us**-1", "density"), ("counts/㎲", "density"),
-    ("Counts per microAmp.hour", "counts")])
+    ("Counts per channel", "counts")])
 def test_a_stated_signal_unit_sets_the_basis(units, basis, tmp_path):
     """The signal's ``@units`` is read as ``xy``'s y unit is
-    (``base.basis_from_unit``): a count per µs is a density, any other count
-    a count per channel.  The unit sets σ too: a count keeps the Poisson
+    (``base.basis_from_unit``): a count per µs is a density, a count and nothing
+    more a count per channel, and a count divided by anything else (``Counts
+    per microAmp.hour``) undetermined.  The unit sets σ too: a count keeps the Poisson
     fallback and says nothing; a count per µs is the channel's count over its
     width, so σ is the Poisson σ of y·W over W, and the reader says it derived
     it (``PATTERN_SIGMA_FROM_DENSITY``), whole numbers or not."""
@@ -950,28 +951,41 @@ def test_a_flight_time_without_a_microsecond_unit_is_refused(name, units, what,
     assert str(listing.value) == str(refusal.value)
 
 
-@pytest.mark.parametrize("name,units,codes", [
-    ("x", "usec", ["PATTERN_X_AXIS_ASSUMED"]),
-    ("delay", "microsec", ["PATTERN_X_AXIS_ASSUMED"]),
-    ("two_theta", "usec", []), ("two_theta", "TOF", [])])
-def test_a_spelling_of_microseconds_new_to_the_reader_refuses_nothing_it_read(
-        name, units, codes, tmp_path):
-    """Negative arm: ``usec``, ``microsec`` and ``TOF`` were unknown units
-    before flight times were read, so an axis within 180 under a name that is
-    no flight time read as 2θ.  They declare a flight time under its name (or
-    ``TOF`` under one that says nothing) and refuse nothing."""
+@pytest.mark.parametrize("units", ["us", "µs", "usec", "usecs", "microsec",
+                                   "microsecs", "microsecond", "microseconds"])
+@pytest.mark.parametrize("name,why", [
+    ("x", "does not say what was timed"), ("delay", "does not say what was timed"),
+    ("two_theta", "a time by its unit and not by its name")])
+def test_every_spelling_of_microseconds_is_refused_under_another_name(
+        name, why, units, tmp_path):
+    """Positive arm: an axis within 180 in ``usec`` or ``microsec`` read as 2θ
+    in degrees, where the same axis in ``us`` was refused.  One unit has one
+    rule, and ``list_scans`` refuses in the same words."""
+    tt, block = reel(n_scans=1)
+    path = write_nexus(tmp_path / "u.nxs", tt, block[0], axis_name=name,
+                       axis_units=units)
+    with pytest.raises(ValueError, match=why) as refusal:
+        rx.read_pattern(path)
+    with pytest.raises(ValueError) as listing:
+        list_scans(path)
+    assert str(listing.value) == str(refusal.value)
+
+
+def test_a_2theta_name_outranks_the_unit_word_tof(tmp_path):
+    """Negative arm: ``TOF`` declares a flight time under a name that says
+    nothing, and refuses nothing under one that says 2θ."""
     tt, block = reel(n_scans=1)
     pat, found = _read(write_nexus(tmp_path / "u.nxs", tt, block[0],
-                                   axis_name=name, axis_units=units))
-    assert pat.two_theta == pytest.approx(list(tt))
-    assert [d.code for d in found] == codes
+                                   axis_name="two_theta", axis_units="TOF"))
+    assert pat.two_theta == pytest.approx(list(tt)) and found == []
 
 
-@pytest.mark.parametrize("name,units", [("time", "usec"), ("channel", "TOF")])
+@pytest.mark.parametrize("name,units", [("time", "us"), ("time", "usec"),
+                                        ("channel", "TOF")])
 def test_a_found_2theta_is_still_read_beside_a_time_of_its_length(name, units,
                                                                   tmp_path):
-    """Negative arm: the search tier still takes the one axis whose name says
-    2θ over a bystander whose unit it did not know."""
+    """Negative arm: the search tier takes the one axis whose name says 2θ over
+    a bystander in µs, which says nothing of what was timed."""
     tt, block = reel(n_scans=2)
     path = write_bare_hdf5(tmp_path / "b.h5", tt, block)
     with h5py.File(path, "a") as f:

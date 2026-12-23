@@ -241,23 +241,12 @@ def check_harmonics(harmonics: list[Harmonic], *, kind: str,
     if not supported:
         orders = ", ".join(f"n = {h.order}" for h in harmonics)
         raise ValueError(
-            f"a {kind} source cannot carry declared harmonics ({orders}): one "
-            f"f' + i*f'' is frozen per phase and shared across every emission "
-            f"line, which is exact only while f is real. lambda and "
-            f"lambda/{harmonics[0].order} differ by 100 %, with absorption "
-            f"edges between them in general, so "
-            f"crystallography.dispersion.resolve refuses the pair anyway (its "
-            f"limit is 1 % of Z) -- and smearing one f' across a "
-            f"factor-of-two wavelength gap is the one thing that must not "
-            f"happen silently. Two routes are open. Use a neutron source, "
-            f"where there is no dispersion channel to disagree with and "
-            f"harmonics are supported. Or, on an X-ray source, declare the "
-            f"lambda/n component as a plain EmissionLine in source.lines with "
-            f"source.dispersion = None: with f = f0 the structure factor "
-            f"depends on the reflection (through sin(theta)/lambda = 1/2d) "
-            f"and not on which wavelength diffracts it, so one |F|^2 serves "
-            f"both lines exactly. That forgoes the order declaration and so "
-            f"the HARMONIC_FRACTION diagnostic, which is the whole difference")
+            f"a {kind} source cannot carry declared harmonics ({orders}). "
+            f"Declare the lambda/{harmonics[0].order} component as a plain "
+            f"EmissionLine in source.lines: a line that far from line 0 gets "
+            f"its own f', f'' and so its own |F|^2. That forgoes the order "
+            f"declaration and so the HARMONIC_FRACTION diagnostic, which is "
+            f"the whole difference")
     seen: set[int] = set()
     for h in harmonics:
         if h.order in seen:
@@ -268,6 +257,14 @@ def check_harmonics(harmonics: list[Harmonic], *, kind: str,
                 f"component, which is a flat direction rather than a richer "
                 f"model -- declare each order once")
         seen.add(h.order)
+
+
+#: The source kinds whose beam is neutrons: the forward model scatters them off
+#: bound coherent scattering lengths, never X-ray form factors
+#: (``model.forward`` for ``neutron_cw``, ``model.forward_tof`` for every
+#: bank).  Every other reader of "neutron or X-ray" asks this set rather than
+#: one kind's name, which read a bank as X-ray (#2075).
+NEUTRON_SOURCE_KINDS = frozenset({"neutron_cw", "neutron_tof"})
 
 
 class NeutronSource(Base):
@@ -882,6 +879,13 @@ class Dispersion(Base):
     oxidation state.  Keys are element symbols (``{"Zn": (-3.1, 0.5)}``), and
     an override also disables the edge-interval refusal for that element,
     since supplying the number is exactly how a user says "I measured this".
+    An override is one pair for **every** emission line.  Beside a distant
+    line such as Kβ that holds the element's f′ and f″ equal on both, where
+    the table would give each line its own (WP-2416).
+
+    Each line whose f′ or f″ differs from line 0's by more than
+    ``crystallography.dispersion.LINE_SHARE_TOL`` of Z gets its own |F|²;
+    ``RefinementResult.radiation`` records the pairs used.
     """
 
     table: Literal["cromer_liberman"] = "cromer_liberman"
@@ -945,13 +949,11 @@ class Source(_InheritsDeclaredDefaults):
     #: flag and the behaviour cannot disagree, and X-ray support would land as
     #: one edit here rather than as a capability that lies.
     #:
-    #: False for X-rays because ``f_anom`` is resolved once per phase and
-    #: shared across the emission lines, which the λ/n line breaks: f′/f″ are
-    #: functions of λ alone and λ against λ/2 is a 100 % change.  Supporting it
-    #: honestly means a per-line ``PhaseSites`` and a per-line |F|², i.e.
-    #: giving up the sharing this correction otherwise depends on — a different
-    #: change, not a flag.  The route that needs no new code is in
-    #: :func:`check_harmonics`'s message.
+    #: False for X-rays because one f′/f″ was shared across the emission
+    #: lines, which a λ/n line breaks.  WP-2416 removed that reason: a plain
+    #: ``EmissionLine`` at λ/n now has its own |F|², which is the route
+    #: :func:`check_harmonics`'s message gives.  The flag stays False until a
+    #: case needs the order declaration itself.
     harmonics_supported: ClassVar[bool] = False
 
     @model_validator(mode="after")
@@ -3026,8 +3028,9 @@ class Instrument(_InheritsDeclaredDefaults):
 #: 0.5594075 vs 0.55942178, 26 ppm).  Do not "correct" a row toward it.
 #:
 #: Kβ is deliberately absent: it is filtered or monochromated away in
-#: essentially every lab setup, and one |F|² cannot serve it and Kα together
-#: (``dispersion.LINE_DISPERSION_TOL``).  The Kβ wavelengths used for the
+#: essentially every lab setup.  A beam that carries it declares it as an
+#: ``EmissionLine``, which gets its own f′ and f″ (WP-2416).  The Kβ
+#: wavelengths used for the
 #: contamination check live in ``rietx.background.diagnostics``.
 _KA_DOUBLETS: dict[str, tuple[float, float]] = {
     "CrKa": (2.2897260, 2.2936510),    # ref 7d

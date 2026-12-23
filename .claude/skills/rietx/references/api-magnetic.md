@@ -63,3 +63,10 @@ A child phase with `parent_cell` set (`rx.ParentCell`: the parent's `space_group
 - `rietx.crystallography.magnetic.supercell.magnetic_supercell(parent: Phase, candidate=None, *, group=None, transform: str | None = None, k=None, bns_number: str | None = None, nuclear_group: str = 'parent', magnetic_species=None, ion: str | dict[str, str] | None = None, g: float | dict[str, float] | None = None, magnitude: float = 1.0, vary: bool | None = None, name: str | None = None, parent_cell: bool | None = None) -> SupercellStatement` — The nuclear phase of `parent` restated in the magnetic cell of a k.
 - `rx.ParentCell` — A child's cell stated as its parent's cell carried through (P, p), plus strain.
   Fields: `space_group: str`, `transform: str`, `cell: Cell`, `strain: list[Parameter] = []`
+
+## A moment with the magnetic widths held and free
+
+A plan that refines a moment with every magnetic width held, then frees a width (`plan="magnetic_width"`), returns `RefinementResult.magnetic_width_rungs`: one `MagneticWidthRungs` per moment (tied moments share one), both stages' |m| and esds, Δ|m|, the widths and any other path free since the held stage and not in it. Numbers only, no verdict; `None` if no stage fitted the moment with every width held.
+
+- `rx.MagneticWidthRungs` — One moment fitted with the magnetic widths held, and again with them free.
+  Fields: `path: str`, `held_stage: str`, `held_moment: float`, `held_esd: float | None = None`, `free_stage: str`, `free_moment: float`, `free_esd: float | None = None`, `delta_moment: float`, `widths: dict[str, float] = {}`, `width_esds: dict[str, float | None] = {}`, `freed_between: list[str] = []`

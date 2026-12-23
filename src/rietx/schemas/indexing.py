@@ -43,7 +43,7 @@ from .structure import Cell
 #: under that number, so a PR rebased onto a ``main`` already bumped keeps
 #: ``main``'s number.  Decided 2026-10-15, after six concurrent PRs had
 #: renumbered one another after every merge.
-INDEXING_THRESHOLDS_VERSION = "1.13"
+INDEXING_THRESHOLDS_VERSION = "1.15"
 
 #: Position esd, in ° 2θ, past which a fitted line locates nothing and is
 #: flagged ``position_unmeasured``.
@@ -1290,8 +1290,10 @@ class PawleyValidation(Base):
     #: for the count.  Written by ``index_pattern``; reported only
     predicted_but_absent_excess_in_window: float | None = None
     #: observed peaks with no calculated reflection nearby — impurity content, or
-    #: a wrong cell.  Layer 0's ``unmatched_obs``.  ``None`` when the check
-    #: did not run, as for ``predicted_but_absent``
+    #: a wrong cell.  Layer 0's ``unmatched_obs``.  Compare it between
+    #: candidates only: a correct cell reads from 0 to tens on a real pattern.
+    #: For a second phase read the candidate's ``unindexed_two_theta``.
+    #: ``None`` when the check did not run, as for ``predicted_but_absent``
     unmatched_observed: int | None = None
     #: ° 2θ of each, so the report is actionable rather than a count.
     #: ``None`` when the check did not run; ``[]`` is a check that ran and
@@ -1350,6 +1352,9 @@ class CellCandidate(Base):
     """
 
     cell: tuple[float, float, float, float, float, float]
+    #: the precision of the line positions, never the accuracy: a displaced
+    #: specimen can move the cell by many esds.  Calibrate the instrument on a
+    #: standard with its certified cell held (``lab_calibrate``) before quoting
     cell_esd: tuple[float, float, float, float, float, float]
     system: str
     centring: str = "P"

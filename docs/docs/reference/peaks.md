@@ -456,7 +456,7 @@ On a synchrotron or neutron source the defaults are what a correct declaration l
 The precision test runs only on a list whose σ was measured.
 On a list built from positions every σ is the assumed 0.02°, and refusing on it would quote an assumed precision as a measured one.
 All ten sets of a published indexing benchmark {cite}`bergmann2004` arrive as bare positions, and every one of them would fail the test.
-`relative_sigma_q_median` is still reported, and [`PEAK_POSITION_PRECISION`](diagnostics-indexing.md#peak_position_precision) still states it.
+`relative_sigma_q_median` is still reported, and [`PEAK_POSITION_PRECISION`](diagnostics-indexing.md#peak_position_precision) states it, together with the re-pick that measures one.
 
 Whether a list can be searched and whether its candidates can be scored are separate questions.
 Below 20 usable lines the classical figures are not computed: de Wolff's M₂₀ is defined on twenty lines {eq}`idx-m20`, and $F_N$ is scored at twenty as this package's own choice, since Smith and Snyder define it for any N and recommend thirty {eq}`idx-fn`.

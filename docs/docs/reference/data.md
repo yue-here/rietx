@@ -60,7 +60,7 @@ It is `None` on a parameter that was never free, and on a free one whose esd cou
 | `PatternData.two_theta` | `list[float]` or `None` | `None` | 2θ in degrees, strictly increasing |
 | `PatternData.tof` | `list[float]` or `None` | `None` | neutron flight time in µs, strictly increasing |
 | `PatternData.intensity` | `list[float]` | required | measured intensity, one value per point |
-| `PatternData.intensity_basis` | `"counts"`, `"density"` or `None` | `None` | whether a channel holds counts or counts per µs; `None` means the file did not say or contradicts itself, and a fit of a bank refuses it. Read on a flight-time axis only |
+| `PatternData.intensity_basis` | `"counts"`, `"density"` or `None` | `None` | whether a channel holds counts or counts per µs; `None` means the file did not say, states a unit that settles neither basis (`Counts per microAmp.hour`) or contradicts itself, and a fit of a bank refuses it. Read on a flight-time axis only |
 | `PatternData.sigma` | `list[float]` or `None` | `None` | per-point esd from the file; `None` selects the Poisson fallback |
 | `PatternData.excluded_regions` | `list[tuple[float, float]]` | `[]` | intervals left out of the fit, on whichever axis is set |
 | `PatternData.metadata` | `dict[str, str]` | `{}` | what the reader found in the file header |
@@ -340,7 +340,7 @@ That tests whether unindexed intensity in a neutron pattern indexes as satellite
 
 The field enforces three rules.
 
-- Each component is an exact rational. `"1/2"`, `Fraction(1, 2)` and `0.5` are stored as the same string, and a float that is not a rational of small denominator is refused. An incommensurate k needs superspace, which this version does not model.
+- Each component is an exact rational. `"1/2"`, `Fraction(1, 2)` and `0.5` are stored as the same string. A ratio such as `"1677/5000"` is exact at any denominator. A decimal, typed as a float or as a string, is read only where it equals a rational of denominator 64 or less. Any other is refused, and the message gives the ratio to write. An incommensurate k needs superspace, which this version does not model.
 - A k that is a reciprocal-lattice vector of the phase is k = 0 and is refused, because every satellite would land on a nuclear reflection. The test accounts for centring.
 - `None` is off, and a phase with no k compiles to the reflection list it always had.
 

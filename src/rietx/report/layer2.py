@@ -32,7 +32,7 @@ this module made either.
 from __future__ import annotations
 
 import math
-from typing import get_args
+from typing import NamedTuple, get_args
 
 import numpy as np
 
@@ -42,8 +42,8 @@ from ..model.profiles.caglioti import SCHERRER_K, apparent_size_from_size_coeffi
 from ..schemas.common import Diagnostic
 from ..schemas.instrument import Geometry
 from ..schemas.results import RefinementResult
+from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
 from .schemas import (
-    BACKGROUND_ABSORPTION_NOTABLE,
     COLLECT_DATA_CONFIDENCE,
     IMPURITY_SHIFT_CAP,
     MIN_COEF_SIGNIFICANCE,
@@ -51,7 +51,6 @@ from .schemas import (
     REINDEX_MIN_FAR_REGIONS,
     SHIFT_PAIR_WINDOW_DEG,
     SHIFT_TICK_PROXIMITY_FWHM,
-    TEXTURE_IMPURITY_MARGIN,
     VALIDITY_RADIUS_FWHM,
     ActionKind,
     ExchangeFinding,
@@ -62,6 +61,7 @@ from .schemas import (
     RivalFit,
     SuggestedAction,
     TrendAnalysis,
+    UnidentifiedPhase,
     UnmatchedPeak,
     VerificationOutcome,
 )
@@ -291,21 +291,51 @@ def compare_freed(restricted, full) -> FreedComparison:
     absolute in both fits.  The t-ratio is then right whichever model each
     fit started from.
 
+    ΔBIC charges the parameters ``full`` adds as stated
+    (``FreedComparison.n_charged``), whatever a stage held.  A stage that
+    finds a freed column flat holds it (``StageResult.held``) and drops it from
+    the solver's count, so charging the count would favour whichever fit held
+    a column by ln N_eff (WP-2018, pair C22).  A freed column ``full`` held is
+    listed in ``freed`` with no t-ratio.  A held moment component is the
+    exception, neither charged nor listed (:func:`_stage_held`).
+
     Issue #270 is why the pair travels together.  On four ~49 500-channel
     fits of one occupancy, raw-N ΔBIC read +36 to +211 while each fit's own
     esd put the occupancy within 0.76-1.89σ of zero (pre-1.6 esds: the
     run-sum factor, which #674 replaced).
 
     Raises :class:`ValueError` when the two fits are not nested: different
-    channel counts, intensities or modes, a path ``restricted`` frees that
-    ``full`` does not, nothing added, or a free count that moved by other than
-    the added paths (a Pawley intensity block whose reflection list changed).
+    channel counts, intensities or modes, a path ``restricted`` frees or held
+    that ``full`` neither frees nor held, nothing added, or a free count that
+    moved by other than the free paths (a Pawley intensity block whose
+    reflection list changed).
     """
     for name, ref in (("restricted", restricted), ("full", full)):
         if ref.result_ is None:
             raise RuntimeError(f"run a fit on the {name} refinement before comparing")
     held = {row.path: row.value for row in restricted.parameters()}
     return _freed_comparison(restricted.result_, held, full)
+
+
+def _stage_held(result: RefinementResult) -> list[str]:
+    """The columns ``result``'s last stage held although they had been freed.
+
+    ``StageResult.held``, and the runaway cell ``StageResult.cell_reset`` put
+    back and held for the second solve.  A cell put back after that solve
+    stayed free, so it is in the solver's count already and not here.
+
+    A held moment component is left out, so it is not charged.  Most are
+    directions no powder pattern determines, such as a uniaxial moment's
+    azimuth, and ``solve_magnetic`` does not charge those (WP-2018, Q14 as
+    amended on #2273).  It does charge the moment of a phase too weak to see,
+    which telling apart here needs that function's rank count.
+    """
+    if not result.stages:
+        return []
+    last = result.stages[-1]
+    free = {p.path for p in result.parameters if p.vary}
+    return [p for p in dict.fromkeys((*last.held, *(last.cell_reset or ())))
+            if p not in free and ".moment." not in p]
 
 
 def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
@@ -331,27 +361,42 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
             f"the fits ran in {restricted.mode!r} and {fr.mode!r} mode, so "
             "neither model is the other with parameters added")
     free_r = {p.path for p in restricted.parameters if p.vary}
+    free_f = {p.path for p in fr.parameters if p.vary}
     added = [p for p in fr.parameters if p.vary and p.path not in free_r]
-    dropped = sorted(free_r - {p.path for p in fr.parameters if p.vary})
+    # each model as stated: its free columns and those its last stage held
+    stated_r = free_r.union(_stage_held(restricted))
+    held_f = _stage_held(fr)
+    held_added = [p for p in held_f if p not in stated_r]
+    n_charged = len(free_f - stated_r) + len(held_added)
+    # a column the restricted fit held is one it states, so a fuller fit that
+    # never freed it is no superset: charging the added paths alone would
+    # favour the fit that held by ln N_eff
+    dropped = sorted(stated_r - free_f.union(held_f))
     if dropped:
         raise ValueError(
             f"not nested: the restricted fit frees {dropped[0]!r}"
             + (f" and {len(dropped) - 1} more" if len(dropped) > 1 else "")
+            + ("" if dropped[0] in free_r else " (its last stage held it)")
             + " and the fuller one does not")
     # the solver's own count, as compare_rivals takes it: ``parameters`` also
     # carries tied rows, which are not free columns
     n_added = fs.n_free_parameters - rs.n_free_parameters
-    if n_added <= 0 or not added:
+    if n_charged <= 0:
         raise ValueError(
             f"the fuller fit frees {fs.n_free_parameters} parameters against "
+            f"{rs.n_free_parameters}, and each one it adds the restricted fit "
+            "had freed and held, so there is nothing added to compare"
+            if added else
+            f"the fuller fit frees {fs.n_free_parameters} parameters against "
             f"{rs.n_free_parameters}, so there is nothing added to compare")
-    if n_added != len(added):
+    if n_added != len(free_f) - len(free_r):
         # only an off-table block moves the count without a path: a Pawley
         # intensity set whose reflection list the freed parameter changed
         raise ValueError(
-            f"the free count moved by {n_added} while {len(added)} paths were "
-            "added, so an off-table block changed size between the fits and "
-            "neither count is the parameters the fuller model added")
+            f"the free count moved by {n_added} while the free paths moved by "
+            f"{len(free_f) - len(free_r)}, so an off-table block changed size "
+            "between the fits and neither count is the parameters the fuller "
+            "model added")
 
     table = ParameterTable(full.structure, full.instrument)
     relative = table.anchored_dof_paths
@@ -359,15 +404,19 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
     # Candidates are the DOF's own coordinate rows, never any single-term
     # tie naming it: a user tie of another DOF onto this one is relative too
     through = {}
-    if any(p.path in relative for p in added):
-        ties = {row.path: row.tie for row in full.parameters()}
+    rows = {row.path: row for row in full.parameters()}
+    if any(p in relative for p in (*(q.path for q in added), *held_added)):
+        ties = {path: row.tie for path, row in rows.items()}
         for dof in relative:
             for path, _ in table._anchored_dofs[dof]:
                 tie = ties.get(path)
                 if (tie is not None and len(tie.terms) == 1
                         and tie.terms[0][0] == dof):
                     through.setdefault(dof, (path, tie.terms[0][1]))
-    values = {p.path: p.value for p in fr.parameters}
+    # a held column and its ties are not in the result (WP-1999); the working
+    # table stands where the fit left them
+    values = {path: row.value for path, row in rows.items()}
+    values.update((p.path, p.value) for p in fr.parameters)
 
     def held_at(p) -> float | None:
         if p.path not in relative:
@@ -409,6 +458,11 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
                                     esd=p.stderr, t_ratio=t,
                                     at_bound=p.at_bound,
                                     t_reason=t_reason(p, start)))
+    for path in held_added:
+        freed.append(FreedParameter(
+            path=path, held_at=held_at(rows[path]), value=values[path],
+            t_reason="the fuller fit's last stage held it "
+                     "(StageResult.held or cell_reset), so it did not refine"))
     # ``Statistics.chi2`` is reduced, over N − P, and the two P differ by
     # n_added: its ratio would carry (N − P_f)/(N − P_r), about −n_added of
     # ΔBIC at raw N.  delta_bic wants the sums.
@@ -417,14 +471,15 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
     ordered = _chi2_ordered(restricted, fr)
     short = _comparison_unconverged(
         restricted.status, fr.status, chi2_r, chi2_f, ordered,
-        where=[p.path for p in added])
+        where=[p.path for p in freed])
     return FreedComparison(
-        freed=freed, n_added=n_added, n_points=rs.n_points,
+        freed=freed, n_added=n_added, n_charged=n_charged,
+        n_points=rs.n_points,
         chi2_restricted=chi2_r, chi2_full=chi2_f,
         esd_inflation=rs.esd_inflation, n_effective=n_eff,
-        delta_bic=delta_bic(chi2_r, chi2_f, rs.n_points, n_added,
+        delta_bic=delta_bic(chi2_r, chi2_f, rs.n_points, n_charged,
                             n_effective=n_eff),
-        delta_bic_raw_n=delta_bic(chi2_r, chi2_f, rs.n_points, n_added),
+        delta_bic_raw_n=delta_bic(chi2_r, chi2_f, rs.n_points, n_charged),
         status_restricted=restricted.status, status_full=fr.status,
         chi2_ordered=ordered,
         n_identified=sum(1 for q in freed
@@ -600,6 +655,89 @@ def _trend_actions(trend: TrendAnalysis,
     return actions
 
 
+class _ImpurityEvidence(NamedTuple):
+    """What :func:`layer0_actions` counts before it words an impurity call."""
+
+    strong: list[UnmatchedPeak]     # strong, not inside a shifted region
+    foreign: list[UnmatchedPeak]    # of those, not matched by shift evidence
+    n_flank: int                    # rows over IMPURITY_SIGMA on a drawn flank
+    n_paired: int                   # strong rows paired with an unmatched_calc
+
+
+def _impurity_evidence(unmatched: list[UnmatchedPeak],
+                       attributions: list[RegionAttribution] | None = None,
+                       *, ticks: list[float] | None = None
+                       ) -> _ImpurityEvidence:
+    """The one computation behind ``add_impurity_phase`` (the tests are in
+    :func:`layer0_actions`'s docstring); :func:`unidentified_phase` and that
+    action both read it, so the numbers and the prose cannot disagree."""
+    atts = attributions or []
+    shifted_regions = [
+        a for a in atts
+        if any(c.kind == "position" and c.significant for c in a.coefficients)
+    ]
+    far_regions = [a for a in atts
+                   if any(f.code == "outside_validity_radius"
+                          for f in a.gate_failures)]
+    fwhms = [a.mean_fwhm for a in atts if a.mean_fwhm > 0]
+    fwhm_ref = float(np.median(fwhms)) if fwhms else 0.0
+    tick_arr = np.sort(np.asarray(ticks, dtype=float)) if ticks else None
+    ucalc = np.sort([u.two_theta for u in unmatched
+                     if u.kind == "unmatched_calc"])
+
+    def explained_by_shift(u: UnmatchedPeak) -> bool:
+        # a mispositioned peak leaves a derivative-shaped residual whose lobes
+        # sit up to ~1 FWHM outside the region, so the region is padded before
+        # the containment test
+        for a in shifted_regions:
+            pad = max(a.mean_fwhm, 0.05)
+            if a.two_theta_lo - pad <= u.two_theta <= a.two_theta_hi + pad:
+                return True
+        return False
+
+    def matches_shift_evidence(u: UnmatchedPeak) -> bool:
+        if tick_arr is not None and fwhm_ref > 0 and (
+                np.min(np.abs(tick_arr - u.two_theta))
+                <= SHIFT_TICK_PROXIMITY_FWHM * fwhm_ref):
+            return True
+        return bool(far_regions and len(ucalc) and (
+            np.min(np.abs(ucalc - u.two_theta)) <= SHIFT_PAIR_WINDOW_DEG))
+
+    strong = [u for u in _strong_unmatched(unmatched)
+              if not explained_by_shift(u)]
+    n_flank = sum(1 for u in unmatched
+                  if u.kind == "unmatched_obs"
+                  and u.height_over_sigma > IMPURITY_SIGMA
+                  and _on_drawn_flank(u))
+    foreign = [u for u in strong if not matches_shift_evidence(u)]
+    n_paired = sum(
+        1 for u in strong
+        if far_regions and len(ucalc)
+        and np.min(np.abs(ucalc - u.two_theta)) <= SHIFT_PAIR_WINDOW_DEG)
+    return _ImpurityEvidence(strong, foreign, n_flank, n_paired)
+
+
+def unidentified_phase(unmatched: list[UnmatchedPeak],
+                       attributions: list[RegionAttribution] | None = None,
+                       *, ticks: list[float] | None = None
+                       ) -> UnidentifiedPhase:
+    """Layer 0's impurity evidence as numbers (``FitReport.unidentified_phase``).
+
+    A projection of :func:`_impurity_evidence`, the computation
+    :func:`layer0_actions` words: ``present`` is exactly whether that
+    function emits ``add_impurity_phase`` for the same arguments, and
+    ``strongest_two_theta`` is the position its ``two_theta_range`` names.
+    """
+    ev = _impurity_evidence(unmatched, attributions, ticks=ticks)
+    if not ev.strong:
+        return UnidentifiedPhase(present=False, n_foreign=0, n_shift_matched=0)
+    worst = max(ev.foreign or ev.strong, key=lambda u: u.height_over_sigma)
+    return UnidentifiedPhase(
+        present=True, n_foreign=len(ev.foreign),
+        n_shift_matched=len(ev.strong) - len(ev.foreign),
+        strongest_two_theta=worst.two_theta)
+
+
 def layer0_actions(unmatched: list[UnmatchedPeak],
                    attributions: list[RegionAttribution] | None = None,
                    *, ticks: list[float] | None = None,
@@ -646,50 +784,13 @@ def layer0_actions(unmatched: list[UnmatchedPeak],
     ``geometry`` picks the calibration errors listed after it
     (:func:`_shift_alternatives`).
     """
-    atts = attributions or []
-    shifted_regions = [
-        a for a in atts
-        if any(c.kind == "position" and c.significant for c in a.coefficients)
-    ]
-    far_regions = [a for a in atts
-                   if any(f.code == "outside_validity_radius"
-                          for f in a.gate_failures)]
-    fwhms = [a.mean_fwhm for a in atts if a.mean_fwhm > 0]
-    fwhm_ref = float(np.median(fwhms)) if fwhms else 0.0
-    tick_arr = np.sort(np.asarray(ticks, dtype=float)) if ticks else None
-    ucalc = np.sort([u.two_theta for u in unmatched
-                     if u.kind == "unmatched_calc"])
-
-    def explained_by_shift(u: UnmatchedPeak) -> bool:
-        # a mispositioned peak leaves a derivative-shaped residual whose lobes
-        # sit up to ~1 FWHM outside the region, so the region is padded before
-        # the containment test
-        for a in shifted_regions:
-            pad = max(a.mean_fwhm, 0.05)
-            if a.two_theta_lo - pad <= u.two_theta <= a.two_theta_hi + pad:
-                return True
-        return False
-
-    def matches_shift_evidence(u: UnmatchedPeak) -> bool:
-        if tick_arr is not None and fwhm_ref > 0 and (
-                np.min(np.abs(tick_arr - u.two_theta))
-                <= SHIFT_TICK_PROXIMITY_FWHM * fwhm_ref):
-            return True
-        return bool(far_regions and len(ucalc) and (
-            np.min(np.abs(ucalc - u.two_theta)) <= SHIFT_PAIR_WINDOW_DEG))
-
-    strong = [u for u in _strong_unmatched(unmatched)
-              if not explained_by_shift(u)]
+    ev = _impurity_evidence(unmatched, attributions, ticks=ticks)
+    strong, foreign, n_flank = ev.strong, ev.foreign, ev.n_flank
     if not strong:
         return []
-    n_flank = sum(1 for u in unmatched
-                  if u.kind == "unmatched_obs"
-                  and u.height_over_sigma > IMPURITY_SIGMA
-                  and _on_drawn_flank(u))
     flank_note = (f"  ({n_flank} further unmatched peak(s) sit unresolved on "
                   f"the flank of a calculated peak and are not counted here: "
                   f"see UnmatchedPeak.flank.)" if n_flank else "")
-    foreign = [u for u in strong if not matches_shift_evidence(u)]
     n_matched = len(strong) - len(foreign)
 
     if foreign:
@@ -716,10 +817,7 @@ def layer0_actions(unmatched: list[UnmatchedPeak],
             two_theta_range=(worst.two_theta, worst.two_theta))]
 
     worst = max(strong, key=lambda u: u.height_over_sigma)
-    n_paired = sum(
-        1 for u in strong
-        if far_regions and len(ucalc)
-        and np.min(np.abs(ucalc - u.two_theta)) <= SHIFT_PAIR_WINDOW_DEG)
+    n_paired = ev.n_paired
     return [SuggestedAction(
         kind="add_impurity_phase",
         confidence=IMPURITY_SHIFT_CAP,
@@ -858,7 +956,7 @@ def background_actions(background) -> list[SuggestedAction]:
     out: list[SuggestedAction] = []
     if too_flexible(background):
         over = sum(1 for r2 in (background.absorption or {}).values()
-                   if r2 >= BACKGROUND_ABSORPTION_NOTABLE)
+                   if r2 >= BACKGROUND_ABSORPTION_GUARD)
         out.append(SuggestedAction(
             kind="decrease_background_flexibility",
             confidence=round(min(0.85, float(background.worst_absorption)), 3),
@@ -868,7 +966,7 @@ def background_actions(background) -> list[SuggestedAction]:
                 f"{background.worst_absorption_path} "
                 f"({over} of {len(background.absorption or {})} screened "
                 f"structural parameters over "
-                f"{BACKGROUND_ABSORPTION_NOTABLE:.0%}), so that parameter is "
+                f"{BACKGROUND_ABSORPTION_GUARD:.0%}), so that parameter is "
                 f"substitutable with the background rather than measured "
                 f"against it.  This is the failure mode that improves every "
                 f"statistic while it biases: ADPs up, scales and hence QPA "
@@ -1070,7 +1168,8 @@ def cap_texture_crosstalk(actions: list[SuggestedAction],
     R²=0.66 that outranked the impurity call at 0.40.  When strong unmatched
     observed peaks coexist with a texture detection, the detection therefore
     cannot outrank the impurity action that likely feeds it: its confidence is
-    capped :data:`TEXTURE_IMPURITY_MARGIN` below the impurity call, the
+    capped at the impurity call's, and the tie keeps the emission order, which
+    puts the impurity first (``report._stamped`` sorts stably).  The
     mechanism is stated in the rationale, and the analysis itself is annotated
     (``TextureAnalysis.caveat``).  The evidence — axis, r, R² — is preserved
     untouched; only the verdict layer moves.
@@ -1089,11 +1188,11 @@ def cap_texture_crosstalk(actions: list[SuggestedAction],
             f"impurity can manufacture exactly this texture signature")
     for t in detected:
         t.caveat = note
-    cap = round(max(impurity.confidence - TEXTURE_IMPURITY_MARGIN, 0.0), 3)
+    cap = impurity.confidence
     for action in actions:
-        if action.kind == "refine_preferred_orientation" and action.confidence > cap:
+        if action.kind == "refine_preferred_orientation" and action.confidence >= cap:
             action.confidence = cap
-            action.rationale += ("; capped below add_impurity_phase — " + note)
+            action.rationale += ("; ranked after add_impurity_phase — " + note)
             if "add_impurity_phase" not in action.alternatives:
                 action.alternatives = (["add_impurity_phase"]
                                        + list(action.alternatives))
@@ -1397,7 +1496,7 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     passes = observed > min_improvement * abs(before)
     try:
         comparison = _freed_comparison(restricted, held, trial)
-    except ValueError:      # nothing newly freed, or a stage hold moved
+    except ValueError:      # nothing added: each path was already free or held
         comparison = None
     ordered = _chi2_ordered(restricted, result)
     accepted, short = _judged(passes, restricted.status, result.status, ordered,

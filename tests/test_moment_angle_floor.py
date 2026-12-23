@@ -271,7 +271,7 @@ def test_a_deep_start_reaches_the_forward_difference_s_chi2(kind, angle):
     with the rule arm at its usual 1.031835078709: the bar was sensing where
     the reference stopped.  Refitting from the rule's stop asks only what the
     row is for, whether the rule stopped short of a point the forward
-    difference reaches (D72's fallback, ruled 2026-11-25).  One-sided,
+    difference reaches (the fallback ruled 2026-11-25).  One-sided,
     because a refit that stops above its start cannot show the rule short.
 
     Measured 2026-12-03 (darwin/arm64 py3.12, Linux/x86-64 py3.11 and 3.14):
