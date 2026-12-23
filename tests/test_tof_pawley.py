@@ -771,7 +771,7 @@ def test_a_banks_reflection_table_gives_a_pawley_line_no_f_squared(
     rows = ref.reflection_table()
     assert rows and all(r.f_squared is None and r.tof is not None for r in rows)
     ref.write_cif(tmp_path / "pawley.cif")
-    text = (tmp_path / "pawley.cif").read_text()
+    text = (tmp_path / "pawley.cif").read_text(encoding="utf-8")
     assert "_refln_d_spacing" in text and "_refln_F_squared_calc" not in text
 
 
