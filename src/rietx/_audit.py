@@ -9826,7 +9826,8 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_solve_cost.py::test_chi2_does_not_depend_on_the_impurity_s_stored_scale "
                   "holds chi-squared unmoved over eight decades of a nuisance column's scale, "
                   "and :205-231 holds the cost to 1e-13 against an independent pinv at the "
-                  "same cut")),
+                  "same cut. The chi-squared floor's matrix takes it too: "
+                  "test_the_floor_s_rank_cut_does_not_follow_the_texture (WP-1997)")),
     Row("rietx.solve.chemistry.OCCUPANCY_MAX_DENOMINATOR", "constant", tier=3, value=12,
         evidence=("#1016 review round 4 (2026-10-23), the maintainer's suggestion: q <= 12 "
                   "holds 1/2, 1/3, 1/4, 1/6, 1/8 and 1/12. No tool surveyed reads a printed "
