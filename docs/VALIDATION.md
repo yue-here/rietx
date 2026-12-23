@@ -330,9 +330,9 @@ Quantitative phase analysis and microabsorption.
 
 **Validated by:** `test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture`, dataset `qarr` (development data).
 
-- *Reference value:* the weighed composition is truth; the tolerance is the published participant spread (Madsen 2001 Fig. 2), 6.0 wt % for majors and 2.0 for traces, the all-Rietveld row's bands.  Scarlett & Madsen (2006) Fig. 4 puts TOPAS's hkl phase within about 0.35 wt %; reported, not asserted
+- *Reference value:* the weighed composition is truth; the tolerance is the published participant spread (Madsen 2001 Fig. 2), 6.0 wt % for majors and 2.0 for traces, the all-Rietveld row's bands.  Scarlett & Madsen (2006) Fig. 4 puts TOPAS's hkl phase within about 0.35 wt %; reported, not asserted.  Fluorite against zincite is printed beside TOPAS, KoalaRiet and SR5 (Madsen 2001 Table 1), with no bar
 - *Domain:* the eight sample-1 mixtures (corundum, zincite and fluorite, 1a-1h), one laboratory instrument (Cu Ka doublet, graphite monochromator), one calibration mixture (1e) and one standard (zincite); weight fractions to the participant spread
-- *Mismatch:* ZM 781.6 +- 14.2 (table scale, 62 reflections); bias RMS 0.37 wt %, worst 0.78 (1h fluorite); corundum -0.27 to +0.66, inside 0.35 on four of eight.  The same protocol all-Rietveld: RMS 0.69, worst 1.37
+- *Mismatch:* ZM 781.6 +- 14.2 (table scale, 62 reflections); bias RMS 0.37 wt %, worst 0.78 (1h fluorite); corundum -0.27 to +0.66, inside 0.35 on four of eight.  The same protocol all-Rietveld: RMS 0.69, worst 1.37.  Fluorite/zincite over the weighed ratio 1.014-1.047 on 1d-1h (2026-12-22, Windows x64, numpy), beside TOPAS 0.999 (1e), KoalaRiet 1.004-1.011 and SR5 0.978-0.998
 
 **Validated by:** `test_sample2_brucite_march_dollase`, dataset `qarr` (development data).
 
@@ -1118,9 +1118,9 @@ Quantitative phase analysis against weighed truth, at tolerances referenced to w
 
 **Claims:** weight fractions on the eight sample-1 mixtures with corundum as a phase of no known structure (PONKCS): extracted by Pawley on 1e, its cell mass calibrated there against zincite, dispersion on
 
-**Referenced to:** the weighed composition is truth; the tolerance is the published participant spread (Madsen 2001 Fig. 2), 6.0 wt % for majors and 2.0 for traces, the all-Rietveld row's bands.  Scarlett & Madsen (2006) Fig. 4 puts TOPAS's hkl phase within about 0.35 wt %; reported, not asserted
+**Referenced to:** the weighed composition is truth; the tolerance is the published participant spread (Madsen 2001 Fig. 2), 6.0 wt % for majors and 2.0 for traces, the all-Rietveld row's bands.  Scarlett & Madsen (2006) Fig. 4 puts TOPAS's hkl phase within about 0.35 wt %; reported, not asserted.  Fluorite against zincite is printed beside TOPAS, KoalaRiet and SR5 (Madsen 2001 Table 1), with no bar
 
-**Measured:** ZM 781.6 +- 14.2 (table scale, 62 reflections); bias RMS 0.37 wt %, worst 0.78 (1h fluorite); corundum -0.27 to +0.66, inside 0.35 on four of eight.  The same protocol all-Rietveld: RMS 0.69, worst 1.37
+**Measured:** ZM 781.6 +- 14.2 (table scale, 62 reflections); bias RMS 0.37 wt %, worst 0.78 (1h fluorite); corundum -0.27 to +0.66, inside 0.35 on four of eight.  The same protocol all-Rietveld: RMS 0.69, worst 1.37.  Fluorite/zincite over the weighed ratio 1.014-1.047 on 1d-1h (2026-12-22, Windows x64, numpy), beside TOPAS 0.999 (1e), KoalaRiet 1.004-1.011 and SR5 0.978-0.998
 
 #### `test_sample1_bias_has_the_dispersion_shape`
 
@@ -1469,6 +1469,18 @@ Anisotropic strain, and the matrix's canonical inadmissibility result — an imp
 **Measured:** 19 of 43 violations at the pinned seed; 19/19/19/17 across the four-seed sweep (400, 800, 1600, 3000), every fit converged (7 and 15/7/19/24 on 1.9.0; the pinned seed's count moved with #1085, though this module declines the closing stage), which is why that row carries starts=4
 
 **Diagnostics:** `STEPHENS_STRAIN_NOT_POSITIVE`
+
+#### `test_an_outside_start_under_lm_moves_onto_the_ray_and_stays_in_the_cone`
+
+`characterisation` · dataset `qarr`
+
+**Claims:** under solver='lm' a caller's start outside the cone is moved onto the isotropic ray in the stage that frees the block, recorded, and the fit ends inside the cone (WP-2018 C12, Q7b)
+
+**Referenced to:** the physics constraint itself, as in the rows above: sigma^2(M) > 0 on all 43 reflections.  The start is the 800 ppm ray with s004 negated, 12 of 43 outside; before the move the LM driver dropped the cone rows at such a start and the fit ended with 19 of 43 outside, the guard diagnostic its only sign
+
+**Measured:** 0 of 43 violations and no STEPHENS_STRAIN_NOT_POSITIVE; the four strain dof recorded as moved, in sample_broadening only
+
+**Diagnostics:** `STEPHENS_STRAIN_NOT_POSITIVE` asserted *absent*
 
 ### `tests/test_acceptance_indexing.py`
 
