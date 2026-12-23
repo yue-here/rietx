@@ -14247,12 +14247,18 @@ MODEL_FAR_FROM_DATA_ALPHA = 0.05
 
 
 def _background_only_chi2(model: CompiledModel, values: dict | None,
-                          y_bkg) -> tuple[float, int]:
+                          y_bkg, free_paths=None) -> tuple[float, int]:
     """χ² (Σ((y_obs − fit)/σ)², unreduced) of the best fit of the data by the
     **background alone** — the declared linear background refitted from
-    scratch, the P-spline penalty rows and the fixed/peak parts kept — and
+    scratch, the P-spline penalty rows, the fixed part and the declared humps
+    and sharp peaks kept at the fit's values — and
     the number of coefficients that fit spent.  Linear least squares: the
-    background is linear in its coefficients (``CompiledModel.bkg_design``)."""
+    background is linear in its coefficients (``CompiledModel.bkg_design``).
+
+    With ``values`` and ``free_paths``, a coefficient the fit held stays at its
+    value here too.  Refitting it would give the background-only model a
+    freedom the fit did not have, so the two would not be nested and a correct
+    phase over a held background a few per cent off would read as a collapse."""
     import numpy as np
 
     y_obs = np.asarray(model.y_obs, dtype=np.float64)
@@ -14265,15 +14271,30 @@ def _background_only_chi2(model: CompiledModel, values: dict | None,
         extra = np.asarray(y_bkg, dtype=np.float64) - coeffs @ design
     elif model.fixed_background is not None:
         extra = np.asarray(model.fixed_background, dtype=np.float64)
+    if values is not None and getattr(model, "peak_components", ()):
+        # ``y_bkg`` carries the humps but not the declared sharp peaks, and a
+        # peak that is not a phase's must not stand in for the phases
+        extra = extra + np.asarray(model.extra_peak_curve(values), dtype=np.float64)
+    pen = (None if model.bkg_penalty is None
+           else np.asarray(model.bkg_penalty, dtype=np.float64))
+    pen_target = None if pen is None else np.zeros(pen.shape[0])
+    if values is not None and free_paths is not None and n_bkg:
+        free = np.array([p in free_paths for p in model.bkg_paths])
+        if not free.all():
+            extra = extra + coeffs[~free] @ design[~free]
+            design = design[free]
+            if pen is not None:
+                pen_target = -(pen[:, ~free] @ coeffs[~free])
+                pen = pen[:, free]
+            n_bkg = design.shape[0]
     target = (y_obs - extra) / sig
     if n_bkg == 0:
         return float(target @ target), 0
     a = design.T / sig[:, None]
-    if model.bkg_penalty is not None:
-        pen = np.asarray(model.bkg_penalty, dtype=np.float64)
+    if pen is not None:
         sol = lapack.lstsq(np.vstack([a, pen]),
-                            np.concatenate([target, np.zeros(pen.shape[0])]),
-                            rcond=None)[0]
+                           np.concatenate([target, pen_target]),
+                           rcond=None)[0]
     else:
         sol = lapack.lstsq(a, target, rcond=None)[0]
     r = target - a @ sol
@@ -14297,12 +14318,15 @@ def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
     Acta Cryst. 18, 502) R-factor ratio test at α =
     :data:`MODEL_FAR_FROM_DATA_ALPHA`, via
     :func:`rietx.report.layer2.hamilton_justified`.  The restricted model is
-    the declared background refitted alone; the added parameters are the
-    free ones beyond it.  The old bar ``Rwp > 0.8`` is gone, not kept beside
-    it: it missed a full collapse on unthinned FAP (scale to zero at Rwp
-    0.693, reported usable) and flagged 15 of 96 correct fits at 0.05-0.2
-    counts a channel, where this test flags none; between α = 0.001 and 0.05
-    at most 2 of 260 probe rows change verdict.
+    the declared background refitted alone, a coefficient the fit held staying
+    held so that the two are nested; the added parameters are the free ones
+    beyond it. Where the test has no degrees of freedom left (as many
+    parameters as channels), the two χ² are compared directly. The old bar
+    ``Rwp > 0.8`` is gone, not kept beside it: it missed a full collapse on
+    unthinned FAP (scale to zero at Rwp 0.693, reported usable) and flagged 15
+    of 96 correct fits at 0.05-0.2 counts a channel, where this test flags
+    none; between α = 0.001 and 0.05 at most 2 of 260 probe rows change
+    verdict.
 
     **An exception to DESIGN Rule 4** ("An Rwp comparison is never its
     evidence"), ruled by Yue on 2026-11-17 and recorded here, where it acts,
@@ -14326,7 +14350,7 @@ def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
     """
     import numpy as np
 
-    from rietx.report.layer2 import hamilton_justified
+    from rietx.report.layer2 import _hamilton_f, hamilton_justified
 
     sig = np.asarray(model.sigma, dtype=np.float64)
     resid = (np.asarray(model.y_obs, dtype=np.float64)
@@ -14334,7 +14358,7 @@ def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
     chi2_full = float(resid @ resid)
     if chi2_full <= 0.0:       # an exact fit is the opposite of a collapse
         return []
-    chi2_bkg, n_bkg = _background_only_chi2(model, values, y_bkg)
+    chi2_bkg, n_bkg = _background_only_chi2(model, values, y_bkg, free_paths)
     n = int(len(resid))
     n_free = int(stats.n_free_parameters)
     if free_paths is not None:
@@ -14344,6 +14368,9 @@ def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
     n_added = max(n_free - n_bkg_free, 1)
     if hamilton_justified(chi2_bkg, chi2_full, n, n_bkg, n_added,
                           alpha=MODEL_FAR_FROM_DATA_ALPHA):
+        return []
+    if (_hamilton_f(chi2_bkg, chi2_full, n, n_bkg, n_added) is None
+            and chi2_full < chi2_bkg):     # no dof left: untested, not a collapse
         return []
     bragg_calc = float(np.sum(np.asarray(y_calc) - np.asarray(y_bkg)))
     obs_excess = float(np.sum(np.asarray(model.y_obs) - np.asarray(y_bkg)))

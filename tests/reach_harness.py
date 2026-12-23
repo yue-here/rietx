@@ -23,7 +23,8 @@ Every row also carries what ``MODEL_FAR_FROM_DATA``'s test compared
 parameter count, ``n_added``, Hamilton's F, its denominator degrees of freedom and its upper
 tail probability ``p``.  ``hamilton_justified`` returns True exactly when F exceeds the
 F(n_added, dof) quantile at 1 − α, that is when ``p < α`` (for F > 0), so the diagnostic
-fires when ``p >= α`` and where the test is undefined.  The quantities are read by
+fires when ``p >= α``; where the test is undefined (no degrees of freedom left) it fires
+only if the fit's χ² is not below the background's.  The quantities are read by
 wrapping the call the package makes, never recomputed beside it.
 
 The four families are the acceptance protocols of WP-2017 Q16a, each with its referent:
@@ -339,6 +340,6 @@ def flagged(row: dict) -> bool:
 
 
 def p_value(row: dict) -> float:
-    """The row's Hamilton p; an undefined test reads 1 (it fires there, as at p = 1)."""
+    """The row's Hamilton p; an undefined test reads 1 (nothing was shown)."""
     p = row["far_from_data"].get("p")
     return 1.0 if p is None or (isinstance(p, float) and math.isnan(p)) else float(p)

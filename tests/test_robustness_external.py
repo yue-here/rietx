@@ -687,6 +687,83 @@ def test_a_collapse_below_rwp_08_is_caught_and_a_high_rwp_good_fit_is_not(tmp_pa
         model, y, flat, SimpleNamespace(rwp=0.9, n_free_parameters=3))
 
 
+@pytest.mark.parametrize("n_terms", [1, 4])
+def test_a_correct_phase_over_a_held_background_is_not_a_collapse(tmp_path, n_terms):
+    # The background-only model must be nested in the fit: a coefficient the fit
+    # held is held there too.  Refitted instead, it beat a scale recovered within
+    # its esd over a background held 5 % low (Rwp 5 %, reported unusable).
+    from rietx import Refinement
+    from rietx.schemas.common import Parameter
+    from rietx.schemas.instrument import BackgroundChebyshev
+    from rietx.strategy.staged import Stage
+
+    start, ins, pattern = _nacl_pattern(tmp_path)
+    bragg = 3e-5 * np.asarray(pattern.intensity)
+    y = np.random.default_rng(1577).poisson(bragg + 5000.0).astype(float)
+    data = PatternData(two_theta=pattern.two_theta, intensity=y.tolist())
+    ins.background = BackgroundChebyshev(
+        coefficients=[Parameter(value=4750.0)]
+        + [Parameter(value=0.0) for _ in range(n_terms - 1)])
+    scale = Stage(name="scale", turn_on=["phases.*.scale"], max_iter=30)
+    result = Refinement(start, ins).run_stage(data, scale)
+    row = result.parameter("phases.0.scale")
+    assert abs(row.value - 20.0 * 3e-5) < 3.0 * row.stderr
+    assert "MODEL_FAR_FROM_DATA" not in {d.code for d in result.diagnostics}
+
+    # the same held background under a cell 3 % off: the scale collapses, and says so
+    off, ins_off, _ = _nacl_pattern(tmp_path, cell_error=0.03)
+    ins_off.background = ins.background.model_copy(deep=True)
+    ins_off.background.coefficients[0].value = 5250.0
+    collapsed = Refinement(off, ins_off).run_stage(data, scale)
+    assert "MODEL_FAR_FROM_DATA" in {d.code for d in collapsed.diagnostics}
+
+
+def test_a_fit_with_no_degrees_of_freedom_left_is_not_called_a_collapse():
+    # Hamilton's F is undefined at N <= P; the fit below is far better than the
+    # background alone, so "no better than the background" would be false.
+    from types import SimpleNamespace
+
+    from rietx.refine import _far_from_data_diagnostics
+
+    y = np.array([10.0, 10, 11, 40, 90, 95, 42, 12, 10, 10])
+    model = SimpleNamespace(y_obs=y, sigma=np.sqrt(y), bkg_paths=("c0",),
+                            bkg_design=np.ones((1, len(y))), bkg_penalty=None,
+                            fixed_background=None)
+    flat = np.full_like(y, 10.0)
+    stats = SimpleNamespace(rwp=0.01, n_free_parameters=len(y))
+    assert not _far_from_data_diagnostics(model, y + 0.1, flat, stats)
+    collapsed = _far_from_data_diagnostics(model, flat, flat, stats)
+    assert [d.code for d in collapsed] == ["MODEL_FAR_FROM_DATA"]
+
+
+def test_a_declared_sharp_peak_does_not_hide_a_collapse(tmp_path):
+    # A holder line declared as a PeakComponent is not a phase's intensity.  Left
+    # out of the background-only model, its gain passed for the phases' and a
+    # full collapse (every scale at zero, the cell 3 % off) read usable.
+    from rietx import Refinement
+    from rietx.schemas.common import Parameter
+    from rietx.schemas.instrument import PeakComponent
+    from rietx.strategy.staged import Stage
+
+    start, ins, pattern = _nacl_pattern(tmp_path, cell_error=0.03)
+    tt = np.asarray(pattern.two_theta)
+    at = float(tt[len(tt) // 3])
+    y = np.asarray(pattern.intensity)
+    height = 0.3 * float(y.max())
+    y = y + height * np.exp(-4 * np.log(2) * ((tt - at) / 0.1) ** 2)
+    data = PatternData(two_theta=tt.tolist(), intensity=y.tolist())
+    ins.extra_components = [PeakComponent(
+        center=Parameter(value=at, min=at - 0.1, max=at + 0.1),
+        area=Parameter(value=0.1 * height, min=0.0),
+        fwhm=Parameter(value=0.1, min=0.02, max=0.4))]
+    result = Refinement(start, ins).run_stage(data, Stage(
+        name="scale", turn_on=["phases.*.scale", "instrument.background.*",
+                               "instrument.extra_components.*"], max_iter=40))
+    area = result.parameter("instrument.extra_components.0.area")
+    assert area.value > 3.0 * area.stderr       # the peak is fitted, the phase is not
+    assert "MODEL_FAR_FROM_DATA" in {d.code for d in result.diagnostics}
+
+
 def test_a_fit_on_the_data_reports_neither_robustness_diagnostic(tmp_path):
     from rietx import Refinement
     from rietx.schemas.plan import CLOSING_WINDOW_TOL
