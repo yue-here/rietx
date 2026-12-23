@@ -272,6 +272,9 @@ def plot_strain_surface(structure, *, phase: int | None = None,
     from ..crystallography.stephens import S_NAMES, reciprocal_frame
 
     hue = _palette(style)
+    if not isinstance(annotate, bool):
+        raise ValueError(f"annotate={annotate!r}: True or False, for the line rietx "
+                         "writes under the figure; words of your own go in title=")
     ph = _phase_of(structure, phase)
     try:
         n_directions = operator.index(n_directions)

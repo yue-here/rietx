@@ -430,6 +430,14 @@ def test_annotate_false_leaves_the_line_out_and_changes_nothing_else(outside_the
     plt.close(bare)
 
 
+def test_annotate_takes_no_words():
+    """The likeliest misuse hands it the caller's own caption."""
+    from rietx.viz import plot_strain_surface
+
+    with pytest.raises(ValueError, match="annotate=.*title="):
+        plot_strain_surface(_cubic(1e6, 1e6), annotate="brucite, TRF")
+
+
 @pytest.mark.parametrize("font_size", [11.0, 16.0, 20.0])
 def test_the_scale_is_on_the_page(font_size):
     """Five-digit ticks push the label past a page of fixed width, and it is
