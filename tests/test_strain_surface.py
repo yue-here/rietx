@@ -124,7 +124,8 @@ def test_an_isotropic_figure_has_no_unphysical_region_and_no_note():
 
     phase = brucite(_strain_from_coef(_brucite_coef(600.0), vary=False))
     OUT.mkdir(exist_ok=True)
-    fig = plot_strain_surface(phase, [], path=str(OUT / "strain_surface_isotropic.png"))
+    fig = plot_strain_surface(phase, [], phase=0,
+                              path=str(OUT / "strain_surface_isotropic.png"))
     assert _text(fig) == ""
     assert _bad_faces(fig, "light") == 0
     plt.close(fig)
@@ -164,7 +165,7 @@ def test_a_block_outside_the_cone_draws_its_region_and_the_finding(
 
     phase, diags = outside_the_cone
     OUT.mkdir(exist_ok=True)
-    fig = plot_strain_surface(phase, diags, style=style,
+    fig = plot_strain_surface(phase, diags, phase=0, style=style,
                               path=str(OUT / f"strain_surface_outside_{style}.png"))
     text = _text(fig)
     assert "σ²(M) < 0 over" in text
@@ -203,7 +204,7 @@ def test_a_silent_guard_is_said_to_be_silent(outside_the_cone):
     from rietx.viz import plot_strain_surface
 
     phase, _ = outside_the_cone
-    fig = plot_strain_surface(phase, [])
+    fig = plot_strain_surface(phase, [], phase=0)
     assert "reported nothing for phases.0.microstrain" in _text(fig)
     assert "between" not in _text(fig)
     plt.close(fig)
@@ -306,3 +307,182 @@ def test_rounding_at_the_cone_face_is_not_drawn_as_a_region(monkeypatch):
     # the positive arm: with no tolerance the same block draws a red band
     monkeypatch.setattr("rietx.strategy.staged.STEPHENS_CONE_TOL", 0.0)
     assert _surface(s, cell, 4000)["face_bad"].any()
+
+
+def _cubic(s400: float, s220: float):
+    """A cubic phase carrying Stephens' two-coefficient block."""
+    from tests.test_stephens import make_cell
+
+    values = [s400 if n in ("s400", "s040", "s004")
+              else s220 if n in ("s220", "s202", "s022") else 0.0 for n in S_NAMES]
+    return brucite().model_copy(update={
+        "name": "cubic", "space_group": "P m -3 m", "cell": make_cell(CELLS[0]),
+        "microstrain": StephensStrain.from_values(values)})
+
+
+@pytest.mark.parametrize("phase", [-1, 2, "brucite", 1.0, True])
+def test_a_phase_index_the_structure_has_not_is_refused(phase):
+    from rietx.viz import plot_strain_surface
+
+    two = Structure(phases=[_cubic(1e6, 1e6), _cubic(1e6, 1e6)])
+    with pytest.raises(ValueError, match="phase="):
+        plot_strain_surface(two, phase=phase)
+
+
+@pytest.mark.xdist_group("strain-surface")
+def test_a_bare_phase_beside_diagnostics_must_say_which_it_is(outside_the_cone):
+    """The findings are keyed by index and a Phase does not carry one.  Taken as
+    0, phase 0's finding was printed under another phase's clean surface."""
+    import matplotlib.pyplot as plt
+
+    from rietx.viz import plot_strain_surface
+
+    _, diags = outside_the_cone
+    with pytest.raises(ValueError, match="phase=<index>"):
+        plot_strain_surface(_cubic(1e6, 1e6), diags)
+    fig = plot_strain_surface(_cubic(1e6, 1e6), diags, phase=1)
+    assert _text(fig) == ""
+    plt.close(fig)
+
+
+def test_every_code_the_fit_reported_for_the_block_is_named():
+    """An LM answer on the cone's face carries no guard finding and may carry
+    no esd either; "the guard reported nothing" alone reads as a clean block."""
+    import matplotlib.pyplot as plt
+
+    from rietx.schemas.results import Diagnostic
+    from rietx.viz import plot_strain_surface
+
+    def said(code, where):
+        return Diagnostic(level="warning", code=code, message="m", where=where)
+
+    diags = [said("STEPHENS_ESD_UNAVAILABLE", ["phases.1.microstrain.dof.0"]),
+             said("STEPHENS_ESD_UNAVAILABLE", ["phases.1.microstrain.dof.1"]),
+             said("BOUND_HIT", ["phases.10.microstrain.dof.0"]),
+             said("FLOOR_HIT", ["phases.1.lor_size"])]
+    fig = plot_strain_surface(_cubic(1e6, 1e6), diags, phase=1)
+    assert _text(fig) == "The fit also reported STEPHENS_ESD_UNAVAILABLE for this block."
+    plt.close(fig)
+
+
+@pytest.mark.parametrize("n", [-5, 0, 3, 4, 14, 4.7, None])
+def test_a_sampling_that_cannot_carry_the_quartic_is_refused(n):
+    from rietx.viz import plot_strain_surface
+
+    with pytest.raises(ValueError, match="n_directions="):
+        plot_strain_surface(_cubic(1e6, 1e6), n_directions=n)
+
+
+def test_a_block_that_is_not_finite_is_refused():
+    from rietx.viz import plot_strain_surface
+
+    with pytest.raises(ValueError, match="s220, s202, s022 is not finite"):
+        plot_strain_surface(_cubic(1e6, np.inf))
+
+
+@pytest.mark.parametrize("off,refused", [(0.0, False), (0.5e-6, False), (3e-6, True), (1.0, True)])
+def test_the_figure_refuses_the_blocks_the_table_refuses(off, refused):
+    """A published cubic set typed in as S400 and S220 alone is not cubic, and
+    its surface looks like a real one.  The bar is the parameter table's."""
+    import matplotlib.pyplot as plt
+
+    from rietx.viz import plot_strain_surface
+    from tests.test_stephens import table_for
+
+    phase = _cubic(1e6, 1e6)
+    phase.microstrain.s004.value *= 1.0 - off
+    if refused:
+        with pytest.raises(ValueError, match="not compatible with the lattice symmetry"):
+            table_for(phase)
+        with pytest.raises(ValueError, match=r"\+1·s400 \+1·s040 \+1·s004"):
+            plot_strain_surface(phase)
+    else:
+        table_for(phase)
+        plt.close(plot_strain_surface(phase, n_directions=100))
+
+
+@pytest.mark.parametrize("n", [100, 4000])
+def test_a_region_the_sampling_steps_over_is_drawn(n):
+    """Cubic, S220 just under -S400: σ²/M² = a⁴[S400 + (S220 - 2 S400) H²]
+    (Stephens 1999, eq. 8) is negative only about ⟨111⟩, H² = 1/3, over 0.003 %
+    of the sphere.  No sampled direction meets it at either n, and the figure
+    drew all eight lobes as physical and said nothing."""
+    import matplotlib.pyplot as plt
+
+    from rietx.viz import plot_strain_surface
+    from rietx.viz.strain import _surface
+
+    s400, s220 = 1e6, -1.0001e6
+    phase = _cubic(s400, s220)
+    cell = phase.cell.lengths_angles()
+    depth = np.sqrt(-cell[0] ** 4 * (s400 + (s220 - 2.0 * s400) / 3.0))
+    surface = _surface(np.array(phase.microstrain.values()), cell, n)
+    assert not surface["bad"][:n].any()
+    assert surface["radius"][n:] == pytest.approx([depth] * 8, rel=1e-6)
+
+    fig = plot_strain_surface(phase, n_directions=n)
+    assert _bad_faces(fig, "light") > 0
+    text = " ".join(_text(fig).split())
+    assert "σ²(M) < 0 over less than" in text and f"at most {depth:.2f} ppm" in text
+    plt.close(fig)
+
+
+def test_a_block_on_the_cone_face_gains_no_region():
+    """The positive arm of the search: at S220 = -S400 the minimum is zero."""
+    from rietx.viz.strain import _surface
+
+    phase = _cubic(1e6, -1e6)
+    surface = _surface(np.array(phase.microstrain.values()),
+                       phase.cell.lengths_angles(), 1000)
+    assert len(surface["bad"]) == 1000 and not surface["bad"].any()
+
+
+@pytest.mark.xdist_group("strain-surface")
+@pytest.mark.parametrize("font_size", [11.0, 16.0])
+def test_the_whole_note_is_on_the_page(outside_the_cone, font_size):
+    """``path=`` saves with a tight box and hid this: a caller's own
+    ``savefig`` lost the last lines of the guard's message."""
+    import matplotlib.pyplot as plt
+
+    from rietx.viz import plot_strain_surface
+
+    phase, diags = outside_the_cone
+    fig = plot_strain_surface(phase, diags, phase=0, font_size=font_size)
+    box = fig.texts[0].get_window_extent()
+    assert box.y0 >= 0.0 and box.x0 >= 0.0 and box.x1 <= fig.bbox.width
+    plt.close(fig)
+
+
+def test_the_scale_says_it_is_twice_the_d_spacing_strain():
+    """ε is ΔM/M, so half of it is what the package reports as Δd/d."""
+    import matplotlib.pyplot as plt
+
+    from rietx.model.profiles.caglioti import microstrain_from_strain_coefficient
+    from rietx.viz import plot_strain_surface
+
+    phase = brucite(StephensStrain.isotropic(1000.0, brucite().cell))
+    radius = float(np.sqrt(directional_sigma2(
+        np.array(phase.microstrain.values()), phase.cell.lengths_angles(),
+        np.array([[0.0, 0.0, 1.0]])))[0])
+    assert 1e6 * microstrain_from_strain_coefficient(
+        np.degrees(radius * 1e-6)) == pytest.approx(radius / 2.0, rel=1e-12)
+    fig = plot_strain_surface(phase)
+    assert "ΔM/M = 2Δd/d (ppm)" in fig.axes[1].get_ylabel()
+    plt.close(fig)
+
+
+def test_an_axis_ending_over_the_surface_is_drawn_across_it():
+    """The surface covers the axis lines and no label.  Seen along a*, its label
+    lies on the surface with no line to it, so it named the lobe beneath."""
+    import matplotlib.pyplot as plt
+
+    from rietx.viz import plot_strain_surface
+
+    def dotted(**view):
+        fig = plot_strain_surface(_cubic(1e6, 1e6), n_directions=200, **view)
+        styles = [line.get_linestyle() for line in fig.axes[0].lines]
+        plt.close(fig)
+        return styles
+
+    assert dotted(elev=0.0, azim=0.0) == [":", "-", "-"]
+    assert dotted(elev=90.0, azim=-90.0) == ["-", "-", ":"]

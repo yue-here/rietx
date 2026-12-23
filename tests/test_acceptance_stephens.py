@@ -350,7 +350,7 @@ def test_the_refined_surface_is_the_module_sum_and_shows_the_cone(brucite_aniso_
     assert np.allclose(surface, sigma2 * d_spacings(hkl, *cell) ** 4, rtol=1e-10,
                        atol=1e-10 * np.abs(sigma2).max() * d_spacings(hkl, *cell).max() ** 4)
 
-    fig = plot_strain_surface(phase, result.diagnostics,
+    fig = plot_strain_surface(ref.fitted_structure, result.diagnostics,
                               path=str(OUT / "stephens_brucite_aniso_surface.png"))
     text = " ".join(" ".join(t.get_text() for t in fig.texts).split())
     assert "σ²(M) < 0 over" in text
