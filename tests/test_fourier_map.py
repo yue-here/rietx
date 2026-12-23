@@ -231,6 +231,8 @@ def test_printing_the_maps_shows_a_few_peaks_and_not_the_lists():
     assert maps.observed.peaks[0].nearest_atom in text
     assert maps.difference.holes[0].nearest_atom in text
     assert maps.caveats[1] in text and maps.caveats[0] not in text
+    # a coordinate just under 1 is the cell's origin, and prints as it
+    assert "1.000 " not in text.split("x y z", 1)[1]
 
 
 def test_a_dispersive_source_states_its_phase_convention():

@@ -586,7 +586,7 @@ def fourier_maps_text(maps) -> str:
     for m in (maps.difference, maps.observed):
         lines.append(f"  {m.kind} map: σ {significant(m.sigma)}, "
                      f"{len(m.peaks)} peaks, {len(m.holes)} holes")
-        rows = [(kind, " ".join(f"{x:.3f}" for x in p.xyz), significant(p.height),
+        rows = [(kind, " ".join(f"{round(x, 3) % 1:.3f}" for x in p.xyz), significant(p.height),
                  "-" if p.significance is None else significant(p.significance),
                  "-" if p.nearest_atom is None else
                  f"{p.nearest_atom} at {p.nearest_distance:.2f} Å")
