@@ -1,6 +1,6 @@
 # WP-2228 — A reflection centred past the range end keeps its tail
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — option B rebuilt on current main in draft PR #1843; whether Pawley's ridge takes the same width waits on the maintainer
+Milestone: unscheduled · Status: 🔄 2026-12-23 — five designs measured in both modes; next, freeze an off-data peak's position per stage in draft PR #1843, for Le Bail and Pawley, once the shift lead settles it
 Track: What fires, and what stays silent
 Depends on: 2222 (the closing stage off by default); 2075 soft (the report half: a reflection straddling a range end)
 Priority: P2 2026-11-19 — a silent wrong answer on a path few fits take: a default Le Bail cell 7-15 esd off, reported `converged`, where a strong reflection sits just past the data's end
@@ -89,6 +89,12 @@ option B). Option A broke the round-robin QPA series cpd-1a → cpd-1b
 triclinic start. B alone gave the ramp's Le Bail cell −0.30/−0.20 and
 −0.28/−0.13 esd (a/c, patterns 2 and 4) and NAC equal to main, with every
 Rietveld and Pawley fit main's.
+
+**Ruled 2026-12-23 (maintainer)**, asked whether Pawley should take #1843's
+rule: "your call but consider the following. We shouldn't be using these kind
+of tails to determine cells. If we're trying to obtain cell data using tails,
+then the real judgment should be whether to use the data at all or to cut it."
+The measurements taken on those words are in § Handover log (2026-12-23).
 
 **Deferred to its own WP:** whether a structure-free fit should leave an
 intensity centred off the data out of its exported reflection list
@@ -180,7 +186,7 @@ approval. Candidates, from what rietx already has:
 - [x] Choose the mechanism from § Practice, measure it on the ramp and on NAC, and bring the choice to the maintainer if practice does not settle it
 - [x] Implement it in `compile_model`'s window sizing; `_audit.py` row for the new default (as ruled 2026-11-29: in `CompiledModel.lebail_update`, `forward._off_data_step`; its rows are the `LEBAIL_OFF_DATA_RIDGED` code's and the ridge constants')
 - [ ] Remove the carried-Pawley closing-stage rule (`SequentialRefinement.fit`) and `tests/test_sequential.py::test_a_carried_pawley_chain_runs_the_closing_stage`; the Pawley series lands within 0.1 esd of the closing answer without it
-- [ ] Pawley's off-data ridge (`build_pawley_restraint`): the width question of 2026-12-22 is the maintainer's. If yes, one line plus a Pawley twin of `test_lebail_cell_survives_a_cut_below_a_phases_strongest_line`, in PR #1843. If no, the entry of 2026-12-22 already names the departure
+- [ ] In PR #1843, for Le Bail and Pawley (design D of 2026-12-23, once the lead settles it): freeze an off-data reflection's position at each stage's compile; give Pawley's ridge the pattern's strongest on-data line as its width (`build_pawley_restraint`); say in both `*_OFF_DATA_RIDGED` messages that the peak gave the cell nothing and where to end the range. Tests: the fluorite cut in both modes, the residual unmoved by the cell through such a peak, the warm ramp series
 - [x] Tests + obs/calc/diff PNGs to `tests/output/`
 - [x] Skill: none expected (the fix needs no caller action); say so at handover or add a row if the mechanism leaves the caller a choice (a `LEBAIL_OFF_DATA_RIDGED` row, the code's)
 
@@ -191,6 +197,155 @@ green, with the default Le Bail fit of pattern 2 within 1 esd of the truth
 and the carried Pawley chain within 0.1 esd of its closing-stage answer.
 
 ## Handover log
+
+- **2026-12-23** (ghostshift runner, measurements for draft PR #1843, docs and three test lines
+  only) — The maintainer's words of today (§ Context) are the criterion: a tail does not determine
+  a cell. Five designs were measured against main in Le Bail and Pawley mode. One of them meets the
+  criterion without deleting data. It draws the tail and fits its intensity, and it holds the
+  peak's position fixed during each stage, so the tail gives the cell nothing (D below). No
+  real Pawley cell cut at 45° or above gets worse by 1 esd, it repairs most of the Le Bail cells
+  that main gets wrong there, and its esds cover its errors. The blind check picked it too.
+  The PR's code is unchanged and it stays a draft.
+
+  *The designs.* A is main. B is #1843 with Pawley's pull toward zero as wide as the pattern's
+  strongest on-data line. C cuts the data: the range ends where no outside peak reaches it. "Reaches"
+  is rietx's own peak window (the half-width holding 98 % of the area, no slack), applied to every
+  phase and emission line centred within 0.5° of the end, again after each cut. The cut was read
+  from B's converged profile, which flatters C. D is B with an off-data reflection's position
+  frozen at the stage's compile. E lets that position follow the cell and drops only its
+  derivative.
+
+  *Method* (macOS arm64, `[dev]`, compiled tier on, plan `mccusker_default`, default start). Seven
+  real round-robin mixtures (`qarr` cpd-1a to 1g, 2, 4) and the three-phase synthetic at three noise
+  seeds, each cut 0.05, 0.15 or 0.30° below strong lines and on an even grid of ends. Errors are in
+  the fit's own esd. The real cells' reference is the Pawley cell of the full range, a rietx number
+  and no certificate, so the real rows verify and do not validate. "Better" and "worse" mean that |error|
+  moved by more than 1 esd against A.
+
+  | Real patterns, ends at 45° or above | better / worse | over 3 esd | over 1000 ppm | worst, esd |
+  |---|---|---|---|---|
+  | Pawley A (94 ends, 500 cells) | | 24 | 9 | 6.2 |
+  | Pawley B | 0 / 0 | 24 | 9 | 6.2 |
+  | Pawley C | 4 / 6 | 28 | 12 | 6.4 |
+  | Pawley **D** | 4 / 0 | 24 | 11 | 6.2 |
+  | Pawley E | 4 / 1 | 25 | 9 | 6.2 |
+  | Le Bail A (96 ends, 512 cells) | | 81 | 64 | 14.4 |
+  | Le Bail B | 14 / 2 | 70 | 57 | 13.9 |
+  | Le Bail C | 98 / 9 | 34 | 26 | 11.4 |
+  | Le Bail **D** | 102 / 9 | 34 | 27 | 11.7 |
+  | Le Bail E | 101 / 7 | 35 | 28 | 9.5 |
+
+  | Real patterns, ends below 45° | better / worse | over 3 esd | over 1000 ppm | worst, esd |
+  |---|---|---|---|---|
+  | Pawley A, B, C, D, E (57 ends, 312 cells) | –, 21/12, 32/58, 35/35, 70/39 | 66, 67, 74, 34, 26 | 158, 159, 125, 115, 136 | 112, 112, 531, 108, 80 |
+  | Le Bail A, B, C, D, E (55 ends, 300 cells) | –, 19/11, 91/30, 68/60, 93/17 | 82, 69, 48, 77, 29 | 151, 150, 153, 147, 148 | 123, 13, 22, 49, 8 |
+
+  | Synthetic, truth known; worst cell error, esd | A | B | C | D |
+  |---|---|---|---|---|
+  | Three phases, 63 ends, 315 cells, Pawley | 42.0 (3 over 3) | 2.0 | 2.0 | 2.0 |
+  | The same, Le Bail | 1.5 | 1.5 | 1.5 | 1.5 |
+  | Fluorite cut 0.15° below (2 2 0), Pawley, ppm | +3728 | +301 | +55 | +57 |
+  | FAP ramp, ten single fits, Le Bail | 32.5 | 1.2 | 1.3 | 1.2 |
+  | FAP ramp as a warm series, Le Bail | 16.1 | 11.6 | not run | 3.4 |
+  | FAP ramp as a warm series, Pawley | 2.1 | 2.1 | not run | 2.1 |
+  | 34 range ends, Gaussian peaks, Le Bail | 9.5 | 1.0 | 1.0 | 1.0 |
+  | 21 ends, ramp pattern 4, Le Bail | 26.3 | 11.5 | 0.6 | 0.6 |
+  | 20 ends below strong lines, ramp pattern 2, Le Bail | 16.3 | 12.5 | 0.9 | 0.9 |
+
+  D closes the 11.5, 12.5 and most of the warm-series misses that the entry of 2026-12-22 listed
+  as what stays wrong. 11-BM NAC gives the same cell in every arm. `qarr/corundum.prn` at its own
+  file end (150°, a line at 150.5°) moves in Le Bail: c is 12.98966(35) on A and B, 12.99071(38) on
+  D and 12.99069(35) on C, against 12.99062(34) from Pawley in every arm. So a default Le Bail fit
+  is 81 ppm (2.7 esd) off there today.
+
+  *Whether D is a consistent least-squares problem.* Yes within a stage. The position is a
+  constant, so the residual does not depend on the cell through that peak and the columns are its
+  true derivatives. Between stages the position is brought up to date, so it lags the cell by one
+  stage. A second fit started from the answer measures the lag:
+
+  | Cells a second fit moves by over 1 esd | A | B | D |
+  |---|---|---|---|
+  | Pawley, real, 45° or above (500) | 46 | 45 | 22 |
+  | Le Bail, real, 45° or above (512) | 71 | 74 | 49 |
+  | Le Bail, real, below 45° (245 to 274) | 37 | 33 | 58 |
+  | Synthetic, both modes (110) | 0 | 0 | 0 |
+
+  In the warm series the lag shows as a worse fit at one pattern (Rwp 0.065 against B's 0.050).
+  E is dropped: its columns are not the derivatives of its residual, so its stopping point is no
+  minimum of anything it computes, however good its numbers look.
+
+  *Whether D's esds are honest.* 80 noise draws at each of three ends and 40 on the ramp, both
+  modes. The root mean square of error over esd should be near 1.
+
+  | Fluorite *a*, cut 0.15° below (2 2 0), Pawley | bias, ppm | scatter, ppm | reported esd, ppm | rms error / esd |
+  |---|---|---|---|---|
+  | A | +3355 | 83 | 97 | 35 |
+  | B | +135 | 149 | 167 | 1.22 |
+  | C | −7 | 196 | 242 | 0.79 |
+  | D | −5 | 196 | 234 | 0.81 |
+
+  Every other cell at every other end gives 0.4 to 1.1 for D, as for B and C. Main's Le Bail ramp
+  gives 6.7 and 8.9. D's esd covers its error.
+
+  *What D costs.* A line a hair past the end does carry a position, and D drops it. With fluorite cut
+  0.05° below (2 2 0), Pawley, main reads *a* at +16(41) ppm and D at +56(238). The esd is six times
+  larger. The median esd ratio D/B over the real cells cut that close is 1.01. This is what the
+  maintainer's first sentence asks for. Evaluations per fit: median ratio 1.00 in every arm, and
+  1.04 to 1.06 for D below 45°. Paired times sit at 0.97 to 1.05 of main's on a loaded machine.
+
+  *What the real cells that get worse share.* In Pawley, a phase with three or fewer lines on the
+  data (11 of B's 12, 34 of D's 35, 58 of C's 64), all of B's and D's at ends below 45°. Those cells are
+  not determined with main either, which is up to 17 % off there with a good-looking fit. D reports
+  no esd at all more often (238 cells carry one, 298 on main). For phases with ten or more lines on
+  the data, C makes four worse and B and D none. In Le Bail at 45° or above, D's nine are
+  three corundum cells of cpd-1a, all still within 1.6 esd and all but one where B puts them, four brucite
+  cells of cpd-2 (a phase with two competing minima) and two cpd-4 cells that move 1.2 and 1.3 esd.
+  Counted in ppm instead (further off by more than one of main's esd), D has three worse Pawley
+  cells at 45° or above and B none. Two are brucite of cpd-2 cut at 50.69°, four lines on the data: *c* goes
+  from +1686 ppm (2.7 esd) to −4136 ppm (3.6 esd), the other minimum. The third is zircon *c*,
+  163 ppm further off.
+
+  *Cutting (C).* It cuts 82 of the 94 real ends at 45° or above and 23 of 35 even-grid ends, for a
+  median 0.9 % of the channels (most 4 %; 8 % below 45°). Where its cut starts another minimum it
+  loses a good cell: cpd-4 at 72.2°, magnetite *a* from 0.9 to 4.7 esd. No surveyed program cuts the
+  data. Rule 1's unanimity gate fails, so it is not a default.
+
+  *Pawley's width under D.* The phase's own strongest line gives the same Pawley cells as the pattern's
+  at 45° or above and on the synthetic. Below 45°, 41 cells are over 3 esd against 33. The pattern's
+  width is kept so that both modes have one rule, and because the phase's biases the intensity
+  (§ Inherited, 2026-12-16).
+
+  *Starts.* Four patterns, starting cells moved by 0.3 % and 1 % each way; cells over 3 esd at ends
+  of 45° or above. At 0.3 % (424 cells): Pawley A 2, B, C and D 0; Le Bail A 46, B 41, C 16, D 15. At 1 % no
+  arm is safe: Pawley A 192, B 200, C 189, D 212 of about 417; Le Bail A 74, B 66, C 43, D 49 of about 270.
+
+  *Plots looked at:* the worst case of each arm, plus the fluorite cut. In A the fluorite tick has
+  walked onto the data at 46.84° and the misfit shows at the edge; main's diagnostic then does not
+  name it. The A, B and C worst cases are two or three lines a phase, a fit that looks good and cells
+  5 to 23 % off.
+
+  *Recommended, for the lead to settle:* D in both modes, with the message. Both `*_OFF_DATA_RIDGED`
+  texts say that the peak gave the cell nothing, and give one angle at which to end the range to be
+  rid of it. That angle is C's end point, so it needs no new threshold. **D departs from every surveyed
+  program**: TOPAS and FullProf let the peak's position follow the cell, GSAS-II and RIETAN-FP leave the
+  peak out. The wrong number their convention causes here is the 42 esd above. *Blind check
+  (2026-12-23, `decision-check`):* picked D for both modes at the pattern's width, a clear call
+  over A, B, C and message only, and routed it `settle`, since he had the question and answered "your
+  call". It leans against the angle, because the text beside it says to widen the range. The case for
+  the angle is his second sentence: using or cutting the data is the user's judgement, and it needs
+  the number. The two pieces of advice then read as one choice. His words do not reach a Rietveld
+  phase, whose intensities come from the structure, and D does not touch one.
+
+  *Gotchas.* D leaves an off-data peak's width following the profile. The range end is still a
+  switch: a line that crosses it changes role at the next stage's compile. The warm ramp series,
+  whose lines drift across the end, is the test of that.
+
+  *Tests:* main (`9b436537f`) merged in; the three Le Bail test fits now name `mccusker_default`, since
+  a plan-less fit frees only flagged parameters (#2464). `tests/test_pawley.py`'s range-end rows: 11
+  passed. The prototypes and results are in `~/.cache/ghostshift/rietx/wp-2228/arms/` (scratch).
+
+  Next: (1) the lead settles D; (2) build it in #1843 with the tests § Tasks names, a new audit row
+  for the freeze, and the diagnostics' text; (3) the carried-Pawley closing-stage task.
 
 - **2026-12-22** (ghostshift runner, takeover of draft PR #1843) — A default Le Bail fit
   no longer lets a peak just past the end of the data drag the cell. The defect was still
